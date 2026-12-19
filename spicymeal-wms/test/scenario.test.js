@@ -3480,6 +3480,19 @@ test('Staff stage 4 — schedule builder, branches: own shifts carried on, day o
   assert.deepEqual(at('TK-1', '2026-01-20'), [['CASHIER', 'N', b2.branch_name, '17:00', 'covers an open shift (the branch needs support services)']]);
   assert.deepEqual([at('TS-1', '2026-01-15'), at('TS-1', '2026-01-17')], [[['SUPPORT', 'N', b0.branch_name, '17:00', null]], []]);
   assert.deepEqual([g.look.gaps.length, g.look.support_open.length, g.look.kitchen_nights.length, g.schedule.draft], [0, 12, 14, true]);
+  // a branch's evening a person never works: no support shift there, no stand-by support shift there, and a
+  // regular cashier whose own shift it would be is not placed (said why)
+  fx('TS-1', { roles: ['SUPPORT'], shifts: ['EVENING'], day_off: 'Sat', pref: [`b${b0.id}`, `b${b1.id}`], never: [`b${b0.id}|N`] });
+  fx('TR-1', { roles: ['CASHIER'], shifts: ['DAY', 'EVENING'], day_off: 'Sun', relief: 'YES', pref: [`b${b0.id}`, `b${b1.id}`], cover: [`b${b0.id}`, `b${b1.id}`], never: [`b${b1.id}|N`] });
+  fx('TN-1', { roles: ['CASHIER'], shifts: ['EVENING'], day_off: 'Mon', never: [`b${b1.id}|N`] });
+  const nv = SC.getSchedule(db, admin, SB.buildSchedule(db, admin, { ...body, confirm: true }).id);
+  const nvAt = (no, b, kinds) => nv.shifts.filter((s) => s.staff_id === sid(no) && s.place_label === b.branch_name && kinds.includes(s.kind)).length;
+  assert.deepEqual([nvAt('TS-1', b0, ['N']), nvAt('TR-1', b1, ['N', 'SP', 'DN'])], [0, 0]);
+  assert.ok(nvAt('TS-1', b1, ['N']) > 0);
+  assert.deepEqual(SB.buildSchedule(db, admin, body).report.not_placed.map((x) => [x.staff_no, x.missing]), [['TN-1', ['NEVER_HOME']]]);
+  fx('TS-1', { roles: ['SUPPORT'], shifts: ['EVENING'], day_off: 'Sat', pref: [`b${b0.id}`, `b${b1.id}`] });
+  fx('TR-1', { roles: ['CASHIER'], shifts: ['DAY', 'EVENING'], day_off: 'Sun', relief: 'YES', pref: [`b${b0.id}`, `b${b1.id}`], cover: [`b${b0.id}`, `b${b1.id}`] });
+  fx('TN-1', { roles: ['CASHIER'], shifts: ['EVENING'] });
   // a closed branch is left out and said
   db.prepare('UPDATE branches SET active=0 WHERE id=?').run(b2.id);
   const r2 = SB.buildSchedule(db, admin, body);

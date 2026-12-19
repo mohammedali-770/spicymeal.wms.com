@@ -1478,6 +1478,7 @@ const AR = {
   'Day': 'نهاري',
   'Day and evening': 'نهاري ومسائي',
   'Day off': 'يوم الإجازة',
+  'Their home branch shift is one they never work': 'فترة فرعه الأساسي من الفترات التي لا يعمل بها أبدًا',
   'Day shift': 'الفترة النهارية',
   'Day shift from': 'الفترة النهارية من',
   'Day shift to': 'الفترة النهارية إلى',
