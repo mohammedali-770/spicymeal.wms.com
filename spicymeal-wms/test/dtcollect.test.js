@@ -95,10 +95,14 @@ test('Scheduler: runs a slot once, from its first minute, never between 02:00 an
   const { db } = openDb(':memory:');
   const { source, asked } = fakeLazyWait({ orders: [ord(A, '12:00', 'محمد علي')] });
   const tick = DC.scheduler(db, source, { log: { error() {} } });
+  // with the shared store installed, a slot waits up to 15 minutes for the store's hourly pass first
+  const store = !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='lw_sync_runs'").get();
+  const first = store ? (DC.STORE_WAIT_MIN * 60 + 30) * 1e3 : 90e3;
   assert.equal(await tick(R.slotAt(D, '13:00') + 20e3), null);                  // too early
-  assert.ok(await tick(R.slotAt(D, '13:00') + 90e3));
+  if (store) assert.equal(await tick(R.slotAt(D, '13:00') + 90e3), null);       // waiting for the store
+  assert.ok(await tick(R.slotAt(D, '13:00') + first));
   const calls = asked.length;
-  assert.equal(await tick(R.slotAt(D, '13:00') + 150e3), null);                 // already done
+  assert.equal(await tick(R.slotAt(D, '13:00') + first + 60e3), null);          // already done
   assert.equal(asked.length, calls);
   assert.equal(await tick(R.dayStart(R.addDays(D, 1)) + 5 * 3600e3), null);     // 05:00
   assert.equal(DC.scheduler(db, null)(R.slotAt(D, '14:00') + 90e3) instanceof Promise, true);
@@ -125,4 +129,74 @@ test('Direct client: speaks MCP over HTTP with the key from settings, and stays 
   assert.equal(seen.length, 3);
   assert.equal(LM.configured({}), false);
   assert.equal(LM.fromEnv({}), null);
+});
+
+// The shared LazyWait orders store (lwstore.js on the Sales Intelligence branch). Where this branch does not have it yet,
+// the test makes the few tables the collector reads, with the same column names.
+function withStore(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='lw_orders'").get()) {
+    db.exec(`CREATE TABLE lw_orders (order_ref TEXT PRIMARY KEY, lw_branch TEXT NOT NULL, order_id TEXT, order_number TEXT, created_utc TEXT NOT NULL,
+      cal_date TEXT NOT NULL, source TEXT, order_type_raw TEXT, lw_status TEXT, fulfillment_status TEXT, status TEXT, total_h INTEGER NOT NULL,
+      tax_n INTEGER NOT NULL DEFAULT 0, discount_p INTEGER NOT NULL DEFAULT 0, subtotal_h INTEGER, tip_h INTEGER, cashier TEXT,
+      staff_present INTEGER, origin TEXT NOT NULL, detail_at TEXT);
+      CREATE TABLE lw_order_payments (order_ref TEXT NOT NULL, seq INTEGER NOT NULL, method TEXT, amount_h INTEGER NOT NULL, pay_class TEXT, PRIMARY KEY (order_ref, seq));
+      CREATE TABLE lw_sync_runs (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, date_from TEXT, date_to TEXT,
+        status TEXT NOT NULL, orders INTEGER NOT NULL DEFAULT 0, details INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0, note TEXT);`);
+  }
+  const cols = db.prepare('PRAGMA table_info(lw_orders)').all().map((c) => c.name);
+  const put = (o) => {
+    const row = { order_ref: o.order_ref, lw_branch: o.branch_id, order_id: null, order_number: o.order_number, created_utc: o.date, cal_date: R.opDate(o.date),
+      local_ts: '', local_hour: 0, weekday: 0, biz_date: R.opDate(o.date), channel_group: 'x', channel: 'x', order_type_class: 'Unspecified',
+      source: o.source, order_type_raw: o.order_type, lw_status: o.status, fulfillment_status: o.fulfillment_status, status: 'PAID', total_h: Math.round(o.total * 100),
+      tax_n: 0, discount_p: 0, subtotal_h: null, tip_h: null, cashier: o.cashier ?? null, staff_present: o.staff_present ?? null, origin: 'SYNC',
+      detail_at: o.detail ? '2026-12-18T10:05:00Z' : null, first_seen: '2026-12-18T10:05:00Z', updated_at: '2026-12-18T10:05:00Z' };
+    const keys = Object.keys(row).filter((k) => cols.includes(k));
+    db.prepare(`INSERT INTO lw_orders (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => row[k]));
+    (o.payments || []).forEach((p, i) => db.prepare("INSERT INTO lw_order_payments (order_ref, seq, method, amount_h, pay_class) VALUES (?,?,?,?, 'Cash')").run(o.order_ref, i, p.method, 4000));
+  };
+  const run = (startMs, status) => db.prepare("INSERT INTO lw_sync_runs (kind, started_at, finished_at, date_from, date_to, status) VALUES ('HOURLY', ?, ?, ?, ?, ?)")
+    .run(new Date(startMs).toISOString(), new Date(startMs + 4 * 60e3).toISOString(), R.addDays(D, -1), D, status);
+  return { put, run };
+}
+
+test('Shared store: a slot reads the store when its hourly pass read every branch; partial pass or none means LazyWait directly', async () => {
+  const { db } = openDb(':memory:');
+  const st = withStore(db);
+  const stored = [
+    ord(A, '12:00', 'محمد علي'),
+    ord(A, '12:20', 'delivery', { source: 'LWAPI', detail: true, staff_present: 0, payments: [{ method: 'CASH' }] }),
+    ord(B, '12:50', 'delivery', { source: 'LWAPI', detail: true, staff_present: 1, cashier: 'SYNTH CASHIER', payments: [{ method: 'CASH' }] }),
+  ];
+  for (const o of stored) st.put(o);
+  st.run(R.slotAt(D, '13:00') + 5 * 60e3, 'OK');
+  const { source, asked } = fakeLazyWait({ orders: [ord(A, '12:00', 'something else')] });   // LazyWait itself holds other data
+  const out = await DC.collect(db, source, { op_date: D, slot: '13:00', trigger: 'schedule', sleep: nosleep, nowMs: () => R.slotAt(D, '13:00') + 10 * 60e3 });
+  assert.equal(out.outcome, 'success');
+  assert.equal(out.orders, 3);
+  assert.ok(!asked.includes('list_orders') && !asked.includes('get_order'));       // orders came from the store
+  assert.ok(asked.includes('get_delivery_kpis'));                                   // dispatch stays with this collector
+  const rows = db.prepare('SELECT class, driver, staff_present FROM dt_orders ORDER BY created_at').all().map((x) => [x.class, x.driver, x.staff_present]);
+  assert.deepEqual(rows, [['DRV', 'محمد علي', null], ['LWA', null, 0], ['UNK', null, 1]]);
+  assert.equal(db.prepare('SELECT kind FROM dt_snapshots WHERE slot=?').get('13:00').kind, 'live');
+  const dump = db.prepare('SELECT * FROM dt_orders').all().map((x) => JSON.stringify(x)).join();
+  assert.ok(!dump.includes('SYNTH CASHIER'));
+
+  // a partial store pass: LazyWait is read directly
+  st.run(R.slotAt(D, '14:00') + 5 * 60e3, 'PARTIAL');
+  const lw = fakeLazyWait({ orders: [ord(A, '13:30', 'pickup')] });
+  await DC.collect(db, lw.source, { op_date: D, slot: '14:00', trigger: 'schedule', sleep: nosleep, nowMs: () => R.slotAt(D, '14:00') + 10 * 60e3 });
+  assert.ok(lw.asked.includes('list_orders'));
+});
+
+test('Driver collector: never reads the store\'s cashier column, and calls only the driver brief\'s LazyWait tools', () => {
+  for (const sql of [DC.STORE_ORDERS_SQL, DC.STORE_PAYMENTS_SQL]) {
+    assert.doesNotMatch(sql, /cashier|customer|\*/i);
+  }
+  const all = { listBranches() {}, listOrdersPage() {}, getOrder() {}, channelSales() {}, deliveryKpis() {}, salesSummary() {}, searchMenu() {} };
+  assert.deepEqual(Object.keys(DC.driverOnly(all)).sort(), [...DC.DRIVER_METHODS].sort());
+  const fs = require('node:fs');
+  for (const f of ['dtcollect.js', 'drivertrack.js']) {
+    const src = fs.readFileSync(require.resolve(`../src/${f}`), 'utf8');
+    assert.doesNotMatch(src, /get_sales_summary|search_menu_items|salesSummary|searchMenu/);
+  }
 });
