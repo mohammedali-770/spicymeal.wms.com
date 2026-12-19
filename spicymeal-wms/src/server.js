@@ -60,7 +60,8 @@ const clientIp = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers
 //   15 minutes, even with the right password. A password reset by the administrator unlocks it.
 const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, LOGIN_WINDOW_MS = 15 * 60e3;
 const minutesLeft = (until, t) => Math.max(1, Math.ceil((until - t) / 60e3));
-route('POST', '/api/login', null, ({ db, body, req, res, failedLogins }) => {
+// Checks the username and password and opens a session; returns the user and the session's token.
+function signIn({ db, body, req, failedLogins }) {
   const email = String(body.email || '').trim();
   const key = `${clientIp(req)}|${email.toLowerCase()}`;
   const t = Date.now();
@@ -87,8 +88,40 @@ route('POST', '/api/login', null, ({ db, body, req, res, failedLogins }) => {
   const exp = new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), u.id, exp);
+  return { u, token, exp };
+}
+route('POST', '/api/login', null, (ctx) => {
+  const { u, token } = signIn(ctx);
+  ctx.res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  return publicUser(ctx.db, u);
+});
+// The phone app signs in the same way, with the same rules and session length, but gets the token back
+// to keep in the phone's secure storage and send as "Authorization: Bearer <token>". No cookie is set.
+route('POST', '/api/app/login', null, (ctx) => {
+  const { u, token, exp } = signIn(ctx);
+  return { token, expires_at: exp, user: publicUser(ctx.db, u) };
+});
+// The phone app opens screens of the website inside itself. It asks for a one-time link (good for one minute),
+// and opening that link starts a normal website session in the app's browser, so the person is not asked to
+// sign in again. Only the hash of "link:" + code is kept, so a code never works as a session token itself.
+const LINK_SECONDS = 60;
+const SAFE_HASH = /^#\/[A-Za-z0-9\-_/?=&.%]*$/;
+route('POST', '/api/app/web-link', [], ({ db, user }) => {
+  const code = newToken();
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken('link:' + code), user.id, new Date(Date.now() + LINK_SECONDS * 1e3).toISOString());
+  return { path: `/api/app/open?code=${code}`, expires_in: LINK_SECONDS };
+});
+route('GET', '/api/app/open', null, ({ db, query, res }) => {
+  const code = /^[0-9a-f]{64}$/.test(String(query.code || '')) ? query.code : null;
+  const key = code && hashToken('link:' + code);
+  const s = key && db.prepare(`SELECT u.id, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1`).get(key);
+  if (key) db.prepare('DELETE FROM sessions WHERE token=?').run(key); // one use only, used or not
+  const to = SAFE_HASH.test(String(query.to || '')) ? query.to : '#/panel';
+  if (!s || Date.parse(s.expires_at) <= Date.now()) return { redirect: '/' }; // the sign-in page
+  const token = newToken();
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), s.id, new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString());
   res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
-  return publicUser(db, u);
+  return { redirect: '/' + to };
 });
 route('POST', '/api/logout', [], ({ db, token, res }) => {
   db.prepare('DELETE FROM sessions WHERE token=?').run(token);
@@ -629,7 +662,10 @@ function createServer({ dbFile }) {
 
       // Blocks requests sent from other websites. Raw routes (the WhatsApp webhook) are called by Meta's servers
       // without a sign-in cookie and check their own signature.
-      if (req.method !== 'GET' && !r.raw) {
+      // The phone app sends its session token in the Authorization header. A browser cannot add that header to
+      // a request from another website without the token itself, so such requests skip the cookie checks below.
+      const bearer = /^Bearer ([0-9a-f]{64})$/i.exec(String(req.headers.authorization || ''))?.[1] ?? null;
+      if (req.method !== 'GET' && !r.raw && !bearer) {
         if (String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
           throw new S.AppError(415, 'Content-Type must be application/json'); // cross-site forms cannot send this without asking first
         }
@@ -641,7 +677,7 @@ function createServer({ dbFile }) {
           throw new S.AppError(403, 'This request did not come from the SpicyMeal ERP screens. Open the system from its own address and try again.');
         }
       }
-      const cookieToken = cookie(req, 'wms_session');
+      const cookieToken = bearer ?? cookie(req, 'wms_session');
       const token = cookieToken ? hashToken(cookieToken) : null; // sessions are stored by the hash of the cookie's token
       let user = null;
       if (r.roles !== null) {
@@ -656,6 +692,7 @@ function createServer({ dbFile }) {
       const query = Object.fromEntries(url.searchParams);
       const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
+      if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && out.file) { // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
