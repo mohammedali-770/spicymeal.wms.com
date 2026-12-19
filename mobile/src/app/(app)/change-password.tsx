@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { Banner, Button, Card, Field, Screen, T } from '@/components/ui';
+import { Button, Card, Field, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -27,16 +27,17 @@ export default function ChangePassword() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen>
+      <TopBar title={t('Account')} icon="person" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.xl, gap: space.lg }} keyboardShouldPersistTaps="handled">
-          <T size="xl" bold>{t('Choose a new password')}</T>
-          <Banner tone="info">{t('This is your first sign-in. Choose your own password to continue.')}</Banner>
-          <Card style={{ gap: space.lg }}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space.lg, gap: space.md }} keyboardShouldPersistTaps="handled">
+          <PageHead icon="key" title={t('Choose a new password')} />
+          <Note tone="gold">{t('This is your first sign-in. Choose your own password to continue.')}</Note>
+          <Card bodyStyle={{ gap: space.lg }}>
             <Field label={t('Current password')} value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
             <Field label={t('New password')} value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" textContentType="newPassword" />
             <Field label={t('Type the new password again')} value={again} onChangeText={setAgain} secureTextEntry autoComplete="new-password" />
-            {error ? <T style={{ color: color.bad }}>{t(error)}</T> : null}
+            {error ? <Note tone="bad">{t(error)}</Note> : null}
             <Button label={t('Save')} onPress={save} busy={busy} disabled={!current || !next || !again} />
           </Card>
           <Button label={t('Sign out')} kind="plain" onPress={signOut} />

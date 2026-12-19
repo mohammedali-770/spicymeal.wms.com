@@ -1,12 +1,16 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Banner, Button, Card, Field, Screen, T } from '@/components/ui';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button, Field, Note, T } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { color, space } from '@/lib/theme';
+import { color, font, grad, radius, space } from '@/lib/theme';
 
+// The website's sign-in: crimson lacquer stage, the logo in a gold ring, a white card.
 export default function SignIn() {
   const { signIn, t, notice, lang, setLang } = useSession();
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,35 +26,52 @@ export default function SignIn() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <LinearGradient colors={grad.stage.colors} locations={grad.stage.locations} start={{ x: 0.1, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ flex: 1 }}>
+      <View style={[s.rings, { top: insets.top + 40 }]} pointerEvents="none">
+        {[360, 300, 240].map((d) => <View key={d} style={[s.ring, { width: d, height: d, borderRadius: d / 2 }]} />)}
+      </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled">
-          <View style={s.brand}>
-            <Image source={require('../../assets/icon.png')} style={s.logo} accessibilityIgnoresInvertColors />
-            <T size="xxl" bold>{t('SpicyMeal')}</T>
-            <T muted>{t('Use the account provided by the warehouse.')}</T>
-          </View>
-          {notice ? <Banner tone="info">{t(notice)}</Banner> : null}
-          <Card style={{ gap: space.lg }}>
-            <Field label={t('Username')} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-              autoComplete="username" textContentType="username" returnKeyType="next" />
-            <Field label={t('Password')} value={password} onChangeText={setPassword} secureTextEntry
-              autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={submit} />
-            {error ? <T style={{ color: color.bad }}>{t(error)}</T> : null}
-            <Button label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password} />
-          </Card>
-          <Pressable accessibilityRole="button" onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={s.lang} hitSlop={12}>
-            <T bold style={{ color: color.goldInk }}>{lang === 'ar' ? 'English' : 'العربية'}</T>
+        <ScrollView contentContainerStyle={[s.wrap, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+          <Pressable accessibilityRole="button" onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={s.lang} hitSlop={10}>
+            <Text style={[s.langText, { fontFamily: font(lang === 'ar' ? 'en' : 'ar', '600') }]}>{lang === 'ar' ? 'English' : 'العربية'}</Text>
           </Pressable>
+          <View style={s.brand}>
+            <View style={s.logoRing}>
+              <View style={s.logoDisc}><Image source={require('../../assets/icon.png')} style={s.logo} accessibilityIgnoresInvertColors /></View>
+            </View>
+            <Text style={[s.title, { fontFamily: font(lang, '700') }]}>
+              {t('SpicyMeal')} <Text style={{ color: color.gold300 }}>{t('ERP System')}</Text>
+            </Text>
+          </View>
+          <View style={s.card}>
+            <View style={{ gap: 4 }}>
+              <T size="xl" weight="600">{t('Sign in')}</T>
+              <T muted>{t('Use the account provided by the warehouse.')}</T>
+            </View>
+            {notice ? <Note tone="info">{t(notice)}</Note> : null}
+            <Field label={t('Username')} required value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+              autoComplete="username" textContentType="username" returnKeyType="next" />
+            <Field label={t('Password')} required value={password} onChangeText={setPassword} secureTextEntry
+              autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={submit} />
+            {error ? <Note tone="bad">{t(error)}</Note> : null}
+            <Button label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password} />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </Screen>
+    </LinearGradient>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { flexGrow: 1, justifyContent: 'center', padding: space.xl, gap: space.xl },
-  brand: { alignItems: 'center', gap: space.sm },
-  logo: { width: 88, height: 88, borderRadius: 20 },
-  lang: { alignSelf: 'center', padding: space.md },
+  wrap: { flexGrow: 1, paddingHorizontal: space.xl, gap: space.xl },
+  rings: { position: 'absolute', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', width: 360, height: 360 },
+  ring: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)' },
+  lang: { alignSelf: 'flex-end', paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)' },
+  langText: { color: '#fff', fontSize: 13 },
+  brand: { alignItems: 'center', gap: space.lg, marginTop: space.xl },
+  logoRing: { width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(243,229,171,0.45)', backgroundColor: 'rgba(255,255,255,0.06)' },
+  logoDisc: { width: 104, height: 104, borderRadius: 52, backgroundColor: '#fbf7ef', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: color.gold400, boxShadow: '0 10px 24px -8px rgba(60,4,14,0.6)' },
+  logo: { width: 84, height: 84, borderRadius: 42 },
+  title: { color: '#fff', fontSize: 26, textAlign: 'center', letterSpacing: -0.3 },
+  card: { backgroundColor: '#fff', borderRadius: radius.xl, padding: space.xl, gap: space.lg, borderWidth: 1, borderColor: 'rgba(243,229,171,0.6)', boxShadow: '0 4px 10px -2px rgba(52,38,22,0.08), 0 24px 52px -10px rgba(40,6,14,0.45)' },
 });

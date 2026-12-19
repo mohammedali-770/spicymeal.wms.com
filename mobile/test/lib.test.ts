@@ -100,8 +100,8 @@ test('Arabic: phrases, filled-in values, and unknown server messages left in Eng
   assert.equal(translate('ar', 'A brand new server message'), 'A brand new server message');
 });
 
-test('dates use the Gregorian calendar in both languages', () => {
-  assert.equal(fmtDate('2026-12-19', 'en'), '19 Dec');
-  assert.match(fmtDate('2026-12-19', 'ar'), /19/);
+test('dates are written like the website: day/month/year in both languages', () => {
+  assert.equal(fmtDate('2026-12-19', 'en'), '19/12/2026');
+  assert.equal(fmtDate('2026-12-19', 'ar'), '19/12/2026');
   assert.equal(fmtDate('not a date', 'en'), 'not a date');
 });

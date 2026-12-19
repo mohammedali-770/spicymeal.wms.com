@@ -1,15 +1,26 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '@/lib/session';
-import { color } from '@/lib/theme';
+import { color, font } from '@/lib/theme';
 
+// The website's driver areas (Today, My Tasks) as tabs, plus the account.
 export default function DriverTabs() {
-  const { t } = useSession();
+  const { t, lang, pending } = useSession();
+  const insets = useSafeAreaInsets();
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: color.accent, tabBarInactiveTintColor: color.ink3, tabBarStyle: { backgroundColor: color.panel, borderTopColor: color.line } }}>
-      <Tabs.Screen name="index" options={{ title: t('Today'), tabBarIcon: ({ color: c, size }) => <Ionicons name="car-outline" color={c as string} size={size} /> }} />
-      <Tabs.Screen name="tasks" options={{ title: t('Tasks'), tabBarIcon: ({ color: c, size }) => <Ionicons name="checkbox-outline" color={c as string} size={size} /> }} />
-      <Tabs.Screen name="account" options={{ title: t('Account'), tabBarIcon: ({ color: c, size }) => <Ionicons name="person-circle-outline" color={c as string} size={size} /> }} />
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: color.accent,
+        tabBarInactiveTintColor: color.ink3,
+        tabBarLabelStyle: { fontFamily: font(lang, '600'), fontSize: 11 },
+        tabBarStyle: { height: 60 + insets.bottom, backgroundColor: '#fff', borderTopColor: color.line, boxShadow: '0 -6px 18px -12px rgba(52,38,22,0.25)' },
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: t('Today'), tabBarBadge: pending.length || undefined, tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'car' : 'car-outline'} color={c as string} size={24} /> }} />
+      <Tabs.Screen name="tasks" options={{ title: t('My Tasks'), tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'checkbox' : 'checkbox-outline'} color={c as string} size={24} /> }} />
+      <Tabs.Screen name="account" options={{ title: t('Account'), tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} color={c as string} size={24} /> }} />
     </Tabs>
   );
 }

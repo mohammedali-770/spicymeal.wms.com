@@ -49,7 +49,17 @@ const AR: Record<string, string> = {
   // other roles, until their screens are in the app
   'Open the website': 'افتح الموقع',
   'Your screens are coming to the app soon. Until then, use the website.': 'شاشاتك قادمة إلى التطبيق قريبًا. حتى ذلك الحين، استخدم الموقع.',
+  'Branch': 'الفرع', 'Warehouse Manager': 'مدير المستودع', 'Accountant': 'المحاسب', 'CFO': 'المدير المالي',
+  'Maintenance Supervisor': 'مشرف الصيانة', 'Technician': 'الفني', 'Administrator': 'مسؤول النظام',
   // driver
+  'Updated': 'محدَّث',
+  'Warehouse': 'المستودع',
+  'Factory': 'المصنع',
+  'View tasks': 'عرض المهام',
+  'ERP System': 'نظام ERP',
+  'My Day': 'يومي',
+  'Driver': 'السائق',
+  'Delivered at {t}': 'تم التوصيل الساعة {t}',
   'Today': 'اليوم',
   'Tasks': 'المهام',
   'My Tasks': 'مهامي',
