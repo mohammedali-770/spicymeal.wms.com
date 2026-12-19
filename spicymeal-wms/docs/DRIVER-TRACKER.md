@@ -15,8 +15,17 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
   the moment they arrive. Then it classifies, stores the order's current state, adds change events, writes the hour's snapshot, and
   rebuilds as **Recovered** every earlier hour of the day that has no snapshot. If yesterday still has gaps, one more read of
   yesterday rebuilds them.
+- **Shared LazyWait orders store.** Once the shared store (`lw_orders`, filled by `src/lwsync.js` from the Sales Intelligence work) is
+  installed, a scheduled or manual hour first waits up to 15 minutes for the store's hourly pass (it starts at minute 5 and also reads
+  the detail of the generic deliveries this module needs). If that pass read every branch, the hour's orders come from the store, and
+  only dispatch (and the 01:00 channel totals) are read from LazyWait. If the pass was partial, failed or late, or the day holds
+  archive rows, LazyWait is read directly as above. History rebuilds and yesterday's recovery always read LazyWait directly. The store
+  also keeps the cashier's name for other screens; this module names its columns one by one and never reads that column (tested).
+  One difference: the store never removes an order, so an order deleted in LazyWait is not marked "gone" on store-fed hours.
 - **Read only.** `src/lwsource.js` refuses every LazyWait tool that is not on its list (`list_branches`, `list_orders`, `get_order`,
-  `get_channel_sales`, `get_delivery_kpis`, `get_driver_roster_summary`, `get_driver_rating_summary`).
+  `get_channel_sales`, `get_delivery_kpis`, `get_driver_roster_summary`, `get_driver_rating_summary`). Other modules may add tools
+  to that list; the driver collector wraps the source so it can only call list_branches, list_orders, get_order, get_channel_sales
+  and get_delivery_kpis (tested).
 - **Code:** rules `src/dtrules.js`, storage and reports `src/drivertrack.js`, collector `src/dtcollect.js`, LazyWait client
   `src/lwmcp.js`, screens `public/drivertrack.js`, tests `test/dtrules.test.js`, `test/drivertrack.test.js`, `test/dtcollect.test.js`.
 
