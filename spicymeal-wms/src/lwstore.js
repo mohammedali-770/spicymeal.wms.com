@@ -338,11 +338,12 @@ function writer(db) {
       for (const k of ORDER_KEYS) p[k] = row[k] === undefined ? null : row[k];
       upsert.run(p);
       if (payments) { delPay.run(row.order_ref); payments.forEach((x, i) => insPay.run(row.order_ref, i, x.method ?? null, x.amount_h, x.pay_class)); }
-      if (items) {
-        delItems.run(row.order_ref);
-        items.forEach((x, i) => insItem.run(row.order_ref, i, x.menu_item_id ?? null, x.name ?? null, x.quantity_m, x.unit_price_n ?? null,
-          x.total_n ?? null, x.addons ?? null, x.is_refunded ? 1 : 0));
-      }
+      if (items) this.writeItems(row.order_ref, items);
+    },
+    writeItems(orderRef, items) {
+      delItems.run(orderRef);
+      (items || []).forEach((x, i) => insItem.run(orderRef, i, x.menu_item_id ?? null, x.name ?? null, x.quantity_m, x.unit_price_n ?? null,
+        x.total_n ?? null, x.addons ?? null, x.is_refunded ? 1 : 0));
     },
   };
 }
