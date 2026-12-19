@@ -33,6 +33,8 @@ function dtWire(main, tab) {
   const p = $('[data-print]', main);
   if (p) p.onclick = () => window.print();
 }
+// a day n days before today (Riyadh), as YYYY-MM-DD
+const dtDaysBack = (n) => { const t = state.me?.today || new Date().toISOString().slice(0, 10); return new Date(Date.parse(`${t}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10); };
 const dtPrintBtn = '<button class="btn" data-print>Print / PDF</button>';
 const dtMatrix = (m) => `<table class="t"><thead><tr><th></th><th class="num">Paid</th><th class="num">Open</th><th class="num">Void</th><th class="num">Refund</th></tr></thead><tbody>
   ${[...DT_CH, ['PCK', 'Pickup / in store']].map(([c, l]) => `<tr><td>${l}</td>${['P', 'O', 'V', 'R'].map((s) => `<td class="num">${dtN(m?.[c]?.[s] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -160,8 +162,8 @@ async function dtMonitor(main, q, top) {
       ${r.runs.map((x) => `<tr class="${x.outcome === 'success' ? '' : 'warnrow'}"><td data-noi18n>${fmtDate(x.op_date)}</td><td data-noi18n>${esc(x.slot || '')}</td><td>${{ schedule: 'Scheduled', manual: 'Manual', recovery: 'Recovery', history: 'History rebuild' }[x.trigger]}</td>
         <td>${{ success: 'Success', partial: 'Partial', failed: 'Failed', skipped: 'Skipped' }[x.outcome]}${x.error_code ? ` <span class="muted" data-noi18n>${esc(x.error_code)}</span>` : ''}</td><td data-noi18n class="nowrap">${esc(String(x.started_at).slice(0, 16).replace('T', ' '))} UTC</td>
         <td class="num">${dtN(x.orders)}</td><td class="num">${dtN(x.requests)}</td><td>${x.branches_failed.map((b) => `<span data-noi18n>${esc(b)}</span>`).join(', ')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No collections yet.</div>'}</div>
-    ${state.me?.role === 'ADMIN' && r.lazywait_connected ? `<form class="card card-b no-print" id="dt-rb"><h3 style="margin:0">Rebuild history from LazyWait</h3><div class="form-grid"><label class="f">From<input class="input" type="date" name="from" value="2026-11-05" required></label><label class="f">To<input class="input" type="date" name="to" required></label></div>
-      <div class="muted">Days that already have a final snapshot are skipped. Rebuilt days are marked “Recovered”.</div><div class="row"><div class="grow"></div><button class="btn primary">Start</button></div></form>` : ''}</div>`;
+    ${state.me?.role === 'ADMIN' && r.lazywait_connected ? `<form class="card card-b no-print" id="dt-rb"><h3 style="margin:0">Rebuild history from LazyWait</h3><div class="form-grid"><label class="f">From<input class="input" type="date" name="from" value="${dtDaysBack(45)}" required></label><label class="f">To<input class="input" type="date" name="to" value="${dtDaysBack(1)}" required></label></div>
+      <div class="muted">The last 45 days are what the reports need; older days can be added the same way. Days that already have a final snapshot are skipped. Rebuilt days are marked “Recovered”.</div><div class="row"><div class="grow"></div><button class="btn primary">Start</button></div></form>` : ''}</div>`;
   const f = $('#dt-rb', main);
   if (f) f.onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/api/drivers/rebuild', Object.fromEntries(new FormData(f))); toast('Rebuild started'); DeliveryDrivers(main, null, { tab: 'monitor' }); } catch (err) { toast(err.message, true); } };
 }

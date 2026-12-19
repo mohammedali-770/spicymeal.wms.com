@@ -24,7 +24,7 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
 
 - **One hour:** Collection runs are append-only, so running an hour again adds a second snapshot (`…/1500_r2`); the screens pick one
   (success before partial, then on time, late, manual, recovered, then the latest). From the API: `POST /api/drivers/run {date, slot}`.
-- **Whole days (history):** administrator, Collection tab, "Rebuild history from LazyWait" (from 5 Nov 2026). Days that already have a
+- **Whole days (history):** administrator, Collection tab, "Rebuild history from LazyWait". It suggests the last 45 days (what the reports need, per Ahmed); older days can be added the same way. Days that already have a
   final 01:00 snapshot are skipped. Rebuilt hours come from the orders' creation times and are marked Recovered.
 - **From a file:** "Bring in a file" takes `spicymeal.lwdrivers.v1` (`{format, retrievals: [{op_date, slot, trigger, started_at,
   retrieved_at, expected_branches, branches: [{id, name_en, name_ar, ok, orders: [list_orders rows]}], dispatch?, channel_sales?}]}`).
@@ -53,6 +53,6 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
 
 ## Not done yet
 
-- Decision D3 (bring in the old tracker's hourly files for 5 Nov – 16 Dec) is open. The reference repo has only 5–21 Nov.
+- D3 (Ahmed, 19 Dec 2026): the old tracker's files are not imported; all history comes from LazyWait through the rebuild.
 - The acceptance figures for November and December (brief section 8, tests 2 to 4) need the history rebuild, which needs LazyWait's
   address and key. The 29 names and 674 paid orders of 5 Nov are already checked against LazyWait's channel totals in the tests.

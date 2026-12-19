@@ -3006,6 +3006,7 @@ const AR = {
   'No collections yet.': 'لا توجد عمليات تجميع بعد.',
   'Rebuild history from LazyWait': 'إعادة بناء السجل من LazyWait',
   'Days that already have a final snapshot are skipped. Rebuilt days are marked “Recovered”.': 'تُتجاوز الأيام التي لها لقطة نهائية. وتُعلّم الأيام المعاد بناؤها «مُستعاد».',
+  'The last 45 days are what the reports need; older days can be added the same way.': 'آخر 45 يومًا هي ما تحتاجه التقارير؛ ويمكن إضافة أيام أقدم بالطريقة نفسها.',
   'Start': 'ابدأ',
   'Rebuild started': 'بدأت إعادة البناء',
   'A delivery-driver file (format spicymeal.lwdrivers.v1) with one or more days of LazyWait orders. Each day is added as new snapshots; nothing already here is changed.': 'ملف سائقي التوصيل (بصيغة spicymeal.lwdrivers.v1) فيه يوم أو أكثر من طلبات LazyWait. يُضاف كل يوم كلقطات جديدة؛ ولا يتغير شيء موجود.',
