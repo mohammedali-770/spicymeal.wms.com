@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','CASH_COLLECTOR')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','CASH_COLLECTOR','MARKETING')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -1674,12 +1674,12 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), then the cash collector: the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','CASH_COLLECTOR')";
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), then the cash collector and marketing: the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','CASH_COLLECTOR','MARKETING')";
 const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password'];
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
-  if (usersSql.includes("'CASH_COLLECTOR'")) return;
+  if (usersSql.includes("'MARKETING'")) return;
   // the later columns (lockout counters…) are carried over too, so nobody's state is lost in the rebuild
   const late = LATE_COLUMNS.users.filter((c) => hasColumn(db, 'users', c.split(' ')[0]));
   const copy = [...USER_COLS.filter((c) => hasColumn(db, 'users', c)), ...late.map((c) => c.split(' ')[0]).filter((c) => !USER_COLS.includes(c))].join(', ');
@@ -1824,9 +1824,10 @@ function openDb(file) {
   const existing = hasTable(db, 'items');
   if (version < 2 && existing) { migrateToV2(db); migrated = true; }
   if (version < 3 && existing) { migrateToV3(db); migrated = true; }
-  if (existing && hasTable(db, 'users') && !db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'CASH_COLLECTOR'")) { migrateUserRoles(db); migrated = true; }
+  if (existing && hasTable(db, 'users') && !db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'MARKETING'")) { migrateUserRoles(db); migrated = true; }
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
+  db.exec(require('./crmschema').SQL);
   ensureLateColumns(db);
   widenCalendarRepeat(db);
   widenChangeRequests(db);

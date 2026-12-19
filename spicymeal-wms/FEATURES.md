@@ -21,6 +21,7 @@ Each person has their own login and sees only the applications and screens their
 | CFO | Approves and pays, sets budgets, closes the months |
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
 | Technician | Sees and finishes their own jobs |
+| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level |
 | Administrator | Users, branches, items, settings, staff and schedules |
 
 ## Home and getting around
@@ -174,6 +175,33 @@ Each person has their own login and sees only the applications and screens their
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
+## Customers & Campaigns (administrator and marketing; the CFO sees it with numbers masked)
+
+- **Customer profiles from LazyWait orders.** Every night the system reads yesterday's orders from LazyWait
+  (read only) and links each one to the customer's mobile number. One customer is one valid Saudi mobile number.
+  Staff, branch and delivery-relay phones (very many orders) are left out. History is pulled from 1 January 2026,
+  a few weeks at a time at night.
+- **Numbers are protected.** A number is stored only encrypted, and matched by a keyed code. Screens show it masked
+  (+966 5•• ••• 567). Only the administrator and marketing can show a full number (logged, at most 60 an hour) or
+  download a contact file (logged). Customer names, cashier and driver names are not stored.
+- **Complete days only.** Each branch's day is checked against LazyWait's own totals (settled orders and gross).
+  Campaign lists and results use only days where every branch matches. The Data health tab shows the rest.
+- **Profile per customer.** First and last visit, visit days, revenue before VAT (since the history start and the
+  last 365 days), usual gap, stage (new, active, came back, reduced activity, at risk, lapsed), usual way of ordering,
+  favourite meal, home branch, high spender / frequent / loyal tags, RFM scores.
+- **Campaigns cut into levels.** The five campaigns prepared so far are ready to build (Second visit, Third visit,
+  We miss you, Valuable lapsed, Al-Zuhur win-back). A list is frozen on the newest complete day and split at random
+  into 10 equal levels (Campaign 4: 500 and the rest; Al-Zuhur: one list). Building again makes a new version.
+- **One level at a time.** Getting a level's file checks it again: people who ordered since, opted out, are in
+  another released file or are shared numbers are left out; a number twice stops the release. The file is Excel
+  (.xlsx) with the phone column as text (9665XXXXXXXX) and the message variables. Nothing is sent by the system:
+  the owner sends the file from LazyWait.
+- **Results after 14 days.** Who came back among the people messaged, against the same campaign's people not
+  messaged yet, with the difference and its range, spend incl. VAT and revenue before VAT. Then: run the next level,
+  change one thing, or stop. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
+  delivery counts are filled in by themselves.
+- **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
+
 ## Payments
 
 - **Payables Calendar.** Everything owed to suppliers and contractors, grouped by when it falls due.
@@ -311,6 +339,10 @@ stored.
 ## Not built yet
 
 - Pulling LazyWait sales directly from LazyWait's own servers (today a file is brought in, or a scheduled job pushes it).
+  Customers & Campaigns does read LazyWait directly, once LazyWait gives the server an address and a read-only key.
+- Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
+  (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
+  the two levels sent in November from the owner's own files.
 - Payroll, leave and attendance.
 - A separate HR login and a read-only General Manager login.
 - Sending e-invoices to ZATCA.

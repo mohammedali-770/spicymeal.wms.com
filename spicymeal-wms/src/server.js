@@ -35,6 +35,11 @@ const FX = require('./fixedassets');
 const VT = require('./vat');
 const SL = require('./sales');
 const CC = require('./cashcollect');
+const CRM = require('./crmcampaigns');
+const CRMV = require('./crmview');
+const CRMK = require('./crmcollect');
+const CRMS = require('./crmsource');
+const CRMCORE = require('./crmcore');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -394,6 +399,34 @@ route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => C
 route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
 route('POST', '/api/lazywait/push', null, ({ db, body, req }) => SL.push(db, req.headers.authorization, body), { maxBody: 8e6 });
 
+// Customer insights and WhatsApp campaign levels (numbers: ADMIN and MARKETING only; the CFO sees masked figures)
+const MKT = 'MARKETING';
+const CRM_SEE = [ADM, MKT, CFO], CRM_NUM = [ADM, MKT];
+const crmKeys = () => {
+  if (!CRMCORE.keysConfigured()) throw new S.AppError(503, 'Customer number keys are not set up on the server yet (CRM_PHONE_HASH_KEY, CRM_PHONE_ENC_KEY).');
+  return CRMCORE.keysFromEnv();
+};
+route('GET', '/api/crm/overview', CRM_SEE, ({ db, user }) => CRMV.overview(db, user));
+route('GET', '/api/crm/health', CRM_SEE, ({ db, user, query }) => CRMV.health(db, user, query));
+route('POST', '/api/crm/pull-day', [ADM], async ({ db, body }) => {
+  const src = CRMS.fromEnv();
+  if (!src) throw new S.AppError(503, 'LazyWait is not connected yet (LW_MCP_URL, LW_MCP_TOKEN).');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day || ''))) throw new S.AppError(400, 'Choose a day');
+  const branches = (await CRMK.refreshBranches(db, src)).filter((b) => b.active).map((b) => b.id);
+  return CRMK.collectDay(db, src, crmKeys(), body.day, body.branch ? [String(body.branch)] : branches, { budget: { left: 20000 } });
+});
+route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.customer(db, user, crmKeys(), body)); // POST: the number never goes in an address
+route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
+route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
+route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOuts(db, user, crmKeys(), body), { maxBody: 2e6 });
+route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
+route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
+route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/decide', CRM_NUM, ({ db, user, params, body }) => CRM.decide(db, user, { ...body, ...params }));
+
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
 route('GET', '/api/expense-categories', RSEE, ({ db, user }) => RC.listCategories(db, user));
@@ -688,6 +721,10 @@ function createServer({ dbFile }) {
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         return fs.createReadStream(out.file).on('error', () => res.destroy()).pipe(res);
       }
+      if (out && Buffer.isBuffer(out.download)) { // a contact file: never cached, always saved as a file
+        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(out.name)}` });
+        return res.end(out.download);
+      }
       if (out && typeof out.text === 'string' && Object.keys(out).length === 1) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(out.text); }
       send(200, out ?? { ok: true });
     } catch (e) {
@@ -717,6 +754,25 @@ if (require.main === module) {
   const backup = () => { try { const f = backupNow(db, backupDir); if (f) console.log(`Backup saved: ${f}`); } catch (e) { console.error('Backup failed:', e.message); } };
   backup();
   setInterval(backup, 3600e3).unref();
+  // Customer insights: the nightly LazyWait pull (02:30 Riyadh), then profiles and send records. Needs LW_MCP_URL/TOKEN and the CRM keys.
+  let crmBusy = false;
+  const crmNight = async () => {
+    const t = new Date(Date.now() + 3 * 3600e3).toISOString();
+    const today = t.slice(0, 10), hm = t.slice(11, 16);
+    if (crmBusy || hm < '02:30' || CRMK.getSetting(db, 'nightly_done') === today) return;
+    const src = CRMS.fromEnv();
+    if (!src || !CRMCORE.keysConfigured()) return;
+    crmBusy = true;
+    try {
+      const run = await CRMK.nightly(db, src, CRMCORE.keysFromEnv(), { today, budgetCalls: Number(process.env.CRM_CALLS_PER_NIGHT || 40000), gapMs: Number(process.env.CRM_CALL_GAP_MS || 50) });
+      const through = CRMK.completeThrough(db);
+      if (through) require('./crmprofiles').rebuild(db, through);
+      await CRM.matchSends(db, src, { today }).catch(() => 0);
+      CRMK.setSetting(db, 'nightly_done', today);
+      console.log(`Customer insights: nightly pull done (${run.calls} calls, ${run.orders} orders, ${run.errors} errors${run.note ? `, ${run.note}` : ''})`);
+    } catch (e) { console.error('Customer insights nightly pull failed:', e.code || 'error'); } finally { crmBusy = false; }
+  };
+  setInterval(() => { crmNight(); }, 10 * 60e3).unref();
   server.listen(port, process.env.HOST || undefined, () => { // HOST=127.0.0.1 behind a reverse proxy
     console.log(`SpicyMeal ERP running on http://localhost:${port}`);
     if (seeded) console.log('Database created and master data loaded (warehouse: 87 items, factory: 34 items, 17 branches). See README for logins.');
