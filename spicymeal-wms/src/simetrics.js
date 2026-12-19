@@ -287,11 +287,10 @@ function delivery(db, q, nowMs) {
   const p = period(db, q, nowMs);
   // drivers by exact name, never merged; PAID only (DASHBOARD_SPEC §7.1 #6); first/last seen over all history (§7.1 #7)
   const drivers = db.prepare(`SELECT o.driver_name, group_concat(DISTINCT o.lw_branch) branches, count(*) paid, sum(o.total_h) v,
-        coalesce(sum(p.cash_h),0) cash_h, count(DISTINCT o.biz_date) days,
-        (SELECT min(biz_date) FROM lw_orders x WHERE x.driver_name = o.driver_name AND x.status='PAID') first_seen,
-        (SELECT max(biz_date) FROM lw_orders x WHERE x.driver_name = o.driver_name AND x.status='PAID') last_seen
-      FROM lw_orders o LEFT JOIN (SELECT order_ref, sum(amount_h) cash_h FROM lw_order_payments WHERE pay_class='Cash' GROUP BY order_ref) p ON p.order_ref = o.order_ref
-      WHERE o.status='PAID' AND o.order_type_class='Driver-named' AND o.biz_date BETWEEN ? AND ?${bWhere(p, 'o.')} GROUP BY o.driver_name ORDER BY paid DESC`).all(p.from, p.to, ...bArgs(p));
+        coalesce(sum((SELECT sum(x.amount_h) FROM lw_order_payments x WHERE x.order_ref = o.order_ref AND x.pay_class = 'Cash')),0) cash_h, count(DISTINCT o.biz_date) days
+      FROM lw_orders o WHERE o.status='PAID' AND o.order_type_class='Driver-named' AND o.biz_date BETWEEN ? AND ?${bWhere(p, 'o.')} GROUP BY o.driver_name ORDER BY paid DESC`).all(p.from, p.to, ...bArgs(p));
+  const seen = db.prepare("SELECT min(biz_date) a, max(biz_date) b FROM lw_orders WHERE driver_name = ? AND status = 'PAID'");
+  for (const d of drivers) { const x = seen.get(d.driver_name); d.first_seen = x.a; d.last_seen = x.b; }
   const other = new Map(db.prepare(`SELECT driver_name, sum(status IN ('REFUND','VOID_REVERSAL')) refunds, sum(status='CANCELLED') cancelled FROM lw_orders
       WHERE order_type_class='Driver-named' AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY driver_name`).all(p.from, p.to, ...bArgs(p)).map((r) => [r.driver_name, r]));
   const o2p = db.prepare(`SELECT driver_name, biz_date, o2p_min FROM lw_orders WHERE status='PAID' AND order_type_class='Driver-named' AND o2p_min IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)}`).all(p.from, p.to, ...bArgs(p));
@@ -313,8 +312,8 @@ function driverDays(db, q, nowMs) {
   const p = period(db, q, nowMs);
   const name = String(q.driver ?? '');
   if (!name) throw bad('Choose a driver');
-  return { period: pub(p), driver: name, days: db.prepare(`SELECT o.biz_date, o.lw_branch, count(*) paid, sum(o.total_h) v, coalesce(sum(p.cash_h),0) cash_h FROM lw_orders o
-      LEFT JOIN (SELECT order_ref, sum(amount_h) cash_h FROM lw_order_payments WHERE pay_class='Cash' GROUP BY order_ref) p ON p.order_ref = o.order_ref
+  return { period: pub(p), driver: name, days: db.prepare(`SELECT o.biz_date, o.lw_branch, count(*) paid, sum(o.total_h) v,
+      coalesce(sum((SELECT sum(x.amount_h) FROM lw_order_payments x WHERE x.order_ref = o.order_ref AND x.pay_class = 'Cash')),0) cash_h FROM lw_orders o
       WHERE o.status='PAID' AND o.driver_name = ? AND o.biz_date BETWEEN ? AND ?${bWhere(p, 'o.')} GROUP BY o.biz_date, o.lw_branch ORDER BY o.biz_date`).all(name, p.from, p.to, ...bArgs(p)) };
 }
 
@@ -323,21 +322,25 @@ function customers(db, q, nowMs) {
   const W = `status='PAID' AND (customer_key IS NULL OR customer_key NOT IN (${dummyKeys}))`;
   const t = db.prepare(`SELECT count(*) paid, sum(customer_key IS NOT NULL) identified, count(DISTINCT customer_key) customers, sum(CASE WHEN customer_key IS NOT NULL THEN total_h END) spend_h
                         FROM lw_orders WHERE ${W} AND biz_date BETWEEN ? AND ?${bWhere(p)}`).get(p.from, p.to, ...bArgs(p));
-  const firsts = db.prepare(`SELECT count(*) n FROM (SELECT customer_key, min(biz_date) f FROM lw_orders WHERE ${W} AND customer_key IS NOT NULL${bWhere(p)} GROUP BY customer_key) WHERE f BETWEEN ? AND ?`).get(...bArgs(p), p.from, p.to);
+  // new = the customer's first PAID order anywhere in the chain falls in the period (and they bought in the selected branches)
+  const firsts = db.prepare(`SELECT count(*) n FROM si_customers c WHERE c.first_biz_date BETWEEN ? AND ?
+      AND EXISTS (SELECT 1 FROM lw_orders o WHERE o.customer_key = c.customer_key AND o.status='PAID' AND o.biz_date BETWEEN ? AND ?${bWhere(p, 'o.')})
+      AND c.customer_key NOT IN (${dummyKeys})`).get(p.from, p.to, p.from, p.to, ...bArgs(p));
   const repeat = db.prepare(`SELECT count(*) n FROM (SELECT customer_key FROM lw_orders WHERE ${W} AND customer_key IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY customer_key HAVING count(*) >= 2)`).get(p.from, p.to, ...bArgs(p));
   const tiles = { coverage: div(t.identified, t.paid), customers: t.customers, new_customers: firsts.n, repeat_rate: div(repeat.n, t.customers),
     avg_spend_h: div(t.spend_h, t.customers), orders_per_customer: div(t.identified, t.customers) };
   // last 18 months: new vs returning (a customer is new in the month of their first PAID order with a key, over all history)
   const L = p.range.last_complete_biz_date;
   const m0 = addDays(`${L.slice(0, 7)}-01`, -520).slice(0, 7);
-  const monthly = db.prepare(`WITH f AS (SELECT customer_key, min(substr(biz_date,1,7)) fm FROM lw_orders WHERE ${W} AND customer_key IS NOT NULL GROUP BY customer_key)
-      SELECT substr(o.biz_date,1,7) m, count(DISTINCT o.customer_key) customers, count(DISTINCT CASE WHEN f.fm = substr(o.biz_date,1,7) THEN o.customer_key END) new_customers
-      FROM lw_orders o JOIN f ON f.customer_key = o.customer_key WHERE o.${W.replace(/customer_key/g, 'o.customer_key').replace('status', 'o.status')} AND o.biz_date >= ?${bWhere(p, 'o.')} GROUP BY m ORDER BY m`).all(`${m0}-01`, ...bArgs(p));
-  // cohorts: all branches, last 12 first-order months × M0..M11 (follows the branch filter: §7.1 #9)
+  const monthly = db.prepare(`SELECT cm.month m, count(DISTINCT cm.customer_key) customers,
+      count(DISTINCT CASE WHEN substr(c.first_biz_date,1,7) = cm.month THEN cm.customer_key END) new_customers
+      FROM si_cust_month cm JOIN si_customers c ON c.customer_key = cm.customer_key
+      WHERE cm.month >= ? AND cm.customer_key NOT IN (${dummyKeys})${bWhere(p, 'cm.')} GROUP BY cm.month ORDER BY cm.month`).all(m0, ...bArgs(p));
+  // cohorts: last 12 first-order months × M0..M11, activity in the selected branches (§7.1 #9: the branch filter is followed)
   const c0 = addDays(`${L.slice(0, 7)}-01`, -340).slice(0, 7);
-  const cohorts = db.prepare(`WITH f AS (SELECT customer_key, min(substr(biz_date,1,7)) fm FROM lw_orders WHERE ${W} AND customer_key IS NOT NULL${bWhere(p)} GROUP BY customer_key)
-      SELECT f.fm, substr(o.biz_date,1,7) m, count(DISTINCT o.customer_key) n FROM lw_orders o JOIN f ON f.customer_key = o.customer_key
-      WHERE o.status='PAID' AND f.fm >= ? AND o.biz_date <= ?${bWhere(p, 'o.')} GROUP BY f.fm, m`).all(...bArgs(p), c0, L, ...bArgs(p));
+  const cohorts = db.prepare(`SELECT substr(c.first_biz_date,1,7) fm, cm.month m, count(DISTINCT cm.customer_key) n
+      FROM si_customers c JOIN si_cust_month cm ON cm.customer_key = c.customer_key
+      WHERE c.first_biz_date >= ? AND cm.month <= ? AND c.customer_key NOT IN (${dummyKeys})${bWhere(p, 'cm.')} GROUP BY fm, m`).all(`${c0}-01`, L.slice(0, 7), ...bArgs(p));
   const byBranch = db.prepare(`SELECT lw_branch, count(*) paid, sum(customer_key IS NOT NULL) identified, count(DISTINCT customer_key) customers, sum(CASE WHEN customer_key IS NOT NULL THEN total_h END) spend_h
       FROM lw_orders WHERE ${W} AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY lw_branch ORDER BY customers DESC`).all(p.from, p.to, ...bArgs(p))
     .map((r) => ({ ...r, coverage: div(r.identified, r.paid), avg_spend_h: div(r.spend_h, r.customers) }));

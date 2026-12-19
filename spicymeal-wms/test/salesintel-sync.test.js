@@ -40,7 +40,13 @@ function fakeLazyWait() {
         // LazyWait counts the three paid orders by calendar day; the 01:30 one (22:30 UTC) falls on the next calendar day
         return { daily: [{ date: DAY, order_count: 2, gross_sales: 63, vat: 8.22 }, { date: S.addDays(DAY, 1), order_count: 1, gross_sales: 50, vat: 6.52 }] };
       }
-      if (tool === 'search_menu_items') return { items: [{ menu_item_id: 'TEST-M1', name: 'Dinner', category: 'Meals', prices: [{ price_id: 'P1', size: 'Regular', price: 20 }] }] };
+      if (tool === 'search_menu_items') {
+        const items = [{ menu_item_id: 'TEST-M1', name: 'Dinner', names: { ar: 'عشاء', en: 'Dinner' }, category_id: 'C1', category: 'Meals', prices: [{ price_id: 'P1', size: 'Regular', price: 20 }] },
+          { menu_item_id: 'TEST-M2', name: 'Sandwich', names: { ar: 'ساندويتش', en: 'Sandwich' }, category_id: 'C2', category: 'sandwich', prices: [] },
+          { menu_item_id: 'TEST-M3', name: 'Wrap', names: { ar: 'راب', en: 'Wrap' }, category_id: 'C2', category: 'sandwich', prices: [] }];
+        if (args.category_id) return { items: items.filter((i) => i.category_id === args.category_id), has_more: false };
+        return { items: items.slice(0, 2), has_more: true };   // first page does not cover the menu
+      }
       throw new Error(`unexpected ${tool}`);
     },
   };
@@ -108,8 +114,10 @@ test('sync: list pass, then night detail pass, then the day check against LazyWa
   assert.deepEqual(r.mismatched, []);
   assert.equal(db.prepare('SELECT min(ok) m FROM lw_reconcile').get().m, 1);
 
-  await Y.syncMenu(db, source, { nowMs });
+  const mn = await Y.syncMenu(db, source, { nowMs });
+  assert.deepEqual(mn, { items: 3, incomplete: false });
   assert.equal(db.prepare("SELECT name_en FROM lw_menu_items WHERE menu_item_id='TEST-M1'").get().name_en, 'Dinner');
+  assert.equal(db.prepare("SELECT name_ar FROM lw_menu_items WHERE menu_item_id='TEST-M3'").get().name_ar, 'راب');
   for (const t of calls) assert.ok(LW.ALLOWED.includes(t), t);
 });
 
@@ -166,4 +174,15 @@ test('sync: the hourly pass reads generic deliveries in detail the same day (Del
   assert.equal(o.staff_present, 0);
   assert.equal(o.channel, 'HungerStation');
   assert.equal(db.prepare("SELECT detail_at FROM lw_orders WHERE order_ref='cc1563ee-a572-4f14-acca-a69f38df8b09'").get().detail_at, null);
+});
+
+test('sync: a branch-day that fails is recorded by branch; listed orders carry the time they were last listed', async () => {
+  const { db } = openDb(':memory:');
+  const { source } = fakeLazyWait();
+  const flaky = LW.readOnly({ call: async (t, a) => { if (t === 'list_orders' && a.branch_id === 'TEST-B1' && a.from === S.addDays(DAY, 1)) throw new Error('TEST down'); return source.call(t, a); } });
+  const r = await Y.listPass(db, flaky, DAY, S.addDays(DAY, 1), { kind: 'BACKFILL', nowMs: Date.parse('2026-12-12T03:00:00Z'), sleep: async () => {} });
+  const run = db.prepare('SELECT status, failed_branches FROM lw_sync_runs WHERE id = ?').get(r.run);
+  assert.equal(run.status, 'PARTIAL');
+  assert.deepEqual(JSON.parse(run.failed_branches), [{ lw_branch: 'TEST-B1', day: S.addDays(DAY, 1) }]);
+  assert.equal(db.prepare("SELECT last_listed_at FROM lw_orders WHERE order_ref='TEST-POS-1'").get().last_listed_at, '2026-12-12T03:00:00.000Z');
 });
