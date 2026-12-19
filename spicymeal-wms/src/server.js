@@ -34,6 +34,9 @@ const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const SL = require('./sales');
+const DT = require('./drivertrack');
+const DC = require('./dtcollect');
+const LM = require('./lwmcp');
 const CC = require('./cashcollect');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -392,6 +395,36 @@ route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => 
 route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
 route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
 route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
+// Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
+const DRIVERS_SEE = [CFO, ADM];
+const dtJob = new WeakMap();   // per database: the history rebuild running in the background
+const dtSource = () => LM.fromEnv();
+route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
+route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
+route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
+route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(), rebuild: dtJob.get(db) || null }));
+route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
+route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
+  const src = dtSource();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  const date = String(body.date || ''), slot = String(body.slot || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw S.bad('Choose a day');
+  const out = await DC.collect(db, src, { op_date: date, slot, trigger: 'manual', user });
+  return { outcome: out.outcome, orders: out.orders, snapshots: out.snapshots.length };
+});
+route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
+  const src = dtSource();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
+  const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
+  dtJob.set(db, job);
+  S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${job.from} to ${job.to}`);
+  DC.rebuild(db, src, { from: job.from, to: job.to, user, onDay: (d) => job.days.push(d) })
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
 route('POST', '/api/lazywait/push', null, ({ db, body, req }) => SL.push(db, req.headers.authorization, body), { maxBody: 8e6 });
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
@@ -630,7 +663,9 @@ function createServer({ dbFile }) {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
   };
-  const minuteTimer = setInterval(minute, 60e3);
+  // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
+  const dtTick = DC.scheduler(db, LM.fromEnv());
+  const minuteTimer = setInterval(() => { minute(); dtTick().then((r) => { if (r) changes += 1; }); }, 60e3);
   minuteTimer.unref();
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

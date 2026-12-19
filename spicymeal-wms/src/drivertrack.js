@@ -48,7 +48,19 @@ function readRetrieval(r) {
     const orders = ok ? b.orders.map((o) => R.cleanOrder(o)) : [];
     return { id, name_en: txt(b.name_en, 120) || '', name_ar: txt(b.name_ar, 120) || '', ok, error: ok ? null : txt(b.error, 80) || 'failed', orders };
   });
-  return { ...r, retrievedMs, startedMs, expected, branches };
+  // LazyWait driver-module deliveries (decision D1): { <branch id>: get_delivery_kpis result for that day and branch }.
+  // Only the driver id, the name LazyWait shows and the counts are kept.
+  let dispatch = null;
+  if (r.dispatch && typeof r.dispatch === 'object') {
+    dispatch = {};
+    for (const [b, k] of Object.entries(r.dispatch)) {
+      if (!k || !Array.isArray(k.by_driver) || k.complete === false) continue;
+      const cnt = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+      dispatch[String(b).slice(0, 64)] = k.by_driver.filter((x) => x && x.driver_id).map((x) => ({ driver_id: String(x.driver_id).slice(0, 128),
+        driver_name: R.isPhoneLike(x.driver_name) ? R.maskDigits(x.driver_name) : txt(x.driver_name, 120), deliveries: cnt(x.deliveries), delivered: cnt(x.delivered), canceled: cnt(x.canceled) }));
+    }
+  }
+  return { ...r, retrievedMs, startedMs, expected, branches, dispatch };
 }
 
 // ───────────────────────── counting ─────────────────────────
@@ -70,7 +82,7 @@ function count(orders, startMs, cutoffMs) {
   return { byBranch, byDriver };
 }
 
-function writeSnapshot(db, { op_date, slot, runId, kind, status, retrievedAt, branchesOk, branchesFailed, orders, origin = 'connector' }) {
+function writeSnapshot(db, { op_date, slot, runId, kind, status, retrievedAt, branchesOk, branchesFailed, orders, origin = 'connector', dispatch = null }) {
   const start = R.dayStart(op_date);
   const cut = R.cutoff(op_date, slot);
   const existing = db.prepare('SELECT snap_key FROM dt_snapshots WHERE op_date=? AND slot=?').all(op_date, slot).map((x) => x.snap_key);
@@ -79,14 +91,18 @@ function writeSnapshot(db, { op_date, slot, runId, kind, status, retrievedAt, br
   while (existing.includes(key)) key = `${base}_r${++n}`;
   const final = slot === '01:00' && status === 'success' && cut === R.dayEnd(op_date) ? 1 : 0;
   const after = orders.filter((o) => o.createdMs > cut && o.createdMs < R.dayEnd(op_date)).length;
-  const id = Number(db.prepare(`INSERT INTO dt_snapshots (snap_key, op_date, slot, run_id, kind, status, origin, retrieved_at, cutoff, final, branches_ok, branches_failed, rules_version, after_cutoff)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, op_date, slot, runId, kind, status, origin, retrievedAt, iso(cut), final,
-    JSON.stringify(branchesOk), JSON.stringify(branchesFailed), R.RULES_VERSION, after).lastInsertRowid);
+  const id = Number(db.prepare(`INSERT INTO dt_snapshots (snap_key, op_date, slot, run_id, kind, status, origin, retrieved_at, cutoff, final, branches_ok, branches_failed, rules_version, after_cutoff, dispatch_branches)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, op_date, slot, runId, kind, status, origin, retrievedAt, iso(cut), final,
+    JSON.stringify(branchesOk), JSON.stringify(branchesFailed), R.RULES_VERSION, after, dispatch ? JSON.stringify(Object.keys(dispatch)) : null).lastInsertRowid);
   const { byBranch, byDriver } = count(orders, start, cut);
   const insB = db.prepare('INSERT INTO dt_snap_branch (snapshot_id, lw_branch, class, status, n) VALUES (?,?,?,?,?)');
   for (const [k, n2] of byBranch) { const [b, c, s] = k.split('\u0001'); insB.run(id, b, c, s, n2); }
   const insD = db.prepare('INSERT INTO dt_snap_driver (snapshot_id, lw_branch, driver, p, o, v, r, origin) VALUES (?,?,?,?,?,?,?,?)');
   for (const d of byDriver.values()) insD.run(id, d.lw_branch, d.driver, d.P, d.O, d.V, d.R, JSON.stringify(d.origin));
+  if (dispatch) {
+    const insX = db.prepare('INSERT INTO dt_snap_dispatch (snapshot_id, lw_branch, driver_id, driver_name, deliveries, delivered, canceled) VALUES (?,?,?,?,?,?,?)');
+    for (const [b, rows] of Object.entries(dispatch)) for (const x of rows) insX.run(id, b, x.driver_id, x.driver_name, x.deliveries, x.delivered, x.canceled);
+  }
   return { id, key, kind, status, final };
 }
 
@@ -116,7 +132,7 @@ function ingest(db, user, raw) {
       iso(r.startedMs), at, iso(r.retrievedMs), outcomeX, extra.error || null, JSON.stringify(okIds), JSON.stringify(failed),
       Number.isFinite(r.requests) ? r.requests : null, extra.orders ?? null, txt(r.notes, 500), user?.id ?? null).lastInsertRowid);
     if (outcome === 'failed') {
-      const runId = runIns('failed', { error: 'NO_BRANCH_ANSWERED', orders: 0 });
+      const runId = runIns('failed', { error: txt(r.error_code, 40) || 'NO_BRANCH_ANSWERED', orders: 0 });
       return { run_id: runId, outcome, snapshots: [] };
     }
     // A slot cannot be built before its time has come: its cutoff would be in the future.
@@ -183,7 +199,8 @@ function ingest(db, user, raw) {
     const kind = R.snapshotKind(lateness, r.trigger === 'history' ? 'recovery' : r.trigger);
     const status = failed.length ? 'partial' : 'success';
     const common = { op_date: r.op_date, runId, status, retrievedAt: iso(r.retrievedMs), branchesOk: okIds, branchesFailed: failed, orders: dayOrders };
-    const snaps = [writeSnapshot(db, { ...common, slot: r.slot, kind })];
+    // Dispatch figures are as of the retrieval and cannot be rebuilt for earlier hours, so only this slot's snapshot carries them.
+    const snaps = [writeSnapshot(db, { ...common, slot: r.slot, kind, dispatch: r.dispatch })];
     for (const slot of R.SLOTS.slice(0, R.SLOTS.indexOf(r.slot))) {
       const have = db.prepare('SELECT status FROM dt_snapshots WHERE op_date=? AND slot=?').all(r.op_date, slot).map((x) => x.status);
       if (have.includes('success')) continue;
@@ -259,7 +276,9 @@ function snapData(db, snap) {
   }
   const drivers = db.prepare('SELECT lw_branch, driver, p, o, v, r, origin FROM dt_snap_driver WHERE snapshot_id=?').all(snap.id)
     .map((d) => ({ lw_branch: d.lw_branch, driver: d.driver, assigned: d.p + d.o, P: d.p, O: d.o, V: d.v, R: d.r, origin: JSON.parse(d.origin || '{}') }));
-  return { branches, drivers, branches_ok: parseList(snap.branches_ok), branches_failed: parseList(snap.branches_failed) };
+  const dispatchRead = snap.dispatch_branches ? parseList(snap.dispatch_branches) : null;
+  const dispatch = dispatchRead ? db.prepare('SELECT lw_branch, driver_id, driver_name, deliveries, delivered, canceled FROM dt_snap_dispatch WHERE snapshot_id=?').all(snap.id).map((x) => ({ ...x })) : null;
+  return { branches, drivers, dispatch, dispatch_branches: dispatchRead, branches_ok: parseList(snap.branches_ok), branches_failed: parseList(snap.branches_failed) };
 }
 const n = (m, c, s) => m?.[c]?.[s] || 0;
 /** The figures of one branch from its class × status counts. */
@@ -286,6 +305,18 @@ function addMetrics(a, b) {
 }
 const ZERO = () => metrics({});
 
+/** Driver-module deliveries per branch from a snapshot's dispatch rows. */
+function dispatchByBranch(rows) {
+  const out = {};
+  for (const x of rows || []) {
+    const b = (out[x.lw_branch] ||= { deliveries: 0, delivered: 0, canceled: 0, drivers: 0 });
+    b.deliveries += x.deliveries; b.delivered += x.delivered; b.canceled += x.canceled; b.drivers += 1;
+  }
+  return out;
+}
+/** Dispatch coverage (D5, LazyWait dispatch): deliveries not canceled ÷ own-fleet delivery orders (DRV + UNK, paid or open). */
+const dispatchCoverage = (disp, m) => { const own = m.channels.DRV + m.channels.UNK; return disp && own ? (disp.deliveries - disp.canceled) / own : null; };
+
 function branchNames(db) {
   const out = {};
   for (const b of db.prepare('SELECT lw_id, name_en, name_ar, ignored FROM lw_branches').all()) out[b.lw_id] = { name_en: b.name_en, name_ar: b.name_ar, ignored: !!b.ignored };
@@ -300,7 +331,7 @@ function day(db, user, query = {}) {
   const branchF = query.branch ? String(query.branch) : null;
   const canon = canonicalBySlot(db, op_date);
   const slots = [];
-  let prev = null, latest = null;
+  let prev = null, latest = null, latestDispatch = null;
   for (const slot of R.SLOTS) {
     const s = canon[slot];
     if (!s) { slots.push({ slot, state: 'missing' }); continue; }
@@ -315,16 +346,24 @@ function day(db, user, query = {}) {
       const was = same.reduce((t, b) => addMetrics(t, metrics(prev.d.branches[b])), ZERO());
       fresh = { since: prev.slot, assigned: now2.assigned - was.assigned, paid: now2.paid - was.paid, delivery_total: now2.delivery_total - was.delivery_total, branches: same.length };
     }
-    slots.push({ slot, state: s.kind, status: s.status, retrieved_at: s.retrieved_at, final: !!s.final, branches_failed: d.branches_failed, total: tot, new: fresh });
+    const db2 = d.dispatch ? Object.entries(dispatchByBranch(d.dispatch)).filter(([b]) => !branchF || b === branchF).reduce((t, [, v]) => t + v.deliveries, 0) : null;
+    slots.push({ slot, state: s.kind, status: s.status, retrieved_at: s.retrieved_at, final: !!s.final, branches_failed: d.branches_failed, total: tot, new: fresh, dispatched: db2 });
     prev = { slot, d };
     latest = { s, d };
+    if (d.dispatch) latestDispatch = { s, d };
   }
   if (!latest) return { op_date, rules_version: R.RULES_VERSION, slots, complete: false, branches: [], drivers: [], total: null, names: branchNames(db) };
   const { s, d } = latest;
   const ids = (branchF ? [branchF] : Object.keys(d.branches).concat(d.branches_ok)).filter((v, i, a) => a.indexOf(v) === i && d.branches_ok.includes(v));
-  const branches = ids.map((b) => ({ lw_branch: b, ...metrics(d.branches[b]) }));
+  const dispByB = latestDispatch ? dispatchByBranch(latestDispatch.d.dispatch) : {};
+  const branches = ids.map((b) => { const m = metrics(d.branches[b]); return { lw_branch: b, ...m, dispatch: dispByB[b] || null, dispatch_coverage: dispatchCoverage(dispByB[b], m) }; });
   const drivers = d.drivers.filter((x) => !branchF || x.lw_branch === branchF).sort((a, b) => b.assigned - a.assigned || a.driver.localeCompare(b.driver));
+  // LazyWait dispatch (D1): as of its own retrieval; the slot it was read at is shown, since earlier hours cannot be rebuilt.
+  const dispatch = latestDispatch ? { as_of: { slot: latestDispatch.s.slot, retrieved_at: latestDispatch.s.retrieved_at, final: !!latestDispatch.s.final },
+    branches_read: latestDispatch.d.dispatch_branches,
+    drivers: latestDispatch.d.dispatch.filter((x) => !branchF || x.lw_branch === branchF).sort((a, b) => b.deliveries - a.deliveries || String(a.driver_name).localeCompare(String(b.driver_name))) } : null;
   return {
+    dispatch,
     op_date, rules_version: s.rules_version, as_of: { slot: s.slot, kind: s.kind, status: s.status, retrieved_at: s.retrieved_at, final: !!s.final },
     complete: !!s.final, branches_failed: d.branches_failed, slots, branches, drivers,
     total: branches.reduce((t, b) => addMetrics(t, b), ZERO()), names: branchNames(db),
@@ -342,7 +381,7 @@ function range(db, user, query = {}) {
   const branchF = query.branch ? String(query.branch) : null;
   const driverF = query.driver !== undefined && query.driver !== '' ? String(query.driver) : null;   // exact name, never matched loosely
   const days = [];
-  const perBranch = new Map(), perDriver = new Map();
+  const perBranch = new Map(), perDriver = new Map(), perDispatch = new Map();
   for (let d = from; d <= to; d = R.addDays(d, 1)) {
     const all = snapsOf(db, d);
     let best = null;
@@ -359,6 +398,19 @@ function range(db, user, query = {}) {
       const e = perBranch.get(b.lw_branch) || { lw_branch: b.lw_branch, ...ZERO(), days: 0, complete_days: 0 };
       const sum = addMetrics(e, b);
       perBranch.set(b.lw_branch, { ...e, ...sum, days: e.days + 1, complete_days: e.complete_days + (complete ? 1 : 0) });
+    }
+    // dispatch: the day's latest snapshot that read it; complete only when that is the final snapshot
+    let dsnap = null;
+    for (let i = R.SLOTS.length - 1; i >= 0 && !dsnap; i--) dsnap = R.canonical(all.filter((x) => x.slot === R.SLOTS[i] && x.dispatch_branches));
+    const dday = dsnap ? snapData(db, dsnap) : null;
+    days[days.length - 1].dispatch = dday ? { as_of: dsnap.slot, final: !!dsnap.final, deliveries: dday.dispatch.filter((x) => !branchF || x.lw_branch === branchF).reduce((t, x) => t + x.deliveries, 0) } : null;
+    for (const x of dday ? dday.dispatch : []) {
+      if (branchF && x.lw_branch !== branchF) continue;
+      const k = `${x.lw_branch}\u0001${x.driver_id}`;
+      const e = perDispatch.get(k) || { lw_branch: x.lw_branch, driver_id: x.driver_id, driver_name: x.driver_name, deliveries: 0, delivered: 0, canceled: 0, days_active: 0, first_day: null, last_day: null };
+      e.deliveries += x.deliveries; e.delivered += x.delivered; e.canceled += x.canceled; e.driver_name = x.driver_name || e.driver_name;
+      if (x.deliveries) { e.days_active += 1; e.first_day ||= d; e.last_day = d; }
+      perDispatch.set(k, e);
     }
     for (const x of data.drivers) {
       if (branchF && x.lw_branch !== branchF) continue;
@@ -383,6 +435,7 @@ function range(db, user, query = {}) {
     branches: [...perBranch.values()].sort((a, b) => b.assigned - a.assigned),
     drivers: [...perDriver.values()].map((e) => ({ ...e, first_day: e.first_active || null, last_day: e.first_active ? e.last_day : null, first_active: undefined }))
       .sort((a, b) => b.assigned - a.assigned || a.driver.localeCompare(b.driver)),
+    dispatch_drivers: [...perDispatch.values()].sort((a, b) => b.deliveries - a.deliveries),
     names: branchNames(db),
   };
 }

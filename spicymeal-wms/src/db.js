@@ -1500,7 +1500,8 @@ CREATE TABLE IF NOT EXISTS dt_snapshots (
   final INTEGER NOT NULL DEFAULT 0,            -- the 01:00 slot, success, cutoff = end of day
   branches_ok TEXT NOT NULL, branches_failed TEXT NOT NULL DEFAULT '[]',
   rules_version TEXT NOT NULL,
-  after_cutoff INTEGER NOT NULL DEFAULT 0      -- orders made after the cutoff but before retrieval (counted, never mixed in)
+  after_cutoff INTEGER NOT NULL DEFAULT 0,     -- orders made after the cutoff but before retrieval (counted, never mixed in)
+  dispatch_branches TEXT                       -- JSON branch ids whose LazyWait dispatch figures were read; empty = not read
 );
 CREATE INDEX IF NOT EXISTS ix_dts_day ON dt_snapshots(op_date, slot);
 CREATE TABLE IF NOT EXISTS dt_snap_branch (   -- orders by class × status, per branch, as of the snapshot
@@ -1514,6 +1515,13 @@ CREATE TABLE IF NOT EXISTS dt_snap_driver (   -- per (branch, exact driver name)
   p INTEGER NOT NULL, o INTEGER NOT NULL, v INTEGER NOT NULL, r INTEGER NOT NULL,
   origin TEXT,                                 -- JSON {source: assigned orders}
   PRIMARY KEY (snapshot_id, lw_branch, driver)
+);
+CREATE TABLE IF NOT EXISTS dt_snap_dispatch ( -- LazyWait driver-module deliveries per (branch, driver id), as of the retrieval (decision D1)
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, driver_id TEXT NOT NULL,
+  driver_name TEXT,                            -- as LazyWait shows it at that moment; the id is the key
+  deliveries INTEGER NOT NULL, delivered INTEGER NOT NULL, canceled INTEGER NOT NULL,
+  PRIMARY KEY (snapshot_id, lw_branch, driver_id)
 );
 CREATE TABLE IF NOT EXISTS dt_recon (          -- a day's figures checked against LazyWait's channel sales or the legacy tracker
   id INTEGER PRIMARY KEY,
@@ -1535,6 +1543,10 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_no_update BEFORE UPDATE ON dt_snap_branch BEG
 CREATE TRIGGER IF NOT EXISTS dt_sb_no_delete BEFORE DELETE ON dt_snap_branch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_sd_no_update BEFORE UPDATE ON dt_snap_driver BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_sd_no_delete BEFORE DELETE ON dt_snap_driver BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_no_update BEFORE UPDATE ON dt_snap_dispatch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_no_delete BEFORE DELETE ON dt_snap_dispatch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_only_new BEFORE INSERT ON dt_snap_dispatch WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_recon_no_update BEFORE UPDATE ON dt_recon BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_recon_no_delete BEFORE DELETE ON dt_recon BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_audit_no_update BEFORE UPDATE ON dt_audit BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
