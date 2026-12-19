@@ -138,10 +138,11 @@ function withStore(db) {
     db.exec(`CREATE TABLE lw_orders (order_ref TEXT PRIMARY KEY, lw_branch TEXT NOT NULL, order_id TEXT, order_number TEXT, created_utc TEXT NOT NULL,
       cal_date TEXT NOT NULL, source TEXT, order_type_raw TEXT, lw_status TEXT, fulfillment_status TEXT, status TEXT, total_h INTEGER NOT NULL,
       tax_n INTEGER NOT NULL DEFAULT 0, discount_p INTEGER NOT NULL DEFAULT 0, subtotal_h INTEGER, tip_h INTEGER, cashier TEXT,
-      staff_present INTEGER, origin TEXT NOT NULL, detail_at TEXT);
+      staff_present INTEGER, origin TEXT NOT NULL, detail_at TEXT, last_listed_at TEXT);
       CREATE TABLE lw_order_payments (order_ref TEXT NOT NULL, seq INTEGER NOT NULL, method TEXT, amount_h INTEGER NOT NULL, pay_class TEXT, PRIMARY KEY (order_ref, seq));
       CREATE TABLE lw_sync_runs (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, date_from TEXT, date_to TEXT,
-        status TEXT NOT NULL, orders INTEGER NOT NULL DEFAULT 0, details INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0, note TEXT);`);
+        status TEXT NOT NULL, orders INTEGER NOT NULL DEFAULT 0, details INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0, note TEXT,
+        failed_branches TEXT);`);
   }
   const cols = db.prepare('PRAGMA table_info(lw_orders)').all().map((c) => c.name);
   const put = (o) => {
@@ -149,13 +150,13 @@ function withStore(db) {
       local_ts: '', local_hour: 0, weekday: 0, biz_date: R.opDate(o.date), channel_group: 'x', channel: 'x', order_type_class: 'Unspecified',
       source: o.source, order_type_raw: o.order_type, lw_status: o.status, fulfillment_status: o.fulfillment_status, status: 'PAID', total_h: Math.round(o.total * 100),
       tax_n: 0, discount_p: 0, subtotal_h: null, tip_h: null, cashier: o.cashier ?? null, staff_present: o.staff_present ?? null, origin: 'SYNC',
-      detail_at: o.detail ? '2026-12-18T10:05:00Z' : null, first_seen: '2026-12-18T10:05:00Z', updated_at: '2026-12-18T10:05:00Z' };
+      detail_at: o.detail ? '2026-12-18T10:05:00Z' : null, last_listed_at: o.listed ?? null, first_seen: '2026-12-18T10:05:00Z', updated_at: '2026-12-18T10:05:00Z' };
     const keys = Object.keys(row).filter((k) => cols.includes(k));
     db.prepare(`INSERT INTO lw_orders (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => row[k]));
     (o.payments || []).forEach((p, i) => db.prepare("INSERT INTO lw_order_payments (order_ref, seq, method, amount_h, pay_class) VALUES (?,?,?,?, 'Cash')").run(o.order_ref, i, p.method, 4000));
   };
-  const run = (startMs, status) => db.prepare("INSERT INTO lw_sync_runs (kind, started_at, finished_at, date_from, date_to, status) VALUES ('HOURLY', ?, ?, ?, ?, ?)")
-    .run(new Date(startMs).toISOString(), new Date(startMs + 4 * 60e3).toISOString(), R.addDays(D, -1), D, status);
+  const run = (startMs, status, failed = null) => db.prepare("INSERT INTO lw_sync_runs (kind, started_at, finished_at, date_from, date_to, status, failed_branches) VALUES ('HOURLY', ?, ?, ?, ?, ?, ?)")
+    .run(new Date(startMs).toISOString(), new Date(startMs + 4 * 60e3).toISOString(), R.addDays(D, -1), D, status, failed);
   return { put, run };
 }
 
@@ -181,15 +182,42 @@ test('Shared store: a slot reads the store when its hourly pass read every branc
   const dump = db.prepare('SELECT * FROM dt_orders').all().map((x) => JSON.stringify(x)).join();
   assert.ok(!dump.includes('SYNTH CASHIER'));
 
-  // a partial store pass: LazyWait is read directly
+  // a partial store pass that does not name its failed branches: LazyWait is read directly
   st.run(R.slotAt(D, '14:00') + 5 * 60e3, 'PARTIAL');
   const lw = fakeLazyWait({ orders: [ord(A, '13:30', 'pickup')] });
   await DC.collect(db, lw.source, { op_date: D, slot: '14:00', trigger: 'schedule', sleep: nosleep, nowMs: () => R.slotAt(D, '14:00') + 10 * 60e3 });
   assert.ok(lw.asked.includes('list_orders'));
 });
 
+test('Shared store: a partial pass names its failed branches (those are missing); an order the pass no longer returned is gone', async () => {
+  const { db } = openDb(':memory:');
+  const st = withStore(db);
+  const start = R.slotAt(D, '15:00') + 5 * 60e3;
+  const old = new Date(start - 3600e3).toISOString(), now = new Date(start).toISOString();
+  const kept = ord(A, '12:00', 'محمد علي', { listed: now });
+  const vanished = ord(A, '12:10', 'محمد علي', { listed: old });
+  // first hour: both orders listed
+  st.put({ ...kept }); st.put({ ...vanished, listed: new Date(R.slotAt(D, '14:00') + 5 * 60e3).toISOString() });
+  st.put(ord(B, '12:30', 'جماهير', { listed: now }));
+  st.run(R.slotAt(D, '14:00') + 5 * 60e3, 'OK');
+  const { source } = fakeLazyWait({ orders: [] });
+  await DC.collect(db, source, { op_date: D, slot: '14:00', trigger: 'schedule', sleep: nosleep, nowMs: () => R.slotAt(D, '14:00') + 10 * 60e3 });
+  assert.equal(db.prepare('SELECT count(*) n FROM dt_orders WHERE gone = 0').get().n, 3);
+  // next hour: the pass started later, returned only `kept`, and could not read branch B
+  db.prepare('UPDATE lw_orders SET last_listed_at = ? WHERE order_ref = ?').run(old, vanished.order_ref);
+  st.run(start, 'PARTIAL', JSON.stringify([{ lw_branch: B, day: D }]));
+  const lw = fakeLazyWait({ orders: [] });
+  const out = await DC.collect(db, lw.source, { op_date: D, slot: '15:00', trigger: 'schedule', sleep: nosleep, nowMs: () => R.slotAt(D, '15:00') + 10 * 60e3 });
+  assert.ok(!lw.asked.includes('list_orders'));
+  assert.equal(out.outcome, 'partial');
+  const snap = db.prepare("SELECT branches_failed FROM dt_snapshots WHERE slot='15:00'").get();
+  assert.deepEqual(JSON.parse(snap.branches_failed), [B]);
+  assert.equal(db.prepare('SELECT gone FROM dt_orders WHERE order_ref = ?').get(vanished.order_ref).gone, 1);
+  assert.equal(db.prepare('SELECT gone FROM dt_orders WHERE order_ref = ?').get(kept.order_ref).gone, 0);
+});
+
 test('Driver collector: never reads the store\'s cashier column, and calls only the driver brief\'s LazyWait tools', () => {
-  for (const sql of [DC.STORE_ORDERS_SQL, DC.STORE_PAYMENTS_SQL]) {
+  for (const sql of [DC.STORE_ORDERS_SQL, DC.STORE_ORDERS_LISTED_SQL, DC.STORE_PAYMENTS_SQL]) {
     assert.doesNotMatch(sql, /cashier|customer|\*/i);
   }
   const all = { listBranches() {}, listOrdersPage() {}, getOrder() {}, channelSales() {}, deliveryKpis() {}, salesSummary() {}, searchMenu() {} };
