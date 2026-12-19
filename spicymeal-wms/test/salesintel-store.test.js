@@ -3,6 +3,7 @@
 //
 // The full control-number test needs the real archive (not in this repository: it holds staff names). Point SI_ARCHIVE_DIR at
 // spicymeal-intelligence/history/orders (and SI_GOLDEN at docs/erp-handover/golden_checks.json) to run it; it takes about 4 minutes.
+// SI_REF_ALERTS (docs/erp-handover/reference_alerts_2026-11-29.json) adds the night-alert comparison.
 // It is skipped otherwise. CUSTOMER_KEY_SECRET, when set, is checked against the archive's customer-key test vector.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -183,6 +184,15 @@ test('the real archive reproduces golden_checks.json exactly (02:00 archive cut-
   // the ERP's own cut-off (04:00) against the 04:00 control numbers
   const alt = G.compute(db, { alt0400: true });
   assert.deepEqual(G.diff({ business_month_all_branches: gold.alt_cutoff_0400.business_month_all_branches }, alt.alt_cutoff_0400), []);
+  // the night alerts for 29 Nov 2026 against the old dashboard's alerts (SI_REF_ALERTS = reference_alerts_2026-11-29.json).
+  // Till closings and menu lines are not in the archive, so those two rules cannot fire here and are left out of the comparison.
+  if (process.env.SI_REF_ALERTS) {
+    const ref = JSON.parse(fs.readFileSync(process.env.SI_REF_ALERTS, 'utf8'));
+    const skip = new Set(['Cash closing', 'Products']);
+    const want = ref.alerts.filter((a) => !skip.has(a.category)).map((a) => `${a.severity}|${a.metric}|${a.branch_id}|${a.title_en}`).sort();
+    const got0 = require('../src/sialerts').evaluate(db, ref.target_biz_date).map((a) => `${a.severity}|${a.rule}|${a.lw_branch}|${a.title_en}`).sort();
+    assert.deepEqual(got0, want);
+  }
   // the archive's cut-offs (02:00, Al Jesh 01:00) against everything else
   for (const b of db.prepare('SELECT lw_id FROM lw_branches').all()) {
     db.prepare('UPDATE lw_branches SET cutoff_hour = ? WHERE lw_id = ?').run(S.ARCHIVE_CUTOFF(b.lw_id), b.lw_id);

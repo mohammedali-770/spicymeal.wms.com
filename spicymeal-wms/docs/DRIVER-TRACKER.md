@@ -17,11 +17,12 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
   yesterday rebuilds them.
 - **Shared LazyWait orders store.** Once the shared store (`lw_orders`, filled by `src/lwsync.js` from the Sales Intelligence work) is
   installed, a scheduled or manual hour first waits up to 15 minutes for the store's hourly pass (it starts at minute 5 and also reads
-  the detail of the generic deliveries this module needs). If that pass read every branch, the hour's orders come from the store, and
-  only dispatch (and the 01:00 channel totals) are read from LazyWait. If the pass was partial, failed or late, or the day holds
+  the detail of the generic deliveries this module needs). If that pass finished, the hour's orders come from the store, and only
+  dispatch (and the 01:00 channel totals) are read from LazyWait. Branches the pass could not read (its `failed_branches`) are
+  shown as missing for that hour. If the pass failed, was late or partial without naming its failed branches, or the day holds
   archive rows, LazyWait is read directly as above. History rebuilds and yesterday's recovery always read LazyWait directly. The store
   also keeps the cashier's name for other screens; this module names its columns one by one and never reads that column (tested).
-  One difference: the store never removes an order, so an order deleted in LazyWait is not marked "gone" on store-fed hours.
+  An order the pass no longer returned (its `last_listed_at` is older than the pass) is left out, so it is marked "gone" as before.
 - **Read only.** `src/lwsource.js` refuses every LazyWait tool that is not on its list (`list_branches`, `list_orders`, `get_order`,
   `get_channel_sales`, `get_delivery_kpis`, `get_driver_roster_summary`, `get_driver_rating_summary`). Other modules may add tools
   to that list; the driver collector wraps the source so it can only call list_branches, list_orders, get_order, get_channel_sales

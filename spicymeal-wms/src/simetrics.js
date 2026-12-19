@@ -397,6 +397,19 @@ function pub(p) {
   return { preset: p.preset, from: p.from, to: p.to, days: p.days, compare: p.compare, cmp: p.cmp, branches: p.branches, gran: p.gran, range: p.range };
 }
 
+/** Data quality: record count, branch-days checked against LazyWait and the ones that differ, detail coverage per branch, sync runs. */
+function quality(db, nowMs = Date.now(), { detailFrom = process.env.SI_DETAIL_FROM || process.env.SI_SYNC_FROM || '2026-10-01' } = {}) {
+  const R = dataRange(db, nowMs);
+  const orders = db.prepare('SELECT count(*) n FROM lw_orders').get().n;
+  const since = R.last_complete_biz_date ? addDays(R.last_complete_biz_date, -120) : '0000-00-00';
+  const mismatches = db.prepare('SELECT lw_branch, cal_date, lw_orders, lw_gross_h, lw_vat_h, our_orders, our_gross_h, our_vat_h, checked_at FROM lw_reconcile WHERE ok = 0 AND cal_date >= ? ORDER BY cal_date DESC, lw_branch LIMIT 500').all(since);
+  const detail = Object.fromEntries(db.prepare(`SELECT lw_branch, sum(detail_at IS NOT NULL) * 1.0 / count(*) share FROM lw_orders WHERE status = 'PAID' AND biz_date >= ? GROUP BY lw_branch`).all(detailFrom).map((r) => [r.lw_branch, r.share]));
+  const runs = db.prepare('SELECT kind, started_at, finished_at, status, date_from, date_to, orders, details, requests, note, failed_branches FROM lw_sync_runs ORDER BY id DESC LIMIT 50').all()
+    .map((r) => ({ ...r, failed_branches: r.failed_branches ? JSON.parse(r.failed_branches) : [] }));
+  const g = db.prepare("SELECT at, ok, diffs FROM si_checks WHERE kind = 'GOLDEN_0400' ORDER BY id DESC LIMIT 1").get();
+  return { orders, reconcile: reconSummary(db), mismatches, detail_from: detailFrom, detail, runs, golden: g ? { at: g.at, ok: !!g.ok, diffs: g.diffs } : null };
+}
+
 /** Header data for every screen: branches, data range, sync state. */
 function meta(db, nowMs = Date.now()) {
   const last = db.prepare("SELECT kind, started_at, finished_at, status, date_from, date_to, orders, details, note FROM lw_sync_runs ORDER BY id DESC LIMIT 1").get() || null;
@@ -404,4 +417,4 @@ function meta(db, nowMs = Date.now()) {
 }
 
 module.exports = { meta, period, dataRange, branches, kpi, totals, series, bucketList, weekStart, overview, sales, branchesSection, products, discounts,
-  delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH };
+  delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH, SUM_COLS, quality };

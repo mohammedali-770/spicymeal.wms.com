@@ -262,6 +262,22 @@ Each person has their own login and sees only the applications and screens their
 - **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
   cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
 
+## Sales Intelligence (LazyWait), CFO and administrator
+
+- **One shared store of LazyWait orders** (`lw_orders`, with payments and menu lines) feeds Sales Intelligence, Delivery Drivers
+  and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
+  and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
+- **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
+  a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+- **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+  Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator); comparison with
+  the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
+  and Arabic.
+- **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
+  resolved, dismissed) stays with the alert from night to night.
+- **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
+  shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,
@@ -356,7 +372,8 @@ stored.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers: the automatic hourly collection waits for LazyWait's address and read-only key for the ERP (LW_MCP_URL, LW_MCP_TOKEN).
+- Delivery drivers and Sales Intelligence: the automatic sync waits for LazyWait's address and read-only key for the ERP (LW_MCP_URL, LW_MCP_TOKEN).
+- Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
 - Payroll, leave and attendance.
 - A separate HR login and a read-only General Manager login.
 - Sending e-invoices to ZATCA.

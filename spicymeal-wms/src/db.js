@@ -1949,6 +1949,7 @@ function openDb(file) {
   ensureLateColumns(db);
   require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)
   require('./crmschema').ensure(db);  // Customer insights: its own tables and its views over the shared store
+  require('./sialerts').ensure(db);  // Sales Intelligence alerts and their follow-up
   widenCalendarRepeat(db);
   widenChangeRequests(db);
   hashSessionTokens(db);

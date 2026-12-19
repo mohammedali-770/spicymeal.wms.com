@@ -86,6 +86,7 @@ async function branches(db, source, retry, nowIso) {
 
 /** List pass for calendar days [from, to]. Returns counts; a branch-day that fails after retries is reported, the rest go on. */
 async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep, urgent = true } = {}) {
+  // last_listed_at is set to exactly this run's started_at (same nowMs): the Driver Tracker relies on that to tell orders that vanished.
   const nowIso = isoNow(nowMs);
   const run = startRun(db, kind, from, to, nowMs);
   const counts = { orders: 0, requests: 0 };
