@@ -198,3 +198,19 @@ test('Reconciliation against channel sales records differences without stopping'
   assert.equal(q.reconciliation.length, 2);
   assert.deepEqual(q.reconciliation.find((x) => x.lw_branch === B).detail[0].lazywait.P, 2);
 });
+
+test('5 Nov 2026 (brief 8.2): the 29 exact names LazyWait reported that day all classify as drivers and add up to 674 paid', () => {
+  // Per-name paid counts as get_channel_sales returned them for 2026-11-05 (checked 19 Dec 2026). Driver names only, no personal data.
+  const NOV5 = { 'جماهير': 40, 'مهدي سمير': 36, 'عبدالراضي': 41, 'علي النشمي': 32, 'محمد إبراهيم': 32, 'السيد حسين': 34, 'خضر  الزاير': 39, 'عمرو ياسين': 29,
+    'احمد انصيف': 29, 'حسن ال رمضان': 26, 'ممدوح النشمي': 32, 'احمد الساده': 21, 'علي الطويل': 30, 'عزووز': 21, 'حسام': 22, 'أحمد': 21, 'محمد': 22, 'محمد كريم': 21,
+    'حسن العوى': 20, 'حسن النطار': 15, 'جواد': 18, 'محمد فايق': 17, 'محمد فريش': 14, 'حسن الداوود': 14, 'بدر': 12, 'سجاد': 18, 'احمد': 15, 'سجاد الفرج': 2, 'عبد العزي': 1 };
+  const { db, cfo } = setup();
+  const orders = [];
+  for (const [name, k] of Object.entries(NOV5)) for (let i = 0; i < k; i++) orders.push(ord(A, '15:00', name));
+  orders.push(ord(A, '15:10', 'pickup'), ord(A, '15:20', 'delivery'));
+  DT.ingest(db, cfo, retrieval('01:00', 5, orders, { trigger: 'history' }));
+  const d = DT.day(db, cfo, { date: D });
+  assert.equal(d.total.paid, 674);
+  assert.equal(d.drivers.length, 29);                                            // أحمد and احمد stay two drivers
+  assert.equal(d.drivers.find((x) => x.driver === 'خضر  الزاير').P, 39);         // two inner spaces kept
+});

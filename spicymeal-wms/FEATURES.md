@@ -220,6 +220,20 @@ Each person has their own login and sees only the applications and screens their
   payment request. Costs are hidden from branches, drivers, managers and technicians.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, with Excel export.
 
+## Delivery Drivers (LazyWait), CFO and administrator
+
+- **Restaurant delivery drivers, not the warehouse truck drivers.** Orders per branch and per driver, hour by hour, from LazyWait.
+  A driver is the exact order-type text typed in LazyWait (only the spaces at both ends are removed): similar names are never merged,
+  and the same name at two branches is two drivers. From 17 Dec 2026, deliveries dispatched through LazyWait's driver module are shown
+  by driver id as well.
+- **13 collections a day** (13:00 to 01:00 Riyadh), each a fixed snapshot; missing hours show as missing and are rebuilt later as
+  "Recovered"; a branch that does not answer makes the hour "Partial" and is left out, never counted as zero.
+- **Screens:** daily overview, hourly tracking, driver performance, branches and months, data quality (flags, similar names to look at,
+  check against LazyWait's channel totals), collection monitoring, bring in a file. Daily company, daily branch, monthly / any range
+  reports print to A4 (Print / PDF).
+- **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
+  cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,
@@ -311,6 +325,7 @@ stored.
 ## Not built yet
 
 - Pulling LazyWait sales directly from LazyWait's own servers (today a file is brought in, or a scheduled job pushes it).
+- Delivery drivers: the automatic hourly collection waits for LazyWait's address and read-only key for the ERP (LW_MCP_URL, LW_MCP_TOKEN).
 - Payroll, leave and attendance.
 - A separate HR login and a read-only General Manager login.
 - Sending e-invoices to ZATCA.
