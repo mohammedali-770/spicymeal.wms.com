@@ -37,6 +37,9 @@ const SL = require('./sales');
 const DT = require('./drivertrack');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
+const LY = require('./lwsync');
+const LS = require('./lwstore');
+const SIM = require('./simetrics');
 const CC = require('./cashcollect');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -425,6 +428,41 @@ route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
     .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
   return { started: true };
 });
+// Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
+const SI_SEE = [CFO, ADM];
+const siJob = new WeakMap();   // per database: a manual sync running in the background
+const siQ = (fn) => ({ db, query }) => fn(db, query);
+route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(), job: siJob.get(db) || null }));
+route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
+route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
+route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
+route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
+route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
+route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
+route('GET', '/api/si/delivery/driver', SI_SEE, siQ(SIM.driverDays));
+route('GET', '/api/si/customers', SI_SEE, siQ(SIM.customers));
+route('GET', '/api/si/orders', SI_SEE, siQ(SIM.orders));
+route('GET', '/api/si/payments', SI_SEE, siQ(SIM.payments));
+route('GET', '/api/si/day-orders', SI_SEE, siQ(SIM.dayOrders));
+route('PUT', '/api/si/branches/:id/cutoff', [ADM], ({ db, user, params, body }) => {
+  LS.setCutoff(db, params.id, body.hour);
+  S.audit(db, user, 'SI_CUTOFF', 'lw_branches', null, `Sales Intelligence: business-day cut-off of ${params.id} set to ${Number(body.hour)}:00`);
+  return { ok: true };
+});
+route('POST', '/api/si/sync', [ADM], ({ db, user, body }) => {
+  const src = LM.fromEnv();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  if (siJob.get(db)?.running) throw new S.AppError(409, 'A LazyWait sync is already running');
+  const from = String(body.from || ''), to = String(body.to || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw S.bad('Choose the first and last day');
+  const job = { running: true, from, to, started_at: new Date().toISOString() };
+  siJob.set(db, job);
+  S.audit(db, user, 'SI_SYNC', 'lw_sync_runs', null, `Sales Intelligence: LazyWait sync ${from} to ${to}`);
+  (async () => { const r = await LY.listPass(db, src, from, to, { kind: 'MANUAL' }); job.orders = r.orders; job.failed = r.failed.length; await LY.reconcile(db, src, from, to); })()
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
 route('POST', '/api/lazywait/push', null, ({ db, body, req }) => SL.push(db, req.headers.authorization, body), { maxBody: 8e6 });
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
@@ -646,6 +684,7 @@ function serveStatic(req, res, pathname) {
 function createServer({ dbFile }) {
   const { db, seeded, migrated } = openDb(dbFile);
   const failedLogins = new Map(); // per server: see /api/login
+  const afterNight = [];          // jobs that run after the LazyWait night pass (Sales Intelligence alerts, Customer insights)
   // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database)
   db.uploadsDir = dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
   const tick = () => { try { M.generateDue(db); } catch (e) { console.error('Maintenance schedule check failed:', e.message); }
@@ -665,7 +704,9 @@ function createServer({ dbFile }) {
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
   const dtTick = DC.scheduler(db, LM.fromEnv());
-  const minuteTimer = setInterval(() => { minute(); dtTick().then((r) => { if (r) changes += 1; }); }, 60e3);
+  // the shared LazyWait orders sync (Sales Intelligence, Delivery drivers, Customer insights): hourly list pass, night detail pass
+  const siTick = LY.scheduler(db, LM.fromEnv(), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
+  const minuteTimer = setInterval(() => { minute(); siTick().then((r) => { if (r) changes += 1; }); dtTick().then((r) => { if (r) changes += 1; }); }, 60e3);
   minuteTimer.unref();
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
