@@ -1947,6 +1947,7 @@ function openDb(file) {
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
   ensureLateColumns(db);
+  require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)
   widenCalendarRepeat(db);
   widenChangeRequests(db);
   hashSessionTokens(db);
