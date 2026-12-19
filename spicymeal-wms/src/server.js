@@ -101,6 +101,28 @@ route('POST', '/api/app/login', null, (ctx) => {
   const { u, token, exp } = signIn(ctx);
   return { token, expires_at: exp, user: publicUser(ctx.db, u) };
 });
+// The phone app opens screens of the website inside itself. It asks for a one-time link (good for one minute),
+// and opening that link starts a normal website session in the app's browser, so the person is not asked to
+// sign in again. Only the hash of "link:" + code is kept, so a code never works as a session token itself.
+const LINK_SECONDS = 60;
+const SAFE_HASH = /^#\/[A-Za-z0-9\-_/?=&.%]*$/;
+route('POST', '/api/app/web-link', [], ({ db, user }) => {
+  const code = newToken();
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken('link:' + code), user.id, new Date(Date.now() + LINK_SECONDS * 1e3).toISOString());
+  return { path: `/api/app/open?code=${code}`, expires_in: LINK_SECONDS };
+});
+route('GET', '/api/app/open', null, ({ db, query, res }) => {
+  const code = /^[0-9a-f]{64}$/.test(String(query.code || '')) ? query.code : null;
+  const key = code && hashToken('link:' + code);
+  const s = key && db.prepare(`SELECT u.id, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1`).get(key);
+  if (key) db.prepare('DELETE FROM sessions WHERE token=?').run(key); // one use only, used or not
+  const to = SAFE_HASH.test(String(query.to || '')) ? query.to : '#/panel';
+  if (!s || Date.parse(s.expires_at) <= Date.now()) return { redirect: '/' }; // the sign-in page
+  const token = newToken();
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), s.id, new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString());
+  res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  return { redirect: '/' + to };
+});
 route('POST', '/api/logout', [], ({ db, token, res }) => {
   db.prepare('DELETE FROM sessions WHERE token=?').run(token);
   res.setHeader('Set-Cookie', 'wms_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
@@ -683,6 +705,7 @@ function createServer({ dbFile, timers = true }) {
       const query = Object.fromEntries(url.searchParams);
       const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
+      if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data)) { // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
