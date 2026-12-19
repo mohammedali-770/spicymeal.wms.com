@@ -13,9 +13,53 @@ const R = require('./dtrules');
 const LW = require('./lwsource');
 
 const MAX_DETAIL = 400;          // get_order calls per run, at most
+const STORE_WAIT_MIN = 15;       // a scheduled slot waits this long for the shared store's hourly pass, then reads LazyWait itself
+
+// The driver brief allows only these LazyWait calls. lwsource.readOnly may allow more for other modules (Sales Intelligence);
+// the driver collector sees only the methods below, so nothing else can be called from here.
+const DRIVER_METHODS = Object.freeze(['listBranches', 'listOrdersPage', 'getOrder', 'channelSales', 'deliveryKpis']);
+function driverOnly(source) {
+  if (!source) return source;
+  const out = {};
+  for (const m of DRIVER_METHODS) if (typeof source[m] === 'function') out[m] = source[m].bind(source);
+  return Object.freeze(out);
+}
+
+// The shared LazyWait orders store (lw_orders, filled by lwsync.js). Columns are named one by one: the store also keeps the
+// cashier's name for other screens, and this module must never read it (driver brief: no staff names).
+const STORE_ORDERS_SQL = `SELECT order_ref, order_number, created_utc, lw_branch, lw_status, fulfillment_status, order_type_raw, source,
+  total_h, subtotal_h, tax_n, discount_p, tip_h, staff_present, detail_at, origin
+  FROM lw_orders WHERE cal_date = ? AND lw_branch = ?`;
+const STORE_PAYMENTS_SQL = 'SELECT method FROM lw_order_payments WHERE order_ref = ? ORDER BY seq';
+
+const hasTable = (db, t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+/** The shared store's hourly pass that covers this slot: started at or after the slot's time, finished OK (every branch read). */
+function storeRun(db, op_date, slot) {
+  if (!hasTable(db, 'lw_orders') || !hasTable(db, 'lw_sync_runs')) return null;
+  const at = new Date(R.slotAt(op_date, slot)).toISOString();
+  return db.prepare(`SELECT id, started_at, finished_at, status FROM lw_sync_runs WHERE kind='HOURLY' AND started_at >= ?
+    AND date_from <= ? AND date_to >= ? ORDER BY id DESC LIMIT 1`).get(at, op_date, op_date) || null;
+}
+const fromUnits = (v, scale) => (v == null ? undefined : Number(v) / 10 ** scale);
+/** A store row → the same cleaned order shape that list_orders + get_order give the collector (no personal data in either). */
+function storeOrder(db, row) {
+  const o = {
+    order_ref: row.order_ref, order_number: row.order_number ?? undefined, date: row.created_utc, branch_id: row.lw_branch,
+    status: row.lw_status ?? undefined, fulfillment_status: row.fulfillment_status ?? undefined, order_type: row.order_type_raw ?? undefined,
+    source: row.source ?? undefined, total: fromUnits(row.total_h, 2), subtotal: fromUnits(row.subtotal_h, 2), vat: fromUnits(row.tax_n, 9),
+    discount: fromUnits(row.discount_p, 12), tip: fromUnits(row.tip_h, 2),
+  };
+  if (row.detail_at) {
+    if (row.staff_present === 0 || row.staff_present === 1) o.staff_present = row.staff_present === 1;
+    o.payments = db.prepare(STORE_PAYMENTS_SQL).all(row.order_ref).map((p) => ({ method: p.method }));
+  }
+  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+  return R.cleanOrder(o);
+}
+
 const MAX_PAGES = 80;            // per branch and day (about 31 pages a day for all branches together)
 
-async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => Date.now() } = {}) {
+async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => Date.now(), store = null } = {}) {
   const startedAt = new Date(nowMs()).toISOString();
   let requests = 0;
   const retry = (fn) => LW.withRetry(async () => { requests++; return fn(); }, sleep ? { sleep } : {});
@@ -28,6 +72,13 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
     const entry = { id, name_en: b.name || b.name_en || '', name_ar: b.name_ar || '' };
     try {
       const orders = [];
+      if (store) {
+        // the shared store's hourly pass read every branch (status OK): its rows are this branch's list, details included
+        for (const row of store.db.prepare(STORE_ORDERS_SQL).all(op_date, id)) orders.push(storeOrder(store.db, row));
+        entry.ok = true; entry.orders = orders;
+        branches.push(entry);
+        continue;
+      }
       let cursor = null, pages = 0;
       do {
         const page = await retry(() => source.listOrdersPage(op_date, op_date, cursor, id));
@@ -64,8 +115,10 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
       try { retrieval.channel_sales[b.id] = await retry(() => source.channelSales(op_date, op_date, b.id)); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
     }
   }
-  retrieval.retrieved_at = new Date(nowMs()).toISOString();
+  // orders read from the store are as of the store's pass, not as of now
+  retrieval.retrieved_at = store ? store.run.finished_at : new Date(nowMs()).toISOString();
   retrieval.requests = requests;
+  if (store) retrieval.from_store = store.run.id;
   return retrieval;
 }
 
@@ -75,9 +128,18 @@ function failedRun(op_date, slot, trigger, startedAt, code) {
 
 /** One collection for a slot (schedule or manual). Returns what ingest wrote. */
 async function collect(db, source, { op_date, slot, trigger = 'schedule', user = null, sleep, nowMs } = {}) {
+  source = driverOnly(source);
   const started = new Date().toISOString();
   let r;
-  try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs }); } catch (e) {
+  // Scheduled and manual slots read the shared store when its hourly pass for this slot finished with every branch read and
+  // the day holds only synced rows. History, recovery, a partial pass or no store: LazyWait is read directly, as before.
+  let store = null;
+  if (trigger === 'schedule' || trigger === 'manual') {
+    const run = storeRun(db, op_date, slot);
+    const archive = run && db.prepare("SELECT 1 FROM lw_orders WHERE cal_date = ? AND origin <> 'SYNC' LIMIT 1").get(op_date);
+    if (run && run.status === 'OK' && run.finished_at && !archive) store = { db, run };
+  }
+  try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs, store }); } catch (e) {
     if (e instanceof LW.RefusedTool) throw e;
     return DT.ingest(db, user, failedRun(op_date, slot, trigger, started, String(e.code || 'unreachable').slice(0, 40)));
   }
@@ -115,6 +177,11 @@ function scheduler(db, source, { log = console } = {}) {
     if (!s) return null;
     if (nowMs - R.slotAt(s.op_date, s.slot) < 60e3) return null;
     if (db.prepare("SELECT 1 FROM dt_runs WHERE op_date=? AND slot=? AND trigger='schedule'").get(s.op_date, s.slot)) return null;
+    // when the shared store is installed, give its hourly pass (from minute 5) time to finish before reading LazyWait ourselves
+    if (hasTable(db, 'lw_sync_runs') && nowMs - R.slotAt(s.op_date, s.slot) < STORE_WAIT_MIN * 60e3) {
+      const run = storeRun(db, s.op_date, s.slot);
+      if (!run || run.status === 'RUNNING') return null;
+    }
     running = true;
     try {
       const out = await collect(db, source, { ...s, trigger: 'schedule' });
@@ -126,4 +193,4 @@ function scheduler(db, source, { log = console } = {}) {
   };
 }
 
-module.exports = { retrieve, collect, rebuild, scheduler, MAX_DETAIL };
+module.exports = { retrieve, collect, rebuild, scheduler, driverOnly, storeRun, MAX_DETAIL, DRIVER_METHODS, STORE_ORDERS_SQL, STORE_PAYMENTS_SQL, STORE_WAIT_MIN };

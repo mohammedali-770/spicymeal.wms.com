@@ -14,6 +14,9 @@
 
 const S = require('./lwstore');
 const LW = require('./lwsource');
+const DR = require('./dtrules');
+
+const MAX_URGENT_DETAIL = 400;   // get_order calls per hourly run for Delivery drivers' generic deliveries (same cap as its collector)
 
 const MAX_PAGES_PER_BRANCH_DAY = 200;   // 100 orders a page
 const phoneHooks = [];
@@ -62,9 +65,10 @@ function mapOrder(o, { rules, cutoffOf, secret, detail = null, nowIso }) {
 function startRun(db, kind, from, to, nowMs) {
   return db.prepare("INSERT INTO lw_sync_runs (kind, started_at, status, date_from, date_to) VALUES (?, ?, 'RUNNING', ?, ?)").run(kind, isoNow(nowMs), from, to).lastInsertRowid;
 }
-function endRun(db, id, status, counts, note, nowMs) {
-  db.prepare('UPDATE lw_sync_runs SET status=?, finished_at=?, orders=?, details=?, requests=?, note=? WHERE id=?')
-    .run(status, isoNow(nowMs), counts.orders || 0, counts.details || 0, counts.requests || 0, note ? String(note).slice(0, 300) : null, id);
+function endRun(db, id, status, counts, note, nowMs, failedBranches = null) {
+  db.prepare('UPDATE lw_sync_runs SET status=?, finished_at=?, orders=?, details=?, requests=?, note=?, failed_branches=? WHERE id=?')
+    .run(status, isoNow(nowMs), counts.orders || 0, counts.details || 0, counts.requests || 0, note ? String(note).slice(0, 300) : null,
+      failedBranches && failedBranches.length ? JSON.stringify(failedBranches) : null, id);
 }
 
 async function branches(db, source, retry, nowIso) {
@@ -81,7 +85,7 @@ async function branches(db, source, retry, nowIso) {
 }
 
 /** List pass for calendar days [from, to]. Returns counts; a branch-day that fails after retries is reported, the rest go on. */
-async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep } = {}) {
+async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep, urgent = true } = {}) {
   const nowIso = isoNow(nowMs);
   const run = startRun(db, kind, from, to, nowMs);
   const counts = { orders: 0, requests: 0 };
@@ -91,6 +95,8 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
     const ids = await branches(db, source, retry, nowIso);
     const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
     const archived = db.prepare("SELECT 1 FROM lw_orders WHERE order_ref = ? AND origin = 'ARCHIVE'");
+    const listedArchive = db.prepare('UPDATE lw_orders SET last_listed_at = ? WHERE order_ref = ?');
+    const failedBranches = [];
     const touched = new Set();
     counts.kept_archive = 0;
     for (let day = from; day <= to; day = S.addDays(day, 1)) {
@@ -109,8 +115,9 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
             for (const o of orders) {
               if (!o || !o.order_ref || !o.date) continue;
               // the verified archive keeps its own figures; only orders it does not have are added (its gaps: REFERENCE §6)
-              if (archived.get(String(o.order_ref))) { counts.kept_archive++; continue; }
+              if (archived.get(String(o.order_ref))) { counts.kept_archive++; listedArchive.run(nowIso, String(o.order_ref)); continue; }
               const m = mapOrder(o, { rules, cutoffOf, nowIso });
+              m.row.last_listed_at = nowIso;
               // a list answer never undoes detail already read (payments, channel from payment labels, customer key)
               w.write(m.row, undefined, undefined, nowIso);
               touched.add(`${m.row.lw_branch}|${m.row.biz_date}`);
@@ -118,11 +125,28 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
             }
             db.exec('COMMIT');
           } catch (e) { db.exec('ROLLBACK'); throw e; }
-        } catch (e) { failed.push(`${id} ${day}: ${e.code || e.message}`.slice(0, 80)); }
+        } catch (e) { failed.push(`${id} ${day}: ${e.code || e.message}`.slice(0, 80)); failedBranches.push({ lw_branch: id, day }); }
+      }
+    }
+    // urgent detail: Delivery drivers needs payments and staff yes/no the same day for generic deliveries (dtrules.needsDetail)
+    if (urgent && kind === 'HOURLY') {
+      const secret = S.secretFromEnv();
+      const todo = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
+                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to).filter((o) => DR.needsDetail(o)).slice(0, MAX_URGENT_DETAIL);
+      counts.details = 0;
+      for (const { order_ref } of todo) {
+        let d;
+        try { d = await retry(() => source.getOrder(order_ref)); } catch { failed.push(`detail ${order_ref.slice(0, 8)}`); continue; }
+        if (!d || !d.order_ref || !d.date) continue;
+        const m = mapOrder(d, { rules, cutoffOf, secret, detail: d, nowIso });
+        w.write(m.row, m.payments, m.items, nowIso);
+        for (const fn of phoneHooks) { try { fn(db, order_ref, d.customer_phone ?? null); } catch (e) { console.error('Phone hook failed:', e.message); } }
+        touched.add(`${m.row.lw_branch}|${m.row.biz_date}`);
+        counts.details++;
       }
     }
     rebuildTouched(db, touched);
-    endRun(db, run, failed.length ? 'PARTIAL' : 'OK', counts, failed.length ? `${failed.length} branch-days failed: ${failed.slice(0, 3).join('; ')}` : null, Date.now());
+    endRun(db, run, failed.length ? 'PARTIAL' : 'OK', counts, failed.length ? `${failed.length} failed: ${failed.slice(0, 3).join('; ')}` : null, Date.now(), failedBranches);
   } catch (e) {
     endRun(db, run, 'FAILED', counts, e.code || e.message, Date.now());
     throw e;
@@ -133,19 +157,22 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
 function rebuildTouched(db, touched) {
   const byBranch = new Map();
   for (const k of touched) { const [b, d] = k.split('|'); const r = byBranch.get(b) || { from: d, to: d }; if (d < r.from) r.from = d; if (d > r.to) r.to = d; byBranch.set(b, r); }
-  for (const [b, r] of byBranch) S.rebuildDaily(db, { lwBranch: b, from: r.from, to: r.to });
+  let lo = null, hi = null;
+  for (const [b, r] of byBranch) { S.rebuildDaily(db, { lwBranch: b, from: r.from, to: r.to }); if (!lo || r.from < lo) lo = r.from; if (!hi || r.to > hi) hi = r.to; }
+  if (lo) S.refreshCustomers(db, { from: lo, to: hi });
 }
 
 /**
  * Night pass: get_order for up to `limit` orders without detail, newest days first, from `detailFrom` on (Riyadh calendar day).
- * Archive orders from detailFrom on are read too when a phone hook is registered (Customer insights needs the numbers).
+ * Archive orders from detailFrom on are read too (menu lines; phones for Customer insights' hook).
  */
 async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01', nowMs = Date.now(), sleep, secret = S.secretFromEnv() } = {}) {
   const nowIso = isoNow(nowMs);
   const run = startRun(db, 'NIGHT', detailFrom, riyadhDay(nowMs), nowMs);
   const counts = { orders: 0, details: 0, requests: 0 };
   const retry = (fn) => LW.withRetry(async () => { counts.requests++; return fn(); }, sleep ? { sleep } : {});
-  const origins = phoneHooks.length ? "('SYNC','ARCHIVE')" : "('SYNC')";
+  // archive orders are read too: the archive has no menu lines, and Customer insights needs their phones (via its hook)
+  const origins = "('SYNC','ARCHIVE')";
   const todo = db.prepare(`SELECT order_ref FROM lw_orders WHERE detail_at IS NULL AND origin IN ${origins} AND cal_date >= ? AND cal_date < ?
                            ORDER BY cal_date DESC, order_ref LIMIT ?`).all(detailFrom, riyadhDay(nowMs), limit);
   const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
@@ -208,20 +235,31 @@ async function reconcile(db, source, from, to, { nowMs = Date.now(), sleep } = {
   return out;
 }
 
-/** Menu items, for the product screens. search_menu_items with no filter, every page it gives. */
+/** Menu items, for the product screens. search_menu_items has no cursor: when the first 100 do not cover the menu (has_more),
+    each category seen is read on its own (category_id), so every item is reached. Arabic names come under names.ar. */
 async function syncMenu(db, source, { nowMs = Date.now() } = {}) {
-  const r = await LW.withRetry(() => source.searchMenu({ limit: 100 }));
-  const items = r?.items || r?.menu_items || [];
+  const first = await LW.withRetry(() => source.searchMenu({ limit: 100 }));
+  const all = new Map();
+  const take = (r) => { for (const it of (r?.items || r?.menu_items || [])) { const id = it && (it.menu_item_id || it.id); if (id) all.set(String(id), it); } };
+  take(first);
+  let incomplete = false;
+  if (first?.has_more) {
+    const cats = [...new Set([...all.values()].map((it) => it.category_id).filter(Boolean))];
+    for (const c of cats) {
+      const r = await LW.withRetry(() => source.searchMenu({ limit: 100, category_id: String(c) }));
+      take(r);
+      if (r?.has_more) incomplete = true;   // a category with more than 100 items: noted, not guessed
+    }
+  }
   const put = db.prepare(`INSERT INTO lw_menu_items (menu_item_id, name_en, name_ar, category_en, category_ar, prices, seen_at) VALUES (?,?,?,?,?,?,?)
                           ON CONFLICT(menu_item_id) DO UPDATE SET name_en=excluded.name_en, name_ar=excluded.name_ar, category_en=excluded.category_en,
-                          category_ar=excluded.category_ar, prices=excluded.prices, seen_at=excluded.seen_at`);
-  for (const it of items) {
-    const id = it.menu_item_id || it.id;
-    if (!id) continue;
+                          category_ar=coalesce(excluded.category_ar, lw_menu_items.category_ar), prices=excluded.prices, seen_at=excluded.seen_at`);
+  for (const [id, it] of all) {
     const prices = (it.prices || it.sizes || []).map((p) => ({ price_id: p.price_id || p.id || null, size: p.size || p.name || null, price: p.price ?? null }));
-    put.run(String(id), it.name || it.name_en || null, it.name_ar || null, it.category || it.category_en || null, it.category_ar || null, JSON.stringify(prices), isoNow(nowMs));
+    put.run(id, it.names?.en || it.name || it.name_en || null, it.names?.ar || it.name_ar || null, it.category || it.category_en || null,
+      it.category_names?.ar || it.category_ar || null, JSON.stringify(prices), new Date(nowMs).toISOString());
   }
-  return { items: items.length };
+  return { items: all.size, incomplete };
 }
 
 /**
@@ -267,4 +305,4 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
   };
 }
 
-module.exports = { mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };
+module.exports = { MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };

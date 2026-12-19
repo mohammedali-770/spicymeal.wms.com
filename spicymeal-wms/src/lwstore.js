@@ -45,11 +45,13 @@ CREATE TABLE IF NOT EXISTS lw_orders (
   o2p_min REAL,                                 -- minutes from order to last payment (archive only; a processing proxy)
   origin TEXT NOT NULL CHECK (origin IN ('ARCHIVE','SYNC')),
   detail_at TEXT,                               -- when get_order (payments, items, phone) was read; empty = list data only
+  last_listed_at TEXT,                          -- the last list pass that returned this order (an order LazyWait stops returning keeps an old value)
   first_seen TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwo_biz ON lw_orders(biz_date, lw_branch);
 CREATE INDEX IF NOT EXISTS ix_lwo_cal ON lw_orders(cal_date, lw_branch);
-CREATE INDEX IF NOT EXISTS ix_lwo_cust ON lw_orders(customer_key) WHERE customer_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_lwo_cust ON lw_orders(customer_key, biz_date) WHERE customer_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_lwo_driver ON lw_orders(driver_name, biz_date) WHERE driver_name IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_lwo_nodetail ON lw_orders(cal_date) WHERE detail_at IS NULL AND origin = 'SYNC';
 CREATE TABLE IF NOT EXISTS lw_order_payments (
   order_ref TEXT NOT NULL REFERENCES lw_orders(order_ref) ON DELETE CASCADE,
@@ -121,6 +123,14 @@ CREATE TABLE IF NOT EXISTS si_daily (           -- branch × business day, rebui
   PRIMARY KEY (lw_branch, biz_date)
 );
 CREATE INDEX IF NOT EXISTS ix_sid_day ON si_daily(biz_date);
+CREATE TABLE IF NOT EXISTS si_customers (       -- each customer key's first business day with a PAID order (any branch)
+  customer_key TEXT PRIMARY KEY, first_biz_date TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sic_first ON si_customers(first_biz_date);
+CREATE TABLE IF NOT EXISTS si_cust_month (      -- who bought where in which business month (PAID, with a customer key)
+  month TEXT NOT NULL, lw_branch TEXT NOT NULL, customer_key TEXT NOT NULL, orders INTEGER NOT NULL,
+  PRIMARY KEY (month, lw_branch, customer_key)
+);
 `;
 
 // The archive's channel rule (spicymeal-intelligence scripts/process.py), plus LazyWait's new-system sources.
@@ -147,7 +157,7 @@ const ARCHIVE_APPS_GROUP = 'Delivery apps (Deliverect)';
 const ARCHIVE_CUTOFF = (lwBranch) => (lwBranch === 'oNPSzkYdbs9Vc51Rl5x6' ? 1 : 2);
 const DEFAULT_CUTOFF = 4;
 
-const LATE = { lw_branches: ['cutoff_hour INTEGER NOT NULL DEFAULT 4', 'city TEXT'] };
+const LATE = { lw_branches: ['cutoff_hour INTEGER NOT NULL DEFAULT 4', 'city TEXT'], lw_orders: ['last_listed_at TEXT'], lw_sync_runs: ['failed_branches TEXT'] };
 
 function ensure(db) {
   db.exec(SCHEMA);
@@ -294,6 +304,7 @@ function setCutoff(db, lwId, hour) {
   db.prepare(`UPDATE lw_orders SET biz_date = CASE WHEN local_hour < ? THEN date(cal_date, '-1 day') ELSE cal_date END WHERE lw_branch = ?`).run(h, lwId);
   db.prepare('DELETE FROM si_daily WHERE lw_branch = ?').run(lwId);
   rebuildDaily(db, { lwBranch: lwId });
+  refreshCustomers(db);
 }
 
 // ───────────────────────── writing orders ─────────────────────────
@@ -301,11 +312,11 @@ function writer(db) {
   const upsert = db.prepare(`INSERT INTO lw_orders (order_ref, lw_branch, order_id, order_number, created_utc, local_ts, cal_date, local_hour, weekday,
       biz_date, source, channel_group, channel, order_type_raw, order_type_class, driver_name, status, lw_status, fulfillment_status,
       total_h, tax_n, discount_p, subtotal_h, tip_h, delivery_fee_h, other_taxes_h, cashier, terminal_id, customer_key, has_customer_name,
-      staff_present, o2p_min, origin, detail_at, first_seen, updated_at)
+      staff_present, o2p_min, origin, detail_at, last_listed_at, first_seen, updated_at)
     VALUES (:order_ref, :lw_branch, :order_id, :order_number, :created_utc, :local_ts, :cal_date, :local_hour, :weekday,
       :biz_date, :source, :channel_group, :channel, :order_type_raw, :order_type_class, :driver_name, :status, :lw_status, :fulfillment_status,
       :total_h, :tax_n, :discount_p, :subtotal_h, :tip_h, :delivery_fee_h, :other_taxes_h, :cashier, :terminal_id, :customer_key, :has_customer_name,
-      :staff_present, :o2p_min, :origin, :detail_at, :now, :now)
+      :staff_present, :o2p_min, :origin, :detail_at, :last_listed_at, :now, :now)
     ON CONFLICT(order_ref) DO UPDATE SET lw_branch = excluded.lw_branch, order_id = coalesce(excluded.order_id, lw_orders.order_id),
       order_number = coalesce(excluded.order_number, lw_orders.order_number), created_utc = excluded.created_utc, local_ts = excluded.local_ts,
       cal_date = excluded.cal_date, local_hour = excluded.local_hour, weekday = excluded.weekday, biz_date = excluded.biz_date, source = excluded.source,
@@ -321,7 +332,8 @@ function writer(db) {
       has_customer_name = coalesce(excluded.has_customer_name, lw_orders.has_customer_name),
       staff_present = coalesce(excluded.staff_present, lw_orders.staff_present), o2p_min = coalesce(excluded.o2p_min, lw_orders.o2p_min),
       origin = CASE WHEN lw_orders.origin = 'ARCHIVE' AND excluded.origin = 'SYNC' THEN 'SYNC' ELSE excluded.origin END,
-      detail_at = coalesce(excluded.detail_at, lw_orders.detail_at), updated_at = excluded.updated_at`);
+      detail_at = coalesce(excluded.detail_at, lw_orders.detail_at), last_listed_at = coalesce(excluded.last_listed_at, lw_orders.last_listed_at),
+      updated_at = excluded.updated_at`);
   const delPay = db.prepare('DELETE FROM lw_order_payments WHERE order_ref = ?');
   const insPay = db.prepare('INSERT INTO lw_order_payments (order_ref, seq, method, amount_h, pay_class) VALUES (?,?,?,?,?)');
   const delItems = db.prepare('DELETE FROM lw_order_items WHERE order_ref = ?');
@@ -330,7 +342,7 @@ function writer(db) {
   const ORDER_KEYS = ['order_ref', 'lw_branch', 'order_id', 'order_number', 'created_utc', 'local_ts', 'cal_date', 'local_hour', 'weekday', 'biz_date',
     'source', 'channel_group', 'channel', 'order_type_raw', 'order_type_class', 'driver_name', 'status', 'lw_status', 'fulfillment_status', 'total_h',
     'tax_n', 'discount_p', 'subtotal_h', 'tip_h', 'delivery_fee_h', 'other_taxes_h', 'cashier', 'terminal_id', 'customer_key', 'has_customer_name',
-    'staff_present', 'o2p_min', 'origin', 'detail_at'];
+    'staff_present', 'o2p_min', 'origin', 'detail_at', 'last_listed_at'];
   return {
     /** row: lw_orders columns; payments: [{method, amount_h, pay_class}] or undefined (= leave as is); items likewise. */
     write(row, payments, items, now) {
@@ -375,16 +387,34 @@ function rebuildDaily(db, { from = null, to = null, lwBranch = null } = {}) {
       coalesce(sum(p.cash),0), coalesce(sum(p.card),0), coalesce(sum(p.online),0), coalesce(sum(p.coupon),0),
       count(DISTINCT CASE WHEN o.status='PAID' AND o.customer_key NOT IN (${dummy}) THEN o.customer_key END)
     FROM lw_orders o
-    LEFT JOIN (SELECT order_ref, sum(CASE WHEN pay_class='Cash' THEN amount_h END) cash, sum(CASE WHEN pay_class='Card / terminal' THEN amount_h END) card,
+    LEFT JOIN (SELECT pm.order_ref, sum(CASE WHEN pay_class='Cash' THEN amount_h END) cash, sum(CASE WHEN pay_class='Card / terminal' THEN amount_h END) card,
                       sum(CASE WHEN pay_class='Online' THEN amount_h END) online, sum(CASE WHEN pay_class='Coupon' THEN amount_h END) coupon
-               FROM lw_order_payments GROUP BY order_ref) p ON p.order_ref = o.order_ref AND o.status IN ('PAID','REFUND','VOID_REVERSAL')
+               FROM lw_order_payments pm JOIN lw_orders oo ON oo.order_ref = pm.order_ref ${w.replaceAll('o.', 'oo.')} GROUP BY pm.order_ref) p
+      ON p.order_ref = o.order_ref AND o.status IN ('PAID','REFUND','VOID_REVERSAL')
     ${w ? `${w} AND` : 'WHERE'} o.status <> 'UNPAID'
-    GROUP BY o.lw_branch, o.biz_date`).run(...args);
+    GROUP BY o.lw_branch, o.biz_date`).run(...args, ...args);
+  if (!lwBranch) refreshCustomers(db, { from, to });
+}
+
+/** Keep si_customers up to date for orders of business days [from, to] (whole table when both are empty). */
+function refreshCustomers(db, { from = null, to = null } = {}) {
+  if (!from && !to) db.exec('DELETE FROM si_customers');
+  const w = from || to ? ` AND biz_date BETWEEN '${from || '0000-00-00'}' AND '${to || '9999-12-31'}'` : '';
+  if ((from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) throw new Error('Bad date');
+  db.exec(`INSERT INTO si_customers (customer_key, first_biz_date)
+    SELECT customer_key, min(biz_date) FROM lw_orders WHERE status = 'PAID' AND customer_key IS NOT NULL${w} GROUP BY customer_key
+    ON CONFLICT(customer_key) DO UPDATE SET first_biz_date = min(si_customers.first_biz_date, excluded.first_biz_date)`);
+  // whole months touched by [from, to] are rebuilt in si_cust_month
+  const m0 = from ? from.slice(0, 7) : '0000-00', m1 = to ? to.slice(0, 7) : '9999-12';
+  db.prepare('DELETE FROM si_cust_month WHERE month BETWEEN ? AND ?').run(m0, m1);
+  db.prepare(`INSERT INTO si_cust_month (month, lw_branch, customer_key, orders)
+    SELECT substr(biz_date,1,7), lw_branch, customer_key, count(*) FROM lw_orders
+    WHERE status = 'PAID' AND customer_key IS NOT NULL AND biz_date >= ? AND biz_date < ? GROUP BY 1, 2, 3`).run(`${m0}-01`, m1 === '9999-12' ? '9999-12-32' : `${m1}-32`);
 }
 
 module.exports = {
   SCHEMA, DEFAULT_RULES, ARCHIVE_APPS_GROUP, ARCHIVE_CUTOFF, DEFAULT_CUTOFF, DUMMY_CUSTOMER_KEYS, N_PER_H,
   ensure, toUnits, toH, toN, toP, fmtH, fmtN, nToH, normPhone, customerKey, secretFromEnv,
   orderTypeClass, loadRules, channelOf, payClass, statusOf, localParts, addDays, bizDate, cutoffs, touchBranch, setCutoff,
-  writer, rebuildDaily,
+  writer, rebuildDaily, refreshCustomers,
 };
