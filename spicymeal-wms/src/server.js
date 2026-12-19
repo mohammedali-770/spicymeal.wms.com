@@ -60,7 +60,8 @@ const clientIp = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers
 //   15 minutes, even with the right password. A password reset by the administrator unlocks it.
 const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, LOGIN_WINDOW_MS = 15 * 60e3;
 const minutesLeft = (until, t) => Math.max(1, Math.ceil((until - t) / 60e3));
-route('POST', '/api/login', null, ({ db, body, req, res, failedLogins }) => {
+// Checks the username and password and opens a session; returns the user and the session's token.
+function signIn({ db, body, req, failedLogins }) {
   const email = String(body.email || '').trim();
   const key = `${clientIp(req)}|${email.toLowerCase()}`;
   const t = Date.now();
@@ -87,8 +88,18 @@ route('POST', '/api/login', null, ({ db, body, req, res, failedLogins }) => {
   const exp = new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), u.id, exp);
-  res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
-  return publicUser(db, u);
+  return { u, token, exp };
+}
+route('POST', '/api/login', null, (ctx) => {
+  const { u, token } = signIn(ctx);
+  ctx.res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  return publicUser(ctx.db, u);
+});
+// The phone app signs in the same way, with the same rules and session length, but gets the token back
+// to keep in the phone's secure storage and send as "Authorization: Bearer <token>". No cookie is set.
+route('POST', '/api/app/login', null, (ctx) => {
+  const { u, token, exp } = signIn(ctx);
+  return { token, expires_at: exp, user: publicUser(ctx.db, u) };
 });
 route('POST', '/api/logout', [], ({ db, token, res }) => {
   db.prepare('DELETE FROM sessions WHERE token=?').run(token);
@@ -642,7 +653,10 @@ function createServer({ dbFile, timers = true }) {
 
       // Blocks requests sent from other websites. Raw routes (the WhatsApp webhook) are called by Meta's servers
       // without a sign-in cookie and check their own signature.
-      if (req.method !== 'GET' && !r.raw) {
+      // The phone app sends its session token in the Authorization header. A browser cannot add that header to
+      // a request from another website without the token itself, so such requests skip the cookie checks below.
+      const bearer = /^Bearer ([0-9a-f]{64})$/i.exec(String(req.headers.authorization || ''))?.[1] ?? null;
+      if (req.method !== 'GET' && !r.raw && !bearer) {
         if (String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
           throw new S.AppError(415, 'Content-Type must be application/json'); // cross-site forms cannot send this without asking first
         }
@@ -654,7 +668,7 @@ function createServer({ dbFile, timers = true }) {
           throw new S.AppError(403, 'This request did not come from the SpicyMeal ERP screens. Open the system from its own address and try again.');
         }
       }
-      const cookieToken = cookie(req, 'wms_session');
+      const cookieToken = bearer ?? cookie(req, 'wms_session');
       const token = cookieToken ? hashToken(cookieToken) : null; // sessions are stored by the hash of the cookie's token
       let user = null;
       if (r.roles !== null) {
