@@ -3,28 +3,33 @@
 
 const { AppError } = require('./services');
 const C = require('./crmcore');
-const CC = require('./crmcollect');
+const CC = require('./crmdata');
 const CP = require('./crmprofiles');
 const { NUMBERS, SEE } = require('./crmcampaigns');
 
 const must = (u, roles, what) => { if (!u || !roles.includes(u.role)) throw new AppError(403, `Only ${what} can do this`); };
 const REVEALS_PER_HOUR = 60;
 
-function health(db, user, { from, to } = {}) {
+function health(db, user) {
   must(user, ['ADMIN', 'CFO', 'MARKETING'], 'the administrator, marketing or the CFO');
-  const t = to && /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : db.prepare('SELECT MAX(day) d FROM crm_branch_days').get().d;
-  const f = from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : t ? C.addDays(t, -13) : null;
-  const branches = CC.getSetting(db, 'lw_branches', []);
-  const days = f ? db.prepare('SELECT * FROM crm_branch_days WHERE day BETWEEN ? AND ? ORDER BY day DESC, lw_branch').all(f, t) : [];
+  const from = CC.historyFrom(db);
+  const branches = db.prepare('SELECT b.lw_id id, coalesce(b.name_en, b.lw_id) name FROM lw_branches b WHERE b.ignored = 0').all();
+  const mismatched = db.prepare(`SELECT lw_branch, cal_date day, our_orders settled, lw_orders lw_settled, our_gross_h / 100.0 gross, lw_gross_h / 100.0 lw_gross
+    FROM lw_reconcile WHERE ok = 0 AND cal_date >= ? ORDER BY cal_date DESC LIMIT 200`).all(from);
+  const last = db.prepare('SELECT max(cal_date) d FROM lw_reconcile').get().d;
+  const states = last && last >= from ? CC.dayStates(db, from, last) : new Map();
+  let unchecked = 0, undetailedDays = 0;
+  for (const s of states.values()) { if (s.matched < s.branches) unchecked++; if (s.undetailed) undetailedDays++; }
   return {
-    from: f, to: t, branches, days,
+    history_from: from, branches, mismatched,
     complete_through: CC.completeThrough(db),
-    history_from: CC.getSetting(db, 'history_from', '2026-01-01'),
-    backfill_next: CC.getSetting(db, 'backfill_next', null),
-    problems: db.prepare("SELECT COUNT(*) n FROM crm_branch_days WHERE status<>'complete'").get().n,
-    runs: db.prepare('SELECT * FROM crm_runs ORDER BY id DESC LIMIT 10').all(),
+    days_not_checked: unchecked, days_not_read: undetailedDays,
+    orders_not_read: db.prepare("SELECT count(*) n FROM lw_orders WHERE cal_date >= ? AND detail_at IS NULL AND status IN ('PAID','REFUND')").get(from).n,
+    problems: mismatched.length,
+    runs: db.prepare('SELECT kind, started_at, finished_at, date_from, date_to, status, orders, details, requests, note FROM lw_sync_runs ORDER BY id DESC LIMIT 10').all(),
     lazywait_connected: require('./lwmcp').configured(),
     keys_set: C.keysConfigured(),
+    phones_kept: db.prepare('SELECT count(*) n FROM crm_phones').get().n,
   };
 }
 

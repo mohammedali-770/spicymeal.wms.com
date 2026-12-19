@@ -1,42 +1,35 @@
-'use strict';
-// Customer insights and WhatsApp campaign levels: tables. All crm_* tables.
-// Personal data rules: a phone number is stored only encrypted (crm_phones.phone_enc) and as a keyed hash (phone_hash) used
-// for every join. No customer names, no cashier or driver names are stored anywhere.
+// Customer insights and WhatsApp campaign levels: tables. All crm_* tables and views.
+// Orders come from the shared LazyWait store (lwstore.js: lw_orders, lw_order_items, lw_order_payments, lw_menu_items, lw_reconcile),
+// filled by the one LazyWait sync (lwsync.js). This module never pulls LazyWait orders itself; the views below give the rest of
+// Customer insights the shape it uses (amounts in riyals, a kind per order, a channel per order).
+// Personal data rules: a phone number is stored only encrypted (crm_phones.phone_enc). Every join uses the shared 12-hex customer key
+// (HMAC-SHA256 with CUSTOMER_KEY_SECRET over the 9-digit 5XXXXXXXX form). No customer, cashier or driver names are read.
+
+const APP_WORDS = ['locate', 'hunger', 'keeta', 'jahez', 'to you', 'toyou', 'mrsool', 'noon', 'koinz', 'shgardi'];
+
+const VIEWS = `
+DROP VIEW IF EXISTS crm_orders;
+CREATE VIEW crm_orders AS SELECT
+  o.order_ref, o.lw_branch, o.cal_date AS day, o.created_utc AS at_utc, o.status,
+  CASE o.status WHEN 'PAID' THEN (CASE WHEN o.total_h > 0 THEN 'sale' WHEN o.total_h = 0 THEN 'zero' ELSE 'refund' END)
+    WHEN 'REFUND' THEN 'refund' WHEN 'UNPAID' THEN 'unpaid' ELSE 'void' END AS kind,
+  o.total_h / 100.0 AS total, o.tax_n / 1e9 AS vat,
+  CASE WHEN o.channel_group LIKE 'Delivery apps%' THEN 'delivery_app'
+    WHEN EXISTS (SELECT 1 FROM lw_order_payments p WHERE p.order_ref = o.order_ref AND (${APP_WORDS.map((w) => `lower(p.method) LIKE '%${w}%'`).join(' OR ')})) THEN 'delivery_app'
+    WHEN o.order_type_class = 'Pickup' THEN 'pickup'
+    WHEN o.order_type_class IN ('Delivery', 'Driver-named') THEN 'own_delivery'   -- types named after a person are SpicyMeal's own drivers (owner)
+    WHEN lower(o.order_type_raw) IN ('dine_in', 'dine in') THEN 'dine_in'
+    ELSE 'unknown' END AS channel,
+  o.customer_key AS phone_hash, (o.detail_at IS NOT NULL) AS detailed
+FROM lw_orders o;
+DROP VIEW IF EXISTS crm_order_lines;
+CREATE VIEW crm_order_lines AS SELECT order_ref, seq AS line_no, menu_item_id, quantity_m / 1000.0 AS quantity, total_n / 1e9 AS total, is_refunded
+FROM lw_order_items;
+DROP VIEW IF EXISTS crm_menu;
+CREATE VIEW crm_menu AS SELECT menu_item_id, name_en, name_ar, category_en AS category FROM lw_menu_items;
+`;
 
 const SQL = `
-CREATE TABLE IF NOT EXISTS crm_orders (
-  order_ref TEXT PRIMARY KEY,                    -- LazyWait order_ref (never the reused order_number)
-  lw_branch TEXT NOT NULL,
-  day TEXT NOT NULL,                             -- Riyadh calendar day
-  at_utc TEXT,
-  status TEXT,
-  kind TEXT NOT NULL,                            -- sale | zero | refund | void | unpaid | other
-  order_type TEXT,                               -- pickup / delivery / dine_in; other labels (people's names) are stored as NULL
-  source TEXT,
-  total REAL, subtotal REAL, vat REAL, discount REAL,
-  channel TEXT,                                  -- delivery_app | pickup | own_delivery | dine_in | unknown (set once detailed)
-  phone_kind TEXT,                               -- mobile | suspect | landline | too_short | other | empty
-  phone_hash TEXT,                               -- only for valid Saudi mobiles
-  detailed INTEGER NOT NULL DEFAULT 0,           -- 1 once get_order was read
-  fetched_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_crmo_day ON crm_orders(day, lw_branch);
-CREATE INDEX IF NOT EXISTS ix_crmo_phone ON crm_orders(phone_hash, day);
-CREATE INDEX IF NOT EXISTS ix_crmo_todo ON crm_orders(detailed, day);
-CREATE TABLE IF NOT EXISTS crm_order_lines (
-  order_ref TEXT NOT NULL REFERENCES crm_orders(order_ref) ON DELETE CASCADE,
-  line_no INTEGER NOT NULL,
-  menu_item_id TEXT,
-  quantity REAL, unit_price REAL, total REAL,
-  is_refunded INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (order_ref, line_no)
-);
-CREATE INDEX IF NOT EXISTS ix_crmol_item ON crm_order_lines(menu_item_id);
-CREATE TABLE IF NOT EXISTS crm_menu (
-  menu_item_id TEXT PRIMARY KEY,
-  name_en TEXT, name_ar TEXT, category TEXT,
-  updated_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS crm_phones (
   phone_hash TEXT PRIMARY KEY,
   phone_enc TEXT NOT NULL,                       -- AES-256-GCM, key outside the database
@@ -63,22 +56,6 @@ CREATE TABLE IF NOT EXISTS crm_shared (          -- numbers found to be staff, b
   phone_hash TEXT PRIMARY KEY,
   orders INTEGER, active_days INTEGER,
   decided_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS crm_branch_days (     -- completeness of each branch-day against LazyWait's own summary
-  lw_branch TEXT NOT NULL,
-  day TEXT NOT NULL,
-  rows INTEGER, settled INTEGER, gross REAL,      -- ours, from the stored orders
-  lw_settled INTEGER, lw_gross REAL, lw_net REAL, lw_vat REAL, lw_discounts REAL,
-  undetailed INTEGER,                             -- orders whose phone and lines are not read yet
-  status TEXT NOT NULL,                           -- complete | mismatch | pending
-  checked_at TEXT NOT NULL,
-  PRIMARY KEY (lw_branch, day)
-);
-CREATE TABLE IF NOT EXISTS crm_runs (            -- each collection run: counts and errors only, never numbers or names
-  id INTEGER PRIMARY KEY,
-  started_at TEXT NOT NULL, finished_at TEXT,
-  kind TEXT NOT NULL,                            -- nightly | backfill | manual
-  days TEXT, calls INTEGER, orders INTEGER, detailed INTEGER, errors INTEGER, note TEXT
 );
 CREATE TABLE IF NOT EXISTS crm_campaigns (
   id INTEGER PRIMARY KEY,
@@ -146,4 +123,9 @@ CREATE TABLE IF NOT EXISTS crm_settings (
 );
 `;
 
-module.exports = { SQL };
+function ensure(db) {
+  db.exec(SQL);
+  db.exec(VIEWS);
+}
+
+module.exports = { SQL, VIEWS, ensure };

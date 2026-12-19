@@ -6,19 +6,21 @@ const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
 const { openDb } = require('../src/db');
 const C = require('../src/crmcore');
-const SRC = require('../src/crmsource');
-const CC = require('../src/crmcollect');
+const LWSRC = require('../src/lwsource');
+const LWS = require('../src/lwsync');
+const CC = require('../src/crmdata');
 const CP = require('../src/crmprofiles');
 const CM = require('../src/crmcampaigns');
 const CV = require('../src/crmview');
 
-process.env.CRM_PHONE_HASH_KEY = 'ab'.repeat(32);
+process.env.CUSTOMER_KEY_SECRET = 'TEST-secret-not-real';
 process.env.CRM_PHONE_ENC_KEY = 'cd'.repeat(32);
 const keys = C.keysFromEnv();
+LWS.onPhone(CC.phoneHook(keys));   // what the server does at start when the keys are set
 const TODAY = '2026-12-01';
 const day = (n) => C.addDays(TODAY, n);
 const B1 = 'TESTBRANCH1', B2 = 'TESTBRANCH2';
-const MENU = [{ menu_item_id: 'TM1', name: 'TEST Meal', names: { en: 'TEST Meal', ar: 'وجبة تجربة' }, category: 'Meals', category_id: 'TC1' },
+const MENU = [{ menu_item_id: 'TM1', name: 'TEST Meal', name_ar: 'وجبة تجربة', names: { en: 'TEST Meal', ar: 'وجبة تجربة' }, category: 'Meals', category_id: 'TC1' },
   { menu_item_id: 'TD1', name: 'TEST Drink', names: { en: 'TEST Drink' }, category: 'Drinks', category_id: 'TC2' }];
 const custPhone = (i) => `05${String(72345678 + i * 1371).padStart(8, '0')}`;   // synthetic 05xxxxxxxx numbers
 const SHARED = '0598765401';
@@ -28,7 +30,7 @@ function fakeLazyWait() {
   let seq = 0;
   const add = (d, branch, phone, { total = 46, status = 'paid', type = 'pickup', pay = 'Mada', item = 'TM1' } = {}) => {
     const vat = Math.round((total - total / 1.15) * 100) / 100;
-    orders.push({ order_ref: `TESTREF${++seq}`, order_number: `T${seq}`, date: `${C.addDays(d, -1)}T22:00:00.000+00:00`.replace(/^(.*)T22/, (m, a) => `${a}T22`), branch_id: branch,
+    orders.push({ order_ref: `TESTREF${++seq}`, order_number: `A${seq}`, date: `${C.addDays(d, -1)}T22:00:00.000Z`, branch_id: branch,
       status, order_type: type, source: 'LAZYWAITPOS', total, subtotal: Math.round((total - vat) * 100) / 100, vat, discount: 0, tip: 0,
       customer_name: 'TEST NAME', customer_phone: phone, cashier: 'TEST CASHIER', items: [{ menu_item_id: item, quantity: 1, unit_price: total - vat, total: total - vat, is_refunded: false, note: 'TEST note' }],
       payments: [{ method: pay, amount: total, is_cash: false }], _day: d });
@@ -39,20 +41,36 @@ function fakeLazyWait() {
     if (tool === 'list_branches') return { branches: [{ branch_id: B1, name: 'TEST One' }, { branch_id: B2, name: 'TEST Two' }] };
     if (tool === 'search_menu_items') return { items: MENU, has_more: false };
     if (tool === 'list_orders') {
-      const all = orders.filter((o) => o._day === a.from && o.branch_id === a.branch_id);
+      const all = orders.filter((o) => o._day >= a.from && o._day <= a.to && (!a.branch_id || o.branch_id === a.branch_id));
       const start = Number(a.cursor || 0);
       const page = all.slice(start, start + a.limit).map(({ customer_phone, cashier, items, payments, _day, ...o }) => o);
       return { orders: page, next_cursor: start + a.limit < all.length ? String(start + a.limit) : null };
     }
     if (tool === 'get_order') { const { _day, ...o } = orders.find((x) => x.order_ref === a.order_ref); return o; }
     if (tool === 'get_sales_summary') {
-      const paid = orders.filter((o) => o._day === a.from && o.branch_id === a.branch_id && o.status === 'paid');
-      const gross = Math.round(paid.reduce((s, o) => s + o.total, 0) * 100) / 100;
-      return { order_count: paid.length, gross_sales: gross, net_sales: gross / 1.15, vat: gross - gross / 1.15, discounts: 0 };
+      const daily = [];
+      for (let d = a.from; d <= a.to; d = C.addDays(d, 1)) {
+        const paid = orders.filter((o) => o._day === d && o.branch_id === a.branch_id && o.status === 'paid');
+        const gross = Math.round(paid.reduce((s, o) => s + o.total, 0) * 100) / 100;
+        const vat = Math.round(paid.reduce((s, o) => s + o.vat, 0) * 100) / 100;
+        daily.push({ date: d, order_count: paid.length, gross_sales: gross, vat });
+      }
+      return { daily };
     }
     throw new Error('unexpected tool ' + tool);
   } };
-  return { orders, add, calls, src: SRC.readOnly(transport) };
+  return { orders, add, calls, src: LWSRC.readOnly(transport) };
+}
+
+/** One night of the shared sync up to `today` (yesterday is the last full day), then the Customer insights after-night step. */
+async function night(db, src, from, today) {
+  const sleep = async () => {};
+  const nowMs = Date.parse(`${today}T06:00:00+03:00`);
+  await LWS.listPass(db, src, from, C.addDays(today, -1), { kind: 'BACKFILL', nowMs, sleep });
+  const r = await LWS.detailPass(db, src, { limit: 1e6, detailFrom: from, nowMs, sleep });
+  await LWS.reconcile(db, src, from, C.addDays(today, -1), { nowMs, sleep });
+  await LWS.syncMenu(db, src, { nowMs });
+  return r;
 }
 
 function setup() {
@@ -60,7 +78,6 @@ function setup() {
   const user = (role) => db.prepare('SELECT * FROM users WHERE role=? LIMIT 1').get(role);
   db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST Marketing','mkt','x','MARKETING')").run();
   CC.setSetting(db, 'history_from', day(-100));
-  CC.setSetting(db, 'backfill_next', day(-100));
   return { db, admin: user('ADMIN'), cfo: user('CFO'), mkt: user('MARKETING'), acc: user('ACCOUNTANT') };
 }
 
@@ -74,8 +91,10 @@ function unzipSheet(buf) {
   return Buffer.from(s.slice(start, end), 'latin1').toString('utf8');
 }
 
-test('read-only source refuses anything that is not on the list', async () => {
+test('Customer insights\' own LazyWait source reads campaign records only', async () => {
+  const SRC = require('../src/crmsource');
   const src = SRC.readOnly({ call: async () => ({}) });
+  await assert.rejects(src.call('list_orders', {}), /read-only list/);
   await assert.rejects(src.call('create_discount', {}), /read-only list/);
   await assert.rejects(src.call('update_menu_item_price', {}), (e) => e.code === 'LW_TOOL_REFUSED');
 });
@@ -92,16 +111,18 @@ test('collect, reconcile, profile, campaign levels, file, send and measure', asy
   lw.add(day(-45), B1, custPhone(1), { status: 'void', total: 32 });
 
   // first night: as of day -30 (history -100 … -31)
-  let run = await CC.nightly(db, lw.src, keys, { today: day(-30), sleep: async () => {} });
-  assert.equal(run.errors, 0, run.note);
+  let run = await night(db, lw.src, day(-100), day(-30));
+  assert.equal(run.failures, 0);
   assert.equal(CC.completeThrough(db), day(-31));
-  const bd = db.prepare("SELECT * FROM crm_branch_days WHERE lw_branch=? AND day=?").get(B1, day(-45));
-  assert.equal(bd.status, 'complete'); assert.equal(bd.rows, 121); assert.equal(bd.settled, 120);
+  const bd = db.prepare('SELECT * FROM lw_reconcile WHERE lw_branch=? AND cal_date=?').get(B1, day(-45));
+  assert.equal(bd.ok, 1); assert.equal(bd.our_orders, 120);
+  assert.equal(db.prepare("SELECT count(*) n FROM crm_orders WHERE lw_branch=? AND day=?").get(B1, day(-45)).n, 121);
   // nothing personal stored in clear
   const dump = JSON.stringify(db.prepare('SELECT * FROM crm_orders').all()) + JSON.stringify(db.prepare('SELECT * FROM crm_phones').all())
-    + JSON.stringify(db.prepare('SELECT * FROM crm_runs').all()) + JSON.stringify(db.prepare('SELECT * FROM audit_log').all());
-  assert.ok(!/TEST NAME|TEST CASHIER|TEST note|7234|7235|7236|598765401/.test(dump), 'no names, notes or raw numbers stored');
-  assert.ok(lw.calls.every((t) => SRC.ALLOWED.includes(t)));
+    + JSON.stringify(db.prepare('SELECT * FROM lw_sync_runs').all()) + JSON.stringify(db.prepare('SELECT * FROM audit_log').all());
+  assert.ok(!/TEST NAME|TEST note|7234|7235|7236|598765401/.test(dump), 'no names, notes or raw numbers stored');
+  assert.equal(db.prepare('SELECT count(*) n FROM crm_phones').get().n, 32, '30 regulars, the delivery-app customer and the shared phone, encrypted');
+  assert.ok(lw.calls.every((t) => LWSRC.ALLOWED.includes(t)));
 
   const r = CP.rebuild(db, day(-31));
   assert.equal(r.shared, 1);
@@ -149,8 +170,8 @@ test('collect, reconcile, profile, campaign levels, file, send and measure', asy
   lw.add(day(-20), B2, custPhone(i5));
 
   assert.throws(() => CM.measure(db, mkt, { id: camp.id, level: 1 }), /Not available yet/);
-  run = await CC.nightly(db, lw.src, keys, { today: TODAY, sleep: async () => {} });
-  assert.equal(run.errors, 0, run.note);
+  run = await night(db, lw.src, day(-100), TODAY);
+  assert.equal(run.failures, 0);
   const res = CM.measure(db, cfo, { id: camp.id, level: 1 });
   assert.equal(res.contacted.size, phones.length);
   assert.equal(res.contacted.returned, 2);
@@ -181,15 +202,33 @@ test('a branch-day that does not match LazyWait is not complete and blocks the c
   const { db } = setup();
   const lw = fakeLazyWait();
   lw.add(day(-100), B1, custPhone(1));
-  const src = SRC.readOnly({ call: async (tool, a) => {
-    const r = await (async () => { const x = fakeLazyWait(); x.orders.push(...lw.orders); return x.src.call(tool, a); })();
-    if (tool === 'get_sales_summary' && a.branch_id === B1 && a.from === day(-100)) return { ...r, order_count: r.order_count + 1, gross_sales: r.gross_sales + 32 };
+  lw.add(day(-99), B1, custPhone(2));
+  const src = LWSRC.readOnly({ call: async (tool, a) => {
+    const x = fakeLazyWait(); x.orders.push(...lw.orders);
+    const r = await x.src.call(tool, a);
+    if (tool === 'get_sales_summary' && a.branch_id === B1) r.daily = r.daily.map((d) => (d.date === day(-99) ? { ...d, order_count: d.order_count + 1, gross_sales: d.gross_sales + 32 } : d));
     return r;
   } });
-  await CC.nightly(db, src, keys, { today: day(-97), sleep: async () => {} });
-  assert.equal(db.prepare('SELECT status FROM crm_branch_days WHERE lw_branch=? AND day=?').get(B1, day(-100)).status, 'mismatch');
-  assert.equal(CC.dayComplete(db, day(-100)), false);
-  assert.equal(CC.completeThrough(db), null);
+  await night(db, src, day(-100), day(-97));
+  assert.equal(db.prepare('SELECT ok FROM lw_reconcile WHERE lw_branch=? AND cal_date=?').get(B1, day(-99)).ok, 0);
+  assert.equal(CC.dayComplete(db, day(-100)), true);
+  assert.equal(CC.dayComplete(db, day(-99)), false);
+  assert.equal(CC.completeThrough(db), day(-100));
+  const { admin } = { admin: db.prepare("SELECT * FROM users WHERE role='ADMIN'").get() };
+  const h = CV.health(db, admin);
+  assert.equal(h.problems, 1); assert.equal(h.complete_through, day(-100));
+});
+
+test('history days the sync never checked are checked after the night, 92 days at a time', async () => {
+  const { db } = setup();
+  const lw = fakeLazyWait();
+  lw.add(day(-100), B1, custPhone(1));
+  const nowMs = Date.parse(`${day(-90)}T06:00:00+03:00`);
+  await LWS.listPass(db, lw.src, day(-100), day(-91), { kind: 'BACKFILL', nowMs, sleep: async () => {} });
+  await LWS.detailPass(db, lw.src, { limit: 100, detailFrom: day(-100), nowMs, sleep: async () => {} });
+  assert.equal(CC.completeThrough(db), null, 'nothing checked yet');
+  await CC.afterNight(db, { lwSource: lw.src, today: day(-90) });
+  assert.equal(CC.completeThrough(db), day(-91));
 });
 
 test('over HTTP: who gets in, and the contact file arrives as an .xlsx attachment', async () => {
@@ -197,10 +236,10 @@ test('over HTTP: who gets in, and the contact file arrives as an .xlsx attachmen
   const { hashPassword } = require('../src/crypto');
   const { server, db } = createServer({ dbFile: ':memory:' });
   db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST Marketing','mkt',?,'MARKETING')").run(hashPassword('1234'));
-  CC.setSetting(db, 'history_from', day(-100)); CC.setSetting(db, 'backfill_next', day(-100));
+  CC.setSetting(db, 'history_from', day(-100));
   const lw = fakeLazyWait();
   for (let i = 0; i < 20; i++) for (const d of [-90, -80, -70]) lw.add(day(d), B1, custPhone(i));
-  await CC.nightly(db, lw.src, keys, { today: day(-30), sleep: async () => {} });
+  await night(db, lw.src, day(-100), day(-30));
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const login = async (email) => {

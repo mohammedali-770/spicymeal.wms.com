@@ -1437,6 +1437,125 @@ CREATE TABLE IF NOT EXISTS lw_closing_reviews (
   hr_by INTEGER REFERENCES users(id),
   hr_at TEXT
 );
+-- Delivery drivers (LazyWait): restaurant delivery drivers named in LazyWait orders (NOT the warehouse truck drivers above).
+-- No customer or staff columns anywhere: customer names, phones, addresses, notes and cashier names are dropped before storage.
+-- Snapshots, their rows, runs, order events, reconciliations and the audit are append-only (triggers refuse UPDATE and DELETE).
+CREATE TABLE IF NOT EXISTS dt_branch_names (
+  lw_branch TEXT NOT NULL,                     -- LazyWait branch id (names change; the id does not)
+  name_en TEXT NOT NULL DEFAULT '', name_ar TEXT NOT NULL DEFAULT '',
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  PRIMARY KEY (lw_branch, name_en, name_ar)
+);
+CREATE TABLE IF NOT EXISTS dt_orders (                -- the current state of each order; its history is in dt_order_events
+  lw_branch TEXT NOT NULL,
+  order_ref TEXT NOT NULL,                     -- opaque LazyWait ref; order_number is not unique
+  order_number TEXT,
+  created_at TEXT NOT NULL,                    -- UTC ISO, LazyWait's order date (creation time)
+  op_date TEXT NOT NULL,                       -- calendar day 00:00-24:00 Asia/Riyadh of created_at
+  order_type TEXT,                             -- as typed; digit runs masked (#) when phone-like
+  source TEXT, status TEXT NOT NULL CHECK (status IN ('P','O','V','R','U')), fulfillment_status TEXT,
+  total_h INTEGER, subtotal_h INTEGER, vat_h INTEGER, discount_h INTEGER, tip_h INTEGER,
+  class TEXT NOT NULL CHECK (class IN ('DRV','LWA','LOC','UNK','PCK','OTH')),
+  flag TEXT,
+  driver TEXT,                                 -- exact name (order type with outer spaces removed), DRV only
+  staff_present INTEGER CHECK (staff_present IN (0,1)),   -- was staff on the order (yes/no/empty = not looked up); never the name
+  gone INTEGER NOT NULL DEFAULT 0,             -- no longer returned by LazyWait
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  rules_version TEXT NOT NULL,
+  PRIMARY KEY (lw_branch, order_ref),
+  CHECK (class = 'DRV' OR driver IS NULL)
+);
+CREATE INDEX IF NOT EXISTS ix_dto_day ON dt_orders(op_date, lw_branch);
+CREATE TABLE IF NOT EXISTS dt_runs (
+  id INTEGER PRIMARY KEY,
+  op_date TEXT NOT NULL, slot TEXT,
+  trigger TEXT NOT NULL CHECK (trigger IN ('schedule','manual','recovery','history','legacy')),
+  started_at TEXT NOT NULL, finished_at TEXT NOT NULL, retrieved_at TEXT,
+  outcome TEXT NOT NULL CHECK (outcome IN ('success','partial','failed','skipped')),
+  error_code TEXT,
+  branches_ok TEXT NOT NULL DEFAULT '[]', branches_failed TEXT NOT NULL DEFAULT '[]',
+  requests INTEGER, orders INTEGER,
+  remarks TEXT,                                -- what the collector noted (never order data)
+  created_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dtr_day ON dt_runs(op_date);
+CREATE TABLE IF NOT EXISTS dt_order_events (
+  id INTEGER PRIMARY KEY,
+  lw_branch TEXT NOT NULL, order_ref TEXT NOT NULL, op_date TEXT NOT NULL,
+  run_id INTEGER NOT NULL REFERENCES dt_runs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('new','late','status','reassigned','class','gone')),
+  old_value TEXT, new_value TEXT,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_dte_day ON dt_order_events(op_date, lw_branch);
+CREATE TABLE IF NOT EXISTS dt_snapshots (
+  id INTEGER PRIMARY KEY,
+  snap_key TEXT NOT NULL UNIQUE,               -- <op_date>/<HHMM>, then _r2, _r3 … for later attempts
+  op_date TEXT NOT NULL, slot TEXT NOT NULL,
+  run_id INTEGER NOT NULL REFERENCES dt_runs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('live','late','manual','recovered')),
+  status TEXT NOT NULL CHECK (status IN ('success','partial')),
+  origin TEXT NOT NULL DEFAULT 'connector' CHECK (origin IN ('connector','legacy')),
+  retrieved_at TEXT NOT NULL, cutoff TEXT NOT NULL,
+  final INTEGER NOT NULL DEFAULT 0,            -- the 01:00 slot, success, cutoff = end of day
+  branches_ok TEXT NOT NULL, branches_failed TEXT NOT NULL DEFAULT '[]',
+  rules_version TEXT NOT NULL,
+  after_cutoff INTEGER NOT NULL DEFAULT 0,     -- orders made after the cutoff but before retrieval (counted, never mixed in)
+  dispatch_branches TEXT                       -- JSON branch ids whose LazyWait dispatch figures were read; empty = not read
+);
+CREATE INDEX IF NOT EXISTS ix_dts_day ON dt_snapshots(op_date, slot);
+CREATE TABLE IF NOT EXISTS dt_snap_branch (   -- orders by class × status, per branch, as of the snapshot
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, class TEXT NOT NULL, status TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY (snapshot_id, lw_branch, class, status)
+);
+CREATE TABLE IF NOT EXISTS dt_snap_driver (   -- per (branch, exact driver name)
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, driver TEXT NOT NULL,
+  p INTEGER NOT NULL, o INTEGER NOT NULL, v INTEGER NOT NULL, r INTEGER NOT NULL,
+  origin TEXT,                                 -- JSON {source: assigned orders}
+  PRIMARY KEY (snapshot_id, lw_branch, driver)
+);
+CREATE TABLE IF NOT EXISTS dt_snap_dispatch ( -- LazyWait driver-module deliveries per (branch, driver id), as of the retrieval (decision D1)
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, driver_id TEXT NOT NULL,
+  driver_name TEXT,                            -- as LazyWait shows it at that moment; the id is the key
+  deliveries INTEGER NOT NULL, delivered INTEGER NOT NULL, canceled INTEGER NOT NULL,
+  PRIMARY KEY (snapshot_id, lw_branch, driver_id)
+);
+CREATE TABLE IF NOT EXISTS dt_recon (          -- a day's figures checked against LazyWait's channel sales or the legacy tracker
+  id INTEGER PRIMARY KEY,
+  op_date TEXT NOT NULL, lw_branch TEXT,
+  against TEXT NOT NULL CHECK (against IN ('channel_sales','legacy')),
+  ok INTEGER NOT NULL, detail TEXT NOT NULL,   -- JSON list of differences
+  checked_at TEXT NOT NULL, run_id INTEGER REFERENCES dt_runs(id)
+);
+CREATE TABLE IF NOT EXISTS dt_audit (
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, user_id INTEGER REFERENCES users(id), what TEXT NOT NULL, detail TEXT
+);
+CREATE TRIGGER IF NOT EXISTS dt_runs_no_update BEFORE UPDATE ON dt_runs BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_runs_no_delete BEFORE DELETE ON dt_runs BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_events_no_update BEFORE UPDATE ON dt_order_events BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_events_no_delete BEFORE DELETE ON dt_order_events BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_snaps_no_update BEFORE UPDATE ON dt_snapshots BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_snaps_no_delete BEFORE DELETE ON dt_snapshots BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sb_no_update BEFORE UPDATE ON dt_snap_branch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sb_no_delete BEFORE DELETE ON dt_snap_branch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sd_no_update BEFORE UPDATE ON dt_snap_driver BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sd_no_delete BEFORE DELETE ON dt_snap_driver BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_no_update BEFORE UPDATE ON dt_snap_dispatch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_no_delete BEFORE DELETE ON dt_snap_dispatch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_only_new BEFORE INSERT ON dt_snap_dispatch WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_recon_no_update BEFORE UPDATE ON dt_recon BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_recon_no_delete BEFORE DELETE ON dt_recon BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_audit_no_update BEFORE UPDATE ON dt_audit BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_audit_no_delete BEFORE DELETE ON dt_audit BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+-- A snapshot's rows can only be added while its own run is being written (same transaction); later additions are refused.
+CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 `;
 
 const DEFAULT_PASSWORD = '1234';
@@ -1827,8 +1946,9 @@ function openDb(file) {
   if (existing && hasTable(db, 'users') && !db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'MARKETING'")) { migrateUserRoles(db); migrated = true; }
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
-  db.exec(require('./crmschema').SQL);
   ensureLateColumns(db);
+  require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)
+  require('./crmschema').ensure(db);  // Customer insights: its own tables and its views over the shared store
   widenCalendarRepeat(db);
   widenChangeRequests(db);
   hashSessionTokens(db);

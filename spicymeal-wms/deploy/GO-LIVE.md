@@ -108,5 +108,4 @@ sudo rm /var/lib/spicymeal/new-passwords.txt
 `sudo chown spicymeal:spicymeal /var/lib/spicymeal/wms.db`, then start it again (`sudo systemctl start spicymeal`).
 For a real go-live, starting empty and entering an opening stock count is cleaner than using the demo data.
 
-**Customers & Campaigns** needs four more settings on the server (LazyWait's address and read-only key, and two
-keys that protect customer numbers). See `docs/CUSTOMERS-GUIDE.md`. Keep an offline copy of the two keys.
+**Customers & Campaigns** needs the shared LazyWait settings plus `CRM_PHONE_ENC_KEY` and `SI_DETAIL_FROM=2026-01-01`. See `docs/CUSTOMERS-GUIDE.md`. Keep an offline copy of the two keys.

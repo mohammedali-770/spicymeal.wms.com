@@ -34,10 +34,13 @@ const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const SL = require('./sales');
+const DT = require('./drivertrack');
+const DC = require('./dtcollect');
+const LM = require('./lwmcp');
 const CC = require('./cashcollect');
 const CRM = require('./crmcampaigns');
 const CRMV = require('./crmview');
-const CRMK = require('./crmcollect');
+const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 
@@ -397,24 +400,47 @@ route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => 
 route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
 route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
 route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
+// Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
+const DRIVERS_SEE = [CFO, ADM];
+const dtJob = new WeakMap();   // per database: the history rebuild running in the background
+const dtSource = () => LM.fromEnv();
+route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
+route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
+route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
+route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(), rebuild: dtJob.get(db) || null }));
+route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
+route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
+  const src = dtSource();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  const date = String(body.date || ''), slot = String(body.slot || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw S.bad('Choose a day');
+  const out = await DC.collect(db, src, { op_date: date, slot, trigger: 'manual', user });
+  return { outcome: out.outcome, orders: out.orders, snapshots: out.snapshots.length };
+});
+route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
+  const src = dtSource();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
+  const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
+  dtJob.set(db, job);
+  S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${job.from} to ${job.to}`);
+  DC.rebuild(db, src, { from: job.from, to: job.to, user, onDay: (d) => job.days.push(d) })
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
 route('POST', '/api/lazywait/push', null, ({ db, body, req }) => SL.push(db, req.headers.authorization, body), { maxBody: 8e6 });
 
 // Customer insights and WhatsApp campaign levels (numbers: ADMIN and MARKETING only; the CFO sees masked figures)
 const MKT = 'MARKETING';
 const CRM_SEE = [ADM, MKT, CFO], CRM_NUM = [ADM, MKT];
 const crmKeys = () => {
-  if (!CRMCORE.keysConfigured()) throw new S.AppError(503, 'Customer number keys are not set up on the server yet (CRM_PHONE_HASH_KEY, CRM_PHONE_ENC_KEY).');
+  if (!CRMCORE.keysConfigured()) throw new S.AppError(503, 'Customer number keys are not set up on the server yet (CUSTOMER_KEY_SECRET, CRM_PHONE_ENC_KEY).');
   return CRMCORE.keysFromEnv();
 };
 route('GET', '/api/crm/overview', CRM_SEE, ({ db, user }) => CRMV.overview(db, user));
-route('GET', '/api/crm/health', CRM_SEE, ({ db, user, query }) => CRMV.health(db, user, query));
-route('POST', '/api/crm/pull-day', [ADM], async ({ db, body }) => {
-  const src = CRMS.fromEnv();
-  if (!src) throw new S.AppError(503, 'LazyWait is not connected yet (LW_MCP_URL, LW_MCP_TOKEN).');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day || ''))) throw new S.AppError(400, 'Choose a day');
-  const branches = (await CRMK.refreshBranches(db, src)).filter((b) => b.active).map((b) => b.id);
-  return CRMK.collectDay(db, src, crmKeys(), body.day, body.branch ? [String(body.branch)] : branches, { budget: { left: 20000 } });
-});
+route('GET', '/api/crm/health', CRM_SEE, ({ db, user }) => CRMV.health(db, user));
 route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.customer(db, user, crmKeys(), body)); // POST: the number never goes in an address
 route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
 route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
@@ -663,7 +689,9 @@ function createServer({ dbFile }) {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
   };
-  const minuteTimer = setInterval(minute, 60e3);
+  // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
+  const dtTick = DC.scheduler(db, LM.fromEnv());
+  const minuteTimer = setInterval(() => { minute(); dtTick().then((r) => { if (r) changes += 1; }); }, 60e3);
   minuteTimer.unref();
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -754,25 +782,22 @@ if (require.main === module) {
   const backup = () => { try { const f = backupNow(db, backupDir); if (f) console.log(`Backup saved: ${f}`); } catch (e) { console.error('Backup failed:', e.message); } };
   backup();
   setInterval(backup, 3600e3).unref();
-  // Customer insights: the nightly LazyWait pull (02:30 Riyadh), then profiles and send records. Needs LW_MCP_URL/TOKEN and the CRM keys.
+  // Customer insights reads the shared LazyWait store. It keeps an encrypted copy of each customer mobile through the sync's phone
+  // hook, and after the sync's night pass it checks history days, rebuilds the profiles and reads LazyWait's campaign records.
+  if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
   let crmBusy = false;
-  const crmNight = async () => {
-    const t = new Date(Date.now() + 3 * 3600e3).toISOString();
-    const today = t.slice(0, 10), hm = t.slice(11, 16);
-    if (crmBusy || hm < '02:30' || CRMK.getSetting(db, 'nightly_done') === today) return;
-    const src = CRMS.fromEnv();
-    if (!src || !CRMCORE.keysConfigured()) return;
+  const crmAfterNight = async () => {
+    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    if (crmBusy || CRMK.getSetting(db, 'after_night') === today) return;
+    const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
+    if (!night) return;
     crmBusy = true;
     try {
-      const run = await CRMK.nightly(db, src, CRMCORE.keysFromEnv(), { today, budgetCalls: Number(process.env.CRM_CALLS_PER_NIGHT || 40000), gapMs: Number(process.env.CRM_CALL_GAP_MS || 50) });
-      const through = CRMK.completeThrough(db);
-      if (through) require('./crmprofiles').rebuild(db, through);
-      await CRM.matchSends(db, src, { today }).catch(() => 0);
-      CRMK.setSetting(db, 'nightly_done', today);
-      console.log(`Customer insights: nightly pull done (${run.calls} calls, ${run.orders} orders, ${run.errors} errors${run.note ? `, ${run.note}` : ''})`);
-    } catch (e) { console.error('Customer insights nightly pull failed:', e.code || 'error'); } finally { crmBusy = false; }
+      const r = await CRMK.afterNight(db, { lwSource: require('./lwmcp').fromEnv(), crmSource: CRMS.fromEnv(), today });
+      console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
+    } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
   };
-  setInterval(() => { crmNight(); }, 10 * 60e3).unref();
+  setInterval(() => { crmAfterNight(); }, 10 * 60e3).unref();
   server.listen(port, process.env.HOST || undefined, () => { // HOST=127.0.0.1 behind a reverse proxy
     console.log(`SpicyMeal ERP running on http://localhost:${port}`);
     if (seeded) console.log('Database created and master data loaded (warehouse: 87 items, factory: 34 items, 17 branches). See README for logins.');

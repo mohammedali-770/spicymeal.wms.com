@@ -5,7 +5,7 @@
 const { AppError } = require('./services');
 const S = require('./services');
 const C = require('./crmcore');
-const CC = require('./crmcollect');
+const CC = require('./crmdata');
 const XLSX = require('../public/xlsx.js');
 
 const ADM = 'ADMIN', MKT = 'MARKETING', CFO = 'CFO';

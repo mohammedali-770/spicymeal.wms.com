@@ -48,15 +48,18 @@ function keyFrom(v, name) {
   return b;
 }
 
-/** Keys object from CRM_PHONE_HASH_KEY and CRM_PHONE_ENC_KEY. */
+/**
+ * Keys from the environment: the shared customer-key secret (CUSTOMER_KEY_SECRET, the same one the LazyWait store uses) and the
+ * 32-byte encryption key for stored numbers (CRM_PHONE_ENC_KEY, Customer insights only).
+ */
 function keysFromEnv(env = process.env) {
-  return { hash: keyFrom(env.CRM_PHONE_HASH_KEY, 'CRM_PHONE_HASH_KEY'), enc: keyFrom(env.CRM_PHONE_ENC_KEY, 'CRM_PHONE_ENC_KEY') };
+  if (!env.CUSTOMER_KEY_SECRET) throw Object.assign(new Error('CUSTOMER_KEY_SECRET is not set'), { code: 'CRM_KEYS' });
+  return { hash: String(env.CUSTOMER_KEY_SECRET), enc: keyFrom(env.CRM_PHONE_ENC_KEY, 'CRM_PHONE_ENC_KEY') };
 }
-const keysConfigured = (env = process.env) => !!(env.CRM_PHONE_HASH_KEY && env.CRM_PHONE_ENC_KEY);
+const keysConfigured = (env = process.env) => !!(env.CUSTOMER_KEY_SECRET && env.CRM_PHONE_ENC_KEY);
 
-// Keyed over the 9-digit form (5XXXXXXXX), the same input the Sales Intelligence archive uses for its customer key,
-// so its 12-character key is the first 12 characters of this one when both use the same secret.
-const phoneHash = (keys, e164) => crypto.createHmac('sha256', keys.hash).update(String(e164).replace(/^\+966/, '')).digest('hex');
+/** The shared 12-hex customer key (lwstore.customerKey), so Customer insights joins straight onto lw_orders.customer_key. */
+const phoneHash = (keys, e164) => require('./lwstore').customerKey(e164, keys.hash);
 
 function encryptPhone(keys, e164) {
   const iv = crypto.randomBytes(12);

@@ -177,10 +177,10 @@ Each person has their own login and sees only the applications and screens their
 
 ## Customers & Campaigns (administrator and marketing; the CFO sees it with numbers masked)
 
-- **Customer profiles from LazyWait orders.** Every night the system reads yesterday's orders from LazyWait
-  (read only) and links each one to the customer's mobile number. One customer is one valid Saudi mobile number.
-  Staff, branch and delivery-relay phones (very many orders) are left out. History is pulled from 1 January 2026,
-  a few weeks at a time at night.
+- **Customer profiles from LazyWait orders.** Built from the shared LazyWait orders store (the one sync that Sales
+  Intelligence and Delivery drivers also use), where each order carries a customer key. One customer is one valid
+  Saudi mobile number. Staff, branch and delivery-relay phones (very many orders) are left out. History from
+  1 January 2026, read a few weeks at a time at night.
 - **Numbers are protected.** A number is stored only encrypted, and matched by a keyed code. Screens show it masked
   (+966 5•• ••• 567). Only the administrator and marketing can show a full number (logged, at most 60 an hour) or
   download a contact file (logged). Customer names, cashier and driver names are not stored.
@@ -247,6 +247,20 @@ Each person has their own login and sees only the applications and screens their
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, with Excel export.
+
+## Delivery Drivers (LazyWait), CFO and administrator
+
+- **Restaurant delivery drivers, not the warehouse truck drivers.** Orders per branch and per driver, hour by hour, from LazyWait.
+  A driver is the exact order-type text typed in LazyWait (only the spaces at both ends are removed): similar names are never merged,
+  and the same name at two branches is two drivers. From 17 Dec 2026, deliveries dispatched through LazyWait's driver module are shown
+  by driver id as well.
+- **13 collections a day** (13:00 to 01:00 Riyadh), each a fixed snapshot; missing hours show as missing and are rebuilt later as
+  "Recovered"; a branch that does not answer makes the hour "Partial" and is left out, never counted as zero.
+- **Screens:** daily overview, hourly tracking, driver performance, branches and months, data quality (flags, similar names to look at,
+  check against LazyWait's channel totals), collection monitoring, bring in a file. Daily company, daily branch, monthly / any range
+  reports print to A4 (Print / PDF).
+- **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
+  cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
 
 ## Reports
 
@@ -339,10 +353,10 @@ stored.
 ## Not built yet
 
 - Pulling LazyWait sales directly from LazyWait's own servers (today a file is brought in, or a scheduled job pushes it).
-  Customers & Campaigns does read LazyWait directly, once LazyWait gives the server an address and a read-only key.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
+- Delivery drivers: the automatic hourly collection waits for LazyWait's address and read-only key for the ERP (LW_MCP_URL, LW_MCP_TOKEN).
 - Payroll, leave and attendance.
 - A separate HR login and a read-only General Manager login.
 - Sending e-invoices to ZATCA.

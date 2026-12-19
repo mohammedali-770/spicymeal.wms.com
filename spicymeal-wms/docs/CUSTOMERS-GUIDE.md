@@ -11,18 +11,19 @@ Four settings go in the server's secrets file `/etc/spicymeal/secrets.env` (one 
 
 | Setting | What it is |
 |---|---|
-| `LW_MCP_URL` | LazyWait's address for the ERP (ask LazyWait; the same one the Driver Tracker uses) |
+| `LW_MCP_URL` | LazyWait's address for the ERP (ask LazyWait; the same one the shared LazyWait sync uses) |
 | `LW_MCP_TOKEN` | A **read-only** key from LazyWait |
-| `CRM_PHONE_HASH_KEY` | 64 random hex characters. Links new orders to existing customers |
-| `CRM_PHONE_ENC_KEY` | 64 random hex characters. Encrypts the stored numbers |
+| `CUSTOMER_KEY_SECRET` | The shared customer-key secret (the same one Sales Intelligence uses). Links orders to customers |
+| `CRM_PHONE_ENC_KEY` | 64 random hex characters (`openssl rand -hex 32`). Encrypts the stored numbers |
+| `SI_DETAIL_FROM` | `2026-01-01`, so the night pass reads every order's customer from the start of the history |
 
-Make each key with `openssl rand -hex 32`. **Keep an offline copy of both keys, apart from the backups.** If the
-hash key is lost, new orders can no longer be linked to existing customers; if the encryption key is lost, no file
-can be made from the stored numbers.
+Orders come from the shared LazyWait sync (the same one Sales Intelligence and the Delivery drivers use); Customer insights
+does not pull LazyWait orders itself. **Keep an offline copy of `CUSTOMER_KEY_SECRET` and `CRM_PHONE_ENC_KEY`, apart from the
+backups.** If the secret is lost, new orders can no longer be linked to existing customers; if the encryption key is lost, no
+file can be made from the stored numbers.
 
-Optional: `CRM_CALLS_PER_NIGHT` (default 40000) and `CRM_CALL_GAP_MS` (default 50) limit how hard the nightly pull
-reads LazyWait. Ask LazyWait what limit they want. At the default, the history from 1 January 2026 takes a few weeks
-of nights; the newest 14 days are pulled again every night first.
+The night pass reads `SI_DETAIL_PER_NIGHT` orders a night (default 20,000), newest first, so the history from 1 January 2026
+takes several weeks of nights. Campaign lists use only days that are fully read and match LazyWait's totals for every branch.
 
 Give the marketing person a login with the role **Marketing** (Users screen).
 

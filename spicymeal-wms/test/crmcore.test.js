@@ -18,19 +18,19 @@ test('phone normalisation (Part 10.2)', () => {
   assert.equal(C.fileForm('+966551234567'), '966551234567');
 });
 
-test('keyed hash and encryption round trip; keys only from the environment', () => {
-  const env = { CRM_PHONE_HASH_KEY: '11'.repeat(32), CRM_PHONE_ENC_KEY: '22'.repeat(32) };
+test('shared customer key and encryption round trip; keys only from the environment', () => {
+  const env = { CUSTOMER_KEY_SECRET: 'TEST-secret', CRM_PHONE_ENC_KEY: '22'.repeat(32) };
   const k = C.keysFromEnv(env);
   const h = C.phoneHash(k, '+966551234560');
-  assert.match(h, /^[0-9a-f]{64}$/);
+  assert.match(h, /^[0-9a-f]{12}$/);
   const crypto = require('node:crypto');
-  assert.equal(h, crypto.createHmac('sha256', k.hash).update('551234560').digest('hex'), 'keyed over the 9-digit form');
-  assert.equal(h, C.phoneHash(k, '+966551234560'));
+  assert.equal(h, crypto.createHmac('sha256', 'TEST-secret').update('551234560').digest('hex').slice(0, 12), 'same key as the shared LazyWait store');
+  assert.equal(h, require('../src/lwstore').customerKey('0551234560', 'TEST-secret'));
   const blob = C.encryptPhone(k, '+966551234560');
   assert.ok(!blob.includes('551234560'));
   assert.equal(C.decryptPhone(k, blob), '+966551234560');
-  assert.throws(() => C.keysFromEnv({}), /CRM_PHONE_HASH_KEY/);
-  assert.throws(() => C.keysFromEnv({ CRM_PHONE_HASH_KEY: 'abc', CRM_PHONE_ENC_KEY: 'abc' }), /32 bytes/);
+  assert.throws(() => C.keysFromEnv({}), /CUSTOMER_KEY_SECRET/);
+  assert.throws(() => C.keysFromEnv({ CUSTOMER_KEY_SECRET: 'x', CRM_PHONE_ENC_KEY: 'abc' }), /32 bytes/);
 });
 
 test('lifecycle stages (Part 10.3)', () => {
