@@ -135,7 +135,7 @@ function StopCard({ o, today, busy, onDeliver }: { o: Stop; today: string; busy:
         <Badge label={o.stage === 'TO_LOAD' ? t('To load') : t('On the way')} tone={o.stage === 'TO_LOAD' ? 'plain' : 'info'} />
       </View>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8}>
-        <T muted>{open ? '▾' : '▸'} {t('{n} items · {u} units', { n: o.lines.length, u: units })}{o.order_date !== today ? ` · ${fmtDate(o.order_date, lang)}` : ''}</T>
+        <T muted>{open ? '▾' : lang === 'ar' ? '◂' : '▸'} {t('{n} items · {u} units', { n: o.lines.length, u: units })}{o.order_date !== today ? ` · ${fmtDate(o.order_date, lang)}` : ''}</T>
       </Pressable>
       {open ? <Lines lines={o.lines} /> : null}
       {o.stage === 'ON_THE_WAY' ? <Button kind="dark" label={t('Delivered to {name}', { name: o.branch_name })} busy={busy} onPress={onDeliver} /> : null}
