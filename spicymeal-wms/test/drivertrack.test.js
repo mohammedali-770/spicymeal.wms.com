@@ -214,3 +214,26 @@ test('5 Nov 2026 (brief 8.2): the 29 exact names LazyWait reported that day all 
   assert.equal(d.drivers.length, 29);                                            // أحمد and احمد stay two drivers
   assert.equal(d.drivers.find((x) => x.driver === 'خضر  الزاير').P, 39);         // two inner spaces kept
 });
+
+test('Old tracker day files (D3): imported as legacy snapshots, live figures beat a LazyWait rebuild, 17 Dec refused, never twice', () => {
+  const { db, cfo } = setup();
+  const snap = (slot, kind, drv) => ({ slot, kind, status: 'success', final: slot === '01:00', retrieved_at: new Date(R.slotAt(D, slot) + 120e3).toISOString(),
+    branches_ok: [A], branches_missing: [], rules_version: '2026-11-prior-project-v1',
+    branches: [{ id: A, name: 'Test A', classes: { DRV: { P: drv, O: 1 }, PCK: { P: 10 } }, drivers: [{ name: 'محمد علي', p: drv, o: 1, v: 0, r: 0 }, { name: ' خضر  الزاير ', p: 0, o: 0, v: 0, r: 0 }],
+      customer_name: 'SYNTH CUSTOMER' }] });
+  const file = { schema: 2, op_date: D, snapshots: { s1300: snap('13:00', 'live', 3), s0100: snap('01:00', 'live', 9) }, orders: { x: { customer_phone: '0550001111' } } };
+  const r = DT.importFile(db, cfo, file);
+  assert.equal(r.results[0].snapshots, 2);
+  // a LazyWait rebuild of the same day afterwards: the old live 01:00 stays canonical
+  DT.ingest(db, cfo, retrieval('01:00', 300, [ord(A, '12:00', 'محمد علي')], { trigger: 'history' }));
+  const d = DT.day(db, cfo, { date: D });
+  assert.equal(d.total.assigned, 10);
+  assert.equal(d.slots[0].state, 'live');
+  assert.equal(d.slots[1].state, 'recovered');                                // 14:00 came only from the rebuild
+  assert.deepEqual(d.drivers.map((x) => x.driver).sort(), ['خضر  الزاير', 'محمد علي']);
+  assert.equal(DT.importFile(db, cfo, file).results[0].outcome, 'already here');
+  assert.match(DT.importFile(db, cfo, { ...file, op_date: '2026-12-17' }).results[0].error, /not valid/);
+  const dump = db.prepare('SELECT * FROM dt_snapshots').all().concat(db.prepare('SELECT * FROM dt_snap_branch').all()).map((x) => JSON.stringify(x)).join();
+  assert.ok(!dump.includes('SYNTH CUSTOMER') && !dump.includes('0550001111'));
+  assert.ok(DT.quality(db, cfo, { from: D, to: D }).legacy_vs_lazywait.length > 0);   // the two finals differ and the difference is shown
+});

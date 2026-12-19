@@ -243,9 +243,79 @@ function reconcile(db, op_date, runId, orders, channelSales, okIds) {
   return out;
 }
 
+// ───────────────────────── the old tracker's hourly files (decision D3) ─────────────────────────
+// One file per day (data/day/<op_date>.json of the stand-alone tracker, schema 1/2). Only its snapshots are taken: per branch
+// class × status, and per (branch, exact driver) P / O / V / R. They are stored as snapshots of origin "legacy" with their own
+// kind (live, late, recovered, manual), so the real live hour-by-hour figures beat a later rebuild from LazyWait. 17 and 18 Dec
+// 2026 are refused: the old LazyWait API saw almost none of those days' orders. A day already brought in is skipped.
+const LEGACY_LAST_DAY = '2026-12-16';
+const LEGACY_CLASSES = ['DRV', 'LWA', 'LOC', 'UNK', 'PCK', 'OTH'];
+function importLegacyDay(db, user, f) {
+  if (!f || typeof f !== 'object' || !R.isDate(f.op_date) || !f.snapshots || typeof f.snapshots !== 'object') throw bad('This is not a day file of the old driver tracker');
+  const op_date = f.op_date;
+  if (op_date > LEGACY_LAST_DAY) throw bad(`${op_date}: the old tracker's figures after ${LEGACY_LAST_DAY} are not valid (its LazyWait connection saw almost no orders)`);
+  if (db.prepare("SELECT 1 FROM dt_snapshots WHERE op_date=? AND origin='legacy'").get(op_date)) return { op_date, skipped: true, snapshots: 0 };
+  const snaps = Object.values(f.snapshots).filter((x) => x && R.SLOTS.includes(x.slot) && (x.status === 'success' || x.status === 'partial'))
+    .sort((a, b) => R.SLOTS.indexOf(a.slot) - R.SLOTS.indexOf(b.slot) || String(a.retrieved_at).localeCompare(String(b.retrieved_at)));
+  if (!snaps.length) throw bad(`${op_date}: the file has no snapshots`);
+  return db.tx(() => {
+    const at = now();
+    const runId = Number(db.prepare(`INSERT INTO dt_runs (op_date, slot, trigger, started_at, finished_at, retrieved_at, outcome, branches_ok, branches_failed, orders, remarks, created_by)
+      VALUES (?, NULL, 'legacy', ?, ?, NULL, 'success', '[]', '[]', NULL, ?, ?)`).run(op_date, at, at, `Old tracker file: ${snaps.length} snapshot(s)`, user?.id ?? null).lastInsertRowid);
+    const insS = db.prepare(`INSERT INTO dt_snapshots (snap_key, op_date, slot, run_id, kind, status, origin, retrieved_at, cutoff, final, branches_ok, branches_failed, rules_version, after_cutoff)
+      VALUES (?,?,?,?,?,?,'legacy',?,?,?,?,?,?,0)`);
+    const insB = db.prepare('INSERT INTO dt_snap_branch (snapshot_id, lw_branch, class, status, n) VALUES (?,?,?,?,?)');
+    const insD = db.prepare('INSERT INTO dt_snap_driver (snapshot_id, lw_branch, driver, p, o, v, r, origin) VALUES (?,?,?,?,?,?,?,?)');
+    const used = new Set();
+    for (const x of snaps) {
+      const retrievedMs = Date.parse(x.retrieved_at);
+      if (!Number.isFinite(retrievedMs)) continue;
+      const kind = ['live', 'late', 'recovered', 'manual'].includes(x.kind) ? x.kind : 'recovered';
+      let key = `${op_date}/${slotKey(x.slot)}_legacy`, n2 = 1;
+      while (used.has(key)) key = `${op_date}/${slotKey(x.slot)}_legacy${++n2}`;
+      used.add(key);
+      const branches = Array.isArray(x.branches) ? x.branches : Object.values(x.branches || {});
+      const ok = (x.branches_ok || branches.map((b) => b.id)).map(String);
+      const failed = (x.branches_missing || []).map((b) => String(b?.id || b));
+      const id = Number(insS.run(key, op_date, x.slot, runId, kind, x.status, iso(retrievedMs), iso(R.cutoff(op_date, x.slot)),
+        x.final && x.slot === '01:00' && x.status === 'success' ? 1 : 0, JSON.stringify(ok), JSON.stringify(failed), txt(x.rules_version, 60) || 'legacy').lastInsertRowid);
+      for (const b of branches) {
+        const bid = txt(b?.id, 64);
+        if (!bid) continue;
+        if (b.name || b.name_ar) {
+          db.prepare(`INSERT INTO dt_branch_names (lw_branch, name_en, name_ar, first_seen, last_seen) VALUES (?,?,?,?,?)
+            ON CONFLICT (lw_branch, name_en, name_ar) DO UPDATE SET first_seen=MIN(first_seen, excluded.first_seen), last_seen=MAX(last_seen, excluded.last_seen)`)
+            .run(bid, txt(b.name, 120) || '', txt(b.name_ar, 120) || '', iso(retrievedMs), iso(retrievedMs));
+        }
+        db.prepare('INSERT OR IGNORE INTO lw_branches (lw_id, name_en, name_ar, seen_at) VALUES (?,?,?,?)').run(bid, txt(b.name, 120), txt(b.name_ar, 120), at);
+        for (const c of LEGACY_CLASSES) for (const st of ['P', 'O', 'V', 'R', 'U']) {
+          const v = Number(b.classes?.[c]?.[st] || 0);
+          if (v > 0) insB.run(id, bid, c, st, Math.round(v));
+        }
+        const seen = new Set();
+        for (const d of Array.isArray(b.drivers) ? b.drivers : []) {
+          const name = R.trim(d?.name);
+          if (!name || R.isPhoneLike(name) || seen.has(name)) continue;
+          seen.add(name);
+          insD.run(id, bid, name, d.p | 0, d.o | 0, d.v | 0, d.r | 0, JSON.stringify(d.origin || {}));
+        }
+      }
+    }
+    return { op_date, snapshots: used.size };
+  });
+}
+
 // ───────────────────────── a file of retrievals (history rebuild, or the collector while the ERP is offline) ─────────────────────────
 function importFile(db, user, data) {
   seeOnly(user);
+  // the old tracker's day files: one file, or { format: 'spicymeal.lwdrivers.legacy.v1', days: [...] }
+  if (data && (data.snapshots || data.format === 'spicymeal.lwdrivers.legacy.v1')) {
+    const days = data.snapshots ? [data] : Array.isArray(data.days) ? data.days : [];
+    if (!days.length || days.length > 60) throw bad('Between 1 and 60 days per file');
+    const results = days.map((d) => { try { return importLegacyDay(db, user, d); } catch (e) { if (e instanceof AppError) return { op_date: d?.op_date, error: e.message }; throw e; } });
+    S.audit(db, user, 'DT_IMPORT_LEGACY', 'dt_snapshots', null, `Delivery drivers: ${results.length} day(s) of the old tracker brought in`, { results });
+    return { results: results.map((r) => ({ ...r, slot: '', outcome: r.skipped ? 'already here' : r.error ? undefined : 'legacy' })) };
+  }
   if (!data || data.format !== FORMAT) throw bad(`This is not a delivery-driver file (expected format “${FORMAT}”)`);
   if (!Array.isArray(data.retrievals) || !data.retrievals.length) throw bad('The file has no retrievals');
   if (data.retrievals.length > 100) throw bad('At most 100 retrievals per file');
@@ -454,11 +524,25 @@ function quality(db, user, query = {}) {
   const from = R.isDate(query.from) ? query.from : to;
   const flags = db.prepare(`SELECT op_date, lw_branch, flag, class, COUNT(*) n FROM dt_orders WHERE op_date BETWEEN ? AND ? AND flag IS NOT NULL AND gone=0
     GROUP BY op_date, lw_branch, flag, class ORDER BY op_date, lw_branch`).all(from, to);
-  const names = db.prepare("SELECT DISTINCT lw_branch, driver FROM dt_orders WHERE class='DRV' AND op_date BETWEEN ? AND ?").all(from, to);
+  const names = db.prepare(`SELECT driver FROM dt_orders WHERE class='DRV' AND op_date BETWEEN ? AND ?
+    UNION SELECT d.driver FROM dt_snap_driver d JOIN dt_snapshots s ON s.id=d.snapshot_id WHERE s.op_date BETWEEN ? AND ?`).all(from, to, from, to);
   const fulfillment = db.prepare('SELECT fulfillment_status v, COUNT(*) n FROM dt_orders WHERE op_date BETWEEN ? AND ? GROUP BY fulfillment_status').all(from, to);
   const recon = db.prepare(`SELECT * FROM dt_recon WHERE op_date BETWEEN ? AND ? AND id IN (SELECT MAX(id) FROM dt_recon GROUP BY op_date, lw_branch, against) ORDER BY op_date, lw_branch`)
     .all(from, to).map((x) => ({ ...x, detail: JSON.parse(x.detail) }));
-  return { from, to, flags, similar_names: R.similarPairs(names.map((x) => x.driver)), fulfillment_statuses: fulfillment, reconciliation: recon };
+  // the old tracker against the LazyWait rebuild, per day and branch (final snapshots of each origin)
+  const legacy = [];
+  for (let d = from; d <= to; d = R.addDays(d, 1)) {
+    const fin = (origin) => db.prepare("SELECT * FROM dt_snapshots WHERE op_date=? AND origin=? AND slot='01:00' AND status='success' ORDER BY id DESC LIMIT 1").get(d, origin);
+    const a = fin('legacy'), b = fin('connector');
+    if (!a || !b) continue;
+    const A = snapData(db, a), B = snapData(db, b);
+    for (const br of [...new Set([...Object.keys(A.branches), ...Object.keys(B.branches)])]) {
+      const x = metrics(A.branches[br]), y = metrics(B.branches[br]);
+      const diff = ['paid', 'open', 'void', 'refund', 'pickups', 'delivery_total'].filter((k) => x[k] !== y[k]).map((k) => ({ what: k, legacy: x[k], lazywait: y[k] }));
+      if (diff.length) legacy.push({ op_date: d, lw_branch: br, differences: diff });
+    }
+  }
+  return { from, to, flags, legacy_vs_lazywait: legacy, similar_names: R.similarPairs(names.map((x) => x.driver)), fulfillment_statuses: fulfillment, reconciliation: recon };
 }
 function monitoring(db, user, query = {}) {
   seeOnly(user);
@@ -474,4 +558,4 @@ function monitoring(db, user, query = {}) {
   return { from, to, runs, grid };
 }
 
-module.exports = { FORMAT, canSee, ingest, importFile, reconcile, day, range, registry, quality, monitoring, canonicalBySlot, metrics, internal: { count, snapData } };
+module.exports = { FORMAT, canSee, ingest, importFile, importLegacyDay, reconcile, day, range, registry, quality, monitoring, canonicalBySlot, metrics, internal: { count, snapData } };
