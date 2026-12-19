@@ -402,7 +402,8 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     const f = F(sid), st = ST(sid);
     if (!f.roles.includes('CASHIER') || f.roles.includes('KITCHEN') || f.relief === 'YES' || f.relief === 'ONLY' || f.scheduling !== 'SCHEDULED') continue;
     const kinds = f.shifts.length === 1 ? { DAY: 'D', EVENING: 'N', FULL: 'DN' }[f.shifts[0]] : null, off = offFact(f);
-    const missing = [!st.branch_id || !placeOf.has(st.branch_id) ? 'HOME' : null, !kinds ? 'SHIFT' : null, off == null ? 'DAY_OFF' : null].filter(Boolean);
+    const neverHome = (f.never || []).some((p) => p.branch_id === st.branch_id && kinds && kinds.includes(p.shift));
+    const missing = [!st.branch_id || !placeOf.has(st.branch_id) ? 'HOME' : null, !kinds ? 'SHIFT' : null, off == null ? 'DAY_OFF' : null, neverHome ? 'NEVER_HOME' : null].filter(Boolean);
     if (missing.length) { rep.not_placed.push({ ...who(st), missing }); continue; }
     const t = timesFor(st.branch_id, kinds), cannot = cannotOf(f);
     for (let i = 0; i < N; i++) if (wdOf(days[i]) !== off && !cannot.has(wdOf(days[i])) && !gone(sid, i)) put('CASHIER', sid, i, { kind: kinds, branch_id: st.branch_id, from: t?.[0] ?? null, to: t?.[1] ?? null, note: null });
@@ -536,7 +537,8 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
   for (const sid of supportIds) {
     const st = ST(sid); if (goneBy(st, d0) || pool.some((c) => c.sid === sid) || regular.has(sid)) continue;
     const f = F(sid); if (awayAll(f)) { rep.dropped.push({ ...who(st), why: f.scheduling }); continue; }
-    const e = eff(sid), list = [...e.pref, ...(e.cover || []).filter((b) => !e.pref.includes(b))];
+    // support services work evenings: never at a branch whose evening shift this person never works
+    const e = eff(sid), list = [...e.pref, ...(e.cover || []).filter((b) => !e.pref.includes(b))].filter((b) => !e.never.has(`${b}|N`));
     if (!e.kinds.has('N')) { rep.not_used.push({ ...who(st), why: e.kinds.size ? 'NOT_EVENINGS' : 'NO_SHIFTS' }); continue; }
     if (!list.length) { rep.not_used.push({ ...who(st), why: 'NO_BRANCHES' }); continue; }
     if (e.off == null && (rules.off_per_week || 0) > 0) { rep.not_used.push({ ...who(st), why: 'NO_DAY_OFF' }); continue; }
@@ -563,7 +565,9 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     for (const c of pool.filter((x) => x.standby && x.kinds.has('N'))) {
       const l = on('CASHIER', c.sid, i);
       if (!missing.length || l.length !== 1 || l[0].kind !== 'SB') continue;
-      const p = missing.shift(), t = timesFor(p.branch_id, 'SP');
+      const at = missing.findIndex((m) => !c.never.has(`${m.branch_id}|N`)); // not at a branch whose evening they never work
+      if (at < 0) continue;
+      const p = missing.splice(at, 1)[0], t = timesFor(p.branch_id, 'SP');
       cell('CASHIER', c.sid).set(i, [{ kind: 'SP', branch_id: p.branch_id, from: t?.[0] ?? null, to: t?.[1] ?? null, note: null }]);
       asSupport += 1;
     }

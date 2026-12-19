@@ -69,7 +69,7 @@ async function ScheduleImport(main) {
 
 // ───────────────────────── the schedule builder ─────────────────────────
 const SB_WHY = { LEFT: 'Has left', OFFICE: 'Not on branch schedules', LEAVE: 'On leave', NO_SHIFTS: 'No shifts recorded', NO_BRANCHES: 'No branches recorded', NOT_EVENINGS: 'Does not work evenings', NO_DAY_OFF: 'No day off recorded' };
-const SB_MISSING = { HOME: 'Home branch', SHIFT: 'One kind of shift', DAY_OFF: 'Day off' };
+const SB_MISSING = { HOME: 'Home branch', SHIFT: 'One kind of shift', DAY_OFF: 'Day off', NEVER_HOME: 'Their home branch shift is one they never work' };
 const SB_FROM = { SHIFTS: 'Shifts', BRANCHES: 'Branches', DAY_OFF: 'Day off' };
 const SB_RULE = {
   off_per_week: ['Days off per week'], no_off_days: ['No days off on'], min_rest_hours: ['Minimum rest between shifts (hours)'], max_days_in_row: ['Most days in a row'],
