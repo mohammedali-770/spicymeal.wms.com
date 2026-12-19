@@ -40,3 +40,11 @@ npx eas-cli@latest submit --platform all
 
 The first build asks for the Apple and Google accounts (First Taste Company) and creates the signing keys.
 Bundle id and package name: `com.firsttaste.spicymeal`.
+
+## Every feature of the website
+
+Every role gets an **Applications** tab that lists the same applications and screens as the website's launcher
+(`src/lib/apps.json`, copied from the website with `npm run gen:apps`; a test fails when the copy is out of date).
+Screens built into the app open natively (see `NATIVE` in `src/components/Launcher.tsx`). Every other screen opens
+the website inside the app, already signed in: the app asks `POST /api/app/web-link` for a one-minute, one-use link,
+and `GET /api/app/open` turns it into a normal website session. When a screen is rebuilt natively, add it to `NATIVE`.

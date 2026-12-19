@@ -1,0 +1,48 @@
+// The rules that turn the website's lists into one person's applications. They mirror navFor() in
+// spicymeal-wms/public/app.js and appList() in public/launcher.js. Kept apart from apps.ts so the tests
+// can run them with the lists read from disk.
+import type { User } from './api';
+
+export type Screen = [href: string, label: string, icon: string];
+export interface AppDef { id: string; name: string; icon: string; desc: string; screens?: string[]; sections?: [string, string[]][] }
+export interface App {
+  id: string; name: string; icon: string; desc: string; single: boolean;
+  sections: [string | null, Screen[]][]; screens: Screen[];
+}
+
+export type UserLike = Pick<User, 'role'> & { warehouse_code?: string | null };
+
+export function navFor(NAV: Record<string, Screen[]>, me: UserLike): Screen[] {
+  let nav = [...(NAV[me.role] ?? [])];
+  if (me.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC') {
+    nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));
+    nav.splice(4, 0, ['#/plan', 'Production Plan', 'cal'], ['#/production', 'Production', 'cut'], ['#/recipes', 'Recipes', 'list'], ['#/yield-check', 'Yield Check', 'report']);
+  } else if (me.role === 'WAREHOUSE_MANAGER') {
+    nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
+  }
+  return nav;
+}
+
+export function appList(NAV: Record<string, Screen[]>, APPS: AppDef[], me: UserLike): App[] {
+  const nav = navFor(NAV, me);
+  const byKey = new Map(nav.map((n) => [n[0].slice(2), n]));
+  const used = new Set<string>();
+  const out: App[] = [];
+  const add = (a: Pick<AppDef, 'id' | 'name' | 'icon' | 'desc'>, sections: [string | null, Screen[]][]) => {
+    const screens = sections.flatMap(([, l]) => l);
+    const one = screens.length === 1 ? screens[0] : null;
+    out.push({ id: a.id, name: one ? one[1] : a.name, icon: one ? one[2] : a.icon, desc: one ? '' : a.desc, single: !!one, sections, screens });
+  };
+  for (const a of APPS) {
+    const sections = (a.sections ?? [[null, a.screens ?? []]] as [string | null, string[]][])
+      .map(([g, keys]) => [g, keys.map((k) => byKey.get(k)).filter((n): n is Screen => !!n)] as [string | null, Screen[]])
+      .filter(([, l]) => l.length);
+    if (!sections.length) continue;
+    for (const [, l] of sections) for (const n of l) used.add(n[0]);
+    add(a, sections);
+  }
+  const rest = nav.filter((n) => !used.has(n[0]));
+  if (rest.length) add({ id: 'more', name: 'More', icon: 'grid', desc: 'Other screens you can open.' }, [[null, rest]]);
+  return out;
+}
+

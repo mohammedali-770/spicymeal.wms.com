@@ -27,14 +27,18 @@ export function T({ children, style, muted, weight = '400', size = 'base', numbe
 }
 
 // The onyx bar at the top of every signed-in screen: logo, the area's name, and the person's initials.
-export function TopBar({ title, icon }: { title: string; icon: IconName }) {
-  const { user } = useSession();
+export function TopBar({ title, icon, onBack }: { title: string; icon: IconName; onBack?: () => void }) {
+  const { user, t, lang } = useSession();
   const insets = useSafeAreaInsets();
   const initials = (user?.name ?? '').split(/\s+/).filter((w) => w && !/^test$/i.test(w)).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '·';
   return (
     <View>
       <LinearGradient colors={grad.onyx.colors} locations={grad.onyx.locations} style={[s.bar, { paddingTop: insets.top + 8 }]}>
-        <View style={s.barLogo}><Image source={require('../../assets/icon.png')} style={{ width: 34, height: 34, borderRadius: 17 }} /></View>
+        {onBack ? (
+          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t('Back')} hitSlop={8} style={({ pressed }) => [s.barLogo, s.barBack, pressed && { opacity: 0.7 }]}>
+            <Ionicons name={lang === 'ar' ? 'chevron-forward' : 'chevron-back'} size={22} color={color.onOnyx} />
+          </Pressable>
+        ) : <View style={s.barLogo}><Image source={require('../../assets/icon.png')} style={{ width: 34, height: 34, borderRadius: 17 }} /></View>}
         <View style={s.barPill}>
           <LinearGradient colors={grad.lacquer.colors} locations={grad.lacquer.locations} style={s.barPillIcon}><Ionicons name={icon} size={14} color="#fff" /></LinearGradient>
           <T weight="600" size="md" color={color.onOnyx} numberOfLines={1}>{title}</T>
@@ -235,6 +239,7 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingBottom: 10 },
   barLogo: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(212,175,55,0.6)' },
   barPill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, paddingStart: 5, paddingEnd: 14, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', flexShrink: 1 },
+  barBack: { backgroundColor: 'rgba(255,255,255,0.09)', borderColor: 'rgba(255,255,255,0.18)' },
   barPillIcon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: color.gold400, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)' },
   avatarText: { color: color.gold200, fontSize: 12, fontWeight: '700' },

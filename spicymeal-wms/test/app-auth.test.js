@@ -74,3 +74,43 @@ test('without a token, requests from another website are still refused', async (
     assert.equal(r.status, 403);
   } finally { server.close(); }
 });
+
+test('a one-time link opens the website signed in, once, and only to a screen of the site', async () => {
+  const { server, db, base, appLogin, call } = await start();
+  try {
+    const { token } = await (await appLogin('warehouse')).json();
+    const link = await (await call(token, 'POST', '/api/app/web-link', {})).json();
+    assert.match(link.path, /^\/api\/app\/open\?code=[0-9a-f]{64}$/);
+    const code = link.path.split('=')[1];
+    // the code is not a session token on its own
+    assert.equal((await call(code, 'GET', '/api/me')).status, 401);
+    assert.equal((await fetch(base + '/api/me', { headers: { Cookie: `wms_session=${code}` } })).status, 401);
+
+    const open = await fetch(base + link.path + '&to=' + encodeURIComponent('#/orders'), { redirect: 'manual' });
+    assert.equal(open.status, 302);
+    assert.equal(open.headers.get('location'), '/#/orders');
+    const cookie = /wms_session=([0-9a-f]{64})/.exec(open.headers.get('set-cookie'))?.[1];
+    assert.ok(cookie, 'a website session cookie is set');
+    const me = await fetch(base + '/api/me', { headers: { Cookie: `wms_session=${cookie}` } });
+    assert.equal((await me.json()).role, 'WAREHOUSE_MANAGER');
+
+    // used once only
+    const again = await fetch(base + link.path, { redirect: 'manual' });
+    assert.equal(again.headers.get('location'), '/');
+    assert.equal(again.headers.get('set-cookie'), null);
+
+    // an address outside the site is never followed
+    const l2 = await (await call(token, 'POST', '/api/app/web-link', {})).json();
+    const odd = await fetch(base + l2.path + '&to=' + encodeURIComponent('//evil.example'), { redirect: 'manual' });
+    assert.equal(odd.headers.get('location'), '/#/panel');
+
+    // an expired link does nothing
+    const l3 = await (await call(token, 'POST', '/api/app/web-link', {})).json();
+    db.prepare("UPDATE sessions SET expires_at='2000-01-01T00:00:00.000Z' WHERE expires_at < ?").run(new Date(Date.now() + 120e3).toISOString());
+    const late = await fetch(base + l3.path, { redirect: 'manual' });
+    assert.equal(late.headers.get('location'), '/');
+    assert.equal(late.headers.get('set-cookie'), null);
+
+    assert.equal((await call(null, 'POST', '/api/app/web-link', {}, { Authorization: '' })).status, 401, 'needs a sign-in');
+  } finally { server.close(); }
+});

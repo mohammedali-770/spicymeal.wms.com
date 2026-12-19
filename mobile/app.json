@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.firsttaste.spicymeal",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Unlock SpicyMeal with Face ID instead of typing your password.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "SpicyMeal uses the camera to scan item barcodes and to take photos for orders and maintenance jobs."
       }
     },
     "android": {
@@ -22,7 +23,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.firsttaste.spicymeal"
+      "package": "com.firsttaste.spicymeal",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
