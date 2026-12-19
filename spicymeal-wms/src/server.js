@@ -40,6 +40,7 @@ const LM = require('./lwmcp');
 const LY = require('./lwsync');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
+const SA = require('./sialerts');
 const CC = require('./cashcollect');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -444,6 +445,13 @@ route('GET', '/api/si/customers', SI_SEE, siQ(SIM.customers));
 route('GET', '/api/si/orders', SI_SEE, siQ(SIM.orders));
 route('GET', '/api/si/payments', SI_SEE, siQ(SIM.payments));
 route('GET', '/api/si/day-orders', SI_SEE, siQ(SIM.dayOrders));
+route('GET', '/api/si/quality', SI_SEE, ({ db }) => SIM.quality(db));
+route('GET', '/api/si/alerts', SI_SEE, ({ db, query }) => SA.list(db, query));
+route('PUT', '/api/si/alerts/:key/triage', SI_SEE, ({ db, user, params, body }) => {
+  const r = SA.setTriage(db, params.key, body, user.name || user.username);
+  S.audit(db, user, 'SI_ALERT', 'si_alert_triage', null, `Sales Intelligence: alert ${params.key} set to ${body.status}`);
+  return r;
+});
 route('PUT', '/api/si/branches/:id/cutoff', [ADM], ({ db, user, params, body }) => {
   LS.setCutoff(db, params.id, body.hour);
   S.audit(db, user, 'SI_CUTOFF', 'lw_branches', null, `Sales Intelligence: business-day cut-off of ${params.id} set to ${Number(body.hour)}:00`);
@@ -685,6 +693,8 @@ function createServer({ dbFile }) {
   const { db, seeded, migrated } = openDb(dbFile);
   const failedLogins = new Map(); // per server: see /api/login
   const afterNight = [];          // jobs that run after the LazyWait night pass (Sales Intelligence alerts, Customer insights)
+  // Sales Intelligence alerts for the last complete business day, after the night pass has read the day's detail
+  afterNight.push((d, nowMs) => { const D = SIM.dataRange(d, nowMs).last_complete_biz_date; if (D) SA.run(d, D); });
   // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database)
   db.uploadsDir = dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
   const tick = () => { try { M.generateDue(db); } catch (e) { console.error('Maintenance schedule check failed:', e.message); }
