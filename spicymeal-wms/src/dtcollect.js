@@ -27,18 +27,31 @@ function driverOnly(source) {
 
 // The shared LazyWait orders store (lw_orders, filled by lwsync.js). Columns are named one by one: the store also keeps the
 // cashier's name for other screens, and this module must never read it (driver brief: no staff names).
-const STORE_ORDERS_SQL = `SELECT order_ref, order_number, created_utc, lw_branch, lw_status, fulfillment_status, order_type_raw, source,
-  total_h, subtotal_h, tax_n, discount_p, tip_h, staff_present, detail_at, origin
-  FROM lw_orders WHERE cal_date = ? AND lw_branch = ?`;
+const STORE_COLS = `order_ref, order_number, created_utc, lw_branch, lw_status, fulfillment_status, order_type_raw, source,
+  total_h, subtotal_h, tax_n, discount_p, tip_h, staff_present, detail_at, origin`;
+const STORE_ORDERS_SQL = `SELECT ${STORE_COLS} FROM lw_orders WHERE cal_date = ? AND lw_branch = ?`;
+const STORE_ORDERS_LISTED_SQL = `SELECT ${STORE_COLS}, last_listed_at FROM lw_orders WHERE cal_date = ? AND lw_branch = ?`;
 const STORE_PAYMENTS_SQL = 'SELECT method FROM lw_order_payments WHERE order_ref = ? ORDER BY seq';
 
+const hasColumn = (db, t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c);
 const hasTable = (db, t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
-/** The shared store's hourly pass that covers this slot: started at or after the slot's time, finished OK (every branch read). */
+/** The shared store's latest hourly pass that covers this slot (started at or after the slot's time). */
 function storeRun(db, op_date, slot) {
   if (!hasTable(db, 'lw_orders') || !hasTable(db, 'lw_sync_runs')) return null;
   const at = new Date(R.slotAt(op_date, slot)).toISOString();
-  return db.prepare(`SELECT id, started_at, finished_at, status FROM lw_sync_runs WHERE kind='HOURLY' AND started_at >= ?
+  const fb = hasColumn(db, 'lw_sync_runs', 'failed_branches') ? 'failed_branches' : 'NULL AS failed_branches';
+  return db.prepare(`SELECT id, started_at, finished_at, status, ${fb} FROM lw_sync_runs WHERE kind='HOURLY' AND started_at >= ?
     AND date_from <= ? AND date_to >= ? ORDER BY id DESC LIMIT 1`).get(at, op_date, op_date) || null;
+}
+/** Can this pass feed the slot? OK: yes. PARTIAL: only when it names the failed branch-days (those branches are then missing). */
+function storeUsable(run, op_date) {
+  if (!run || !run.finished_at) return null;
+  if (run.status === 'OK') return { failed: new Set() };
+  if (run.status !== 'PARTIAL' || !run.failed_branches) return null;
+  let list;
+  try { list = JSON.parse(run.failed_branches); } catch { return null; }
+  if (!Array.isArray(list) || !list.every((x) => x && typeof x.lw_branch === 'string')) return null;
+  return { failed: new Set(list.filter((x) => x.day === op_date).map((x) => x.lw_branch)) };
 }
 const fromUnits = (v, scale) => (v == null ? undefined : Number(v) / 10 ** scale);
 /** A store row → the same cleaned order shape that list_orders + get_order give the collector (no personal data in either). */
@@ -73,8 +86,13 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
     try {
       const orders = [];
       if (store) {
-        // the shared store's hourly pass read every branch (status OK): its rows are this branch's list, details included
-        for (const row of store.db.prepare(STORE_ORDERS_SQL).all(op_date, id)) orders.push(storeOrder(store.db, row));
+        // the store's pass read this branch: its rows are this branch's list, details included. A branch-day the pass could not
+        // read is missing here too. An order that pass did not return any more (older last_listed_at) is left out, so it is "gone".
+        if (store.failed.has(id)) throw Object.assign(new Error('store branch failed'), { code: 'store_branch_failed' });
+        for (const row of store.db.prepare(store.listed ? STORE_ORDERS_LISTED_SQL : STORE_ORDERS_SQL).all(op_date, id)) {
+          if (store.listed && row.last_listed_at && row.last_listed_at < store.run.started_at) continue;
+          orders.push(storeOrder(store.db, row));
+        }
         entry.ok = true; entry.orders = orders;
         branches.push(entry);
         continue;
@@ -131,13 +149,14 @@ async function collect(db, source, { op_date, slot, trigger = 'schedule', user =
   source = driverOnly(source);
   const started = new Date().toISOString();
   let r;
-  // Scheduled and manual slots read the shared store when its hourly pass for this slot finished with every branch read and
-  // the day holds only synced rows. History, recovery, a partial pass or no store: LazyWait is read directly, as before.
+  // Scheduled and manual slots read the shared store when its hourly pass for this slot finished (OK, or PARTIAL with the failed
+  // branch-days named: those branches are missing) and the day holds only synced rows. History, recovery, a partial pass or no store: LazyWait is read directly, as before.
   let store = null;
   if (trigger === 'schedule' || trigger === 'manual') {
     const run = storeRun(db, op_date, slot);
     const archive = run && db.prepare("SELECT 1 FROM lw_orders WHERE cal_date = ? AND origin <> 'SYNC' LIMIT 1").get(op_date);
-    if (run && run.status === 'OK' && run.finished_at && !archive) store = { db, run };
+    const use = !archive && storeUsable(run, op_date);
+    if (use) store = { db, run, failed: use.failed, listed: hasColumn(db, 'lw_orders', 'last_listed_at') };
   }
   try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs, store }); } catch (e) {
     if (e instanceof LW.RefusedTool) throw e;
@@ -193,4 +212,4 @@ function scheduler(db, source, { log = console } = {}) {
   };
 }
 
-module.exports = { retrieve, collect, rebuild, scheduler, driverOnly, storeRun, MAX_DETAIL, DRIVER_METHODS, STORE_ORDERS_SQL, STORE_PAYMENTS_SQL, STORE_WAIT_MIN };
+module.exports = { retrieve, collect, rebuild, scheduler, driverOnly, storeRun, MAX_DETAIL, DRIVER_METHODS, STORE_ORDERS_SQL, STORE_ORDERS_LISTED_SQL, STORE_PAYMENTS_SQL, STORE_WAIT_MIN };
