@@ -154,3 +154,16 @@ test('sync scheduler: backfill first, then hourly, then the night pass after 05:
   assert.equal(after, 1);
   assert.equal(await tick(t + 120e3), null);                          // nothing more this minute
 });
+
+test('sync: the hourly pass reads generic deliveries in detail the same day (Delivery drivers needs payments and staff yes/no)', async () => {
+  const { db } = openDb(':memory:');
+  const { source, calls } = fakeLazyWait();
+  const r = await Y.listPass(db, source, DAY, S.addDays(DAY, 1), { kind: 'HOURLY', nowMs: Date.parse('2026-12-11T10:00:00Z') });
+  assert.equal(r.details, 1);                                         // only the DELIVERECT "delivery"; LW_CC and POS orders wait for the night
+  assert.equal(calls.filter((t) => t === 'get_order').length, 1);
+  const o = db.prepare("SELECT * FROM lw_orders WHERE order_ref='TEST-APP-1'").get();
+  assert.ok(o.detail_at);
+  assert.equal(o.staff_present, 0);
+  assert.equal(o.channel, 'HungerStation');
+  assert.equal(db.prepare("SELECT detail_at FROM lw_orders WHERE order_ref='cc1563ee-a572-4f14-acca-a69f38df8b09'").get().detail_at, null);
+});

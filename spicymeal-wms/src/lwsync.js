@@ -14,6 +14,9 @@
 
 const S = require('./lwstore');
 const LW = require('./lwsource');
+const DR = require('./dtrules');
+
+const MAX_URGENT_DETAIL = 400;   // get_order calls per hourly run for Delivery drivers' generic deliveries (same cap as its collector)
 
 const MAX_PAGES_PER_BRANCH_DAY = 200;   // 100 orders a page
 const phoneHooks = [];
@@ -81,7 +84,7 @@ async function branches(db, source, retry, nowIso) {
 }
 
 /** List pass for calendar days [from, to]. Returns counts; a branch-day that fails after retries is reported, the rest go on. */
-async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep } = {}) {
+async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep, urgent = true } = {}) {
   const nowIso = isoNow(nowMs);
   const run = startRun(db, kind, from, to, nowMs);
   const counts = { orders: 0, requests: 0 };
@@ -121,6 +124,23 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
         } catch (e) { failed.push(`${id} ${day}: ${e.code || e.message}`.slice(0, 80)); }
       }
     }
+    // urgent detail: Delivery drivers needs payments and staff yes/no the same day for generic deliveries (dtrules.needsDetail)
+    if (urgent && kind === 'HOURLY') {
+      const secret = S.secretFromEnv();
+      const todo = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
+                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to).filter((o) => DR.needsDetail(o)).slice(0, MAX_URGENT_DETAIL);
+      counts.details = 0;
+      for (const { order_ref } of todo) {
+        let d;
+        try { d = await retry(() => source.getOrder(order_ref)); } catch { failed.push(`detail ${order_ref.slice(0, 8)}`); continue; }
+        if (!d || !d.order_ref || !d.date) continue;
+        const m = mapOrder(d, { rules, cutoffOf, secret, detail: d, nowIso });
+        w.write(m.row, m.payments, m.items, nowIso);
+        for (const fn of phoneHooks) { try { fn(db, order_ref, d.customer_phone ?? null); } catch (e) { console.error('Phone hook failed:', e.message); } }
+        touched.add(`${m.row.lw_branch}|${m.row.biz_date}`);
+        counts.details++;
+      }
+    }
     rebuildTouched(db, touched);
     endRun(db, run, failed.length ? 'PARTIAL' : 'OK', counts, failed.length ? `${failed.length} branch-days failed: ${failed.slice(0, 3).join('; ')}` : null, Date.now());
   } catch (e) {
@@ -138,14 +158,15 @@ function rebuildTouched(db, touched) {
 
 /**
  * Night pass: get_order for up to `limit` orders without detail, newest days first, from `detailFrom` on (Riyadh calendar day).
- * Archive orders from detailFrom on are read too when a phone hook is registered (Customer insights needs the numbers).
+ * Archive orders from detailFrom on are read too (menu lines; phones for Customer insights' hook).
  */
 async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01', nowMs = Date.now(), sleep, secret = S.secretFromEnv() } = {}) {
   const nowIso = isoNow(nowMs);
   const run = startRun(db, 'NIGHT', detailFrom, riyadhDay(nowMs), nowMs);
   const counts = { orders: 0, details: 0, requests: 0 };
   const retry = (fn) => LW.withRetry(async () => { counts.requests++; return fn(); }, sleep ? { sleep } : {});
-  const origins = phoneHooks.length ? "('SYNC','ARCHIVE')" : "('SYNC')";
+  // archive orders are read too: the archive has no menu lines, and Customer insights needs their phones (via its hook)
+  const origins = "('SYNC','ARCHIVE')";
   const todo = db.prepare(`SELECT order_ref FROM lw_orders WHERE detail_at IS NULL AND origin IN ${origins} AND cal_date >= ? AND cal_date < ?
                            ORDER BY cal_date DESC, order_ref LIMIT ?`).all(detailFrom, riyadhDay(nowMs), limit);
   const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
@@ -267,4 +288,4 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
   };
 }
 
-module.exports = { mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };
+module.exports = { MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };
