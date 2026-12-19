@@ -54,7 +54,9 @@ function keysFromEnv(env = process.env) {
 }
 const keysConfigured = (env = process.env) => !!(env.CRM_PHONE_HASH_KEY && env.CRM_PHONE_ENC_KEY);
 
-const phoneHash = (keys, e164) => crypto.createHmac('sha256', keys.hash).update(e164).digest('hex');
+// Keyed over the 9-digit form (5XXXXXXXX), the same input the Sales Intelligence archive uses for its customer key,
+// so its 12-character key is the first 12 characters of this one when both use the same secret.
+const phoneHash = (keys, e164) => crypto.createHmac('sha256', keys.hash).update(String(e164).replace(/^\+966/, '')).digest('hex');
 
 function encryptPhone(keys, e164) {
   const iv = crypto.randomBytes(12);

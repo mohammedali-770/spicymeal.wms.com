@@ -23,6 +23,8 @@ test('keyed hash and encryption round trip; keys only from the environment', () 
   const k = C.keysFromEnv(env);
   const h = C.phoneHash(k, '+966551234560');
   assert.match(h, /^[0-9a-f]{64}$/);
+  const crypto = require('node:crypto');
+  assert.equal(h, crypto.createHmac('sha256', k.hash).update('551234560').digest('hex'), 'keyed over the 9-digit form');
   assert.equal(h, C.phoneHash(k, '+966551234560'));
   const blob = C.encryptPhone(k, '+966551234560');
   assert.ok(!blob.includes('551234560'));
