@@ -258,7 +258,7 @@ function bootstrap(db, user, req) {
   const last = db.prepare('SELECT MAX(seq) m FROM pos_orders WHERE terminal_id=?').get(t.id).m || 0;
   // the branch's cashiers (the iPad checks their PINs itself) and their open shifts, from whichever till they were opened on
   const cashiers = db.prepare('SELECT id, name, pin_salt, pin_hash FROM pos_cashiers WHERE branch_id=? AND active=1 ORDER BY name').all(t.branch_id);
-  const openShifts = db.prepare('SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND closed_at IS NULL ORDER BY opened_at').all(t.branch_id);
+  const openShifts = db.prepare('SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND training=? AND closed_at IS NULL ORDER BY opened_at').all(t.branch_id, t.training ? 1 : 0);
   return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
     cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db) };
 }
@@ -322,6 +322,12 @@ function saveOrder(db, user, t, o) {
   if (o.status !== 'PAID' && !o.status_reason) throw bad('Write why the order was voided or refunded');
   cashierOf(db, t, o.cashier_id);
   if (o.status_cashier_id) cashierOf(db, t, o.status_cashier_id);
+  if (o.shift_uuid) {
+    // the shift must be this cashier's, in this branch, and of the same kind (a training sale never lands on a real shift)
+    const sh = db.prepare('SELECT branch_id, cashier_id, training FROM pos_shifts WHERE uuid=?').get(o.shift_uuid);
+    if (!sh) throw bad('Unknown shift: send the shift before its orders');
+    if (sh.branch_id !== t.branch_id || sh.cashier_id !== o.cashier_id || sh.training !== (t.training ? 1 : 0)) throw bad('This order does not belong to that shift');
+  }
   const orderNo = `${t.letter}${o.seq}`;
   const id = Number(db.prepare(`INSERT INTO pos_orders (uuid, terminal_id, branch_id, shift_uuid, seq, order_no, order_type, status, training, created_at, created_by, cashier_id, status_cashier_id,
       customer_name, customer_phone, note, subtotal_h, discount_h, total_h, vat_h, status_at, status_by, status_reason, received_at)
@@ -355,15 +361,16 @@ function saveShift(db, user, t, s) {
     if (have.branch_id !== t.branch_id) throw conflict('This shift belongs to another branch');
     if (have.closed_at || !s.closed_at) return 'duplicate';
     if (s.closed_cashier_id !== have.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
+    if (have.training !== (t.training ? 1 : 0)) throw conflict('Close a training shift on a training till, and a real shift on a real till');
     db.prepare('UPDATE pos_shifts SET closed_at=?, closed_by=?, closed_cashier_id=?, cash_counted_h=?, note=? WHERE id=?').run(s.closed_at, user.id, s.closed_cashier_id, s.cash_counted_h, s.note, have.id);
     return 'updated';
   }
   cashierOf(db, t, s.cashier_id);
   if (s.closed_at && s.closed_cashier_id !== s.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
-  if (db.prepare('SELECT 1 FROM pos_shifts WHERE branch_id=? AND cashier_id=? AND closed_at IS NULL').get(t.branch_id, s.cashier_id) && !s.closed_at)
+  if (db.prepare('SELECT 1 FROM pos_shifts WHERE branch_id=? AND cashier_id=? AND training=? AND closed_at IS NULL').get(t.branch_id, s.cashier_id, t.training ? 1 : 0) && !s.closed_at)
     throw conflict('This cashier already has an open shift in this branch');
-  db.prepare(`INSERT INTO pos_shifts (uuid, terminal_id, branch_id, cashier_id, closed_cashier_id, opened_by, opened_at, opening_cash_h, closed_by, closed_at, cash_counted_h, note, received_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(s.uuid, t.id, t.branch_id, s.cashier_id, s.closed_cashier_id, user.id, s.opened_at, s.opening_cash_h, s.closed_at ? user.id : null, s.closed_at, s.cash_counted_h, s.note, now());
+  db.prepare(`INSERT INTO pos_shifts (uuid, terminal_id, branch_id, cashier_id, training, closed_cashier_id, opened_by, opened_at, opening_cash_h, closed_by, closed_at, cash_counted_h, note, received_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(s.uuid, t.id, t.branch_id, s.cashier_id, t.training ? 1 : 0, s.closed_cashier_id, user.id, s.opened_at, s.opening_cash_h, s.closed_at ? user.id : null, s.closed_at, s.cash_counted_h, s.note, now());
   return 'added';
 }
 
@@ -409,10 +416,12 @@ function sales(db, user, q = {}) {
   const orders = db.prepare(`SELECT o.*, t.name AS till_name, b.branch_name, c.name AS cashier FROM pos_orders o JOIN pos_terminals t ON t.id=o.terminal_id
       JOIN branches b ON b.id=o.branch_id LEFT JOIN pos_cashiers c ON c.id=o.cashier_id WHERE ${where} ORDER BY o.created_at DESC LIMIT 1000`).all(...args);
   const pays = db.prepare(`SELECT p.method, SUM(p.amount_h) h FROM pos_payments p JOIN pos_orders o ON o.id=p.order_id WHERE ${where} AND o.status='PAID' GROUP BY p.method`).all(...args);
-  const paid = orders.filter((o) => o.status === 'PAID');
-  const totals = { orders: paid.length, total_h: paid.reduce((s, o) => s + o.total_h, 0), vat_h: paid.reduce((s, o) => s + o.vat_h, 0),
-    discount_h: paid.reduce((s, o) => s + o.discount_h, 0), voided: orders.filter((o) => o.status !== 'PAID').length,
-    by_method: Object.fromEntries(METHODS.map((m) => [m, pays.find((p) => p.method === m)?.h || 0])) };
+  // totals over every order of the period, not only the 1,000 listed
+  const sum = db.prepare(`SELECT COUNT(CASE WHEN o.status='PAID' THEN 1 END) n, COALESCE(SUM(CASE WHEN o.status='PAID' THEN o.total_h END),0) total_h,
+      COALESCE(SUM(CASE WHEN o.status='PAID' THEN o.vat_h END),0) vat_h, COALESCE(SUM(CASE WHEN o.status='PAID' THEN o.discount_h END),0) discount_h,
+      COUNT(CASE WHEN o.status<>'PAID' THEN 1 END) voided FROM pos_orders o WHERE ${where}`).get(...args);
+  const totals = { orders: Number(sum.n), total_h: Number(sum.total_h), vat_h: Number(sum.vat_h), discount_h: Number(sum.discount_h), voided: Number(sum.voided),
+    by_method: Object.fromEntries(METHODS.map((m) => [m, Number(pays.find((p) => p.method === m)?.h || 0)])) };
   const branches = db.prepare('SELECT DISTINCT b.id, b.branch_name FROM pos_terminals t JOIN branches b ON b.id=t.branch_id ORDER BY b.branch_name').all();
   return { from, to, training: q.training === '1', totals, branches, orders: orders.map((o) => ({ id: o.id, order_no: o.order_no, branch_name: o.branch_name, till_name: o.till_name, order_type: o.order_type,
     status: o.status, created_at: o.created_at, day: riyadhDay(o.created_at), cashier: o.cashier, total_h: o.total_h, vat_h: o.vat_h, discount_h: o.discount_h })) };
@@ -438,12 +447,12 @@ function shifts(db, user, q = {}) {
   const start = new Date(Date.parse(`${from}T00:00:00+03:00`)).toISOString();
   const end = new Date(Date.parse(`${S.addDays(to, 1)}T00:00:00+03:00`)).toISOString();
   const rows = db.prepare(`SELECT s.*, t.name AS till_name, t.letter, b.branch_name, uo.name AS opened_name, uc.name AS closed_name,
-      (SELECT COALESCE(SUM(p.amount_h),0) FROM pos_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.shift_uuid=s.uuid AND o.status='PAID' AND p.method='CASH') cash_h,
-      (SELECT COUNT(*) FROM pos_orders o WHERE o.shift_uuid=s.uuid AND o.status='PAID') orders
+      (SELECT COALESCE(SUM(p.amount_h),0) FROM pos_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.shift_uuid=s.uuid AND o.branch_id=s.branch_id AND o.training=s.training AND o.status='PAID' AND p.method='CASH') cash_h,
+      (SELECT COUNT(*) FROM pos_orders o WHERE o.shift_uuid=s.uuid AND o.branch_id=s.branch_id AND o.training=s.training AND o.status='PAID') orders
     FROM pos_shifts s JOIN pos_terminals t ON t.id=s.terminal_id JOIN branches b ON b.id=s.branch_id
     LEFT JOIN pos_cashiers uo ON uo.id=s.cashier_id LEFT JOIN pos_cashiers uc ON uc.id=s.closed_cashier_id
-    WHERE s.opened_at >= ? AND s.opened_at < ? ORDER BY s.opened_at DESC`).all(start, end);
-  return { from, to, shifts: rows.map((s) => {
+    WHERE s.opened_at >= ? AND s.opened_at < ? AND s.training=? ORDER BY s.opened_at DESC`).all(start, end, q.training === '1' ? 1 : 0);
+  return { from, to, training: q.training === '1', shifts: rows.map((s) => {
     const expected = s.opening_cash_h + s.cash_h;
     return { id: s.id, branch_name: s.branch_name, till_name: s.till_name, letter: s.letter, opened_at: s.opened_at, closed_at: s.closed_at,
       opened_by: s.opened_name, closed_by: s.closed_name, orders: s.orders, opening_cash_h: s.opening_cash_h, cash_expected_h: expected,

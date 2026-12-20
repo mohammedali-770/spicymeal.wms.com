@@ -11,7 +11,7 @@ const POS_METHODS = { CASH: 'Cash', CARD: 'Card', OTHER: 'Other' };
 const posStatus = (s) => `<span class="badge ${s === 'PAID' ? 'b-RECEIVED' : 'b-REJECTED'}">${POS_STATUS[s] || s}</span>`;
 const posPeriod = (o, tab) => `<form class="card card-b no-print" id="pos-f"><input type="hidden" name="tab" value="${tab}"><div class="form-grid">
     <label class="f">From<input class="input" type="date" name="from" value="${esc(o.from)}" required></label><label class="f">To<input class="input" type="date" name="to" value="${esc(o.to)}" required></label>
-    ${tab === 'sales' ? `<label class="f">Show<select class="input" name="training">${opt('', 'Sales', o.training ? '1' : '')}${opt('1', 'Training tills only', o.training ? '1' : '')}</select></label>` : ''}
+    ${tab !== 'tills' ? `<label class="f">Show<select class="input" name="training">${opt('', tab === 'sales' ? 'Sales' : 'Shifts', o.training ? '1' : '')}${opt('1', 'Training tills only', o.training ? '1' : '')}</select></label>` : ''}
     ${o.branches ? `<label class="f">Branch<select class="input" name="branch_id"><option value="">All branches</option>${o.branches.map((b) => opt(b.id, b.branch_name, String(o.branch_id || ''))).join('')}</select></label>` : ''}
   </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
 
@@ -66,7 +66,7 @@ async function posOrder(id) {
 }
 
 async function posShifts(main, q, top) {
-  const o = await GET('/api/pos/shifts?' + qs({ from: q.from || '', to: q.to || '' }));
+  const o = await GET('/api/pos/shifts?' + qs({ from: q.from || '', to: q.to || '', training: q.training || '' }));
   const diff = (d) => (d == null ? '<span class="muted">—</span>' : d ? `<span class="${d < 0 ? 'neg' : ''}" data-noi18n>${sar(d)}</span>` : '<span data-noi18n>0.00</span>');
   const rows = o.shifts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch and till</th><th>Opened</th><th>Closed</th><th class="num">Orders</th><th class="num">Opening cash</th><th class="num">Cash expected</th><th class="num">Cash counted</th><th class="num">Short / over</th><th>Note</th></tr></thead><tbody>
     ${o.shifts.map((s) => `<tr class="${s.diff_h < 0 ? 'warnrow' : ''}"><td data-noi18n>${esc(s.branch_name)} · ${esc(s.till_name)}</td>

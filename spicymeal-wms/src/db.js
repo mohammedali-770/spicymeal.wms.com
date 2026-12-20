@@ -1707,6 +1707,7 @@ CREATE TABLE IF NOT EXISTS pos_shifts (
   terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),
   branch_id INTEGER NOT NULL REFERENCES branches(id),
   cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),          -- the cashier whose shift it is
+  training INTEGER NOT NULL DEFAULT 0,         -- opened on a training till: practice only, kept apart from real shifts
   closed_cashier_id INTEGER REFERENCES pos_cashiers(id),
   opened_by INTEGER REFERENCES users(id), opened_at TEXT NOT NULL,
   opening_cash_h INTEGER NOT NULL DEFAULT 0,

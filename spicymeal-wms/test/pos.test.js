@@ -168,3 +168,40 @@ test('pos: cashiers get a 4-digit PIN the iPad can check offline; every sale and
   assert.match(on.pin, /^\d{4}$/);
   assert.equal(POS.listCashiers(db, acc).cashiers.length, 3);
 });
+
+test('pos: an order must belong to its shift; training never touches real shifts; totals count every order', () => {
+  const { db, admin, cfo, acc, br1, br2, b1, b2 } = setup();
+  const a = linked(db, admin, br1, b1.id, 'A');
+  const other = POS.createCashier(db, cfo, { branch_id: b2.id, name: 'TEST Other' });
+  const b = linked(db, admin, br2, b2.id, 'A');
+  const shift = { uuid: crypto.randomUUID(), cashier_id: 1, opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 0 };
+  const shift2 = { uuid: crypto.randomUUID(), cashier_id: other.id, opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 0 };
+  POS.sync(db, br1, req(a.key), { shifts: [shift] });
+  POS.sync(db, br2, req(b.key), { shifts: [shift2] });
+  const err = (r) => r.rejected[0]?.error;
+  assert.match(err(POS.sync(db, br2, req(b.key), { orders: [order(1, { cashier_id: other.id, shift_uuid: shift.uuid })] })), /does not belong to that shift/, 'another branch’s shift');
+  assert.match(err(POS.sync(db, br1, req(a.key), { orders: [order(1, { shift_uuid: crypto.randomUUID() })] })), /Unknown shift/);
+  const two = POS.createCashier(db, cfo, { branch_id: b1.id, name: 'TEST Two' });
+  assert.match(err(POS.sync(db, br1, req(a.key), { orders: [order(1, { cashier_id: two.id, shift_uuid: shift.uuid })] })), /does not belong/, 'another cashier’s shift');
+  // a training till does not see the real shift, cannot sell on it, and keeps its own practice shift
+  const tr = POS.createTerminal(db, admin, { branch_id: b1.id, letter: 'T', training: true });
+  const tk = POS.pair(db, br1, { code: tr.code }).key;
+  assert.deepEqual(POS.bootstrap(db, br1, req(tk)).open_shifts, []);
+  assert.match(err(POS.sync(db, br1, req(tk), { orders: [order(1, { shift_uuid: shift.uuid })] })), /does not belong/);
+  const practice = { uuid: crypto.randomUUID(), cashier_id: 1, opened_at: '2026-12-20T09:00:00.000Z', opening_cash_h: 0 };
+  assert.equal(POS.sync(db, br1, req(tk), { shifts: [practice], orders: [order(1, { shift_uuid: practice.uuid })] }).rejected.length, 0);
+  assert.match(err(POS.sync(db, br1, req(a.key), { shifts: [{ ...practice, closed_at: '2026-12-20T10:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 0 }] })), /training shift on a training till/);
+  POS.sync(db, br1, req(a.key), { orders: [order(1, { shift_uuid: shift.uuid })] });
+  const real = POS.shifts(db, acc, { from: '2026-12-20', to: '2026-12-20' }).shifts;
+  const mine = real.find((x) => x.opened_by === 'TEST Cashier One');
+  assert.deepEqual([mine.orders, mine.cash_expected_h], [1, 2000], 'the practice sale is not on the real shift');
+  assert.equal(POS.shifts(db, acc, { from: '2026-12-20', to: '2026-12-20', training: '1' }).shifts.length, 1);
+  // more orders than the list shows: the totals still count them all
+  const many = Array.from({ length: 1002 }, (_, i) => order(100 + i, { lines: [{ name_en: 'TEST tea', qty: 1, unit_price_h: 115, total_h: 115 }], subtotal_h: 115, discount_h: 0, total_h: 115, vat_h: 15, payments: [{ method: 'CASH', amount_h: 115 }] }));
+  POS.sync(db, br1, req(a.key), { orders: many.slice(0, 500) }); POS.sync(db, br1, req(a.key), { orders: many.slice(500, 1000) }); POS.sync(db, br1, req(a.key), { orders: many.slice(1000) });
+  const sales = POS.sales(db, acc, { from: '2026-12-20', to: '2026-12-20', branch_id: String(b1.id) });
+  assert.equal(sales.orders.length, 1000);
+  assert.equal(sales.totals.orders, 1003);
+  assert.equal(sales.totals.total_h, 1002 * 115 + 2500);
+  assert.equal(sales.totals.by_method.CASH, 1002 * 115 + 2000);
+});

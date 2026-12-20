@@ -1638,6 +1638,7 @@ CREATE TABLE IF NOT EXISTS pos_shifts (
   terminal_id BIGINT NOT NULL REFERENCES pos_terminals(id),
   branch_id BIGINT NOT NULL REFERENCES branches(id),
   cashier_id BIGINT NOT NULL REFERENCES pos_cashiers(id),          
+  training BIGINT NOT NULL DEFAULT 0,         
   closed_cashier_id BIGINT REFERENCES pos_cashiers(id),
   opened_by BIGINT REFERENCES users(id), opened_at TEXT NOT NULL,
   opening_cash_h BIGINT NOT NULL DEFAULT 0,
