@@ -1,6 +1,6 @@
 # How we work on SpicyMeal WMS
 
-Two people work on this repository. These rules keep us from overwriting each other's work.
+Two people work on this repository. These rules keep us from overwriting each other's work. AI coding assistants also follow [CLAUDE.md](CLAUDE.md).
 
 ## The golden rules
 
