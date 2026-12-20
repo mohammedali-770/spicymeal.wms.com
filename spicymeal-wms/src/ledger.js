@@ -44,10 +44,15 @@ const TEMPLATE = [
   // code, sys key, type, group, English, Arabic
   ['1110', 'CASH_HQ', 'ASSET', 'CASH', 'Cash on hand — head office', 'النقدية بالصندوق — المركز الرئيسي'],
   ['1115', 'CLEARING', 'ASSET', 'CASH', 'Payments not yet tied to a bank account', 'مدفوعات لم تُربط بحساب بنكي بعد'],
+  ['1116', 'LW_CARDS', 'ASSET', 'RECEIVABLE', 'Card payments at the tills, awaiting the bank', 'مدفوعات الشبكة في نقاط البيع بانتظار البنك'],
+  ['1118', 'CASH_COLLECTOR', 'ASSET', 'CASH', 'Branch cash with the cash collector', 'نقدية الفروع لدى محصّل النقدية'],
+  ['1119', 'CASH_TRANSIT', 'ASSET', 'CASH', 'Cash deposited, not yet on the bank statement', 'نقدية مودعة لم تظهر في كشف البنك بعد'],
+  ['1117', 'LW_OTHER', 'ASSET', 'RECEIVABLE', 'Other till payments awaiting settlement (apps, devices)', 'مدفوعات أخرى في نقاط البيع بانتظار التسوية (تطبيقات، أجهزة)'],
   ['1210', 'AR', 'ASSET', 'RECEIVABLE', 'Customers (money owed to us)', 'العملاء (الذمم المدينة)'],
   ['1220', 'SUPPLIER_ADVANCES', 'ASSET', 'OTHER_CURRENT_ASSET', 'Advances paid to suppliers', 'دفعات مقدمة للموردين'],
   ['1225', 'SUPPLIER_CLAIMS', 'ASSET', 'RECEIVABLE', 'Goods returned to suppliers, credit awaited', 'مرتجعات للموردين بانتظار إشعار دائن'],
   ['1230', 'VAT_INPUT', 'ASSET', 'OTHER_CURRENT_ASSET', 'VAT paid on purchases (input VAT)', 'ضريبة القيمة المضافة على المشتريات (مدخلات)'],
+  ['1260', 'LW_UNCLOSED', 'ASSET', 'OTHER_CURRENT_ASSET', 'Till sales not yet closed by a cashier', 'مبيعات نقاط البيع لم يُغلق صندوقها بعد'],
   ['1240', 'PREPAID', 'ASSET', 'OTHER_CURRENT_ASSET', 'Prepaid expenses', 'مصروفات مدفوعة مقدماً'],
   ['1250', 'EMP_ADVANCES', 'ASSET', 'OTHER_CURRENT_ASSET', 'Salary advances to employees', 'سلف الموظفين'],
   ['1350', 'INV_BRANCHES', 'ASSET', 'INVENTORY', 'Stock at branches (from month-end counts)', 'مخزون الفروع (من جرد نهاية الشهر)'],
@@ -81,6 +86,7 @@ const TEMPLATE = [
   ['3190', 'OPENING', 'EQUITY', 'OPENING', 'Opening balances (to be cleared)', 'أرصدة افتتاحية (للتسوية)'],
   ['4110', 'SALES_FOOD', 'INCOME', 'SALES', 'Restaurant sales', 'مبيعات المطاعم'],
   ['4120', 'SALES_CATERING', 'INCOME', 'SALES', 'Catering and company sales', 'مبيعات التموين والشركات'],
+  ['4130', 'LW_SALES_GAP', 'INCOME', 'SALES', 'Till sales not split into price and VAT (to check)', 'مبيعات نقاط البيع غير مفصولة عن الضريبة (للمراجعة)'],
   ['4910', 'OTHER_INCOME', 'INCOME', 'OTHER_INCOME', 'Other income', 'إيرادات أخرى'],
   ['4920', 'ASSET_GAIN', 'INCOME', 'OTHER_INCOME', 'Gain on equipment sold', 'أرباح بيع أصول'],
   ['5110', 'COGS_FOOD', 'COST', 'COGS', 'Food and supplies sent to branches', 'المواد المرسلة للفروع'],
@@ -108,6 +114,7 @@ const DYNAMIC = {
   BANK: { lo: 1131, hi: 1199, type: 'ASSET', grp: 'CASH' },
   PETTY: { lo: 1121, hi: 1129, type: 'ASSET', grp: 'CASH', spill: { lo: 1600, hi: 1699 } },
   EXPCAT: { lo: 6110, hi: 6799, type: 'EXPENSE', grp: 'OPEX', step: 10 },
+  TILL: { lo: 1701, hi: 1799, type: 'ASSET', grp: 'CASH' },   // cash taken at a branch's tills (from LazyWait closings)
 };
 const FA_CATS = ['VEHICLES', 'KITCHEN', 'FURNITURE', 'IT', 'LEASEHOLD', 'OTHER'];
 
@@ -148,6 +155,7 @@ function dynamicName(db, kind, ref) {
   if (kind === 'INV') { const w = db.prepare('SELECT name FROM warehouses WHERE id=?').get(Number(ref)); return [`Stock — ${w?.name || `source ${ref}`}`, `المخزون — ${w?.name || ref}`]; }
   if (kind === 'BANK') { const b = db.prepare('SELECT name, bank_name, last4 FROM bank_accounts WHERE id=?').get(Number(ref)); const n = b ? [b.name, b.last4 && `••${b.last4}`].filter(Boolean).join(' ') : `account ${ref}`; return [`Bank — ${n}`, `البنك — ${n}`]; }
   if (kind === 'PETTY') { const p = db.prepare('SELECT name FROM pc_boxes WHERE id=?').get(Number(ref)); return [`Petty cash — ${p?.name || ref}`, `العهدة النقدية — ${p?.name || ref}`]; }
+  if (kind === 'TILL') { const b = db.prepare('SELECT branch_name FROM branches WHERE id=?').get(Number(ref)); return [`Till cash — ${b?.branch_name || `branch ${ref}`}`, `نقدية الصندوق — ${b?.branch_name || ref}`]; }
   if (kind === 'EXPCAT') { const c = db.prepare('SELECT name_en, name_ar FROM expense_categories WHERE id=?').get(Number(ref)); return [c?.name_en || `Expense ${ref}`, c?.name_ar || c?.name_en || `مصروف ${ref}`]; }
   return [`${kind} ${ref}`, `${kind} ${ref}`];
 }
@@ -543,7 +551,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -866,7 +874,8 @@ function setMapping(db, user, body) {
 // as the payment of a payment request (already in the books), or left out with a reason. Rules book lines automatically.
 function unbookedLines(db, user, { account_id, from, to } = {}) {
   readOnly(user);
-  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)'], p = [];
+  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)',
+    "NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')"], p = [];
   if (account_id) { w.push('l.account_id=?'); p.push(id(account_id, 'bank account')); }
   if (from) { w.push('l.txn_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('l.txn_date<=?'); p.push(reqDate(to, 'to')); }
@@ -887,6 +896,7 @@ function bookLine(db, user, lineId, body, rule = null) {
     const l = db.prepare('SELECT * FROM bank_lines WHERE id=?').get(id(lineId, 'bank line'));
     if (!l || l.void_at) throw notFound('Bank line not found');
     if (db.prepare('SELECT 1 FROM bank_matches WHERE line_id=? AND undone_at IS NULL').get(l.id)) throw conflict('This line is matched to a recurring payment, which is already in the books');
+    if (db.prepare("SELECT 1 FROM cust_receipts WHERE bank_line_id=? AND status='POSTED'").get(l.id)) throw conflict('This line is matched to money received from a customer, which is already in the books');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This line is already booked');
     S.assertOpen(db, l.txn_date);
     let accountId = null, prId = null;
@@ -944,7 +954,7 @@ function applyRules(db, user = null) {
   const norm = (s) => String(s || '').toLowerCase();
   let n = 0;
   for (const l of db.prepare(`SELECT l.* FROM bank_lines l WHERE l.void_at IS NULL AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)`).all()) {
+      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')`).all()) {
     if (S.isLocked(db, l.txn_date)) continue;
     const r = rules.find((x) => (x.direction === 'ANY' || x.direction === l.direction) && norm(l.description).includes(norm(x.contains)));
     if (!r) continue;

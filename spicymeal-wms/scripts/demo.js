@@ -114,7 +114,7 @@ for (const off of [-2, -1]) {
     S.acceptOrder(db, fmgr, o.id, { lines: [] });
     return { o, u };
   });
-  S.applyDefaultRoutes(db, fmgr, date);
+  S.applyDefaultRoutes(db, mgr, date); // the warehouse manager chooses the cars for factory orders too
   S.dispatch(db, fmgr, { order_ids: placed2.map((x) => x.o.id) });
   for (const { o, u } of placed2) {
     const full = S.getOrder(db, u, o.id);
@@ -131,13 +131,18 @@ for (const b of ['Jish', 'Awjam', 'Safwa', 'Qurtuba']) {
 // History: mark delivered ~40 minutes after loading (demo only)
 db.exec(`UPDATE orders SET dispatched_at = order_date || 'T04:30:00.000Z',
   delivered_at = order_date || 'T05:' || printf('%02d', 10 + (id % 45)) || ':00.000Z',
-  delivered_by = (SELECT u.id FROM driver_assignments da JOIN users u ON u.role='DRIVER' AND u.driver_id=da.driver_id WHERE da.order_id=orders.id)
+  delivered_by = (SELECT u.id FROM order_sections s JOIN users u ON u.role='DRIVER' AND u.driver_id=s.driver_id WHERE s.order_id=orders.id LIMIT 1)
   WHERE status='RECEIVED' AND delivered_at IS NULL`);
+db.exec(`UPDATE order_sections SET loaded_at = (SELECT dispatched_at FROM orders o WHERE o.id=order_id), delivered_at = (SELECT delivered_at FROM orders o WHERE o.id=order_id)
+  WHERE order_id IN (SELECT id FROM orders WHERE status='RECEIVED')`);
+// Usual cars by section: frozen and chicken travel together in Driver 3's car; other sections follow the branch's driver.
+const drv3 = db.prepare("SELECT id FROM drivers WHERE name='Driver 3'").get().id;
+for (const sec of ['Frozen Items', 'Chicken']) S.setSectionDriver(db, mgr, { section: sec, driver_id: drv3 });
 // Today: factory accepts Jish + Awjam and routes them → Driver 1 has a factory pickup waiting
 const fToday = db.prepare(`SELECT o.id FROM orders o JOIN branches b ON b.id=o.branch_id
   WHERE o.warehouse_id=2 AND o.order_date=? AND b.branch_name IN ('Jish','Awjam')`).all(today);
 fToday.forEach((o) => S.acceptOrder(db, fmgr, o.id, { lines: [] }));
-S.applyDefaultRoutes(db, fmgr, today);
+S.applyDefaultRoutes(db, mgr, today); // the warehouse manager chooses the cars for factory orders too
 const drv = (n) => db.prepare("SELECT * FROM users WHERE role='DRIVER' AND driver_id=?").get(drivers[n]);
 const t1 = S.createTask(db, mgr, { driver_id: drivers['Driver 1'], title: 'Pick up paper cups from ABC Food', details: '2 cartons — invoice 7781', due_date: dayOffset(-2) });
 S.completeTask(db, drv('Driver 1'), t1.id, { note: 'Collected 2 cartons' });
@@ -379,14 +384,12 @@ SB.buildSchedule(db, admin, { kind: 'CALLCENTER', base_id: oc.base_id, start: oc
   AR.createInvoice(db, acc, { customer_id: cA, date: open(dayOffset(-2)), lines: [{ description: 'TEST Breakfast trays', quantity: '40', unit_price: '22.50' }] });
   AR.addReceipt(db, acc, { customer_id: cB, date: open(dayOffset(-3)), amount: '5000', account_id: bank, reference: 'TEST-TRF-0001' });
   AR.createCredit(db, acc, ib.id, { date: open(dayOffset(-3)), reason: 'TEST 10 guests fewer than invoiced', lines: [{ description: 'TEST 10 guests fewer', quantity: '10', unit_price: '28.00' }] });
-  // petty cash: a box for one branch, topped up, two spendings (one posted, one waiting) and a count
-  const box = PC.saveBox(db, acc, null, { name: 'TEST Jish petty cash', branch_id: bid('Jish'), float: '2000', low: '500' }).id;
+  // petty cash: a head office box (branches keep no petty cash), topped up, two spendings and a count
+  const box = PC.saveBox(db, acc, null, { name: 'TEST Head office petty cash', float: '2000', low: '500' }).id;
   PC.addMove(db, acc, { box_id: box, kind: 'TOPUP', date: `${MON}-01`, amount: '2000', account_id: bank, description: 'TEST' });
-  const sp = PC.addMove(db, branchUser('Jish'), { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-4)), amount: '230', vat: '30', category_id: catId('Office supplies'), description: 'TEST Cleaning supplies', receipt_no: 'TEST-R-11' });
-  PC.decideMove(db, acc, sp.id, { approve: true });
-  PC.addMove(db, branchUser('Jish'), { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-1)), amount: '85', category_id: catId('Other administrative expenses'), description: 'TEST Gas cylinder refill', receipt_no: 'TEST-R-12' });
-  const ct = PC.addMove(db, branchUser('Jish'), { box_id: box, kind: 'COUNT', date: open(dayOffset(-2)), amount: '1750', description: 'TEST' });
-  PC.decideMove(db, acc, ct.id, { approve: true });
+  PC.addMove(db, acc, { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-4)), amount: '230', vat: '30', category_id: catId('Office supplies'), description: 'TEST Cleaning supplies', receipt_no: 'TEST-R-11' });
+  PC.addMove(db, acc, { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-1)), amount: '85', category_id: catId('Other administrative expenses'), description: 'TEST Gas cylinder refill', receipt_no: 'TEST-R-12' });
+  PC.addMove(db, acc, { box_id: box, kind: 'COUNT', date: open(dayOffset(-2)), amount: '1750', description: 'TEST' });
   // fixed assets: kitchen equipment bought this month and the delivery van from the maintenance list
   FX.createAsset(db, acc, { name: 'TEST Combi oven – Jish', category: 'KITCHEN', branch_id: bid('Jish'), acquired_date: `${MON}-01`, cost: '24000', vat: '3600', salvage: '2000', life_months: '84', funding: 'PAID', paid_account_id: bank, invoice_no: 'TEST-INV-77' });
   FX.createAsset(db, acc, { name: 'TEST Delivery van 1', category: 'VEHICLES', location: 'WAREHOUSE', acquired_date: `${MON}-01`, cost: '92000', vat: '13800', salvage: '15000', life_months: '60', funding: 'PAID', paid_account_id: bank, maint_asset_id: vans[0] });

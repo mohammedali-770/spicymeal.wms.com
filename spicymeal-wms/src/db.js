@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -100,6 +100,30 @@ CREATE TABLE IF NOT EXISTS driver_assignments (
   sequence INTEGER NOT NULL DEFAULT 1,
   assigned_by INTEGER REFERENCES users(id),
   assigned_at TEXT
+);
+-- Delivery by section: a branch's order is loaded by section (item category), so frozen and chicken can go in one car
+-- and dry goods and drinks in another. One row per order and section, with its car (driver), stop number, and when it
+-- was loaded and delivered. The warehouse manager chooses the cars for warehouse and factory orders alike.
+-- (driver_assignments, one driver per whole order, is kept only for databases from before sections.)
+CREATE TABLE IF NOT EXISTS order_sections (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  section TEXT NOT NULL,
+  driver_id INTEGER REFERENCES drivers(id),
+  sequence INTEGER NOT NULL DEFAULT 1,
+  assigned_by INTEGER REFERENCES users(id),
+  assigned_at TEXT,
+  loaded_at TEXT,
+  loaded_by INTEGER REFERENCES users(id),
+  delivered_at TEXT,
+  delivered_by INTEGER REFERENCES users(id),
+  UNIQUE (order_id, section)
+);
+CREATE INDEX IF NOT EXISTS ix_order_sections_driver ON order_sections(driver_id);
+-- The usual car for a section, applied with "Apply usual cars".
+CREATE TABLE IF NOT EXISTS section_drivers (
+  section TEXT PRIMARY KEY,
+  driver_id INTEGER NOT NULL REFERENCES drivers(id)
 );
 CREATE TABLE IF NOT EXISTS receivings (
   id INTEGER PRIMARY KEY,
@@ -843,6 +867,8 @@ CREATE TABLE IF NOT EXISTS staff_facts (
   day_off TEXT,
   cannot_days TEXT NOT NULL DEFAULT '[]',
   relief TEXT CHECK (relief IN ('NO','YES','ONLY')),
+  cover_rank INTEGER,
+  never_shifts TEXT NOT NULL DEFAULT '[]',
   note TEXT,
   checked INTEGER NOT NULL DEFAULT 0,
   checked_at TEXT,
@@ -1431,6 +1457,216 @@ CREATE TABLE IF NOT EXISTS pc_photos (
 );
 CREATE INDEX IF NOT EXISTS ix_pcph_move ON pc_photos(move_id);
 CREATE TRIGGER IF NOT EXISTS pcph_no_delete BEFORE DELETE ON pc_photos BEGIN SELECT RAISE(ABORT, 'receipt photos are never deleted'); END;
+-- Till sales and till closings brought in from LazyWait (the restaurant tills). Seen by the CFO and the administrator only.
+-- Money is whole halalas. A day or a closing brought in again replaces what was there (the import that last changed it is kept).
+CREATE TABLE IF NOT EXISTS lw_imports (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL CHECK (source IN ('UPLOAD','PUSH')),
+  file_name TEXT,
+  date_from TEXT, date_to TEXT,
+  day_count INTEGER NOT NULL DEFAULT 0, closing_count INTEGER NOT NULL DEFAULT 0,
+  added_count INTEGER NOT NULL DEFAULT 0, changed_count INTEGER NOT NULL DEFAULT 0, same_count INTEGER NOT NULL DEFAULT 0,
+  imported_by INTEGER REFERENCES users(id),
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lw_branches (
+  lw_id TEXT PRIMARY KEY,                      -- the branch id in LazyWait
+  name_en TEXT, name_ar TEXT,
+  branch_id INTEGER REFERENCES branches(id),   -- our branch; empty until matched
+  ignored INTEGER NOT NULL DEFAULT 0,          -- a LazyWait branch that is not a restaurant of ours (a spare licence…)
+  seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lw_days (
+  id INTEGER PRIMARY KEY,
+  lw_branch TEXT NOT NULL REFERENCES lw_branches(lw_id),
+  business_date TEXT NOT NULL,                 -- LazyWait business day (04:00 to 04:00 Riyadh time)
+  net_h INTEGER NOT NULL, vat_h INTEGER NOT NULL, gross_h INTEGER NOT NULL,
+  discounts_h INTEGER NOT NULL DEFAULT 0, tips_h INTEGER NOT NULL DEFAULT 0,
+  refunds_h INTEGER NOT NULL DEFAULT 0, refund_count INTEGER NOT NULL DEFAULT 0,
+  voids_h INTEGER NOT NULL DEFAULT 0, void_count INTEGER NOT NULL DEFAULT 0,
+  order_count INTEGER NOT NULL DEFAULT 0,
+  payments TEXT,                               -- JSON [{method, kind, amount_h, orders}] from the payments on the orders
+  sources TEXT,                                -- JSON [{name, orders, gross_h, net_h}] where the orders came from (till, call centre, apps…)
+  order_types TEXT,                            -- JSON [{name, orders, gross_h, net_h}] pickup, delivery…
+  items TEXT,                                  -- JSON [{name, units, net_h, refunded}] the day's best-selling menu items (LazyWait's top list)
+  import_id INTEGER REFERENCES lw_imports(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (lw_branch, business_date)
+);
+CREATE TABLE IF NOT EXISTS lw_closings (
+  id INTEGER PRIMARY KEY,
+  closing_id TEXT NOT NULL UNIQUE,             -- the till closing id in LazyWait
+  lw_branch TEXT NOT NULL REFERENCES lw_branches(lw_id),
+  business_date TEXT NOT NULL,                 -- the business day the shift was closed on
+  terminal TEXT, opened_at TEXT, closed_at TEXT, opened_by TEXT, closed_by TEXT,
+  opening_cash_h INTEGER, sales_h INTEGER,     -- money is empty on closings LazyWait moved over from its old system
+  cash_system_h INTEGER, cash_counted_h INTEGER, cards_system_h INTEGER, cards_counted_h INTEGER,
+  other_system_h INTEGER, other_counted_h INTEGER, cash_added_h INTEGER, cash_removed_h INTEGER, cash_end_h INTEGER,
+  difference_h INTEGER, reason TEXT,
+  tenders TEXT,                                -- JSON [{kind: CARD|OTHER, name, amount_h}] as the cashier entered them
+  import_id INTEGER REFERENCES lw_imports(id),
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- Cash collection: the cash collector takes the cash of a branch's till closings, counts it against what the cashiers reported,
+-- and later puts several handovers into one bank deposit.
+CREATE TABLE IF NOT EXISTS cash_handovers (
+  id INTEGER PRIMARY KEY,
+  lw_branch TEXT NOT NULL REFERENCES lw_branches(lw_id),
+  received_on TEXT NOT NULL,
+  expected_h INTEGER NOT NULL,                 -- the cash the cashiers counted at closing
+  counted_h INTEGER NOT NULL,                  -- the cash the collector counted
+  note TEXT,
+  deposit_id INTEGER REFERENCES cash_deposits(id),
+  received_by INTEGER NOT NULL REFERENCES users(id),
+  received_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cash_handover_closings (
+  closing_id TEXT PRIMARY KEY REFERENCES lw_closings(closing_id),   -- a closing's cash is handed over once
+  handover_id INTEGER NOT NULL REFERENCES cash_handovers(id),
+  expected_h INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_cho_handover ON cash_handover_closings(handover_id);
+CREATE TABLE IF NOT EXISTS cash_deposits (
+  id INTEGER PRIMARY KEY,
+  bank_account_id INTEGER NOT NULL REFERENCES bank_accounts(id),
+  deposit_date TEXT NOT NULL,
+  slip_no TEXT,
+  amount_h INTEGER NOT NULL,
+  note TEXT,
+  made_by INTEGER NOT NULL REFERENCES users(id),
+  made_at TEXT NOT NULL
+);
+-- An accountant's look at a till closing: fine, or sent to HR (a cashier who is careless with the till). HR records what it did.
+CREATE TABLE IF NOT EXISTS lw_closing_reviews (
+  closing_id TEXT PRIMARY KEY REFERENCES lw_closings(closing_id),
+  status TEXT NOT NULL CHECK (status IN ('OK','HR')),
+  note TEXT,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT NOT NULL,
+  hr_action TEXT,                              -- what HR did (a warning…); filled by the HR module, empty until then
+  hr_by INTEGER REFERENCES users(id),
+  hr_at TEXT
+);
+-- Delivery drivers (LazyWait): restaurant delivery drivers named in LazyWait orders (NOT the warehouse truck drivers above).
+-- No customer or staff columns anywhere: customer names, phones, addresses, notes and cashier names are dropped before storage.
+-- Snapshots, their rows, runs, order events, reconciliations and the audit are append-only (triggers refuse UPDATE and DELETE).
+CREATE TABLE IF NOT EXISTS dt_branch_names (
+  lw_branch TEXT NOT NULL,                     -- LazyWait branch id (names change; the id does not)
+  name_en TEXT NOT NULL DEFAULT '', name_ar TEXT NOT NULL DEFAULT '',
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  PRIMARY KEY (lw_branch, name_en, name_ar)
+);
+CREATE TABLE IF NOT EXISTS dt_orders (                -- the current state of each order; its history is in dt_order_events
+  lw_branch TEXT NOT NULL,
+  order_ref TEXT NOT NULL,                     -- opaque LazyWait ref; order_number is not unique
+  order_number TEXT,
+  created_at TEXT NOT NULL,                    -- UTC ISO, LazyWait's order date (creation time)
+  op_date TEXT NOT NULL,                       -- calendar day 00:00-24:00 Asia/Riyadh of created_at
+  order_type TEXT,                             -- as typed; digit runs masked (#) when phone-like
+  source TEXT, status TEXT NOT NULL CHECK (status IN ('P','O','V','R','U')), fulfillment_status TEXT,
+  total_h INTEGER, subtotal_h INTEGER, vat_h INTEGER, discount_h INTEGER, tip_h INTEGER,
+  class TEXT NOT NULL CHECK (class IN ('DRV','LWA','LOC','UNK','PCK','OTH')),
+  flag TEXT,
+  driver TEXT,                                 -- exact name (order type with outer spaces removed), DRV only
+  staff_present INTEGER CHECK (staff_present IN (0,1)),   -- was staff on the order (yes/no/empty = not looked up); never the name
+  gone INTEGER NOT NULL DEFAULT 0,             -- no longer returned by LazyWait
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  rules_version TEXT NOT NULL,
+  PRIMARY KEY (lw_branch, order_ref),
+  CHECK (class = 'DRV' OR driver IS NULL)
+);
+CREATE INDEX IF NOT EXISTS ix_dto_day ON dt_orders(op_date, lw_branch);
+CREATE TABLE IF NOT EXISTS dt_runs (
+  id INTEGER PRIMARY KEY,
+  op_date TEXT NOT NULL, slot TEXT,
+  trigger TEXT NOT NULL CHECK (trigger IN ('schedule','manual','recovery','history','legacy')),
+  started_at TEXT NOT NULL, finished_at TEXT NOT NULL, retrieved_at TEXT,
+  outcome TEXT NOT NULL CHECK (outcome IN ('success','partial','failed','skipped')),
+  error_code TEXT,
+  branches_ok TEXT NOT NULL DEFAULT '[]', branches_failed TEXT NOT NULL DEFAULT '[]',
+  requests INTEGER, orders INTEGER,
+  remarks TEXT,                                -- what the collector noted (never order data)
+  created_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dtr_day ON dt_runs(op_date);
+CREATE TABLE IF NOT EXISTS dt_order_events (
+  id INTEGER PRIMARY KEY,
+  lw_branch TEXT NOT NULL, order_ref TEXT NOT NULL, op_date TEXT NOT NULL,
+  run_id INTEGER NOT NULL REFERENCES dt_runs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('new','late','status','reassigned','class','gone')),
+  old_value TEXT, new_value TEXT,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_dte_day ON dt_order_events(op_date, lw_branch);
+CREATE TABLE IF NOT EXISTS dt_snapshots (
+  id INTEGER PRIMARY KEY,
+  snap_key TEXT NOT NULL UNIQUE,               -- <op_date>/<HHMM>, then _r2, _r3 … for later attempts
+  op_date TEXT NOT NULL, slot TEXT NOT NULL,
+  run_id INTEGER NOT NULL REFERENCES dt_runs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('live','late','manual','recovered')),
+  status TEXT NOT NULL CHECK (status IN ('success','partial')),
+  origin TEXT NOT NULL DEFAULT 'connector' CHECK (origin IN ('connector','legacy')),
+  retrieved_at TEXT NOT NULL, cutoff TEXT NOT NULL,
+  final INTEGER NOT NULL DEFAULT 0,            -- the 01:00 slot, success, cutoff = end of day
+  branches_ok TEXT NOT NULL, branches_failed TEXT NOT NULL DEFAULT '[]',
+  rules_version TEXT NOT NULL,
+  after_cutoff INTEGER NOT NULL DEFAULT 0,     -- orders made after the cutoff but before retrieval (counted, never mixed in)
+  dispatch_branches TEXT                       -- JSON branch ids whose LazyWait dispatch figures were read; empty = not read
+);
+CREATE INDEX IF NOT EXISTS ix_dts_day ON dt_snapshots(op_date, slot);
+CREATE TABLE IF NOT EXISTS dt_snap_branch (   -- orders by class × status, per branch, as of the snapshot
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, class TEXT NOT NULL, status TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY (snapshot_id, lw_branch, class, status)
+);
+CREATE TABLE IF NOT EXISTS dt_snap_driver (   -- per (branch, exact driver name)
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, driver TEXT NOT NULL,
+  p INTEGER NOT NULL, o INTEGER NOT NULL, v INTEGER NOT NULL, r INTEGER NOT NULL,
+  origin TEXT,                                 -- JSON {source: assigned orders}
+  PRIMARY KEY (snapshot_id, lw_branch, driver)
+);
+CREATE TABLE IF NOT EXISTS dt_snap_dispatch ( -- LazyWait driver-module deliveries per (branch, driver id), as of the retrieval (decision D1)
+  snapshot_id INTEGER NOT NULL REFERENCES dt_snapshots(id),
+  lw_branch TEXT NOT NULL, driver_id TEXT NOT NULL,
+  driver_name TEXT,                            -- as LazyWait shows it at that moment; the id is the key
+  deliveries INTEGER NOT NULL, delivered INTEGER NOT NULL, canceled INTEGER NOT NULL,
+  PRIMARY KEY (snapshot_id, lw_branch, driver_id)
+);
+CREATE TABLE IF NOT EXISTS dt_recon (          -- a day's figures checked against LazyWait's channel sales or the legacy tracker
+  id INTEGER PRIMARY KEY,
+  op_date TEXT NOT NULL, lw_branch TEXT,
+  against TEXT NOT NULL CHECK (against IN ('channel_sales','legacy')),
+  ok INTEGER NOT NULL, detail TEXT NOT NULL,   -- JSON list of differences
+  checked_at TEXT NOT NULL, run_id INTEGER REFERENCES dt_runs(id)
+);
+CREATE TABLE IF NOT EXISTS dt_audit (
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, user_id INTEGER REFERENCES users(id), what TEXT NOT NULL, detail TEXT
+);
+CREATE TRIGGER IF NOT EXISTS dt_runs_no_update BEFORE UPDATE ON dt_runs BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_runs_no_delete BEFORE DELETE ON dt_runs BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_events_no_update BEFORE UPDATE ON dt_order_events BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_events_no_delete BEFORE DELETE ON dt_order_events BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_snaps_no_update BEFORE UPDATE ON dt_snapshots BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_snaps_no_delete BEFORE DELETE ON dt_snapshots BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sb_no_update BEFORE UPDATE ON dt_snap_branch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sb_no_delete BEFORE DELETE ON dt_snap_branch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sd_no_update BEFORE UPDATE ON dt_snap_driver BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sd_no_delete BEFORE DELETE ON dt_snap_driver BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_no_update BEFORE UPDATE ON dt_snap_dispatch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_no_delete BEFORE DELETE ON dt_snap_dispatch BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sx_only_new BEFORE INSERT ON dt_snap_dispatch WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_recon_no_update BEFORE UPDATE ON dt_recon BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_recon_no_delete BEFORE DELETE ON dt_recon BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_audit_no_update BEFORE UPDATE ON dt_audit BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_audit_no_delete BEFORE DELETE ON dt_audit BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+-- A snapshot's rows can only be added while its own run is being written (same transaction); later additions are refused.
+CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
+  BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 ` + require('./hrschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
@@ -1638,6 +1874,7 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional
   suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER'],
@@ -1656,8 +1893,13 @@ const LATE_COLUMNS = {
   maint_schedules: ['anchor_day INTEGER'],      // day of the month a monthly schedule keeps to (31 → 28 Feb → 31 Mar)
   // a new recurring payment added by accounts: PENDING while the CFO decides, NOT_APPROVED after a rejection or withdrawal
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
+  // who fills a gap first among the people who cover (1 first), and a branch's day or evening shift a person never works
+  staff_facts: ['cover_rank INTEGER', "never_shifts TEXT NOT NULL DEFAULT '[]'"],
   recurring_payments: ["approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'))"],
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
+  // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
+  cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
+  bank_accounts: ['import_layout TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
   let changed = false;
@@ -1668,13 +1910,16 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE): the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE')";
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector and marketing: the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING')";
 const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
+const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'");
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
-  if (usersSql.includes("'EMPLOYEE'")) return;
-  const copy = USER_COLS.filter((c) => hasColumn(db, 'users', c)).join(', ');
+  if (HAS_ALL_ROLES(usersSql)) return;
+  // the later columns (lockout counters…) are carried over too, so nobody's state is lost in the rebuild
+  const late = LATE_COLUMNS.users.filter((c) => hasColumn(db, 'users', c.split(' ')[0]));
+  const copy = [...USER_COLS.filter((c) => hasColumn(db, 'users', c)), ...late.map((c) => c.split(' ')[0]).filter((c) => !USER_COLS.includes(c))].join(', ');
   db.exec('PRAGMA foreign_keys = OFF');
   try {
     transaction(db)(() => {
@@ -1694,6 +1939,7 @@ function migrateUserRoles(db) {
         locked_until TEXT,
         CHECK (role <> 'BRANCH' OR branch_id IS NOT NULL),
         CHECK (role <> 'DRIVER' OR driver_id IS NOT NULL));
+      ${late.filter((c) => !USER_COLS.includes(c.split(' ')[0])).map((c) => `ALTER TABLE users_new ADD COLUMN ${c};`).join('\n')}
       INSERT INTO users_new (${copy}) SELECT ${copy} FROM users;
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;`);
@@ -1800,6 +2046,23 @@ function widenChangeRequests(db) {
   db.exec('CREATE INDEX IF NOT EXISTS ix_chreq_rp ON change_requests(recurring_payment_id)');
 }
 
+// Orders accepted before delivery by section get one section row per category, with the driver, loading and
+// delivery times the whole order had. Runs once (SQLite and Postgres: DISTINCT, not GROUP BY, so it works on both).
+function splitOrdersIntoSections(db) {
+  if (db.prepare("SELECT 1 FROM app_meta WHERE key='orders.sections'").get()) return;
+  transaction(db)(() => {
+    db.exec(`INSERT OR IGNORE INTO order_sections (order_id, section, driver_id, sequence, assigned_by, assigned_at, loaded_at, loaded_by, delivered_at, delivered_by)
+      SELECT DISTINCT o.id, i.category, da.driver_id, COALESCE(da.sequence, 1), da.assigned_by, da.assigned_at,
+        CASE WHEN o.status IN ('DISPATCHED','RECEIVED') THEN COALESCE(o.dispatched_at, o.accepted_at) END,
+        CASE WHEN o.status IN ('DISPATCHED','RECEIVED') THEN o.dispatched_by END,
+        o.delivered_at, o.delivered_by
+      FROM orders o JOIN order_items oi ON oi.order_id=o.id JOIN items i ON i.id=oi.item_id
+      LEFT JOIN driver_assignments da ON da.order_id=o.id
+      WHERE o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED') AND oi.accepted_quantity>0`);
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('orders.sections', ?)").run(new Date().toISOString());
+  });
+}
+
 // Sessions used to keep the sign-in token itself; now only its SHA-256. Existing rows are hashed once, in place,
 // so nobody is signed out by the upgrade.
 function hashSessionTokens(db) {
@@ -1860,6 +2123,8 @@ function openPg(file) {
       db.prepare("INSERT INTO app_meta (key, value) VALUES ('db.version', '6')").run();
     }
     db.prepare('SELECT wms_fix_ids()').get();
+    splitOrdersIntoSections(db);
+    require('./lwstore').ensure(db);   // the default LazyWait channel rules (tables come from pg/schema.sql)
     require('./ledger').ensureChart(db);
     seedRecipeVersions(db);
     require('./hr').ensureHr(db);
@@ -1880,14 +2145,19 @@ function openDb(file) {
   const existing = hasTable(db, 'items');
   if (version < 2 && existing) { migrateToV2(db); migrated = true; }
   if (version < 3 && existing) { migrateToV3(db); migrated = true; }
-  if (existing && !db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'EMPLOYEE'")) { migrateUserRoles(db); migrated = true; }
+  if (existing && hasTable(db, 'users') && !HAS_ALL_ROLES(db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql)) { migrateUserRoles(db); migrated = true; }
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
   ensureLateColumns(db);
+  db.exec('CREATE INDEX IF NOT EXISTS ix_custrec_bankline ON cust_receipts(bank_line_id)');
+  require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)
+  require('./crmschema').ensure(db);  // Customer insights: its own tables and its views over the shared store
+  require('./sialerts').ensure(db);  // Sales Intelligence alerts and their follow-up
   widenCalendarRepeat(db);
   widenChangeRequests(db);
   hashSessionTokens(db);
   copyPayeeDetails(db);
+  splitOrdersIntoSections(db);
   const seeded = seedMasterData(db);
   seedFactory(db);
   seedExpenseCategories(db);

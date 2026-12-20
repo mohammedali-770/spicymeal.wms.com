@@ -103,6 +103,13 @@ function translate(sql) {
     return null;
   });
 
+  // named parameters (:name, @name, $name) → $n, the values then come from one object, as in node:sqlite
+  const named = [];
+  code = code.replace(/(^|[^:\w$@])[:@$]([A-Za-z_]\w*)/g, (_, pre, name) => {
+    let i = named.indexOf(name);
+    if (i < 0) { named.push(name); i = named.length - 1; }
+    return `${pre}$${i + 1}`;
+  });
   // parameters: ?, ?NNN → $n (a bare ? takes the next number after the largest used so far, as in SQLite)
   // A parameter only tested for "IS NULL" has no type Postgres can work out: that test gets its own copy of the value, as text.
   let maxN = 0;
@@ -126,7 +133,7 @@ function translate(sql) {
   });
   for (const a of aliases) code = code.replace(new RegExp(`(^|[^\\w."$])${a}\\b(?!")`, 'g'), `$1"${a}"`);
 
-  const out = { sql: unmask(code, quoted), params: nullTests.length ? params : null, insert: /^INSERT\b/.test(head), returning: /\bRETURNING\b/i.test(code) };
+  const out = { sql: unmask(code, quoted), params: nullTests.length ? params : null, named: named.length ? named : null, insert: /^INSERT\b/.test(head), returning: /\bRETURNING\b/i.test(code) };
   cache.set(sql, out);
   return out;
 }
@@ -171,7 +178,16 @@ class PgDatabase {
     const t = translate(sql);
     const db = this;
     const pick = (a) => (t.params ? t.params.map((i) => a[i]) : a);
-    const args = (a) => pick(a.length === 1 && a[0] && typeof a[0] === 'object' && !Array.isArray(a[0]) && !(a[0] instanceof Uint8Array) ? (() => { throw new Error('Named parameters are not supported'); })() : a);
+    const isObj = (a) => a.length === 1 && a[0] && typeof a[0] === 'object' && !Array.isArray(a[0]) && !(a[0] instanceof Uint8Array);
+    const args = (a) => {
+      if (t.named) {
+        if (!isObj(a)) throw new Error('This statement takes named parameters: pass one object');
+        const o = a[0];
+        return t.named.map((n) => (n in o ? o[n] : o[`:${n}`] ?? o[`@${n}`] ?? o[`$${n}`]));
+      }
+      if (isObj(a)) throw new Error('Named parameters are not supported in a statement written with ?');
+      return pick(a);
+    };
     return {
       get(...a) { if (t.skip) return undefined; return db.query(t.sql, args(a)).rows[0]; },
       all(...a) { if (t.skip) return []; return db.query(t.sql, args(a)).rows; },

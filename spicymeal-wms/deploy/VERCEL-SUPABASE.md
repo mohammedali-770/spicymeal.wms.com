@@ -55,3 +55,10 @@ TEST_DATABASE_URL=postgresql://localhost/wms_test npm test
 ```
 
 Each test gets its own empty schema. The SQLite file-backup test is skipped there.
+
+## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
+
+They run inside `/api/cron/minute` and do nothing until `LW_MCP_URL` and `LW_MCP_TOKEN` are set (read-only LazyWait key).
+Customer insights also needs its own keys (see `src/crmcore.js`). Before setting them on Vercel, check that one call fits in the
+function's 60 seconds: the first backfill and the night detail pass read many orders (`SI_DETAIL_PER_NIGHT`, default 20000).
+Set `SI_DETAIL_PER_NIGHT` low (for example 300) on Vercel until the night pass is split across several calls.

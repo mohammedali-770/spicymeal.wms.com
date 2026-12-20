@@ -503,6 +503,32 @@ H("pay-alerts", "ACCOUNTANT CFO ADMIN", {
     ["From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.","من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة."]
   ],
 });
+H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier Accounts","حسابات الموردين"],
+  what: ["Every supplier with what we owe them, invoices still to check or to request, and what was paid this year.","كل مورد مع المستحق علينا له، والفواتير المتبقية للتدقيق أو للطلب، والمدفوع هذا العام."],
+  steps: [
+    ["Read the tiles for the totals across all suppliers.","اقرأ البطاقات لمعرفة الإجماليات لكل الموردين."],
+    ["Search for a supplier, or choose **All suppliers** to see those with no activity too.","ابحث عن مورد، أو اختر **كل الموردين** لرؤية من ليس لهم حركة أيضًا.","#saf"],
+    ["Tap a supplier to open their account.","اضغط مورّدًا لفتح حسابه."],
+    ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
+  ],
+  tips: [
+    ["“We owe” comes from the books and includes VAT. Invoice amounts before a payment request are without VAT.","«المستحق علينا» من الدفاتر ويشمل الضريبة. مبالغ الفواتير قبل طلب الدفع بدون ضريبة."]
+  ],
+});
+H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier account","حساب المورد"],
+  what: ["One supplier: what we owe, invoices not paid yet, payment requests, recurring bills and a statement.","مورد واحد: المستحق علينا، والفواتير غير المدفوعة، وطلبات الدفع، والفواتير المتكررة، وكشف الحساب."],
+  steps: [
+    ["Read the tiles: what we owe now, invoices to check, checked invoices not yet in a request, and requests not paid yet.","اقرأ البطاقات: المستحق علينا الآن، والفواتير للتدقيق، والفواتير المُدققة غير الموجودة في طلب، والطلبات غير المدفوعة."],
+    ["Choose **From** and **To** and press **Show** for the statement and the payments in those dates.","اختر **من** و**إلى** واضغط **عرض** لكشف الحساب والمدفوعات في تلك الفترة.","#sacf"],
+    ["Tap an invoice, a payment request or a statement line to open it.","اضغط فاتورة أو طلب دفع أو سطرًا من الكشف لفتحه."],
+    ["Press **Excel** or **Print / PDF** to send the supplier a copy of the statement.","اضغط **إكسل** أو **طباعة / PDF** لإرسال نسخة من الكشف للمورد."]
+  ],
+  tips: [
+    ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
+  ],
+});
 H("_intro", "ADMIN", {
   title: ["Administrator — how your day works","مدير النظام — كيف يسير يومك"],
   what: ["You approve what is above your limits, follow the business, and keep users, branches, items, staff and settings up to date.","توافق على ما يتجاوز حدودك، وتتابع سير العمل، وتحدّث المستخدمين والفروع والأصناف والموظفين والإعدادات."],
@@ -1016,7 +1042,7 @@ H("journals/:id", "ACCOUNTANT CFO ADMIN", {
 });
 H("petty", "CFO ADMIN", {
   title: ["Petty Cash","العهدة النقدية"],
-  what: ["The cash boxes at the branches and head office, what is in them and what was spent.","صناديق النقد في الفروع والمكتب الرئيسي، وما فيها وما صُرف منها."],
+  what: ["The cash boxes at head office, what is in them and what was spent.","صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها."],
   steps: [
     ["Press a box to see only its records.","اضغط صندوقًا لرؤية سجلاته فقط."],
     ["Use **Waiting for accounts** to see spending that is not posted yet.","استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد."]
@@ -1103,6 +1129,43 @@ H("chart", "ADMIN", {
     ["Press an account to see its statement.","اضغط أي حساب لرؤية كشفه."]
   ],
   tips: [],
+});
+H("cash", "ACCOUNTANT CFO ADMIN", {
+  title: ["Cash Collection","تحصيل النقدية"],
+  what: ["The branches' till cash on its way to the bank: still at the branches, held by the cash collector, and deposited.","نقدية صناديق الفروع في طريقها إلى البنك: ما زالت في الفروع، أو لدى محصّل النقدية، أو أُودعت."],
+  steps: [
+    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.","تعرض **نقدية ما زالت في الفروع** إغلاقات الصناديق التي لم تُحصَّل نقديتها، الأقدم أولًا."],
+    ["**Cash received** shows each count against what the cashiers reported; a shortage is marked in red with the collector's note.","تعرض **النقدية المستلمة** كل عدّ مقابل ما أبلغ عنه الكاشيرية، ويظهر النقص بالأحمر مع ملاحظة المحصّل."],
+    ["When a deposit shows on the bank statement, book it from **Bank Lines to Book** to the account **Cash deposited, not yet on the bank statement**.","عندما يظهر الإيداع في كشف البنك، قيّده من **حركات البنك للقيد** على حساب **نقدية مودعة لم تظهر في كشف البنك بعد**."]
+  ],
+  tips: [
+    ["The books follow once the CFO switches on booking of till sales.","تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات الصناديق."]
+  ],
+});
+H("lazywait", "CFO ADMIN", {
+  title: ["Till Sales (LazyWait)","مبيعات الصناديق (LazyWait)"],
+  what: ["The branches' sales from LazyWait: by branch, how they were paid, where the orders came from, delivery, and each till closing.","مبيعات الفروع من LazyWait: حسب الفرع، وطريقة الدفع، ومصدر الطلبات، والتوصيل، وكل إغلاق صندوق."],
+  steps: [
+    ["**Branch report**: choose **From**, **To** and a branch, then **Show**. Tiles show gross sales, cash, Geidea, Locate and delivery.","**تقرير الفروع**: اختر **من** و**إلى** والفرع، ثم **عرض**. تعرض البطاقات إجمالي المبيعات والنقد وجيديا ولوكيت والتوصيل."],
+    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.","تعرض **إغلاقات الصناديق** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
+    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.","**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."]
+  ],
+  tips: [
+    ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.","كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]
+  ],
+});
+H("customers", "MARKETING ADMIN CFO", {
+  title: ["Customers & Campaigns","العملاء والحملات"],
+  what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
+  steps: [
+    ["**Overview** shows how many customers are in each stage. Revenue is before VAT and is not profit.","تعرض **نظرة عامة** عدد العملاء في كل مرحلة. الإيراد قبل الضريبة وليس ربحًا."],
+    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4."],
+    ["**Opt-outs**: paste the numbers that asked to stop. They never go in a file again.","**إلغاء الاشتراك**: الصق الأرقام التي طلبت التوقف. لن تدخل أي ملف بعد ذلك."],
+    ["**Data health** shows days that do not match LazyWait yet. Lists and results use complete days only.","تعرض **سلامة البيانات** الأيام التي لا تطابق ليزي ويت بعد. القوائم والنتائج تستخدم الأيام المكتملة فقط."]
+  ],
+  tips: [
+    ["Numbers are masked. Only the administrator and marketing can show one, and every time is logged.","الأرقام مخفية جزئيًا. فقط المدير والتسويق يمكنهم إظهار رقم، وكل مرة تُسجَّل."]
+  ],
 });
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],

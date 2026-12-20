@@ -1,0 +1,60 @@
+// Guides: till sales and closings from LazyWait, and cash collection.
+H("_intro", "CASH_COLLECTOR", {
+  title: ["Cash collector — how your work goes", "محصّل النقدية — كيف يسير عملك"],
+  what: ["You take each branch's till cash, count it against what the cashiers reported, and put it in the bank every few days.", "تستلم نقدية صناديق كل فرع، وتعدّها مقابل ما أبلغ عنه الكاشيرية، ثم تودعها في البنك كل بضعة أيام."],
+  steps: [
+    ["The first time you sign in, choose your own password.", "عند دخولك أول مرة، اختر كلمة المرور الخاصة بك."],
+    ["Open **Cash Collection**. Under **Cash still at the branches** each branch shows its till closings and the cash the cashiers reported.", "افتح **تحصيل النقدية**. تحت **نقدية ما زالت في الفروع** يعرض كل فرع إغلاقات صناديقه والنقدية التي أبلغ عنها الكاشيرية."],
+    ["Count the cash, tick the closings it covers, enter what you counted and press **Record cash received**.", "عدّ النقدية، وحدّد الإغلاقات التي تغطيها، وأدخل ما عددته، ثم اضغط **تسجيل النقدية المستلمة**."],
+    ["When you deposit, tick the cash under **Cash you hold**, enter the bank account, the slip number and the amount, and press **Record bank deposit**.", "عند الإيداع، حدّد النقدية تحت **النقدية التي لديك**، وأدخل الحساب البنكي ورقم الإيصال والمبلغ، ثم اضغط **تسجيل إيداع بنكي**."]
+  ],
+  tips: [],
+});
+H("home", "CASH_COLLECTOR", {
+  title: ["Cash Collection", "تحصيل النقدية"],
+  what: ["Each branch's till cash: what the cashiers reported, what you counted, and the bank deposits.", "نقدية صناديق كل فرع: ما أبلغ عنه الكاشيرية، وما عددته أنت، والإيداعات البنكية."],
+  steps: [
+    ["Under the branch, untick any closing whose cash you did not get.", "تحت الفرع، ألغِ تحديد أي إغلاق لم تستلم نقديته."],
+    ["Enter **Cash you counted (SAR)** and the **Day received**. If your count differs from what the cashiers reported, write a **Note** saying what happened.", "أدخل **النقدية التي عددتها (ريال)** و**يوم الاستلام**. إذا اختلف عدّك عمّا أبلغ عنه الكاشيرية، اكتب **ملاحظة** توضح ما حدث."],
+    ["Press **Record cash received**. The cash moves to **Cash you hold**.", "اضغط **تسجيل النقدية المستلمة**، فتنتقل النقدية إلى **النقدية التي لديك**."],
+    ["For a deposit, tick the cash going to the bank, then enter the **Bank account**, **Deposit day**, **Deposit slip number** and **Amount on the slip (SAR)** and press **Record bank deposit**. The amount must equal the cash ticked.", "للإيداع، حدّد النقدية الذاهبة إلى البنك، ثم أدخل **الحساب البنكي** و**يوم الإيداع** و**رقم إيصال الإيداع** و**المبلغ في الإيصال (ريال)** واضغط **تسجيل إيداع بنكي**. يجب أن يساوي المبلغ النقدية المحددة."]
+  ],
+  tips: [
+    ["Recorded something by mistake? **Take back** a deposit first, then the cash received.", "سجّلت شيئًا بالخطأ؟ استخدم **استرجاع** للإيداع أولًا، ثم للنقدية المستلمة."],
+    ["You only see cash collection. Accounts and the CFO see what you record.", "ترى تحصيل النقدية فقط. ويرى المحاسبون والمدير المالي ما تسجله."]
+  ],
+});
+H("cash", "ACCOUNTANT CFO ADMIN", {
+  title: ["Cash Collection", "تحصيل النقدية"],
+  what: ["The branches' till cash on its way to the bank: still at the branches, held by the cash collector, and deposited.", "نقدية صناديق الفروع في طريقها إلى البنك: ما زالت في الفروع، أو لدى محصّل النقدية، أو أُودعت."],
+  steps: [
+    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.", "تعرض **نقدية ما زالت في الفروع** إغلاقات الصناديق التي لم تُحصَّل نقديتها، الأقدم أولًا."],
+    ["**Cash received** shows each count against what the cashiers reported; a shortage is marked in red with the collector's note.", "تعرض **النقدية المستلمة** كل عدّ مقابل ما أبلغ عنه الكاشيرية، ويظهر النقص بالأحمر مع ملاحظة المحصّل."],
+    ["When a deposit shows on the bank statement, book it from **Bank Lines to Book** to the account **Cash deposited, not yet on the bank statement**.", "عندما يظهر الإيداع في كشف البنك، قيّده من **حركات البنك للقيد** على حساب **نقدية مودعة لم تظهر في كشف البنك بعد**."]
+  ],
+  tips: [
+    ["The books follow once the CFO switches on booking of till sales.", "تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات الصناديق."]
+  ],
+});
+H("lazywait", "ACCOUNTANT", {
+  title: ["Till closings", "إغلاقات الصناديق"],
+  what: ["Each shift closed at a branch till, and each cashier's record. Review every closing: fine, or send it to HR.", "كل وردية أُغلقت على صندوق فرع، وسجل كل كاشير. راجع كل إغلاق: سليم، أو أرسله إلى الموارد البشرية."],
+  steps: [
+    ["In **Till closings**, set **Review** to **Not reviewed yet**.", "في **إغلاقات الصناديق**، اجعل **مراجعة** على **لم يُراجَع بعد**."],
+    ["Press **Fine** for a closing that is in order, or **Send to HR** and say why for one that is not.", "اضغط **سليم** للإغلاق السليم، أو **إرسال إلى الموارد البشرية** واذكر السبب لغير السليم."],
+    ["The **Cashiers** tab shows how often each cashier was short or over; **Watch** marks the ones to look at.", "يعرض تبويب **الكاشيرية** عدد مرات النقص أو الزيادة لكل كاشير، وتشير **متابعة** إلى من يحتاج انتباهًا."]
+  ],
+  tips: [],
+});
+H("lazywait", "CFO ADMIN", {
+  title: ["Till Sales (LazyWait)", "مبيعات الصناديق (LazyWait)"],
+  what: ["The branches' sales from LazyWait: by branch, how they were paid, where the orders came from, delivery, and each till closing.", "مبيعات الفروع من LazyWait: حسب الفرع، وطريقة الدفع، ومصدر الطلبات، والتوصيل، وكل إغلاق صندوق."],
+  steps: [
+    ["**Branch report**: choose **From**, **To** and a branch, then **Show**. Tiles show gross sales, cash, Geidea, Locate and delivery.", "**تقرير الفروع**: اختر **من** و**إلى** والفرع، ثم **عرض**. تعرض البطاقات إجمالي المبيعات والنقد وجيديا ولوكيت والتوصيل."],
+    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.", "تعرض **إغلاقات الصناديق** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
+    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.", "**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."]
+  ],
+  tips: [
+    ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.", "كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]
+  ],
+});

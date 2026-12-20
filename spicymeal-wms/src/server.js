@@ -11,6 +11,7 @@ const F = require('./finance');
 const PY = require('./payables');
 const RC = require('./recurring');
 const BK = require('./bank');
+const SA = require('./supplieraccounts');
 const AL = require('./allocation');
 const PR = require('./payreports');
 const ST = require('./staff');
@@ -37,6 +38,20 @@ const CO = require('./costing');
 const HRC = require('./hr');
 const HT = require('./hrtime');
 const HP = require('./hrpay');
+const SL = require('./sales');
+const DT = require('./drivertrack');
+const DC = require('./dtcollect');
+const LM = require('./lwmcp');
+const LY = require('./lwsync');
+const LS = require('./lwstore');
+const SIM = require('./simetrics');
+const SIA = require('./sialerts');
+const CC = require('./cashcollect');
+const CRM = require('./crmcampaigns');
+const CRMV = require('./crmview');
+const CRMK = require('./crmdata');
+const CRMS = require('./crmsource');
+const CRMCORE = require('./crmcore');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -186,6 +201,9 @@ route('GET', '/api/orders/:id', [BR, MGR, ACC, CFO], ({ db, user, params }) => S
 route('GET', '/api/branch/home', [BR], ({ db, user }) => S.branchHome(db, user));
 route('GET', '/api/branch/order', [BR], ({ db, user, query }) => S.branchOrderForDate(db, user, branchDate(query.date), query.source));
 route('PUT', '/api/branch/order', [BR], ({ db, user, body }) => S.saveBranchOrder(db, user, body.order_id ? { ...body, date: undefined } : { ...body, date: branchDate(body.date) }));
+route('GET', '/api/branch/day-order', [BR], ({ db, user, query }) => S.branchDayOrder(db, user, branchDate(query.date)));
+route('PUT', '/api/branch/day-order', [BR], ({ db, user, body }) => S.saveDayOrder(db, user, { ...body, date: branchDate(body.date) }));
+route('GET', '/api/branch/day-order-dates', [BR], ({ db, user }) => S.dayOrderDates(db, user));
 route('GET', '/api/branch/new-order', [BR], ({ db, user, query }) => S.newOrderInfo(db, user, query.source));
 route('GET', '/api/branch/suggest', [BR], ({ db, user, query }) => AD.orderSuggestions(db, user, query));
 route('GET', '/api/branch/cutoff', [BR], ({ db, query }) => ({ deadline: S.orderDeadline(db, S.reqDate(query.date)), closed: S.orderingClosed(db, query.date) }));
@@ -272,6 +290,10 @@ route('POST', '/api/orders/:id/accept', [MGR], ({ db, user, params, body }) => S
 route('POST', '/api/orders/:id/reject', [MGR], ({ db, user, params, body }) => S.rejectOrder(db, user, params.id, body));
 route('POST', '/api/orders/:id/assign', [MGR], ({ db, user, params, body }) => S.assignOrder(db, user, params.id, body));
 route('POST', '/api/dispatch', [MGR], ({ db, user, body }) => S.dispatch(db, user, body));
+route('GET', '/api/sections', [MGR], ({ db }) => S.listSections(db));
+route('PUT', '/api/sections/car', [MGR], ({ db, user, body }) => S.setSectionDriver(db, user, body));
+route('POST', '/api/picking/assign', [MGR], ({ db, user, body }) => S.assignSections(db, user, body));
+route('POST', '/api/picking/stop', [MGR], ({ db, user, body }) => S.setStopSequence(db, user, body));
 route('GET', '/api/picking', [MGR], ({ db, user, query }) => S.picking(db, user, query.date || S.today()));
 route('POST', '/api/picking/apply-defaults', [MGR], ({ db, user, body }) => S.applyDefaultRoutes(db, user, body.date || S.today()));
 route('GET', '/api/drivers', [MGR, 'MAINT_SUPERVISOR'], ({ db }) => S.listDrivers(db));
@@ -295,6 +317,7 @@ route('POST', '/api/stock-counts', [MGR], ({ db, user, body }) => S.confirmStock
 route('GET', '/api/driver/route', [DRV], ({ db, user }) => S.driverRoute(db, user));
 route('POST', '/api/driver/pickup', [DRV], ({ db, user, body }) => S.driverPickup(db, user, body));
 route('POST', '/api/driver/orders/:id/delivered', [DRV], ({ db, user, params }) => S.driverDeliver(db, user, params.id));
+route('POST', '/api/driver/stops/delivered', [DRV], ({ db, user, body }) => S.driverDeliver(db, user, null, body));
 route('GET', '/api/driver/tasks', [DRV], ({ db, user }) => S.listTasks(db, user));
 route('POST', '/api/driver/tasks/:id/done', [DRV], ({ db, user, params, body }) => S.completeTask(db, user, params.id, body));
 
@@ -361,7 +384,7 @@ route('POST', '/api/finance/statement-check', FIN, ({ db, user, body }) => PY.st
 // The books (general ledger): statements are worked out from the automatic entries each time they are opened.
 // Role checks are repeated inside ledger.js, glreports.js, pettycash.js, receivables.js, fixedassets.js and vat.js.
 const BOOKS = [ACC, CFO, ADM];
-route('GET', '/api/gl/options', [...BOOKS, BR], ({ db, user }) => GR.options(db, user));
+route('GET', '/api/gl/options', BOOKS, ({ db, user }) => GR.options(db, user));
 route('GET', '/api/gl/dashboard', BOOKS, ({ db, user }) => GR.dashboard(db, user));
 route('POST', '/api/gl/refresh', FIN, ({ db, user }) => { GL.internal.finOnly(user); GL.applyRules(db, user); return GL.sync(db, { force: true }); });
 route('GET', '/api/gl/trial-balance', BOOKS, ({ db, user, query }) => GR.trialBalance(db, user, query));
@@ -373,6 +396,8 @@ route('GET', '/api/gl/journal', BOOKS, ({ db, user, query }) => GR.journal(db, u
 route('GET', '/api/gl/entries/:id', BOOKS, ({ db, user, params }) => GR.getEntry(db, user, params.id));
 route('GET', '/api/gl/parties', BOOKS, ({ db, user, query }) => GR.partyBalances(db, user, query));
 route('GET', '/api/gl/party', BOOKS, ({ db, user, query }) => GR.partyLedger(db, user, query));
+route('GET', '/api/supplier-accounts', BOOKS, ({ db, user, query }) => SA.listSupplierAccounts(db, user, query));
+route('GET', '/api/supplier-accounts/:id', BOOKS, ({ db, user, params, query }) => SA.getSupplierAccount(db, user, params.id, query));
 route('GET', '/api/gl/branches', BOOKS, ({ db, user, query }) => GR.branchResults(db, user, query));
 route('GET', '/api/gl/budgets', BOOKS, ({ db, user, query }) => GR.budgets(db, user, query));
 route('PUT', '/api/gl/budgets', [CFO], ({ db, user, body }) => GR.setBudgets(db, user, body));
@@ -394,17 +419,17 @@ route('POST', '/api/gl/bank/:id/book', FIN, ({ db, user, params, body }) => GL.b
 route('POST', '/api/gl/bank/:id/unbook', FIN, ({ db, user, params }) => GL.unbookLine(db, user, params.id));
 route('POST', '/api/gl/bank-rules', FIN, ({ db, user, body }) => GL.saveRule(db, user, null, body));
 route('PUT', '/api/gl/bank-rules/:id', FIN, ({ db, user, params, body }) => GL.saveRule(db, user, params.id, body));
-// petty cash: branches record what they spent from their own box; accounts post it
-route('GET', '/api/petty/boxes', [...BOOKS, BR], ({ db, user }) => PC.listBoxes(db, user));
+// petty cash: head office boxes only; branches have no petty cash
+route('GET', '/api/petty/boxes', BOOKS, ({ db, user }) => PC.listBoxes(db, user));
 route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, user, null, body));
 route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.saveBox(db, user, params.id, body));
-route('GET', '/api/petty/moves', [...BOOKS, BR], ({ db, user, query }) => PC.listMoves(db, user, query));
-route('POST', '/api/petty/moves', [ACC, BR], ({ db, user, body }) => PC.addMove(db, user, body));
+route('GET', '/api/petty/moves', BOOKS, ({ db, user, query }) => PC.listMoves(db, user, query));
+route('POST', '/api/petty/moves', [ACC], ({ db, user, body }) => PC.addMove(db, user, body));
 route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
-route('GET', '/api/petty/moves/:id/photos', [...BOOKS, BR], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
-route('POST', '/api/petty/moves/:id/photos', [ACC, BR], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
-route('GET', '/api/petty/photos/:id', [...BOOKS, BR], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
-route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO, BR], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
+route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
+route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
+route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
 route('POST', '/api/ar/customers', [ACC], ({ db, user, body }) => AR.saveCustomer(db, user, null, body));
@@ -433,6 +458,124 @@ route('POST', '/api/vat/returns', [CFO], ({ db, user, body }) => VT.fileReturn(d
 route('POST', '/api/vat/returns/:id/pay', [CFO], ({ db, user, params, body }) => VT.payReturn(db, user, params.id, body));
 route('POST', '/api/vat/returns/:id/cancel', [CFO], ({ db, user, params, body }) => VT.cancelReturn(db, user, params.id, body));
 route('PUT', '/api/vat/period', [CFO], ({ db, user, body }) => VT.setPeriodKind(db, user, body));
+// Till sales and till closings from LazyWait: the CFO and the administrator only (role checks are repeated inside sales.js)
+const TILLS = [CFO, ADM];
+route('GET', '/api/lazywait', TILLS, ({ db, user, query }) => SL.overview(db, user, query));
+route('GET', '/api/lazywait/items', TILLS, ({ db, user, query }) => SL.items(db, user, query));
+route('GET', '/api/lazywait/report', TILLS, ({ db, user, query }) => SL.report(db, user, query));
+route('PUT', '/api/lazywait/groups', TILLS, ({ db, user, body }) => SL.saveGroups(db, user, body));
+route('GET', '/api/lazywait/closings', [CFO, ADM, ACC], ({ db, user, query }) => SL.listClosings(db, user, query));
+route('GET', '/api/lazywait/cashiers', [CFO, ADM, ACC], ({ db, user, query }) => SL.cashiers(db, user, query));
+route('PUT', '/api/lazywait/closings/review', [CFO, ADM, ACC], ({ db, user, body }) => SL.reviewClosing(db, user, body));
+route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
+route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
+route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
+route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
+route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
+route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(db, user));
+// the automatic daily push: no sign-in, a key made on the settings screen instead
+// cash collection: the branches' till cash to the bank (the cash collector; accountants see it)
+const CASHC = 'CASH_COLLECTOR';
+route('GET', '/api/cash', [CASHC, CFO, ADM, ACC], ({ db, user, query }) => CC.view(db, user, query));
+route('GET', '/api/cash/handovers/:id', [CASHC, CFO, ADM, ACC], ({ db, user, params }) => CC.handoverClosings(db, user, params.id));
+route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => CC.receive(db, user, body));
+route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
+route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
+route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
+// Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
+const DRIVERS_SEE = [CFO, ADM];
+const dtJob = new WeakMap();   // per database: the history rebuild running in the background
+const dtSource = () => LM.fromEnv();
+route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
+route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
+route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
+route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(), rebuild: dtJob.get(db) || null }));
+route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
+route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
+  const src = dtSource();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  const date = String(body.date || ''), slot = String(body.slot || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw S.bad('Choose a day');
+  const out = await DC.collect(db, src, { op_date: date, slot, trigger: 'manual', user });
+  return { outcome: out.outcome, orders: out.orders, snapshots: out.snapshots.length };
+});
+route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
+  const src = dtSource();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
+  const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
+  dtJob.set(db, job);
+  S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${job.from} to ${job.to}`);
+  DC.rebuild(db, src, { from: job.from, to: job.to, user, onDay: (d) => job.days.push(d) })
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
+// Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
+const SI_SEE = [CFO, ADM];
+const siJob = new WeakMap();   // per database: a manual sync running in the background
+const siQ = (fn) => ({ db, query }) => fn(db, query);
+route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(), job: siJob.get(db) || null }));
+route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
+route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
+route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
+route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
+route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
+route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
+route('GET', '/api/si/delivery/driver', SI_SEE, siQ(SIM.driverDays));
+route('GET', '/api/si/customers', SI_SEE, siQ(SIM.customers));
+route('GET', '/api/si/orders', SI_SEE, siQ(SIM.orders));
+route('GET', '/api/si/payments', SI_SEE, siQ(SIM.payments));
+route('GET', '/api/si/day-orders', SI_SEE, siQ(SIM.dayOrders));
+route('GET', '/api/si/quality', SI_SEE, ({ db }) => SIM.quality(db));
+route('GET', '/api/si/alerts', SI_SEE, ({ db, query }) => SIA.list(db, query));
+route('PUT', '/api/si/alerts/:key/triage', SI_SEE, ({ db, user, params, body }) => {
+  const r = SIA.setTriage(db, params.key, body, user.name || user.username);
+  S.audit(db, user, 'SI_ALERT', 'si_alert_triage', null, `Sales Intelligence: alert ${params.key} set to ${body.status}`);
+  return r;
+});
+route('PUT', '/api/si/branches/:id/cutoff', [ADM], ({ db, user, params, body }) => {
+  LS.setCutoff(db, params.id, body.hour);
+  S.audit(db, user, 'SI_CUTOFF', 'lw_branches', null, `Sales Intelligence: business-day cut-off of ${params.id} set to ${Number(body.hour)}:00`);
+  return { ok: true };
+});
+route('POST', '/api/si/sync', [ADM], ({ db, user, body }) => {
+  const src = LM.fromEnv();
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  if (siJob.get(db)?.running) throw new S.AppError(409, 'A LazyWait sync is already running');
+  const from = String(body.from || ''), to = String(body.to || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw S.bad('Choose the first and last day');
+  const job = { running: true, from, to, started_at: new Date().toISOString() };
+  siJob.set(db, job);
+  S.audit(db, user, 'SI_SYNC', 'lw_sync_runs', null, `Sales Intelligence: LazyWait sync ${from} to ${to}`);
+  (async () => { const r = await LY.listPass(db, src, from, to, { kind: 'MANUAL' }); job.orders = r.orders; job.failed = r.failed.length; await LY.reconcile(db, src, from, to); })()
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
+route('POST', '/api/lazywait/push', null, ({ db, body, req }) => SL.push(db, req.headers.authorization, body), { maxBody: 8e6 });
+
+// Customer insights and WhatsApp campaign levels (numbers: ADMIN and MARKETING only; the CFO sees masked figures)
+const MKT = 'MARKETING';
+const CRM_SEE = [ADM, MKT, CFO], CRM_NUM = [ADM, MKT];
+const crmKeys = () => {
+  if (!CRMCORE.keysConfigured()) throw new S.AppError(503, 'Customer number keys are not set up on the server yet (CUSTOMER_KEY_SECRET, CRM_PHONE_ENC_KEY).');
+  return CRMCORE.keysFromEnv();
+};
+route('GET', '/api/crm/overview', CRM_SEE, ({ db, user }) => CRMV.overview(db, user));
+route('GET', '/api/crm/health', CRM_SEE, ({ db, user }) => CRMV.health(db, user));
+route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.customer(db, user, crmKeys(), body)); // POST: the number never goes in an address
+route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
+route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
+route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOuts(db, user, crmKeys(), body), { maxBody: 2e6 });
+route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
+route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
+route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/decide', CRM_NUM, ({ db, user, params, body }) => CRM.decide(db, user, { ...body, ...params }));
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
@@ -639,6 +782,10 @@ route('POST', '/api/bank/lines/:id/match', FIN, ({ db, user, params, body }) => 
 route('POST', '/api/bank/lines/:id/aside', FIN, ({ db, user, params, body }) => BK.setAside(db, user, params.id, body));
 route('POST', '/api/bank/lines/:id/void', [CFO], ({ db, user, params, body }) => BK.voidLine(db, user, params.id, body));
 route('POST', '/api/bank/matches/:id/undo', FIN, ({ db, user, params, body }) => BK.undoMatch(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/match-request', FIN, ({ db, user, params, body }) => BK.matchRequest(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/unmatch-request', FIN, ({ db, user, params, body }) => BK.undoRequestMatch(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/match-customer', FIN, ({ db, user, params, body }) => BK.matchCustomer(db, user, params.id, body));
+route('POST', '/api/bank/receipts/:id/undo', FIN, ({ db, user, params, body }) => BK.undoCustomerMatch(db, user, params.id, body));
 route('GET', '/api/bank/reconciliation', RSEE, ({ db, user, query }) => BK.reconciliation(db, user, query));
 route('POST', '/api/bank/reconciliation/close', [CFO], ({ db, user, body }) => BK.closeMonth(db, user, body));
 route('POST', '/api/bank/reconciliation/reopen', [CFO], ({ db, user, body }) => BK.reopenMonth(db, user, body));
@@ -742,6 +889,9 @@ function serveStatic(req, res, pathname) {
 function createServer({ dbFile, timers = true }) {
   const { db, seeded, migrated } = openDb(dbFile);
   const failedLogins = new Map(); // per server: see /api/login
+  const afterNight = [];          // jobs that run after the LazyWait night pass (Sales Intelligence alerts, Customer insights)
+  // Sales Intelligence alerts for the last complete business day, after the night pass has read the day's detail
+  afterNight.push((d, nowMs) => { const D = SIM.dataRange(d, nowMs).last_complete_biz_date; if (D) SIA.run(d, D); });
   // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database); on Postgres, in the database
   db.uploadsDir = db.isPostgres ? null : dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
   const tick = () => { try { M.generateDue(db); } catch (e) { console.error('Maintenance schedule check failed:', e.message); }
@@ -758,6 +908,30 @@ function createServer({ dbFile, timers = true }) {
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
+    // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
+    // Both do nothing until LW_MCP_URL and LW_MCP_TOKEN are set. On Vercel a call has 60 seconds: see deploy/VERCEL-SUPABASE.md.
+    try { if (await siTick()) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+    try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+    await crmAfterNight();
+  };
+  // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
+  const dtTick = DC.scheduler(db, LM.fromEnv());
+  // the shared LazyWait orders sync (Sales Intelligence, Delivery drivers, Customer insights): hourly list pass, night detail pass
+  const siTick = LY.scheduler(db, LM.fromEnv(), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
+  // Customer insights reads the shared LazyWait store. It keeps an encrypted copy of each customer mobile through the sync's phone
+  // hook, and after the sync's night pass it checks history days, rebuilds the profiles and reads LazyWait's campaign records.
+  if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
+  let crmBusy = false;
+  const crmAfterNight = async () => {
+    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    if (crmBusy || CRMK.getSetting(db, 'after_night') === today) return;
+    const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
+    if (!night) return;
+    crmBusy = true;
+    try {
+      const r = await CRMK.afterNight(db, { lwSource: LM.fromEnv(), crmSource: CRMS.fromEnv(), today });
+      console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
+    } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
   };
   if (timers) {
     tick();
@@ -835,6 +1009,10 @@ function createServer({ dbFile, timers = true }) {
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         if (out.data) return res.end(out.data);
         return fs.createReadStream(out.file).on('error', () => res.destroy()).pipe(res);
+      }
+      if (out && Buffer.isBuffer(out.download)) { // a contact file: never cached, always saved as a file
+        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(out.name)}` });
+        return res.end(out.download);
       }
       if (out && typeof out.text === 'string' && Object.keys(out).length === 1) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(out.text); }
       send(200, out ?? { ok: true });

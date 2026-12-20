@@ -218,10 +218,10 @@ H('journals/:id', 'ACCOUNTANT CFO ADMIN', {
 
 H('petty', 'ACCOUNTANT', {
   title: ['Petty Cash', 'العهدة النقدية'],
-  what: ['The cash boxes at the branches and head office: top-ups, spending with receipts, counts and money taken back.', 'صناديق النقد في الفروع والمكتب الرئيسي: التعبئة، والصرف بالإيصالات، والجرد، وسحب المبالغ.'],
+  what: ['The cash boxes at head office: top-ups, spending with receipts, counts and money taken back. Branches keep no petty cash.', 'صناديق النقد في المكتب الرئيسي: التعبئة، والصرف بالإيصالات، والجرد، وسحب المبالغ. لا تحتفظ الفروع بعهدة نقدية.'],
   steps: [
-    ['Press **New box** once for each branch or office that keeps cash; set its usual amount and the reminder level.', 'اضغط **صندوق جديد** مرة لكل فرع أو مكتب يحتفظ بنقد؛ وحدد مبلغه المعتاد وحد التذكير.', '#pc-box'],
-    ['Branches record their spending; it waits for you. Check the receipt and press **Post** or **Return**.', 'الفروع تسجّل صرفها وينتظرك. راجع الإيصال واضغط **ترحيل** أو **إعادة**.'],
+    ['Press **New box** once for each office that keeps cash; set its usual amount and the reminder level.', 'اضغط **صندوق جديد** مرة لكل مكتب يحتفظ بنقد؛ وحدد مبلغه المعتاد وحد التذكير.', '#pc-box'],
+    ['Press **Record spending** with the receipt: it is posted at once.', 'اضغط **تسجيل صرف** مع الإيصال: يُرحَّل فورًا.', '#pc-spend'],
     ['Press **Top up** to put money back into a box from a bank or cash account.', 'اضغط **تعبئة** لإعادة المال إلى الصندوق من حساب بنكي أو نقدي.', '#pc-top'],
     ['Press **Count the box** and enter the cash counted: any shortage or extra is booked by itself.', 'اضغط **جرد الصندوق** وأدخل النقد المعدود: أي عجز أو زيادة يُقيَّد تلقائيًا.', '#pc-count'],
   ],
@@ -233,26 +233,13 @@ H('petty', 'ACCOUNTANT', {
 
 H('petty', 'CFO ADMIN', {
   title: ['Petty Cash', 'العهدة النقدية'],
-  what: ['The cash boxes at the branches and head office, what is in them and what was spent.', 'صناديق النقد في الفروع والمكتب الرئيسي، وما فيها وما صُرف منها.'],
+  what: ['The cash boxes at head office, what is in them and what was spent.', 'صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها.'],
   steps: [
     ['Press a box to see only its records.', 'اضغط صندوقًا لرؤية سجلاته فقط.'],
     ['Use **Waiting for accounts** to see spending that is not posted yet.', 'استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد.'],
   ],
   tips: [
     ['The CFO can cancel a posted record with a reason; the books are corrected by themselves.', 'يمكن للمدير المالي إلغاء سجل مرحّل مع ذكر السبب؛ وتُصحَّح الدفاتر تلقائيًا.'],
-  ],
-});
-
-H('petty', 'BRANCH', {
-  title: ['Petty Cash', 'العهدة النقدية'],
-  what: ['What your branch spends from its petty cash box, with the receipt.', 'ما يصرفه فرعك من صندوق العهدة النقدية، مع الإيصال.'],
-  steps: [
-    ['Press **Record spending**: date, amount with VAT, the VAT in it, what was bought and the receipt number.', 'اضغط **تسجيل صرف**: التاريخ، والمبلغ شاملًا الضريبة، والضريبة فيه، وما تم شراؤه، ورقم الإيصال.', '#pc-spend'],
-    ['Keep the paper receipt for accounts. They post the spending or return it to you with a note.', 'احتفظ بالإيصال الورقي للحسابات. سيرحّلون الصرف أو يعيدونه إليك مع ملاحظة.'],
-    ['When accounts ask, press **Count the box** and enter the cash in the box.', 'عندما تطلب الحسابات، اضغط **جرد الصندوق** وأدخل النقد الموجود في الصندوق.', '#pc-count'],
-  ],
-  tips: [
-    ['You can cancel your own record while it is waiting or after it was returned.', 'يمكنك إلغاء سجلك ما دام بانتظار الحسابات أو بعد إعادته إليك.'],
   ],
 });
 
