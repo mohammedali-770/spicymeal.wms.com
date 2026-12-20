@@ -7,7 +7,13 @@ export interface PosSize { price_id: string | null; size: string | null; price_h
 export interface PosItem { menu_item_id: string; name_en: string; name_ar: string | null; category_en: string | null; category_ar: string | null; sizes: PosSize[] }
 export interface PosCashier { id: number; name: string; pin_salt: string; pin_hash: string }
 export interface PosOpenShift { uuid: string; cashier_id: number; terminal_id: number; opened_at: string; opening_cash_h: number }
+export interface PosZatcaBoot {
+  env: string; ready: boolean; // ready: the office filled in the company's tax details
+  seller: { vatNumber: string; crn: string; name: string; street: string; building: string; district: string; city: string; postalCode: string; industry: string };
+  unit: { status: 'NONE' | 'COMPLIANCE' | 'READY'; cert: string | null };
+}
 export interface PosBoot {
+  zatca?: PosZatcaBoot;
   terminal: { id: number; name: string; letter: string; training: boolean; branch_id: number; branch_name: string };
   last_seq: number; cashiers: PosCashier[]; open_shifts: PosOpenShift[]; vat_rate_bp: number;
   menu: { version: string; items: PosItem[] };
@@ -24,7 +30,11 @@ export interface PosOrder {
   created_at: string; customer_name: string | null; customer_phone: string | null; note: string | null;
   lines: PosLine[]; subtotal_h: number; discount_h: number; total_h: number; vat_h: number; payments: PosPayment[];
   status_cashier_id?: number; status_reason?: string; status_at?: string;
+  // ZATCA (kept on the iPad for the receipt; the server ignores them): the invoice of the sale and, once voided, its credit note
+  zatca?: { number: string; qr: string; vat_h: number; total_h: number }; zatca_credit?: { number: string; qr: string; vat_h: number; total_h: number };
 }
+/** A signed ZATCA invoice or credit note waiting to be sent (zatca-core.ts writes them). */
+export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }
 export interface PosShift {
   uuid: string; cashier_id: number; opened_at: string; opening_cash_h: number;
   closed_at?: string; closed_cashier_id?: number; cash_counted_h?: number; note?: string | null;
@@ -102,7 +112,9 @@ export function parseSar(text: string): number | null {
 
 // ── the outbox: orders and shifts kept on the iPad until the server has them ──
 // Each record is kept by its uuid, latest version wins (a shift opened offline and closed offline is one record).
-export interface Outbox { shifts: PosShift[]; orders: PosOrder[]; refused: { kind: 'shift' | 'order'; uuid: string; label: string; error: string; at: string }[] }
+// invoices is missing in an outbox saved before ZATCA was added, hence optional
+export interface Outbox { shifts: PosShift[]; orders: PosOrder[]; invoices?: PosInvoiceOut[]; refused: { kind: Kind; uuid: string; label: string; error: string; at: string }[] }
+type Kind = 'shift' | 'order' | 'invoice';
 export const emptyOutbox = (): Outbox => ({ shifts: [], orders: [], refused: [] });
 export interface OutboxStore { get(): Promise<Outbox>; set(o: Outbox): Promise<void> }
 
@@ -125,29 +137,39 @@ export function putShift(store: OutboxStore, s: PosShift) {
 export function putOrder(store: OutboxStore, ord: PosOrder) {
   return updateOutbox(store, (o) => ({ ...o, orders: [...o.orders.filter((x) => x.uuid !== ord.uuid), ord] }));
 }
+export function putInvoice(store: OutboxStore, inv: PosInvoiceOut) {
+  return updateOutbox(store, (o) => ({ ...o, invoices: [...(o.invoices ?? []).filter((x) => x.uuid !== inv.uuid), inv] }));
+}
+/** How many records wait to be sent. */
+export const waitingCount = (o: Outbox) => o.shifts.length + o.orders.length + (o.invoices?.length ?? 0);
 
-export interface SyncAnswer { accepted: { kind: 'shift' | 'order'; uuid: string; result: string }[]; rejected: { kind: 'shift' | 'order'; uuid: string; error: string }[]; last_seq: number }
-export type SyncSend = (body: { shifts: PosShift[]; orders: PosOrder[] }) => Promise<SyncAnswer>;
+export interface SyncAnswer { accepted: { kind: Kind; uuid: string; result: string }[]; rejected: { kind: Kind; uuid: string; error: string }[]; last_seq: number }
+export type SyncSend = (body: { shifts: PosShift[]; orders: PosOrder[]; invoices?: PosInvoiceOut[] }) => Promise<SyncAnswer>;
 const MAX_BATCH = 500;
 
-/** Sends what is waiting (shifts first, as the server wants). Records the server took or refused leave the outbox,
- *  unless they were changed while the batch was on its way (then the newer version waits for the next sync).
- *  A refused record is kept in "refused" so the branch can see it. No signal: everything stays. */
+/** Sends what is waiting (shifts first, as the server wants, then orders, then their invoices). Records the server
+ *  took or refused leave the outbox, unless they were changed while the batch was on its way (then the newer version
+ *  waits for the next sync). A refused record is kept in "refused" so the branch can see it. No signal: everything stays. */
 export async function syncOutbox(store: OutboxStore, send: SyncSend, now = new Date()): Promise<{ sent: number; refused: number; left: number; last_seq: number | null }> {
   const o = await store.get();
   const shifts = o.shifts.slice(0, MAX_BATCH);
   const orders = o.orders.slice(0, Math.max(0, MAX_BATCH - shifts.length));
-  if (!shifts.length && !orders.length) return { sent: 0, refused: 0, left: 0, last_seq: null };
-  const r = await send({ shifts, orders });
-  const sentShift = new Map(shifts.map((s) => [s.uuid, JSON.stringify(s)]));
-  const sentOrder = new Map(orders.map((x) => [x.uuid, JSON.stringify(x)]));
+  const invoices = (o.invoices ?? []).slice(0, Math.max(0, MAX_BATCH - shifts.length - orders.length));
+  if (!shifts.length && !orders.length && !invoices.length) return { sent: 0, refused: 0, left: 0, last_seq: null };
+  const r = await send(invoices.length ? { shifts, orders, invoices } : { shifts, orders });
+  const sent = new Map<string, string>([
+    ...shifts.map((x) => [`shift:${x.uuid}`, JSON.stringify(x)] as const),
+    ...orders.map((x) => [`order:${x.uuid}`, JSON.stringify(x)] as const),
+    ...invoices.map((x) => [`invoice:${x.uuid}`, JSON.stringify(x)] as const),
+  ]);
   const done = new Set([...r.accepted, ...r.rejected].map((x) => `${x.kind}:${x.uuid}`));
-  const keepShift = (s: PosShift) => !(done.has(`shift:${s.uuid}`) && sentShift.get(s.uuid) === JSON.stringify(s));
-  const keepOrder = (x: PosOrder) => !(done.has(`order:${x.uuid}`) && sentOrder.get(x.uuid) === JSON.stringify(x));
-  const refused = r.rejected.map((x) => ({ kind: x.kind, uuid: x.uuid, error: x.error, at: now.toISOString(),
-    label: x.kind === 'order' ? `#${o.orders.find((y) => y.uuid === x.uuid)?.seq ?? '?'}` : 'shift' }));
-  const next = await updateOutbox(store, (cur) => ({ shifts: cur.shifts.filter(keepShift), orders: cur.orders.filter(keepOrder), refused: [...refused, ...cur.refused].slice(0, 50) }));
-  return { sent: r.accepted.length, refused: r.rejected.length, left: next.shifts.length + next.orders.length, last_seq: r.last_seq };
+  const keep = (kind: Kind) => (x: { uuid: string }) => !(done.has(`${kind}:${x.uuid}`) && sent.get(`${kind}:${x.uuid}`) === JSON.stringify(x));
+  const label = (x: { kind: Kind; uuid: string }) => x.kind === 'order' ? `#${o.orders.find((y) => y.uuid === x.uuid)?.seq ?? '?'}`
+    : x.kind === 'invoice' ? `ZATCA ${(o.invoices ?? []).find((y) => y.uuid === x.uuid)?.number ?? '?'}` : 'shift';
+  const refused = r.rejected.map((x) => ({ kind: x.kind, uuid: x.uuid, error: x.error, at: now.toISOString(), label: label(x) }));
+  const next = await updateOutbox(store, (cur) => ({ shifts: cur.shifts.filter(keep('shift')), orders: cur.orders.filter(keep('order')),
+    invoices: (cur.invoices ?? []).filter(keep('invoice')), refused: [...refused, ...cur.refused].slice(0, 50) }));
+  return { sent: r.accepted.length, refused: r.rejected.length, left: waitingCount(next), last_seq: r.last_seq };
 }
 
 /** The cashier's open shift: one kept on this iPad (open, not yet closed), else one the server says is open.

@@ -21,7 +21,7 @@ export const defaultPrintSettings = (): PrintSettings => ({ receipt: null, kitch
 // ── what is printed ──
 // Arabic does not print as text on Epson TM printers, so each slip is drawn on the iPad (PrintViews.tsx) and sent
 // as a picture. These are the words and numbers on it, in both languages.
-export interface SlipContext { branchName: string; tillLetter: string; tillName: string; training: boolean; cashierName: string | null }
+export interface SlipContext { branchName: string; tillLetter: string; tillName: string; training: boolean; cashierName: string | null; seller?: { name: string; vatNumber: string; env: string } | null }
 export interface SlipLine { qty: number; nameEn: string; nameAr: string | null; size: string | null; amount: string | null }
 export interface Slip {
   kind: 'receipt' | 'kitchen';
@@ -35,6 +35,9 @@ export interface Slip {
   change: string | null;
   note: string | null; customer: string | null;
   voided: boolean; training: boolean; reprint: boolean;
+  // a ZATCA simplified tax invoice (or the credit note of a voided sale); null: a test receipt, not a tax invoice.
+  // The printer prints the QR itself, under the picture.
+  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; qr: string; test: boolean } | null;
   ctx: SlipContext;
 }
 
@@ -56,10 +59,12 @@ function payLabel(p: PosOrder['payments'][number]) {
 
 /** The customer's receipt for an order. changeH is the change given (only known at the moment of the sale). */
 export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: number | null; reprint?: boolean } = {}): Slip {
+  const mark = o.status === 'VOIDED' && o.zatca_credit ? o.zatca_credit : o.zatca;
+  const tax = mark && ctx.seller ? { doc: mark === o.zatca_credit ? 'credit' as const : 'invoice' as const, number: mark.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, qr: mark.qr, test: ctx.seller.env !== 'production' } : null;
   return {
     kind: 'receipt', receiptNo: `${ctx.tillLetter}${o.seq}`, barcode: o.uuid, when: riyadhTime(o.created_at), orderType: o.order_type,
     lines: o.lines.map((l) => ({ qty: l.qty, nameEn: l.name_en, nameAr: l.name_ar, size: l.size, amount: sar(l.total_h) })),
-    total: sar(o.total_h), vat: sar(o.vat_h),
+    total: sar(o.total_h), vat: sar(mark ? mark.vat_h : o.vat_h), tax,
     payments: o.payments.map((p) => ({ label: payLabel(p), amount: sar(p.amount_h) })),
     change: opts.changeH ? sar(opts.changeH) : null,
     note: o.note, customer: [o.customer_name, o.customer_phone].filter(Boolean).join(' · ') || null,
@@ -72,7 +77,7 @@ export function kitchenSlip(o: PosOrder, ctx: SlipContext, opts: { reprint?: boo
   return {
     ...receiptSlip(o, ctx, opts), kind: 'kitchen', barcode: `${ctx.tillLetter}${o.seq}`,
     lines: o.lines.map((l) => ({ qty: l.qty, nameEn: l.name_en, nameAr: l.name_ar, size: l.size, amount: null })),
-    total: null, vat: null, payments: [], change: null,
+    total: null, vat: null, payments: [], change: null, tax: null,
   };
 }
 
@@ -133,7 +138,7 @@ export function testSlip(role: PrinterRole, p: PrinterRef, ctx: SlipContext, now
   return {
     kind: role, receiptNo: 'TEST', barcode: 'TEST', when: riyadhTime(now.toISOString()), orderType: 'PICKUP',
     lines: [{ qty: 1, nameEn: `Test print: ${role === 'receipt' ? 'receipts' : 'kitchen tickets'}`, nameAr: role === 'receipt' ? 'طباعة تجريبية: الإيصالات' : 'طباعة تجريبية: تذاكر المطبخ', size: `${p.name}${p.ip ? ` · ${p.ip}` : ''}`, amount: null }],
-    total: null, vat: null, payments: [], change: null, note: null, customer: null, voided: false, training: ctx.training, reprint: false, ctx,
+    total: null, vat: null, payments: [], change: null, note: null, customer: null, voided: false, training: ctx.training, reprint: false, tax: null, ctx,
   };
 }
 

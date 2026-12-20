@@ -36,6 +36,15 @@ export function SlipView({ slip }: { slip: Slip }) {
       {slip.reprint ? <Banner>COPY · نسخة</Banner> : null}
       {k ? <Center size={30} bold>KITCHEN · المطبخ</Center> : <Center size={34} bold>Spicy Meal · سبايسي ميل</Center>}
       <Center size={22}>{slip.ctx.branchName}</Center>
+      {slip.tax ? (
+        <>
+          <Center size={20}>{slip.tax.sellerName}</Center>
+          <Center size={20}>{`VAT No. · الرقم الضريبي ${slip.tax.vatNumber}`}</Center>
+          <Center size={26} bold>{slip.tax.doc === 'credit' ? 'Credit note · إشعار دائن' : 'Simplified tax invoice · فاتورة ضريبية مبسطة'}</Center>
+          {slip.tax.test ? <Center size={20}>ZATCA test environment · بيئة اختبار هيئة الزكاة</Center> : null}
+          <Center size={20}>{slip.tax.doc === 'credit' ? `${slip.tax.number} · cancels · يلغي ${slip.tax.number.replace(/-V$/, '')}` : `Invoice · فاتورة ${slip.tax.number}`}</Center>
+        </>
+      ) : null}
       <Rule heavy />
       <Row left={`#${slip.receiptNo}`} right={`${TYPE_EN[slip.orderType]} · ${TYPE_AR[slip.orderType]}`} size={k ? 44 : 30} bold />
       <Row left={slip.when} right={`${slip.ctx.tillName}${slip.ctx.cashierName ? ` · ${slip.ctx.cashierName}` : ''}`} size={20} />
@@ -56,9 +65,10 @@ export function SlipView({ slip }: { slip: Slip }) {
           {slip.payments.map((p, i) => <Row key={i} left={p.label} right={p.amount} size={22} />)}
           {slip.change ? <Row left="Change · الباقي" right={slip.change} size={22} /> : null}
           <Rule />
-          {/* until ZATCA e-invoicing is built (a later stage), a test-system receipt is not a tax invoice */}
-          <Center size={20}>Test receipt — not a tax invoice</Center>
-          <Center size={20}>إيصال تجريبي — ليس فاتورة ضريبية</Center>
+          {/* a till that is not linked to ZATCA (or a training till) prints a receipt that is not a tax invoice; a tax
+              invoice's QR code is printed by the printer under this picture */}
+          {slip.tax ? null : <Center size={20}>Test receipt — not a tax invoice</Center>}
+          {slip.tax ? null : <Center size={20}>إيصال تجريبي — ليس فاتورة ضريبية</Center>}
           <Center size={22}>Thank you · شكرًا لكم</Center>
         </>
       ) : null}

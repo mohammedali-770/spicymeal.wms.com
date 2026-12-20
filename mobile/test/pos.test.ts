@@ -125,3 +125,22 @@ test('pos: menu grouped by category in each language', () => {
   assert.deepEqual(categories([item, drink], 'en').map((c) => c.name), ['TEST Sandwiches', 'TEST Drinks']);
   assert.deepEqual(categories([item, drink], 'ar').map((c) => c.name), ['TEST سندويتشات', 'TEST Drinks']);
 });
+
+test('signed invoices wait in the outbox and leave it once the server has them', async () => {
+  const { putInvoice, waitingCount } = await import('../src/lib/pos-core.ts');
+  const store = mem({ shifts: [], orders: [], refused: [] }); // an outbox saved before invoices existed
+  const inv = { uuid: 'i-1', kind: 'invoice', number: 'A1', icv: 1, hash: 'h', xml: '<?xml?>', order_uuid: 'o-1' };
+  await putInvoice(store, inv);
+  await putInvoice(store, { ...inv, uuid: 'i-2', icv: 2, number: 'A2' });
+  assert.equal(waitingCount(store.o), 2);
+  let body: unknown;
+  const r = await syncOutbox(store, async (b) => { body = b; return { accepted: [{ kind: 'invoice', uuid: 'i-1', result: 'added' }], rejected: [{ kind: 'invoice', uuid: 'i-2', error: 'TEST refused' }], last_seq: 0 }; });
+  assert.equal((body as { invoices: unknown[] }).invoices.length, 2);
+  assert.equal(r.left, 0);
+  assert.equal(store.o.refused[0].label, 'ZATCA A2');
+  // with nothing to sign, the body is what the server always took
+  await putOrder(store, buildOrder({ basket: addToBasket([], drink, drink.sizes[0]), seq: 1, cashierId: 1, shiftUuid: null, orderType: 'PICKUP',
+    payments: [{ method: 'CASH', brand: null, amount_h: 300, reference: null }] }));
+  await syncOutbox(store, async (b) => { body = b; return { accepted: [], rejected: [], last_seq: 1 }; });
+  assert.equal('invoices' in (body as object), false);
+});

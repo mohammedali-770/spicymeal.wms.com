@@ -38,6 +38,13 @@ export const tillKey = {
   set: async (k: string) => ls().setItem(TILL_KEY, k),
   clear: async () => ls().removeItem(TILL_KEY),
 };
+// The iPad's own ZATCA signing key (it never leaves the iPad).
+const ZATCA_KEY = 'spicymeal.pos.zatca';
+export const zatcaKey = {
+  get: async () => ls().getItem(ZATCA_KEY),
+  set: async (k: string) => ls().setItem(ZATCA_KEY, k),
+  clear: async () => ls().removeItem(ZATCA_KEY),
+};
 export const posData = {
   async get<T>(key: string): Promise<T | null> { const v = ls().getItem(`pos.${key}`); return v ? (JSON.parse(v) as T) : null; },
   async set(key: string, value: unknown) { ls().setItem(`pos.${key}`, JSON.stringify(value)); },

@@ -11,6 +11,7 @@
 // hash depends on their exact whitespace.
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
+import type { PosOrder } from './pos-core';
 
 // ── bytes and text ──
 const enc = new TextEncoder();
@@ -103,7 +104,7 @@ export interface Seller {
 }
 export interface InvoiceLine { name: string; qty: number; unitPriceH: number } // unit price includes VAT, in halalas
 export interface InvoiceInput {
-  kind: 'invoice' | 'credit';
+  kind: 'invoice' | 'credit' | 'debit'; // a debit note is only used in ZATCA's onboarding checks
   number: string; // the receipt number (A12); a credit note has its own (A12-V)
   uuid: string;
   icv: number; // this unit's invoice counter: 1, 2, 3… never reused
@@ -111,8 +112,8 @@ export interface InvoiceInput {
   issuedAt: string; // ISO time of the sale
   lines: InvoiceLine[];
   paymentCode: '10' | '48'; // 10 cash, 48 bank card
-  creditFor?: string; // a credit note: the invoice it cancels
-  reason?: string; // a credit note: why (KSA-10)
+  creditFor?: string; // a credit or debit note: the invoice it changes
+  reason?: string; // a credit or debit note: why (KSA-10)
 }
 export interface Unit { certB64: string; privateKeyHex: string }
 
@@ -148,9 +149,9 @@ function parts(seller: Seller, inv: InvoiceInput) {
   const head =
     `<cbc:ProfileID>reporting:1.0</cbc:ProfileID><cbc:ID>${esc(inv.number)}</cbc:ID><cbc:UUID>${esc(inv.uuid)}</cbc:UUID>` +
     `<cbc:IssueDate>${date}</cbc:IssueDate><cbc:IssueTime>${time}</cbc:IssueTime>` +
-    `<cbc:InvoiceTypeCode name="0200000">${inv.kind === 'credit' ? '381' : '388'}</cbc:InvoiceTypeCode>` +
+    `<cbc:InvoiceTypeCode name="0200000">${inv.kind === 'credit' ? '381' : inv.kind === 'debit' ? '383' : '388'}</cbc:InvoiceTypeCode>` +
     `<cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>` +
-    (inv.kind === 'credit' ? `<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(inv.creditFor ?? '')}</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>` : '') +
+    (inv.kind !== 'invoice' ? `<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(inv.creditFor ?? '')}</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>` : '') +
     `<cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>${inv.icv}</cbc:UUID></cac:AdditionalDocumentReference>` +
     `<cac:AdditionalDocumentReference><cbc:ID>PIH</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${inv.pih}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>`;
   const signatureRef = '<cac:Signature><cbc:ID>urn:oasis:names:specification:ubl:signature:Invoice</cbc:ID><cbc:SignatureMethod>urn:oasis:names:specification:ubl:dsig:enveloped:xades</cbc:SignatureMethod></cac:Signature>';
@@ -164,7 +165,7 @@ function parts(seller: Seller, inv: InvoiceInput) {
     `<cac:PartyLegalEntity><cbc:RegistrationName>${esc(seller.name)}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>` +
     `<cac:AccountingCustomerParty></cac:AccountingCustomerParty>` +
     `<cac:PaymentMeans><cbc:PaymentMeansCode>${inv.paymentCode}</cbc:PaymentMeansCode>` +
-    (inv.kind === 'credit' ? `<cbc:InstructionNote>${esc(inv.reason || 'Sale voided')}</cbc:InstructionNote>` : '') + `</cac:PaymentMeans>` +
+    (inv.kind !== 'invoice' ? `<cbc:InstructionNote>${esc(inv.reason || 'Sale voided')}</cbc:InstructionNote>` : '') + `</cac:PaymentMeans>` +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}</cac:TaxTotal>` +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}<cac:TaxSubtotal>${amt('TaxableAmount', a.net)}${amt('TaxAmount', a.vat)}${vatCategory('TaxCategory')}</cac:TaxSubtotal></cac:TaxTotal>` +
     `<cac:LegalMonetaryTotal>${amt('LineExtensionAmount', a.net)}${amt('TaxExclusiveAmount', a.net)}${amt('TaxInclusiveAmount', a.total)}` +
@@ -340,4 +341,54 @@ export function makeCsr(privateKeyHex: string, f: CsrInput): string {
   const sig = secp256k1.sign(info, fromHex(privateKeyHex), { prehash: true, format: 'der' });
   const csr = seq(info, seq(oidBytes('1.2.840.10045.4.3.2')), der(0x03, [0, ...sig]));
   return `-----BEGIN CERTIFICATE REQUEST-----\n${toBase64(csr).match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE REQUEST-----\n`;
+}
+
+// ── the till's invoices: one per sale, a credit note per void, chained on this iPad ──
+/** What the iPad keeps about its link to ZATCA (the private key is in the keychain, not here). */
+export interface ZatcaTill {
+  terminalId: number; env: string;
+  status: 'COMPLIANCE' | 'READY'; // COMPLIANCE: linked, ZATCA's checks not passed yet; READY: signs every sale
+  cert: string; // the certificate it signs with (base64 body)
+  icv: number; // the counter of the last invoice signed (0 before the first)
+  pih: string; // the hash of the last invoice signed (FIRST_PIH before the first)
+}
+/** A signed invoice or credit note, as POST /api/pos/sync takes it. */
+export interface PosInvoice { uuid: string; kind: 'invoice' | 'credit' | 'debit'; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }
+/** Printed on the receipt: the QR and the VAT as the invoice states it. */
+export interface InvoiceMark { number: string; qr: string; vat_h: number; total_h: number }
+
+export const invoiceLines = (o: PosOrder): InvoiceLine[] =>
+  o.lines.map((l) => ({ name: `${l.name_en}${l.size ? ` (${l.size})` : ''}`, qty: l.qty, unitPriceH: l.unit_price_h }));
+/** 48 when any of it was paid by card, else 10 (cash). */
+export const paymentCodeOf = (o: PosOrder): '10' | '48' => (o.payments.some((p) => p.method === 'CARD') ? '48' : '10');
+
+/** Signs the next document of this till and moves its chain on. The caller saves next before anything else. */
+export function signNext(seller: Seller, unit: Unit, state: ZatcaTill, d: {
+  kind: PosInvoice['kind']; number: string; uuid: string; issuedAt: string; lines: InvoiceLine[]; paymentCode: '10' | '48';
+  creditFor?: string; reason?: string; orderUuid?: string | null; now?: Date;
+}): { invoice: PosInvoice; mark: InvoiceMark; next: ZatcaTill } {
+  if (!d.lines.length) throw new Error('An invoice needs at least one line');
+  const icv = state.icv + 1;
+  const s = signInvoice(seller, unit, { kind: d.kind, number: d.number, uuid: d.uuid, icv, pih: state.pih, issuedAt: d.issuedAt,
+    lines: d.lines, paymentCode: d.paymentCode, creditFor: d.creditFor, reason: d.reason }, d.now);
+  return {
+    invoice: { uuid: d.uuid, kind: d.kind, number: d.number, icv, hash: s.hash, xml: s.xml, order_uuid: d.orderUuid ?? null },
+    mark: { number: d.number, qr: s.qr, vat_h: s.vat_h, total_h: s.total_h },
+    next: { ...state, icv, pih: s.hash },
+  };
+}
+
+/** The test documents ZATCA checks before it issues the till's own certificate: a simplified invoice, a credit
+ *  note and a debit note, signed with the compliance certificate. They are not sales and are not kept. */
+export function onboardingDocs(seller: Seller, unit: Unit, now: Date, id: () => string): PosInvoice[] {
+  const lines = [{ name: 'Test item', qty: 1, unitPriceH: 1150 }];
+  let st: ZatcaTill = { terminalId: 0, env: '', status: 'COMPLIANCE', cert: unit.certB64, icv: 0, pih: FIRST_PIH };
+  const out: PosInvoice[] = [];
+  for (const kind of ['invoice', 'credit', 'debit'] as const) {
+    const r = signNext(seller, unit, st, { kind, number: `TEST-${kind.toUpperCase()}-1`, uuid: id(), issuedAt: now.toISOString(), lines, paymentCode: '10',
+      creditFor: kind === 'invoice' ? undefined : 'TEST-INVOICE-1', reason: kind === 'invoice' ? undefined : 'Onboarding check', now });
+    out.push(r.invoice);
+    st = r.next;
+  }
+  return out;
 }

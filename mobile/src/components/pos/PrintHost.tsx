@@ -33,7 +33,7 @@ export function PrintHost({ printing }: { printing: Printing }) {
           if (!printer) throw new Error('No printer set');
           // view-shot's types predate React Native's element type, hence the cast
           const png = await captureRef(view as any, { format: 'png', result: 'base64' });
-          await printPicture(printer, png, { barcode: job.slip.kind === 'kitchen' ? job.slip.barcode : null });
+          await printPicture(printer, png, { barcode: job.slip.kind === 'kitchen' ? job.slip.barcode : null, qr: job.slip.tax?.qr ?? null });
           await jobDone(printStore, job.id);
         } catch (e) {
           await jobFailed(printStore, job.id, (e as Error)?.message || 'Printer error', new Date());

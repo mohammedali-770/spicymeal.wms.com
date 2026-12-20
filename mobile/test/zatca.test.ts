@@ -91,3 +91,47 @@ test('the certificate request is valid PKCS#10 with the fields ZATCA reads', asy
   assert.match(out, /399999999900003/);
   assert.match(out, /1-SpicyMeal\|2-POS1\|3-3cf5ee18/);
 });
+
+// ── the till's invoices ──
+test('each sale is chained: counter +1, the next invoice points at the previous hash', async () => {
+  const { signNext, invoiceLines, paymentCodeOf } = await import('../src/lib/zatca-core.ts');
+  const order = {
+    uuid: '11111111-1111-4111-8111-111111111111', seq: 12, cashier_id: 1, shift_uuid: null, order_type: 'PICKUP' as const, status: 'PAID' as const,
+    created_at: '2026-12-20T11:37:00.000Z', customer_name: null, customer_phone: null, note: null,
+    lines: [{ menu_item_id: 'M1', price_id: 'P1', name_en: 'TEST Shawarma', name_ar: null, size: 'Large', qty: 2, unit_price_h: 1500, addons: [], total_h: 3000 }],
+    subtotal_h: 3000, discount_h: 0, total_h: 3000, vat_h: 391, payments: [{ method: 'CARD' as const, brand: 'Mada', amount_h: 3000, reference: null }],
+  };
+  assert.deepEqual(invoiceLines(order), [{ name: 'TEST Shawarma (Large)', qty: 2, unitPriceH: 1500 }]);
+  assert.equal(paymentCodeOf(order), '48');
+  const unit = { certB64: CERT, privateKeyHex: KEY };
+  const st0 = { terminalId: 1, env: 'sandbox', status: 'READY' as const, cert: CERT, icv: 0, pih: FIRST_PIH };
+  const a = signNext(seller, unit, st0, { kind: 'invoice', number: 'A12', uuid: '22222222-2222-4222-8222-222222222222', issuedAt: order.created_at,
+    lines: invoiceLines(order), paymentCode: '48', orderUuid: order.uuid });
+  assert.equal(a.invoice.icv, 1);
+  assert.equal(a.next.icv, 1);
+  assert.equal(a.next.pih, a.invoice.hash);
+  assert.equal(a.invoice.order_uuid, order.uuid);
+  assert.equal(a.mark.total_h, 3000);
+  assert.equal(hashOfSigned(a.invoice.xml), a.invoice.hash);
+  const b = signNext(seller, unit, a.next, { kind: 'credit', number: 'A12-V', uuid: '33333333-3333-4333-8333-333333333333', issuedAt: order.created_at,
+    lines: invoiceLines(order), paymentCode: '48', creditFor: 'A12', reason: 'TEST wrong order' });
+  assert.equal(b.invoice.icv, 2);
+  assert.ok(b.invoice.xml.includes(`<cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${a.invoice.hash}</cbc:EmbeddedDocumentBinaryObject>`));
+  assert.ok(b.invoice.xml.includes('>381</cbc:InvoiceTypeCode>'));
+  assert.ok(b.invoice.xml.includes('<cbc:ID>A12</cbc:ID></cac:InvoiceDocumentReference>'));
+  assert.throws(() => signNext(seller, unit, st0, { kind: 'invoice', number: 'X', uuid: 'x', issuedAt: order.created_at, lines: [], paymentCode: '10' }));
+});
+
+test('onboarding: an invoice, a credit note and a debit note, each signed and verifiable', async () => {
+  const { onboardingDocs } = await import('../src/lib/zatca-core.ts');
+  let n = 0;
+  const docs = onboardingDocs(seller, { certB64: CERT, privateKeyHex: KEY }, new Date('2026-12-20T10:00:00Z'), () => `4444444${++n}-4444-4444-8444-444444444444`);
+  assert.deepEqual(docs.map((d) => [d.kind, d.icv]), [['invoice', 1], ['credit', 2], ['debit', 3]]);
+  assert.deepEqual(docs.map((d) => d.xml.match(/>(\d{3})<\/cbc:InvoiceTypeCode>/)![1]), ['388', '381', '383']);
+  const pub = createPublicKey(new X509Certificate(pem(CERT)).publicKey.export({ type: 'spki', format: 'pem' }));
+  for (const d of docs) {
+    assert.equal(hashOfSigned(d.xml), d.hash);
+    const sig = d.xml.match(/<ds:SignatureValue>([^<]+)</)![1];
+    assert.ok(verify('sha256', Buffer.from(d.hash, 'base64'), pub, Buffer.from(sig, 'base64')));
+  }
+});

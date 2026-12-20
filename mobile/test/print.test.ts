@@ -98,3 +98,16 @@ test('a long printer outage keeps every slip until it prints or is removed', asy
   assert.equal(store.q.jobs.length, 60);
   assert.equal(store.q.jobs[0].id, 'j0', 'the first sale is still there');
 });
+
+test('a sale with a ZATCA invoice prints as a tax invoice (QR under it); a voided one as its credit note', () => {
+  const seller = { name: 'TEST First Taste', vatNumber: '399999999900003', env: 'sandbox' };
+  const signed = { ...order, zatca: { number: 'A12', qr: 'QR-INVOICE', vat_h: 392, total_h: 3000 } };
+  const r = receiptSlip(signed, { ...ctx, seller });
+  assert.deepEqual(r.tax, { doc: 'invoice', number: 'A12', vatNumber: '399999999900003', sellerName: 'TEST First Taste', qr: 'QR-INVOICE', test: true });
+  assert.equal(r.vat, '3.92'); // the VAT the invoice states
+  const v = receiptSlip({ ...signed, status: 'VOIDED', zatca_credit: { number: 'A12-V', qr: 'QR-CREDIT', vat_h: 392, total_h: 3000 } }, { ...ctx, seller });
+  assert.equal(v.tax?.doc, 'credit');
+  assert.equal(v.tax?.qr, 'QR-CREDIT');
+  assert.equal(receiptSlip(order, { ...ctx, seller }).tax, null); // no invoice: a test receipt
+  assert.equal(kitchenSlip(signed, { ...ctx, seller }).tax, null);
+});
