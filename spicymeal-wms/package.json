@@ -1,7 +1,7 @@
 {
   "name": "spicymeal-wms",
   "version": "1.0.0",
-  "description": "SpicyMeal ERP \u2014 branch orders, picking, receiving, inventory ledger, accepted-quantity reporting",
+  "description": "SpicyMeal ERP — branch orders, picking, receiving, inventory ledger, accepted-quantity reporting",
   "private": true,
   "engines": {
     "node": ">=22.13"
@@ -13,6 +13,10 @@
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "reset-password": "node --disable-warning=ExperimentalWarning scripts/reset-password.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",
-    "build:help": "node help-src/build.js"
+    "build:help": "node help-src/build.js",
+    "pg:schema": "node --disable-warning=ExperimentalWarning scripts/pg-schema.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }

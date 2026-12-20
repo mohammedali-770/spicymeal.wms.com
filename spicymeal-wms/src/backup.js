@@ -21,6 +21,7 @@ function copyPhotos(from, to) {
 }
 
 function backupNow(db, dir, { force = false, uploadsDir = db.uploadsDir } = {}) {
+  if (db.isPostgres) return null; // Postgres (Supabase) keeps its own backups
   fs.mkdirSync(dir, { recursive: true });
   try { copyPhotos(uploadsDir, path.join(dir, 'uploads')); } catch (e) { console.error('Photo backup failed:', e.message); }
   const file = path.join(dir, `wms-${riyadhDay()}.db`);

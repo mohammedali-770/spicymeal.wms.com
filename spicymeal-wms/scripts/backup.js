@@ -5,6 +5,6 @@ const path = require('node:path');
 const { openDb } = require('../src/db');
 const { backupNow } = require('../src/backup');
 
-const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
+const dbFile = process.env.DATABASE_URL || process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
 const { db } = openDb(dbFile);
 console.log('Backup saved:', backupNow(db, process.env.BACKUP_DIR || path.join(path.dirname(dbFile), 'backups'), { force: true, uploadsDir: path.join(path.dirname(dbFile), 'uploads') }));

@@ -1720,7 +1720,58 @@ function copyPayeeDetails(db) {
     WHERE pay_supplier_name IS NULL AND status IN ('SUBMITTED','APPROVED')`);
 }
 
+// Postgres (Supabase): when the address is a postgres:// URL, or for ':memory:' while TEST_DATABASE_URL is set (tests:
+// each opening gets its own empty schema). The tables come from pg/compat.sql and pg/schema.sql (built by npm run pg:schema).
+const PG_DIR = path.join(__dirname, '..', 'pg');
+function isPostgres(file) {
+  return /^postgres(ql)?:\/\//.test(file) || (file === ':memory:' && !!process.env.TEST_DATABASE_URL);
+}
+function openPg(file) {
+  const { PgDatabase } = require('./pgsync');
+  const test = file === ':memory:';
+  const db = new PgDatabase(test ? process.env.TEST_DATABASE_URL : file);
+  const compat = fs.readFileSync(path.join(PG_DIR, 'compat.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(PG_DIR, 'schema.sql'), 'utf8');
+  const version = require('node:crypto').createHash('sha256').update(compat + schema).digest('hex').slice(0, 16);
+  if (test) {
+    const name = `t_${process.pid}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    db.call({ op: 'query', sql: `CREATE SCHEMA ${name}` });
+    db.useSchema(name);
+  }
+  // one server at a time sets up or upgrades the database
+  db.call({ op: 'query', sql: 'SELECT pg_advisory_lock(727001)' });
+  let seeded, itemsSynced;
+  try {
+    const hasMeta = db.prepare("SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='app_meta'").get();
+    const cur = hasMeta && db.prepare("SELECT value FROM app_meta WHERE key='pg.schema'").get()?.value;
+    if (cur !== version) {
+      if (!test) db.call({ op: 'query', sql: compat });
+      db.call({ op: 'query', sql: schema });
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('pg.schema', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(version);
+    }
+    const fresh = !db.prepare("SELECT 1 FROM app_meta WHERE key='db.version'").get();
+    db.tx = transaction(db);
+    hashSessionTokens(db);
+    copyPayeeDetails(db);
+    seeded = seedMasterData(db);
+    seedFactory(db);
+    seedExpenseCategories(db);
+    itemsSynced = syncItems(db);
+    if (fresh) {
+      seedDriverLogins(db); seedV4(db); seedV5(db); seedV6(db);
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('db.version', '6')").run();
+    }
+    db.prepare('SELECT wms_fix_ids()').get();
+    require('./ledger').ensureChart(db);
+    db.prepare('SELECT wms_fix_ids()').get();
+  } finally {
+    db.call({ op: 'query', sql: 'SELECT pg_advisory_unlock(727001)' });
+  }
+  return { db, seeded, migrated: false, itemsSynced };
+}
+
 function openDb(file) {
+  if (isPostgres(file)) return openPg(file);
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -1750,4 +1801,4 @@ function openDb(file) {
   return { db, seeded, migrated, itemsSynced };
 }
 
-module.exports = { openDb, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS };
+module.exports = { openDb, isPostgres, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS };

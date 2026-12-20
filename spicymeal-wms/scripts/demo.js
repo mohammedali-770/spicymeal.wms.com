@@ -6,7 +6,7 @@ const { openDb } = require('../src/db');
 const S = require('../src/services');
 const F = require('../src/finance');
 
-const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
+const dbFile = process.env.DATABASE_URL || process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
 const { db } = openDb(dbFile);
 if (db.prepare('SELECT COUNT(*) n FROM inventory_transactions').get().n > 0) {
   console.error('Database already has transactions — demo not loaded.');

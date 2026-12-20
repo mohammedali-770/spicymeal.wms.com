@@ -1,0 +1,57 @@
+# Running on Vercel and Supabase
+
+The same code runs in two ways:
+
+- **On one computer** (`npm start`): SQLite file in `data/`, timers inside the server, daily backup files. Nothing changes here.
+- **On Vercel with Supabase Postgres**: set `DATABASE_URL` and the server uses Postgres instead.
+
+## How it works
+
+- `pg/schema.sql` holds the tables for Postgres. It is built from the SQLite tables: after changing tables in `src/db.js`, run `npm run pg:schema` and commit the result. The server applies it on start when it has changed.
+- `pg/compat.sql` adds the few SQLite functions the queries use (`date(x, '+3 hours')`, `strftime`, `julianday`, `printf`, case-insensitive `NOCASE`).
+- `src/pgsync.js` gives Postgres the same `db.prepare(sql).get/all/run` calls as SQLite, so the rest of the code is unchanged. A worker thread (`src/pgworker.js`) holds the connection and the server waits for each answer.
+- Photos and documents are kept in the `file_store` table (Vercel has no lasting disk).
+- Backups: Supabase keeps daily backups of the database (Pro plan). `npm run backup` does nothing on Postgres.
+
+## Supabase
+
+Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schema `wms`, owned by the login role `wms_app`
+(not the `public` schema, so the Supabase Data API does not expose it).
+
+`DATABASE_URL` uses the **session** pooler (port 5432), not the transaction pooler (6543): the server uses a session lock while it sets up the database.
+
+## Vercel
+
+- Root directory: `spicymeal-wms`. No build step. `api/index.js` answers every request (`vercel.json` sends all paths to it). Region `fra1`, next to the database.
+- Environment variables:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | `postgresql://wms_app.<project-ref>:<password>@<pooler-host>:5432/postgres` |
+| `CRON_SECRET` | a long random value |
+| `COOKIE_SECURE` | `1` |
+| `TRUST_PROXY` | `1` |
+| `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
+
+## Scheduled jobs
+
+What the timers did on one computer is called from Supabase (`pg_cron` + `pg_net`):
+
+- every hour: `GET https://<app>/api/cron/hourly` (maintenance due, recurring payments, books, reminders)
+- every minute: `GET https://<app>/api/cron/minute` (reminders, WhatsApp messages waiting)
+
+Both send `Authorization: Bearer <CRON_SECRET>`; without it they answer 401.
+
+## Passwords
+
+On the first start every account that still has the built-in default password gets a random one. Issue real temporary passwords with
+`DATABASE_URL=... npm run reset-password -- --all` (they are shown and saved in `data/new-passwords.txt` on the computer that runs it).
+
+## Tests on Postgres
+
+```bash
+psql -d wms_test -f pg/compat.sql         # once
+TEST_DATABASE_URL=postgresql://localhost/wms_test npm test
+```
+
+Each test gets its own empty schema. The SQLite file-backup test is skipped there.

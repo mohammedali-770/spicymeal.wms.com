@@ -362,10 +362,10 @@ function listOrders(db, user, { date, from, to, branch_id, status, diff, source 
     where.push(`o.status IN (${IN(s)})`); p.push(...s);
   }
   if (user.role !== 'BRANCH') where.push("o.status <> 'DRAFT'");
-  const rows = db.prepare(`
+  const rows = db.prepare(`SELECT * FROM (
     SELECT o.id, o.order_date, o.status, o.submitted_at, o.accepted_at, o.branch_id, b.branch_name, b.branch_code,
            o.warehouse_id, w.name AS source_name, w.code AS source_code,
-           d.name AS driver_name,
+           MAX(d.name) AS driver_name,
            COUNT(oi.id) AS line_count,
            COALESCE(SUM(oi.requested_quantity),0) AS requested_total,
            COALESCE(SUM(oi.accepted_quantity),0) AS accepted_total,
@@ -376,7 +376,7 @@ function listOrders(db, user, { date, from, to, branch_id, status, diff, source 
     LEFT JOIN driver_assignments da ON da.order_id=o.id
     LEFT JOIN drivers d ON d.id=da.driver_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-    GROUP BY o.id ${diff === '1' ? 'HAVING discrepancies > 0' : ''} ORDER BY o.order_date DESC, b.branch_code, o.warehouse_id`).all(...p);
+    GROUP BY o.id, b.id, w.id) x ${diff === '1' ? 'WHERE discrepancies > 0' : ''} ORDER BY order_date DESC, branch_code, warehouse_id`).all(...p);
   if (user.role === 'BRANCH') rows.forEach((r) => { if (!COMMITTED.includes(r.status)) r.accepted_total = null; r.too_late = deadDraft(db, r) ? 1 : 0; });
   return rows;
 }
@@ -671,11 +671,11 @@ function expiringStock(db, user, { days = 7 } = {}) {
 // Daily count list: the items that have gone longest without a count (never counted first), busiest first.
 function countSuggestions(db, user, { n = 10 } = {}) {
   const wh = whOf(user);
-  return db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name,
+  return db.prepare(`SELECT item_id, item_code, item_name, last_count, moves FROM (SELECT i.id AS item_id, i.item_code, i.item_name, i.sort_order,
       (SELECT MAX(c.count_date) FROM stock_counts c WHERE c.item_id=i.id) AS last_count,
       (SELECT COUNT(*) FROM inventory_transactions t WHERE t.item_id=i.id) AS moves
-    FROM items i WHERE i.warehouse_id=? AND i.active=1 AND EXISTS (SELECT 1 FROM inventory_transactions t WHERE t.item_id=i.id)
-    ORDER BY last_count IS NOT NULL, last_count, moves DESC, i.sort_order LIMIT ?`).all(wh, Math.min(50, Math.max(1, Number(n) || 10)));
+    FROM items i WHERE i.warehouse_id=? AND i.active=1 AND EXISTS (SELECT 1 FROM inventory_transactions t WHERE t.item_id=i.id)) x
+    ORDER BY last_count IS NOT NULL, last_count, moves DESC, sort_order LIMIT ?`).all(wh, Math.min(50, Math.max(1, Number(n) || 10)));
 }
 
 // ───────────────────────── supplier receiving ─────────────────────────
@@ -873,7 +873,7 @@ function acceptedReport(db, user, { branch_id, from, to, source }) {
     FROM orders o JOIN order_items oi ON oi.order_id=o.id JOIN items i ON i.id=oi.item_id JOIN warehouses w ON w.id=o.warehouse_id
     WHERE o.branch_id=? AND o.order_date BETWEEN ? AND ? AND o.status IN (${IN(COMMITTED)}) AND oi.accepted_quantity>0
       ${wh ? 'AND o.warehouse_id=?' : ''}
-    GROUP BY i.id ORDER BY i.warehouse_id, i.sort_order`).all(b.id, from, to, ...COMMITTED, ...(wh ? [wh] : []));
+    GROUP BY i.id, w.id ORDER BY i.warehouse_id, i.sort_order`).all(b.id, from, to, ...COMMITTED, ...(wh ? [wh] : []));
   const orders = listOrders(db, user, { branch_id: b.id, from, to, status: COMMITTED.join(','), source: wh || '' });
   return {
     branch: b, from, to, items, orders, source: wh ? db.prepare('SELECT id, name FROM warehouses WHERE id=?').get(wh) : null,

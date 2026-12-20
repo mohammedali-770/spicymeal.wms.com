@@ -3,3 +3,5 @@ spicymeal-wms/data/
 __pycache__/
 # Helper copies of the code made while working (git worktrees), never part of the project.
 .claude/worktrees/
+node_modules/
+.vercel/

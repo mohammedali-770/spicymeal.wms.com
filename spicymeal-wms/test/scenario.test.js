@@ -896,7 +896,8 @@ test('temporary passwords: issued once, must be changed before anything else', a
   } finally { server.close(); }
 });
 
-test('daily backup: one complete copy per day, old ones pruned', () => {
+// SQLite only: on Postgres (Supabase) the database keeps its own backups
+test('daily backup: one complete copy per day, old ones pruned', { skip: !!process.env.TEST_DATABASE_URL && 'Postgres keeps its own backups' }, () => {
   const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
   const { backupNow, KEEP } = require('../src/backup');
   const { db } = setup();
@@ -1449,7 +1450,8 @@ test('audit fixes: malformed request bodies, production is factory-only, photos 
     const FF = db.prepare("SELECT id FROM items WHERE item_code='W0001'").get().id, W2 = db.prepare("SELECT id FROM items WHERE item_code='W0002'").get().id;
     assert.throws(() => S.recordProduction(db, u('warehouse'), { date: D, inputs: [{ item_id: FF, quantity: 1 }], outputs: [{ item_id: W2, quantity: 1 }] }), /Only the factory manager/);
 
-    // photos are copied with the backup, once
+    // photos are copied with the backup, once (SQLite only: on Postgres photos are in the database)
+    if (!process.env.TEST_DATABASE_URL) {
     const up = fs.mkdtempSync(path.join(os.tmpdir(), 'wms-up-')), bk = fs.mkdtempSync(path.join(os.tmpdir(), 'wms-bk-'));
     fs.writeFileSync(path.join(up, 'waste-1-abc.jpg'), 'photo');
     backupNow(db, bk, { uploadsDir: up });
@@ -1457,6 +1459,7 @@ test('audit fixes: malformed request bodies, production is factory-only, photos 
     fs.writeFileSync(path.join(up, 'waste-2-def.jpg'), 'second');
     backupNow(db, bk, { uploadsDir: up, force: true });
     assert.deepEqual(fs.readdirSync(path.join(bk, 'uploads')).sort(), ['waste-1-abc.jpg', 'waste-2-def.jpg']);
+    }
 
     // a closed month takes no new branch waste
     const last = S.addDays(`${D.slice(0, 8)}01`, -1);
@@ -1680,7 +1683,7 @@ test('Recurring payments stage 2 — invoices, duplicate warnings, adjustments, 
   const f1 = RC.addFile(db, acc, { occurrence_id: a2.id, kind: 'INVOICE', file_name: '../../bill:nov.pdf', data: 'data:application/pdf;base64,' + pdf });
   const f2 = RC.addFile(db, acc, { recurring_id: a.id, kind: 'CONTRACT', file_name: 'عقد.pdf', data: pdf });
   const got = RC.getFile(db, admin, f1.id);
-  assert.equal(got.mime, 'application/pdf'); assert.equal(got.name, '.._.._bill_nov.pdf'); assert.ok(got.file.startsWith(db.uploadsDir)); assert.ok(fs.existsSync(got.file));
+  assert.equal(got.mime, 'application/pdf'); assert.equal(got.name, '.._.._bill_nov.pdf'); if (db.isPostgres) assert.equal(got.data.subarray(0, 5).toString('latin1'), '%PDF-'); else { assert.ok(got.file.startsWith(db.uploadsDir)); assert.ok(fs.existsSync(got.file)); }
   assert.equal(RC.getRecurring(db, acc, a.id).files[0].original_name, 'عقد.pdf');
   assert.throws(() => RC.getFile(db, user('jish'), f1.id), /access/);
   RC.removeFile(db, acc, f2.id, { reason: 'Old contract' });
