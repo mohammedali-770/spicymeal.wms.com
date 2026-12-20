@@ -148,7 +148,9 @@ function levelFile(db, user, keys, { id, level, send_day, lang = 'ar' } = {}) {
     });
     return finishFile(db, user, camp, lv.level, rows);
   }
-  members = db.prepare('SELECT r.phone_hash, m.favourite_item FROM crm_released r JOIN crm_members m ON m.campaign_id=r.campaign_id AND m.phone_hash=r.phone_hash WHERE r.campaign_id=? AND r.level=?').all(camp.id, lv.level);
+  // downloaded again: the release register is kept, but anyone who has opted out since is left out of the new file
+  members = db.prepare(`SELECT r.phone_hash, m.favourite_item FROM crm_released r JOIN crm_members m ON m.campaign_id=r.campaign_id AND m.phone_hash=r.phone_hash
+    WHERE r.campaign_id=? AND r.level=? AND r.phone_hash NOT IN (SELECT phone_hash FROM crm_phones WHERE opted_out_at IS NOT NULL)`).all(camp.id, lv.level);
   return finishFile(db, user, camp, lv.level, buildRows(db, keys, camp, members, vars, send_day || lv.send_day, lang));
 }
 

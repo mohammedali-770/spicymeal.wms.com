@@ -158,6 +158,12 @@ test('collect, reconcile, profile, campaign levels, file, send and measure', asy
   const lv = CM.get(db, mkt, { id: camp.id }).levels[0];
   assert.equal(lv.status, 'file_ready'); assert.equal(lv.dropped.opted_out, 1);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM crm_access WHERE action='download'").get().n, 1);
+  // a customer who opts out after the first download is left out when the file is downloaded again
+  const late = phones[phones.length - 1];
+  CM.addOptOuts(db, mkt, keys, { numbers: '0' + late.slice(3) });
+  const again = [...unzipSheet(CM.levelFile(db, mkt, keys, { id: camp.id, level: 1 }).download).matchAll(/<c r="A\d+" t="inlineStr"[^>]*><is><t xml:space="preserve">(\d+)<\/t>/g)].map((m) => m[1]);
+  assert.equal(again.length, phones.length - 1);
+  assert.ok(!again.includes(late), 'opted out after release: not in the new file');
   // level 2 cannot be released before level 1 is marked sent
   assert.throws(() => CM.levelFile(db, mkt, keys, { id: camp.id, level: 2 }), /not marked as sent/);
 
