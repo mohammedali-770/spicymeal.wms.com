@@ -33,6 +33,11 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
 
+LazyWait needs no environment variable: the administrator presses **Connect LazyWait** in Settings once, and the sign-in is kept
+encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
+Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_URL` (e.g. `https://spicymeal-wms.vercel.app`)
+if LazyWait must send the browser back to an address other than the one the administrator opened.
+
 ## Scheduled jobs
 
 What the timers did on one computer is called from Supabase (`pg_cron` + `pg_net`):

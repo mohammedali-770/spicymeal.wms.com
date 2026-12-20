@@ -1,17 +1,23 @@
 'use strict';
 // A direct, read-only client of the LazyWait connector's server (decision D2: the ERP calls LazyWait itself).
 //
-// It speaks MCP over HTTP (JSON-RPC: initialize, then tools/call). The address and the access key come only from the server's
-// environment, never from code, the database, logs or the screens:
-//   LW_MCP_URL     the address LazyWait gives for the ERP
-//   LW_MCP_TOKEN   the ERP's read-only access key (sent as a Bearer token)
+// It speaks MCP over HTTP (JSON-RPC: initialize, then tools/call). How it signs in:
+//   - the administrator's "Connect LazyWait" sign-in in Settings (lwauth.js): read scope only, renewed automatically,
+//     kept encrypted in the database. This is the normal way: LazyWait gives no fixed key.
+//   - or, if LazyWait ever gives one, a fixed key from the server's environment (never from code, logs or the screens):
+//       LW_MCP_URL     the address of LazyWait's server (default https://apiv2.lazywait.com/mcp)
+//       LW_MCP_TOKEN   a read-only access key (sent as a Bearer token)
 // The transport itself is wrapped by lwsource.readOnly(), which refuses every tool that is not on the read-only list.
 // Responses are never logged.
 
 const LW = require('./lwsource');
 
-function configured(env = process.env) {
-  return !!(env.LW_MCP_URL && env.LW_MCP_TOKEN);
+const AUTH = require('./lwauth');
+
+/** Whether this server can reach LazyWait: a fixed key in the environment, or the administrator's sign-in (pass db). */
+function configured(env = process.env, db = null) {
+  if (env.LW_MCP_URL && env.LW_MCP_TOKEN) return true;
+  try { return !!db && AUTH.connected(db); } catch { return false; }
 }
 
 /** Reads a JSON-RPC answer that came back either as JSON or as an event stream. */
@@ -28,12 +34,14 @@ async function readAnswer(res, id) {
   return null;
 }
 
-function transport({ url, token, fetchImpl = globalThis.fetch, timeoutMs = 60e3 } = {}) {
-  if (!url || !token) throw new Error('LazyWait is not set up: LW_MCP_URL and LW_MCP_TOKEN are needed');
-  let session = null, nextId = 1, ready = null;
+// token: a fixed key, or getToken: an async function giving the current access token (null = not connected);
+// onAuthFail: called once when LazyWait refuses the token, before one retry with a fresh one.
+function transport({ url, token, getToken = null, onAuthFail = null, fetchImpl = globalThis.fetch, timeoutMs = 60e3 } = {}) {
+  if (!url || (!token && !getToken)) throw new Error('LazyWait is not set up: connect LazyWait in Settings');
+  let session = null, nextId = 1, ready = null, bearer = null;
   async function rpc(method, params, { notify = false } = {}) {
     const id = notify ? undefined : nextId++;
-    const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${bearer}` };
     if (session) headers['Mcp-Session-Id'] = session;
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -51,14 +59,27 @@ function transport({ url, token, fetchImpl = globalThis.fetch, timeoutMs = 60e3 
     return msg.result;
   }
   async function init() {
+    bearer = token || await getToken();
+    if (!bearer) throw Object.assign(new Error('LazyWait is not connected: connect it in Settings'), { code: 'LW_NOT_CONNECTED' });
+    session = null;
     await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'spicymeal-erp', version: '1' } });
     await rpc('notifications/initialized', null, { notify: true });
   }
   return {
     async call(tool, args) {
-      ready ||= init().catch((e) => { ready = null; throw e; });
-      await ready;
-      const result = await rpc('tools/call', { name: tool, arguments: args || {} });
+      const once = async () => {
+        ready ||= init().catch((e) => { ready = null; throw e; });
+        await ready;
+        return rpc('tools/call', { name: tool, arguments: args || {} });
+      };
+      let result;
+      try { result = await once(); } catch (e) {
+        if (e.code !== 'LW_AUTH' || !getToken) throw e;
+        // the access token ran out or was revoked: renew it and start a new session, once
+        ready = null;
+        if (onAuthFail) await onAuthFail();
+        result = await once();
+      }
       if (result?.isError) {
         const t = (result.content || []).map((c) => c.text || '').join(' ');
         throw Object.assign(new Error(`LazyWait could not answer ${tool}: ${t.slice(0, 120)}`), { code: 'LW_TOOL' });
@@ -70,10 +91,20 @@ function transport({ url, token, fetchImpl = globalThis.fetch, timeoutMs = 60e3 
   };
 }
 
-/** The read-only LazyWait source for this server, or null when it is not set up. */
-function fromEnv(env = process.env) {
-  if (!configured(env)) return null;
-  return LW.readOnly(transport({ url: env.LW_MCP_URL, token: env.LW_MCP_TOKEN }));
+/** The raw transport for this server: the fixed key when set, else the administrator's sign-in kept in db. Null when neither. */
+function transportFor(env = process.env, db = null, { fetchImpl = globalThis.fetch } = {}) {
+  if (env.LW_MCP_URL && env.LW_MCP_TOKEN) return transport({ url: env.LW_MCP_URL, token: env.LW_MCP_TOKEN, fetchImpl });
+  if (!db) return null;
+  return transport({ url: AUTH.mcpUrl(env), fetchImpl,
+    getToken: () => AUTH.accessToken(db, { env, fetchImpl }), onAuthFail: () => AUTH.invalidate(db) });
 }
 
-module.exports = { configured, transport, fromEnv };
+/** The read-only LazyWait source for this server, or null when it is not set up. With db, it signs in with the stored sign-in;
+ *  the token is read on each new session, so a source made before the administrator connects starts working once they do. */
+function fromEnv(env = process.env, db = null) {
+  if (!configured(env, db) && !db) return null;
+  const t = transportFor(env, db);
+  return t ? LW.readOnly(t) : null;
+}
+
+module.exports = { configured, transport, transportFor, fromEnv };
