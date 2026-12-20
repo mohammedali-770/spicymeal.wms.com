@@ -1,0 +1,93 @@
+// ZATCA e-invoicing on the till (src/lib/zatca-core.ts): the invoice XML, its hash, the signature, the QR code and
+// the certificate details, checked with node's own crypto. The certificate below is a throwaway self-signed TEST one.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, createPublicKey, verify, X509Certificate } from 'node:crypto';
+import { amounts, certInfo, FIRST_PIH, fromBase64, hashOfSigned, qrTlv, riyadhParts, signInvoice, type InvoiceInput, type Seller } from '../src/lib/zatca-core.ts';
+
+const CERT = 'MIICDDCCAbGgAwIBAgIHPAAAAEGhsjAKBggqhkjOPQQDAjBjMRUwEwYKCZImiZPyLGQBGRYFbG9jYWwxEzARBgoJkiaJk/IsZAEZFgNnb3YxFzAVBgoJkiaJk/IsZAEZFgdleHRnYXp0MRwwGgYDVQQDDBNUU1pFSU5WT0lDRS1TdWJDQS0xMB4XDTI2MTIyMDEyMTU1MFoXDTM2MTIxNzEyMTU1MFowYzEVMBMGCgmSJomT8ixkARkWBWxvY2FsMRMwEQYKCZImiZPyLGQBGRYDZ292MRcwFQYKCZImiZPyLGQBGRYHZXh0Z2F6dDEcMBoGA1UEAwwTVFNaRUlOVk9JQ0UtU3ViQ0EtMTBWMBAGByqGSM49AgEGBSuBBAAKA0IABGCkwRfZISsBuE6EDKWSoMXpdLGtDR5k4Xyjr1srONK8qSOb1WmdHghNTofvLKZJEWrP0u/9ztwE0psCTv8Bt6ujUzBRMB0GA1UdDgQWBBT6xql6l9VW8FuRgjj6dUxZIaJ0xDAfBgNVHSMEGDAWgBT6xql6l9VW8FuRgjj6dUxZIaJ0xDAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQD6CkIV/mVoTxUlOqxqDHPPU+Fhl0WUt+7wnwvDRqQSOwIhAKA/3OLQ7CbHNfee9qbp5nHnHAn90fLcsrbaH4jqy1UC';
+const KEY = '7183e7d17d10b12916794d92494949a272f66082e4b90f6284589a7cce3e8517';
+const seller: Seller = { vatNumber: '399999999900003', crn: '1010010000', name: 'TEST شركة الذوق الأول', street: 'TEST Street', building: '1234', district: 'TEST District', city: 'Riyadh', postalCode: '12345' };
+const sale: InvoiceInput = {
+  kind: 'invoice', number: 'A12', uuid: '3cf5ee18-ee25-44ea-a444-2c37ba7f28be', icv: 1, pih: FIRST_PIH, issuedAt: '2026-12-20T11:37:05.000Z',
+  lines: [{ name: 'TEST Shawarma <Large> & co', qty: 2, unitPriceH: 1500 }, { name: 'TEST Cola', qty: 3, unitPriceH: 300 }], paymentCode: '10',
+};
+const pem = (b64: string) => `-----BEGIN CERTIFICATE-----\n${b64.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----`;
+
+test('the first previous-invoice hash is the one ZATCA fixes', () => {
+  assert.equal(Buffer.from(FIRST_PIH, 'base64').toString(), createHash('sha256').update('0').digest('hex'));
+});
+
+test('VAT inside the prices: lines and totals add up to the halala', () => {
+  const a = amounts(sale.lines);
+  assert.equal(a.total, 3900);
+  assert.equal(a.net + a.vat, a.total);
+  assert.deepEqual(a.rows.map((r) => [r.unitNet, r.net, r.vat]), [[1304, 2608, 392], [261, 783, 117]]);
+});
+
+test('Riyadh date and time on the invoice', () => {
+  assert.deepEqual(riyadhParts('2026-12-20T22:05:09.000Z'), { date: '2026-12-21', time: '01:05:09' });
+});
+
+test('the certificate details match what node reads from it', () => {
+  const c = certInfo(CERT);
+  const x = new X509Certificate(pem(CERT));
+  assert.equal(c.serial, BigInt('0x' + x.serialNumber).toString(10));
+  assert.equal(c.issuer, x.issuer.split('\n').reverse().join(', '));
+  assert.equal(c.issuer, 'CN=TSZEINVOICE-SubCA-1, DC=extgazt, DC=gov, DC=local');
+  assert.deepEqual(Buffer.from(c.publicKey), x.publicKey.export({ type: 'spki', format: 'der' }));
+  assert.equal(c.hash, Buffer.from(createHash('sha256').update(CERT).digest('hex')).toString('base64'));
+});
+
+test('a signed invoice: its hash, signature and QR check out', () => {
+  const s = signInvoice(seller, { certB64: CERT, privateKeyHex: KEY }, sale, new Date('2026-12-20T11:37:06Z'));
+  assert.equal(hashOfSigned(s.xml), s.hash, 'the hash ZATCA computes from the XML sent');
+  assert.match(s.xml, /<cbc:InvoiceTypeCode name="0200000">388<\/cbc:InvoiceTypeCode>/);
+  assert.match(s.xml, /TEST Shawarma &lt;Large&gt; &amp; co/);
+  assert.match(s.xml, /<cbc:IssueDate>2026-12-20<\/cbc:IssueDate><cbc:IssueTime>14:37:05<\/cbc:IssueTime>/);
+  assert.match(s.xml, /<cbc:TaxInclusiveAmount currencyID="SAR">39.00<\/cbc:TaxInclusiveAmount>/);
+  const body = s.xml.replace(/^<\?xml[^>]*\?>\n/, '');
+  assert.ok(!/>\s+</.test(body.split('<ext:UBLExtensions>')[0] + body.split('</ext:UBLExtensions>')[1]), 'no whitespace between elements outside the signature block');
+  const sig = s.xml.match(/<ds:SignatureValue>([^<]+)</)![1];
+  const pub = createPublicKey(pem(CERT));
+  assert.ok(verify('sha256', Buffer.from(s.hash, 'base64'), pub, Buffer.from(sig, 'base64')), 'signature over the invoice hash');
+  // QR: nine tags in order
+  const q = fromBase64(s.qr);
+  const tags: Buffer[] = [];
+  for (let i = 0; i < q.length;) { assert.equal(q[i], tags.length + 1); tags.push(Buffer.from(q.subarray(i + 2, i + 2 + q[i + 1]))); i += 2 + q[i + 1]; }
+  assert.equal(tags.length, 9);
+  assert.equal(tags[0].toString(), seller.name);
+  assert.equal(tags[1].toString(), seller.vatNumber);
+  assert.equal(tags[2].toString(), '2026-12-20T14:37:05Z');
+  assert.equal(tags[3].toString(), '39.00');
+  assert.equal(tags[4].toString(), '5.09');
+  assert.equal(tags[5].toString(), s.hash);
+  assert.equal(tags[6].toString(), sig);
+  assert.ok(s.xml.includes(`<cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${s.qr}</cbc:EmbeddedDocumentBinaryObject>`));
+});
+
+test('a credit note for a voided sale points at its invoice and says why', () => {
+  const s = signInvoice(seller, { certB64: CERT, privateKeyHex: KEY }, { ...sale, kind: 'credit', number: 'A12-V', icv: 2, pih: 'x', creditFor: 'A12', reason: 'Customer left' });
+  assert.match(s.xml, /name="0200000">381</);
+  assert.match(s.xml, /<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>A12<\/cbc:ID>/);
+  assert.match(s.xml, /<cbc:InstructionNote>Customer left<\/cbc:InstructionNote>/);
+  assert.equal(hashOfSigned(s.xml), s.hash);
+});
+
+test('a long seller name is cut on a whole character in the QR', () => {
+  const q = fromBase64(qrTlv(['ش'.repeat(200)]));
+  assert.equal(q[1], 254);
+  assert.equal(Buffer.from(q.subarray(2)).toString(), 'ش'.repeat(127));
+});
+
+test('the certificate request is valid PKCS#10 with the fields ZATCA reads', async () => {
+  const { makeCsr } = await import('../src/lib/zatca-core.ts');
+  const { execFileSync } = await import('node:child_process');
+  const csr = makeCsr(KEY, { env: 'sandbox', commonName: 'TEST-EGS-A', branchName: 'TEST Malqa', taxpayerName: 'TEST First Taste', vatNumber: '399999999900003',
+    serial: '1-SpicyMeal|2-POS1|3-3cf5ee18-ee25-44ea-a444-2c37ba7f28be', address: 'TEST Riyadh', industry: 'Restaurant' });
+  const out = execFileSync('openssl', ['req', '-verify', '-noout', '-text'], { input: csr }).toString();
+  assert.match(out, /Subject: C\s?=\s?SA, OU\s?=\s?TEST Malqa, O\s?=\s?TEST First Taste, CN\s?=\s?TEST-EGS-A/);
+  assert.match(out, /TSTZATCA-Code-Signing/);
+  assert.match(out, /399999999900003/);
+  assert.match(out, /1-SpicyMeal\|2-POS1\|3-3cf5ee18/);
+});
