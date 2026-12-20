@@ -1,14 +1,15 @@
 // The selling screen of the POS till: the menu on one side, the basket on the other (stacked on a phone), then pay
 // by cash (with change) or card (the branch's separate card machine; the cashier records it). Also the till's
-// recent sales (with void), sending now, and closing the shift with a blind count.
+// recent sales (with void), sending now, and closing the shift with a blind count. An item with sizes or add-ons opens a
+// sheet to pick them; a discount is picked from the office's list (stage 5).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Badge, Button, Card, Field, Note, T, ui } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
 import {
-  addToBasket, basketTotals, cashPayment, categories, itemName, ORDER_TYPES, parseSar, sar, setQty,
-  type BasketLine, type OrderType, type PosItem, type PosOrder, type PosPayment,
+  addToBasket, basketTotals, cashPayment, categories, discountAmount, discountProblem, groupsFor, itemName, ORDER_TYPES, parseSar, pickProblem, sar, setQty, toggleAddon, unitOf,
+  type BasketLine, type OrderType, type PosAddon, type PosDiscount, type PosItem, type PosOrder, type PosPayment, type PosSize,
 } from '@/lib/pos-core';
 import type { PosTill } from '@/lib/pos';
 import type { Printing } from '@/lib/print';
@@ -30,25 +31,31 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
   const [cat, setCat] = useState(0);
   const [basket, setBasket] = useState<BasketLine[]>([]);
   const [orderType, setOrderType] = useState<OrderType>('PICKUP');
-  const [sizeOf, setSizeOf] = useState<PosItem | null>(null);
+  const [itemOf, setItemOf] = useState<PosItem | null>(null);
+  const [discount, setDiscount] = useState<PosDiscount | null>(null);
   const [paying, setPaying] = useState<'CASH' | 'CARD' | null>(null);
   const [done, setDone] = useState<{ no: string; change_h: number } | null>(null);
-  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | 'zatca' | null>(null);
+  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | 'zatca' | 'discount' | null>(null);
   // slips that stopped trying on their own and wait for the cashier
   const notPrinted = stuckJobs(printing.queue).filter((j) => !j.next_at).length;
-  const totals = basketTotals(basket);
+  const subtotal = basketTotals(basket).subtotal_h;
+  // a discount that no longer fits the order (the basket went under its minimum) is not given; the cashier sees why
+  const discountWhy = discount ? discountProblem(discount, subtotal, new Date()) : null;
+  const given = discount && !discountWhy ? discount : null;
+  const totals = basketTotals(basket, discountAmount(given, subtotal));
+  const discountLabel = (d: PosDiscount) => `${lang === 'ar' && d.name_ar ? d.name_ar : d.name_en} · ${d.kind === 'PERCENT' ? `${(d.percent_bp ?? 0) / 100}%` : sar(d.amount_h ?? 0)}`;
   const items = cats[Math.min(cat, cats.length - 1)]?.items ?? [];
 
   const tap = (i: PosItem) => {
     setDone(null);
-    if (i.sizes.length === 1) setBasket((b) => addToBasket(b, i, i.sizes[0]));
-    else setSizeOf(i);
+    if (i.sizes.length === 1 && !groupsFor(till.boot, i).length) setBasket((b) => addToBasket(b, i, i.sizes[0]));
+    else setItemOf(i);
   };
 
   const pay = async (payment: PosPayment, change_h: number) => {
     try {
-      const o = await till.sell({ basket, orderType, payments: [payment] });
-      setBasket([]); setPaying(null); setOrderType('PICKUP');
+      const o = await till.sell({ basket, orderType, payments: [payment], discount: given });
+      setBasket([]); setPaying(null); setOrderType('PICKUP'); setDiscount(null);
       setDone({ no: till.receiptNo(o), change_h });
       void printing.afterSale(o, change_h);
     } catch (e) { Alert.alert(t('Something went wrong'), t((e as Error).message)); }
@@ -95,15 +102,19 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
         <View key={l.key} style={[ui.row, s.line]}>
           <View style={ui.grow}>
             <T weight="600">{itemName(l.item, lang)}</T>
-            <T size="sm" muted>{[l.size.size, sar(l.size.price_h)].filter(Boolean).join(' · ')}</T>
+            <T size="sm" muted>{[l.size.size, sar(unitOf(l))].filter(Boolean).join(' · ')}</T>
+            {l.addons?.length ? <T size="sm" color={color.ink2}>+ {l.addons.map((a) => itemName(a, lang)).join(', ')}</T> : null}
           </View>
           <Pressable onPress={() => setBasket((b) => setQty(b, l.key, l.qty - 1))} accessibilityLabel={t('Less')} hitSlop={8} style={s.qtyBtn}><Ionicons name="remove" size={18} color={color.ink} /></Pressable>
           <T weight="700" style={{ minWidth: 26, textAlign: 'center' }}>{l.qty}</T>
           <Pressable onPress={() => setBasket((b) => setQty(b, l.key, l.qty + 1))} accessibilityLabel={t('More')} hitSlop={8} style={s.qtyBtn}><Ionicons name="add" size={18} color={color.ink} /></Pressable>
-          <T weight="600" style={{ minWidth: 64, textAlign: 'right' }}>{sar(l.qty * l.size.price_h)}</T>
+          <T weight="600" style={{ minWidth: 64, textAlign: 'right' }}>{sar(l.qty * unitOf(l))}</T>
         </View>
       )) : <T muted style={{ textAlign: 'center', paddingVertical: space.lg }}>{t('Tap items on the menu to add them.')}</T>}
       <View style={s.totals}>
+        {given ? <View style={ui.row}><T style={ui.grow} muted>{t('Subtotal')}</T><T muted>{sar(totals.subtotal_h)}</T></View> : null}
+        {given ? <View style={ui.row}><T style={ui.grow} color={color.accent}>{lang === 'ar' && given.name_ar ? given.name_ar : given.name_en}</T><T color={color.accent}>-{sar(totals.discount_h)}</T></View> : null}
+        {discount && discountWhy ? <Note tone="warn">{t('{name} is not given: {why}', { name: discountLabel(discount), why: t(WHY[discountWhy], { n: sar(discount.min_spend_h) }) })}</Note> : null}
         <View style={ui.row}><T style={ui.grow} weight="700" size="lg">{t('Total, VAT included')}</T><T weight="700" size="xl">{sar(totals.total_h)}</T></View>
         <View style={ui.row}><T style={ui.grow} muted>{t('VAT 15% included')}</T><T muted>{sar(totals.vat_h)}</T></View>
       </View>
@@ -111,7 +122,10 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
         <Button icon="cash" label={t('Cash')} onPress={() => setPaying('CASH')} disabled={!basket.length} style={ui.grow} />
         <Button icon="card" kind="dark" label={t('Card')} onPress={() => setPaying('CARD')} disabled={!basket.length} style={ui.grow} />
       </View>
-      {basket.length ? <Button kind="plain" label={t('Clear order')} onPress={() => setBasket([])} /> : null}
+      {basket.length && till.boot?.discounts?.length ? (
+        <Button kind="plain" icon="pricetag" label={discount ? `${t('Discount')}: ${discountLabel(discount)}` : t('Give a discount')} onPress={() => setPanel('discount')} />
+      ) : null}
+      {basket.length ? <Button kind="plain" label={t('Clear order')} onPress={() => { setBasket([]); setDiscount(null); }} /> : null}
     </Card>
   );
 
@@ -130,12 +144,24 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
         {side}
       </ScrollView>
 
-      <Sheet visible={!!sizeOf} onClose={() => setSizeOf(null)} title={sizeOf ? itemName(sizeOf, lang) : ''}>
-        {sizeOf?.sizes.map((z) => (
-          <Button key={`${z.price_id}${z.size}`} kind="plain" label={`${z.size ?? '—'} · ${sar(z.price_h)}`}
-            onPress={() => { setBasket((b) => addToBasket(b, sizeOf, z)); setSizeOf(null); }} />
-        ))}
-      </Sheet>
+      {itemOf ? <ItemSheet item={itemOf} till={till} onClose={() => setItemOf(null)}
+        onAdd={(z, adds) => { setBasket((b) => addToBasket(b, itemOf, z, 1, adds)); setItemOf(null); }} /> : null}
+      {panel === 'discount' ? (
+        <Sheet visible onClose={() => setPanel(null)} title={t('Give a discount')}>
+          <T muted>{t('Only the discounts set in the office can be given.')}</T>
+          {(till.boot?.discounts ?? []).map((d) => {
+            const why = discountProblem(d, subtotal, new Date());
+            return (
+              <View key={d.id} style={{ gap: 4 }}>
+                <Button kind={discount?.id === d.id ? 'dark' : 'plain'} label={`${discountLabel(d)}${why ? '' : ` · -${sar(discountAmount(d, subtotal))}`}`} disabled={!!why}
+                  onPress={() => { setDiscount(d); setPanel(null); }} />
+                {why ? <T size="sm" muted>{t(WHY[why], { n: sar(d.min_spend_h) })}</T> : null}
+              </View>
+            );
+          })}
+          {discount ? <Button kind="plain" icon="close" label={t('No discount')} onPress={() => { setDiscount(null); setPanel(null); }} /> : null}
+        </Sheet>
+      ) : null}
 
       {paying ? <PaySheet kind={paying} totalH={totals.total_h} onClose={() => setPaying(null)} onPay={pay} /> : null}
       {panel === 'sales' ? <SalesSheet till={till} printing={printing} onClose={() => setPanel(null)} /> : null}
@@ -143,6 +169,44 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
       {panel === 'zatca' ? <ZatcaSheet till={till} onClose={() => setPanel(null)} /> : null}
       {panel === 'close' ? <CloseShiftSheet till={till} onClose={() => setPanel(null)} /> : null}
     </View>
+  );
+}
+
+const WHY = { min_spend: 'Only for orders of {n} or more', not_yet: 'Not started yet', ended: 'Ended' } as const;
+
+/** Picking the size and add-ons of an item before it goes in the order. */
+function ItemSheet({ item, till, onClose, onAdd }: { item: PosItem; till: PosTill; onClose: () => void; onAdd: (z: PosSize, adds: PosAddon[]) => void }) {
+  const { t, lang } = useSession();
+  const groups = groupsFor(till.boot, item);
+  const [size, setSize] = useState<PosSize>(item.sizes[0]);
+  const [picked, setPicked] = useState<PosAddon[]>([]);
+  const problem = pickProblem(groups, picked);
+  const unit = size.price_h + picked.reduce((n, a) => n + a.price_h, 0);
+  const rule = (g: { min_pick: number; max_pick: number }) =>
+    g.min_pick && g.min_pick === g.max_pick ? t('Pick {n}', { n: g.min_pick })
+      : [g.min_pick ? t('Pick at least {n}', { n: g.min_pick }) : t('Optional'), g.max_pick ? t('at most {n}', { n: g.max_pick }) : ''].filter(Boolean).join(' · ');
+  return (
+    <Sheet visible onClose={onClose} title={itemName(item, lang)}>
+      {item.sizes.length > 1 ? (
+        <View style={{ gap: 6 }}>
+          <T weight="600">{t('Size')}</T>
+          <View style={[ui.row, { flexWrap: 'wrap' }]}>
+            {item.sizes.map((z) => <Chip key={`${z.price_id}${z.size}`} label={`${z.size ?? '—'} · ${sar(z.price_h)}`} on={z === size} onPress={() => setSize(z)} />)}
+          </View>
+        </View>
+      ) : null}
+      {groups.map((g) => (
+        <View key={g.id} style={{ gap: 6 }}>
+          <View style={ui.row}><T weight="600" style={ui.grow}>{itemName(g, lang)}</T><T size="sm" muted>{rule(g)}</T></View>
+          <View style={[ui.row, { flexWrap: 'wrap' }]}>
+            {g.addons.map((a) => <Chip key={a.id} label={`${itemName(a, lang)}${a.price_h ? ` +${sar(a.price_h)}` : ''}`} on={picked.some((x) => x.id === a.id)}
+              onPress={() => setPicked((p) => toggleAddon(g, p, a))} />)}
+          </View>
+        </View>
+      ))}
+      {problem ? <Note tone="info">{t(problem.need === 'more' ? 'Pick more in {g}' : 'Pick fewer in {g}', { g: itemName(problem.group, lang) })}</Note> : null}
+      <Button icon="add" label={`${t('Add to order')} · ${sar(unit)}`} disabled={!!problem} onPress={() => onAdd(size, picked)} />
+    </Sheet>
   );
 }
 

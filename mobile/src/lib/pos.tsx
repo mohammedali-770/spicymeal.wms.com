@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import {
   buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putShift, syncOutbox, updateOutbox, uuid, waitingCount,
-  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosOrder, type PosPayment, type PosShift, type SyncAnswer,
+  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosShift, type SyncAnswer,
 } from './pos-core';
 import { useSession } from './session';
 import { posData, posOutbox, tillKey, zatcaKey } from './storage';
@@ -177,10 +177,10 @@ export function usePosTill() {
     },
 
     /** Saves the sale on the iPad with the next receipt number, then tries to send it. */
-    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; customerName?: string; customerPhone?: string; note?: string }) {
+    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; discount?: PosDiscount | null; customerName?: string; customerPhone?: string; note?: string }) {
       if (!cashier || !shift) throw new Error('Open a shift first');
       const seq = ((await posData.get<number>('seq')) ?? boot?.last_seq ?? 0) + 1;
-      const order = buildOrder({ basket: a.basket, seq, cashierId: cashier.id, shiftUuid: shift.uuid, orderType: a.orderType, payments: a.payments,
+      const order = buildOrder({ basket: a.basket, seq, cashierId: cashier.id, shiftUuid: shift.uuid, orderType: a.orderType, payments: a.payments, discount: a.discount ?? null,
         customerName: a.customerName, customerPhone: a.customerPhone, note: a.note });
       await posData.set('seq', seq);
       const signed = await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
@@ -283,7 +283,7 @@ export function usePosTill() {
       if (!signsNow(boot, z) || !zkey.current || !z || !boot?.zatca) return null;
       const r = signNext(boot.zatca.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
         kind, number, uuid: uuid(), issuedAt: kind === 'invoice' ? o.created_at : (o.status_at ?? new Date().toISOString()),
-        lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, ...extra,
+        lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, discountH: o.discount_h, ...extra,
       });
       // one write moves the chain on and keeps the signed document with it; then the document goes to the outbox
       await saveZatca({ ...r.next, pending: r.invoice });
