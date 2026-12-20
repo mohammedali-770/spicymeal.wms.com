@@ -263,6 +263,32 @@ async function syncMenu(db, source, { nowMs = Date.now() } = {}) {
   return { items: all.size, incomplete };
 }
 
+/** LazyWait's discounts, for the branch POS discount list (posmenu.js fills it from here). All pages; amounts kept exact. */
+async function syncDiscounts(db, source, { nowMs = Date.now() } = {}) {
+  const all = [];
+  let cursor = null;
+  for (let page = 0; page < 20; page++) {
+    const r = await LW.withRetry(() => source.listDiscounts(cursor ? { cursor } : {}));
+    for (const d of (r?.discounts || [])) if (d && (d.discount_id || d.id)) all.push(d);
+    cursor = r?.next_cursor || null;
+    if (!cursor) break;
+  }
+  const seen = new Date(nowMs).toISOString();
+  const put = db.prepare(`INSERT INTO lw_discounts (lw_id, name, is_percentage, amount_p, minimum_spend_p, active, auto_apply, is_promo_code, promo_code, valid_from, valid_to, branch_ids, seen_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lw_id) DO UPDATE SET name=excluded.name, is_percentage=excluded.is_percentage, amount_p=excluded.amount_p,
+      minimum_spend_p=excluded.minimum_spend_p, active=excluded.active, auto_apply=excluded.auto_apply, is_promo_code=excluded.is_promo_code, promo_code=excluded.promo_code,
+      valid_from=excluded.valid_from, valid_to=excluded.valid_to, branch_ids=excluded.branch_ids, seen_at=excluded.seen_at`);
+  db.tx(() => {
+    for (const d of all) {
+      const ids = Array.isArray(d.branch_ids) && d.branch_ids.length ? JSON.stringify(d.branch_ids.map(String).slice(0, 200)) : null;
+      put.run(String(d.discount_id || d.id).slice(0, 80), d.name == null ? null : String(d.name).slice(0, 120), d.is_percentage ? 1 : 0,
+        d.amount == null ? null : S.toP(d.amount), d.minimum_spend == null ? null : S.toP(d.minimum_spend), d.active === false ? 0 : 1, d.auto_apply ? 1 : 0,
+        d.is_promo_code ? 1 : 0, d.promo_code == null ? null : String(d.promo_code).slice(0, 40), d.valid_from || null, d.valid_to || null, ids, seen);
+    }
+  });
+  return { discounts: all.length };
+}
+
 /**
  * Scheduler, called every minute by the server. Hourly at :05 → list pass for yesterday and today. At 05:30 Riyadh (after the 04:00
  * business-day cut-off) → night pass, the day check of the last 3 calendar days, the menu, and the after-night hook (alerts).
@@ -295,6 +321,7 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
         const r = await detailPass(db, source, { limit, detailFrom, nowMs });
         await reconcile(db, source, S.addDays(today, -3), yesterday, { nowMs });
         try { await syncMenu(db, source, { nowMs }); } catch (e) { log.error('Menu sync failed:', e.code || e.message); }
+        try { await syncDiscounts(db, source, { nowMs }); } catch (e) { log.error('Discount sync failed:', e.code || e.message); }
         if (afterNight) { try { afterNight(db, nowMs); } catch (e) { log.error('After-night job failed:', e.message); } }
         return r;
       }
@@ -306,4 +333,4 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
   };
 }
 
-module.exports = { MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };
+module.exports = { MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, syncDiscounts, scheduler, onPhone, phoneHooks, riyadhDay };

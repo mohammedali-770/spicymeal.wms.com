@@ -11,6 +11,31 @@ const LANG = getLang();
 const AR = {
   // ── Branch POS (test system) ──
   'Branch POS': 'نقاط البيع في الفروع',
+  // Branch POS: add-ons and discounts
+  'Add-ons': 'الإضافات', 'Pick': 'اختر', 'At least': 'على الأقل', 'Optional': 'اختياري', 'at most': 'بحد أقصى', 'free': 'مجانًا',
+  'Offered on': 'متاحة على', 'No add-ons': 'لا توجد إضافات',
+  'No add-on groups yet. Fill them from LazyWait, or add one.': 'لا توجد مجموعات إضافات بعد. املأها من LazyWait أو أضف مجموعة.',
+  'LazyWait’s menu has no add-on list, so the fill uses the extras seen in its orders: items sold with the same extras share one group. Filling again only adds what is new.':
+    'قائمة LazyWait لا تحتوي على قائمة إضافات، لذلك تُملأ من الإضافات الظاهرة في طلباته: الأصناف التي بيعت بالإضافات نفسها تشترك في مجموعة واحدة. الملء مرة أخرى يضيف الجديد فقط.',
+  'Fill from LazyWait': 'املأ من LazyWait', 'Add group': 'إضافة مجموعة',
+  'The iPads pick up changes the next time they are online. Prices include VAT.': 'تستلم أجهزة iPad التغييرات عند اتصالها التالي بالإنترنت. الأسعار شاملة الضريبة.',
+  'Groups added': 'المجموعات المضافة', 'Add-ons added': 'الإضافات المضافة', 'Items linked': 'الأصناف المربوطة', 'Price (SAR)': 'السعر (ريال)',
+  'Least to pick': 'أقل عدد للاختيار', 'Most to pick (0 = no limit)': 'أكبر عدد للاختيار (0 = بلا حد)', 'Offered on the tills': 'متاح على أجهزة البيع',
+  'Name, name in Arabic, price in SAR with VAT.': 'الاسم، والاسم بالعربية، والسعر بالريال شامل الضريبة.', 'Add an add-on': 'إضافة صنف إضافي',
+  'Offered on these menu items': 'متاحة على أصناف القائمة هذه', 'Search the menu': 'ابحث في القائمة',
+  'Edit add-on group': 'تعديل مجموعة الإضافات', 'Add an add-on group': 'إضافة مجموعة إضافات',
+  'Minimum order': 'الحد الأدنى للطلب', 'Every branch': 'كل الفروع',
+  'No discounts yet. Fill them from LazyWait, or add one.': 'لا توجد خصومات بعد. املأها من LazyWait أو أضف خصمًا.',
+  'Cashiers can only give a discount from this list.': 'لا يمنح الكاشير إلا خصمًا من هذه القائمة.', 'LazyWait has': 'لدى LazyWait',
+  'active discounts; the fill copies the ones not here yet, with VAT added to fixed amounts.': 'خصومات فعالة؛ الملء ينسخ غير الموجود هنا، مع إضافة الضريبة إلى المبالغ الثابتة.',
+  'Add discount': 'إضافة خصم', 'The iPads pick up changes the next time they are online. Amounts include VAT.': 'تستلم أجهزة iPad التغييرات عند اتصالها التالي بالإنترنت. المبالغ شاملة الضريبة.',
+  'Discounts added': 'الخصومات المضافة', 'Percent of the order': 'نسبة من الطلب', 'Fixed amount (SAR, VAT included)': 'مبلغ ثابت (ريال، شامل الضريبة)',
+  'Minimum order (SAR, VAT included)': 'الحد الأدنى للطلب (ريال، شامل الضريبة)', 'Valid from': 'ساري من', 'Valid until': 'ساري حتى',
+  'None ticked = every branch.': 'بدون تحديد = كل الفروع.', 'Edit discount': 'تعديل الخصم', 'Add a discount': 'إضافة خصم',
+  'Write the group’s name': 'اكتب اسم المجموعة', 'The least to pick is more than the most': 'أقل عدد للاختيار أكبر من أكبر عدد',
+  'Two add-ons in the group have the same name': 'إضافتان في المجموعة بالاسم نفسه', 'The group has fewer add-ons than the cashier must pick': 'عدد الإضافات في المجموعة أقل مما يجب على الكاشير اختياره',
+  'Write the discount’s name': 'اكتب اسم الخصم', 'Choose percent or amount': 'اختر نسبة أو مبلغًا', 'A discount cannot be more than 100%': 'لا يمكن أن يزيد الخصم على 100%',
+  'The last day is before the first day': 'آخر يوم قبل أول يوم', 'Unknown discount': 'خصم غير معروف', 'Add-on group not found': 'مجموعة الإضافات غير موجودة', 'Discount not found': 'الخصم غير موجود',
   // Branch POS: ZATCA
   'ZATCA': 'هيئة الزكاة',
   'Checks running': 'جارٍ الفحص',

@@ -82,6 +82,17 @@ CREATE TABLE IF NOT EXISTS lw_menu_items (
   prices TEXT,                                  -- JSON [{price_id, size, price}]
   seen_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lw_discounts (        -- LazyWait's discounts, read nightly; the branch POS fills its discount list from them
+  lw_id TEXT PRIMARY KEY, name TEXT,
+  is_percentage INTEGER NOT NULL DEFAULT 0,
+  amount_p INTEGER,                             -- percent, or riyals BEFORE VAT (LazyWait keeps fixed amounts without VAT), trillionths
+  minimum_spend_p INTEGER,                      -- riyals before VAT, trillionths
+  active INTEGER NOT NULL DEFAULT 1, auto_apply INTEGER NOT NULL DEFAULT 0,
+  is_promo_code INTEGER NOT NULL DEFAULT 0, promo_code TEXT,
+  valid_from TEXT, valid_to TEXT,
+  branch_ids TEXT,                              -- JSON array of LazyWait branch ids, or null for every branch
+  seen_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS lw_channel_rules (   -- one table, so a new delivery app is a row, not a code change
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('SOURCE','APP_LABEL')),

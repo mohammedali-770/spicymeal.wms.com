@@ -54,6 +54,7 @@ const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const POS = require('./pos');
 const PZ = require('./poszatca');
+const PM = require('./posmenu');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -528,6 +529,14 @@ route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, us
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
 route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
 // ZATCA e-invoicing (stage 4): the office sets the tax details and sees the invoices; the till links itself to ZATCA
+route('GET', '/api/pos/addons', POS_SEE, ({ db, user }) => PM.listAddons(db, user));
+route('POST', '/api/pos/addons', POS_MANAGE, ({ db, user, body }) => PM.saveGroup(db, user, body));
+route('PUT', '/api/pos/addons/:id', POS_MANAGE, ({ db, user, params, body }) => PM.saveGroup(db, user, body, params.id));
+route('POST', '/api/pos/addons/fill', POS_MANAGE, ({ db, user }) => PM.fillAddonsFromLazyWait(db, user));
+route('GET', '/api/pos/discounts', POS_SEE, ({ db, user }) => PM.listDiscounts(db, user));
+route('POST', '/api/pos/discounts', POS_MANAGE, ({ db, user, body }) => PM.saveDiscount(db, user, body));
+route('PUT', '/api/pos/discounts/:id', POS_MANAGE, ({ db, user, params, body }) => PM.saveDiscount(db, user, body, params.id));
+route('POST', '/api/pos/discounts/fill', POS_MANAGE, ({ db, user }) => PM.fillDiscountsFromLazyWait(db, user));
 route('GET', '/api/pos/zatca', POS_MANAGE, ({ db }) => PZ.overview(db));
 route('PUT', '/api/pos/zatca/settings', POS_MANAGE, ({ db, user, body }) => PZ.saveSettings(db, user, body));
 route('GET', '/api/pos/zatca/invoices', POS_MANAGE, ({ db, query }) => PZ.invoices(db, query));
