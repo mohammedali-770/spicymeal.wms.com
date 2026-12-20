@@ -56,6 +56,15 @@ TEST_DATABASE_URL=postgresql://localhost/wms_test npm test
 
 Each test gets its own empty schema. The SQLite file-backup test is skipped there.
 
+## Administrator authenticator
+
+Administrators need an authenticator code at sign-in (`src/mfa.js`). Right after this is deployed, each administrator
+should sign in and scan the QR code at once: until they do, their password alone opens the setup screen.
+
+Locked out (lost phone, and no other administrator to reset it): set `ADMIN_MFA=off` on the server, sign in, have the
+authenticator reset or set up again, then remove `ADMIN_MFA` at once. The tests run with it off (`test/setup.js`),
+except `test/mfa.test.js`.
+
 ## Spicy Meal App
 
 The Spicy Meal App screens read the customer app's own Supabase project. Set, on the server only (never `VITE_` or in

@@ -211,6 +211,7 @@ async function router(quiet) {
   quiet = quiet === true;
   if (!state.me) return;
   if (state.me.must_change_password) return renderFirstPassword();
+  if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   const { path, query } = parseHash();
   const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me) };
   let page = null, params = {};
@@ -476,7 +477,7 @@ function formTouched(root) {
 }
 function canAutoRefresh() {
   const main = $('#main-old') || $('#main');
-  if (!state.me || state.me.must_change_password || !main || document.hidden) return false;
+  if (!state.me || state.me.must_change_password || state.me.needs_authenticator || !main || document.hidden) return false;
   if (!LIVE_SCREENS.has(parseHash().path) || state.dirty || live.sending) return false;
   if ($('.modal-bg') || $('.scan-back')) return false;
   const a = document.activeElement;
@@ -626,7 +627,7 @@ function quickItems() {
   return items;
 }
 function openQuick() {
-  if ($('.quick-bg') || !state.me || state.me.must_change_password) return;
+  if ($('.quick-bg') || !state.me || state.me.must_change_password || state.me.needs_authenticator) return;
   const opener = document.activeElement;
   const items = quickItems();
   // with nothing typed: pinned screens first, then the ones opened lately, then everything else
@@ -760,6 +761,7 @@ function renderLogin() {
       <div><h2 style="margin:0 0 4px">Sign in</h2><div class="muted">Use the account provided by the warehouse.</div></div>
       <label class="f">Username<input class="input" name="email" type="text" autocomplete="username" required autofocus></label>
       <label class="f">Password<input class="input" name="password" type="password" autocomplete="current-password" required></label>
+      <label class="f" id="lcode" hidden>Code from your authenticator app<input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456"></label>
       <div id="lerr" class="note bad" hidden></div>
       <button class="btn primary lg">Sign in</button>
     </form></div></div>`;
@@ -769,14 +771,52 @@ function renderLogin() {
     const btn = $('button', e.target);
     btn.disabled = true;
     try {
-      await api('POST', '/api/login', { email: f.get('email'), password: f.get('password') });
+      await api('POST', '/api/login', { email: f.get('email'), password: f.get('password'), ...(f.get('code') ? { code: f.get('code') } : {}) });
       state.me = await GET('/api/me');
       if (!location.hash || location.hash === '#/') location.hash = '#/' + startScreen();
       // No saved choice yet: keep the language picked on the sign-in page.
       if (!state.me.lang) await api('PUT', '/api/me/lang', { lang: LANG }).catch(() => {});
       else if (state.me.lang !== LANG && await setLang(state.me.lang, false)) return;
       router();
-    } catch (err) { $('#lerr').hidden = false; $('#lerr').textContent = err.message; btn.disabled = false; }
+    } catch (err) {
+      if (err.data?.need_code) { $('#lcode').hidden = false; const c = $('[name=code]', e.target); c.required = true; c.value = ''; c.focus(); }
+      $('#lerr').hidden = false; $('#lerr').textContent = err.message; btn.disabled = false;
+    }
+  };
+}
+
+// An administrator's first sign-in without an authenticator: scan a QR code, then type the first code.
+async function renderAuthenticatorSetup() {
+  $('#app').innerHTML = `<div class="login">
+    <div class="login-art">
+      <span class="login-medal"><img class="login-logo" src="/logo.png" alt="SpicyMeal logo"></span>
+      <div><h1><span>SpicyMeal</span><br>ERP System</h1><p>Welcome, ${esc(state.me.name)}. Administrators sign in with a password and a code from an authenticator app. Set it up once to continue.</p></div>
+    </div>
+    <div class="login-form">${langSwitch()}<form id="af" autocomplete="off">
+      <div><h2 style="margin:0 0 4px">Set up your authenticator</h2><div class="muted">Open Google Authenticator or Microsoft Authenticator on your phone, add an account and scan this code.</div></div>
+      <div id="aqr" style="text-align:center"><div class="muted">Loading…</div></div>
+      <label class="f">Code shown in the app<input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" required></label>
+      <div id="aerr" class="note bad" hidden></div>
+      <button class="btn primary lg">Turn on and continue</button>
+      <button type="button" class="btn" id="aout">Sign out</button>
+    </form></div></div>`;
+  $('#aout').onclick = async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; renderLogin(); };
+  const err = (m) => { $('#aerr').hidden = false; $('#aerr').textContent = m; };
+  try {
+    const r = await api('POST', '/api/me/authenticator/start', {});
+    $('#aqr').innerHTML = `<img src="${esc(r.qr)}" alt="QR code" style="width:200px;height:200px;background:#fff;border-radius:8px">
+      <div class="muted" style="margin-top:6px">Can’t scan? Type this key in the app:</div><div class="code" data-noi18n style="font-weight:600;letter-spacing:1px">${esc(r.secret)}</div>`;
+  } catch (x) { err(x.message); }
+  $('#af').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('button.primary', e.target); btn.disabled = true;
+    try {
+      await api('POST', '/api/me/authenticator/confirm', { code: new FormData(e.target).get('code') });
+      state.me = await GET('/api/me');
+      toast('Authenticator turned on');
+      if (!location.hash || location.hash === '#/') location.hash = '#/' + startScreen();
+      router();
+    } catch (x) { err(x.message); btn.disabled = false; }
   };
 }
 

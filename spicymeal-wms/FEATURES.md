@@ -420,7 +420,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Administration
 
-- **Users.** Add people, switch them off and reset passwords.
+- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.
@@ -444,6 +444,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 - **Own passwords.** Every account starts with its own temporary password and must choose a new one at first
   sign-in. Easy passwords are refused.
+- **Authenticator for administrators.** An administrator signs in with their password and the 6-digit code from an
+  authenticator app (Google or Microsoft Authenticator). The first time, the ERP shows a QR code to scan, and nothing
+  else opens until it is set up. Each code works once, and a wrong code counts like a wrong password. Another
+  administrator can reset it under Users (a lost phone). `ADMIN_MFA=off` on the server turns it off for everyone, only
+  to get back in after a lock-out (`src/mfa.js`).
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
 - **Permissions are checked on the server.** Hiding a screen is not the protection: the server refuses anything

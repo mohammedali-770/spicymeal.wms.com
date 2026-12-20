@@ -41,7 +41,7 @@ async function AdminUsers(main) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Branch / source</th><th>Status</th><th></th></tr></thead><tbody>
     ${list.map((u) => `<tr class="${u.active ? '' : 'dim'}" data-s="${esc((u.name + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.name)}</b></td><td class="code" data-noi18n>${esc(u.username)}</td>
       <td>${esc(u.role === 'WAREHOUSE_MANAGER' ? 'Manager' : ROLE_LABEL[u.role] || u.role)}</td><td>${where(u)}</td><td>${status(u)}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}${u.has_authenticator ? ` <button class="btn sm" data-mfa="${u.id}">Reset authenticator</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="card-b muted">Drivers are added by the warehouse manager under Drivers, and technicians by the maintenance supervisor. You can reset their passwords here.</div></div></div>`;
   $('#usearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
@@ -57,7 +57,12 @@ async function AdminUsers(main) {
     await showTempPassword('User created', made); router();
   };
   main.addEventListener('click', async (e) => {
-    const ed = e.target.dataset.edit, rs = e.target.dataset.reset;
+    const ed = e.target.dataset.edit, rs = e.target.dataset.reset, mf = e.target.dataset.mfa;
+    if (mf) {
+      const u = list.find((x) => x.id === Number(mf));
+      if (!await modal({ title: `Reset authenticator for ${u.name}?`, body: '<p>Use this when they lost their phone. They are signed out everywhere and scan a new QR code at their next sign-in.</p>', ok: 'Reset authenticator' })) return;
+      try { await api('POST', `/api/admin/users/${u.id}/reset-authenticator`, {}); toast('Authenticator reset'); router(); } catch (err) { toast(err.message, true); }
+    }
     if (ed) {
       const u = list.find((x) => x.id === Number(ed));
       const v = await formModal({ title: `Edit ${u.name}`, fields: [{ name: 'name', label: 'Name', value: u.name, required: true },
