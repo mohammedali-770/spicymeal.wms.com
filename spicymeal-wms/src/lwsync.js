@@ -153,12 +153,15 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
     // urgent detail: Delivery drivers needs payments and staff yes/no the same day for generic deliveries (dtrules.needsDetail)
     if (urgent && kind === 'HOURLY') {
       const secret = S.secretFromEnv();
-      const todo = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
-                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to).filter((o) => DR.needsDetail(o)).slice(0, MAX_URGENT_DETAIL);
+      const all = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
+                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to);
       counts.details ||= 0;
       st.tried ||= [];
+      // the cap is for the whole run, continuations included: details already read and orders that could not be read count
+      const tried = new Set(st.tried);
+      const budget = Math.max(0, MAX_URGENT_DETAIL - counts.details - st.tried.length);
+      const todo = all.filter((o) => !tried.has(o.order_ref) && DR.needsDetail(o)).slice(0, budget);
       for (const { order_ref } of todo) {
-        if (st.tried.includes(order_ref)) continue;   // could not be read earlier in this run
         if (late()) { save(true); return { run, ...counts, failed, stopped: true }; }
         let d;
         try { d = await retry(() => source.getOrder(order_ref)); } catch { failed.push(`detail ${order_ref.slice(0, 8)}`); st.tried.push(order_ref); progressed = true; continue; }
@@ -203,23 +206,26 @@ function rebuildTouched(db, touched) {
  */
 async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01', nowMs = Date.now(), sleep, secret = S.secretFromEnv(), deadline = Infinity, runId = null } = {}) {
   const nowIso = isoNow(nowMs);
-  let run = runId, counts = { orders: 0, details: 0, requests: 0 }, failuresBefore = 0;
+  let run = runId, counts = { orders: 0, details: 0, requests: 0 }, failuresBefore = 0, tried = [];
   if (runId) {   // going on with tonight's pass (it stopped at the deadline or was cut off)
     const r = db.prepare('SELECT * FROM lw_sync_runs WHERE id = ?').get(runId);
     counts = { orders: 0, details: r.details || 0, requests: r.requests || 0 };
     db.prepare('UPDATE lw_sync_runs SET heartbeat_at=? WHERE id=?').run(isoNow(Date.now()), runId);
-    try { failuresBefore = JSON.parse(r.resume || '{}').failures || 0; } catch { /* none */ }
-    limit = Math.max(0, limit - counts.details);
+    try { const st = JSON.parse(r.resume || '{}'); failuresBefore = st.failures || 0; tried = Array.isArray(st.tried) ? st.tried : []; } catch { /* none */ }
+    limit = Math.max(0, limit - counts.details - tried.length);
   } else run = startRun(db, 'NIGHT', detailFrom, riyadhDay(nowMs), nowMs);
   const retry = (fn) => LW.withRetry(async () => { counts.requests++; return fn(); }, sleep ? { sleep } : {});
   // archive orders are read too: the archive has no menu lines, and Customer insights needs their phones (via its hook)
   const origins = "('SYNC','ARCHIVE')";
+  // orders that could not be read earlier tonight are skipped, so a continuation reaches the others (the LIMIT leaves room for them)
+  const triedSet = new Set(tried);
   const todo = db.prepare(`SELECT order_ref FROM lw_orders WHERE detail_at IS NULL AND origin IN ${origins} AND cal_date >= ? AND cal_date < ?
-                           ORDER BY cal_date DESC, order_ref LIMIT ?`).all(detailFrom, riyadhDay(nowMs), limit);
+                           ORDER BY cal_date DESC, order_ref LIMIT ?`).all(detailFrom, riyadhDay(nowMs), limit + tried.length)
+    .filter((o) => !triedSet.has(o.order_ref)).slice(0, limit);
   const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
   const touched = new Set();
   let failures = failuresBefore;
-  const save = (paused = false) => saveProgress(db, run, { counts, failures }, { paused });
+  const save = (paused = false) => saveProgress(db, run, { counts, failures, tried }, { paused });
   let progressed = false;   // at least one order per call
   for (const { order_ref } of todo) {
     if (progressed && Date.now() >= deadline) {
@@ -229,8 +235,8 @@ async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01'
     }
     let d;
     progressed = true;
-    try { d = await retry(() => source.getOrder(order_ref)); } catch (e) { failures++; if (failures > 50) break; continue; }
-    if (!d || !d.order_ref || !d.date) { failures++; continue; }
+    try { d = await retry(() => source.getOrder(order_ref)); } catch (e) { failures++; tried.push(order_ref); save(); if (failures > 50) break; continue; }
+    if (!d || !d.order_ref || !d.date) { failures++; tried.push(order_ref); save(); continue; }
     const before = db.prepare('SELECT origin, channel_group, channel FROM lw_orders WHERE order_ref = ?').get(order_ref);
     const m = mapOrder(d, { rules, cutoffOf, secret, detail: d, nowIso });
     if (before && before.origin === 'ARCHIVE') {
