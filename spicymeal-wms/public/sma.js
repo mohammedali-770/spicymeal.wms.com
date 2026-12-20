@@ -1,7 +1,8 @@
 'use strict';
 /* SpicyMeal ERP — the Spicy Meal App: the admin console of the customer ordering app, inside the ERP.
    Every screen reads the app's own database through the server (/api/sma/...). Figures in SAR, days in Riyadh time.
-   Changes (order status, pausing items, prices...) still happen in the app's own console for now. */
+   Changes are the app's own actions, made by the server as the app's "ERP" administrator account, so the app's rules
+   decide what is allowed; the ERP's change log records who asked. */
 
 const SMA_STATUS = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
 const SMA_BADGE = { received: 'SUBMITTED', preparing: 'SUBMITTED', ready: 'SUBMITTED', out_for_delivery: 'SUBMITTED', delivered: 'RECEIVED', cancelled: 'REJECTED' };
@@ -15,14 +16,25 @@ const smaTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone
 const smaStatus = (s) => `<span class="badge b-${SMA_BADGE[s] || 'DRAFT'}">${esc(SMA_STATUS[s] || s || '—')}</span>`;
 const smaYes = (b) => (b ? '<span class="badge b-RECEIVED">On</span>' : '<span class="badge b-DRAFT">Off</span>');
 
-/** Says plainly when the server has not been given the app's address and key yet; returns true when connected. */
+/** Says plainly when the server has not been given the app's address and key yet; returns { connected, can_edit } when connected. */
 async function smaReady(main, title) {
   const s = await GET('/api/sma/status');
-  if (s.connected) return true;
+  if (s.connected) return s;
   main.innerHTML = head(title) + `<div class="empty"><b>The Spicy Meal App is not connected yet.</b><br>
     <span>The ERP server needs the app's Supabase address and service key (SMA_SUPABASE_URL and SMA_SERVICE_ROLE_KEY). Ask the administrator to add them to the server settings.</span></div>`;
   return false;
 }
+
+const SMA_MINUTES = [[30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [360, '6 hours'], [720, '12 hours']];
+const SMA_ITEM_REASONS = [['out_of_stock', 'Out of stock'], ['supplier_delay', 'Supplier delay'], ['equipment_down', 'Equipment down'], ['quality_hold', 'Quality hold'], ['other', 'Other']];
+const SMA_DELIVERY_REASONS = [['no_driver', 'No driver'], ['weather', 'Weather'], ['kitchen_overload', 'Kitchen too busy'], ['area_incident', 'Incident in the area'], ['other', 'Other']];
+const SMA_NEXT = { received: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['out_for_delivery', 'delivered', 'cancelled'], out_for_delivery: ['delivered', 'cancelled'] };
+const smaNoEdit = '<div class="note"><span>Changes are not set up yet: the server needs the app\'s ERP account (SMA_ERP_EMAIL, SMA_ERP_PASSWORD, SMA_ERP_TOTP_SECRET).</span></div>';
+/** The fields of a "close for a while" pop-up: how long, why, and a note. */
+const smaPauseFields = (reasons) => `<label class="f">How long<select class="input" name="minutes">${SMA_MINUTES.map(([m, l]) => `<option value="${m}">${esc(tr(l))}</option>`).join('')}</select></label>
+  <label class="f">Reason<select class="input" name="reason">${reasons.map(([k, l]) => `<option value="${k}">${esc(tr(l))}</option>`).join('')}</select></label>
+  <label class="f">Note (optional)<input class="input" name="note" maxlength="300" dir="auto"></label>
+  <p class="muted">It opens again by itself when the time is up.</p>`;
 
 /** A small table of totals grouped by branch, order type or payment. */
 function smaGroupTable(title, rows, label) {
@@ -87,7 +99,8 @@ async function SmaOrders(main, _p, q) {
 }
 
 async function SmaOrder(main, p) {
-  if (!await smaReady(main, 'App Order')) return;
+  const st = await smaReady(main, 'App Order');
+  if (!st) return;
   const { order: o, items } = await GET(`/api/sma/orders/${encodeURIComponent(p.id)}`);
   const addr = o.address_snapshot || null;
   const line = (l, v) => `<tr><td colspan="3">${l}</td><td class="num">${smaSar(v)}</td></tr>`;
@@ -105,41 +118,115 @@ async function SmaOrder(main, p) {
         ${o.coupon_code ? `<tr><td>Promo code</td><td data-noi18n>${esc(o.coupon_code)}</td></tr>` : ''}
         ${o.loyalty_points_earned || o.loyalty_points_redeemed ? `<tr><td>Loyalty points</td><td><span>Earned</span> <span data-noi18n>${smaN(o.loyalty_points_earned)}</span> · <span>Used</span> <span data-noi18n>${smaN(o.loyalty_points_redeemed)}</span></td></tr>` : ''}
       </tbody></table></div></div></div>
+    ${smaOrderActions(o, st)}
     <div class="card"><div class="card-h"><h2>Items</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price (SAR)</th><th class="num">Total (SAR)</th></tr></thead><tbody>
       ${items.map((i) => `<tr><td data-noi18n dir="auto">${esc((LANG === 'ar' && i.name_ar) || i.name_en)}${i.variant_name_en ? ` · ${esc((LANG === 'ar' && i.variant_name_ar) || i.variant_name_en)}` : ''}${i.note ? `<div class="muted">${esc(i.note)}</div>` : ''}</td>
         <td class="num">${smaN(i.quantity)}</td><td class="num">${smaSar(i.unit_price)}</td><td class="num">${smaSar(i.line_total)}</td></tr>`).join('')}</tbody>
       <tfoot>${line('Subtotal', o.subtotal)}${+o.delivery_fee ? line('Delivery fee', o.delivery_fee) : ''}${+o.discount_amount ? line('Discount', -o.discount_amount) : ''}${+o.loyalty_discount_amount ? line('Points discount', -o.loyalty_discount_amount) : ''}${+o.comp_discount_amount ? line('Comped', -o.comp_discount_amount) : ''}${line('VAT', o.vat_amount)}<tr><td colspan="3"><b>Total</b></td><td class="num"><b>${smaSar(o.total)}</b></td></tr></tfoot></table></div></div>`;
+  const again = () => SmaOrder(main, p);
+  for (const b of $$('[data-to]', main)) {
+    b.onclick = () => busy(b, async () => {
+      const to = b.dataset.to, paidCard = o.payment_status === 'paid' && o.payment_method !== 'cash';
+      const ok = await modal({ title: to === 'cancelled' ? tr('Cancel this order?') : `${tr('Move the order to')} ${tr(SMA_STATUS[to])}?`,
+        body: to === 'cancelled' ? `<p>${esc(tr('The customer is told the order is cancelled. This cannot be undone.'))}</p>${paidCard ? `<p class="note warn">${esc(tr('It was paid by card: the app refunds it automatically. Do not refund it by hand as well.'))}</p>` : ''}`
+          : `<p>${esc(tr('The customer gets the matching notification from the app.'))}</p>`,
+        ok: to === 'cancelled' ? 'Cancel order' : 'Move', okClass: to === 'cancelled' ? 'danger' : 'primary', cancel: 'Keep as it is' });
+      if (!ok) return;
+      await api('POST', `/api/sma/orders/${encodeURIComponent(o.id)}/status`, { status: to, order_number: o.order_number });
+      toast(tr('Order updated in the app')); again();
+    });
+  }
+  const retry = $('[data-pos-retry]', main);
+  if (retry) retry.onclick = () => busy(retry, async () => {
+    if (!await modal({ title: tr('Send this order to the POS again?'), body: `<p>${esc(tr('The kitchen gets a new ticket if the POS accepts it.'))}</p>`, ok: 'Send again' })) return;
+    await api('POST', `/api/sma/orders/${encodeURIComponent(o.id)}/pos-retry`); toast(tr('Sent to the POS again')); again();
+  });
+  const hand = $('[data-pos-hand]', main);
+  if (hand) hand.onclick = () => busy(hand, async () => {
+    const n = await modal({ title: tr('Mark as handled by hand at the POS?'), body: `<p>${esc(tr('Use this when the order was entered at the till by hand. The app stops warning about it.'))}</p>`, input: 'What was done', ok: 'Mark as handled' });
+    if (!n) return;
+    await api('POST', `/api/sma/orders/${encodeURIComponent(o.id)}/pos-handled`, { note: n }); toast(tr('Marked as handled')); again();
+  });
+}
+/** The buttons that change an order: the next statuses the app allows, and the POS fixes. */
+function smaOrderActions(o, st) {
+  const next = SMA_NEXT[o.status] || [];
+  const posStuck = o.status !== 'cancelled' && (['failed', 'blocked', 'confirmation_required'].includes(o.lazywait_sync_state) || o.sync_status === 'failed');
+  if (!next.length && !posStuck) return '';
+  if (!st.can_edit) return `<div class="card"><div class="card-h"><h2>Change this order</h2></div><div class="card-b">${smaNoEdit}</div></div>`;
+  return `<div class="card no-print"><div class="card-h"><h2>Change this order</h2></div><div class="card-b row">
+    ${next.map((to) => `<button class="btn ${to === 'cancelled' ? 'danger' : 'primary'}" data-to="${to}">${to === 'cancelled' ? 'Cancel order' : `<span>Move to</span> <span>${esc(SMA_STATUS[to])}</span>`}</button>`).join('')}
+    ${posStuck ? '<button class="btn" data-pos-retry>Send to the POS again</button><button class="btn" data-pos-hand>Handled by hand at the POS</button>' : ''}</div></div>`;
 }
 
 // ───────────────────────── Menu ─────────────────────────
 async function SmaMenu(main, _p, q) {
-  if (!await smaReady(main, 'App Menu')) return;
-  const d = await GET('/api/sma/menu');
+  const st = await smaReady(main, 'App Menu');
+  if (!st) return;
+  const d = await GET('/api/sma/menu?' + qs({ branch: q.branch || '' }));
+  const at = !!d.branch, edit = at && st.can_edit;
+  const closedTag = (c) => (c ? `<span class="badge b-REJECTED">${c.untimed ? esc('Closed') : `<span>Closed until</span> <span data-noi18n>${smaTime(c.until).slice(12)}</span>`}</span>` : '');
+  const btn = (c, attrs) => (!edit ? '' : c ? `<button class="btn sm" data-reopen ${attrs}>Reopen</button>` : `<button class="btn sm" data-close ${attrs}>Close for a while</button>`);
   const w = String(q.q || '').trim().toLowerCase();
   const hit = (p) => !w || `${p.name_en} ${p.name_ar}`.toLowerCase().includes(w);
   main.innerHTML = head('App Menu', 'Categories, items, sizes and prices as customers see them in the app')
-    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}"></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`
+    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}"></label>
+      <label class="f">Branch<select class="input" name="branch"><option value="">${esc(tr('All branches (the menu itself)'))}</option>${d.branches.map((b) => opt(b.id, (LANG === 'ar' && b.name_ar) || b.name_en, q.branch)).join('')}</select></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    ${at ? `<div class="note"><span>Showing what is closed at this branch now. A closed item or size cannot be ordered there until it opens again by itself, or you reopen it.</span></div>` : '<div class="note"><span>Choose a branch to see and change what is closed there now.</span></div>'}
+    ${at && !st.can_edit ? smaNoEdit : ''}`
     + d.categories.map((c) => {
       const items = d.products.filter((p) => p.category_id === c.id && hit(p));
       if (!items.length) return '';
-      return `<div class="card"><div class="card-h"><h2 data-noi18n>${smaName(c)}</h2>${c.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th></tr></thead><tbody>
+      return `<div class="card"><div class="card-h"><h2 data-noi18n>${smaName(c)}</h2>${c.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th>${at ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
         ${items.map((p) => `<tr><td data-noi18n dir="auto"><b>${smaName(p)}</b></td>
-          <td data-noi18n>${p.variants.map((v) => `${esc((LANG === 'ar' && v.name_ar) || v.name_en)} <span class="muted">${smaSar(v.price)}</span>${v.is_active ? '' : ' (off)'}`).join('<br>') || '<span class="muted">—</span>'}</td>
-          <td class="num">${smaSar(p.price)}</td><td class="num">${p.calories ?? '—'}</td><td>${smaYes(p.earns_loyalty_points)}</td><td>${smaYes(p.is_active)}</td></tr>`).join('')}</tbody></table></div></div>`;
+          <td>${p.variants.map((v) => `<div class="row" style="gap:6px;margin:2px 0"><span data-noi18n>${esc((LANG === 'ar' && v.name_ar) || v.name_en)}</span> <span class="muted" data-noi18n>${smaSar(v.price)}</span>${v.is_active ? '' : ' <span class="muted">(off)</span>'} ${closedTag(v.closed)} ${btn(v.closed, `data-variant="${esc(v.id)}" data-name="${esc(v.name_en)}"`)}</div>`).join('') || '<span class="muted">—</span>'}</td>
+          <td class="num">${smaSar(p.price)}</td><td class="num">${p.calories ?? '—'}</td><td>${smaYes(p.earns_loyalty_points)}</td><td>${smaYes(p.is_active)} ${closedTag(p.closed)}</td>
+          ${at ? `<td class="no-print">${btn(p.closed, `data-product="${esc(p.id)}" data-name="${esc(p.name_en)}"`)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`;
     }).join('');
   const f = $('#sma-f', main);
   f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-menu?${qs(Object.fromEntries(new FormData(f)))}`; };
+  const target = (b) => ({ branch_id: d.branch, ...(b.dataset.variant ? { variant_id: b.dataset.variant } : { product_id: b.dataset.product }) });
+  for (const b of $$('[data-close]', main)) {
+    b.onclick = async () => {
+      const done = await dialog({ title: `${tr('Close for a while')}: ${b.dataset.name}`, rawTitle: true, ok: 'Close', okClass: 'danger', body: smaPauseFields(SMA_ITEM_REASONS),
+        onOk: async (form) => { await api('POST', '/api/sma/menu/close', { ...target(b), ...Object.fromEntries(new FormData(form)) }); return true; } });
+      if (done) { toast(tr('Closed in the app')); SmaMenu(main, _p, q); }
+    };
+  }
+  for (const b of $$('[data-reopen]', main)) {
+    b.onclick = () => busy(b, async () => {
+      await api('POST', '/api/sma/menu/reopen', target(b)); toast(tr('Reopened in the app')); SmaMenu(main, _p, q);
+    });
+  }
 }
 
 // ───────────────────────── Branches ─────────────────────────
 async function SmaBranches(main) {
-  if (!await smaReady(main, 'App Branches')) return;
+  const st = await smaReady(main, 'App Branches');
+  if (!st) return;
   const rows = await GET('/api/sma/branches');
   main.innerHTML = head('App Branches', 'Each branch in the customer app: open for pickup and delivery, fees and delivery time')
-    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Shown</th><th>Pickup</th><th>Delivery</th><th class="num">Delivery fee</th><th class="num">Minimum order</th><th class="num">Delivery minutes</th><th>Phone</th></tr></thead><tbody>
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Shown</th><th>Pickup</th><th>Delivery</th><th class="num">Delivery fee</th><th class="num">Minimum order</th><th class="num">Delivery minutes</th><th>Phone</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
       ${rows.map((b) => `<tr><td data-noi18n dir="auto"><b>${smaName(b)}</b><div class="muted">${esc((LANG === 'ar' && b.address_ar) || b.address_en || '')}</div></td><td>${smaYes(b.is_active)}</td><td>${smaYes(b.pickup_enabled)}</td>
         <td>${smaYes(b.delivery_enabled)}${b.delivery_temporarily_closed ? ` <span class="badge b-REJECTED">Paused</span>${b.delivery_closed_until ? ` <span class="muted"><span>until</span> <span data-noi18n>${smaTime(b.delivery_closed_until)}</span></span>` : ''}` : ''}</td>
-        <td class="num">${smaSar(b.delivery_fee)}</td><td class="num">${smaSar(b.min_delivery_order)}</td><td class="num">${b.estimated_delivery_minutes ?? '—'}</td><td dir="ltr" data-noi18n>${esc(b.phone || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No branches.</td></tr>'}</tbody></table></div></div>`;
+        <td class="num">${smaSar(b.delivery_fee)}</td><td class="num">${smaSar(b.min_delivery_order)}</td><td class="num">${b.estimated_delivery_minutes ?? '—'}</td><td dir="ltr" data-noi18n>${esc(b.phone || '')}</td>
+        ${st.can_edit ? `<td class="no-print nowrap">${b.delivery_enabled ? (b.delivery_temporarily_closed ? `<button class="btn sm" data-resume="${esc(b.id)}">Resume delivery</button>` : `<button class="btn sm" data-pause="${esc(b.id)}">Pause delivery</button>`) : ''}</td>` : ''}</tr>`).join('') || '<tr><td colspan="8" class="muted">No branches.</td></tr>'}</tbody></table></div></div>
+    ${st.can_edit ? '' : smaNoEdit}`;
+  const name = (bid) => { const b = rows.find((x) => x.id === bid); return b ? ((LANG === 'ar' && b.name_ar) || b.name_en) : ''; };
+  for (const btn of $$('[data-pause]', main)) {
+    btn.onclick = async () => {
+      const bid = btn.dataset.pause;
+      const done = await dialog({ title: `${tr('Pause delivery')}: ${name(bid)}`, rawTitle: true, ok: 'Pause delivery', okClass: 'danger', body: `<p>${esc(tr('Customers cannot order delivery from this branch until it opens again. Pickup stays open.'))}</p>${smaPauseFields(SMA_DELIVERY_REASONS)}`,
+        onOk: async (f) => { await api('POST', `/api/sma/branches/${encodeURIComponent(bid)}/delivery-pause`, Object.fromEntries(new FormData(f))); return true; } });
+      if (done) { toast(tr('Delivery paused in the app')); SmaBranches(main); }
+    };
+  }
+  for (const btn of $$('[data-resume]', main)) {
+    btn.onclick = () => busy(btn, async () => {
+      if (!await modal({ title: `${tr('Resume delivery')}: ${name(btn.dataset.resume)}?`, body: `<p>${esc(tr('Customers can order delivery from this branch again right away.'))}</p>`, ok: 'Resume delivery' })) return;
+      await api('POST', `/api/sma/branches/${encodeURIComponent(btn.dataset.resume)}/delivery-resume`); toast(tr('Delivery resumed in the app')); SmaBranches(main);
+    });
+  }
 }
 
 // ───────────────────────── Reports ─────────────────────────
@@ -182,11 +269,28 @@ async function SmaCoupons(main) {
 }
 
 async function SmaComps(main) {
-  if (!await smaReady(main, 'Comped Customers')) return;
+  const st = await smaReady(main, 'Comped Customers');
+  if (!st) return;
   const rows = await GET('/api/sma/comps');
-  main.innerHTML = head('Comped Customers', 'Customers whose app orders are free (hospitality)')
-    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Customer</th><th>Phone</th><th>Note</th><th>Added</th><th>On</th></tr></thead><tbody>
-      ${rows.map((c) => `<tr><td dir="auto" data-noi18n>${esc(c.full_name || '—')}</td><td dir="ltr" data-noi18n>${esc(c.phone || '')}</td><td dir="auto" data-noi18n>${esc(c.note || '')}</td><td class="nowrap" data-noi18n>${smaTime(c.added_at)}</td><td>${smaYes(c.is_active)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No comped customers.</td></tr>'}</tbody></table></div></div>`;
+  main.innerHTML = head('Comped Customers', 'Customers whose app orders are free (hospitality)', st.can_edit ? '<button class="btn primary" data-add>Add a customer</button>' : '')
+    + (st.can_edit ? '' : smaNoEdit)
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Customer</th><th>Phone</th><th>Note</th><th>Added</th><th>On</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${rows.map((c) => `<tr><td dir="auto" data-noi18n>${esc(c.full_name || '—')}</td><td dir="ltr" data-noi18n>${esc(c.phone || '')}</td><td dir="auto" data-noi18n>${esc(c.note || '')}</td><td class="nowrap" data-noi18n>${smaTime(c.added_at)}</td><td>${smaYes(c.is_active)}</td>
+      ${st.can_edit ? `<td class="no-print">${c.profile_id ? `<button class="btn sm" data-comp="${esc(c.profile_id)}" data-on="${c.is_active ? '0' : '1'}">${c.is_active ? 'Stop comping' : 'Comp again'}</button>` : ''}</td>` : ''}</tr>`).join('') || '<tr><td colspan="5" class="muted">No comped customers.</td></tr>'}</tbody></table></div></div>`;
+  const add = $('[data-add]', main);
+  if (add) add.onclick = async () => {
+    const done = await dialog({ title: tr('Add a comped customer'), ok: 'Add', body: `<p>${esc(tr('Their app orders become free from the next order. They must already have an app account with this number.'))}</p>
+      <label class="f">Mobile number<input class="input" name="phone" dir="ltr" inputmode="tel" required placeholder="+9665XXXXXXXX"></label><label class="f">Why (optional)<input class="input" name="note" maxlength="300" dir="auto"></label>`,
+      onOk: async (f) => { await api('POST', '/api/sma/comps', { ...Object.fromEntries(new FormData(f)), active: true }); return true; } });
+    if (done) { toast(tr('Customer comped in the app')); SmaComps(main); }
+  };
+  for (const b of $$('[data-comp]', main)) {
+    b.onclick = () => busy(b, async () => {
+      const on = b.dataset.on === '1';
+      if (!await modal({ title: on ? tr('Comp this customer again?') : tr('Stop comping this customer?'), body: `<p>${esc(on ? tr('Their next app orders are free again.') : tr('Their next app orders are charged as usual.'))}</p>`, ok: on ? 'Comp again' : 'Stop comping' })) return;
+      await api('POST', '/api/sma/comps', { profile_id: b.dataset.comp, active: on }); toast(tr('Saved in the app')); SmaComps(main);
+    });
+  }
 }
 
 async function SmaBanners(main) {

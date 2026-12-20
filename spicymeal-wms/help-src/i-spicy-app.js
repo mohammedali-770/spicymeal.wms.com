@@ -1,5 +1,5 @@
 // Guides: the Spicy Meal App (the customer ordering app's console, inside the ERP). Administrator only.
-const SMA_NOTE = ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.", "هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."];
+const SMA_NOTE = ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.", "هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."];
 H("sma", "ADMIN", {
   title: ["App Overview", "نظرة عامة على التطبيق"],
   what: ["The day's orders from the Spicy Meal customer app: how many, the sales, and the orders still open.", "طلبات اليوم من تطبيق سبايسي ميل للعملاء: عددها، والمبيعات، والطلبات التي ما زالت مفتوحة."],

@@ -62,6 +62,15 @@ The Spicy Meal App screens read the customer app's own Supabase project. Set, on
 code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
 mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
 
+Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
+
+1. In the app, create a user (for example `erp@spicymeal.com.sa`) with a strong password and give it the admin role.
+2. Enrol one authenticator (TOTP) factor for it and keep its secret (the base32 text behind the QR code).
+3. Have another app administrator confirm (pin) that factor, as for any new admin.
+4. Set on the ERP server, all sensitive: `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD`, `SMA_ERP_TOTP_SECRET`.
+
+Without these the Spicy Meal App screens stay view only.
+
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
 They run inside `/api/cron/minute` and do nothing until `LW_MCP_URL` and `LW_MCP_TOKEN` are set (read-only LazyWait key).

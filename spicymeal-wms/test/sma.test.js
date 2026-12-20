@@ -109,7 +109,7 @@ test('report: at most 92 days, start before end, money summed per day', async ()
 test('menu: sizes are listed under their item', async () => {
   const { c } = fakeApp({ categories: [{ id: id(1), name_en: 'Burgers' }], products: [{ id: id(2), category_id: id(1), name_en: 'Test burger', price: 20 }],
     product_variants: [{ id: id(3), product_id: id(2), name_en: 'Large', price: 25 }] });
-  const m = await SMA.menu(c);
+  const m = await SMA.menu({}, c);
   assert.equal(m.products[0].variants[0].name_en, 'Large');
 });
 
@@ -128,7 +128,7 @@ test('only the administrator can open the Spicy Meal App, and it says when it is
     const admin = await login('admin');
     const st = await get(admin, '/api/sma/status');
     assert.equal(st.status, 200);
-    assert.deepEqual(await st.json(), { connected: false });
+    assert.deepEqual(await st.json(), { connected: false, can_edit: false });
     const ov = await get(admin, '/api/sma/overview');
     assert.equal(ov.status, 503);
     assert.match((await ov.json()).error, /not connected/);

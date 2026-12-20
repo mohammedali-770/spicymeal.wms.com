@@ -313,7 +313,7 @@ The admin console of the customer ordering app (repository `mohammedali-770/SMA`
 the ERP as its own application on the launcher. Owner decision 20 Dec 2026: a full copy of every screen and every edit,
 built in steps.
 
-- **Step 1 (this version), view only:** App Overview (a Riyadh day's orders, sales, cancelled, the orders open right now,
+- **Step 1, view:** App Overview (a Riyadh day's orders, sales, cancelled, the orders open right now,
   by branch, type, payment and hour), App Orders (search and filters, 50 a page, each order with its items, payment,
   discounts and POS state), App Menu (categories, items, sizes, prices), App Branches, App Sales Report (up to 92 days,
   totals with VAT and discounts, by branch, type, payment and day, printable), App Promo Codes, Comped Customers and
@@ -321,8 +321,15 @@ built in steps.
 - **How it reads:** the ERP server calls the app's Supabase database over its REST interface with the app's service key,
   from the server only (`src/smaclient.js`, `src/sma.js`), reading only. It needs `SMA_SUPABASE_URL` and
   `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
-- **Edits (next steps):** through a dedicated administrator account "ERP" in the app, so every app rule (refunds,
-  loyalty points, POS resend, its change log) runs unchanged. The ERP will log which person made each change.
+- **Step 2, edits through the app's own rules:** move an order to its next status or cancel it (the app refunds a paid
+  card order by itself), resend an order to the POS or mark it handled by hand, pause or resume delivery at a branch,
+  close an item or one size at a branch for a while and reopen it, and add, stop or restore a comped customer. Each edit
+  calls the app's own function as a dedicated app administrator account "ERP" (password and authenticator code held by
+  the server, `src/smaadmin.js`), so every app rule and its own change log run unchanged; the ERP audit log records
+  which person made it (`src/smaedit.js`, action `sma.*`). Needs `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD` and
+  `SMA_ERP_TOTP_SECRET`; without them the screens stay view only and say so.
+- **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
+  integrity, integrations, settings and legal.
 
 ## Reports
 

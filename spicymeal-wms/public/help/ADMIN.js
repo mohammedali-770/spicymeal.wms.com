@@ -1176,7 +1176,7 @@ H("sma", "ADMIN", {
     ["Sales include VAT and leave out cancelled orders.","المبيعات تشمل الضريبة ولا تحسب الطلبات الملغاة."]
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-orders", "ADMIN", {
@@ -1187,7 +1187,7 @@ H("sma-orders", "ADMIN", {
     ["Press an order to see its items, payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."]
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."],
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
     ["Customer names and phones are private. Do not copy them out of the system.","أسماء العملاء وأرقامهم خاصة. لا تنسخها خارج النظام."]
   ],
 });
@@ -1198,7 +1198,7 @@ H("sma-menu", "ADMIN", {
     ["Search for an item by its English or Arabic name.","ابحث عن صنف باسمه الإنجليزي أو العربي."]
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-branches", "ADMIN", {
@@ -1208,7 +1208,7 @@ H("sma-branches", "ADMIN", {
 
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-reports", "ADMIN", {
@@ -1228,7 +1228,7 @@ H("sma-coupons", "ADMIN", {
 
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-comps", "ADMIN", {
@@ -1238,7 +1238,7 @@ H("sma-comps", "ADMIN", {
 
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-banners", "ADMIN", {
@@ -1248,7 +1248,7 @@ H("sma-banners", "ADMIN", {
 
   ],
   tips: [
-    ["These screens read the customer app's own database. To change something (an order's status, pausing an item), use the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. لتغيير شيء (حالة طلب، إيقاف صنف) استخدم لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("panel", "*", {

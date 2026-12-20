@@ -114,8 +114,14 @@ async function order(id, c = fromEnv()) {
   return { order: o, items };
 }
 
-/** The menu: categories, their products and each product's sizes. */
-async function menu(c = fromEnv()) {
+/** The menu: categories, their products and each product's sizes; with a branch, what is closed there now. */
+async function menu(q = {}, c = fromEnv()) {
+  const branch = q.branch ? (UUID.test(String(q.branch)) ? String(q.branch) : (() => { throw new SmaError(400, 'Invalid branch'); })()) : null;
+  const closedAt = async (table) => (branch ? c.select(table, { select: '*', branch_id: `eq.${branch}`, or: `(is_available.eq.false,snoozed_until.gt.${new Date().toISOString()})` }) : []);
+  const [branchList, closedItems, closedSizes] = await Promise.all([
+    c.select('branches', { select: 'id,name_en,name_ar', order: 'name_en.asc' }), closedAt('branch_product_availability'), closedAt('branch_variant_availability')]);
+  const closed = (r) => ({ until: r.snoozed_until || null, reason: r.reason_code || null, untimed: r.is_available === false && !r.snoozed_until });
+  const itemClosed = new Map(closedItems.map((r) => [r.product_id, closed(r)])), sizeClosed = new Map(closedSizes.map((r) => [r.variant_id, closed(r)]));
   const [categories, products, variants] = await Promise.all([
     c.select('categories', { select: 'id,name_en,name_ar,sort_order,is_active', order: 'sort_order.asc,name_en.asc' }),
     all(c, 'products', { select: 'id,category_id,name_en,name_ar,description_en,description_ar,price,calories,image_url,is_active,sort_order,earns_loyalty_points,lazywait_item_id', order: 'sort_order.asc,name_en.asc' }),
@@ -123,7 +129,8 @@ async function menu(c = fromEnv()) {
   ]);
   const sizes = new Map();
   for (const v of variants) { if (!sizes.has(v.product_id)) sizes.set(v.product_id, []); sizes.get(v.product_id).push(v); }
-  return { categories, products: products.map((p) => ({ ...p, variants: sizes.get(p.id) || [] })) };
+  return { branch, branches: branchList, categories,
+    products: products.map((p) => ({ ...p, closed: itemClosed.get(p.id) || null, variants: (sizes.get(p.id) || []).map((v) => ({ ...v, closed: sizeClosed.get(v.id) || null })) })) };
 }
 
 async function branches(c = fromEnv()) {
