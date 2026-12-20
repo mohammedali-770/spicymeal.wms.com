@@ -934,8 +934,9 @@ function readBody(req, max = 1e6) {
       if (!chunks.length) return resolve({});
       let data;
       try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reject(new S.AppError(400, 'Invalid JSON')); }
-      // Every request body is a form: an object. Lists inside it never hold empty (null) entries.
-      const holes = (v, depth = 0) => depth > 6 || (Array.isArray(v) ? v.some((x) => x === null || holes(x, depth + 1)) : !!v && typeof v === 'object' && Object.values(v).some((x) => holes(x, depth + 1)));
+      // Every request body is a form: an object. Lists inside it never hold empty (null) entries, and it nests at most 8 deep
+      // (a till sale goes body → orders → order → lines → line → addons → add-on → field = 7).
+      const holes = (v, depth = 0) => depth > 8 || (Array.isArray(v) ? v.some((x) => x === null || holes(x, depth + 1)) : !!v && typeof v === 'object' && Object.values(v).some((x) => holes(x, depth + 1)));
       if (data === null || typeof data !== 'object' || Array.isArray(data) || holes(data)) return reject(new S.AppError(400, 'Invalid data'));
       resolve(data);
     });

@@ -116,3 +116,33 @@ test('posmenu: an order’s discount must be one of the list, and the sale keeps
   const line = db.prepare('SELECT addons FROM pos_order_lines').get();
   assert.deepEqual(JSON.parse(line.addons), [{ name: 'Garlic', price_h: 500, name_ar: 'ثوم' }]);
 });
+
+test('posmenu: a sale with add-ons and a discount goes through the real sync route (deep enough for add-ons)', async () => {
+  const { createServer } = require('../src/server');
+  const { server, db } = createServer({ dbFile: ':memory:' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+    const br = db.prepare("SELECT u.* FROM users u WHERE u.role='BRANCH' ORDER BY u.branch_id LIMIT 1").get();
+    const POS = require('../src/pos');
+    const PM = require('../src/posmenu');
+    POS.createCashier(db, admin, { branch_id: br.branch_id, name: 'TEST Cashier' });
+    const disc = PM.saveDiscount(db, admin, { name_en: 'TEST 10%', kind: 'PERCENT', percent_bp: 1000 });
+    const { code } = POS.createTerminal(db, admin, { branch_id: br.branch_id, letter: 'A' });
+    const json = { 'Content-Type': 'application/json' };
+    const { token } = await (await fetch(base + '/api/app/login', { method: 'POST', headers: json, body: JSON.stringify({ email: br.email, password: '1234' }) })).json();
+    const auth = { ...json, Authorization: `Bearer ${token}` };
+    const { key } = await (await fetch(base + '/api/pos/pair', { method: 'POST', headers: auth, body: JSON.stringify({ code }) })).json();
+    const lines = [{ menu_item_id: 'TEST-M1', price_id: null, name_en: 'TEST Burger', size: null, qty: 1, unit_price_h: 2500,
+      addons: [{ name: 'TEST Extra patty', price_h: 500 }, { name: 'TEST Cheese', price_h: 0 }], total_h: 3000 }];
+    const o = { uuid: crypto.randomUUID(), seq: 1, cashier_id: 1, order_type: 'PICKUP', status: 'PAID', created_at: '2026-12-20T09:15:00.000Z', lines,
+      subtotal_h: 3000, discount_h: 300, discount_id: disc.id, discount_name: 'TEST 10%', total_h: 2700, vat_h: 352, payments: [{ method: 'CASH', amount_h: 2700 }] };
+    const r = await fetch(base + '/api/pos/sync', { method: 'POST', headers: { ...auth, 'X-POS-Terminal': key }, body: JSON.stringify({ shifts: [], orders: [o] }) });
+    assert.equal(r.status, 200, await r.clone().text());
+    const out = await r.json();
+    assert.deepEqual(out.rejected, []);
+    const row = db.prepare('SELECT discount_id, discount_name FROM pos_orders WHERE uuid=?').get(o.uuid);
+    assert.equal(row.discount_id, disc.id);
+  } finally { server.close(); }
+});
