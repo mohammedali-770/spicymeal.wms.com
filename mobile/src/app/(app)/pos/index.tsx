@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { Button, Loading, Screen, T, TopBar, ui } from '@/components/ui';
 import { CashierLogin, LinkTill, OpenShift } from '@/components/pos/PosParts';
+import { PrintHost } from '@/components/pos/PrintHost';
 import { Sell, Sheet } from '@/components/pos/Sell';
+import { usePrinting } from '@/lib/print';
 import { usePosTill } from '@/lib/pos';
 import { useSession } from '@/lib/session';
 
@@ -13,6 +15,7 @@ import { useSession } from '@/lib/session';
 export default function PosTillScreen() {
   const { t } = useSession();
   const till = usePosTill();
+  const printing = usePrinting(till);
   const [asking, setAsking] = useState(false);
   // the swipe back (iPad) and the back button (Android) ask too
   useEffect(() => {
@@ -26,7 +29,7 @@ export default function PosTillScreen() {
     if (till.phase === 'unlinked') return <LinkTill till={till} />;
     if (!till.cashier) return <CashierLogin till={till} />;
     if (!till.shift) return <OpenShift till={till} />;
-    return <Sell till={till} />;
+    return <Sell till={till} printing={printing} />;
   };
 
   return (
@@ -34,6 +37,8 @@ export default function PosTillScreen() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <TopBar title={t('POS till')} icon="cash" exit={{ label: t('Exit'), onPress: () => setAsking(true) }} />
       {body()}
+      {/* slips keep printing while cashiers change */}
+      <PrintHost printing={printing} />
       <Sheet visible={asking} onClose={() => setAsking(false)} title={t('Leave the POS till?')}>
         <T muted>{t('The cashier is signed out. Sales waiting to be sent stay on this iPad and are sent when the till is opened again.')}</T>
         <View style={[ui.row, { gap: 12 }]}>

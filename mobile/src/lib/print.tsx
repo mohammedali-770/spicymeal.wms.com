@@ -1,0 +1,58 @@
+// Printing on the till: its printer settings and the queue of slips waiting to print, both kept on the iPad (a slip
+// waits there while the printer is off or out of paper, and prints when it is back). The slips themselves are drawn
+// by PrintHost and sent by printer.ts.
+import { useCallback, useEffect, useState } from 'react';
+import {
+  addJobs, defaultPrintSettings, dropJob, jobsForSale, kitchenSlip, receiptSlip, retryJobs, testSlip,
+  type PrinterRef, type PrinterRole, type PrintQueue, type PrintSettings, type PrintStore, type SlipContext,
+} from './print-core';
+import { uuid, type PosOrder } from './pos-core';
+import type { PosTill } from './pos';
+import { posData } from './storage';
+
+export const printStore: PrintStore = {
+  async get() { return (await posData.get<PrintQueue>('printq')) ?? { jobs: [] }; },
+  async set(q) { await posData.set('printq', q); },
+};
+
+export function usePrinting(till: PosTill) {
+  const [settings, setSettings] = useState<PrintSettings>(defaultPrintSettings());
+  const [queue, setQueue] = useState<PrintQueue>({ jobs: [] });
+  const reload = useCallback(async () => setQueue(await printStore.get()), []);
+
+  useEffect(() => {
+    (async () => {
+      setSettings({ ...defaultPrintSettings(), ...((await posData.get<PrintSettings>('printers')) ?? {}) });
+      await reload();
+    })();
+  }, [reload]);
+
+  const ctx = (cashierName?: string | null): SlipContext => ({
+    branchName: till.boot?.terminal.branch_name ?? '', tillLetter: till.boot?.terminal.letter ?? '', tillName: till.boot?.terminal.name ?? '',
+    training: !!till.boot?.terminal.training, cashierName: cashierName ?? till.cashier?.name ?? null,
+  });
+  const add = async (jobs: Parameters<typeof addJobs>[1]) => { if (jobs.length) setQueue(await addJobs(printStore, jobs)); };
+
+  return {
+    settings, queue, reload,
+    async save(next: PrintSettings) { await posData.set('printers', next); setSettings(next); },
+    /** After a sale: the receipt and the kitchen ticket, for the printers that print on their own. */
+    afterSale(o: PosOrder, changeH: number) {
+      const c = ctx();
+      return add(jobsForSale(settings, { receipt: receiptSlip(o, c, { changeH }), kitchen: kitchenSlip(o, c) }, new Date(), uuid));
+    },
+    /** Print a receipt or kitchen ticket again, marked as a copy. */
+    reprint(o: PosOrder, role: PrinterRole) {
+      const c = ctx();
+      const slip = role === 'receipt' ? receiptSlip(o, c, { reprint: true }) : kitchenSlip(o, c, { reprint: true });
+      return add([{ id: uuid(), role, slip, created_at: new Date().toISOString() }]);
+    },
+    test(role: PrinterRole, p: PrinterRef) {
+      return add([{ id: uuid(), role, slip: testSlip(role, p, ctx(), new Date()), created_at: new Date().toISOString() }]);
+    },
+    async retry(id?: string) { setQueue(await retryJobs(printStore, new Date(), id)); },
+    async drop(id: string) { setQueue(await dropJob(printStore, id)); },
+  };
+}
+
+export type Printing = ReturnType<typeof usePrinting>;
