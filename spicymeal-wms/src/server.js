@@ -959,9 +959,12 @@ function createServer({ dbFile, timers = true }) {
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
+    // The sync works in pieces: it stops after LW_BUDGET_MS (default 40 s) and goes on from there at the next minute.
+    // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
     if (LM.configured(process.env, db)) {
-      try { if (await siTick()) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
       try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      try { if (await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     await crmAfterNight();
   };

@@ -298,6 +298,8 @@ Each person has their own login and sees only the applications and screens their
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
   a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
+  (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
   with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
   Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
