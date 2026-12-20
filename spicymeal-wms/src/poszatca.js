@@ -173,7 +173,9 @@ async function reportPending(db, nowMs = Date.now()) {
   const start = Date.now();
   const rows = db.prepare(`SELECT i.id, i.terminal_id, i.uuid, i.hash, i.xml, i.tries, u.env, u.token, u.secret FROM pos_invoices i
       JOIN pos_zatca_units u ON u.terminal_id=i.terminal_id AND u.status='READY'
-      WHERE i.status='PENDING' AND (i.next_try_at IS NULL OR i.next_try_at<=?) ORDER BY i.terminal_id, i.icv LIMIT ?`).all(new Date(nowMs).toISOString(), REPORT_PER_RUN);
+      -- an invoice goes only to the ZATCA environment it was signed for: after the office switches environments, the
+      -- old ones wait (shown as pending) and are never sent with the new link's credentials
+      WHERE i.status='PENDING' AND (i.env IS NULL OR i.env=u.env) AND (i.next_try_at IS NULL OR i.next_try_at<=?) ORDER BY i.terminal_id, i.icv LIMIT ?`).all(new Date(nowMs).toISOString(), REPORT_PER_RUN);
   let done = 0;
   for (const r of rows) {
     if (Date.now() - start > REPORT_BUDGET_MS) break;
@@ -221,7 +223,7 @@ function invoiceXml(db, id) {
 }
 /** Puts refused or failed invoices back in the queue (after the tax details were corrected, for example). */
 function retry(db, user, id) {
-  const r = db.prepare("UPDATE pos_invoices SET status='PENDING', next_try_at=NULL WHERE id=? AND status IN ('REJECTED','FAILED')").run(Number(id));
+  const r = db.prepare("UPDATE pos_invoices SET status='PENDING', tries=0, next_try_at=NULL WHERE id=? AND status IN ('REJECTED','FAILED')").run(Number(id));
   if (!r.changes) throw conflict('Only a refused or failed invoice can be sent again');
   audit(db, user, 'POS_ZATCA_RETRY', 'pos_invoice', Number(id), 'sent again');
   return { ok: true };

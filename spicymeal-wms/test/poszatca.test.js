@@ -143,3 +143,22 @@ test('zatca: a training till’s invoices are kept but never reported', () => {
   POS.sync(db, br, { headers: { 'x-pos-terminal': key } }, { invoices: [invoice(1)] });
   assert.equal(db.prepare('SELECT status FROM pos_invoices').get().status, 'TRAINING');
 });
+
+test('zatca: an invoice is reported only to the environment it was signed for, and Send again gives a fresh retry budget', async () => {
+  const { db, admin, br, req } = setup();
+  PZ.saveSettings(db, admin, TAX);
+  const t = POS.terminalOf(db, br, req);
+  db.prepare("INSERT INTO pos_zatca_units (terminal_id, env, status, token, secret, cert, updated_at) VALUES (?, 'simulation', 'READY', 'TESTtok', NULL, 'TESTcert', '2026-12-20T00:00:00Z')").run(t.id);
+  const inv = invoice(1);
+  PZ.saveInvoice(db, br, t, inv);
+  db.prepare("UPDATE pos_invoices SET env='sandbox'").run();
+  const z = fakeZatca({ '/invoices/reporting/single': { status: 200, data: { reportingStatus: 'REPORTED' } } });
+  try {
+    assert.equal(await PZ.reportPending(db), 0, 'a sandbox invoice is not sent with the simulation link');
+    assert.equal(db.prepare('SELECT status FROM pos_invoices').get().status, 'PENDING');
+  } finally { z.restore(); }
+  db.prepare("UPDATE pos_invoices SET status='FAILED', tries=20").run();
+  const id = db.prepare('SELECT id FROM pos_invoices').get().id;
+  PZ.retry(db, admin, id);
+  assert.equal(db.prepare('SELECT tries FROM pos_invoices').get().tries, 0);
+});
