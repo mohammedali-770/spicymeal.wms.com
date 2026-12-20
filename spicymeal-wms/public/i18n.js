@@ -2622,7 +2622,7 @@ const AR = {
   'Codes customers can enter at checkout, and how often each was used': 'الرموز التي يدخلها العملاء عند الدفع، وعدد مرات استخدام كل رمز',
   'Most off': 'أقصى خصم', 'No promo codes.': 'لا توجد رموز خصم.', 'Customers whose app orders are free (hospitality)': 'العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)',
   'No comped customers.': 'لا يوجد عملاء ضيافة.', 'The pictures at the top of the app’s home screen, in the order customers see them': 'الصور أعلى الشاشة الرئيسية في التطبيق، بالترتيب الذي يراه العملاء',
-  'Picture': 'الصورة', 'No banners.': 'لا توجد بانرات.',
+  'Picture': 'الصورة', 'Open picture': 'فتح الصورة', 'No banners.': 'لا توجد بانرات.',
   "Changes are not set up yet: the server needs the app's ERP account (SMA_ERP_EMAIL, SMA_ERP_PASSWORD, SMA_ERP_TOTP_SECRET).": 'التعديلات غير مفعّلة بعد: يحتاج الخادم إلى حساب النظام في التطبيق (SMA_ERP_EMAIL و SMA_ERP_PASSWORD و SMA_ERP_TOTP_SECRET).',
   'Changes in the Spicy Meal App are not set up yet: the ERP account (SMA_ERP_EMAIL, SMA_ERP_PASSWORD, SMA_ERP_TOTP_SECRET) is needed on the server': 'التعديلات في تطبيق سبايسي ميل غير مفعّلة بعد: يحتاج الخادم إلى حساب النظام (SMA_ERP_EMAIL و SMA_ERP_PASSWORD و SMA_ERP_TOTP_SECRET)',
   '30 minutes': '30 دقيقة', '1 hour': 'ساعة', '3 hours': '3 ساعات', '6 hours': '6 ساعات', '12 hours': '12 ساعة',

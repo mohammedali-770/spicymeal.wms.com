@@ -142,3 +142,21 @@ test('only the administrator can open the Spicy Meal App, and it says when it is
     if (saved.k !== undefined) process.env.SMA_SERVICE_ROLE_KEY = saved.k;
   }
 });
+
+test('SMA client: a reply whose body stalls is cut off by the timeout', async () => {
+  const fetchImpl = async (_u, { signal }) => ({
+    ok: true, status: 200, headers: { get: () => null },
+    json: () => new Promise((_r, rej) => signal.addEventListener('abort', () => { const e = new Error('aborted'); e.name = 'AbortError'; rej(e); })),
+  });
+  const c = SMAC.client({ url: 'https://abc.supabase.co', key: 'k', fetchImpl, timeoutMs: 30 });
+  await assert.rejects(c.select('orders'), /did not answer in time/);
+});
+
+test('SMA overview: open-now counts every open order, however old', async () => {
+  const calls = [];
+  const c = { select: async (t, p) => { calls.push(p); if (p.select === 'id,status') return p.offset === '0' ? Array.from({ length: 1000 }, () => ({ status: 'received' })) : [{ status: 'ready' }]; return []; } };
+  const r = await SMA.overview({}, c);
+  assert.equal(r.open_now.received, 1000);
+  assert.equal(r.open_now.ready, 1);
+  assert.ok(calls.filter((p) => p.select === 'id,status').every((p) => !('created_at' in p)));
+});

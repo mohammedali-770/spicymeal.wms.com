@@ -64,7 +64,8 @@ async function overview(q = {}, c = fromEnv()) {
   const d = day(q.date, riyadhToday());
   const [rows, open] = await Promise.all([
     all(c, 'orders', { select: ORDER_MONEY, and: `(created_at.gte.${dayStart(d)},created_at.lt.${dayStart(addDays(d, 1))})`, order: 'created_at.asc' }),
-    c.select('orders', { select: 'id,status', status: `in.(${ACTIVE.join(',')})`, created_at: `gte.${dayStart(addDays(riyadhToday(), -2))}`, limit: '1000' }),
+    // every open order, however old, so these counts match the "open" list
+    all(c, 'orders', { select: 'id,status', status: `in.(${ACTIVE.join(',')})`, order: 'created_at.asc' }),
   ]);
   const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, orders: 0, total: 0 }));
   for (const o of rows) if (o.status !== 'cancelled') {

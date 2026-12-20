@@ -37,17 +37,18 @@ function client({ url, key, fetchImpl = globalThis.fetch, timeoutMs = 20e3 } = {
     const q = new URLSearchParams(params).toString();
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
-    let res;
+    let res, rows;
     try {
       res = await fetchImpl(`${base}/rest/v1/${table}${q ? `?${q}` : ''}`, {
         method: 'GET', signal: ctl.signal,
         headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json', ...(count ? { Prefer: 'count=exact' } : {}) },
       });
+      if (!res.ok) throw new SmaError(502, `The Spicy Meal App refused the request (${res.status})`);
+      rows = await res.json(); // still inside the timeout: a stalled body is cut off too
     } catch (e) {
+      if (e instanceof SmaError) throw e;
       throw new SmaError(502, e?.name === 'AbortError' ? 'The Spicy Meal App did not answer in time' : 'Could not reach the Spicy Meal App');
     } finally { clearTimeout(t); }
-    if (!res.ok) throw new SmaError(502, `The Spicy Meal App refused the request (${res.status})`);
-    const rows = await res.json();
     if (!count) return rows;
     const total = Number(String(res.headers.get('content-range') || '').split('/')[1]);
     return { rows, total: Number.isFinite(total) ? total : rows.length };

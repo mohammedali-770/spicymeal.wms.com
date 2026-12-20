@@ -298,7 +298,7 @@ async function SmaBanners(main) {
   const rows = await GET('/api/sma/banners');
   main.innerHTML = head('App Banners', 'The pictures at the top of the app’s home screen, in the order customers see them')
     + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Picture</th><th>Title</th><th>Shown</th><th>Opens</th><th>On</th></tr></thead><tbody>
-      ${rows.map((b) => `<tr><td>${b.image_url && /^https:\/\//.test(b.image_url) ? `<img src="${esc(b.image_url)}" alt="" style="width:120px;border-radius:8px">` : '—'}</td>
+      ${rows.map((b) => `<tr><td>${b.image_url && /^https:\/\//.test(b.image_url) ? `<a href="${esc(b.image_url)}" target="_blank" rel="noopener noreferrer">Open picture</a>` : '—'}</td>
         <td dir="auto" data-noi18n>${esc((LANG === 'ar' && b.title_ar) || b.title_en || '—')}</td><td class="nowrap" data-noi18n>${b.starts_at ? smaTime(b.starts_at) : '…'} → ${b.ends_at ? smaTime(b.ends_at) : '…'}</td>
         <td data-noi18n>${esc([b.action_type, b.action_value].filter(Boolean).join(': ') || '—')}</td><td>${smaYes(b.is_active)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No banners.</td></tr>'}</tbody></table></div></div>`;
 }

@@ -62,15 +62,15 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
   async function call(path, body, bearer) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
-    let res;
+    let res, text;
     try {
       res = await fetchImpl(`${base}${path}`, { method: 'POST', signal: ctl.signal,
         headers: { apikey, 'Content-Type': 'application/json', Accept: 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
         body: JSON.stringify(body ?? {}) });
+      text = await res.text(); // still inside the timeout
     } catch (e) {
       throw new SmaError(502, e?.name === 'AbortError' ? 'The Spicy Meal App did not answer in time' : 'Could not reach the Spicy Meal App');
     } finally { clearTimeout(t); }
-    const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
     return { ok: res.ok, status: res.status, data };
