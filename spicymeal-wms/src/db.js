@@ -1678,6 +1678,70 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+-- Instagram marketing (src/instagram.js): the post plan, comments waiting for a reply, weekly checks and branch details
+-- for the branches post. The ERP never posts or replies on Instagram itself; marketing copies the text and does it there.
+CREATE TABLE IF NOT EXISTS ig_posts (
+  id INTEGER PRIMARY KEY,
+  plan_day TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('PHOTO','CAROUSEL','REEL','STORY')),
+  theme TEXT NOT NULL CHECK (theme IN ('OFFER','QUIZ','PRODUCT','BRAND','BRANCHES','OCCASION','OTHER')),
+  title TEXT NOT NULL,
+  caption_ar TEXT,
+  caption_en TEXT,
+  hashtags TEXT,
+  visual_brief TEXT,
+  status TEXT NOT NULL DEFAULT 'PLANNED' CHECK (status IN ('PLANNED','READY','POSTED','SKIPPED')),
+  post_url TEXT,
+  posted_at TEXT,
+  likes INTEGER,
+  comments INTEGER,
+  views INTEGER,
+  notes TEXT,
+  source TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ig_posts_day ON ig_posts(plan_day);
+CREATE TABLE IF NOT EXISTS ig_comments (
+  id INTEGER PRIMARY KEY,
+  post_url TEXT,
+  author TEXT,
+  comment_text TEXT NOT NULL,
+  comment_day TEXT,
+  topic TEXT NOT NULL CHECK (topic IN ('OFFER','DELIVERY','QUALITY','NEW_BRANCH','MENU','QUESTION','PRAISE','SPAM','OTHER')),
+  branch_id INTEGER REFERENCES branches(id),
+  reply_draft TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','REPLIED','DM','HIDDEN','NO_REPLY')),
+  handled_by INTEGER REFERENCES users(id),
+  handled_at TEXT,
+  source TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ig_comments_status ON ig_comments(status);
+CREATE TABLE IF NOT EXISTS ig_checks (
+  id INTEGER PRIMARY KEY,
+  week_start TEXT NOT NULL UNIQUE,
+  followers INTEGER,
+  posts_in_week INTEGER,
+  summary TEXT,
+  urgent TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ig_branch_info (
+  branch_id INTEGER PRIMARY KEY REFERENCES branches(id),
+  name_ar TEXT,
+  area TEXT,
+  hours TEXT,
+  delivery_apps TEXT,
+  map_url TEXT,
+  show_in_post INTEGER NOT NULL DEFAULT 1,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
 ` + require('./hrschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';

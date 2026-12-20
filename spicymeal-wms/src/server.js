@@ -52,6 +52,7 @@ const CRMV = require('./crmview');
 const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
+const IG = require('./instagram');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -608,6 +609,22 @@ route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user,
 route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
 route('POST', '/api/crm/campaigns/:id/levels/:level/decide', CRM_NUM, ({ db, user, params, body }) => CRM.decide(db, user, { ...body, ...params }));
+
+// Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
+const IGR = [ADM, MKT];
+route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
+route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db, user));
+route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
+route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
+route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
+route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => IG.listComments(db, user, query));
+route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
+route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
+route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));
+route('POST', '/api/instagram/checks', IGR, ({ db, user, body }) => IG.saveCheck(db, user, body));
+route('GET', '/api/instagram/branches', IGR, ({ db, user }) => IG.branchesPost(db, user));
+route('PUT', '/api/instagram/branches/:id', IGR, ({ db, user, params, body }) => IG.saveBranchInfo(db, user, params.id, body));
+route('POST', '/api/instagram/branches/plan', IGR, ({ db, user, body }) => IG.planBranchesPost(db, user, body));
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
