@@ -63,7 +63,9 @@ Each test gets its own empty schema. The SQLite file-backup test is skipped ther
 
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
-They run inside `/api/cron/minute` and do nothing until `LW_MCP_URL` and `LW_MCP_TOKEN` are set (read-only LazyWait key).
-Customer insights also needs its own keys (see `src/crmcore.js`). Before setting them on Vercel, check that one call fits in the
-function's 60 seconds: the first backfill and the night detail pass read many orders (`SI_DETAIL_PER_NIGHT`, default 20000).
-Set `SI_DETAIL_PER_NIGHT` low (for example 300) on Vercel until the night pass is split across several calls.
+They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
+Customer insights also needs its own keys (see `src/crmcore.js`). A call has 60 seconds, so the sync works in pieces: each call
+works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on its run (`lw_sync_runs.resume`), and the next minute
+goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
+an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
+`SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.
