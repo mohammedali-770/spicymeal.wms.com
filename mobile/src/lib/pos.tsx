@@ -126,9 +126,12 @@ export function usePosTill() {
       setPhase('ready');
     },
 
-    /** Checks the PIN on the iPad and finds the cashier's open shift (from this till or another till of the branch). */
-    async signIn(c: PosCashier, pin: string) {
-      if (!pinMatches(c, pin)) return false;
+    /** Finds the cashier by their PIN, checked on the iPad (PINs differ within a branch), and their open shift
+     *  (from this till or another till of the branch). */
+    async signInWithPin(pin: string) {
+      const found = (boot?.cashiers ?? []).filter((x) => pinMatches(x, pin));
+      if (found.length !== 1) return false;
+      const c = found[0];
       const local = (await posData.get<PosShift[]>('shifts')) ?? [];
       const box = await posOutbox.get();
       setCashier(c);

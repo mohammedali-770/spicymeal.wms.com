@@ -128,13 +128,13 @@ export function Sell({ till }: { till: PosTill }) {
   );
 }
 
-function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const { lang, t } = useSession();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <View style={s.scrim}>
         <View style={[s.sheet, { direction: lang === 'ar' ? 'rtl' : 'ltr' }]}>
-          <View style={ui.row}><T size="lg" weight="600" style={ui.grow}>{title}</T>
+          <View style={[ui.row, { paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: color.line }]}><T size="lg" weight="700" style={ui.grow}>{title}</T>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={10}><Ionicons name="close" size={24} color={color.ink3} /></Pressable></View>
           <ScrollView contentContainerStyle={{ gap: space.md }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </View>
@@ -234,6 +234,7 @@ const s = StyleSheet.create({
   line: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.line },
   qtyBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: color.line2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   totals: { gap: 4, paddingTop: space.sm },
-  scrim: { flex: 1, backgroundColor: 'rgba(20,17,15,0.45)', alignItems: 'center', justifyContent: 'center', padding: space.lg },
-  sheet: { width: '100%', maxWidth: 560, maxHeight: '90%', backgroundColor: color.panel, borderRadius: radius.xl, padding: space.xl, gap: space.md, ...shadow.card },
+  scrim: { flex: 1, backgroundColor: 'rgba(13,11,10,0.74)', alignItems: 'center', justifyContent: 'center', padding: space.lg },
+  // the sheet stands out clearly from the dimmed till behind it: dark backdrop, gold edge, deep shadow
+  sheet: { width: '100%', maxWidth: 560, maxHeight: '90%', backgroundColor: color.panel, borderRadius: radius.xl, padding: space.xl, gap: space.md, borderTopWidth: 4, borderTopColor: color.gold, boxShadow: '0 24px 60px -12px rgba(0,0,0,0.6)' },
 });

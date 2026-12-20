@@ -1,9 +1,8 @@
 // Pieces of the POS till screens: the link form, the cashier sign-in with a PIN pad, opening a shift, and small helpers.
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Button, Card, Field, Note, T, ui } from '@/components/ui';
-import { parseSar, sar, type PosCashier } from '@/lib/pos-core';
+import { parseSar, sar } from '@/lib/pos-core';
 import type { PosTill } from '@/lib/pos';
 import { useSession } from '@/lib/session';
 import { color, font, radius, shadow, space } from '@/lib/theme';
@@ -20,7 +19,32 @@ export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPr
 
 /** Amount in SAR, typed on the till's own keyboard (decimal pad). */
 export function AmountField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return <Field label={label} value={value} onChangeText={onChange} keyboardType="decimal-pad" placeholder="0.00" />;
+  const { t } = useSession();
+  // typed on the till's own number pad (big keys, no keyboard sliding over the sheet); at most 2 decimals
+  const press = (k: string) => {
+    if (k === '⌫') return onChange(value.slice(0, -1));
+    if (k === '.' && (value.includes('.') || !value)) return onChange(value.includes('.') ? value : '0.');
+    const dot = value.indexOf('.');
+    if (dot >= 0 && value.length - dot > 2) return;
+    if (value.replace('.', '').length >= 7) return;
+    onChange(value === '0' && k !== '.' ? k : value + k);
+  };
+  return (
+    <View style={{ gap: 6 }}>
+      <T size="sm" weight="500">{label}</T>
+      <View style={s.amount} accessibilityRole="text" accessibilityLabel={`${label}: ${value || '0.00'}`}>
+        <T size="xxl" weight="700" color={value ? color.ink : color.ink3} style={{ textAlign: 'center' }}>{value || '0.00'}</T>
+      </View>
+      <View style={s.pad}>
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map((d) => (
+          <Pressable key={d} onPress={() => press(d)} accessibilityRole="button" accessibilityLabel={d === '⌫' ? t('Delete') : d}
+            style={({ pressed }) => [s.key, s.keySmall, pressed && { backgroundColor: color.sunk }]}>
+            <T size="xl" weight="600">{d}</T>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
 }
 
 // ── linking the iPad to its till ──
@@ -45,50 +69,38 @@ export function LinkTill({ till }: { till: PosTill }) {
   );
 }
 
-// ── the cashier taps their name and types their PIN ──
+// ── the cashier types their PIN; each cashier of a branch has a different PIN, so the PIN says who is selling ──
 export function CashierLogin({ till }: { till: PosTill }) {
   const { t } = useSession();
-  const [who, setWho] = useState<PosCashier | null>(null);
   const [pin, setPin] = useState('');
   const [wrong, setWrong] = useState(false);
   const cashiers = till.boot?.cashiers ?? [];
   const press = async (d: string) => {
-    if (!who) return;
     setWrong(false);
     const next = d === '⌫' ? pin.slice(0, -1) : (pin + d).slice(0, 4);
     setPin(next);
     if (next.length === 4) {
-      const ok = await till.signIn(who, next);
+      const ok = await till.signInWithPin(next);
       if (!ok) { setWrong(true); setPin(''); }
     }
   };
   return (
     <ScrollView contentContainerStyle={s.center}>
-      <View style={[s.loginWrap]}>
-        <Card title={t('Who is selling?')} style={{ flex: 1, minWidth: 280 }}>
-          {cashiers.length ? cashiers.map((c) => (
-            <Pressable key={c.id} onPress={() => { setWho(c); setPin(''); setWrong(false); }} accessibilityRole="button" accessibilityLabel={c.name}
-              style={[s.person, who?.id === c.id && s.personOn]}>
-              <Ionicons name="person-circle" size={28} color={who?.id === c.id ? color.accent : color.ink3} />
-              <T weight="600" size="md">{c.name}</T>
+      <Card title={t('Type your PIN')} style={{ width: '100%', maxWidth: 420 }}>
+        {cashiers.length ? null : <Note tone="info">{t('No cashiers for this branch yet. Add them in the office: Branch POS › Cashiers.')}</Note>}
+        <View style={[ui.row, { justifyContent: 'center', gap: 14, marginVertical: space.sm }]}>
+          {[0, 1, 2, 3].map((i) => <View key={i} style={[s.dot, i < pin.length && s.dotOn]} />)}
+        </View>
+        {wrong ? <Note tone="bad">{t('Wrong PIN')}</Note> : <T muted style={{ textAlign: 'center' }}>{t('Type your 4-digit PIN')}</T>}
+        <View style={s.pad}>
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((d, i) => d ? (
+            <Pressable key={i} onPress={() => { void press(d); }} disabled={!cashiers.length} accessibilityRole="button" accessibilityLabel={d === '⌫' ? t('Delete') : d}
+              style={({ pressed }) => [s.key, !cashiers.length && { opacity: 0.4 }, pressed && { backgroundColor: color.sunk }]}>
+              <T size="xxl" weight="600">{d}</T>
             </Pressable>
-          )) : <Note tone="info">{t('No cashiers for this branch yet. Add them in the office: Branch POS › Cashiers.')}</Note>}
-        </Card>
-        <Card title={who ? who.name : t('PIN')} style={{ flex: 1, minWidth: 280 }}>
-          <View style={[ui.row, { justifyContent: 'center', gap: 14, marginVertical: space.sm }]}>
-            {[0, 1, 2, 3].map((i) => <View key={i} style={[s.dot, i < pin.length && s.dotOn]} />)}
-          </View>
-          {wrong ? <Note tone="bad">{t('Wrong PIN')}</Note> : <T muted style={{ textAlign: 'center' }}>{who ? t('Type your 4-digit PIN') : t('Tap your name first')}</T>}
-          <View style={s.pad}>
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((d, i) => d ? (
-              <Pressable key={i} onPress={() => { void press(d); }} disabled={!who} accessibilityRole="button" accessibilityLabel={d === '⌫' ? t('Delete') : d}
-                style={({ pressed }) => [s.key, !who && { opacity: 0.4 }, pressed && { backgroundColor: color.sunk }]}>
-                <T size="xxl" weight="600">{d}</T>
-              </Pressable>
-            ) : <View key={i} style={[s.key, { borderWidth: 0, backgroundColor: 'transparent' }]} />)}
-          </View>
-        </Card>
-      </View>
+          ) : <View key={i} style={[s.key, { borderWidth: 0, backgroundColor: 'transparent' }]} />)}
+        </View>
+      </Card>
     </ScrollView>
   );
 }
@@ -101,7 +113,7 @@ export function OpenShift({ till }: { till: PosTill }) {
   const h = cash.trim() === '' ? 0 : parseSar(cash);
   return (
     <ScrollView contentContainerStyle={s.center}>
-      <Card title={t('Open your shift')} style={{ width: '100%', maxWidth: 520 }}>
+      <Card title={till.cashier ? `${t('Open your shift')} · ${till.cashier.name}` : t('Open your shift')} style={{ width: '100%', maxWidth: 520 }}>
         <T muted>{t('Count the cash in the drawer before you start. Your shift stays open on every till of the branch until you close it.')}</T>
         <AmountField label={t('Opening cash (SAR)')} value={cash} onChange={setCash} />
         {h == null ? <Note tone="bad">{t('Type an amount, like 150 or 150.50')}</Note> : null}
@@ -140,12 +152,11 @@ const s = StyleSheet.create({
   center: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: space.lg, gap: space.md },
   chip: { paddingHorizontal: 14, height: 38, borderRadius: radius.full, borderWidth: 1, borderColor: color.line2, backgroundColor: '#fff', justifyContent: 'center' },
   chipOn: { backgroundColor: color.accent, borderColor: color.accent },
-  loginWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, width: '100%', maxWidth: 900 },
-  person: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line },
-  personOn: { borderColor: color.accent, backgroundColor: color.accentSoft },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: color.line3 },
   dotOn: { backgroundColor: color.ink, borderColor: color.ink },
   pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, direction: 'ltr' }, // a keypad reads 1 2 3 in Arabic too
+  amount: { borderWidth: 1, borderColor: color.line, borderRadius: radius.md, backgroundColor: color.goldTint, paddingVertical: 10 },
+  keySmall: { height: 52 },
   key: { width: '30%', height: 64, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadow.btn },
   strip: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: color.panel2, borderBottomWidth: 1, borderBottomColor: color.line },
 });
