@@ -12,7 +12,7 @@ const { tempPassword } = require('../src/accounts');
 
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
-const { db } = openDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db'));
+const { db } = openDb(process.env.DATABASE_URL || process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db'));
 
 if (!args.email) { console.error('Required: --email (the username)'); process.exit(1); }
 if (db.prepare('SELECT id FROM users WHERE email=?').get(args.email)) {

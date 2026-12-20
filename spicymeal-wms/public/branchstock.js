@@ -239,10 +239,10 @@ async function ExpiryList(main, params, query) {
   const rows = await GET('/api/expiring?days=' + days);
   main.innerHTML = head('Expiry Dates', 'Stock that has expired or will soon — use or write it off first', '<a class="btn" href="#/adjust">Write off stock</a>') + `<div class="stack">
     <div class="card"><div class="card-h no-print"><div class="seg">${[7, 14, 30].map((d) => `<a class="${d === days ? 'on' : ''}" href="#/expiry?days=${d}">Next ${d} days</a>`).join('')}</div></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th>Expires</th><th>Time left</th><th class="num">Quantity (estimated)</th><th>Received</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr class="${r.expired ? 'flag' : ''}"><td class="code">${esc(r.item_code)}</td><td>${itemCell(r)}</td><td><b>${fmtDate(r.expiry_date)}</b></td>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th>Lot</th><th>Expires</th><th>Time left</th><th class="num">Quantity (estimated)</th><th>Received</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr class="${r.expired ? 'flag' : ''}"><td class="code">${esc(r.item_code)}</td><td>${itemCell(r)}</td><td class="code">${esc(r.lot_code || '')}${r.supplier_lot ? `<div class="muted" data-noi18n>${esc(r.supplier_lot)}</div>` : ''}</td><td><b>${fmtDate(r.expiry_date)}</b></td>
       <td>${r.expired ? '<span class="badge b-REJECTED">Expired</span>' : r.days_left === 0 ? '<span class="badge b-REORDER">Today</span>' : `<span class="badge ${r.days_left <= 3 ? 'b-REORDER' : ''}">${r.days_left} days</span>`}</td>
-      <td class="num"><b>${n0(r.quantity)}</b></td><td class="muted">${fmtDate(r.lot_date)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing is expiring in this period.</td></tr>'}
+      <td class="num"><b>${n0(r.quantity)}</b></td><td class="muted">${fmtDate(r.lot_date)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nothing is expiring in this period.</td></tr>'}
     </tbody></table></div>
-    <div class="card-b muted">Quantities are an estimate: the system assumes the oldest stock leaves first. Enter an expiry date when receiving goods or recording production to see items here.</div></div></div>`;
+    <div class="card-b muted">Quantities are an estimate: the system assumes the stock that expires first leaves first. Lot D = a supplier delivery number, P = a production batch number. The picking sheet says which lots to pick from, and the bell warns 3 days before a lot expires. Enter an expiry date when receiving goods or recording production to see items here.</div></div></div>`;
 }

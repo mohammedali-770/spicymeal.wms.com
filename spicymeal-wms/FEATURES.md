@@ -21,6 +21,8 @@ Each person has their own login and sees only the applications and screens their
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
 | Technician | Sees and finishes their own jobs |
 | Administrator | Users, branches, items, settings, staff and schedules |
+| HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
+| Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
 ## Home and getting around
 
@@ -75,7 +77,11 @@ Each person has their own login and sees only the applications and screens their
   in the inventory list.
 - **Stock Count.** Enter the physical count, see the difference straight away, give a reason and confirm.
   "Today's list" suggests the 10 items that have gone longest without a count.
-- **Expiry Dates.** Optional when goods arrive or are produced. The screen lists what has expired or will soon.
+- **Expiry Dates and lots.** Optional when goods arrive or are produced, with the supplier's batch number. Each
+  delivery or batch is a lot. The screen lists what has expired or will soon, lot by lot.
+- **First expiry, first out.** The picking sheet says which lots to pick from, the ones expiring first. When an
+  order is accepted while expired stock is still on the shelf, the manager is warned to write it off rather
+  than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
 - **Losses.** Write-offs valued at cost, by reason and by item.
@@ -108,6 +114,8 @@ Each person has their own login and sees only the applications and screens their
 ## Production (the factory)
 
 - **Recipes.** For each product, what one unit should take (for example a quarter of a whole chicken).
+- **Recipe versions.** Every change to a recipe is kept as a new version. A batch is always checked against the
+  version that was in force on its day, so changing a recipe never changes past yield checks.
 - **Production.** Record a batch: what was used and what was produced, in units and optionally in kg. The
   screen warns straight away when a batch uses more than the recipe expects.
 - **Yield Check.** Every batch against its recipe. Batches more than 5% over are flagged.
@@ -120,6 +128,10 @@ Each person has their own login and sees only the applications and screens their
 **Day-to-day accounts**
 
 - **Item costs.** A cost price per item with a start date. A new price never changes earlier figures.
+- **Average cost (optional, off at the start).** When switched on, each priced supplier delivery, and each batch
+  that makes one product, sets the item's cost price to the average of what was on the shelf and what came in.
+- **Transfer Prices & Food Cost.** What branches are charged for each item, from a date, with its history and
+  margin. Food cost % for each factory product: its recipe at today's cost prices against its transfer price.
 - **Payment Requests.** Accounts combine a supplier's checked invoices into one numbered request with VAT, due
   date and bank details. It prints as a document with signature blocks.
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
@@ -138,7 +150,7 @@ Each person has their own login and sees only the applications and screens their
   Supplier & Customer Balances, Branch Results and Profit Plan (budget against actual).
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** A box per branch or office. Branches record spending and count the box; accounts post, top up
-  and take money back.
+  and take money back. Up to 3 photos of the receipt on each spending record.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss.
@@ -194,7 +206,10 @@ Each person has their own login and sees only the applications and screens their
 - **Vehicles & Equipment.** Each with its jobs and costs. A vehicle can be linked to its driver.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
-- **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, with Excel export.
+- **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
+  leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
+- **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
+  with Excel export.
 
 ## Reports
 
@@ -225,6 +240,39 @@ stored.
 - **Schedule builder.** Makes a draft for the next period for cashiers and support services, or for the call
   center, from the last schedule, the facts and the rules. Nothing is guessed: what it cannot decide is left
   open and listed. A draft is not in use until someone presses "Start using it".
+
+## HR
+
+What each person sees is decided by the server. Pay is shown only to HR, accounts, the CFO and the person themself;
+every time someone opens a person's pay it is recorded. Nothing is deleted.
+
+- **Employee files.** Personal details, ID or Iqama, contract, direct manager, usual working hours, bank IBAN and
+  GOSI number, on top of the staff list. Pay is kept as a history (each change has a start date and a reason).
+  Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
+- **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
+  to their file.
+- **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
+  selfie. A new phone waits for HR to approve it. Clocking works offline and is sent when the phone is back on
+  line (marked "sent late"). Drivers may clock out at any site.
+- **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
+  grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
+  board shows who is in today. Missed punches are fixed by a request.
+- **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
+  unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
+  up daily. Public holidays are kept by HR.
+- **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
+  a limit also to the CFO). Letters go straight to HR.
+- **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
+- **Payroll.** HR closes the attendance month, then makes the run: pro-rated pay, absence and unpaid leave,
+  sick-leave tiers, lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
+  and advance instalments. Accounts check it, the CFO approves it, then it is marked paid. The bank file (WPS)
+  is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
+  are posted to the books automatically.
+- **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
+  full month after; less on resignation), and a final settlement when someone leaves.
+- **Letters.** Salary and employment letters in English or Arabic with a reference number.
+- **Reports.** Headcount, payroll cost, attendance and leave.
 
 ## Messages, requests and the calendar
 
@@ -274,22 +322,25 @@ stored.
 - **Own passwords.** Every account starts with its own temporary password and must choose a new one at first
   sign-in. Easy passwords are refused.
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
-  unlock it at once.
+  unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
 - **Permissions are checked on the server.** Hiding a screen is not the protection: the server refuses anything
   a role may not see or do.
 - **Nothing is deleted.** Orders, payments, journals, staff and schedules are kept. Mistakes are reversed or
-  cancelled with a reason, and the original stays on record.
+  cancelled with a reason, and the original stays on record. The database itself refuses to change or delete
+  stock counts, deliveries, write-offs, production, cost prices and receipt photos.
+- **Secret scan.** Every change sent to GitHub is checked for passwords and keys.
 - **Closed months are locked.** Nothing dated in a closed month can change.
 - **Automatic backups.** A full copy of the database is saved every day, and the newest 30 are kept.
-- **Your data stays with you.** The database, backups and uploaded photos live on the computer that runs the
-  system. They are not in the code repository.
+- **Where the data lives.** The live system runs on the company's own Vercel account, and its database and
+  uploaded photos are in the company's own Supabase database in Frankfurt, which keeps daily backups. Run on a
+  single computer instead, the database, backups and photos stay on that computer. None of it is in the code
+  repository.
 
 ## Not built yet
 
 - Restaurant sales and till closings from LazyWait. The statements say so until that link is set up.
-- Payroll, leave and attendance.
-- A separate HR login and a read-only General Manager login.
+- A read-only General Manager login.
+- Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
-- Photos of petty cash receipts and photos on maintenance requests.
-- Spare-parts stock for maintenance.
+- Photos on maintenance requests.
 - Payment reminders by e-mail or SMS. Reminders appear inside the system only.

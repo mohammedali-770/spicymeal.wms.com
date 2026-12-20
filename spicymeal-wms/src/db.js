@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -1346,7 +1346,92 @@ CREATE TABLE IF NOT EXISTS vat_returns (
   cancel_reason TEXT
 );
 CREATE TRIGGER IF NOT EXISTS vat_no_delete BEFORE DELETE ON vat_returns BEGIN SELECT RAISE(ABORT, 'VAT returns are never deleted'); END;
-`;
+-- ───── v9: ideas taken over from the ERP project ─────
+-- Records the books are built from are never changed or deleted, by the app or by hand: mistakes are reversed with a new record.
+CREATE TRIGGER IF NOT EXISTS adj_no_update BEFORE UPDATE ON stock_adjustments BEGIN SELECT RAISE(ABORT, 'write-offs and returns are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS adj_no_delete BEFORE DELETE ON stock_adjustments BEGIN SELECT RAISE(ABORT, 'write-offs and returns are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS count_no_update BEFORE UPDATE ON stock_counts BEGIN SELECT RAISE(ABORT, 'stock counts are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS count_no_delete BEFORE DELETE ON stock_counts BEGIN SELECT RAISE(ABORT, 'stock counts are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS batch_no_delete BEFORE DELETE ON production_batches BEGIN SELECT RAISE(ABORT, 'production batches are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pline_no_update BEFORE UPDATE ON production_lines BEGIN SELECT RAISE(ABORT, 'production lines are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS pline_no_delete BEFORE DELETE ON production_lines BEGIN SELECT RAISE(ABORT, 'production lines are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS cost_no_update BEFORE UPDATE ON item_costs BEGIN SELECT RAISE(ABORT, 'cost prices are never changed: add a new one'); END;
+CREATE TRIGGER IF NOT EXISTS cost_no_delete BEFORE DELETE ON item_costs BEGIN SELECT RAISE(ABORT, 'cost prices are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS recv_no_delete BEFORE DELETE ON receivings BEGIN SELECT RAISE(ABORT, 'receivings are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS recvi_no_update BEFORE UPDATE ON receiving_items BEGIN SELECT RAISE(ABORT, 'received quantities are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS recvi_no_delete BEFORE DELETE ON receiving_items BEGIN SELECT RAISE(ABORT, 'received quantities are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS bwaste_no_update BEFORE UPDATE ON branch_waste BEGIN SELECT RAISE(ABORT, 'waste records are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS bwaste_no_delete BEFORE DELETE ON branch_waste BEGIN SELECT RAISE(ABORT, 'waste records are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS sri_no_delete BEFORE DELETE ON supplier_receipt_items BEGIN SELECT RAISE(ABORT, 'delivery lines are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS lot_no_delete BEFORE DELETE ON stock_lots BEGIN SELECT RAISE(ABORT, 'lots are never deleted'); END;
+-- Failed sign-ins per address, from any username. Only a keyed hash of the address is kept.
+CREATE TABLE IF NOT EXISTS login_ip_failures (
+  id INTEGER PRIMARY KEY,
+  ip_hash TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_loginip ON login_ip_failures(ip_hash, at);
+-- The price a branch is charged for an item (transfer price), from a date. A new price never changes earlier figures.
+CREATE TABLE IF NOT EXISTS transfer_prices (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  price_h INTEGER NOT NULL CHECK (price_h >= 0),
+  effective_from TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_tprice_item ON transfer_prices(item_id, effective_from);
+CREATE TRIGGER IF NOT EXISTS tprice_no_update BEFORE UPDATE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never changed: add a new one'); END;
+CREATE TRIGGER IF NOT EXISTS tprice_no_delete BEFORE DELETE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never deleted'); END;
+-- Every saved recipe is kept as a version; a batch is checked against the version in force when it was recorded.
+CREATE TABLE IF NOT EXISTS recipe_versions (
+  id INTEGER PRIMARY KEY,
+  output_item_id INTEGER NOT NULL REFERENCES items(id),
+  version INTEGER NOT NULL,
+  lines TEXT NOT NULL,                         -- JSON: [{"input_item_id": 1, "quantity": 0.25}]
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,                    -- '0000-…' for the version every recipe had before versions were kept
+  UNIQUE (output_item_id, version)
+);
+CREATE TRIGGER IF NOT EXISTS rver_no_update BEFORE UPDATE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS rver_no_delete BEFORE DELETE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never deleted'); END;
+-- The bell has told the manager about a lot that is about to expire (SOON) or has expired (EXPIRED): once per lot and stage.
+CREATE TABLE IF NOT EXISTS lot_alerts (
+  id INTEGER PRIMARY KEY,
+  lot_id INTEGER NOT NULL REFERENCES stock_lots(id),
+  stage TEXT NOT NULL CHECK (stage IN ('SOON','EXPIRED')),
+  sent_at TEXT NOT NULL,
+  UNIQUE (lot_id, stage)
+);
+-- Spare parts taken from warehouse or factory stock for a maintenance job.
+CREATE TABLE IF NOT EXISTS maint_job_parts (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES maint_jobs(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  issue_date TEXT NOT NULL,
+  unit_cost_h INTEGER,                         -- cost price on that date, kept for the maintenance costs report
+  issued_by INTEGER NOT NULL REFERENCES users(id),
+  issued_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_mjp_job ON maint_job_parts(job_id);
+CREATE TRIGGER IF NOT EXISTS mjp_no_update BEFORE UPDATE ON maint_job_parts BEGIN SELECT RAISE(ABORT, 'parts issued are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mjp_no_delete BEFORE DELETE ON maint_job_parts BEGIN SELECT RAISE(ABORT, 'parts issued are never deleted'); END;
+-- Photos of petty cash receipts (1 to 3 per spending record).
+CREATE TABLE IF NOT EXISTS pc_photos (
+  id INTEGER PRIMARY KEY,
+  move_id INTEGER NOT NULL REFERENCES pc_moves(id),
+  file_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pcph_move ON pc_photos(move_id);
+CREATE TRIGGER IF NOT EXISTS pcph_no_delete BEFORE DELETE ON pc_photos BEGIN SELECT RAISE(ABORT, 'receipt photos are never deleted'); END;
+` + require('./hrschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -1572,6 +1657,7 @@ const LATE_COLUMNS = {
   // a new recurring payment added by accounts: PENDING while the CFO decides, NOT_APPROVED after a rejection or withdrawal
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
   recurring_payments: ["approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'))"],
+  stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
 };
 function ensureLateColumns(db) {
   let changed = false;
@@ -1582,12 +1668,12 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN): the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN')";
-const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password'];
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE): the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE')";
+const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
-  if (usersSql.includes("'ADMIN'")) return;
+  if (usersSql.includes("'EMPLOYEE'")) return;
   const copy = USER_COLS.filter((c) => hasColumn(db, 'users', c)).join(', ');
   db.exec('PRAGMA foreign_keys = OFF');
   try {
@@ -1603,6 +1689,9 @@ function migrateUserRoles(db) {
         warehouse_id INTEGER REFERENCES warehouses(id),
         driver_id INTEGER REFERENCES drivers(id),
         must_change_password INTEGER NOT NULL DEFAULT 0,
+        login_failures INTEGER NOT NULL DEFAULT 0,
+        login_failed_since TEXT,
+        locked_until TEXT,
         CHECK (role <> 'BRANCH' OR branch_id IS NOT NULL),
         CHECK (role <> 'DRIVER' OR driver_id IS NOT NULL));
       INSERT INTO users_new (${copy}) SELECT ${copy} FROM users;
@@ -1616,6 +1705,15 @@ function migrateUserRoles(db) {
 }
 
 // v6: the administrator account (users, branches, items and settings are managed in the app).
+// Recipes saved before versions were kept become version 1 of each product, in force for every earlier batch.
+function seedRecipeVersions(db) {
+  const outs = db.prepare(`SELECT DISTINCT output_item_id FROM recipes r WHERE NOT EXISTS (SELECT 1 FROM recipe_versions v WHERE v.output_item_id=r.output_item_id)`).all();
+  if (!outs.length) return;
+  const lines = db.prepare('SELECT input_item_id, quantity FROM recipes WHERE output_item_id=? ORDER BY input_item_id');
+  const ins = db.prepare('INSERT INTO recipe_versions (output_item_id, version, lines, created_by, created_at) VALUES (?,1,?,NULL,?)');
+  transaction(db)(() => { for (const o of outs) ins.run(o.output_item_id, JSON.stringify(lines.all(o.output_item_id)), '0000-01-01T00:00:00.000Z'); });
+}
+
 function seedV6(db) {
   transaction(db)(() => {
     if (!db.prepare("SELECT 1 FROM users WHERE role='ADMIN'").get()) {
@@ -1720,7 +1818,60 @@ function copyPayeeDetails(db) {
     WHERE pay_supplier_name IS NULL AND status IN ('SUBMITTED','APPROVED')`);
 }
 
+// Postgres (Supabase): when the address is a postgres:// URL, or for ':memory:' while TEST_DATABASE_URL is set (tests:
+// each opening gets its own empty schema). The tables come from pg/compat.sql and pg/schema.sql (built by npm run pg:schema).
+const PG_DIR = path.join(__dirname, '..', 'pg');
+function isPostgres(file) {
+  return /^postgres(ql)?:\/\//.test(file) || (file === ':memory:' && !!process.env.TEST_DATABASE_URL);
+}
+function openPg(file) {
+  const { PgDatabase } = require('./pgsync');
+  const test = file === ':memory:';
+  const db = new PgDatabase(test ? process.env.TEST_DATABASE_URL : file);
+  const compat = fs.readFileSync(path.join(PG_DIR, 'compat.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(PG_DIR, 'schema.sql'), 'utf8');
+  const version = require('node:crypto').createHash('sha256').update(compat + schema).digest('hex').slice(0, 16);
+  if (test) {
+    const name = `t_${process.pid}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    db.call({ op: 'query', sql: `CREATE SCHEMA ${name}` });
+    db.useSchema(name);
+  }
+  // one server at a time sets up or upgrades the database
+  db.call({ op: 'query', sql: 'SELECT pg_advisory_lock(727001)' });
+  let seeded, itemsSynced;
+  try {
+    const hasMeta = db.prepare("SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='app_meta'").get();
+    const cur = hasMeta && db.prepare("SELECT value FROM app_meta WHERE key='pg.schema'").get()?.value;
+    if (cur !== version) {
+      if (!test) db.call({ op: 'query', sql: compat });
+      db.call({ op: 'query', sql: schema });
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('pg.schema', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(version);
+    }
+    const fresh = !db.prepare("SELECT 1 FROM app_meta WHERE key='db.version'").get();
+    db.tx = transaction(db);
+    hashSessionTokens(db);
+    copyPayeeDetails(db);
+    seeded = seedMasterData(db);
+    seedFactory(db);
+    seedExpenseCategories(db);
+    itemsSynced = syncItems(db);
+    if (fresh) {
+      seedDriverLogins(db); seedV4(db); seedV5(db); seedV6(db);
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('db.version', '6')").run();
+    }
+    db.prepare('SELECT wms_fix_ids()').get();
+    require('./ledger').ensureChart(db);
+    seedRecipeVersions(db);
+    require('./hr').ensureHr(db);
+    db.prepare('SELECT wms_fix_ids()').get();
+  } finally {
+    db.call({ op: 'query', sql: 'SELECT pg_advisory_unlock(727001)' });
+  }
+  return { db, seeded, migrated: false, itemsSynced };
+}
+
 function openDb(file) {
+  if (isPostgres(file)) return openPg(file);
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -1729,7 +1880,7 @@ function openDb(file) {
   const existing = hasTable(db, 'items');
   if (version < 2 && existing) { migrateToV2(db); migrated = true; }
   if (version < 3 && existing) { migrateToV3(db); migrated = true; }
-  if (version < 6 && existing) { migrateUserRoles(db); migrated = true; }
+  if (existing && !db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'EMPLOYEE'")) { migrateUserRoles(db); migrated = true; }
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
   ensureLateColumns(db);
@@ -1747,7 +1898,9 @@ function openDb(file) {
   if (version < 6) { seedV6(db); db.exec('PRAGMA user_version = 6'); }
   db.tx = transaction(db);
   require('./ledger').ensureChart(db);
+  seedRecipeVersions(db);
+  require('./hr').ensureHr(db);
   return { db, seeded, migrated, itemsSynced };
 }
 
-module.exports = { openDb, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS };
+module.exports = { openDb, isPostgres, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS, LATE_COLUMNS, seedRecipeVersions };

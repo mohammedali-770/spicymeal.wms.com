@@ -72,7 +72,7 @@ function nextCode(db) {
   const last = db.prepare('SELECT code FROM pc_moves WHERE code LIKE ? ORDER BY id DESC LIMIT 1').get(`PC-${y}-%`);
   return `PC-${y}-${String(last ? Number(last.code.split('-')[2]) + 1 : 1).padStart(4, '0')}`;
 }
-const MOVE_SELECT = `SELECT m.*, b.name AS box_name, b.branch_id, br.branch_name, c.name_en AS category_en, c.name_ar AS category_ar, a.code AS account_code, a.name_en AS account_en, a.name_ar AS account_ar,
+const MOVE_SELECT = `SELECT m.*, (SELECT COUNT(*) FROM pc_photos ph WHERE ph.move_id=m.id) AS photos, b.name AS box_name, b.branch_id, br.branch_name, c.name_en AS category_en, c.name_ar AS category_ar, a.code AS account_code, a.name_en AS account_en, a.name_ar AS account_ar,
     uc.name AS created_by_name, ud.name AS decided_by_name
   FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id LEFT JOIN branches br ON br.id=b.branch_id LEFT JOIN expense_categories c ON c.id=m.category_id
   LEFT JOIN gl_accounts a ON a.id=m.account_id LEFT JOIN users uc ON uc.id=m.created_by LEFT JOIN users ud ON ud.id=m.decided_by`;
@@ -172,6 +172,48 @@ function cancelMove(db, user, moveId, { reason }) {
   });
 }
 
+// Photos of the receipt (JPEG or PNG, up to 3 per spending record). The branch adds them while the record waits for
+// accounts or was returned to it; accounts can add them at any time before it is cancelled. Photos are never deleted.
+const MAX_PHOTO_BYTES = 1_500_000, MAX_PHOTOS = 3;
+function moveForPhotos(db, user, moveId) {
+  seeAll(user);
+  const m = db.prepare('SELECT m.*, b.branch_id FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id WHERE m.id=?').get(id(moveId, 'record'));
+  if (!m || !canSeeBox(user, m)) throw notFound('Record not found');
+  return m;
+}
+function addPhoto(db, user, moveId, { data }) {
+  if (![ACC, BR].includes(user.role)) throw new AppError(403, 'Only accounts or the branch can add receipt photos');
+  const m = moveForPhotos(db, user, moveId);
+  if (m.kind !== 'EXPENSE') throw bad('Receipt photos go on spending records');
+  if (m.status === 'CANCELLED') throw conflict('This record was cancelled');
+  if (user.role === BR && !['PENDING', 'RETURNED'].includes(m.status)) throw conflict('Accounts have posted this record; ask them to add the photo');
+  if (db.prepare('SELECT COUNT(*) n FROM pc_photos WHERE move_id=?').get(m.id).n >= MAX_PHOTOS) throw conflict(`At most ${MAX_PHOTOS} photos`);
+  const buf = Buffer.from(String(data || '').replace(/^data:[^,]*,/, ''), 'base64');
+  const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng = buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (!isJpeg && !isPng) throw bad('That file is not a photo (JPEG or PNG)');
+  if (buf.length > MAX_PHOTO_BYTES) throw new AppError(413, 'The photo is too large');
+  const { putFile } = require('./filestore');
+  const name = `petty-${m.id}-${require('node:crypto').randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
+  putFile(db, name, buf);
+  const pid = Number(db.prepare('INSERT INTO pc_photos (move_id, file_name, mime, size, created_by, created_at) VALUES (?,?,?,?,?,?)')
+    .run(m.id, name, isJpeg ? 'image/jpeg' : 'image/png', buf.length, user.id, now()).lastInsertRowid);
+  audit(db, user, 'PETTY_PHOTO', 'pc_move', m.id, `${m.code} receipt photo added`);
+  return { id: pid };
+}
+function listPhotos(db, user, moveId) {
+  const m = moveForPhotos(db, user, moveId);
+  return db.prepare('SELECT id, created_at FROM pc_photos WHERE move_id=? ORDER BY id').all(m.id);
+}
+function getPhoto(db, user, photoId) {
+  const ph = db.prepare('SELECT * FROM pc_photos WHERE id=?').get(id(photoId, 'photo'));
+  if (!ph) throw notFound('Not found');
+  moveForPhotos(db, user, ph.move_id);
+  const f = require('./filestore').readFile(db, ph.file_name);
+  if (!f) throw notFound('Not found');
+  return { ...f, mime: ph.mime };
+}
+
 function glEntries(ctx) {
   const { db } = ctx;
   for (const m of db.prepare("SELECT m.*, b.name AS box_name, b.branch_id FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id WHERE m.status='POSTED'").all()) {
@@ -191,4 +233,4 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries };
+module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto };

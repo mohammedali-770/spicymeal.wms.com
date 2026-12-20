@@ -248,7 +248,7 @@ function applyUnallocated(db, user, customerId) {
   const open = invoiceOpen(db);
   const invs = db.prepare("SELECT * FROM cust_invoices WHERE customer_id=? AND kind='INVOICE' AND status='ISSUED' ORDER BY COALESCE(due_date, invoice_date), id").all(customerId)
     .map((i) => ({ ...i, left: open(i).open_h })).filter((i) => i.left > 0);
-  const ins = db.prepare('INSERT INTO cust_allocations (receipt_id, invoice_id, amount_h) VALUES (?,?,?) ON CONFLICT(receipt_id, invoice_id) DO UPDATE SET amount_h=amount_h+excluded.amount_h');
+  const ins = db.prepare('INSERT INTO cust_allocations (receipt_id, invoice_id, amount_h) VALUES (?,?,?) ON CONFLICT(receipt_id, invoice_id) DO UPDATE SET amount_h=cust_allocations.amount_h+excluded.amount_h');
   let n = 0;
   for (const r of receipts) {
     for (const i of invs) {

@@ -14,9 +14,17 @@ async function Recipes(main) {
     ${missing ? `<div class="note warn"><b>${missing} product${missing > 1 ? 's' : ''} without a recipe.</b> Batches of those products cannot be checked, and the production plan cannot work out their raw material.</div>` : ''}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>One unit takes</th><th></th></tr></thead><tbody>
     ${r.products.map((p) => `<tr><td class="code">${esc(p.item_code)}</td><td>${itemCell(p)}</td><td>${p.lines.length ? recipeText(p.lines) : '<span class="neg">No recipe yet</span>'}</td>
-      <td>${can ? `<a class="btn sm" href="#/recipes/${p.id}">${p.lines.length ? 'Edit' : 'Set recipe'}</a>` : ''}</td></tr>`).join('')}
+      <td class="nowrap">${can ? `<a class="btn sm" href="#/recipes/${p.id}">${p.lines.length ? 'Edit' : 'Set recipe'}</a> ` : ''}${p.version ? `<button class="btn sm ghost" data-ver="${p.id}">Version ${p.version}</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="card-b muted">Example: if one chicken makes 4 bags of nuggets, the nuggets recipe is 0.25 × Whole chicken.</div></div></div>`;
+    <div class="card-b muted">Example: if one chicken makes 4 bags of nuggets, the nuggets recipe is 0.25 × Whole chicken. Every saved recipe is kept as a version: each batch is checked against the version in force when it was recorded.</div></div></div>`;
+  main.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ver]');
+    if (!b) return;
+    const p = r.products.find((x) => x.id === Number(b.dataset.ver));
+    const v = await GET(`/api/factory/recipes/${p.id}/versions`);
+    modal({ title: `${p.item_code} · ${p.item_name}`, ok: 'Close', cancel: null,
+      body: `<table class="t compact"><thead><tr><th>Version</th><th>One unit takes</th><th>Saved</th></tr></thead><tbody>${v.map((x) => `<tr><td><b>${x.version}</b></td><td>${x.lines.map((l) => `${q3(l.quantity)} × ${esc(l.item_name || '')}`).join(' + ') || '<span class="muted">No recipe</span>'}</td><td class="muted">${x.created_at ? `${esc(x.created_by_name || '')}<div>${fmtTime(x.created_at)}</div>` : 'Before versions were kept'}</td></tr>`).join('')}</tbody></table>` });
+  });
 }
 
 async function RecipeEdit(main, { id }) {

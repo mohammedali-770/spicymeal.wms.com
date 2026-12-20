@@ -135,7 +135,7 @@ function writePlace(db, user, p, n, t) {
 }
 function listPlaces(db, user) {
   admOnly(user);
-  const count = new Map(db.prepare("SELECT branch_id, workplace, COUNT(*) n FROM staff WHERE status='ACTIVE' GROUP BY branch_id, lower(workplace)").all().map((r) => [(r.branch_id ? `b${r.branch_id}` : `w:${r.workplace}`).toLowerCase(), r.n]));
+  const count = new Map(db.prepare("SELECT branch_id, MIN(workplace) AS workplace, COUNT(*) n FROM staff WHERE status='ACTIVE' GROUP BY branch_id, lower(workplace)").all().map((r) => [(r.branch_id ? `b${r.branch_id}` : `w:${r.workplace}`).toLowerCase(), r.n]));
   const rows = placeOptions(db).places.map((o) => { const p = parseRef(db, o.ref), f = placeRow(db, p); return { ref: o.ref, label: o.label, branch: o.branch, active: o.active, staff: count.get(o.ref.toLowerCase()) || 0, ...f }; })
     .filter((r) => r.active || r.recorded || r.staff);
   return { places: rows, rules: rulesOf(db) };

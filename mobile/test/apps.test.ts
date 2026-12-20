@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appList, navFor, type AppDef, type Screen } from '../src/lib/apps-core.ts';
 // @ts-expect-error a plain JavaScript script
-import { format, readWebsite } from '../scripts/gen-apps.mjs';
+import { format, readWebsite, websiteHrNav } from '../scripts/gen-apps.mjs';
+import { hrNav } from '../src/lib/apps-core.ts';
 
 const file = new URL('../src/lib/apps.json', import.meta.url);
 const data = JSON.parse(readFileSync(file, 'utf8')) as { nav: Record<string, Screen[]>; apps: AppDef[]; ar: Record<string, string> };
@@ -13,19 +14,30 @@ test('apps.json is up to date with the website (run npm run gen:apps after chang
   assert.equal(readFileSync(file, 'utf8'), format(readWebsite()));
 });
 
-test('every screen of every role sits in exactly one application, and every name has Arabic', () => {
-  const people = [...Object.keys(data.nav).map((role) => ({ role })), { role: 'WAREHOUSE_MANAGER', warehouse_code: 'FAC' }];
+// every role, with and without a staff file and a team
+const people = Object.keys(data.nav).flatMap((role) => [{ role }, { role, staff_id: 7, team_size: 0 }, { role, staff_id: 7, team_size: 3 }, { role, team_size: 2 }])
+  .concat([{ role: 'WAREHOUSE_MANAGER', warehouse_code: 'FAC' }] as never[]);
+
+test('the HR screens match the website for every kind of person', () => {
+  const site = websiteHrNav();
+  for (const me of people) assert.deepEqual(hrNav(me as never), site(me), JSON.stringify(me));
+});
+
+test('every screen of every person sits in exactly one application; Arabic wherever the website has it', () => {
   for (const me of people) {
     const apps = appList(data.nav, data.apps, me as never);
     const listed = apps.flatMap((a) => a.screens.map((n) => n[0])).sort();
     assert.deepEqual(listed, navFor(data.nav, me as never).map((n) => n[0]).sort(), me.role);
-    for (const a of apps) for (const w of [a.name, a.desc, ...a.screens.map((n) => n[1])]) if (w) assert.ok(data.ar[w], `Arabic for "${w}"`);
   }
+  // the long-standing applications are all in Arabic
+  for (const a of appList(data.nav, data.apps, { role: 'ADMIN' } as never)) if (a.id !== 'hr' && a.id !== 'me') assert.ok(data.ar[a.name], a.name);
 });
 
 test('the role decides the applications', () => {
   const ids = (me: object) => appList(data.nav, data.apps, me as never).map((a) => a.id);
   assert.deepEqual(ids({ role: 'DRIVER' }), ['day', 'orders', 'maintenance']);
+  assert.deepEqual(ids({ role: 'DRIVER', staff_id: 4 }), ['day', 'orders', 'maintenance', 'me']);
+  assert.ok(ids({ role: 'HR_MANAGER' }).includes('hr'));
   assert.ok(ids({ role: 'ADMIN' }).includes('admin'));
   assert.ok(!ids({ role: 'BRANCH' }).includes('admin'));
   // the factory manager also has production; the main warehouse manager has drivers

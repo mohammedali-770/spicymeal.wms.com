@@ -33,9 +33,17 @@ const PC = require('./pettycash');
 const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
+const CO = require('./costing');
+const HRC = require('./hr');
+const HT = require('./hrtime');
+const HP = require('./hrpay');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
+// Employees (self-service only: clocking in, leave, payslips) stay signed in on their own phone for 30 days,
+// so clocking in is one tap. Every other login keeps the 12-hour session.
+const EMPLOYEE_SESSION_HOURS = 30 * 24;
+const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : SESSION_HOURS);
 const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN';
 
 // ───── tiny router ─────
@@ -58,7 +66,17 @@ const clientIp = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers
 // - per username + address (in memory): 10 failures lock that pair out for 15 minutes;
 // - per username from any address (in the users table): 20 failures within 15 minutes lock the username for
 //   15 minutes, even with the right password. A password reset by the administrator unlocks it.
-const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, LOGIN_WINDOW_MS = 15 * 60e3;
+// - per address from any username (in the database, so every server counts the same attempts): 30 failures within
+//   15 minutes block that address for the rest of the window. Only a keyed hash of the address is kept.
+const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, IP_LOGIN_MAX = 30, LOGIN_WINDOW_MS = 15 * 60e3;
+function ipHash(db, ip) {
+  let salt = db.prepare("SELECT value FROM app_meta WHERE key='login.ip_salt'").get()?.value;
+  if (!salt) {
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('login.ip_salt', ?) ON CONFLICT(key) DO NOTHING").run(require('node:crypto').randomBytes(32).toString('hex'));
+    salt = db.prepare("SELECT value FROM app_meta WHERE key='login.ip_salt'").get().value;
+  }
+  return require('node:crypto').createHmac('sha256', salt).update(String(ip || '')).digest('hex');
+}
 const minutesLeft = (until, t) => Math.max(1, Math.ceil((until - t) / 60e3));
 // Checks the username and password and opens a session; returns the user and the session's token.
 function signIn({ db, body, req, failedLogins }) {
@@ -67,6 +85,10 @@ function signIn({ db, body, req, failedLogins }) {
   const t = Date.now();
   for (const [k, v] of failedLogins) if (t - v.first > LOGIN_WINDOW_MS) failedLogins.delete(k);
   const f = failedLogins.get(key);
+  const ipKey = ipHash(db, clientIp(req)), since = new Date(t - LOGIN_WINDOW_MS).toISOString();
+  db.prepare('DELETE FROM login_ip_failures WHERE at < ?').run(since);
+  const byIp = db.prepare('SELECT COUNT(*) n, MIN(at) first FROM login_ip_failures WHERE ip_hash=?').get(ipKey);
+  if (byIp.n >= IP_LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts from this network. Try again in ${minutesLeft(Date.parse(byIp.first) + LOGIN_WINDOW_MS, t)} minutes.`);
   if (f && f.count >= LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts. Try again in ${minutesLeft(f.first + LOGIN_WINDOW_MS, t)} minutes.`);
   const u = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
@@ -74,6 +96,7 @@ function signIn({ db, body, req, failedLogins }) {
   }
   if (!u || !verifyPassword(body.password || '', u.password_hash)) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
+    db.prepare('INSERT INTO login_ip_failures (ip_hash, at) VALUES (?,?)').run(ipKey, new Date(t).toISOString());
     if (u) {
       const fresh = !u.login_failed_since || t - Date.parse(u.login_failed_since) > LOGIN_WINDOW_MS;
       const n = fresh ? 1 : u.login_failures + 1;
@@ -85,14 +108,14 @@ function signIn({ db, body, req, failedLogins }) {
   failedLogins.delete(key);
   if (u.login_failures || u.locked_until) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=NULL WHERE id=?').run(u.id);
   const token = newToken();
-  const exp = new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString();
+  const exp = new Date(Date.now() + sessionHours(u) * 3600e3).toISOString();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), u.id, exp);
   return { u, token, exp };
 }
 route('POST', '/api/login', null, (ctx) => {
   const { u, token } = signIn(ctx);
-  ctx.res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  ctx.res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionHours(u) * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
   return publicUser(ctx.db, u);
 });
 // The phone app signs in the same way, with the same rules and session length, but gets the token back
@@ -114,13 +137,13 @@ route('POST', '/api/app/web-link', [], ({ db, user }) => {
 route('GET', '/api/app/open', null, ({ db, query, res }) => {
   const code = /^[0-9a-f]{64}$/.test(String(query.code || '')) ? query.code : null;
   const key = code && hashToken('link:' + code);
-  const s = key && db.prepare(`SELECT u.id, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1`).get(key);
+  const s = key && db.prepare(`SELECT u.id, u.role, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1`).get(key);
   if (key) db.prepare('DELETE FROM sessions WHERE token=?').run(key); // one use only, used or not
   const to = SAFE_HASH.test(String(query.to || '')) ? query.to : '#/panel';
   if (!s || Date.parse(s.expires_at) <= Date.now()) return { redirect: '/' }; // the sign-in page
   const token = newToken();
-  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), s.id, new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString());
-  res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), s.id, new Date(Date.now() + sessionHours(s) * 3600e3).toISOString());
+  res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionHours(s) * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
   return { redirect: '/' + to };
 });
 route('POST', '/api/logout', [], ({ db, token, res }) => {
@@ -238,6 +261,7 @@ route('GET', '/api/stock-counts/suggest', [MGR], ({ db, user, query }) => S.coun
 const FAC_SEE = [MGR, ACC, CFO, ADM];
 route('GET', '/api/factory/recipes', FAC_SEE, ({ db, user }) => FA.listRecipes(db, user));
 route('PUT', '/api/factory/recipes/:id', [MGR], ({ db, user, params, body }) => FA.saveRecipe(db, user, params.id, body));
+route('GET', '/api/factory/recipes/:id/versions', FAC_SEE, ({ db, user, params }) => FA.recipeVersions(db, user, params.id));
 route('GET', '/api/factory/yield-check', FAC_SEE, ({ db, user, query }) => FA.yieldCheck(db, user, query));
 route('GET', '/api/factory/batches/:id', FAC_SEE, ({ db, user, params }) => FA.getBatch(db, user, params.id));
 route('GET', '/api/factory/plan', [MGR], ({ db, user, query }) => FA.productionPlan(db, user, query));
@@ -296,6 +320,13 @@ route('PUT', '/api/finance/suppliers/:id', [ACC], ({ db, user, params, body }) =
 route('GET', '/api/finance/costs', FIN, ({ db, user, query }) => F.listItemCosts(db, user, query));
 route('POST', '/api/finance/costs', [ACC], ({ db, user, body }) => F.setItemCosts(db, user, body));
 route('GET', '/api/finance/costs/:id', FIN, ({ db, user, params }) => F.costHistory(db, user, params.id));
+// costing taken over from the ERP project: average cost (a switch), transfer prices, recipe cost and food cost %
+route('GET', '/api/costing/settings', [ACC, CFO, ADM], ({ db, user }) => CO.settings(db, user));
+route('PUT', '/api/costing/settings', [ACC, CFO], ({ db, user, body }) => CO.setSettings(db, user, body));
+route('GET', '/api/transfer-prices', [ACC, CFO, ADM], ({ db, user, query }) => CO.listTransferPrices(db, user, query));
+route('POST', '/api/transfer-prices', [ACC, CFO], ({ db, user, body }) => CO.setTransferPrices(db, user, body));
+route('GET', '/api/transfer-prices/:id', [ACC, CFO, ADM], ({ db, user, params }) => CO.transferPriceHistory(db, user, params.id));
+route('GET', '/api/food-cost', [ACC, CFO, ADM], ({ db, user, query }) => CO.foodCost(db, user, query));
 route('GET', '/api/finance/summary', FIN, ({ db, user, query }) => F.branchesSummary(db, user, query));
 route('GET', '/api/finance/statement', FIN, ({ db, user, query }) => F.branchStatement(db, user, query));
 route('GET', '/api/finance/stock-value', FIN, ({ db, user, query }) => F.stockValue(db, user, query));
@@ -370,6 +401,9 @@ route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.s
 route('GET', '/api/petty/moves', [...BOOKS, BR], ({ db, user, query }) => PC.listMoves(db, user, query));
 route('POST', '/api/petty/moves', [ACC, BR], ({ db, user, body }) => PC.addMove(db, user, body));
 route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('GET', '/api/petty/moves/:id/photos', [...BOOKS, BR], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
+route('POST', '/api/petty/moves/:id/photos', [ACC, BR], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('GET', '/api/petty/photos/:id', [...BOOKS, BR], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
 route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO, BR], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
@@ -512,6 +546,85 @@ route('GET', '/api/staff/:id', [ADM], ({ db, user, params }) => ST.getStaff(db, 
 route('PUT', '/api/staff/:id', [ADM], ({ db, user, params, body }) => ST.updateStaff(db, user, params.id, body));
 route('POST', '/api/staff/:id/leave', [ADM], ({ db, user, params, body }) => ST.markLeft(db, user, params.id, body));
 route('POST', '/api/staff/:id/return', [ADM], ({ db, user, params, body }) => ST.returnStaff(db, user, params.id, body));
+
+// HR. Most routes are open to every signed-in person: what each one may see or do is checked inside hr*.js
+// (their own file, their team as a direct manager, or everything for HR; pay only for HR, accounts and the CFO).
+const EVERYONE = [];
+// me: clocking in, my attendance, leave, payslips, advances, letters
+route('GET', '/api/hr/me/today', EVERYONE, ({ db, user }) => HT.myToday(db, user));
+route('POST', '/api/hr/me/punch', EVERYONE, ({ db, user, body }) => HT.punch(db, user, body), { maxBody: 3 * 1024 * 1024 });
+route('GET', '/api/hr/attendance', EVERYONE, ({ db, user, query }) => HT.myAttendance(db, user, query));
+route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches(db, user, query));
+route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));
+route('POST', '/api/hr/fixes', EVERYONE, ({ db, user, body }) => HT.askFix(db, user, body));
+route('GET', '/api/hr/leave', EVERYONE, ({ db, user, query }) => HT.myLeave(db, user, query));
+route('POST', '/api/hr/leave', EVERYONE, ({ db, user, body }) => HT.askLeave(db, user, body), { maxBody: 8 * 1024 * 1024 });
+route('GET', '/api/hr/leave/:id/document', EVERYONE, ({ db, user, params }) => HT.getLeaveDoc(db, user, params.id));
+route('GET', '/api/hr/leave-types', EVERYONE, ({ db, user }) => HT.leaveTypes(db, user));
+route('GET', '/api/hr/holidays', EVERYONE, ({ db, user, query }) => HT.listHolidays(db, user, query));
+route('GET', '/api/hr/me/payslips', EVERYONE, ({ db, user }) => HP.myPayslips(db, user));
+route('GET', '/api/hr/payslip', EVERYONE, ({ db, user, query }) => HP.payslip(db, user, query));
+route('GET', '/api/hr/me/advances', EVERYONE, ({ db, user }) => HP.myAdvances(db, user));
+route('POST', '/api/hr/advances', EVERYONE, ({ db, user, body }) => HP.askAdvance(db, user, body));
+route('GET', '/api/hr/me/letters', EVERYONE, ({ db, user }) => HP.myLetters(db, user));
+route('POST', '/api/hr/letters', EVERYONE, ({ db, user, body }) => HP.askLetter(db, user, body));
+route('GET', '/api/hr/letters/:id', EVERYONE, ({ db, user, params }) => HP.getLetter(db, user, params.id));
+// requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
+route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
+route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
+route('POST', '/api/hr/requests/:id/decide', EVERYONE, ({ db, user, params, body }) => HRC.decideRequest(db, user, params.id, body));
+route('POST', '/api/hr/requests/:id/cancel', EVERYONE, ({ db, user, params, body }) => HRC.cancelRequest(db, user, params.id, body));
+route('POST', '/api/hr/overtime', EVERYONE, ({ db, user, body }) => HT.planOvertime(db, user, body));
+// HR and managers
+route('GET', '/api/hr/home', EVERYONE, ({ db, user }) => HP.hrHome(db, user));
+route('GET', '/api/hr/board', EVERYONE, ({ db, user, query }) => HT.board(db, user, query));
+route('GET', '/api/hr/reports/attendance', EVERYONE, ({ db, user, query }) => HP.attendanceReport(db, user, query));
+route('GET', '/api/hr/people', EVERYONE, ({ db, user, query }) => HRC.listEmployees(db, user, query));
+route('GET', '/api/hr/people/:id', EVERYONE, ({ db, user, params }) => HRC.getEmployee(db, user, params.id));
+route('PUT', '/api/hr/people/:id', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.saveProfile(db, user, params.id, body));
+route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.addSalary(db, user, params.id, body));
+route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
+route('DELETE', '/api/hr/people/:id/login/:uid', ['HR_MANAGER', ADM], ({ db, user, params }) => HRC.unlinkLogin(db, user, params.id, params.uid));
+route('GET', '/api/hr/logins', ['HR_MANAGER', ADM], ({ db, user }) => HRC.linkableLogins(db, user));
+route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: 8 * 1024 * 1024 });
+route('GET', '/api/hr/documents/:id', EVERYONE, ({ db, user, params }) => HRC.getDocument(db, user, params.id));
+route('POST', '/api/hr/documents/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDocument(db, user, params.id, body));
+route('GET', '/api/hr/expiring', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HRC.expiringDocuments(db, user, query));
+route('GET', '/api/hr/sites', ['HR_MANAGER', ADM], ({ db, user }) => HRC.listSites(db, user));
+route('PUT', '/api/hr/sites', ['HR_MANAGER', ADM], ({ db, user, body }) => HRC.saveSite(db, user, body));
+route('GET', '/api/hr/phones', ['HR_MANAGER'], ({ db, user }) => HRC.pendingDevices(db, user));
+route('POST', '/api/hr/phones/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDevice(db, user, params.id, body));
+route('GET', '/api/hr/settings', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HRC.getSettings(db, user));
+route('PUT', '/api/hr/settings', ['HR_MANAGER'], ({ db, user, body }) => HRC.saveSettings(db, user, body));
+route('POST', '/api/hr/leave-types', ['HR_MANAGER'], ({ db, user, body }) => HT.saveLeaveType(db, user, null, body));
+route('PUT', '/api/hr/leave-types/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HT.saveLeaveType(db, user, params.id, body));
+route('PUT', '/api/hr/leave-opening', ['HR_MANAGER'], ({ db, user, body }) => HT.setOpening(db, user, body));
+route('POST', '/api/hr/holidays', ['HR_MANAGER'], ({ db, user, body }) => HT.saveHolidays(db, user, body));
+route('DELETE', '/api/hr/holidays/:day', ['HR_MANAGER'], ({ db, user, params }) => HT.removeHoliday(db, user, params.day));
+route('GET', '/api/hr/months', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HT.monthStatus(db, user, query));
+route('POST', '/api/hr/months/close', ['HR_MANAGER'], ({ db, user, body }) => HT.closeMonth(db, user, body));
+route('POST', '/api/hr/months/reopen', ['HR_MANAGER'], ({ db, user, body }) => HT.reopenMonth(db, user, body));
+route('GET', '/api/hr/reports/headcount', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HP.headcount(db, user, query));
+route('GET', '/api/hr/reports/leave', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HP.leaveReport(db, user));
+// payroll, advances, end of service (HR, accounts and the CFO)
+const PAYR = ['HR_MANAGER', ACC, CFO];
+route('GET', '/api/hr/payroll', PAYR, ({ db, user }) => HP.listPayruns(db, user));
+route('POST', '/api/hr/payroll', ['HR_MANAGER'], ({ db, user, body }) => HP.createRun(db, user, body));
+route('GET', '/api/hr/payroll/:id', PAYR, ({ db, user, params }) => HP.getPayrun(db, user, params.id));
+route('POST', '/api/hr/payroll/:id/recalc', ['HR_MANAGER'], ({ db, user, params }) => HP.recalcRun(db, user, params.id));
+route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItem(db, user, params.id, body));
+route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
+route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
+route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params }) => HP.bankFile(db, user, params.id));
+route('GET', '/api/hr/reports/payroll', PAYR, ({ db, user, query }) => HP.payrollCost(db, user, query));
+route('GET', '/api/hr/advances', PAYR, ({ db, user }) => HP.listAdvances(db, user));
+route('POST', '/api/hr/advances/:id/pay', ['HR_MANAGER', ACC], ({ db, user, params, body }) => HP.payAdvance(db, user, params.id, body));
+route('POST', '/api/hr/advances/:id/pause', ['HR_MANAGER'], ({ db, user, params, body }) => HP.pauseAdvance(db, user, params.id, body));
+route('GET', '/api/hr/eosb', PAYR, ({ db, user }) => HP.eosbReport(db, user));
+route('GET', '/api/hr/settlements', PAYR, ({ db, user }) => HP.listSettlements(db, user));
+route('POST', '/api/hr/people/:id/settlement-preview', ['HR_MANAGER'], ({ db, user, params, body }) => HP.settlementPreview(db, user, params.id, body));
+route('POST', '/api/hr/people/:id/settlement', ['HR_MANAGER'], ({ db, user, params, body }) => HP.createSettlement(db, user, params.id, body));
+route('POST', '/api/hr/settlements/:id', PAYR, ({ db, user, params, body }) => HP.stepSettlement(db, user, params.id, body));
 // Bank statement: import, matching and monthly reconciliation (role checks are repeated inside bank.js)
 route('GET', '/api/bank/accounts', RSEE, ({ db, user }) => BK.listAccounts(db, user));
 route('POST', '/api/bank/accounts', [CFO], ({ db, user, body }) => BK.saveAccount(db, user, null, body));
@@ -548,6 +661,8 @@ route('POST', '/api/maint/jobs/:id/send-back', [SUP], ({ db, user, params, body 
 route('POST', '/api/maint/jobs/:id/reject', [SUP], ({ db, user, params, body }) => M.rejectJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/cancel', REQ, ({ db, user, params, body }) => M.cancelJob(db, user, params.id, body));
 route('PUT', '/api/maint/jobs/:id/cost', [SUP, ACC], ({ db, user, params, body }) => M.setJobCost(db, user, params.id, body));
+route('GET', '/api/maint/part-items', [SUP], ({ db, user }) => M.partItems(db, user));
+route('POST', '/api/maint/jobs/:id/parts', [SUP], ({ db, user, params, body }) => M.issueParts(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/check', [ACC], ({ db, user, params, body }) => M.checkJobBill(db, user, params.id, body));
 route('GET', '/api/maint/schedules', SEE, ({ db, user }) => M.listSchedules(db, user));
 route('POST', '/api/maint/schedules', [SUP], ({ db, user, body }) => M.saveSchedule(db, user, null, body));
@@ -566,12 +681,19 @@ route('PUT', '/api/maint/technicians/:id', [SUP], ({ db, user, params, body }) =
 route('GET', '/api/maint/costs', SEE, ({ db, user, query }) => M.costReport(db, user, query));
 route('GET', '/api/maint/bills', SEE, ({ db, user, query }) => M.contractorBills(db, user, query));
 
+// Whether the login belongs to a person in the staff list (clocking in, leave, payslips) and has a team to approve for.
+function hrFlags(db, u) {
+  const l = db.prepare('SELECT staff_id FROM hr_logins WHERE user_id=?').get(u.id);
+  const team = l ? db.prepare("SELECT COUNT(*) n FROM hr_profiles p JOIN staff s ON s.id=p.staff_id WHERE p.manager_staff_id=? AND s.status='ACTIVE'").get(l.staff_id).n : 0;
+  return { staff_id: l?.staff_id ?? null, team_size: team };
+}
 function publicUser(db, u) {
   const b = u.branch_id ? db.prepare('SELECT branch_code, branch_name FROM branches WHERE id=?').get(u.branch_id) : null;
   const w = u.role === MGR ? db.prepare('SELECT id, name, code FROM warehouses WHERE id=?').get(u.warehouse_id || 1) : null;
   return { id: u.id, name: u.name, email: u.email, role: u.role, branch_id: u.branch_id, branch_name: b?.branch_name ?? null,
     warehouse_id: w?.id ?? null, warehouse_name: w?.name ?? null, warehouse_code: w?.code ?? null, driver_id: u.driver_id ?? null,
     must_change_password: !!u.must_change_password,
+    ...hrFlags(db, u),
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
@@ -616,29 +738,44 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
-function createServer({ dbFile }) {
+// timers: false on Vercel, where the hourly and per-minute jobs are called by a schedule (GET /api/cron/hourly, /api/cron/minute)
+function createServer({ dbFile, timers = true }) {
   const { db, seeded, migrated } = openDb(dbFile);
   const failedLogins = new Map(); // per server: see /api/login
-  // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database)
-  db.uploadsDir = dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
+  // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database); on Postgres, in the database
+  db.uploadsDir = db.isPostgres ? null : dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
   const tick = () => { try { M.generateDue(db); } catch (e) { console.error('Maintenance schedule check failed:', e.message); }
     try { RC.generateAll(db); } catch (e) { console.error('Recurring payments check failed:', e.message); }
     // the books: bank rules, then the automatic entries (so statements open fast), then the daily reminders
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
-    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); } };
+    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
+    try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
+    try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
-  route('GET', '/api/changes', [], () => ({ v: `${boot}-${changes}` }));
-  tick();
-  const timer = setInterval(() => { tick(); changes += 1; }, 3600e3);
-  timer.unref();
+  // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
+  route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
   // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
   };
-  const minuteTimer = setInterval(minute, 60e3);
-  minuteTimer.unref();
-  const server = http.createServer(async (req, res) => {
+  if (timers) {
+    tick();
+    const timer = setInterval(() => { tick(); changes += 1; }, 3600e3);
+    timer.unref();
+    const minuteTimer = setInterval(minute, 60e3);
+    minuteTimer.unref();
+  }
+  // the same jobs, called by a schedule (Vercel Cron or Supabase pg_cron) with the CRON_SECRET
+  route('GET', '/api/cron/:job', null, async ({ req, params }) => {
+    const secret = process.env.CRON_SECRET;
+    const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!secret || given.length !== secret.length || !require('node:crypto').timingSafeEqual(Buffer.from(given), Buffer.from(secret))) throw new S.AppError(401, 'Not allowed');
+    if (params.job === 'hourly') { tick(); changes += 1; return { ok: true, job: 'hourly' }; }
+    if (params.job === 'minute') { await minute(); return { ok: true, job: 'minute' }; }
+    throw new S.AppError(404, 'Not found');
+  });
+  const handler = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
@@ -693,9 +830,10 @@ function createServer({ dbFile }) {
       const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
-      if (out && out.file) { // a stored photo or document; documents open on their own, sandboxed
+      if (out && (out.file || out.data)) { // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
+        if (out.data) return res.end(out.data);
         return fs.createReadStream(out.file).on('error', () => res.destroy()).pipe(res);
       }
       if (out && typeof out.text === 'string' && Object.keys(out).length === 1) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(out.text); }
@@ -706,22 +844,23 @@ function createServer({ dbFile }) {
       console.error(e);
       send(500, { error: 'Unexpected server error' });
     }
-  });
-  return { server, db, seeded, migrated };
+  };
+  const server = http.createServer(handler);
+  return { server, handler, db, seeded, migrated, jobs: { tick, minute } };
 }
 
 module.exports = { createServer };
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);
-  const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
+  const dbFile = process.env.DATABASE_URL || process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
   const { server, db, seeded, migrated } = createServer({ dbFile });
   // Accounts still on a shared default password get their own temporary password. Checking every
   // account takes a few seconds, so it runs only until no default passwords are left (or after an upgrade).
   const checked = db.prepare("SELECT 1 FROM app_meta WHERE key='accounts.defaults_cleared'").get();
   const issued = checked && !seeded && !migrated ? [] : A.issueTempPasswords(db);
   db.prepare("INSERT OR IGNORE INTO app_meta (key, value) VALUES ('accounts.defaults_cleared', ?)").run(new Date().toISOString());
-  const sheet = issued.length ? A.writePasswordSheet(path.dirname(dbFile), issued) : null;
+  const sheet = issued.length ? A.writePasswordSheet(dbFile.includes('://') ? path.join(__dirname, '..', 'data') : path.dirname(dbFile), issued) : null;
   // Daily backup: at start, then checked every hour (one copy per day).
   const backupDir = process.env.BACKUP_DIR || path.join(path.dirname(dbFile), 'backups');
   const backup = () => { try { const f = backupNow(db, backupDir); if (f) console.log(`Backup saved: ${f}`); } catch (e) { console.error('Backup failed:', e.message); } };

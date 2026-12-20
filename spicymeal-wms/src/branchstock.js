@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const S = require('./services');
+const { putFile, readFile } = require('./filestore');
 
 const { bad, notFound, conflict, id, qty, audit, AppError } = S;
 const BR = 'BRANCH';
@@ -261,8 +262,7 @@ function addPhoto(db, user, { kind, ref_id, data }) {
   if (!isJpeg && !isPng) throw bad('That file is not a photo (JPEG or PNG)');
   if (buf.length > MAX_PHOTO_BYTES) throw new AppError(413, 'The photo is too large');
   const name = `${kind.toLowerCase()}-${ref}-${crypto.randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
-  fs.mkdirSync(db.uploadsDir, { recursive: true });
-  fs.writeFileSync(path.join(db.uploadsDir, name), buf, { mode: 0o600 });
+  putFile(db, name, buf);
   const aid = Number(db.prepare('INSERT INTO attachments (kind, ref_id, file_name, mime, size, created_by, created_at) VALUES (?,?,?,?,?,?,?)')
     .run(kind, ref, name, isJpeg ? 'image/jpeg' : 'image/png', buf.length, user.id, S.now()).lastInsertRowid);
   return { id: aid };
@@ -280,9 +280,9 @@ function listPhotos(db, user, { kind, ref_id }) {
 function getPhoto(db, user, photoId) {
   const a = db.prepare('SELECT * FROM attachments WHERE id=?').get(id(photoId, 'photo'));
   if (!a || !canSeePhoto(db, user, a)) throw notFound('Not found');
-  const file = path.join(db.uploadsDir, path.basename(a.file_name));
-  if (!fs.existsSync(file)) throw notFound('Not found');
-  return { file, mime: a.mime };
+  const f = readFile(db, a.file_name);
+  if (!f) throw notFound('Not found');
+  return { ...f, mime: a.mime };
 }
 
 module.exports = { saveCount, listCounts, getCount, addWaste, listWaste, wasteReport, createTransfer, decideTransfer, listTransfers, usage,

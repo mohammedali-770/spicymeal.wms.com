@@ -34,10 +34,11 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
 }
 
 // ── shapes the server returns (see spicymeal-wms/src/server.js and services.js) ──
-export type Role = 'BRANCH' | 'WAREHOUSE_MANAGER' | 'DRIVER' | 'ACCOUNTANT' | 'CFO' | 'MAINT_SUPERVISOR' | 'TECHNICIAN' | 'ADMIN';
+export type Role = 'BRANCH' | 'WAREHOUSE_MANAGER' | 'DRIVER' | 'ACCOUNTANT' | 'CFO' | 'MAINT_SUPERVISOR' | 'TECHNICIAN' | 'ADMIN' | 'HR_MANAGER' | 'EMPLOYEE';
 export interface User {
   id: number; name: string; email: string; role: Role;
   must_change_password?: number | boolean; lang?: 'en' | 'ar' | null; today?: string;
+  warehouse_code?: string | null; staff_id?: number | null; team_size?: number;
 }
 export interface Line { item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number }
 export interface Stop {

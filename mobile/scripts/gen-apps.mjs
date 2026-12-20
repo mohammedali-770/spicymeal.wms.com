@@ -10,6 +10,15 @@ const web = root + '../spicymeal-wms/public/';
 // launcher wording the app shows as well
 const EXTRA = ['Purchases', 'Production Plan', 'Production', 'Recipes', 'Yield Check', 'Drivers', 'Applications', 'Search applications and screens', '{n} screens', 'Screens', 'Nothing matches — try another word.', 'More', 'Other screens you can open.', 'Good morning', 'Good afternoon', 'Good evening'];
 
+// The website's hrNav() (hr.js): the HR screens depend on the person, not only the role. The test runs it
+// beside the app's copy in apps-core.ts to check they agree.
+export function websiteHrNav() {
+  const hr = readFileSync(web + 'hr.js', 'utf8');
+  const fn = /\n(function hrNav\(me\) \{[\s\S]*?\n\})\n/.exec(hr)?.[1];
+  if (!fn) throw new Error('hrNav was not found in hr.js; update scripts/gen-apps.mjs');
+  return new Function(`${fn}\nreturn hrNav;`)();
+}
+
 export function readWebsite() {
   const app = readFileSync(web + 'app.js', 'utf8');
   const launcher = readFileSync(web + 'launcher.js', 'utf8');
@@ -18,12 +27,15 @@ export function readWebsite() {
   const apps = /\nconst APPS = (\[[\s\S]*?\n\]);\n/.exec(launcher)?.[1];
   if (!nav || !apps || splices.length !== 2) throw new Error('The website lists of screens were not found; update scripts/gen-apps.mjs');
   const NAV = new Function(`const NAV = ${nav};\n${splices.join('\n')}\nreturn NAV;`)();
-  const APPS = new Function(`return ${apps};`)();
+  const hr = readFileSync(web + 'hr.js', 'utf8');
+  const hrScreens = /\nconst HR_SCREENS = (\[[^\n]*\]);\n/.exec(hr)?.[1];
+  if (!hrScreens) throw new Error('HR_SCREENS was not found in hr.js; update scripts/gen-apps.mjs');
+  const APPS = new Function(`const HR_SCREENS = ${hrScreens};\nreturn ${apps};`)();
   // the Arabic of every name shown on the Applications screen, from the website's dictionary
   const dict = /\nconst AR = (\{[\s\S]*?\n\});\n/.exec(readFileSync(web + 'i18n.js', 'utf8'))?.[1];
   if (!dict) throw new Error('The website dictionary was not found; update scripts/gen-apps.mjs');
   const AR = new Function(`return ${dict};`)();
-  const words = new Set([...EXTRA, ...Object.values(NAV).flat().map((n) => n[1]),
+  const words = new Set([...EXTRA, ...Object.values(NAV).flat().map((n) => n[1]), ...[...hr.matchAll(/\['#\/(?:me|hr)[^']*', '([^']+)'/g)].map((m) => m[1]),
     ...APPS.flatMap((a) => [a.name, a.desc, ...(a.sections ?? []).map(([g]) => g)])]);
   const ar = Object.fromEntries([...words].filter((w) => AR[w]).sort().map((w) => [w, AR[w]]));
   return { nav: NAV, apps: APPS, ar };

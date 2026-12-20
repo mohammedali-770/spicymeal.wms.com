@@ -49,6 +49,7 @@ const TEMPLATE = [
   ['1225', 'SUPPLIER_CLAIMS', 'ASSET', 'RECEIVABLE', 'Goods returned to suppliers, credit awaited', 'مرتجعات للموردين بانتظار إشعار دائن'],
   ['1230', 'VAT_INPUT', 'ASSET', 'OTHER_CURRENT_ASSET', 'VAT paid on purchases (input VAT)', 'ضريبة القيمة المضافة على المشتريات (مدخلات)'],
   ['1240', 'PREPAID', 'ASSET', 'OTHER_CURRENT_ASSET', 'Prepaid expenses', 'مصروفات مدفوعة مقدماً'],
+  ['1250', 'EMP_ADVANCES', 'ASSET', 'OTHER_CURRENT_ASSET', 'Salary advances to employees', 'سلف الموظفين'],
   ['1350', 'INV_BRANCHES', 'ASSET', 'INVENTORY', 'Stock at branches (from month-end counts)', 'مخزون الفروع (من جرد نهاية الشهر)'],
   ['1510', 'FA:VEHICLES', 'ASSET', 'FIXED_ASSET', 'Vehicles', 'السيارات'],
   ['1520', 'FA:KITCHEN', 'ASSET', 'FIXED_ASSET', 'Kitchen equipment', 'معدات المطبخ'],
@@ -66,10 +67,13 @@ const TEMPLATE = [
   ['2120', 'AP_BILLS', 'LIABILITY', 'PAYABLE', 'Recurring bills to pay (rent, utilities…)', 'فواتير دورية مستحقة (إيجار، مرافق…)'],
   ['2130', 'ACCRUED', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Accrued expenses', 'مصروفات مستحقة'],
   ['2140', 'CUSTOMER_ADVANCES', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Advances received from customers', 'دفعات مقدمة من العملاء'],
+  ['2150', 'SALARIES_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Salaries to pay', 'رواتب مستحقة الدفع'],
+  ['2160', 'GOSI_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'GOSI to pay', 'التأمينات الاجتماعية المستحقة'],
   ['2210', 'VAT_OUTPUT', 'LIABILITY', 'TAX', 'VAT charged on sales (output VAT)', 'ضريبة القيمة المضافة على المبيعات (مخرجات)'],
   ['2220', 'VAT_DUE', 'LIABILITY', 'TAX', 'VAT due to ZATCA (filed returns)', 'ضريبة القيمة المضافة المستحقة للهيئة (إقرارات مقدمة)'],
   ['2230', 'ZAKAT_DUE', 'LIABILITY', 'TAX', 'Zakat payable', 'الزكاة المستحقة'],
   ['2510', 'LOANS', 'LIABILITY', 'LONG_TERM_LIABILITY', 'Loans', 'القروض'],
+  ['2520', 'EOSB_PROVISION', 'LIABILITY', 'LONG_TERM_LIABILITY', 'End-of-service benefits owed', 'مخصص مكافأة نهاية الخدمة'],
   ['3110', 'CAPITAL', 'EQUITY', 'CAPITAL', 'Capital', 'رأس المال'],
   ['3120', 'RESERVES', 'EQUITY', 'RESERVES', 'Reserves', 'الاحتياطيات'],
   ['3130', 'RETAINED', 'EQUITY', 'RETAINED', 'Retained earnings', 'الأرباح المبقاة'],
@@ -87,6 +91,9 @@ const TEMPLATE = [
   ['5310', 'PPV', 'COST', 'COGS', 'Purchase price differences', 'فروقات أسعار الشراء'],
   ['5320', 'PROD_VAR', 'COST', 'COGS', 'Factory production differences', 'فروقات الإنتاج في المصنع'],
   ['5330', 'REVAL', 'COST', 'COGS', 'Stock revalued (cost price changes)', 'إعادة تقييم المخزون (تغير سعر التكلفة)'],
+  ['6010', 'SALARIES', 'EXPENSE', 'OPEX', 'Salaries and allowances', 'الرواتب والبدلات'],
+  ['6020', 'GOSI_EXP', 'EXPENSE', 'OPEX', 'GOSI (company share)', 'التأمينات الاجتماعية (حصة الشركة)'],
+  ['6030', 'EOSB_EXP', 'EXPENSE', 'OPEX', 'End-of-service benefits', 'مكافأة نهاية الخدمة'],
   ['6810', 'MAINTENANCE', 'EXPENSE', 'OPEX', 'Repairs and maintenance', 'الصيانة والإصلاحات'],
   ['6820', 'DEPRECIATION', 'EXPENSE', 'DEPRECIATION', 'Depreciation', 'الإهلاك'],
   ['6830', 'BANK_CHARGES', 'EXPENSE', 'FINANCE', 'Bank charges', 'رسوم بنكية'],
@@ -317,6 +324,16 @@ function buildStock(ctx) {
     ctx.add({ source: `ADJ:${r.id}`, date: r.d, ref: `Stock adjustment #${r.id}`, memo, lines });
   }
 
+  // spare parts taken from stock for maintenance jobs: a maintenance cost of the job's location
+  for (const r of db.prepare(`SELECT p.id, p.issue_date d, p.item_id, p.quantity q, p.warehouse_id w, i.item_name, j.number, j.location_type, j.branch_id
+      FROM maint_job_parts p JOIN items i ON i.id=p.item_id JOIN maint_jobs j ON j.id=p.job_id`).all()) {
+    const v = r.q * cost.at(r.item_id, r.d);
+    const loc = r.location_type === 'BRANCH' ? { b: r.branch_id } : r.location_type === 'WAREHOUSE' ? { w: 1 } : r.location_type === 'FACTORY' ? { w: 2 } : {};
+    ctx.moves.push([r.item_id, r.d, -r.q]);
+    ctx.add({ source: `MP:${r.id}`, date: r.d, ref: r.number, memo: `Parts for maintenance ${r.number}: ${r.item_name}`,
+      lines: [{ a: ctx.acc('MAINTENANCE'), v, ...loc }, { a: inv(r.w), v: -v, w: r.w }] });
+  }
+
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();
   for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id').all()) {
@@ -526,7 +543,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);

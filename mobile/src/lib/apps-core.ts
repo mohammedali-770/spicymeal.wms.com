@@ -10,7 +10,7 @@ export interface App {
   sections: [string | null, Screen[]][]; screens: Screen[];
 }
 
-export type UserLike = Pick<User, 'role'> & { warehouse_code?: string | null };
+export type UserLike = Pick<User, 'role'> & { warehouse_code?: string | null; staff_id?: number | null; team_size?: number };
 
 export function navFor(NAV: Record<string, Screen[]>, me: UserLike): Screen[] {
   let nav = [...(NAV[me.role] ?? [])];
@@ -20,7 +20,32 @@ export function navFor(NAV: Record<string, Screen[]>, me: UserLike): Screen[] {
   } else if (me.role === 'WAREHOUSE_MANAGER') {
     nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
   }
-  return nav;
+  return [...nav, ...hrNav(me)];
+}
+
+// The HR screens depend on the person: anyone with a staff file gets "Me", managers get their team, HR gets
+// everything, accounts and the CFO get pay, the administrator gets the files. Mirrors hrNav() in public/hr.js.
+export function hrNav(me: UserLike): Screen[] {
+  const out: Screen[] = [];
+  const team = (me.team_size ?? 0) > 0;
+  if (me.staff_id) {
+    if (me.role !== 'EMPLOYEE') out.push(['#/me/clock', 'Clock In & Out', 'clock']);
+    out.push(['#/me/attendance', 'My Attendance', 'cal'], ['#/me/leave', 'My Leave', 'cal'], ['#/me/payslips', 'My Payslips', 'money'], ['#/me/requests', 'My Requests', 'list']);
+  }
+  if (me.role === 'HR_MANAGER') {
+    out.push(['#/hr/board', 'Today', 'users'], ['#/hr/requests', 'Requests', 'check'], ['#/hr/people', 'Employees', 'user'], ['#/hr/attendance', 'Attendance Months', 'lock'], ['#/hr/leave-setup', 'Leave & Holidays', 'cal'],
+      ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
+      ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/phones', 'Clock-in Phones', 'user'], ['#/hr/reports', 'HR Reports', 'report'], ['#/hr/settings', 'HR Settings', 'gear']);
+  } else if (me.role === 'ACCOUNTANT' || me.role === 'CFO') {
+    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
+    if (team) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
+  } else if (me.role === 'ADMIN') {
+    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
+    if (team) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
+  } else if (team) {
+    out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/people', 'My Team', 'user']);
+  }
+  return out;
 }
 
 export function appList(NAV: Record<string, Screen[]>, APPS: AppDef[], me: UserLike): App[] {

@@ -194,6 +194,7 @@ async function StockValue(main, _p, query) {
 async function ItemCosts(main, _p, query) {
   const srcs = await sources();
   const list = await GET('/api/finance/costs');
+  const avg = await GET('/api/costing/settings').catch(() => null);
   const acc = isAcc();
   const f = { source: query.source || '', q: query.q || '', missing: query.missing || '' };
   const qq = f.q.toLowerCase();
@@ -204,6 +205,9 @@ async function ItemCosts(main, _p, query) {
   main.innerHTML = head('Item Costs', 'Standard cost price per unit (SAR). A new price applies from its start date — history is kept.', exportBtns(false)) + `<div class="stack">
     ${filterForm('cf', `${srcSelect(srcs, f.source, 'All')}<label class="f grow">Search<input class="input" name="q" value="${esc(f.q)}" placeholder="Code or name"></label>
       <label class="f row" style="align-self:end"><input type="checkbox" name="missing" value="1" ${f.missing ? 'checked' : ''}> Only items without a cost (${missing})</label>`)}
+    ${avg ? `<div class="card card-b row" style="gap:12px;align-items:center"><div class="grow"><b>Average cost</b> · ${avg.auto_average ? '<span class="badge b-RECEIVED">On</span>' : '<span class="badge b-DRAFT">Off</span>'}
+      <div class="muted">When on, every priced supplier delivery (and every batch that makes one product) sets the item's cost price to the average of what was on the shelf and what came in, from the delivery's date. Earlier figures never change.</div></div>
+      ${acc || isCfo() ? `<button class="btn" id="avgsw">${avg.auto_average ? 'Switch off' : 'Switch on'}</button>` : ''}</div>` : ''}
     ${acc ? `<div class="card card-b filters">
       <label class="f">New prices start on<input class="input" type="date" id="eff" value="${state.me.today}"></label>
       <label class="f grow">Note (optional)<input class="input" id="cnote" placeholder="e.g. Supplier price list Sept 2026"></label>
@@ -232,6 +236,12 @@ async function ItemCosts(main, _p, query) {
     return lines;
   };
   main.addEventListener('input', (e) => { if (e.target.matches('input.money')) { state.dirty = true; read(); } });
+  const sw = $('#avgsw', main);
+  if (sw) sw.onclick = async (e) => {
+    const on = !avg.auto_average;
+    if (!(await modal({ title: on ? 'Switch average cost on?' : 'Switch average cost off?', body: on ? 'From now on, priced deliveries and batches set cost prices by themselves. You can still set a price by hand.' : 'Cost prices will be set by hand only.', ok: on ? 'Switch on' : 'Switch off' }))) return;
+    await busy(e.target, async () => { await api('PUT', '/api/costing/settings', { auto_average: on }); toast(on ? 'Average cost is on' : 'Average cost is off'); router(); });
+  };
   main.addEventListener('click', async (e) => {
     if (!e.target.matches('.hist')) return;
     const tr = e.target.closest('tr');
@@ -815,4 +825,67 @@ async function StatementCheck(main) {
           ...r.missing.map((x) => [x.invoice_no || '', ST_RESULT[x.result][0], x.ref, x.date || '', '', sarNum(x.amount_h), ''])] }]);
     });
   };
+}
+
+
+// ───────────────────────── transfer prices and food cost (from the ERP project) ─────────────────────────
+// What branches are charged for each item, and what each factory product costs to make against that price.
+async function FoodCost(main, _p, query) {
+  const d = query.date || state.me.today;
+  const [list, fc] = await Promise.all([GET('/api/transfer-prices?date=' + d), GET('/api/food-cost?date=' + d)]);
+  const can = isAcc() || isCfo();
+  const f = { q: query.q || '', src: query.src || '' };
+  const qq = f.q.toLowerCase();
+  const rows = list.filter((i) => (!f.src || i.source_code === f.src) && (!qq || `${i.item_code} ${i.item_name} ${i.item_name_ar || ''}`.toLowerCase().includes(qq)));
+  const pc = (v) => (v == null ? '—' : `${v}%`);
+  main.innerHTML = head('Transfer Prices & Food Cost', 'What branches are charged for each item, and what each factory product costs to make at today\u2019s cost prices', exportBtns()) + `<div class="stack">
+    ${filterForm('tpf', `<label class="f">On<input class="input" type="date" name="date" value="${esc(d)}"></label>
+      <label class="f">From<select class="input" name="src"><option value="">All</option><option value="WH" ${f.src === 'WH' ? 'selected' : ''}>Warehouse</option><option value="FAC" ${f.src === 'FAC' ? 'selected' : ''}>Factory</option></select></label>
+      <label class="f grow">Search<input class="input" name="q" value="${esc(f.q)}" placeholder="Code or name"></label>`)}
+    <div class="card"><div class="card-h"><h2>Food cost of factory products</h2>${fc.average_food_cost_pct != null ? `<span class="muted">Average ${pc(fc.average_food_cost_pct)}</span>` : ''}</div>
+      ${fc.without_recipe || fc.without_price ? `<div class="card-b"><div class="note warn">${fc.without_recipe ? `${fc.without_recipe} product(s) have no recipe. ` : ''}${fc.without_price ? `${fc.without_price} product(s) have no transfer price.` : ''}</div></div>` : ''}
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>Recipe</th><th class="num">Recipe cost</th><th class="num">Transfer price</th><th class="num">Food cost</th></tr></thead><tbody>
+      ${fc.rows.filter((r) => r.lines.length || r.price_h != null).map((r) => `<tr><td class="code">${esc(r.item_code)}</td><td>${itemCell(r)}</td>
+        <td>${r.lines.map((l) => `<div>${l.quantity} × ${esc(l.item_name)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
+        <td class="num">${r.recipe_cost_h == null ? '—' : `<b>${sar(r.recipe_cost_h)}</b>`}</td><td class="num">${sar(r.price_h)}</td>
+        <td class="num ${r.food_cost_pct > 35 ? 'neg' : ''}"><b>${pc(r.food_cost_pct)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No factory product has a recipe or a transfer price yet.</td></tr>'}</tbody></table></div>
+      <div class="card-b muted">Food cost = recipe cost ÷ transfer price. Recipe cost uses each ingredient\u2019s cost price on the day chosen above.</div></div>
+    ${can ? `<div class="card card-b filters"><label class="f">New prices start on<input class="input" type="date" id="tpeff" value="${state.me.today}"></label>
+      <label class="f grow">Note (optional)<input class="input" id="tpnote" placeholder="e.g. Price list January 2027"></label></div>` : ''}
+    <div class="card"><div class="card-h"><h2>Transfer prices</h2></div><div class="tbl-wrap"><table class="t">
+      <thead><tr><th>Code</th><th>Item</th><th>From</th><th class="num">Cost price</th><th class="num">Transfer price</th><th>Since</th><th class="num">Margin</th>${can ? '<th class="num">New price</th>' : ''}<th></th></tr></thead>
+      <tbody>${rows.map((i) => `<tr data-id="${i.id}"><td class="code">${esc(i.item_code)}</td><td>${itemCell(i)}</td><td>${srcTag(i.source_code, i.source_name)}</td>
+        <td class="num">${sar(i.unit_cost_h)}</td><td class="num">${i.price_h == null ? '<span class="muted">not set</span>' : `<b>${sar(i.price_h)}</b>`}${i.next_price_h != null ? `<div class="muted">→ ${sar(i.next_price_h)} from ${fmtDate(i.next_price_from)}</div>` : ''}</td>
+        <td class="muted">${fmtDate(i.price_from)}</td><td class="num ${i.margin_pct != null && i.margin_pct < 0 ? 'neg' : ''}">${pc(i.margin_pct)}</td>
+        ${can ? '<td class="num"><input class="money" inputmode="decimal" placeholder="0.00"></td>' : ''}<td><button class="btn sm ghost tphist">History</button></td></tr>`).join('') || `<tr><td colspan="${can ? 9 : 8}" class="empty">No items match.</td></tr>`}</tbody></table></div></div>
+    ${can ? '<div class="actionbar"><div class="grow" id="tpsum"></div><button class="btn primary lg" id="tpsave" disabled>Save new prices</button></div>' : ''}</div>`;
+  onFilter(main, 'tpf', '#/food-cost');
+  const read = () => {
+    const lines = []; let badN = 0;
+    for (const inp of $$('input.money', main)) {
+      const v = parseSar(inp.value);
+      inp.classList.toggle('err', Number.isNaN(v));
+      if (Number.isNaN(v)) badN++; else if (v !== null) lines.push({ item_id: Number(inp.closest('tr').dataset.id), price: inp.value.trim() });
+    }
+    if (can) { $('#tpsum', main).innerHTML = badN ? '<span class="note bad">Use numbers like 12.50</span>' : `<b>${lines.length}</b> new price(s)`; $('#tpsave', main).disabled = !!badN || !lines.length; }
+    return lines;
+  };
+  main.addEventListener('input', (e) => { if (e.target.matches('input.money')) { state.dirty = true; read(); } });
+  main.addEventListener('click', async (e) => {
+    if (!e.target.matches('.tphist')) return;
+    const it = list.find((i) => i.id === Number(e.target.closest('tr').dataset.id));
+    const h = await GET('/api/transfer-prices/' + it.id);
+    modal({ title: `${it.item_code} · ${it.item_name}`, ok: 'Close', cancel: null,
+      body: h.length ? `<table class="t compact"><thead><tr><th>From</th><th class="num">Price</th><th>Note</th><th>By</th></tr></thead><tbody>${h.map((c) => `<tr><td>${fmtDate(c.effective_from)}</td><td class="num"><b>${sar(c.price_h)}</b></td><td>${esc(c.note || '')}</td><td class="muted">${esc(c.created_by_name)}<div>${fmtTime(c.created_at)}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No transfer price set yet.</div>' });
+  });
+  if (can) $('#tpsave', main).onclick = async (e) => {
+    const lines = read(), eff = $('#tpeff', main).value;
+    if (!(await modal({ title: `Save ${lines.length} new transfer price(s)?`, body: `They apply from <b>${fmtDate(eff)}</b>. Earlier figures keep their old price.`, ok: 'Save prices' }))) return;
+    await busy(e.target, async () => { const r = await api('POST', '/api/transfer-prices', { effective_from: eff, note: $('#tpnote', main).value, lines }); state.dirty = false; toast(r.saved ? `${r.saved} price(s) saved` : 'Nothing changed'); router(); });
+  };
+  wireExport(main, `transfer-prices-${d}`, () => [
+    { name: 'Transfer prices', title: `Transfer prices on ${d} (SAR)`, header: ['Code', 'Item', 'Source', 'Cost price', 'Transfer price', 'Since', 'Margin %'],
+      rows: rows.map((i) => [i.item_code, i.item_name, i.source_name, sarNum(i.unit_cost_h), sarNum(i.price_h), i.price_from || '', i.margin_pct ?? '']) },
+    { name: 'Food cost', title: `Food cost of factory products on ${d}`, header: ['Code', 'Product', 'Recipe cost', 'Transfer price', 'Food cost %'],
+      rows: fc.rows.map((r) => [r.item_code, r.item_name, sarNum(r.recipe_cost_h), sarNum(r.price_h), r.food_cost_pct ?? '']) }]);
 }

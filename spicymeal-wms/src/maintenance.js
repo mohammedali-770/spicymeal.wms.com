@@ -81,10 +81,10 @@ const decorate = (j, t = today()) => {
 };
 // Costs and contractor bills are for the supervisor, accounts, CFO and administrator only. Branches, drivers,
 // managers and technicians get the job without them (applied to what leaves getJob / listJobs).
-const BILL_FIELDS = ['cost_h', 'invoice_no', 'matched_at', 'matched_by', 'matched_by_name', 'request_number', 'request_status', 'request_id', 'bill_state'];
+const BILL_FIELDS = ['parts_h', 'cost_h', 'invoice_no', 'matched_at', 'matched_by', 'matched_by_name', 'request_number', 'request_status', 'request_id', 'bill_state'];
 const BILL_ACTIONS = ['MAINT_COST', 'MAINT_BILL_CHECKED', 'MAINT_BILL_UNCHECKED'];
 const seesBills = (u) => [SUP, ACC, CFO, 'ADMIN'].includes(u.role);
-const hideBills = (j, user) => { if (!seesBills(user)) for (const f of BILL_FIELDS) delete j[f]; return j; };
+const hideBills = (j, user) => { if (!seesBills(user)) { for (const f of BILL_FIELDS) delete j[f]; for (const p of j.parts || []) delete p.unit_cost_h; } return j; };
 
 // ───────────────────────── reference data ─────────────────────────
 function assetsFor(db, user) {
@@ -253,6 +253,8 @@ function getJob(db, user, jobId) {
   j.history = db.prepare(`SELECT a.at, a.summary, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
     WHERE a.entity='maint_job' AND a.entity_id=?${seesBills(user) ? '' : ` AND a.action NOT IN (${IN(BILL_ACTIONS)})`} ORDER BY a.id`).all(j.id, ...(seesBills(user) ? [] : BILL_ACTIONS));
   if (j.document_id) j.document = db.prepare('SELECT id, doc_type, title, reference_no, expires_on FROM maint_documents WHERE id=?').get(j.document_id);
+  j.parts = jobParts(db, j.id);
+  j.parts_h = j.parts.reduce((a, p) => a + p.quantity * (p.unit_cost_h || 0), 0);
   const sup = isSup(user);
   const mineTech = user.role === TECH && j.tech_id === user.id;
   const locked = !!billLock(j);
@@ -265,6 +267,7 @@ function getJob(db, user, jobId) {
     reject: sup && ['OPEN', 'ASSIGNED'].includes(j.status),
     cancel: !locked && ((sup && ['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(j.status)) || (j.requested_by === user.id && j.status === 'OPEN')),
     note: !['REJECTED', 'CANCELLED'].includes(j.status) && ![ACC, CFO].includes(user.role),
+    parts: sup && ['ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(j.status),
     cost: (sup || user.role === ACC) && !['REJECTED', 'CANCELLED'].includes(j.status) && !locked,
     check: user.role === ACC && !!j.contractor_id && j.cost_h != null && ['DONE', 'CLOSED'].includes(j.status) && !j.request_status,
   };
@@ -422,6 +425,56 @@ function checkJobBill(db, user, jobId, { matched }) {
       db.prepare('UPDATE maint_jobs SET matched_at=NULL, matched_by=NULL WHERE id=?').run(j.id);
       audit(db, user, 'MAINT_BILL_UNCHECKED', 'maint_job', j.id, `${j.number} bill check removed`);
     }
+    return getJob(db, user, j.id);
+  });
+}
+
+// ───────────────────────── spare parts from stock ─────────────────────────
+// The supervisor takes parts for a job out of a warehouse or the factory. The stock leaves at its cost price on that
+// day, and that value is a maintenance cost of the job's location (in the books and in the costs report).
+function jobParts(db, jobId) {
+  return db.prepare(`SELECT p.id, p.item_id, p.warehouse_id, p.quantity, p.issue_date, p.unit_cost_h, p.issued_at, i.item_code, i.item_name, i.item_name_ar, i.unit,
+      w.name AS warehouse_name, u.name AS issued_by_name
+    FROM maint_job_parts p JOIN items i ON i.id=p.item_id JOIN warehouses w ON w.id=p.warehouse_id JOIN users u ON u.id=p.issued_by
+    WHERE p.job_id=? ORDER BY p.id`).all(jobId);
+}
+function partItems(db, user) {
+  supOnly(user);
+  return db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.warehouse_id, w.name AS warehouse_name FROM items i JOIN warehouses w ON w.id=i.warehouse_id
+    WHERE i.active=1 ORDER BY i.warehouse_id, i.sort_order, i.item_code`).all();
+}
+function issueParts(db, user, jobId, { date, lines }) {
+  supOnly(user);
+  const d = date ? reqDate(date, 'date') : today();
+  if (d > today()) throw bad('The date cannot be in the future');
+  const items = S.itemsById(db);
+  const clean = new Map();
+  for (const l of S.arr(lines)) {
+    const q = Number(l.quantity);
+    if (!q) continue;
+    if (!Number.isInteger(q) || q < 0 || q > 1e6) throw bad('Quantities must be whole numbers above zero');
+    const itemId = id(l.item_id, 'item');
+    const it = items.get(itemId);
+    if (!it || !it.active) throw bad('Unknown or inactive item');
+    if (clean.has(itemId)) throw bad('The same item is listed twice — combine it into one line');
+    clean.set(itemId, q);
+  }
+  if (!clean.size) throw bad('Add at least one part with a quantity');
+  return db.tx(() => {
+    const j = getJob(db, user, jobId);
+    if (!['ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(j.status)) throw conflict('Parts can only be added while the job is being worked on');
+    assertOpen(db, d);
+    const cost = db.prepare('SELECT unit_cost_h FROM item_costs WHERE item_id=? AND effective_from<=? ORDER BY effective_from DESC, id DESC LIMIT 1');
+    const ins = db.prepare('INSERT INTO maint_job_parts (job_id, item_id, warehouse_id, quantity, issue_date, unit_cost_h, issued_by, issued_at) VALUES (?,?,?,?,?,?,?,?)');
+    let value = 0; const parts = [];
+    for (const [itemId, q] of clean) {
+      const it = items.get(itemId);
+      const c = cost.get(itemId, d)?.unit_cost_h ?? null;
+      const pid = Number(ins.run(j.id, itemId, it.warehouse_id, q, d, c, user.id, now()).lastInsertRowid);
+      S.post(db, user, { itemId, type: 'STOCK_ADJUSTMENT', delta: -q, refType: 'MAINT_PART', refId: pid, note: `Maintenance ${j.number}` });
+      value += q * (c || 0); parts.push(`${it.item_code} ${q}`);
+    }
+    audit(db, user, 'MAINT_PARTS', 'maint_job', j.id, `${j.number} parts from stock: ${parts.slice(0, 8).join(', ')}${value ? ` — SAR ${(value / 100).toFixed(2)} at cost` : ''}`);
     return getJob(db, user, j.id);
   });
 }
@@ -679,20 +732,32 @@ function costReport(db, user, { from, to }) {
   const f = from ? reqDate(from, 'from') : `${today().slice(0, 7)}-01`;
   const tt = to ? reqDate(to, 'to') : today();
   const jobs = db.prepare(`${JOB_SELECT} WHERE j.status IN ('DONE','CLOSED') AND ${riyadhDate('j.done_at')} BETWEEN ? AND ? ORDER BY j.done_at`).all(f, tt).map((j) => decorate(j));
+  // parts from stock count in the period they were taken, on the job they were taken for
+  const partRows = db.prepare(`SELECT p.job_id, SUM(p.quantity * COALESCE(p.unit_cost_h, 0)) v FROM maint_job_parts p WHERE p.issue_date BETWEEN ? AND ? GROUP BY p.job_id`).all(f, tt);
+  const partsBy = new Map(partRows.map((r) => [r.job_id, Number(r.v) || 0]));
+  const seen = new Set(jobs.map((j) => j.id));
+  const extra = partRows.filter((r) => !seen.has(r.job_id)).map((r) => r.job_id);
+  if (extra.length) jobs.push(...db.prepare(`${JOB_SELECT} WHERE j.id IN (${IN(extra)})`).all(...extra).map((j) => decorate(j)));
+  for (const j of jobs) {
+    j.parts_h = partsBy.get(j.id) || 0;
+    if (!seen.has(j.id)) j.cost_h = null;  // its contractor bill falls in another period
+    j.total_h = (j.cost_h || 0) + j.parts_h;
+  }
   const group = (key, label) => {
     const m = new Map();
     for (const j of jobs) {
       const k = key(j);
       const g = m.get(k) || { key: k, label: label(j), jobs: 0, cost_h: 0 };
-      g.jobs++; g.cost_h += j.cost_h || 0; m.set(k, g);
+      g.jobs++; g.cost_h += j.total_h; m.set(k, g);
     }
     return [...m.values()].sort((a, b) => b.cost_h - a.cost_h);
   };
   return {
     from: f, to: tt, jobs,
-    total_h: jobs.reduce((a, j) => a + (j.cost_h || 0), 0),
+    total_h: jobs.reduce((a, j) => a + j.total_h, 0),
+    parts_h: jobs.reduce((a, j) => a + j.parts_h, 0),
     contractor_h: jobs.filter((j) => j.contractor_id).reduce((a, j) => a + (j.cost_h || 0), 0),
-    no_cost: jobs.filter((j) => j.cost_h == null).length,
+    no_cost: jobs.filter((j) => seen.has(j.id) && j.cost_h == null && !j.parts_h).length,
     by_category: group((j) => j.category, (j) => j.category_label),
     by_location: group((j) => `${j.location_type}:${j.branch_id || ''}`, (j) => j.location_name),
     by_contractor: group((j) => j.contractor_id || 0, (j) => j.contractor_name || 'Own technicians'),
@@ -719,5 +784,5 @@ function payableJobs(db, supplierId) {
 module.exports = {
   CATEGORIES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
-  listAssets, saveAsset, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, contractorBills, payableJobs, addInterval,
+  listAssets, saveAsset, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

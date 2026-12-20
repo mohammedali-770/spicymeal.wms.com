@@ -176,10 +176,10 @@ async function POReceive(main, { id }) {
       <label class="f">Date received<input class="input" type="date" id="rdate" value="${state.me.today}" max="${state.me.today}"></label>
       <label class="f grow">Supplier invoice no.<input class="input" id="rinv" placeholder="If you have it"></label>
       <label class="f grow">Note (optional)<input class="input" id="rnote" placeholder="Delivery note number, remarks"></label></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th class="num">Ordered</th><th class="num">Already delivered</th><th class="num">Arrived now</th><th class="num">Unit price SAR</th><th>Expiry date <span class="muted">(optional)</span></th>${isFactoryMgr() ? '<th class="num">Weight kg <span class="muted">(optional)</span></th>' : ''}</tr></thead><tbody>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th class="num">Ordered</th><th class="num">Already delivered</th><th class="num">Arrived now</th><th class="num">Unit price SAR</th><th>Expiry date · batch no. <span class="muted">(optional)</span></th>${isFactoryMgr() ? '<th class="num">Weight kg <span class="muted">(optional)</span></th>' : ''}</tr></thead><tbody>
     ${po.lines.map((l) => `<tr data-item="${l.item_id}" data-left="${Math.max(0, l.quantity - l.received)}"><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td><td class="num">${n0(l.quantity)}</td><td class="num">${n0(l.received)}</td>
       <td class="num"><input class="qty" inputmode="numeric" pattern="[0-9]*" value="${Math.max(0, l.quantity - l.received) || ''}" placeholder="0" aria-label="${esc(l.item_name)} arrived"></td>
-      <td class="num"><input class="money price" inputmode="decimal" value="${money2(l.unit_price_h)}" data-po="${money2(l.unit_price_h)}"></td><td><input class="input exp" type="date" min="${state.me.today}" style="width:150px"></td>${isFactoryMgr() ? '<td class="num"><input class="money kgw" inputmode="decimal" placeholder="kg" style="width:90px"></td>' : ''}</tr>`).join('')}</tbody></table></div>
+      <td class="num"><input class="money price" inputmode="decimal" value="${money2(l.unit_price_h)}" data-po="${money2(l.unit_price_h)}"></td><td><input class="input exp" type="date" min="${state.me.today}" style="width:150px"><input class="input slot" placeholder="Supplier batch no." maxlength="40" style="width:150px;margin-top:4px"></td>${isFactoryMgr() ? '<td class="num"><input class="money kgw" inputmode="decimal" placeholder="kg" style="width:90px"></td>' : ''}</tr>`).join('')}</tbody></table></div>
     <div class="card-b muted">Quantities are filled with what is still to come. Change them to what really arrived. If the delivery note shows a different price, change the price: accounts will see the difference.</div></div>
     <div class="actionbar"><div class="grow" id="rsum"></div><button class="btn primary lg" id="rsave">Confirm receipt</button></div></div>`;
   const read = () => {
@@ -189,7 +189,7 @@ async function POReceive(main, { id }) {
       const qOk = Number.isInteger(q) && q >= 0, pOk = /^\d+(\.\d{1,2})?$/.test(pv);
       $('.qty', tr).classList.toggle('err', !qOk); $('.price', tr).classList.toggle('err', q > 0 && !pOk);
       if (!qOk || (q > 0 && !pOk)) { bad++; continue; }
-      if (q > 0) { lines.push({ item_id: Number(tr.dataset.item), quantity: q, unit_price: pv, expiry_date: $('.exp', tr).value || null, weight_kg: $('.kgw', tr)?.value.trim() || null }); if (q > Number(tr.dataset.left)) over++; if (Number(pv) > Number($('.price', tr).dataset.po)) priceUp++; }
+      if (q > 0) { lines.push({ item_id: Number(tr.dataset.item), quantity: q, unit_price: pv, expiry_date: $('.exp', tr).value || null, supplier_lot: $('.slot', tr).value.trim() || null, weight_kg: $('.kgw', tr)?.value.trim() || null }); if (q > Number(tr.dataset.left)) over++; if (Number(pv) > Number($('.price', tr).dataset.po)) priceUp++; }
     }
     $('#rsum', main).innerHTML = bad ? '<span class="note bad">Use whole numbers for quantities and numbers like 12.50 for prices</span>'
       : `<b>${lines.length}</b> item${lines.length === 1 ? '' : 's'} · <b>${lines.reduce((a, l) => a + l.quantity, 0)}</b> units${over ? ` · <span class="neg">${over} more than ordered</span>` : ''}${priceUp ? ` · <span class="neg">${priceUp} above the order price</span>` : ''}`;

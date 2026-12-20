@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const S = require('./services');
+const { putFile, readFile } = require('./filestore');
 
 const { AppError, money, audit, id, reqDate, bad, notFound, conflict, now, today, addDays } = S;
 const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
@@ -1012,8 +1013,7 @@ function addFile(db, user, body) {
   if (!type) throw bad('Only PDF, JPEG and PNG files can be attached');
   const original = (text(String(body.file_name ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_'), 'File name', 150) || `document.${type[0]}`);
   const stored = `fin-${toOcc ? 'due' : 'rp'}-${ownerId}-${crypto.randomBytes(10).toString('hex')}.${type[0]}`;
-  fs.mkdirSync(db.uploadsDir, { recursive: true });
-  fs.writeFileSync(path.join(db.uploadsDir, stored), buf, { mode: 0o600 });
+  putFile(db, stored, buf);
   const fid = lastId(db.prepare(`INSERT INTO finance_files (${col}, kind, original_name, stored_name, mime, size, sha256, uploaded_by, uploaded_at) VALUES (?,?,?,?,?,?,?,?,?)`)
     .run(ownerId, kind, original, stored, type[1], buf.length, crypto.createHash('sha256').update(buf).digest('hex'), user.id, now()));
   audit(db, user, 'DOCUMENT_ADDED', toOcc ? 'payment_occurrence' : 'recurring_payment', ownerId, `Document attached (${kind.toLowerCase().replace('_', ' ')}): ${original}`);
@@ -1023,9 +1023,9 @@ function getFile(db, user, fileId) {
   canSee(user);
   const f = db.prepare('SELECT * FROM finance_files WHERE id=?').get(id(fileId, 'document'));
   if (!f || f.removed) throw notFound('Not found');
-  const file = path.join(db.uploadsDir, path.basename(f.stored_name));
-  if (!fs.existsSync(file)) throw notFound('Not found');
-  return { file, mime: f.mime, name: f.original_name };
+  const got = readFile(db, f.stored_name);
+  if (!got) throw notFound('Not found');
+  return { ...got, mime: f.mime, name: f.original_name };
 }
 // Removed documents stay on record (and on disk) but can no longer be opened.
 function removeFile(db, user, fileId, body) {

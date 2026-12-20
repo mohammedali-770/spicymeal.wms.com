@@ -10,11 +10,11 @@ const { issueTempPasswords, writePasswordSheet } = require('../src/accounts');
 
 const names = process.argv.slice(2);
 if (!names.length) { console.error('Give the username(s), or --all'); process.exit(1); }
-const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
+const dbFile = process.env.DATABASE_URL || process.env.DB_FILE || path.join(__dirname, '..', 'data', 'wms.db');
 const { db } = openDb(dbFile);
 const list = issueTempPasswords(db, names.includes('--all') ? ['*'] : names);
 const missing = names.filter((n) => n !== '--all' && !list.some((x) => x.username === n));
 if (missing.length) console.error(`Not found or inactive: ${missing.join(', ')}`);
 if (!list.length) process.exit(1);
 for (const x of list) console.log(`${x.username.padEnd(14)} ${x.password}   ${x.name}`);
-console.log(`\nAlso saved in ${writePasswordSheet(path.dirname(dbFile), list)}`);
+console.log(`\nAlso saved in ${writePasswordSheet(dbFile.includes('://') ? path.join(__dirname, '..', 'data') : path.dirname(dbFile), list)}`);
