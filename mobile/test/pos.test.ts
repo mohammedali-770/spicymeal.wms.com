@@ -89,11 +89,35 @@ test('pos: the outbox sends shifts then orders, keeps what was changed meanwhile
   assert.deepEqual(await syncOutbox(mem(), async () => { throw new Error('not called'); }), { sent: 0, refused: 0, left: 0, last_seq: null });
 });
 
+test('pos: a sale saved while a sync is finishing is not lost', async () => {
+  const base = mem();
+  // a store whose writes take a moment, so the sync's clean-up and a new sale overlap
+  const slow: OutboxStore & { o: Outbox } = {
+    get o() { return base.o; },
+    async get() { await new Promise((r) => setTimeout(r, 5)); return base.get(); },
+    async set(v) { await new Promise((r) => setTimeout(r, 5)); return base.set(v); },
+  };
+  const o1 = buildOrder({ basket: addToBasket([], drink, drink.sizes[0]), seq: 1, cashierId: 1, shiftUuid: 's1', orderType: 'PICKUP', payments: [{ method: 'CASH', brand: null, amount_h: 300, reference: null }], id: 'o1' });
+  const o2 = { ...o1, uuid: 'o2', seq: 2 };
+  await putOrder(slow, o1);
+  let later: Promise<unknown> = Promise.resolve();
+  await syncOutbox(slow, async () => {
+    // the new sale is saved just as the answer comes back
+    setTimeout(() => { later = putOrder(slow, o2); }, 1);
+    return { accepted: [{ kind: 'order', uuid: 'o1', result: 'added' }], rejected: [], last_seq: 1 };
+  });
+  await later;
+  assert.deepEqual(slow.o.orders.map((x) => x.uuid), ['o2']);
+});
+
 test('pos: the open shift of a cashier, from this iPad or from the server', () => {
   const server = [{ uuid: 'srv', cashier_id: 2, terminal_id: 9, opened_at: '2026-12-20T07:00:00Z', opening_cash_h: 500 }];
   assert.equal(openShiftFor(2, [], server)?.uuid, 'srv', 'opened on another till of the branch');
   assert.equal(openShiftFor(2, [{ uuid: 'srv', cashier_id: 2, opened_at: 'x', opening_cash_h: 0, closed_at: 'y' }], server), null, 'closed here, not yet sent');
-  assert.equal(openShiftFor(3, [{ uuid: 'loc', cashier_id: 3, opened_at: 'x', opening_cash_h: 0 }], server)?.uuid, 'loc');
+  const loc = [{ uuid: 'loc', cashier_id: 3, opened_at: 'x', opening_cash_h: 0 }];
+  assert.equal(openShiftFor(3, loc, server, new Set(['loc']))?.uuid, 'loc', 'opened here, not yet sent');
+  assert.equal(openShiftFor(3, loc, [...server, { uuid: 'loc', cashier_id: 3, terminal_id: 1, opened_at: 'x', opening_cash_h: 0 }])?.uuid, 'loc', 'opened here, still open on the server');
+  assert.equal(openShiftFor(3, loc, server), null, 'opened here, sent, then closed on another till');
   assert.equal(openShiftFor(4, [], server), null);
 });
 

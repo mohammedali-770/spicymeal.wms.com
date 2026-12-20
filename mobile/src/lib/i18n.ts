@@ -186,6 +186,7 @@ const AR: Record<string, string> = {
   'Open a shift first': 'افتح فترة أولًا',
   'Sign in first': 'سجّل الدخول أولًا',
   'This iPad is not linked to a till': 'هذا الآيباد غير مربوط بجهاز بيع',
+  'Sales or shifts from the till this iPad was linked to are still waiting to be sent. Link it to the same till again, or send them first.': 'ما زالت مبيعات أو فترات من الجهاز الذي كان هذا الآيباد مربوطًا به بانتظار الإرسال. اربطه بالجهاز نفسه مرة أخرى، أو أرسلها أولًا.',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

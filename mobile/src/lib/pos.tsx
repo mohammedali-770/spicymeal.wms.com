@@ -5,7 +5,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import {
-  buildOrder, emptyOutbox, openShiftFor, pinMatches, putOrder, putShift, syncOutbox, uuid,
+  buildOrder, emptyOutbox, openShiftFor, pinMatches, putOrder, putShift, syncOutbox, updateOutbox, uuid,
   type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosOrder, type PosPayment, type PosShift, type SyncAnswer,
 } from './pos-core';
 import { useSession } from './session';
@@ -13,6 +13,8 @@ import { posData, posOutbox, tillKey } from './storage';
 
 const NOT_LINKED = 'This iPad is not linked to a till';
 const SYNC_EVERY_MS = 30_000;
+const REFRESH_EVERY_MS = 5 * 60_000; // menu, cashiers and open shifts are fetched again at least this often
+const OTHER_TILL_WAITING = 'Sales or shifts from the till this iPad was linked to are still waiting to be sent. Link it to the same till again, or send them first.';
 
 export type Phase = 'loading' | 'unlinked' | 'ready';
 
@@ -27,6 +29,8 @@ export function usePosTill() {
   const [lastSync, setLastSync] = useState<{ at: string; ok: boolean; message?: string } | null>(null);
   const key = useRef<string | null>(null);
   const syncing = useRef(false);
+  const refreshedAt = useRef(0);
+  const menuEmpty = useRef(true);
 
   const headers = () => ({ 'X-POS-Terminal': key.current ?? '' });
   const reloadOutbox = useCallback(async () => setOutbox(await posOutbox.get()), []);
@@ -46,10 +50,14 @@ export function usePosTill() {
     const seq = (await posData.get<number>('seq')) ?? 0;
     if (b.last_seq > seq) await posData.set('seq', b.last_seq);
     setBoot(b);
+    refreshedAt.current = Date.now();
+    menuEmpty.current = !b.menu.items.length;
     return b;
   }, [handle]);
 
-  const sync = useCallback(async () => {
+  /** Sends what is waiting, then fetches the menu, cashiers and open shifts again when something was sent, when asked
+   *  (Send now, back online), when the menu is empty, or every few minutes, even with nothing to send. */
+  const sync = useCallback(async (force = false) => {
     if (syncing.current || !key.current) return;
     syncing.current = true;
     try {
@@ -59,7 +67,8 @@ export function usePosTill() {
         if (r.last_seq > seq) await posData.set('seq', r.last_seq);
       }
       setLastSync({ at: new Date().toISOString(), ok: true });
-      if (r.sent || r.refused) await refresh().catch(() => undefined);
+      const stale = Date.now() - refreshedAt.current > REFRESH_EVERY_MS;
+      if (force || r.sent || r.refused || stale || menuEmpty.current) await refresh().catch(() => undefined);
     } catch (e) {
       setLastSync({ at: new Date().toISOString(), ok: false, message: (e as Error).message });
     } finally {
@@ -87,7 +96,7 @@ export function usePosTill() {
   useEffect(() => {
     if (phase !== 'ready') return;
     const id = setInterval(() => { void sync(); }, SYNC_EVERY_MS);
-    const off = NetInfo.addEventListener((s) => { if (s.isConnected !== false && s.isInternetReachable !== false) void sync(); });
+    const off = NetInfo.addEventListener((s) => { if (s.isConnected !== false && s.isInternetReachable !== false) void sync(true); });
     return () => { clearInterval(id); off(); };
   }, [phase, sync]);
 
@@ -97,12 +106,23 @@ export function usePosTill() {
     sync, refresh,
 
     /** The 8-character code from the office screen links this iPad to its till. */
+    // Records waiting on this iPad belong to the till it was linked to (the server knows the till by its key), so the
+    // iPad moves to another till only once nothing is waiting; its receipts and shifts start afresh for the new till.
     async link(code: string) {
       const r = await api<{ key: string }>('POST', '/api/pos/pair', { code }, { keepOn401: true });
+      const b = await api<PosBoot>('GET', '/api/pos/bootstrap', undefined, { headers: { 'X-POS-Terminal': r.key }, keepOn401: true });
+      const before = await posData.get<PosBoot>('boot');
+      const box = await posOutbox.get();
+      if (before && before.terminal.id !== b.terminal.id) {
+        if (box.shifts.length || box.orders.length) throw new Error(OTHER_TILL_WAITING);
+        await updateOutbox(posOutbox, () => emptyOutbox());
+        await Promise.all(['recent', 'shifts', 'seq'].map((k) => posData.remove(k)));
+        setRecent([]);
+      }
       await tillKey.set(r.key);
       key.current = r.key;
-      await posData.remove('boot');
       await refresh();
+      await reloadOutbox();
       setPhase('ready');
     },
 
@@ -110,8 +130,9 @@ export function usePosTill() {
     async signIn(c: PosCashier, pin: string) {
       if (!pinMatches(c, pin)) return false;
       const local = (await posData.get<PosShift[]>('shifts')) ?? [];
+      const box = await posOutbox.get();
       setCashier(c);
-      setShift(openShiftFor(c.id, local, boot?.open_shifts ?? []));
+      setShift(openShiftFor(c.id, local, boot?.open_shifts ?? [], new Set(box.shifts.map((x) => x.uuid))));
       return true;
     },
     signOut() { setCashier(null); setShift(null); },

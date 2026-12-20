@@ -106,13 +106,24 @@ export interface Outbox { shifts: PosShift[]; orders: PosOrder[]; refused: { kin
 export const emptyOutbox = (): Outbox => ({ shifts: [], orders: [], refused: [] });
 export interface OutboxStore { get(): Promise<Outbox>; set(o: Outbox): Promise<void> }
 
-export async function putShift(store: OutboxStore, s: PosShift) {
-  const o = await store.get();
-  await store.set({ ...o, shifts: [...o.shifts.filter((x) => x.uuid !== s.uuid), s] });
+// Every change to the outbox reads it, changes it and writes it back. These run one after another per store, so a sale
+// saved while a sync is finishing cannot be overwritten by the sync's older copy.
+const queues = new WeakMap<OutboxStore, Promise<unknown>>();
+export function updateOutbox(store: OutboxStore, change: (o: Outbox) => Outbox): Promise<Outbox> {
+  const run = (queues.get(store) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    const next = change(await store.get());
+    await store.set(next);
+    return next;
+  });
+  queues.set(store, run);
+  return run;
 }
-export async function putOrder(store: OutboxStore, ord: PosOrder) {
-  const o = await store.get();
-  await store.set({ ...o, orders: [...o.orders.filter((x) => x.uuid !== ord.uuid), ord] });
+
+export function putShift(store: OutboxStore, s: PosShift) {
+  return updateOutbox(store, (o) => ({ ...o, shifts: [...o.shifts.filter((x) => x.uuid !== s.uuid), s] }));
+}
+export function putOrder(store: OutboxStore, ord: PosOrder) {
+  return updateOutbox(store, (o) => ({ ...o, orders: [...o.orders.filter((x) => x.uuid !== ord.uuid), ord] }));
 }
 
 export interface SyncAnswer { accepted: { kind: 'shift' | 'order'; uuid: string; result: string }[]; rejected: { kind: 'shift' | 'order'; uuid: string; error: string }[]; last_seq: number }
@@ -131,20 +142,21 @@ export async function syncOutbox(store: OutboxStore, send: SyncSend, now = new D
   const sentShift = new Map(shifts.map((s) => [s.uuid, JSON.stringify(s)]));
   const sentOrder = new Map(orders.map((x) => [x.uuid, JSON.stringify(x)]));
   const done = new Set([...r.accepted, ...r.rejected].map((x) => `${x.kind}:${x.uuid}`));
-  const cur = await store.get();
   const keepShift = (s: PosShift) => !(done.has(`shift:${s.uuid}`) && sentShift.get(s.uuid) === JSON.stringify(s));
   const keepOrder = (x: PosOrder) => !(done.has(`order:${x.uuid}`) && sentOrder.get(x.uuid) === JSON.stringify(x));
   const refused = r.rejected.map((x) => ({ kind: x.kind, uuid: x.uuid, error: x.error, at: now.toISOString(),
     label: x.kind === 'order' ? `#${o.orders.find((y) => y.uuid === x.uuid)?.seq ?? '?'}` : 'shift' }));
-  const next: Outbox = { shifts: cur.shifts.filter(keepShift), orders: cur.orders.filter(keepOrder), refused: [...refused, ...cur.refused].slice(0, 50) };
-  await store.set(next);
+  const next = await updateOutbox(store, (cur) => ({ shifts: cur.shifts.filter(keepShift), orders: cur.orders.filter(keepOrder), refused: [...refused, ...cur.refused].slice(0, 50) }));
   return { sent: r.accepted.length, refused: r.rejected.length, left: next.shifts.length + next.orders.length, last_seq: r.last_seq };
 }
 
-/** The cashier's open shift: one kept on this iPad (open, not yet closed), else one the server says is open. */
-export function openShiftFor(cashierId: number, local: PosShift[], server: PosOpenShift[]): PosShift | null {
+/** The cashier's open shift: one kept on this iPad (open, not yet closed), else one the server says is open.
+ *  A shift this iPad opened counts only while it is still waiting to be sent or the server still lists it as open,
+ *  so a shift the cashier closed on another till is not resumed here. */
+export function openShiftFor(cashierId: number, local: PosShift[], server: PosOpenShift[], waiting: Set<string> = new Set()): PosShift | null {
   const mine = local.filter((s) => s.cashier_id === cashierId);
-  const localOpen = mine.find((s) => !s.closed_at);
+  const openOnServer = new Set(server.map((s) => s.uuid));
+  const localOpen = mine.find((s) => !s.closed_at && (waiting.has(s.uuid) || openOnServer.has(s.uuid)));
   if (localOpen) return localOpen;
   const closedHere = new Set(mine.filter((s) => s.closed_at).map((s) => s.uuid));
   const srv = server.find((s) => s.cashier_id === cashierId && !closedHere.has(s.uuid));

@@ -50,7 +50,7 @@ export function Sell({ till }: { till: PosTill }) {
   const strip = (
     <TillStrip till={till} actions={
       <View style={[ui.row, { flexWrap: 'wrap' }]}>
-        <Button small kind="plain" icon="sync" label={t('Send now')} onPress={() => { void till.sync(); }} />
+        <Button small kind="plain" icon="sync" label={t('Send now')} onPress={() => { void till.sync(true); }} />
         <Button small kind="plain" icon="receipt" label={t('Sales')} onPress={() => setPanel('sales')} />
         <Button small kind="plain" icon="lock-closed" label={t('Close shift')} onPress={() => setPanel('close')} />
         <Button small kind="plain" icon="log-out" label={t('Switch cashier')} onPress={till.signOut} />
