@@ -19,7 +19,6 @@
     "secret-scan": "node scripts/secret-scan.js"
   },
   "dependencies": {
-    "pg": "^8.23.1",
-    "qrcode-generator": "2.0.4"
+    "pg": "^8.23.1"
   }
 }

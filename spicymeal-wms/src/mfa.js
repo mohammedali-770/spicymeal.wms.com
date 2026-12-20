@@ -10,7 +10,7 @@
 // the tests also run with it off, except the tests of this feature.
 
 const crypto = require('node:crypto');
-const qrcode = require('qrcode-generator');
+const qrcode = require('./vendor/qrcode-generator');
 const { AppError } = require('./services');
 
 const ISSUER = 'SpicyMeal ERP';
