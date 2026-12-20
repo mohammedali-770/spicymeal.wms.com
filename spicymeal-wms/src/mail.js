@@ -313,7 +313,7 @@ async function getMessage(db, user, id, query) {
     });
     const refs = Array.isArray(p.references) ? p.references : p.references ? [p.references] : [];
     return { uid, folder: String(query.folder || 'INBOX'), subject: p.subject || '', date: p.date ? p.date.toISOString() : null,
-      from: addrText(p.from), to: addrText(p.to), cc: addrText(p.cc), reply_to: addrText(p.replyTo),
+      from: addrText(p.from), to: addrText(p.to), cc: addrText(p.cc), bcc: addrText(p.bcc), reply_to: addrText(p.replyTo),
       html: html ? cleanHtml(html) : null, text: p.text || '', attachments: files,
       message_id: p.messageId || null, references: refs, flagged: !!(m.flags && m.flags.has('\\Flagged')), draft: !!(m.flags && m.flags.has('\\Draft')) };
   }));
@@ -362,8 +362,20 @@ async function moveMessages(db, user, id, body) {
 }
 
 // ───────────────────────── writing ─────────────────────────
+// Splits on , ; and new lines, but not inside a quoted name ("Smith, John" <john@example.com>) or <…>.
+function splitAddresses(v) {
+  const out = []; let cur = '', q = false, angle = false;
+  for (const ch of String(v || '')) {
+    if (ch === '"' && !angle) q = !q;
+    else if (ch === '<' && !q) angle = true;
+    else if (ch === '>' && !q) angle = false;
+    if (!q && !angle && /[,;\n]/.test(ch)) { out.push(cur); cur = ''; } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
 function parseAddresses(v, field) {
-  const parts = (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map((s) => String(s).trim()).filter(Boolean);
+  const parts = (Array.isArray(v) ? v : splitAddresses(v)).map((s) => String(s).trim()).filter(Boolean);
   if (parts.length > 100) throw bad(`${field}: at most 100 addresses`);
   return parts.map((s) => {
     const m = s.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
@@ -410,16 +422,26 @@ async function raw(msg, { keepBcc = false } = {}) {
   return mail.build();
 }
 
-// Forwarding takes the attachments of the original email along (read again from the mail host, not sent by the screen).
-async function forwarded(db, a, body, msg) {
-  if (!body.forward_uid || !body.forward_folder) return;
-  const files = await withImap(db, a, (c) => inFolder(c, String(body.forward_folder), async () => (await fetchParsed(c, Number(body.forward_uid))).p.attachments || []));
+// Forwarding takes the attachments of the original email along, and a draft opened again keeps the attachments
+// the writer did not remove (both read again from the mail host, not sent by the screen).
+async function carried(db, a, folder, uid, keep, msg) {
+  const files = await withImap(db, a, async (c) => {
+    const path = folder || folderOf(await listFolders(c), 'drafts', 'Drafts');
+    return inFolder(c, String(path), async () => (await fetchParsed(c, Number(uid))).p.attachments || []);
+  });
   let total = 0;
-  for (const x of files) {
-    if (x.related && x.contentId) continue;
+  files.forEach((x, i) => {
+    if (x.related && x.contentId) return;
+    if (keep && !keep.includes(i)) return;
     total += x.size || x.content.length;
     if (total > 20 * 1024 * 1024) throw bad('The attachments of the original email are too large to forward (more than 20 MB)');
     msg.attachments.push({ filename: x.filename || 'attachment', contentType: x.contentType, content: x.content });
+  });
+}
+async function forwarded(db, a, body, msg) {
+  if (body.forward_uid && body.forward_folder) await carried(db, a, String(body.forward_folder), body.forward_uid, null, msg);
+  if (body.draft_uid && Array.isArray(body.draft_keep) && body.draft_keep.length) {
+    await carried(db, a, null, body.draft_uid, body.draft_keep.map(Number).filter(Number.isInteger), msg);
   }
 }
 

@@ -171,3 +171,19 @@ test('forwarding takes the attachments of the original email along', async () =>
   assert.deepEqual(c.host.sent[0].attachments.map((x) => x.filename), ['statement.csv']);
   assert.equal(c.host.sent[0].attachments[0].content.toString(), 'TEST,1');
 });
+
+test('review fixes: quoted names with commas, Bcc and attachments kept when a draft is opened again', async () => {
+  const c = setup();
+  assert.deepEqual(ML.internal.parseAddresses('"Smith, John" <john@example.test>; b@example.test', 'To').map((x) => x.address), ['john@example.test', 'b@example.test']);
+  const a = await ML.saveAccount(c.db, c.acc, SETTINGS);
+  const d1 = await ML.saveDraft(c.db, c.acc, a.id, { to: '"Smith, John" <john@example.test>', bcc: 'test.hidden@example.test', subject: 'TEST draft', html: '<p>x</p>',
+    attachments: [{ name: 'a.txt', type: 'text/plain', data: Buffer.from('TEST A').toString('base64') }, { name: 'b.txt', type: 'text/plain', data: Buffer.from('TEST B').toString('base64') }] });
+  const m = await ML.getMessage(c.db, c.acc, a.id, { folder: 'Drafts', uid: d1.uid });
+  assert.equal(m.bcc[0].address, 'test.hidden@example.test');
+  assert.deepEqual(m.attachments.map((x) => x.name), ['a.txt', 'b.txt']);
+  // the writer removed b.txt and sends: a.txt goes from the saved draft
+  await ML.send(c.db, c.acc, a.id, { to: '"Smith, John" <john@example.test>', subject: 'TEST draft', html: '<p>x</p>', draft_uid: d1.uid, draft_keep: [m.attachments[0].index] });
+  assert.deepEqual(c.host.sent[0].attachments.map((x) => x.filename), ['a.txt']);
+  assert.equal(c.host.sent[0].attachments[0].content.toString(), 'TEST A');
+  assert.equal(c.host.folders.Drafts.msgs.length, 0);
+});

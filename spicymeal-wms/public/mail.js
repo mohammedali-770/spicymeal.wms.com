@@ -175,8 +175,16 @@ async function MailPage(main, _p, query) {
 }
 
 // ───────────────────────── writing an email ─────────────────────────
+// A received email put into the writer: its own style sheets and fixed positions would reach the whole page, so they go.
+function quoteSafe(html) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.querySelectorAll('style, link, meta, title, base, script, iframe, object, embed, form').forEach((x) => x.remove());
+  doc.querySelectorAll('[style]').forEach((x) => { ['position', 'z-index', 'inset', 'top', 'left', 'right', 'bottom'].forEach((k) => x.style.removeProperty(k)); });
+  doc.querySelectorAll('[class], [id]').forEach((x) => { x.removeAttribute('class'); x.removeAttribute('id'); });
+  return doc.body.innerHTML;
+}
 const quoteHead = (m) => `<p>${esc(tr('On {d}, {w} wrote:').replace('{d}', m.date ? fmtTime(m.date) : '').replace('{w}', whoFull(m.from)))}</p>`;
-const quoted = (m) => `<br><blockquote>${quoteHead(m)}${m.html || `<pre>${esc(m.text)}</pre>`}</blockquote>`;
+const quoted = (m) => `<br><blockquote>${quoteHead(m)}${m.html ? quoteSafe(m.html) : `<pre>${esc(m.text)}</pre>`}</blockquote>`;
 const fwdHead = (m) => `<br><p>---------- ${esc(tr('Forwarded message'))} ----------<br>${esc(tr('From'))}: ${esc(whoFull(m.from))}<br>${esc(tr('Date'))}: ${m.date ? fmtTime(m.date) : ''}<br>${esc(tr('Subject'))}: ${esc(m.subject)}<br>${esc(tr('To'))}: ${esc(whoFull(m.to))}</p>`;
 const addrList = (list) => (list || []).map((x) => (x.name ? `"${x.name.replace(/"/g, '')}" <${x.address}>` : x.address)).join(', ');
 const prefixed = (p, s) => (new RegExp('^' + p + ':', 'i').test(s || '') ? s : `${p}: ${s || ''}`);
@@ -232,7 +240,7 @@ async function MailCompose(main, _p, query) {
   const sig = (acc) => (acc.signature ? `<div class="ml-sig"><br>-- <br>${acc.signature}</div>` : '');
   const mine = new Set(d.accounts.map((x) => x.email.toLowerCase()));
   let to = query.to || '', cc = '', bcc = '', subject = '', body = `<p><br></p>${sig(a)}`;
-  if (orig && mode === 'draft') { to = addrList(orig.to); cc = addrList(orig.cc); subject = orig.subject; body = orig.html || esc(orig.text).replace(/\n/g, '<br>'); }
+  if (orig && mode === 'draft') { to = addrList(orig.to); cc = addrList(orig.cc); bcc = addrList(orig.bcc); subject = orig.subject; body = orig.html ? quoteSafe(orig.html) : esc(orig.text).replace(/\n/g, '<br>'); }
   else if (orig && (mode === 'reply' || mode === 'all')) {
     const back = orig.reply_to.length ? orig.reply_to : orig.from;
     to = addrList(back);
@@ -241,12 +249,12 @@ async function MailCompose(main, _p, query) {
     body = `<p><br></p>${sig(a)}${quoted(orig)}`;
   } else if (orig && mode === 'forward') {
     subject = prefixed('Fwd', orig.subject);
-    body = `<p><br></p>${sig(a)}${fwdHead(orig)}${orig.html || `<pre>${esc(orig.text)}</pre>`}`;
+    body = `<p><br></p>${sig(a)}${fwdHead(orig)}${orig.html ? quoteSafe(orig.html) : `<pre>${esc(orig.text)}</pre>`}`;
   }
   const title = { reply: 'Reply', all: 'Reply all', forward: 'Forward', draft: 'Draft' }[mode] || 'New email';
   main.innerHTML = head(title, '', `<a class="btn" href="#/mail?acc=${a.id}">Cancel</a>`)
     + `<form class="card card-b stack ml-compose" id="mf" autocomplete="off" novalidate>
-      <div class="ml-line"><span class="ml-l">From</span>${d.accounts.length > 1
+      <div class="ml-line"><span class="ml-l">From</span>${d.accounts.length > 1 && !mode
         ? `<select class="input" name="acc">${d.accounts.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''} data-noi18n>${esc(x.from_name ? `${x.from_name} <${x.email}>` : x.email)}</option>`).join('')}</select>`
         : `<span class="chip" data-noi18n>${esc(a.email)}</span>`}</div>
       <label class="ml-line"><span class="ml-l">To</span><input class="input" name="to" inputmode="email" data-noi18n placeholder="name@company.com, …"></label>
@@ -267,8 +275,10 @@ async function MailCompose(main, _p, query) {
   f.to.value = to; f.cc.value = cc; f.bcc.value = bcc; f.subject.value = subject;
   area.innerHTML = body;
   if (cc) $('[data-row="cc"]', f).hidden = false;
+  if (bcc) $('[data-row="bcc"]', f).hidden = false;
   let draftUid = mode === 'draft' ? Number(query.uid) : null;
   const files = [];
+  let keep = mode === 'draft' ? orig.attachments.map((x) => ({ index: x.index, name: x.name, size: x.size })) : [];
   const dirty = () => { state.dirty = true; };
   wireEditor(f, area, dirty);
   f.addEventListener('input', dirty);
@@ -278,7 +288,7 @@ async function MailCompose(main, _p, query) {
     const old = $('.ml-sig', area); if (old && was.signature !== a.signature) old.outerHTML = sig(a) || '';
   };
   const drawFiles = () => {
-    $('#ml-att', f).innerHTML = files.map((x, i) => `<span class="chip on">${icon('file')}<span data-noi18n>${esc(x.name)}</span> <span class="muted">${mlSize(x.size)}</span><button type="button" class="chip-x" data-rmf="${i}" aria-label="Remove">×</button></span>`).join('');
+    $('#ml-att', f).innerHTML = keep.map((x, i) => `<span class="chip on">${icon('file')}<span data-noi18n>${esc(x.name)}</span> <span class="muted">${mlSize(x.size)}</span><button type="button" class="chip-x" data-rmk="${i}" aria-label="Remove">×</button></span>`).join('') + files.map((x, i) => `<span class="chip on">${icon('file')}<span data-noi18n>${esc(x.name)}</span> <span class="muted">${mlSize(x.size)}</span><button type="button" class="chip-x" data-rmf="${i}" aria-label="Remove">×</button></span>`).join('');
   };
   $('#ml-file', f).onchange = async (e) => {
     for (const file of e.target.files) {
@@ -287,10 +297,12 @@ async function MailCompose(main, _p, query) {
     }
     e.target.value = ''; drawFiles(); dirty();
   };
+  drawFiles();
+  $('#ml-att', f).addEventListener('click', (e) => { const k = e.target.closest('[data-rmk]'); if (k) { keep.splice(Number(k.dataset.rmk), 1); drawFiles(); dirty(); } });
   $('#ml-att', f).onclick = (e) => { const x = e.target.closest('[data-rmf]'); if (x) { files.splice(Number(x.dataset.rmf), 1); drawFiles(); } };
   const payload = () => ({
     to: f.to.value, cc: f.cc.value, bcc: f.bcc.value, subject: f.subject.value, html: area.innerHTML,
-    attachments: files.map((x) => ({ name: x.name, type: x.type, data: x.data })), draft_uid: draftUid,
+    attachments: files.map((x) => ({ name: x.name, type: x.type, data: x.data })), draft_uid: draftUid, draft_keep: draftUid ? keep.map((x) => x.index) : [],
     ...(orig && (mode === 'reply' || mode === 'all') ? { in_reply_to: orig.message_id, references: orig.references, reply_uid: orig.uid, reply_folder: orig.folder } : {}),
     ...(orig && mode === 'forward' ? { forward_uid: orig.uid, forward_folder: orig.folder } : {}),
   });
@@ -306,7 +318,9 @@ async function MailCompose(main, _p, query) {
   f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
   $('#ml-draft', f).onclick = (e) => busy(e.currentTarget, async () => {
     const r = await api('POST', `/api/mail/${a.id}/draft`, payload());
-    draftUid = r.uid; state.dirty = false;
+    // the new draft holds the new files first, then the ones kept
+    if (r.uid) { keep = [...files, ...keep].map((x, i) => ({ index: i, name: x.name, size: x.size })); files.length = 0; } else keep = [];
+    draftUid = r.uid; state.dirty = false; drawFiles();
     toast(tr('Draft saved'));
   });
   (mode === 'reply' || mode === 'all' ? area : f.to).focus();
