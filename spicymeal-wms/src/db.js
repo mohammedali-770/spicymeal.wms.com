@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -1431,7 +1431,7 @@ CREATE TABLE IF NOT EXISTS pc_photos (
 );
 CREATE INDEX IF NOT EXISTS ix_pcph_move ON pc_photos(move_id);
 CREATE TRIGGER IF NOT EXISTS pcph_no_delete BEFORE DELETE ON pc_photos BEGIN SELECT RAISE(ABORT, 'receipt photos are never deleted'); END;
-`;
+` + require('./hrschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -1668,12 +1668,12 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN): the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN')";
-const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password'];
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE): the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE')";
+const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
-  if (usersSql.includes("'ADMIN'")) return;
+  if (usersSql.includes("'EMPLOYEE'")) return;
   const copy = USER_COLS.filter((c) => hasColumn(db, 'users', c)).join(', ');
   db.exec('PRAGMA foreign_keys = OFF');
   try {
@@ -1689,6 +1689,9 @@ function migrateUserRoles(db) {
         warehouse_id INTEGER REFERENCES warehouses(id),
         driver_id INTEGER REFERENCES drivers(id),
         must_change_password INTEGER NOT NULL DEFAULT 0,
+        login_failures INTEGER NOT NULL DEFAULT 0,
+        login_failed_since TEXT,
+        locked_until TEXT,
         CHECK (role <> 'BRANCH' OR branch_id IS NOT NULL),
         CHECK (role <> 'DRIVER' OR driver_id IS NOT NULL));
       INSERT INTO users_new (${copy}) SELECT ${copy} FROM users;
@@ -1859,6 +1862,7 @@ function openPg(file) {
     db.prepare('SELECT wms_fix_ids()').get();
     require('./ledger').ensureChart(db);
     seedRecipeVersions(db);
+    require('./hr').ensureHr(db);
     db.prepare('SELECT wms_fix_ids()').get();
   } finally {
     db.call({ op: 'query', sql: 'SELECT pg_advisory_unlock(727001)' });
@@ -1876,7 +1880,7 @@ function openDb(file) {
   const existing = hasTable(db, 'items');
   if (version < 2 && existing) { migrateToV2(db); migrated = true; }
   if (version < 3 && existing) { migrateToV3(db); migrated = true; }
-  if (version < 6 && existing) { migrateUserRoles(db); migrated = true; }
+  if (existing && !db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'EMPLOYEE'")) { migrateUserRoles(db); migrated = true; }
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
   ensureLateColumns(db);
@@ -1895,6 +1899,7 @@ function openDb(file) {
   db.tx = transaction(db);
   require('./ledger').ensureChart(db);
   seedRecipeVersions(db);
+  require('./hr').ensureHr(db);
   return { db, seeded, migrated, itemsSynced };
 }
 

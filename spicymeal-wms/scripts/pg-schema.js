@@ -69,6 +69,11 @@ for (const t of ordered) out.push(table(t.sql), '');
 const colType = (c) => c.replace(/\bTEXT((?:(?!,)[^,])*?)\s+COLLATE NOCASE/gi, 'CITEXT$1').replace(/\bINTEGER\b/gi, 'BIGINT').replace(/\bREAL\b/gi, 'DOUBLE PRECISION');
 for (const [t, cols] of Object.entries(LATE_COLUMNS)) for (const c of cols) out.push(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS ${colType(c)};`);
 out.push('');
+// A database made before a role was added keeps the old list of roles (CREATE TABLE IF NOT EXISTS does not change it):
+// put the current list on it. The column's CHECK is named users_role_check by Postgres.
+const roles = stripComments(byName.get('users').sql).match(/role TEXT NOT NULL CHECK \(role IN (\([^)]*\))\)/i);
+if (!roles) throw new Error('The roles of the users table were not found');
+out.push(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;\nALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ${roles[1]});`, '');
 // uploaded photos and documents (on SQLite they are files in the uploads folder)
 out.push('CREATE TABLE IF NOT EXISTS file_store (\n  name TEXT PRIMARY KEY,\n  data BYTEA NOT NULL,\n  size BIGINT NOT NULL,\n  created_at TEXT NOT NULL\n);', '');
 for (const r of rows.filter((x) => x.type === 'index')) out.push(index(r.sql));
