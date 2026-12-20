@@ -843,6 +843,8 @@ CREATE TABLE IF NOT EXISTS staff_facts (
   day_off TEXT,
   cannot_days TEXT NOT NULL DEFAULT '[]',
   relief TEXT CHECK (relief IN ('NO','YES','ONLY')),
+  cover_rank INTEGER,
+  never_shifts TEXT NOT NULL DEFAULT '[]',
   note TEXT,
   checked INTEGER NOT NULL DEFAULT 0,
   checked_at TEXT,
@@ -1656,6 +1658,8 @@ const LATE_COLUMNS = {
   maint_schedules: ['anchor_day INTEGER'],      // day of the month a monthly schedule keeps to (31 → 28 Feb → 31 Mar)
   // a new recurring payment added by accounts: PENDING while the CFO decides, NOT_APPROVED after a rejection or withdrawal
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
+  // who fills a gap first among the people who cover (1 first), and a branch's day or evening shift a person never works
+  staff_facts: ['cover_rank INTEGER', "never_shifts TEXT NOT NULL DEFAULT '[]'"],
   recurring_payments: ["approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'))"],
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
 };

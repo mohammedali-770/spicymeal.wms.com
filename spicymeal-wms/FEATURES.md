@@ -230,7 +230,8 @@ stored.
 - **Leavers are kept.** "Mark as left" records the last day and the reason. There is no delete.
 - **History.** Every change to a person, with who made it and when.
 - **Scheduling facts.** For each person: shifts allowed, day off, days they cannot work, branches they prefer
-  and can cover. Anything not filled in stays "not recorded".
+  and can cover, their place in the cover order (who fills a gap first) and any branch day or evening shift they
+  never work. Anything not filled in stays "not recorded".
 - **Workplaces and rules.** Shift times, opening hours and people needed per branch, plus the company's rules
   for days off, rest between shifts and fair sharing.
 - **Facts check.** Points out what does not fit together. It never changes anything.
@@ -240,6 +241,8 @@ stored.
 - **Schedule builder.** Makes a draft for the next period for cashiers and support services, or for the call
   center, from the last schedule, the facts and the rules. Nothing is guessed: what it cannot decide is left
   open and listed. A draft is not in use until someone presses "Start using it".
+- **Call center day shifts.** Shared fairly, or strictly: never the same weekday twice in a period and never two
+  in a row.
 
 ## HR
 
