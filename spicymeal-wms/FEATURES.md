@@ -307,6 +307,23 @@ Each person has their own login and sees only the applications and screens their
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
+## Spicy Meal App (administrator only)
+
+The admin console of the customer ordering app (repository `mohammedali-770/SMA`, `app.spicymeal.com.sa`), rebuilt inside
+the ERP as its own application on the launcher. Owner decision 20 Dec 2026: a full copy of every screen and every edit,
+built in steps.
+
+- **Step 1 (this version), view only:** App Overview (a Riyadh day's orders, sales, cancelled, the orders open right now,
+  by branch, type, payment and hour), App Orders (search and filters, 50 a page, each order with its items, payment,
+  discounts and POS state), App Menu (categories, items, sizes, prices), App Branches, App Sales Report (up to 92 days,
+  totals with VAT and discounts, by branch, type, payment and day, printable), App Promo Codes, Comped Customers and
+  App Banners. English and Arabic.
+- **How it reads:** the ERP server calls the app's Supabase database over its REST interface with the app's service key,
+  from the server only (`src/smaclient.js`, `src/sma.js`), reading only. It needs `SMA_SUPABASE_URL` and
+  `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
+- **Edits (next steps):** through a dedicated administrator account "ERP" in the app, so every app rule (refunds,
+  loyalty points, POS resend, its change log) runs unchanged. The ERP will log which person made each change.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,

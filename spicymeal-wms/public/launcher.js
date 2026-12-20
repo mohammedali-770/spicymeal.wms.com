@@ -36,6 +36,7 @@ const APPS = [
   { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/payslips', 'me/requests'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff'] },
+  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners'] },
   { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'whatsapp', 'branches', 'items', 'settings', 'audit'] },
 ];
 
@@ -61,7 +62,7 @@ function appList(me) {
   return out;
 }
 /** The tone of each application: a class of the jewel (.gem) and of the tile. Crimson when not named. */
-const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', hr: 'bronze', me: 'ivory', admin: 'steel', more: 'ivory' };
+const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', me: 'ivory', admin: 'steel', more: 'ivory' };
 const toneOf = (id) => (TONE[id] ? ` t-${TONE[id]}` : '');
 const appOf = (me, href) => appList(me).find((a) => a.screens.some((n) => n[0] === href));
 /** The little red counts that ride on a link: messages waiting, items to reorder. */

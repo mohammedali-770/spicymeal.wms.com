@@ -52,6 +52,8 @@ const CRMV = require('./crmview');
 const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
+const SMA = require('./sma');
+const SMAC = require('./smaclient');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -482,6 +484,18 @@ route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => 
 route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
 route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
 route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
+// The Spicy Meal App (the customer ordering app): its admin console, rebuilt inside the ERP. Reads only for now.
+const SMA_SEE = [ADM];
+route('GET', '/api/sma/status', SMA_SEE, () => ({ connected: SMAC.configured() }));
+route('GET', '/api/sma/overview', SMA_SEE, ({ query }) => SMA.overview(query));
+route('GET', '/api/sma/orders', SMA_SEE, ({ query }) => SMA.orders(query));
+route('GET', '/api/sma/orders/:id', SMA_SEE, ({ params }) => SMA.order(params.id));
+route('GET', '/api/sma/menu', SMA_SEE, () => SMA.menu());
+route('GET', '/api/sma/branches', SMA_SEE, () => SMA.branches());
+route('GET', '/api/sma/report', SMA_SEE, ({ query }) => SMA.report(query));
+route('GET', '/api/sma/coupons', SMA_SEE, () => SMA.coupons());
+route('GET', '/api/sma/comps', SMA_SEE, () => SMA.comps());
+route('GET', '/api/sma/banners', SMA_SEE, () => SMA.banners());
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
 const dtJob = new WeakMap();   // per database: the history rebuild running in the background

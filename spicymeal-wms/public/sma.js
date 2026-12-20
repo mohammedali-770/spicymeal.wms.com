@@ -1,0 +1,200 @@
+'use strict';
+/* SpicyMeal ERP — the Spicy Meal App: the admin console of the customer ordering app, inside the ERP.
+   Every screen reads the app's own database through the server (/api/sma/...). Figures in SAR, days in Riyadh time.
+   Changes (order status, pausing items, prices...) still happen in the app's own console for now. */
+
+const SMA_STATUS = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
+const SMA_BADGE = { received: 'SUBMITTED', preparing: 'SUBMITTED', ready: 'SUBMITTED', out_for_delivery: 'SUBMITTED', delivered: 'RECEIVED', cancelled: 'REJECTED' };
+const SMA_TYPE = { delivery: 'Delivery', pickup: 'Pickup' };
+const SMA_PAY = { cash: 'Cash', card: 'Card (online)', other: 'Other' };
+const smaSar = (v) => (v == null ? '—' : (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const smaN = (v) => (Number(v) || 0).toLocaleString('en-US');
+const smaName = (o) => esc((LANG === 'ar' && o.name_ar) || o.name_en || o.branch_name_en || '—');
+const smaBranch = (o) => esc((LANG === 'ar' && o.branch_name_ar) || o.branch_name_en || '—');
+const smaTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const smaStatus = (s) => `<span class="badge b-${SMA_BADGE[s] || 'DRAFT'}">${esc(SMA_STATUS[s] || s || '—')}</span>`;
+const smaYes = (b) => (b ? '<span class="badge b-RECEIVED">On</span>' : '<span class="badge b-DRAFT">Off</span>');
+
+/** Says plainly when the server has not been given the app's address and key yet; returns true when connected. */
+async function smaReady(main, title) {
+  const s = await GET('/api/sma/status');
+  if (s.connected) return true;
+  main.innerHTML = head(title) + `<div class="empty"><b>The Spicy Meal App is not connected yet.</b><br>
+    <span>The ERP server needs the app's Supabase address and service key (SMA_SUPABASE_URL and SMA_SERVICE_ROLE_KEY). Ask the administrator to add them to the server settings.</span></div>`;
+  return false;
+}
+
+/** A small table of totals grouped by branch, order type or payment. */
+function smaGroupTable(title, rows, label) {
+  if (!rows.length) return '';
+  return `<div class="card"><div class="card-h"><h2>${title}</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th></th><th class="num">Orders</th><th class="num">Cancelled</th><th class="num">Average</th><th class="num">Sales (SAR)</th></tr></thead><tbody>
+    ${rows.map((g) => `<tr><td>${label(g)}</td><td class="num">${smaN(g.orders)}</td><td class="num">${smaN(g.cancelled)}</td><td class="num">${smaSar(g.average)}</td><td class="num"><b>${smaSar(g.total)}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+// ───────────────────────── Sales overview ─────────────────────────
+async function SmaOverview(main, _p, q) {
+  if (!await smaReady(main, 'Spicy Meal App')) return;
+  const d = await GET('/api/sma/overview?' + qs({ date: q.date || '' }));
+  const t = d.totals, open = d.open_now;
+  const openTotal = Object.values(open).reduce((a, b) => a + b, 0);
+  const peak = Math.max(1, ...d.hours.map((h) => h.orders));
+  main.innerHTML = head('Spicy Meal App', 'Orders from the customer app for one day (Riyadh time), and the orders open right now')
+    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Date<input class="input" type="date" name="date" value="${esc(d.date)}" max="${esc(d.today)}"></label></div>
+      <div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    <div class="tiles">
+      <div class="card tile"><div class="v">${smaN(t.orders)}</div><div class="l">Orders</div></div>
+      <div class="card tile"><div class="v">${smaSar(t.total)}</div><div class="l">Sales (SAR, with VAT)</div></div>
+      <div class="card tile"><div class="v">${smaSar(t.average)}</div><div class="l">Average order (SAR)</div></div>
+      <div class="card tile ${t.cancelled ? 'hot' : ''}"><div class="v">${smaN(t.cancelled)}</div><div class="l">Cancelled</div></div>
+      <a class="card tile" href="#/sma-orders?status=active"><div class="v">${smaN(openTotal)}</div><div class="l">Open right now</div></a>
+    </div>
+    <div class="card"><div class="card-h"><h2>Open right now</h2></div><div class="card-b row">${Object.entries(open).map(([s, n]) => `<a class="lx-chip" href="#/sma-orders?status=${s}">${smaStatus(s)} <b data-noi18n>${smaN(n)}</b></a>`).join('')}</div></div>
+    ${smaGroupTable('By branch', d.by_branch, smaName)}
+    ${smaGroupTable('Delivery or pickup', d.by_type, (g) => esc(SMA_TYPE[g.key] || g.key))}
+    ${smaGroupTable('How customers paid', d.by_payment, (g) => esc(SMA_PAY[g.key] || g.key))}
+    <div class="card"><div class="card-h"><h2>Hour by hour</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Hour</th><th class="num">Orders</th><th class="num">Sales (SAR)</th><th></th></tr></thead><tbody>
+      ${d.hours.filter((h) => h.orders).map((h) => `<tr><td data-noi18n>${String(h.hour).padStart(2, '0')}:00</td><td class="num">${smaN(h.orders)}</td><td class="num">${smaSar(h.total)}</td>
+        <td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--accent,#b3261e);width:${Math.round((h.orders / peak) * 100)}%"></span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No orders on this day.</td></tr>'}</tbody></table></div></div>`;
+  const f = $('#sma-f', main);
+  f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma?${qs(Object.fromEntries(new FormData(f)))}`; };
+}
+
+// ───────────────────────── Orders ─────────────────────────
+async function SmaOrders(main, _p, q) {
+  if (!await smaReady(main, 'App Orders')) return;
+  const d = await GET('/api/sma/orders?' + qs({ status: q.status || '', branch: q.branch || '', type: q.type || '', date: q.date || '', q: q.q || '', page: q.page || '' }));
+  const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+  const link = (page) => `#/sma-orders?${qs({ ...q, page: page || '' })}`;
+  main.innerHTML = head('App Orders', 'Orders placed in the customer app, newest first')
+    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid">
+      <label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}" placeholder="Order number, name or phone"></label>
+      <label class="f">Status<select class="input" name="status"><option value="">All</option>${opt('active', tr('Open (not delivered or cancelled)'), q.status)}${Object.entries(SMA_STATUS).map(([k, l]) => opt(k, tr(l), q.status)).join('')}</select></label>
+      <label class="f">Branch<select class="input" name="branch"><option value="">All branches</option>${d.branches.map((b) => opt(b.id, (LANG === 'ar' && b.name_ar) || b.name_en, q.branch)).join('')}</select></label>
+      <label class="f">Type<select class="input" name="type"><option value="">All</option>${Object.entries(SMA_TYPE).map(([k, l]) => opt(k, tr(l), q.type)).join('')}</select></label>
+      <label class="f">Date<input class="input" type="date" name="date" value="${esc(q.date || '')}"></label>
+    </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Branch</th><th>Type</th><th>Status</th><th>Payment</th><th class="num">Total (SAR)</th></tr></thead><tbody>
+      ${d.orders.map((o) => `<tr class="clickable" data-href="#/sma-orders/${esc(o.id)}"><td><a href="#/sma-orders/${esc(o.id)}" data-noi18n><b>${esc(o.order_number || '—')}</b></a>${o.is_comped ? ' <span class="badge b-DRAFT">Comped</span>' : ''}</td>
+        <td class="nowrap" data-noi18n>${smaTime(o.created_at)}</td><td dir="auto" data-noi18n>${esc(o.customer_name || '')}<div class="muted" dir="ltr">${esc(o.customer_phone || '')}</div></td>
+        <td data-noi18n>${smaBranch(o)}</td><td>${esc(SMA_TYPE[o.order_type] || o.order_type || '')}</td><td>${smaStatus(o.status)}</td>
+        <td>${esc(o.payment_method === 'cash' ? 'Cash' : 'Card (online)')} ${o.payment_status === 'paid' ? '<span class="badge b-RECEIVED">Paid</span>' : '<span class="badge b-DRAFT">Not paid</span>'}</td>
+        <td class="num"><b>${smaSar(o.total)}</b></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No orders match.</td></tr>'}</tbody></table></div>
+      <div class="card-b row"><span class="muted"><span data-noi18n>${smaN(d.total)}</span> <span>orders</span></span><div class="grow"></div>
+        ${d.page > 0 ? `<a class="btn" href="${link(d.page - 1)}">Newer</a>` : ''}<span class="muted" data-noi18n>${d.page + 1} / ${pages}</span>${d.page + 1 < pages ? `<a class="btn" href="${link(d.page + 1)}">Older</a>` : ''}</div></div>`;
+  const f = $('#sma-f', main);
+  f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-orders?${qs(Object.fromEntries(new FormData(f)))}`; };
+  for (const r of $$('tr[data-href]', main)) r.onclick = (e) => { if (!e.target.closest('a')) location.hash = r.dataset.href; };
+}
+
+async function SmaOrder(main, p) {
+  if (!await smaReady(main, 'App Order')) return;
+  const { order: o, items } = await GET(`/api/sma/orders/${encodeURIComponent(p.id)}`);
+  const addr = o.address_snapshot || null;
+  const line = (l, v) => `<tr><td colspan="3">${l}</td><td class="num">${smaSar(v)}</td></tr>`;
+  main.innerHTML = head(`<span data-noi18n>${esc(o.order_number || '')}</span>`, `${smaStatus(o.status)} · ${esc(SMA_TYPE[o.order_type] || '')} · <span data-noi18n>${smaBranch(o)} · ${smaTime(o.created_at)}</span>`, '<a class="btn" href="#/sma-orders">All orders</a>')
+    + `<div class="grid2">
+      <div class="card"><div class="card-h"><h2>Customer</h2></div><div class="card-b" data-noi18n><div dir="auto"><b>${esc(o.customer_name || '—')}</b></div><div dir="ltr">${esc(o.customer_phone || '')}</div>
+        ${addr ? `<div class="muted" dir="auto">${esc([addr.label, addr.street, addr.district, addr.city, addr.landmark].filter(Boolean).join(' · '))}</div>` : ''}
+        ${o.notes ? `<p dir="auto">${esc(o.notes)}</p>` : ''}</div></div>
+      <div class="card"><div class="card-h"><h2>Payment and POS</h2></div><div class="card-b"><table class="t"><tbody>
+        <tr><td>Payment</td><td>${esc(o.payment_method === 'cash' ? 'Cash' : 'Card (online)')} ${o.payment_status === 'paid' ? '<span class="badge b-RECEIVED">Paid</span>' : '<span class="badge b-DRAFT">Not paid</span>'}</td></tr>
+        ${o.paid_at ? `<tr><td>Paid at</td><td data-noi18n>${smaTime(o.paid_at)}</td></tr>` : ''}
+        ${o.refund_state ? `<tr><td>Refund</td><td data-noi18n>${esc(o.refund_state)}</td></tr>` : ''}
+        <tr><td>POS (LazyWait)</td><td data-noi18n>${esc(o.lazywait_sync_state || o.sync_status || '—')}${o.lazywait_order_number ? ` · #${esc(o.lazywait_order_number)}` : ''}</td></tr>
+        ${o.sync_last_error ? `<tr><td>Last POS error</td><td data-noi18n>${esc(o.sync_last_error)}</td></tr>` : ''}
+        ${o.coupon_code ? `<tr><td>Promo code</td><td data-noi18n>${esc(o.coupon_code)}</td></tr>` : ''}
+        ${o.loyalty_points_earned || o.loyalty_points_redeemed ? `<tr><td>Loyalty points</td><td><span>Earned</span> <span data-noi18n>${smaN(o.loyalty_points_earned)}</span> · <span>Used</span> <span data-noi18n>${smaN(o.loyalty_points_redeemed)}</span></td></tr>` : ''}
+      </tbody></table></div></div></div>
+    <div class="card"><div class="card-h"><h2>Items</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price (SAR)</th><th class="num">Total (SAR)</th></tr></thead><tbody>
+      ${items.map((i) => `<tr><td data-noi18n dir="auto">${esc((LANG === 'ar' && i.name_ar) || i.name_en)}${i.variant_name_en ? ` · ${esc((LANG === 'ar' && i.variant_name_ar) || i.variant_name_en)}` : ''}${i.note ? `<div class="muted">${esc(i.note)}</div>` : ''}</td>
+        <td class="num">${smaN(i.quantity)}</td><td class="num">${smaSar(i.unit_price)}</td><td class="num">${smaSar(i.line_total)}</td></tr>`).join('')}</tbody>
+      <tfoot>${line('Subtotal', o.subtotal)}${+o.delivery_fee ? line('Delivery fee', o.delivery_fee) : ''}${+o.discount_amount ? line('Discount', -o.discount_amount) : ''}${+o.loyalty_discount_amount ? line('Points discount', -o.loyalty_discount_amount) : ''}${+o.comp_discount_amount ? line('Comped', -o.comp_discount_amount) : ''}${line('VAT', o.vat_amount)}<tr><td colspan="3"><b>Total</b></td><td class="num"><b>${smaSar(o.total)}</b></td></tr></tfoot></table></div></div>`;
+}
+
+// ───────────────────────── Menu ─────────────────────────
+async function SmaMenu(main, _p, q) {
+  if (!await smaReady(main, 'App Menu')) return;
+  const d = await GET('/api/sma/menu');
+  const w = String(q.q || '').trim().toLowerCase();
+  const hit = (p) => !w || `${p.name_en} ${p.name_ar}`.toLowerCase().includes(w);
+  main.innerHTML = head('App Menu', 'Categories, items, sizes and prices as customers see them in the app')
+    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}"></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`
+    + d.categories.map((c) => {
+      const items = d.products.filter((p) => p.category_id === c.id && hit(p));
+      if (!items.length) return '';
+      return `<div class="card"><div class="card-h"><h2 data-noi18n>${smaName(c)}</h2>${c.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th></tr></thead><tbody>
+        ${items.map((p) => `<tr><td data-noi18n dir="auto"><b>${smaName(p)}</b></td>
+          <td data-noi18n>${p.variants.map((v) => `${esc((LANG === 'ar' && v.name_ar) || v.name_en)} <span class="muted">${smaSar(v.price)}</span>${v.is_active ? '' : ' (off)'}`).join('<br>') || '<span class="muted">—</span>'}</td>
+          <td class="num">${smaSar(p.price)}</td><td class="num">${p.calories ?? '—'}</td><td>${smaYes(p.earns_loyalty_points)}</td><td>${smaYes(p.is_active)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    }).join('');
+  const f = $('#sma-f', main);
+  f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-menu?${qs(Object.fromEntries(new FormData(f)))}`; };
+}
+
+// ───────────────────────── Branches ─────────────────────────
+async function SmaBranches(main) {
+  if (!await smaReady(main, 'App Branches')) return;
+  const rows = await GET('/api/sma/branches');
+  main.innerHTML = head('App Branches', 'Each branch in the customer app: open for pickup and delivery, fees and delivery time')
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Shown</th><th>Pickup</th><th>Delivery</th><th class="num">Delivery fee</th><th class="num">Minimum order</th><th class="num">Delivery minutes</th><th>Phone</th></tr></thead><tbody>
+      ${rows.map((b) => `<tr><td data-noi18n dir="auto"><b>${smaName(b)}</b><div class="muted">${esc((LANG === 'ar' && b.address_ar) || b.address_en || '')}</div></td><td>${smaYes(b.is_active)}</td><td>${smaYes(b.pickup_enabled)}</td>
+        <td>${smaYes(b.delivery_enabled)}${b.delivery_temporarily_closed ? ` <span class="badge b-REJECTED">Paused</span>${b.delivery_closed_until ? ` <span class="muted"><span>until</span> <span data-noi18n>${smaTime(b.delivery_closed_until)}</span></span>` : ''}` : ''}</td>
+        <td class="num">${smaSar(b.delivery_fee)}</td><td class="num">${smaSar(b.min_delivery_order)}</td><td class="num">${b.estimated_delivery_minutes ?? '—'}</td><td dir="ltr" data-noi18n>${esc(b.phone || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No branches.</td></tr>'}</tbody></table></div></div>`;
+}
+
+// ───────────────────────── Reports ─────────────────────────
+async function SmaReports(main, _p, q) {
+  if (!await smaReady(main, 'App Sales Report')) return;
+  const d = await GET('/api/sma/report?' + qs({ from: q.from || '', to: q.to || '' }));
+  const t = d.totals;
+  main.innerHTML = head('App Sales Report', 'Sales from the customer app between two days (Riyadh time, at most 92 days). Cancelled orders are left out of the money.', '<button class="btn" data-print>Print</button>')
+    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">From<input class="input" type="date" name="from" value="${esc(d.from)}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(d.to)}"></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    <div class="tiles">
+      <div class="card tile"><div class="v">${smaN(t.orders)}</div><div class="l">Orders</div></div>
+      <div class="card tile"><div class="v">${smaSar(t.total)}</div><div class="l">Sales (SAR, with VAT)</div></div>
+      <div class="card tile"><div class="v">${smaSar(t.vat)}</div><div class="l">VAT</div></div>
+      <div class="card tile"><div class="v">${smaSar(t.discount + t.loyalty_discount + t.comp_discount)}</div><div class="l">Discounts</div></div>
+      <div class="card tile"><div class="v">${smaN(t.cancelled)}</div><div class="l">Cancelled</div></div>
+    </div>
+    <div class="card"><div class="card-h"><h2>Totals</h2></div><div class="tbl-wrap"><table class="t"><tbody>
+      <tr><td>Items</td><td class="num">${smaSar(t.subtotal)}</td></tr><tr><td>Delivery fees</td><td class="num">${smaSar(t.delivery_fee)}</td></tr>
+      <tr><td>Promo code discounts</td><td class="num">${smaSar(-t.discount)}</td></tr><tr><td>Points discounts</td><td class="num">${smaSar(-t.loyalty_discount)}</td></tr>
+      <tr><td>Comped</td><td class="num">${smaSar(-t.comp_discount)}</td></tr><tr><td>VAT</td><td class="num">${smaSar(t.vat)}</td></tr><tr><td><b>Total</b></td><td class="num"><b>${smaSar(t.total)}</b></td></tr></tbody></table></div></div>
+    ${smaGroupTable('By branch', d.by_branch, smaName)}
+    ${smaGroupTable('Delivery or pickup', d.by_type, (g) => esc(SMA_TYPE[g.key] || g.key))}
+    ${smaGroupTable('How customers paid', d.by_payment, (g) => esc(SMA_PAY[g.key] || g.key))}
+    ${smaGroupTable('By day', d.by_day, (g) => `<span data-noi18n>${fmtDate(g.key)}</span>`)}`;
+  const f = $('#sma-f', main);
+  f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-reports?${qs(Object.fromEntries(new FormData(f)))}`; };
+  $('[data-print]', main).onclick = () => window.print();
+}
+
+// ───────────────────────── Promo codes, comped customers, banners ─────────────────────────
+async function SmaCoupons(main) {
+  if (!await smaReady(main, 'App Promo Codes')) return;
+  const rows = await GET('/api/sma/coupons');
+  main.innerHTML = head('App Promo Codes', 'Codes customers can enter at checkout, and how often each was used')
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Discount</th><th class="num">Minimum order</th><th class="num">Most off</th><th>Valid</th><th class="num">Used</th><th>On</th></tr></thead><tbody>
+      ${rows.map((c) => `<tr><td data-noi18n><b>${esc(c.code)}</b></td><td data-noi18n>${c.type === 'percentage' ? `${smaN(c.value)}%` : `${smaSar(c.value)} SAR`}</td>
+        <td class="num">${c.min_order_amount != null ? smaSar(c.min_order_amount) : '—'}</td><td class="num">${c.max_discount_amount != null ? smaSar(c.max_discount_amount) : '—'}</td>
+        <td class="nowrap" data-noi18n>${c.starts_at ? smaTime(c.starts_at) : '…'} → ${c.ends_at ? smaTime(c.ends_at) : '…'}</td>
+        <td class="num" data-noi18n>${smaN(c.usage_count)}${c.usage_limit ? ` / ${smaN(c.usage_limit)}` : ''}</td><td>${smaYes(c.is_active)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No promo codes.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function SmaComps(main) {
+  if (!await smaReady(main, 'Comped Customers')) return;
+  const rows = await GET('/api/sma/comps');
+  main.innerHTML = head('Comped Customers', 'Customers whose app orders are free (hospitality)')
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Customer</th><th>Phone</th><th>Note</th><th>Added</th><th>On</th></tr></thead><tbody>
+      ${rows.map((c) => `<tr><td dir="auto" data-noi18n>${esc(c.full_name || '—')}</td><td dir="ltr" data-noi18n>${esc(c.phone || '')}</td><td dir="auto" data-noi18n>${esc(c.note || '')}</td><td class="nowrap" data-noi18n>${smaTime(c.added_at)}</td><td>${smaYes(c.is_active)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No comped customers.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function SmaBanners(main) {
+  if (!await smaReady(main, 'App Banners')) return;
+  const rows = await GET('/api/sma/banners');
+  main.innerHTML = head('App Banners', 'The pictures at the top of the app’s home screen, in the order customers see them')
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Picture</th><th>Title</th><th>Shown</th><th>Opens</th><th>On</th></tr></thead><tbody>
+      ${rows.map((b) => `<tr><td>${b.image_url && /^https:\/\//.test(b.image_url) ? `<img src="${esc(b.image_url)}" alt="" style="width:120px;border-radius:8px">` : '—'}</td>
+        <td dir="auto" data-noi18n>${esc((LANG === 'ar' && b.title_ar) || b.title_en || '—')}</td><td class="nowrap" data-noi18n>${b.starts_at ? smaTime(b.starts_at) : '…'} → ${b.ends_at ? smaTime(b.ends_at) : '…'}</td>
+        <td data-noi18n>${esc([b.action_type, b.action_value].filter(Boolean).join(': ') || '—')}</td><td>${smaYes(b.is_active)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No banners.</td></tr>'}</tbody></table></div></div>`;
+}
