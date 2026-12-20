@@ -37,11 +37,12 @@ async function withRetry(fn, { tries = 4, waitMs = 2000, sleep = (ms) => new Pro
   throw last;
 }
 
-/** The read-only source for this server (direct LazyWait client), or null when LW_MCP_URL / LW_MCP_TOKEN are not set. */
-function fromEnv(env = process.env) {
+/** The read-only source for this server (direct LazyWait client), or null when LazyWait is not connected (fixed key or sign-in). */
+function fromEnv(env = process.env, db = null) {
   const LM = require('./lwmcp');
-  if (!LM.configured(env)) return null;
-  return readOnly(LM.transport({ url: env.LW_MCP_URL, token: env.LW_MCP_TOKEN }));
+  if (!LM.configured(env, db)) return null;
+  const t = LM.transportFor(env, db);
+  return t ? readOnly(t) : null;
 }
 
 module.exports = { ALLOWED, RefusedTool, readOnly, withRetry, fromEnv };
