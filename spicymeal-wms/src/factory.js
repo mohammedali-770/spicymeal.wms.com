@@ -17,11 +17,47 @@ const TOLERANCE_PCT = 5; // a batch that uses more than this over its recipe is 
 const recipeLines = (db) => db.prepare(`SELECT r.output_item_id, r.input_item_id, r.quantity, i.item_code, i.item_name, i.item_name_ar, i.unit
   FROM recipes r JOIN items i ON i.id=r.input_item_id ORDER BY i.sort_order`).all();
 
+// Every saved recipe is kept as a version (recipe_versions). A batch is checked against the version of each of its
+// products that was in force when the batch was recorded, so changing a recipe never changes how earlier batches look.
+function versionsByProduct(db) {
+  const m = new Map();
+  for (const v of db.prepare('SELECT output_item_id, version, lines, created_at FROM recipe_versions ORDER BY output_item_id, version').all()) {
+    if (!m.has(v.output_item_id)) m.set(v.output_item_id, []);
+    m.get(v.output_item_id).push({ version: v.version, created_at: v.created_at, lines: JSON.parse(v.lines) });
+  }
+  return m;
+}
+// The recipe lines (in recipeLines' shape) in force at `at` for the products of a batch, and which version each was.
+function recipesAt(db, versions, items, outputIds, at) {
+  const out = [], used = {};
+  for (const o of outputIds) {
+    const v = (versions.get(o) || []).filter((x) => x.created_at <= at).pop();
+    if (!v) continue;
+    used[o] = v.version;
+    for (const l of v.lines) { const it = items.get(l.input_item_id); out.push({ output_item_id: o, input_item_id: l.input_item_id, quantity: l.quantity, item_code: it?.item_code, item_name: it?.item_name, item_name_ar: it?.item_name_ar, unit: it?.unit }); }
+  }
+  return { recipes: out, used };
+}
+function analyseAt(db, b, lines, versions, items) {
+  const { recipes, used } = recipesAt(db, versions, items, [...new Set(lines.filter((l) => l.direction > 0).map((l) => l.item_id))], b.created_at);
+  return { ...analyse(db, b, lines, recipes), recipe_versions: used };
+}
+
 function listRecipes(db, user) {
   canRead(user);
   const lines = recipeLines(db);
+  const vers = new Map(db.prepare('SELECT output_item_id, MAX(version) v, COUNT(*) n FROM recipe_versions GROUP BY output_item_id').all().map((r) => [r.output_item_id, r]));
   const items = db.prepare('SELECT id, item_code, item_name, item_name_ar, unit, category, orderable, active FROM items WHERE warehouse_id=? AND active=1 ORDER BY sort_order').all(FACTORY_ID);
-  return { products: items.filter((i) => i.orderable).map((i) => ({ ...i, lines: lines.filter((l) => l.output_item_id === i.id) })), inputs: items };
+  return { products: items.filter((i) => i.orderable).map((i) => ({ ...i, lines: lines.filter((l) => l.output_item_id === i.id), version: vers.get(i.id)?.v ?? null })), inputs: items };
+}
+
+function recipeVersions(db, user, outputId) {
+  canRead(user);
+  const items = S.itemsById(db);
+  return db.prepare(`SELECT v.version, v.lines, v.created_at, u.name AS created_by_name FROM recipe_versions v LEFT JOIN users u ON u.id=v.created_by
+    WHERE v.output_item_id=? ORDER BY v.version DESC`).all(id(outputId, 'item'))
+    .map((v) => ({ version: v.version, created_at: v.created_at.startsWith('0000') ? null : v.created_at, created_by_name: v.created_by_name,
+      lines: JSON.parse(v.lines).map((l) => ({ ...l, item_code: items.get(l.input_item_id)?.item_code, item_name: items.get(l.input_item_id)?.item_name })) }));
 }
 
 function saveRecipe(db, user, outputId, { lines }) {
@@ -44,6 +80,11 @@ function saveRecipe(db, user, outputId, { lines }) {
     db.prepare('DELETE FROM recipes WHERE output_item_id=?').run(out.id);
     const ins = db.prepare('INSERT INTO recipes (output_item_id, input_item_id, quantity, updated_by, updated_at) VALUES (?,?,?,?,?)');
     for (const [inputId, q] of clean) ins.run(out.id, inputId, q, user.id, S.now());
+    // a new version, unless nothing changed
+    const json = JSON.stringify([...clean].sort((a, b) => a[0] - b[0]).map(([input_item_id, quantity]) => ({ input_item_id, quantity })));
+    const last = db.prepare('SELECT version, lines FROM recipe_versions WHERE output_item_id=? ORDER BY version DESC LIMIT 1').get(out.id);
+    const same = last && JSON.stringify(JSON.parse(last.lines).sort((a, b) => a.input_item_id - b.input_item_id)) === json;
+    if (!same) db.prepare('INSERT INTO recipe_versions (output_item_id, version, lines, created_by, created_at) VALUES (?,?,?,?,?)').run(out.id, (last?.version || 0) + 1, json, user.id, S.now());
     audit(db, user, 'RECIPE_CHANGED', 'item', out.id, clean.size ? `Recipe for ${out.item_code} ${out.item_name}: ${[...clean].map(([k, q]) => `${q} × ${items.get(k).item_code}`).join(', ')}` : `Recipe for ${out.item_code} removed`);
     return { ok: true, lines: clean.size };
   });
@@ -84,10 +125,10 @@ function yieldCheck(db, user, { from, to } = {}) {
   const t = to ? S.reqDate(to, 'to') : S.today();
   const f = from ? S.reqDate(from, 'from') : S.addDays(t, -30);
   if (f > t) throw bad('"From" date must be on or before "To" date');
-  const recipes = recipeLines(db), lines = batchLines(db);
-  const batches = db.prepare(`SELECT p.id, p.production_date, p.notes, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
+  const versions = versionsByProduct(db), items = S.itemsById(db), lines = batchLines(db);
+  const batches = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
     WHERE p.warehouse_id=? AND p.production_date BETWEEN ? AND ? ORDER BY p.production_date DESC, p.id DESC`).all(FACTORY_ID, f, t);
-  for (const b of batches) Object.assign(b, analyse(db, b, lines.all(b.id), recipes));
+  for (const b of batches) Object.assign(b, analyseAt(db, b, lines.all(b.id), versions, items));
   // totals per input item over the period
   const tot = new Map();
   for (const b of batches) for (const x of b.inputs) {
@@ -103,10 +144,10 @@ function yieldCheck(db, user, { from, to } = {}) {
 // One batch, for labels and its own check.
 function getBatch(db, user, batchId) {
   canRead(user);
-  const b = db.prepare(`SELECT p.id, p.production_date, p.notes, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
+  const b = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
     WHERE p.id=? AND p.warehouse_id=?`).get(id(batchId, 'batch'), FACTORY_ID);
   if (!b) throw notFound('Batch not found');
-  Object.assign(b, analyse(db, b, batchLines(db).all(b.id), recipeLines(db)));
+  Object.assign(b, analyseAt(db, b, batchLines(db).all(b.id), versionsByProduct(db), S.itemsById(db)));
   const exp = new Map(db.prepare("SELECT item_id, expiry_date FROM stock_lots WHERE source_type='PRODUCTION' AND source_id=?").all(b.id).map((r) => [r.item_id, r.expiry_date]));
   for (const o of b.outputs) o.expiry_date = exp.get(o.item_id) || null;
   b.company = Object.fromEntries(db.prepare("SELECT key, value FROM app_meta WHERE key LIKE 'company.%'").all().map((r) => [r.key.slice(8), r.value]));
@@ -157,4 +198,4 @@ function productionPlan(db, user, { date } = {}) {
   return { date: d, based_on_days: days.length, lines, raw, to_produce: lines.reduce((a, l) => a + l.produce, 0), missing_recipes: lines.filter((l) => l.produce && !l.has_recipe).length };
 }
 
-module.exports = { listRecipes, saveRecipe, yieldCheck, getBatch, productionPlan, TOLERANCE_PCT };
+module.exports = { listRecipes, recipeVersions, saveRecipe, yieldCheck, getBatch, productionPlan, TOLERANCE_PCT };

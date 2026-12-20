@@ -317,6 +317,16 @@ function buildStock(ctx) {
     ctx.add({ source: `ADJ:${r.id}`, date: r.d, ref: `Stock adjustment #${r.id}`, memo, lines });
   }
 
+  // spare parts taken from stock for maintenance jobs: a maintenance cost of the job's location
+  for (const r of db.prepare(`SELECT p.id, p.issue_date d, p.item_id, p.quantity q, p.warehouse_id w, i.item_name, j.number, j.location_type, j.branch_id
+      FROM maint_job_parts p JOIN items i ON i.id=p.item_id JOIN maint_jobs j ON j.id=p.job_id`).all()) {
+    const v = r.q * cost.at(r.item_id, r.d);
+    const loc = r.location_type === 'BRANCH' ? { b: r.branch_id } : r.location_type === 'WAREHOUSE' ? { w: 1 } : r.location_type === 'FACTORY' ? { w: 2 } : {};
+    ctx.moves.push([r.item_id, r.d, -r.q]);
+    ctx.add({ source: `MP:${r.id}`, date: r.d, ref: r.number, memo: `Parts for maintenance ${r.number}: ${r.item_name}`,
+      lines: [{ a: ctx.acc('MAINTENANCE'), v, ...loc }, { a: inv(r.w), v: -v, w: r.w }] });
+  }
+
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();
   for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id').all()) {

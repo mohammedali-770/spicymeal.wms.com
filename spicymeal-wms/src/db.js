@@ -1346,6 +1346,91 @@ CREATE TABLE IF NOT EXISTS vat_returns (
   cancel_reason TEXT
 );
 CREATE TRIGGER IF NOT EXISTS vat_no_delete BEFORE DELETE ON vat_returns BEGIN SELECT RAISE(ABORT, 'VAT returns are never deleted'); END;
+-- ───── v9: ideas taken over from the ERP project ─────
+-- Records the books are built from are never changed or deleted, by the app or by hand: mistakes are reversed with a new record.
+CREATE TRIGGER IF NOT EXISTS adj_no_update BEFORE UPDATE ON stock_adjustments BEGIN SELECT RAISE(ABORT, 'write-offs and returns are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS adj_no_delete BEFORE DELETE ON stock_adjustments BEGIN SELECT RAISE(ABORT, 'write-offs and returns are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS count_no_update BEFORE UPDATE ON stock_counts BEGIN SELECT RAISE(ABORT, 'stock counts are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS count_no_delete BEFORE DELETE ON stock_counts BEGIN SELECT RAISE(ABORT, 'stock counts are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS batch_no_delete BEFORE DELETE ON production_batches BEGIN SELECT RAISE(ABORT, 'production batches are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pline_no_update BEFORE UPDATE ON production_lines BEGIN SELECT RAISE(ABORT, 'production lines are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS pline_no_delete BEFORE DELETE ON production_lines BEGIN SELECT RAISE(ABORT, 'production lines are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS cost_no_update BEFORE UPDATE ON item_costs BEGIN SELECT RAISE(ABORT, 'cost prices are never changed: add a new one'); END;
+CREATE TRIGGER IF NOT EXISTS cost_no_delete BEFORE DELETE ON item_costs BEGIN SELECT RAISE(ABORT, 'cost prices are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS recv_no_delete BEFORE DELETE ON receivings BEGIN SELECT RAISE(ABORT, 'receivings are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS recvi_no_update BEFORE UPDATE ON receiving_items BEGIN SELECT RAISE(ABORT, 'received quantities are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS recvi_no_delete BEFORE DELETE ON receiving_items BEGIN SELECT RAISE(ABORT, 'received quantities are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS bwaste_no_update BEFORE UPDATE ON branch_waste BEGIN SELECT RAISE(ABORT, 'waste records are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS bwaste_no_delete BEFORE DELETE ON branch_waste BEGIN SELECT RAISE(ABORT, 'waste records are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS sri_no_delete BEFORE DELETE ON supplier_receipt_items BEGIN SELECT RAISE(ABORT, 'delivery lines are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS lot_no_delete BEFORE DELETE ON stock_lots BEGIN SELECT RAISE(ABORT, 'lots are never deleted'); END;
+-- Failed sign-ins per address, from any username. Only a keyed hash of the address is kept.
+CREATE TABLE IF NOT EXISTS login_ip_failures (
+  id INTEGER PRIMARY KEY,
+  ip_hash TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_loginip ON login_ip_failures(ip_hash, at);
+-- The price a branch is charged for an item (transfer price), from a date. A new price never changes earlier figures.
+CREATE TABLE IF NOT EXISTS transfer_prices (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  price_h INTEGER NOT NULL CHECK (price_h >= 0),
+  effective_from TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_tprice_item ON transfer_prices(item_id, effective_from);
+CREATE TRIGGER IF NOT EXISTS tprice_no_update BEFORE UPDATE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never changed: add a new one'); END;
+CREATE TRIGGER IF NOT EXISTS tprice_no_delete BEFORE DELETE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never deleted'); END;
+-- Every saved recipe is kept as a version; a batch is checked against the version in force when it was recorded.
+CREATE TABLE IF NOT EXISTS recipe_versions (
+  id INTEGER PRIMARY KEY,
+  output_item_id INTEGER NOT NULL REFERENCES items(id),
+  version INTEGER NOT NULL,
+  lines TEXT NOT NULL,                         -- JSON: [{"input_item_id": 1, "quantity": 0.25}]
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,                    -- '0000-…' for the version every recipe had before versions were kept
+  UNIQUE (output_item_id, version)
+);
+CREATE TRIGGER IF NOT EXISTS rver_no_update BEFORE UPDATE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS rver_no_delete BEFORE DELETE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never deleted'); END;
+-- The bell has told the manager about a lot that is about to expire (SOON) or has expired (EXPIRED): once per lot and stage.
+CREATE TABLE IF NOT EXISTS lot_alerts (
+  id INTEGER PRIMARY KEY,
+  lot_id INTEGER NOT NULL REFERENCES stock_lots(id),
+  stage TEXT NOT NULL CHECK (stage IN ('SOON','EXPIRED')),
+  sent_at TEXT NOT NULL,
+  UNIQUE (lot_id, stage)
+);
+-- Spare parts taken from warehouse or factory stock for a maintenance job.
+CREATE TABLE IF NOT EXISTS maint_job_parts (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES maint_jobs(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  issue_date TEXT NOT NULL,
+  unit_cost_h INTEGER,                         -- cost price on that date, kept for the maintenance costs report
+  issued_by INTEGER NOT NULL REFERENCES users(id),
+  issued_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_mjp_job ON maint_job_parts(job_id);
+CREATE TRIGGER IF NOT EXISTS mjp_no_update BEFORE UPDATE ON maint_job_parts BEGIN SELECT RAISE(ABORT, 'parts issued are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mjp_no_delete BEFORE DELETE ON maint_job_parts BEGIN SELECT RAISE(ABORT, 'parts issued are never deleted'); END;
+-- Photos of petty cash receipts (1 to 3 per spending record).
+CREATE TABLE IF NOT EXISTS pc_photos (
+  id INTEGER PRIMARY KEY,
+  move_id INTEGER NOT NULL REFERENCES pc_moves(id),
+  file_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pcph_move ON pc_photos(move_id);
+CREATE TRIGGER IF NOT EXISTS pcph_no_delete BEFORE DELETE ON pc_photos BEGIN SELECT RAISE(ABORT, 'receipt photos are never deleted'); END;
 `;
 
 const DEFAULT_PASSWORD = '1234';
@@ -1572,6 +1657,7 @@ const LATE_COLUMNS = {
   // a new recurring payment added by accounts: PENDING while the CFO decides, NOT_APPROVED after a rejection or withdrawal
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
   recurring_payments: ["approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'))"],
+  stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
 };
 function ensureLateColumns(db) {
   let changed = false;
@@ -1616,6 +1702,15 @@ function migrateUserRoles(db) {
 }
 
 // v6: the administrator account (users, branches, items and settings are managed in the app).
+// Recipes saved before versions were kept become version 1 of each product, in force for every earlier batch.
+function seedRecipeVersions(db) {
+  const outs = db.prepare(`SELECT DISTINCT output_item_id FROM recipes r WHERE NOT EXISTS (SELECT 1 FROM recipe_versions v WHERE v.output_item_id=r.output_item_id)`).all();
+  if (!outs.length) return;
+  const lines = db.prepare('SELECT input_item_id, quantity FROM recipes WHERE output_item_id=? ORDER BY input_item_id');
+  const ins = db.prepare('INSERT INTO recipe_versions (output_item_id, version, lines, created_by, created_at) VALUES (?,1,?,NULL,?)');
+  transaction(db)(() => { for (const o of outs) ins.run(o.output_item_id, JSON.stringify(lines.all(o.output_item_id)), '0000-01-01T00:00:00.000Z'); });
+}
+
 function seedV6(db) {
   transaction(db)(() => {
     if (!db.prepare("SELECT 1 FROM users WHERE role='ADMIN'").get()) {
@@ -1763,6 +1858,7 @@ function openPg(file) {
     }
     db.prepare('SELECT wms_fix_ids()').get();
     require('./ledger').ensureChart(db);
+    seedRecipeVersions(db);
     db.prepare('SELECT wms_fix_ids()').get();
   } finally {
     db.call({ op: 'query', sql: 'SELECT pg_advisory_unlock(727001)' });
@@ -1798,7 +1894,8 @@ function openDb(file) {
   if (version < 6) { seedV6(db); db.exec('PRAGMA user_version = 6'); }
   db.tx = transaction(db);
   require('./ledger').ensureChart(db);
+  seedRecipeVersions(db);
   return { db, seeded, migrated, itemsSynced };
 }
 
-module.exports = { openDb, isPostgres, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS };
+module.exports = { openDb, isPostgres, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS, LATE_COLUMNS, seedRecipeVersions };

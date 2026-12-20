@@ -33,6 +33,7 @@ const PC = require('./pettycash');
 const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
+const CO = require('./costing');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -58,7 +59,17 @@ const clientIp = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers
 // - per username + address (in memory): 10 failures lock that pair out for 15 minutes;
 // - per username from any address (in the users table): 20 failures within 15 minutes lock the username for
 //   15 minutes, even with the right password. A password reset by the administrator unlocks it.
-const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, LOGIN_WINDOW_MS = 15 * 60e3;
+// - per address from any username (in the database, so every server counts the same attempts): 30 failures within
+//   15 minutes block that address for the rest of the window. Only a keyed hash of the address is kept.
+const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, IP_LOGIN_MAX = 30, LOGIN_WINDOW_MS = 15 * 60e3;
+function ipHash(db, ip) {
+  let salt = db.prepare("SELECT value FROM app_meta WHERE key='login.ip_salt'").get()?.value;
+  if (!salt) {
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('login.ip_salt', ?) ON CONFLICT(key) DO NOTHING").run(require('node:crypto').randomBytes(32).toString('hex'));
+    salt = db.prepare("SELECT value FROM app_meta WHERE key='login.ip_salt'").get().value;
+  }
+  return require('node:crypto').createHmac('sha256', salt).update(String(ip || '')).digest('hex');
+}
 const minutesLeft = (until, t) => Math.max(1, Math.ceil((until - t) / 60e3));
 // Checks the username and password and opens a session; returns the user and the session's token.
 function signIn({ db, body, req, failedLogins }) {
@@ -67,6 +78,10 @@ function signIn({ db, body, req, failedLogins }) {
   const t = Date.now();
   for (const [k, v] of failedLogins) if (t - v.first > LOGIN_WINDOW_MS) failedLogins.delete(k);
   const f = failedLogins.get(key);
+  const ipKey = ipHash(db, clientIp(req)), since = new Date(t - LOGIN_WINDOW_MS).toISOString();
+  db.prepare('DELETE FROM login_ip_failures WHERE at < ?').run(since);
+  const byIp = db.prepare('SELECT COUNT(*) n, MIN(at) first FROM login_ip_failures WHERE ip_hash=?').get(ipKey);
+  if (byIp.n >= IP_LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts from this network. Try again in ${minutesLeft(Date.parse(byIp.first) + LOGIN_WINDOW_MS, t)} minutes.`);
   if (f && f.count >= LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts. Try again in ${minutesLeft(f.first + LOGIN_WINDOW_MS, t)} minutes.`);
   const u = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
@@ -74,6 +89,7 @@ function signIn({ db, body, req, failedLogins }) {
   }
   if (!u || !verifyPassword(body.password || '', u.password_hash)) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
+    db.prepare('INSERT INTO login_ip_failures (ip_hash, at) VALUES (?,?)').run(ipKey, new Date(t).toISOString());
     if (u) {
       const fresh = !u.login_failed_since || t - Date.parse(u.login_failed_since) > LOGIN_WINDOW_MS;
       const n = fresh ? 1 : u.login_failures + 1;
@@ -238,6 +254,7 @@ route('GET', '/api/stock-counts/suggest', [MGR], ({ db, user, query }) => S.coun
 const FAC_SEE = [MGR, ACC, CFO, ADM];
 route('GET', '/api/factory/recipes', FAC_SEE, ({ db, user }) => FA.listRecipes(db, user));
 route('PUT', '/api/factory/recipes/:id', [MGR], ({ db, user, params, body }) => FA.saveRecipe(db, user, params.id, body));
+route('GET', '/api/factory/recipes/:id/versions', FAC_SEE, ({ db, user, params }) => FA.recipeVersions(db, user, params.id));
 route('GET', '/api/factory/yield-check', FAC_SEE, ({ db, user, query }) => FA.yieldCheck(db, user, query));
 route('GET', '/api/factory/batches/:id', FAC_SEE, ({ db, user, params }) => FA.getBatch(db, user, params.id));
 route('GET', '/api/factory/plan', [MGR], ({ db, user, query }) => FA.productionPlan(db, user, query));
@@ -296,6 +313,13 @@ route('PUT', '/api/finance/suppliers/:id', [ACC], ({ db, user, params, body }) =
 route('GET', '/api/finance/costs', FIN, ({ db, user, query }) => F.listItemCosts(db, user, query));
 route('POST', '/api/finance/costs', [ACC], ({ db, user, body }) => F.setItemCosts(db, user, body));
 route('GET', '/api/finance/costs/:id', FIN, ({ db, user, params }) => F.costHistory(db, user, params.id));
+// costing taken over from the ERP project: average cost (a switch), transfer prices, recipe cost and food cost %
+route('GET', '/api/costing/settings', [ACC, CFO, ADM], ({ db, user }) => CO.settings(db, user));
+route('PUT', '/api/costing/settings', [ACC, CFO], ({ db, user, body }) => CO.setSettings(db, user, body));
+route('GET', '/api/transfer-prices', [ACC, CFO, ADM], ({ db, user, query }) => CO.listTransferPrices(db, user, query));
+route('POST', '/api/transfer-prices', [ACC, CFO], ({ db, user, body }) => CO.setTransferPrices(db, user, body));
+route('GET', '/api/transfer-prices/:id', [ACC, CFO, ADM], ({ db, user, params }) => CO.transferPriceHistory(db, user, params.id));
+route('GET', '/api/food-cost', [ACC, CFO, ADM], ({ db, user, query }) => CO.foodCost(db, user, query));
 route('GET', '/api/finance/summary', FIN, ({ db, user, query }) => F.branchesSummary(db, user, query));
 route('GET', '/api/finance/statement', FIN, ({ db, user, query }) => F.branchStatement(db, user, query));
 route('GET', '/api/finance/stock-value', FIN, ({ db, user, query }) => F.stockValue(db, user, query));
@@ -370,6 +394,9 @@ route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.s
 route('GET', '/api/petty/moves', [...BOOKS, BR], ({ db, user, query }) => PC.listMoves(db, user, query));
 route('POST', '/api/petty/moves', [ACC, BR], ({ db, user, body }) => PC.addMove(db, user, body));
 route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('GET', '/api/petty/moves/:id/photos', [...BOOKS, BR], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
+route('POST', '/api/petty/moves/:id/photos', [ACC, BR], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('GET', '/api/petty/photos/:id', [...BOOKS, BR], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
 route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO, BR], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
@@ -548,6 +575,8 @@ route('POST', '/api/maint/jobs/:id/send-back', [SUP], ({ db, user, params, body 
 route('POST', '/api/maint/jobs/:id/reject', [SUP], ({ db, user, params, body }) => M.rejectJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/cancel', REQ, ({ db, user, params, body }) => M.cancelJob(db, user, params.id, body));
 route('PUT', '/api/maint/jobs/:id/cost', [SUP, ACC], ({ db, user, params, body }) => M.setJobCost(db, user, params.id, body));
+route('GET', '/api/maint/part-items', [SUP], ({ db, user }) => M.partItems(db, user));
+route('POST', '/api/maint/jobs/:id/parts', [SUP], ({ db, user, params, body }) => M.issueParts(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/check', [ACC], ({ db, user, params, body }) => M.checkJobBill(db, user, params.id, body));
 route('GET', '/api/maint/schedules', SEE, ({ db, user }) => M.listSchedules(db, user));
 route('POST', '/api/maint/schedules', [SUP], ({ db, user, body }) => M.saveSchedule(db, user, null, body));
@@ -626,7 +655,8 @@ function createServer({ dbFile, timers = true }) {
     try { RC.generateAll(db); } catch (e) { console.error('Recurring payments check failed:', e.message); }
     // the books: bank rules, then the automatic entries (so statements open fast), then the daily reminders
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
-    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); } };
+    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
+    try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
