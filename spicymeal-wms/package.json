@@ -12,6 +12,7 @@
     "add-user": "node --disable-warning=ExperimentalWarning scripts/add-user.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "reset-password": "node --disable-warning=ExperimentalWarning scripts/reset-password.js",
+    "si-import": "node --disable-warning=ExperimentalWarning scripts/si-import-archive.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",
     "build:help": "node help-src/build.js",
     "pg:schema": "node --disable-warning=ExperimentalWarning scripts/pg-schema.js",

@@ -673,7 +673,7 @@ function listSections(db) {
       sd.driver_id AS default_driver_id, d.name AS default_driver_name
     FROM items i JOIN warehouses w ON w.id=i.warehouse_id
     LEFT JOIN section_drivers sd ON sd.section=i.category LEFT JOIN drivers d ON d.id=sd.driver_id
-    WHERE i.active=1 AND i.orderable=1 GROUP BY i.category ORDER BY w.id DESC, so`).all().map(({ so, ...r }) => r);
+    WHERE i.active=1 AND i.orderable=1 GROUP BY i.category, w.id, w.code, w.name, sd.driver_id, d.name ORDER BY w.id DESC, so`).all().map(({ so, ...r }) => r);
 }
 
 function setSectionDriver(db, user, { section, driver_id }) {
@@ -1471,7 +1471,7 @@ function driverProfile(db, user, driverId, range = {}) {
         WHERE r.order_id=o.id AND i.category IN (SELECT section FROM order_sections s2 WHERE s2.order_id=o.id AND s2.driver_id=?)) AS net_short
     FROM order_sections s JOIN orders o ON o.id=s.order_id JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
     WHERE s.driver_id=? AND o.order_date BETWEEN ? AND ? AND o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED')
-    GROUP BY o.id ORDER BY o.order_date DESC, MIN(s.sequence) LIMIT 300`).all(driverId, driverId, driverId, stats.from, stats.to);
+    GROUP BY o.id, b.branch_name, w.name, w.code ORDER BY o.order_date DESC, MIN(s.sequence) LIMIT 300`).all(driverId, driverId, driverId, stats.from, stats.to);
   return { from: stats.from, to: stats.to, driver: d, deliveries, tasks: listTasks(db, user, { driver_id: driverId }) };
 }
 

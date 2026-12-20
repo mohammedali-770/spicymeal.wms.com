@@ -27,7 +27,7 @@ const APPS = [
   { id: 'production', name: 'Production', icon: 'cut', desc: 'The factory plan, batches, recipes and yield.', screens: ['plan', 'production', 'recipes', 'yield', 'yield-check'] },
   { id: 'finance', name: 'Finance & Accounting', icon: 'report', desc: 'Statements, journals, VAT and month-end.', sections: [
     ['Statements', ['books', 'balance-sheet', 'profit-loss', 'cash-flow', 'trial-balance', 'branch-results', 'profit-plan', 'parties', 'gl-journal']],
-    ['Bookkeeping', ['journals', 'petty', 'receivables', 'fixed-assets', 'vat', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
+    ['Bookkeeping', ['journals', 'petty', 'receivables', 'fixed-assets', 'vat', 'lazywait', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
   { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
