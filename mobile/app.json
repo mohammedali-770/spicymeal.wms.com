@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "SpicyMeal",
-    "slug": "spicymeal-wms",
+    "slug": "first-taste",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -58,7 +58,11 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://spicymeal-wms.vercel.app"
-    }
+      "apiUrl": "https://spicymeal-wms.vercel.app",
+      "eas": {
+        "projectId": "2a22e9f5-0877-4746-8acf-2fced6f57ffb"
+      }
+    },
+    "owner": "spicy-meal"
   }
 }
