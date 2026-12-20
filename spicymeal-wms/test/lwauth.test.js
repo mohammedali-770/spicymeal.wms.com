@@ -135,6 +135,45 @@ test('The client renews an expired access token, and forgets a sign-in LazyWait 
   assert.match(A.status(db, env).last_error, /Connect LazyWait again/);
 });
 
+test('A new Connect (another account) is followed by a running client without a restart', async () => {
+  const { db } = openDb(':memory:');
+  const lw = fakeLazyWait();
+  const admin = db.prepare("SELECT * FROM users WHERE role='ADMIN'").get();
+  const first = await A.start(db, admin, { redirectUri: REDIRECT, env, fetchImpl: lw.fetchImpl });
+  await A.finish(db, lw.approve(first.url), { env, fetchImpl: lw.fetchImpl });
+  const t = LM.transportFor(env, db, { fetchImpl: lw.fetchImpl });
+  await t.call('list_branches', {});
+  const oldBearer = lw.s.lastAuth;
+  const again = await A.start(db, admin, { redirectUri: REDIRECT, env, fetchImpl: lw.fetchImpl });
+  await A.finish(db, lw.approve(again.url), { env, fetchImpl: lw.fetchImpl });
+  await t.call('list_branches', {});
+  assert.notEqual(lw.s.lastAuth, oldBearer, 'the old account\'s token is not used any more');
+  await A.disconnect(db, { env, fetchImpl: lw.fetchImpl });
+  await assert.rejects(t.call('list_branches', {}), (e) => e.code === 'LW_NOT_CONNECTED');
+});
+
+test('A refused renewal does not forget a sign-in another server saved meanwhile', async () => {
+  const { db } = openDb(':memory:');
+  const lw = fakeLazyWait();
+  const admin = db.prepare("SELECT * FROM users WHERE role='ADMIN'").get();
+  const { url } = await A.start(db, admin, { redirectUri: REDIRECT, env, fetchImpl: lw.fetchImpl });
+  await A.finish(db, lw.approve(url), { env, fetchImpl: lw.fetchImpl });
+  db.prepare("UPDATE lw_oauth SET expires_at=? WHERE id='main'").run(new Date(0).toISOString());
+  const key = A._keyOf(db, env);
+  let raced = false;
+  const racing = async (u, opts) => {
+    if (!raced && new URL(u).pathname === '/oauth/token') {
+      raced = true;   // the other server renewed first (rotating the refresh token) and saved its tokens
+      db.prepare("UPDATE lw_oauth SET access_enc=?, refresh_enc=?, expires_at=? WHERE id='main'")
+        .run(A._seal(key, 'TEST-other-access'), A._seal(key, 'TEST-other-refresh'), new Date(Date.now() + 3600e3).toISOString());
+      return { ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) };
+    }
+    return lw.fetchImpl(u, opts);
+  };
+  assert.equal(await A.accessToken(db, { env, fetchImpl: racing }), 'TEST-other-access');
+  assert.equal(LM.configured({}, db), true);
+});
+
 test('Disconnect revokes the refresh token at LazyWait and forgets it', async () => {
   const { db } = openDb(':memory:');
   const lw = fakeLazyWait();

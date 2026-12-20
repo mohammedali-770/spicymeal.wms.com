@@ -68,6 +68,12 @@ function transport({ url, token, getToken = null, onAuthFail = null, fetchImpl =
   return {
     async call(tool, args) {
       const once = async () => {
+        if (getToken && ready) {
+          // the administrator may have connected again (another account) or disconnected: follow the stored sign-in
+          const now = await getToken();
+          if (!now) { ready = null; throw Object.assign(new Error('LazyWait is not connected: connect it in Settings'), { code: 'LW_NOT_CONNECTED' }); }
+          if (now !== bearer) ready = null;
+        }
         ready ||= init().catch((e) => { ready = null; throw e; });
         await ready;
         return rpc('tools/call', { name: tool, arguments: args || {} });

@@ -176,16 +176,26 @@ async function accessToken(db, { env = process.env, fetchImpl = globalThis.fetch
     const took = db.prepare('UPDATE lw_oauth SET refresh_lock_until=? WHERE id=? AND (refresh_lock_until IS NULL OR refresh_lock_until < ?)')
       .run(lockUntil, ROW, new Date(nowMs).toISOString()).changes;
     if (!took) { await sleep(1500); nowMs += 1500; continue; }
-    const refresh = open(key, r.refresh_enc);
+    // another server may have renewed it between the read above and the lock: read again under the lock
+    const cur = row(db);
+    if (!cur || !cur.refresh_enc) return null;
+    const curAccess = open(key, cur.access_enc);
+    if (curAccess && cur.expires_at && Date.parse(cur.expires_at) - RENEW_BEFORE_MS > nowMs) {
+      save(db, { refresh_lock_until: null });
+      return curAccess;
+    }
+    const refresh = open(key, cur.refresh_enc);
     if (!refresh) { forget(db, 'The stored LazyWait sign-in cannot be read (the key changed). Connect LazyWait again.'); return null; }
     const ep = await discover(fetchImpl, mcpUrl(env));
-    const t = await postForm(fetchImpl, ep.token, { grant_type: 'refresh_token', refresh_token: refresh, client_id: r.client_id, resource: mcpUrl(env) });
+    const t = await postForm(fetchImpl, ep.token, { grant_type: 'refresh_token', refresh_token: refresh, client_id: cur.client_id, resource: mcpUrl(env) });
     if (t.ok && t.body.access_token) {
       storeTokens(db, key, t.body, nowMs, { last_ok_at: new Date(nowMs).toISOString(), last_error: null });
       return t.body.access_token;
     }
     if (t.status === 400 || t.status === 401) {   // invalid_grant: the sign-in was revoked or ran out
-      forget(db, 'LazyWait ended the sign-in. Connect LazyWait again.');
+      // forget it only if it is still the sign-in that was refused (not one saved meanwhile by a new Connect)
+      if (row(db)?.refresh_enc === cur.refresh_enc) forget(db, 'LazyWait ended the sign-in. Connect LazyWait again.');
+      else { save(db, { refresh_lock_until: null }); continue; }
       return null;
     }
     save(db, { refresh_lock_until: null, last_error: `LazyWait could not renew the sign-in (${t.status})` });
