@@ -7,8 +7,9 @@
 // The XML is written with no whitespace between elements and attributes in canonical order, so the text sent is
 // already in canonical (C14N 1.1) form and the hash computed here is the one ZATCA computes. The signature block
 // follows the layout of the open-source zatca-xml-js (MIT, github.com/wes4m/zatca-xml-js), whose output ZATCA's
-// sandbox accepts; the two signed-properties texts below are copied from it character for character, because their
-// hash depends on their exact whitespace.
+// sandbox accepts; the signed-properties text below is copied from it character for character, because its hash
+// depends on its exact whitespace. The full flow (link, ZATCA's checks, certificate, reporting an invoice and a
+// credit note) was run against ZATCA's sandbox on 20 Dec 2026 with no errors and no warnings.
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import type { PosOrder } from './pos-core';
@@ -178,7 +179,7 @@ function parts(seller: Seller, inv: InvoiceInput) {
   return { head, signatureRef, tail, date, time, amounts: a };
 }
 
-// the signed-properties texts (see the note at the top): the first is hashed, the second goes in the invoice
+// the signed-properties text (see the note at the top): this exact text is hashed
 const SIGNED_PROPS_FOR_HASH = (t: string, certHash: string, issuer: string, serial: string) => `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
                                     <xades:SignedSignatureProperties>
                                         <xades:SigningTime>${t}</xades:SigningTime>
@@ -196,23 +197,13 @@ const SIGNED_PROPS_FOR_HASH = (t: string, certHash: string, issuer: string, seri
                                         </xades:SigningCertificate>
                                     </xades:SignedSignatureProperties>
                                 </xades:SignedProperties>`;
-const SIGNED_PROPS_IN_INVOICE = (t: string, certHash: string, issuer: string, serial: string) => `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
-                                <xades:SignedSignatureProperties>
-                                    <xades:SigningTime>${t}</xades:SigningTime>
-                                    <xades:SigningCertificate>
-                                        <xades:Cert>
-                                            <xades:CertDigest>
-                                                <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod>
-                                                <ds:DigestValue>${certHash}</ds:DigestValue>
-                                            </xades:CertDigest>
-                                            <xades:IssuerSerial>
-                                                <ds:X509IssuerName>${issuer}</ds:X509IssuerName>
-                                                <ds:X509SerialNumber>${serial}</ds:X509SerialNumber>
-                                            </xades:IssuerSerial>
-                                        </xades:Cert>
-                                    </xades:SigningCertificate>
-                                </xades:SignedSignatureProperties>
-                            </xades:SignedProperties>`;
+// In the invoice the same text, with the same whitespace (ZATCA hashes the block as it stands in the invoice), only
+// without the repeated ds namespace (the signature declares it) and with the empty DigestMethod written out in full.
+// Checked against ZATCA's sandbox on 20 Dec 2026: any other whitespace is refused with "signed-properties-hashing".
+const SIGNED_PROPS_IN_INVOICE = (t: string, certHash: string, issuer: string, serial: string) =>
+  SIGNED_PROPS_FOR_HASH(t, certHash, issuer, serial)
+    .replace(/ xmlns:ds="http:\/\/www\.w3\.org\/2000\/09\/xmldsig#"/g, '')
+    .replace(/<ds:DigestMethod ([^>]*)\/>/, '<ds:DigestMethod $1></ds:DigestMethod>');
 
 function signatureExtension(invoiceHash: string, propsHash: string, signature: string, certB64: string, props: string) {
   return '<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionURI>urn:oasis:names:specification:ubl:dsig:enveloped:xades</ext:ExtensionURI><ext:ExtensionContent>' +
@@ -260,7 +251,8 @@ export function signInvoice(seller: Seller, unit: Unit, inv: InvoiceInput, now: 
   const signature = toBase64(secp256k1.sign(hashBytes, fromHex(unit.privateKeyHex), { prehash: true, format: 'der' }));
   const t = now.toISOString().slice(0, 19) + 'Z';
   const propsHash = toBase64(utf8(toHex(sha256(utf8(SIGNED_PROPS_FOR_HASH(t, c.hash, c.issuer, c.serial))))));
-  const qr = qrTlv([seller.name, seller.vatNumber, `${p.date}T${p.time}Z`, money(p.amounts.total), money(p.amounts.vat), hash,
+  // tag 3 is the invoice's own issue date and time (Riyadh), with no Z: ZATCA warns when it differs from KSA-25
+  const qr = qrTlv([seller.name, seller.vatNumber, `${p.date}T${p.time}`, money(p.amounts.total), money(p.amounts.vat), hash,
     utf8(signature), c.publicKey, c.certSignature]);
   const qrRef = `<cac:AdditionalDocumentReference><cbc:ID>QR</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${qr}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>`;
   const ext = signatureExtension(hash, propsHash, signature, unit.certB64.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''), SIGNED_PROPS_IN_INVOICE(t, c.hash, c.issuer, c.serial));

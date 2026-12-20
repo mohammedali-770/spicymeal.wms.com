@@ -58,7 +58,7 @@ test('a signed invoice: its hash, signature and QR check out', () => {
   assert.equal(tags.length, 9);
   assert.equal(tags[0].toString(), seller.name);
   assert.equal(tags[1].toString(), seller.vatNumber);
-  assert.equal(tags[2].toString(), '2026-12-20T14:37:05Z');
+  assert.equal(tags[2].toString(), '2026-12-20T14:37:05');
   assert.equal(tags[3].toString(), '39.00');
   assert.equal(tags[4].toString(), '5.09');
   assert.equal(tags[5].toString(), s.hash);
@@ -134,4 +134,14 @@ test('onboarding: an invoice, a credit note and a debit note, each signed and ve
     const sig = d.xml.match(/<ds:SignatureValue>([^<]+)</)![1];
     assert.ok(verify('sha256', Buffer.from(d.hash, 'base64'), pub, Buffer.from(sig, 'base64')));
   }
+});
+
+test('the signed properties in the invoice keep the exact whitespace that is hashed (ZATCA re-hashes them as they stand)', () => {
+  const s = signInvoice(seller, { certB64: CERT, privateKeyHex: KEY }, sale, new Date('2026-12-20T12:00:00Z'));
+  const block = s.xml.match(/<xades:SignedProperties[\s\S]*?<\/xades:SignedProperties>/)![0];
+  const forHash = block.replace(/<ds:(DigestValue|X509IssuerName|X509SerialNumber)>/g, '<ds:$1 xmlns:ds="http://www.w3.org/2000/09/xmldsig#">')
+    .replace(/<ds:DigestMethod ([^>]*)><\/ds:DigestMethod>/, '<ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" $1/>');
+  const digest = s.xml.match(/URI="#xadesSignedProperties"><ds:DigestMethod[^>]*><\/ds:DigestMethod><ds:DigestValue>([^<]+)</)![1];
+  assert.equal(Buffer.from(createHash('sha256').update(forHash).digest('hex')).toString('base64'), digest);
+  assert.match(block, /\n {36}<xades:SignedSignatureProperties>/);
 });
