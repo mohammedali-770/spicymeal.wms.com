@@ -180,8 +180,10 @@ for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'c
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone']);
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
+/** Where a person lands: employees open straight on the Clock in button. */
+const startScreen = () => (state.me?.role === 'EMPLOYEE' ? 'home' : 'panel');
 function parseHash() {
-  const [path, q] = (location.hash.slice(2) || 'panel').split('?');
+  const [path, q] = (location.hash.slice(2) || startScreen()).split('?');
   return { path, query: Object.fromEntries(new URLSearchParams(q || '')) };
 }
 
@@ -749,7 +751,7 @@ function renderLogin() {
     try {
       await api('POST', '/api/login', { email: f.get('email'), password: f.get('password') });
       state.me = await GET('/api/me');
-      if (!location.hash || location.hash === '#/') location.hash = '#/panel';
+      if (!location.hash || location.hash === '#/') location.hash = '#/' + startScreen();
       // No saved choice yet: keep the language picked on the sign-in page.
       if (!state.me.lang) await api('PUT', '/api/me/lang', { lang: LANG }).catch(() => {});
       else if (state.me.lang !== LANG && await setLang(state.me.lang, false)) return;
@@ -786,7 +788,7 @@ function renderFirstPassword() {
       await api('POST', '/api/me/password', { current_password: f.current_password, new_password: f.new_password });
       state.me = await GET('/api/me');
       toast('Password saved');
-      if (!location.hash || location.hash === '#/') location.hash = '#/panel';
+      if (!location.hash || location.hash === '#/') location.hash = '#/' + startScreen();
       router();
     } catch (x) { err(x.message); btn.disabled = false; }
   };

@@ -114,3 +114,18 @@ test('a one-time link opens the website signed in, once, and only to a screen of
     assert.equal((await call(null, 'POST', '/api/app/web-link', {}, { Authorization: '' })).status, 401, 'needs a sign-in');
   } finally { server.close(); }
 });
+
+test('employees (self-service) stay signed in for 30 days so clocking in is one tap; other logins keep 12 hours', async () => {
+  const { server, db, base, appLogin } = await start();
+  try {
+    const { hashPassword } = require('../src/crypto');
+    db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) VALUES ('TEST employee','test.emp',?, 'EMPLOYEE', 0)").run(hashPassword('1234'));
+    const out = await (await appLogin('test.emp')).json();
+    const days = (Date.parse(out.expires_at) - Date.now()) / 86400e3;
+    assert.ok(days > 29.9 && days <= 30, 'employee app session is 30 days');
+    const web = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'test.emp', password: '1234' }) });
+    assert.match(web.headers.get('set-cookie'), /Max-Age=2592000(;|$)/, 'website cookie lasts 30 days for an employee');
+    const mgr = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'warehouse', password: '1234' }) });
+    assert.match(mgr.headers.get('set-cookie'), /Max-Age=43200(;|$)/, 'other logins keep 12 hours');
+  } finally { server.close(); }
+});

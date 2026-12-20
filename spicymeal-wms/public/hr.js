@@ -130,8 +130,10 @@ async function MeClock(main) {
       <div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="punch" style="min-width:220px;min-height:56px;font-size:1.1rem">${inNow ? 'Clock out' : 'Clock in'}</button></div>
       <div class="muted" style="margin-top:10px">Your location and a selfie are taken when you press the button.</div>
     </div>
+    ${isInstalled() ? '' : installCard().replace('Put SpicyMeal on your home screen so it opens like an app, full screen.', 'Put SpicyMeal on your home screen: one tap on the icon opens this Clock in button.')}
     ${hrCard('Next two weeks', hrTable(['Day', 'Shift', 'Where'], r.next.map((d) => `<tr><td data-noi18n>${fmtDate(d.day)}</td><td>${d.shift ? `${esc(d.shift.label)} <span class="muted" data-noi18n>${esc(d.shift.from || '')}–${esc(d.shift.to || '')}</span>` : d.holiday ? esc(d.holiday) : d.off ? 'Day off' : '—'}</td><td>${esc(d.shift?.place || '')}</td></tr>`)))}
     <div class="row"><a class="btn" href="#/me/attendance">My attendance</a><a class="btn" href="#/me/leave">My leave</a><a class="btn" href="#/me/payslips">My payslips</a><a class="btn" href="#/me/requests">Advances, letters and documents</a></div></div>`;
+  wireInstall(main);
   $('#punch', main).onclick = (e) => busy(e.target, async () => {
     const kind = inNow ? 'OUT' : 'IN';
     const where = await hrLocate();

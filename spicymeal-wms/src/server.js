@@ -40,6 +40,10 @@ const HP = require('./hrpay');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
+// Employees (self-service only: clocking in, leave, payslips) stay signed in on their own phone for 30 days,
+// so clocking in is one tap. Every other login keeps the 12-hour session.
+const EMPLOYEE_SESSION_HOURS = 30 * 24;
+const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : SESSION_HOURS);
 const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN';
 
 // ───── tiny router ─────
@@ -104,14 +108,14 @@ function signIn({ db, body, req, failedLogins }) {
   failedLogins.delete(key);
   if (u.login_failures || u.locked_until) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=NULL WHERE id=?').run(u.id);
   const token = newToken();
-  const exp = new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString();
+  const exp = new Date(Date.now() + sessionHours(u) * 3600e3).toISOString();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), u.id, exp);
   return { u, token, exp };
 }
 route('POST', '/api/login', null, (ctx) => {
   const { u, token } = signIn(ctx);
-  ctx.res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  ctx.res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionHours(u) * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
   return publicUser(ctx.db, u);
 });
 // The phone app signs in the same way, with the same rules and session length, but gets the token back
@@ -133,13 +137,13 @@ route('POST', '/api/app/web-link', [], ({ db, user }) => {
 route('GET', '/api/app/open', null, ({ db, query, res }) => {
   const code = /^[0-9a-f]{64}$/.test(String(query.code || '')) ? query.code : null;
   const key = code && hashToken('link:' + code);
-  const s = key && db.prepare(`SELECT u.id, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1`).get(key);
+  const s = key && db.prepare(`SELECT u.id, u.role, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1`).get(key);
   if (key) db.prepare('DELETE FROM sessions WHERE token=?').run(key); // one use only, used or not
   const to = SAFE_HASH.test(String(query.to || '')) ? query.to : '#/panel';
   if (!s || Date.parse(s.expires_at) <= Date.now()) return { redirect: '/' }; // the sign-in page
   const token = newToken();
-  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), s.id, new Date(Date.now() + SESSION_HOURS * 3600e3).toISOString());
-  res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(hashToken(token), s.id, new Date(Date.now() + sessionHours(s) * 3600e3).toISOString());
+  res.setHeader('Set-Cookie', `wms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionHours(s) * 3600}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
   return { redirect: '/' + to };
 });
 route('POST', '/api/logout', [], ({ db, token, res }) => {
