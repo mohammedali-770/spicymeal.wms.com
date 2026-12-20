@@ -219,7 +219,9 @@ Each person has their own login and sees only the applications and screens their
   delivery counts are filled in by themselves.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
-## Instagram (administrator and marketing)
+## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
+
+The menu item is called **Marketing**.
 
 The plan for the @spicymeal Instagram account. The ERP never signs in to Instagram, never posts and never replies:
 marketing copies the text from here, does it on Instagram, and records what happened.
@@ -239,6 +241,17 @@ marketing copies the text from here, does it on Instagram, and records what happ
   comments and complaints per branch. Marketing records the followers, a summary and anything urgent; earlier weeks stay.
 - **Branches post.** Arabic name, area, opening hours, delivery apps and map link per branch, filled in once. The
   Arabic and English text of the pinned "all our branches" post is built from it, and can be added to the post plan.
+- **All complaints.** One list for complaints from Instagram, Google Maps, delivery apps, phone calls and WhatsApp, with
+  the branch on each (subjects: delivery, food, slow or late order, could not reach us by phone, staff). The last 30 days
+  per branch and channel, how many are still waiting, and by subject. Recorded by hand; nothing is read from Google or the apps.
+- **Offer check.** Marketing records an offer (name, first and last day, code, branches or every branch). The check reads
+  the LazyWait sales already in the ERP: orders and sales a day per branch during the offer against the same number of days
+  before it, average order, share of discounted orders, the change in the branches without the offer, the difference the
+  offer made, and once those days are in, sales after the offer. At most 92 days. This is the first screen that shows
+  Marketing sales figures (orders and sales per branch); no customer or staff data.
+- **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
+  hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
+  for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
 
 ## Payments
 

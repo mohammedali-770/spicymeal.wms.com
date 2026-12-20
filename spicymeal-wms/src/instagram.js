@@ -12,9 +12,11 @@ const must = (u) => { if (!u || ![ADM, MKT].includes(u.role)) throw new AppError
 const KINDS = ['PHOTO', 'CAROUSEL', 'REEL', 'STORY'];
 const THEMES = ['OFFER', 'QUIZ', 'PRODUCT', 'BRAND', 'BRANCHES', 'OCCASION', 'OTHER'];
 const POST_STATUS = ['PLANNED', 'READY', 'POSTED', 'SKIPPED'];
-const TOPICS = ['OFFER', 'DELIVERY', 'QUALITY', 'NEW_BRANCH', 'MENU', 'QUESTION', 'PRAISE', 'SPAM', 'OTHER'];
+const TOPICS = ['OFFER', 'DELIVERY', 'QUALITY', 'SLOW', 'PHONE', 'STAFF', 'NEW_BRANCH', 'MENU', 'QUESTION', 'PRAISE', 'SPAM', 'OTHER'];
+const CHANNELS = ['INSTAGRAM', 'GOOGLE', 'DELIVERY_APP', 'CALL', 'WHATSAPP', 'OTHER'];
 const COMMENT_STATUS = ['OPEN', 'REPLIED', 'DM', 'HIDDEN', 'NO_REPLY'];
-const COMPLAINTS = ['DELIVERY', 'QUALITY'];
+const COMPLAINTS = ['DELIVERY', 'QUALITY', 'SLOW', 'PHONE', 'STAFF'];
+const COMPLAINT_SQL = `(${COMPLAINTS.map((t) => `'${t}'`).join(',')})`;
 
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
 function text(v, field, max, required = false) {
@@ -34,6 +36,11 @@ const count = (v, field) => {
 const igUrl = (v) => {
   const s = text(v, 'Instagram link', 300);
   if (s && !/^https:\/\/(www\.)?instagram\.com\/\S+$/.test(s)) throw bad('The link must be an instagram.com address');
+  return s;
+};
+const anyUrl = (v) => {
+  const s = text(v, 'Link', 300);
+  if (s && !/^https:\/\/\S+$/.test(s)) throw bad('The link must start with https://');
   return s;
 };
 const day = (v, field) => { if (!isDate(v)) throw bad(`Choose the ${field}`); return v; };
@@ -97,9 +104,12 @@ function savePost(db, user, pid, body = {}) {
 
 function listComments(db, user, q = {}) {
   must(user);
-  const status = COMMENT_STATUS.includes(q.status) ? q.status : null;
+  const where = [], args = [];
+  if (COMMENT_STATUS.includes(q.status)) { where.push('c.status=?'); args.push(q.status); }
+  if (CHANNELS.includes(q.channel)) { where.push('c.channel=?'); args.push(q.channel); }
+  if (q.complaints === '1') where.push(`c.topic IN ${COMPLAINT_SQL}`);
   const rows = db.prepare(`SELECT c.*, b.branch_name FROM ig_comments c LEFT JOIN branches b ON b.id=c.branch_id
-    ${status ? 'WHERE c.status=?' : ''} ORDER BY CASE c.status WHEN 'OPEN' THEN 0 ELSE 1 END, c.comment_day DESC, c.id DESC LIMIT 500`).all(...(status ? [status] : []));
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY CASE c.status WHEN 'OPEN' THEN 0 ELSE 1 END, c.comment_day DESC, c.id DESC LIMIT 500`).all(...args);
   return { comments: rows };
 }
 
@@ -107,9 +117,11 @@ function commentFields(db, b, old = {}) {
   const v = (k) => (b[k] === undefined ? old[k] : b[k]);
   const branch = v('branch_id') === '' || v('branch_id') == null ? null : S.id(v('branch_id'), 'branch');
   if (branch && !db.prepare('SELECT 1 FROM branches WHERE id=?').get(branch)) throw bad('Unknown branch');
+  const channel = oneOf(v('channel') || 'INSTAGRAM', CHANNELS, 'channel');
   return {
-    post_url: igUrl(v('post_url')),
-    author: text(v('author'), 'Instagram name', 60),
+    channel,
+    post_url: channel === 'INSTAGRAM' ? igUrl(v('post_url')) : anyUrl(v('post_url')),
+    author: text(v('author'), 'Name', 60),
     comment_text: text(v('comment_text'), 'Comment', 2200, true),
     comment_day: v('comment_day') ? day(v('comment_day'), 'day of the comment') : null,
     topic: oneOf(v('topic'), TOPICS, 'topic'),
@@ -123,8 +135,8 @@ function addComment(db, user, body = {}) {
   must(user);
   return db.tx(() => {
     const f = commentFields(db, body);
-    const r = db.prepare(`INSERT INTO ig_comments (post_url, author, comment_text, comment_day, topic, branch_id, reply_draft, status, source, created_by, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(f.post_url, f.author, f.comment_text, f.comment_day || S.today(), f.topic, f.branch_id, f.reply_draft, f.status,
+    const r = db.prepare(`INSERT INTO ig_comments (channel, post_url, author, comment_text, comment_day, topic, branch_id, reply_draft, status, source, created_by, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(f.channel, f.post_url, f.author, f.comment_text, f.comment_day || S.today(), f.topic, f.branch_id, f.reply_draft, f.status,
       text(body.source, 'Source', 40), user.id, now());
     return db.prepare('SELECT * FROM ig_comments WHERE id=?').get(Number(r.lastInsertRowid));
   });
@@ -137,10 +149,10 @@ function updateComment(db, user, cid, body = {}) {
     if (!old) throw notFound('Comment not found');
     const f = commentFields(db, body, old);
     const handled = f.status !== 'OPEN';
-    db.prepare(`UPDATE ig_comments SET post_url=?, author=?, comment_text=?, comment_day=?, topic=?, branch_id=?, reply_draft=?, status=?, handled_by=?, handled_at=? WHERE id=?`)
-      .run(f.post_url, f.author, f.comment_text, f.comment_day, f.topic, f.branch_id, f.reply_draft, f.status,
+    db.prepare(`UPDATE ig_comments SET channel=?, post_url=?, author=?, comment_text=?, comment_day=?, topic=?, branch_id=?, reply_draft=?, status=?, handled_by=?, handled_at=? WHERE id=?`)
+      .run(f.channel, f.post_url, f.author, f.comment_text, f.comment_day, f.topic, f.branch_id, f.reply_draft, f.status,
         handled ? (old.status === f.status ? old.handled_by : user.id) : null, handled ? (old.status === f.status ? old.handled_at : now()) : null, old.id);
-    if (old.status !== f.status) S.audit(db, user, 'IG_COMMENT_STATUS', 'ig_comments', old.id, `Instagram comment ${old.status} → ${f.status}`);
+    if (old.status !== f.status) S.audit(db, user, 'IG_COMMENT_STATUS', 'ig_comments', old.id, `${f.channel} comment ${old.status} → ${f.status}`);
     return db.prepare('SELECT * FROM ig_comments WHERE id=?').get(old.id);
   });
 }
@@ -152,9 +164,9 @@ function weekFigures(db, ws) {
   const we = S.addDays(ws, 6);
   const inWeek = "COALESCE(c.comment_day, substr(c.created_at,1,10)) BETWEEN ? AND ?";
   const topics = db.prepare(`SELECT c.topic, COUNT(*) n FROM ig_comments c WHERE ${inWeek} GROUP BY c.topic ORDER BY n DESC`).all(ws, we);
-  const branches = db.prepare(`SELECT b.branch_name, COUNT(*) n, SUM(CASE WHEN c.topic IN ('DELIVERY','QUALITY') THEN 1 ELSE 0 END) complaints
+  const branches = db.prepare(`SELECT b.branch_name, COUNT(*) n, SUM(CASE WHEN c.topic IN ${COMPLAINT_SQL} THEN 1 ELSE 0 END) complaints
     FROM ig_comments c JOIN branches b ON b.id=c.branch_id WHERE ${inWeek} GROUP BY b.branch_name ORDER BY complaints DESC, n DESC`).all(ws, we);
-  const open_complaints = db.prepare(`SELECT COUNT(*) n FROM ig_comments WHERE status='OPEN' AND topic IN ('DELIVERY','QUALITY')`).get().n;
+  const open_complaints = db.prepare(`SELECT COUNT(*) n FROM ig_comments WHERE status='OPEN' AND topic IN ${COMPLAINT_SQL}`).get().n;
   const posts = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(likes),0) likes, COALESCE(SUM(comments),0) comments FROM ig_posts WHERE status='POSTED' AND posted_at BETWEEN ? AND ?`).get(ws, we);
   const planned = db.prepare(`SELECT COUNT(*) n FROM ig_posts WHERE status IN ('PLANNED','READY') AND plan_day BETWEEN ? AND ?`).get(ws, we).n;
   return { week_start: ws, week_end: we, topics, branches, open_complaints, posted: Number(posts.n), likes: Number(posts.likes), comments: Number(posts.comments), planned };
@@ -230,6 +242,31 @@ function planBranchesPost(db, user, body = {}) {
     visual_brief: 'One slide per area with the branch names, then a map slide. Pin the post to the top of the profile and add it to the "للطلب" highlight.' });
 }
 
+/* ---------- One complaints list (every channel) ---------- */
+
+/** Complaints over the last `days` days (default 30): per branch × channel, per topic, and how many are still open. */
+function complaintsSummary(db, user, q = {}) {
+  must(user);
+  const n = Math.min(Math.max(parseInt(q.days, 10) || 30, 1), 365);
+  const from = S.addDays(S.today(), -(n - 1));
+  const inRange = "COALESCE(c.comment_day, substr(c.created_at,1,10)) >= ?";
+  const byBranch = db.prepare(`SELECT c.branch_id, b.branch_name, c.channel, COUNT(*) n, SUM(CASE WHEN c.status='OPEN' THEN 1 ELSE 0 END) open_n
+    FROM ig_comments c LEFT JOIN branches b ON b.id=c.branch_id WHERE c.topic IN ${COMPLAINT_SQL} AND ${inRange}
+    GROUP BY c.branch_id, b.branch_name, c.channel`).all(from);
+  const branches = {};
+  for (const r of byBranch) {
+    const k = r.branch_id == null ? 'none' : String(r.branch_id);
+    branches[k] ||= { branch_id: r.branch_id, branch_name: r.branch_name || null, total: 0, open: 0, channels: {} };
+    branches[k].total += Number(r.n); branches[k].open += Number(r.open_n); branches[k].channels[r.channel] = Number(r.n);
+  }
+  const topics = db.prepare(`SELECT c.topic, COUNT(*) n FROM ig_comments c WHERE c.topic IN ${COMPLAINT_SQL} AND ${inRange} GROUP BY c.topic ORDER BY n DESC`).all(from)
+    .map((r) => ({ topic: r.topic, n: Number(r.n) }));
+  const channels = db.prepare(`SELECT c.channel, COUNT(*) n FROM ig_comments c WHERE c.topic IN ${COMPLAINT_SQL} AND ${inRange} GROUP BY c.channel ORDER BY n DESC`).all(from)
+    .map((r) => ({ channel: r.channel, n: Number(r.n) }));
+  const list = Object.values(branches).sort((a, b) => b.total - a.total);
+  return { days: n, from, total: list.reduce((a, r) => a + r.total, 0), open: list.reduce((a, r) => a + r.open, 0), branches: list, topics, channels };
+}
+
 /* ---------- Overview and starter plan ---------- */
 
 function overview(db, user) {
@@ -265,5 +302,5 @@ function loadStarter(db, user) {
   });
 }
 
-module.exports = { overview, listPosts, savePost, listComments, addComment, updateComment, listChecks, saveCheck, branchesPost, saveBranchInfo, planBranchesPost, loadStarter,
-  branchCaption, weekStart, KINDS, THEMES, TOPICS, POST_STATUS, COMMENT_STATUS };
+module.exports = { overview, listPosts, savePost, listComments, addComment, updateComment, complaintsSummary, listChecks, saveCheck, branchesPost, saveBranchInfo, planBranchesPost, loadStarter,
+  branchCaption, weekStart, KINDS, THEMES, TOPICS, CHANNELS, COMPLAINTS, POST_STATUS, COMMENT_STATUS };

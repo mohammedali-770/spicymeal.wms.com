@@ -1709,7 +1709,8 @@ CREATE TABLE IF NOT EXISTS ig_comments (
   author TEXT,
   comment_text TEXT NOT NULL,
   comment_day TEXT,
-  topic TEXT NOT NULL CHECK (topic IN ('OFFER','DELIVERY','QUALITY','NEW_BRANCH','MENU','QUESTION','PRAISE','SPAM','OTHER')),
+  channel TEXT NOT NULL DEFAULT 'INSTAGRAM' CHECK (channel IN ('INSTAGRAM','GOOGLE','DELIVERY_APP','CALL','WHATSAPP','OTHER')),
+  topic TEXT NOT NULL CHECK (topic IN ('OFFER','DELIVERY','QUALITY','SLOW','PHONE','STAFF','NEW_BRANCH','MENU','QUESTION','PRAISE','SPAM','OTHER')),
   branch_id INTEGER REFERENCES branches(id),
   reply_draft TEXT,
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','REPLIED','DM','HIDDEN','NO_REPLY')),
@@ -1740,6 +1741,19 @@ CREATE TABLE IF NOT EXISTS ig_branch_info (
   map_url TEXT,
   show_in_post INTEGER NOT NULL DEFAULT 1,
   updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ig_comments_channel ON ig_comments(channel, comment_day);
+CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to compare sales before and during it (LazyWait branch ids)
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  start_day TEXT NOT NULL,
+  end_day TEXT NOT NULL,
+  lw_branches TEXT,                                -- JSON list of LazyWait branch ids; empty = every branch
+  code TEXT,
+  notes TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
   updated_at TEXT
 );
 ` + require('./hrschema').SQL;

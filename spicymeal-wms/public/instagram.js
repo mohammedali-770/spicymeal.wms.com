@@ -3,12 +3,14 @@
    The plan of posts, comments waiting for a reply, the weekly check and the branches post.
    Nothing is posted or replied to from here: copy the text, do it on Instagram, then record it here. */
 
-const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['week', 'Weekly check'], ['branches', 'Branches post']];
+const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['phone', 'Phone orders']];
 const IG_KIND = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
 const IG_THEME = { OFFER: 'Offer', QUIZ: 'Question or quiz', PRODUCT: 'Product', BRAND: 'Brand story', BRANCHES: 'Branches', OCCASION: 'Occasion', OTHER: 'Other' };
 const IG_PSTATUS = { PLANNED: 'Planned', READY: 'Ready to post', POSTED: 'Posted', SKIPPED: 'Skipped' };
 const IG_PBADGE = { PLANNED: 'b-DRAFT', READY: 'b-SUBMITTED', POSTED: 'b-RECEIVED', SKIPPED: 'b-REJECTED' };
-const IG_TOPIC = { OFFER: 'Asks for an offer', DELIVERY: 'Delivery complaint', QUALITY: 'Food or taste complaint', NEW_BRANCH: 'Wants a new branch', MENU: 'Menu request', QUESTION: 'Question', PRAISE: 'Praise', SPAM: 'Spam or job request', OTHER: 'Other' };
+const IG_TOPIC = { OFFER: 'Asks for an offer', DELIVERY: 'Delivery complaint', QUALITY: 'Food or taste complaint', SLOW: 'Slow or late order', PHONE: 'Could not reach us by phone', STAFF: 'Staff or service complaint', NEW_BRANCH: 'Wants a new branch', MENU: 'Menu request', QUESTION: 'Question', PRAISE: 'Praise', SPAM: 'Spam or job request', OTHER: 'Other' };
+const IG_COMPLAINTS = ['DELIVERY', 'QUALITY', 'SLOW', 'PHONE', 'STAFF'];
+const IG_CHANNEL = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', DELIVERY_APP: 'Delivery app', CALL: 'Phone call', WHATSAPP: 'WhatsApp', OTHER: 'Other' };
 const IG_CSTATUS = { OPEN: 'Waiting for a reply', REPLIED: 'Replied', DM: 'Moved to private message', HIDDEN: 'Hidden', NO_REPLY: 'No reply needed' };
 const IG_CBADGE = { OPEN: 'b-ACCEPTED', REPLIED: 'b-RECEIVED', DM: 'b-RECEIVED', HIDDEN: 'b-DRAFT', NO_REPLY: 'b-DRAFT' };
 const igNum = (n) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('en-US'));
@@ -18,9 +20,12 @@ const igCopy = async (txt) => { try { await navigator.clipboard.writeText(txt); 
 async function Instagram(main, p, q) {
   const tab = IG_TABS.some(([k]) => k === q.tab) ? q.tab : 'overview';
   const tabs = `<div class="seg no-print">${IG_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/instagram?tab=${k}">${l}</a>`).join('')}</div>`;
-  const top = (sub) => head('Instagram', sub, '<a class="btn" href="https://www.instagram.com/spicymeal/" target="_blank" rel="noopener">Open @spicymeal</a>') + tabs;
+  const top = (sub) => head('Marketing', sub, '<a class="btn" href="https://www.instagram.com/spicymeal/" target="_blank" rel="noopener">Open @spicymeal</a>') + tabs;
   if (tab === 'plan') return igPlan(main, top('Three posts a week, at least one of them a Reel. Copy the caption, post it on Instagram, then mark it posted with its link.'), q);
-  if (tab === 'comments') return igComments(main, top('Every question and complaint gets an answer within a day. Copy the reply, answer on Instagram, then mark it done. Complaints go to private messages.'), q);
+  if (tab === 'comments') return igComments(main, top('Every question and complaint gets an answer within a day. Copy the reply, answer on Instagram, then mark it done. Complaints go to private messages.'), q, false);
+  if (tab === 'complaints') return igComments(main, top('One list of complaints from Instagram, Google Maps, delivery apps, calls and WhatsApp, with the branch on each. Record every complaint here, then answer it where it was made.'), q, true);
+  if (tab === 'offers') return mkOffers(main, top('Record each offer with its days and branches. The check compares sales during the offer with the same number of days before it, and with the branches that did not have it.'), q);
+  if (tab === 'phone') return mkPhone(main, top('Orders taken by the call centre, from LazyWait. LazyWait records no calls yet, so missed calls cannot be counted here.'));
   if (tab === 'week') return igWeek(main, top('Once a week: look through the account, record the followers and what people said, and note anything urgent.'));
   if (tab === 'branches') return igBranches(main, top('One pinned post listing every branch, its hours and which delivery apps serve it. Fill in each branch once; the text is built for you.'));
   return igOverview(main, top('Where the account stands: when we last posted, what is planned next, and comments still waiting for an answer.'));
@@ -96,32 +101,43 @@ async function igPlan(main, top, q) {
 
 function igCommentForm(x = {}, branches = []) {
   return `<label class="f">Comment<textarea class="input" name="comment_text" dir="auto" rows="3" required>${esc(x.comment_text || '')}</textarea></label>
-    <div class="form-grid"><label class="f">Instagram name<input class="input" name="author" value="${esc(x.author || '')}"></label>
+    <div class="form-grid"><label class="f">Where it was made${igSel('channel', IG_CHANNEL, x.channel || 'INSTAGRAM')}</label>
+    <label class="f">Customer name or account<input class="input" name="author" value="${esc(x.author || '')}"></label>
     <label class="f">Day of the comment<input class="input" type="date" name="comment_day" value="${esc(x.comment_day || riyadhToday())}"></label>
     <label class="f">Subject${igSel('topic', IG_TOPIC, x.topic || 'QUESTION')}</label>
     <label class="f">Branch (if named)<select class="input" name="branch_id"><option value="">—</option>${branches.map((b) => opt(b.branch_id, b.branch_name, x.branch_id)).join('')}</select></label></div>
-    <label class="f">Link to the post<input class="input" name="post_url" value="${esc(x.post_url || '')}" placeholder="https://www.instagram.com/p/..."></label>
+    <label class="f">Link (post or review)<input class="input" name="post_url" value="${esc(x.post_url || '')}" placeholder="https://..."></label>
     <label class="f">Our reply<textarea class="input" name="reply_draft" dir="auto" rows="3">${esc(x.reply_draft || '')}</textarea></label>
     <label class="f">Status${igSel('status', IG_CSTATUS, x.status || 'OPEN')}</label>`;
 }
-const igCommentBody = (f) => Object.fromEntries(['comment_text', 'author', 'comment_day', 'topic', 'branch_id', 'post_url', 'reply_draft', 'status'].map((k) => [k, f.elements[k].value]));
+const igCommentBody = (f) => Object.fromEntries(['comment_text', 'channel', 'author', 'comment_day', 'topic', 'branch_id', 'post_url', 'reply_draft', 'status'].map((k) => [k, f.elements[k].value]));
 
-async function igComments(main, top, q) {
+async function igComments(main, top, q, all) {
   const status = q.status || 'OPEN';
-  const [r, br] = await Promise.all([GET(`/api/instagram/comments${status === 'ALL' ? '' : `?status=${status}`}`), GET('/api/instagram/branches')]);
-  const filt = `<div class="seg no-print">${[['OPEN', 'Waiting'], ['ALL', 'All']].map(([k, l]) => `<a class="${status === k ? 'on' : ''}" href="#/instagram?tab=comments&status=${k}">${l}</a>`).join('')}</div>`;
-  const rows = r.comments.map((c) => `<tr><td data-noi18n>${c.comment_day ? fmtDate(c.comment_day) : '—'}</td><td>${esc(IG_TOPIC[c.topic])}${c.branch_name ? `<div class="muted" data-noi18n>${esc(c.branch_name)}</div>` : ''}</td>
-    <td><b data-noi18n>${esc(c.author || '')}</b> <span dir="auto" data-noi18n>${esc(c.comment_text)}</span>${c.post_url ? ` <a href="${esc(c.post_url)}" target="_blank" rel="noopener">Open post</a>` : ''}
+  const tabName = all ? 'complaints' : 'comments';
+  const qs = new URLSearchParams(all ? { complaints: '1' } : { channel: 'INSTAGRAM' });
+  if (status !== 'ALL') qs.set('status', status);
+  const [r, br, sum] = await Promise.all([GET(`/api/instagram/comments?${qs}`), GET('/api/instagram/branches'), all ? GET('/api/marketing/complaints?days=30') : null]);
+  const filt = `<div class="seg no-print">${[['OPEN', 'Waiting'], ['ALL', 'All']].map(([k, l]) => `<a class="${status === k ? 'on' : ''}" href="#/instagram?tab=${tabName}&status=${k}">${l}</a>`).join('')}</div>`;
+  const chans = Object.keys(IG_CHANNEL);
+  const summary = sum ? `<div class="card"><div class="card-h"><h2>Complaints in the last 30 days, by branch</h2></div><div class="tbl-wrap"><table class="t">
+    <thead><tr><th>Branch</th>${chans.map((c) => `<th class="num">${esc(IG_CHANNEL[c])}</th>`).join('')}<th class="num">Total</th><th class="num">Waiting</th></tr></thead><tbody>
+    ${sum.branches.map((b) => `<tr><td>${b.branch_name ? `<span data-noi18n>${esc(b.branch_name)}</span>` : 'No branch named'}</td>${chans.map((c) => `<td class="num" data-noi18n>${b.channels[c] ? igNum(b.channels[c]) : ''}</td>`).join('')}
+      <td class="num" data-noi18n><b>${igNum(b.total)}</b></td><td class="num" data-noi18n>${b.open ? igNum(b.open) : ''}</td></tr>`).join('') || `<tr><td colspan="${chans.length + 3}" class="empty">No complaints recorded</td></tr>`}</tbody></table></div>
+    ${sum.topics.length ? `<div class="card-b muted">${sum.topics.map((t) => `<span>${esc(IG_TOPIC[t.topic])}</span>: <b data-noi18n>${igNum(t.n)}</b>`).join(' · ')}</div>` : ''}</div>` : '';
+  const rows = r.comments.map((c) => `<tr><td data-noi18n>${c.comment_day ? fmtDate(c.comment_day) : '—'}</td><td>${esc(IG_TOPIC[c.topic])}${all ? `<div class="muted">${esc(IG_CHANNEL[c.channel] || c.channel)}</div>` : ''}${c.branch_name ? `<div class="muted" data-noi18n>${esc(c.branch_name)}</div>` : ''}</td>
+    <td><b data-noi18n>${esc(c.author || '')}</b> <span dir="auto" data-noi18n>${esc(c.comment_text)}</span>${c.post_url ? ` <a href="${esc(c.post_url)}" target="_blank" rel="noopener">Open link</a>` : ''}
       ${c.reply_draft ? `<div class="muted"><span>Reply</span>: <span dir="auto" data-noi18n>${esc(c.reply_draft)}</span></div>` : ''}</td>
     <td><span class="badge ${IG_CBADGE[c.status]}">${esc(IG_CSTATUS[c.status])}</span></td>
     <td class="no-print">${c.reply_draft ? `<button class="btn" data-copy="${c.id}">Copy reply</button> ` : ''}${c.status === 'OPEN' ? `<button class="btn" data-done="${c.id}">Done</button> ` : ''}<button class="btn" data-edit="${c.id}">Edit</button></td></tr>`).join('');
-  main.innerHTML = top + `<div class="stack">
-    <div class="row no-print">${filt}<div class="grow"></div><button class="btn primary" id="ig-addc">Add a comment</button></div>
+  main.innerHTML = top + `<div class="stack">${summary}
+    <div class="row no-print">${filt}<div class="grow"></div><button class="btn primary" id="ig-addc">${all ? 'Add a complaint' : 'Add a comment'}</button></div>
     <div class="note">Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.</div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Subject</th><th>Comment</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="5" class="empty">No comments waiting</td></tr>'}</tbody></table></div></div></div>`;
   const edit = async (x) => {
-    const ans = await dialog({ title: x ? 'Edit comment' : 'Add a comment', wide: true, body: igCommentForm(x || {}, br.rows), onOk: igCommentBody });
+    const ans = await dialog({ title: x ? 'Edit comment' : (all ? 'Add a complaint' : 'Add a comment'), wide: true,
+      body: igCommentForm(x || (all ? { channel: 'GOOGLE', topic: 'QUALITY' } : {}), br.rows), onOk: igCommentBody });
     if (!ans) return;
     await api(x ? 'PUT' : 'POST', x ? `/api/instagram/comments/${x.id}` : '/api/instagram/comments', ans); toast('Saved'); router();
   };
@@ -188,4 +204,87 @@ async function igBranches(main, top) {
   $('#ig-planb').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     await api('POST', '/api/instagram/branches/plan', {}); toast('Added to the post plan'); location.hash = '#/instagram?tab=plan';
   }));
+}
+
+/* ---------- Offer check and phone orders (sales from LazyWait) ---------- */
+
+const mkMoney = (h) => (h === null || h === undefined ? '—' : (h / 100).toLocaleString('en-US', { maximumFractionDigits: 0 }));
+const mkPct = (x) => (x === null || x === undefined ? '—' : `<bdi dir="ltr">${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}%</bdi>`);
+const mkPctCell = (x) => `<td class="num" data-noi18n style="color:${x === null || x === undefined ? 'inherit' : x >= 0 ? 'var(--ok, #157347)' : 'var(--bad, #b42318)'}">${mkPct(x)}</td>`;
+const mkName = (b) => esc(b.name_en || b.lw_branch);
+
+function mkOfferForm(x = {}, branches = []) {
+  const sel = x.lw_branches ? JSON.parse(x.lw_branches) : [];
+  return `<label class="f">Offer name<input class="input" name="name" dir="auto" value="${esc(x.name || '')}" maxlength="120" required></label>
+    <div class="form-grid"><label class="f">First day<input class="input" type="date" name="start_day" value="${esc(x.start_day || '')}" required></label>
+    <label class="f">Last day<input class="input" type="date" name="end_day" value="${esc(x.end_day || '')}" required></label>
+    <label class="f">Code (if any)<input class="input" name="code" value="${esc(x.code || '')}" maxlength="40"></label></div>
+    <div class="f"><span>Branches (none ticked = every branch)</span><div class="form-grid">${branches.map((b) => `<label><input type="checkbox" name="br" value="${esc(b.lw_id)}" ${sel.includes(b.lw_id) ? 'checked' : ''}> <span data-noi18n>${esc(b.name_en || b.lw_id)}</span></label>`).join('')}</div></div>
+    <label class="f">Notes (what the offer was, where it was announced)<textarea class="input" name="notes" dir="auto" rows="2">${esc(x.notes || '')}</textarea></label>`;
+}
+const mkOfferBody = (f) => ({ name: f.elements.name.value, start_day: f.elements.start_day.value, end_day: f.elements.end_day.value, code: f.elements.code.value,
+  notes: f.elements.notes.value, lw_branches: [...f.querySelectorAll('input[name=br]:checked')].map((i) => i.value) });
+
+async function mkOffers(main, top, q) {
+  const r = await GET('/api/marketing/offers');
+  const id = q.offer || (r.offers[0] && String(r.offers[0].id));
+  const c = id ? await GET(`/api/marketing/offers/${encodeURIComponent(id)}/check`) : null;
+  const list = r.offers.map((o) => `<tr class="${String(o.id) === id ? 'sel' : ''}"><td><a href="#/instagram?tab=offers&offer=${o.id}" data-noi18n>${esc(o.name)}</a></td>
+    <td data-noi18n>${fmtDate(o.start_day)} – ${fmtDate(o.end_day)}</td><td>${o.lw_branches ? `<span data-noi18n>${JSON.parse(o.lw_branches).length}</span> <span>branches</span>` : 'Every branch'}</td>
+    <td class="no-print"><button class="btn" data-edit="${o.id}">Edit</button></td></tr>`).join('');
+  const per = (k) => (c ? `<span data-noi18n>${fmtDate(c[k].from)} – ${fmtDate(c[k].to)}</span>` : '');
+  const res = c ? `<div class="card"><div class="card-h"><h2 data-noi18n>${esc(c.offer.name)}</h2></div><div class="card-b">
+      ${c.last_day ? '' : '<div class="note warn">No LazyWait sales in the ERP yet. Connect LazyWait in Settings first.</div>'}
+      ${c.during_complete ? '' : `<div class="note warn"><span>The offer is not over, or its days are not in the ERP yet. Sales are in up to</span> <b data-noi18n>${c.last_day ? fmtDate(c.last_day) : '—'}</b>.</div>`}
+      <div class="muted"><span>Before</span>: ${per('before')} · <span>During</span>: ${per('during')} · <span>After</span>: ${per('after')}${c.after_ready ? '' : ' <span>(not in yet)</span>'}</div>
+      <div class="tiles">
+        <div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.sales_change)}</div><div class="l">Sales change, offer branches</div></div>
+        <div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.orders_change)}</div><div class="l">Orders change, offer branches</div></div>
+        ${c.others ? `<div class="card tile"><div class="v" data-noi18n>${mkPct(c.others.sales_change)}</div><div class="l">Sales change, other branches</div></div>
+        <div class="card tile"><div class="v" data-noi18n>${mkPct(c.lift)}</div><div class="l">Difference made by the offer</div></div>` : ''}
+        ${c.after_ready ? `<div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.after_sales_change)}</div><div class="l">Sales after the offer, against before</div></div>` : ''}</div>
+      ${c.all_branches ? '<div class="muted">Every branch had this offer, so there is nothing to compare it with. A season or holiday can look like an offer effect.</div>' : ''}
+      </div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th class="num">Orders a day before</th><th class="num">Orders a day during</th><th class="num">Orders change</th>
+        <th class="num">Sales a day before (SAR)</th><th class="num">Sales a day during (SAR)</th><th class="num">Sales change</th><th class="num">Average order during (SAR)</th><th class="num">Discounted orders during</th>${c.after_ready ? '<th class="num">Sales after, against before</th>' : ''}</tr></thead><tbody>
+      ${c.branches.map((b) => `<tr><td><span data-noi18n>${mkName(b)}</span>${b.new_branch ? ' <span class="badge b-SUBMITTED">New</span>' : ''}</td>
+        <td class="num" data-noi18n>${b.before.orders_per_day.toFixed(1)}</td><td class="num" data-noi18n>${b.during.orders_per_day.toFixed(1)}</td>${mkPctCell(b.orders_change)}
+        <td class="num" data-noi18n>${mkMoney(b.before.sales_per_day_h)}</td><td class="num" data-noi18n>${mkMoney(b.during.sales_per_day_h)}</td>${mkPctCell(b.sales_change)}
+        <td class="num" data-noi18n>${mkMoney(b.during.avg_ticket_h)}</td><td class="num" data-noi18n>${b.during.discounted_share === null ? '—' : (b.during.discounted_share * 100).toFixed(0) + '%'}</td>
+        ${c.after_ready ? mkPctCell(b.after_sales_change) : ''}</tr>`).join('') || '<tr><td colspan="9" class="empty">No sales in these days</td></tr>'}</tbody></table></div></div>` : '';
+  main.innerHTML = top + `<div class="stack">
+    <div class="row no-print"><div class="grow"></div><button class="btn primary" id="mk-add">Record an offer</button></div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Offer</th><th>Days</th><th>Branches</th><th></th></tr></thead>
+      <tbody>${list || '<tr><td colspan="4" class="empty">No offers recorded yet</td></tr>'}</tbody></table></div></div>${res}</div>`;
+  const edit = async (x) => {
+    const ans = await dialog({ title: x ? 'Edit offer' : 'Record an offer', wide: true, body: mkOfferForm(x || {}, r.branches), onOk: mkOfferBody });
+    if (!ans) return;
+    const o = await api(x ? 'PUT' : 'POST', x ? `/api/marketing/offers/${x.id}` : '/api/marketing/offers', ans); toast('Saved');
+    location.hash = `#/instagram?tab=offers&offer=${o.id}`; router();
+  };
+  $('#mk-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
+  main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(r.offers.find((o) => String(o.id) === b.dataset.edit)))));
+}
+
+async function mkPhone(main, top) {
+  const r = await GET('/api/marketing/phone-orders');
+  if (!r.last_day) { main.innerHTML = top + '<div class="note warn">No LazyWait sales in the ERP yet. Connect LazyWait in Settings first.</div>'; return; }
+  const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const order = [6, 0, 1, 2, 3, 4, 5];   // show Sunday first, the restaurant's week
+  const max = Math.max(1, ...r.grid.map((g) => g.avg_n));
+  const cell = (wd, h) => { const g = r.grid.find((x) => x.weekday === wd && x.hour === h); const v = g ? g.avg_n : 0;
+    return `<td class="num" data-noi18n style="background:rgba(200,16,46,${(v / max * 0.85).toFixed(2)});color:${v / max > 0.5 ? '#fff' : 'inherit'}">${v ? v.toFixed(0) : ''}</td>`; };
+  const hours = [...Array(24).keys()].map((i) => (i + 10) % 24);   // 10 AM → 9 AM, so the night sits together
+  main.innerHTML = top + `<div class="stack">
+    <div class="tiles"><div class="card tile"><div class="v" data-noi18n>${igNum(r.orders)}</div><div class="l">Phone orders in the last 28 days</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${r.share === null ? '—' : (r.share * 100).toFixed(0) + '%'}</div><div class="l">Share of all sales</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${fmtDate(r.last_day)}</div><div class="l">Sales in up to</div></div></div>
+    <div class="note">Missed calls: LazyWait has a call-centre module that sends a WhatsApp menu to every missed call, but it records no calls for SpicyMeal yet. Ask LazyWait to connect the 920031495 line to it; then missed calls and orders won back appear in LazyWait.</div>
+    <div class="card"><div class="card-h"><h2>Average phone orders by day and hour</h2></div><div class="tbl-wrap"><table class="t">
+      <thead><tr><th></th>${hours.map((h) => `<th class="num" data-noi18n>${h}</th>`).join('')}</tr></thead>
+      <tbody>${order.map((wd) => `<tr><td>${WD[wd]}</td>${hours.map((h) => cell(wd, h)).join('')}</tr>`).join('')}</tbody></table></div>
+      <div class="card-b muted">Staff the phones for the darkest hours. Business days start at the branch cut-off hour.</div></div>
+    <div class="card"><div class="card-h"><h2>Phone orders by branch</h2></div><div class="tbl-wrap"><table class="t">
+      <thead><tr><th>Branch</th><th class="num">Last 28 days</th><th class="num">28 days before</th><th class="num">Change</th><th class="num">Sales (SAR)</th><th class="num">Share of the branch's sales</th></tr></thead><tbody>
+      ${r.branches.map((b) => `<tr><td data-noi18n>${mkName(b)}</td><td class="num" data-noi18n>${igNum(b.orders)}</td><td class="num" data-noi18n>${igNum(b.prev_orders)}</td>${mkPctCell(b.change)}
+        <td class="num" data-noi18n>${mkMoney(b.sales_h)}</td><td class="num" data-noi18n>${b.share_of_sales === null ? '—' : (b.share_of_sales * 100).toFixed(0) + '%'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No phone orders</td></tr>'}</tbody></table></div></div></div>`;
 }

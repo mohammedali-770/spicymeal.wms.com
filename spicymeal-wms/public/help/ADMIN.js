@@ -1168,18 +1168,22 @@ H("customers", "MARKETING ADMIN CFO", {
   ],
 });
 H("instagram", "MARKETING ADMIN", {
-  title: ["Instagram","إنستغرام"],
+  title: ["Marketing","التسويق"],
   what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام."],
   steps: [
     ["The first time, press **Load the plan** on **Overview**: four weeks of posts and the open comments with drafted replies.","أول مرة، اضغط **تحميل الخطة** في **نظرة عامة**: منشورات أربعة أسابيع والتعليقات المفتوحة مع ردود مكتوبة."],
     ["**Post plan**: press **Copy caption**, post on Instagram, then **Edit** it to **Posted** with its link, likes and comments.","**خطة المنشورات**: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **منشور** مع الرابط والإعجابات والتعليقات."],
     ["**Comments**: add new questions and complaints, press **Copy reply**, answer on Instagram, then **Done**.","**التعليقات**: أضف الأسئلة والشكاوى الجديدة، واضغط **نسخ الرد**، وردّ في إنستغرام، ثم **تم**."],
     ["**Weekly check**: once a week record the followers, what people said and anything urgent.","**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
-    ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."]
+    ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
+    ["**All complaints**: record complaints from Google Maps, delivery apps, calls and WhatsApp too, with the branch. The table shows the last 30 days per branch.","**كل الشكاوى**: سجّل شكاوى خرائط جوجل وتطبيقات التوصيل والمكالمات وواتساب أيضًا، مع الفرع. يعرض الجدول آخر 30 يومًا لكل فرع."],
+    ["**Offer check**: press **Record an offer** with its days and branches. The result compares the offer days with the same number of days before, and with the other branches.","**نتيجة العروض**: اضغط **تسجيل عرض** مع أيامه وفروعه. تقارن النتيجة أيام العرض بنفس عدد الأيام قبله وبالفروع الأخرى."],
+    ["**Phone orders**: see when the call centre is busiest and which branches get phone orders.","**طلبات الهاتف**: اعرف متى يكون مركز الاتصال في أشد أوقاته وأي الفروع تأتيها طلبات الهاتف."]
   ],
   tips: [
     ["Fill in the offer price where a caption says [..] before posting.","عبّئ سعر العرض حيث يوجد [..] في النص قبل النشر."],
-    ["Put the branch on a complaint so the weekly check shows complaints per branch.","حدّد الفرع في الشكوى حتى تُظهر المراجعة الأسبوعية الشكاوى لكل فرع."]
+    ["Put the branch on a complaint so the weekly check shows complaints per branch.","حدّد الفرع في الشكوى حتى تُظهر المراجعة الأسبوعية الشكاوى لكل فرع."],
+    ["Record an offer only when it really ran; a holiday in the same days also changes sales.","سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]
   ],
 });
 H("panel", "*", {
