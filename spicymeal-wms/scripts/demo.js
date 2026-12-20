@@ -379,14 +379,12 @@ SB.buildSchedule(db, admin, { kind: 'CALLCENTER', base_id: oc.base_id, start: oc
   AR.createInvoice(db, acc, { customer_id: cA, date: open(dayOffset(-2)), lines: [{ description: 'TEST Breakfast trays', quantity: '40', unit_price: '22.50' }] });
   AR.addReceipt(db, acc, { customer_id: cB, date: open(dayOffset(-3)), amount: '5000', account_id: bank, reference: 'TEST-TRF-0001' });
   AR.createCredit(db, acc, ib.id, { date: open(dayOffset(-3)), reason: 'TEST 10 guests fewer than invoiced', lines: [{ description: 'TEST 10 guests fewer', quantity: '10', unit_price: '28.00' }] });
-  // petty cash: a box for one branch, topped up, two spendings (one posted, one waiting) and a count
-  const box = PC.saveBox(db, acc, null, { name: 'TEST Jish petty cash', branch_id: bid('Jish'), float: '2000', low: '500' }).id;
+  // petty cash: a head office box (branches keep no petty cash), topped up, two spendings and a count
+  const box = PC.saveBox(db, acc, null, { name: 'TEST Head office petty cash', float: '2000', low: '500' }).id;
   PC.addMove(db, acc, { box_id: box, kind: 'TOPUP', date: `${MON}-01`, amount: '2000', account_id: bank, description: 'TEST' });
-  const sp = PC.addMove(db, branchUser('Jish'), { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-4)), amount: '230', vat: '30', category_id: catId('Office supplies'), description: 'TEST Cleaning supplies', receipt_no: 'TEST-R-11' });
-  PC.decideMove(db, acc, sp.id, { approve: true });
-  PC.addMove(db, branchUser('Jish'), { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-1)), amount: '85', category_id: catId('Other administrative expenses'), description: 'TEST Gas cylinder refill', receipt_no: 'TEST-R-12' });
-  const ct = PC.addMove(db, branchUser('Jish'), { box_id: box, kind: 'COUNT', date: open(dayOffset(-2)), amount: '1750', description: 'TEST' });
-  PC.decideMove(db, acc, ct.id, { approve: true });
+  PC.addMove(db, acc, { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-4)), amount: '230', vat: '30', category_id: catId('Office supplies'), description: 'TEST Cleaning supplies', receipt_no: 'TEST-R-11' });
+  PC.addMove(db, acc, { box_id: box, kind: 'EXPENSE', date: open(dayOffset(-1)), amount: '85', category_id: catId('Other administrative expenses'), description: 'TEST Gas cylinder refill', receipt_no: 'TEST-R-12' });
+  PC.addMove(db, acc, { box_id: box, kind: 'COUNT', date: open(dayOffset(-2)), amount: '1750', description: 'TEST' });
   // fixed assets: kitchen equipment bought this month and the delivery van from the maintenance list
   FX.createAsset(db, acc, { name: 'TEST Combi oven – Jish', category: 'KITCHEN', branch_id: bid('Jish'), acquired_date: `${MON}-01`, cost: '24000', vat: '3600', salvage: '2000', life_months: '84', funding: 'PAID', paid_account_id: bank, invoice_no: 'TEST-INV-77' });
   FX.createAsset(db, acc, { name: 'TEST Delivery van 1', category: 'VEHICLES', location: 'WAREHOUSE', acquired_date: `${MON}-01`, cost: '92000', vat: '13800', salvage: '15000', life_months: '60', funding: 'PAID', paid_account_id: bank, maint_asset_id: vans[0] });

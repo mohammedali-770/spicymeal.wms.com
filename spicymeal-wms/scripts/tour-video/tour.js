@@ -261,7 +261,7 @@ const INIT = ({ lang }) => {
     await p.keyboard.press('Escape'); await settle(300);
 
     // branch
-    await switchTo('safwa', 'Branch', 'A branch', 'Daily orders, receiving, stock and petty cash', 1300);
+    await switchTo('safwa', 'Branch', 'A branch', 'Daily orders, receiving, stock and maintenance', 1300);
     await cap('Branch · Daily order', 'Order from the warehouse or the factory', 'Grouped by category. Every quantity is checked again on the server.');
     await go('#/order', 500);
     if (await vis('#main a.btn.primary[href^="#/order/"]').count()) await tap(vis('#main a.btn.primary[href^="#/order/"]'), 220); // an order still open: edit it

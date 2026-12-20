@@ -12,7 +12,7 @@ Each person has their own login and sees only the applications and screens their
 
 | Who | What they do in the system |
 |---|---|
-| Branch (one login per branch) | Sends the daily order, confirms what arrived, counts stock, logs waste, records petty cash, reports maintenance problems |
+| Branch (one login per branch) | Sends the daily order, confirms what arrived, counts stock, logs waste, reports maintenance problems |
 | Warehouse Manager | Accepts branch orders, assigns drivers, buys from suppliers, keeps the stock |
 | Factory Manager | The same for the factory, plus production, recipes and labels |
 | Driver | Sees today's loads and stops on a phone, marks them loaded and delivered, does tasks |
@@ -149,8 +149,8 @@ Each person has their own login and sees only the applications and screens their
   with the previous period or last year), Cash Flow, Trial Balance, account statements, General Journal,
   Supplier & Customer Balances, Branch Results and Profit Plan (budget against actual).
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
-- **Petty Cash.** A box per branch or office. Branches record spending and count the box; accounts post, top up
-  and take money back. Up to 3 photos of the receipt on each spending record.
+- **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
+  receipt (up to 3 photos of it), count the box and take money back.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss.

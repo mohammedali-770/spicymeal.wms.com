@@ -27,7 +27,7 @@ const parse = (txt) => Object.fromEntries([...txt.matchAll(/'?([\w/:-]+)'?\s*:\s
 const RT = {}; for (const line of grab(/const ROUTES = \{([\s\S]*?)\n\};/).split('\n')) { const m = /^\s*(\w+): \{(.*)\},?\s*$/.exec(line); if (m) RT[m[1]] = parse(m[2]); }
 const BOOKS = parse(grab(/const BOOK_ROUTES = \{([\s\S]*?)\};/)); // the books: accounts, the CFO and (read only) the administrator
 RT.ACCOUNTANT = RT.CFO = { ...parse(grab(/const FIN_ROUTES = \{([\s\S]*?)\};/)), ...BOOKS };
-RT.ADMIN = { ...RT.ADMIN, ...BOOKS }; RT.BRANCH = { ...RT.BRANCH, petty: 'PettyCash' };
+RT.ADMIN = { ...RT.ADMIN, ...BOOKS };
 const COMMS = { ...parse(grab(/const COMMS_ROUTES = \{(.*?)\};/)), teams: 'AdminTeams', whatsapp: 'AdminWhatsApp' };
 RT.FACTORY = RT.WAREHOUSE_MANAGER;
 const filesFor = (p, r) => { const fns = new Set(); for (const role of r === '*' ? Object.keys(RT) : r.split(/\s+/)) { const fn = (RT[role] || {})[p] || COMMS[p]; if (fn) fns.add(fn); } return [...fns].map((fn) => srcOf[fn]).filter(Boolean); };

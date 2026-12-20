@@ -1016,7 +1016,7 @@ H("journals/:id", "ACCOUNTANT CFO ADMIN", {
 });
 H("petty", "CFO ADMIN", {
   title: ["Petty Cash","العهدة النقدية"],
-  what: ["The cash boxes at the branches and head office, what is in them and what was spent.","صناديق النقد في الفروع والمكتب الرئيسي، وما فيها وما صُرف منها."],
+  what: ["The cash boxes at head office, what is in them and what was spent.","صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها."],
   steps: [
     ["Press a box to see only its records.","اضغط صندوقًا لرؤية سجلاته فقط."],
     ["Use **Waiting for accounts** to see spending that is not posted yet.","استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد."]

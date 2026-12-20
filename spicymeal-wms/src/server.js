@@ -361,7 +361,7 @@ route('POST', '/api/finance/statement-check', FIN, ({ db, user, body }) => PY.st
 // The books (general ledger): statements are worked out from the automatic entries each time they are opened.
 // Role checks are repeated inside ledger.js, glreports.js, pettycash.js, receivables.js, fixedassets.js and vat.js.
 const BOOKS = [ACC, CFO, ADM];
-route('GET', '/api/gl/options', [...BOOKS, BR], ({ db, user }) => GR.options(db, user));
+route('GET', '/api/gl/options', BOOKS, ({ db, user }) => GR.options(db, user));
 route('GET', '/api/gl/dashboard', BOOKS, ({ db, user }) => GR.dashboard(db, user));
 route('POST', '/api/gl/refresh', FIN, ({ db, user }) => { GL.internal.finOnly(user); GL.applyRules(db, user); return GL.sync(db, { force: true }); });
 route('GET', '/api/gl/trial-balance', BOOKS, ({ db, user, query }) => GR.trialBalance(db, user, query));
@@ -394,17 +394,17 @@ route('POST', '/api/gl/bank/:id/book', FIN, ({ db, user, params, body }) => GL.b
 route('POST', '/api/gl/bank/:id/unbook', FIN, ({ db, user, params }) => GL.unbookLine(db, user, params.id));
 route('POST', '/api/gl/bank-rules', FIN, ({ db, user, body }) => GL.saveRule(db, user, null, body));
 route('PUT', '/api/gl/bank-rules/:id', FIN, ({ db, user, params, body }) => GL.saveRule(db, user, params.id, body));
-// petty cash: branches record what they spent from their own box; accounts post it
-route('GET', '/api/petty/boxes', [...BOOKS, BR], ({ db, user }) => PC.listBoxes(db, user));
+// petty cash: head office boxes only; branches have no petty cash
+route('GET', '/api/petty/boxes', BOOKS, ({ db, user }) => PC.listBoxes(db, user));
 route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, user, null, body));
 route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.saveBox(db, user, params.id, body));
-route('GET', '/api/petty/moves', [...BOOKS, BR], ({ db, user, query }) => PC.listMoves(db, user, query));
-route('POST', '/api/petty/moves', [ACC, BR], ({ db, user, body }) => PC.addMove(db, user, body));
+route('GET', '/api/petty/moves', BOOKS, ({ db, user, query }) => PC.listMoves(db, user, query));
+route('POST', '/api/petty/moves', [ACC], ({ db, user, body }) => PC.addMove(db, user, body));
 route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
-route('GET', '/api/petty/moves/:id/photos', [...BOOKS, BR], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
-route('POST', '/api/petty/moves/:id/photos', [ACC, BR], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
-route('GET', '/api/petty/photos/:id', [...BOOKS, BR], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
-route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO, BR], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
+route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
+route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
+route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
 route('POST', '/api/ar/customers', [ACC], ({ db, user, body }) => AR.saveCustomer(db, user, null, body));

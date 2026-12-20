@@ -159,21 +159,18 @@ test('books: a closed month is frozen; a later change is booked as a correction 
   balanced(db, cfo);
 });
 
-test('books: petty cash — accounts top up, the branch records spending, a count books the difference', () => {
+test('books: petty cash — head office only; accounts top up and record spending, a count books the difference', () => {
   const { db, acc, cfo, user, branch, acct, bal } = setup();
-  const jish = user('jish'), awjam = user('awjam');
+  const jish = user('jish');
   assert.throws(() => PC.saveBox(db, jish, null, { name: 'x' }), /Only accounts/);
-  const box = PC.saveBox(db, acc, null, { name: 'TEST Jish box', branch_id: branch('Jish'), float: '500', low: '100' });
+  const box = PC.saveBox(db, acc, null, { name: 'TEST HQ box', branch_id: branch('Jish'), float: '500', low: '100' });
+  assert.equal(db.prepare('SELECT branch_id FROM pc_boxes WHERE id=?').get(box.id).branch_id, null, 'boxes are never given to a branch');
   PC.addMove(db, acc, { box_id: box.id, kind: 'TOPUP', date: D, amount: '500', account_id: acct('CASH_HQ') });
-  assert.throws(() => PC.addMove(db, jish, { box_id: box.id, kind: 'TOPUP', date: D, amount: '5' }), /Branches record spending/);
-  assert.equal(PC.listBoxes(db, awjam).length, 0, 'another branch does not see the box');
-  assert.throws(() => PC.addMove(db, awjam, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '5', description: 'x' }), /not found/);
+  assert.throws(() => PC.listBoxes(db, jish), /No access/, 'branches have no petty cash');
+  assert.throws(() => PC.addMove(db, jish, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '5', description: 'x' }), /Only accounts/);
   const cat = db.prepare('SELECT id FROM expense_categories WHERE parent_id IS NULL AND active=1 ORDER BY id LIMIT 1').get().id;
-  const e = PC.addMove(db, jish, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '115', vat: '15', description: 'TEST cleaning supplies', receipt_no: 'TEST-R1', category_id: cat });
-  assert.equal(e.status, 'PENDING');
-  assert.ok(db.prepare('SELECT 1 FROM notifications WHERE user_id=? AND link=?').get(acc.id, '#/petty'));
-  assert.equal(bal(`PETTY:${box.id}`), 50000, 'waiting spending is not in the books');
-  PC.decideMove(db, acc, e.id, { approve: true });
+  const e = PC.addMove(db, acc, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '115', vat: '15', description: 'TEST cleaning supplies', receipt_no: 'TEST-R1', category_id: cat });
+  assert.equal(e.status, 'POSTED', 'accounts post at once');
   assert.equal(bal(`PETTY:${box.id}`), 38500);
   assert.equal(bal('VAT_INPUT'), 1500);
   const vl = db.prepare('SELECT vat_box, base_h FROM gl_lines WHERE account_id=?').get(acct('VAT_INPUT'));
@@ -285,7 +282,7 @@ test('books: budgets by account, the books check, export and who may open what',
       assert.equal(await call(cf, 'GET', p), 200, `CFO: ${p}`);
       assert.equal(await call(ad, 'GET', p), 200, `administrator: ${p}`);
     }
-    assert.equal(await call(br, 'GET', '/api/petty/boxes'), 200, 'a branch sees its own petty cash');
+    for (const [m, p] of [['GET', '/api/petty/boxes'], ['GET', '/api/petty/moves'], ['POST', '/api/petty/moves'], ['GET', '/api/gl/options']]) assert.equal(await call(br, m, p, m === 'POST' ? {} : undefined), 403, `branches have no petty cash: ${p}`);
     assert.equal(await call(br, 'POST', '/api/gl/journals', { date: D, memo: 'x', lines: [] }), 403);
     assert.equal(await call(ad, 'POST', '/api/gl/journals', { date: D, memo: 'x', lines: [] }), 403, 'the administrator only reads the books');
     assert.equal(await call(a, 'PUT', '/api/gl/budgets', { year: y, rows: [] }), 403);
@@ -293,11 +290,9 @@ test('books: budgets by account, the books check, export and who may open what',
     assert.equal(await call(a, 'POST', '/api/vat/returns', {}), 403);
     assert.equal(await call(cf, 'POST', '/api/ar/invoices', {}), 403);
     assert.equal(await call(a, 'POST', '/api/gl/refresh'), 200);
-    // the lists behind the forms: a branch gets the expense categories only, never accounts, suppliers or customers
+    // the lists behind the forms: books roles only (branches have no petty cash, so they need none of it)
     const opts = (c) => fetch(base + '/api/gl/options', { headers: { cookie: c } }).then((r) => r.json());
-    const ob = await opts(br), oa = await opts(a), od = await opts(ad);
-    assert.ok(ob.categories.length > 0);
-    assert.deepEqual(Object.keys(ob), ['categories'], 'a branch sees the categories only');
+    const oa = await opts(a), od = await opts(ad);
     assert.ok(oa.accounts.length > 20 && oa.branches.length > 0 && Array.isArray(oa.customers), 'accounts get the full lists');
     assert.ok(od.accounts.length > 20, 'the administrator can read them');
     assert.equal(await call(mgr, 'GET', '/api/gl/options'), 403, 'the warehouse has no books');

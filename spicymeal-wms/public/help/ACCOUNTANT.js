@@ -985,10 +985,10 @@ H("journals/:id", "ACCOUNTANT CFO ADMIN", {
 });
 H("petty", "ACCOUNTANT", {
   title: ["Petty Cash","العهدة النقدية"],
-  what: ["The cash boxes at the branches and head office: top-ups, spending with receipts, counts and money taken back.","صناديق النقد في الفروع والمكتب الرئيسي: التعبئة، والصرف بالإيصالات، والجرد، وسحب المبالغ."],
+  what: ["The cash boxes at head office: top-ups, spending with receipts, counts and money taken back. Branches keep no petty cash.","صناديق النقد في المكتب الرئيسي: التعبئة، والصرف بالإيصالات، والجرد، وسحب المبالغ. لا تحتفظ الفروع بعهدة نقدية."],
   steps: [
-    ["Press **New box** once for each branch or office that keeps cash; set its usual amount and the reminder level.","اضغط **صندوق جديد** مرة لكل فرع أو مكتب يحتفظ بنقد؛ وحدد مبلغه المعتاد وحد التذكير.","#pc-box"],
-    ["Branches record their spending; it waits for you. Check the receipt and press **Post** or **Return**.","الفروع تسجّل صرفها وينتظرك. راجع الإيصال واضغط **ترحيل** أو **إعادة**."],
+    ["Press **New box** once for each office that keeps cash; set its usual amount and the reminder level.","اضغط **صندوق جديد** مرة لكل مكتب يحتفظ بنقد؛ وحدد مبلغه المعتاد وحد التذكير.","#pc-box"],
+    ["Press **Record spending** with the receipt: it is posted at once.","اضغط **تسجيل صرف** مع الإيصال: يُرحَّل فورًا.","#pc-spend"],
     ["Press **Top up** to put money back into a box from a bank or cash account.","اضغط **تعبئة** لإعادة المال إلى الصندوق من حساب بنكي أو نقدي.","#pc-top"],
     ["Press **Count the box** and enter the cash counted: any shortage or extra is booked by itself.","اضغط **جرد الصندوق** وأدخل النقد المعدود: أي عجز أو زيادة يُقيَّد تلقائيًا.","#pc-count"]
   ],

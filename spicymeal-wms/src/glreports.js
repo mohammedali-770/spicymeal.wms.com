@@ -499,10 +499,9 @@ function reminders(db) {
   return { sent };
 }
 
-// The lists the books screens choose from. A branch only gets the expense categories (for its petty cash).
+// The lists the books screens choose from.
 function options(db, user) {
   const categories = db.prepare('SELECT id, parent_id, name_en, name_ar FROM expense_categories WHERE active=1 ORDER BY COALESCE(parent_id, id), parent_id IS NOT NULL, sort_order').all();
-  if (user.role === 'BRANCH') return { categories };
   readOnly(user);
   GL.sync(db);
   return {
