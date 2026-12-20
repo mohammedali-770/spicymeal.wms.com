@@ -52,6 +52,7 @@ const CRMV = require('./crmview');
 const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
+const POS = require('./pos');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -476,6 +477,20 @@ route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(d
 // the automatic daily push: no sign-in, a key made on the settings screen instead
 // cash collection: the branches' till cash to the bank (the cash collector; accountants see it)
 const CASHC = 'CASH_COLLECTOR';
+// Branch POS (test system, stage 1): tills and their iPads, offline sync from the iPad, and the sales screens.
+// The iPad signs in with the app login (Bearer) and sends its own till key in X-POS-Terminal.
+const POS_SEE = [ADM, CFO, ACC], POS_MANAGE = [ADM, CFO], POS_SELL = [BR, ADM];
+route('GET', '/api/pos/tills', POS_SEE, ({ db, user }) => POS.listTerminals(db, user));
+route('POST', '/api/pos/tills', POS_MANAGE, ({ db, user, body }) => POS.createTerminal(db, user, body));
+route('POST', '/api/pos/tills/:id/code', POS_MANAGE, ({ db, user, params }) => POS.newPairCode(db, user, params.id));
+route('PUT', '/api/pos/tills/:id/active', POS_MANAGE, ({ db, user, params, body }) => POS.setTerminalActive(db, user, params.id, body));
+route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, user, query));
+route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
+route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
+route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
+route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
+route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
+
 route('GET', '/api/cash', [CASHC, CFO, ADM, ACC], ({ db, user, query }) => CC.view(db, user, query));
 route('GET', '/api/cash/handovers/:id', [CASHC, CFO, ADM, ACC], ({ db, user, params }) => CC.handoverClosings(db, user, params.id));
 route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => CC.receive(db, user, body));

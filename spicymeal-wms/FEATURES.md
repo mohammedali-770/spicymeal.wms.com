@@ -307,6 +307,26 @@ Each person has their own login and sees only the applications and screens their
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
+## Branch POS (test system), administrator, CFO and accountants
+
+A POS for the branch iPads, built step by step as a test system. LazyWait stays the branches' POS; nothing here touches it
+or real sales. Stage 1 is the server side and the office screen; the iPad selling screens come in the phone app next.
+
+- **Tills.** The administrator or the CFO adds a till (one iPad) for a branch with its till letter, and gets a one-time
+  linking code (8 characters, works once, 24 hours). On the iPad, the branch login types the code once and the iPad gets its
+  own key, sent with every request; only its hash is kept. A new code links a replacement iPad (the old one stops working);
+  switching a till off unlinks its iPad at once. A till can be a **training till**: its sales are kept apart and never counted.
+- **Selling offline.** The iPad keeps its shifts and orders and sends them in batches. Each has the id the iPad gave it, so
+  a batch sent twice is stored once, and a receipt number (till letter + number) is never used twice. Every order is checked:
+  lines add up, VAT is 15/115 of the VAT-inclusive total, payments (cash, card, other, split) add up to the total. A wrong
+  order is refused on its own and the rest of the batch is kept. An order can only move from Paid to Voided or Refunded, with
+  a reason; sales are never deleted.
+- **Shifts** belong to the cashier, not the iPad: one shift covers every till the cashier uses in the branch, and is closed
+  with a blind count. The office screen shows the cash expected (opening cash + cash on paid orders) against the count.
+- **Menu.** While LazyWait is the branches' POS, the tills sell from the menu and prices read from LazyWait every night.
+- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts and
+  Tills. English and Arabic.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,
