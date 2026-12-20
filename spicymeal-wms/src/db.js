@@ -1667,7 +1667,7 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
-` + require('./hrschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 

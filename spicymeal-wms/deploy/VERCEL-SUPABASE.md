@@ -32,6 +32,7 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
+| `MAIL_KEY` | a long random value (encrypts the mailbox passwords of the Email screen; never change it once mailboxes are connected, or everyone must enter their mailbox password again) |
 
 ## Scheduled jobs
 
