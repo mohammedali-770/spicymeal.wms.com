@@ -8,7 +8,7 @@ const IG = require('../src/instagram');
 const STARTER = require('../src/igstarter');
 
 function setup() {
-  const { db } = openDb(process.env.TEST_DATABASE_URL || ':memory:');
+  const { db } = openDb(':memory:');
   const email = `mkt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST Marketing', ?, 'x', 'MARKETING')").run(email);
   const mkt = db.prepare('SELECT * FROM users WHERE email=?').get(email);
