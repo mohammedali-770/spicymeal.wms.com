@@ -225,6 +225,50 @@ test('sync: the night pass is continued across calls and stops at the nightly li
   assert.equal(db.prepare('SELECT status FROM lw_sync_runs WHERE id = ?').get(r1.run).status, 'OK');
 });
 
+test('sync: an order the night pass cannot read is not tried again when the pass goes on, so the others are reached', async () => {
+  const { db } = openDb(':memory:');
+  const { source } = fakeLazyWait();
+  const nowMs = Date.parse('2026-12-12T03:00:00Z');
+  await Y.listPass(db, source, DAY, S.addDays(DAY, 1), { kind: 'BACKFILL', nowMs, urgent: false });
+  const todo = db.prepare("SELECT count(*) n FROM lw_orders WHERE detail_at IS NULL AND cal_date >= ? AND cal_date < '2026-12-12'").get(DAY).n;
+  assert.ok(todo >= 2);
+  let bad = null;
+  const asked = [];
+  const flaky = LW.readOnly({ call: async (t, a) => {
+    if (t === 'get_order') { asked.push(a.order_ref); bad ||= a.order_ref; if (a.order_ref === bad) throw new Error('TEST unreadable'); }
+    return source.call(t, a);
+  } });
+  const opts = { detailFrom: DAY, nowMs, secret: 'TEST-secret', sleep: async () => {} };
+  const r1 = await Y.detailPass(db, flaky, { ...opts, deadline: 0 });
+  assert.equal(r1.stopped, true);
+  assert.equal(r1.details, 0);                                         // the first order failed (after its retries)
+  const badAsks = asked.filter((x) => x === bad).length;
+  let r = r1, calls = 0;
+  while (r.stopped && calls < 20) { calls++; r = await Y.detailPass(db, flaky, { ...opts, runId: r1.run, deadline: 0 }); }
+  assert.equal(asked.filter((x) => x === bad).length, badAsks, 'the unreadable order is not asked for again');
+  assert.equal(r.details, todo - 1);                                   // every other order was read
+  assert.equal(db.prepare('SELECT status FROM lw_sync_runs WHERE id = ?').get(r1.run).status, 'PARTIAL');
+});
+
+test('sync: the same-day detail cap counts the whole hourly run, continuations included', async () => {
+  for (const [before, expected] of [[Y.MAX_URGENT_DETAIL, 0], [Y.MAX_URGENT_DETAIL - 1, 1]]) {
+    const { db } = openDb(':memory:');
+    const { source, calls } = fakeLazyWait();
+    const nowMs = Date.parse('2026-12-11T10:00:00Z');
+    await Y.listPass(db, source, DAY, S.addDays(DAY, 1), { kind: 'HOURLY', nowMs, urgent: false });
+    // an hourly run that stopped in its detail step after `before` detail reads (or failed reads) in earlier calls
+    const st = { phase: 'detail', day: S.addDays(DAY, 2), done: [], counts: { orders: 0, requests: 0, kept_archive: 0, details: before - 1 },
+      failed: [], failedBranches: [], touched: [], tried: ['TEST-GONE'] };
+    db.prepare("INSERT INTO lw_sync_runs (kind, started_at, status, date_from, date_to, resume) VALUES ('HOURLY', ?, 'RUNNING', ?, ?, ?)")
+      .run(new Date(nowMs).toISOString(), DAY, S.addDays(DAY, 1), JSON.stringify(st));
+    const id = db.prepare('SELECT max(id) id FROM lw_sync_runs').get().id;
+    const n = calls.filter((t) => t === 'get_order').length;
+    await Y.listPass(db, source, null, null, { runId: id });
+    assert.equal(calls.filter((t) => t === 'get_order').length - n, expected);
+    assert.equal(Boolean(db.prepare("SELECT detail_at FROM lw_orders WHERE order_ref='TEST-APP-1'").get().detail_at), expected === 1);
+  }
+});
+
 test('sync: the hourly pass reads generic deliveries in detail the same day (Delivery drivers needs payments and staff yes/no)', async () => {
   const { db } = openDb(':memory:');
   const { source, calls } = fakeLazyWait();
