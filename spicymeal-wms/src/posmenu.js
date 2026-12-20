@@ -96,8 +96,11 @@ function saveGroup(db, user, body = {}, id = null) {
     // add-ons left out are switched off, never deleted (past sales keep their names and prices anyway)
     const have = db.prepare('SELECT id, name_en FROM pos_addons WHERE group_id=?').all(gid);
     const keep = new Set();
+    // a row that names its id is that add-on and nothing else; a row without an id may take over an unclaimed add-on of the same name
+    const claimed = new Set(addons.filter((a) => a.id != null).map((a) => a.id));
     addons.forEach((a, i) => {
-      const old = have.find((h) => (a.id != null && h.id === a.id) || h.name_en.toLowerCase() === a.name_en.toLowerCase());
+      const old = a.id != null ? have.find((h) => h.id === a.id)
+        : have.find((h) => !claimed.has(h.id) && !keep.has(h.id) && h.name_en.toLowerCase() === a.name_en.toLowerCase());
       if (old) {
         db.prepare('UPDATE pos_addons SET name_en=?, name_ar=?, price_h=?, sort=?, active=? WHERE id=?').run(a.name_en, a.name_ar, a.price_h, i, a.active ? 1 : 0, old.id);
         keep.add(old.id);
@@ -232,7 +235,7 @@ function fillDiscountsFromLazyWait(db, user) {
   manageOnly(user);
   const lw = db.prepare('SELECT * FROM lw_discounts WHERE active=1 ORDER BY name').all();
   const map = new Map(db.prepare('SELECT lw_id, branch_id FROM lw_branches WHERE branch_id IS NOT NULL AND ignored=0').all().map((r) => [r.lw_id, r.branch_id]));
-  const ours = new Set(map.values());
+  const allBranches = db.prepare('SELECT id FROM branches WHERE active=1').all().map((b) => b.id);
   const out = { added: 0, skipped: 0 };
   db.tx(() => {
     const t = now();
@@ -242,10 +245,14 @@ function fillDiscountsFromLazyWait(db, user) {
       const kind = d.is_percentage ? 'PERCENT' : 'AMOUNT';
       const percent = kind === 'PERCENT' ? Math.min(10000, pToBasisPoints(d.amount_p)) : null;
       const amount = kind === 'AMOUNT' ? pToHalalasWithVat(d.amount_p) : null;
-      // LazyWait's branches mapped to ours; every branch of ours (or none mapped yet) = the whole list is empty (every branch)
-      let ids = [];
-      try { ids = [...new Set((JSON.parse(d.branch_ids || '[]') || []).map((x) => map.get(x)).filter((x) => x != null))]; } catch { ids = []; }
-      const allOurs = !ids.length || ids.length >= ours.size;
+      // No branches in LazyWait = every branch. Otherwise its branches mapped to ours: a discount for branches none of which
+      // is mapped to ours is left out (never made valid everywhere), and it is open to every branch only when it names them all.
+      let raw = [];
+      try { raw = JSON.parse(d.branch_ids || '[]') || []; } catch { raw = null; }
+      if (!Array.isArray(raw)) { out.skipped += 1; continue; }
+      const ids = [...new Set(raw.map((x) => map.get(x)).filter((x) => x != null))];
+      if (raw.length && !ids.length) { out.skipped += 1; continue; }
+      const allOurs = !raw.length || allBranches.every((b) => ids.includes(b));
       const name = (d.name || 'Discount') + (d.is_promo_code && d.promo_code ? ` (${d.promo_code})` : '');
       db.prepare(`INSERT INTO pos_discounts (name_en, name_ar, kind, percent_bp, amount_h, min_spend_h, valid_from, valid_to, branch_ids, active, lw_id, created_by, created_at, updated_by, updated_at)
           VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)`)

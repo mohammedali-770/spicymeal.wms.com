@@ -56,6 +56,13 @@ test('posmenu: the office edits a group; left-out add-ons are switched off; the 
   PM.saveGroup(db, cfo, { name_en: 'TEST Sauce', min_pick: 1, max_pick: 1, items: ['TEST-WRAP', 'TEST-TEA'], addons: [{ name_en: 'Garlic', price_h: 50 }] }, id);
   const g = PM.listAddons(db, admin).groups.find((x) => x.id === id);
   assert.deepEqual(g.addons.map((a) => [a.name_en, a.price_h, a.active]), [['Garlic', 50, true], ['Spicy', 100, false]]);
+  // renaming Garlic to Chili and Spicy to Garlic in one save keeps both, each by its id
+  const [ga, sp] = g.addons;
+  PM.saveGroup(db, cfo, { name_en: 'TEST Sauce', min_pick: 1, max_pick: 1, items: ['TEST-WRAP', 'TEST-TEA'],
+    addons: [{ id: ga.id, name_en: 'Chili', price_h: 50 }, { id: sp.id, name_en: 'Garlic', price_h: 100 }] }, id);
+  const g2 = PM.listAddons(db, admin).groups.find((x) => x.id === id);
+  assert.deepEqual(g2.addons.map((a) => [a.id, a.name_en, a.active]), [[ga.id, 'Chili', true], [sp.id, 'Garlic', true]]);
+  PM.saveGroup(db, cfo, { name_en: 'TEST Sauce', min_pick: 1, max_pick: 1, items: ['TEST-WRAP', 'TEST-TEA'], addons: [{ name_en: 'Garlic', price_h: 50 }] }, id);
   PM.saveGroup(db, cfo, { name_en: 'TEST Off', active: false, items: ['TEST-TEA'], addons: [{ name_en: 'X', price_h: 1 }] });
   const { key } = (() => { const t = POS.createTerminal(db, admin, { branch_id: b1.id, letter: 'A' }); return POS.pair(db, br1, { code: t.code }); })();
   const boot = POS.bootstrap(db, br1, { headers: { 'x-pos-terminal': key } });
@@ -72,18 +79,21 @@ test('posmenu: discounts are filled from LazyWait with VAT added to fixed amount
     { discounts: [{ discount_id: 'D1', name: 'TEST 20 Riyal', is_percentage: false, amount: 17.39130434782609, active: true, branch_ids: ['LW-B1', 'LW-B2'] },
       { discount_id: 'D2', name: 'TEST comp', is_percentage: true, amount: 100, active: true, is_promo_code: true, promo_code: 'A1', valid_from: '2026-12-17T21:00:00.000Z', branch_ids: ['LW-B2'] }], next_cursor: 'c2' },
     { discounts: [{ discount_id: 'D3', name: 'TEST 15%', is_percentage: true, amount: 15, active: true, minimum_spend: 43.48, branch_ids: [] },
-      { discount_id: 'D4', name: 'TEST old', is_percentage: true, amount: 10, active: false }] },
+      { discount_id: 'D4', name: 'TEST old', is_percentage: true, amount: 10, active: false },
+      { discount_id: 'D5', name: 'TEST elsewhere', is_percentage: true, amount: 5, active: true, branch_ids: ['LW-B9'] }] },
   ];
   const asked = [];
   const source = LW.readOnly({ call: async (tool, args) => { asked.push([tool, args.cursor || null]); return pages[args.cursor ? 1 : 0]; } });
-  assert.deepEqual(await LWS.syncDiscounts(db, source, { nowMs: Date.parse('2026-12-20T03:00:00Z') }), { discounts: 4 });
+  assert.deepEqual(await LWS.syncDiscounts(db, source, { nowMs: Date.parse('2026-12-20T03:00:00Z') }), { discounts: 5 });
   assert.deepEqual(asked, [['list_discounts', null], ['list_discounts', 'c2']]);
-  assert.equal(PM.fillDiscountsFromLazyWait(db, admin).added, 3, 'only active ones');
+  assert.deepEqual(PM.fillDiscountsFromLazyWait(db, admin), { added: 3, skipped: 1 }, 'only active ones; one for unmapped branches only is left out');
   assert.equal(PM.fillDiscountsFromLazyWait(db, admin).added, 0, 'a second fill adds nothing');
   const { discounts } = PM.listDiscounts(db, admin);
   const by = Object.fromEntries(discounts.map((d) => [d.name_en, d]));
   assert.equal(by['TEST 20 Riyal'].amount_h, 2000);
-  assert.deepEqual(by['TEST 20 Riyal'].branch_ids, [], 'all our branches = every branch');
+  assert.deepEqual(by['TEST 20 Riyal'].branch_ids, [b1.id, b2.id].sort((a, b) => a - b), 'only the branches it names, not every branch');
+  assert.deepEqual(by['TEST 15%'].branch_ids, [], 'no branches in LazyWait = every branch');
+  assert.equal(by['TEST elsewhere'], undefined);
   assert.equal(by['TEST comp (A1)'].percent_bp, 10000);
   assert.equal(by['TEST comp (A1)'].valid_from, '2026-12-18', 'Riyadh day');
   assert.deepEqual(by['TEST comp (A1)'].branch_ids, [b2.id]);
