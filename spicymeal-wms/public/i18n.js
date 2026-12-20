@@ -2647,6 +2647,8 @@ const AR = {
   'They owe on this (SAR)': 'المستحق عليهم هنا (ريال)', 'Matched — money received recorded': 'تمت المطابقة — سُجّل المبلغ المستلم',
   'The columns are set as in the last statement imported into this account. Check them, then press “Check the file”.': 'الأعمدة مضبوطة كما في آخر كشف استُورد لهذا الحساب. راجعها ثم اضغط «فحص الملف».',
   'Request number': 'رقم الطلب', 'Supplier IBAN': 'آيبان المورد', 'Paid after approval': 'دُفع بعد الاعتماد', 'Waiting for the administrator to approve': 'بانتظار اعتماد مدير النظام',
+  'Only the CFO marks a request paid': 'المدير المالي فقط يسجّل الطلب مدفوعًا',
+  'Only the CFO marks a payment request paid. Accounts can match it once it is marked paid.': 'المدير المالي فقط يسجّل طلب الدفع مدفوعًا. يمكن للحسابات مطابقته بعد تسجيله مدفوعًا.',
   'The amount is different': 'المبلغ مختلف', 'Only a line with nothing else matched': 'فقط لحركة لا شيء آخر مطابق عليها', 'Customer name': 'اسم العميل',
   'Near the due date': 'قريب من تاريخ الاستحقاق', 'Same as all they owe': 'يساوي كل المستحق عليهم',
   'Supplier Accounts': 'حسابات الموردين', 'Each supplier’s account: what we owe, invoices not paid yet, payments and a statement': 'حساب كل مورد: المستحق علينا، والفواتير غير المدفوعة، والمدفوعات، وكشف الحساب',

@@ -46,6 +46,9 @@ test('bank statement: a line pays an approved supplier payment request — accou
   assert.equal(l.suggestions.some((s) => s.kind === 'REQUEST'), false, 'a request waiting for the CFO is not offered');
   F.approveRequest(db, cfo, pr.id);
   l = BK.getLine(db, acc, lineId);
+  const accSug = l.suggestions.find((s) => s.kind === 'REQUEST' && s.pr_id === pr.id);
+  assert.deepEqual([accSug.matchable, accSug.why], [false, 'Only the CFO marks a request paid'], 'accounts see it but cannot mark it paid');
+  l = BK.getLine(db, cfo, lineId);
   const sug = l.suggestions.find((s) => s.kind === 'REQUEST' && s.pr_id === pr.id);
   assert.ok(sug, 'the approved request is suggested');
   assert.equal(sug.matchable, true);
@@ -57,13 +60,15 @@ test('bank statement: a line pays an approved supplier payment request — accou
   BK.setAside(db, acc, other, { reason: 'TEST not this one' });
   assert.throws(() => BK.matchRequest(db, acc, other, { pr_id: pr.id }), /set aside/);
 
-  const m = BK.matchRequest(db, acc, lineId, { pr_id: pr.id });
+  assert.throws(() => BK.matchRequest(db, acc, lineId, { pr_id: pr.id }), /Only the CFO marks/);
+  assert.throws(() => F.markPaidFromBank(db, acc, pr.id, { paid_date: D, payment_ref: 'x', paid_from: 'x', line_code: 'x' }), /Only the CFO/);
+  const m = BK.matchRequest(db, cfo, lineId, { pr_id: pr.id });
   assert.equal(m.marked_paid, true);
   const paid = F.getPaymentRequest(db, cfo, pr.id);
   assert.equal(paid.status, 'PAID');
   assert.equal(paid.paid_date, D);
   assert.equal(paid.payment_ref, 'TEST-FT-9');
-  assert.equal(paid.paid_by, acc.id);
+  assert.equal(paid.paid_by, cfo.id);
   l = BK.getLine(db, acc, lineId);
   assert.equal(l.status, 'MATCHED');
   assert.equal(l.request.number, pr.number);
@@ -85,7 +90,7 @@ test('bank statement: a line pays an approved supplier payment request — accou
   assert.equal(l.status, 'UNMATCHED');
   const again = l.suggestions.find((s) => s.pr_id === pr.id);
   assert.equal(again.kind, 'REQUEST_PAID', 'a paid request that is not tied to a line is offered again');
-  BK.matchRequest(db, cfo, lineId, { pr_id: pr.id });
+  BK.matchRequest(db, acc, lineId, { pr_id: pr.id }); // accounts may tie a request already marked paid
   assert.equal(BK.getLine(db, acc, lineId).status, 'MATCHED');
   assert.equal(bal(`BANK:${bank.id}`), -46000);
 });
@@ -108,7 +113,7 @@ test('supplier accounts: one page per supplier — owed, open invoices, requests
   F.approveRequest(db, cfo, pr.id);
   const bank = BK.saveAccount(db, cfo, null, { name: 'TEST Main' });
   importRows(db, acc, bank.id, [{ row_number: 2, date: dmy(D), description: 'TEST MEAT CO', debit: '400.00', reference: 'TEST-FT-20' }]);
-  BK.matchRequest(db, acc, lineByRef(db, 'TEST-FT-20'), { pr_id: pr.id });
+  BK.matchRequest(db, cfo, lineByRef(db, 'TEST-FT-20'), { pr_id: pr.id });
 
   const a = SA.getSupplierAccount(db, acc, sup, {});
   assert.equal(a.summary.owed_h, 20000, 'only the second delivery is still owed');
@@ -140,10 +145,10 @@ test('bank statement: a request above the limit waits for the administrator befo
   const bank = BK.saveAccount(db, cfo, null, { name: 'TEST Main' });
   importRows(db, acc, bank.id, [{ row_number: 2, date: dmy(D), description: 'TEST BIG SUPPLIER', debit: '400.00', reference: 'TEST-FT-11' }]);
   const lineId = lineByRef(db, 'TEST-FT-11');
-  const s = BK.getLine(db, acc, lineId).suggestions.find((x) => x.pr_id === pr.id);
+  const s = BK.getLine(db, cfo, lineId).suggestions.find((x) => x.pr_id === pr.id);
   assert.equal(s.matchable, false);
   assert.match(s.why, /administrator/);
-  assert.throws(() => BK.matchRequest(db, acc, lineId, { pr_id: pr.id }), /administrator/);
+  assert.throws(() => BK.matchRequest(db, cfo, lineId, { pr_id: pr.id }), /administrator/);
 });
 
 test('bank statement: money in pays customer invoices, a receipt typed in by hand is tied to its line, undo', () => {

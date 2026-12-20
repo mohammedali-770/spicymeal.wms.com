@@ -686,10 +686,10 @@ function markPaid(db, user, prId, { paid_date, payment_ref, paid_from }) {
     (p) => tellPr(db, user, [p.created_by], 'REQUEST_DONE', `Payment request ${p.number} was paid`, null, p.id));
 }
 
-// Paid as the bank statement shows it: accounts (or the CFO) match a bank line to an approved request. The CFO's approval —
+// Paid as the bank statement shows it: the CFO matches a bank line to an approved request. The CFO's approval —
 // and the administrator's, when the request needs it — must already be there; the bank line is the proof of payment.
 function markPaidFromBank(db, user, prId, { paid_date, payment_ref, paid_from, line_code }) {
-  if (![ACC, CFO].includes(user.role)) throw new AppError(403, 'Accounts access only');
+  cfoOnly(user); // paying is the CFO's step, from the bank statement too
   const cur = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (cur && waitingOwner(cur)) throw conflict('This payment is above the limit and is waiting for the administrator to approve it');
   return transition(db, user, prId, ['APPROVED'], 'PAID', { paid_by: user.id, paid_at: now(), paid_date, payment_ref, paid_from }, 'PAYMENT_PAID',
