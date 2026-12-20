@@ -866,7 +866,8 @@ function setMapping(db, user, body) {
 // as the payment of a payment request (already in the books), or left out with a reason. Rules book lines automatically.
 function unbookedLines(db, user, { account_id, from, to } = {}) {
   readOnly(user);
-  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)'], p = [];
+  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)',
+    "NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')"], p = [];
   if (account_id) { w.push('l.account_id=?'); p.push(id(account_id, 'bank account')); }
   if (from) { w.push('l.txn_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('l.txn_date<=?'); p.push(reqDate(to, 'to')); }
@@ -887,6 +888,7 @@ function bookLine(db, user, lineId, body, rule = null) {
     const l = db.prepare('SELECT * FROM bank_lines WHERE id=?').get(id(lineId, 'bank line'));
     if (!l || l.void_at) throw notFound('Bank line not found');
     if (db.prepare('SELECT 1 FROM bank_matches WHERE line_id=? AND undone_at IS NULL').get(l.id)) throw conflict('This line is matched to a recurring payment, which is already in the books');
+    if (db.prepare("SELECT 1 FROM cust_receipts WHERE bank_line_id=? AND status='POSTED'").get(l.id)) throw conflict('This line is matched to money received from a customer, which is already in the books');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This line is already booked');
     S.assertOpen(db, l.txn_date);
     let accountId = null, prId = null;
@@ -944,7 +946,7 @@ function applyRules(db, user = null) {
   const norm = (s) => String(s || '').toLowerCase();
   let n = 0;
   for (const l of db.prepare(`SELECT l.* FROM bank_lines l WHERE l.void_at IS NULL AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)`).all()) {
+      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')`).all()) {
     if (S.isLocked(db, l.txn_date)) continue;
     const r = rules.find((x) => (x.direction === 'ANY' || x.direction === l.direction) && norm(l.description).includes(norm(x.contains)));
     if (!r) continue;

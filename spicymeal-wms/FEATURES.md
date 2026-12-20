@@ -183,9 +183,18 @@ Each person has their own login and sees only the applications and screens their
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
 - **Bank Statement.**
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
+  - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
   - Each line shows suggested matches; nothing is matched until someone presses Match.
+  - Money going out can be matched to an approved supplier payment request of exactly the same amount. Matching marks
+    the request paid with the bank's date and reference, and its invoices show as paid. A request waiting for the
+    administrator's approval cannot be matched.
+  - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
+    invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason.
   - When every line of a month is matched or set aside, the CFO closes the month.
+- **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
+  or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
+  running balance that prints or exports to Excel.
 - **Payments Dashboard.** Due and paid this week and month, overdue, what is coming in 7, 15 and 30 days, and
   breakdowns by category, cost center and who is paid.
 - **Payment Reports.** Weekly, monthly, and a side-by-side comparison of any two periods.

@@ -211,7 +211,8 @@ H("_intro", "ACCOUNTANT", {
     ["In **Supplier Invoices**, check each invoice and mark it as checked.","في **فواتير الموردين**، دقّق كل فاتورة وحدّدها كمُدققة."],
     ["In **Payment Requests**, send the checked invoices of one supplier to the CFO.","في **طلبات الدفع**، أرسل الفواتير المُدققة لمورد واحد إلى المدير المالي."],
     ["Check **Payables Calendar** and **Due Payments**, and record recurring payments as you pay them.","راجع **تقويم المستحقات** و**المدفوعات المستحقة**، وسجّل المدفوعات المتكررة عند دفعها."],
-    ["Import the bank file in **Bank Statement** and match each line to its payment.","استورد ملف البنك في **كشف الحساب البنكي** وطابق كل حركة مع دفعتها."],
+    ["Import the bank file in **Bank Statement** every few days and match each line: payment requests the CFO marked paid are tied to their line, and money from customers pays their invoices.","استورد ملف البنك في **كشف الحساب البنكي** كل بضعة أيام وطابق كل حركة: تُربط طلبات الدفع التي سجّلها المدير المالي مدفوعة بحركتها، ويسدد المبلغ الوارد من العملاء فواتيرهم."],
+    ["Open **Supplier Accounts** to see what each supplier is owed, their open invoices and their statement.","افتح **حسابات الموردين** لترى المستحق لكل مورد وفواتيره المفتوحة وكشف حسابه."],
     ["Each week, check **Payment Reports** and compare supplier statements in **Statement Check**.","كل أسبوع، راجع **تقارير المدفوعات** وقارن كشوف الموردين في **مطابقة كشف الحساب**."],
     ["At month end, update **Item Costs**, run the **Books Check**, then close the month in **Month-End**.","في نهاية الشهر، حدّث **تكاليف الأصناف**، وشغّل **فحص الدفاتر**، ثم أقفل الشهر من **إقفال الشهر**."],
     ["The books keep themselves: the **Balance Sheet**, **Profit & Loss** and **Cash Flow** are ready at any time. You post petty cash, customer invoices, assets and manual journals.","الدفاتر تُحدَّث تلقائيًا: **الميزانية العمومية** و**الأرباح والخسائر** و**التدفقات النقدية** جاهزة في أي وقت. وأنت ترحّل العهدة النقدية وفواتير العملاء والأصول والقيود اليدوية."]
@@ -652,7 +653,8 @@ H("bank/import", "ACCOUNTANT CFO", {
   tips: [
     ["Duplicates, lines already in the account or repeated in the file, are left out unless you choose otherwise.","المكررات، أي الحركات الموجودة في الحساب أو المكررة في الملف، تُستبعد ما لم تختر غير ذلك."],
     ["Only the CFO can import lines already in the account again, with a reason.","المدير المالي وحده يمكنه استيراد حركات موجودة في الحساب مرة أخرى، مع ذكر السبب."],
-    ["Importing makes no payment and matches nothing.","الاستيراد لا يسجل أي دفعة ولا يطابق شيئًا."]
+    ["Importing makes no payment and matches nothing.","الاستيراد لا يسجل أي دفعة ولا يطابق شيئًا."],
+    ["The columns chosen for an account are kept. The next file from the same bank is set up the same way; check it and press **Check the file**.","تُحفظ الأعمدة المختارة لكل حساب. يُضبط الملف التالي من البنك نفسه بالطريقة نفسها؛ راجعه واضغط **فحص الملف**."]
   ],
 });
 H("bank/imports", "ACCOUNTANT CFO ADMIN", {
@@ -703,6 +705,8 @@ H("bank/lines/:id", "ACCOUNTANT", {
   what: ["Match one bank statement line to the payments it covers, or set it aside.","طابق حركة بنكية مع المدفوعات التي تغطيها، أو نحّها جانبًا."],
   steps: [
     ["Look at the suggested matches and press **Match** on the right one.","راجع المطابقات المقترحة واضغط **مطابقة** على الصحيحة.","#sug"],
+    ["An approved payment request is marked paid by the CFO only: it shows here but cannot be matched until then. A request already marked paid can be matched to its line.","طلب الدفع المعتمد يسجّله المدير المالي وحده مدفوعًا: يظهر هنا لكن لا يمكن مطابقته قبل ذلك. ويمكن مطابقة الطلب المسجّل مدفوعًا مع حركته."],
+    ["For money in from a customer, press **Match** on the invoice: the money received is recorded and pays that invoice first, then the oldest.","للمبلغ الوارد من عميل، اضغط **مطابقة** على الفاتورة: يُسجّل المبلغ المستلم ويسدد تلك الفاتورة أولًا ثم الأقدم."],
     ["For a due payment, enter the amount; the payment is recorded on the bank line date.","للدفعة المستحقة، أدخل المبلغ؛ وتُسجّل الدفعة بتاريخ الحركة البنكية."],
     ["For an estimate, press **Record the invoice** first.","للمبلغ التقديري، اضغط **تسجيل الفاتورة** أولًا."],
     ["If it is not suggested, search for it, then press **Back to suggestions**.","إذا لم تظهر في المقترحات، ابحث عنها، ثم اضغط **العودة إلى الاقتراحات**.","#sf"],
@@ -710,6 +714,8 @@ H("bank/lines/:id", "ACCOUNTANT", {
     ["Press **Undo the match** with a reason; only the link is removed and the payment stays.","اضغط **إلغاء المطابقة** مع السبب؛ يُزال الربط فقط وتبقى الدفعة."]
   ],
   tips: [
+    ["A payment request is matched only to a line of exactly its total, with nothing else matched on the line. A request waiting for the administrator cannot be matched.","يُطابق طلب الدفع فقط مع حركة تساوي إجماليه تمامًا ولا شيء آخر مطابق عليها. ولا يُطابق طلب بانتظار اعتماد مدير النظام."],
+    ["Undoing a payment request match keeps the request paid. Undoing a customer match cancels the receipt made from the line.","إلغاء مطابقة طلب الدفع يُبقي الطلب مدفوعًا. وإلغاء مطابقة العميل يُلغي سند القبض المسجّل من الحركة."],
     ["Matches cannot exceed the line amount. In a closed month, the line cannot change.","لا يمكن أن تتجاوز المطابقات مبلغ الحركة. وفي الشهر المُغلق لا يمكن تغيير الحركة."],
     ["Only the CFO can void a line.","المدير المالي وحده يمكنه إلغاء حركة."]
   ],
@@ -766,6 +772,32 @@ H("pay-alerts", "ACCOUNTANT CFO ADMIN", {
   ],
   tips: [
     ["From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.","من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة."]
+  ],
+});
+H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier Accounts","حسابات الموردين"],
+  what: ["Every supplier with what we owe them, invoices still to check or to request, and what was paid this year.","كل مورد مع المستحق علينا له، والفواتير المتبقية للتدقيق أو للطلب، والمدفوع هذا العام."],
+  steps: [
+    ["Read the tiles for the totals across all suppliers.","اقرأ البطاقات لمعرفة الإجماليات لكل الموردين."],
+    ["Search for a supplier, or choose **All suppliers** to see those with no activity too.","ابحث عن مورد، أو اختر **كل الموردين** لرؤية من ليس لهم حركة أيضًا.","#saf"],
+    ["Tap a supplier to open their account.","اضغط مورّدًا لفتح حسابه."],
+    ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
+  ],
+  tips: [
+    ["“We owe” comes from the books and includes VAT. Invoice amounts before a payment request are without VAT.","«المستحق علينا» من الدفاتر ويشمل الضريبة. مبالغ الفواتير قبل طلب الدفع بدون ضريبة."]
+  ],
+});
+H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier account","حساب المورد"],
+  what: ["One supplier: what we owe, invoices not paid yet, payment requests, recurring bills and a statement.","مورد واحد: المستحق علينا، والفواتير غير المدفوعة، وطلبات الدفع، والفواتير المتكررة، وكشف الحساب."],
+  steps: [
+    ["Read the tiles: what we owe now, invoices to check, checked invoices not yet in a request, and requests not paid yet.","اقرأ البطاقات: المستحق علينا الآن، والفواتير للتدقيق، والفواتير المُدققة غير الموجودة في طلب، والطلبات غير المدفوعة."],
+    ["Choose **From** and **To** and press **Show** for the statement and the payments in those dates.","اختر **من** و**إلى** واضغط **عرض** لكشف الحساب والمدفوعات في تلك الفترة.","#sacf"],
+    ["Tap an invoice, a payment request or a statement line to open it.","اضغط فاتورة أو طلب دفع أو سطرًا من الكشف لفتحه."],
+    ["Press **Excel** or **Print / PDF** to send the supplier a copy of the statement.","اضغط **إكسل** أو **طباعة / PDF** لإرسال نسخة من الكشف للمورد."]
+  ],
+  tips: [
+    ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
   ],
 });
 H("maintenance/:id", "ACCOUNTANT", {

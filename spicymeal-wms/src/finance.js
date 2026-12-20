@@ -686,6 +686,17 @@ function markPaid(db, user, prId, { paid_date, payment_ref, paid_from }) {
     (p) => tellPr(db, user, [p.created_by], 'REQUEST_DONE', `Payment request ${p.number} was paid`, null, p.id));
 }
 
+// Paid as the bank statement shows it: the CFO matches a bank line to an approved request. The CFO's approval —
+// and the administrator's, when the request needs it — must already be there; the bank line is the proof of payment.
+function markPaidFromBank(db, user, prId, { paid_date, payment_ref, paid_from, line_code }) {
+  cfoOnly(user); // paying is the CFO's step, from the bank statement too
+  const cur = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
+  if (cur && waitingOwner(cur)) throw conflict('This payment is above the limit and is waiting for the administrator to approve it');
+  return transition(db, user, prId, ['APPROVED'], 'PAID', { paid_by: user.id, paid_at: now(), paid_date, payment_ref, paid_from }, 'PAYMENT_PAID',
+    `paid on ${paid_date} from ${paid_from} (ref ${payment_ref}) — matched to bank line ${line_code}`,
+    (p) => tellPr(db, user, [p.created_by, p.approved_by].filter((u) => u && u !== user.id), 'REQUEST_DONE', `Payment request ${p.number} was paid`, 'Matched to the bank statement.', p.id));
+}
+
 const cancelRequest = (db, user, prId) => { accOnly(user); return transition(db, user, prId, ['SUBMITTED'], 'CANCELLED', { cancelled_at: now() }, 'PAYMENT_CANCELLED', 'cancelled by accounts',
   (p) => tellPr(db, user, roleUsers(db, CFO), 'REQUEST_UPDATE', `${user.name} withdrew payment request ${p.number}`, null, p.id)); };
 
@@ -725,5 +736,5 @@ module.exports = {
   listSupplierInvoices, getSupplierInvoice, updateSupplierInvoice, setInvoiceMatched,
   factoryYield, listPeriods, lockPeriod, unlockPeriod, listAudit,
   payableReceipts, payableJobs, createPaymentRequest, listPaymentRequests, getPaymentRequest,
-  approveRequest, ownerApprove, ownerLimit, rejectRequest, markPaid, cancelRequest, financeHome, receiptTotalsSql, ACTIVE_PR, canRead,
+  approveRequest, ownerApprove, ownerLimit, rejectRequest, markPaid, markPaidFromBank, waitingOwner, cancelRequest, financeHome, receiptTotalsSql, ACTIVE_PR, canRead,
 };

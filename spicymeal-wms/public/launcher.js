@@ -30,7 +30,7 @@ const APPS = [
     ['Bookkeeping', ['journals', 'petty', 'receivables', 'fixed-assets', 'vat', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
-  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
+  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
   { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard and the branch scorecard.', screens: ['dashboard', 'scorecard'] },
   { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/payslips', 'me/requests'] },

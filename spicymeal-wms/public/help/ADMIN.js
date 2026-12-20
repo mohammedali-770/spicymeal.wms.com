@@ -503,6 +503,32 @@ H("pay-alerts", "ACCOUNTANT CFO ADMIN", {
     ["From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.","من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة."]
   ],
 });
+H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier Accounts","حسابات الموردين"],
+  what: ["Every supplier with what we owe them, invoices still to check or to request, and what was paid this year.","كل مورد مع المستحق علينا له، والفواتير المتبقية للتدقيق أو للطلب، والمدفوع هذا العام."],
+  steps: [
+    ["Read the tiles for the totals across all suppliers.","اقرأ البطاقات لمعرفة الإجماليات لكل الموردين."],
+    ["Search for a supplier, or choose **All suppliers** to see those with no activity too.","ابحث عن مورد، أو اختر **كل الموردين** لرؤية من ليس لهم حركة أيضًا.","#saf"],
+    ["Tap a supplier to open their account.","اضغط مورّدًا لفتح حسابه."],
+    ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
+  ],
+  tips: [
+    ["“We owe” comes from the books and includes VAT. Invoice amounts before a payment request are without VAT.","«المستحق علينا» من الدفاتر ويشمل الضريبة. مبالغ الفواتير قبل طلب الدفع بدون ضريبة."]
+  ],
+});
+H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier account","حساب المورد"],
+  what: ["One supplier: what we owe, invoices not paid yet, payment requests, recurring bills and a statement.","مورد واحد: المستحق علينا، والفواتير غير المدفوعة، وطلبات الدفع، والفواتير المتكررة، وكشف الحساب."],
+  steps: [
+    ["Read the tiles: what we owe now, invoices to check, checked invoices not yet in a request, and requests not paid yet.","اقرأ البطاقات: المستحق علينا الآن، والفواتير للتدقيق، والفواتير المُدققة غير الموجودة في طلب، والطلبات غير المدفوعة."],
+    ["Choose **From** and **To** and press **Show** for the statement and the payments in those dates.","اختر **من** و**إلى** واضغط **عرض** لكشف الحساب والمدفوعات في تلك الفترة.","#sacf"],
+    ["Tap an invoice, a payment request or a statement line to open it.","اضغط فاتورة أو طلب دفع أو سطرًا من الكشف لفتحه."],
+    ["Press **Excel** or **Print / PDF** to send the supplier a copy of the statement.","اضغط **إكسل** أو **طباعة / PDF** لإرسال نسخة من الكشف للمورد."]
+  ],
+  tips: [
+    ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
+  ],
+});
 H("_intro", "ADMIN", {
   title: ["Administrator — how your day works","مدير النظام — كيف يسير يومك"],
   what: ["You approve what is above your limits, follow the business, and keep users, branches, items, staff and settings up to date.","توافق على ما يتجاوز حدودك، وتتابع سير العمل، وتحدّث المستخدمين والفروع والأصناف والموظفين والإعدادات."],
