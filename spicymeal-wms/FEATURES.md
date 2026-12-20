@@ -21,6 +21,8 @@ Each person has their own login and sees only the applications and screens their
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
 | Technician | Sees and finishes their own jobs |
 | Administrator | Users, branches, items, settings, staff and schedules |
+| HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
+| Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
 ## Home and getting around
 
@@ -239,6 +241,39 @@ stored.
   center, from the last schedule, the facts and the rules. Nothing is guessed: what it cannot decide is left
   open and listed. A draft is not in use until someone presses "Start using it".
 
+## HR
+
+What each person sees is decided by the server. Pay is shown only to HR, accounts, the CFO and the person themself;
+every time someone opens a person's pay it is recorded. Nothing is deleted.
+
+- **Employee files.** Personal details, ID or Iqama, contract, direct manager, usual working hours, bank IBAN and
+  GOSI number, on top of the staff list. Pay is kept as a history (each change has a start date and a reason).
+  Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
+- **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
+  to their file.
+- **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
+  selfie. A new phone waits for HR to approve it. Clocking works offline and is sent when the phone is back on
+  line (marked "sent late"). Drivers may clock out at any site.
+- **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
+  grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
+  board shows who is in today. Missed punches are fixed by a request.
+- **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
+  unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
+  up daily. Public holidays are kept by HR.
+- **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
+  a limit also to the CFO). Letters go straight to HR.
+- **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
+- **Payroll.** HR closes the attendance month, then makes the run: pro-rated pay, absence and unpaid leave,
+  sick-leave tiers, lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
+  and advance instalments. Accounts check it, the CFO approves it, then it is marked paid. The bank file (WPS)
+  is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
+  are posted to the books automatically.
+- **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
+  full month after; less on resignation), and a final settlement when someone leaves.
+- **Letters.** Salary and employment letters in English or Arabic with a reference number.
+- **Reports.** Headcount, payroll cost, attendance and leave.
+
 ## Messages, requests and the calendar
 
 - **Messages.** Write to one person, several people, a team or everyone in a job.
@@ -304,8 +339,8 @@ stored.
 ## Not built yet
 
 - Restaurant sales and till closings from LazyWait. The statements say so until that link is set up.
-- Payroll, leave and attendance.
-- A separate HR login and a read-only General Manager login.
+- A read-only General Manager login.
+- Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
 - Photos on maintenance requests.
 - Payment reminders by e-mail or SMS. Reminders appear inside the system only.

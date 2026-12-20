@@ -34,6 +34,9 @@ const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const CO = require('./costing');
+const HRC = require('./hr');
+const HT = require('./hrtime');
+const HP = require('./hrpay');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -539,6 +542,85 @@ route('GET', '/api/staff/:id', [ADM], ({ db, user, params }) => ST.getStaff(db, 
 route('PUT', '/api/staff/:id', [ADM], ({ db, user, params, body }) => ST.updateStaff(db, user, params.id, body));
 route('POST', '/api/staff/:id/leave', [ADM], ({ db, user, params, body }) => ST.markLeft(db, user, params.id, body));
 route('POST', '/api/staff/:id/return', [ADM], ({ db, user, params, body }) => ST.returnStaff(db, user, params.id, body));
+
+// HR. Most routes are open to every signed-in person: what each one may see or do is checked inside hr*.js
+// (their own file, their team as a direct manager, or everything for HR; pay only for HR, accounts and the CFO).
+const EVERYONE = [];
+// me: clocking in, my attendance, leave, payslips, advances, letters
+route('GET', '/api/hr/me/today', EVERYONE, ({ db, user }) => HT.myToday(db, user));
+route('POST', '/api/hr/me/punch', EVERYONE, ({ db, user, body }) => HT.punch(db, user, body), { maxBody: 3 * 1024 * 1024 });
+route('GET', '/api/hr/attendance', EVERYONE, ({ db, user, query }) => HT.myAttendance(db, user, query));
+route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches(db, user, query));
+route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));
+route('POST', '/api/hr/fixes', EVERYONE, ({ db, user, body }) => HT.askFix(db, user, body));
+route('GET', '/api/hr/leave', EVERYONE, ({ db, user, query }) => HT.myLeave(db, user, query));
+route('POST', '/api/hr/leave', EVERYONE, ({ db, user, body }) => HT.askLeave(db, user, body), { maxBody: 8 * 1024 * 1024 });
+route('GET', '/api/hr/leave/:id/document', EVERYONE, ({ db, user, params }) => HT.getLeaveDoc(db, user, params.id));
+route('GET', '/api/hr/leave-types', EVERYONE, ({ db, user }) => HT.leaveTypes(db, user));
+route('GET', '/api/hr/holidays', EVERYONE, ({ db, user, query }) => HT.listHolidays(db, user, query));
+route('GET', '/api/hr/me/payslips', EVERYONE, ({ db, user }) => HP.myPayslips(db, user));
+route('GET', '/api/hr/payslip', EVERYONE, ({ db, user, query }) => HP.payslip(db, user, query));
+route('GET', '/api/hr/me/advances', EVERYONE, ({ db, user }) => HP.myAdvances(db, user));
+route('POST', '/api/hr/advances', EVERYONE, ({ db, user, body }) => HP.askAdvance(db, user, body));
+route('GET', '/api/hr/me/letters', EVERYONE, ({ db, user }) => HP.myLetters(db, user));
+route('POST', '/api/hr/letters', EVERYONE, ({ db, user, body }) => HP.askLetter(db, user, body));
+route('GET', '/api/hr/letters/:id', EVERYONE, ({ db, user, params }) => HP.getLetter(db, user, params.id));
+// requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
+route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
+route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
+route('POST', '/api/hr/requests/:id/decide', EVERYONE, ({ db, user, params, body }) => HRC.decideRequest(db, user, params.id, body));
+route('POST', '/api/hr/requests/:id/cancel', EVERYONE, ({ db, user, params, body }) => HRC.cancelRequest(db, user, params.id, body));
+route('POST', '/api/hr/overtime', EVERYONE, ({ db, user, body }) => HT.planOvertime(db, user, body));
+// HR and managers
+route('GET', '/api/hr/home', EVERYONE, ({ db, user }) => HP.hrHome(db, user));
+route('GET', '/api/hr/board', EVERYONE, ({ db, user, query }) => HT.board(db, user, query));
+route('GET', '/api/hr/reports/attendance', EVERYONE, ({ db, user, query }) => HP.attendanceReport(db, user, query));
+route('GET', '/api/hr/people', EVERYONE, ({ db, user, query }) => HRC.listEmployees(db, user, query));
+route('GET', '/api/hr/people/:id', EVERYONE, ({ db, user, params }) => HRC.getEmployee(db, user, params.id));
+route('PUT', '/api/hr/people/:id', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.saveProfile(db, user, params.id, body));
+route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.addSalary(db, user, params.id, body));
+route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
+route('DELETE', '/api/hr/people/:id/login/:uid', ['HR_MANAGER', ADM], ({ db, user, params }) => HRC.unlinkLogin(db, user, params.id, params.uid));
+route('GET', '/api/hr/logins', ['HR_MANAGER', ADM], ({ db, user }) => HRC.linkableLogins(db, user));
+route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: 8 * 1024 * 1024 });
+route('GET', '/api/hr/documents/:id', EVERYONE, ({ db, user, params }) => HRC.getDocument(db, user, params.id));
+route('POST', '/api/hr/documents/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDocument(db, user, params.id, body));
+route('GET', '/api/hr/expiring', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HRC.expiringDocuments(db, user, query));
+route('GET', '/api/hr/sites', ['HR_MANAGER', ADM], ({ db, user }) => HRC.listSites(db, user));
+route('PUT', '/api/hr/sites', ['HR_MANAGER', ADM], ({ db, user, body }) => HRC.saveSite(db, user, body));
+route('GET', '/api/hr/phones', ['HR_MANAGER'], ({ db, user }) => HRC.pendingDevices(db, user));
+route('POST', '/api/hr/phones/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDevice(db, user, params.id, body));
+route('GET', '/api/hr/settings', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HRC.getSettings(db, user));
+route('PUT', '/api/hr/settings', ['HR_MANAGER'], ({ db, user, body }) => HRC.saveSettings(db, user, body));
+route('POST', '/api/hr/leave-types', ['HR_MANAGER'], ({ db, user, body }) => HT.saveLeaveType(db, user, null, body));
+route('PUT', '/api/hr/leave-types/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HT.saveLeaveType(db, user, params.id, body));
+route('PUT', '/api/hr/leave-opening', ['HR_MANAGER'], ({ db, user, body }) => HT.setOpening(db, user, body));
+route('POST', '/api/hr/holidays', ['HR_MANAGER'], ({ db, user, body }) => HT.saveHolidays(db, user, body));
+route('DELETE', '/api/hr/holidays/:day', ['HR_MANAGER'], ({ db, user, params }) => HT.removeHoliday(db, user, params.day));
+route('GET', '/api/hr/months', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HT.monthStatus(db, user, query));
+route('POST', '/api/hr/months/close', ['HR_MANAGER'], ({ db, user, body }) => HT.closeMonth(db, user, body));
+route('POST', '/api/hr/months/reopen', ['HR_MANAGER'], ({ db, user, body }) => HT.reopenMonth(db, user, body));
+route('GET', '/api/hr/reports/headcount', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HP.headcount(db, user, query));
+route('GET', '/api/hr/reports/leave', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HP.leaveReport(db, user));
+// payroll, advances, end of service (HR, accounts and the CFO)
+const PAYR = ['HR_MANAGER', ACC, CFO];
+route('GET', '/api/hr/payroll', PAYR, ({ db, user }) => HP.listPayruns(db, user));
+route('POST', '/api/hr/payroll', ['HR_MANAGER'], ({ db, user, body }) => HP.createRun(db, user, body));
+route('GET', '/api/hr/payroll/:id', PAYR, ({ db, user, params }) => HP.getPayrun(db, user, params.id));
+route('POST', '/api/hr/payroll/:id/recalc', ['HR_MANAGER'], ({ db, user, params }) => HP.recalcRun(db, user, params.id));
+route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItem(db, user, params.id, body));
+route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
+route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
+route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params }) => HP.bankFile(db, user, params.id));
+route('GET', '/api/hr/reports/payroll', PAYR, ({ db, user, query }) => HP.payrollCost(db, user, query));
+route('GET', '/api/hr/advances', PAYR, ({ db, user }) => HP.listAdvances(db, user));
+route('POST', '/api/hr/advances/:id/pay', ['HR_MANAGER', ACC], ({ db, user, params, body }) => HP.payAdvance(db, user, params.id, body));
+route('POST', '/api/hr/advances/:id/pause', ['HR_MANAGER'], ({ db, user, params, body }) => HP.pauseAdvance(db, user, params.id, body));
+route('GET', '/api/hr/eosb', PAYR, ({ db, user }) => HP.eosbReport(db, user));
+route('GET', '/api/hr/settlements', PAYR, ({ db, user }) => HP.listSettlements(db, user));
+route('POST', '/api/hr/people/:id/settlement-preview', ['HR_MANAGER'], ({ db, user, params, body }) => HP.settlementPreview(db, user, params.id, body));
+route('POST', '/api/hr/people/:id/settlement', ['HR_MANAGER'], ({ db, user, params, body }) => HP.createSettlement(db, user, params.id, body));
+route('POST', '/api/hr/settlements/:id', PAYR, ({ db, user, params, body }) => HP.stepSettlement(db, user, params.id, body));
 // Bank statement: import, matching and monthly reconciliation (role checks are repeated inside bank.js)
 route('GET', '/api/bank/accounts', RSEE, ({ db, user }) => BK.listAccounts(db, user));
 route('POST', '/api/bank/accounts', [CFO], ({ db, user, body }) => BK.saveAccount(db, user, null, body));
@@ -595,12 +677,19 @@ route('PUT', '/api/maint/technicians/:id', [SUP], ({ db, user, params, body }) =
 route('GET', '/api/maint/costs', SEE, ({ db, user, query }) => M.costReport(db, user, query));
 route('GET', '/api/maint/bills', SEE, ({ db, user, query }) => M.contractorBills(db, user, query));
 
+// Whether the login belongs to a person in the staff list (clocking in, leave, payslips) and has a team to approve for.
+function hrFlags(db, u) {
+  const l = db.prepare('SELECT staff_id FROM hr_logins WHERE user_id=?').get(u.id);
+  const team = l ? db.prepare("SELECT COUNT(*) n FROM hr_profiles p JOIN staff s ON s.id=p.staff_id WHERE p.manager_staff_id=? AND s.status='ACTIVE'").get(l.staff_id).n : 0;
+  return { staff_id: l?.staff_id ?? null, team_size: team };
+}
 function publicUser(db, u) {
   const b = u.branch_id ? db.prepare('SELECT branch_code, branch_name FROM branches WHERE id=?').get(u.branch_id) : null;
   const w = u.role === MGR ? db.prepare('SELECT id, name, code FROM warehouses WHERE id=?').get(u.warehouse_id || 1) : null;
   return { id: u.id, name: u.name, email: u.email, role: u.role, branch_id: u.branch_id, branch_name: b?.branch_name ?? null,
     warehouse_id: w?.id ?? null, warehouse_name: w?.name ?? null, warehouse_code: w?.code ?? null, driver_id: u.driver_id ?? null,
     must_change_password: !!u.must_change_password,
+    ...hrFlags(db, u),
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
@@ -656,7 +745,8 @@ function createServer({ dbFile, timers = true }) {
     // the books: bank rules, then the automatic entries (so statements open fast), then the daily reminders
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
-    try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); } };
+    try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
+    try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
