@@ -419,7 +419,7 @@ const requestReady = (l) => l.direction === 'DEBIT' && !l.aside_at && !l.void_at
  *   REQUEST       an approved payment request — matching marks it paid with the bank's date and reference
  *   REQUEST_PAID  a request the CFO already marked paid — matching only ties it to this bank line
  */
-function suggestRequests(db, line, search) {
+function suggestRequests(db, line, search, user) {
   if (line.direction !== 'DEBIT' || line.available_h <= 0) return [];
   const lineText = `${line.description} ${line.beneficiary || ''} ${line.reference || ''}`;
   const lineTokens = tokens(lineText), refText = norm(lineText) || '', digits = lineText.replace(/\s+/g, '').toUpperCase();
@@ -440,7 +440,7 @@ function suggestRequests(db, line, search) {
     else if (when && line.txn_date >= addDays(when, -1) && dd <= 30) { score += 10; reasons.push('Paid after approval'); }
     if (!(q || score >= 50)) continue;
     const waiting = r.status === 'APPROVED' && r.needs_owner && !r.owner_approved_at;
-    const why = waiting ? 'Waiting for the administrator to approve' : r.total_h !== line.amount_h ? 'The amount is different' : !ready ? 'Only a line with nothing else matched' : null;
+    const why = waiting ? 'Waiting for the administrator to approve' : r.status === 'APPROVED' && user?.role !== 'CFO' ? 'Only the CFO marks a request paid' : r.total_h !== line.amount_h ? 'The amount is different' : !ready ? 'Only a line with nothing else matched' : null;
     out.push({ kind: r.status === 'PAID' ? 'REQUEST_PAID' : 'REQUEST', score, reasons, matchable: !why, why, amount_h: r.total_h, days_apart: dd, date: when, ...r });
   }
   return out;
@@ -458,6 +458,8 @@ function matchRequest(db, user, lineId, body) {
     if (pr.total_h !== l.amount_h) throw conflict(`${pr.number} is SAR ${sar(pr.total_h)} but the bank line is SAR ${sar(l.amount_h)}. A payment request is matched only to a line of exactly its amount.`);
     let markedPaid = false;
     if (pr.status === 'APPROVED') {
+      // paying is the CFO's step: accounts match only requests the CFO has already marked paid (Ahmed, 2026-12-20)
+      if (user.role !== 'CFO') throw new AppError(403, 'Only the CFO marks a payment request paid. Accounts can match it once it is marked paid.');
       const from = `${l.account_name}${l.account_bank ? ` · ${l.account_bank}` : ''}`.slice(0, 120);
       require('./finance').markPaidFromBank(db, user, pr.pr_id, { paid_date: l.txn_date, payment_ref: (l.reference || l.code).slice(0, 80), paid_from: from, line_code: l.code });
       markedPaid = true;
@@ -595,7 +597,7 @@ function getLine(db, user, lineId, { search } = {}) {
     FROM gl_bank_posts g JOIN payment_requests pr ON pr.id=g.pr_id JOIN suppliers s ON s.id=pr.supplier_id LEFT JOIN users u ON u.id=g.by_user WHERE g.line_id=? AND g.kind='REQUEST'`).get(l.id) || null;
   l.receipts = db.prepare(`SELECT r.id, r.number, r.receipt_date, r.amount_h, r.bank_made, r.customer_id, c.name AS customer_name, u.name AS by_name, r.created_at
     FROM cust_receipts r JOIN customers c ON c.id=r.customer_id JOIN users u ON u.id=r.created_by WHERE r.bank_line_id=? AND r.status='POSTED' ORDER BY r.id`).all(l.id);
-  l.suggestions = !l.can_edit ? [] : l.direction === 'DEBIT' ? [...suggestRequests(db, l, q), ...suggest(db, l, q)].sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25) : suggestCustomers(db, l, q);
+  l.suggestions = !l.can_edit ? [] : l.direction === 'DEBIT' ? [...suggestRequests(db, l, q, user), ...suggest(db, l, q)].sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25) : suggestCustomers(db, l, q);
   delete l.fingerprint;
   return l;
 }

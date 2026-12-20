@@ -211,7 +211,7 @@ H("_intro", "ACCOUNTANT", {
     ["In **Supplier Invoices**, check each invoice and mark it as checked.","في **فواتير الموردين**، دقّق كل فاتورة وحدّدها كمُدققة."],
     ["In **Payment Requests**, send the checked invoices of one supplier to the CFO.","في **طلبات الدفع**، أرسل الفواتير المُدققة لمورد واحد إلى المدير المالي."],
     ["Check **Payables Calendar** and **Due Payments**, and record recurring payments as you pay them.","راجع **تقويم المستحقات** و**المدفوعات المستحقة**، وسجّل المدفوعات المتكررة عند دفعها."],
-    ["Import the bank file in **Bank Statement** every few days and match each line: payment requests are marked paid, and money from customers pays their invoices.","استورد ملف البنك في **كشف الحساب البنكي** كل بضعة أيام وطابق كل حركة: تُسجّل طلبات الدفع مدفوعة، ويسدد المبلغ الوارد من العملاء فواتيرهم."],
+    ["Import the bank file in **Bank Statement** every few days and match each line: payment requests the CFO marked paid are tied to their line, and money from customers pays their invoices.","استورد ملف البنك في **كشف الحساب البنكي** كل بضعة أيام وطابق كل حركة: تُربط طلبات الدفع التي سجّلها المدير المالي مدفوعة بحركتها، ويسدد المبلغ الوارد من العملاء فواتيرهم."],
     ["Open **Supplier Accounts** to see what each supplier is owed, their open invoices and their statement.","افتح **حسابات الموردين** لترى المستحق لكل مورد وفواتيره المفتوحة وكشف حسابه."],
     ["Each week, check **Payment Reports** and compare supplier statements in **Statement Check**.","كل أسبوع، راجع **تقارير المدفوعات** وقارن كشوف الموردين في **مطابقة كشف الحساب**."],
     ["At month end, update **Item Costs**, run the **Books Check**, then close the month in **Month-End**.","في نهاية الشهر، حدّث **تكاليف الأصناف**، وشغّل **فحص الدفاتر**، ثم أقفل الشهر من **إقفال الشهر**."],
@@ -705,7 +705,7 @@ H("bank/lines/:id", "ACCOUNTANT", {
   what: ["Match one bank statement line to the payments it covers, or set it aside.","طابق حركة بنكية مع المدفوعات التي تغطيها، أو نحّها جانبًا."],
   steps: [
     ["Look at the suggested matches and press **Match** on the right one.","راجع المطابقات المقترحة واضغط **مطابقة** على الصحيحة.","#sug"],
-    ["For a payment request (approved), press **Match**: it is marked paid with the bank line date and reference, and its invoices show as paid.","لطلب دفع (معتمد)، اضغط **مطابقة**: يُسجّل مدفوعًا بتاريخ الحركة البنكية ومرجعها، وتظهر فواتيره مدفوعة."],
+    ["An approved payment request is marked paid by the CFO only: it shows here but cannot be matched until then. A request already marked paid can be matched to its line.","طلب الدفع المعتمد يسجّله المدير المالي وحده مدفوعًا: يظهر هنا لكن لا يمكن مطابقته قبل ذلك. ويمكن مطابقة الطلب المسجّل مدفوعًا مع حركته."],
     ["For money in from a customer, press **Match** on the invoice: the money received is recorded and pays that invoice first, then the oldest.","للمبلغ الوارد من عميل، اضغط **مطابقة** على الفاتورة: يُسجّل المبلغ المستلم ويسدد تلك الفاتورة أولًا ثم الأقدم."],
     ["For a due payment, enter the amount; the payment is recorded on the bank line date.","للدفعة المستحقة، أدخل المبلغ؛ وتُسجّل الدفعة بتاريخ الحركة البنكية."],
     ["For an estimate, press **Record the invoice** first.","للمبلغ التقديري، اضغط **تسجيل الفاتورة** أولًا."],
