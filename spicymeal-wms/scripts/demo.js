@@ -114,7 +114,7 @@ for (const off of [-2, -1]) {
     S.acceptOrder(db, fmgr, o.id, { lines: [] });
     return { o, u };
   });
-  S.applyDefaultRoutes(db, fmgr, date);
+  S.applyDefaultRoutes(db, mgr, date); // the warehouse manager chooses the cars for factory orders too
   S.dispatch(db, fmgr, { order_ids: placed2.map((x) => x.o.id) });
   for (const { o, u } of placed2) {
     const full = S.getOrder(db, u, o.id);
@@ -131,13 +131,18 @@ for (const b of ['Jish', 'Awjam', 'Safwa', 'Qurtuba']) {
 // History: mark delivered ~40 minutes after loading (demo only)
 db.exec(`UPDATE orders SET dispatched_at = order_date || 'T04:30:00.000Z',
   delivered_at = order_date || 'T05:' || printf('%02d', 10 + (id % 45)) || ':00.000Z',
-  delivered_by = (SELECT u.id FROM driver_assignments da JOIN users u ON u.role='DRIVER' AND u.driver_id=da.driver_id WHERE da.order_id=orders.id)
+  delivered_by = (SELECT u.id FROM order_sections s JOIN users u ON u.role='DRIVER' AND u.driver_id=s.driver_id WHERE s.order_id=orders.id LIMIT 1)
   WHERE status='RECEIVED' AND delivered_at IS NULL`);
+db.exec(`UPDATE order_sections SET loaded_at = (SELECT dispatched_at FROM orders o WHERE o.id=order_id), delivered_at = (SELECT delivered_at FROM orders o WHERE o.id=order_id)
+  WHERE order_id IN (SELECT id FROM orders WHERE status='RECEIVED')`);
+// Usual cars by section: frozen and chicken travel together in Driver 3's car; other sections follow the branch's driver.
+const drv3 = db.prepare("SELECT id FROM drivers WHERE name='Driver 3'").get().id;
+for (const sec of ['Frozen Items', 'Chicken']) S.setSectionDriver(db, mgr, { section: sec, driver_id: drv3 });
 // Today: factory accepts Jish + Awjam and routes them → Driver 1 has a factory pickup waiting
 const fToday = db.prepare(`SELECT o.id FROM orders o JOIN branches b ON b.id=o.branch_id
   WHERE o.warehouse_id=2 AND o.order_date=? AND b.branch_name IN ('Jish','Awjam')`).all(today);
 fToday.forEach((o) => S.acceptOrder(db, fmgr, o.id, { lines: [] }));
-S.applyDefaultRoutes(db, fmgr, today);
+S.applyDefaultRoutes(db, mgr, today); // the warehouse manager chooses the cars for factory orders too
 const drv = (n) => db.prepare("SELECT * FROM users WHERE role='DRIVER' AND driver_id=?").get(drivers[n]);
 const t1 = S.createTask(db, mgr, { driver_id: drivers['Driver 1'], title: 'Pick up paper cups from ABC Food', details: '2 cartons — invoice 7781', due_date: dayOffset(-2) });
 S.completeTask(db, drv('Driver 1'), t1.id, { note: 'Collected 2 cartons' });

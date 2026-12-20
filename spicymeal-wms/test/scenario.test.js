@@ -52,7 +52,7 @@ test('Section 24 — complete day', () => {
   S.assignOrder(db, mgr, o3.id, { driver_id: driver('Driver 2'), sequence: 1 });
   const pk = S.picking(db, mgr, D);
   const d1 = pk.drivers.find((d) => d.name === 'Driver 1');
-  assert.deepEqual(d1.orders.map((o) => o.branch_name), ['Jish', 'Awjam']);
+  assert.deepEqual(d1.stops.map((o) => o.branch_name), ['Jish', 'Awjam']);
   assert.equal(d1.item_totals[0].quantity, 35);
 
   S.dispatch(db, mgr, { order_ids: [o1.id, o2.id, o3.id] });
@@ -166,18 +166,20 @@ test('factory: separate orders, isolation between managers, production, accounta
   assert.equal(S.inventory(db, fmgr).length, 34);
   assert.equal(S.inventory(db, mgr).length, 87);
 
-  // Factory flow to the branch — same drivers, own picking list
+  // Factory flow to the branch — the warehouse manager chooses the cars for factory orders too
   S.acceptOrder(db, fmgr, fo.id, { version: fo.version, lines: [{ item_id: WINGS, accepted_quantity: 25 }] });
   assert.equal(S.stockOf(db, WINGS), 135);
   assert.equal(S.stockOf(db, NUG), 40, 'untouched line accepted at requested qty');
   const l = S.itemLedger(db, fmgr, WINGS);
   assert.equal(l.transactions[0].warehouse_id ?? 2, 2);
   assert.equal(db.prepare('SELECT DISTINCT warehouse_id w FROM inventory_transactions WHERE item_id=?').get(WINGS).w, 2);
-  S.applyDefaultRoutes(db, fmgr, D);
+  assert.throws(() => S.applyDefaultRoutes(db, fmgr, D), /warehouse manager/);
+  S.applyDefaultRoutes(db, mgr, D);
   assert.equal(S.getOrder(db, fmgr, fo.id).driver_id, driver('Driver 1'));
-  assert.equal(S.getOrder(db, mgr, wo.id).status, 'SUBMITTED', 'factory routes did not touch warehouse order');
-  assert.equal(S.picking(db, mgr, D).drivers.flatMap((d) => d.orders).length, 0);
-  assert.throws(() => S.dispatch(db, mgr, { order_ids: [fo.id] }), /not found/i);
+  assert.equal(S.getOrder(db, mgr, wo.id).status, 'SUBMITTED', 'routes did not touch the warehouse order still waiting');
+  assert.deepEqual(S.picking(db, mgr, D).drivers.find((d) => d.name === 'Driver 1').sections, ['Chicken']);
+  assert.equal(S.picking(db, fmgr, D).can_assign, false);
+  assert.throws(() => S.dispatch(db, fmgr, { order_ids: [wo.id] }), /not found/i);
   S.dispatch(db, fmgr, { order_ids: [fo.id] });
   S.confirmReceiving(db, jish, fo.id, { lines: [{ item_id: WINGS, received_quantity: 24 }, { item_id: NUG, received_quantity: 0 }] });
   assert.equal(S.managerHome(db, fmgr).counts.receiving_differences, 1);
@@ -293,6 +295,136 @@ test('branch open-order rules: edit until accepted, one open order per source', 
   assert.ok(fmgr);
 });
 
+test('branch orders both sources in one go; each manager gets its own part', () => {
+  const { db, mgr, fmgr, user, item } = setup();
+  const T = S.today(), jish = user('jish');
+  const FF = item('W0001'), JUICE = item('W0014'), WINGS = item('F0006');
+  assert.equal(S.dayOrderDates(db, jish).suggested_date, T);
+  // a draft for both, then sent
+  let day = S.saveDayOrder(db, jish, { date: T, lines: [{ item_id: FF, quantity: 5 }, { item_id: WINGS, quantity: 8 }] });
+  assert.deepEqual(day.parts.map((p) => [p.source.code, p.order.status]), [['WH', 'DRAFT'], ['FAC', 'DRAFT']]);
+  day = S.saveDayOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 5 }, { item_id: JUICE, quantity: 2 }, { item_id: WINGS, quantity: 8 }] });
+  assert.deepEqual(day.parts.map((p) => [p.source.code, p.order.status, p.order.lines.length]), [['WH', 'SUBMITTED', 2], ['FAC', 'SUBMITTED', 1]]);
+  const wo = day.parts[0].order, fo = day.parts[1].order;
+  assert.deepEqual(S.listOrders(db, mgr, { date: T }).map((o) => o.id), [wo.id], 'warehouse manager gets the warehouse part');
+  assert.deepEqual(S.listOrders(db, fmgr, { date: T }).map((o) => o.id), [fo.id], 'factory manager gets the factory part');
+  assert.equal(S.dayOrderDates(db, jish).free_dates.includes(T), false);
+  // the factory accepts its part; the branch can still change the warehouse part, not the factory one
+  S.acceptOrder(db, fmgr, fo.id, { lines: [] });
+  day = S.branchDayOrder(db, jish, T);
+  assert.deepEqual(day.parts.map((p) => p.editable), [true, false]);
+  assert.throws(() => S.saveDayOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 6 }, { item_id: WINGS, quantity: 9 }] }), /Factory: Already accepted/);
+  day = S.saveDayOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 6 }, { item_id: WINGS, quantity: 8 }] });
+  assert.equal(day.parts[0].order.lines.find((l) => l.item_id === FF).requested_quantity, 6);
+  assert.throws(() => S.saveDayOrder(db, jish, { date: T, submit: true, lines: [{ item_id: WINGS, quantity: 8 }] }), /already sent/);
+  // a draft part left empty is removed
+  const T1 = S.addDays(T, 1), awjam = user('awjam');
+  S.saveDayOrder(db, awjam, { date: T1, lines: [{ item_id: FF, quantity: 1 }, { item_id: WINGS, quantity: 1 }] });
+  day = S.saveDayOrder(db, awjam, { date: T1, submit: true, lines: [{ item_id: FF, quantity: 1 }] });
+  assert.deepEqual(day.parts.map((p) => p.order?.status ?? null), ['SUBMITTED', null]);
+  assert.throws(() => S.saveDayOrder(db, awjam, { date: T1, submit: true, lines: [] }), /at least one/);
+});
+
+test('cars by section: frozen and chicken in one car, dry and drinks in another', () => {
+  const { db, mgr, fmgr, user, item, driver } = setup();
+  const T = S.today(), jish = user('jish'), awjam = user('awjam');
+  const FF = item('W0001'), OIL = item('W0009'), JUICE = item('W0014'), WINGS = item('F0006');
+  const d1 = driver('Driver 1'), d2 = driver('Driver 2');
+  const orderOf = (u, lines) => {
+    const day = S.saveDayOrder(db, u, { date: T, submit: true, lines });
+    const [w, f] = day.parts.map((p) => p.order);
+    S.acceptOrder(db, mgr, w.id, { lines: [] });
+    S.acceptOrder(db, fmgr, f.id, { lines: [] });
+    return [w.id, f.id];
+  };
+  const [jw, jf] = orderOf(jish, [{ item_id: FF, quantity: 10 }, { item_id: OIL, quantity: 2 }, { item_id: JUICE, quantity: 6 }, { item_id: WINGS, quantity: 20 }]);
+  const [aw, af] = orderOf(awjam, [{ item_id: FF, quantity: 4 }, { item_id: JUICE, quantity: 3 }, { item_id: WINGS, quantity: 5 }]);
+  assert.deepEqual(S.getOrder(db, mgr, jw).sections.map((x) => x.section), ['Beverages', 'Dry Items & Cheese', 'Frozen Items']);
+
+  // only the warehouse manager chooses cars
+  assert.throws(() => S.setSectionDriver(db, fmgr, { section: 'Chicken', driver_id: d1 }), /warehouse manager/);
+  assert.throws(() => S.assignSections(db, fmgr, { date: T, section: 'Chicken', driver_id: d1 }), /warehouse manager/);
+  assert.throws(() => S.setSectionDriver(db, mgr, { section: 'Nope', driver_id: d1 }), /Unknown section/);
+  for (const sec of ['Frozen Items', 'Chicken']) S.setSectionDriver(db, mgr, { section: sec, driver_id: d1 });
+  S.assignSections(db, mgr, { date: T, section: 'Dry Items & Cheese', driver_id: d2 });
+  assert.equal(S.getOrder(db, mgr, jw).status, 'ACCEPTED', 'drinks still have no car');
+  // usual cars: frozen + chicken → Driver 1; drinks have no usual car, so the branch's driver (Driver 1)
+  S.applyDefaultRoutes(db, mgr, T);
+  S.assignSections(db, mgr, { date: T, section: 'Beverages', driver_id: d2 });
+  assert.equal(S.getOrder(db, mgr, jw).status, 'ASSIGNED');
+  assert.equal(S.getOrder(db, mgr, jw).driver_name, 'Driver 1 · Driver 2');
+
+  const pk = S.picking(db, mgr, T);
+  const car1 = pk.drivers.find((d) => d.id === d1), car2 = pk.drivers.find((d) => d.id === d2);
+  assert.deepEqual(car1.sections.sort(), ['Chicken', 'Frozen Items']);
+  assert.deepEqual(car2.sections.sort(), ['Beverages', 'Dry Items & Cheese']);
+  assert.deepEqual(car1.stops.map((x) => x.branch_name), ['Jish', 'Awjam'], 'branch stop order kept');
+  assert.equal(car1.item_totals.find((i) => i.item_code === 'W0001').quantity, 14);
+  assert.equal(car1.item_totals.find((i) => i.item_code === 'F0006').quantity, 25);
+  assert.equal(car2.item_totals.find((i) => i.item_code === 'W0014').quantity, 9);
+  assert.deepEqual(car1.pickups.map((p) => p.source_code), ['WH', 'FAC']);
+  assert.equal(pk.unassigned.length, 0);
+  assert.equal(S.picking(db, fmgr, T).drivers.find((d) => d.id === d1).item_totals.map((i) => i.item_code).join(), 'F0006', 'factory sees only its part');
+
+  // Driver 1 loads at the warehouse: frozen goes, the order waits for the drinks car and the factory
+  const drv1 = db.prepare('SELECT * FROM users WHERE role=? AND driver_id=?').get('DRIVER', d1);
+  const drv2 = db.prepare('SELECT * FROM users WHERE role=? AND driver_id=?').get('DRIVER', d2);
+  let r = S.driverRoute(db, drv1);
+  assert.deepEqual(r.pickups.map((p) => [p.source_code, p.sections.join('+')]), [['WH', 'Frozen Items'], ['FAC', 'Chicken']]);
+  S.driverPickup(db, drv1, { source: 1, date: T });
+  assert.equal(S.getOrder(db, mgr, jw).status, 'ASSIGNED');
+  // frozen is loaded: its quantities are locked, the drinks can still change
+  assert.throws(() => S.acceptOrder(db, mgr, jw, { lines: [{ item_id: FF, accepted_quantity: 9 }] }), /already loaded/);
+  S.acceptOrder(db, mgr, jw, { lines: [{ item_id: JUICE, accepted_quantity: 5 }] });
+  assert.throws(() => S.assignSections(db, mgr, { order_id: jw, section: 'Frozen Items', driver_id: d2 }), /already loaded/);
+  S.dispatch(db, mgr, { driver_id: d2, date: T });
+  assert.equal(S.getOrder(db, mgr, jw).status, 'DISPATCHED', 'every section of the warehouse part is loaded');
+  assert.equal(S.getOrder(db, fmgr, jf).status, 'ASSIGNED');
+  S.dispatch(db, fmgr, { driver_id: d1, date: T });
+  assert.equal(S.getOrder(db, fmgr, jf).status, 'DISPATCHED');
+  assert.equal(S.getOrder(db, fmgr, af).status, 'DISPATCHED');
+
+  // one stop per branch: Driver 1 delivers frozen + chicken to Jish together
+  r = S.driverRoute(db, drv1);
+  const jishStop = r.stops.find((x) => x.branch_name === 'Jish');
+  assert.deepEqual(jishStop.order_ids.sort(), [jw, jf].sort());
+  S.driverDeliver(db, drv1, null, { branch_id: jish.branch_id, date: T });
+  assert.ok(S.getOrder(db, fmgr, jf).delivered_at, 'factory part: its only section delivered');
+  assert.equal(S.getOrder(db, mgr, jw).delivered_at, null, 'the drinks car has not been yet');
+  S.driverDeliver(db, drv2, null, { branch_id: jish.branch_id, date: T });
+  assert.ok(S.getOrder(db, mgr, jw).delivered_at);
+  assert.throws(() => S.driverDeliver(db, drv2, null, { branch_id: jish.branch_id, date: T }), /Already/);
+
+  // a shortage on frozen counts against Driver 1, not Driver 2
+  S.confirmReceiving(db, jish, jw, { lines: [{ item_id: FF, received_quantity: 8 }, { item_id: OIL, received_quantity: 2 }, { item_id: JUICE, received_quantity: 5 }] });
+  const st = S.driverStats(db, mgr, {}).drivers;
+  assert.equal(st.find((x) => x.id === d1).units_short, 2);
+  assert.equal(st.find((x) => x.id === d2).units_short, 0);
+  assert.equal(st.find((x) => x.id === d1).stops, 4);
+  assert.equal(S.driverProfile(db, mgr, d2).deliveries.length, 2);
+  assert.ok(aw);
+});
+
+test('orders from before sections get one section row per category, with their driver', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swms-')), 'old.db');
+  let { db } = openDb(file);
+  const u = (e) => db.prepare('SELECT * FROM users WHERE email=?').get(e);
+  const it = (c) => db.prepare('SELECT id FROM items WHERE item_code=?').get(c).id;
+  const mgr = u('warehouse'), jish = u('jish');
+  const o = S.saveBranchOrder(db, jish, { date: D, submit: true, lines: [{ item_id: it('W0001'), quantity: 3 }, { item_id: it('W0014'), quantity: 2 }] });
+  S.acceptOrder(db, mgr, o.id, { lines: [] });
+  // as an older version left it: one driver for the whole order, dispatched, no section rows
+  db.exec(`DELETE FROM order_sections; DELETE FROM app_meta WHERE key='orders.sections';
+    INSERT INTO driver_assignments (order_id, driver_id, sequence) VALUES (${o.id}, 2, 4);
+    UPDATE orders SET status='DISPATCHED', dispatched_at='2026-01-01T05:00:00.000Z' WHERE id=${o.id};`);
+  db.close();
+  ({ db } = openDb(file));
+  const rows = db.prepare('SELECT section, driver_id, sequence, loaded_at FROM order_sections WHERE order_id=? ORDER BY section').all(o.id);
+  assert.deepEqual(rows.map((r) => [r.section, r.driver_id, r.sequence, !!r.loaded_at]), [['Beverages', 2, 4, true], ['Frozen Items', 2, 4, true]]);
+  db.close();
+});
+
 test('drivers: route, pickup, delivery, tasks, tracking', () => {
   const { db, mgr, fmgr, user, item, driver } = setup();
   const T = S.today();
@@ -306,11 +438,11 @@ test('drivers: route, pickup, delivery, tasks, tracking', () => {
   const f = S.saveBranchOrder(db, jish, { date: T, source: 2, submit: true, lines: [{ item_id: WINGS, quantity: 8 }] });
   [a, b].forEach((o) => S.acceptOrder(db, mgr, o.id, { lines: [] }));
   S.acceptOrder(db, fmgr, f.id, { lines: [] });
-  S.applyDefaultRoutes(db, mgr, T);   // Jish + Awjam → Driver 1
-  S.applyDefaultRoutes(db, fmgr, T);  // Jish factory → Driver 1
+  S.applyDefaultRoutes(db, mgr, T);   // Jish + Awjam, warehouse and factory → Driver 1
 
   let r = S.driverRoute(db, d1);
-  assert.equal(r.stops.length, 3);
+  assert.equal(r.stops.length, 2, 'one stop per branch: Jish gets its warehouse and factory parts together');
+  assert.deepEqual(r.stops.find((x) => x.branch_name === 'Jish').parts.map((p) => p.section), ['Chicken', 'Frozen Items']);
   assert.deepEqual(r.pickups.map((p) => p.source_code).sort(), ['FAC', 'WH']);
   const whPick = r.pickups.find((p) => p.source_code === 'WH');
   assert.equal(whPick.totals.find((x) => x.item_code === 'W0001').quantity, 15);
@@ -329,7 +461,7 @@ test('drivers: route, pickup, delivery, tasks, tracking', () => {
   assert.ok(S.getOrder(db, mgr, a.id).delivered_at);
   assert.equal(S.getOrder(db, mgr, a.id).status, 'DISPATCHED', 'branch still has to confirm');
   r = S.driverRoute(db, d1);
-  assert.deepEqual(r.stops.map((x) => x.stage).sort(), ['DELIVERED', 'ON_THE_WAY', 'TO_LOAD']);
+  assert.deepEqual(r.stops.map((x) => [x.branch_name, x.stage]), [['Jish', 'TO_LOAD'], ['Awjam', 'ON_THE_WAY']], 'Jish still waits for its factory part');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM inventory_transactions').get().n, 4, 'driver actions post no stock (opening + 3 acceptances)');
 
   // branch receives with a shortage → counted against the driver

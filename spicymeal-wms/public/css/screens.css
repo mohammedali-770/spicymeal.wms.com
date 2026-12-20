@@ -205,6 +205,15 @@
 .order-list .cat { position: sticky; top: var(--hud-h); z-index: 2; display: flex; justify-content: space-between; padding: 8px 16px; background: var(--head); border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: var(--t-xs); font-weight: 650; }
 [dir="rtl"] .order-list .cat { letter-spacing: 0; font-size: var(--t-sm); }
 .peek .order-list .cat { top: 0; }
+/* one order for the day: a header per source (factory / warehouse) above its categories */
+.order-list .src-head { position: static; align-items: center; gap: 10px; padding: 12px 16px; background: var(--panel); border-top: 2px solid var(--line-2); color: var(--ink); font-size: var(--t-sm); }
+.order-list .part:first-child .src-head { border-top: 0; }
+.order-list .src-head > span:first-child { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.order-list .src-head .muted { margin-inline-start: auto; font-weight: 500; }
+/* drivers & picking: a section's chip and the "sections → cars" table */
+.sec-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--head); border: 1px solid var(--line); font-size: var(--t-xs); font-weight: 650; }
+.stop .part-h .mini-sel { max-width: 130px; }
+.stop .part-h { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .order-list .irow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); transition: background-color var(--dur-1); }
 .order-list .irow:last-child { border-bottom: 0; }
 .order-list .irow.has { background: var(--gold-tint); box-shadow: inset 3px 0 0 var(--p-gold-400); }

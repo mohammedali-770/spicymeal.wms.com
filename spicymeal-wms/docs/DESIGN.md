@@ -123,9 +123,10 @@ Anytime: Supplier Receiving (+ledger), Stock Count (± ledger), Inventory view
    waiting dispatch, waiting receiving, discrepancies; stock alerts.
 2. *Daily Orders* — date + branch + status filters; open order → edit
    accepted qty with live available-stock column → Accept / Reject.
-3. *Drivers & Picking* — accepted orders for a date grouped Driver → Branch;
-   change driver & sequence; "apply default routes"; per-driver picking sheet
-   (branch → item → qty, plus driver total per item); Dispatch.
+3. *Drivers & Picking* — accepted warehouse **and factory** orders for a date, loaded by section
+   (item category): Section → car → branch → items. Choose a car per section (all branches at once) or
+   per branch section; usual car per section, falling back to the branch's usual driver; stop numbers;
+   per-car sheet with load lists per source; Mark loaded. See "Delivery by section" below.
 4. *Supplier Receiving* — supplier name, date, item lines → Confirm.
 5. *Inventory* — current stock per item (search, category filter);
    click item → full ledger with running balance.
@@ -239,7 +240,25 @@ An accepted order where every accepted qty is 0 cannot be accepted — reject it
 * **Factory stock in:** *Purchases* (supplier receipt of raw chicken, etc.) and *Production*
   (used items go out as `PRODUCTION_INPUT`, cut/produced items come in as `PRODUCTION_OUTPUT`, in one
   confirmed step, stored in `production_batches` / `production_lines`). Stock count works as before.
-* **Drivers** are shared. Each manager assigns and dispatches his own orders; default routes are shared.
+* **Drivers** are shared. The warehouse manager chooses the cars for both sources (see "Delivery by
+  section"); the factory manager can only mark the factory's part of a car loaded.
+
+### Delivery by section (2026-12)
+
+* **One order for the day.** The branch fills one list with both sources' items
+  (`GET/PUT /api/branch/day-order`). Saving splits it by `items.warehouse_id` into the ordinary per-source
+  orders, so each manager still accepts or rejects their own part. A part already accepted cannot change; an
+  empty draft part is deleted; an empty submitted part is refused.
+* **Sections.** A section is an item category. Accepting an order creates one `order_sections` row per category
+  with an accepted quantity (kept in step when quantities are revised). Each row has its car (`driver_id`), stop
+  `sequence`, `loaded_at` and `delivered_at`. `section_drivers` holds the usual car per section.
+* **Order status follows its sections:** ACCEPTED while a section has no car, ASSIGNED when all have one,
+  DISPATCHED when all are loaded; `delivered_at` is set when all are delivered. The branch still confirms
+  receiving once per order. A loaded section's quantities are locked.
+* **Drivers** see one stop per branch and day (all their sections there, from both sources) and one pickup per
+  source. Differences on receiving count against the driver whose section held the item.
+* **Upgrade:** older orders get one section row per category with the whole order's driver and times
+  (`app_meta` `orders.sections`). `driver_assignments` is no longer written.
 * **Accountant** report gains a Source filter (both / warehouse / factory) with subtotals per source.
 * **Upgrade:** an existing v1 database is migrated automatically on start (`PRAGMA user_version = 2`);
   orders are rebuilt with the new unique key, the ledger is rebuilt to allow the new types, all rows kept.

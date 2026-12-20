@@ -13,8 +13,8 @@ Each person has their own login and sees only the applications and screens their
 | Who | What they do in the system |
 |---|---|
 | Branch (one login per branch) | Sends the daily order, confirms what arrived, counts stock, logs waste, reports maintenance problems |
-| Warehouse Manager | Accepts branch orders, assigns drivers, buys from suppliers, keeps the stock |
-| Factory Manager | The same for the factory, plus production, recipes and labels |
+| Warehouse Manager | Accepts branch orders, chooses the cars for warehouse and factory orders, buys from suppliers, keeps the stock |
+| Factory Manager | Accepts the factory's orders, buys and keeps the factory's stock, plus production, recipes and labels |
 | Driver | Sees today's loads and stops on a phone, marks them loaded and delivered, does tasks |
 | Accountant | Checks invoices, prepares payments, keeps the books |
 | CFO | Approves and pays, sets budgets, closes the months |
@@ -45,8 +45,9 @@ Each person has their own login and sees only the applications and screens their
 
 **Branches**
 
-- **Daily Order.** Choose the warehouse or the factory, enter quantities by category, save a draft or send it.
-  An order can be changed until the manager accepts it.
+- **Daily Order.** One list for the day with the warehouse and the factory items together, by category. Save a
+  draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
+  Each part can be changed until its manager accepts it.
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
 - **Order cut-off.** The administrator can set a time after which branches cannot send or change an order for
   that day. It is off by default.
@@ -58,14 +59,18 @@ Each person has their own login and sees only the applications and screens their
 
 - **Daily Orders.** Review each branch order, change the accepted quantities while seeing the stock available,
   then accept or reject. Accepting takes the stock out.
-- **Drivers & Picking.** Assign accepted orders to drivers in delivery order, apply the usual routes, print a
-  picking sheet per driver and dispatch.
+- **Drivers & Picking, by section.** Cars are loaded by section (item category), not by whole order: for example
+  frozen items and chicken in one car, dry items and drinks in another. The warehouse manager chooses the car for
+  each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
+  usual car per section and the stop order, and prints a sheet per car. The factory manager sees what each car
+  takes from the factory and marks it loaded. An order is on its way once all its sections are loaded.
 - **Drivers.** Add drivers with their own login, give them tasks, and see how each one is doing: stops,
   deliveries, differences on arrival and tasks done or overdue.
 
 **Drivers (on a phone)**
 
-- **Today.** What to load, with a total per item, and the stops in order. "Loaded" and "Delivered" record the
+- **Today.** What to load at the warehouse and at the factory, with a total per item, and one stop per branch
+  with every section the car carries there. "Loaded" and "Delivered" record the
   time of each.
 - **My Tasks.** Tasks from the warehouse manager with due dates, marked done with an optional note.
 

@@ -148,7 +148,7 @@ const NAV = {
 };
 
 const ROUTES = {
-  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': OrderEditor, 'order/:id': OrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
+  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, adjust: StockAdjustments, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   ACCOUNTANT: null, CFO: null,
   DRIVER: { home: DriverToday, tasks: DriverTasks, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
@@ -888,6 +888,14 @@ function lifecycle(o) {
     ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)} · stop ${o.sequence}</div></div>` : ''}</div>`;
 }
 
+// Which car carries each section of an order, and where it is.
+function carsCard(o) {
+  if (!o.sections?.length || state.me.role === 'BRANCH' && !['DISPATCHED', 'RECEIVED'].includes(o.status) && !o.sections.some((x) => x.driver_id)) return '';
+  const where = (x) => (x.delivered_at ? `Delivered ${fmtTime(x.delivered_at)}` : x.loaded_at ? `On the way since ${fmtTime(x.loaded_at)}` : x.driver_id ? 'To load' : 'No car yet');
+  return `<div class="card"><div class="card-h"><h3>Cars</h3><span class="muted">Each section travels in its own car</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Section</th><th>Car</th><th>Where</th></tr></thead><tbody>
+    ${o.sections.map((x) => `<tr><td><span class="sec-chip">${esc(x.section)}</span></td><td>${x.driver_name ? esc(x.driver_name) : '<span class="muted">—</span>'}</td><td class="muted">${where(x)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
 async function OrderDetail(main, { id }) {
   const o = await GET(`/api/orders/${id}`);
   const role = state.me.role;
@@ -895,7 +903,7 @@ async function OrderDetail(main, { id }) {
   const back = role === 'BRANCH' ? '#/orders' : isFin() ? '#/summary' : `#/orders?date=${o.order_date}`;
   main.innerHTML = head(`${esc(o.branch_name)} — ${fmtDate(o.order_date)} ${badge(o.status, o.discrepancies)}`, `${srcTag(o.source_code, o.source_name)} Order #${o.id} · ${esc(o.branch_code)}`,
     `<a class="btn" href="${back}" ${isFin() ? 'data-back' : ''}>Back</a>${role === 'BRANCH' && o.status === 'DISPATCHED' ? `<a class="btn primary" href="#/receive/${o.id}">Confirm receiving</a>` : ''}${role === 'BRANCH' && ['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `<a class="btn primary" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue editing' : 'Edit order'}</a>` : ''}`)
-    + `<div class="stack"><div class="card card-b">${lifecycle(o)}</div><div id="lines"></div></div>`;
+    + `<div class="stack"><div class="card card-b">${lifecycle(o)}</div>${carsCard(o)}<div id="lines"></div></div>`;
   if (editable) return ManagerReview(main, o);
 
   if (o.discrepancies) {
@@ -1008,11 +1016,13 @@ function ManagerReview(main, o) {
 async function BranchHome(main) {
   const h = await GET('/api/branch/home');
   const la = h.last_accepted;
+  // One order for the day covers the factory and the warehouse: both cards open the same screen.
+  const anyToday = h.today_orders.some(({ order: t }) => t && !t.too_late);
   const card = ({ source, order: t }) => {
     const src = srcLabel(source.code, source.name);
-    const link = t && ['DRAFT', 'SUBMITTED'].includes(t.status) && !t.too_late ? `#/order/${t.id}` : `#/order/new?source=${source.id}`;
+    const link = anyToday ? `#/order/day/${h.today}` : '#/order/new';
     return `<div class="card"><div class="card-h"><h2>${srcTag(source.code, source.name)} Today's ${esc(src.toLowerCase())} order</h2>${badge(t?.status, t?.discrepancies)}</div><div class="card-b">
-      ${!t ? `<p>Not started yet.</p><a class="btn primary lg" href="${link}">Order from ${esc(src)}</a>`
+      ${!t ? `<p>Not started yet.</p><a class="btn primary lg" href="${link}">Order for today</a>`
     : t.status === 'DRAFT' && t.too_late ? `<p>Draft with ${t.lines.length} item${t.lines.length === 1 ? '' : 's'} — <b>too late to send</b>. The ordering time for today has passed.</p><a class="btn" href="${link}">Order for another day</a>`
     : t.status === 'DRAFT' ? `<p>Draft with ${t.lines.length} item${t.lines.length === 1 ? '' : 's'} — <b>not sent yet</b>.</p><a class="btn primary lg" href="${link}">Continue & submit</a>`
       : `<div class="summary"><div><div class="k">Items</div><div class="v">${t.lines.length}</div></div><div><div class="k">Requested</div><div class="v">${n0(t.totals.requested)}</div></div>
@@ -1037,171 +1047,140 @@ const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x
 const dayNameOnly = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 const dayName = (d) => (d === state.me.today ? 'Today' : d === addDays(state.me.today, 1) ? 'Tomorrow' : new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }));
 
-// Daily Order landing: open (not yet accepted) orders + "Start new order".
+// Daily Order landing: open (not yet accepted) orders, one card per day, + "Start new order".
+// A day's order covers both sources: the factory part goes to the factory manager, the warehouse part to the warehouse manager.
 async function BranchOrder(main) {
-  const [srcs, open] = await Promise.all([sources(), GET('/api/orders?status=DRAFT,SUBMITTED')]);
-  const openBySrc = new Map();
-  open.slice().sort((x, y) => x.order_date.localeCompare(y.order_date)).forEach((o) => { if (!o.too_late && !openBySrc.has(o.warehouse_id)) openBySrc.set(o.warehouse_id, o); });
+  const open = await GET('/api/orders?status=DRAFT,SUBMITTED');
+  const days = new Map();
+  open.slice().sort((x, y) => x.order_date.localeCompare(y.order_date) || x.warehouse_id - y.warehouse_id).forEach((o) => {
+    if (!days.has(o.order_date)) days.set(o.order_date, []);
+    days.get(o.order_date).push(o);
+  });
+  const dayCard = ([d, os]) => {
+    const late = os.every((o) => o.too_late);
+    const drafts = os.some((o) => o.status === 'DRAFT' && !o.too_late);
+    return `<div class="card"><div class="card-b row">
+      <div class="grow"><b style="font-size:16px">${dayName(d)} · ${fmtDate(d)}</b>
+        ${os.map((o) => `<div class="row" style="gap:8px;margin-top:6px">${srcTag(o.source_code, o.source_name)}<span class="muted">${o.line_count} item${o.line_count === 1 ? '' : 's'} · ${n0(o.requested_total)} units</span>${badge(o.status)}
+          ${o.too_late ? '<b class="muted">Too late to send</b>' : o.status === 'DRAFT' ? '<b style="color:var(--warn)">Not sent yet</b>' : '<span class="muted">Sent — waiting for approval</span>'}</div>`).join('')}</div>
+      ${late ? `<a class="btn" href="#/orders/${os[0].id}">View</a>` : `<a class="btn primary lg" href="#/order/day/${d}">${drafts ? 'Continue' : 'Edit order'}</a>`}
+    </div></div>`;
+  };
   main.innerHTML = head('Daily Order', `${esc(state.me.branch_name)} · orders you can still change`,
     '<button class="btn primary lg" id="start">+ Start new order</button>') + `<div class="stack">
-    ${open.length ? open.map((o) => `<div class="card"><div class="card-b row">
-        ${srcTag(o.source_code, o.source_name)}
-        <div class="grow"><b style="font-size:16px">${dayName(o.order_date)} · ${fmtDate(o.order_date)}</b>
-          <div class="muted">${o.line_count} item${o.line_count === 1 ? '' : 's'} · ${n0(o.requested_total)} units ·
-          ${o.too_late ? '<b class="muted">Draft — too late to send. The ordering time for this day has passed.</b>' : o.status === 'DRAFT' ? '<b style="color:var(--warn)">Draft — not sent yet</b>' : 'Sent — waiting for approval. You can still change it.'}</div></div>
-        ${badge(o.status)}
-        ${o.too_late ? `<a class="btn" href="#/orders/${o.id}">View</a>` : `<a class="btn primary lg" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue' : 'Edit order'}</a>`}
-      </div></div>`).join('')
+    ${days.size ? [...days].map(dayCard).join('')
     : '<div class="card empty" style="padding:48px 16px"><p style="font-size:16px;margin:0 0 14px">No open orders.</p><button class="btn primary lg" id="start2">+ Start new order</button></div>'}
-    <div class="note">Once the ${srcs.map((x) => esc(srcLabel(x.code, x.name).toLowerCase())).join(' or ')} accepts an order it moves to <a href="#/orders">My Orders</a> and can no longer be changed.
-      You can have one open order per source at a time.</div></div>`;
-
-  const start = async () => {
-    const free = srcs.filter((x) => !openBySrc.has(x.id));
-    if (!free.length) {
-      await modal({ title: 'No new order possible right now', cancel: null, ok: 'OK',
-        body: `<p>You already have an order waiting for approval from ${srcs.map((x) => `<b>${esc(srcLabel(x.code, x.name))}</b>`).join(' and ')}. Edit those orders instead, or wait until they are accepted.</p>` });
-      return;
-    }
-    if (free.length === 1) {
-      const busySrc = srcs.find((x) => openBySrc.has(x.id));
-      if (busySrc) toast(`${srcLabel(busySrc.code, busySrc.name)} order is still waiting — starting a ${srcLabel(free[0].code, free[0].name).toLowerCase()} order`);
-      location.hash = `#/order/new?source=${free[0].id}`;
-      return;
-    }
-    const pickSrc = await chooseSource(srcs);
-    if (pickSrc) location.hash = `#/order/new?source=${pickSrc}`;
-  };
+    <div class="note">Order factory and warehouse items together in one list. When you send it, the factory part goes to the factory manager and the warehouse part to the warehouse manager.
+      Each part can be changed until its manager accepts it, then it moves to <a href="#/orders">My Orders</a>.</div></div>`;
+  const start = () => { location.hash = '#/order/new'; };
   $('#start', main).onclick = start;
   if ($('#start2', main)) $('#start2', main).onclick = start;
 }
 
-function chooseSource(srcs) {
-  return new Promise((resolve) => {
-    const bg = document.createElement('div');
-    bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>Order from?</h3>
-      <div class="mb"><div class="choose">${srcs.map((x) => `<button class="choice choice-${esc(x.code)}" data-src="${x.id}">
-        <span class="choice-t">${esc(srcLabel(x.code, x.name))}</span>
-        <span class="choice-s">${x.code === 'FAC' ? 'Chicken, meat, sauces, vegetables' : 'Frozen, dry, drinks, packaging, cleaning'}</span></button>`).join('')}</div></div>
-      <div class="mf"><button class="btn" data-x>Cancel</button></div></div>`;
-    const close = (v) => { popGone(bg); document.removeEventListener('keydown', key); resolve(v); };
-    const key = (e) => { if (e.key === 'Escape') close(null); };
-    bg.addEventListener('click', (e) => {
-      const c = e.target.closest('[data-src]');
-      if (c) close(Number(c.dataset.src));
-      else if (e.target === bg || e.target.hasAttribute('data-x')) close(null);
-    });
-    document.addEventListener('keydown', key);
-    document.body.appendChild(bg);
-    $('[data-src]', bg).focus();
-  });
-}
-
-// Order editor: #/order/new?source=ID  or  #/order/:id (draft / submitted)
-async function OrderEditor(main, params, query) {
-  const t = state.me.today, max = addDays(t, 7);
-  const srcs = await sources();
-  let o = null, src, date, free = [], deadlines = {};
-  const submitted0 = (x) => x?.status === 'SUBMITTED';
+// One order for a day, factory and warehouse items in one list: #/order/new[?date=], #/order/day/:date, or #/order/:id (opens its day).
+async function DayOrderEditor(main, params, query) {
   if (params.id) {
-    o = await GET('/api/orders/' + params.id);
-    if (!['DRAFT', 'SUBMITTED'].includes(o.status) || o.too_late) { location.replace(`#/orders/${o.id}`); return; }
-    src = srcs.find((x) => x.id === o.warehouse_id);
-    date = o.order_date;
-  } else {
-    const info = await GET('/api/branch/new-order?source=' + encodeURIComponent(query.source || ''));
-    src = info.source;
-    if (info.open_order) {
-      toast(`You already have an open ${srcLabel(src.code, src.name).toLowerCase()} order — opening it`);
-      location.replace(`#/order/${info.open_order.id}`);
-      return;
-    }
-    if (!info.suggested_date) {
-      main.innerHTML = head('Start new order') + '<div class="note warn">Every date in the next 7 days already has an order from this source.</div>';
-      return;
-    }
-    free = info.free_dates;
-    date = info.suggested_date;
-    deadlines = info.deadlines || {};
+    const o = await GET('/api/orders/' + params.id);
+    location.replace(['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `#/order/day/${o.order_date}` : `#/orders/${o.id}`);
+    return;
   }
-  if (o) deadlines[date] = (await GET('/api/branch/cutoff?date=' + date)).deadline;
-  const sug = submitted0(o) ? { last: null, usual: null } : await GET(`/api/branch/suggest?source=${src.id}&date=${date}`).catch(() => ({ last: null, usual: null }));
-  const list = await items(src.id);
-  const srcName = srcLabel(src.code, src.name);
-  const submitted = o?.status === 'SUBMITTED';
-  const q = new Map((o?.lines || []).map((l) => [l.item_id, l.requested_quantity]));
-  const groups = categoriesOf(list).map((c) => [c, list.filter((i) => i.category === c)]);
-  const dateCtl = o
-    ? `<div class="summary"><div><div class="k">Order date</div><div class="v">${dayName(date)} · ${fmtDate(date)}</div></div><div><div class="k">Status</div><div class="v">${badge(o.status)}</div></div></div>`
-    : `<label class="f">Order date<select class="input" id="odate" style="min-width:220px">${free.map((d) => `<option value="${d}">${dayName(d)} · ${fmtDate(d)}</option>`).join('')}</select></label>`;
-
-  main.innerHTML = head(`${srcTag(src.code, src.name)} ${submitted ? 'Edit order' : 'New order'} — ${esc(srcName)}`, `${esc(state.me.branch_name)}`,
-    '<a class="btn" href="#/order">Back</a>') + `<div class="stack">
-    <div class="card card-b">${dateCtl}<div id="deadline" class="muted" style="margin-top:8px"></div></div>
-    ${sug.last ? `<div class="card card-b no-print"><div class="row" style="flex-wrap:wrap"><b>Quick fill</b>
-      ${sug.last ? '<button type="button" class="btn" data-fill="last">Same as last order</button>' : ''}
+  const isNew = !params.date;
+  let date = params.date, free = [];
+  if (isNew) {
+    const info = await GET('/api/branch/day-order-dates');
+    free = info.free_dates;
+    if (!free.length) {
+      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div>';
+      return;
+    }
+    date = free.includes(query.date) ? query.date : info.suggested_date;
+  }
+  const day = await GET('/api/branch/day-order?date=' + date);
+  const parts = day.parts;
+  const lists = await Promise.all(parts.map((p) => items(p.source.id)));
+  const editParts = parts.filter((p) => p.editable);
+  if (!editParts.length && !isNew) {
+    const o = parts.find((p) => p.order)?.order;
+    if (o) { location.replace(`#/orders/${o.id}`); return; }
+  }
+  const sentAll = editParts.length && editParts.every((p) => p.order?.status === 'SUBMITTED');
+  const sug = await Promise.all(editParts.map((p) => GET(`/api/branch/suggest?source=${p.source.id}&date=${date}`).catch(() => ({ last: null, usual: null }))));
+  const q = new Map(parts.flatMap((p) => (p.order && p.order.status !== 'REJECTED' && !p.order.too_late ? p.order.lines : []).map((l) => [l.item_id, l.requested_quantity])));
+  const dateCtl = isNew
+    ? `<label class="f">Order date<select class="input" id="odate" style="min-width:220px">${free.map((d) => `<option value="${d}" ${d === date ? 'selected' : ''}>${dayName(d)} · ${fmtDate(d)}</option>`).join('')}</select></label>`
+    : `<div class="summary"><div><div class="k">Order date</div><div class="v">${dayName(date)} · ${fmtDate(date)}</div></div></div>`;
+  const partHead = (p) => `<div class="cat src-head"><span>${srcTag(p.source.code, p.source.name)} ${esc(srcLabel(p.source.code, p.source.name))} items</span>
+    ${p.order ? badge(p.order.status) : ''}<span class="muted">${p.editable ? (p.order?.status === 'SUBMITTED' ? 'Sent — you can still change it' : `Goes to the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager`) : esc(p.reason || '')}</span></div>`;
+  const row = (i, p) => `<div class="irow" data-id="${i.id}" data-src="${p.source.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
+    <div><div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div></div>
+    ${p.editable ? `<div class="stepper"><button type="button" data-d="-1" aria-label="Less">−</button>
+    <input class="qty" inputmode="numeric" pattern="[0-9]*" value="${q.get(i.id) || ''}" placeholder="0" aria-label="${esc(i.item_name)} quantity">
+    <button type="button" data-d="1" aria-label="More">+</button></div>` : `<b class="num">${n0(q.get(i.id) || 0)}</b>`}</div>`;
+  const partBody = (p, list) => {
+    const shown = p.editable ? list : list.filter((i) => q.get(i.id));
+    if (!shown.length) return `<div class="grp"><div class="empty muted">${p.editable ? 'No items.' : 'Nothing ordered.'}</div></div>`;
+    return categoriesOf(shown).map((c) => `<div class="grp" data-src="${p.source.id}"><div class="cat"><span>${esc(c)}</span></div>
+      ${shown.filter((i) => i.category === c).map((i) => row(i, p)).join('')}</div>`).join('');
+  };
+  main.innerHTML = head(`${sentAll ? 'Edit order' : 'New order'} — factory & warehouse`, `${esc(state.me.branch_name)}`, '<a class="btn" href="#/order">Back</a>') + `<div class="stack">
+    <div class="card card-b">${dateCtl}<div id="deadline" class="muted" style="margin-top:8px">${day.deadline ? `Ordering for this day closes ${fmtTime(day.deadline)}` : ''}</div></div>
+    ${sug.some((x) => x.last) ? `<div class="card card-b no-print"><div class="row" style="flex-wrap:wrap"><b>Quick fill</b>
+      <button type="button" class="btn" data-fill="last">Same as last order</button>
       <button type="button" class="btn" data-fill="usual">Usual for this weekday</button>
       <span class="muted">Fills the quantities; you can change them before sending.</span></div></div>` : ''}
-    ${submitted ? `<div class="note">This order is already with the ${esc(srcName.toLowerCase())} and waiting for approval. Your changes replace the current quantities.</div>` : ''}
+    ${!editParts.length ? '<div class="note warn">Nothing on this day can be changed any more.</div>' : ''}
     <div class="card"><div class="card-h no-print"><input class="input grow" id="search" placeholder="Search item or code… / بحث" style="min-width:180px">
-      <label class="row" style="gap:6px;font-weight:600"><input type="checkbox" id="only"> Only items I entered</label></div>
-    <div class="order-list">${groups.map(([c, arr]) => `<div class="grp"><div class="cat"><span>${esc(c)}</span></div>
-      ${arr.map((i) => `<div class="irow" data-id="${i.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
-        <div><div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div></div>
-        <div class="stepper"><button type="button" data-d="-1" aria-label="Less">−</button>
-        <input class="qty" inputmode="numeric" pattern="[0-9]*" value="${q.get(i.id) || ''}" placeholder="0" aria-label="${esc(i.item_name)} quantity">
-        <button type="button" data-d="1" aria-label="More">+</button></div></div>`).join('')}</div>`).join('')}
-    </div></div></div>
+      <label class="row" style="gap:6px;font-weight:600"><input type="checkbox" id="only"> Only items I entered</label>
+      <span class="row" style="gap:6px">${parts.map((p) => `<button type="button" class="btn sm" data-jump="${p.source.id}">${esc(srcLabel(p.source.code, p.source.name))} items</button>`).join('')}</span></div>
+    <div class="order-list">${parts.map((p, k) => `<div class="part" data-part="${p.source.id}">${partHead(p)}${partBody(p, lists[k])}</div>`).join('')}</div></div></div>
     <div class="actionbar"><div class="grow" id="sum"></div>
-      ${submitted ? '<button class="btn primary lg" id="submit">Save changes</button>'
-    : '<button class="btn lg" id="save">Save draft</button><button class="btn primary lg" id="submit">Submit order</button>'}</div>`;
+      ${!editParts.length ? '' : sentAll ? '<button class="btn primary lg" id="submit">Save changes</button>'
+    : '<button class="btn lg" id="save">Save draft</button><button class="btn primary lg" id="submit">Send order</button>'}</div>`;
 
+  const itemOf = new Map(lists.flat().map((i) => [i.id, i]));
+  const srcName = (id) => { const p = parts.find((x) => x.source.id === id); return srcLabel(p.source.code, p.source.name); };
   const read = () => {
     const lines = [];
     let bad = 0;
     for (const r of $$('.irow', main)) {
       const inp = $('.qty', r);
-      const s = inp.value.trim();
-      const v = s === '' ? 0 : Number(s);
+      if (!inp) { r.classList.add('has'); continue; }
+      const s2 = inp.value.trim();
+      const v = s2 === '' ? 0 : Number(s2);
       const ok = Number.isInteger(v) && v >= 0;
       inp.classList.toggle('err', !ok);
       inp.classList.toggle('has', ok && v > 0);
       r.classList.toggle('has', ok && v > 0);
-      if (!ok) bad++; else if (v > 0) lines.push({ item_id: Number(r.dataset.id), quantity: v });
+      if (!ok) bad++; else if (v > 0) lines.push({ item_id: Number(r.dataset.id), quantity: v, src: Number(r.dataset.src) });
     }
+    const per = editParts.map((p) => { const ls = lines.filter((l) => l.src === p.source.id); return ls.length ? `<b>${esc(srcLabel(p.source.code, p.source.name))}: ${ls.length} item${ls.length === 1 ? '' : 's'}</b>` : ''; }).filter(Boolean);
     $('#sum', main).innerHTML = bad ? '<span class="note bad">Fix invalid quantities (whole numbers only)</span>'
-      : `<b>${lines.length}</b> item${lines.length === 1 ? '' : 's'} · <b>${lines.reduce((a, l) => a + l.quantity, 0)}</b> units`;
-    $('#submit', main).disabled = !!bad || !lines.length;
+      : `${per.join(' · ') || '<b>Nothing entered yet</b>'} · <b>${lines.reduce((a, l) => a + l.quantity, 0)} units</b>`;
+    if ($('#submit', main)) $('#submit', main).disabled = !!bad || !lines.length;
     if ($('#save', main)) $('#save', main).disabled = !!bad;
     return lines;
   };
   const filter = () => {
-    const s = $('#search', main).value.trim().toLowerCase();
+    const s2 = $('#search', main).value.trim().toLowerCase();
     const only = $('#only', main).checked;
-    for (const r of $$('.irow', main)) r.hidden = (s && !r.dataset.s.includes(s)) || (only && !r.classList.contains('has'));
-    for (const g of $$('.grp', main)) g.hidden = !$$('.irow', g).some((r) => !r.hidden);
+    for (const r of $$('.irow', main)) r.hidden = (s2 && !r.dataset.s.includes(s2)) || (only && !r.classList.contains('has'));
+    for (const g of $$('.grp', main)) g.hidden = !!$$('.irow', g).length && !$$('.irow', g).some((r) => !r.hidden);
   };
   main.addEventListener('input', (e) => { if (e.target.matches('.qty')) { state.dirty = true; read(); } if (e.target.id === 'search') filter(); });
   $('#only', main).onchange = filter;
-  const showDeadline = () => {
-    const dl = deadlines[o ? date : $('#odate', main).value];
-    $('#deadline', main).textContent = dl ? `Ordering for this day closes ${fmtTime(dl)}` : '';
-  };
-  showDeadline();
-  if ($('#odate', main)) $('#odate', main).onchange = showDeadline;
+  if ($('#odate', main)) $('#odate', main).onchange = (e) => { state.dirty = false; location.replace('#/order/new?date=' + e.target.value); };
   main.addEventListener('click', async (e) => {
+    if (e.target.dataset.jump) { $(`.part[data-part="${e.target.dataset.jump}"]`, main).scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const fill = e.target.dataset.fill;
     if (fill) {
-      // ask again for the day now chosen, so "usual" matches its weekday
-      const day = o ? date : $('#odate', main).value;
-      const src2 = (await GET(`/api/branch/suggest?source=${src.id}&date=${day}`))[fill];
-      if (!src2) { toast(fill === 'usual' ? 'Not enough earlier orders on this weekday yet to work out a usual order' : 'No earlier order to copy', true); return; }
-      if ($$('.irow.has', main).length && !await modal({ title: 'Replace the quantities you entered?', ok: 'Replace' })) return;
-      const want = new Map(src2.lines.map((l) => [l.item_id, l.quantity]));
-      for (const r of $$('.irow', main)) $('.qty', r).value = want.get(Number(r.dataset.id)) || '';
+      const got = editParts.map((p, k) => [p, sug[k][fill]]).filter(([, x]) => x);
+      if (!got.length) { toast(fill === 'usual' ? 'Not enough earlier orders on this weekday yet to work out a usual order' : 'No earlier order to copy', true); return; }
+      if ($$('.irow.has .qty', main).length && !await modal({ title: 'Replace the quantities you entered?', ok: 'Replace' })) return;
+      const want = new Map(got.flatMap(([, x]) => x.lines.map((l) => [l.item_id, l.quantity])));
+      const srcs = new Set(got.map(([p]) => String(p.source.id)));
+      for (const r of $$('.irow', main)) if (srcs.has(r.dataset.src) && $('.qty', r)) $('.qty', r).value = want.get(Number(r.dataset.id)) || '';
       state.dirty = true; read();
-      toast(`${src2.lines.length} items filled — check and send`);
+      toast(`${want.size} items filled — check and send`);
       return;
     }
     const d = e.target.dataset.d;
@@ -1214,24 +1193,25 @@ async function OrderEditor(main, params, query) {
     if (e.target.id !== 'save' && e.target.id !== 'submit') return;
     const submit = e.target.id === 'submit';
     const lines = read();
-    const chosenDate = o ? date : $('#odate', main).value;
+    const chosen = isNew ? $('#odate', main).value : date;
     if (submit) {
-      const ok = await modal({ title: submitted ? 'Save changes to this order?' : `Submit order to the ${srcName.toLowerCase()}?`, ok: submitted ? 'Save changes' : 'Submit order',
-        body: `<p>${fmtDate(chosenDate)} · You can still change it until the ${esc(srcName.toLowerCase())} accepts it.</p><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th></tr></thead><tbody>
-        ${lines.map((l) => { const it = list.find((i) => i.id === l.item_id); return `<tr><td>${esc(it.item_name)} <span class="ar">${esc(it.item_name_ar || '')}</span></td><td class="num"><b>${l.quantity}</b></td></tr>`; }).join('')}</tbody></table>` });
+      const bySrc = editParts.map((p) => [p, lines.filter((l) => l.src === p.source.id)]).filter(([, ls]) => ls.length);
+      const ok = await modal({ title: sentAll ? 'Save changes to this order?' : 'Send this order?', ok: sentAll ? 'Save changes' : 'Send order',
+        body: `<p>${fmtDate(chosen)} · Each part can still be changed until its manager accepts it.</p>
+        ${bySrc.map(([p, ls]) => `<h4 class="row" style="gap:8px;margin:12px 0 4px">${srcTag(p.source.code, p.source.name)} To the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager · ${ls.length} item${ls.length === 1 ? '' : 's'}</h4>
+        <table class="t"><tbody>${ls.map((l) => { const it = itemOf.get(l.item_id); return `<tr><td>${esc(it.item_name)} <span class="ar">${esc(it.item_name_ar || '')}</span></td><td class="num"><b>${l.quantity}</b></td></tr>`; }).join('')}</tbody></table>`).join('')}` });
       if (!ok) return;
     }
     await busy(e.target, async () => {
-      const body = { submit, lines };
-      if (o) body.order_id = o.id; else Object.assign(body, { date: chosenDate, source: src.id });
-      const saved = await api('PUT', '/api/branch/order', body);
+      await api('PUT', '/api/branch/day-order', { date: chosen, submit, lines: lines.map(({ item_id, quantity }) => ({ item_id, quantity })) });
       state.dirty = false;
       if (submit) {
-        toast(submitted ? 'Changes saved' : `Order submitted to the ${srcName.toLowerCase()}`);
+        const went = [...new Set(lines.map((l) => srcName(l.src).toLowerCase()))];
+        toast(sentAll ? 'Changes saved' : `Order sent to the ${went.join(' and ')}`);
         location.hash = '#/order';
       } else {
         toast('Draft saved — not sent yet');
-        if (!o) location.replace(`#/order/${saved.id}`);
+        if (isNew) location.replace(`#/order/day/${chosen}`);
       }
     });
   });
@@ -1383,54 +1363,83 @@ async function ManagerOrders(main, _p, query) {
   clickRows(main);
 }
 
+// Drivers & Picking: cars are loaded by section (item category), not by whole order — e.g. frozen and chicken in one car,
+// dry items and drinks in another. The warehouse manager chooses the cars for warehouse and factory orders alike;
+// the factory manager sees what each car takes from the factory and can mark it loaded.
 async function Picking(main, _p, query) {
   const date = query.date || state.me.today;
-  const [p, drivers, branches] = await Promise.all([GET('/api/picking?date=' + date), GET('/api/drivers'), GET('/api/branches?routes=1')]);
+  const [p, drivers, branches, allSections] = await Promise.all([GET('/api/picking?date=' + date), GET('/api/drivers'),
+    GET('/api/branches?routes=1'), GET('/api/sections')]);
+  const can = p.can_assign;
   const active = drivers.filter((d) => d.active);
-  const driverSel = (cur, id) => `<select class="mini-sel" data-assign="${id}"><option value="">— Unassigned —</option>${active.map((d) => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>`;
-  const locked = (o) => ['DISPATCHED', 'RECEIVED'].includes(o.status);
-  const stop = (o) => `<div class="stop"><div class="stop-h">
-      ${o.driver_id ? `<span class="seq">${o.sequence}</span>` : ''}<b>${esc(o.branch_name)}</b> ${badge(o.status, o.discrepancies)}<span class="grow"></span>
-      ${locked(o) ? '' : `<span class="no-print row" style="gap:6px">${o.driver_id ? `<input class="mini-num" type="number" min="1" value="${o.sequence}" data-seq="${o.id}" title="Stop number">` : ''}${driverSel(o.driver_id, o.id)}</span>`}
-      <a class="btn sm ghost no-print" href="#/orders/${o.id}">View</a></div>
-    <ul>${o.lines.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</span><b>${l.quantity}</b></li>`).join('')}</ul></div>`;
+  const opts = (cur, none = '— No car —') => `<option value="">${none}</option>${active.map((d) => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}`;
+  const chip = (x) => `<span class="sec-chip">${srcTag(x.source_code, x.source_name)} ${esc(x.section)}</span>`;
+  const STG = { TO_LOAD: ['To load', 'b-ACCEPTED'], ON_THE_WAY: ['On the way', 'b-DISPATCHED'], DELIVERED: ['Delivered', 'b-RECEIVED'] };
+  const part = (x) => `<div class="part-h">${chip(x)}<span class="badge ${STG[x.stage][1]}">${STG[x.stage][0]}</span><span class="grow"></span>
+      ${can && !x.loaded_at ? `<select class="mini-sel no-print" data-move="${x.order_id}" data-section="${esc(x.section)}" aria-label="Car for ${esc(x.section)}">${opts(x.driver_id)}</select>` : ''}
+      <a class="btn sm ghost no-print" href="#/orders/${x.order_id}">View</a></div>
+    <ul>${x.lines.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</span><b>${l.quantity}</b></li>`).join('')}</ul>`;
+  const stop = (st, driverId) => `<div class="stop"><div class="stop-h">
+      ${driverId ? `<span class="seq">${st.sequence}</span>` : ''}<b>${esc(st.branch_name)}</b><span class="code">${esc(st.branch_code)}</span><span class="grow"></span>
+      ${can && driverId && st.stage === 'TO_LOAD' ? `<input class="mini-num no-print" type="number" min="1" value="${st.sequence}" data-stop="${st.branch_id}" data-driver="${driverId}" title="Stop number" aria-label="Stop number">` : ''}</div>
+    ${st.parts.map(part).join('')}</div>`;
+  const loadList = (pk) => `<details class="card-b" open><summary><b>${srcTag(pk.source_code, pk.source_name)} Load at the ${esc(srcLabel(pk.source_code, pk.source_name).toLowerCase())}</b>
+      <span class="muted">${pk.sections.map(esc).join(' · ')}</span>${pk.loaded ? ' <span class="badge b-DISPATCHED">Loaded</span>' : ''}</summary><table class="t" style="margin-top:6px"><tbody>
+      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${esc(i.item_name)}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
+  const used = p.drivers.filter((d) => d.stops.length);
+  const sectionRow = (x) => {
+    const one = x.driver_ids.length === 1 && !x.unassigned ? x.driver_ids[0] : null;
+    const mixed = x.driver_ids.length > 1 || (x.driver_ids.length && x.unassigned);
+    const done = x.loaded === x.branches;
+    return `<tr><td>${chip(x)}</td><td class="num">${x.branches}</td>
+      <td>${done ? '<span class="muted">Loaded</span>' : `<select class="mini-sel" data-section-car="${esc(x.section)}">${mixed ? '<option value="" selected disabled>Mixed — choose to put all in one car</option>' : ''}${opts(one, mixed ? '— Take out of cars —' : '— No car —')}</select>`}</td>
+      <td class="muted">${x.unassigned ? `<b style="color:var(--warn)">${x.unassigned} without a car</b>` : x.loaded ? `${x.loaded} loaded` : ''}</td></tr>`;
+  };
 
-  main.innerHTML = head('Drivers & Picking', `Accepted orders for ${fmtDate(date)} · Driver → Branch → Items`,
-    `<input class="input" type="date" id="pdate" value="${date}"><button class="btn" id="defaults" ${p.unassigned.length ? '' : 'disabled'}>Apply default routes</button><button class="btn" id="print-all">Print all</button>`)
+  main.innerHTML = head('Drivers & Picking', `${fmtDate(date)} · ${can ? 'Section → car → branch → items' : 'What each car takes from the factory'}`,
+    `<input class="input" type="date" id="pdate" value="${date}">${can ? `<button class="btn" id="defaults" ${p.unassigned.length ? '' : 'disabled'}>Apply usual cars</button>` : ''}<button class="btn" id="print-all">Print all</button>`)
     + `<div class="stack">
-    ${p.unassigned.length ? `<div class="card"><div class="card-h"><h2>Needs a driver (${p.unassigned.length})</h2><span class="muted">Pick a driver for each branch, or apply default routes</span></div>${p.unassigned.map(stop).join('')}</div>` : ''}
-    <div class="board">${p.drivers.map((d) => {
-      const ready = d.orders.filter((o) => o.status === 'ASSIGNED');
-      return `<div class="card driver-card" data-driver="${d.id}"><div class="card-h"><div><h2>${esc(d.name)}</h2>
-        <div class="muted">${d.orders.length} branch${d.orders.length === 1 ? '' : 'es'} · ${d.item_totals.reduce((s, i) => s + i.quantity, 0)} units · ${fmtDate(date)}</div></div>
-        <div class="row no-print"><button class="btn sm" data-print="${d.id}" ${d.orders.length ? '' : 'disabled'}>Print sheet</button>
-        <button class="btn sm dark" data-dispatch="${d.id}" ${ready.length ? '' : 'disabled'}>Dispatch${ready.length ? ` (${ready.length})` : ''}</button></div></div>
-        ${d.item_totals.length ? `<details class="card-b" open><summary><b>Load list — total per item</b></summary><table class="t" style="margin-top:6px"><tbody>
-          ${d.item_totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${esc(i.item_name)}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>` : ''}
-        ${d.orders.map(stop).join('') || '<div class="empty">No branches assigned.</div>'}
-        <div class="print-only card-b">Picked by: ____________ &nbsp; Driver signature: ____________</div></div>`;
-    }).join('')}</div>
-    ${!p.unassigned.length && !p.drivers.some((d) => d.orders.length) ? '<div class="card empty">No accepted orders for this date yet. Accept orders in Daily Orders first.</div>' : ''}
-    <details class="card no-print"><summary class="card-h" style="cursor:pointer"><h3>Default routes & drivers</h3></summary>
-      ${isFactoryMgr() ? '' : '<div class="card-b"><div class="row"><input class="input" id="new-driver" placeholder="New driver name"><button class="btn" id="add-driver">Add driver</button></div></div>'}
-      <div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Default driver</th><th>Stop #</th></tr></thead><tbody>
+    ${!can ? '<div class="note">The warehouse manager chooses the cars for factory orders too. Here you see what each car takes from the factory; mark it loaded when it leaves.</div>' : ''}
+    ${can && p.sections.length ? `<div class="card no-print"><div class="card-h"><h2>Sections → cars</h2><span class="muted">One car can carry several sections, e.g. frozen and chicken together. Choosing a car here puts that section of every branch in it.</span></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Section</th><th class="num">Branches</th><th>Car</th><th></th></tr></thead><tbody>${p.sections.map(sectionRow).join('')}</tbody></table></div></div>` : ''}
+    ${can && p.unassigned.length ? `<div class="card"><div class="card-h"><h2>Needs a car (${p.unassigned.reduce((n, st) => n + st.parts.length, 0)})</h2><span class="muted">Choose a car for each section, or apply the usual cars</span></div>${p.unassigned.map((st) => stop(st, null)).join('')}</div>` : ''}
+    <div class="board">${used.map((d) => `<div class="card driver-card" data-driver="${d.id}"><div class="card-h"><div><h2>${esc(d.name)}</h2>
+        <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">${[...new Map(d.stops.flatMap((st) => st.parts).map((x) => [x.section, x])).values()].map(chip).join('')}</div>
+        <div class="muted">${d.stops.length} branch${d.stops.length === 1 ? '' : 'es'} · ${d.item_totals.reduce((n, i) => n + i.quantity, 0)} units · ${fmtDate(date)}</div></div>
+        <div class="row no-print"><button class="btn sm" data-print="${d.id}">Print sheet</button>
+        <button class="btn sm dark" data-dispatch="${d.id}" ${d.to_load ? '' : 'disabled'}>${d.to_load ? `Mark loaded (${d.to_load})` : 'Loaded'}</button></div></div>
+        ${d.pickups.map(loadList).join('')}
+        ${d.stops.map((st) => stop(st, d.id)).join('')}
+        <div class="print-only card-b">Picked by: ____________ &nbsp; Driver signature: ____________</div></div>`).join('')}</div>
+    ${!p.unassigned.length && !used.length ? '<div class="card empty">No accepted orders for this date yet. Accept orders in Daily Orders first.</div>' : ''}
+    ${can ? `<details class="card no-print"><summary class="card-h" style="cursor:pointer"><h3>Usual cars & routes</h3></summary>
+      <div class="card-b"><div class="row"><input class="input" id="new-driver" placeholder="New driver name"><button class="btn" id="add-driver">Add driver</button></div></div>
+      <div class="card-b muted">“Apply usual cars” puts each section in its usual car. A section with no usual car goes with the branch’s usual driver.</div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Section</th><th>Usual car</th></tr></thead><tbody>
+      ${allSections.map((x) => `<tr data-usual="${esc(x.section)}"><td>${chip(x)}</td><td><select class="mini-sel us-driver">${opts(x.default_driver_id, '— Branch’s driver —')}</select></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Usual driver</th><th>Stop #</th></tr></thead><tbody>
       ${branches.map((b) => `<tr data-branch="${b.id}"><td><b>${esc(b.branch_name)}</b> <span class="code">${esc(b.branch_code)}</span></td>
-        <td><select class="mini-sel rt-driver"><option value="">— None —</option>${active.map((d) => `<option value="${d.id}" ${d.id === b.default_driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
+        <td><select class="mini-sel rt-driver">${opts(b.default_driver_id, '— None —')}</select></td>
         <td><input class="mini-num rt-seq" type="number" min="1" value="${b.default_sequence ?? ''}"></td></tr>`).join('')}
-      </tbody></table></div></details></div>`;
+      </tbody></table></div></details>` : ''}</div>`;
 
   const reload = () => Picking(main, {}, { date });
   $('#pdate', main).onchange = (e) => { location.hash = '#/picking?date=' + e.target.value; };
   main.onchange = async (e) => {
     const t = e.target;
-    if (t.dataset.assign) {
-      const cur = p.unassigned.concat(...p.drivers.map((d) => d.orders)).find((o) => o.id === Number(t.dataset.assign));
-      const nextSeq = t.value ? (p.drivers.find((d) => d.id === Number(t.value))?.orders.length || 0) + 1 : null;
-      await busy(t, async () => { await api('POST', `/api/orders/${t.dataset.assign}/assign`, { driver_id: t.value || null, sequence: nextSeq }); toast(t.value ? `${cur.branch_name} assigned` : `${cur.branch_name} unassigned`); await reload(); });
+    if (t.dataset.sectionCar !== undefined) {
+      await busy(t, async () => { const r = await api('POST', '/api/picking/assign', { date, section: t.dataset.sectionCar, driver_id: t.value || null }); toast(`${t.dataset.sectionCar}: ${r.assigned} branch${r.assigned === 1 ? '' : 'es'} ${t.value ? 'put in the car' : 'taken out of their car'}`); await reload(); });
     }
-    if (t.dataset.seq) {
-      const o = p.drivers.flatMap((d) => d.orders).find((x) => x.id === Number(t.dataset.seq));
-      await busy(t, async () => { await api('POST', `/api/orders/${o.id}/assign`, { driver_id: o.driver_id, sequence: t.value }); await reload(); });
+    if (t.dataset.move) {
+      await busy(t, async () => { await api('POST', '/api/picking/assign', { order_id: Number(t.dataset.move), section: t.dataset.section, driver_id: t.value || null }); toast(t.value ? `${t.dataset.section} put in the car` : `${t.dataset.section} taken out of the car`); await reload(); });
+    }
+    if (t.dataset.stop) {
+      await busy(t, async () => { await api('POST', '/api/picking/stop', { date, driver_id: Number(t.dataset.driver), branch_id: Number(t.dataset.stop), sequence: t.value }); await reload(); });
+    }
+    if (t.matches('.us-driver')) {
+      const sec = t.closest('tr').dataset.usual;
+      await busy(t, async () => { await api('PUT', '/api/sections/car', { section: sec, driver_id: t.value || null }); toast('Usual car saved'); });
     }
     if (t.matches('.rt-driver, .rt-seq')) {
       const tr = t.closest('tr');
@@ -1440,7 +1449,7 @@ async function Picking(main, _p, query) {
   main.onclick = async (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.id === 'defaults') await busy(t, async () => { const r = await api('POST', '/api/picking/apply-defaults', { date }); toast(`${r.assigned} order${r.assigned === 1 ? '' : 's'} assigned`); await reload(); });
+    if (t.id === 'defaults') await busy(t, async () => { const r = await api('POST', '/api/picking/apply-defaults', { date }); toast(`${r.assigned} section${r.assigned === 1 ? '' : 's'} put in their usual car`); await reload(); });
     if (t.id === 'print-all') { document.body.classList.remove('print-one'); window.print(); }
     if (t.dataset.print) {
       $$('.driver-card', main).forEach((c) => c.classList.toggle('print-me', c.dataset.driver === t.dataset.print));
@@ -1448,9 +1457,8 @@ async function Picking(main, _p, query) {
     }
     if (t.dataset.dispatch) {
       const d = p.drivers.find((x) => x.id === Number(t.dataset.dispatch));
-      const ids = d.orders.filter((o) => o.status === 'ASSIGNED').map((o) => o.id);
-      const ok = await modal({ title: `Dispatch ${d.name}?`, body: `<p>${ids.length} order${ids.length > 1 ? 's' : ''} will be marked as dispatched. Accepted quantities are locked after dispatch.</p>`, ok: 'Dispatch', okClass: 'dark' });
-      if (ok) await busy(t, async () => { await api('POST', '/api/dispatch', { order_ids: ids }); toast(`${d.name} dispatched`); await reload(); });
+      const ok = await modal({ title: `Mark ${d.name}'s car loaded?`, body: `<p>${d.to_load} section${d.to_load > 1 ? 's' : ''} will be marked as loaded and on the way. Their accepted quantities are locked after that.</p>`, ok: 'Mark loaded', okClass: 'dark' });
+      if (ok) await busy(t, async () => { await api('POST', '/api/dispatch', { driver_id: d.id, date }); toast(`${d.name} loaded`); await reload(); });
     }
     if (t.id === 'add-driver') {
       const name = $('#new-driver', main).value.trim();
@@ -1833,39 +1841,46 @@ async function Report(main, _p, query) {
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' }) : '');
 const STAGE = { TO_LOAD: ['To load', 'b-ACCEPTED'], ON_THE_WAY: ['On the way', 'b-DISPATCHED'], DELIVERED: ['Delivered', 'b-RECEIVED'] };
 
+// The driver's day: pickups (warehouse, factory) with the total per item to load, then one stop per branch with the
+// sections his car carries there (e.g. frozen from the warehouse and chicken from the factory together).
 async function DriverToday(main) {
   const r = await GET('/api/driver/route');
   const lines = (ls) => `<ul class="plain">${ls.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} <span class="ar">${esc(l.item_name_ar || '')}</span></span><b>${l.quantity}</b></li>`).join('')}</ul>`;
+  const chip = (x) => `<span class="sec-chip">${srcTag(x.source_code, x.source_name)} ${esc(x.section)}</span>`;
   const todo = r.stops.filter((x) => x.stage !== 'DELIVERED');
+  const done = r.stops.filter((x) => x.stage === 'DELIVERED');
+  const units = (st) => st.parts.reduce((a, x) => a + x.lines.reduce((b, l) => b + l.quantity, 0), 0);
   main.innerHTML = head(`Today's route`, `${esc(r.driver.name)} · ${fmtDate(r.today)}`, '<button class="btn" id="refresh">Refresh</button>') + `<div class="stack">
     ${r.open_tasks ? `<a class="note warn row" href="#/tasks" style="text-decoration:none"><b class="grow">You have ${r.open_tasks} open task${r.open_tasks > 1 ? 's' : ''}</b><span class="btn sm">View tasks</span></a>` : ''}
     ${r.pickups.length ? `<h2 class="sec">1 · Pick up</h2>` + r.pickups.map((p) => `<div class="card">
       <div class="card-h"><h2>${srcTag(p.source_code, p.source_name)} Load at the ${esc(srcLabel(p.source_code, p.source_name).toLowerCase())}</h2><span class="muted">${fmtDate(p.order_date)}</span></div>
-      <div class="card-b"><div class="muted" style="margin-bottom:6px">For: ${p.branches.map(esc).join(' · ')}</div>${lines(p.totals)}</div>
-      <div class="card-b" style="border-top:1px solid var(--line)"><button class="btn primary lg wide" data-load="${p.warehouse_id}" data-date="${p.order_date}" data-n="${p.order_ids.length}">✓ Loaded — ${p.order_ids.length} order${p.order_ids.length > 1 ? 's' : ''}</button></div>
+      <div class="card-b"><div class="muted" style="margin-bottom:6px">Sections: ${p.sections.map(esc).join(' · ')}<br>For: ${p.branches.map(esc).join(' · ')}</div>${lines(p.totals)}</div>
+      <div class="card-b" style="border-top:1px solid var(--line)"><button class="btn primary lg wide" data-load="${p.warehouse_id}" data-date="${p.order_date}" data-n="${p.branches.length}">✓ Loaded — ${p.branches.length} branch${p.branches.length > 1 ? 'es' : ''}</button></div>
     </div>`).join('') : ''}
     <h2 class="sec">${r.pickups.length ? '2 · ' : ''}Deliveries ${todo.length ? `<span class="muted">(${todo.length} to go)</span>` : ''}</h2>
-    ${todo.length ? todo.map((o) => `<div class="card stop-card ${o.stage === 'DELIVERED' ? 'done' : ''}">
-      <div class="card-h"><div class="row" style="gap:8px"><span class="seq">${o.sequence}</span><h2>${esc(o.branch_name)}</h2>${srcTag(o.source_code, o.source_name)}</div>
-        <span class="badge ${STAGE[o.stage][1]}">${STAGE[o.stage][0]}${o.stage === 'DELIVERED' && o.delivered_at ? ' ' + hhmm(o.delivered_at) : ''}</span></div>
-      <details class="card-b" ${o.stage === 'ON_THE_WAY' ? 'open' : ''}><summary>${o.lines.length} item${o.lines.length === 1 ? '' : 's'} · ${o.lines.reduce((a, l) => a + l.quantity, 0)} units${o.order_date !== r.today ? ` · ${fmtDate(o.order_date)}` : ''}</summary>${lines(o.lines)}</details>
-      ${o.stage === 'ON_THE_WAY' ? `<div class="card-b" style="border-top:1px solid var(--line)"><button class="btn dark lg wide" data-deliver="${o.id}" data-branch="${esc(o.branch_name)}">Delivered to ${esc(o.branch_name)}</button></div>` : ''}
-      ${o.stage === 'TO_LOAD' ? '<div class="card-b muted" style="border-top:1px solid var(--line)">Load it at the pickup first.</div>' : ''}
+    ${todo.length ? todo.map((st) => `<div class="card stop-card">
+      <div class="card-h"><div class="row" style="gap:8px"><span class="seq">${st.sequence}</span><h2>${esc(st.branch_name)}</h2></div>
+        <span class="badge ${STAGE[st.stage][1]}">${STAGE[st.stage][0]}</span></div>
+      <div class="card-b row" style="gap:4px;flex-wrap:wrap">${st.parts.map(chip).join('')}</div>
+      <details class="card-b" ${st.stage === 'ON_THE_WAY' ? 'open' : ''}><summary>${st.parts.reduce((a, x) => a + x.lines.length, 0)} items · ${units(st)} units${st.order_date !== r.today ? ` · ${fmtDate(st.order_date)}` : ''}</summary>
+        ${st.parts.map((x) => `<div class="muted" style="margin-top:8px">${esc(x.section)}${x.stage === 'TO_LOAD' ? ' — not loaded yet' : ''}</div>${lines(x.lines)}`).join('')}</details>
+      ${st.parts.some((x) => x.stage === 'ON_THE_WAY') ? `<div class="card-b" style="border-top:1px solid var(--line)"><button class="btn dark lg wide" data-deliver="${st.branch_id}" data-date="${st.order_date}" data-branch="${esc(st.branch_name)}">Delivered to ${esc(st.branch_name)}</button></div>`
+    : '<div class="card-b muted" style="border-top:1px solid var(--line)">Load it at the pickup first.</div>'}
     </div>`).join('') : '<div class="card empty">Nothing left to deliver. 👍</div>'}
-    ${r.stops.some((x) => x.stage === 'DELIVERED') ? `<div class="card"><div class="card-h"><h2>Delivered today</h2><span class="muted">${r.stops.filter((x) => x.stage === 'DELIVERED').length}</span></div>
-      <div class="tbl-wrap"><table class="t"><tbody>${r.stops.filter((x) => x.stage === 'DELIVERED').map((o) => `<tr class="dim"><td><b>${esc(o.branch_name)}</b></td><td>${srcTag(o.source_code, o.source_name)}</td><td class="num">${o.delivered_at ? hhmm(o.delivered_at) : '✓'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${done.length ? `<div class="card"><div class="card-h"><h2>Delivered today</h2><span class="muted">${done.length}</span></div>
+      <div class="tbl-wrap"><table class="t"><tbody>${done.map((st) => `<tr class="dim"><td><b>${esc(st.branch_name)}</b></td><td>${st.parts.map((x) => esc(x.section)).join(' · ')}</td><td class="num">${st.delivered_at ? hhmm(st.delivered_at) : '✓'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
   </div>`;
   $('#refresh', main).onclick = () => router();
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.load) {
-      const ok = await modal({ title: 'Everything loaded?', ok: 'Yes, loaded', body: `<p>${b.dataset.n} order${b.dataset.n > 1 ? 's' : ''} will be marked as on the way.</p>` });
+      const ok = await modal({ title: 'Everything loaded?', ok: 'Yes, loaded', body: `<p>Your sections for ${b.dataset.n} branch${b.dataset.n > 1 ? 'es' : ''} will be marked as on the way.</p>` });
       if (ok) await busy(b, async () => { await api('POST', '/api/driver/pickup', { source: Number(b.dataset.load), date: b.dataset.date }); toast('Loaded — on the way'); router(); });
     }
     if (b.dataset.deliver) {
       const ok = await modal({ title: `Delivered to ${b.dataset.branch}?`, ok: 'Yes, delivered', okClass: 'dark', body: '<p>The branch will count and confirm the quantities.</p>' });
-      if (ok) await busy(b, async () => { await api('POST', `/api/driver/orders/${b.dataset.deliver}/delivered`, {}); toast(`Delivered to ${b.dataset.branch}`); router(); });
+      if (ok) await busy(b, async () => { await api('POST', '/api/driver/stops/delivered', { branch_id: Number(b.dataset.deliver), date: b.dataset.date }); toast(`Delivered to ${b.dataset.branch}`); router(); });
     }
   });
 }

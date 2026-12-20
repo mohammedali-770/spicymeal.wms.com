@@ -101,6 +101,30 @@ CREATE TABLE IF NOT EXISTS driver_assignments (
   assigned_by INTEGER REFERENCES users(id),
   assigned_at TEXT
 );
+-- Delivery by section: a branch's order is loaded by section (item category), so frozen and chicken can go in one car
+-- and dry goods and drinks in another. One row per order and section, with its car (driver), stop number, and when it
+-- was loaded and delivered. The warehouse manager chooses the cars for warehouse and factory orders alike.
+-- (driver_assignments, one driver per whole order, is kept only for databases from before sections.)
+CREATE TABLE IF NOT EXISTS order_sections (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  section TEXT NOT NULL,
+  driver_id INTEGER REFERENCES drivers(id),
+  sequence INTEGER NOT NULL DEFAULT 1,
+  assigned_by INTEGER REFERENCES users(id),
+  assigned_at TEXT,
+  loaded_at TEXT,
+  loaded_by INTEGER REFERENCES users(id),
+  delivered_at TEXT,
+  delivered_by INTEGER REFERENCES users(id),
+  UNIQUE (order_id, section)
+);
+CREATE INDEX IF NOT EXISTS ix_order_sections_driver ON order_sections(driver_id);
+-- The usual car for a section, applied with "Apply usual cars".
+CREATE TABLE IF NOT EXISTS section_drivers (
+  section TEXT PRIMARY KEY,
+  driver_id INTEGER NOT NULL REFERENCES drivers(id)
+);
 CREATE TABLE IF NOT EXISTS receivings (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id),
@@ -1807,6 +1831,23 @@ function widenChangeRequests(db) {
   db.exec('CREATE INDEX IF NOT EXISTS ix_chreq_rp ON change_requests(recurring_payment_id)');
 }
 
+// Orders accepted before delivery by section get one section row per category, with the driver, loading and
+// delivery times the whole order had. Runs once (SQLite and Postgres: DISTINCT, not GROUP BY, so it works on both).
+function splitOrdersIntoSections(db) {
+  if (db.prepare("SELECT 1 FROM app_meta WHERE key='orders.sections'").get()) return;
+  transaction(db)(() => {
+    db.exec(`INSERT OR IGNORE INTO order_sections (order_id, section, driver_id, sequence, assigned_by, assigned_at, loaded_at, loaded_by, delivered_at, delivered_by)
+      SELECT DISTINCT o.id, i.category, da.driver_id, COALESCE(da.sequence, 1), da.assigned_by, da.assigned_at,
+        CASE WHEN o.status IN ('DISPATCHED','RECEIVED') THEN COALESCE(o.dispatched_at, o.accepted_at) END,
+        CASE WHEN o.status IN ('DISPATCHED','RECEIVED') THEN o.dispatched_by END,
+        o.delivered_at, o.delivered_by
+      FROM orders o JOIN order_items oi ON oi.order_id=o.id JOIN items i ON i.id=oi.item_id
+      LEFT JOIN driver_assignments da ON da.order_id=o.id
+      WHERE o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED') AND oi.accepted_quantity>0`);
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('orders.sections', ?)").run(new Date().toISOString());
+  });
+}
+
 // Sessions used to keep the sign-in token itself; now only its SHA-256. Existing rows are hashed once, in place,
 // so nobody is signed out by the upgrade.
 function hashSessionTokens(db) {
@@ -1867,6 +1908,7 @@ function openPg(file) {
       db.prepare("INSERT INTO app_meta (key, value) VALUES ('db.version', '6')").run();
     }
     db.prepare('SELECT wms_fix_ids()').get();
+    splitOrdersIntoSections(db);
     require('./ledger').ensureChart(db);
     seedRecipeVersions(db);
     require('./hr').ensureHr(db);
@@ -1896,6 +1938,7 @@ function openDb(file) {
   widenChangeRequests(db);
   hashSessionTokens(db);
   copyPayeeDetails(db);
+  splitOrdersIntoSections(db);
   const seeded = seedMasterData(db);
   seedFactory(db);
   seedExpenseCategories(db);

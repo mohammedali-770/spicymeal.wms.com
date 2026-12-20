@@ -237,9 +237,10 @@ function branchStatement(db, user, { branch_id, month }) {
   if (!b) throw notFound('Branch not found');
   const from = `${month}-01`, to = monthEnd(month);
   const orders = db.prepare(`
-    SELECT o.id, o.order_date, o.status, w.name AS source_name, w.code AS source_code, d.name AS driver_name, o.delivered_at, r.received_at
+    SELECT o.id, o.order_date, o.status, w.name AS source_name, w.code AS source_code,
+      (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT DISTINCT d.name FROM order_sections s JOIN drivers d ON d.id=s.driver_id WHERE s.order_id=o.id ORDER BY d.name)) AS driver_name,
+      o.delivered_at, r.received_at
     FROM orders o JOIN warehouses w ON w.id=o.warehouse_id
-    LEFT JOIN driver_assignments da ON da.order_id=o.id LEFT JOIN drivers d ON d.id=da.driver_id
     LEFT JOIN receivings r ON r.order_id=o.id
     WHERE o.branch_id=? AND o.order_date BETWEEN ? AND ? AND o.status IN (${IN(COMMITTED)})
     ORDER BY o.order_date, o.warehouse_id`).all(b.id, from, to, ...COMMITTED);

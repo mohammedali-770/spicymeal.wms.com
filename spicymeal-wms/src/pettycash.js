@@ -170,7 +170,7 @@ const MAX_PHOTO_BYTES = 1_500_000, MAX_PHOTOS = 3;
 function moveForPhotos(db, user, moveId) {
   seeAll(user);
   const m = db.prepare('SELECT m.*, b.branch_id FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id WHERE m.id=?').get(id(moveId, 'record'));
-  if (!m || !canSeeBox(user, m)) throw notFound('Record not found');
+  if (!m) throw notFound('Record not found');
   return m;
 }
 function addPhoto(db, user, moveId, { data }) {
