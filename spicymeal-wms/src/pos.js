@@ -53,7 +53,8 @@ const int = (v, what, min, max) => {
   return v;
 };
 const text = (v, max) => (v == null || v === '' ? null : String(v).trim().slice(0, max) || null);
-const vatOf = (totalH) => Math.round((totalH * 15) / 115);
+// VAT inside a total, as the till's ZATCA invoice states it: taxable = total / 1.15 rounded, VAT = taxable x 15% rounded.
+const vatOf = (totalH) => Math.round((Math.round((totalH * 100) / 115) * 15) / 100);
 // one-time code: 8 letters and digits without the ones that look alike (0/O, 1/I/L)
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(8), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');

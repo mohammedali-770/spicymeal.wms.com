@@ -146,3 +146,10 @@ test('posmenu: a sale with add-ons and a discount goes through the real sync rou
     assert.equal(row.discount_id, disc.id);
   } finally { server.close(); }
 });
+
+test('pos: the VAT of a total is worked out as the till’s ZATCA invoice states it', () => {
+  const { vatOf } = POS.internal;
+  assert.equal(vatOf(15000), 1956, '150.00: taxable 130.43, VAT 19.56 (130.43 x 15%), not 19.57');
+  assert.equal(vatOf(2500), 326);
+  assert.equal(vatOf(0), 0);
+});
