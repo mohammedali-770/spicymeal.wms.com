@@ -136,9 +136,35 @@ async function AdminItems(main, params, query) {
   });
 }
 
-async function AdminSettings(main) {
-  const [s, pu, pay, rc] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options')]);
-  main.innerHTML = head('Settings', 'Rules that apply to every branch') + `<form class="card card-b stack" id="sf" style="max-width:520px">
+// LazyWait (the restaurant tills): the WMS signs in once with read-only access and renews it itself
+const LW_BACK = { ok: 'LazyWait is connected', state: 'That sign-in link was already used or is not ours. Press Connect LazyWait again.',
+  expired: 'The sign-in took longer than 10 minutes. Press Connect LazyWait again.', refused: 'The sign-in was cancelled in LazyWait',
+  token: 'LazyWait did not accept the sign-in. Press Connect LazyWait again.', issuer: 'LazyWait did not accept the sign-in. Press Connect LazyWait again.',
+  code: 'LazyWait did not accept the sign-in. Press Connect LazyWait again.', error: 'LazyWait could not be reached. Try again in a minute.' };
+function lwConnectionCard(c) {
+  const on = c.connected;
+  return `<div class="card card-b stack" id="lwc" style="max-width:520px;margin-bottom:16px">
+    <div><h3 style="margin:0 0 4px">LazyWait connection</h3><div class="muted">Sales Intelligence, Delivery Drivers and Customer insights read the restaurant orders from LazyWait. The WMS can only read: it asks LazyWait for read-only access and never changes anything there.</div></div>
+    ${on ? `<div class="note"><span>${c.via === 'key' ? 'Connected with a fixed key on the server' : 'Connected'}</span>${c.connected_at ? ` <span data-noi18n>· ${esc(fmtTime(c.connected_at))}${c.connected_by ? ' · ' + esc(c.connected_by) : ''}</span>` : ''}</div>`
+      : '<div class="note warn"><span>Not connected. Nothing new arrives from LazyWait until you connect it.</span></div>'}
+    ${c.last_error ? `<div class="note warn" data-noi18n>${esc(c.last_error)}</div>` : ''}
+    <div class="row"><div class="grow"></div>
+      ${on && c.via === 'signin' ? '<button class="btn" id="lw-off" type="button">Disconnect</button>' : ''}
+      ${c.via !== 'key' ? `<button class="btn primary" id="lw-on" type="button">${on ? 'Connect again' : 'Connect LazyWait'}</button>` : ''}</div></div>`;
+}
+function lwConnectionWire(main) {
+  const onBtn = $('#lw-on', main), offBtn = $('#lw-off', main);
+  if (onBtn) onBtn.onclick = () => busy(onBtn, async () => { const r = await api('POST', '/api/admin/lazywait/connect', {}); location.href = r.url; });
+  if (offBtn) offBtn.onclick = async () => {
+    if (!await modal({ title: 'Disconnect LazyWait?', body: 'Nothing new will arrive from LazyWait until you connect it again. What is already in the WMS stays.', ok: 'Disconnect', okClass: 'danger' })) return;
+    busy(offBtn, async () => { await api('POST', '/api/admin/lazywait/disconnect', {}); toast('LazyWait disconnected'); router(); });
+  };
+}
+
+async function AdminSettings(main, _p, q = {}) {
+  const [s, pu, pay, rc, lwc] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options'), GET('/api/admin/lazywait')]);
+  if (q.lw && LW_BACK[q.lw]) { toast(LW_BACK[q.lw], q.lw !== 'ok'); history.replaceState(null, '', '#/settings'); }
+  main.innerHTML = head('Settings', 'Rules that apply to every branch') + lwConnectionCard(lwc) + `<form class="card card-b stack" id="sf" style="max-width:520px">
     <div><h3 style="margin:0 0 4px">Order cut-off</h3><div class="muted">After this time, branches can no longer send or change an order for that delivery day. The warehouse can still adjust accepted quantities.</div></div>
     <label class="f">Ordering closes at (leave empty for no cut-off)<input class="input" type="time" name="cutoff_time" value="${esc(s.cutoff_time)}"></label>
     <label class="f">On which day<select class="input" name="cutoff_days">${CUTOFF_DAYS.map(([v, l]) => opt(v, l, String(s.cutoff_days))).join('')}</select></label>
@@ -170,4 +196,5 @@ async function AdminSettings(main) {
   saveForm(forms[2], (fd) => api('PUT', '/api/admin/payments', Object.fromEntries(fd)));
   saveForm(forms[1], (fd) => api('PUT', '/api/admin/purchasing', Object.fromEntries(fd)));
   saveForm(forms[0], (fd) => api('PUT', '/api/admin/settings', Object.fromEntries(fd)));
+  lwConnectionWire(main);
 }

@@ -237,6 +237,38 @@ route('POST', '/api/admin/items', [ADM], ({ db, user, body }) => AD.addItem(db, 
 route('PUT', '/api/admin/items/:id', [ADM], ({ db, user, params, body }) => AD.updateItem(db, user, params.id, body));
 route('GET', '/api/admin/settings', [ADM], ({ db }) => AD.getSettings(db));
 route('PUT', '/api/admin/settings', [ADM], ({ db, user, body }) => AD.setSettings(db, user, body));
+// LazyWait: the administrator signs the WMS in to LazyWait once (read-only scope); the server renews the access itself (lwauth.js)
+const LWA = require('./lwauth');
+const publicBase = (req) => {
+  if (process.env.PUBLIC_URL) return String(process.env.PUBLIC_URL).replace(/\/$/, '');
+  const host = String(req.headers.host || '');
+  if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) throw S.bad('Open the system from its own address and try again');
+  const fwd = process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() : '';
+  return `${fwd === 'https' || req.socket.encrypted ? 'https' : 'http'}://${host}`;
+};
+route('GET', '/api/admin/lazywait', [ADM], ({ db }) => LWA.status(db));
+route('POST', '/api/admin/lazywait/connect', [ADM], async ({ db, user, req }) => {
+  const out = await LWA.start(db, user, { redirectUri: `${publicBase(req)}/api/lazywait/callback` })
+    .catch((e) => { throw new S.AppError(502, `LazyWait sign-in could not start: ${e.message}`); });
+  S.audit(db, user, 'LW_CONNECT', 'lw_oauth', null, 'LazyWait: sign-in started');
+  return out;
+});
+route('POST', '/api/admin/lazywait/disconnect', [ADM], async ({ db, user }) => {
+  await LWA.disconnect(db);
+  S.audit(db, user, 'LW_DISCONNECT', 'lw_oauth', null, 'LazyWait: disconnected');
+  return { ok: true };
+});
+// LazyWait sends the browser back here. The sign-in cookie is not sent on this cross-site return (SameSite=Strict), so the one-time
+// state, kept hashed for ten minutes when the administrator pressed Connect, is what proves the request.
+route('GET', '/api/lazywait/callback', null, async ({ db, query }) => {
+  let r;
+  try { r = await LWA.finish(db, query); } catch { r = { ok: false, reason: 'error' }; }
+  if (r.ok) {
+    const u = r.user_id ? db.prepare('SELECT * FROM users WHERE id=?').get(r.user_id) : null;
+    S.audit(db, u, 'LW_CONNECTED', 'lw_oauth', null, `LazyWait: connected (scope ${r.scope})`);
+  }
+  return { redirect: `/#/settings?lw=${r.ok ? 'ok' : encodeURIComponent(r.reason)}` };
+});
 
 // Purchasing: managers order and receive, the administrator approves above the limit, accounts read
 const PO_SEE = [MGR, ADM, ACC, CFO];
@@ -504,24 +536,24 @@ route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, par
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
 const dtJob = new WeakMap();   // per database: the history rebuild running in the background
-const dtSource = () => LM.fromEnv();
+const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
 route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
 route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
-route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(), rebuild: dtJob.get(db) || null }));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: dtJob.get(db) || null }));
 route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
 route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
-  const src = dtSource();
-  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  const src = dtSource(db);
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
   const date = String(body.date || ''), slot = String(body.slot || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw S.bad('Choose a day');
   const out = await DC.collect(db, src, { op_date: date, slot, trigger: 'manual', user });
   return { outcome: out.outcome, orders: out.orders, snapshots: out.snapshots.length };
 });
 route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
-  const src = dtSource();
-  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  const src = dtSource(db);
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
   if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
   const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
   dtJob.set(db, job);
@@ -535,7 +567,7 @@ route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
 const SI_SEE = [CFO, ADM];
 const siJob = new WeakMap();   // per database: a manual sync running in the background
 const siQ = (fn) => ({ db, query }) => fn(db, query);
-route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(), job: siJob.get(db) || null }));
+route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(process.env, db), job: siJob.get(db) || null }));
 route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
 route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
 route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
@@ -560,8 +592,8 @@ route('PUT', '/api/si/branches/:id/cutoff', [ADM], ({ db, user, params, body }) 
   return { ok: true };
 });
 route('POST', '/api/si/sync', [ADM], ({ db, user, body }) => {
-  const src = LM.fromEnv();
-  if (!src) throw new S.AppError(409, 'LazyWait is not connected to this server yet (LW_MCP_URL and LW_MCP_TOKEN)');
+  const src = dtSource(db);
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
   if (siJob.get(db)?.running) throw new S.AppError(409, 'A LazyWait sync is already running');
   const from = String(body.from || ''), to = String(body.to || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw S.bad('Choose the first and last day');
@@ -928,15 +960,18 @@ function createServer({ dbFile, timers = true }) {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
-    // Both do nothing until LW_MCP_URL and LW_MCP_TOKEN are set. On Vercel a call has 60 seconds: see deploy/VERCEL-SUPABASE.md.
-    try { if (await siTick()) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
-    try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+    // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
+    // see deploy/VERCEL-SUPABASE.md.
+    if (LM.configured(process.env, db)) {
+      try { if (await siTick()) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+    }
     await crmAfterNight();
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
-  const dtTick = DC.scheduler(db, LM.fromEnv());
+  const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
   // the shared LazyWait orders sync (Sales Intelligence, Delivery drivers, Customer insights): hourly list pass, night detail pass
-  const siTick = LY.scheduler(db, LM.fromEnv(), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
+  const siTick = LY.scheduler(db, LM.fromEnv(process.env, db), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
   // Customer insights reads the shared LazyWait store. It keeps an encrypted copy of each customer mobile through the sync's phone
   // hook, and after the sync's night pass it checks history days, rebuilds the profiles and reads LazyWait's campaign records.
   if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
@@ -948,7 +983,8 @@ function createServer({ dbFile, timers = true }) {
     if (!night) return;
     crmBusy = true;
     try {
-      const r = await CRMK.afterNight(db, { lwSource: LM.fromEnv(), crmSource: CRMS.fromEnv(), today });
+      if (!LM.configured(process.env, db)) return;
+      const r = await CRMK.afterNight(db, { lwSource: LM.fromEnv(process.env, db), crmSource: CRMS.fromEnv(process.env, db), today });
       console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
     } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
   };
