@@ -649,7 +649,8 @@ function createServer({ dbFile, timers = true }) {
     try { RC.generateAll(db); } catch (e) { console.error('Recurring payments check failed:', e.message); }
     // the books: bank rules, then the automatic entries (so statements open fast), then the daily reminders
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
-    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); } };
+    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
+    try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));

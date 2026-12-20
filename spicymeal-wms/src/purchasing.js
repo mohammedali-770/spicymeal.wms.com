@@ -234,7 +234,7 @@ function receivePO(db, user, poId, { date, invoice_no, notes, lines, override_re
       if (!pl) throw bad('That item is not on this purchase order — receive it separately');
       // price on the delivery/invoice; the order price when none is given
       const price = l.unit_price === undefined || l.unit_price === null || l.unit_price === '' ? (pl.unit_price_h / 100).toFixed(2) : l.unit_price;
-      out.push({ item_id: pl.item_id, quantity: q, unit_price: price, expiry_date: l.expiry_date || null, weight_kg: l.weight_kg ?? null });
+      out.push({ item_id: pl.item_id, quantity: q, unit_price: price, expiry_date: l.expiry_date || null, supplier_lot: l.supplier_lot ?? null, weight_kg: l.weight_kg ?? null });
     }
     const r = S.supplierReceipt(db, user, { supplier_id: po.supplier_id, date, invoice_no, notes, lines: out, override_reason });
     db.prepare('UPDATE supplier_receipts SET po_id=? WHERE id=?').run(po.id, r.id);

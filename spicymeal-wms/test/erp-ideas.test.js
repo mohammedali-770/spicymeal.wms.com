@@ -129,3 +129,39 @@ test('transfer prices and food cost %: recipe cost at today\'s cost prices again
   assert.equal(tp.next_price_h, 1250);
   assert.throws(() => db.prepare('DELETE FROM transfer_prices').run(), /never deleted/);
 });
+
+test('lots: first expiry first out — picking sheet names the lots, expired stock is reported and the bell warns once', () => {
+  const { db, mgr, user, item } = setup();
+  const FF = item('W0001');
+  const old = S.addDays(D, -2), soon = S.addDays(D, 2), later = S.addDays(D, 20);
+  // an expired lot of 5 can only be entered for an earlier delivery: write it the way an older delivery would have
+  const r0 = S.supplierReceipt(db, mgr, { supplier_name: 'ABC Food', date: S.addDays(D, -10), lines: [{ item_id: FF, quantity: 5 }] });
+  db.prepare("INSERT INTO stock_lots (item_id, warehouse_id, source_type, source_id, lot_date, expiry_date, quantity, created_at) VALUES (?,1,'SUPPLIER_RECEIPT',?,?,?,5,?)").run(FF, r0.id, S.addDays(D, -10), old, S.now());
+  S.supplierReceipt(db, mgr, { supplier_name: 'ABC Food', date: D, lines: [{ item_id: FF, quantity: 10, expiry_date: soon, supplier_lot: 'ABC-778' }] });
+  S.supplierReceipt(db, mgr, { supplier_name: 'ABC Food', date: D, lines: [{ item_id: FF, quantity: 10, expiry_date: later }] });
+  assert.throws(() => S.supplierReceipt(db, mgr, { supplier_name: 'ABC Food', date: D, lines: [{ item_id: FF, quantity: 1, supplier_lot: 'X' }] }), /expiry date with the supplier/);
+  assert.equal(S.stockOf(db, FF), 25);
+  const exp = S.expiringStock(db, mgr, { days: 7 });
+  assert.deepEqual(exp.map((x) => [x.expired, x.quantity, x.supplier_lot]), [[true, 5, null], [false, 10, 'ABC-778']]);
+
+  // an order of 8: accepting reports the expired stock still on the shelf (stock may still go out: nothing is blocked)
+  const jish = user('jish');
+  const o = S.saveBranchOrder(db, jish, { date: D, submit: true, lines: [{ item_id: FF, quantity: 8 }] });
+  const acc = S.acceptOrder(db, mgr, o.id, { version: o.version, lines: [{ item_id: FF, accepted_quantity: 8 }] });
+  assert.deepEqual(acc.expired_stock.map((x) => [x.item_code, x.expired]), [['W0001', 5]]);
+  S.assignOrder(db, mgr, o.id, { driver_id: db.prepare("SELECT id FROM drivers WHERE name='Driver 1'").get().id, sequence: 1 });
+  const load = S.picking(db, mgr, D).drivers.find((d) => d.name === 'Driver 1').item_totals.find((t) => t.item_id === FF);
+  // earliest expiry first: the 5 expired (flagged) then 3 from the lot that expires soon
+  assert.deepEqual(load.lots.map((l) => [l.expired, l.quantity, l.supplier_lot]), [[true, 5, null], [false, 3, 'ABC-778']]);
+
+  // the bell: one alert per lot and stage, to the warehouse manager
+  const n1 = S.lotAlerts(db);
+  assert.equal(n1, 2, 'the expired lot and the one that expires within 3 days');
+  assert.equal(S.lotAlerts(db), 0, 'never twice for the same lot and stage');
+  const bell = db.prepare("SELECT title FROM notifications WHERE user_id=? AND kind='STOCK' ORDER BY id").all(mgr.id).map((r) => r.title);
+  assert.equal(bell.length, 2);
+  assert.ok(bell.some((t) => /expired on/.test(t)) && bell.some((t) => /expire on/.test(t)));
+  // written off: nothing expired is left on the shelf, no more alerts
+  require('../src/purchasing').addAdjustment(db, mgr, { kind: 'WRITE_OFF', date: D, reason: 'EXPIRED', lines: [{ item_id: FF, quantity: 5 }] });
+  assert.equal(S.expiredOnHand(db, 1).get(FF), undefined);
+});

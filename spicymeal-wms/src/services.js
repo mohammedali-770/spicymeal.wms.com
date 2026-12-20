@@ -450,6 +450,9 @@ function acceptOrder(db, user, orderId, { lines, version }) {
     const out = getOrder(db, user, orderId);
     out.changes = changes;
     out.negative_stock = out.lines.filter((l) => l.stock < 0).map((l) => ({ item_code: l.item_code, item_name: l.item_name, stock: l.stock }));
+    // first expiry first out: expired stock on the shelf must be written off, not sent (reported, like shortages)
+    const expired = expiredOnHand(db, o.warehouse_id);
+    out.expired_stock = plan.filter((x) => x.newQ > 0 && expired.get(x.e.item_id)).map((x) => ({ item_code: items.get(x.e.item_id).item_code, item_name: items.get(x.e.item_id).item_name, expired: expired.get(x.e.item_id) }));
     return out;
   });
 }
@@ -560,6 +563,19 @@ function picking(db, user, date) {
     }
     return { ...d, orders: mine, item_totals: [...totals.values()].sort((a, b) => a.item_code.localeCompare(b.item_code)) };
   });
+  // first expiry first out: which lots each driver's load comes from (only items whose lots are recorded)
+  const wh = whOf(user);
+  const lots = lotsOnHand(db, wh);
+  const taken = new Map();
+  for (const d of drivers) for (const t of d.item_totals) {
+    if (!lots.some((l) => l.item_id === t.item_id)) continue;
+    const before = taken.get(t.item_id) || 0;
+    const all = pickFrom(lots, t.item_id, before + t.quantity);
+    // skip what earlier drivers on the sheet already take
+    let skip = before; t.lots = [];
+    for (const p of all) { const q = Math.min(p.quantity, Math.max(0, p.quantity - skip)); skip = Math.max(0, skip - p.quantity); if (q > 0) t.lots.push({ ...p, quantity: q }); }
+    taken.set(t.item_id, before + t.quantity);
+  }
   return { date, unassigned: orders.filter((o) => !o.driver_id), drivers };
 }
 
@@ -648,24 +664,78 @@ function addLot(db, { itemId, wh, sourceType, sourceId, date, expiry, quantity, 
   db.prepare('INSERT INTO stock_lots (item_id, warehouse_id, source_type, source_id, lot_date, expiry_date, quantity, created_at, supplier_lot) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(itemId, wh, sourceType, sourceId, date, expiry, quantity, now(), supplierLot || null);
 }
+// Lots estimated to be on the shelf. Stock leaves first-expiry-first-out (FEFO), so what is left is in the lots that
+// expire last. Accepted orders not yet dispatched are still on the shelf though the ledger already took them out, so
+// they are counted back in: the picking sheet can then say which lots to pick them from.
+function lotsOnHand(db, wh) {
+  const stock = stockMap(db, wh), extra = awaitingDispatch(db, wh);
+  const lots = db.prepare(`SELECT l.id, l.item_id, l.expiry_date, l.lot_date, l.quantity, l.source_type, l.source_id, l.supplier_lot, i.item_code, i.item_name, i.item_name_ar, i.unit
+    FROM stock_lots l JOIN items i ON i.id=l.item_id WHERE l.warehouse_id=? ORDER BY l.item_id, l.expiry_date DESC, l.id DESC`).all(wh);
+  const left = new Map(), out = [];
+  for (const l of lots) {
+    if (!left.has(l.item_id)) left.set(l.item_id, Math.max(0, (stock.get(l.item_id) || 0) + (extra.get(l.item_id) || 0)));
+    const here = Math.min(l.quantity, left.get(l.item_id));
+    left.set(l.item_id, left.get(l.item_id) - here);
+    if (here > 0) out.push({ ...l, on_hand: here });
+  }
+  return out;
+}
+const lotCode = (l) => `${l.source_type === 'PRODUCTION' ? 'P' : 'D'}${l.source_id}`; // batch or delivery number
+
 // Lots still (estimated) in stock that have expired or expire within `days` days.
 function expiringStock(db, user, { days = 7 } = {}) {
   const wh = whOf(user), t = today(), limit = addDays(t, Number(days) || 7);
-  const stock = stockMap(db, wh);
-  const lots = db.prepare(`SELECT l.item_id, l.expiry_date, l.lot_date, l.quantity, l.source_type, l.source_id, i.item_code, i.item_name, i.item_name_ar, i.unit
-    FROM stock_lots l JOIN items i ON i.id=l.item_id WHERE l.warehouse_id=? ORDER BY l.item_id, l.expiry_date DESC, l.id DESC`).all(wh);
-  const left = new Map();
-  const out = [];
-  for (const l of lots) {
-    if (!left.has(l.item_id)) left.set(l.item_id, Math.max(0, stock.get(l.item_id) || 0));
-    const here = Math.min(l.quantity, left.get(l.item_id));
-    left.set(l.item_id, left.get(l.item_id) - here);
-    if (here > 0 && l.expiry_date <= limit) {
-      out.push({ item_id: l.item_id, item_code: l.item_code, item_name: l.item_name, item_name_ar: l.item_name_ar, unit: l.unit, expiry_date: l.expiry_date, lot_date: l.lot_date,
-        quantity: here, expired: l.expiry_date < t, days_left: Math.round((Date.parse(l.expiry_date) - Date.parse(t)) / 864e5) });
+  return lotsOnHand(db, wh).filter((l) => l.expiry_date <= limit)
+    .map((l) => ({ item_id: l.item_id, item_code: l.item_code, item_name: l.item_name, item_name_ar: l.item_name_ar, unit: l.unit, expiry_date: l.expiry_date, lot_date: l.lot_date,
+      lot_code: lotCode(l), supplier_lot: l.supplier_lot, quantity: l.on_hand, expired: l.expiry_date < t, days_left: Math.round((Date.parse(l.expiry_date) - Date.parse(t)) / 864e5) }))
+    .sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
+}
+
+// Expired stock still on the shelf, per item: it must be written off, not sent to a branch or used.
+function expiredOnHand(db, wh) {
+  const t = today(), m = new Map();
+  for (const l of lotsOnHand(db, wh)) if (l.expiry_date < t) m.set(l.item_id, (m.get(l.item_id) || 0) + l.on_hand);
+  return m;
+}
+
+// Which lots to pick `qty` units of an item from, earliest expiry first; `lots` from lotsOnHand.
+function pickFrom(lots, itemId, qty) {
+  const mine = lots.filter((l) => l.item_id === itemId).sort((a, b) => a.expiry_date.localeCompare(b.expiry_date) || a.id - b.id);
+  const t = today(), out = [];
+  let need = qty;
+  for (const l of mine) {
+    if (need <= 0) break;
+    const q = Math.min(need, l.on_hand);
+    out.push({ lot_code: lotCode(l), supplier_lot: l.supplier_lot, expiry_date: l.expiry_date, expired: l.expiry_date < t, quantity: q });
+    need -= q;
+  }
+  return out;
+}
+
+// The bell: tell the warehouse or factory manager once when a lot on the shelf is within 3 days of its expiry date,
+// and once more when it has expired. Runs every hour.
+const LOT_WARN_DAYS = 3;
+function lotAlerts(db) {
+  const N = require('./notify');
+  const t = today(), soon = addDays(t, LOT_WARN_DAYS);
+  const sent = db.prepare('SELECT 1 FROM lot_alerts WHERE lot_id=? AND stage=?');
+  const mark = db.prepare('INSERT INTO lot_alerts (lot_id, stage, sent_at) VALUES (?,?,?)');
+  let n = 0;
+  for (const w of db.prepare('SELECT id FROM warehouses WHERE active=1').all()) {
+    const to = N.roleUsers(db, 'WAREHOUSE_MANAGER', { warehouse_id: w.id });
+    for (const l of lotsOnHand(db, w.id)) {
+      const stage = l.expiry_date < t ? 'EXPIRED' : l.expiry_date <= soon ? 'SOON' : null;
+      if (!stage || sent.get(l.id, stage)) continue;
+      db.tx(() => {
+        mark.run(l.id, stage, now());
+        N.notify(db, to, { kind: 'STOCK', link: '#/expiry',
+          title: stage === 'EXPIRED' ? `${l.item_code} ${l.item_name}: ${l.on_hand} ${l.unit || 'unit'}(s) expired on ${l.expiry_date}` : `${l.item_code} ${l.item_name}: ${l.on_hand} ${l.unit || 'unit'}(s) expire on ${l.expiry_date}`,
+          body: stage === 'EXPIRED' ? 'Write them off (reason: expired). Expired stock must not be sent to a branch or used in production.' : 'Send these first.' });
+      });
+      n++;
     }
   }
-  return out.sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
+  return n;
 }
 
 // Daily count list: the items that have gone longest without a count (never counted first), busiest first.
@@ -1120,7 +1190,7 @@ function driverProfile(db, user, driverId, range = {}) {
 }
 
 module.exports = {
-  money, grams, audit, assertOpen, expiringStock, countSuggestions, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
+  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, listOrders, acceptOrder, rejectOrder,
