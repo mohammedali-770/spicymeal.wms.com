@@ -134,15 +134,17 @@ export function amounts(lines: InvoiceLine[], discountH = 0) {
     return { ...l, unitNet, net: unitNet * l.qty, vat: unitVat * l.qty, gross: l.unitPriceH * l.qty };
   });
   const net = rows.reduce((s, r) => s + r.net, 0);
-  const vat = rows.reduce((s, r) => s + r.vat, 0);
   const gross = rows.reduce((s, r) => s + r.gross, 0);
   const discount = Math.max(0, Math.min(Math.round(discountH), gross));
-  if (!discount) return { rows, net, vat, total: net + vat, allowance: 0, taxable: net };
-  // A discount on the whole order is a document allowance before VAT. The invoice total is exactly what the customer
-  // paid (prices less the discount) and its VAT the same 15/115 of it as the order's: allowance = lines' net - (total - VAT).
+  // ZATCA checks the invoice VAT as taxable amount x 15%, rounded. The customer paid `total` (prices less any discount):
+  // taxable = total / 1.15 rounded, VAT = taxable x 15% rounded; a halala left over between taxable + VAT and what was paid
+  // is the payable rounding. The lines' net (per-unit VAT rounding) can differ from the taxable amount by a few halalas
+  // either way: a gap below goes on the invoice as the discount (allowance), a gap above as a charge.
   const total = gross - discount;
-  const v = Math.round((total * 15) / 115);
-  return { rows, net, vat: v, total, allowance: net - (total - v), taxable: total - v };
+  const taxable = Math.round((total * 100) / 115);
+  const vat = Math.round((taxable * 15) / 100);
+  const diff = net - taxable;
+  return { rows, net, vat, total, inclusive: taxable + vat, rounding: total - (taxable + vat), allowance: Math.max(0, diff), charge: Math.max(0, -diff), taxable };
 }
 
 const NS = 'xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2"';
@@ -177,10 +179,12 @@ function parts(seller: Seller, inv: InvoiceInput) {
     (inv.kind !== 'invoice' ? `<cbc:InstructionNote>${esc(inv.reason || 'Sale voided')}</cbc:InstructionNote>` : '') + `</cac:PaymentMeans>` +
     (a.allowance ? `<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReason>discount</cbc:AllowanceChargeReason>` +
       `${amt('Amount', a.allowance)}${vatCategory('TaxCategory')}</cac:AllowanceCharge>` : '') +
+    (a.charge ? `<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>ZZZ</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>rounding</cbc:AllowanceChargeReason>` +
+      `${amt('Amount', a.charge)}${vatCategory('TaxCategory')}</cac:AllowanceCharge>` : '') +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}</cac:TaxTotal>` +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}<cac:TaxSubtotal>${amt('TaxableAmount', a.taxable)}${amt('TaxAmount', a.vat)}${vatCategory('TaxCategory')}</cac:TaxSubtotal></cac:TaxTotal>` +
-    `<cac:LegalMonetaryTotal>${amt('LineExtensionAmount', a.net)}${amt('TaxExclusiveAmount', a.taxable)}${amt('TaxInclusiveAmount', a.total)}` +
-    `${amt('AllowanceTotalAmount', a.allowance)}${amt('PrepaidAmount', 0)}${amt('PayableAmount', a.total)}</cac:LegalMonetaryTotal>` +
+    `<cac:LegalMonetaryTotal>${amt('LineExtensionAmount', a.net)}${amt('TaxExclusiveAmount', a.taxable)}${amt('TaxInclusiveAmount', a.inclusive)}` +
+    `${amt('AllowanceTotalAmount', a.allowance)}${a.charge ? amt('ChargeTotalAmount', a.charge) : ''}${amt('PrepaidAmount', 0)}${a.rounding ? amt('PayableRoundingAmount', a.rounding) : ''}${amt('PayableAmount', a.total)}</cac:LegalMonetaryTotal>` +
     a.rows.map((r, i) =>
       `<cac:InvoiceLine><cbc:ID>${i + 1}</cbc:ID><cbc:InvoicedQuantity unitCode="PCE">${r.qty}</cbc:InvoicedQuantity>${amt('LineExtensionAmount', r.net)}` +
       `<cac:TaxTotal>${amt('TaxAmount', r.vat)}${amt('RoundingAmount', r.gross)}</cac:TaxTotal>` +

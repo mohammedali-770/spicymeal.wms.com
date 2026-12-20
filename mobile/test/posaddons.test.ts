@@ -77,8 +77,8 @@ test('the tax invoice: add-ons inside the item’s price; a discount is an allow
     const a = amounts(lines, o.discount_h);
     assert.equal(a.total, o.total_h, 'the invoice total is what the customer paid');
     assert.equal(a.vat, o.vat_h, 'and its VAT the order’s');
-    assert.equal(a.taxable + a.vat, a.total);
-    assert.equal(a.net - a.allowance, a.taxable);
+    assert.equal(a.taxable + a.vat + a.rounding, a.total);
+    assert.equal(a.net - a.allowance + a.charge, a.taxable);
     assert.ok(a.allowance > 0);
   }
   assert.equal(amounts([{ name: 'x', qty: 1, unitPriceH: 2500 }]).allowance, 0, 'no discount, no allowance');
@@ -97,4 +97,24 @@ test('slips: add-ons under their item on the receipt and the kitchen ticket; the
   assert.equal(k.lines[0].addons?.length, 2);
   assert.equal(k.discount, null);
   assert.equal(receiptSlip({ ...o, discount_h: 0 }, ctx).discount, null);
+});
+
+test('zatca amounts: VAT is always taxable x 15%, allowance and charge never negative, totals add up', () => {
+  let seed = 7;
+  const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let k = 0; k < 2000; k++) {
+    const lines = Array.from({ length: 1 + rnd(6) }, (_, i) => ({ name: `I${i}`, qty: 1 + rnd(12), unitPriceH: 100 + rnd(9000) }));
+    const gross = lines.reduce((s, l) => s + l.qty * l.unitPriceH, 0);
+    const d = rnd(4) === 0 ? 0 : rnd(gross + 1);
+    const a = amounts(lines, d);
+    assert.ok(a.allowance >= 0 && a.charge >= 0);
+    assert.equal(a.total, gross - d);
+    assert.equal(a.net - a.allowance + a.charge, a.taxable);
+    assert.equal(a.vat, Math.round((a.taxable * 15) / 100));
+    assert.equal(a.inclusive + a.rounding, a.total);
+    assert.ok(Math.abs(a.rounding) <= 1, `rounding ${a.rounding}`);
+    assert.equal(a.vat, vatOf(a.total), 'the till shows the same VAT as the invoice');
+  }
+  const t = amounts([{ name: 'Item', qty: 10, unitPriceH: 1500 }], 1); // the case from review: 10 x 15.00 less 0.01
+  assert.deepEqual([t.net, t.taxable, t.allowance, t.charge, t.vat, t.total], [13040, 13043, 0, 3, 1956, 14999]);
 });

@@ -52,7 +52,8 @@ export interface PosShift {
 }
 
 // VAT is inside the menu prices: 15/115 of the total, rounded to the halala (the server checks the same sum).
-export const vatOf = (totalH: number) => Math.round((totalH * 15) / 115);
+/** VAT inside a total, the way the ZATCA invoice states it: taxable = total / 1.15 rounded, VAT = taxable x 15% rounded. */
+export const vatOf = (totalH: number) => Math.round((Math.round((totalH * 100) / 115) * 15) / 100);
 export const sar = (h: number) => (h / 100).toFixed(2);
 
 // A basket line is one item in one size with its add-ons; the same item, size and add-ons tapped again adds to the quantity.

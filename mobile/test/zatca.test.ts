@@ -21,7 +21,7 @@ test('the first previous-invoice hash is the one ZATCA fixes', () => {
 test('VAT inside the prices: lines and totals add up to the halala', () => {
   const a = amounts(sale.lines);
   assert.equal(a.total, 3900);
-  assert.equal(a.net + a.vat, a.total);
+  assert.equal(a.taxable + a.vat + a.rounding, a.total);
   assert.deepEqual(a.rows.map((r) => [r.unitNet, r.net, r.vat]), [[1304, 2608, 392], [261, 783, 117]]);
 });
 
