@@ -90,3 +90,11 @@ test('two changes to the queue at once both land', async () => {
   await Promise.all([jobDone(store, 'j1'), updatePrints(store, (q) => q)]);
   assert.equal(store.q.jobs.length, 2);
 });
+
+test('a long printer outage keeps every slip until it prints or is removed', async () => {
+  const store = memStore();
+  const slip = kitchenSlip(order, ctx);
+  for (let i = 0; i < 60; i++) await addJobs(store, [{ id: `j${i}`, role: 'kitchen', slip, created_at: new Date().toISOString() }]);
+  assert.equal(store.q.jobs.length, 60);
+  assert.equal(store.q.jobs[0].id, 'j0', 'the first sale is still there');
+});

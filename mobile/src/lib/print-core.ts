@@ -86,7 +86,6 @@ export interface PrintQueue { jobs: PrintJob[] }
 export interface PrintStore { get(): Promise<PrintQueue>; set(q: PrintQueue): Promise<void> }
 export const MAX_AUTO_TRIES = 3; // then the job waits for the cashier to tap "Print again"
 const RETRY_MS = [10_000, 30_000, 60_000];
-const KEEP_JOBS = 40;
 
 // Read-change-write of the queue, one after another, so two jobs finishing together do not overwrite each other.
 const queues = new WeakMap<PrintStore, Promise<unknown>>();
@@ -101,7 +100,9 @@ export function updatePrints(store: PrintStore, change: (q: PrintQueue) => Print
 }
 
 export function addJobs(store: PrintStore, jobs: Omit<PrintJob, 'tries' | 'error' | 'next_at'>[]) {
-  return updatePrints(store, (q) => ({ jobs: [...q.jobs, ...jobs.map((j) => ({ ...j, tries: 0, error: null, next_at: j.created_at }))].slice(-KEEP_JOBS) }));
+  // nothing is dropped on its own: a slip leaves the queue only once it printed or the cashier removed it, so a long
+  // printer outage never loses a paid order's receipt or kitchen ticket
+  return updatePrints(store, (q) => ({ jobs: [...q.jobs, ...jobs.map((j) => ({ ...j, tries: 0, error: null, next_at: j.created_at }))] }));
 }
 /** The next job to print now: the oldest one that is due and whose printer is set. */
 export function nextJob(q: PrintQueue, settings: PrintSettings, now: Date): PrintJob | null {
