@@ -321,11 +321,16 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
   lines add up, VAT is 15/115 of the VAT-inclusive total, payments (cash, card, other, split) add up to the total. A wrong
   order is refused on its own and the rest of the batch is kept. An order can only move from Paid to Voided or Refunded, with
   a reason; sales are never deleted.
+- **Cashiers.** The administrator or the CFO adds each cashier of a branch; the server makes a 4-digit PIN (never a weak
+  one like 1234 or 5555, and never the same as another active cashier of that branch) and shows it once. On the iPad the
+  cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every order, void and shift
+  names its cashier, who must be a cashier of the till's branch. A new PIN replaces a lost one; switching a cashier off
+  takes them off the iPads, and switching them back on gives a new PIN.
 - **Shifts** belong to the cashier, not the iPad: one shift covers every till the cashier uses in the branch, and is closed
   with a blind count. The office screen shows the cash expected (opening cash + cash on paid orders) against the count.
 - **Menu.** While LazyWait is the branches' POS, the tills sell from the menu and prices read from LazyWait every night.
-- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts and
-  Tills. English and Arabic.
+- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts, Tills
+  and Cashiers. English and Arabic.
 
 ## Reports
 

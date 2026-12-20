@@ -11,6 +11,9 @@
 //     batch is kept. An order already stored can only move from PAID to VOIDED or REFUNDED.
 //   • Shifts belong to the cashier, not the iPad: a cashier may sell on several tills of the branch and the cash stays on
 //     one shift, closed with a blind count (the iPad never shows the expected cash; the office screen works it out).
+//   • Cashiers: each cashier has a name and a 4-digit PIN, made by the server and shown once to the office. On the iPad the
+//     cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every shift and order
+//     carries the cashier, so sales and cash are tied to a person even though the iPad uses the branch login.
 //   • Training tills: their sales are marked and kept out of the sales figures, so staff can practise.
 //   • Menu: while LazyWait is still the branches' POS, the menu and prices are the ones read from LazyWait every night
 //     (lw_menu_items, see lwsync.js), so both tills sell at the same prices.
@@ -31,7 +34,7 @@ const MAX_AMOUNT_H = 10_000_000; // 100,000 SAR
 
 const canManage = (u) => [ADM, CFO].includes(u?.role);
 const canSee = (u) => [ADM, CFO, ACC].includes(u?.role);
-const manageOnly = (u) => { if (!canManage(u)) throw new AppError(403, 'Only the administrator and the CFO can manage POS tills'); };
+const manageOnly = (u) => { if (!canManage(u)) throw new AppError(403, 'Only the administrator and the CFO can manage POS tills and cashiers'); };
 const seeOnly = (u) => { if (!canSee(u)) throw new AppError(403, 'Only the administrator, the CFO and the accountants can see POS sales'); };
 
 // ───────────────────────── small checks ─────────────────────────
@@ -118,6 +121,90 @@ function setTerminalActive(db, user, id, body = {}) {
   return { ok: true };
 }
 
+// ───────────────────────── cashiers ─────────────────────────
+const pinHash = (salt, pin) => crypto.createHash('sha256').update(`${salt}:${pin}`).digest('hex');
+// PINs nobody should get: four of the same digit, and straight runs up or down
+const weakPin = (p) => /^(\d)\1{3}$/.test(p) || '0123456789'.includes(p) || '9876543210'.includes(p);
+
+/** A new PIN for a cashier of a branch: random, not weak, and not the PIN of another active cashier of the same branch. */
+function makePin(db, branchId, exceptId) {
+  const others = db.prepare('SELECT pin_salt, pin_hash FROM pos_cashiers WHERE branch_id=? AND active=1 AND id<>?').all(branchId, exceptId || 0);
+  for (let i = 0; i < 200; i++) {
+    const pin = String(crypto.randomInt(0, 10000)).padStart(4, '0');
+    if (weakPin(pin) || others.some((o) => pinHash(o.pin_salt, pin) === o.pin_hash)) continue;
+    const salt = crypto.randomBytes(16).toString('hex');
+    return { pin, salt, hash: pinHash(salt, pin) };
+  }
+  throw conflict('Could not make a free PIN for this branch');
+}
+
+function listCashiers(db, user) {
+  seeOnly(user);
+  const rows = db.prepare(`SELECT c.id, c.branch_id, b.branch_name, c.name, c.active, c.pin_set_at, c.created_at
+      FROM pos_cashiers c JOIN branches b ON b.id=c.branch_id ORDER BY b.branch_name, c.name`).all();
+  const branches = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all();
+  return { cashiers: rows.map((c) => ({ ...c, active: !!c.active })), branches, can: { manage: canManage(user) } };
+}
+
+function createCashier(db, user, body = {}) {
+  manageOnly(user);
+  const branchId = Number(body.branch_id);
+  const branch = Number.isInteger(branchId) && db.prepare('SELECT id, branch_name FROM branches WHERE id=? AND active=1').get(branchId);
+  if (!branch) throw bad('Choose the branch');
+  const name = text(body.name, 60);
+  if (!name) throw bad('Write the cashier’s name');
+  if (db.prepare('SELECT 1 FROM pos_cashiers WHERE branch_id=? AND name=?').get(branch.id, name)) throw conflict('This branch already has a cashier with this name');
+  return db.tx(() => {
+    const p = makePin(db, branch.id);
+    const t = now();
+    const id = Number(db.prepare('INSERT INTO pos_cashiers (branch_id, name, pin_salt, pin_hash, pin_set_at, pin_set_by, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(branch.id, name, p.salt, p.hash, t, user.id, user.id, t).lastInsertRowid);
+    audit(db, user, 'POS_CASHIER_ADD', 'pos_cashier', id, `Added POS cashier ${name} for ${branch.branch_name}`);
+    return { id, name, pin: p.pin };
+  });
+}
+
+/** A new PIN for a cashier (forgotten, or seen by someone else). The old PIN stops working once the iPad refreshes. */
+function newCashierPin(db, user, id) {
+  manageOnly(user);
+  const c = db.prepare('SELECT * FROM pos_cashiers WHERE id=?').get(Number(id));
+  if (!c) throw notFound('Cashier not found');
+  if (!c.active) throw conflict('Switch the cashier on first');
+  return db.tx(() => {
+    const p = makePin(db, c.branch_id, c.id);
+    db.prepare('UPDATE pos_cashiers SET pin_salt=?, pin_hash=?, pin_set_at=?, pin_set_by=? WHERE id=?').run(p.salt, p.hash, now(), user.id, c.id);
+    audit(db, user, 'POS_CASHIER_PIN', 'pos_cashier', c.id, `New PIN for POS cashier ${c.name}`);
+    return { id: c.id, name: c.name, pin: p.pin };
+  });
+}
+
+function setCashierActive(db, user, id, body = {}) {
+  manageOnly(user);
+  const c = db.prepare('SELECT * FROM pos_cashiers WHERE id=?').get(Number(id));
+  if (!c) throw notFound('Cashier not found');
+  const on = !!body.active;
+  if (on === !!c.active) return { ok: true };
+  // switching a cashier back on gives a new PIN: the old one may have been handed to another cashier meanwhile
+  return db.tx(() => {
+    let pin = null;
+    if (on) {
+      const p = makePin(db, c.branch_id, c.id);
+      db.prepare('UPDATE pos_cashiers SET active=1, pin_salt=?, pin_hash=?, pin_set_at=?, pin_set_by=? WHERE id=?').run(p.salt, p.hash, now(), user.id, c.id);
+      pin = p.pin;
+    } else db.prepare('UPDATE pos_cashiers SET active=0 WHERE id=?').run(c.id);
+    audit(db, user, on ? 'POS_CASHIER_ON' : 'POS_CASHIER_OFF', 'pos_cashier', c.id, `POS cashier ${c.name} switched ${on ? 'on' : 'off'}`);
+    return { ok: true, id: c.id, name: c.name, pin };
+  });
+}
+
+/** The cashier named in a shift or order from a till: must be a cashier of the till's branch. A cashier switched off
+ *  later is still accepted, because the iPad may have sold offline before it heard about it. */
+function cashierOf(db, t, id) {
+  const c = db.prepare('SELECT id, branch_id, name FROM pos_cashiers WHERE id=?').get(id);
+  if (!c || c.branch_id !== t.branch_id) throw bad('Unknown cashier for this branch');
+  return c;
+}
+
 const mayUseBranch = (user, branchId) => user?.role === ADM || (user?.role === BR && user.branch_id === branchId);
 
 /** On the iPad: the one-time code links it to its till. Returns the iPad's secret key (shown once, kept by the app). */
@@ -165,14 +252,15 @@ function menu(db) {
   return { version, items };
 }
 
-/** What the iPad needs when it starts: its till, the last receipt number the server holds, and the menu. */
+/** What the iPad needs when it starts: its till, the last receipt number the server holds, the cashiers, open shifts and the menu. */
 function bootstrap(db, user, req) {
   const t = terminalOf(db, user, req);
   const last = db.prepare('SELECT MAX(seq) m FROM pos_orders WHERE terminal_id=?').get(t.id).m || 0;
-  // the signed-in cashier's open shift in this branch, from whichever till it was opened on
-  const open = db.prepare('SELECT uuid, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND opened_by=? AND closed_at IS NULL ORDER BY opened_at DESC LIMIT 1').get(t.branch_id, user.id) || null;
-  return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last, open_shift: open,
-    vat_rate_bp: 1500, menu: menu(db) };
+  // the branch's cashiers (the iPad checks their PINs itself) and their open shifts, from whichever till they were opened on
+  const cashiers = db.prepare('SELECT id, name, pin_salt, pin_hash FROM pos_cashiers WHERE branch_id=? AND active=1 ORDER BY name').all(t.branch_id);
+  const openShifts = db.prepare('SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND closed_at IS NULL ORDER BY opened_at').all(t.branch_id);
+  return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
+    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db) };
 }
 
 // ───────────────────────── sync ─────────────────────────
@@ -184,6 +272,8 @@ function checkOrder(o) {
   if (!ORDER_TYPES.includes(o.order_type)) throw bad('Invalid order type');
   if (!STATUSES.includes(o.status)) throw bad('Invalid order status');
   const createdAt = isoTime(o.created_at, 'order time');
+  const cashierId = int(o.cashier_id, 'cashier', 1, 1e12);
+  const statusCashierId = o.status !== 'PAID' ? int(o.status_cashier_id, 'cashier who voided or refunded it', 1, 1e12) : null;
   if (o.shift_uuid != null && !UUID.test(String(o.shift_uuid))) throw bad('Invalid shift id');
   if (!Array.isArray(o.lines) || !o.lines.length || o.lines.length > 200) throw bad('An order needs 1 to 200 lines');
   const lines = o.lines.map((l, i) => {
@@ -210,7 +300,7 @@ function checkOrder(o) {
     return { seq: i + 1, method: p.method, brand: text(p.brand, 40), amount_h: int(p.amount_h, `amount of payment ${i + 1}`, 1, MAX_AMOUNT_H), reference: text(p.reference, 80) };
   });
   if (payments.reduce((s, p) => s + p.amount_h, 0) !== total) throw bad('The payments do not add up to the total');
-  return { uuid: uuid.toLowerCase(), seq, order_type: o.order_type, status: o.status, created_at: createdAt, shift_uuid: o.shift_uuid ? String(o.shift_uuid).toLowerCase() : null,
+  return { uuid: uuid.toLowerCase(), seq, order_type: o.order_type, status: o.status, created_at: createdAt, cashier_id: cashierId, status_cashier_id: statusCashierId, shift_uuid: o.shift_uuid ? String(o.shift_uuid).toLowerCase() : null,
     customer_name: text(o.customer_name, 120), customer_phone: text(o.customer_phone, 30), note: text(o.note, 500),
     subtotal_h: subtotal, discount_h: discount, total_h: total, vat_h: vatOf(total), lines, payments,
     status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null };
@@ -223,17 +313,20 @@ function saveOrder(db, user, t, o) {
     if (have.status === o.status) return 'duplicate';
     if (have.status !== 'PAID') throw conflict(`This order is already ${have.status.toLowerCase()}`);
     if (!o.status_reason) throw bad('Write why the order was voided or refunded');
-    db.prepare('UPDATE pos_orders SET status=?, status_at=?, status_by=?, status_reason=? WHERE id=?').run(o.status, o.status_at || now(), user.id, o.status_reason, have.id);
+    cashierOf(db, t, o.status_cashier_id);
+    db.prepare('UPDATE pos_orders SET status=?, status_at=?, status_by=?, status_cashier_id=?, status_reason=? WHERE id=?').run(o.status, o.status_at || now(), user.id, o.status_cashier_id, o.status_reason, have.id);
     audit(db, user, o.status === 'VOIDED' ? 'POS_VOID' : 'POS_REFUND', 'pos_order', have.id, `${have.order_no} ${o.status.toLowerCase()}: ${o.status_reason}`);
     return 'updated';
   }
   if (db.prepare('SELECT 1 FROM pos_orders WHERE terminal_id=? AND seq=?').get(t.id, o.seq)) throw conflict(`Receipt number ${t.letter}${o.seq} is already used on this till`);
   if (o.status !== 'PAID' && !o.status_reason) throw bad('Write why the order was voided or refunded');
+  cashierOf(db, t, o.cashier_id);
+  if (o.status_cashier_id) cashierOf(db, t, o.status_cashier_id);
   const orderNo = `${t.letter}${o.seq}`;
-  const id = Number(db.prepare(`INSERT INTO pos_orders (uuid, terminal_id, branch_id, shift_uuid, seq, order_no, order_type, status, training, created_at, created_by,
+  const id = Number(db.prepare(`INSERT INTO pos_orders (uuid, terminal_id, branch_id, shift_uuid, seq, order_no, order_type, status, training, created_at, created_by, cashier_id, status_cashier_id,
       customer_name, customer_phone, note, subtotal_h, discount_h, total_h, vat_h, status_at, status_by, status_reason, received_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(o.uuid, t.id, t.branch_id, o.shift_uuid, o.seq, orderNo, o.order_type, o.status, t.training ? 1 : 0, o.created_at, user.id,
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(o.uuid, t.id, t.branch_id, o.shift_uuid, o.seq, orderNo, o.order_type, o.status, t.training ? 1 : 0, o.created_at, user.id, o.cashier_id, o.status_cashier_id,
       o.customer_name, o.customer_phone, o.note, o.subtotal_h, o.discount_h, o.total_h, o.vat_h,
       o.status === 'PAID' ? null : (o.status_at || o.created_at), o.status === 'PAID' ? null : user.id, o.status_reason, now()).lastInsertRowid);
   const insL = db.prepare(`INSERT INTO pos_order_lines (order_id, seq, menu_item_id, price_id, name_en, name_ar, size, qty, unit_price_h, addons, total_h) VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
@@ -250,7 +343,9 @@ function checkShift(s) {
   const openedAt = isoTime(s.opened_at, 'shift start');
   const closedAt = s.closed_at ? isoTime(s.closed_at, 'shift end') : null;
   if (closedAt && closedAt < openedAt) throw bad('The shift ends before it starts');
-  return { uuid: uuid.toLowerCase(), opened_at: openedAt, opening_cash_h: int(s.opening_cash_h ?? 0, 'opening cash', 0, MAX_AMOUNT_H), closed_at: closedAt,
+  const cashierId = int(s.cashier_id, 'cashier', 1, 1e12);
+  const closedCashierId = closedAt ? int(s.closed_cashier_id, 'cashier who closed the shift', 1, 1e12) : null;
+  return { uuid: uuid.toLowerCase(), cashier_id: cashierId, closed_cashier_id: closedCashierId, opened_at: openedAt, opening_cash_h: int(s.opening_cash_h ?? 0, 'opening cash', 0, MAX_AMOUNT_H), closed_at: closedAt,
     cash_counted_h: closedAt ? int(s.cash_counted_h, 'cash counted', 0, MAX_AMOUNT_H) : null, note: text(s.note, 500) };
 }
 
@@ -259,12 +354,16 @@ function saveShift(db, user, t, s) {
   if (have) {
     if (have.branch_id !== t.branch_id) throw conflict('This shift belongs to another branch');
     if (have.closed_at || !s.closed_at) return 'duplicate';
-    if (have.opened_by !== user.id && user.role !== 'ADMIN') throw new AppError(403, 'Only the cashier who opened this shift can close it');
-    db.prepare('UPDATE pos_shifts SET closed_at=?, closed_by=?, cash_counted_h=?, note=? WHERE id=?').run(s.closed_at, user.id, s.cash_counted_h, s.note, have.id);
+    if (s.closed_cashier_id !== have.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
+    db.prepare('UPDATE pos_shifts SET closed_at=?, closed_by=?, closed_cashier_id=?, cash_counted_h=?, note=? WHERE id=?').run(s.closed_at, user.id, s.closed_cashier_id, s.cash_counted_h, s.note, have.id);
     return 'updated';
   }
-  db.prepare(`INSERT INTO pos_shifts (uuid, terminal_id, branch_id, opened_by, opened_at, opening_cash_h, closed_by, closed_at, cash_counted_h, note, received_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(s.uuid, t.id, t.branch_id, user.id, s.opened_at, s.opening_cash_h, s.closed_at ? user.id : null, s.closed_at, s.cash_counted_h, s.note, now());
+  cashierOf(db, t, s.cashier_id);
+  if (s.closed_at && s.closed_cashier_id !== s.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
+  if (db.prepare('SELECT 1 FROM pos_shifts WHERE branch_id=? AND cashier_id=? AND closed_at IS NULL').get(t.branch_id, s.cashier_id) && !s.closed_at)
+    throw conflict('This cashier already has an open shift in this branch');
+  db.prepare(`INSERT INTO pos_shifts (uuid, terminal_id, branch_id, cashier_id, closed_cashier_id, opened_by, opened_at, opening_cash_h, closed_by, closed_at, cash_counted_h, note, received_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(s.uuid, t.id, t.branch_id, s.cashier_id, s.closed_cashier_id, user.id, s.opened_at, s.opening_cash_h, s.closed_at ? user.id : null, s.closed_at, s.cash_counted_h, s.note, now());
   return 'added';
 }
 
@@ -307,8 +406,8 @@ function sales(db, user, q = {}) {
   const args = [start, end];
   let where = `o.created_at >= ? AND o.created_at < ? AND o.training=${q.training === '1' ? 1 : 0}`;
   if (q.branch_id) { where += ' AND o.branch_id=?'; args.push(Number(q.branch_id)); }
-  const orders = db.prepare(`SELECT o.*, t.name AS till_name, b.branch_name, u.name AS cashier FROM pos_orders o JOIN pos_terminals t ON t.id=o.terminal_id
-      JOIN branches b ON b.id=o.branch_id LEFT JOIN users u ON u.id=o.created_by WHERE ${where} ORDER BY o.created_at DESC LIMIT 1000`).all(...args);
+  const orders = db.prepare(`SELECT o.*, t.name AS till_name, b.branch_name, c.name AS cashier FROM pos_orders o JOIN pos_terminals t ON t.id=o.terminal_id
+      JOIN branches b ON b.id=o.branch_id LEFT JOIN pos_cashiers c ON c.id=o.cashier_id WHERE ${where} ORDER BY o.created_at DESC LIMIT 1000`).all(...args);
   const pays = db.prepare(`SELECT p.method, SUM(p.amount_h) h FROM pos_payments p JOIN pos_orders o ON o.id=p.order_id WHERE ${where} AND o.status='PAID' GROUP BY p.method`).all(...args);
   const paid = orders.filter((o) => o.status === 'PAID');
   const totals = { orders: paid.length, total_h: paid.reduce((s, o) => s + o.total_h, 0), vat_h: paid.reduce((s, o) => s + o.vat_h, 0),
@@ -321,8 +420,8 @@ function sales(db, user, q = {}) {
 
 function orderDetail(db, user, id) {
   seeOnly(user);
-  const o = db.prepare(`SELECT o.*, t.name AS till_name, b.branch_name, u.name AS cashier, s.name AS status_by_name FROM pos_orders o JOIN pos_terminals t ON t.id=o.terminal_id
-      JOIN branches b ON b.id=o.branch_id LEFT JOIN users u ON u.id=o.created_by LEFT JOIN users s ON s.id=o.status_by WHERE o.id=?`).get(Number(id));
+  const o = db.prepare(`SELECT o.*, t.name AS till_name, b.branch_name, c.name AS cashier, s.name AS status_by_name FROM pos_orders o JOIN pos_terminals t ON t.id=o.terminal_id
+      JOIN branches b ON b.id=o.branch_id LEFT JOIN pos_cashiers c ON c.id=o.cashier_id LEFT JOIN pos_cashiers s ON s.id=o.status_cashier_id WHERE o.id=?`).get(Number(id));
   if (!o) throw notFound('Order not found');
   const lines = db.prepare('SELECT * FROM pos_order_lines WHERE order_id=? ORDER BY seq').all(o.id)
     .map((l) => ({ ...l, addons: l.addons ? JSON.parse(l.addons) : [] }));
@@ -342,7 +441,7 @@ function shifts(db, user, q = {}) {
       (SELECT COALESCE(SUM(p.amount_h),0) FROM pos_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.shift_uuid=s.uuid AND o.status='PAID' AND p.method='CASH') cash_h,
       (SELECT COUNT(*) FROM pos_orders o WHERE o.shift_uuid=s.uuid AND o.status='PAID') orders
     FROM pos_shifts s JOIN pos_terminals t ON t.id=s.terminal_id JOIN branches b ON b.id=s.branch_id
-    LEFT JOIN users uo ON uo.id=s.opened_by LEFT JOIN users uc ON uc.id=s.closed_by
+    LEFT JOIN pos_cashiers uo ON uo.id=s.cashier_id LEFT JOIN pos_cashiers uc ON uc.id=s.closed_cashier_id
     WHERE s.opened_at >= ? AND s.opened_at < ? ORDER BY s.opened_at DESC`).all(start, end);
   return { from, to, shifts: rows.map((s) => {
     const expected = s.opening_cash_h + s.cash_h;
@@ -352,5 +451,5 @@ function shifts(db, user, q = {}) {
   }) };
 }
 
-module.exports = { listTerminals, createTerminal, newPairCode, setTerminalActive, pair, bootstrap, menu, sync, sales, orderDetail, shifts,
-  internal: { checkOrder, vatOf, newCode, ORDER_TYPES } };
+module.exports = { listTerminals, createTerminal, newPairCode, setTerminalActive, listCashiers, createCashier, newCashierPin, setCashierActive, pair, bootstrap, menu, sync, sales, orderDetail, shifts,
+  internal: { checkOrder, vatOf, newCode, pinHash, weakPin, ORDER_TYPES } };

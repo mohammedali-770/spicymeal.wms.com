@@ -1685,6 +1685,20 @@ CREATE TABLE IF NOT EXISTS pos_terminals (
   created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL,
   UNIQUE (branch_id, letter)
 );
+-- The cashiers who sell on a branch's tills. A cashier signs in on the iPad by tapping their name and typing a 4-digit PIN.
+-- The PIN is checked on the iPad itself (it must work offline), so the iPad gets the salt and hash; the hash is
+-- sha256(salt + ':' + PIN). Only a linked till signed in with its branch login receives them.
+CREATE TABLE IF NOT EXISTS pos_cashiers (
+  id INTEGER PRIMARY KEY,
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  name TEXT NOT NULL,
+  pin_salt TEXT NOT NULL,
+  pin_hash TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  pin_set_at TEXT NOT NULL, pin_set_by INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL,
+  UNIQUE (branch_id, name)
+);
 -- A shift belongs to the cashier who opened it, not to one iPad: the cashier may sell on several tills of the branch, and
 -- the cash stays theirs (terminal_id is where it was opened). It is closed with a blind count.
 CREATE TABLE IF NOT EXISTS pos_shifts (
@@ -1692,6 +1706,8 @@ CREATE TABLE IF NOT EXISTS pos_shifts (
   uuid TEXT NOT NULL UNIQUE,
   terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),
   branch_id INTEGER NOT NULL REFERENCES branches(id),
+  cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),          -- the cashier whose shift it is
+  closed_cashier_id INTEGER REFERENCES pos_cashiers(id),
   opened_by INTEGER REFERENCES users(id), opened_at TEXT NOT NULL,
   opening_cash_h INTEGER NOT NULL DEFAULT 0,
   closed_by INTEGER REFERENCES users(id), closed_at TEXT,
@@ -1711,6 +1727,8 @@ CREATE TABLE IF NOT EXISTS pos_orders (
   status TEXT NOT NULL CHECK (status IN ('PAID','VOIDED','REFUNDED')),
   training INTEGER NOT NULL DEFAULT 0,         -- sold on a training till
   created_at TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
+  cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),          -- the cashier signed in on the iPad
+  status_cashier_id INTEGER REFERENCES pos_cashiers(id),            -- the cashier who voided or refunded it
   customer_name TEXT, customer_phone TEXT, note TEXT,
   subtotal_h INTEGER NOT NULL,                 -- lines, VAT included (menu prices include VAT)
   discount_h INTEGER NOT NULL DEFAULT 0,

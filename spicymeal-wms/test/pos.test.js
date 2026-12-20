@@ -15,7 +15,9 @@ function setup() {
   db.prepare(`INSERT INTO lw_menu_items (menu_item_id, name_en, name_ar, category_en, category_ar, prices, seen_at) VALUES (?,?,?,?,?,?,?)`)
     .run('TEST-M1', 'TEST Shawarma', 'TEST شاورما', 'TEST Sandwiches', null, JSON.stringify([{ price_id: 'P1', size: 'Regular', price: 11.5 }, { price_id: 'P2', size: 'Large', price: 15 }]), '2026-12-19T01:00:00.000Z');
   db.prepare(`INSERT INTO lw_menu_items (menu_item_id, name_en, prices, seen_at) VALUES ('TEST-M2', 'TEST no price', '[]', '2026-12-19T01:00:00.000Z')`).run();
-  return { db, admin: user('admin'), cfo: user('cfo'), acc: user('accounts'), br1: user(b1.email), br2: user(b2.email), b1, b2 };
+  // the first cashier of the first branch gets id 1, which order() and the shifts below use
+  const cashier = POS.createCashier(db, user('admin'), { branch_id: b1.id, name: 'TEST Cashier One' });
+  return { db, cashier, admin: user('admin'), cfo: user('cfo'), acc: user('accounts'), br1: user(b1.email), br2: user(b2.email), b1, b2 };
 }
 
 const req = (key) => ({ headers: { 'x-pos-terminal': key } });
@@ -26,7 +28,7 @@ function linked(db, admin, branchUser, branchId, letter = 'A') {
 }
 const order = (seq, over = {}) => {
   const lines = [{ menu_item_id: 'TEST-M1', price_id: 'P1', name_en: 'TEST Shawarma', size: 'Regular', qty: 2, unit_price_h: 1150, addons: [{ name: 'TEST cheese', price_h: 200 }], total_h: 2700 }];
-  const o = { uuid: crypto.randomUUID(), seq, order_type: 'PICKUP', status: 'PAID', created_at: '2026-12-20T09:15:00.000Z', lines,
+  const o = { uuid: crypto.randomUUID(), seq, cashier_id: 1, order_type: 'PICKUP', status: 'PAID', created_at: '2026-12-20T09:15:00.000Z', lines,
     subtotal_h: 2700, discount_h: 200, total_h: 2500, vat_h: 326, payments: [{ method: 'CASH', amount_h: 2000 }, { method: 'CARD', brand: 'Mada', amount_h: 500 }], ...over };
   return o;
 };
@@ -62,7 +64,7 @@ test('pos: a till is added with a one-time code, an iPad of that branch links on
 test('pos: a batch sent twice is stored once; a wrong order is refused on its own; void needs a reason', () => {
   const { db, admin, acc, br1, b1 } = setup();
   const { key } = linked(db, admin, br1, b1.id, 'B');
-  const shift = { uuid: crypto.randomUUID(), opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 50000 };
+  const shift = { uuid: crypto.randomUUID(), cashier_id: 1, opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 50000 };
   const o1 = order(1, { shift_uuid: shift.uuid }), o2 = order(2, { shift_uuid: shift.uuid, order_type: 'DELIVERY', customer_phone: '0500000000' });
   const bad = order(3, { vat_h: 300 });
   let r = POS.sync(db, br1, req(key), { shifts: [shift], orders: [o1, o2, bad] });
@@ -85,13 +87,13 @@ test('pos: a batch sent twice is stored once; a wrong order is refused on its ow
   assert.match(err({ order_type: 'TAKEAWAY' }), /order type/);
   assert.match(err({ created_at: 'yesterday' }), /order time/);
   // void: needs a reason, only from PAID, and only once
-  assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED' }] }).rejected[0].error, /Write why/);
-  r = POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_reason: 'TEST customer left' }] });
+  assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_cashier_id: 1 }] }).rejected[0].error, /Write why/);
+  r = POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_cashier_id: 1, status_reason: 'TEST customer left' }] });
   assert.equal(r.accepted[0].result, 'updated');
-  assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'REFUNDED', status_reason: 'TEST' }] }).rejected[0].error, /already voided/);
+  assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'REFUNDED', status_cashier_id: 1, status_reason: 'TEST' }] }).rejected[0].error, /already voided/);
   assert.throws(() => db.prepare('DELETE FROM pos_orders').run(), /never deleted/);
   // the shift closes; the screens add it up
-  POS.sync(db, br1, req(key), { shifts: [{ ...shift, closed_at: '2026-12-20T16:00:00.000Z', cash_counted_h: 51900, note: 'TEST 1 short' }] });
+  POS.sync(db, br1, req(key), { shifts: [{ ...shift, closed_at: '2026-12-20T16:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 51900, note: 'TEST 1 short' }] });
   const sales = POS.sales(db, acc, { from: '2026-12-20', to: '2026-12-20' });
   assert.equal(sales.totals.orders, 1, 'the voided order is not a sale');
   assert.equal(sales.totals.total_h, 2500);
@@ -113,11 +115,11 @@ test('pos: VAT is 15/115 of the VAT-inclusive total', () => {
 test('pos: a shift is the cashier’s across the branch’s tills; training tills are kept out of the sales', () => {
   const { db, admin, acc, br1, b1 } = setup();
   const a = linked(db, admin, br1, b1.id, 'A'), b = linked(db, admin, br1, b1.id, 'B');
-  const shift = { uuid: crypto.randomUUID(), opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 0 };
+  const shift = { uuid: crypto.randomUUID(), cashier_id: 1, opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 0 };
   POS.sync(db, br1, req(a.key), { shifts: [shift], orders: [order(1, { shift_uuid: shift.uuid })] });
-  assert.equal(POS.bootstrap(db, br1, req(b.key)).open_shift.uuid, shift.uuid, 'the other till sees the cashier’s open shift');
+  assert.deepEqual(POS.bootstrap(db, br1, req(b.key)).open_shifts.map((x) => [x.uuid, x.cashier_id]), [[shift.uuid, 1]], 'the other till sees the cashier’s open shift');
   POS.sync(db, br1, req(b.key), { orders: [order(1, { shift_uuid: shift.uuid })] });
-  const r = POS.sync(db, br1, req(b.key), { shifts: [{ ...shift, closed_at: '2026-12-20T12:00:00.000Z', cash_counted_h: 4000 }] });
+  const r = POS.sync(db, br1, req(b.key), { shifts: [{ ...shift, closed_at: '2026-12-20T12:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 4000 }] });
   assert.equal(r.accepted[0].result, 'updated', 'closed from the other till');
   const s = POS.shifts(db, acc, { from: '2026-12-20', to: '2026-12-20' }).shifts[0];
   assert.deepEqual([s.orders, s.cash_expected_h, s.diff_h], [2, 4000, 0], 'one shift covers both tills');
@@ -126,4 +128,43 @@ test('pos: a shift is the cashier’s across the branch’s tills; training till
   POS.sync(db, br1, req(k), { orders: [order(1)] });
   assert.equal(POS.sales(db, acc, { from: '2026-12-20', to: '2026-12-20' }).totals.orders, 2, 'training sales are not counted');
   assert.equal(POS.sales(db, acc, { from: '2026-12-20', to: '2026-12-20', training: '1' }).totals.orders, 1);
+});
+
+test('pos: cashiers get a 4-digit PIN the iPad can check offline; every sale and shift names a cashier of the branch', () => {
+  const { db, admin, cfo, acc, br1, br2, b1, b2, cashier } = setup();
+  assert.match(cashier.pin, /^\d{4}$/);
+  assert.equal(POS.internal.weakPin(cashier.pin), false);
+  assert.throws(() => POS.createCashier(db, acc, { branch_id: b1.id, name: 'TEST X' }), /administrator and the CFO/);
+  assert.throws(() => POS.createCashier(db, cfo, { branch_id: b1.id, name: 'TEST Cashier One' }), /already has a cashier/);
+  assert.throws(() => POS.createCashier(db, cfo, { branch_id: b1.id, name: ' ' }), /cashier’s name/);
+  const two = POS.createCashier(db, cfo, { branch_id: b1.id, name: 'TEST Cashier Two' });
+  const other = POS.createCashier(db, cfo, { branch_id: b2.id, name: 'TEST Other Branch' });
+  assert.notEqual(two.pin, cashier.pin, 'two cashiers of one branch never share a PIN');
+  for (const p of ['0000', '1234', '9876', '5555']) assert.equal(POS.internal.weakPin(p), true, p);
+  // the iPad gets its branch's active cashiers with salt and hash, and can check a PIN with them
+  const a = linked(db, admin, br1, b1.id, 'A');
+  const boot = POS.bootstrap(db, br1, req(a.key));
+  assert.deepEqual(boot.cashiers.map((c) => c.name), ['TEST Cashier One', 'TEST Cashier Two'], 'only this branch');
+  const one = boot.cashiers.find((c) => c.id === cashier.id);
+  assert.equal(POS.internal.pinHash(one.pin_salt, cashier.pin), one.pin_hash);
+  assert.notEqual(POS.internal.pinHash(one.pin_salt, two.pin), one.pin_hash);
+  assert.ok(!JSON.stringify(POS.listCashiers(db, acc)).includes(one.pin_hash), 'the office list never shows the hash');
+  // a sale or shift must name a cashier of the till's branch
+  const err = (body) => POS.sync(db, br1, req(a.key), body).rejected[0]?.error;
+  assert.match(err({ orders: [order(1, { cashier_id: undefined })] }), /Invalid cashier/);
+  assert.match(err({ orders: [order(1, { cashier_id: other.id })] }), /Unknown cashier/);
+  const shift = { uuid: crypto.randomUUID(), cashier_id: two.id, opened_at: '2026-12-20T08:00:00.000Z', opening_cash_h: 0 };
+  assert.equal(POS.sync(db, br1, req(a.key), { shifts: [shift] }).accepted[0].result, 'added');
+  assert.match(err({ shifts: [{ ...shift, uuid: crypto.randomUUID() }] }), /already has an open shift/);
+  assert.match(err({ shifts: [{ ...shift, closed_at: '2026-12-20T10:00:00.000Z', closed_cashier_id: cashier.id, cash_counted_h: 0 }] }), /Only the cashier who opened/);
+  // a new PIN replaces the old one; switching off removes the cashier from the iPad, switching on gives a new PIN
+  const np = POS.newCashierPin(db, admin, cashier.id);
+  const after = POS.bootstrap(db, br1, req(a.key)).cashiers.find((c) => c.id === cashier.id);
+  assert.equal(POS.internal.pinHash(after.pin_salt, np.pin), after.pin_hash);
+  POS.setCashierActive(db, admin, two.id, { active: false });
+  assert.deepEqual(POS.bootstrap(db, br1, req(a.key)).cashiers.map((c) => c.id), [cashier.id]);
+  assert.equal(err({ orders: [order(1, { cashier_id: two.id })] }), undefined, 'a sale made offline before the switch-off is still kept');
+  const on = POS.setCashierActive(db, admin, two.id, { active: true });
+  assert.match(on.pin, /^\d{4}$/);
+  assert.equal(POS.listCashiers(db, acc).cashiers.length, 3);
 });
