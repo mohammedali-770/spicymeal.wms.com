@@ -565,7 +565,7 @@ function picking(db, user, date) {
   });
   // first expiry first out: which lots each driver's load comes from (only items whose lots are recorded)
   const wh = whOf(user);
-  const lots = lotsOnHand(db, wh);
+  const lots = lotsOnHand(db, wh, { awaiting: true });
   const taken = new Map();
   for (const d of drivers) for (const t of d.item_totals) {
     if (!lots.some((l) => l.item_id === t.item_id)) continue;
@@ -667,8 +667,10 @@ function addLot(db, { itemId, wh, sourceType, sourceId, date, expiry, quantity, 
 // Lots estimated to be on the shelf. Stock leaves first-expiry-first-out (FEFO), so what is left is in the lots that
 // expire last. Accepted orders not yet dispatched are still on the shelf though the ledger already took them out, so
 // they are counted back in: the picking sheet can then say which lots to pick them from.
-function lotsOnHand(db, wh) {
-  const stock = stockMap(db, wh), extra = awaitingDispatch(db, wh);
+// awaiting: also count accepted orders not yet dispatched as still on the shelf (picking and the expired-stock
+// warning and the bell need that); the Expiry Dates list goes by the ledger, as it always has.
+function lotsOnHand(db, wh, { awaiting = false } = {}) {
+  const stock = stockMap(db, wh), extra = awaiting ? awaitingDispatch(db, wh) : new Map();
   const lots = db.prepare(`SELECT l.id, l.item_id, l.expiry_date, l.lot_date, l.quantity, l.source_type, l.source_id, l.supplier_lot, i.item_code, i.item_name, i.item_name_ar, i.unit
     FROM stock_lots l JOIN items i ON i.id=l.item_id WHERE l.warehouse_id=? ORDER BY l.item_id, l.expiry_date DESC, l.id DESC`).all(wh);
   const left = new Map(), out = [];
@@ -694,7 +696,7 @@ function expiringStock(db, user, { days = 7 } = {}) {
 // Expired stock still on the shelf, per item: it must be written off, not sent to a branch or used.
 function expiredOnHand(db, wh) {
   const t = today(), m = new Map();
-  for (const l of lotsOnHand(db, wh)) if (l.expiry_date < t) m.set(l.item_id, (m.get(l.item_id) || 0) + l.on_hand);
+  for (const l of lotsOnHand(db, wh, { awaiting: true })) if (l.expiry_date < t) m.set(l.item_id, (m.get(l.item_id) || 0) + l.on_hand);
   return m;
 }
 
@@ -723,7 +725,7 @@ function lotAlerts(db) {
   let n = 0;
   for (const w of db.prepare('SELECT id FROM warehouses WHERE active=1').all()) {
     const to = N.roleUsers(db, 'WAREHOUSE_MANAGER', { warehouse_id: w.id });
-    for (const l of lotsOnHand(db, w.id)) {
+    for (const l of lotsOnHand(db, w.id, { awaiting: true })) {
       const stage = l.expiry_date < t ? 'EXPIRED' : l.expiry_date <= soon ? 'SOON' : null;
       if (!stage || sent.get(l.id, stage)) continue;
       db.tx(() => {

@@ -25,7 +25,9 @@ async function PettyCash(main, _p, q) {
       ${moves.map((m) => `<tr><td class="nowrap" data-noi18n>${fmtDate(m.move_date)}</td><td class="code" data-noi18n>${esc(m.code)}</td><td data-noi18n>${esc(m.box_name)}</td>
         <td><b>${PC_KIND[m.kind]}</b>${m.description ? ` · <span data-noi18n>${esc(m.description)}</span>` : ''}${m.category_en ? `<div class="muted">${catName(m.category_en, m.category_ar)}</div>` : ''}${m.receipt_no ? `<div class="muted"><span>Receipt no.</span> <span data-noi18n>${esc(m.receipt_no)}</span></div>` : ''}
           ${m.kind === 'COUNT' && m.book_h != null ? `<div class="muted"><span>The books said</span> <span data-noi18n>${sar(m.book_h)}</span>${m.amount_h !== m.book_h ? ` · <span class="${m.amount_h < m.book_h ? 'neg' : 'pos'}"><span>${m.amount_h < m.book_h ? 'Short' : 'Extra'}</span> <span data-noi18n>${sar(Math.abs(m.amount_h - m.book_h))}</span></span>` : ''}</div>` : ''}
-          ${m.decision_note ? `<div class="muted" data-noi18n>${esc(m.decision_note)}</div>` : ''}<div class="muted" data-noi18n>${esc(m.created_by_name || '')}</div></td>
+          ${m.decision_note ? `<div class="muted" data-noi18n>${esc(m.decision_note)}</div>` : ''}<div class="muted" data-noi18n>${esc(m.created_by_name || '')}</div>
+          ${m.kind === 'EXPENSE' ? `<div class="row no-print" style="gap:6px;margin-top:4px">${m.photos ? `<button class="btn sm ghost" type="button" data-photos="${m.id}"><span>Receipt photos</span> (<span data-noi18n>${m.photos}</span>)</button>` : '<span class="muted">No receipt photo</span>'}
+            ${m.photos < 3 && m.status !== 'CANCELLED' && (acc || (br && ['PENDING', 'RETURNED'].includes(m.status))) ? `<label class="btn sm"><input type="file" accept="image/*" hidden data-addphoto="${m.id}">Add receipt photo</label>` : ''}</div>` : ''}</td>
         <td>${pcBadge(m.status)}</td><td class="num">${m.kind === 'EXPENSE' || m.kind === 'RETURN' ? amt(-m.amount_h) : amt(m.amount_h)}${m.vat_h ? `<div class="muted"><span>VAT</span> <span data-noi18n>${sar(m.vat_h)}</span></div>` : ''}</td>
         <td class="nowrap">${m.status === 'PENDING' && acc ? `<button class="btn sm primary" data-post="${m.id}">Post</button> <button class="btn sm" data-back="${m.id}">Return</button> ` : ''}${(m.status === 'PENDING' || m.status === 'RETURNED') && (acc || (br && m.created_by === state.me.id)) ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}${m.status === 'POSTED' && isCfo() ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing recorded yet.</div>'}</div>
     <div class="muted"><span>Spending recorded by a branch waits until accounts post it. Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
@@ -47,7 +49,17 @@ async function PettyCash(main, _p, q) {
     ...(b ? [{ name: 'active', label: 'In use', value: b.active ? '1' : '0', options: [['1', 'Yes'], ['0', 'No — switched off']] }] : [])],
   save: async (v) => { await api(b ? 'PUT' : 'POST', b ? `/api/petty/boxes/${b.id}` : '/api/petty/boxes', { ...v, active: v.active === undefined ? undefined : v.active === '1' }); toast('Box saved'); router(); } });
   bind('#pc-box', () => boxForm(null));
+  main.addEventListener('change', async (e) => {
+    const mid = e.target.dataset?.addphoto;
+    if (!mid || !e.target.files?.[0]) return;
+    await busy(e.target.closest('label'), async () => { await api('POST', `/api/petty/moves/${mid}/photos`, { data: await shrinkPhoto(e.target.files[0]) }); toast('Photo added'); router(); });
+  });
   main.addEventListener('click', async (e) => {
+    const ph = e.target.closest('[data-photos]');
+    if (ph) {
+      const list = await GET(`/api/petty/moves/${ph.dataset.photos}/photos`);
+      return dialog({ title: 'Receipt photos', cancel: 'Close', ok: null, body: `<span class="thumbs">${list.map((p) => `<a class="thumb" href="/api/petty/photos/${p.id}" target="_blank" rel="noopener"><img src="/api/petty/photos/${p.id}" alt="Receipt photo" loading="lazy"></a>`).join('')}</span><p class="muted">Tap a photo to open it full size.</p>` });
+    }
     const t = e.target.closest('[data-post],[data-back],[data-cancel],[data-boxedit]');
     if (!t) return;
     e.preventDefault();

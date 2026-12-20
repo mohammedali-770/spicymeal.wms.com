@@ -28,7 +28,7 @@ function jobRow(j, opts = {}) {
     <td>${mBadge(j.status)} ${pBadge(j.priority)}</td>
     <td class="${j.overdue ? 'neg' : ''}">${j.due_date ? fmtDate(j.due_date) : '—'}${j.overdue ? '<div><b>Overdue</b></div>' : ''}</td>
     <td>${esc(j.tech_name || j.contractor_name || '—')}${j.tech_name && j.contractor_name ? `<div class="muted">${esc(j.contractor_name)}</div>` : ''}</td>
-    ${opts.cost ? `<td class="num">${j.cost_h == null ? '—' : sar(j.cost_h)}</td>` : ''}</tr>`;
+    ${opts.cost ? `<td class="num">${j.cost_h == null && !j.parts_h ? '—' : sar(j.total_h ?? j.cost_h)}</td>` : ''}</tr>`;
 }
 const jobHead = (opts = {}) => `<thead><tr><th>Job</th><th>Problem</th>${opts.noWhere ? '' : '<th>Where</th>'}<th>Status</th><th>Due</th><th>Who</th>${opts.cost ? '<th class="num">Cost SAR</th>' : ''}</tr></thead>`;
 
@@ -91,6 +91,7 @@ async function MaintJob(main, { id }) {
   const role = state.me.role;
   const sup = isSupv();
   const m = sup ? await mMeta() : null;
+  const partItems = j.can.parts ? await GET('/api/maint/part-items') : [];
   const back = sup ? '#/jobs' : isTech() ? '#/home' : role === 'ACCOUNTANT' ? '#/maint-bills' : role === 'CFO' ? '#/maint-costs' : '#/maintenance';
   const backAttr = ['ACCOUNTANT', 'CFO'].includes(role) ? 'data-back' : ''; // accounts arrive from several screens: go back to where they were
   const acts = [];
@@ -135,6 +136,15 @@ async function MaintJob(main, { id }) {
       ${j.can.check && !j.matched_at ? '<button type="button" class="btn" data-a="check">Mark bill as checked</button>' : ''}
       ${j.can.check && j.matched_at ? `<button type="button" class="btn" data-a="uncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=${j.contractor_id}">Add to payment request</a>` : ''}
       ${j.contractor_id ? '<span class="muted">Contractor bills go to accounts for checking and payment.</span>' : '<span class="muted">Own technician cost (parts, materials).</span>'}</div></form>` : ''}
+    ${j.parts.length || j.can.parts ? `<div class="card"><div class="card-h"><h2>Parts from stock</h2>${j.parts_h ? `<span class="muted">${sar(j.parts_h)} at cost</span>` : ''}</div>
+      ${j.parts.length ? `<div class="tbl-wrap"><table class="t compact"><thead><tr><th>Item</th><th>From</th><th class="num">Qty</th><th>Date</th>${j.parts_h != null ? '<th class="num">Cost</th>' : ''}</tr></thead><tbody>
+        ${j.parts.map((p) => `<tr><td><span class="code">${esc(p.item_code)}</span> ${esc(p.item_name)}</td><td>${esc(p.warehouse_name)}</td><td class="num">${p.quantity} ${esc(p.unit || '')}</td>
+          <td>${fmtDate(p.issue_date)}<div class="muted">${esc(p.issued_by_name)}</div></td>${j.parts_h != null ? `<td class="num">${p.unit_cost_h == null ? '—' : sar(p.quantity * p.unit_cost_h)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
+      ${j.can.parts ? `<form id="pf" class="card-b form-grid">
+        <label class="f">Item<select class="input" name="item_id" required>${opt('', '— choose —', '')}${[...new Set(partItems.map((i) => i.warehouse_name))].map((w) => `<optgroup label="${esc(w)}">${partItems.filter((i) => i.warehouse_name === w).map((i) => opt(i.id, `${i.item_code} · ${i.item_name}${i.unit ? ` (${i.unit})` : ''}`, '')).join('')}</optgroup>`).join('')}</select></label>
+        <label class="f">Quantity<input class="input" name="quantity" inputmode="numeric" required></label>
+        <label class="f">Date taken<input class="input" type="date" name="date" value="${state.me.today}" max="${state.me.today}"></label>
+        <div class="f full row"><button class="btn primary">Take from stock</button><span class="muted">The part leaves that stock at its cost price and counts as a maintenance cost of this job.</span></div></form>` : ''}</div>` : ''}
     <div class="card"><div class="card-h"><h2>Notes</h2></div>
       <div class="card-b"><ul class="timeline">${j.notes.map((n) => `<li><div class="muted">${fmtTime(n.at)} · ${esc(n.user_name || 'System')} <span class="muted">${esc(ROLE_LABEL[n.user_role] || '')}</span></div><div class="pre">${esc(n.note)}</div></li>`).join('') || '<li class="muted">No notes yet.</li>'}</ul>
       ${j.can.note ? '<form id="nf" class="row" style="margin-top:10px"><input class="input grow" name="note" placeholder="Add a note or update" maxlength="1000" required><button class="btn">Add note</button></form>' : ''}</div></div>
@@ -166,12 +176,13 @@ async function MaintJob(main, { id }) {
     if (a === 'uncheck') post(b, 'check', { matched: false }, 'Check removed');
   });
   // saving one box keeps what is typed in the others
-  const ef = $('#ef', main), cf = $('#cf', main), nf = $('#nf', main);
-  guardForms(ef, cf, nf);
+  const ef = $('#ef', main), cf = $('#cf', main), nf = $('#nf', main), pf = $('#pf', main);
+  guardForms(ef, cf, nf, pf);
   const saveBox = (f, send, msg) => { if (f) f.onsubmit = (e) => { e.preventDefault(); busy(e.submitter, async () => { await send(Object.fromEntries(new FormData(f))); if (msg) toast(msg); state.dirty = false; await reloadKeeping(f); }); }; };
   saveBox(ef, async (v) => { await api('PUT', '/api/maint/jobs/' + j.id, v); state.mmeta = null; }, 'Saved');
   saveBox(cf, (v) => api('PUT', `/api/maint/jobs/${j.id}/cost`, v), 'Cost saved');
   saveBox(nf, (v) => api('POST', `/api/maint/jobs/${j.id}/note`, v), '');
+  saveBox(pf, (v) => api('POST', `/api/maint/jobs/${j.id}/parts`, { date: v.date, lines: [{ item_id: v.item_id, quantity: v.quantity }] }), 'Taken from stock');
 }
 
 // ───────────────────────── technician ─────────────────────────
@@ -404,16 +415,16 @@ async function MaintCosts(main, _p, query) {
     ${filterForm('mcf', `<label class="f">From<input class="input" type="date" name="from" value="${f.from}"></label><label class="f">To<input class="input" type="date" name="to" value="${f.to}"></label>`)}
     ${r.no_cost ? `<div class="note warn">${r.no_cost} finished job(s) have no cost entered.</div>` : ''}
     <div class="card card-b summary"><div><div class="k">Total</div><div class="v">${sar(r.total_h)}</div></div><div><div class="k">Contractors</div><div class="v">${sar(r.contractor_h)}</div></div>
-      <div><div class="k">Own technicians</div><div class="v">${sar(r.total_h - r.contractor_h)}</div></div><div><div class="k">Jobs finished</div><div class="v">${r.jobs.length}</div></div></div>
+      <div><div class="k">Own technicians</div><div class="v">${sar(r.total_h - r.contractor_h - r.parts_h)}</div></div><div><div class="k">Parts from stock</div><div class="v">${sar(r.parts_h)}</div></div><div><div class="k">Jobs finished</div><div class="v">${r.jobs.length}</div></div></div>
     <div class="grid2">${grp('By type', r.by_category)}${grp('By place', r.by_location)}${grp('By contractor', r.by_contractor)}${grp('By vehicle / equipment', r.by_asset)}</div>
     <div class="card"><div class="card-h"><h2>Jobs</h2></div><div class="tbl-wrap"><table class="t">${jobHead({ cost: true })}<tbody>
       ${r.jobs.map((j) => jobRow(j, { cost: true })).join('') || '<tr><td colspan="7" class="empty">No finished jobs in this period.</td></tr>'}</tbody></table></div></div></div>`;
   onFilter(main, 'mcf', '#/maint-costs');
   clickRows(main);
   wireExport(main, `maintenance-costs-${r.from}-to-${r.to}`, () => [
-    { name: 'Jobs', title: `Maintenance costs ${r.from} to ${r.to} (SAR excl. VAT)`, header: ['Job', 'Done', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Technician', 'Contractor', 'Invoice', 'Cost'],
-      rows: r.jobs.map((j) => [j.number, dayOf(j.done_at), j.category_label, j.title, j.location_name, j.asset_name || '', j.tech_name || '', j.contractor_name || '', j.invoice_no || '', sarNum(j.cost_h)]),
-      footer: [['Total', '', '', '', '', '', '', '', '', sarNum(r.total_h)]] },
+    { name: 'Jobs', title: `Maintenance costs ${r.from} to ${r.to} (SAR excl. VAT)`, header: ['Job', 'Done', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Technician', 'Contractor', 'Invoice', 'Bill or cost', 'Parts from stock', 'Total'],
+      rows: r.jobs.map((j) => [j.number, j.done_at ? dayOf(j.done_at) : '', j.category_label, j.title, j.location_name, j.asset_name || '', j.tech_name || '', j.contractor_name || '', j.invoice_no || '', sarNum(j.cost_h), sarNum(j.parts_h), sarNum(j.total_h)]),
+      footer: [['Total', '', '', '', '', '', '', '', '', sarNum(r.total_h - r.parts_h), sarNum(r.parts_h), sarNum(r.total_h)]] },
     { name: 'By type', header: ['Type', 'Jobs', 'Cost'], rows: r.by_category.map((g) => [g.label, g.jobs, sarNum(g.cost_h)]) },
     { name: 'By place', header: ['Place', 'Jobs', 'Cost'], rows: r.by_location.map((g) => [g.label, g.jobs, sarNum(g.cost_h)]) },
     { name: 'By contractor', header: ['Contractor', 'Jobs', 'Cost'], rows: r.by_contractor.map((g) => [g.label, g.jobs, sarNum(g.cost_h)]) },

@@ -394,6 +394,9 @@ route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.s
 route('GET', '/api/petty/moves', [...BOOKS, BR], ({ db, user, query }) => PC.listMoves(db, user, query));
 route('POST', '/api/petty/moves', [ACC, BR], ({ db, user, body }) => PC.addMove(db, user, body));
 route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('GET', '/api/petty/moves/:id/photos', [...BOOKS, BR], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
+route('POST', '/api/petty/moves/:id/photos', [ACC, BR], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('GET', '/api/petty/photos/:id', [...BOOKS, BR], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
 route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO, BR], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
@@ -572,6 +575,8 @@ route('POST', '/api/maint/jobs/:id/send-back', [SUP], ({ db, user, params, body 
 route('POST', '/api/maint/jobs/:id/reject', [SUP], ({ db, user, params, body }) => M.rejectJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/cancel', REQ, ({ db, user, params, body }) => M.cancelJob(db, user, params.id, body));
 route('PUT', '/api/maint/jobs/:id/cost', [SUP, ACC], ({ db, user, params, body }) => M.setJobCost(db, user, params.id, body));
+route('GET', '/api/maint/part-items', [SUP], ({ db, user }) => M.partItems(db, user));
+route('POST', '/api/maint/jobs/:id/parts', [SUP], ({ db, user, params, body }) => M.issueParts(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/check', [ACC], ({ db, user, params, body }) => M.checkJobBill(db, user, params.id, body));
 route('GET', '/api/maint/schedules', SEE, ({ db, user }) => M.listSchedules(db, user));
 route('POST', '/api/maint/schedules', [SUP], ({ db, user, body }) => M.saveSchedule(db, user, null, body));

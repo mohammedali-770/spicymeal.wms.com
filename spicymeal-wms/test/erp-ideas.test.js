@@ -202,3 +202,63 @@ test('recipe versions: recipes saved before versions were kept become version 1 
   assert.equal(FA.getBatch(db, cfo, b.id).inputs[0].expected, 2);
   assert.equal(FA.recipeVersions(db, cfo, prod)[0].created_at, null, 'shown as "before versions were kept"');
 });
+
+test('spare parts: the supervisor takes parts from stock for a job; stock, books and the costs report follow', () => {
+  const { db, mgr, sup, cfo, user, item } = setup();
+  const M = require('../src/maintenance');
+  const GL = require('../src/ledger');
+  const FF = item('W0001');
+  S.confirmStockCount(db, mgr, { date: D, reason: 'Opening balance', lines: [{ item_id: FF, physical_quantity: 10 }] });
+  db.prepare('INSERT INTO item_costs (item_id, unit_cost_h, effective_from, created_by, created_at) VALUES (?,250,?,?,?)').run(FF, '2000-01-01', mgr.id, S.now());
+  const jish = user('jish'), tech = user('tech1');
+  const j = M.createJob(db, jish, { category: 'PLUMBING', title: 'Sink leaking' });
+  assert.throws(() => M.issueParts(db, sup, j.id, { lines: [{ item_id: FF, quantity: 1 }] }), /being worked on/, 'not before it is assigned');
+  M.updateJob(db, sup, j.id, { tech_id: tech.id });
+  assert.throws(() => M.issueParts(db, tech, j.id, { lines: [{ item_id: FF, quantity: 1 }] }), /supervisor/);
+  assert.throws(() => M.issueParts(db, sup, j.id, { lines: [{ item_id: FF, quantity: 1.5 }] }), /whole numbers/);
+  const after = M.issueParts(db, sup, j.id, { date: D, lines: [{ item_id: FF, quantity: 4 }] });
+  assert.equal(after.parts.length, 1);
+  assert.equal(after.parts_h, 1000);
+  assert.equal(S.stockOf(db, FF), 6, 'the parts left stock');
+  assert.throws(() => db.prepare('DELETE FROM maint_job_parts').run(), /never deleted/);
+  // the branch sees which parts were used, but not what they cost
+  const seen = M.getJob(db, jish, j.id);
+  assert.equal(seen.parts.length, 1);
+  assert.equal(seen.parts[0].unit_cost_h, undefined);
+  assert.equal(seen.parts_h, undefined);
+  // books: maintenance expense at the branch, warehouse stock down
+  GL.sync(db, { force: true });
+  const lines = db.prepare("SELECT l.amount_h, a.sys_key FROM gl_lines l JOIN gl_entries e ON e.id=l.entry_id JOIN gl_accounts a ON a.id=l.account_id WHERE e.source LIKE 'MP:%'").all();
+  assert.deepEqual(lines.map((l) => [l.sys_key, l.amount_h]).sort(), [['INV:1', -1000], ['MAINTENANCE', 1000]].sort());
+  // costs report: counted in the month the parts were taken, even though the job is not finished
+  const r = M.costReport(db, cfo, { from: D, to: D });
+  assert.equal(r.parts_h, 1000);
+  assert.equal(r.total_h, 1000);
+  assert.equal(r.jobs.find((x) => x.id === j.id).total_h, 1000);
+});
+
+test('petty cash: receipt photos on spending — the branch adds them until posted, accounts any time; never deleted', () => {
+  const { db, acc, user } = setup();
+  db.uploadsDir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'wms-test-'));
+  const PC = require('../src/pettycash');
+  const GL = require('../src/ledger');
+  const jish = user('jish'), awjam = user('awjam');
+  const box = PC.saveBox(db, acc, null, { name: 'Jish box', branch_id: user('jish').branch_id, float: '500' });
+  PC.addMove(db, acc, { box_id: box.id, kind: 'TOPUP', date: D, amount: '500', account_id: GL.accountFor(db, 'CASH_HQ') });
+  const cat = db.prepare('SELECT id FROM expense_categories WHERE parent_id IS NULL AND active=1 ORDER BY id LIMIT 1').get().id;
+  const e = PC.addMove(db, jish, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '20', description: 'Soap', category_id: cat });
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64');
+  assert.throws(() => PC.addPhoto(db, jish, e.id, { data: Buffer.from('hello').toString('base64') }), /not a photo/);
+  assert.throws(() => PC.addPhoto(db, awjam, e.id, { data: jpeg }), /not found/, 'another branch cannot');
+  const p1 = PC.addPhoto(db, jish, e.id, { data: jpeg });
+  assert.equal(PC.listMoves(db, acc).find((m) => m.id === e.id).photos, 1);
+  assert.equal(PC.getPhoto(db, acc, p1.id).mime, 'image/jpeg');
+  assert.throws(() => PC.getPhoto(db, awjam, p1.id), /not found/);
+  PC.decideMove(db, acc, e.id, { approve: true });
+  assert.throws(() => PC.addPhoto(db, jish, e.id, { data: jpeg }), /posted/);
+  PC.addPhoto(db, acc, e.id, { data: jpeg });
+  PC.addPhoto(db, acc, e.id, { data: jpeg });
+  assert.throws(() => PC.addPhoto(db, acc, e.id, { data: jpeg }), /At most 3/);
+  assert.equal(PC.listPhotos(db, jish, e.id).length, 3);
+  assert.throws(() => db.prepare('DELETE FROM pc_photos').run(), /never deleted/);
+});
