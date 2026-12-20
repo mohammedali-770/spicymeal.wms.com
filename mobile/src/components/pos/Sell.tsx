@@ -197,6 +197,7 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
   const { t, lang } = useSession();
   const [voiding, setVoiding] = useState<PosOrder | null>(null);
   const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
   const waiting = new Set([...till.outbox.orders.map((o) => o.uuid), ...(till.outbox.invoices ?? []).map((i) => i.order_uuid)]);
   return (
     <Sheet visible onClose={onClose} title={t('Sales on this till')}>
@@ -222,7 +223,8 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
           <Field label={t('Why?')} required value={reason} onChangeText={setReason} maxLength={300} />
           <View style={ui.row}>
             <Button kind="plain" label={t('Cancel')} onPress={() => setVoiding(null)} style={ui.grow} />
-            <Button label={t('Void')} disabled={!reason.trim()} style={ui.grow} onPress={() => { void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)); }} />
+            <Button label={t('Void')} busy={busy} disabled={!reason.trim() || busy} style={ui.grow}
+              onPress={() => { setBusy(true); void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)).finally(() => setBusy(false)); }} />
           </View>
         </Card>
       ) : null}

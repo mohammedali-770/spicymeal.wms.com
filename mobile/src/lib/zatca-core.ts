@@ -343,6 +343,9 @@ export interface ZatcaTill {
   cert: string; // the certificate it signs with (base64 body)
   icv: number; // the counter of the last invoice signed (0 before the first)
   pih: string; // the hash of the last invoice signed (FIRST_PIH before the first)
+  // the last document signed, kept with the chain in the same write until it is safely in the outbox, so a till
+  // closed between the two never loses a document the chain already points at
+  pending?: PosInvoice | null;
 }
 /** A signed invoice or credit note, as POST /api/pos/sync takes it. */
 export interface PosInvoice { uuid: string; kind: 'invoice' | 'credit' | 'debit'; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }

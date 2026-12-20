@@ -38,6 +38,7 @@ export function usePosTill() {
   const [zatcaError, setZatcaError] = useState<string | null>(null);
   const zkey = useRef<string | null>(null);
   const signing = useRef<Promise<unknown>>(Promise.resolve());
+  const voiding = useRef(new Set<string>()); // a void tapped twice is done once
 
   const headers = () => ({ 'X-POS-Terminal': key.current ?? '' });
   const reloadOutbox = useCallback(async () => setOutbox(await posOutbox.get()), []);
@@ -92,7 +93,7 @@ export function usePosTill() {
       await reloadOutbox();
       setRecent((await posData.get<PosOrder[]>('recent')) ?? []);
       zkey.current = await zatcaKey.get();
-      setZatca(await posData.get<ZatcaTill>('zatca'));
+      setZatca(await flushPending());
       if (!key.current) return setPhase('unlinked');
       const saved = await posData.get<PosBoot>('boot');
       if (saved) { setBoot(saved); setPhase('ready'); }
@@ -196,18 +197,25 @@ export function usePosTill() {
     /** Voids a sale of this till, with a reason. Sent like a sale. */
     async voidOrder(order: PosOrder, reason: string) {
       if (!cashier) throw new Error('Sign in first');
-      const v: PosOrder = { ...order, status: 'VOIDED', status_cashier_id: cashier.id, status_reason: reason, status_at: new Date().toISOString() };
-      // a sale that has a tax invoice gets a credit note that cancels it
-      if (order.zatca) {
-        const credit = await sign(v, 'credit', `${order.zatca.number}-V`, { creditFor: order.zatca.number, reason });
-        if (credit) v.zatca_credit = credit;
+      const saved = ((await posData.get<PosOrder[]>('recent')) ?? []).find((x) => x.uuid === order.uuid);
+      if (voiding.current.has(order.uuid) || saved?.status === 'VOIDED') return;
+      voiding.current.add(order.uuid);
+      try {
+        const v: PosOrder = { ...order, status: 'VOIDED', status_cashier_id: cashier.id, status_reason: reason, status_at: new Date().toISOString() };
+        // a sale that has a tax invoice gets a credit note that cancels it
+        if (order.zatca) {
+          const credit = await sign(v, 'credit', `${order.zatca.number}-V`, { creditFor: order.zatca.number, reason });
+          if (credit) v.zatca_credit = credit;
+        }
+        await putOrder(posOutbox, v);
+        const list = ((await posData.get<PosOrder[]>('recent')) ?? recent).map((x) => (x.uuid === v.uuid ? v : x));
+        await posData.set('recent', list);
+        setRecent(list);
+        await reloadOutbox();
+        void sync();
+      } finally {
+        voiding.current.delete(order.uuid);
       }
-      await putOrder(posOutbox, v);
-      const list = recent.map((x) => (x.uuid === v.uuid ? v : x));
-      await posData.set('recent', list);
-      setRecent(list);
-      await reloadOutbox();
-      void sync();
     },
 
     receiptNo: (o: PosOrder) => `${boot?.terminal.letter ?? ''}${o.seq}`,
@@ -245,6 +253,13 @@ export function usePosTill() {
     },
   };
 
+  /** A document signed just before the till was closed goes to the outbox (the outbox keeps one copy per id). */
+  async function flushPending() {
+    const z = await posData.get<ZatcaTill>('zatca');
+    if (z?.pending) { await putInvoice(posOutbox, z.pending); const done = { ...z, pending: null }; await saveZatca(done); return done; }
+    return z;
+  }
+
   async function saveZatca(z: ZatcaTill | null) {
     if (z) await posData.set('zatca', z); else await posData.remove('zatca');
     setZatca(z);
@@ -264,14 +279,16 @@ export function usePosTill() {
    *  so the counter and the chain never skip or repeat. Returns what the receipt prints, or null when not signing. */
   function sign(o: PosOrder, kind: 'invoice' | 'credit', number: string, extra: { creditFor?: string; reason?: string } = {}) {
     const run = signing.current.catch(() => undefined).then(async () => {
-      const z = await posData.get<ZatcaTill>('zatca');
+      const z = await flushPending();
       if (!signsNow(boot, z) || !zkey.current || !z || !boot?.zatca) return null;
       const r = signNext(boot.zatca.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
         kind, number, uuid: uuid(), issuedAt: kind === 'invoice' ? o.created_at : (o.status_at ?? new Date().toISOString()),
         lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, ...extra,
       });
-      await saveZatca(r.next); // the chain moves on before anything else, so a counter is never used twice
+      // one write moves the chain on and keeps the signed document with it; then the document goes to the outbox
+      await saveZatca({ ...r.next, pending: r.invoice });
       await putInvoice(posOutbox, r.invoice);
+      await saveZatca({ ...r.next, pending: null });
       return r.mark;
     }).catch((e: Error) => {
       // a sale is never lost for its invoice: it is saved without one and the till shows why
