@@ -255,8 +255,13 @@ function loadStarter(db, user) {
     let posts = 0, comments = 0;
     for (const p of STARTER.posts) { savePost(db, user, null, { ...p, plan_day: S.addDays(start, p.day), source: STARTER.SOURCE }); posts++; }
     for (const c of STARTER.comments) { addComment(db, user, { ...c, source: STARTER.SOURCE }); comments++; }
-    S.audit(db, user, 'IG_STARTER', 'ig_posts', null, `Instagram starter plan loaded: ${posts} posts, ${comments} comments`);
-    return { posts, comments, from: start };
+    let branches = 0;   // fill in branch details only where nothing was entered yet
+    for (const [name, info] of Object.entries(STARTER.branches)) {
+      const b = db.prepare('SELECT id FROM branches WHERE branch_name=? AND active=1').get(name);
+      if (b && !db.prepare('SELECT 1 FROM ig_branch_info WHERE branch_id=?').get(b.id)) { saveBranchInfo(db, user, b.id, info); branches++; }
+    }
+    S.audit(db, user, 'IG_STARTER', 'ig_posts', null, `Instagram starter plan loaded: ${posts} posts, ${comments} comments, ${branches} branches`);
+    return { posts, comments, branches, from: start };
   });
 }
 

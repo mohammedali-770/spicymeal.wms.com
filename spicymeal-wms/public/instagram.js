@@ -30,7 +30,7 @@ async function igOverview(main, top) {
   const o = await GET('/api/instagram');
   const quiet = o.days_since_post === null || o.days_since_post > 3;
   main.innerHTML = top + `<div class="stack">
-    ${o.starter_loaded ? '' : `<div class="card card-b"><h2>Start with the ready-made plan</h2><div class="muted">Four weeks of posts (captions in Arabic and English, what to shoot) and the comments from the 20 December review with a reply drafted for each. Offer prices are left as [..] for you to fill in.</div>
+    ${o.starter_loaded ? '' : `<div class="card card-b"><h2>Start with the ready-made plan</h2><div class="muted">Four weeks of posts (captions in Arabic and English, what to shoot) and the comments from the 20 December review with a reply drafted for each, and the branch opening hours from the highlight. Offer prices are left as [..] for you to fill in.</div>
       <div class="row"><div class="grow"></div><button class="btn primary" id="ig-starter">Load the plan</button></div></div>`}
     <div class="tiles">
       <div class="card tile"><div class="v" data-noi18n>${o.last_posted ? fmtDate(o.last_posted) : '—'}</div><div class="l">Last post</div></div>
@@ -46,7 +46,7 @@ async function igOverview(main, top) {
     <div class="muted">${o.last_check ? `<span>Last weekly check</span>: <span data-noi18n>${fmtDate(o.last_check.week_start)}</span>` : 'No weekly check yet.'}</div></div>`;
   $('#ig-starter')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const r = await api('POST', '/api/instagram/starter');
-    toast(`Loaded ${r.posts} posts and ${r.comments} comments`); router();
+    toast(`Loaded ${r.posts} posts, ${r.comments} comments and ${r.branches} branches`); router();
   }));
 }
 

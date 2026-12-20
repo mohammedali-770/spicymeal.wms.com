@@ -228,7 +228,8 @@ marketing copies the text from here, does it on Instagram, and records what happ
   comments waiting for a reply by subject, complaints waiting, and posts this week done against planned.
 - **Ready-made plan.** One button loads four weeks of posts from the next day (three a week, at least one Reel a
   week: offers, quizzes, product and brand Reels, the meat-sources story), each with an Arabic and English caption,
-  hashtags and what to shoot, plus the open comments from the 20 December 2026 review with a drafted reply each.
+  hashtags and what to shoot, plus the open comments from the 20 December 2026 review with a drafted reply each,
+  and the branch opening hours from the account's "أوقات العمل" highlight (only where a branch has no details yet).
   Offer prices are left as [..] to fill in. It loads only once.
 - **Post plan.** Add or edit a post (day, type, theme, captions, what to shoot). Copy the caption with one press.
   After posting, mark it Posted with its Instagram link, likes, comments and views. Or mark it Skipped.

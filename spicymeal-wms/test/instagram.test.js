@@ -95,4 +95,9 @@ test('instagram: the starter plan loads once, from tomorrow, with a reply drafte
   assert.ok(posts.filter((p) => p.kind === 'REEL').length >= 4, 'at least one Reel a week');
   assert.ok(IG.listComments(db, mkt).comments.filter((c) => c.source === STARTER.SOURCE).every((c) => c.reply_draft));
   assert.equal(IG.overview(db, mkt).starter_loaded, true);
+  // branch hours come with it, matched by branch name, for every seeded branch
+  assert.equal(r.branches, Object.keys(STARTER.branches).length);
+  const bp = IG.branchesPost(db, mkt);
+  assert.match(bp.caption_ar, /العوامية · 🕓 12 PM – 1 AM/);
+  assert.match(bp.caption_ar, /صفوى – السيف بلازا · Safwa · 🕓 4 PM – 3 AM/);
 });

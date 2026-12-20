@@ -83,13 +83,25 @@ const comments = [
   { post_url: P('DdG2TV_oGcF'), author: 'ali_jassim_24', comment_day: '2026-09-13', topic: 'NEW_BRANCH', comment_text: 'نبغى سيهات بعد',
     reply_draft: 'إن شاء الله 🤍 سجلنا طلبك، ونعلن أي فرع جديد هنا أول بأول.' },
   { post_url: P('DdG2TV_oGcF'), author: '7xyz.6', comment_day: '2026-09-13', topic: 'NEW_BRANCH', comment_text: 'خلو فرع العوامية بعد',
-    reply_draft: 'إن شاء الله 🤍 سجلنا طلبك، ونعلن أي فرع جديد هنا أول بأول.' },
+    reply_draft: 'فرعنا في العوامية موجود ويستقبلكم من 12 الظهر إلى 1 بعد منتصف الليل 🤍 وتقدر تطلب توصيل من الرابط في البايو.' },
   { post_url: P('DcsVn-HoRej'), author: '9z_.e0', comment_day: '2026-09-06', topic: 'NEW_BRANCH', comment_text: 'نبقا فرع الضاحيه',
-    reply_draft: 'إن شاء الله 🤍 سجلنا طلبك، ونعلن أي فرع جديد هنا أول بأول.' },
+    reply_draft: 'فرعنا في الضاحية موجود ويستقبلكم من 12 الظهر إلى 1 بعد منتصف الليل 🤍 وتقدر تطلب توصيل من الرابط في البايو.' },
   { post_url: P('DcsVn-HoRej'), author: 'sucdelv', comment_day: '2026-09-06', topic: 'QUESTION', comment_text: 'طلعتوا من lazy wait؟',
     reply_draft: 'لا 😊 الطلب من الرابط في البايو شغال، أو اتصل على 920031495.' },
   { post_url: P('DcsV3aoo_kz'), author: 'asif__hasnain', comment_day: '2026-09-06', topic: 'SPAM', comment_text: 'Job request (asks for a visa).',
     reply_draft: 'Hide the comment. Job requests go to HR, not the public page.' },
 ];
 
-module.exports = { SOURCE, posts, comments };
+// Branch details for the branches post, matched to the ERP's branch names. Hours from the "أوقات العمل" highlight
+// (about 28 weeks old on 20 Dec 2026) and the Safwa Saif Plaza post of 10 Sep 2026. Shubailiy's hours were not published.
+const H1 = '12 PM – 1 AM', H2 = '5 PM – 1 AM';
+const branches = {
+  Safwa: { name_ar: 'صفوى', hours: H1 }, Awamiyah: { name_ar: 'العوامية', hours: H1 }, Jish: { name_ar: 'الجش', hours: H1 }, Dhahiyah: { name_ar: 'الضاحية', hours: H1 },
+  Zuhoor: { name_ar: 'الزهور', hours: H1 }, Malath: { name_ar: 'ملاذ', hours: H1 }, Nasserah: { name_ar: 'الناصرة', hours: H1 }, Majediyah: { name_ar: 'المجيدية', hours: H1 },
+  Qudaih: { name_ar: 'القديح', hours: H2 }, Awjam: { name_ar: 'الأوجام', hours: H2 }, Taroot: { name_ar: 'تاروت', hours: H2 }, Qurtuba: { name_ar: 'قرطبة', hours: H2 },
+  Jaroodiyah: { name_ar: 'الجارودية', hours: H2 }, Murooj: { name_ar: 'المروج', hours: H2 },
+  CityMall: { name_ar: 'سيتي مول', hours: '2 PM – 11 PM' }, Alsaif: { name_ar: 'صفوى – السيف بلازا', area: 'Safwa', hours: '4 PM – 3 AM' },
+  Shubailiy: { name_ar: 'الشبيلي (حي الزهراء)', area: 'Az Zahraa' },
+};
+
+module.exports = { SOURCE, posts, comments, branches };
