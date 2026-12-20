@@ -1,0 +1,220 @@
+// The branch POS till, the parts that decide money and what is sent: basket sums, VAT, the PIN check, the order
+// and shift records the server expects (spicymeal-wms/src/pos.js), and the outbox of records waiting for a signal.
+// Pure logic with the storage passed in, so it can be tested without an iPad (npm test).
+
+// ── what GET /api/pos/bootstrap returns ──
+export interface PosSize { price_id: string | null; size: string | null; price_h: number }
+export interface PosItem { menu_item_id: string; name_en: string; name_ar: string | null; category_en: string | null; category_ar: string | null; sizes: PosSize[] }
+export interface PosCashier { id: number; name: string; pin_salt: string; pin_hash: string }
+export interface PosOpenShift { uuid: string; cashier_id: number; terminal_id: number; opened_at: string; opening_cash_h: number }
+export interface PosBoot {
+  terminal: { id: number; name: string; letter: string; training: boolean; branch_id: number; branch_name: string };
+  last_seq: number; cashiers: PosCashier[]; open_shifts: PosOpenShift[]; vat_rate_bp: number;
+  menu: { version: string; items: PosItem[] };
+}
+
+// ── what POST /api/pos/sync takes ──
+export type OrderType = 'PICKUP' | 'DINE_IN' | 'DELIVERY' | 'CALL_CENTER' | 'APP' | 'AGGREGATOR';
+export const ORDER_TYPES: OrderType[] = ['PICKUP', 'DINE_IN', 'DELIVERY', 'CALL_CENTER', 'APP', 'AGGREGATOR'];
+export type Method = 'CASH' | 'CARD' | 'OTHER';
+export interface PosLine { menu_item_id: string; price_id: string | null; name_en: string; name_ar: string | null; size: string | null; qty: number; unit_price_h: number; addons: { name: string; price_h: number }[]; total_h: number }
+export interface PosPayment { method: Method; brand: string | null; amount_h: number; reference: string | null }
+export interface PosOrder {
+  uuid: string; seq: number; cashier_id: number; shift_uuid: string | null; order_type: OrderType; status: 'PAID' | 'VOIDED' | 'REFUNDED';
+  created_at: string; customer_name: string | null; customer_phone: string | null; note: string | null;
+  lines: PosLine[]; subtotal_h: number; discount_h: number; total_h: number; vat_h: number; payments: PosPayment[];
+  status_cashier_id?: number; status_reason?: string; status_at?: string;
+}
+export interface PosShift {
+  uuid: string; cashier_id: number; opened_at: string; opening_cash_h: number;
+  closed_at?: string; closed_cashier_id?: number; cash_counted_h?: number; note?: string | null;
+}
+
+// VAT is inside the menu prices: 15/115 of the total, rounded to the halala (the server checks the same sum).
+export const vatOf = (totalH: number) => Math.round((totalH * 15) / 115);
+export const sar = (h: number) => (h / 100).toFixed(2);
+
+// A basket line is one item in one size; the same item and size tapped again adds to the quantity.
+export interface BasketLine { key: string; item: PosItem; size: PosSize; qty: number }
+export const lineKey = (item: PosItem, size: PosSize) => `${item.menu_item_id}|${size.price_id ?? size.size ?? ''}`;
+export function addToBasket(basket: BasketLine[], item: PosItem, size: PosSize, qty = 1): BasketLine[] {
+  const key = lineKey(item, size);
+  const have = basket.find((l) => l.key === key);
+  if (have) return basket.map((l) => (l.key === key ? { ...l, qty: Math.min(999, l.qty + qty) } : l));
+  return [...basket, { key, item, size, qty }];
+}
+export function setQty(basket: BasketLine[], key: string, qty: number): BasketLine[] {
+  return qty <= 0 ? basket.filter((l) => l.key !== key) : basket.map((l) => (l.key === key ? { ...l, qty: Math.min(999, qty) } : l));
+}
+export function basketTotals(basket: BasketLine[], discountH = 0) {
+  const subtotal = basket.reduce((s, l) => s + l.qty * l.size.price_h, 0);
+  const discount = Math.max(0, Math.min(discountH, subtotal));
+  const total = subtotal - discount;
+  return { subtotal_h: subtotal, discount_h: discount, total_h: total, vat_h: vatOf(total), items: basket.reduce((s, l) => s + l.qty, 0) };
+}
+
+// The cashier's PIN, checked on the iPad against the hash the server sent: sha256(salt + ':' + pin).
+export const pinMatches = (c: PosCashier, pin: string) => /^\d{4}$/.test(pin) && sha256(`${c.pin_salt}:${pin}`) === c.pin_hash;
+
+// A random id for each order and shift, so a batch sent twice is stored once.
+export function uuid(rand: () => number = Math.random): string {
+  const g = globalThis.crypto as { randomUUID?: () => string } | undefined;
+  if (g?.randomUUID) return g.randomUUID();
+  const h = Array.from({ length: 32 }, () => Math.floor(rand() * 16).toString(16));
+  h[12] = '4';
+  h[16] = '89ab'[Math.floor(rand() * 4)];
+  return `${h.slice(0, 8).join('')}-${h.slice(8, 12).join('')}-${h.slice(12, 16).join('')}-${h.slice(16, 20).join('')}-${h.slice(20).join('')}`;
+}
+
+/** The order the server expects, from the basket and how it was paid. Payments must add up to the total. */
+export function buildOrder(a: {
+  basket: BasketLine[]; seq: number; cashierId: number; shiftUuid: string | null; orderType: OrderType; payments: PosPayment[];
+  discountH?: number; customerName?: string | null; customerPhone?: string | null; note?: string | null; now?: Date; id?: string;
+}): PosOrder {
+  if (!a.basket.length) throw new Error('The basket is empty');
+  const t = basketTotals(a.basket, a.discountH ?? 0);
+  const paid = a.payments.reduce((s, p) => s + p.amount_h, 0);
+  if (paid !== t.total_h) throw new Error('The payments do not add up to the total');
+  const blank = (v?: string | null) => (v && v.trim() ? v.trim() : null);
+  return {
+    uuid: a.id ?? uuid(), seq: a.seq, cashier_id: a.cashierId, shift_uuid: a.shiftUuid, order_type: a.orderType, status: 'PAID',
+    created_at: (a.now ?? new Date()).toISOString(),
+    customer_name: blank(a.customerName), customer_phone: blank(a.customerPhone), note: blank(a.note),
+    lines: a.basket.map((l) => ({ menu_item_id: l.item.menu_item_id, price_id: l.size.price_id, name_en: l.item.name_en, name_ar: l.item.name_ar,
+      size: l.size.size, qty: l.qty, unit_price_h: l.size.price_h, addons: [], total_h: l.qty * l.size.price_h })),
+    subtotal_h: t.subtotal_h, discount_h: t.discount_h, total_h: t.total_h, vat_h: t.vat_h,
+    payments: a.payments.filter((p) => p.amount_h > 0),
+  };
+}
+
+/** Cash handed over and the change to give back; with card the whole total goes on the card. */
+export function cashPayment(totalH: number, tenderedH: number): { payment: PosPayment; change_h: number } | null {
+  if (!Number.isInteger(tenderedH) || tenderedH < totalH) return null;
+  return { payment: { method: 'CASH', brand: null, amount_h: totalH, reference: null }, change_h: tenderedH - totalH };
+}
+
+/** "12.5" typed on the till → 1250 halalas; null when it is not an amount. */
+export function parseSar(text: string): number | null {
+  const v = String(text).trim().replace(',', '.').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(v)) return null;
+  return Math.round(Number(v) * 100);
+}
+
+// ── the outbox: orders and shifts kept on the iPad until the server has them ──
+// Each record is kept by its uuid, latest version wins (a shift opened offline and closed offline is one record).
+export interface Outbox { shifts: PosShift[]; orders: PosOrder[]; refused: { kind: 'shift' | 'order'; uuid: string; label: string; error: string; at: string }[] }
+export const emptyOutbox = (): Outbox => ({ shifts: [], orders: [], refused: [] });
+export interface OutboxStore { get(): Promise<Outbox>; set(o: Outbox): Promise<void> }
+
+export async function putShift(store: OutboxStore, s: PosShift) {
+  const o = await store.get();
+  await store.set({ ...o, shifts: [...o.shifts.filter((x) => x.uuid !== s.uuid), s] });
+}
+export async function putOrder(store: OutboxStore, ord: PosOrder) {
+  const o = await store.get();
+  await store.set({ ...o, orders: [...o.orders.filter((x) => x.uuid !== ord.uuid), ord] });
+}
+
+export interface SyncAnswer { accepted: { kind: 'shift' | 'order'; uuid: string; result: string }[]; rejected: { kind: 'shift' | 'order'; uuid: string; error: string }[]; last_seq: number }
+export type SyncSend = (body: { shifts: PosShift[]; orders: PosOrder[] }) => Promise<SyncAnswer>;
+const MAX_BATCH = 500;
+
+/** Sends what is waiting (shifts first, as the server wants). Records the server took or refused leave the outbox,
+ *  unless they were changed while the batch was on its way (then the newer version waits for the next sync).
+ *  A refused record is kept in "refused" so the branch can see it. No signal: everything stays. */
+export async function syncOutbox(store: OutboxStore, send: SyncSend, now = new Date()): Promise<{ sent: number; refused: number; left: number; last_seq: number | null }> {
+  const o = await store.get();
+  const shifts = o.shifts.slice(0, MAX_BATCH);
+  const orders = o.orders.slice(0, Math.max(0, MAX_BATCH - shifts.length));
+  if (!shifts.length && !orders.length) return { sent: 0, refused: 0, left: 0, last_seq: null };
+  const r = await send({ shifts, orders });
+  const sentShift = new Map(shifts.map((s) => [s.uuid, JSON.stringify(s)]));
+  const sentOrder = new Map(orders.map((x) => [x.uuid, JSON.stringify(x)]));
+  const done = new Set([...r.accepted, ...r.rejected].map((x) => `${x.kind}:${x.uuid}`));
+  const cur = await store.get();
+  const keepShift = (s: PosShift) => !(done.has(`shift:${s.uuid}`) && sentShift.get(s.uuid) === JSON.stringify(s));
+  const keepOrder = (x: PosOrder) => !(done.has(`order:${x.uuid}`) && sentOrder.get(x.uuid) === JSON.stringify(x));
+  const refused = r.rejected.map((x) => ({ kind: x.kind, uuid: x.uuid, error: x.error, at: now.toISOString(),
+    label: x.kind === 'order' ? `#${o.orders.find((y) => y.uuid === x.uuid)?.seq ?? '?'}` : 'shift' }));
+  const next: Outbox = { shifts: cur.shifts.filter(keepShift), orders: cur.orders.filter(keepOrder), refused: [...refused, ...cur.refused].slice(0, 50) };
+  await store.set(next);
+  return { sent: r.accepted.length, refused: r.rejected.length, left: next.shifts.length + next.orders.length, last_seq: r.last_seq };
+}
+
+/** The cashier's open shift: one kept on this iPad (open, not yet closed), else one the server says is open. */
+export function openShiftFor(cashierId: number, local: PosShift[], server: PosOpenShift[]): PosShift | null {
+  const mine = local.filter((s) => s.cashier_id === cashierId);
+  const localOpen = mine.find((s) => !s.closed_at);
+  if (localOpen) return localOpen;
+  const closedHere = new Set(mine.filter((s) => s.closed_at).map((s) => s.uuid));
+  const srv = server.find((s) => s.cashier_id === cashierId && !closedHere.has(s.uuid));
+  return srv ? { uuid: srv.uuid, cashier_id: srv.cashier_id, opened_at: srv.opened_at, opening_cash_h: srv.opening_cash_h } : null;
+}
+
+/** Categories of the menu in the order they come, with their items. */
+export function categories(items: PosItem[], lang: 'en' | 'ar'): { name: string; items: PosItem[] }[] {
+  const out = new Map<string, PosItem[]>();
+  for (const i of items) {
+    const n = (lang === 'ar' ? i.category_ar || i.category_en : i.category_en || i.category_ar) || '—';
+    out.set(n, [...(out.get(n) ?? []), i]);
+  }
+  return [...out].map(([name, list]) => ({ name, items: list }));
+}
+export const itemName = (i: { name_en: string; name_ar: string | null }, lang: 'en' | 'ar') => (lang === 'ar' && i.name_ar ? i.name_ar : i.name_en);
+
+// SHA-256 in plain TypeScript, so the till can check a cashier's PIN with no signal and no native module.
+// Returns the hash of the UTF-8 text as 64 lowercase hex characters (the same as Node's crypto).
+
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function utf8(s: string): Uint8Array {
+  const out: number[] = [];
+  for (const ch of s) {
+    let c = ch.codePointAt(0)!;
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else { out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+  }
+  return Uint8Array.from(out);
+}
+
+export function sha256(text: string): string {
+  const msg = utf8(text);
+  const bitLen = msg.length * 8;
+  const total = ((msg.length + 9 + 63) >> 6) << 6;
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(total - 8, Math.floor(bitLen / 0x100000000));
+  dv.setUint32(total - 4, bitLen >>> 0);
+  const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+  return Array.from(h, (x) => x.toString(16).padStart(8, '0')).join('');
+}

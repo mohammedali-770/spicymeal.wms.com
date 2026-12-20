@@ -1,4 +1,5 @@
 // Web version of storage.ts (the browser preview): the browser's own storage instead of the keychain and SQLite.
+import type { Outbox, OutboxStore } from './pos-core';
 import type { QueuedAction, Store } from './queue';
 
 const ls = () => globalThis.localStorage;
@@ -28,4 +29,21 @@ export const cache = {
 export const queueStore: Store = {
   async get() { const v = ls().getItem('queue'); return v ? (JSON.parse(v) as QueuedAction[]) : []; },
   async set(list) { ls().setItem('queue', JSON.stringify(list)); },
+};
+
+// The branch POS till (see storage.ts).
+const TILL_KEY = 'spicymeal.pos.key';
+export const tillKey = {
+  get: async () => ls().getItem(TILL_KEY),
+  set: async (k: string) => ls().setItem(TILL_KEY, k),
+  clear: async () => ls().removeItem(TILL_KEY),
+};
+export const posData = {
+  async get<T>(key: string): Promise<T | null> { const v = ls().getItem(`pos.${key}`); return v ? (JSON.parse(v) as T) : null; },
+  async set(key: string, value: unknown) { ls().setItem(`pos.${key}`, JSON.stringify(value)); },
+  async remove(key: string) { ls().removeItem(`pos.${key}`); },
+};
+export const posOutbox: OutboxStore = {
+  async get() { return (await posData.get<Outbox>('outbox')) ?? { shifts: [], orders: [], refused: [] }; },
+  async set(o) { await posData.set('outbox', o); },
 };

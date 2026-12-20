@@ -15,8 +15,10 @@ export const setToken = (t: string | null) => { token = t; };
 // Called when the server says the session is over, so the app can return to the sign-in screen.
 export const setOnSignedOut = (fn: (() => void) | null) => { onSignedOut = fn; };
 
-export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, opts: { auth?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+// opts.headers adds headers of its own, such as the POS till's key (X-POS-Terminal). opts.keepOn401 leaves the person
+// signed in on a 401: the POS gets one when the iPad's till key is no longer valid, which is not the end of the session.
+export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, opts: { auth?: boolean; headers?: Record<string, string>; keepOn401?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
   if (method !== 'GET') headers['Content-Type'] = 'application/json';
   if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
   let res: Response;
@@ -27,7 +29,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && opts.auth !== false) onSignedOut?.();
+    if (res.status === 401 && opts.auth !== false && !opts.keepOn401) onSignedOut?.();
     throw new ApiError(res.status, (data as { error?: string }).error || 'Something went wrong');
   }
   return data as T;
