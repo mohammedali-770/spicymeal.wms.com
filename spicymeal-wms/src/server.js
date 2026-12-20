@@ -254,6 +254,7 @@ route('GET', '/api/stock-counts/suggest', [MGR], ({ db, user, query }) => S.coun
 const FAC_SEE = [MGR, ACC, CFO, ADM];
 route('GET', '/api/factory/recipes', FAC_SEE, ({ db, user }) => FA.listRecipes(db, user));
 route('PUT', '/api/factory/recipes/:id', [MGR], ({ db, user, params, body }) => FA.saveRecipe(db, user, params.id, body));
+route('GET', '/api/factory/recipes/:id/versions', FAC_SEE, ({ db, user, params }) => FA.recipeVersions(db, user, params.id));
 route('GET', '/api/factory/yield-check', FAC_SEE, ({ db, user, query }) => FA.yieldCheck(db, user, query));
 route('GET', '/api/factory/batches/:id', FAC_SEE, ({ db, user, params }) => FA.getBatch(db, user, params.id));
 route('GET', '/api/factory/plan', [MGR], ({ db, user, query }) => FA.productionPlan(db, user, query));

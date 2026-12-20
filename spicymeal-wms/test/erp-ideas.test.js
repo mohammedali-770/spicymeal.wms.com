@@ -165,3 +165,40 @@ test('lots: first expiry first out — picking sheet names the lots, expired sto
   require('../src/purchasing').addAdjustment(db, mgr, { kind: 'WRITE_OFF', date: D, reason: 'EXPIRED', lines: [{ item_id: FF, quantity: 5 }] });
   assert.equal(S.expiredOnHand(db, 1).get(FF), undefined);
 });
+
+test('recipe versions: a batch is checked against the recipe in force when it was recorded', async () => {
+  const { db, fmgr, cfo } = setup();
+  const FA = require('../src/factory');
+  const raw = db.prepare('SELECT id FROM items WHERE warehouse_id=2 AND orderable=0').get().id;
+  const prod = db.prepare('SELECT id FROM items WHERE warehouse_id=2 AND orderable=1 ORDER BY sort_order LIMIT 1').get().id;
+  FA.saveRecipe(db, fmgr, prod, { lines: [{ item_id: raw, quantity: '0.25' }] });
+  FA.saveRecipe(db, fmgr, prod, { lines: [{ item_id: raw, quantity: '0.25' }] }); // unchanged: no new version
+  S.supplierReceipt(db, fmgr, { supplier_name: 'Farm', date: D, lines: [{ item_id: raw, quantity: 10 }] });
+  const b1 = S.recordProduction(db, fmgr, { date: D, inputs: [{ item_id: raw, quantity: 2 }], outputs: [{ item_id: prod, quantity: 8 }] });
+  await new Promise((r) => setTimeout(r, 5)); // the next version is saved after the batch
+  FA.saveRecipe(db, fmgr, prod, { lines: [{ item_id: raw, quantity: '0.2' }] });
+  const v = FA.recipeVersions(db, cfo, prod);
+  assert.deepEqual(v.map((x) => [x.version, x.lines[0].quantity]), [[2, 0.2], [1, 0.25]]);
+  const batch = FA.getBatch(db, cfo, b1.id);
+  assert.equal(batch.recipe_versions[prod], 1);
+  assert.equal(batch.inputs[0].expected, 2, '8 × 0.25 under version 1, not 8 × 0.2');
+  assert.equal(batch.over, false);
+  assert.equal(FA.listRecipes(db, cfo).products.find((p) => p.id === prod).version, 2);
+  assert.throws(() => db.prepare('UPDATE recipe_versions SET lines=?').run('[]'), /never changed/);
+});
+
+test('recipe versions: recipes saved before versions were kept become version 1 for every earlier batch', () => {
+  const { db, fmgr, cfo } = setup();
+  const FA = require('../src/factory');
+  const raw = db.prepare('SELECT id FROM items WHERE warehouse_id=2 AND orderable=0').get().id;
+  const prod = db.prepare('SELECT id FROM items WHERE warehouse_id=2 AND orderable=1 ORDER BY sort_order LIMIT 1').get().id;
+  // an older database: a recipe row with no version
+  db.prepare('INSERT INTO recipes (output_item_id, input_item_id, quantity, updated_by, updated_at) VALUES (?,?,0.5,?,?)').run(prod, raw, fmgr.id, S.now());
+  require('../src/db').seedRecipeVersions(db); // what every start-up does
+  require('../src/db').seedRecipeVersions(db); // and only once
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM recipe_versions WHERE output_item_id=?').get(prod).n, 1);
+  S.supplierReceipt(db, fmgr, { supplier_name: 'Farm', date: D, lines: [{ item_id: raw, quantity: 10 }] });
+  const b = S.recordProduction(db, fmgr, { date: D, inputs: [{ item_id: raw, quantity: 2 }], outputs: [{ item_id: prod, quantity: 4 }] });
+  assert.equal(FA.getBatch(db, cfo, b.id).inputs[0].expected, 2);
+  assert.equal(FA.recipeVersions(db, cfo, prod)[0].created_at, null, 'shown as "before versions were kept"');
+});

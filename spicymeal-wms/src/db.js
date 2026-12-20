@@ -1898,4 +1898,4 @@ function openDb(file) {
   return { db, seeded, migrated, itemsSynced };
 }
 
-module.exports = { openDb, isPostgres, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS, LATE_COLUMNS };
+module.exports = { openDb, isPostgres, DEFAULT_PASSWORD, slug, FACTORY_ID, COMPANY_DEFAULTS, LATE_COLUMNS, seedRecipeVersions };
