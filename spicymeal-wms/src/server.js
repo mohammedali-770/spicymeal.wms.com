@@ -33,6 +33,7 @@ const PC = require('./pettycash');
 const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
+const CO = require('./costing');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -58,7 +59,17 @@ const clientIp = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers
 // - per username + address (in memory): 10 failures lock that pair out for 15 minutes;
 // - per username from any address (in the users table): 20 failures within 15 minutes lock the username for
 //   15 minutes, even with the right password. A password reset by the administrator unlocks it.
-const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, LOGIN_WINDOW_MS = 15 * 60e3;
+// - per address from any username (in the database, so every server counts the same attempts): 30 failures within
+//   15 minutes block that address for the rest of the window. Only a keyed hash of the address is kept.
+const LOGIN_MAX = 10, USER_LOGIN_MAX = 20, IP_LOGIN_MAX = 30, LOGIN_WINDOW_MS = 15 * 60e3;
+function ipHash(db, ip) {
+  let salt = db.prepare("SELECT value FROM app_meta WHERE key='login.ip_salt'").get()?.value;
+  if (!salt) {
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('login.ip_salt', ?) ON CONFLICT(key) DO NOTHING").run(require('node:crypto').randomBytes(32).toString('hex'));
+    salt = db.prepare("SELECT value FROM app_meta WHERE key='login.ip_salt'").get().value;
+  }
+  return require('node:crypto').createHmac('sha256', salt).update(String(ip || '')).digest('hex');
+}
 const minutesLeft = (until, t) => Math.max(1, Math.ceil((until - t) / 60e3));
 // Checks the username and password and opens a session; returns the user and the session's token.
 function signIn({ db, body, req, failedLogins }) {
@@ -67,6 +78,10 @@ function signIn({ db, body, req, failedLogins }) {
   const t = Date.now();
   for (const [k, v] of failedLogins) if (t - v.first > LOGIN_WINDOW_MS) failedLogins.delete(k);
   const f = failedLogins.get(key);
+  const ipKey = ipHash(db, clientIp(req)), since = new Date(t - LOGIN_WINDOW_MS).toISOString();
+  db.prepare('DELETE FROM login_ip_failures WHERE at < ?').run(since);
+  const byIp = db.prepare('SELECT COUNT(*) n, MIN(at) first FROM login_ip_failures WHERE ip_hash=?').get(ipKey);
+  if (byIp.n >= IP_LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts from this network. Try again in ${minutesLeft(Date.parse(byIp.first) + LOGIN_WINDOW_MS, t)} minutes.`);
   if (f && f.count >= LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts. Try again in ${minutesLeft(f.first + LOGIN_WINDOW_MS, t)} minutes.`);
   const u = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
@@ -74,6 +89,7 @@ function signIn({ db, body, req, failedLogins }) {
   }
   if (!u || !verifyPassword(body.password || '', u.password_hash)) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
+    db.prepare('INSERT INTO login_ip_failures (ip_hash, at) VALUES (?,?)').run(ipKey, new Date(t).toISOString());
     if (u) {
       const fresh = !u.login_failed_since || t - Date.parse(u.login_failed_since) > LOGIN_WINDOW_MS;
       const n = fresh ? 1 : u.login_failures + 1;
@@ -296,6 +312,13 @@ route('PUT', '/api/finance/suppliers/:id', [ACC], ({ db, user, params, body }) =
 route('GET', '/api/finance/costs', FIN, ({ db, user, query }) => F.listItemCosts(db, user, query));
 route('POST', '/api/finance/costs', [ACC], ({ db, user, body }) => F.setItemCosts(db, user, body));
 route('GET', '/api/finance/costs/:id', FIN, ({ db, user, params }) => F.costHistory(db, user, params.id));
+// costing taken over from the ERP project: average cost (a switch), transfer prices, recipe cost and food cost %
+route('GET', '/api/costing/settings', [ACC, CFO, ADM], ({ db, user }) => CO.settings(db, user));
+route('PUT', '/api/costing/settings', [ACC, CFO], ({ db, user, body }) => CO.setSettings(db, user, body));
+route('GET', '/api/transfer-prices', [ACC, CFO, ADM], ({ db, user, query }) => CO.listTransferPrices(db, user, query));
+route('POST', '/api/transfer-prices', [ACC, CFO], ({ db, user, body }) => CO.setTransferPrices(db, user, body));
+route('GET', '/api/transfer-prices/:id', [ACC, CFO, ADM], ({ db, user, params }) => CO.transferPriceHistory(db, user, params.id));
+route('GET', '/api/food-cost', [ACC, CFO, ADM], ({ db, user, query }) => CO.foodCost(db, user, query));
 route('GET', '/api/finance/summary', FIN, ({ db, user, query }) => F.branchesSummary(db, user, query));
 route('GET', '/api/finance/statement', FIN, ({ db, user, query }) => F.branchStatement(db, user, query));
 route('GET', '/api/finance/stock-value', FIN, ({ db, user, query }) => F.stockValue(db, user, query));

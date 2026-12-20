@@ -644,9 +644,9 @@ function expiryDate(v, from, fromName = 'the date received') {
   if (d < from) throw bad(`The expiry date is before ${fromName}`);
   return d;
 }
-function addLot(db, { itemId, wh, sourceType, sourceId, date, expiry, quantity }) {
-  db.prepare('INSERT INTO stock_lots (item_id, warehouse_id, source_type, source_id, lot_date, expiry_date, quantity, created_at) VALUES (?,?,?,?,?,?,?,?)')
-    .run(itemId, wh, sourceType, sourceId, date, expiry, quantity, now());
+function addLot(db, { itemId, wh, sourceType, sourceId, date, expiry, quantity, supplierLot = null }) {
+  db.prepare('INSERT INTO stock_lots (item_id, warehouse_id, source_type, source_id, lot_date, expiry_date, quantity, created_at, supplier_lot) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(itemId, wh, sourceType, sourceId, date, expiry, quantity, now(), supplierLot || null);
 }
 // Lots still (estimated) in stock that have expired or expire within `days` days.
 function expiringStock(db, user, { days = 7 } = {}) {
@@ -694,6 +694,7 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
   const prices = new Map();
   const expiry = new Map();
   const weights = new Map();
+  const supplierLots = new Map();
   for (const l of arr(lines)) {
     const q = qty(l.quantity);
     if (q <= 0) continue;
@@ -702,6 +703,8 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
     clean.set(it, q);
     prices.set(it, money(l.unit_price, 'unit price'));
     if (l.expiry_date) expiry.set(it, expiryDate(l.expiry_date, date));
+    const lot = l.supplier_lot === undefined || l.supplier_lot === null ? '' : String(l.supplier_lot).trim().slice(0, 40);
+    if (lot) { if (!l.expiry_date) throw bad('Enter the expiry date with the supplier\'s batch number'); supplierLots.set(it, lot); }
     weights.set(it, grams(l.weight_kg));
   }
   if (!clean.size) throw bad('Add at least one item with a quantity');
@@ -737,11 +740,13 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
       .run(s.id, date, user.id, now(), notes ? String(notes).slice(0, 500) : null, whOf(user), inv || null).lastInsertRowid);
     const ins = db.prepare('INSERT INTO supplier_receipt_items (receipt_id, item_id, quantity, unit_cost_h, weight_g) VALUES (?,?,?,?,?)');
     let total = 0;
+    // average cost (when accounts switched it on): before the stock moves, so the shelf is valued as it was
+    require('./costing').applyAverage(db, user, { date, what: `delivery #${rid}`, lines: [...clean].map(([itemId, q]) => ({ itemId, qty: q, unitH: prices.get(itemId) })) });
     for (const [itemId, q] of clean) {
       ins.run(rid, itemId, q, prices.get(itemId), weights.get(itemId) ?? null);
       total += q * (prices.get(itemId) || 0);
       post(db, user, { itemId, type: 'SUPPLIER_RECEIPT', delta: q, refType: 'SUPPLIER_RECEIPT', refId: rid, note: sname });
-      if (expiry.has(itemId)) addLot(db, { itemId, wh: whOf(user), sourceType: 'SUPPLIER_RECEIPT', sourceId: rid, date, expiry: expiry.get(itemId), quantity: q });
+      if (expiry.has(itemId)) addLot(db, { itemId, wh: whOf(user), sourceType: 'SUPPLIER_RECEIPT', sourceId: rid, date, expiry: expiry.get(itemId), quantity: q, supplierLot: supplierLots.get(itemId) });
     }
     audit(db, user, 'SUPPLIER_RECEIPT', 'supplier_receipt', rid, `Received from ${sname}${inv ? ` (invoice ${inv})` : ''}: ${clean.size} item(s)${total ? `, SAR ${(total / 100).toFixed(2)}` : ''}`);
     if (dupReason) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'supplier_receipt', rid, `Receipt #${rid}: invoice ${inv} from ${sname} was already recorded (receipt ${dups.map((d) => '#' + d.id).join(', ')}) — recorded again because: ${dupReason}`);
@@ -836,6 +841,12 @@ function recordProduction(db, user, { date, notes, inputs = [], outputs }) {
     const bid = Number(db.prepare('INSERT INTO production_batches (warehouse_id, production_date, notes, created_by, created_at) VALUES (?,?,?,?,?)')
       .run(whOf(user), date, notes ? String(notes).slice(0, 500) : null, user.id, now()).lastInsertRowid);
     const line = db.prepare('INSERT INTO production_lines (batch_id, item_id, direction, quantity, weight_g) VALUES (?,?,?,?,?)');
+    // average cost (when switched on): a batch that makes one product brings it in at what went into it
+    const C = require('./costing');
+    if (C.autoAverageOn(db)) {
+      const unit = C.batchUnitCost(db, date, ins, outs);
+      if (unit !== null) C.applyAverage(db, user, { date, what: `production #${bid}`, lines: [...outs].map(([itemId, q]) => ({ itemId, qty: q, unitH: unit })) });
+    }
     for (const [k, q] of ins) {
       line.run(bid, k, -1, q, inW.get(k) ?? null);
       post(db, user, { itemId: k, type: 'PRODUCTION_INPUT', delta: -q, refType: 'PRODUCTION', refId: bid, note: notes ? String(notes).slice(0, 200) : null });
