@@ -27,7 +27,7 @@ function health(db, user) {
     orders_not_read: db.prepare("SELECT count(*) n FROM lw_orders WHERE cal_date >= ? AND detail_at IS NULL AND status IN ('PAID','REFUND')").get(from).n,
     problems: mismatched.length,
     runs: db.prepare('SELECT kind, started_at, finished_at, date_from, date_to, status, orders, details, requests, note FROM lw_sync_runs ORDER BY id DESC LIMIT 10').all(),
-    lazywait_connected: require('./lwmcp').configured(),
+    lazywait_connected: require('./lwmcp').configured(process.env, db),
     keys_set: C.keysConfigured(),
     phones_kept: db.prepare('SELECT count(*) n FROM crm_phones').get().n,
   };

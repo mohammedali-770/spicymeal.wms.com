@@ -156,7 +156,7 @@ async function dtMonitor(main, q, top) {
   const cell = (s) => `<td class="${s.kind === 'missing' ? 'warnrow' : ''}" title="${esc(s.slot)}">${s.kind === 'missing' ? '<span class="muted">—</span>' : `${dtStateBadge(s.kind)}${s.status === 'partial' ? ' <span class="badge b-REJECTED">Partial</span>' : ''}`}</td>`;
   main.innerHTML = top + `<div class="stack">
     <div class="note ${r.lazywait_connected ? '' : 'warn'}">${r.lazywait_connected ? '<span>LazyWait is connected: the collection runs every hour from 13:00 to 01:00.</span>'
-      : '<span>LazyWait is not connected to this server yet, so nothing is collected automatically. The address and the read-only key from LazyWait go in the server settings (LW_MCP_URL, LW_MCP_TOKEN).</span>'}</div>
+      : '<span>LazyWait is not connected yet, so nothing is collected automatically. The administrator connects it in Settings.</span>'}</div>
     ${r.rebuild ? `<div class="note"><span>History rebuild</span> <span data-noi18n>${esc(r.rebuild.from)} – ${esc(r.rebuild.to)}</span>: ${r.rebuild.running ? '<span>running</span>' : '<span>finished</span>'} · <span data-noi18n>${r.rebuild.days.length}</span> <span>days</span>${r.rebuild.error ? ` · <span class="neg" data-noi18n>${esc(r.rebuild.error)}</span>` : ''}</div>` : ''}
     <div class="card"><div class="card-h"><h2>Hours collected</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th>${r.grid[0]?.slots.map((s) => `<th data-noi18n>${s.slot}</th>`).join('') || ''}</tr></thead><tbody>
       ${r.grid.map((g) => `<tr><td data-noi18n class="nowrap">${fmtDate(g.op_date)}</td>${g.slots.map(cell).join('')}</tr>`).join('')}</tbody></table></div></div>

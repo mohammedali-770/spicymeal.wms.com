@@ -1508,6 +1508,17 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- The WMS's own sign-in to LazyWait (OAuth, read-only scope), made once by the administrator in Settings. One row ('main').
+-- Access and refresh tokens are kept encrypted (AES-256-GCM, key from LW_TOKEN_KEY or derived from CRON_SECRET), never in clear.
+-- pending_* holds one sign-in in progress (a hash of its state, the encrypted PKCE verifier) for ten minutes.
+CREATE TABLE IF NOT EXISTS lw_oauth (
+  id TEXT PRIMARY KEY,
+  auth_server TEXT, client_id TEXT, redirect_uri TEXT,
+  access_enc TEXT, refresh_enc TEXT, expires_at TEXT, scope TEXT,
+  connected_by INTEGER REFERENCES users(id), connected_at TEXT,
+  last_ok_at TEXT, last_error TEXT, refresh_lock_until TEXT,
+  pending_state TEXT, pending_verifier_enc TEXT, pending_user INTEGER REFERENCES users(id), pending_expires TEXT
+);
 -- Cash collection: the cash collector takes the cash of a branch's till closings, counts it against what the cashiers reported,
 -- and later puts several handovers into one bank deposit.
 CREATE TABLE IF NOT EXISTS cash_handovers (

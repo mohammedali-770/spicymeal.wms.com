@@ -646,7 +646,7 @@ async function siQuality(q) {
       ${siTile('Branch-days checked against LazyWait', siN(r.reconcile.branch_days), `${siN(r.reconcile.exact)} <span>match exactly</span>`, r.reconcile.branch_days > r.reconcile.exact)}
       ${siTile('Branches', siN((siMeta.branches || []).filter((b) => !b.ignored).length))}
       ${siTile('LazyWait link', siMeta.lazywait_connected ? '<span>Connected</span>' : '<span>Not set up</span>', '', !siMeta.lazywait_connected)}</div>
-    ${!siMeta.lazywait_connected ? '<div class="note warn"><span>The server has no LazyWait address or key yet (LW_MCP_URL and LW_MCP_TOKEN). Until then only the archive is shown and nothing new arrives.</span></div>' : ''}
+    ${!siMeta.lazywait_connected ? '<div class="note warn"><span>LazyWait is not connected yet. Until the administrator connects it in Settings, only the archive is shown and nothing new arrives.</span></div>' : ''}
     ${siCard('How the data arrives', `<ol class="si-defs"><li>Archive: LazyWait orders from 11 Sep 2023 to 30 Nov 2026, brought in once and checked against its manifest (row counts, totals, checksums).</li>
       <li>Every hour (at :05): LazyWait’s order list for yesterday and today, all branches, read only.</li>
       <li>Every night (from 05:30): each new order’s detail (menu lines, payments, user), a check of the last 3 days against LazyWait’s own daily totals, the menu, then the alerts.</li>

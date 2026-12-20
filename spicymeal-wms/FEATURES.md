@@ -298,6 +298,11 @@ Each person has their own login and sees only the applications and screens their
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
   a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+- **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
+  with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
+  Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
+  If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
+  still works if LazyWait ever gives one.
 - **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
@@ -457,7 +462,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers and Sales Intelligence: the automatic sync waits for LazyWait's address and read-only key for the ERP (LW_MCP_URL, LW_MCP_TOKEN).
+- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
