@@ -26,7 +26,9 @@ function salesFacts(db, D) {
   if (!day.paid_n) return null;
   const last7 = tot(addDays(D, -6), D), prev7 = tot(addDays(D, -13), addDays(D, -7));
   const mtdFrom = `${D.slice(0, 7)}-01`, n = Math.round((Date.parse(D) - Date.parse(mtdFrom)) / 864e5);
-  const lmFrom = `${addDays(mtdFrom, -1).slice(0, 7)}-01`, mtd = tot(mtdFrom, D), lm = tot(lmFrom, addDays(lmFrom, n));
+  const lmEnd = addDays(mtdFrom, -1), lmFrom = `${lmEnd.slice(0, 7)}-01`, mtd = tot(mtdFrom, D);
+  // the same days last month, never past its last day (31 March compares with 1-28/29 February)
+  const lmTo = addDays(lmFrom, n) < lmEnd ? addDays(lmFrom, n) : lmEnd, lm = tot(lmFrom, lmTo);
   const names = new Map(SIM.branches(db).map((b) => [b.lw_id, { en: b.name_en, ar: b.name_ar || b.name_en, ignored: !!b.ignored }]));
   const ids = db.prepare('SELECT DISTINCT lw_branch FROM si_daily WHERE biz_date BETWEEN ? AND ? AND paid_n > 0').all(addDays(D, -7), D).map((r) => r.lw_branch);
   const branches = ids.filter((id) => !names.get(id)?.ignored).map((id) => {
