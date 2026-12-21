@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui';
 import { useSession } from '@/lib/session';
-import { color, font, grad, radius, space } from '@/lib/theme';
+import { company, font, radius, space } from '@/lib/theme';
+
+// Sign-in and unlock wear the company's own look (First Taste); the signed-in screens wear the brand's.
+const { color, grad } = company;
 
 // Shown when the app opens and Face ID / fingerprint is switched on.
 export default function Unlock() {
@@ -17,7 +20,7 @@ export default function Unlock() {
       <Text style={[s.title, { fontFamily: font(lang, '700') }]}>{t('Unlock First Taste Co')}</Text>
       {user ? <Text style={[s.sub, { fontFamily: font(lang, '500') }]}>{user.name}</Text> : null}
       <View style={s.card}>
-        <Button icon="finger-print" label={t('Unlock')} onPress={go} busy={busy} />
+        <Button company icon="finger-print" label={t('Unlock')} onPress={go} busy={busy} />
         <Button label={t('Use password instead')} kind="plain" onPress={signOut} />
       </View>
     </LinearGradient>

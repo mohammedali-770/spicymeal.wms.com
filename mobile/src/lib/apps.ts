@@ -22,17 +22,17 @@ const ICONS: Record<string, Ion> = {
 };
 export const ionFor = (name: string): Ion => ICONS[name] ?? 'apps';
 
-// The colour of each application's jewel, from the First Taste palette (maroon, rose, plum, mustard).
+// The tone of each application on the website (TONE in launcher.js), as the colour of its jewel.
 const TONE: Record<string, [string, string]> = {
-  day: ['#99595d', '#66393c'], orders: ['#81494c', '#4d2f31'], inventory: ['#4d2f31', '#302122'], purchasing: ['#efc565', '#d9a032'],
-  production: ['#bb7f83', '#8a5357'], finance: ['#f6e0a8', '#e6b95a'], payments: ['#a86a6e', '#743f42'],
-  maintenance: ['#66393c', '#3b2729'], reports: ['#f3e9e8', '#ddcfcd'], staff: ['#e6a5aa', '#c77e84'],
-  admin: ['#715c5d', '#4d2f31'], hr: ['#df8c92', '#a86a6e'], me: ['#bb7f83', '#81494c'], spicy: ['#d9a032', '#a9741a'],
-  more: ['#f3e9e8', '#ddcfcd'],
+  day: ['#B3122E', '#6E0A1B'], orders: ['#7A1430', '#3E0815'], inventory: ['#2A2622', '#0E0C0B'], purchasing: ['#C9A24A', '#8A6A22'],
+  production: ['#9A6A3A', '#5A3A1A'], finance: ['#D8C08A', '#A68A4E'], payments: ['#C2183A', '#7A0B22'],
+  maintenance: ['#4A4E55', '#22252A'], reports: ['#E9E2D4', '#C9BFA9'], staff: ['#D9C7A6', '#A9946E'],
+  admin: ['#5C6B7A', '#2F3A46'], hr: ['#9A6A3A', '#5A3A1A'], me: ['#E9E2D4', '#C9BFA9'], spicy: ['#7A1430', '#3E0815'],
+  pos: ['#7A1430', '#3E0815'], more: ['#E9E2D4', '#C9BFA9'],
 };
 export const toneFor = (id: string): [string, string] => TONE[id] ?? TONE.day;
 // light jewels carry dark pictures
-export const inkFor = (id: string) => (['finance', 'reports', 'more', 'purchasing'].includes(id) ? '#4d2f31' : '#fff');
+export const inkFor = (id: string) => (['finance', 'reports', 'staff', 'more', 'purchasing', 'me'].includes(id) ? '#2A1A0E' : '#fff');
 
 // The website's own Arabic for these names (copied into apps.json with the lists).
 const AR = data.ar as Record<string, string>;
