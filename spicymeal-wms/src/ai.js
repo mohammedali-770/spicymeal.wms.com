@@ -17,7 +17,10 @@ const MODELS = {
   'claude-sonnet-5-5': { label: 'Claude Sonnet 5.5', in: 2, out: 10 },
   'claude-haiku-5-5': { label: 'Claude Haiku 5.5', in: 0.1, out: 0.5 },
 };
-const DEFAULTS = { enabled: false, model: 'claude-opus-5-5', monthly_cap_usd: 50, brief_enabled: true, brief_hour: '07' };
+const DEFAULTS = { enabled: false, model: 'claude-opus-5-5', monthly_cap_usd: 50, brief_enabled: true, brief_hour: '07',
+  receipts_enabled: true, email_enabled: true, assistant_enabled: true };
+// Each feature can be switched off on its own on the AI screen.
+const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled' };
 const KEY = 'ai.settings';
 
 function settings(db) {
@@ -75,13 +78,16 @@ function capReachedOnce(db, s, month) {
  * One request to Claude. Returns { data } when a JSON schema is given (the reply checked against it), else { text }.
  * feature: a short name for the usage log ('brief', …). user: who asked, or null for a scheduled job.
  */
-async function ask(db, { feature, user = null, system, prompt, schema = null, maxTokens = 8000, effort = 'medium' }, env = process.env) {
+// prompt is text, or a list of content blocks (text, image, document) for reading a photo or a PDF.
+// messages, when given, is a whole conversation and replaces prompt.
+async function ask(db, { feature, user = null, system, prompt, messages = null, schema = null, maxTokens = 8000, effort = 'medium' }, env = process.env) {
   const s = settings(db);
   if (!s.enabled) throw new AppError(409, 'AI is switched off. The administrator can switch it on under AI.');
+  if (FEATURE_KEY[feature] && s[FEATURE_KEY[feature]] === false) throw new AppError(409, 'This AI feature is switched off. The administrator can switch it on under AI.');
   if (!keySet(env) && clientKey !== 'test') throw new AppError(409, 'The AI key (ANTHROPIC_API_KEY) is not set on the server yet.');
   const month = riyadhMonth();
   if (monthSpendMicro(db, month) >= capMicro(s)) { capReachedOnce(db, s, month); throw new AppError(409, `The monthly AI spend cap ($${s.monthly_cap_usd}) is reached. AI is paused until next month or until the administrator raises the cap.`); }
-  const req = { model: s.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }], output_config: { effort } };
+  const req = { model: s.model, max_tokens: maxTokens, system, messages: messages || [{ role: 'user', content: prompt }], output_config: { effort } };
   if (schema) req.output_config.format = require('@anthropic-ai/sdk/helpers/json-schema').jsonSchemaOutputFormat(schema);
   let res;
   try {
@@ -110,6 +116,28 @@ async function ask(db, { feature, user = null, system, prompt, schema = null, ma
   return { data, model: res.model || s.model, cost_micro: cost };
 }
 
+// A photo (JPEG, PNG, WebP) or a PDF sent as a data URL or base64, checked by its first bytes, as a content block.
+const MAX_DOC_BYTES = 3_000_000;
+function readDocument(data) {
+  const buf = Buffer.from(String(data || '').replace(/^data:[^,]*,/, ''), 'base64');
+  const starts = (...b) => buf.length > b.length && b.every((x, i) => buf[i] === x);
+  const type = starts(0xff, 0xd8, 0xff) ? 'image/jpeg' : starts(0x89, 0x50, 0x4e, 0x47) ? 'image/png'
+    : starts(0x52, 0x49, 0x46, 0x46) && buf.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : starts(0x25, 0x50, 0x44, 0x46) ? 'application/pdf' : null;
+  if (!type) throw bad('Choose a photo (JPEG, PNG) or a PDF');
+  if (buf.length > MAX_DOC_BYTES) throw new AppError(413, 'The file is too large (at most 3 MB)');
+  const source = { type: 'base64', media_type: type, data: buf.toString('base64') };
+  return type === 'application/pdf' ? { type: 'document', source } : { type: 'image', source };
+}
+
+// Which AI buttons this person may see. The server checks again on every call.
+const FEATURE_ROLES = { receipts: ['ACCOUNTANT'], email: null, assistant: ['ADMIN', 'CFO'] };
+function available(db, user, env = process.env) {
+  const s = settings(db), on = s.enabled && (keySet(env) || clientKey === 'test');
+  const out = {};
+  for (const [f, roles] of Object.entries(FEATURE_ROLES)) out[f] = on && s[FEATURE_KEY[f]] !== false && (!roles || roles.includes(user.role));
+  return out;
+}
+
 // ───────────────────────── the administrator's AI screen ─────────────────────────
 const admOnly = (u) => { if (u.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this'); };
 function getStatus(db, user, env = process.env) {
@@ -133,7 +161,7 @@ function setSettings(db, user, b, env = process.env) {
     if (!Number.isFinite(v) || v < 0 || v > 1000) throw bad('Monthly cap: a number of dollars from 0 to 1000');
     next.monthly_cap_usd = Math.round(v * 100) / 100;
   }
-  if (b.brief_enabled != null) next.brief_enabled = b.brief_enabled === true;
+  for (const k of ['brief_enabled', 'receipts_enabled', 'email_enabled', 'assistant_enabled']) if (b[k] != null) next[k] = b[k] === true;
   if (b.brief_hour != null) { if (!/^([01]\d|2[0-3])$/.test(String(b.brief_hour))) throw bad('Choose an hour'); next.brief_hour = String(b.brief_hour); }
   db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY, JSON.stringify(next));
   const said = [];
@@ -146,5 +174,5 @@ function setSettings(db, user, b, env = process.env) {
   return getStatus(db, user, env);
 }
 
-module.exports = { ask, settings, ready, keySet, getStatus, setSettings, setClient, MODELS,
+module.exports = { ask, readDocument, available, settings, ready, keySet, getStatus, setSettings, setClient, MODELS,
   internal: { costMicro, monthSpendMicro, riyadhMonth, monthStartUtc, nextMonth } };

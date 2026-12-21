@@ -10,6 +10,23 @@ const LANG = getLang();
 
 const AR = {
   // ── Claude (AI): daily brief and AI settings ──
+  'Fill from a receipt photo (AI)': 'تعبئة من صورة الإيصال (ذكاء اصطناعي)', 'Check every field before you save.': 'راجع كل حقل قبل الحفظ.',
+  'Filled by AI from the receipt. Check every field before you save.': 'عبّأها الذكاء الاصطناعي من الإيصال. راجع كل حقل قبل الحفظ.',
+  'The photo is added to the record when you save.': 'تُضاف الصورة إلى السجل عند الحفظ.',
+  'The receipt photo was not added. Add it from the list.': 'لم تُضف صورة الإيصال. أضفها من القائمة.',
+  'Read the supplier invoice (AI)': 'قراءة فاتورة المورد (ذكاء اصطناعي)',
+  'Filled by AI from the supplier invoice. Check every price before you save.': 'عبّأها الذكاء الاصطناعي من فاتورة المورد. راجع كل سعر قبل الحفظ.',
+  'Supplier on the invoice': 'المورد في الفاتورة', 'invoice quantity': 'الكمية في الفاتورة', 'not found on the invoice': 'غير موجود في الفاتورة',
+  'On the invoice but not received': 'في الفاتورة ولم يُستلم', 'Invoice total before VAT': 'إجمالي الفاتورة قبل الضريبة', 'this receipt': 'هذا الاستلام',
+  'The invoice matches what was received.': 'الفاتورة مطابقة لما تم استلامه.',
+  'The file is too large (at most 3 MB)': 'الملف كبير جدًا (3 ميجابايت كحد أقصى)', 'Choose a photo (JPEG, PNG) or a PDF': 'اختر صورة (JPEG أو PNG) أو ملف PDF',
+  'This does not look like a receipt': 'لا يبدو هذا إيصالًا', 'This does not look like an invoice': 'لا يبدو هذا فاتورة',
+  'Only accounts can read receipts with AI': 'قراءة الإيصالات بالذكاء الاصطناعي للحسابات فقط', 'This invoice is already checked': 'هذه الفاتورة مدققة مسبقًا',
+  'This AI feature is switched off. The administrator can switch it on under AI.': 'هذه الميزة متوقفة. يمكن لمدير النظام تشغيلها من قسم الذكاء الاصطناعي.',
+  'Read receipts and supplier invoices (accounts)': 'قراءة الإيصالات وفواتير الموردين (الحسابات)',
+  'Email helper: summary and draft reply (everyone with email)': 'مساعد البريد: ملخص ومسودة رد (لكل من لديه بريد)',
+  'Ask the ERP assistant (administrator and CFO)': 'مساعد اسأل النظام (مدير النظام والمدير المالي)',
+  'Reading receipts': 'قراءة الإيصالات', 'Email helper': 'مساعد البريد', 'Ask the ERP': 'اسأل النظام',
   'AI': 'الذكاء الاصطناعي', 'Daily Brief': 'الملخص اليومي', 'AI Settings': 'إعدادات الذكاء الاصطناعي',
   'The daily business brief written by Claude, and the AI settings.': 'ملخص الأعمال اليومي الذي يكتبه Claude، وإعدادات الذكاء الاصطناعي.',
   'A short summary of the last business day, written each morning by AI.': 'ملخص قصير لآخر يوم عمل، يكتبه الذكاء الاصطناعي كل صباح.',

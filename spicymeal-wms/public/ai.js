@@ -45,7 +45,7 @@ async function AdminAI(main) {
   const s = await GET('/api/ai');
   const st = s.settings, used = s.cap_micro ? Math.min(100, Math.round((s.spent_micro / s.cap_micro) * 100)) : 100;
   const key = (ok, name, what) => `<li class="${ok ? 'ok' : 'miss'}"><span class="ck">${icon(ok ? 'check' : 'x')}</span><span><code data-noi18n>${name}</code> — <span>${what}</span></span></li>`;
-  const featureName = { brief: 'Daily Brief' };
+  const featureName = { brief: 'Daily Brief', receipts: 'Reading receipts', email: 'Email helper', assistant: 'Ask the ERP' };
   main.innerHTML = head('AI Settings', 'Claude (Anthropic) inside the system: which model, how much it may spend, and what it has cost.')
     + `<div class="stack"><div class="note ${s.ready ? 'ok' : 'warn'}">${s.ready ? 'AI is connected and switched on.' : !s.key_set ? 'AI is not working yet: the key is not on the server.' : 'AI is switched off.'}</div>
     <div class="grid2"><div class="card"><div class="card-h"><h3>1. Key on the server</h3></div><div class="card-b stack">
@@ -57,6 +57,9 @@ async function AdminAI(main) {
         <label class="f">Monthly spend cap (US dollars)<input class="input" name="cap" type="number" min="0" max="1000" step="1" value="${esc(st.monthly_cap_usd)}" data-noi18n></label></div>
         <label class="switch"><input type="checkbox" name="brief_enabled" ${st.brief_enabled ? 'checked' : ''}><span></span><b>Write the daily brief</b></label>
         <label class="f">Daily brief after (Riyadh time)<select class="input" name="brief_hour">${Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((h) => opt(h, h + ':00', st.brief_hour)).join('')}</select></label>
+        <label class="switch"><input type="checkbox" name="receipts_enabled" ${st.receipts_enabled !== false ? 'checked' : ''}><span></span><b>Read receipts and supplier invoices (accounts)</b></label>
+        <label class="switch"><input type="checkbox" name="email_enabled" ${st.email_enabled !== false ? 'checked' : ''}><span></span><b>Email helper: summary and draft reply (everyone with email)</b></label>
+        <label class="switch"><input type="checkbox" name="assistant_enabled" ${st.assistant_enabled !== false ? 'checked' : ''}><span></span><b>Ask the ERP assistant (administrator and CFO)</b></label>
         <div class="row"><button class="btn primary">Save</button></div></div></form></div>
     <div class="card"><div class="card-h"><h3>This month</h3><span class="badge" data-noi18n>${esc(s.month)}</span></div><div class="card-b stack">
       <div><b data-noi18n dir="ltr">${aiUsd(s.spent_micro)}</b> <span class="muted">of</span> <b data-noi18n dir="ltr">${aiUsd(s.cap_micro)}</b></div>
@@ -68,6 +71,37 @@ async function AdminAI(main) {
       ${s.recent.map((r) => `<tr><td data-noi18n>${fmtTime(r.at)}</td><td>${esc(featureName[r.feature] || r.feature)}</td><td>${r.name ? `<span data-noi18n>${esc(r.name)}</span>` : 'Scheduled'}</td><td data-noi18n>${r.input_tokens} / ${r.output_tokens}</td><td data-noi18n>${aiUsd(r.cost_micro)}</td><td>${r.status === 'OK' ? '<span class="badge b-DONE">OK</span>' : `<span class="badge b-REJECTED">Failed</span> <span class="small muted" data-noi18n>${esc(r.error || '')}</span>`}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing yet</td></tr>'}</tbody></table></div></div></div>`;
   const f = $('#aiset', main);
   f.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', f), async () => {
-    await api('PUT', '/api/ai', { enabled: f.enabled.checked, model: f.model.value, monthly_cap_usd: f.cap.value, brief_enabled: f.brief_enabled.checked, brief_hour: f.brief_hour.value });
+    await api('PUT', '/api/ai', { enabled: f.enabled.checked, model: f.model.value, monthly_cap_usd: f.cap.value, brief_enabled: f.brief_enabled.checked, brief_hour: f.brief_hour.value,
+      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked });
+    aiAvailCache = null;
     toast('Saved'); router(); }); };
 }
+
+// ───────────────────────── shared AI helpers for other screens ─────────────────────────
+// Which AI buttons to show this person (the server checks again on every call).
+let aiAvailCache = null;
+async function aiAvail() {
+  if (!aiAvailCache) aiAvailCache = GET('/api/ai/available').catch(() => ({}));
+  return aiAvailCache;
+}
+// Ask for a photo or a PDF. Photos are made smaller first; resolves to { data, photo } or null if nothing was chosen.
+function aiPickFile() {
+  return new Promise((resolve, reject) => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*,application/pdf';
+    inp.addEventListener('cancel', () => resolve(null));
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f) return resolve(null);
+      try {
+        if (f.type === 'application/pdf') {
+          if (f.size > 3e6) throw new Error(tr('The file is too large (at most 3 MB)'));
+          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+          resolve({ data, photo: null });
+        } else { const data = await shrinkPhoto(f); resolve({ data, photo: data }); }
+      } catch (e) { reject(e); }
+    };
+    inp.click();
+  });
+}
+const aiDoubts = (list) => (list || []).length ? `<ul class="brief-list warn">${list.map((d) => `<li data-noi18n>${esc(d)}</li>`).join('')}</ul>` : '';

@@ -66,6 +66,7 @@ const MFA = require('./mfa');
 const POSR = require('./posreport');
 const AI = require('./ai');
 const AIB = require('./aibrief');
+const AIR = require('./aireceipt');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -637,6 +638,9 @@ route('GET', '/api/ai', [ADM], ({ db, user }) => AI.getStatus(db, user));
 route('PUT', '/api/ai', [ADM], ({ db, user, body }) => AI.setSettings(db, user, body));
 route('GET', '/api/ai/brief', [ADM, CFO], ({ db, user, query }) => AIB.get(db, user, query));
 route('POST', '/api/ai/brief/write', [ADM], ({ db, user }) => AIB.writeNow(db, user));
+route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
+route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
+route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
 const SI_SEE = [CFO, ADM];
 const siJob = new WeakMap();   // per database: a manual sync running in the background

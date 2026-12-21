@@ -37,8 +37,34 @@ async function PettyCash(main, _p, q) {
     fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra],
     save: async (v) => { await api('POST', '/api/petty/moves', { ...v, kind }); toast(acc ? 'Posted' : 'Sent to accounts'); router(); } });
   const bind = (id, fn) => { const b = $(id, main); if (b) b.onclick = fn; };
-  bind('#pc-spend', () => send('EXPENSE', [{ name: 'vat', label: 'VAT in it (SAR)', attrs: 'inputmode="decimal"', placeholder: '0.00' }, { name: 'category_id', label: 'Expense category', options: cats },
-    { name: 'description', label: 'What was bought', required: true, full: true }, { name: 'receipt_no', label: 'Receipt number' }, { name: 'supplier_vat_no', label: "Shop's VAT number" }]));
+  // Record spending: with AI on, accounts can fill the form from a receipt photo, and the photo is kept on the record.
+  const spend = async () => {
+    const ai = (await aiAvail()).receipts;
+    let photo = null;
+    const done = formModal({ title: 'Record spending',
+      note: ai ? '<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><button type="button" class="btn" id="pc-ai">Fill from a receipt photo (AI)</button><span class="muted small">Check every field before you save.</span></div><div id="pc-ai-out"></div>' : '',
+      fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: 'Amount paid, with VAT (SAR)', required: true, attrs: 'inputmode="decimal"' },
+        { name: 'vat', label: 'VAT in it (SAR)', attrs: 'inputmode="decimal"', placeholder: '0.00' }, { name: 'category_id', label: 'Expense category', options: cats },
+        { name: 'description', label: 'What was bought', required: true, full: true }, { name: 'receipt_no', label: 'Receipt number' }, { name: 'supplier_vat_no', label: "Shop's VAT number" }],
+      save: async (v) => {
+        const m = await api('POST', '/api/petty/moves', { ...v, kind: 'EXPENSE' });
+        if (photo && m && m.id) await api('POST', `/api/petty/moves/${m.id}/photos`, { data: photo }).catch(() => toast('The receipt photo was not added. Add it from the list.'));
+        toast(acc ? 'Posted' : 'Sent to accounts'); router();
+      } });
+    const b = $('#pc-ai', $$('.modal-bg').pop() || document);
+    if (b) b.onclick = () => busy(b, async () => {
+      const f = await aiPickFile();
+      if (!f) return;
+      const r = await api('POST', '/api/ai/read/petty', { data: f.data });
+      const form = b.closest('form');
+      for (const [k, val] of Object.entries(r.fields)) if (val && form.elements[k]) { form.elements[k].value = val; form.elements[k].classList.add('ai-filled'); }
+      form.dataset.touched = '1';
+      photo = f.photo;
+      $('#pc-ai-out', form).innerHTML = `<div class="note"><span>Filled by AI from the receipt. Check every field before you save.</span>${photo ? ' <span>The photo is added to the record when you save.</span>' : ''}${aiDoubts(r.doubts)}</div>`;
+    });
+    return done;
+  };
+  bind('#pc-spend', spend);
   bind('#pc-count', () => send('COUNT'));
   bind('#pc-top', () => send('TOPUP', [{ name: 'account_id', label: 'From', options: cash }]));
   bind('#pc-ret', () => send('RETURN', [{ name: 'account_id', label: 'Put back into', options: cash }]));
