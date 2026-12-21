@@ -206,9 +206,9 @@ export function refundProblem(o: PosOrder, now: Date): 'voided' | 'other_day' | 
   return null;
 }
 
-const BACK_ORDER: Method[] = ['CARD', 'OTHER', 'CASH'];
+const BACK_ORDER: Method[] = ['CASH', 'CARD', 'OTHER'];
 /** The refund of the picked quantities (by line number): its lines, gross, amount (less the discount's share), VAT and the money
- *  going back the way it was paid: card first (on the card machine), then other, then cash from the drawer, each kind never more
+ *  going back the way it was paid: cash from the drawer first, then card (on the card machine), then other, each kind never more
  *  than the sale took of it less earlier refunds. Null when nothing is picked or a pick is more than what is left. */
 export function refundPlan(o: PosOrder, picks: Record<number, number>) {
   const left = leftToRefund(o);

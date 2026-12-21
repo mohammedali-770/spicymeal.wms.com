@@ -26,13 +26,13 @@ const kept = (o: PosOrder, plan: NonNullable<ReturnType<typeof refundPlan>>, n: 
   created_at: '2026-12-20T12:00:00.000Z', reason: 'TEST wrong item', lines: plan.lines, amount_h: plan.amount_h, vat_h: plan.vat_h, payments: plan.payments,
 });
 
-test('refund plan: chosen items get their share of the discount, card goes back first, parts add up to the sale', () => {
+test('refund plan: chosen items get their share of the discount, cash goes back first, parts add up to the sale', () => {
   const o = sale();
   assert.equal(refundShare(1350, 3400, 3200), 1271);
   const p1 = refundPlan(o, { 1: 1 });
   assert.ok(p1);
   assert.deepEqual(p1, { lines: [{ line_seq: 1, qty: 1 }], gross_h: 1350, amount_h: 1271, vat_h: vatOf(1271),
-    payments: [{ method: 'CARD', amount_h: 1200 }, { method: 'CASH', amount_h: 71 }] }, 'the same refund the server accepts');
+    payments: [{ method: 'CASH', amount_h: 1271 }] }, 'cash goes back first (the owner chose)');
   const o2 = { ...o, refunds: [kept(o, p1, 1)] };
   assert.deepEqual(leftToRefund(o2), [1, 1]);
   assert.equal(refundPlan(o2, { 1: 2 }), null, 'only one shawarma is left');
@@ -40,7 +40,7 @@ test('refund plan: chosen items get their share of the discount, card goes back 
   const p2 = refundPlan(o2, { 1: 1, 2: 1 });
   assert.ok(p2);
   assert.equal(p2.amount_h, 3200 - 1271, 'the rest is exactly what is left of the paid total');
-  assert.deepEqual(p2.payments, [{ method: 'CASH', amount_h: 1929 }], 'the card part is used up');
+  assert.deepEqual(p2.payments, [{ method: 'CASH', amount_h: 729 }, { method: 'CARD', amount_h: 1200 }], 'the rest of the cash, then the card');
   const o3 = { ...o2, refunds: [...o2.refunds, kept(o2, p2, 2)] };
   assert.equal(refundProblem(o3, new Date('2026-12-20T13:00:00Z')), 'all_back');
 });
@@ -69,7 +69,7 @@ test('refund: its credit note is for exactly the money given back; its slip show
   assert.equal(slip.tax?.doc, 'credit');
   assert.equal(slip.tax?.creditFor, 'A1');
   assert.deepEqual(slip.lines.map((l) => [l.qty, l.amount]), [[1, '13.50']]);
-  assert.deepEqual(slip.payments.map((x) => x.amount), ['12.00', '0.71']);
+  assert.deepEqual(slip.payments.map((x) => x.amount), ['12.71']);
 });
 
 test('refund outbox: refunds are sent with the sales and leave once taken; a sale’s local refunds are not sent', async () => {
