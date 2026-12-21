@@ -6,8 +6,8 @@ import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import {
-  buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putShift, syncOutbox, updateOutbox, uuid, waitingCount,
-  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosShift, type SyncAnswer,
+  buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putRefund, putShift, refundAsOrder, refundPlan, refundProblem, syncOutbox, updateOutbox, uuid, waitingCount,
+  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosRefundKept, type PosShift, type SyncAnswer,
 } from './pos-core';
 import { useSession } from './session';
 import { posData, posOutbox, tillKey, zatcaKey } from './storage';
@@ -199,6 +199,7 @@ export function usePosTill() {
       if (!cashier) throw new Error('Sign in first');
       const saved = ((await posData.get<PosOrder[]>('recent')) ?? []).find((x) => x.uuid === order.uuid);
       if (voiding.current.has(order.uuid) || saved?.status === 'VOIDED') return;
+      if (saved?.refunds?.length) throw new Error('This sale has refunds and can no longer be voided');
       voiding.current.add(order.uuid);
       try {
         const v: PosOrder = { ...order, status: 'VOIDED', status_cashier_id: cashier.id, status_reason: reason, status_at: new Date().toISOString() };
@@ -213,6 +214,46 @@ export function usePosTill() {
         setRecent(list);
         await reloadOutbox();
         void sync();
+      } finally {
+        voiding.current.delete(order.uuid);
+      }
+    },
+
+    /** Gives money back for a whole sale or chosen items (picks: quantity by line number), the way it was paid. Any cashier
+     *  with an open shift, on the sale's business day. Signs a credit note for exactly that amount; sent like a sale. */
+    async refund(order: PosOrder, picks: Record<number, number>, reason: string): Promise<{ order: PosOrder; refund: PosRefundKept }> {
+      if (!cashier || !shift) throw new Error('Open a shift first');
+      if (voiding.current.has(order.uuid)) throw new Error('Wait: this sale is being changed');
+      voiding.current.add(order.uuid);
+      try {
+        const saved = ((await posData.get<PosOrder[]>('recent')) ?? recent).find((x) => x.uuid === order.uuid) ?? order;
+        const now = new Date();
+        const problem = refundProblem(saved, now);
+        if (problem === 'voided') throw new Error('This sale is voided and cannot be refunded');
+        if (problem === 'other_day') throw new Error('The till refunds only sales of the same business day: ask the office');
+        if (problem === 'all_back') throw new Error('Everything on this sale was already given back');
+        const plan = refundPlan(saved, picks);
+        if (!plan) throw new Error('Pick what is given back');
+        const n = (saved.refunds?.length ?? 0) + 1;
+        const r: PosRefundKept = {
+          uuid: uuid(), order_uuid: saved.uuid, number: `${boot?.terminal.letter ?? ''}${saved.seq}-R${n}`, cashier_id: cashier.id, shift_uuid: shift.uuid,
+          created_at: now.toISOString(), reason, lines: plan.lines, amount_h: plan.amount_h, vat_h: plan.vat_h, payments: plan.payments,
+        };
+        // a sale that has a tax invoice gets a credit note for exactly what is given back
+        if (saved.zatca && plan.amount_h > 0) {
+          const part = refundAsOrder(saved, r);
+          const credit = await sign(part, 'credit', `${saved.zatca.number}-R${n}`, { creditFor: saved.zatca.number, reason, issuedAt: r.created_at });
+          if (credit) r.zatca = credit;
+        }
+        const { zatca: _z, ...out } = r;
+        await putRefund(posOutbox, out);
+        const next: PosOrder = { ...saved, refunds: [...(saved.refunds ?? []), r] };
+        const list = ((await posData.get<PosOrder[]>('recent')) ?? recent).map((x) => (x.uuid === next.uuid ? next : x));
+        await posData.set('recent', list);
+        setRecent(list);
+        await reloadOutbox();
+        void sync();
+        return { order: next, refund: r };
       } finally {
         voiding.current.delete(order.uuid);
       }
@@ -277,13 +318,13 @@ export function usePosTill() {
 
   /** Signs a sale's invoice (or a void's credit note) when this till signs, and queues it to be sent. One at a time,
    *  so the counter and the chain never skip or repeat. Returns what the receipt prints, or null when not signing. */
-  function sign(o: PosOrder, kind: 'invoice' | 'credit', number: string, extra: { creditFor?: string; reason?: string } = {}) {
+  function sign(o: PosOrder, kind: 'invoice' | 'credit', number: string, extra: { creditFor?: string; reason?: string; issuedAt?: string } = {}) {
     const run = signing.current.catch(() => undefined).then(async () => {
       const z = await flushPending();
       if (!signsNow(boot, z) || !zkey.current || !z || !boot?.zatca) return null;
       const r = signNext(boot.zatca.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
-        kind, number, uuid: uuid(), issuedAt: kind === 'invoice' ? o.created_at : (o.status_at ?? new Date().toISOString()),
-        lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, discountH: o.discount_h, ...extra,
+        kind, number, uuid: uuid(), lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, discountH: o.discount_h, ...extra,
+        issuedAt: extra.issuedAt ?? (kind === 'invoice' ? o.created_at : (o.status_at ?? new Date().toISOString())),
       });
       // one write moves the chain on and keeps the signed document with it; then the document goes to the outbox
       await saveZatca({ ...r.next, pending: r.invoice });

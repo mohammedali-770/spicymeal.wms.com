@@ -2,7 +2,7 @@
 // settings, the receipt and kitchen-ticket contents, and the queue of print jobs (a job waits on the iPad while
 // the printer is off, out of paper or not set, and is tried again). Pure logic with the storage passed in, so
 // it can be tested without an iPad or a printer (npm test). The printing itself is in printer.ts.
-import type { OrderType, PosOrder } from './pos-core';
+import type { OrderType, PosOrder, PosRefundKept } from './pos-core';
 
 // the same as pos-core's sar (kept here so the tests can load this file on its own)
 const sar = (h: number) => (h / 100).toFixed(2);
@@ -38,7 +38,8 @@ export interface Slip {
   voided: boolean; training: boolean; reprint: boolean;
   // a ZATCA simplified tax invoice (or the credit note of a voided sale); null: a test receipt, not a tax invoice.
   // The printer prints the QR itself, under the picture.
-  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; qr: string; test: boolean } | null;
+  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; qr: string; test: boolean; creditFor?: string } | null;
+  refund?: { of: string; reason: string } | null; // a refund slip: the receipt it gives money back for, and why
   ctx: SlipContext;
 }
 
@@ -75,6 +76,20 @@ export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: num
     change: opts.changeH ? sar(opts.changeH) : null,
     note: o.note, customer: [o.customer_name, o.customer_phone].filter(Boolean).join(' · ') || null,
     voided: o.status === 'VOIDED', training: ctx.training, reprint: !!opts.reprint, ctx,
+  };
+}
+
+/** The slip of a refund: what was given back, the money and how, and its credit note when the till signs. */
+export function refundSlip(o: PosOrder, r: PosRefundKept, ctx: SlipContext, opts: { reprint?: boolean } = {}): Slip {
+  const base = receiptSlip(o, ctx, opts);
+  const tax = r.zatca && ctx.seller ? { doc: 'credit' as const, number: r.zatca.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, qr: r.zatca.qr,
+    test: ctx.seller.env !== 'production', creditFor: o.zatca?.number ?? base.receiptNo } : null;
+  return {
+    ...base, when: riyadhTime(r.created_at), tax, refund: { of: base.receiptNo, reason: r.reason },
+    lines: r.lines.map((x) => { const l = o.lines[x.line_seq - 1]; return { qty: x.qty, nameEn: l.name_en, nameAr: l.name_ar, size: l.size, amount: sar((l.total_h / l.qty) * x.qty), addons: slipAddons(l) }; }),
+    subtotal: null, discount: null, change: null, note: null,
+    total: sar(r.amount_h), vat: sar(r.zatca ? r.zatca.vat_h : r.vat_h),
+    payments: r.payments.map((p) => ({ label: p.method === 'CASH' ? 'Cash back · نقدًا' : p.method === 'CARD' ? 'Back to card · إلى البطاقة' : 'Other · أخرى', amount: sar(p.amount_h) })),
   };
 }
 

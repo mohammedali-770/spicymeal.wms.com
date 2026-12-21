@@ -3,10 +3,10 @@
 // by PrintHost and sent by printer.ts.
 import { useCallback, useEffect, useState } from 'react';
 import {
-  addJobs, defaultPrintSettings, dropJob, jobsForSale, kitchenSlip, receiptSlip, retryJobs, testSlip,
+  addJobs, defaultPrintSettings, dropJob, jobsForSale, kitchenSlip, receiptSlip, refundSlip, retryJobs, testSlip,
   type PrinterRef, type PrinterRole, type PrintQueue, type PrintSettings, type PrintStore, type SlipContext,
 } from './print-core';
-import { uuid, type PosOrder } from './pos-core';
+import { uuid, type PosOrder, type PosRefundKept } from './pos-core';
 import type { PosTill } from './pos';
 import { posData } from './storage';
 
@@ -47,6 +47,11 @@ export function usePrinting(till: PosTill) {
       const c = ctx();
       const slip = role === 'receipt' ? receiptSlip(o, c, { reprint: true }) : kitchenSlip(o, c, { reprint: true });
       return add([{ id: uuid(), role, slip, created_at: new Date().toISOString() }]);
+    },
+    /** A refund's slip on the receipt printer (always, when one is set: the customer keeps it with the money). */
+    refund(o: PosOrder, r: PosRefundKept, opts: { reprint?: boolean } = {}) {
+      if (!settings.receipt) return Promise.resolve();
+      return add([{ id: uuid(), role: 'receipt', slip: refundSlip(o, r, ctx(), opts), created_at: new Date().toISOString() }]);
     },
     test(role: PrinterRole, p: PrinterRef) {
       return add([{ id: uuid(), role, slip: testSlip(role, p, ctx(), new Date()), created_at: new Date().toISOString() }]);

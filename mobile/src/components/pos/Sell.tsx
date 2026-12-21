@@ -1,6 +1,6 @@
 // The selling screen of the POS till: the menu on one side, the basket on the other (stacked on a phone), then pay
 // by cash (with change) or card (the branch's separate card machine; the cashier records it). Also the till's
-// recent sales (with void), sending now, and closing the shift with a blind count. An item with sizes or add-ons opens a
+// recent sales (with void and refund), sending now, and closing the shift with a blind count. An item with sizes or add-ons opens a
 // sheet to pick them; a discount is picked from the office's list (stage 5).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -8,7 +8,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, V
 import { Badge, Button, Card, Field, Note, T, ui } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
 import {
-  addToBasket, basketTotals, cashPayment, categories, discountAmount, discountProblem, groupsFor, itemName, ORDER_TYPES, parseSar, pickProblem, sar, setQty, toggleAddon, unitOf,
+  addToBasket, basketTotals, cashPayment, categories, discountAmount, discountProblem, groupsFor, itemName, leftToRefund, ORDER_TYPES, parseSar, pickProblem, refundPlan, refundProblem, sar, setQty, toggleAddon, unitOf,
   type BasketLine, type OrderType, type PosAddon, type PosDiscount, type PosItem, type PosOrder, type PosPayment, type PosSize,
 } from '@/lib/pos-core';
 import type { PosTill } from '@/lib/pos';
@@ -260,9 +260,11 @@ function PaySheet({ kind, totalH, onClose, onPay }: { kind: 'CASH' | 'CARD'; tot
 function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Printing; onClose: () => void }) {
   const { t, lang } = useSession();
   const [voiding, setVoiding] = useState<PosOrder | null>(null);
+  const [refunding, setRefunding] = useState<PosOrder | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const waiting = new Set([...till.outbox.orders.map((o) => o.uuid), ...(till.outbox.invoices ?? []).map((i) => i.order_uuid)]);
+  const waiting = new Set([...till.outbox.orders.map((o) => o.uuid), ...(till.outbox.refunds ?? []).map((r) => r.order_uuid), ...(till.outbox.invoices ?? []).map((i) => i.order_uuid)]);
+  const now = new Date();
   return (
     <Sheet visible onClose={onClose} title={t('Sales on this till')}>
       {till.outbox.refused.length ? (
@@ -270,29 +272,96 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
           {till.outbox.refused.slice(0, 10).map((r) => <T key={r.uuid + r.at} size="sm">{r.label} · {t(r.error)}</T>)}
         </Card>
       ) : null}
-      {till.recent.length ? till.recent.map((o) => (
-        <View key={o.uuid} style={[ui.row, s.line]}>
-          <View style={ui.grow}>
-            <T weight="700">{till.receiptNo(o)} · {sar(o.total_h)}</T>
-            <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
+      {refunding ? <RefundCard till={till} printing={printing} order={refunding} onDone={() => setRefunding(null)} /> : null}
+      {!refunding && till.recent.length ? till.recent.map((o) => {
+        const back = (o.refunds ?? []).reduce((sum, r) => sum + r.amount_h, 0);
+        const allBack = o.status === 'PAID' && (o.refunds?.length ?? 0) > 0 && leftToRefund(o).every((q) => q <= 0);
+        return (
+          <View key={o.uuid} style={s.line}>
+            <View style={ui.row}>
+              <View style={ui.grow}>
+                <T weight="700">{till.receiptNo(o)} · {sar(o.total_h)}</T>
+                <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
+              </View>
+              {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
+                : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting')} /> : <Badge tone="ok" label={t('Sent')} />}
+              {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
+              {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
+              {!refundProblem(o, now) ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}
+              {o.status === 'PAID' && !o.refunds?.length && o.cashier_id === till.cashier?.id ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
+            </View>
+            {(o.refunds ?? []).map((r) => (
+              <View key={r.uuid} style={[ui.row, { paddingTop: 4 }]}>
+                <T size="sm" color={color.ink2} style={ui.grow}>
+                  {t('Refund {n}', { n: r.number })} · {sar(r.amount_h)} · {fmtDateTime(r.created_at)} · {r.reason}
+                </T>
+                {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Slip')} onPress={() => { void printing.refund(o, r, { reprint: true }); }} /> : null}
+              </View>
+            ))}
           </View>
-          {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting')} /> : <Badge tone="ok" label={t('Sent')} />}
-          {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
-          {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
-          {o.status === 'PAID' && o.cashier_id === till.cashier?.id ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
-        </View>
-      )) : <T muted>{t('No sales on this till yet.')}</T>}
+        );
+      }) : !refunding ? <T muted>{t('No sales on this till yet.')}</T> : null}
       {voiding ? (
         <Card title={t('Void receipt {n}?', { n: till.receiptNo(voiding) })} edge={color.accent}>
           <Field label={t('Why?')} required value={reason} onChangeText={setReason} maxLength={300} />
           <View style={ui.row}>
             <Button kind="plain" label={t('Cancel')} onPress={() => setVoiding(null)} style={ui.grow} />
             <Button label={t('Void')} busy={busy} disabled={!reason.trim() || busy} style={ui.grow}
-              onPress={() => { setBusy(true); void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)).finally(() => setBusy(false)); }} />
+              onPress={() => { setBusy(true); void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)).catch((e: Error) => Alert.alert(t('Not voided'), t(e.message))).finally(() => setBusy(false)); }} />
           </View>
         </Card>
       ) : null}
     </Sheet>
+  );
+}
+
+const METHOD_BACK: Record<string, string> = { CASH: 'Cash from the drawer', CARD: 'Back to the card (on the card machine)', OTHER: 'Other' };
+
+/** Giving money back: tick the items (all, or some of a line), write why, and see how much goes back and how. */
+function RefundCard({ till, printing, order, onDone }: { till: PosTill; printing: Printing; order: PosOrder; onDone: () => void }) {
+  const { t, lang } = useSession();
+  const left = leftToRefund(order);
+  const [picks, setPicks] = useState<Record<number, number>>({});
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const plan = refundPlan(order, picks);
+  const set = (seq: number, q: number) => setPicks((p) => ({ ...p, [seq]: Math.max(0, Math.min(left[seq - 1], q)) }));
+  const all = () => setPicks(Object.fromEntries(left.map((q, i) => [i + 1, q])));
+  const go = () => {
+    setBusy(true);
+    void till.refund(order, picks, reason.trim())
+      .then(async (r) => { await printing.refund(r.order, r.refund); onDone(); })
+      .catch((e: Error) => Alert.alert(t('Not refunded'), t(e.message)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Card title={t('Refund receipt {n}', { n: till.receiptNo(order) })} edge={color.accent}>
+      <T size="sm" muted>{t('Tick what the customer gives back. The money goes back the way the sale was paid.')}</T>
+      {order.lines.map((l, i) => left[i] > 0 ? (
+        <View key={i} style={[ui.row, s.line]}>
+          <View style={ui.grow}>
+            <T weight="600">{itemName(l, lang)}{l.size ? ` (${l.size})` : ''}</T>
+            <T size="sm" muted>{t('{n} can be given back', { n: left[i] })} · {sar(l.total_h / l.qty)}</T>
+          </View>
+          <Pressable onPress={() => set(i + 1, (picks[i + 1] ?? 0) - 1)} accessibilityLabel={t('Less')} hitSlop={8} style={s.qtyBtn}><Ionicons name="remove" size={18} color={color.ink} /></Pressable>
+          <T weight="700" style={{ minWidth: 26, textAlign: 'center' }}>{picks[i + 1] ?? 0}</T>
+          <Pressable onPress={() => set(i + 1, (picks[i + 1] ?? 0) + 1)} accessibilityLabel={t('More')} hitSlop={8} style={s.qtyBtn}><Ionicons name="add" size={18} color={color.ink} /></Pressable>
+        </View>
+      ) : null)}
+      <Button kind="plain" small icon="checkmark-done" label={t('Everything left')} onPress={all} />
+      <Field label={t('Why is the money given back?')} required value={reason} onChangeText={setReason} maxLength={300} />
+      {plan ? (
+        <View style={s.totals}>
+          <View style={ui.row}><T weight="700" style={ui.grow}>{t('Given back')}</T><T weight="700">{sar(plan.amount_h)}</T></View>
+          {plan.amount_h !== plan.gross_h ? <T size="sm" muted>{t('Less the discount on these items: {d}', { d: sar(plan.gross_h - plan.amount_h) })}</T> : null}
+          {plan.payments.map((p) => <View key={p.method} style={ui.row}><T size="sm" style={ui.grow}>{t(METHOD_BACK[p.method])}</T><T size="sm">{sar(p.amount_h)}</T></View>)}
+        </View>
+      ) : null}
+      <View style={ui.row}>
+        <Button kind="plain" label={t('Cancel')} onPress={onDone} style={ui.grow} />
+        <Button icon="return-down-back" label={plan ? t('Give back {a}', { a: sar(plan.amount_h) }) : t('Refund')} busy={busy} disabled={!plan || !reason.trim() || busy} style={ui.grow} onPress={go} />
+      </View>
+    </Card>
   );
 }
 

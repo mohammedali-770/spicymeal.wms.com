@@ -43,7 +43,15 @@ export interface PosOrder {
   status_cashier_id?: number; status_reason?: string; status_at?: string;
   // ZATCA (kept on the iPad for the receipt; the server ignores them): the invoice of the sale and, once voided, its credit note
   zatca?: { number: string; qr: string; vat_h: number; total_h: number }; zatca_credit?: { number: string; qr: string; vat_h: number; total_h: number };
+  refunds?: PosRefundKept[]; // money given back on this iPad (stage 6), kept so the till knows what is left to give back
 }
+/** Money given back for a whole sale or chosen items (stage 6). Sent on its own; the sale stays PAID. */
+export interface PosRefund {
+  uuid: string; order_uuid: string; number: string; cashier_id: number; shift_uuid: string | null; created_at: string; reason: string;
+  lines: { line_seq: number; qty: number }[]; amount_h: number; vat_h: number; payments: { method: Method; amount_h: number }[];
+}
+/** A refund as the iPad keeps it on its sale: with its credit note for the slip (the server ignores zatca). */
+export type PosRefundKept = PosRefund & { zatca?: { number: string; qr: string; vat_h: number; total_h: number } };
 /** A signed ZATCA invoice or credit note waiting to be sent (zatca-core.ts writes them). */
 export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }
 export interface PosShift {
@@ -172,10 +180,77 @@ export function parseSar(text: string): number | null {
 }
 
 // ── the outbox: orders and shifts kept on the iPad until the server has them ──
+// ── refunds (stage 6) ──
+/** The business day of a moment: 04:00 to 04:00 Riyadh time (LazyWait's cut-off), i.e. from 01:00 UTC. */
+export const businessDay = (iso: string) => new Date(Date.parse(iso) - 3600e3).toISOString().slice(0, 10);
+/** The money for items worth `gross` (prices with VAT) of a sale: the same share of its discount comes off. Worked out on the
+ *  running sum of everything given back, so refunds in parts add up exactly to the sale's total (the server does the same). */
+export const refundShare = (gross: number, subtotal: number, total: number) =>
+  gross >= subtotal ? total : subtotal > 0 ? Math.round((gross * total) / subtotal) : 0;
+const lineUnit = (l: PosLine) => l.total_h / l.qty; // qty x (price + add-ons), so a whole number of halalas
+
+/** How many of each line (by its number, 1 = the first) were already given back. */
+export function refundedQty(o: PosOrder): Map<number, number> {
+  const m = new Map<number, number>();
+  for (const r of o.refunds ?? []) for (const l of r.lines) m.set(l.line_seq, (m.get(l.line_seq) ?? 0) + l.qty);
+  return m;
+}
+/** What is still to give back of each line. */
+export const leftToRefund = (o: PosOrder) => { const back = refundedQty(o); return o.lines.map((l, i) => l.qty - (back.get(i + 1) ?? 0)); };
+
+/** Whether this sale can be refunded on the till now: a paid sale of today's business day with something left. */
+export function refundProblem(o: PosOrder, now: Date): 'voided' | 'other_day' | 'all_back' | null {
+  if (o.status !== 'PAID') return 'voided';
+  if (businessDay(o.created_at) !== businessDay(now.toISOString())) return 'other_day';
+  if (leftToRefund(o).every((q) => q <= 0)) return 'all_back';
+  return null;
+}
+
+const BACK_ORDER: Method[] = ['CARD', 'OTHER', 'CASH'];
+/** The refund of the picked quantities (by line number): its lines, gross, amount (less the discount's share), VAT and the money
+ *  going back the way it was paid: card first (on the card machine), then other, then cash from the drawer, each kind never more
+ *  than the sale took of it less earlier refunds. Null when nothing is picked or a pick is more than what is left. */
+export function refundPlan(o: PosOrder, picks: Record<number, number>) {
+  const left = leftToRefund(o);
+  const back = refundedQty(o);
+  const lines: { line_seq: number; qty: number }[] = [];
+  let gross = 0;
+  for (const [k, q] of Object.entries(picks)) {
+    const seq = Number(k);
+    if (!q) continue;
+    if (!Number.isInteger(q) || q < 0 || seq < 1 || seq > o.lines.length || q > left[seq - 1]) return null;
+    lines.push({ line_seq: seq, qty: q });
+    gross += q * lineUnit(o.lines[seq - 1]);
+  }
+  if (!lines.length) return null;
+  lines.sort((a, b) => a.line_seq - b.line_seq);
+  const before = o.lines.reduce((s, l, i) => s + (back.get(i + 1) ?? 0) * lineUnit(l), 0);
+  const amount = refundShare(before + gross, o.subtotal_h, o.total_h) - refundShare(before, o.subtotal_h, o.total_h);
+  const given = new Map<Method, number>();
+  for (const r of o.refunds ?? []) for (const p of r.payments) given.set(p.method, (given.get(p.method) ?? 0) + p.amount_h);
+  const payments: { method: Method; amount_h: number }[] = [];
+  let rest = amount;
+  for (const m of BACK_ORDER) {
+    const paid = o.payments.filter((p) => p.method === m).reduce((s, p) => s + p.amount_h, 0);
+    const take = Math.min(rest, paid - (given.get(m) ?? 0));
+    if (take > 0) { payments.push({ method: m, amount_h: take }); rest -= take; }
+  }
+  if (rest > 0) return null; // cannot happen: refunds never add up to more than the sale
+  return { lines, gross_h: gross, amount_h: amount, vat_h: vatOf(amount), payments };
+}
+
+/** The sale as the refund's credit note sees it: only the lines and quantities given back, less their share of the discount. */
+export function refundAsOrder(o: PosOrder, r: Pick<PosRefund, 'lines' | 'amount_h' | 'payments'>): PosOrder {
+  const lines = r.lines.map((x) => { const l = o.lines[x.line_seq - 1]; return { ...l, qty: x.qty, total_h: x.qty * lineUnit(l) }; });
+  const subtotal = lines.reduce((s, l) => s + l.total_h, 0);
+  return { ...o, lines, subtotal_h: subtotal, discount_h: subtotal - r.amount_h, total_h: r.amount_h, vat_h: vatOf(r.amount_h),
+    payments: r.payments.map((p) => ({ method: p.method, brand: null, amount_h: p.amount_h, reference: null })) };
+}
+
 // Each record is kept by its uuid, latest version wins (a shift opened offline and closed offline is one record).
 // invoices is missing in an outbox saved before ZATCA was added, hence optional
-export interface Outbox { shifts: PosShift[]; orders: PosOrder[]; invoices?: PosInvoiceOut[]; refused: { kind: Kind; uuid: string; label: string; error: string; at: string }[] }
-type Kind = 'shift' | 'order' | 'invoice';
+export interface Outbox { shifts: PosShift[]; orders: PosOrder[]; refunds?: PosRefund[]; invoices?: PosInvoiceOut[]; refused: { kind: Kind; uuid: string; label: string; error: string; at: string }[] }
+type Kind = 'shift' | 'order' | 'refund' | 'invoice';
 export const emptyOutbox = (): Outbox => ({ shifts: [], orders: [], refused: [] });
 export interface OutboxStore { get(): Promise<Outbox>; set(o: Outbox): Promise<void> }
 
@@ -198,14 +273,17 @@ export function putShift(store: OutboxStore, s: PosShift) {
 export function putOrder(store: OutboxStore, ord: PosOrder) {
   return updateOutbox(store, (o) => ({ ...o, orders: [...o.orders.filter((x) => x.uuid !== ord.uuid), ord] }));
 }
+export function putRefund(store: OutboxStore, r: PosRefund) {
+  return updateOutbox(store, (o) => ({ ...o, refunds: [...(o.refunds ?? []).filter((x) => x.uuid !== r.uuid), r] }));
+}
 export function putInvoice(store: OutboxStore, inv: PosInvoiceOut) {
   return updateOutbox(store, (o) => ({ ...o, invoices: [...(o.invoices ?? []).filter((x) => x.uuid !== inv.uuid), inv] }));
 }
 /** How many records wait to be sent. */
-export const waitingCount = (o: Outbox) => o.shifts.length + o.orders.length + (o.invoices?.length ?? 0);
+export const waitingCount = (o: Outbox) => o.shifts.length + o.orders.length + (o.refunds?.length ?? 0) + (o.invoices?.length ?? 0);
 
 export interface SyncAnswer { accepted: { kind: Kind; uuid: string; result: string }[]; rejected: { kind: Kind; uuid: string; error: string }[]; last_seq: number }
-export type SyncSend = (body: { shifts: PosShift[]; orders: PosOrder[]; invoices?: PosInvoiceOut[] }) => Promise<SyncAnswer>;
+export type SyncSend = (body: { shifts: PosShift[]; orders: PosOrder[]; refunds?: PosRefund[]; invoices?: PosInvoiceOut[] }) => Promise<SyncAnswer>;
 const MAX_BATCH = 500;
 
 /** Sends what is waiting (shifts first, as the server wants, then orders, then their invoices). Records the server
@@ -214,22 +292,26 @@ const MAX_BATCH = 500;
 export async function syncOutbox(store: OutboxStore, send: SyncSend, now = new Date()): Promise<{ sent: number; refused: number; left: number; last_seq: number | null }> {
   const o = await store.get();
   const shifts = o.shifts.slice(0, MAX_BATCH);
-  const orders = o.orders.slice(0, Math.max(0, MAX_BATCH - shifts.length));
-  const invoices = (o.invoices ?? []).slice(0, Math.max(0, MAX_BATCH - shifts.length - orders.length));
-  if (!shifts.length && !orders.length && !invoices.length) return { sent: 0, refused: 0, left: 0, last_seq: null };
-  const r = await send(invoices.length ? { shifts, orders, invoices } : { shifts, orders });
+  // a sale's local refunds stay on the iPad: the server takes the refunds as their own records
+  const orders = o.orders.slice(0, Math.max(0, MAX_BATCH - shifts.length)).map(({ refunds: _r, ...x }) => x as PosOrder);
+  const refunds = (o.refunds ?? []).slice(0, Math.max(0, MAX_BATCH - shifts.length - orders.length));
+  const invoices = (o.invoices ?? []).slice(0, Math.max(0, MAX_BATCH - shifts.length - orders.length - refunds.length));
+  if (!shifts.length && !orders.length && !refunds.length && !invoices.length) return { sent: 0, refused: 0, left: 0, last_seq: null };
+  const r = await send({ shifts, orders, ...(refunds.length ? { refunds } : {}), ...(invoices.length ? { invoices } : {}) });
   const sent = new Map<string, string>([
     ...shifts.map((x) => [`shift:${x.uuid}`, JSON.stringify(x)] as const),
-    ...orders.map((x) => [`order:${x.uuid}`, JSON.stringify(x)] as const),
+    ...o.orders.slice(0, orders.length).map((x) => [`order:${x.uuid}`, JSON.stringify(x)] as const),
+    ...refunds.map((x) => [`refund:${x.uuid}`, JSON.stringify(x)] as const),
     ...invoices.map((x) => [`invoice:${x.uuid}`, JSON.stringify(x)] as const),
   ]);
   const done = new Set([...r.accepted, ...r.rejected].map((x) => `${x.kind}:${x.uuid}`));
   const keep = (kind: Kind) => (x: { uuid: string }) => !(done.has(`${kind}:${x.uuid}`) && sent.get(`${kind}:${x.uuid}`) === JSON.stringify(x));
   const label = (x: { kind: Kind; uuid: string }) => x.kind === 'order' ? `#${o.orders.find((y) => y.uuid === x.uuid)?.seq ?? '?'}`
+    : x.kind === 'refund' ? `refund ${(o.refunds ?? []).find((y) => y.uuid === x.uuid)?.number ?? '?'}`
     : x.kind === 'invoice' ? `ZATCA ${(o.invoices ?? []).find((y) => y.uuid === x.uuid)?.number ?? '?'}` : 'shift';
   const refused = r.rejected.map((x) => ({ kind: x.kind, uuid: x.uuid, error: x.error, at: now.toISOString(), label: label(x) }));
   const next = await updateOutbox(store, (cur) => ({ shifts: cur.shifts.filter(keep('shift')), orders: cur.orders.filter(keep('order')),
-    invoices: (cur.invoices ?? []).filter(keep('invoice')), refused: [...refused, ...cur.refused].slice(0, 50) }));
+    refunds: (cur.refunds ?? []).filter(keep('refund')), invoices: (cur.invoices ?? []).filter(keep('invoice')), refused: [...refused, ...cur.refused].slice(0, 50) }));
   return { sent: r.accepted.length, refused: r.rejected.length, left: waitingCount(next), last_seq: r.last_seq };
 }
 
