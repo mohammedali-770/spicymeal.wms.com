@@ -96,7 +96,7 @@ async function AdminAI(main) {
         <div class="muted small">For safety the key is never typed into this screen or kept in the database. It is added to the server's settings (Vercel → Settings → Environment Variables), then the system is published again.</div></div></div>
       <form class="card" id="aiset"><div class="card-h"><h3>2. Settings</h3></div><div class="card-b stack">
         <label class="switch"><input type="checkbox" name="enabled" ${st.enabled ? 'checked' : ''}><span></span><b>AI switched on</b></label>
-        <div class="form-grid"><label class="f">Model<select class="input" name="model">${s.models.map((m) => opt(m.id, `${m.label} ($${m.in} / $${m.out} per million tokens)`, st.model)).join('')}</select></label>
+        <div class="form-grid"><label class="f">AI model<select class="input" name="model">${s.models.map((m) => opt(m.id, `${m.label} ($${m.in} / $${m.out} per million tokens)`, st.model)).join('')}</select></label>
         <label class="f">Monthly spend cap (US dollars)<input class="input" name="cap" type="number" min="0" max="1000" step="1" value="${esc(st.monthly_cap_usd)}" data-noi18n></label></div>
         <label class="switch"><input type="checkbox" name="brief_enabled" ${st.brief_enabled ? 'checked' : ''}><span></span><b>Write the daily brief</b></label>
         <label class="f">Daily brief after (Riyadh time)<select class="input" name="brief_hour">${Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((h) => opt(h, h + ':00', st.brief_hour)).join('')}</select></label>

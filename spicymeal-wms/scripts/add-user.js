@@ -19,8 +19,8 @@ if (db.prepare('SELECT id FROM users WHERE email=?').get(args.email)) {
   console.error('That username already exists. To give it a new password: npm run reset-password -- ' + args.email);
   process.exit(1);
 }
-if (!['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN'].includes(args.role) || !args.name) {
-  console.error('Required for new users: --name and --role (BRANCH | WAREHOUSE_MANAGER | ACCOUNTANT | CFO | MAINT_SUPERVISOR | TECHNICIAN)');
+if (!['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'HR_MANAGER'].includes(args.role) || !args.name) {
+  console.error('Required for new users: --name and --role (BRANCH | WAREHOUSE_MANAGER | ACCOUNTANT | CFO | MAINT_SUPERVISOR | TECHNICIAN | HR_MANAGER)');
   process.exit(1);
 }
 let branchId = null;
