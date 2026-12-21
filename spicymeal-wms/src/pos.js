@@ -323,7 +323,12 @@ function checkOrder(o) {
     status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null };
 }
 
+// Takes the sale's row lock for the rest of the transaction (Postgres: concurrent refunds or a void of the same sale wait
+// here and then read what the other committed; SQLite's BEGIN IMMEDIATE already runs one writer at a time).
+const lockSale = (db, uuid) => db.prepare('UPDATE pos_orders SET status=status WHERE uuid=?').run(uuid);
+
 function saveOrder(db, user, t, o) {
+  lockSale(db, o.uuid);
   const have = db.prepare('SELECT * FROM pos_orders WHERE uuid=?').get(o.uuid);
   if (have) {
     if (have.terminal_id !== t.id) throw conflict('This order belongs to another till');
@@ -440,6 +445,7 @@ function checkRefund(r) {
 }
 
 function saveRefund(db, user, t, r) {
+  lockSale(db, r.order_uuid); // before reading what was already given back, so two tills cannot both give the same items back
   const have = db.prepare('SELECT terminal_id FROM pos_refunds WHERE uuid=?').get(r.uuid);
   if (have) { if (have.terminal_id !== t.id) throw conflict('This refund belongs to another till'); return 'duplicate'; }
   const o = db.prepare('SELECT * FROM pos_orders WHERE uuid=?').get(r.order_uuid);

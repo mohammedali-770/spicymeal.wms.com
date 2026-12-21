@@ -24,10 +24,10 @@ function daily(db, user, q = {}) {
   const scope = (a) => `${a}.created_at >= ? AND ${a}.created_at < ? AND ${a}.training=?${branchId ? ` AND ${a}.branch_id=?` : ''}`;
   const args = [start, end, training, ...(branchId ? [branchId] : [])];
 
-  const orders = db.prepare(`SELECT o.id, o.order_type, o.status, o.created_at, o.subtotal_h, o.discount_h, o.total_h, o.vat_h, c.name AS cashier
-      FROM pos_orders o LEFT JOIN pos_cashiers c ON c.id=o.cashier_id WHERE ${scope('o')}`).all(...args);
+  const orders = db.prepare(`SELECT o.id, o.order_type, o.status, o.created_at, o.subtotal_h, o.discount_h, o.total_h, o.vat_h, o.cashier_id, o.status_cashier_id
+      FROM pos_orders o WHERE ${scope('o')}`).all(...args);
   const pays = db.prepare(`SELECT p.method, SUM(p.amount_h) h FROM pos_payments p JOIN pos_orders o ON o.id=p.order_id WHERE ${scope('o')} AND o.status='PAID' GROUP BY p.method`).all(...args);
-  const refunds = db.prepare(`SELECT f.id, f.created_at, f.amount_h, f.vat_h, c.name AS cashier FROM pos_refunds f LEFT JOIN pos_cashiers c ON c.id=f.cashier_id WHERE ${scope('f')}`).all(...args);
+  const refunds = db.prepare(`SELECT f.id, f.created_at, f.amount_h, f.vat_h, f.cashier_id FROM pos_refunds f WHERE ${scope('f')}`).all(...args);
   const back = db.prepare(`SELECT p.method, SUM(p.amount_h) h FROM pos_refund_payments p JOIN pos_refunds f ON f.id=p.refund_id WHERE ${scope('f')} GROUP BY p.method`).all(...args);
   const sold = db.prepare(`SELECT l.menu_item_id, l.name_en, l.name_ar, l.size, SUM(l.qty) qty, SUM(l.total_h) h FROM pos_order_lines l JOIN pos_orders o ON o.id=l.order_id
       WHERE ${scope('o')} AND o.status='PAID' GROUP BY l.menu_item_id, l.name_en, l.name_ar, l.size`).all(...args);
@@ -57,17 +57,25 @@ function daily(db, user, q = {}) {
     const p = paid.filter((o) => o.order_type === t);
     return { order_type: t, orders: p.length, sales_h: sum(p, 'total_h') };
   }).filter((x) => x.orders);
-  const people = [...new Set([...orders.map((o) => o.cashier), ...refunds.map((r) => r.cashier)])];
-  const byCashier = people.map((c) => {
-    const p = paid.filter((o) => o.cashier === c), f = refunds.filter((r) => r.cashier === c);
-    return { cashier: c || '?', orders: p.length, sales_h: sum(p, 'total_h'), refunds: f.length, refunds_h: sum(f, 'amount_h'), voids: voided.filter((o) => o.cashier === c).length };
+  // by cashier id (names repeat across branches); a void counts for the cashier who voided, a refund for the one who gave it
+  const voidBy = (o) => o.status_cashier_id || o.cashier_id;
+  const ids = [...new Set([...paid.map((o) => o.cashier_id), ...voided.map(voidBy), ...refunds.map((r) => r.cashier_id)])].filter((x) => x != null);
+  const who = new Map(ids.length ? db.prepare(`SELECT c.id, c.name, b.branch_name FROM pos_cashiers c LEFT JOIN branches b ON b.id=c.branch_id
+      WHERE c.id IN (${ids.map(() => '?').join(',')})`).all(...ids).map((c) => [Number(c.id), c]) : []);
+  const byCashier = ids.map((id) => {
+    const p = paid.filter((o) => o.cashier_id === id), f = refunds.filter((r) => r.cashier_id === id);
+    const c = who.get(Number(id));
+    return { cashier_id: id, cashier: c?.name || '?', branch_name: c?.branch_name || null, orders: p.length, sales_h: sum(p, 'total_h'),
+      refunds: f.length, refunds_h: sum(f, 'amount_h'), voids: voided.filter((o) => voidBy(o) === id).length };
   }).sort((a, b) => b.sales_h - a.sales_h);
   const key = (x) => `${x.menu_item_id || ''}|${x.name_en || ''}|${x.size || ''}`;
   const backBy = new Map(given.map((x) => [key(x), n(x.qty)]));
   const topItems = sold.map((x) => ({ name_en: x.name_en, name_ar: x.name_ar, size: x.size, qty: n(x.qty), sales_h: n(x.h), qty_back: backBy.get(key(x)) || 0 }))
     .sort((a, b) => b.sales_h - a.sales_h).slice(0, 30);
   // shifts opened in the period: reuse the shift screen's cash sums (they already take cash refunds off)
-  const shifts = POS.shifts(db, user, { from: S.addDays(from, -1), to, training: q.training })
+  // the shift screen works in calendar days: ask one more day on both sides, then keep the business days of the period
+  // (a shift opened at 03:30 Riyadh on the day after `to` still belongs to `to`)
+  const shifts = POS.shifts(db, user, { from: S.addDays(from, -1), to: S.addDays(to, 1), training: q.training })
     .shifts.filter((s) => businessDay(s.opened_at) >= from && businessDay(s.opened_at) <= to && (!branchId || s.branch_id === branchId));
   const branches = db.prepare('SELECT DISTINCT b.id, b.branch_name FROM pos_terminals t JOIN branches b ON b.id=t.branch_id ORDER BY b.branch_name').all();
   return { from, to, branch_id: branchId, training: !!training, branches, totals, days, by_method: byMethod, by_type: byType, by_cashier: byCashier, top_items: topItems, shifts };

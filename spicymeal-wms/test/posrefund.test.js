@@ -96,24 +96,32 @@ test('refund: cash refunds come out of the refunding cashier’s shift; the offi
 });
 
 test('report: business days, sales less refunds by payment, type, cashier and item; voids apart; accountants may see it', () => {
-  const { db, admin, acc, br1, req } = setup();
+  const { db, admin, acc, br1, br2, b1, b2, req, req2 } = setup();
   const a = sale();
   const b = sale({ seq: 2, order_type: 'DELIVERY', created_at: '2026-12-21T00:30:00.000Z', payments: [{ method: 'CASH', amount_h: 3200 }] }); // 03:30 Riyadh: still the 20th
   const c = sale({ seq: 3, created_at: '2026-12-21T05:00:00.000Z', payments: [{ method: 'CARD', amount_h: 3200 }] }); // the 21st
   const v = sale({ seq: 4 });
   one(POS.sync(db, br1, req, { orders: [a, b, c, v] }));
-  one(POS.sync(db, br1, req, { orders: [{ ...v, status: 'VOIDED', status_cashier_id: 1, status_reason: 'TEST', status_at: '2026-12-20T10:00:00.000Z' }] }));
+  one(POS.sync(db, br1, req, { orders: [{ ...v, status: 'VOIDED', status_cashier_id: 2, status_reason: 'TEST', status_at: '2026-12-20T10:00:00.000Z' }] }));
   one(POS.sync(db, br1, req, { refunds: [refund(a, [{ line_seq: 2, qty: 1 }], 659, [{ method: 'CARD', amount_h: 659 }])] }));
+  // a shift opened at 03:30 Riyadh on the 21st belongs to the business day of the 20th
+  one(POS.sync(db, br1, req, { shifts: [{ uuid: crypto.randomUUID(), cashier_id: 1, opened_at: '2026-12-21T00:30:00.000Z', opening_cash_h: 5000 }] }));
+  // a cashier with the same name in another branch is another person
+  const twin = POS.createCashier(db, admin, { branch_id: b2.id, name: 'TEST Cashier One' });
+  one(POS.sync(db, br2, req2, { orders: [sale({ cashier_id: twin.id, payments: [{ method: 'CASH', amount_h: 3200 }] })] }));
   assert.throws(() => PR.daily(db, br1, {}), /Only the administrator/);
   assert.throws(() => PR.daily(db, admin, { from: '2026-12-01', to: '2027-01-15' }), /at most 31 days/);
-  const r = PR.daily(db, acc, { from: '2026-12-20', to: '2026-12-21' });
+  assert.equal(PR.daily(db, admin, { from: '2026-12-20', to: '2026-12-20' }).shifts.length, 1, 'the after-midnight shift is in its business day');
+  const all = PR.daily(db, admin, { from: '2026-12-20', to: '2026-12-21' });
+  assert.equal(all.by_cashier.filter((x) => x.cashier === 'TEST Cashier One').length, 2, 'same name, two branches, two rows');
+  const r = PR.daily(db, acc, { from: '2026-12-20', to: '2026-12-21', branch_id: String(b1.id) });
   assert.deepEqual(r.days.map((d) => [d.day, d.orders, d.sales_h, d.refunds_h, d.net_h, d.voids]), [['2026-12-20', 2, 6400, 659, 5741, 1], ['2026-12-21', 1, 3200, 0, 3200, 0]]);
   assert.equal(r.totals.net_h, 9600 - 659);
   assert.equal(r.totals.discount_h, 600);
   assert.equal(r.totals.net_vat_h, 3 * POS.internal.vatOf(3200) - POS.internal.vatOf(659));
   assert.deepEqual(r.by_method.map((m) => [m.method, m.sales_h, m.refunds_h, m.net_h]), [['CASH', 5200, 0, 5200], ['CARD', 4400, 659, 3741], ['OTHER', 0, 0, 0]]);
   assert.deepEqual(r.by_type.map((t) => [t.order_type, t.orders]), [['PICKUP', 2], ['DELIVERY', 1]]);
-  assert.deepEqual(r.by_cashier.map((x) => [x.cashier, x.orders, x.refunds, x.voids]).sort(), [['TEST Cashier One', 3, 0, 1], ['TEST Cashier Two', 0, 1, 0]]);
+  assert.deepEqual(r.by_cashier.map((x) => [x.cashier, x.orders, x.refunds, x.voids]).sort(), [['TEST Cashier One', 3, 0, 0], ['TEST Cashier Two', 0, 1, 1]], 'the void counts for the cashier who voided');
   const hummus = r.top_items.find((i) => i.name_en === 'TEST Hummus');
   assert.deepEqual([hummus.qty, hummus.qty_back], [3, 1]);
   assert.equal(PR.daily(db, admin, { from: '2026-12-21', to: '2026-12-21' }).totals.orders, 1);

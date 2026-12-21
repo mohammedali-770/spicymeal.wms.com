@@ -114,7 +114,7 @@ async function posReport(main, q, top) {
       ${card('By order type', '', tbl([['Order type'], ['Orders', 1], ['Sales', 1]],
         o.by_type.map((x) => `<tr><td>${POS_TYPES[x.order_type] || esc(x.order_type)}</td>${count(x.orders)}${money(x.sales_h)}</tr>`), 'No sales in this period.'))}</div>
     ${card('By cashier', 'Refunds and voids are counted for the cashier who gave them.', tbl([['Cashier'], ['Orders', 1], ['Sales', 1], ['Refunds', 1], ['Refunded', 1], ['Voided', 1]],
-      o.by_cashier.map((c) => `<tr><td data-noi18n>${esc(c.cashier)}</td>${count(c.orders)}${money(c.sales_h)}${count(c.refunds)}${money(c.refunds_h)}${count(c.voids)}</tr>`), 'No sales in this period.'))}
+      o.by_cashier.map((c) => `<tr><td data-noi18n>${esc(c.cashier)}${c.branch_name && !o.branch_id ? ` · ${esc(c.branch_name)}` : ''}</td>${count(c.orders)}${money(c.sales_h)}${count(c.refunds)}${money(c.refunds_h)}${count(c.voids)}</tr>`), 'No sales in this period.'))}
     ${card('Top items', 'The 30 items that sold most, with how many were given back.', tbl([['Item'], ['Sold', 1], ['Sales', 1], ['Given back', 1]],
       o.top_items.map((i) => `<tr><td data-noi18n>${esc(itemName(i))}</td>${count(i.qty)}${money(i.sales_h)}${count(i.qty_back || '—')}</tr>`), 'No sales in this period.'))}
     ${card('Shift cash', 'Expected = opening cash + cash sales − cash refunds; counted blind by the cashier.', tbl([['Branch and till'], ['Opened'], ['Opening cash', 1], ['Cash sales', 1], ['Cash refunds', 1], ['Cash expected', 1], ['Cash counted', 1], ['Short / over', 1]],
@@ -127,7 +127,7 @@ async function posReport(main, q, top) {
     { name: tr('By day'), header: ['Business day', 'Orders', 'Sales', 'Discounts', 'Refunds', 'Net sales', 'VAT', 'Voided'].map(tr), rows: o.days.map((d) => [d.day, d.orders, r(d.sales_h), r(d.discount_h), r(d.refunds_h), r(d.net_h), r(d.vat_h), d.voids]) },
     { name: tr('By payment'), header: ['Payment', 'Sales', 'Refunds', 'Net'].map(tr), rows: o.by_method.map((m) => [tr(POS_METHODS[m.method]), r(m.sales_h), r(m.refunds_h), r(m.net_h)]) },
     { name: tr('By order type'), header: ['Order type', 'Orders', 'Sales'].map(tr), rows: o.by_type.map((x) => [tr(POS_TYPES[x.order_type] || x.order_type), x.orders, r(x.sales_h)]) },
-    { name: tr('By cashier'), header: ['Cashier', 'Orders', 'Sales', 'Refunds', 'Refunded', 'Voided'].map(tr), rows: o.by_cashier.map((c) => [c.cashier, c.orders, r(c.sales_h), c.refunds, r(c.refunds_h), c.voids]) },
+    { name: tr('By cashier'), header: ['Cashier', 'Branch', 'Orders', 'Sales', 'Refunds', 'Refunded', 'Voided'].map(tr), rows: o.by_cashier.map((c) => [c.cashier, c.branch_name || '', c.orders, r(c.sales_h), c.refunds, r(c.refunds_h), c.voids]) },
     { name: tr('Top items'), header: ['Item', 'Sold', 'Sales', 'Given back'].map(tr), rows: o.top_items.map((i) => [itemName(i), i.qty, r(i.sales_h), i.qty_back]) },
     { name: tr('Shift cash'), header: ['Branch', 'Till', 'Cashier', 'Opened', 'Opening cash', 'Cash sales', 'Cash refunds', 'Cash expected', 'Cash counted', 'Short / over'].map(tr),
       rows: o.shifts.map((s) => [s.branch_name, s.till_name, s.opened_by || '', s.opened_at, r(s.opening_cash_h), r(s.cash_sales_h), r(s.cash_refunds_h), r(s.cash_expected_h), s.cash_counted_h == null ? '' : r(s.cash_counted_h), s.diff_h == null ? '' : r(s.diff_h)]) },
