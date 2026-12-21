@@ -19,7 +19,7 @@ Each person has their own login and sees only the applications and screens their
 | Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings |
 | Cash Collector (part time) | Receives the cash from each branch, counts it against the till closings, deposits it in the bank |
 | CFO | Approves and pays, sets budgets, closes the months |
-| Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
+| Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
 | Technician | Sees and finishes their own jobs |
 | Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check |
 | Administrator | Users, branches, items, settings, staff and schedules |
@@ -160,7 +160,12 @@ Each person has their own login and sees only the applications and screens their
   receipt (up to 3 photos of it), count the box and take money back.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
-  gain or loss.
+  gain or loss. A fixed asset linked to its maintenance record opens that record's page.
+- **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
+  state, what it was bought for, depreciation so far, book value, what maintenance has spent on it and the cost of
+  owning it so far, with Excel export. It points out equipment that is not in Fixed Assets, equipment retired by
+  maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
+  with no maintenance record.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   and paid.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
@@ -303,7 +308,22 @@ marketing copies the text from here, does it on Instagram, and records what happ
   automatically before each due date.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
   expiring soon or expired, with a renewal job in one press.
-- **Vehicles & Equipment.** Each with its jobs and costs. A vehicle can be linked to its driver.
+- **Vehicles & Equipment (equipment register).** Every vehicle and piece of equipment gets an asset code (EQ-0001,
+  VH-0001), a type (fryer, oven, freezer, air conditioner, van…), brand, model, plate or serial number, when and from
+  whom it was bought, a warranty end date and a status: working, out of order, under repair or retired. A vehicle can
+  be linked to its driver. Moves between branches, the warehouse, the factory and head office, and every status
+  change, are kept as its history, which can never be changed or deleted. Find by code, name, serial or brand;
+  filter by type, place and status; export to Excel.
+- **Jobs keep the status up to date.** Reporting a problem with "It has stopped working" ticked marks the asset out
+  of order; starting the work marks it under repair; closing the last open job on it marks it working again. The
+  supervisor can also set the status by hand (retiring needs a reason).
+- **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
+  spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).
+  A branch, manager or driver sees the page of their own equipment and can report a problem on it from there.
+- **QR labels.** The supervisor prints a sheet of labels. Scanning one with a phone camera, or with "Scan label" in
+  the system, opens the asset's page. Branches see their own equipment under Maintenance → Equipment.
+- **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
+  next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They

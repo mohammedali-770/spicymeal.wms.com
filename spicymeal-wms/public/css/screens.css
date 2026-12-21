@@ -620,3 +620,12 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
   .ml-line { grid-template-columns: 1fr; gap: 4px; }
   .ml-cc-btns { margin: 0; }
 }
+
+/* QR labels for vehicles and equipment (assets.js): a sheet of labels to print, cut out and stick on */
+.asset-labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.asset-label { display: flex; gap: 10px; align-items: center; padding: 10px; background: #fff; color: #000; border: 1px dashed #999; border-radius: 6px; break-inside: avoid; }
+.asset-label img { width: 96px; height: 96px; flex: none; }
+.asset-label .al-code { font: 700 18px/1.2 ui-monospace, monospace; }
+.asset-label .al-name { font-weight: 600; }
+.asset-label .al-place, .asset-label .al-co { font-size: 12px; color: #444; }
+@media print { .asset-labels { grid-template-columns: repeat(3, 1fr); gap: 4mm; } .asset-label { border-color: #bbb; } }
