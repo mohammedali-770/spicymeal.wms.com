@@ -34,6 +34,16 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   what happens next with its buttons (start, done, check & close, send back, reject, cancel), the facts, assign & plan,
   cost, parts from stock, notes and history. Same API as the website (`/api/maint/*`). Documents, schedules, vehicles
   and technicians registers still open the website.
+- **Orders & Delivery:** the branch's Daily Order (open orders by day, Start new order), the day's order with factory and
+  warehouse items in one list (steppers, search, only items I entered, quick fill from the last or usual order, save
+  draft or send), My Orders, Receiving (on the way, recently received) and confirming a delivery (quantities start at
+  what was sent, differences, note, up to 3 photos shrunk to 1280 px). The order page shows the steps, the cars, receiving
+  differences and photos, and the items. The warehouse or factory manager gets Daily Orders (date, status and branch
+  filters, branches not ordered) and reviews an order on its page (accepted quantity against stock, stock after,
+  reorder, Accept & finalize, Reject with a reason, Save changes), and Drivers & Picking (sections to cars, needs a
+  car, each car's load and stops, Mark loaded). Website links such as `#/orders/12` or `#/receive/12` open these
+  screens with their parameters (`ordersRoute` in `src/lib/orders-core.ts`). Usual cars and routes, adding drivers and
+  printing sheets stay on the website.
 - **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
   day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
   report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,
