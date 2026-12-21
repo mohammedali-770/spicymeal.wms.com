@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SupplierPick } from '@/components/BuyUi';
 import { Choose } from '@/components/Choose';
@@ -35,6 +35,16 @@ export default function POEditor() {
   const [lines, setLines] = useState<PoDraftLine[]>([blank()]);
   const [busy, setBusy] = useState('');
   const [started, setStarted] = useState(false);
+  // What the form held when it opened, to ask before leaving with unsaved changes.
+  const snap = () => JSON.stringify([supplier.trim(), expected, note.trim(), lines.map((l) => [l.item, l.qty, l.price]).filter((l) => l.some(Boolean))]);
+  const base = useRef<string | null>(null);
+  useEffect(() => { if (base.current === null && (started || (!p.id && p.suggest === undefined))) base.current = snap(); }); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = base.current !== null && base.current !== snap();
+  const leave = () => {
+    const go = () => (router.canGoBack() ? router.back() : router.replace('/buy'));
+    if (!dirty) return go();
+    Alert.alert(t('Leave without saving?'), t('The order you entered is not saved.'), [{ text: t('Stay'), style: 'cancel' }, { text: t('Leave'), style: 'destructive', onPress: go }]);
+  };
 
   // Start from the draft being edited, or from a suggested order.
   useEffect(() => {
@@ -85,7 +95,7 @@ export default function POEditor() {
   const ok = !r.bad && r.lines.length > 0 && !!supplier.trim();
   return (
     <Screen>
-      <TopBar title={p.id && po.data ? t('Edit {n}', { n: po.data.number }) : t('New purchase order')} icon="document-text" onBack={() => (router.canGoBack() ? router.back() : router.replace('/buy'))} />
+      <TopBar title={p.id && po.data ? t('Edit {n}', { n: po.data.number }) : t('New purchase order')} icon="document-text" onBack={leave} />
       {err ? <Failed error={err} retry={() => { void hints.refetch(); if (p.id) void po.refetch(); }} /> : loading || !h ? <Loading /> : (
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 30 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">

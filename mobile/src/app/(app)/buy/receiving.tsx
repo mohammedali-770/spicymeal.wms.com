@@ -36,6 +36,12 @@ export default function SupplierReceiving() {
   const [lines, setLines] = useState<InLine[]>([blank()]);
   const [busy, setBusy] = useState(false);
   const [send, dupSheet] = useSendReceipt();
+  const dirty = !!supplier.trim() || !!inv.trim() || !!note.trim() || lines.some((l) => l.item || l.qty || l.price || l.expiry || l.lot || l.kg);
+  const leave = () => {
+    const go = () => (router.canGoBack() ? router.back() : router.replace('/'));
+    if (!dirty) return go();
+    Alert.alert(t('Leave without saving?'), t('The delivery you entered is not saved.'), [{ text: t('Stay'), style: 'cancel' }, { text: t('Leave'), style: 'destructive', onPress: go }]);
+  };
   const r = readInLines(lines);
   const opts = (items.data ?? []).map((i) => ({ value: String(i.id), label: `${i.item_code} ${i.item_name}`, sub: i.item_name_ar ?? undefined, group: i.category }));
   const byId = new Map((items.data ?? []).map((i) => [String(i.id), i]));
@@ -58,7 +64,7 @@ export default function SupplierReceiving() {
 
   return (
     <Screen>
-      <TopBar title={t(fac ? 'Purchases' : 'Supplier Receiving')} icon="file-tray-full" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <TopBar title={t(fac ? 'Purchases' : 'Supplier Receiving')} icon="file-tray-full" onBack={leave} />
       {items.isPending || sups.isPending ? <Loading /> : items.isError || sups.isError ? <Failed error={(items.error ?? sups.error)!} retry={() => { void items.refetch(); void sups.refetch(); }} /> : (
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 30 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">

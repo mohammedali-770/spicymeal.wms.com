@@ -1445,6 +1445,9 @@ const AR: Record<string, string> = {
   'Check removed': 'تمت إزالة التدقيق',
   '+ Expiry date, batch no. and weight': '+ تاريخ الانتهاء ورقم الدفعة والوزن',
   '+ Expiry date and batch no.': '+ تاريخ الانتهاء ورقم الدفعة',
+  'The order you entered is not saved.': 'الطلب الذي أدخلته لم يُحفظ.',
+  'The delivery you entered is not saved.': 'التوريد الذي أدخلته لم يُحفظ.',
+  'The invoice number and prices you entered are not saved.': 'رقم الفاتورة والأسعار التي أدخلتها لم تُحفظ.',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

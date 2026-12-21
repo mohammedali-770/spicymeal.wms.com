@@ -36,6 +36,13 @@ export default function POReceive() {
   const left = Object.fromEntries((po?.lines ?? []).map((l) => [String(l.item_id), Math.max(0, l.quantity - l.received)]));
   const poPrice = Object.fromEntries((po?.lines ?? []).map((l) => [String(l.item_id), l.unit_price_h]));
   const r = readInLines(lines, { priceRequired: true, left, poPrice });
+  const start = po ? JSON.stringify(receiveStart(po).map((l) => [l.qty, l.price])) : '';
+  const dirty = !!inv.trim() || !!note.trim() || lines.some((l) => l.expiry || l.lot || l.kg) || (lines.length > 0 && JSON.stringify(lines.map((l) => [l.qty, l.price])) !== start);
+  const leave = () => {
+    const go = () => (router.canGoBack() ? router.back() : router.replace('/buy'));
+    if (!dirty) return go();
+    Alert.alert(t('Leave without saving?'), t('The delivery you entered is not saved.'), [{ text: t('Stay'), style: 'cancel' }, { text: t('Leave'), style: 'destructive', onPress: go }]);
+  };
 
   const confirm = () => Alert.alert(t('Confirm delivery from {s}?', { s: po?.supplier_name ?? '' }), t('{n} units will be added to stock.', { n: r.units }), [
     { text: t('Cancel'), style: 'cancel' },
@@ -54,7 +61,7 @@ export default function POReceive() {
 
   return (
     <Screen>
-      <TopBar title={po ? t('Receive {n}', { n: po.number }) : t('Receive delivery')} icon="checkmark-done" onBack={() => (router.canGoBack() ? router.back() : router.replace('/buy'))} />
+      <TopBar title={po ? t('Receive {n}', { n: po.number }) : t('Receive delivery')} icon="checkmark-done" onBack={leave} />
       {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} /> : po ? (
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 30 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">

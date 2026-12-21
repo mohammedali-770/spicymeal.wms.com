@@ -31,6 +31,12 @@ export default function InvoiceDetail() {
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   useEffect(() => { if (r) { setNo(r.invoice_no ?? ''); setPrices(Object.fromEntries(r.lines.map((l) => [l.item_id, sarIn(l.unit_cost_h)]))); } }, [r]);
   const read = r ? readInvoice(r.lines, prices) : { bad: 0, total: 0 };
+  const dirty = editable && (no.trim() !== (r?.invoice_no ?? '') || r!.lines.some((l) => (prices[l.item_id] ?? '').trim() !== sarIn(l.unit_cost_h)));
+  const leave = () => {
+    const go = () => (router.canGoBack() ? router.back() : router.replace('/buy/invoices'));
+    if (!dirty) return go();
+    Alert.alert(t('Leave without saving?'), t('The invoice number and prices you entered are not saved.'), [{ text: t('Stay'), style: 'cancel' }, { text: t('Leave'), style: 'destructive', onPress: go }]);
+  };
 
   const save = async () => {
     if (read.bad) throw new Error('Use numbers like 12.50 for prices');
@@ -55,7 +61,7 @@ export default function InvoiceDetail() {
 
   return (
     <Screen>
-      <TopBar title={r ? t('Receipt #{n}', { n: r.id }) : t('Supplier invoice')} icon="document-text" onBack={() => (router.canGoBack() ? router.back() : router.replace('/buy/invoices'))} />
+      <TopBar title={r ? t('Receipt #{n}', { n: r.id }) : t('Supplier invoice')} icon="document-text" onBack={leave} />
       {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} /> : r ? (
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 30 }]} keyboardShouldPersistTaps="handled"
