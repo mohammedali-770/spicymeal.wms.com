@@ -17,6 +17,7 @@ import { useSession } from '@/lib/session';
 import { color, radius, shadow, space } from '@/lib/theme';
 import { AmountField, Chip, TillStrip } from './PosParts';
 import { PrintersSheet } from './PrintersSheet';
+import { ZatcaSheet } from './ZatcaSheet';
 
 const TYPE_LABEL: Record<OrderType, string> = { PICKUP: 'Pickup', DINE_IN: 'Dine-in', DELIVERY: 'Delivery', CALL_CENTER: 'Call centre', APP: 'Spicy Meal app', AGGREGATOR: 'Delivery app' };
 const CARD_BRANDS = ['Mada', 'Visa', 'Mastercard', 'Other'];
@@ -32,7 +33,7 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
   const [sizeOf, setSizeOf] = useState<PosItem | null>(null);
   const [paying, setPaying] = useState<'CASH' | 'CARD' | null>(null);
   const [done, setDone] = useState<{ no: string; change_h: number } | null>(null);
-  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | null>(null);
+  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | 'zatca' | null>(null);
   // slips that stopped trying on their own and wait for the cashier
   const notPrinted = stuckJobs(printing.queue).filter((j) => !j.next_at).length;
   const totals = basketTotals(basket);
@@ -59,6 +60,7 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
         <Button small kind="plain" icon="sync" label={t('Send now')} onPress={() => { void till.sync(true); }} />
         <Button small kind="plain" icon="receipt" label={t('Sales')} onPress={() => setPanel('sales')} />
         <Button small kind="plain" icon="print" label={t('Printers')} onPress={() => setPanel('printers')} />
+        <Button small kind="plain" icon={till.signs ? 'shield-checkmark' : 'document-text'} label={t('ZATCA')} onPress={() => setPanel('zatca')} />
         <Button small kind="plain" icon="lock-closed" label={t('Close shift')} onPress={() => setPanel('close')} />
         <Button small kind="plain" icon="log-out" label={t('Switch cashier')} onPress={till.signOut} />
       </View>
@@ -138,6 +140,7 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
       {paying ? <PaySheet kind={paying} totalH={totals.total_h} onClose={() => setPaying(null)} onPay={pay} /> : null}
       {panel === 'sales' ? <SalesSheet till={till} printing={printing} onClose={() => setPanel(null)} /> : null}
       {panel === 'printers' ? <PrintersSheet printing={printing} onClose={() => setPanel(null)} /> : null}
+      {panel === 'zatca' ? <ZatcaSheet till={till} onClose={() => setPanel(null)} /> : null}
       {panel === 'close' ? <CloseShiftSheet till={till} onClose={() => setPanel(null)} /> : null}
     </View>
   );
@@ -194,7 +197,8 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
   const { t, lang } = useSession();
   const [voiding, setVoiding] = useState<PosOrder | null>(null);
   const [reason, setReason] = useState('');
-  const waiting = new Set(till.outbox.orders.map((o) => o.uuid));
+  const [busy, setBusy] = useState(false);
+  const waiting = new Set([...till.outbox.orders.map((o) => o.uuid), ...(till.outbox.invoices ?? []).map((i) => i.order_uuid)]);
   return (
     <Sheet visible onClose={onClose} title={t('Sales on this till')}>
       {till.outbox.refused.length ? (
@@ -219,7 +223,8 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
           <Field label={t('Why?')} required value={reason} onChangeText={setReason} maxLength={300} />
           <View style={ui.row}>
             <Button kind="plain" label={t('Cancel')} onPress={() => setVoiding(null)} style={ui.grow} />
-            <Button label={t('Void')} disabled={!reason.trim()} style={ui.grow} onPress={() => { void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)); }} />
+            <Button label={t('Void')} busy={busy} disabled={!reason.trim() || busy} style={ui.grow}
+              onPress={() => { setBusy(true); void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)).finally(() => setBusy(false)); }} />
           </View>
         </Card>
       ) : null}

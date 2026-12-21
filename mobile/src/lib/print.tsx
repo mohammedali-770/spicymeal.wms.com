@@ -30,6 +30,7 @@ export function usePrinting(till: PosTill) {
   const ctx = (cashierName?: string | null): SlipContext => ({
     branchName: till.boot?.terminal.branch_name ?? '', tillLetter: till.boot?.terminal.letter ?? '', tillName: till.boot?.terminal.name ?? '',
     training: !!till.boot?.terminal.training, cashierName: cashierName ?? till.cashier?.name ?? null,
+    seller: till.boot?.zatca ? { name: till.boot.zatca.seller.name, vatNumber: till.boot.zatca.seller.vatNumber, env: till.boot.zatca.env } : null,
   });
   const add = async (jobs: Parameters<typeof addJobs>[1]) => { if (jobs.length) setQueue(await addJobs(printStore, jobs)); };
 

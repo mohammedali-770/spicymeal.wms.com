@@ -39,6 +39,13 @@ export const tillKey = {
   set: (k: string) => SecureStore.setItemAsync(TILL_KEY, k, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
   clear: () => SecureStore.deleteItemAsync(TILL_KEY),
 };
+// The iPad's own ZATCA signing key (it never leaves the iPad).
+const ZATCA_KEY = 'spicymeal.pos.zatca';
+export const zatcaKey = {
+  get: () => SecureStore.getItemAsync(ZATCA_KEY),
+  set: (k: string) => SecureStore.setItemAsync(ZATCA_KEY, k, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+  clear: () => SecureStore.deleteItemAsync(ZATCA_KEY),
+};
 export const posData = {
   async get<T>(key: string): Promise<T | null> { const v = await Storage.getItemAsync(`pos.${key}`); return v ? (JSON.parse(v) as T) : null; },
   async set(key: string, value: unknown) { await Storage.setItemAsync(`pos.${key}`, JSON.stringify(value)); },
