@@ -41,6 +41,12 @@ npx eas-cli@latest submit --platform all
 The first build asks for the Apple and Google accounts (First Taste Company) and creates the signing keys.
 Bundle id and package name: `com.firsttaste.spicymeal`.
 
+### iPhone to TestFlight without the command line
+
+`.eas/workflows/ios-testflight.yml` builds the iOS app and submits it to TestFlight on Expo's servers.
+Start it from the browser: on GitHub open Releases, choose "Draft a new release", create a new tag that
+starts with `ios-` (for example `ios-1.0.0-1`) on `main`, and publish. Follow the run on expo.dev under Workflows.
+
 ## Every feature of the website
 
 Every role gets an **Applications** tab that lists the same applications and screens as the website's launcher
