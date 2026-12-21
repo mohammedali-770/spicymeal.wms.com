@@ -5,11 +5,12 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { DateTimeField } from '@/components/DateTimeField';
 import { PeopleField } from '@/components/PeoplePicker';
 import { Button, Field, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { quickDates, type Option } from '@/lib/inbox-core';
+import { quickDates, riyadhToday, type Option } from '@/lib/inbox-core';
 import { useSession } from '@/lib/session';
 import { color, font, radius, space, text } from '@/lib/theme';
 
@@ -79,6 +80,11 @@ export default function NewThread() {
                       <T size="sm" weight="600" color={dueDate === v ? '#fff' : color.ink2}>{t(l)}</T>
                     </Pressable>
                   ))}
+                </View>
+                {/* any other day, with the phone's own date picker */}
+                <View style={[s.chips, { alignItems: 'center' }]}>
+                  <T size="sm" muted>{t('Another day')}</T>
+                  <DateTimeField mode="date" value={dueDate || riyadhToday()} min={riyadhToday()} onChange={setDue} label={t('Needed by')} />
                 </View>
               </View>
               <View style={{ gap: 6 }}>

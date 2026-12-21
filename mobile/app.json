@@ -71,7 +71,8 @@
         {
           "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "scheme": "spicymeal",
     "experiments": {
