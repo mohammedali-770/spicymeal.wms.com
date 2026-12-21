@@ -20,7 +20,7 @@ const categoriesOf = (list) => [...new Set(list.map((i) => i.category))];
 const SOURCE_SHORT = { WH: 'Warehouse', FAC: 'Factory' };
 const srcLabel = (code, name) => SOURCE_SHORT[code] || name || '';
 const srcTag = (code, name) => `<span class="src src-${esc(code || '')}">${esc(srcLabel(code, name))}</span>`;
-const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee' };
+const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee' };
 
 function offlineError(sending, cause) {
   const err = new Error(sending ? "Can't reach the server — check the internet connection and try again. Nothing was saved." : "Can't reach the server — check the internet connection and try again.");
@@ -147,6 +147,7 @@ const NAV = {
   EMPLOYEE: [['#/home', 'Clock In & Out', 'clock']],
   CASH_COLLECTOR: [['#/home', 'Cash Collection', 'money']],
   MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal']],
+  GR_OFFICER: [['#/home', 'Overview', 'home']],
   ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
     ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe']],
 };
@@ -162,6 +163,7 @@ const ROUTES = {
   EMPLOYEE: { home: MeClock, account: Account },
   CASH_COLLECTOR: { home: CashCollect, account: Account },
   MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, account: Account },
+  GR_OFFICER: { account: Account }, // its screens come from grRoutes (gov.js)
   ADMIN: { 'staff/schedules': StaffSchedules, 'staff/schedules/import': ScheduleImport, 'staff/schedules/build': ScheduleBuild, 'staff/schedules/:id/print': SchedulePrint, 'staff/schedules/:id': ScheduleView, staff: Staff, 'staff/new': StaffForm, 'staff/import': StaffImport, 'staff/imports': StaffImports, 'staff/check': StaffCheck, 'staff/places': StaffPlaces, 'staff/place': StaffPlace, 'staff/rules': StaffRules, 'staff/facts-import': StaffFactsImport, 'staff/:id/facts': StaffFacts, 'staff/:id/edit': StaffForm, 'staff/:id': StaffDetail, recurring: Recurring, 'recurring/new': RecurringForm, 'recurring/:id': RecurringDetail, 'recurring/:id/edit': RecurringForm, 'due-payments': DuePayments, 'due-payments/:id': DuePaymentDetail, 'change-requests': ChangeRequests, bank: BankLines, 'bank/import': BankImport, 'bank/imports': BankImports, 'bank/imports/:id': BankImports, 'bank/reconciliation': BankReconcile, 'bank/accounts': BankAccounts, 'bank/lines/:id': BankLine, 'pay-dashboard': PayDashboard, 'pay-reports': PayReports, 'pay-calendar': PayCalendar, 'pay-alerts': PayAlerts, 'cost-centers': CostCenters, 'cost-centers/import': CostCenterImport, 'cost-centers/imports': CostCenterImports, 'cost-centers/imports/:id': CostCenterImports, 'expense-categories': ExpenseCategories, home: AdminHome, dashboard: OwnerDashboard, scorecard: BranchScorecard, requests: Requests, 'requests/:id': RequestDetail, po: PurchaseOrders, 'po/:id': PODetail, losses: LossesReport, 'branch-stock': BranchStockReport, recipes: Recipes, 'yield-check': YieldCheck, users: AdminUsers, branches: AdminBranches, items: AdminItems, settings: AdminSettings, account: Account },
 };
 
@@ -217,7 +219,7 @@ async function router(quiet) {
   if (state.me.must_change_password) return renderFirstPassword();
   if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   const { path, query } = parseHash();
-  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me) };
+  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
   let page = null, params = {};
   for (const [pat, fn] of Object.entries(table)) {
     const re = new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$');
@@ -529,7 +531,7 @@ function navFor(me) {
   } else if (me.role === 'WAREHOUSE_MANAGER') {
     nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
   }
-  return [...nav, ...hrNav(me)];
+  return [...nav, ...hrNav(me), ...grNav(me)];
 }
 
 /** Grey placeholder blocks while a screen loads (instead of the word "Loading…"). */
@@ -717,7 +719,7 @@ function renderShell(path) {
   const me = state.me;
   const nav = navFor(me);
   const top = path.split('/')[0], onPanel = top === 'panel';
-  const isOn = (href) => (top === 'hr' || top === 'me' ? hrIsOn(path, href, nav) : href.slice(2) === top) || (top === 'receive' && href === '#/receiving') || (top === 'orders' && href === '#/orders' && !isFin()) || (top === 'statement' && href === '#/summary') || (top === 'maintenance' && href === (isSupv() ? '#/jobs' : isFin() ? '#/maint-bills' : '#/maintenance')) || (top === 'inventory' && href === '#/inventory') || (top === 'drivers' && href === '#/drivers') || (top === 'assets' && href === (isSupv() ? '#/assets' : ['ACCOUNTANT', 'CFO', 'ADMIN'].includes(state.me?.role) ? '#/asset-register' : '#/maintenance')) || (top === 'asset-labels' && href === '#/assets') || BOOK_PARENT[top] === href;
+  const isOn = (href) => (top === 'hr' || top === 'me' ? hrIsOn(path, href, nav) : top === 'gr' ? grIsOn(path, href, nav) : href.slice(2) === top) || (top === 'receive' && href === '#/receiving') || (top === 'orders' && href === '#/orders' && !isFin()) || (top === 'statement' && href === '#/summary') || (top === 'maintenance' && href === (isSupv() ? '#/jobs' : isFin() ? '#/maint-bills' : '#/maintenance')) || (top === 'inventory' && href === '#/inventory') || (top === 'drivers' && href === '#/drivers') || (top === 'assets' && href === (isSupv() ? '#/assets' : ['ACCOUNTANT', 'CFO', 'ADMIN'].includes(state.me?.role) ? '#/asset-register' : '#/maintenance')) || (top === 'asset-labels' && href === '#/assets') || BOOK_PARENT[top] === href;
   if (!$('.shell')) {
     peek.list = null; peek.base = null; document.body.classList.remove('peek-open'); // a new sign-in starts with nothing open beside a list
     $('#app').innerHTML = `<div class="shell">

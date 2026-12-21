@@ -1,6 +1,7 @@
 'use strict';
 // Maintenance: requests (anyone) and mandatory jobs (supervisor), technicians / contractors,
 // repeating schedules, government documents with expiry dates, and costs that feed payment requests.
+// The GR officer (government relations, src/gov.js) also keeps the government documents.
 
 const S = require('./services');
 const A = require('./assets');
@@ -10,6 +11,7 @@ const SUP = 'MAINT_SUPERVISOR';
 const TECH = 'TECHNICIAN';
 const ACC = 'ACCOUNTANT';
 const CFO = 'CFO';
+const GRO = 'GR_OFFICER';
 
 const CATEGORIES = [
   ['VEHICLE', 'Cars & vehicles'], ['HARDWARE', 'Hardware & equipment'], ['SOFTWARE', 'Software & systems'],
@@ -19,7 +21,8 @@ const CATEGORIES = [
 const CAT = new Map(CATEGORIES);
 const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
 const DOC_TYPES = ['Municipality license (Baladiya)', 'Civil Defense certificate', 'Commercial Registration (CR)', 'Chamber of Commerce',
-  'Health certificates', 'Vehicle registration (Istimara)', 'Vehicle insurance', 'Periodic vehicle inspection (Fahas)', 'Operating card', 'Other'];
+  'Health certificates', 'Vehicle registration (Istimara)', 'Vehicle insurance', 'Periodic vehicle inspection (Fahas)', 'Operating card',
+  'Signboard license', 'Zakat certificate', 'VAT registration certificate', 'Qiwa establishment file', 'Muqeem subscription', 'Other'];
 const LOCS = ['BRANCH', 'WAREHOUSE', 'FACTORY', 'COMPANY'];
 const OPEN_STATES = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE'];
 const ACTIVE_PR = "('SUBMITTED','APPROVED','PAID')";
@@ -28,6 +31,9 @@ const str = (v, max) => (v === undefined || v === null ? null : String(v).trim()
 const isSup = (u) => u.role === SUP;
 const canSeeAll = (u) => [SUP, ACC, CFO].includes(u.role);
 const supOnly = (u) => { if (!isSup(u)) throw new AppError(403, 'Only the maintenance supervisor can do this'); };
+// government documents: the maintenance supervisor and the GR officer keep them
+const docKeeper = (u) => isSup(u) || u.role === GRO;
+const docOnly = (u) => { if (!docKeeper(u)) throw new AppError(403, 'Only the maintenance supervisor or the GR officer can do this'); };
 const riyadhDate = (col) => `date(${col}, '+3 hours')`;
 
 const LOC_NAME = `CASE j.location_type WHEN 'BRANCH' THEN b.branch_name WHEN 'WAREHOUSE' THEN 'Warehouse' WHEN 'FACTORY' THEN 'Factory' ELSE 'Company' END`;
@@ -92,7 +98,7 @@ function assetsFor(db, user) {
   const rows = db.prepare(`SELECT a.*, b.branch_name, d.name AS driver_name FROM maint_assets a
     LEFT JOIN branches b ON b.id=a.branch_id LEFT JOIN drivers d ON d.id=a.driver_id
     WHERE a.active=1 ORDER BY a.kind DESC, a.name`).all();
-  if (canSeeAll(user) || user.role === TECH) return rows;
+  if (canSeeAll(user) || user.role === TECH || user.role === GRO) return rows;
   if (user.role === 'BRANCH') return rows.filter((a) => a.location_type === 'BRANCH' && a.branch_id === user.branch_id);
   if (user.role === 'WAREHOUSE_MANAGER') return rows.filter((a) => a.kind === 'VEHICLE' || a.location_type === (whOf(user) === 2 ? 'FACTORY' : 'WAREHOUSE'));
   if (user.role === 'DRIVER') return rows.filter((a) => a.kind === 'VEHICLE').sort((x, y) => (y.driver_id === user.driver_id) - (x.driver_id === user.driver_id));
@@ -116,7 +122,7 @@ function resolveLocation(db, user, body) {
   if (body.asset_id) {
     asset = db.prepare('SELECT * FROM maint_assets WHERE id=? AND active=1').get(id(body.asset_id, 'asset'));
     if (!asset) throw bad('Unknown vehicle / equipment');
-    if (!isSup(user) && !assetsFor(db, user).some((a) => a.id === asset.id)) throw bad('You cannot report on that vehicle / equipment');
+    if (!docKeeper(user) && !assetsFor(db, user).some((a) => a.id === asset.id)) throw bad('You cannot report on that vehicle / equipment');
   }
   let loc, branchId = null;
   if (user.role === 'BRANCH') { loc = 'BRANCH'; branchId = user.branch_id; }
@@ -577,7 +583,7 @@ function docStatus(d, t = today()) {
   return 'VALID';
 }
 function listDocuments(db, user) {
-  if (!canSeeAll(user)) throw new AppError(403, 'Supervisor only');
+  if (!canSeeAll(user) && user.role !== GRO) throw new AppError(403, 'Supervisor only');
   const t = today();
   return db.prepare(`SELECT d.*, ${LOC_NAME.replace(/j\./g, 'd.')} AS location_name, a.name AS asset_name, a.tag AS asset_tag, u.name AS updated_by_name,
       (SELECT j.id FROM maint_jobs j WHERE j.document_id=d.id AND j.status IN (${IN(OPEN_STATES)}) ORDER BY j.id DESC LIMIT 1) AS open_job_id,
@@ -588,7 +594,7 @@ function listDocuments(db, user) {
 }
 
 function saveDocument(db, user, docId, body) {
-  supOnly(user);
+  docOnly(user);
   return db.tx(() => {
     const cur = docId ? db.prepare('SELECT * FROM maint_documents WHERE id=?').get(id(docId)) : null;
     if (docId && !cur) throw notFound('Document not found');
@@ -615,7 +621,7 @@ function saveDocument(db, user, docId, body) {
 }
 
 function renewDocument(db, user, docId, { expires_on, reference_no, issued_on, note: text }) {
-  supOnly(user);
+  docOnly(user);
   return db.tx(() => {
     const d = db.prepare('SELECT * FROM maint_documents WHERE id=?').get(id(docId));
     if (!d) throw notFound('Document not found');
@@ -772,7 +778,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  CATEGORIES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
   listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

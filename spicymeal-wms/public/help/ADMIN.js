@@ -1271,6 +1271,35 @@ H("sma-banners", "ADMIN", {
     ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
+H("gr", "ADMIN", {
+  title: ["Government Relations","العلاقات الحكومية"],
+  what: ["What the GR officer watches: every government paper that expires, read only for you.","ما يتابعه موظف العلاقات الحكومية: كل وثيقة حكومية تنتهي، للاطلاع فقط."],
+  steps: [
+    ["Red tiles are expired papers and late GR tasks.","المربعات الحمراء هي الوثائق المنتهية والمهام المتأخرة."],
+    ["Open **GR Tasks** and **Government Fees** from the menu to see the work and what it cost.","افتح **مهام العلاقات الحكومية** و**الرسوم الحكومية** من القائمة لرؤية العمل وتكلفته."]
+  ],
+  tips: [],
+});
+H("gr/tasks", "GR_OFFICER ADMIN", {
+  title: ["GR Tasks","مهام العلاقات الحكومية"],
+  what: ["Renewals, visas and other government work, each with a due date.","التجديدات والتأشيرات وغيرها من المعاملات الحكومية، لكل منها تاريخ استحقاق."],
+  steps: [
+    ["Press **New task** for work that is not linked to a paper on the board, such as an exit re-entry visa.","اضغط **مهمة جديدة** لعمل غير مرتبط بوثيقة في القائمة، مثل تأشيرة خروج وعودة.","#gtadd"],
+    ["For an exit re-entry visa, fill **Must be back by**: it turns red when the person is late.","لتأشيرة الخروج والعودة املأ **يجب العودة قبل**، ويظهر بالأحمر عند تأخر الموظف."],
+    ["Tap a row to open the task, record a fee, mark it done or cancel it.","اضغط على أي سطر لفتح المهمة وتسجيل رسم أو إنهائها أو إلغائها."]
+  ],
+  tips: [],
+});
+H("gr/fees", "GR_OFFICER ADMIN ACCOUNTANT CFO", {
+  title: ["Government Fees","الرسوم الحكومية"],
+  what: ["Government fees paid by GR. Accounts post each one to the books.","الرسوم الحكومية التي دفعتها العلاقات الحكومية، وتقوم الحسابات بترحيل كل منها إلى الدفاتر."],
+  steps: [
+    ["GR: press **Record a fee** with the type, amount, date and SADAD number.","العلاقات الحكومية: اضغط **تسجيل رسم** مع النوع والمبلغ والتاريخ ورقم سداد.","#gfadd"],
+    ["Accounts: press **Post to the books** and choose the bank or cash account it was paid from.","الحسابات: اضغط **ترحيل إلى الدفاتر** واختر حساب البنك أو النقد الذي دُفع منه."],
+    ["A fee typed by mistake is cancelled with a reason before it is posted; nothing is deleted.","الرسم المدخل خطأً يُلغى مع ذكر السبب قبل ترحيله، ولا يُحذف شيء."]
+  ],
+  tips: [],
+});
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
   what: ["Your starting screen: a search box, your favourite and recent screens, and one card for each application you can open.","شاشة البداية: مربع بحث، وشاشاتك المفضلة والأخيرة، وبطاقة لكل تطبيق يمكنك فتحه."],
