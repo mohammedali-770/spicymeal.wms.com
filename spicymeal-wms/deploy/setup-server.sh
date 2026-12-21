@@ -78,6 +78,8 @@ Wants=network-online.target
 User=$APP_USER
 WorkingDirectory=$APP_DIR/spicymeal-wms
 Environment=PORT=$PORT HOST=127.0.0.1 DB_FILE=$DATA_DIR/wms.db BACKUP_DIR=$DATA_DIR/backups COOKIE_SECURE=1 TRUST_PROXY=1
+# secrets (LazyWait key, customer-number keys) live here, readable by root only; the file is optional
+EnvironmentFile=-/etc/spicymeal/secrets.env
 ExecStart=$NODE_BIN --disable-warning=ExperimentalWarning src/server.js
 Restart=always
 RestartSec=3

@@ -27,7 +27,7 @@ const parse = (txt) => Object.fromEntries([...txt.matchAll(/'?([\w/:-]+)'?\s*:\s
 const RT = {}; for (const line of grab(/const ROUTES = \{([\s\S]*?)\n\};/).split('\n')) { const m = /^\s*(\w+): \{(.*)\},?\s*$/.exec(line); if (m) RT[m[1]] = parse(m[2]); }
 const BOOKS = parse(grab(/const BOOK_ROUTES = \{([\s\S]*?)\};/)); // the books: accounts, the CFO and (read only) the administrator
 RT.ACCOUNTANT = RT.CFO = { ...parse(grab(/const FIN_ROUTES = \{([\s\S]*?)\};/)), ...BOOKS };
-RT.ADMIN = { ...RT.ADMIN, ...BOOKS }; RT.BRANCH = { ...RT.BRANCH, petty: 'PettyCash' };
+RT.ADMIN = { ...RT.ADMIN, ...BOOKS };
 const COMMS = { ...parse(grab(/const COMMS_ROUTES = \{(.*?)\};/)), teams: 'AdminTeams', whatsapp: 'AdminWhatsApp' };
 RT.FACTORY = RT.WAREHOUSE_MANAGER;
 const filesFor = (p, r) => { const fns = new Set(); for (const role of r === '*' ? Object.keys(RT) : r.split(/\s+/)) { const fn = (RT[role] || {})[p] || COMMS[p]; if (fn) fns.add(fn); } return [...fns].map((fn) => srcOf[fn]).filter(Boolean); };
@@ -41,7 +41,7 @@ for (const [p, r, e] of entries) {
 }
 if (dropped) console.log(dropped, 'pointers dropped');
 fs.mkdirSync(OUT, { recursive: true });
-const ROLES = { BRANCH: ['BRANCH'], WAREHOUSE_MANAGER: ['WAREHOUSE_MANAGER', 'FACTORY'], ACCOUNTANT: ['ACCOUNTANT'], CFO: ['CFO'], DRIVER: ['DRIVER'], MAINT_SUPERVISOR: ['MAINT_SUPERVISOR'], TECHNICIAN: ['TECHNICIAN'], ADMIN: ['ADMIN'] };
+const ROLES = { BRANCH: ['BRANCH'], WAREHOUSE_MANAGER: ['WAREHOUSE_MANAGER', 'FACTORY'], ACCOUNTANT: ['ACCOUNTANT'], CFO: ['CFO'], DRIVER: ['DRIVER'], MAINT_SUPERVISOR: ['MAINT_SUPERVISOR'], TECHNICIAN: ['TECHNICIAN'], ADMIN: ['ADMIN'], CASH_COLLECTOR: ['CASH_COLLECTOR'], MARKETING: ['MARKETING'] };
 const J = (v) => JSON.stringify(v);
 for (const [role, codes] of Object.entries(ROLES)) {
   const mine = entries.filter(([, r]) => r === '*' || r.split(/\s+/).some((c) => codes.includes(c)));

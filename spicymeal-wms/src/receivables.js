@@ -240,6 +240,59 @@ function addReceipt(db, user, body) {
     return { id: rid, number };
   });
 }
+// ───────────────────────── money received, from the bank statement ─────────────────────────
+// Called by the bank statement (bank.js) inside its own transaction, after it has checked the line and who may match it.
+// The receipt goes into the bank's own account in the books, so the line needs no other booking.
+// invoice_ids: the invoices this money pays first, in order; anything left goes to the oldest open invoices.
+function receiptFromBank(db, user, { customer_id, amount_h, date, bank_gl_id, reference, line_id, line_code, invoice_ids }) {
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(id(customer_id, 'customer'));
+  if (!c) throw bad('Customer not found');
+  S.assertOpen(db, date);
+  const number = nextNumber(db, 'cust_receipts', 'RV');
+  const rid = Number(db.prepare(`INSERT INTO cust_receipts (number, customer_id, receipt_date, amount_h, account_id, reference, notes, status, created_by, created_at, bank_line_id, bank_made)
+    VALUES (?,?,?,?,?,?,?, 'POSTED', ?,?,?,1)`).run(number, c.id, date, amount_h, bank_gl_id, reference ? String(reference).slice(0, 80) : null, `From bank line ${line_code}`, user.id, now(), line_id).lastInsertRowid);
+  const open = invoiceOpen(db);
+  const ins = db.prepare('INSERT INTO cust_allocations (receipt_id, invoice_id, amount_h) VALUES (?,?,?)');
+  let left = amount_h;
+  const seen = new Set();
+  for (const raw of Array.isArray(invoice_ids) ? invoice_ids : []) {
+    const inv = db.prepare("SELECT * FROM cust_invoices WHERE id=? AND customer_id=? AND kind='INVOICE' AND status='ISSUED'").get(id(raw, 'invoice'), c.id);
+    if (!inv) throw bad('Invoice not found for this customer');
+    if (seen.has(inv.id)) continue;
+    seen.add(inv.id);
+    const a = Math.min(open(inv).open_h, left);
+    if (a > 0) { ins.run(rid, inv.id, a); left -= a; }
+  }
+  audit(db, user, 'CUSTOMER_RECEIPT', 'cust_receipt', rid, `${number} from ${c.name}: SAR ${sar(amount_h)} — from bank line ${line_code}`);
+  applyUnallocated(db, user, c.id);
+  return { id: rid, number, customer_name: c.name };
+}
+// A receipt typed in by hand, now seen on the bank statement: it moves into that bank's account in the books.
+function linkReceiptToBank(db, user, receiptId, { bank_gl_id, line_id, line_code }) {
+  const r = db.prepare('SELECT * FROM cust_receipts WHERE id=?').get(id(receiptId, 'receipt'));
+  if (!r || r.status !== 'POSTED') throw notFound('Receipt not found');
+  if (r.bank_line_id) throw conflict(`${r.number} is already matched to a bank line`);
+  if (r.account_id !== bank_gl_id) S.assertOpen(db, r.receipt_date);
+  db.prepare('UPDATE cust_receipts SET bank_line_id=?, bank_made=0, pre_bank_account_id=?, account_id=? WHERE id=?').run(line_id, r.account_id, bank_gl_id, r.id);
+  audit(db, user, 'CUSTOMER_RECEIPT_BANKED', 'cust_receipt', r.id, `${r.number} matched to bank line ${line_code}`);
+  return r;
+}
+// Undoing the match: a receipt made from the line is cancelled (its invoices are open again); one typed in by hand goes back
+// to the account it had, still recorded.
+function unlinkBankReceipt(db, user, receiptId, reason) {
+  const r = db.prepare('SELECT * FROM cust_receipts WHERE id=?').get(id(receiptId, 'receipt'));
+  if (!r || !r.bank_line_id || r.status !== 'POSTED') throw notFound('This receipt is not matched to a bank line');
+  S.assertOpen(db, r.receipt_date);
+  if (r.bank_made) {
+    db.prepare("UPDATE cust_receipts SET status='CANCELLED', cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?").run(user.id, now(), `Bank match undone: ${reason}`, r.id);
+    audit(db, user, 'CUSTOMER_RECEIPT_CANCELLED', 'cust_receipt', r.id, `${r.number} cancelled — its bank match was undone: ${reason}`);
+  } else {
+    db.prepare('UPDATE cust_receipts SET bank_line_id=NULL, account_id=COALESCE(pre_bank_account_id, account_id), pre_bank_account_id=NULL WHERE id=?').run(r.id);
+    audit(db, user, 'CUSTOMER_RECEIPT_UNBANKED', 'cust_receipt', r.id, `${r.number} no longer matched to a bank line: ${reason}`);
+  }
+  return { cancelled: !!r.bank_made, number: r.number };
+}
+
 // Money received and not yet set against an invoice goes to the oldest open invoices of that customer.
 function applyUnallocated(db, user, customerId) {
   const receipts = db.prepare(`SELECT r.id, r.amount_h - COALESCE((SELECT SUM(a.amount_h) FROM cust_allocations a WHERE a.receipt_id=r.id),0) AS u
@@ -339,4 +392,4 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };
+module.exports = { listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };

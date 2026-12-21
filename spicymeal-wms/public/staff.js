@@ -142,6 +142,7 @@ const SF_SCHED = { SCHEDULED: 'On the schedule', OFFICE: 'Not on branch schedule
 const SF_ROLE = { CASHIER: 'Cashier', SUPPORT: 'Support services', KITCHEN: 'Kitchen', DRIVER: 'Delivery driver', AGENT: 'Call center agent', SUPERVISOR: 'Supervisor', OFFICE: 'Office' };
 const SF_SHIFT = { DAY: 'Day', EVENING: 'Evening', FULL: 'Full day' };
 const SF_RELIEF = { NO: 'No, own shift only', YES: 'Yes, as relief', ONLY: 'Relief only (no fixed branch)' };
+const SF_NEVER = { D: 'Day', N: 'Evening' };
 const SF_DAY = { Sun: 'Sunday', Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday' };
 const SF_PATTERN = { TWO: 'Day and evening', EVENING: 'Evening only' };
 const SF_NEED = { cashier: 'Cashiers', support: 'Support services', kitchen: 'Kitchen', driver: 'Delivery drivers', agent: 'Call center agents' };
@@ -158,6 +159,7 @@ function stFactsCard(p) {
     ${f.recorded ? `<div class="card-b doc"><div class="form-grid">${kv('Scheduling', f.scheduling ? `<span>${SF_SCHED[f.scheduling]}</span>${f.status_note ? ` <span class="muted" data-noi18n>${esc(f.status_note)}</span>` : ''}` : (f.status_note ? `<span data-noi18n>${esc(f.status_note)}</span>` : ''))}
       ${kv('Jobs they can do', sfList(f.roles, SF_ROLE))}${kv('Shifts allowed', sfList(f.shifts, SF_SHIFT))}${kv('Daily hours', f.daily_hours != null ? `<span data-noi18n>${f.daily_hours}</span>` : '')}${kv('Day off', sfDayOff(f.day_off))}
       ${kv('Days they cannot work', sfList(f.cannot_days, SF_DAY))}${kv('Covers others', f.relief ? `<span>${SF_RELIEF[f.relief]}</span>` : '')}
+      ${kv('Cover order (1 fills a gap first)', f.cover_rank != null ? `<span data-noi18n>${f.cover_rank}</span>` : '')}${kv('Branch shifts they never work', f.never.length ? f.never.map((x) => `<span data-noi18n>${esc(x.label)}</span> <span>${SF_NEVER[x.shift]}</span>`).join(' · ') : '')}
       ${kv('Preferred branches, in order', f.pref.length ? `<span data-noi18n>${f.pref.map((x, i) => `${i + 1}. ${esc(x.label)}`).join(' · ')}</span>` : '')}${kv('Branches they can cover', f.cover.length ? `<span data-noi18n>${f.cover.map((x) => esc(x.label)).join(' · ')}</span>` : '')}
       ${kv('Scheduling note', f.note ? `<span data-noi18n>${esc(f.note)}</span>` : '')}</div></div>` : '<div class="empty">Nothing is recorded yet. Facts are never guessed.</div>'}</div>`;
 }
@@ -173,11 +175,13 @@ async function StaffFacts(main, { id }) {
       <label class="f">Daily hours<input class="input" name="daily_hours" type="number" min="1" max="24" step="0.5" value="${f.daily_hours ?? ''}"></label>
       <label class="f">Day off${sel('day_off', [['ROTATING', 'Rotating'], ...Object.entries(SF_DAY)], f.day_off)}</label>
       <label class="f">Covers others' days off?${sel('relief', Object.entries(SF_RELIEF), f.relief)}</label>
+      <label class="f">Cover order (1 fills a gap first)<input class="input" name="cover_rank" type="number" min="1" max="99" step="1" value="${f.cover_rank ?? ''}"></label>
       <div class="f full"><span>Jobs they can do</span>${sfChips('roles', Object.entries(SF_ROLE), f.roles)}</div>
       <div class="f full"><span>Shifts allowed</span>${sfChips('shifts', Object.entries(SF_SHIFT), f.shifts)}</div>
       <div class="f full"><span>Days they cannot work</span>${sfChips('cannot_days', Object.entries(SF_DAY), f.cannot_days)}</div>
       <div class="f full"><span>Preferred branches, in order (where to send them first)</span><div class="form-grid">${[0, 1, 2, 3, 4].map((i) => `<label class="f"><span data-noi18n>${i + 1}</span><select class="input sfpref">${placeOpt(f.pref[i]?.ref)}</select></label>`).join('')}</div></div>
       <div class="f full"><span>Branches they can cover</span>${sfChips('cover', places.map((x) => [x.ref, x.label, true]), f.cover.map((x) => x.ref))}</div>
+      <details class="f full" ${f.never.length ? 'open' : ''}><summary>Branch shifts they never work</summary>${sfChips('never', places.filter((x) => x.branch).flatMap((x) => ['D', 'N'].map((k) => [`${x.ref}|${k}`, `${x.label} · ${k === 'D' ? (LANG === 'ar' ? 'نهاري' : 'day') : (LANG === 'ar' ? 'مسائي' : 'evening')}`, true])), f.never.map((x) => `${x.ref}|${x.shift}`))}</details>
       <label class="f full">Scheduling note<textarea class="input" name="note" rows="2" maxlength="1000">${esc(f.note || '')}</textarea></label>
       <label class="chk full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="checked" ${f.checked ? 'checked' : ''}><span>These facts are confirmed</span></label>
     </div><div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`;
@@ -185,7 +189,7 @@ async function StaffFacts(main, { id }) {
   form.oninput = () => { state.dirty = true; };
   form.onsubmit = (e) => {
     e.preventDefault();
-    const fd = new FormData(form), body = { scheduling: fd.get('scheduling'), status_note: fd.get('status_note'), daily_hours: fd.get('daily_hours'), day_off: fd.get('day_off'), relief: fd.get('relief'), note: fd.get('note'), checked: fd.get('checked') === 'on',
+    const fd = new FormData(form), body = { scheduling: fd.get('scheduling'), status_note: fd.get('status_note'), daily_hours: fd.get('daily_hours'), day_off: fd.get('day_off'), relief: fd.get('relief'), cover_rank: fd.get('cover_rank'), never: fd.getAll('never'), note: fd.get('note'), checked: fd.get('checked') === 'on',
       roles: fd.getAll('roles'), shifts: fd.getAll('shifts'), cannot_days: fd.getAll('cannot_days'), cover: fd.getAll('cover'), pref: $$('.sfpref', form).map((x) => x.value).filter(Boolean) };
     busy(e.submitter, async () => { await api('PUT', `/api/staff/${r.staff.id}/facts`, body); state.dirty = false; toast('Saved'); location.hash = '#/staff/' + r.staff.id; });
   };
@@ -247,7 +251,7 @@ async function StaffRules(main) {
         <label class="f">Minimum rest between shifts (hours)<input class="input" type="number" name="min_rest_hours" min="0" max="24" value="${v.min_rest_hours ?? ''}"></label>
         <label class="f">Most days in a row<input class="input" type="number" name="max_days_in_row" min="1" max="31" value="${v.max_days_in_row ?? ''}"></label>
         <label class="f">Day shift the day before a day off${sel('day_before_off', [['NO', 'Not allowed'], ['YES', 'Allowed']])}</label>
-        <label class="f">Share the day shift fairly${sel('fair_day', [['YES', 'Yes'], ['NO', 'No']])}</label>
+        <label class="f">Share the day shift fairly${sel('fair_day', [['YES', 'Yes'], ['STRICT', 'Yes, never the same weekday twice or two in a row'], ['NO', 'No']])}</label>
         <label class="f">Two shifts in one day${sel('double', [['NO', 'Never'], ['SAME', 'Only at the same branch'], ['YES', 'Allowed']])}</label>
         <label class="f">Kitchen workers as cashier${sel('kw_cashier', [['NO', 'Never'], ['NEED_SS', 'Yes, and the branch then needs support'], ['YES', 'Yes']])}</label>
         <div class="f full"><span>No days off on</span>${sfChips('no_off_days', Object.entries(SF_DAY), v.no_off_days)}</div></div></div>

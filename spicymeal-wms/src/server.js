@@ -11,6 +11,7 @@ const F = require('./finance');
 const PY = require('./payables');
 const RC = require('./recurring');
 const BK = require('./bank');
+const SA = require('./supplieraccounts');
 const AL = require('./allocation');
 const PR = require('./payreports');
 const ST = require('./staff');
@@ -19,6 +20,7 @@ const SC = require('./schedules');
 const SB = require('./schedbuild');
 const N = require('./notify');
 const IB = require('./inbox');
+const ML = require('./mail');
 const CA = require('./calendar');
 const WA = require('./whatsapp');
 const DB = require('./dashboard');
@@ -37,6 +39,28 @@ const CO = require('./costing');
 const HRC = require('./hr');
 const HT = require('./hrtime');
 const HP = require('./hrpay');
+const SL = require('./sales');
+const DT = require('./drivertrack');
+const DC = require('./dtcollect');
+const LM = require('./lwmcp');
+const LY = require('./lwsync');
+const LS = require('./lwstore');
+const SIM = require('./simetrics');
+const SIA = require('./sialerts');
+const CC = require('./cashcollect');
+const CRM = require('./crmcampaigns');
+const CRMV = require('./crmview');
+const CRMK = require('./crmdata');
+const CRMS = require('./crmsource');
+const CRMCORE = require('./crmcore');
+const IG = require('./instagram');
+const MR = require('./mktresults');
+const POS = require('./pos');
+const SMA = require('./sma');
+const SMAC = require('./smaclient');
+const SMAA = require('./smaadmin');
+const SME = require('./smaedit');
+const MFA = require('./mfa');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -56,6 +80,8 @@ function route(method, pattern, roles, handler, opts = {}) {
 
 // Until a temporary password is replaced, only these routes answer.
 const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/logout']);
+// An administrator without an authenticator yet: only these routes answer until it is set up (src/mfa.js).
+const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 
 // Public
 // Behind a reverse proxy (TRUST_PROXY=1) the visitor's address is the last X-Forwarded-For entry: the one our proxy
@@ -94,7 +120,10 @@ function signIn({ db, body, req, failedLogins }) {
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
     throw new S.AppError(429, `Too many wrong passwords for this username. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes, or ask the administrator to reset your password.`);
   }
-  if (!u || !verifyPassword(body.password || '', u.password_hash)) {
+  const passwordOk = !!u && verifyPassword(body.password || '', u.password_hash);
+  // an administrator also gives the code from their authenticator; a wrong code counts like a wrong password
+  const codeOk = !passwordOk || !MFA.needsCode(u) || MFA.verifySignIn(db, u, body.code, t);
+  if (!passwordOk || !codeOk) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
     db.prepare('INSERT INTO login_ip_failures (ip_hash, at) VALUES (?,?)').run(ipKey, new Date(t).toISOString());
     if (u) {
@@ -103,7 +132,8 @@ function signIn({ db, body, req, failedLogins }) {
       if (n >= USER_LOGIN_MAX) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=? WHERE id=?').run(new Date(t + LOGIN_WINDOW_MS).toISOString(), u.id);
       else db.prepare('UPDATE users SET login_failures=?, login_failed_since=? WHERE id=?').run(n, fresh ? new Date(t).toISOString() : u.login_failed_since, u.id);
     }
-    throw new S.AppError(401, 'Wrong username or password');
+    if (!passwordOk) throw new S.AppError(401, 'Wrong username or password');
+    throw new S.AppError(401, 'That code is not right. Type the newest code from your authenticator app.', { need_code: true });
   }
   failedLogins.delete(key);
   if (u.login_failures || u.locked_until) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=NULL WHERE id=?').run(u.id);
@@ -152,6 +182,13 @@ route('POST', '/api/logout', [], ({ db, token, res }) => {
   return { ok: true };
 });
 route('GET', '/api/me', [], ({ db, user }) => ({ ...publicUser(db, user), today: S.today() }));
+// An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
+route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
+route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
+  const out = MFA.confirmSetup(db, user, body.code);
+  S.audit(db, user, 'user.authenticator_on', 'user', user.id, `${user.name} set up their authenticator`);
+  return out;
+});
 // Each user's screen language (en / ar), kept in app_meta so the users table is unchanged.
 route('PUT', '/api/me/lang', [], ({ db, user, body }) => {
   const lang = body.lang === 'ar' ? 'ar' : 'en';
@@ -186,6 +223,9 @@ route('GET', '/api/orders/:id', [BR, MGR, ACC, CFO], ({ db, user, params }) => S
 route('GET', '/api/branch/home', [BR], ({ db, user }) => S.branchHome(db, user));
 route('GET', '/api/branch/order', [BR], ({ db, user, query }) => S.branchOrderForDate(db, user, branchDate(query.date), query.source));
 route('PUT', '/api/branch/order', [BR], ({ db, user, body }) => S.saveBranchOrder(db, user, body.order_id ? { ...body, date: undefined } : { ...body, date: branchDate(body.date) }));
+route('GET', '/api/branch/day-order', [BR], ({ db, user, query }) => S.branchDayOrder(db, user, branchDate(query.date)));
+route('PUT', '/api/branch/day-order', [BR], ({ db, user, body }) => S.saveDayOrder(db, user, { ...body, date: branchDate(body.date) }));
+route('GET', '/api/branch/day-order-dates', [BR], ({ db, user }) => S.dayOrderDates(db, user));
 route('GET', '/api/branch/new-order', [BR], ({ db, user, query }) => S.newOrderInfo(db, user, query.source));
 route('GET', '/api/branch/suggest', [BR], ({ db, user, query }) => AD.orderSuggestions(db, user, query));
 route('GET', '/api/branch/cutoff', [BR], ({ db, query }) => ({ deadline: S.orderDeadline(db, S.reqDate(query.date)), closed: S.orderingClosed(db, query.date) }));
@@ -210,6 +250,11 @@ route('POST', '/api/admin/users/:id/reset-password', [ADM], ({ db, user, params,
   for (const k of failedLogins.keys()) if (k.endsWith(`|${out.username.toLowerCase()}`)) failedLogins.delete(k);
   return out;
 });
+route('POST', '/api/admin/users/:id/reset-authenticator', [ADM], ({ db, user, params }) => {
+  const u = MFA.reset(db, user, params.id);
+  S.audit(db, user, 'user.authenticator_reset', 'user', u.id, `Authenticator reset for ${u.name}`);
+  return { ok: true };
+});
 route('GET', '/api/admin/branches', [ADM], ({ db }) => AD.listBranches(db));
 route('POST', '/api/admin/branches', [ADM], ({ db, user, body }) => AD.addBranch(db, user, body));
 route('PUT', '/api/admin/branches/:id', [ADM], ({ db, user, params, body }) => AD.updateBranch(db, user, params.id, body));
@@ -218,6 +263,38 @@ route('POST', '/api/admin/items', [ADM], ({ db, user, body }) => AD.addItem(db, 
 route('PUT', '/api/admin/items/:id', [ADM], ({ db, user, params, body }) => AD.updateItem(db, user, params.id, body));
 route('GET', '/api/admin/settings', [ADM], ({ db }) => AD.getSettings(db));
 route('PUT', '/api/admin/settings', [ADM], ({ db, user, body }) => AD.setSettings(db, user, body));
+// LazyWait: the administrator signs the WMS in to LazyWait once (read-only scope); the server renews the access itself (lwauth.js)
+const LWA = require('./lwauth');
+const publicBase = (req) => {
+  if (process.env.PUBLIC_URL) return String(process.env.PUBLIC_URL).replace(/\/$/, '');
+  const host = String(req.headers.host || '');
+  if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) throw S.bad('Open the system from its own address and try again');
+  const fwd = process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() : '';
+  return `${fwd === 'https' || req.socket.encrypted ? 'https' : 'http'}://${host}`;
+};
+route('GET', '/api/admin/lazywait', [ADM], ({ db }) => LWA.status(db));
+route('POST', '/api/admin/lazywait/connect', [ADM], async ({ db, user, req }) => {
+  const out = await LWA.start(db, user, { redirectUri: `${publicBase(req)}/api/lazywait/callback` })
+    .catch((e) => { throw new S.AppError(502, `LazyWait sign-in could not start: ${e.message}`); });
+  S.audit(db, user, 'LW_CONNECT', 'lw_oauth', null, 'LazyWait: sign-in started');
+  return out;
+});
+route('POST', '/api/admin/lazywait/disconnect', [ADM], async ({ db, user }) => {
+  await LWA.disconnect(db);
+  S.audit(db, user, 'LW_DISCONNECT', 'lw_oauth', null, 'LazyWait: disconnected');
+  return { ok: true };
+});
+// LazyWait sends the browser back here. The sign-in cookie is not sent on this cross-site return (SameSite=Strict), so the one-time
+// state, kept hashed for ten minutes when the administrator pressed Connect, is what proves the request.
+route('GET', '/api/lazywait/callback', null, async ({ db, query }) => {
+  let r;
+  try { r = await LWA.finish(db, query); } catch { r = { ok: false, reason: 'error' }; }
+  if (r.ok) {
+    const u = r.user_id ? db.prepare('SELECT * FROM users WHERE id=?').get(r.user_id) : null;
+    S.audit(db, u, 'LW_CONNECTED', 'lw_oauth', null, `LazyWait: connected (scope ${r.scope})`);
+  }
+  return { redirect: `/#/settings?lw=${r.ok ? 'ok' : encodeURIComponent(r.reason)}` };
+});
 
 // Purchasing: managers order and receive, the administrator approves above the limit, accounts read
 const PO_SEE = [MGR, ADM, ACC, CFO];
@@ -272,6 +349,10 @@ route('POST', '/api/orders/:id/accept', [MGR], ({ db, user, params, body }) => S
 route('POST', '/api/orders/:id/reject', [MGR], ({ db, user, params, body }) => S.rejectOrder(db, user, params.id, body));
 route('POST', '/api/orders/:id/assign', [MGR], ({ db, user, params, body }) => S.assignOrder(db, user, params.id, body));
 route('POST', '/api/dispatch', [MGR], ({ db, user, body }) => S.dispatch(db, user, body));
+route('GET', '/api/sections', [MGR], ({ db }) => S.listSections(db));
+route('PUT', '/api/sections/car', [MGR], ({ db, user, body }) => S.setSectionDriver(db, user, body));
+route('POST', '/api/picking/assign', [MGR], ({ db, user, body }) => S.assignSections(db, user, body));
+route('POST', '/api/picking/stop', [MGR], ({ db, user, body }) => S.setStopSequence(db, user, body));
 route('GET', '/api/picking', [MGR], ({ db, user, query }) => S.picking(db, user, query.date || S.today()));
 route('POST', '/api/picking/apply-defaults', [MGR], ({ db, user, body }) => S.applyDefaultRoutes(db, user, body.date || S.today()));
 route('GET', '/api/drivers', [MGR, 'MAINT_SUPERVISOR'], ({ db }) => S.listDrivers(db));
@@ -295,6 +376,7 @@ route('POST', '/api/stock-counts', [MGR], ({ db, user, body }) => S.confirmStock
 route('GET', '/api/driver/route', [DRV], ({ db, user }) => S.driverRoute(db, user));
 route('POST', '/api/driver/pickup', [DRV], ({ db, user, body }) => S.driverPickup(db, user, body));
 route('POST', '/api/driver/orders/:id/delivered', [DRV], ({ db, user, params }) => S.driverDeliver(db, user, params.id));
+route('POST', '/api/driver/stops/delivered', [DRV], ({ db, user, body }) => S.driverDeliver(db, user, null, body));
 route('GET', '/api/driver/tasks', [DRV], ({ db, user }) => S.listTasks(db, user));
 route('POST', '/api/driver/tasks/:id/done', [DRV], ({ db, user, params, body }) => S.completeTask(db, user, params.id, body));
 
@@ -361,7 +443,7 @@ route('POST', '/api/finance/statement-check', FIN, ({ db, user, body }) => PY.st
 // The books (general ledger): statements are worked out from the automatic entries each time they are opened.
 // Role checks are repeated inside ledger.js, glreports.js, pettycash.js, receivables.js, fixedassets.js and vat.js.
 const BOOKS = [ACC, CFO, ADM];
-route('GET', '/api/gl/options', [...BOOKS, BR], ({ db, user }) => GR.options(db, user));
+route('GET', '/api/gl/options', BOOKS, ({ db, user }) => GR.options(db, user));
 route('GET', '/api/gl/dashboard', BOOKS, ({ db, user }) => GR.dashboard(db, user));
 route('POST', '/api/gl/refresh', FIN, ({ db, user }) => { GL.internal.finOnly(user); GL.applyRules(db, user); return GL.sync(db, { force: true }); });
 route('GET', '/api/gl/trial-balance', BOOKS, ({ db, user, query }) => GR.trialBalance(db, user, query));
@@ -373,6 +455,8 @@ route('GET', '/api/gl/journal', BOOKS, ({ db, user, query }) => GR.journal(db, u
 route('GET', '/api/gl/entries/:id', BOOKS, ({ db, user, params }) => GR.getEntry(db, user, params.id));
 route('GET', '/api/gl/parties', BOOKS, ({ db, user, query }) => GR.partyBalances(db, user, query));
 route('GET', '/api/gl/party', BOOKS, ({ db, user, query }) => GR.partyLedger(db, user, query));
+route('GET', '/api/supplier-accounts', BOOKS, ({ db, user, query }) => SA.listSupplierAccounts(db, user, query));
+route('GET', '/api/supplier-accounts/:id', BOOKS, ({ db, user, params, query }) => SA.getSupplierAccount(db, user, params.id, query));
 route('GET', '/api/gl/branches', BOOKS, ({ db, user, query }) => GR.branchResults(db, user, query));
 route('GET', '/api/gl/budgets', BOOKS, ({ db, user, query }) => GR.budgets(db, user, query));
 route('PUT', '/api/gl/budgets', [CFO], ({ db, user, body }) => GR.setBudgets(db, user, body));
@@ -394,17 +478,17 @@ route('POST', '/api/gl/bank/:id/book', FIN, ({ db, user, params, body }) => GL.b
 route('POST', '/api/gl/bank/:id/unbook', FIN, ({ db, user, params }) => GL.unbookLine(db, user, params.id));
 route('POST', '/api/gl/bank-rules', FIN, ({ db, user, body }) => GL.saveRule(db, user, null, body));
 route('PUT', '/api/gl/bank-rules/:id', FIN, ({ db, user, params, body }) => GL.saveRule(db, user, params.id, body));
-// petty cash: branches record what they spent from their own box; accounts post it
-route('GET', '/api/petty/boxes', [...BOOKS, BR], ({ db, user }) => PC.listBoxes(db, user));
+// petty cash: head office boxes only; branches have no petty cash
+route('GET', '/api/petty/boxes', BOOKS, ({ db, user }) => PC.listBoxes(db, user));
 route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, user, null, body));
 route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.saveBox(db, user, params.id, body));
-route('GET', '/api/petty/moves', [...BOOKS, BR], ({ db, user, query }) => PC.listMoves(db, user, query));
-route('POST', '/api/petty/moves', [ACC, BR], ({ db, user, body }) => PC.addMove(db, user, body));
+route('GET', '/api/petty/moves', BOOKS, ({ db, user, query }) => PC.listMoves(db, user, query));
+route('POST', '/api/petty/moves', [ACC], ({ db, user, body }) => PC.addMove(db, user, body));
 route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
-route('GET', '/api/petty/moves/:id/photos', [...BOOKS, BR], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
-route('POST', '/api/petty/moves/:id/photos', [ACC, BR], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
-route('GET', '/api/petty/photos/:id', [...BOOKS, BR], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
-route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO, BR], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
+route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
+route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
+route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
 route('POST', '/api/ar/customers', [ACC], ({ db, user, body }) => AR.saveCustomer(db, user, null, body));
@@ -433,6 +517,185 @@ route('POST', '/api/vat/returns', [CFO], ({ db, user, body }) => VT.fileReturn(d
 route('POST', '/api/vat/returns/:id/pay', [CFO], ({ db, user, params, body }) => VT.payReturn(db, user, params.id, body));
 route('POST', '/api/vat/returns/:id/cancel', [CFO], ({ db, user, params, body }) => VT.cancelReturn(db, user, params.id, body));
 route('PUT', '/api/vat/period', [CFO], ({ db, user, body }) => VT.setPeriodKind(db, user, body));
+// Till sales and till closings from LazyWait: the CFO and the administrator only (role checks are repeated inside sales.js)
+const TILLS = [CFO, ADM];
+route('GET', '/api/lazywait', TILLS, ({ db, user, query }) => SL.overview(db, user, query));
+route('GET', '/api/lazywait/items', TILLS, ({ db, user, query }) => SL.items(db, user, query));
+route('GET', '/api/lazywait/report', TILLS, ({ db, user, query }) => SL.report(db, user, query));
+route('PUT', '/api/lazywait/groups', TILLS, ({ db, user, body }) => SL.saveGroups(db, user, body));
+route('GET', '/api/lazywait/closings', [CFO, ADM, ACC], ({ db, user, query }) => SL.listClosings(db, user, query));
+route('GET', '/api/lazywait/cashiers', [CFO, ADM, ACC], ({ db, user, query }) => SL.cashiers(db, user, query));
+route('PUT', '/api/lazywait/closings/review', [CFO, ADM, ACC], ({ db, user, body }) => SL.reviewClosing(db, user, body));
+route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
+route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
+route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
+route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
+route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
+route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(db, user));
+// the automatic daily push: no sign-in, a key made on the settings screen instead
+// cash collection: the branches' till cash to the bank (the cash collector; accountants see it)
+const CASHC = 'CASH_COLLECTOR';
+// Branch POS (test system, stage 1): tills and their iPads, offline sync from the iPad, and the sales screens.
+// The iPad signs in with the app login (Bearer) and sends its own till key in X-POS-Terminal.
+const POS_SEE = [ADM, CFO, ACC], POS_MANAGE = [ADM, CFO], POS_SELL = [BR, ADM];
+route('GET', '/api/pos/tills', POS_SEE, ({ db, user }) => POS.listTerminals(db, user));
+route('POST', '/api/pos/tills', POS_MANAGE, ({ db, user, body }) => POS.createTerminal(db, user, body));
+route('POST', '/api/pos/tills/:id/code', POS_MANAGE, ({ db, user, params }) => POS.newPairCode(db, user, params.id));
+route('PUT', '/api/pos/tills/:id/active', POS_MANAGE, ({ db, user, params, body }) => POS.setTerminalActive(db, user, params.id, body));
+route('GET', '/api/pos/cashiers', POS_SEE, ({ db, user }) => POS.listCashiers(db, user));
+route('POST', '/api/pos/cashiers', POS_MANAGE, ({ db, user, body }) => POS.createCashier(db, user, body));
+route('POST', '/api/pos/cashiers/:id/pin', POS_MANAGE, ({ db, user, params }) => POS.newCashierPin(db, user, params.id));
+route('PUT', '/api/pos/cashiers/:id/active', POS_MANAGE, ({ db, user, params, body }) => POS.setCashierActive(db, user, params.id, body));
+route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, user, query));
+route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
+route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
+route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
+route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
+route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
+
+route('GET', '/api/cash', [CASHC, CFO, ADM, ACC], ({ db, user, query }) => CC.view(db, user, query));
+route('GET', '/api/cash/handovers/:id', [CASHC, CFO, ADM, ACC], ({ db, user, params }) => CC.handoverClosings(db, user, params.id));
+route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => CC.receive(db, user, body));
+route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
+route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
+route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
+// The Spicy Meal App (the customer ordering app): its admin console, rebuilt inside the ERP.
+const SMA_SEE = [ADM];
+route('GET', '/api/sma/status', SMA_SEE, () => ({ connected: SMAC.configured(), can_edit: SMAA.configured() }));
+route('GET', '/api/sma/overview', SMA_SEE, ({ query }) => SMA.overview(query));
+route('GET', '/api/sma/orders', SMA_SEE, ({ query }) => SMA.orders(query));
+route('GET', '/api/sma/orders/:id', SMA_SEE, ({ params }) => SMA.order(params.id));
+route('GET', '/api/sma/menu', SMA_SEE, ({ query }) => SMA.menu(query));
+route('GET', '/api/sma/branches', SMA_SEE, () => SMA.branches());
+route('GET', '/api/sma/report', SMA_SEE, ({ query }) => SMA.report(query));
+route('GET', '/api/sma/coupons', SMA_SEE, () => SMA.coupons());
+route('GET', '/api/sma/comps', SMA_SEE, () => SMA.comps());
+route('GET', '/api/sma/banners', SMA_SEE, () => SMA.banners());
+// Changes: each is the app's own action, made as the ERP account (src/smaadmin.js); the ERP's change log records who asked.
+route('POST', '/api/sma/orders/:id/status', SMA_SEE, ({ db, user, params, body }) => SME.setOrderStatus(db, user, params.id, body));
+route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) => SME.retryPos(db, user, params.id));
+route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
+route('POST', '/api/sma/branches/:id/delivery-pause', SMA_SEE, ({ db, user, params, body }) => SME.pauseDelivery(db, user, params.id, body));
+route('POST', '/api/sma/branches/:id/delivery-resume', SMA_SEE, ({ db, user, params }) => SME.resumeDelivery(db, user, params.id));
+route('POST', '/api/sma/menu/close', SMA_SEE, ({ db, user, body }) => SME.closeItem(db, user, body));
+route('POST', '/api/sma/menu/reopen', SMA_SEE, ({ db, user, body }) => SME.reopenItem(db, user, body));
+route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
+// Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
+const DRIVERS_SEE = [CFO, ADM];
+const dtJob = new WeakMap();   // per database: the history rebuild running in the background
+const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
+route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
+route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
+route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
+route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: dtJob.get(db) || null }));
+route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
+route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
+  const src = dtSource(db);
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
+  const date = String(body.date || ''), slot = String(body.slot || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw S.bad('Choose a day');
+  const out = await DC.collect(db, src, { op_date: date, slot, trigger: 'manual', user });
+  return { outcome: out.outcome, orders: out.orders, snapshots: out.snapshots.length };
+});
+route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
+  const src = dtSource(db);
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
+  if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
+  const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
+  dtJob.set(db, job);
+  S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${job.from} to ${job.to}`);
+  DC.rebuild(db, src, { from: job.from, to: job.to, user, onDay: (d) => job.days.push(d) })
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
+// Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
+const SI_SEE = [CFO, ADM];
+const siJob = new WeakMap();   // per database: a manual sync running in the background
+const siQ = (fn) => ({ db, query }) => fn(db, query);
+route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(process.env, db), job: siJob.get(db) || null }));
+route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
+route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
+route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
+route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
+route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
+route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
+route('GET', '/api/si/delivery/driver', SI_SEE, siQ(SIM.driverDays));
+route('GET', '/api/si/customers', SI_SEE, siQ(SIM.customers));
+route('GET', '/api/si/orders', SI_SEE, siQ(SIM.orders));
+route('GET', '/api/si/payments', SI_SEE, siQ(SIM.payments));
+route('GET', '/api/si/day-orders', SI_SEE, siQ(SIM.dayOrders));
+route('GET', '/api/si/quality', SI_SEE, ({ db }) => SIM.quality(db));
+route('GET', '/api/si/alerts', SI_SEE, ({ db, query }) => SIA.list(db, query));
+route('PUT', '/api/si/alerts/:key/triage', SI_SEE, ({ db, user, params, body }) => {
+  const r = SIA.setTriage(db, params.key, body, user.name || user.username);
+  S.audit(db, user, 'SI_ALERT', 'si_alert_triage', null, `Sales Intelligence: alert ${params.key} set to ${body.status}`);
+  return r;
+});
+route('PUT', '/api/si/branches/:id/cutoff', [ADM], ({ db, user, params, body }) => {
+  LS.setCutoff(db, params.id, body.hour);
+  S.audit(db, user, 'SI_CUTOFF', 'lw_branches', null, `Sales Intelligence: business-day cut-off of ${params.id} set to ${Number(body.hour)}:00`);
+  return { ok: true };
+});
+route('POST', '/api/si/sync', [ADM], ({ db, user, body }) => {
+  const src = dtSource(db);
+  if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
+  if (siJob.get(db)?.running) throw new S.AppError(409, 'A LazyWait sync is already running');
+  const from = String(body.from || ''), to = String(body.to || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw S.bad('Choose the first and last day');
+  const job = { running: true, from, to, started_at: new Date().toISOString() };
+  siJob.set(db, job);
+  S.audit(db, user, 'SI_SYNC', 'lw_sync_runs', null, `Sales Intelligence: LazyWait sync ${from} to ${to}`);
+  (async () => { const r = await LY.listPass(db, src, from, to, { kind: 'MANUAL' }); job.orders = r.orders; job.failed = r.failed.length; await LY.reconcile(db, src, from, to); })()
+    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
+    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
+  return { started: true };
+});
+route('POST', '/api/lazywait/push', null, ({ db, body, req }) => SL.push(db, req.headers.authorization, body), { maxBody: 8e6 });
+
+// Customer insights and WhatsApp campaign levels (numbers: ADMIN and MARKETING only; the CFO sees masked figures)
+const MKT = 'MARKETING';
+const CRM_SEE = [ADM, MKT, CFO], CRM_NUM = [ADM, MKT];
+const crmKeys = () => {
+  if (!CRMCORE.keysConfigured()) throw new S.AppError(503, 'Customer number keys are not set up on the server yet (CUSTOMER_KEY_SECRET, CRM_PHONE_ENC_KEY).');
+  return CRMCORE.keysFromEnv();
+};
+route('GET', '/api/crm/overview', CRM_SEE, ({ db, user }) => CRMV.overview(db, user));
+route('GET', '/api/crm/health', CRM_SEE, ({ db, user }) => CRMV.health(db, user));
+route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.customer(db, user, crmKeys(), body)); // POST: the number never goes in an address
+route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
+route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
+route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOuts(db, user, crmKeys(), body), { maxBody: 2e6 });
+route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
+route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
+route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/decide', CRM_NUM, ({ db, user, params, body }) => CRM.decide(db, user, { ...body, ...params }));
+
+// Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
+const IGR = [ADM, MKT];
+route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
+route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db, user));
+route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
+route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
+route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
+route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => IG.listComments(db, user, query));
+route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
+route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
+route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));
+route('POST', '/api/instagram/checks', IGR, ({ db, user, body }) => IG.saveCheck(db, user, body));
+route('GET', '/api/instagram/branches', IGR, ({ db, user }) => IG.branchesPost(db, user));
+route('PUT', '/api/instagram/branches/:id', IGR, ({ db, user, params, body }) => IG.saveBranchInfo(db, user, params.id, body));
+route('POST', '/api/instagram/branches/plan', IGR, ({ db, user, body }) => IG.planBranchesPost(db, user, body));
+route('GET', '/api/marketing/complaints', IGR, ({ db, user, query }) => IG.complaintsSummary(db, user, query));
+route('GET', '/api/marketing/offers', IGR, ({ db, user }) => MR.listOffers(db, user));
+route('POST', '/api/marketing/offers', IGR, ({ db, user, body }) => MR.saveOffer(db, user, null, body));
+route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => MR.saveOffer(db, user, params.id, body));
+route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
+route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
@@ -496,6 +759,21 @@ route('POST', '/api/inbox/:id/forward', [], ({ db, user, params, body }) => IB.f
 route('POST', '/api/inbox/:id/take', [], ({ db, user, params }) => IB.take(db, user, params.id));
 route('POST', '/api/inbox/:id/status', [], ({ db, user, params, body }) => IB.setStatus(db, user, params.id, body));
 route('POST', '/api/inbox/:id/archive', [], ({ db, user, params, body }) => IB.setArchived(db, user, params.id, body));
+// Built-in email (IMAP/SMTP): everyone's own mailbox, and shared mailboxes the administrator assigns.
+route('GET', '/api/mail/accounts', [], ({ db, user }) => ML.myAccounts(db, user));
+route('GET', '/api/mail/shared', [ADM], ({ db, user }) => ML.sharedAccounts(db, user));
+route('POST', '/api/mail/accounts', [], ({ db, user, body }) => ML.saveAccount(db, user, body));
+route('POST', '/api/mail/accounts/test', [], ({ db, user, body }) => ML.testSettings(db, user, body));
+route('PUT', '/api/mail/accounts/:id', [], ({ db, user, params, body }) => ML.saveAccount(db, user, body, params.id));
+route('POST', '/api/mail/accounts/:id/test', [], ({ db, user, params, body }) => ML.testSettings(db, user, body, params.id));
+route('POST', '/api/mail/accounts/:id/remove', [], ({ db, user, params }) => ML.removeAccount(db, user, params.id));
+route('GET', '/api/mail/:id/messages', [], ({ db, user, params, query }) => ML.listMessages(db, user, params.id, query));
+route('GET', '/api/mail/:id/message', [], ({ db, user, params, query }) => ML.getMessage(db, user, params.id, query));
+route('GET', '/api/mail/:id/attachment', [], ({ db, user, params, query }) => ML.getAttachment(db, user, params.id, query));
+route('POST', '/api/mail/:id/flags', [], ({ db, user, params, body }) => ML.setFlags(db, user, params.id, body));
+route('POST', '/api/mail/:id/move', [], ({ db, user, params, body }) => ML.moveMessages(db, user, params.id, body));
+route('POST', '/api/mail/:id/send', [], ({ db, user, params, body }) => ML.send(db, user, params.id, body), { maxBody: 4.4e6 });
+route('POST', '/api/mail/:id/draft', [], ({ db, user, params, body }) => ML.saveDraft(db, user, params.id, body), { maxBody: 4.4e6 });
 route('GET', '/api/teams', [ADM], ({ db, user }) => IB.listTeams(db, user));
 route('POST', '/api/teams', [ADM], ({ db, user, body }) => IB.saveTeam(db, user, null, body));
 route('PUT', '/api/teams/:id', [ADM], ({ db, user, params, body }) => IB.saveTeam(db, user, Number(params.id), body));
@@ -639,6 +917,10 @@ route('POST', '/api/bank/lines/:id/match', FIN, ({ db, user, params, body }) => 
 route('POST', '/api/bank/lines/:id/aside', FIN, ({ db, user, params, body }) => BK.setAside(db, user, params.id, body));
 route('POST', '/api/bank/lines/:id/void', [CFO], ({ db, user, params, body }) => BK.voidLine(db, user, params.id, body));
 route('POST', '/api/bank/matches/:id/undo', FIN, ({ db, user, params, body }) => BK.undoMatch(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/match-request', FIN, ({ db, user, params, body }) => BK.matchRequest(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/unmatch-request', FIN, ({ db, user, params, body }) => BK.undoRequestMatch(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/match-customer', FIN, ({ db, user, params, body }) => BK.matchCustomer(db, user, params.id, body));
+route('POST', '/api/bank/receipts/:id/undo', FIN, ({ db, user, params, body }) => BK.undoCustomerMatch(db, user, params.id, body));
 route('GET', '/api/bank/reconciliation', RSEE, ({ db, user, query }) => BK.reconciliation(db, user, query));
 route('POST', '/api/bank/reconciliation/close', [CFO], ({ db, user, body }) => BK.closeMonth(db, user, body));
 route('POST', '/api/bank/reconciliation/reopen', [CFO], ({ db, user, body }) => BK.reopenMonth(db, user, body));
@@ -693,6 +975,7 @@ function publicUser(db, u) {
   return { id: u.id, name: u.name, email: u.email, role: u.role, branch_id: u.branch_id, branch_name: b?.branch_name ?? null,
     warehouse_id: w?.id ?? null, warehouse_name: w?.name ?? null, warehouse_code: w?.code ?? null, driver_id: u.driver_id ?? null,
     must_change_password: !!u.must_change_password,
+    needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
@@ -742,6 +1025,9 @@ function serveStatic(req, res, pathname) {
 function createServer({ dbFile, timers = true }) {
   const { db, seeded, migrated } = openDb(dbFile);
   const failedLogins = new Map(); // per server: see /api/login
+  const afterNight = [];          // jobs that run after the LazyWait night pass (Sales Intelligence alerts, Customer insights)
+  // Sales Intelligence alerts for the last complete business day, after the night pass has read the day's detail
+  afterNight.push((d, nowMs) => { const D = SIM.dataRange(d, nowMs).last_complete_biz_date; if (D) SIA.run(d, D); });
   // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database); on Postgres, in the database
   db.uploadsDir = db.isPostgres ? null : dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
   const tick = () => { try { M.generateDue(db); } catch (e) { console.error('Maintenance schedule check failed:', e.message); }
@@ -758,6 +1044,37 @@ function createServer({ dbFile, timers = true }) {
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
+    // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
+    // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
+    // see deploy/VERCEL-SUPABASE.md.
+    // The sync works in pieces: it stops after LW_BUDGET_MS (default 40 s) and goes on from there at the next minute.
+    // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
+    if (LM.configured(process.env, db)) {
+      const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
+      try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      try { if (await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+    }
+    await crmAfterNight();
+  };
+  // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
+  const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
+  // the shared LazyWait orders sync (Sales Intelligence, Delivery drivers, Customer insights): hourly list pass, night detail pass
+  const siTick = LY.scheduler(db, LM.fromEnv(process.env, db), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
+  // Customer insights reads the shared LazyWait store. It keeps an encrypted copy of each customer mobile through the sync's phone
+  // hook, and after the sync's night pass it checks history days, rebuilds the profiles and reads LazyWait's campaign records.
+  if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
+  let crmBusy = false;
+  const crmAfterNight = async () => {
+    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    if (crmBusy || CRMK.getSetting(db, 'after_night') === today) return;
+    const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
+    if (!night) return;
+    crmBusy = true;
+    try {
+      if (!LM.configured(process.env, db)) return;
+      const r = await CRMK.afterNight(db, { lwSource: LM.fromEnv(process.env, db), crmSource: CRMS.fromEnv(process.env, db), today });
+      console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
+    } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
   };
   if (timers) {
     tick();
@@ -822,6 +1139,7 @@ function createServer({ dbFile, timers = true }) {
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
+        if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
         if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         user = s;
       }
@@ -835,6 +1153,10 @@ function createServer({ dbFile, timers = true }) {
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         if (out.data) return res.end(out.data);
         return fs.createReadStream(out.file).on('error', () => res.destroy()).pipe(res);
+      }
+      if (out && Buffer.isBuffer(out.download)) { // a contact file: never cached, always saved as a file
+        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(out.name)}` });
+        return res.end(out.download);
       }
       if (out && typeof out.text === 'string' && Object.keys(out).length === 1) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(out.text); }
       send(200, out ?? { ok: true });
