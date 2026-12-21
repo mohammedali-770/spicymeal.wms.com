@@ -1,10 +1,11 @@
 'use strict';
 /* SpicyMeal ERP — Branch POS (test system). The selling happens on the iPad app; this screen is the office side:
    the sales the iPads have sent, their shifts and cash counts, the tills (iPads) of each branch with their linking codes,
-   the cashiers with their 4-digit PINs, the add-on groups and the discount list the tills offer.
+   the cashiers with their 4-digit PINs, the add-on groups and the discount list the tills offer, and the daily reports
+   (sales less refunds per business day, by payment, order type, cashier and item, and each shift's cash; Excel export).
    The administrator and the CFO manage the tills; the accountants see the sales and shifts. Helpers (amt) are in ledger.js. */
 
-const POS_TABS = [['sales', 'Sales'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers'], ['addons', 'Add-ons'], ['discounts', 'Discounts'], ['zatca', 'ZATCA']];
+const POS_TABS = [['sales', 'Sales'], ['report', 'Reports'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers'], ['addons', 'Add-ons'], ['discounts', 'Discounts'], ['zatca', 'ZATCA']];
 const POS_ZATCA_ROLES = ['ADMIN', 'CFO'];
 const POS_TYPES = { PICKUP: 'Pickup', DINE_IN: 'Dine-in', DELIVERY: 'Delivery', CALL_CENTER: 'Call centre', APP: 'Spicy Meal app', AGGREGATOR: 'Delivery app' };
 const POS_STATUS = { PAID: 'Paid', VOIDED: 'Voided', REFUNDED: 'Refunded' };
@@ -12,7 +13,7 @@ const POS_METHODS = { CASH: 'Cash', CARD: 'Card', OTHER: 'Other' };
 const posStatus = (s) => `<span class="badge ${s === 'PAID' ? 'b-RECEIVED' : 'b-REJECTED'}">${POS_STATUS[s] || s}</span>`;
 const posPeriod = (o, tab) => `<form class="card card-b no-print" id="pos-f"><input type="hidden" name="tab" value="${tab}"><div class="form-grid">
     <label class="f">From<input class="input" type="date" name="from" value="${esc(o.from)}" required></label><label class="f">To<input class="input" type="date" name="to" value="${esc(o.to)}" required></label>
-    ${tab !== 'tills' ? `<label class="f">Show<select class="input" name="training">${opt('', tab === 'sales' ? 'Sales' : 'Shifts', o.training ? '1' : '')}${opt('1', 'Training tills only', o.training ? '1' : '')}</select></label>` : ''}
+    ${tab !== 'tills' ? `<label class="f">Show<select class="input" name="training">${opt('', tab === 'shifts' ? 'Shifts' : 'Sales', o.training ? '1' : '')}${opt('1', 'Training tills only', o.training ? '1' : '')}</select></label>` : ''}
     ${o.branches ? `<label class="f">Branch<select class="input" name="branch_id"><option value="">All branches</option>${o.branches.map((b) => opt(b.id, b.branch_name, String(o.branch_id || ''))).join('')}</select></label>` : ''}
   </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
 
@@ -27,6 +28,7 @@ async function PosOffice(main, _p, q) {
   if (tab === 'addons') return posAddons(main, top);
   if (tab === 'discounts') return posDiscounts(main, top);
   if (tab === 'shifts') return posShifts(main, q, top);
+  if (tab === 'report') return posReport(main, q, top);
   return posSales(main, q, top);
 }
 
@@ -54,7 +56,7 @@ async function posSales(main, q, top) {
 }
 
 async function posOrder(id) {
-  const { order: o, lines, payments } = await GET(`/api/pos/orders/${id}`);
+  const { order: o, lines, payments, refunds = [] } = await GET(`/api/pos/orders/${id}`);
   const body = `<div class="stack"><div class="muted"><span data-noi18n>${esc(o.branch_name)} · ${esc(o.till_name)} · ${fmtTime(o.created_at)}</span> · ${POS_TYPES[o.order_type] || ''} · ${posStatus(o.status)}</div>
     ${o.status !== 'PAID' ? `<div class="note warn"><span>${POS_STATUS[o.status]}</span>: <span data-noi18n>${esc(o.status_reason || '')} · ${esc(o.status_by_name || '')} · ${fmtTime(o.status_at)}</span></div>` : ''}
     ${o.customer_name || o.customer_phone ? `<div><span>Customer</span>: <span data-noi18n>${esc([o.customer_name, o.customer_phone].filter(Boolean).join(' · '))}</span></div>` : ''}
@@ -66,22 +68,70 @@ async function posOrder(id) {
       ${o.discount_h ? `<tr><td colspan="3">Discount</td><td class="num">${amt(-o.discount_h)}</td></tr>` : ''}
       <tr><td colspan="3"><b>Total, VAT included</b></td><td class="num"><b>${amt(o.total_h)}</b></td></tr>
       <tr><td colspan="3" class="muted">VAT 15% included</td><td class="num">${amt(o.vat_h)}</td></tr></tbody></table></div>
-    <div><b>Paid with</b>: ${payments.map((p) => `<span>${POS_METHODS[p.method]}</span><span data-noi18n>${p.brand ? ` (${esc(p.brand)})` : ''} ${sar(p.amount_h)}</span>`).join(' · ')}</div></div>`;
+    <div><b>Paid with</b>: ${payments.map((p) => `<span>${POS_METHODS[p.method]}</span><span data-noi18n>${p.brand ? ` (${esc(p.brand)})` : ''} ${sar(p.amount_h)}</span>`).join(' · ')}</div>
+    ${refunds.map((f) => `<div class="note warn"><b>Refund</b> <b data-noi18n>${esc(f.number)}</b>: <span data-noi18n>${amt(f.amount_h)} · ${fmtTime(f.created_at)} · ${esc(f.cashier || '')} · ${esc(f.reason)}</span>
+      <div class="muted"><span data-noi18n>${f.lines.map((l) => `${l.qty} × ${esc(LANG === 'ar' && l.name_ar ? l.name_ar : l.name_en || l.name_ar)}`).join(', ')}</span> · <span>Given back</span>: ${f.payments.map((p) => `<span>${POS_METHODS[p.method]}</span> <span data-noi18n>${sar(p.amount_h)}</span>`).join(' · ')}</div></div>`).join('')}</div>`;
   await dialog({ title: `${tr('Receipt')} ${o.order_no}`, rawTitle: true, body, ok: '', cancel: 'Close', wide: true });
 }
 
 async function posShifts(main, q, top) {
   const o = await GET('/api/pos/shifts?' + qs({ from: q.from || '', to: q.to || '', training: q.training || '' }));
   const diff = (d) => (d == null ? '<span class="muted">—</span>' : d ? `<span class="${d < 0 ? 'neg' : ''}" data-noi18n>${sar(d)}</span>` : '<span data-noi18n>0.00</span>');
-  const rows = o.shifts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch and till</th><th>Opened</th><th>Closed</th><th class="num">Orders</th><th class="num">Opening cash</th><th class="num">Cash expected</th><th class="num">Cash counted</th><th class="num">Short / over</th><th>Note</th></tr></thead><tbody>
+  const rows = o.shifts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch and till</th><th>Opened</th><th>Closed</th><th class="num">Orders</th><th class="num">Opening cash</th><th class="num">Cash refunds</th><th class="num">Cash expected</th><th class="num">Cash counted</th><th class="num">Short / over</th><th>Note</th></tr></thead><tbody>
     ${o.shifts.map((s) => `<tr class="${s.diff_h < 0 ? 'warnrow' : ''}"><td data-noi18n>${esc(s.branch_name)} · ${esc(s.till_name)}</td>
       <td class="nowrap"><span data-noi18n>${fmtTime(s.opened_at)}</span><div class="muted" data-noi18n>${esc(s.opened_by || '')}</div></td>
       <td class="nowrap">${s.closed_at ? `<span data-noi18n>${fmtTime(s.closed_at)}</span><div class="muted" data-noi18n>${esc(s.closed_by || '')}</div>` : '<span class="badge">Open</span>'}</td>
-      <td class="num" data-noi18n>${s.orders}</td><td class="num">${amt(s.opening_cash_h)}</td><td class="num">${amt(s.cash_expected_h)}</td>
+      <td class="num" data-noi18n>${s.orders}</td><td class="num">${amt(s.opening_cash_h)}</td><td class="num">${s.cash_refunds_h ? amt(-s.cash_refunds_h) : '<span class="muted">—</span>'}</td><td class="num">${amt(s.cash_expected_h)}</td>
       <td class="num">${s.cash_counted_h == null ? '<span class="muted">—</span>' : amt(s.cash_counted_h)}</td><td class="num">${diff(s.diff_h)}</td><td data-noi18n>${esc(s.note || '')}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">No shifts from the POS iPads in this period.</div>';
-  main.innerHTML = top + `<div class="stack">${posPeriod(o, 'shifts')}<div class="card"><div class="card-h"><h2>Shifts</h2><span class="muted">A shift is the cashier’s, on any till of the branch. Cash expected = opening cash + cash taken on paid orders of the shift; the cashier counts without seeing it.</span></div>${rows}</div></div>`;
+  main.innerHTML = top + `<div class="stack">${posPeriod(o, 'shifts')}<div class="card"><div class="card-h"><h2>Shifts</h2><span class="muted">A shift is the cashier’s, on any till of the branch. Cash expected = opening cash + cash taken on paid orders of the shift − cash given back on refunds; the cashier counts without seeing it.</span></div>${rows}</div></div>`;
   posPeriodWire(main);
+}
+
+async function posReport(main, q, top) {
+  const o = await GET('/api/pos/report?' + qs({ from: q.from || '', to: q.to || '', branch_id: q.branch_id || '', training: q.training || '' }));
+  o.branch_id = q.branch_id;
+  const t = o.totals;
+  const tbl = (head, rows, empty) => rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr>${head.map(([h, num]) => `<th${num ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
+  const money = (h) => `<td class="num">${amt(h)}</td>`, count = (v) => `<td class="num" data-noi18n>${v}</td>`;
+  const itemName = (i) => `${LANG === 'ar' && i.name_ar ? i.name_ar : i.name_en || i.name_ar || ''}${i.size ? ` · ${i.size}` : ''}`;
+  const card = (title, note, body) => `<div class="card"><div class="card-h"><h2>${title}</h2>${note ? `<span class="muted">${note}</span>` : ''}</div>${body}</div>`;
+  main.innerHTML = top + `<div class="stack">${posPeriod(o, 'report')}
+    <div class="tiles"><div class="card tile money-t"><div class="v">${sar(t.net_h)}</div><div class="l">Net sales after refunds (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.sales_h)}</div><div class="l">Sales, VAT included (SAR)</div></div>
+      <div class="card tile ${t.refunds ? 'hot' : ''}"><div class="v">${sar(t.refunds_h)}</div><div class="l">Refunds (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.discount_h)}</div><div class="l">Discounts (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.net_vat_h)}</div><div class="l">VAT after refunds (SAR)</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${t.orders}</div><div class="l">Orders</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.average_h)}</div><div class="l">Average order (SAR)</div></div>
+      <div class="card tile ${t.voids ? 'hot' : ''}"><div class="v" data-noi18n>${t.voids}</div><div class="l">Voided</div></div></div>
+    <div class="row no-print"><div class="grow muted">A business day runs from 04:00 to 04:00 Riyadh time. Refunds count on the day they were given.</div><button class="btn" id="pos-xlsx">Download Excel</button></div>
+    ${card('By day', '', tbl([['Business day'], ['Orders', 1], ['Sales', 1], ['Discounts', 1], ['Refunds', 1], ['Net sales', 1], ['VAT', 1], ['Voided', 1]],
+      o.days.map((d) => `<tr><td class="nowrap" data-noi18n>${d.day}</td>${count(d.orders)}${money(d.sales_h)}${money(d.discount_h)}${money(d.refunds_h)}<td class="num"><b>${amt(d.net_h)}</b></td>${money(d.vat_h)}${count(d.voids)}</tr>`), 'No sales in this period.'))}
+    <div class="grid2">
+      ${card('By payment', 'Refunds went back the way the sale was paid.', tbl([['Payment'], ['Sales', 1], ['Refunds', 1], ['Net', 1]],
+        o.by_method.map((m) => `<tr><td>${POS_METHODS[m.method]}</td>${money(m.sales_h)}${money(m.refunds_h)}<td class="num"><b>${amt(m.net_h)}</b></td></tr>`), ''))}
+      ${card('By order type', '', tbl([['Order type'], ['Orders', 1], ['Sales', 1]],
+        o.by_type.map((x) => `<tr><td>${POS_TYPES[x.order_type] || esc(x.order_type)}</td>${count(x.orders)}${money(x.sales_h)}</tr>`), 'No sales in this period.'))}</div>
+    ${card('By cashier', 'Refunds and voids are counted for the cashier who gave them.', tbl([['Cashier'], ['Orders', 1], ['Sales', 1], ['Refunds', 1], ['Refunded', 1], ['Voided', 1]],
+      o.by_cashier.map((c) => `<tr><td data-noi18n>${esc(c.cashier)}</td>${count(c.orders)}${money(c.sales_h)}${count(c.refunds)}${money(c.refunds_h)}${count(c.voids)}</tr>`), 'No sales in this period.'))}
+    ${card('Top items', 'The 30 items that sold most, with how many were given back.', tbl([['Item'], ['Sold', 1], ['Sales', 1], ['Given back', 1]],
+      o.top_items.map((i) => `<tr><td data-noi18n>${esc(itemName(i))}</td>${count(i.qty)}${money(i.sales_h)}${count(i.qty_back || '—')}</tr>`), 'No sales in this period.'))}
+    ${card('Shift cash', 'Expected = opening cash + cash sales − cash refunds; counted blind by the cashier.', tbl([['Branch and till'], ['Opened'], ['Opening cash', 1], ['Cash sales', 1], ['Cash refunds', 1], ['Cash expected', 1], ['Cash counted', 1], ['Short / over', 1]],
+      o.shifts.map((s) => `<tr class="${s.diff_h < 0 ? 'warnrow' : ''}"><td data-noi18n>${esc(s.branch_name)} · ${esc(s.till_name)} · ${esc(s.opened_by || '')}</td><td class="nowrap" data-noi18n>${fmtTime(s.opened_at)}</td>
+        ${money(s.opening_cash_h)}${money(s.cash_sales_h)}${money(-s.cash_refunds_h)}${money(s.cash_expected_h)}<td class="num">${s.cash_counted_h == null ? '<span class="muted">—</span>' : amt(s.cash_counted_h)}</td>
+        <td class="num">${s.diff_h == null ? '<span class="muted">—</span>' : `<span class="${s.diff_h < 0 ? 'neg' : ''}" data-noi18n>${sar(s.diff_h)}</span>`}</td></tr>`), 'No shifts in this period.'))}</div>`;
+  posPeriodWire(main);
+  const r = (h) => Math.round(h) / 100;
+  $('#pos-xlsx', main).onclick = () => XLSX.download(`pos-report-${o.from}-${o.to}`, [
+    { name: tr('By day'), header: ['Business day', 'Orders', 'Sales', 'Discounts', 'Refunds', 'Net sales', 'VAT', 'Voided'].map(tr), rows: o.days.map((d) => [d.day, d.orders, r(d.sales_h), r(d.discount_h), r(d.refunds_h), r(d.net_h), r(d.vat_h), d.voids]) },
+    { name: tr('By payment'), header: ['Payment', 'Sales', 'Refunds', 'Net'].map(tr), rows: o.by_method.map((m) => [tr(POS_METHODS[m.method]), r(m.sales_h), r(m.refunds_h), r(m.net_h)]) },
+    { name: tr('By order type'), header: ['Order type', 'Orders', 'Sales'].map(tr), rows: o.by_type.map((x) => [tr(POS_TYPES[x.order_type] || x.order_type), x.orders, r(x.sales_h)]) },
+    { name: tr('By cashier'), header: ['Cashier', 'Orders', 'Sales', 'Refunds', 'Refunded', 'Voided'].map(tr), rows: o.by_cashier.map((c) => [c.cashier, c.orders, r(c.sales_h), c.refunds, r(c.refunds_h), c.voids]) },
+    { name: tr('Top items'), header: ['Item', 'Sold', 'Sales', 'Given back'].map(tr), rows: o.top_items.map((i) => [itemName(i), i.qty, r(i.sales_h), i.qty_back]) },
+    { name: tr('Shift cash'), header: ['Branch', 'Till', 'Cashier', 'Opened', 'Opening cash', 'Cash sales', 'Cash refunds', 'Cash expected', 'Cash counted', 'Short / over'].map(tr),
+      rows: o.shifts.map((s) => [s.branch_name, s.till_name, s.opened_by || '', s.opened_at, r(s.opening_cash_h), r(s.cash_sales_h), r(s.cash_refunds_h), r(s.cash_expected_h), s.cash_counted_h == null ? '' : r(s.cash_counted_h), s.diff_h == null ? '' : r(s.diff_h)]) },
+  ]);
 }
 
 function posPeriodWire(main) {
