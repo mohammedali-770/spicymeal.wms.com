@@ -20,7 +20,7 @@ const POS_ROLES = ['BRANCH', 'ADMIN'];
 const NATIVE: Record<string, Record<string, Href>> = {
   DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock' },
   EMPLOYEE: { '#/home': '/home/clock' },
-  ALL: { '#/me/clock': '/home/clock' },
+  ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox' },
   BRANCH: { [POS_HREF]: '/pos' },
   ADMIN: { [POS_HREF]: '/pos' },
 };

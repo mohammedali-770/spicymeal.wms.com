@@ -16,6 +16,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   and a live selfie from the front camera and sends them to `/api/hr/me/punch`, with the phone's key (HR approves one
   phone per person). With no signal the punch waits on the phone and is sent later with the time it was pressed.
   Employees open the app on this tab.
+- **Messages & requests:** the boxes (For me to do, Asked by me…), search, conversations as chat bubbles with the
+  request's steps (I'll do it, Mark done, Pass on, Open again, Cancel), replies, putting away, and new messages or
+  requests with a people/job/team picker, due date and urgency. Same API as the website (`/api/inbox`, `/api/people`).
 - The app wears the First Taste brand (maroon, plum, rose, mustard, the "1" mark); the website keeps Spicy Meal.
 - Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
 
