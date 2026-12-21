@@ -69,6 +69,30 @@ SQLite lets one write transaction run at a time. On Postgres every app transacti
 same transaction lock (`pg_advisory_xact_lock(727002)`, added in `src/pgsync.js`), so two Vercel functions that change stock at the
 same moment run one after the other instead of both reading the old quantity. The lock ends with the transaction.
 
+## Administrator authenticator
+
+Administrators need an authenticator code at sign-in (`src/mfa.js`). Right after this is deployed, each administrator
+should sign in and scan the QR code at once: until they do, their password alone opens the setup screen.
+
+Locked out (lost phone, and no other administrator to reset it): set `ADMIN_MFA=off` on the server, sign in, have the
+authenticator reset or set up again, then remove `ADMIN_MFA` at once. The tests run with it off (`test/setup.js`),
+except `test/mfa.test.js`.
+
+## Spicy Meal App
+
+The Spicy Meal App screens read the customer app's own Supabase project. Set, on the server only (never `VITE_` or in
+code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
+mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
+
+Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
+
+1. In the app, create a user (for example `erp@spicymeal.com.sa`) with a strong password and give it the admin role.
+2. Enrol one authenticator (TOTP) factor for it and keep its secret (the base32 text behind the QR code).
+3. Have another app administrator confirm (pin) that factor, as for any new admin.
+4. Set on the ERP server, all sensitive: `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD`, `SMA_ERP_TOTP_SECRET`.
+
+Without these the Spicy Meal App screens stay view only.
+
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).

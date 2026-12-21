@@ -147,7 +147,8 @@ const NAV = {
   EMPLOYEE: [['#/home', 'Clock In & Out', 'clock']],
   CASH_COLLECTOR: [['#/home', 'Cash Collection', 'money']],
   MARKETING: [['#/customers', 'Customers & Campaigns', 'users']],
-  ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear']],
+  ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
+    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe']],
 };
 
 const ROUTES = {
@@ -189,6 +190,8 @@ ROUTES.CFO['delivery-drivers'] = DeliveryDrivers;
 ROUTES.ADMIN['delivery-drivers'] = DeliveryDrivers;
 ROUTES.CFO['sales-intel'] = SalesIntel;
 ROUTES.ADMIN['sales-intel'] = SalesIntel;
+// The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
+Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-branches': SmaBranches, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 // Branch POS (test system): the office side of the iPad tills. The accountants see it; the administrator and the CFO also manage the tills.
@@ -211,6 +214,7 @@ async function router(quiet) {
   quiet = quiet === true;
   if (!state.me) return;
   if (state.me.must_change_password) return renderFirstPassword();
+  if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   const { path, query } = parseHash();
   const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me) };
   let page = null, params = {};
@@ -476,7 +480,7 @@ function formTouched(root) {
 }
 function canAutoRefresh() {
   const main = $('#main-old') || $('#main');
-  if (!state.me || state.me.must_change_password || !main || document.hidden) return false;
+  if (!state.me || state.me.must_change_password || state.me.needs_authenticator || !main || document.hidden) return false;
   if (!LIVE_SCREENS.has(parseHash().path) || state.dirty || live.sending) return false;
   if ($('.modal-bg') || $('.scan-back')) return false;
   const a = document.activeElement;
@@ -626,7 +630,7 @@ function quickItems() {
   return items;
 }
 function openQuick() {
-  if ($('.quick-bg') || !state.me || state.me.must_change_password) return;
+  if ($('.quick-bg') || !state.me || state.me.must_change_password || state.me.needs_authenticator) return;
   const opener = document.activeElement;
   const items = quickItems();
   // with nothing typed: pinned screens first, then the ones opened lately, then everything else
@@ -760,6 +764,7 @@ function renderLogin() {
       <div><h2 style="margin:0 0 4px">Sign in</h2><div class="muted">Use the account provided by the warehouse.</div></div>
       <label class="f">Username<input class="input" name="email" type="text" autocomplete="username" required autofocus></label>
       <label class="f">Password<input class="input" name="password" type="password" autocomplete="current-password" required></label>
+      <label class="f" id="lcode" hidden>Code from your authenticator app<input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456"></label>
       <div id="lerr" class="note bad" hidden></div>
       <button class="btn primary lg">Sign in</button>
     </form></div></div>`;
@@ -769,14 +774,52 @@ function renderLogin() {
     const btn = $('button', e.target);
     btn.disabled = true;
     try {
-      await api('POST', '/api/login', { email: f.get('email'), password: f.get('password') });
+      await api('POST', '/api/login', { email: f.get('email'), password: f.get('password'), ...(f.get('code') ? { code: f.get('code') } : {}) });
       state.me = await GET('/api/me');
       if (!location.hash || location.hash === '#/') location.hash = '#/' + startScreen();
       // No saved choice yet: keep the language picked on the sign-in page.
       if (!state.me.lang) await api('PUT', '/api/me/lang', { lang: LANG }).catch(() => {});
       else if (state.me.lang !== LANG && await setLang(state.me.lang, false)) return;
       router();
-    } catch (err) { $('#lerr').hidden = false; $('#lerr').textContent = err.message; btn.disabled = false; }
+    } catch (err) {
+      if (err.data?.need_code) { $('#lcode').hidden = false; const c = $('[name=code]', e.target); c.required = true; c.value = ''; c.focus(); }
+      $('#lerr').hidden = false; $('#lerr').textContent = err.message; btn.disabled = false;
+    }
+  };
+}
+
+// An administrator's first sign-in without an authenticator: scan a QR code, then type the first code.
+async function renderAuthenticatorSetup() {
+  $('#app').innerHTML = `<div class="login">
+    <div class="login-art">
+      <span class="login-medal"><img class="login-logo" src="/logo.png" alt="SpicyMeal logo"></span>
+      <div><h1><span>SpicyMeal</span><br>ERP System</h1><p>Welcome, ${esc(state.me.name)}. Administrators sign in with a password and a code from an authenticator app. Set it up once to continue.</p></div>
+    </div>
+    <div class="login-form">${langSwitch()}<form id="af" autocomplete="off">
+      <div><h2 style="margin:0 0 4px">Set up your authenticator</h2><div class="muted">Open Google Authenticator or Microsoft Authenticator on your phone, add an account and scan this code.</div></div>
+      <div id="aqr" style="text-align:center"><div class="muted">Loading…</div></div>
+      <label class="f">Code shown in the app<input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" required></label>
+      <div id="aerr" class="note bad" hidden></div>
+      <button class="btn primary lg">Turn on and continue</button>
+      <button type="button" class="btn" id="aout">Sign out</button>
+    </form></div></div>`;
+  $('#aout').onclick = async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; renderLogin(); };
+  const err = (m) => { $('#aerr').hidden = false; $('#aerr').textContent = m; };
+  try {
+    const r = await api('POST', '/api/me/authenticator/start', {});
+    $('#aqr').innerHTML = `<img src="${esc(r.qr)}" alt="QR code" style="width:200px;height:200px;background:#fff;border-radius:8px">
+      <div class="muted" style="margin-top:6px">Can’t scan? Type this key in the app:</div><div class="code" data-noi18n style="font-weight:600;letter-spacing:1px">${esc(r.secret)}</div>`;
+  } catch (x) { err(x.message); }
+  $('#af').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('button.primary', e.target); btn.disabled = true;
+    try {
+      await api('POST', '/api/me/authenticator/confirm', { code: new FormData(e.target).get('code') });
+      state.me = await GET('/api/me');
+      toast('Authenticator turned on');
+      if (!location.hash || location.hash === '#/') location.hash = '#/' + startScreen();
+      router();
+    } catch (x) { err(x.message); btn.disabled = false; }
   };
 }
 

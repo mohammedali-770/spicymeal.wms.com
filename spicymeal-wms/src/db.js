@@ -1994,7 +1994,8 @@ const LATE_COLUMNS = {
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
-  users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT'],
+  users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
+    'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER'],   // administrators' authenticator (src/mfa.js)
   payment_occurrences: ['alloc_mode TEXT', 'alloc_by INTEGER REFERENCES users(id)', 'alloc_at TEXT', 'invoice_no TEXT', 'invoice_no_norm TEXT', 'invoice_date TEXT', 'invoice_notes TEXT', 'invoice_by INTEGER REFERENCES users(id)', 'invoice_at TEXT',
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
