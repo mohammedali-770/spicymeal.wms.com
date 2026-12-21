@@ -1,6 +1,7 @@
 // Small on-phone storage: the secure keychain for the sign-in token, SQLite for cached screens and the queue.
 import * as SecureStore from 'expo-secure-store';
 import Storage from 'expo-sqlite/kv-store';
+import type { Outbox, OutboxStore } from './pos-core';
 import type { QueuedAction, Store } from './queue';
 
 const TOKEN = 'spicymeal.token';
@@ -28,4 +29,22 @@ export const cache = {
 export const queueStore: Store = {
   async get() { const v = await Storage.getItemAsync('queue'); return v ? (JSON.parse(v) as QueuedAction[]) : []; },
   async set(list) { await Storage.setItemAsync('queue', JSON.stringify(list)); },
+};
+
+// The branch POS till. Its key (from linking the iPad) goes in the keychain. Its menu, cashiers and the sales not yet
+// sent are kept under pos.*, which signing out does not clear: a sale must never be lost.
+const TILL_KEY = 'spicymeal.pos.key';
+export const tillKey = {
+  get: () => SecureStore.getItemAsync(TILL_KEY),
+  set: (k: string) => SecureStore.setItemAsync(TILL_KEY, k, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+  clear: () => SecureStore.deleteItemAsync(TILL_KEY),
+};
+export const posData = {
+  async get<T>(key: string): Promise<T | null> { const v = await Storage.getItemAsync(`pos.${key}`); return v ? (JSON.parse(v) as T) : null; },
+  async set(key: string, value: unknown) { await Storage.setItemAsync(`pos.${key}`, JSON.stringify(value)); },
+  async remove(key: string) { await Storage.removeItemAsync(`pos.${key}`); },
+};
+export const posOutbox: OutboxStore = {
+  async get() { return (await posData.get<Outbox>('outbox')) ?? { shifts: [], orders: [], refused: [] }; },
+  async set(o) { await posData.set('outbox', o); },
 };
