@@ -66,7 +66,7 @@ function myAccounts(db, user) {
 /** Every shared mailbox, for the administrator's settings page. */
 function sharedAccounts(db, user) {
   if (user.role !== 'ADMIN') throw new AppError(403, 'Only the administrator sets up shared mailboxes');
-  const people = db.prepare("SELECT id, name, role FROM users WHERE active=1 ORDER BY name").all();
+  const people = db.prepare("SELECT id, name, role FROM users WHERE active=1 AND role <> 'SCREEN' ORDER BY name").all();
   return { accounts: db.prepare("SELECT * FROM mail_accounts WHERE kind='SHARED' AND active=1 ORDER BY label").all().map((a) => publicAccount(db, a, true)), people };
 }
 

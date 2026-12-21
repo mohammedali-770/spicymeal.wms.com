@@ -24,4 +24,11 @@ function readFile(db, name) {
   return fs.existsSync(file) ? { file } : null;
 }
 
-module.exports = { putFile, readFile };
+// Deletes a stored file (used when marketing removes a menu-screen picture or video to free the space).
+function removeFile(db, name) {
+  name = path.basename(name);
+  if (db.isPostgres) { db.prepare('DELETE FROM file_store WHERE name=?').run(name); return; }
+  try { fs.unlinkSync(path.join(db.uploadsDir, name)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+}
+
+module.exports = { putFile, readFile, removeFile };

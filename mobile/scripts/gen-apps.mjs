@@ -19,6 +19,14 @@ export function websiteHrNav() {
   return new Function(`${fn}\nreturn hrNav;`)();
 }
 
+// The website's grNav() (gov.js): the Government Relations screens, by role.
+export function websiteGrNav() {
+  const gov = readFileSync(web + 'gov.js', 'utf8');
+  const fn = /\n(function grNav\(me\) \{[\s\S]*?\n\})\n/.exec(gov)?.[1];
+  if (!fn) throw new Error('grNav was not found in gov.js; update scripts/gen-apps.mjs');
+  return new Function(`${fn}\nreturn grNav;`)();
+}
+
 export function readWebsite() {
   const app = readFileSync(web + 'app.js', 'utf8');
   const launcher = readFileSync(web + 'launcher.js', 'utf8');
@@ -30,12 +38,16 @@ export function readWebsite() {
   const hr = readFileSync(web + 'hr.js', 'utf8');
   const hrScreens = /\nconst HR_SCREENS = (\[[^\n]*\]);\n/.exec(hr)?.[1];
   if (!hrScreens) throw new Error('HR_SCREENS was not found in hr.js; update scripts/gen-apps.mjs');
-  const APPS = new Function(`const HR_SCREENS = ${hrScreens};\nreturn ${apps};`)();
+  const gov = readFileSync(web + 'gov.js', 'utf8');
+  const grScreens = /\nconst GR_SCREENS = (\[[^\n]*\]);\n/.exec(gov)?.[1];
+  if (!grScreens) throw new Error('GR_SCREENS was not found in gov.js; update scripts/gen-apps.mjs');
+  const APPS = new Function(`const HR_SCREENS = ${hrScreens};\nconst GR_SCREENS = ${grScreens};\nreturn ${apps};`)();
   // the Arabic of every name shown on the Applications screen, from the website's dictionary
   const dict = /\nconst AR = (\{[\s\S]*?\n\});\n/.exec(readFileSync(web + 'i18n.js', 'utf8'))?.[1];
   if (!dict) throw new Error('The website dictionary was not found; update scripts/gen-apps.mjs');
   const AR = new Function(`return ${dict};`)();
   const words = new Set([...EXTRA, ...Object.values(NAV).flat().map((n) => n[1]), ...[...hr.matchAll(/\['#\/(?:me|hr)[^']*', '([^']+)'/g)].map((m) => m[1]),
+    ...[...gov.matchAll(/\['#\/gr[^']*', '([^']+)'/g)].map((m) => m[1]),
     ...APPS.flatMap((a) => [a.name, a.desc, ...(a.sections ?? []).map(([g]) => g)])]);
   const ar = Object.fromEntries([...words].filter((w) => AR[w]).sort().map((w) => [w, AR[w]]));
   return { nav: NAV, apps: APPS, ar };

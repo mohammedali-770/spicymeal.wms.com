@@ -70,6 +70,7 @@ const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
 const AIM = require('./aimail');
 const AIA = require('./aiassist');
+const MS = require('./menuscreens');
 const GOV = require('./gov');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -77,7 +78,9 @@ const SESSION_HOURS = 12;
 // Employees (self-service only: clocking in, leave, payslips) stay signed in on their own phone for 30 days,
 // so clocking in is one tap. Every other login keeps the 12-hour session.
 const EMPLOYEE_SESSION_HOURS = 30 * 24;
-const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : SESSION_HOURS);
+// A menu screen (a TV in a branch) signs in once and plays for a year; marketing gives it a new password to sign it out.
+const SCREEN_SESSION_HOURS = 365 * 24;
+const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
 const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN';
 
 // ───── tiny router ─────
@@ -92,6 +95,8 @@ function route(method, pattern, roles, handler, opts = {}) {
 const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/logout']);
 // An administrator without an authenticator yet: only these routes answer until it is set up (src/mfa.js).
 const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
+// A menu screen login only plays: it reaches its own routes (those that name SCREEN) and these, nothing open to "everyone".
+const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/logout']);
 
 // Public
 // Behind a reverse proxy (TRUST_PROXY=1) the visitor's address is the last X-Forwarded-For entry: the one our proxy
@@ -756,6 +761,27 @@ route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => M
 route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
+// Menu screens: the TVs in the branches that show the menu (src/menuscreens.js). Marketing and the administrator manage
+// them; each screen signs in with its own SCREEN login and only reads what it plays.
+route('GET', '/api/menu-screens', IGR, ({ db, user }) => MS.overview(db, user));
+route('POST', '/api/menu-screens/screens', IGR, ({ db, user, body }) => MS.addScreens(db, user, body));
+route('PUT', '/api/menu-screens/screens/:id', IGR, ({ db, user, params, body }) => MS.updateScreen(db, user, params.id, body));
+route('POST', '/api/menu-screens/screens/:id/password', IGR, ({ db, user, params }) => MS.newPassword(db, user, params.id));
+route('GET', '/api/menu-screens/screens/:id/slots', IGR, ({ db, user, params }) => MS.listSlots(db, user, params.id));
+route('POST', '/api/menu-screens/playlist-many', IGR, ({ db, user, body }) => MS.setPlaylistMany(db, user, body));
+route('POST', '/api/menu-screens/slots', IGR, ({ db, user, body }) => MS.addSlots(db, user, body));
+route('POST', '/api/menu-screens/slots/:id/remove', IGR, ({ db, user, params }) => MS.removeSlot(db, user, params.id));
+route('GET', '/api/menu-screens/playlists', IGR, ({ db, user }) => MS.listPlaylists(db, user));
+route('POST', '/api/menu-screens/playlists', IGR, ({ db, user, body }) => MS.savePlaylist(db, user, null, body));
+route('PUT', '/api/menu-screens/playlists/:id', IGR, ({ db, user, params, body }) => MS.savePlaylist(db, user, params.id, body));
+route('GET', '/api/menu-screens/media', IGR, ({ db, user }) => MS.listMedia(db, user));
+route('POST', '/api/menu-screens/media', IGR, ({ db, user, body }) => MS.startUpload(db, user, body));
+route('POST', '/api/menu-screens/media/:id/parts/:n', IGR, ({ db, user, params, body }) => MS.addPart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
+route('PUT', '/api/menu-screens/media/:id', IGR, ({ db, user, params, body }) => MS.renameMedia(db, user, params.id, body));
+route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) => MS.removeMedia(db, user, params.id));
+route('GET', '/api/screen/feed', [ADM, MKT, 'SCREEN'], ({ db, user, query }) => MS.feed(db, user, query));
+route('GET', '/api/screen/media/:key/:n', [ADM, MKT, 'SCREEN'], ({ db, user, params }) => MS.getPart(db, user, params.key, params.n));
+
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
 route('GET', '/api/expense-categories', RSEE, ({ db, user }) => RC.listCategories(db, user));
@@ -1213,6 +1239,7 @@ function createServer({ dbFile, timers = true }) {
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
         if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
+        if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
         user = s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);

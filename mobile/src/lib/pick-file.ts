@@ -2,6 +2,7 @@
 // Returns a data URL the server takes as it is, with a file name, or null when the person cancels.
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 export interface Picked { data: string; name: string }
@@ -27,4 +28,21 @@ export async function pickDocument(): Promise<Picked | null> {
   if (a.uri.startsWith('data:')) return { data: a.uri, name: a.name };
   const type = a.mimeType || (a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : a.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
   return { data: `data:${type};base64,${await new File(a.uri).base64()}`, name: a.name };
+}
+
+// A photo for the warehouse (receiving): taken or chosen, then shrunk to at most 1280 px as a JPEG, like the
+// website does before sending (phone photos are several MB; the server takes 2.5 MB at most).
+export async function pickSmallPhoto(camera: boolean): Promise<string | null> {
+  if (camera) {
+    const p = await ImagePicker.requestCameraPermissionsAsync();
+    if (!p.granted) throw new Error('Allow the camera for this app in Settings.');
+  }
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, exif: false };
+  const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+  const a = r.canceled ? null : r.assets[0];
+  if (!a) return null;
+  const wide = (a.width || 0) >= (a.height || 0);
+  const big = Math.max(a.width || 0, a.height || 0) > 1280;
+  const out = await manipulateAsync(a.uri, big ? [{ resize: wide ? { width: 1280 } : { height: 1280 } }] : [], { compress: 0.8, format: SaveFormat.JPEG, base64: true });
+  return out.base64 ? `data:image/jpeg;base64,${out.base64}` : null;
 }

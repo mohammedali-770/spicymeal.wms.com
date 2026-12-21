@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appList, navFor, type AppDef, type Screen } from '../src/lib/apps-core.ts';
 // @ts-expect-error a plain JavaScript script
-import { format, readWebsite, websiteHrNav } from '../scripts/gen-apps.mjs';
-import { hrNav } from '../src/lib/apps-core.ts';
+import { format, readWebsite, websiteGrNav, websiteHrNav } from '../scripts/gen-apps.mjs';
+import { grNav, hrNav } from '../src/lib/apps-core.ts';
 
 const file = new URL('../src/lib/apps.json', import.meta.url);
 const data = JSON.parse(readFileSync(file, 'utf8')) as { nav: Record<string, Screen[]>; apps: AppDef[]; ar: Record<string, string> };
@@ -21,6 +21,11 @@ const people = Object.keys(data.nav).flatMap((role) => [{ role }, { role, staff_
 test('the HR screens match the website for every kind of person', () => {
   const site = websiteHrNav();
   for (const me of people) assert.deepEqual(hrNav(me as never), site(me), JSON.stringify(me));
+});
+
+test('the Government Relations screens match the website for every role', () => {
+  const site = websiteGrNav();
+  for (const me of people.concat([{ role: 'GR_OFFICER' }] as never[])) assert.deepEqual(grNav(me as never), site(me), JSON.stringify(me));
 });
 
 test('every screen of every person sits in exactly one application; Arabic wherever the website has it', () => {
