@@ -21,9 +21,10 @@ Each person has their own login and sees only the applications and screens their
 | CFO | Approves and pays, sets budgets, closes the months |
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
 | Technician | Sees and finishes their own jobs |
-| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check |
+| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
+| Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
 ## Home and getting around
@@ -252,6 +253,31 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
+
+## Menu Screens (administrator and marketing)
+
+The TV screens in each branch (usually two) that show the menu, instead of a USB stick playing the same file all day.
+Marketing → Menu Screens.
+
+- **Screens.** Add screens for one or all branches at once (screen 1 and 2, up to 9). Each screen gets its own login
+  (`screen-<branch>-<n>`) and a password that is shown once, to print or write down. A screen does not have to change its
+  password and stays signed in for a year. The list shows what every screen plays now, its usual playlist, its time slots,
+  and whether it is connected (it checks in every minute) or when it was last seen. Edit a screen to give it a name, its usual
+  playlist, how the TV is mounted (turned for a standing-up screen) or to switch it off. **New password** signs the TV out at
+  once. **Look** opens the screen as the TV shows it.
+- **One playlist for many screens.** For example every screen 1 in every branch plays the main menu, every screen 2 the offers.
+- **Time slots.** Between two times on chosen days, and optionally between two dates, a screen plays another playlist
+  (breakfast in the morning, an offer at the weekend, Ramadan hours). A slot can pass midnight. When two slots meet, the
+  one added last wins; outside every slot the usual playlist plays. Riyadh time.
+- **Playlists.** Pictures and videos in order, played again and again. Each picture shows for 3 to 3600 seconds; a video
+  plays to its end. A playlist that screens use cannot be switched off.
+- **Pictures & videos.** Upload JPEG, PNG or WebP pictures (up to 15 MB) and MP4 or WebM videos (up to 60 MB). Files are sent
+  and kept in parts of 3 MB (on Postgres in `file_store`), so large videos work on Vercel. A file no playlist uses can be removed
+  to free the space.
+- **On the TV** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
+  login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
+  of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
+  Sound is off. It reloads itself once a night at 04:00 to pick up a newer player.
 
 ## Payments
 
