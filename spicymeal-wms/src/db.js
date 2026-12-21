@@ -1829,6 +1829,40 @@ CREATE TABLE IF NOT EXISTS pos_orders (
   UNIQUE (terminal_id, seq)
 );
 CREATE INDEX IF NOT EXISTS ix_pos_orders_branch ON pos_orders(branch_id, created_at);
+-- ZATCA e-invoicing for the tills (stage 4, see poszatca.js). The company's tax details printed on every invoice.
+CREATE TABLE IF NOT EXISTS pos_zatca_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system
+  vat_number TEXT NOT NULL, crn TEXT NOT NULL, name TEXT NOT NULL,
+  street TEXT NOT NULL, building TEXT NOT NULL, district TEXT NOT NULL, city TEXT NOT NULL, postal_code TEXT NOT NULL,
+  industry TEXT NOT NULL DEFAULT 'Restaurant',
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
+-- Each till is its own ZATCA invoicing unit. ZATCA's login for it (token and secret) stays here, the secret sealed;
+-- the signing key stays on the iPad.
+CREATE TABLE IF NOT EXISTS pos_zatca_units (
+  terminal_id INTEGER PRIMARY KEY REFERENCES pos_terminals(id),
+  env TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('NONE','COMPLIANCE','READY')),
+  compliance_token TEXT, compliance_secret TEXT, request_id TEXT,
+  token TEXT, secret TEXT, cert TEXT,          -- the unit's certificate (production CSID)
+  onboarded_at TEXT, updated_at TEXT NOT NULL
+);
+-- The signed invoices and credit notes the tills send, and ZATCA's answer when reported.
+CREATE TABLE IF NOT EXISTS pos_invoices (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  order_uuid TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT, icv INTEGER NOT NULL, hash TEXT NOT NULL, xml TEXT NOT NULL, env TEXT,
+  status TEXT NOT NULL CHECK (status IN ('PENDING','REPORTED','WARNING','REJECTED','FAILED','TRAINING')),
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, result TEXT,
+  received_at TEXT NOT NULL, reported_at TEXT,
+  UNIQUE (terminal_id, icv)
+);
+CREATE INDEX IF NOT EXISTS ix_pos_invoices_status ON pos_invoices(status, terminal_id, icv);
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),

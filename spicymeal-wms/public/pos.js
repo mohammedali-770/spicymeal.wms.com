@@ -4,7 +4,8 @@
    and the cashiers with their 4-digit PINs.
    The administrator and the CFO manage the tills; the accountants see the sales and shifts. Helpers (amt) are in ledger.js. */
 
-const POS_TABS = [['sales', 'Sales'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers']];
+const POS_TABS = [['sales', 'Sales'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers'], ['zatca', 'ZATCA']];
+const POS_ZATCA_ROLES = ['ADMIN', 'CFO'];
 const POS_TYPES = { PICKUP: 'Pickup', DINE_IN: 'Dine-in', DELIVERY: 'Delivery', CALL_CENTER: 'Call centre', APP: 'Spicy Meal app', AGGREGATOR: 'Delivery app' };
 const POS_STATUS = { PAID: 'Paid', VOIDED: 'Voided', REFUNDED: 'Refunded' };
 const POS_METHODS = { CASH: 'Cash', CARD: 'Card', OTHER: 'Other' };
@@ -16,11 +17,13 @@ const posPeriod = (o, tab) => `<form class="card card-b no-print" id="pos-f"><in
   </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
 
 async function PosOffice(main, _p, q) {
-  const tab = POS_TABS.some(([k]) => k === q.tab) ? q.tab : 'sales';
-  const tabs = `<div class="seg no-print">${POS_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/pos?${qs({ tab: k, from: q.from || '', to: q.to || '' })}">${l}</a>`).join('')}</div>`;
+  const tab = POS_TABS.some(([k]) => k === q.tab) && (q.tab !== 'zatca' || POS_ZATCA_ROLES.includes(state.me.role)) ? q.tab : 'sales';
+  const tabList = POS_TABS.filter(([k]) => k !== 'zatca' || POS_ZATCA_ROLES.includes(state.me.role));
+  const tabs = `<div class="seg no-print">${tabList.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/pos?${qs({ tab: k, from: q.from || '', to: q.to || '' })}">${l}</a>`).join('')}</div>`;
   const top = head('Branch POS', 'The test POS on the branch iPads: what they sold, their shifts, and the tills. LazyWait is still the branches’ POS.', '') + tabs;
   if (tab === 'tills') return posTills(main, top);
   if (tab === 'cashiers') return posCashiers(main, top);
+  if (tab === 'zatca') return posZatca(main, q, top);
   if (tab === 'shifts') return posShifts(main, q, top);
   return posSales(main, q, top);
 }
@@ -156,5 +159,43 @@ async function posCashiers(main, top) {
       if (r.pin) await showPin(r);
       router();
     });
+  };
+}
+
+// ZATCA e-invoicing (stage 4): the company's tax details on every invoice, each till's link to ZATCA, and the invoices
+// the tills signed with what ZATCA answered. Sandbox or simulation only while the POS is a test system.
+const ZATCA_UNIT = { NONE: 'Not linked', COMPLIANCE: 'Checks running', READY: 'Linked' };
+const ZATCA_INV = { PENDING: 'Waiting', REPORTED: 'Reported', WARNING: 'Reported with warnings', REJECTED: 'Refused', FAILED: 'Not sent', TRAINING: 'Training' };
+const zBadge = (s) => `<span class="badge ${['REPORTED', 'READY'].includes(s) ? 'b-RECEIVED' : ['REJECTED', 'FAILED'].includes(s) ? 'b-REJECTED' : ''}">${ZATCA_INV[s] || ZATCA_UNIT[s] || s}</span>`;
+async function posZatca(main, q, top) {
+  const o = await GET('/api/pos/zatca');
+  const list = await GET(`/api/pos/zatca/invoices?${qs({ status: q.status || '' })}`);
+  const st = o.settings;
+  const field = (name, label, extra = '') => `<label class="f">${label}<input class="input" name="${name}" value="${esc(st[name] || '')}" ${extra} required></label>`;
+  const form = `<form class="card card-b stack" id="zatca-f"><h2 style="margin:0">Company tax details</h2><div class="form-grid">
+      <label class="f">ZATCA environment<select class="input" name="env">${o.envs.map((e) => opt(e, e === 'sandbox' ? 'Sandbox (developer portal)' : 'Simulation', st.env)).join('')}</select></label>
+      ${field('vat_number', 'VAT number', 'maxlength="15" pattern="3[0-9]{13}3" data-noi18n')}${field('crn', 'Commercial registration number', 'maxlength="20"')}
+      ${field('name', 'Registered name')}${field('street', 'Street')}${field('building', 'Building number', 'maxlength="4" pattern="[0-9]{4}"')}
+      ${field('district', 'District')}${field('city', 'City')}${field('postal_code', 'Postal code', 'maxlength="5" pattern="[0-9]{5}"')}
+      <label class="f">Industry<input class="input" name="industry" value="${esc(st.industry || 'Restaurant')}"></label></div>
+    <div class="row"><span class="muted">Printed on every invoice. Changing the environment or the VAT number unlinks every till from ZATCA.</span><div class="grow"></div><button class="btn primary">Save</button></div></form>`;
+  const units = `<div class="card"><div class="card-h"><h2>Tills and ZATCA</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Till</th><th>ZATCA</th><th>Linked on</th></tr></thead><tbody>
+    ${o.units.map((u) => `<tr><td data-noi18n>${esc(u.branch_name)}</td><td><b data-noi18n>${esc(u.letter)}</b> · <span data-noi18n>${esc(u.name)}</span>${u.training ? ' <span class="badge">Training</span>' : ''}</td>
+      <td>${u.training ? '<span class="muted">No tax invoices</span>' : zBadge(u.status)}</td><td class="nowrap" data-noi18n>${u.onboarded_at ? fmtTime(u.onboarded_at) : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card-b muted">To link a till: on the iPad open the POS till, then ZATCA, and type the one-time code from the Fatoora portal (in the sandbox the code is 123345).</div></div>`;
+  const filters = `<div class="seg no-print">${[['', 'All'], ...Object.entries(ZATCA_INV)].map(([k, l]) => `<a class="${(q.status || '') === k ? 'on' : ''}" href="#/pos?${qs({ tab: 'zatca', status: k })}">${l}${k && o.counts[k] ? ` <span data-noi18n>(${o.counts[k]})</span>` : ''}</a>`).join('')}</div>`;
+  const rows = list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Kind</th><th>Branch and till</th><th>Received</th><th>Status</th><th>ZATCA’s answer</th><th></th></tr></thead><tbody>
+    ${list.map((r) => `<tr><td data-noi18n><b>${esc(r.number || '')}</b> <span class="muted">#${r.icv}</span></td><td>${r.kind === 'CREDIT' ? 'Credit note' : 'Invoice'}</td>
+      <td data-noi18n>${esc(r.branch_name)} · ${esc(r.letter)}</td><td class="nowrap" data-noi18n>${fmtTime(r.received_at)}</td><td>${zBadge(r.status)}</td>
+      <td data-noi18n class="muted">${esc((r.result?.messages || []).join(' · '))}</td>
+      <td class="nowrap"><a class="btn sm ghost" href="/api/pos/zatca/invoices/${r.id}/xml">XML</a>${['REJECTED', 'FAILED'].includes(r.status) ? ` <button class="btn sm" data-retry="${r.id}">Send again</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No invoices yet.</div>';
+  main.innerHTML = top + `<div class="stack">${o.complete ? '' : '<div class="card card-b"><b>Fill in the company’s tax details before linking any till to ZATCA.</b></div>'}${form}${units}
+    <div class="card"><div class="card-h"><h2>Invoices from the tills</h2></div><div class="card-b">${filters}</div>${rows}</div></div>`;
+  const f = $('#zatca-f', main);
+  f.onsubmit = (e) => { e.preventDefault(); busy($('button', f), async () => { await api('PUT', '/api/pos/zatca/settings', Object.fromEntries(new FormData(f))); toast('Saved'); router(); }); };
+  main.onclick = (e) => {
+    const b = e.target.closest('button[data-retry]');
+    if (b) busy(b, async () => { await api('POST', `/api/pos/zatca/invoices/${b.dataset.retry}/retry`); toast('Sent again'); router(); });
   };
 }
