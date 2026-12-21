@@ -10,6 +10,12 @@ const LANG = getLang();
 
 const AR = {
   // ── Claude (AI): daily brief and AI settings ──
+  'Summarise (AI)': 'تلخيص (ذكاء اصطناعي)', 'Summary by AI': 'ملخص بالذكاء الاصطناعي', 'What they ask for': 'المطلوب منك',
+  'Draft a reply with AI': 'صياغة رد بالذكاء الاصطناعي', 'Write with AI': 'الكتابة بالذكاء الاصطناعي',
+  'What should the reply say? (optional)': 'ماذا يقول الرد؟ (اختياري)', 'What should the email say?': 'ماذا يقول البريد؟',
+  'Same as the email': 'نفس لغة البريد', 'Draft it': 'اكتب المسودة',
+  'The draft replaces what you typed above the signature. Read it before you send.': 'تحل المسودة محل ما كتبته فوق التوقيع. اقرأها قبل الإرسال.',
+  'Draft written. Read it before you send.': 'كُتبت المسودة. اقرأها قبل الإرسال.', 'Say what the email should say': 'اذكر ما يجب أن يقوله البريد',
   'Fill from a receipt photo (AI)': 'تعبئة من صورة الإيصال (ذكاء اصطناعي)', 'Check every field before you save.': 'راجع كل حقل قبل الحفظ.',
   'Filled by AI from the receipt. Check every field before you save.': 'عبّأها الذكاء الاصطناعي من الإيصال. راجع كل حقل قبل الحفظ.',
   'The photo is added to the record when you save.': 'تُضاف الصورة إلى السجل عند الحفظ.',

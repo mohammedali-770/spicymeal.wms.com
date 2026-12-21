@@ -629,3 +629,5 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 .ai-filled { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.ml-ai { margin: 8px 0; }
+.ml-aibar summary { cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
