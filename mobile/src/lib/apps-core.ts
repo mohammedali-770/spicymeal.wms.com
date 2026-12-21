@@ -20,7 +20,15 @@ export function navFor(NAV: Record<string, Screen[]>, me: UserLike): Screen[] {
   } else if (me.role === 'WAREHOUSE_MANAGER') {
     nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
   }
-  return [...nav, ...hrNav(me)];
+  return [...nav, ...hrNav(me), ...grNav(me)];
+}
+
+// Government Relations (iqamas, licences, vehicle papers, fees). Mirrors grNav() in public/gov.js.
+export function grNav(me: UserLike): Screen[] {
+  const all: Screen[] = [['#/gr', 'Government Relations', 'file'], ['#/gr/tasks', 'GR Tasks', 'check'], ['#/gr/fees', 'Government Fees', 'money']];
+  if (['GR_OFFICER', 'ADMIN', 'HR_MANAGER'].includes(me.role)) return all;
+  if (me.role === 'ACCOUNTANT' || me.role === 'CFO') return [all[2]];
+  return [];
 }
 
 // The HR screens depend on the person: anyone with a staff file gets "Me", managers get their team, HR gets
