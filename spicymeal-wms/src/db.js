@@ -1929,6 +1929,45 @@ CREATE TRIGGER IF NOT EXISTS pos_orders_no_delete BEFORE DELETE ON pos_orders BE
 CREATE TRIGGER IF NOT EXISTS pos_lines_no_delete BEFORE DELETE ON pos_order_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_payments_no_delete BEFORE DELETE ON pos_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_shifts_no_delete BEFORE DELETE ON pos_shifts BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+-- Stage 6: refunds. A cashier gives back the whole sale or chosen items (and quantities) on the same business day; the
+-- money goes back the way it was paid. Each refund is its own ZATCA credit note on the till; the sale itself stays PAID.
+CREATE TABLE IF NOT EXISTS pos_refunds (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),   -- the till that gave the refund
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  shift_uuid TEXT,                             -- the refunding cashier's shift: cash refunds come out of its drawer
+  number TEXT NOT NULL,                        -- as on the refund slip and the credit note, e.g. A12-R1
+  cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),
+  training INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  gross_h INTEGER NOT NULL,                    -- the items given back at their prices (VAT included)
+  amount_h INTEGER NOT NULL,                   -- what the customer got back: gross less its share of the sale's discount
+  vat_h INTEGER NOT NULL,                      -- the VAT inside amount_h
+  created_by INTEGER REFERENCES users(id),
+  received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pos_refunds_order ON pos_refunds(order_id);
+CREATE INDEX IF NOT EXISTS ix_pos_refunds_time ON pos_refunds(created_at);
+CREATE TABLE IF NOT EXISTS pos_refund_lines (
+  id INTEGER PRIMARY KEY,
+  refund_id INTEGER NOT NULL REFERENCES pos_refunds(id),
+  order_line_id INTEGER NOT NULL REFERENCES pos_order_lines(id),
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  UNIQUE (refund_id, order_line_id)
+);
+CREATE TABLE IF NOT EXISTS pos_refund_payments (
+  id INTEGER PRIMARY KEY,
+  refund_id INTEGER NOT NULL REFERENCES pos_refunds(id),
+  method TEXT NOT NULL CHECK (method IN ('CASH','CARD','OTHER')),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (refund_id, method)
+);
+CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 ` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';

@@ -63,6 +63,7 @@ const SMAC = require('./smaclient');
 const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const MFA = require('./mfa');
+const POSR = require('./posreport');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -551,6 +552,7 @@ route('PUT', '/api/pos/cashiers/:id/active', POS_MANAGE, ({ db, user, params, bo
 route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, user, query));
 route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
 route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
+route('GET', '/api/pos/report', POS_SEE, ({ db, user, query }) => POSR.daily(db, user, query));
 route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
 route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
