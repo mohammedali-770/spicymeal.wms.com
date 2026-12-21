@@ -11,7 +11,8 @@
 
 const ALLOWED = Object.freeze(['list_branches', 'list_orders', 'get_order', 'get_channel_sales', 'get_delivery_kpis',
   'get_driver_roster_summary', 'get_driver_rating_summary',
-  'get_sales_summary', 'search_menu_items']);   // Sales Intelligence: the day check and the menu
+  'get_sales_summary', 'search_menu_items',     // Sales Intelligence: the day check and the menu
+  'list_discounts']);                            // the branch POS: LazyWait's discounts, to fill the till's discount list
 
 class RefusedTool extends Error {
   constructor(tool) { super(`LazyWait tool “${String(tool).slice(0, 60)}” is not on the read-only list`); this.code = 'LW_TOOL_REFUSED'; }
@@ -33,6 +34,7 @@ function readOnly(transport) {
     deliveryKpis: (from, to, branchId) => call('get_delivery_kpis', { from, to, ...(branchId ? { branch_id: branchId } : {}) }),
     salesSummary: (from, to, branchId) => call('get_sales_summary', { from, to, ...(branchId ? { branch_id: branchId } : {}) }),
     searchMenu: (args = {}) => call('search_menu_items', { limit: 100, ...args }),
+    listDiscounts: (args = {}) => call('list_discounts', { limit: 100, ...args }),
   });
 }
 

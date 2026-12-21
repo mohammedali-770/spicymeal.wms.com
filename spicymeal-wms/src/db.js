@@ -1875,6 +1875,46 @@ CREATE TABLE IF NOT EXISTS pos_order_lines (
   total_h INTEGER NOT NULL,
   UNIQUE (order_id, seq)
 );
+-- Stage 5: the extras a cashier can add to an item (add-on groups) and the discounts a cashier can give, both kept in the
+-- office (Branch POS) and first filled from LazyWait. Prices and fixed amounts in halalas, VAT included.
+CREATE TABLE IF NOT EXISTS pos_addon_groups (
+  id INTEGER PRIMARY KEY,
+  name_en TEXT NOT NULL, name_ar TEXT,
+  min_pick INTEGER NOT NULL DEFAULT 0,         -- the cashier must pick at least this many (0 = optional)
+  max_pick INTEGER NOT NULL DEFAULT 0,         -- and at most this many (0 = no limit)
+  active INTEGER NOT NULL DEFAULT 1,
+  lw_key TEXT UNIQUE,                          -- filled from LazyWait: the add-on names it was made from, so a second fill adds nothing twice
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pos_addons (
+  id INTEGER PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES pos_addon_groups(id),
+  name_en TEXT NOT NULL, name_ar TEXT,
+  price_h INTEGER NOT NULL DEFAULT 0 CHECK (price_h >= 0),
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (group_id, name_en)
+);
+-- which menu items (LazyWait menu ids) offer which add-on groups
+CREATE TABLE IF NOT EXISTS pos_item_addon_groups (
+  menu_item_id TEXT NOT NULL,
+  group_id INTEGER NOT NULL REFERENCES pos_addon_groups(id),
+  sort INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (menu_item_id, group_id)
+);
+CREATE TABLE IF NOT EXISTS pos_discounts (
+  id INTEGER PRIMARY KEY,
+  name_en TEXT NOT NULL, name_ar TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('PERCENT','AMOUNT')),
+  percent_bp INTEGER CHECK (percent_bp IS NULL OR (percent_bp > 0 AND percent_bp <= 10000)),   -- 1500 = 15%
+  amount_h INTEGER CHECK (amount_h IS NULL OR amount_h > 0),                                    -- VAT included
+  min_spend_h INTEGER NOT NULL DEFAULT 0,      -- the order (VAT included) must reach this before the discount can be given
+  valid_from TEXT, valid_to TEXT,              -- Riyadh days, either may be empty
+  branch_ids TEXT,                             -- JSON array of our branch ids; empty = every branch
+  active INTEGER NOT NULL DEFAULT 1,
+  lw_id TEXT UNIQUE,                           -- filled from this LazyWait discount
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pos_payments (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -2123,6 +2163,7 @@ const LATE_COLUMNS = {
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
   bank_accounts: ['import_layout TEXT'],
+  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };

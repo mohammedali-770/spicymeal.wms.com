@@ -57,6 +57,7 @@ const IG = require('./instagram');
 const MR = require('./mktresults');
 const POS = require('./pos');
 const PZ = require('./poszatca');
+const PM = require('./posmenu');
 const SMA = require('./sma');
 const SMAC = require('./smaclient');
 const SMAA = require('./smaadmin');
@@ -554,6 +555,14 @@ route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, us
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
 route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
 // ZATCA e-invoicing (stage 4): the office sets the tax details and sees the invoices; the till links itself to ZATCA
+route('GET', '/api/pos/addons', POS_SEE, ({ db, user }) => PM.listAddons(db, user));
+route('POST', '/api/pos/addons', POS_MANAGE, ({ db, user, body }) => PM.saveGroup(db, user, body));
+route('PUT', '/api/pos/addons/:id', POS_MANAGE, ({ db, user, params, body }) => PM.saveGroup(db, user, body, params.id));
+route('POST', '/api/pos/addons/fill', POS_MANAGE, ({ db, user }) => PM.fillAddonsFromLazyWait(db, user));
+route('GET', '/api/pos/discounts', POS_SEE, ({ db, user }) => PM.listDiscounts(db, user));
+route('POST', '/api/pos/discounts', POS_MANAGE, ({ db, user, body }) => PM.saveDiscount(db, user, body));
+route('PUT', '/api/pos/discounts/:id', POS_MANAGE, ({ db, user, params, body }) => PM.saveDiscount(db, user, body, params.id));
+route('POST', '/api/pos/discounts/fill', POS_MANAGE, ({ db, user }) => PM.fillDiscountsFromLazyWait(db, user));
 route('GET', '/api/pos/zatca', POS_MANAGE, ({ db }) => PZ.overview(db));
 route('PUT', '/api/pos/zatca/settings', POS_MANAGE, ({ db, user, body }) => PZ.saveSettings(db, user, body));
 route('GET', '/api/pos/zatca/invoices', POS_MANAGE, ({ db, query }) => PZ.invoices(db, query));
@@ -1010,8 +1019,9 @@ function readBody(req, max = 1e6) {
       if (!chunks.length) return resolve({});
       let data;
       try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reject(new S.AppError(400, 'Invalid JSON')); }
-      // Every request body is a form: an object. Lists inside it never hold empty (null) entries.
-      const holes = (v, depth = 0) => depth > 6 || (Array.isArray(v) ? v.some((x) => x === null || holes(x, depth + 1)) : !!v && typeof v === 'object' && Object.values(v).some((x) => holes(x, depth + 1)));
+      // Every request body is a form: an object. Lists inside it never hold empty (null) entries, and it nests at most 8 deep
+      // (a till sale goes body → orders → order → lines → line → addons → add-on → field = 7).
+      const holes = (v, depth = 0) => depth > 8 || (Array.isArray(v) ? v.some((x) => x === null || holes(x, depth + 1)) : !!v && typeof v === 'object' && Object.values(v).some((x) => holes(x, depth + 1)));
       if (data === null || typeof data !== 'object' || Array.isArray(data) || holes(data)) return reject(new S.AppError(400, 'Invalid data'));
       resolve(data);
     });
