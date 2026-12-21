@@ -12,14 +12,16 @@ Each person has their own login and sees only the applications and screens their
 
 | Who | What they do in the system |
 |---|---|
-| Branch (one login per branch) | Sends the daily order, confirms what arrived, counts stock, logs waste, records petty cash, reports maintenance problems |
-| Warehouse Manager | Accepts branch orders, assigns drivers, buys from suppliers, keeps the stock |
-| Factory Manager | The same for the factory, plus production, recipes and labels |
+| Branch (one login per branch) | Sends the daily order, confirms what arrived, counts stock, logs waste, reports maintenance problems |
+| Warehouse Manager | Accepts branch orders, chooses the cars for warehouse and factory orders, buys from suppliers, keeps the stock |
+| Factory Manager | Accepts the factory's orders, buys and keeps the factory's stock, plus production, recipes and labels |
 | Driver | Sees today's loads and stops on a phone, marks them loaded and delivered, does tasks |
-| Accountant | Checks invoices, prepares payments, keeps the books |
+| Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings |
+| Cash Collector (part time) | Receives the cash from each branch, counts it against the till closings, deposits it in the bank |
 | CFO | Approves and pays, sets budgets, closes the months |
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
 | Technician | Sees and finishes their own jobs |
+| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
@@ -45,8 +47,9 @@ Each person has their own login and sees only the applications and screens their
 
 **Branches**
 
-- **Daily Order.** Choose the warehouse or the factory, enter quantities by category, save a draft or send it.
-  An order can be changed until the manager accepts it.
+- **Daily Order.** One list for the day with the warehouse and the factory items together, by category. Save a
+  draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
+  Each part can be changed until its manager accepts it.
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
 - **Order cut-off.** The administrator can set a time after which branches cannot send or change an order for
   that day. It is off by default.
@@ -58,14 +61,18 @@ Each person has their own login and sees only the applications and screens their
 
 - **Daily Orders.** Review each branch order, change the accepted quantities while seeing the stock available,
   then accept or reject. Accepting takes the stock out.
-- **Drivers & Picking.** Assign accepted orders to drivers in delivery order, apply the usual routes, print a
-  picking sheet per driver and dispatch.
+- **Drivers & Picking, by section.** Cars are loaded by section (item category), not by whole order: for example
+  frozen items and chicken in one car, dry items and drinks in another. The warehouse manager chooses the car for
+  each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
+  usual car per section and the stop order, and prints a sheet per car. The factory manager sees what each car
+  takes from the factory and marks it loaded. An order is on its way once all its sections are loaded.
 - **Drivers.** Add drivers with their own login, give them tasks, and see how each one is doing: stops,
   deliveries, differences on arrival and tasks done or overdue.
 
 **Drivers (on a phone)**
 
-- **Today.** What to load, with a total per item, and the stops in order. "Loaded" and "Delivered" record the
+- **Today.** What to load at the warehouse and at the factory, with a total per item, and one stop per branch
+  with every section the car carries there. "Loaded" and "Delivered" record the
   time of each.
 - **My Tasks.** Tasks from the warehouse manager with due dates, marked done with an optional note.
 
@@ -149,18 +156,102 @@ Each person has their own login and sees only the applications and screens their
   with the previous period or last year), Cash Flow, Trial Balance, account statements, General Journal,
   Supplier & Customer Balances, Branch Results and Profit Plan (budget against actual).
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
-- **Petty Cash.** A box per branch or office. Branches record spending and count the box; accounts post, top up
-  and take money back. Up to 3 photos of the receipt on each spending record.
+- **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
+  receipt (up to 3 photos of it), count the box and take money back.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   and paid.
+- **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
+  and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
+  cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
+  Loading the same day again replaces it, never counts it twice. LazyWait branches are matched to ours and each
+  payment type (Geidea, Locate, Mada…) is given the account it is paid into. Once the CFO switches booking on,
+  the sales, VAT, till cash, payments awaiting the bank and cash shortages go into the books by themselves, and
+  the Profit & Loss, Branch Results and VAT Return include them.
+- **Branch sales report (CFO and administrator).** Any date range, each branch and all branches together:
+  orders, net, VAT, gross, refunds and voids, split by how it was paid (cash, Geidea, Locate, online card,
+  coupons), where the order came from (till, call centre, Locate app, online) and order type (pickup, delivery,
+  dine in, delivery by our own drivers), with a day-by-day table. The CFO can change the groups in Setup.
+- **Menu items (CFO and administrator).** Best and weakest items for a date range and branch: units, net
+  sales, share of sales, how many items make 80% of sales, average price, and the change against the period
+  before. Each branch's top three items side by side.
+- **Till closings review (CFO, administrator, accountants).** Accountants mark each closing as fine or send it
+  to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
+  HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
+- **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
+  closings), records the cash received with the counted amount (a note is required when it differs), and
+  records each bank deposit with its slip number. Accounts, the CFO and the administrator see the same screen.
+  When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
+  difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
+  until the bank line arrives.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
   book similar lines by themselves next time.
 - **Books Check.** A list of what is still open before closing a month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
+
+## Customers & Campaigns (administrator and marketing; the CFO sees it with numbers masked)
+
+- **Customer profiles from LazyWait orders.** Built from the shared LazyWait orders store (the one sync that Sales
+  Intelligence and Delivery drivers also use), where each order carries a customer key. One customer is one valid
+  Saudi mobile number. Staff, branch and delivery-relay phones (very many orders) are left out. History from
+  1 January 2026, read a few weeks at a time at night.
+- **Numbers are protected.** A number is stored only encrypted, and matched by a keyed code. Screens show it masked
+  (+966 5•• ••• 567). Only the administrator and marketing can show a full number (logged, at most 60 an hour) or
+  download a contact file (logged). Customer names, cashier and driver names are not stored.
+- **Complete days only.** Each branch's day is checked against LazyWait's own totals (settled orders and gross).
+  Campaign lists and results use only days where every branch matches. The Data health tab shows the rest.
+- **Profile per customer.** First and last visit, visit days, revenue before VAT (since the history start and the
+  last 365 days), usual gap, stage (new, active, came back, reduced activity, at risk, lapsed), usual way of ordering,
+  favourite meal, home branch, high spender / frequent / loyal tags, RFM scores.
+- **Campaigns cut into levels.** The five campaigns prepared so far are ready to build (Second visit, Third visit,
+  We miss you, Valuable lapsed, Al-Zuhur win-back). A list is frozen on the newest complete day and split at random
+  into 10 equal levels (Campaign 4: 500 and the rest; Al-Zuhur: one list). Building again makes a new version.
+- **One level at a time.** Getting a level's file checks it again: people who ordered since, opted out, are in
+  another released file or are shared numbers are left out; a number twice stops the release. The file is Excel
+  (.xlsx) with the phone column as text (9665XXXXXXXX) and the message variables. Nothing is sent by the system:
+  the owner sends the file from LazyWait.
+- **Results after 14 days.** Who came back among the people messaged, against the same campaign's people not
+  messaged yet, with the difference and its range, spend incl. VAT and revenue before VAT. Then: run the next level,
+  change one thing, or stop. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
+  delivery counts are filled in by themselves.
+- **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
+
+## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
+
+The menu item is called **Marketing**.
+
+The plan for the @spicymeal Instagram account. The ERP never signs in to Instagram, never posts and never replies:
+marketing copies the text from here, does it on Instagram, and records what happened.
+
+- **Overview.** Day of the last post and how many days ago, the next planned posts, planned posts past their day,
+  comments waiting for a reply by subject, complaints waiting, and posts this week done against planned.
+- **Ready-made plan.** One button loads four weeks of posts from the next day (three a week, at least one Reel a
+  week: offers, quizzes, product and brand Reels, the meat-sources story), each with an Arabic and English caption,
+  hashtags and what to shoot, plus the open comments from the 20 December 2026 review with a drafted reply each,
+  and the branch opening hours from the account's "أوقات العمل" highlight (only where a branch has no details yet).
+  Offer prices are left as [..] to fill in. It loads only once.
+- **Post plan.** Add or edit a post (day, type, theme, captions, what to shoot). Copy the caption with one press.
+  After posting, mark it Posted with its Instagram link, likes, comments and views. Or mark it Skipped.
+- **Comments.** Record a question or complaint (subject, branch if named, link) with our reply. Copy the reply, answer
+  on Instagram, then mark it Replied, Moved to private message, Hidden or No reply needed. Who did it and when is kept.
+- **Weekly check.** The week (Sunday to Saturday) in numbers: posts made and their likes, comments by subject, and
+  comments and complaints per branch. Marketing records the followers, a summary and anything urgent; earlier weeks stay.
+- **Branches post.** Arabic name, area, opening hours, delivery apps and map link per branch, filled in once. The
+  Arabic and English text of the pinned "all our branches" post is built from it, and can be added to the post plan.
+- **All complaints.** One list for complaints from Instagram, Google Maps, delivery apps, phone calls and WhatsApp, with
+  the branch on each (subjects: delivery, food, slow or late order, could not reach us by phone, staff). The last 30 days
+  per branch and channel, how many are still waiting, and by subject. Recorded by hand; nothing is read from Google or the apps.
+- **Offer check.** Marketing records an offer (name, first and last day, code, branches or every branch). The check reads
+  the LazyWait sales already in the ERP: orders and sales a day per branch during the offer against the same number of days
+  before it, average order, share of discounted orders, the change in the branches without the offer, the difference the
+  offer made, and once those days are in, sales after the offer. At most 92 days. This is the first screen that shows
+  Marketing sales figures (orders and sales per branch); no customer or staff data.
+- **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
+  hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
+  for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
 
 ## Payments
 
@@ -183,9 +274,18 @@ Each person has their own login and sees only the applications and screens their
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
 - **Bank Statement.**
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
+  - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
   - Each line shows suggested matches; nothing is matched until someone presses Match.
+  - Money going out can be matched to an approved supplier payment request of exactly the same amount. Matching marks
+    the request paid with the bank's date and reference, and its invoices show as paid. A request waiting for the
+    administrator's approval cannot be matched.
+  - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
+    invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason.
   - When every line of a month is matched or set aside, the CFO closes the month.
+- **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
+  or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
+  running balance that prints or exports to Excel.
 - **Payments Dashboard.** Due and paid this week and month, overdue, what is coming in 7, 15 and 30 days, and
   breakdowns by category, cost center and who is paid.
 - **Payment Reports.** Weekly, monthly, and a side-by-side comparison of any two periods.
@@ -211,6 +311,92 @@ Each person has their own login and sees only the applications and screens their
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
   with Excel export.
 
+## Delivery Drivers (LazyWait), CFO and administrator
+
+- **Restaurant delivery drivers, not the warehouse truck drivers.** Orders per branch and per driver, hour by hour, from LazyWait.
+  A driver is the exact order-type text typed in LazyWait (only the spaces at both ends are removed): similar names are never merged,
+  and the same name at two branches is two drivers. From 17 Dec 2026, deliveries dispatched through LazyWait's driver module are shown
+  by driver id as well.
+- **13 collections a day** (13:00 to 01:00 Riyadh), each a fixed snapshot; missing hours show as missing and are rebuilt later as
+  "Recovered"; a branch that does not answer makes the hour "Partial" and is left out, never counted as zero.
+- **Screens:** daily overview, hourly tracking, driver performance, branches and months, data quality (flags, similar names to look at,
+  check against LazyWait's channel totals), collection monitoring, bring in a file. Daily company, daily branch, monthly / any range
+  reports print to A4 (Print / PDF).
+- **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
+  cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
+
+## Sales Intelligence (LazyWait), CFO and administrator
+
+- **One shared store of LazyWait orders** (`lw_orders`, with payments and menu lines) feeds Sales Intelligence, Delivery Drivers
+  and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
+  and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
+- **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
+  a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
+  (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
+- **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
+  with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
+  Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
+  If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
+  still works if LazyWait ever gives one.
+- **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+  Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator); comparison with
+  the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
+  and Arabic.
+- **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
+  resolved, dismissed) stays with the alert from night to night.
+- **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
+  shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
+
+## Branch POS (test system), administrator, CFO and accountants
+
+A POS for the branch iPads, built step by step as a test system. LazyWait stays the branches' POS; nothing here touches it
+or real sales. Stage 1 is the server side and the office screen; the iPad selling screens come in the phone app next.
+
+- **Tills.** The administrator or the CFO adds a till (one iPad) for a branch with its till letter, and gets a one-time
+  linking code (8 characters, works once, 24 hours). On the iPad, the branch login types the code once and the iPad gets its
+  own key, sent with every request; only its hash is kept. A new code links a replacement iPad (the old one stops working);
+  switching a till off unlinks its iPad at once. A till can be a **training till**: its sales are kept apart and never counted.
+- **Selling offline.** The iPad keeps its shifts and orders and sends them in batches. Each has the id the iPad gave it, so
+  a batch sent twice is stored once, and a receipt number (till letter + number) is never used twice. Every order is checked:
+  lines add up, VAT is 15/115 of the VAT-inclusive total, payments (cash, card, other, split) add up to the total. A wrong
+  order is refused on its own and the rest of the batch is kept. An order can only move from Paid to Voided or Refunded, with
+  a reason; sales are never deleted.
+- **Cashiers.** The administrator or the CFO adds each cashier of a branch; the server makes a 4-digit PIN (never a weak
+  one like 1234 or 5555, and never the same as another active cashier of that branch) and shows it once. On the iPad the
+  cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every order, void and shift
+  names its cashier, who must be a cashier of the till's branch. A new PIN replaces a lost one; switching a cashier off
+  takes them off the iPads, and switching them back on gives a new PIN.
+- **Shifts** belong to the cashier, not the iPad: one shift covers every till the cashier uses in the branch, and is closed
+  with a blind count. The office screen shows the cash expected (opening cash + cash on paid orders) against the count.
+- **Menu.** While LazyWait is the branches' POS, the tills sell from the menu and prices read from LazyWait every night.
+- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts, Tills
+  and Cashiers. English and Arabic.
+
+## Spicy Meal App (administrator only)
+
+The admin console of the customer ordering app (repository `mohammedali-770/SMA`, `app.spicymeal.com.sa`), rebuilt inside
+the ERP as its own application on the launcher. Owner decision 20 Dec 2026: a full copy of every screen and every edit,
+built in steps.
+
+- **Step 1, view:** App Overview (a Riyadh day's orders, sales, cancelled, the orders open right now,
+  by branch, type, payment and hour), App Orders (search and filters, 50 a page, each order with its items, payment,
+  discounts and POS state), App Menu (categories, items, sizes, prices), App Branches, App Sales Report (up to 92 days,
+  totals with VAT and discounts, by branch, type, payment and day, printable), App Promo Codes, Comped Customers and
+  App Banners. English and Arabic.
+- **How it reads:** the ERP server calls the app's Supabase database over its REST interface with the app's service key,
+  from the server only (`src/smaclient.js`, `src/sma.js`), reading only. It needs `SMA_SUPABASE_URL` and
+  `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
+- **Step 2, edits through the app's own rules:** move an order to its next status or cancel it (the app refunds a paid
+  card order by itself), resend an order to the POS or mark it handled by hand, pause or resume delivery at a branch,
+  close an item or one size at a branch for a while and reopen it, and add, stop or restore a comped customer. Each edit
+  calls the app's own function as a dedicated app administrator account "ERP" (password and authenticator code held by
+  the server, `src/smaadmin.js`), so every app rule and its own change log run unchanged; the ERP audit log records
+  which person made it (`src/smaedit.js`, action `sma.*`). Needs `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD` and
+  `SMA_ERP_TOTP_SECRET`; without them the screens stay view only and say so.
+- **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
+  integrity, integrations, settings and legal.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,
@@ -230,7 +416,8 @@ stored.
 - **Leavers are kept.** "Mark as left" records the last day and the reason. There is no delete.
 - **History.** Every change to a person, with who made it and when.
 - **Scheduling facts.** For each person: shifts allowed, day off, days they cannot work, branches they prefer
-  and can cover. Anything not filled in stays "not recorded".
+  and can cover, their place in the cover order (who fills a gap first) and any branch day or evening shift they
+  never work. Anything not filled in stays "not recorded".
 - **Workplaces and rules.** Shift times, opening hours and people needed per branch, plus the company's rules
   for days off, rest between shifts and fair sharing.
 - **Facts check.** Points out what does not fit together. It never changes anything.
@@ -240,6 +427,8 @@ stored.
 - **Schedule builder.** Makes a draft for the next period for cashiers and support services, or for the call
   center, from the last schedule, the facts and the rules. Nothing is guessed: what it cannot decide is left
   open and listed. A draft is not in use until someone presses "Start using it".
+- **Call center day shifts.** Shared fairly, or strictly: never the same weekday twice in a period and never two
+  in a row.
 
 ## HR
 
@@ -288,6 +477,23 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
+## Email
+
+- **Email inside the system, like Outlook.** Folders on the left, the list in the middle and the email being read
+  on the right (one at a time on a phone). Search a folder, show only unread, flag, mark unread, move to another
+  folder, and delete (to Deleted first; from Deleted for good).
+- **Writing.** New email, reply, reply all and forward (the original attachments go along). A formatting bar
+  (bold, italic, lists, quote, alignment, right-to-left, links, size and colour), Cc and Bcc, files up to 3 MB in
+  one email, Save draft, and Ctrl+Enter to send. Drafts open again from the Drafts folder.
+- **Mailboxes.** Everyone except drivers and employees can connect their own work address (Zoho, GoDaddy,
+  Hostinger, cPanel or any IMAP/SMTP host). The administrator adds shared mailboxes such as purchasing@ and
+  chooses the people or jobs who may open them. Each mailbox has its own sender name, signature and the choice to
+  keep a copy of sent email in Sent. The connection is checked before it is saved.
+- **Privacy.** Mail stays on the mail host and is read live; nothing of it is copied into the system's database.
+  The mailbox password is kept encrypted. Pictures from the internet inside an email are not loaded (pictures
+  sent inside the email are shown), and nothing in an email can run.
+- **Hosted system.** Needs the `MAIL_KEY` setting (see `deploy/VERCEL-SUPABASE.md`).
+
 ## Help on every screen
 
 - **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic.
@@ -297,7 +503,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Administration
 
-- **Users.** Add people, switch them off and reset passwords.
+- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.
@@ -321,6 +527,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 - **Own passwords.** Every account starts with its own temporary password and must choose a new one at first
   sign-in. Easy passwords are refused.
+- **Authenticator for administrators.** An administrator signs in with their password and the 6-digit code from an
+  authenticator app (Google or Microsoft Authenticator). The first time, the ERP shows a QR code to scan, and nothing
+  else opens until it is set up. Each code works once, and a wrong code counts like a wrong password. Another
+  administrator can reset it under Users (a lost phone). `ADMIN_MFA=off` on the server turns it off for everyone, only
+  to get back in after a lock-out (`src/mfa.js`).
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
 - **Permissions are checked on the server.** Hiding a screen is not the protection: the server refuses anything
@@ -338,7 +549,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Not built yet
 
-- Restaurant sales and till closings from LazyWait. The statements say so until that link is set up.
+- Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
+  (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
+  the two levels sent in November from the owner's own files.
+- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
+- Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.

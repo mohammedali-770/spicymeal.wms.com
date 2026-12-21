@@ -8,18 +8,17 @@
 const PC_KIND = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
 const PC_STATE = { PENDING: ['Waiting for accounts', 'b-SUBMITTED'], POSTED: ['Posted', 'b-RECEIVED'], RETURNED: ['Returned', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-DRAFT'] };
 const pcBadge = (s) => `<span class="badge ${PC_STATE[s]?.[1] || ''}">${PC_STATE[s]?.[0] || esc(s)}</span>`;
-const isBranch = () => state.me?.role === 'BRANCH';
 async function PettyCash(main, _p, q) {
   const [boxes, moves, o] = await Promise.all([GET('/api/petty/boxes'), GET('/api/petty/moves?' + qs({ box_id: q.box_id || '', status: q.status || '' })), bkOpts()]);
-  const acc = isAcc(), br = isBranch();
+  const acc = isAcc();
   const live = boxes.filter((b) => b.active);
   const cats = o.categories.map((c) => [String(c.id), `${c.parent_id ? '— ' : ''}${catText(c.name_en, c.name_ar)}`]);
   const cash = (o.accounts || []).filter((a) => a.active && a.grp === 'CASH' && !String(a.sys_key || '').startsWith('PETTY:') && a.sys_key !== 'CLEARING').map((a) => [String(a.id), accLabel(a)]);
-  main.innerHTML = head('Petty Cash', br ? 'What your branch spends from its petty cash box, with the receipt' : 'Cash boxes at the branches and head office', `${acc ? '<button class="btn" id="pc-box">New box</button>' : ''}${live.length && (acc || br) ? '<button class="btn primary" id="pc-spend">Record spending</button><button class="btn" id="pc-count">Count the box</button>' : ''}${acc && live.length ? '<button class="btn" id="pc-top">Top up</button><button class="btn" id="pc-ret">Take money back</button>' : ''}`) + `<div class="stack">
+  main.innerHTML = head('Petty Cash', 'Cash boxes at head office', `${acc ? '<button class="btn" id="pc-box">New box</button>' : ''}${live.length && acc ? '<button class="btn primary" id="pc-spend">Record spending</button><button class="btn" id="pc-count">Count the box</button>' : ''}${acc && live.length ? '<button class="btn" id="pc-top">Top up</button><button class="btn" id="pc-ret">Take money back</button>' : ''}`) + `<div class="stack">
     ${boxes.length ? `<div class="tiles">${boxes.map((b) => `<a class="card tile money-t ${b.low || b.pending ? 'hot' : ''} ${b.active ? '' : 'muted'}" href="#/petty?box_id=${b.id}"><div class="v">${amt(b.balance_h)}</div>
       <div class="l"><b data-noi18n>${esc(b.name)}</b>${b.branch_name ? ` · <span data-noi18n>${esc(b.branch_name)}</span>` : ''}</div>
       ${b.pending ? `<div class="l"><span data-noi18n>${b.pending}</span> <span>waiting for accounts</span></div>` : ''}${b.low ? '<div class="l neg">Below the reminder level</div>' : ''}${b.topup_needed_h && acc ? `<div class="l muted"><span>To bring it back to its usual amount</span>: <span data-noi18n>${sar(b.topup_needed_h)}</span></div>` : ''}${b.active ? '' : '<div class="l">Switched off</div>'}
-      ${acc ? `<button class="btn sm" data-boxedit="${b.id}" type="button">Change</button>` : ''}</a>`).join('')}</div>` : `<div class="empty">${acc ? 'No petty cash boxes yet. Add one for each branch or office that keeps cash.' : 'Your branch has no petty cash box yet. Accounts set it up.'}</div>`}
+      ${acc ? `<button class="btn sm" data-boxedit="${b.id}" type="button">Change</button>` : ''}</a>`).join('')}</div>` : `<div class="empty">${acc ? 'No petty cash boxes yet. Add one for each office that keeps cash.' : 'No petty cash boxes yet.'}</div>`}
     <div class="seg no-print">${[['', 'All'], ['PENDING', 'Waiting for accounts'], ['POSTED', 'Posted'], ['RETURNED', 'Returned']].map(([k, l]) => `<a class="${(q.status || '') === k ? 'on' : ''}" href="#/petty?${qs({ box_id: q.box_id || '', status: k })}">${l}</a>`).join('')}</div>
     <div class="card">${moves.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Reference</th><th>Box</th><th>What</th><th>Status</th><th class="num">SAR</th><th></th></tr></thead><tbody>
       ${moves.map((m) => `<tr><td class="nowrap" data-noi18n>${fmtDate(m.move_date)}</td><td class="code" data-noi18n>${esc(m.code)}</td><td data-noi18n>${esc(m.box_name)}</td>
@@ -27,10 +26,10 @@ async function PettyCash(main, _p, q) {
           ${m.kind === 'COUNT' && m.book_h != null ? `<div class="muted"><span>The books said</span> <span data-noi18n>${sar(m.book_h)}</span>${m.amount_h !== m.book_h ? ` · <span class="${m.amount_h < m.book_h ? 'neg' : 'pos'}"><span>${m.amount_h < m.book_h ? 'Short' : 'Extra'}</span> <span data-noi18n>${sar(Math.abs(m.amount_h - m.book_h))}</span></span>` : ''}</div>` : ''}
           ${m.decision_note ? `<div class="muted" data-noi18n>${esc(m.decision_note)}</div>` : ''}<div class="muted" data-noi18n>${esc(m.created_by_name || '')}</div>
           ${m.kind === 'EXPENSE' ? `<div class="row no-print" style="gap:6px;margin-top:4px">${m.photos ? `<button class="btn sm ghost" type="button" data-photos="${m.id}"><span>Receipt photos</span> (<span data-noi18n>${m.photos}</span>)</button>` : '<span class="muted">No receipt photo</span>'}
-            ${m.photos < 3 && m.status !== 'CANCELLED' && (acc || (br && ['PENDING', 'RETURNED'].includes(m.status))) ? `<label class="btn sm"><input type="file" accept="image/*" hidden data-addphoto="${m.id}">Add receipt photo</label>` : ''}</div>` : ''}</td>
+            ${m.photos < 3 && m.status !== 'CANCELLED' && acc ? `<label class="btn sm"><input type="file" accept="image/*" hidden data-addphoto="${m.id}">Add receipt photo</label>` : ''}</div>` : ''}</td>
         <td>${pcBadge(m.status)}</td><td class="num">${m.kind === 'EXPENSE' || m.kind === 'RETURN' ? amt(-m.amount_h) : amt(m.amount_h)}${m.vat_h ? `<div class="muted"><span>VAT</span> <span data-noi18n>${sar(m.vat_h)}</span></div>` : ''}</td>
-        <td class="nowrap">${m.status === 'PENDING' && acc ? `<button class="btn sm primary" data-post="${m.id}">Post</button> <button class="btn sm" data-back="${m.id}">Return</button> ` : ''}${(m.status === 'PENDING' || m.status === 'RETURNED') && (acc || (br && m.created_by === state.me.id)) ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}${m.status === 'POSTED' && isCfo() ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing recorded yet.</div>'}</div>
-    <div class="muted"><span>Spending recorded by a branch waits until accounts post it. Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
+        <td class="nowrap">${m.status === 'PENDING' && acc ? `<button class="btn sm primary" data-post="${m.id}">Post</button> <button class="btn sm" data-back="${m.id}">Return</button> ` : ''}${(m.status === 'PENDING' || m.status === 'RETURNED') && acc ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}${m.status === 'POSTED' && isCfo() ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing recorded yet.</div>'}</div>
+    <div class="muted"><span>Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
   const boxOpts = live.map((b) => [String(b.id), b.name]);
   const boxField = { name: 'box_id', label: 'Box', value: q.box_id || live[0]?.id, options: boxOpts };
   const send = (kind, extra = []) => formModal({ title: { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' }[kind],
@@ -44,7 +43,6 @@ async function PettyCash(main, _p, q) {
   bind('#pc-top', () => send('TOPUP', [{ name: 'account_id', label: 'From', options: cash }]));
   bind('#pc-ret', () => send('RETURN', [{ name: 'account_id', label: 'Put back into', options: cash }]));
   const boxForm = (b) => formModal({ title: b ? 'Change box' : 'New petty cash box', fields: [{ name: 'name', label: 'Name', value: b?.name, required: true },
-    { name: 'branch_id', label: 'Branch', value: b?.branch_id || '', options: [['', 'Head office'], ...o.branches.map((x) => [String(x.id), x.branch_name])] },
     { name: 'float', label: 'Usual amount (SAR)', value: b ? sarIn(b.float_h) : '', attrs: 'inputmode="decimal"' }, { name: 'low', label: 'Remind accounts below (SAR)', value: b ? sarIn(b.low_h) : '', attrs: 'inputmode="decimal"' },
     ...(b ? [{ name: 'active', label: 'In use', value: b.active ? '1' : '0', options: [['1', 'Yes'], ['0', 'No — switched off']] }] : [])],
   save: async (v) => { await api(b ? 'PUT' : 'POST', b ? `/api/petty/boxes/${b.id}` : '/api/petty/boxes', { ...v, active: v.active === undefined ? undefined : v.active === '1' }); toast('Box saved'); router(); } });
@@ -65,7 +63,7 @@ async function PettyCash(main, _p, q) {
     e.preventDefault();
     if (t.dataset.boxedit) return boxForm(boxes.find((b) => String(b.id) === t.dataset.boxedit));
     if (t.dataset.post) return busy(t, async () => { await api('POST', `/api/petty/moves/${t.dataset.post}/decide`, { approve: true }); toast('Posted'); router(); });
-    const why = await modal({ title: t.dataset.back ? 'Return to the branch?' : 'Cancel this record?', input: 'Reason (required)', ok: t.dataset.back ? 'Return' : 'Cancel record', okClass: t.dataset.back ? 'primary' : 'danger' });
+    const why = await modal({ title: t.dataset.back ? 'Return this record?' : 'Cancel this record?', input: 'Reason (required)', ok: t.dataset.back ? 'Return' : 'Cancel record', okClass: t.dataset.back ? 'primary' : 'danger' });
     if (!why) return;
     if (t.dataset.back) busy(t, async () => { await api('POST', `/api/petty/moves/${t.dataset.back}/decide`, { approve: false, note: why }); router(); });
     else busy(t, async () => { await api('POST', `/api/petty/moves/${t.dataset.cancel}/cancel`, { reason: why }); toast('Cancelled'); router(); });

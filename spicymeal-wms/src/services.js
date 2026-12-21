@@ -189,14 +189,11 @@ function orderHeader(db, orderId) {
   return db.prepare(`
     SELECT o.*, b.branch_name, b.branch_code, w.name AS source_name, w.code AS source_code,
            ua.name AS accepted_by_name, uc.name AS created_by_name,
-           da.driver_id, da.sequence, d.name AS driver_name,
            udisp.name AS dispatched_by_name, udel.name AS delivered_by_name,
            r.received_at, ur.name AS received_by_name, r.notes AS receiving_notes
     FROM orders o JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
     LEFT JOIN users ua ON ua.id=o.accepted_by
     LEFT JOIN users uc ON uc.id=o.created_by
-    LEFT JOIN driver_assignments da ON da.order_id=o.id
-    LEFT JOIN drivers d ON d.id=da.driver_id
     LEFT JOIN receivings r ON r.order_id=o.id
     LEFT JOIN users ur ON ur.id=r.received_by
     LEFT JOIN users udisp ON udisp.id=o.dispatched_by
@@ -229,6 +226,7 @@ function getOrder(db, user, orderId) {
   if (user.role === 'BRANCH' && o.branch_id !== user.branch_id) throw notFound('Order not found');
   if (isMgr(user) && o.warehouse_id !== whOf(user)) throw notFound('Order not found');
   const lines = orderLines(db, o.id);
+  Object.assign(o, sectionSummary(db, o.id));
   o.version = orderVersion(lines);
   o.too_late = deadDraft(db, o) ? 1 : 0; // a draft whose day (or ordering time) has passed can no longer be sent
   const committed = COMMITTED.includes(o.status);
@@ -347,6 +345,85 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
   });
 }
 
+// ───── one order for the day, from both sources ─────
+// The branch fills one list with factory and warehouse items together. Saving splits it by source: each part is an
+// ordinary order that goes to its own manager (factory manager or warehouse manager), who accepts or rejects it.
+
+// What the branch sees for a day: each source's part, and whether it can still be changed.
+function branchDayOrder(db, user, date) {
+  reqDate(date);
+  const closed = orderingClosed(db, date);
+  const parts = listSources(db).map((src) => {
+    const row = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, date, src.id);
+    const order = row ? getOrder(db, user, row.id) : null;
+    let editable = !closed && date >= today(), reason = closed ? 'Ordering for this day is closed' : null;
+    if (order && !(OPEN.includes(order.status) && !order.too_late)) { editable = false; reason = order.too_late ? 'Too late to send' : `Already ${order.status.toLowerCase()}`; }
+    if (!order && editable) {
+      const open = openOrderFor(db, user.branch_id, src.id);
+      if (open) { editable = false; reason = `Your order for ${open.order_date} is still waiting — change that one first`; }
+    }
+    return { source: src, order, editable, reason, open_elsewhere: !order && !editable && !closed ? openOrderFor(db, user.branch_id, src.id) || null : null };
+  });
+  return { date, deadline: orderDeadline(db, date), closed, parts };
+}
+
+// Days the branch can start a new order for: no order yet on that day, ordering still open, and at least one source free.
+function dayOrderDates(db, user) {
+  const t = today();
+  const srcs = listSources(db);
+  const busy = srcs.filter((src) => openOrderFor(db, user.branch_id, src.id)).map((x) => x.id);
+  const free = [];
+  for (let i = 0; i <= 7; i++) {
+    const d = addDays(t, i);
+    if (orderingClosed(db, d)) continue;
+    const there = db.prepare('SELECT id, order_date, status FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o));
+    if (!there.length && busy.length < srcs.length) free.push(d);
+  }
+  return { free_dates: free, suggested_date: free[0] || null, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])) };
+}
+
+// Save the day's order: lines from both sources together. A source whose part can no longer change must not get lines
+// that differ from what it has; a draft part left empty is removed.
+function saveDayOrder(db, user, { date, lines, submit }) {
+  reqDate(date);
+  const items = itemsById(db);
+  const bySrc = new Map();
+  for (const l of arr(lines)) {
+    const q = qty(l.quantity);
+    if (q <= 0) continue;
+    const it = items.get(id(l.item_id, 'item'));
+    if (!it) throw bad('Unknown or inactive item');
+    if (!bySrc.has(it.warehouse_id)) bySrc.set(it.warehouse_id, []);
+    bySrc.get(it.warehouse_id).push({ item_id: it.id, quantity: q });
+  }
+  if (submit && !bySrc.size) throw bad('Enter at least one quantity');
+  return db.tx(() => {
+    const day = branchDayOrder(db, user, date);
+    for (const part of day.parts) {
+      const mine = bySrc.get(part.source.id) || [];
+      const name = part.source.name;
+      if (!part.editable) {
+        if (!mine.length) continue; // the page sends only the parts that can change, or all of them unchanged
+        const had = new Map((part.order?.status === 'REJECTED' || part.order?.too_late ? [] : part.order?.lines || []).map((l) => [l.item_id, l.requested_quantity]));
+        const same = mine.length === [...had.values()].filter((q) => q > 0).length && mine.every((l) => had.get(l.item_id) === l.quantity);
+        if (!same) throw conflict(`${name}: ${part.reason || 'this part can no longer be changed'}`);
+        continue;
+      }
+      if (!mine.length) {
+        if (part.order?.status === 'DRAFT') {
+          db.prepare('DELETE FROM order_items WHERE order_id=?').run(part.order.id);
+          db.prepare('DELETE FROM orders WHERE id=?').run(part.order.id);
+        } else if (part.order?.status === 'SUBMITTED') {
+          throw conflict(`Your ${name.toLowerCase()} order is already sent — keep at least one item in it, or call the ${name.toLowerCase()} to cancel it`);
+        }
+        continue;
+      }
+      saveBranchOrder(db, user, part.order ? { order_id: part.order.id, lines: mine, submit } : { date, source: part.source.id, lines: mine, submit });
+    }
+    return branchDayOrder(db, user, date);
+  });
+}
+
 function listOrders(db, user, { date, from, to, branch_id, status, diff, source } = {}) {
   const where = [];
   const p = [];
@@ -365,7 +442,7 @@ function listOrders(db, user, { date, from, to, branch_id, status, diff, source 
   const rows = db.prepare(`SELECT * FROM (
     SELECT o.id, o.order_date, o.status, o.submitted_at, o.accepted_at, o.branch_id, b.branch_name, b.branch_code,
            o.warehouse_id, w.name AS source_name, w.code AS source_code,
-           MAX(d.name) AS driver_name,
+           (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT DISTINCT d.name FROM order_sections s JOIN drivers d ON d.id=s.driver_id WHERE s.order_id=o.id ORDER BY d.name)) AS driver_name,
            COUNT(oi.id) AS line_count,
            COALESCE(SUM(oi.requested_quantity),0) AS requested_total,
            COALESCE(SUM(oi.accepted_quantity),0) AS accepted_total,
@@ -373,8 +450,6 @@ function listOrders(db, user, { date, from, to, branch_id, status, diff, source 
            (SELECT COUNT(*) FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id WHERE r.order_id=o.id AND ri.received_quantity<>ri.accepted_quantity) AS discrepancies
     FROM orders o JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
     LEFT JOIN order_items oi ON oi.order_id=o.id
-    LEFT JOIN driver_assignments da ON da.order_id=o.id
-    LEFT JOIN drivers d ON d.id=da.driver_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     GROUP BY o.id, b.id, w.id) x ${diff === '1' ? 'WHERE discrepancies > 0' : ''} ORDER BY order_date DESC, branch_code, warehouse_id`).all(...p);
   if (user.role === 'BRANCH') rows.forEach((r) => { if (!COMMITTED.includes(r.status)) r.accepted_total = null; r.too_late = deadDraft(db, r) ? 1 : 0; });
@@ -418,12 +493,16 @@ function acceptOrder(db, user, orderId, { lines, version }) {
     for (const k of input.keys()) if (!known.has(k)) throw changed();
 
     const items = itemsById(db);
+    // A section already loaded in a car can no longer change.
+    const loaded = new Set(db.prepare('SELECT section FROM order_sections WHERE order_id=? AND loaded_at IS NOT NULL').all(orderId).map((r) => r.section));
     const plan = existing.map((e) => {
       const oldQ = first ? 0 : (e.accepted_quantity ?? 0);
       const newQ = input.has(e.item_id) ? input.get(e.item_id) : (first ? e.requested_quantity : (e.accepted_quantity ?? 0));
       return { e, oldQ, newQ, delta: newQ - oldQ };
     });
     if (plan.reduce((s, x) => s + x.newQ, 0) === 0) throw bad('All accepted quantities are zero — reject the order instead');
+    const lockedLine = plan.find((x) => x.delta !== 0 && loaded.has(items.get(x.e.item_id).category));
+    if (lockedLine) throw conflict(`${items.get(lockedLine.e.item_id).category} is already loaded in the car — its quantities can no longer change`);
 
     // Stock may go negative (business decision 15/09/2026). Shortages are reported, not blocked.
 
@@ -441,6 +520,7 @@ function acceptOrder(db, user, orderId, { lines, version }) {
     if (first) {
       db.prepare("UPDATE orders SET status='ACCEPTED', accepted_by=?, accepted_at=? WHERE id=?").run(user.id, now(), orderId);
     }
+    syncSections(db, user, orderId);
     const codeOf = (iid) => items.get(iid).item_code;
     const diffs = plan.filter((x) => (first ? x.newQ !== x.e.requested_quantity : x.delta !== 0))
       .map((x) => ({ item: codeOf(x.e.item_id), requested: x.e.requested_quantity, from: first ? null : x.oldQ, to: x.newQ }));
@@ -539,87 +619,278 @@ function setBranchRoute(db, user, branchId, { driver_id, sequence }) {
   return { ok: true };
 }
 
+// ───────────────────────── delivery by section ─────────────────────────
+// Cars are loaded by section (item category), not by whole order: frozen items and chicken can travel in one car,
+// dry items and drinks in another. Each accepted order has one row per section in order_sections, with its car,
+// stop number and loading and delivery times. The warehouse manager chooses the cars for warehouse and factory
+// orders alike; the factory manager sees what each car loads at the factory and can mark it loaded.
+// The order's own status follows its sections: ACCEPTED while a section has no car, ASSIGNED when every section has
+// one, DISPATCHED when every section is loaded. The branch confirms receiving once, for the whole order.
+
+const canAssignCars = (user) => isMgr(user) && whOf(user) === DEFAULT_WH;
+function carsManager(user) {
+  if (!canAssignCars(user)) throw new AppError(403, 'Cars and drivers are chosen by the warehouse manager');
+}
+
+// Keep the order's section rows in step with its accepted lines, then its status.
+function syncSections(db, user, orderId) {
+  const want = new Set(db.prepare(`SELECT DISTINCT i.category FROM order_items oi JOIN items i ON i.id=oi.item_id
+    WHERE oi.order_id=? AND oi.accepted_quantity>0`).all(orderId).map((r) => r.category));
+  const have = db.prepare('SELECT id, section, loaded_at FROM order_sections WHERE order_id=?').all(orderId);
+  for (const h of have) if (!want.has(h.section) && !h.loaded_at) db.prepare('DELETE FROM order_sections WHERE id=?').run(h.id);
+  const ins = db.prepare('INSERT OR IGNORE INTO order_sections (order_id, section) VALUES (?,?)');
+  for (const sec of want) ins.run(orderId, sec);
+  refreshOrderStatus(db, user, orderId);
+}
+
+function refreshOrderStatus(db, user, orderId) {
+  const o = db.prepare('SELECT status, dispatched_at, delivered_at FROM orders WHERE id=?').get(orderId);
+  if (!['ACCEPTED', 'ASSIGNED', 'DISPATCHED', 'RECEIVED'].includes(o.status)) return;
+  const rows = db.prepare('SELECT driver_id, loaded_at, delivered_at FROM order_sections WHERE order_id=?').all(orderId);
+  if (!rows.length) return;
+  const last = (k) => rows.map((r) => r[k]).sort().at(-1);
+  const allDelivered = rows.every((r) => r.delivered_at);
+  if (allDelivered && !o.delivered_at) db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(last('delivered_at'), user.id, orderId);
+  if (o.status === 'RECEIVED' || o.status === 'DISPATCHED') return;
+  const status = rows.every((r) => r.loaded_at) ? 'DISPATCHED' : rows.every((r) => r.driver_id) ? 'ASSIGNED' : 'ACCEPTED';
+  if (status === 'DISPATCHED') db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+  else if (status !== o.status) db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, orderId);
+}
+
+// What an order screen shows about its cars.
+function sectionSummary(db, orderId) {
+  const sections = db.prepare(`SELECT s.section, s.driver_id, d.name AS driver_name, s.sequence, s.loaded_at, s.delivered_at
+    FROM order_sections s LEFT JOIN drivers d ON d.id=s.driver_id WHERE s.order_id=? ORDER BY s.section`).all(orderId);
+  const ids = [...new Set(sections.map((x) => x.driver_id).filter(Boolean))];
+  const names = [...new Set(sections.map((x) => x.driver_name).filter(Boolean))].sort();
+  return { sections, driver_id: ids.length === 1 ? ids[0] : null, driver_name: names.join(' · ') || null,
+    sequence: ids.length === 1 ? sections.find((x) => x.driver_id)?.sequence ?? null : null };
+}
+
+// Sections that can be given a usual car: every category of an orderable item, with its source.
+function listSections(db) {
+  return db.prepare(`SELECT i.category AS section, MIN(i.sort_order) so, w.id AS source_id, w.code AS source_code, w.name AS source_name,
+      sd.driver_id AS default_driver_id, d.name AS default_driver_name
+    FROM items i JOIN warehouses w ON w.id=i.warehouse_id
+    LEFT JOIN section_drivers sd ON sd.section=i.category LEFT JOIN drivers d ON d.id=sd.driver_id
+    WHERE i.active=1 AND i.orderable=1 GROUP BY i.category, w.id, w.code, w.name, sd.driver_id, d.name ORDER BY w.id DESC, so`).all().map(({ so, ...r }) => r);
+}
+
+function setSectionDriver(db, user, { section, driver_id }) {
+  carsManager(user);
+  const sec = String(section || '').trim();
+  if (!sec || !db.prepare('SELECT 1 FROM items WHERE category=?').get(sec)) throw bad('Unknown section');
+  if (!driver_id) { db.prepare('DELETE FROM section_drivers WHERE section=?').run(sec); return { ok: true }; }
+  const d = id(driver_id, 'driver');
+  if (!db.prepare('SELECT 1 FROM drivers WHERE id=? AND active=1').get(d)) throw bad('Unknown driver');
+  db.prepare('INSERT INTO section_drivers (section, driver_id) VALUES (?,?) ON CONFLICT(section) DO UPDATE SET driver_id=excluded.driver_id').run(sec, d);
+  audit(db, user, 'SECTION_CAR_SET', 'section', null, `Usual car for ${sec}: driver #${d}`);
+  return { ok: true };
+}
+
+const LIVE_ORDER = "o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED')";
+
+// The day's work, by car: every section row of the date, with its lines.
+function sectionRows(db, date, wh) {
+  const rows = db.prepare(`
+    SELECT s.id, s.order_id, s.section, s.driver_id, s.sequence, s.loaded_at, s.delivered_at, d.name AS driver_name,
+           o.status, o.branch_id, o.warehouse_id, w.code AS source_code, w.name AS source_name,
+           b.branch_name, b.branch_code, b.default_driver_id, b.default_sequence
+    FROM order_sections s JOIN orders o ON o.id=s.order_id JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
+    LEFT JOIN drivers d ON d.id=s.driver_id
+    WHERE o.order_date=? AND ${LIVE_ORDER} ${wh ? 'AND o.warehouse_id=?' : ''}
+    ORDER BY b.branch_name, w.id DESC, s.section`).all(...(wh ? [date, wh] : [date]));
+  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, oi.accepted_quantity AS quantity
+    FROM order_items oi JOIN items i ON i.id=oi.item_id WHERE oi.order_id=? AND i.category=? AND oi.accepted_quantity>0 ORDER BY i.sort_order`);
+  for (const r of rows) {
+    r.lines = lineStmt.all(r.order_id, r.section);
+    r.stage = !r.loaded_at ? 'TO_LOAD' : (r.delivered_at || r.status === 'RECEIVED') ? 'DELIVERED' : 'ON_THE_WAY';
+  }
+  return rows;
+}
+
+const sumItems = (rows) => {
+  const totals = new Map();
+  for (const r of rows) for (const l of r.lines) {
+    const t = totals.get(l.item_id) || { ...l, quantity: 0 };
+    t.quantity += l.quantity; totals.set(l.item_id, t);
+  }
+  return [...totals.values()].sort((a, b) => a.item_code.localeCompare(b.item_code));
+};
+
+// Group section rows into stops: one per branch (and day), in stop order.
+function toStops(rows) {
+  const stops = [];
+  for (const r of rows) {
+    let st = stops.find((x) => x.branch_id === r.branch_id && (x.order_date ?? null) === (r.order_date ?? null));
+    if (!st) stops.push(st = { branch_id: r.branch_id, branch_name: r.branch_name, branch_code: r.branch_code, order_date: r.order_date, sequence: r.sequence, parts: [] });
+    st.sequence = Math.min(st.sequence, r.sequence);
+    st.parts.push(r);
+  }
+  for (const st of stops) {
+    st.order_ids = [...new Set(st.parts.map((p) => p.order_id))];
+    st.stage = st.parts.some((p) => p.stage === 'TO_LOAD') ? 'TO_LOAD' : st.parts.every((p) => p.stage === 'DELIVERED') ? 'DELIVERED' : 'ON_THE_WAY';
+  }
+  return stops.sort((a, b) => (a.order_date || '').localeCompare(b.order_date || '') || a.sequence - b.sequence || a.branch_name.localeCompare(b.branch_name));
+}
+
+function pickupsOf(rows) {
+  const out = [];
+  for (const r of rows) {
+    let p = out.find((x) => x.warehouse_id === r.warehouse_id && (x.order_date ?? null) === (r.order_date ?? null));
+    if (!p) out.push(p = { warehouse_id: r.warehouse_id, source_code: r.source_code, source_name: r.source_name, order_date: r.order_date, rows: [] });
+    p.rows.push(r);
+  }
+  out.sort((a, b) => (a.order_date || '').localeCompare(b.order_date || '') || a.warehouse_id - b.warehouse_id);
+  return out.map((p) => ({ warehouse_id: p.warehouse_id, source_code: p.source_code, source_name: p.source_name, order_date: p.order_date,
+    sections: [...new Set(p.rows.map((r) => r.section))], branches: [...new Set(p.rows.map((r) => r.branch_name))],
+    to_load: p.rows.filter((r) => !r.loaded_at).length, loaded: p.rows.every((r) => r.loaded_at), totals: sumItems(p.rows) }));
+}
+
+// Manager: the day by car. The warehouse manager sees and arranges both sources; the factory manager sees the
+// factory's part only, to load it.
 function picking(db, user, date) {
   reqDate(date);
-  const orders = db.prepare(`
-    SELECT o.id, o.status, o.branch_id, b.branch_name, b.branch_code, b.default_driver_id, b.default_sequence,
-           da.driver_id, da.sequence, d.name AS driver_name,
-           (SELECT COUNT(*) FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id WHERE r.order_id=o.id AND ri.received_quantity<>ri.accepted_quantity) AS discrepancies
-    FROM orders o JOIN branches b ON b.id=o.branch_id
-    LEFT JOIN driver_assignments da ON da.order_id=o.id
-    LEFT JOIN drivers d ON d.id=da.driver_id
-    WHERE o.order_date=? AND o.warehouse_id=? AND o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED')
-    ORDER BY COALESCE(d.name,'~'), da.sequence, b.branch_name`).all(date, whOf(user));
-  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, oi.accepted_quantity AS quantity
-    FROM order_items oi JOIN items i ON i.id=oi.item_id WHERE oi.order_id=? AND oi.accepted_quantity>0 ORDER BY i.sort_order`);
-  for (const o of orders) o.lines = lineStmt.all(o.id);
-
-  const drivers = listDrivers(db).filter((d) => d.active).map((d) => {
-    const mine = orders.filter((o) => o.driver_id === d.id);
-    const totals = new Map();
-    for (const o of mine) for (const l of o.lines) {
-      const t = totals.get(l.item_id) || { ...l, quantity: 0 };
-      t.quantity += l.quantity; totals.set(l.item_id, t);
-    }
-    return { ...d, orders: mine, item_totals: [...totals.values()].sort((a, b) => a.item_code.localeCompare(b.item_code)) };
+  const can = canAssignCars(user);
+  const rows = sectionRows(db, date, can ? null : whOf(user));
+  const drivers = listDrivers(db).filter((d) => d.active || rows.some((r) => r.driver_id === d.id)).map((d) => {
+    const mine = rows.filter((r) => r.driver_id === d.id);
+    return { ...d, sections: [...new Set(mine.map((r) => r.section))], stops: toStops(mine), pickups: pickupsOf(mine), item_totals: sumItems(mine),
+      to_load: mine.filter((r) => !r.loaded_at).length };
   });
-  // first expiry first out: which lots each driver's load comes from (only items whose lots are recorded)
-  const wh = whOf(user);
-  const lots = lotsOnHand(db, wh, { awaiting: true });
-  const taken = new Map();
-  for (const d of drivers) for (const t of d.item_totals) {
-    if (!lots.some((l) => l.item_id === t.item_id)) continue;
-    const before = taken.get(t.item_id) || 0;
-    const all = pickFrom(lots, t.item_id, before + t.quantity);
-    // skip what earlier drivers on the sheet already take
-    let skip = before; t.lots = [];
-    for (const p of all) { const q = Math.min(p.quantity, Math.max(0, p.quantity - skip)); skip = Math.max(0, skip - p.quantity); if (q > 0) t.lots.push({ ...p, quantity: q }); }
-    taken.set(t.item_id, before + t.quantity);
+  // first expiry first out: which lots each car's load comes from, per pickup place (only items whose lots are recorded)
+  const lotsByWh = new Map(), taken = new Map();
+  for (const d of drivers) for (const pk of d.pickups) {
+    if (!lotsByWh.has(pk.warehouse_id)) lotsByWh.set(pk.warehouse_id, lotsOnHand(db, pk.warehouse_id, { awaiting: true }));
+    const lots = lotsByWh.get(pk.warehouse_id);
+    for (const t of pk.totals) {
+      if (!lots.some((l) => l.item_id === t.item_id)) continue;
+      const key = `${pk.warehouse_id}:${t.item_id}`, before = taken.get(key) || 0;
+      const all = pickFrom(lots, t.item_id, before + t.quantity);
+      // skip what earlier cars on the sheet already take
+      let skip = before; t.lots = [];
+      for (const p of all) { const q = Math.min(p.quantity, Math.max(0, p.quantity - skip)); skip = Math.max(0, skip - p.quantity); if (q > 0) t.lots.push({ ...p, quantity: q }); }
+      taken.set(key, before + t.quantity);
+    }
   }
-  return { date, unassigned: orders.filter((o) => !o.driver_id), drivers };
+  const sections = [];
+  for (const r of rows) {
+    let s = sections.find((x) => x.section === r.section);
+    if (!s) sections.push(s = { section: r.section, source_code: r.source_code, source_name: r.source_name, warehouse_id: r.warehouse_id, branches: 0, unassigned: 0, driver_ids: [], loaded: 0 });
+    s.branches++; if (!r.driver_id) s.unassigned++; if (r.loaded_at) s.loaded++;
+    if (r.driver_id && !s.driver_ids.includes(r.driver_id)) s.driver_ids.push(r.driver_id);
+  }
+  const usual = new Map(listSections(db).map((x) => [x.section, x.default_driver_id]));
+  sections.forEach((s) => { s.default_driver_id = usual.get(s.section) ?? null; });
+  sections.sort((a, b) => b.warehouse_id - a.warehouse_id || a.section.localeCompare(b.section));
+  return { date, can_assign: can, sections, unassigned: toStops(rows.filter((r) => !r.driver_id)), drivers };
 }
 
-function assignOrder(db, user, orderId, { driver_id, sequence }) {
-  orderId = id(orderId);
+// Put sections in a car. Either one order (all its sections, or one), or one section for every branch on a date.
+// driver_id empty takes them out of their car. A section already loaded cannot move.
+function assignSections(db, user, { order_id, date, section, driver_id, sequence }) {
+  carsManager(user);
+  const sec = section ? String(section) : null;
+  const d = driver_id ? id(driver_id, 'driver') : null;
+  if (d && !db.prepare('SELECT 1 FROM drivers WHERE id=? AND active=1').get(d)) throw bad('Unknown driver');
+  const seqIn = sequence === undefined || sequence === null || sequence === '' ? null : Math.max(1, qty(sequence, 'sequence'));
   return db.tx(() => {
-    const o = ownOrder(db, user, orderId, 'status');
-    if (!['ACCEPTED', 'ASSIGNED'].includes(o.status)) throw conflict(`Order is ${o.status.toLowerCase()} and cannot be re-assigned`);
-    if (!driver_id) {
-      db.prepare('DELETE FROM driver_assignments WHERE order_id=?').run(orderId);
-      db.prepare("UPDATE orders SET status='ACCEPTED' WHERE id=?").run(orderId);
-      return { ok: true };
+    let rows;
+    if (order_id) {
+      const o = db.prepare('SELECT id, status FROM orders WHERE id=?').get(id(order_id, 'order'));
+      if (!o) throw notFound('Order not found');
+      if (!['ACCEPTED', 'ASSIGNED'].includes(o.status)) throw conflict(`Order is ${o.status.toLowerCase()} and cannot be re-assigned`);
+      rows = db.prepare(`SELECT s.*, o.order_date, o.branch_id FROM order_sections s JOIN orders o ON o.id=s.order_id WHERE s.order_id=? ${sec ? 'AND s.section=?' : ''}`)
+        .all(...(sec ? [o.id, sec] : [o.id]));
+      if (!rows.length) throw notFound('Section not found');
+      if (sec && rows[0].loaded_at) throw conflict(`${sec} is already loaded`);
+      rows = rows.filter((r) => !r.loaded_at);
+    } else {
+      reqDate(date);
+      if (!sec) throw bad('Choose a section');
+      rows = db.prepare(`SELECT s.*, o.order_date, o.branch_id FROM order_sections s JOIN orders o ON o.id=s.order_id
+        WHERE o.order_date=? AND s.section=? AND s.loaded_at IS NULL AND o.status IN ('ACCEPTED','ASSIGNED')`).all(date, sec);
     }
-    const d = id(driver_id, 'driver');
-    if (!db.prepare('SELECT 1 FROM drivers WHERE id=? AND active=1').get(d)) throw bad('Unknown driver');
-    const seq = sequence === undefined || sequence === null || sequence === '' ? 1 : Math.max(1, qty(sequence, 'sequence'));
-    db.prepare(`INSERT INTO driver_assignments (order_id, driver_id, sequence, assigned_by, assigned_at) VALUES (?,?,?,?,?)
-      ON CONFLICT(order_id) DO UPDATE SET driver_id=excluded.driver_id, sequence=excluded.sequence, assigned_by=excluded.assigned_by, assigned_at=excluded.assigned_at`)
-      .run(orderId, d, seq, user.id, now());
-    db.prepare("UPDATE orders SET status='ASSIGNED' WHERE id=?").run(orderId);
-    return { ok: true };
-  });
-}
-
-function applyDefaultRoutes(db, user, date) {
-  reqDate(date);
-  return db.tx(() => {
-    const rows = db.prepare(`SELECT o.id, b.default_driver_id, b.default_sequence FROM orders o JOIN branches b ON b.id=o.branch_id
-      WHERE o.order_date=? AND o.warehouse_id=? AND o.status='ACCEPTED' AND b.default_driver_id IS NOT NULL`).all(date, whOf(user));
-    for (const r of rows) assignOrder(db, user, r.id, { driver_id: r.default_driver_id, sequence: r.default_sequence || 1 });
+    const up = db.prepare('UPDATE order_sections SET driver_id=?, sequence=?, assigned_by=?, assigned_at=? WHERE id=?');
+    for (const r of rows) {
+      const seq = d ? (seqIn ?? stopNumber(db, d, r)) : 1;
+      up.run(d, seq, user.id, now(), r.id);
+    }
+    for (const oid of new Set(rows.map((r) => r.order_id))) refreshOrderStatus(db, user, oid);
     return { assigned: rows.length };
   });
 }
 
-function dispatch(db, user, { order_ids }) {
-  const ids = arr(order_ids, 'order_ids').map((x) => id(x));
-  if (!ids.length) throw bad('Nothing to dispatch');
+// A car stops once at a branch: reuse the stop number it already has there that day, else the branch's usual one,
+// else the next free number.
+function stopNumber(db, driverId, r) {
+  const same = db.prepare(`SELECT s.sequence FROM order_sections s JOIN orders o ON o.id=s.order_id
+    WHERE s.driver_id=? AND o.order_date=? AND o.branch_id=? AND s.id<>? LIMIT 1`).get(driverId, r.order_date, r.branch_id, r.id);
+  if (same) return same.sequence;
+  const b = db.prepare('SELECT default_sequence FROM branches WHERE id=?').get(r.branch_id);
+  if (b?.default_sequence) return b.default_sequence;
+  const max = db.prepare(`SELECT MAX(s.sequence) m FROM order_sections s JOIN orders o ON o.id=s.order_id WHERE s.driver_id=? AND o.order_date=?`).get(driverId, r.order_date).m;
+  return (max || 0) + 1;
+}
+
+// Change a car's stop number at a branch on a date.
+function setStopSequence(db, user, { date, driver_id, branch_id, sequence }) {
+  carsManager(user);
+  reqDate(date);
+  const seq = Math.max(1, qty(sequence, 'stop number'));
+  const r = db.prepare(`UPDATE order_sections SET sequence=? WHERE driver_id=? AND order_id IN (SELECT id FROM orders WHERE order_date=? AND branch_id=?)`)
+    .run(seq, id(driver_id, 'driver'), date, id(branch_id, 'branch'));
+  return { changed: Number(r.changes) };
+}
+
+// Kept for older screens and scripts: put a whole order (or one of its sections) in a car.
+function assignOrder(db, user, orderId, { driver_id, sequence, section }) {
+  return assignSections(db, user, { order_id: orderId, driver_id, sequence, section });
+}
+
+// Put every section still without a car in its usual car: the section's usual car first, else the branch's usual driver.
+function applyDefaultRoutes(db, user, date) {
+  carsManager(user);
+  reqDate(date);
   return db.tx(() => {
-    const rows = db.prepare(`SELECT id, status FROM orders WHERE id IN (${IN(ids)}) AND warehouse_id=?`).all(...ids, whOf(user));
-    if (rows.length !== ids.length) throw notFound('Order not found');
-    const notReady = rows.filter((r) => r.status !== 'ASSIGNED');
-    if (notReady.length) throw conflict('Only orders assigned to a driver can be dispatched');
-    db.prepare(`UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id IN (${IN(ids)})`).run(now(), user.id, ...ids);
-    return { dispatched: ids.length };
+    const rows = db.prepare(`SELECT s.id, s.order_id, s.section, o.order_date, o.branch_id, COALESCE(sd.driver_id, b.default_driver_id) AS driver_id
+      FROM order_sections s JOIN orders o ON o.id=s.order_id JOIN branches b ON b.id=o.branch_id
+      LEFT JOIN section_drivers sd ON sd.section=s.section
+      WHERE o.order_date=? AND o.status IN ('ACCEPTED','ASSIGNED') AND s.driver_id IS NULL AND s.loaded_at IS NULL
+        AND COALESCE(sd.driver_id, b.default_driver_id) IS NOT NULL`).all(date);
+    const up = db.prepare('UPDATE order_sections SET driver_id=?, sequence=?, assigned_by=?, assigned_at=? WHERE id=?');
+    for (const r of rows) up.run(r.driver_id, stopNumber(db, r.driver_id, r), user.id, now(), r.id);
+    for (const oid of new Set(rows.map((r) => r.order_id))) refreshOrderStatus(db, user, oid);
+    return { assigned: rows.length };
+  });
+}
+
+// Manager marks sections loaded: a car's sections on a date ({ driver_id, date }) or whole orders ({ order_ids }).
+// The factory manager can do this only for the factory's part.
+function dispatch(db, user, { order_ids, driver_id, date }) {
+  const own = canAssignCars(user) ? null : whOf(user);
+  return db.tx(() => {
+    let rows;
+    if (driver_id) {
+      reqDate(date);
+      rows = db.prepare(`SELECT s.id, s.order_id FROM order_sections s JOIN orders o ON o.id=s.order_id
+        WHERE s.driver_id=? AND o.order_date=? AND s.loaded_at IS NULL AND o.status IN ('ACCEPTED','ASSIGNED') ${own ? 'AND o.warehouse_id=?' : ''}`)
+        .all(...[id(driver_id, 'driver'), date, ...(own ? [own] : [])]);
+      if (!rows.length) throw conflict('Nothing left to load in this car');
+    } else {
+      const ids = arr(order_ids, 'order_ids').map((x) => id(x));
+      if (!ids.length) throw bad('Nothing to dispatch');
+      const os = db.prepare(`SELECT id, status, warehouse_id FROM orders WHERE id IN (${IN(ids)})`).all(...ids);
+      if (os.length !== ids.length || (own && os.some((o) => o.warehouse_id !== own))) throw notFound('Order not found');
+      if (os.some((o) => o.status !== 'ASSIGNED')) throw conflict('Only orders assigned to a driver can be dispatched');
+      rows = db.prepare(`SELECT id, order_id FROM order_sections WHERE order_id IN (${IN(ids)}) AND loaded_at IS NULL`).all(...ids);
+    }
+    const up = db.prepare('UPDATE order_sections SET loaded_at=?, loaded_by=? WHERE id=?');
+    const t = now();
+    for (const r of rows) up.run(t, user.id, r.id);
+    const orders = [...new Set(rows.map((r) => r.order_id))];
+    for (const oid of orders) refreshOrderStatus(db, user, oid);
+    return { dispatched: orders.length, sections: rows.length };
   });
 }
 
@@ -1017,8 +1288,9 @@ function managerHome(db, user) {
       submitted_today: count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND order_date=? AND status<>'DRAFT'", wh, d),
       waiting_approval: count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND status='SUBMITTED'", wh),
       accepted_today: count(`SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND order_date=? AND status IN (${IN(COMMITTED)})`, wh, d, ...COMMITTED),
-      waiting_assignment: count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND status='ACCEPTED'", wh),
-      waiting_dispatch: count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND status='ASSIGNED'", wh),
+      // the warehouse manager chooses the cars for the factory's orders too
+      waiting_assignment: canAssignCars(user) ? count("SELECT COUNT(*) n FROM orders WHERE status='ACCEPTED'") : count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND status='ACCEPTED'", wh),
+      waiting_dispatch: canAssignCars(user) ? count("SELECT COUNT(*) n FROM orders WHERE status='ASSIGNED'") : count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND status='ASSIGNED'", wh),
       waiting_receiving: count("SELECT COUNT(*) n FROM orders WHERE warehouse_id=? AND status='DISPATCHED'", wh),
       to_reorder: alerts.filter((a) => a.kind === 'OUT' || a.kind === 'REORDER').length,
       expiring: expiringStock(db, user).length,
@@ -1035,65 +1307,72 @@ function managerHome(db, user) {
 const myDriver = (user) => { if (user.role !== 'DRIVER' || !user.driver_id) throw new AppError(403, 'Driver login required'); return user.driver_id; };
 const isWarehouseMgr = (user) => isMgr(user) && whOf(user) === DEFAULT_WH;
 
-// Driver's work: everything assigned to him not yet delivered, plus what he delivered today.
+// Driver's work: every section in his car not yet delivered, plus what he delivered today, as stops (one per branch
+// and day) and pickups (one per source and day, with the total per item still to load).
 function driverRoute(db, user) {
   const did = myDriver(user);
   const t = today();
-  const orders = db.prepare(`
-    SELECT o.id, o.order_date, o.status, o.warehouse_id, w.name AS source_name, w.code AS source_code,
-           o.dispatched_at, o.delivered_at, b.branch_name, b.branch_code, da.sequence
-    FROM orders o JOIN driver_assignments da ON da.order_id=o.id
+  const rows = db.prepare(`
+    SELECT s.id, s.order_id, s.section, s.sequence, s.loaded_at, s.delivered_at,
+           o.order_date, o.status, o.branch_id, o.warehouse_id, w.name AS source_name, w.code AS source_code, b.branch_name, b.branch_code
+    FROM order_sections s JOIN orders o ON o.id=s.order_id
     JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
-    WHERE da.driver_id=? AND (
-      (o.status IN ('ASSIGNED','DISPATCHED') AND o.delivered_at IS NULL)
-      OR date(o.delivered_at, '+3 hours') = ? OR (o.delivered_at IS NULL AND o.status='RECEIVED' AND o.order_date = ?))
-    ORDER BY o.order_date, da.sequence, b.branch_name, o.warehouse_id`).all(did, t, t);
-  const lineStmt = db.prepare(`SELECT i.item_code, i.item_name, i.item_name_ar, i.unit, oi.accepted_quantity AS quantity
-    FROM order_items oi JOIN items i ON i.id=oi.item_id WHERE oi.order_id=? AND oi.accepted_quantity>0 ORDER BY i.sort_order`);
-  for (const o of orders) {
-    o.lines = lineStmt.all(o.id);
-    o.stage = o.status === 'ASSIGNED' ? 'TO_LOAD' : (o.delivered_at || o.status === 'RECEIVED') ? 'DELIVERED' : 'ON_THE_WAY';
+    WHERE s.driver_id=? AND ${LIVE_ORDER} AND (
+      (s.delivered_at IS NULL AND o.status<>'RECEIVED')
+      OR date(s.delivered_at, '+3 hours') = ? OR (s.delivered_at IS NULL AND o.status='RECEIVED' AND o.order_date = ?))
+    ORDER BY o.order_date, s.sequence, b.branch_name, w.id DESC, s.section`).all(did, t, t);
+  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, oi.accepted_quantity AS quantity
+    FROM order_items oi JOIN items i ON i.id=oi.item_id WHERE oi.order_id=? AND i.category=? AND oi.accepted_quantity>0 ORDER BY i.sort_order`);
+  for (const r of rows) {
+    r.lines = lineStmt.all(r.order_id, r.section);
+    r.stage = !r.loaded_at ? 'TO_LOAD' : (r.delivered_at || r.status === 'RECEIVED') ? 'DELIVERED' : 'ON_THE_WAY';
   }
-  // pickups: per date + source, the orders still to load, with total per item
-  const pickups = [];
-  for (const o of orders.filter((x) => x.stage === 'TO_LOAD')) {
-    let p = pickups.find((x) => x.order_date === o.order_date && x.warehouse_id === o.warehouse_id);
-    if (!p) pickups.push(p = { order_date: o.order_date, warehouse_id: o.warehouse_id, source_name: o.source_name, source_code: o.source_code, order_ids: [], branches: [], totals: new Map() });
-    p.order_ids.push(o.id); p.branches.push(o.branch_name);
-    for (const l of o.lines) { const k = l.item_code; const x = p.totals.get(k) || { ...l, quantity: 0 }; x.quantity += l.quantity; p.totals.set(k, x); }
-  }
-  pickups.forEach((p) => { p.totals = [...p.totals.values()]; });
+  const stops = toStops(rows);
+  for (const st of stops) st.delivered_at = st.stage === 'DELIVERED' ? st.parts.map((p) => p.delivered_at).filter(Boolean).sort().at(-1) || null : null;
+  const pickups = pickupsOf(rows.filter((r) => !r.loaded_at));
   const driver = db.prepare('SELECT id, name, phone FROM drivers WHERE id=?').get(did);
   const openTasks = db.prepare("SELECT COUNT(*) n FROM driver_tasks WHERE driver_id=? AND status='OPEN'").get(did).n;
-  return { today: t, driver, pickups, stops: orders, open_tasks: openTasks };
+  return { today: t, driver, pickups, stops, open_tasks: openTasks };
 }
 
-// "Loaded" at the warehouse/factory: his ASSIGNED orders for that source + date become DISPATCHED.
+// "Loaded" at the warehouse or factory: every section in his car from that source on that day is loaded.
 function driverPickup(db, user, { source, date }) {
   const did = myDriver(user);
   const wh = sourceId(db, source);
   reqDate(date);
   return db.tx(() => {
-    const ids = db.prepare(`SELECT o.id FROM orders o JOIN driver_assignments da ON da.order_id=o.id
-      WHERE da.driver_id=? AND o.warehouse_id=? AND o.order_date=? AND o.status='ASSIGNED'`).all(did, wh, date).map((r) => r.id);
-    if (!ids.length) throw conflict('Nothing to load here — it may already be loaded or reassigned');
-    db.prepare(`UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id IN (${IN(ids)})`).run(now(), user.id, ...ids);
-    return { loaded: ids.length };
+    const rows = db.prepare(`SELECT s.id, s.order_id FROM order_sections s JOIN orders o ON o.id=s.order_id
+      WHERE s.driver_id=? AND o.warehouse_id=? AND o.order_date=? AND s.loaded_at IS NULL AND o.status IN ('ACCEPTED','ASSIGNED')`).all(did, wh, date);
+    if (!rows.length) throw conflict('Nothing to load here — it may already be loaded or moved to another car');
+    const t = now();
+    const up = db.prepare('UPDATE order_sections SET loaded_at=?, loaded_by=? WHERE id=?');
+    for (const r of rows) up.run(t, user.id, r.id);
+    const orders = [...new Set(rows.map((r) => r.order_id))];
+    for (const oid of orders) refreshOrderStatus(db, user, oid);
+    return { loaded: orders.length, sections: rows.length };
   });
 }
 
-// "Delivered" at the branch. Status stays DISPATCHED until the branch confirms quantities.
-function driverDeliver(db, user, orderId) {
+// "Delivered" at the branch: the sections in his car for that order (or, with branch_id and date, for that whole stop).
+// The order stays DISPATCHED until the branch confirms quantities.
+function driverDeliver(db, user, orderId, { branch_id, date } = {}) {
   const did = myDriver(user);
-  orderId = id(orderId);
   return db.tx(() => {
-    const o = db.prepare(`SELECT o.status, o.delivered_at FROM orders o JOIN driver_assignments da ON da.order_id=o.id WHERE o.id=? AND da.driver_id=?`).get(orderId, did);
-    if (!o) throw notFound('Stop not found');
-    if (o.status === 'ASSIGNED') throw conflict('Load this order at the pickup first');
-    if (o.delivered_at) throw conflict('Already marked delivered');
-    if (!['DISPATCHED', 'RECEIVED'].includes(o.status)) throw conflict(`Order is ${o.status.toLowerCase()}`);
-    db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(now(), user.id, orderId);
-    return { ok: true };
+    const rows = orderId
+      ? db.prepare(`SELECT s.id, s.order_id, s.loaded_at, s.delivered_at, o.status FROM order_sections s JOIN orders o ON o.id=s.order_id
+          WHERE s.order_id=? AND s.driver_id=?`).all(id(orderId), did)
+      : db.prepare(`SELECT s.id, s.order_id, s.loaded_at, s.delivered_at, o.status FROM order_sections s JOIN orders o ON o.id=s.order_id
+          WHERE o.branch_id=? AND o.order_date=? AND s.driver_id=? AND ${LIVE_ORDER}`).all(id(branch_id, 'branch'), reqDate(date), did);
+    if (!rows.length) throw notFound('Stop not found');
+    const todo = rows.filter((r) => !r.delivered_at);
+    if (!todo.length) throw conflict('Already marked delivered');
+    const ready = todo.filter((r) => r.loaded_at);
+    if (!ready.length) throw conflict('Load this order at the pickup first');
+    const t = now();
+    const up = db.prepare('UPDATE order_sections SET delivered_at=?, delivered_by=? WHERE id=?');
+    for (const r of ready) up.run(t, user.id, r.id);
+    for (const oid of new Set(ready.map((r) => r.order_id))) refreshOrderStatus(db, user, oid);
+    return { ok: true, delivered: ready.length, still_to_load: todo.length - ready.length };
   });
 }
 
@@ -1146,15 +1425,17 @@ function driverStats(db, user, { from, to } = {}) {
   const e = to ? reqDate(to, 'to') : t;
   const drivers = db.prepare('SELECT id, name, phone, active FROM drivers ORDER BY name').all();
   const login = db.prepare("SELECT email FROM users WHERE role='DRIVER' AND driver_id=? AND active=1");
-  const deliv = db.prepare(`SELECT COUNT(*) stops,
-      SUM(CASE WHEN o.delivered_at IS NOT NULL THEN 1 ELSE 0 END) delivered,
-      SUM(CASE WHEN o.status='RECEIVED' AND EXISTS (SELECT 1 FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id WHERE r.order_id=o.id AND ri.received_quantity<>ri.accepted_quantity) THEN 1 ELSE 0 END) diff_orders,
-      SUM(CASE WHEN o.status='RECEIVED' THEN 1 ELSE 0 END) received,
-      COALESCE((SELECT SUM(ri.accepted_quantity - ri.received_quantity) FROM orders o2 JOIN driver_assignments da2 ON da2.order_id=o2.id
-        JOIN receivings r ON r.order_id=o2.id JOIN receiving_items ri ON ri.receiving_id=r.id
-        WHERE da2.driver_id=? AND o2.order_date BETWEEN ? AND ? AND ri.received_quantity < ri.accepted_quantity), 0) units_short
-    FROM orders o JOIN driver_assignments da ON da.order_id=o.id
-    WHERE da.driver_id=? AND o.order_date BETWEEN ? AND ? AND o.status IN ('DISPATCHED','RECEIVED')`);
+  // Counted per order the driver carried (some or all of its sections); differences only on the items in his sections.
+  const mineShort = `FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id JOIN items i ON i.id=ri.item_id
+        WHERE r.order_id=o.id AND i.category IN (SELECT section FROM order_sections s2 WHERE s2.order_id=o.id AND s2.driver_id=?)`;
+  const deliv = db.prepare(`SELECT COUNT(*) stops, SUM(delivered) delivered, SUM(diff) diff_orders, SUM(received) received, COALESCE(SUM(short), 0) units_short FROM (
+      SELECT o.id, MIN(CASE WHEN s.delivered_at IS NOT NULL THEN 1 ELSE 0 END) delivered,
+        CASE WHEN o.status='RECEIVED' THEN 1 ELSE 0 END received,
+        CASE WHEN o.status='RECEIVED' AND EXISTS (SELECT 1 ${mineShort} AND ri.received_quantity<>ri.accepted_quantity) THEN 1 ELSE 0 END diff,
+        (SELECT SUM(ri.accepted_quantity - ri.received_quantity) ${mineShort} AND ri.received_quantity < ri.accepted_quantity) short
+      FROM order_sections s JOIN orders o ON o.id=s.order_id
+      WHERE s.driver_id=? AND o.order_date BETWEEN ? AND ? AND s.loaded_at IS NOT NULL AND o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED')
+      GROUP BY o.id)`);
   const tasks = db.prepare(`SELECT
       SUM(CASE WHEN status<>'CANCELLED' THEN 1 ELSE 0 END) assigned,
       SUM(CASE WHEN status='DONE' THEN 1 ELSE 0 END) done,
@@ -1166,7 +1447,7 @@ function driverStats(db, user, { from, to } = {}) {
   return {
     from: f, to: e,
     drivers: drivers.map((d) => {
-      const dl = deliv.get(d.id, f, e, d.id, f, e);
+      const dl = deliv.get(d.id, d.id, d.id, f, e);
       const tk = tasks.get(t, d.id, f, e);
       return { ...d, login: login.get(d.id)?.email || null,
         stops: dl.stops || 0, delivered: dl.delivered || 0, received: dl.received || 0, diff_orders: dl.diff_orders || 0, units_short: dl.units_short || 0,
@@ -1182,12 +1463,15 @@ function driverProfile(db, user, driverId, range = {}) {
   const d = stats.drivers.find((x) => x.id === driverId);
   if (!d) throw notFound('Driver not found');
   const deliveries = db.prepare(`
-    SELECT o.id, o.order_date, o.status, o.dispatched_at, o.delivered_at, b.branch_name, w.name AS source_name, w.code AS source_code, da.sequence,
-      (SELECT COUNT(*) FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id WHERE r.order_id=o.id AND ri.received_quantity<>ri.accepted_quantity) AS discrepancies,
-      (SELECT COALESCE(SUM(ri.accepted_quantity - ri.received_quantity),0) FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id WHERE r.order_id=o.id) AS net_short
-    FROM orders o JOIN driver_assignments da ON da.order_id=o.id JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
-    WHERE da.driver_id=? AND o.order_date BETWEEN ? AND ? AND o.status IN ('ASSIGNED','DISPATCHED','RECEIVED')
-    ORDER BY o.order_date DESC, da.sequence LIMIT 300`).all(driverId, stats.from, stats.to);
+    SELECT o.id, o.order_date, o.status, MAX(s.loaded_at) AS dispatched_at, CASE WHEN COUNT(s.delivered_at)=COUNT(*) THEN MAX(s.delivered_at) END AS delivered_at,
+      b.branch_name, w.name AS source_name, w.code AS source_code, MIN(s.sequence) AS sequence, GROUP_CONCAT(s.section, ' · ') AS sections,
+      (SELECT COUNT(*) FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id JOIN items i ON i.id=ri.item_id
+        WHERE r.order_id=o.id AND ri.received_quantity<>ri.accepted_quantity AND i.category IN (SELECT section FROM order_sections s2 WHERE s2.order_id=o.id AND s2.driver_id=?)) AS discrepancies,
+      (SELECT COALESCE(SUM(ri.accepted_quantity - ri.received_quantity),0) FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id JOIN items i ON i.id=ri.item_id
+        WHERE r.order_id=o.id AND i.category IN (SELECT section FROM order_sections s2 WHERE s2.order_id=o.id AND s2.driver_id=?)) AS net_short
+    FROM order_sections s JOIN orders o ON o.id=s.order_id JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
+    WHERE s.driver_id=? AND o.order_date BETWEEN ? AND ? AND o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED')
+    GROUP BY o.id, b.branch_name, w.name, w.code ORDER BY o.order_date DESC, MIN(s.sequence) LIMIT 300`).all(driverId, driverId, driverId, stats.from, stats.to);
   return { from: stats.from, to: stats.to, driver: d, deliveries, tasks: listTasks(db, user, { driver_id: driverId }) };
 }
 
@@ -1195,7 +1479,8 @@ module.exports = {
   money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, inventory, itemLedger,
-  getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, listOrders, acceptOrder, rejectOrder,
+  getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
+  listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, assignOrder, applyDefaultRoutes, dispatch,
   confirmReceiving, listSuppliers, supplierReceipt, listReceipts, confirmStockCount, listStockCounts,
   acceptedReport, branchHome, managerHome,

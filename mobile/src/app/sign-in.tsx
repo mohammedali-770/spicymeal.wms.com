@@ -13,6 +13,8 @@ export default function SignIn() {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [needCode, setNeedCode] = useState(false); // administrators also give the code from their authenticator app
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +22,8 @@ export default function SignIn() {
     if (!email.trim() || !password) return;
     setBusy(true);
     setError(null);
-    try { await signIn(email.trim(), password); } catch (e) {
+    try { await signIn(email.trim(), password, needCode ? code.trim() : undefined); } catch (e) {
+      if (e instanceof ApiError && e.data.need_code) { setNeedCode(true); setCode(''); }
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
     } finally { setBusy(false); }
   };
@@ -53,8 +56,10 @@ export default function SignIn() {
               autoComplete="username" textContentType="username" returnKeyType="next" />
             <Field label={t('Password')} required value={password} onChangeText={setPassword} secureTextEntry
               autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={submit} />
+            {needCode ? <Field label={t('Code from your authenticator app')} required value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6}
+              autoComplete="one-time-code" textContentType="oneTimeCode" returnKeyType="go" onSubmitEditing={submit} autoFocus /> : null}
             {error ? <Note tone="bad">{t(error)}</Note> : null}
-            <Button label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password} />
+            <Button label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password || (needCode && code.trim().length !== 6)} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

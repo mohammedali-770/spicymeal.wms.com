@@ -121,9 +121,9 @@ function profitLoss(db, user, q = {}) {
     const pick = (arr) => arr.filter((_, i) => keep[i]);
     for (const s of sections) { s.rows.forEach((r) => { r.values = pick(r.values); }); s.totals = pick(s.totals); }
     for (const k of Object.keys(lines)) lines[k] = pick(lines[k]);
-    return { from, to, by: q.by, columns: pick(cols), sections, lines, sales_link: false };
+    return { from, to, by: q.by, columns: pick(cols), sections, lines, sales_link: require('./sales').linked(db) };
   }
-  return { from, to, by: q.by || null, compare: q.compare || null, branch_id: q.branch_id || null, columns: cols, sections, lines, sales_link: false };
+  return { from, to, by: q.by || null, compare: q.compare || null, branch_id: q.branch_id || null, columns: cols, sections, lines, sales_link: require('./sales').linked(db) };
 }
 
 // ───────────────────────── balance sheet ─────────────────────────
@@ -317,7 +317,7 @@ function branchResults(db, user, q = {}) {
     const cost = x.food_h + x.stock_change_h + x.waste_h + x.short_h + x.maintenance_h + x.depreciation_h + x.other_h;
     return { ...x, food_cost_h: x.food_h + x.stock_change_h + x.waste_h + x.short_h, total_cost_h: cost, result_h: x.sales_h - cost, food_cost_pct: x.sales_h ? Math.round(((x.food_h + x.stock_change_h + x.waste_h + x.short_h) * 1000) / x.sales_h) / 10 : null };
   }).sort((a, b) => (a.branch_id == null) - (b.branch_id == null) || b.total_cost_h - a.total_cost_h);
-  return { from, to, rows: list, sales_link: false };
+  return { from, to, rows: list, sales_link: require('./sales').linked(db) };
 }
 
 // ───────────────────────── budgets ─────────────────────────
@@ -413,6 +413,11 @@ function health(db, user, q = {}) {
   const filed = db.prepare("SELECT 1 FROM vat_returns WHERE status IN ('FILED','PAID') AND period_from<=? AND period_to>=?").get(vp.to, vp.from);
   const anyVat = db.prepare('SELECT 1 FROM gl_lines WHERE vat_box IS NOT NULL AND d BETWEEN ? AND ? LIMIT 1').get(vp.from, vp.to);
   add('vat', !!filed || !anyVat, filed ? `VAT return for ${vp.from} to ${vp.to} is recorded` : !anyVat ? `No VAT in ${vp.from} to ${vp.to}` : `VAT return for ${vp.from} to ${vp.to} is not recorded yet (due ${require('./vat').dueDate(vp.to)})`, { link: '#/vat' });
+  const SL = require('./sales');
+  if (SL.linked(db)) {
+    const gone = SL.missingDays(db).filter((x) => x.date >= f && x.date <= e);
+    add('till_sales', !gone.length, gone.length ? `${gone.length} branch day(s) in ${month} with no till sales from LazyWait yet (the CFO brings them in)` : `Till sales from LazyWait are in for every branch day of ${month}`, { count: gone.length, link: SL.canSee(user) ? '#/lazywait' : null });
+  }
   const locked = S.isLocked(db, f);
   return { month, locked, checks, open: checks.filter((c) => !c.ok && !c.info).length, sync: s };
 }
@@ -445,7 +450,7 @@ function dashboard(db, user) {
     },
     this_month: tm[tm.length - 1], last_month: tm[tm.length - 2], trend: tm, top_costs: top, cash,
     pending: { journals: db.prepare("SELECT COUNT(*) n FROM gl_journals WHERE status='PENDING'").get().n, petty: db.prepare("SELECT COUNT(*) n FROM pc_moves WHERE status='PENDING'").get().n },
-    health: h ? { month: h.month, open: h.open, locked: h.locked } : null, sync: s, sales_link: false,
+    health: h ? { month: h.month, open: h.open, locked: h.locked } : null, sync: s, sales_link: require('./sales').linked(db),
   };
 }
 
@@ -499,10 +504,9 @@ function reminders(db) {
   return { sent };
 }
 
-// The lists the books screens choose from. A branch only gets the expense categories (for its petty cash).
+// The lists the books screens choose from.
 function options(db, user) {
   const categories = db.prepare('SELECT id, parent_id, name_en, name_ar FROM expense_categories WHERE active=1 ORDER BY COALESCE(parent_id, id), parent_id IS NOT NULL, sort_order').all();
-  if (user.role === 'BRANCH') return { categories };
   readOnly(user);
   GL.sync(db);
   return {
