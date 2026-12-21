@@ -540,6 +540,7 @@ const AR: Record<string, string> = {
   "Today's submitted orders": 'طلبات اليوم المرسلة', 'Accepted today': 'المقبولة اليوم', 'Waiting for branch receiving': 'بانتظار استلام الفرع',
   'Branches not ordered today': 'فروع لم تطلب اليوم',
   'Another day': 'يوم آخر',
+  'Clocked in, waiting for a signal': 'تم تسجيل الحضور، بانتظار الاتصال',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

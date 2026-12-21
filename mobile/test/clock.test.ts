@@ -1,7 +1,7 @@
 // Clocking in and out: the body sent to /api/hr/me/punch, the day's words and the server messages in Arabic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY_STATUS, hmm, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey } from '../src/lib/clock-core.ts';
+import { DAY_STATUS, hmm, inNowWith, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey } from '../src/lib/clock-core.ts';
 import { hasArabic, translate } from '../src/lib/i18n.ts';
 
 const input = { kind: 'IN' as const, lat: 24.7, lng: 46.6, accuracy: 12.6, selfie: 'AAAA', deviceKey: 'a'.repeat(36), deviceLabel: 'iPhone', now: new Date('2026-12-21T05:00:00Z') };
@@ -48,4 +48,13 @@ test('server messages with numbers are shown in Arabic', () => {
   assert.equal(translate('ar', twice.phrase, twice.vars), 'أنت مسجّل حضور منذ 08:02. سجّل الانصراف أولًا.');
   assert.ok(hasArabic(messagePhrase('This is a new phone. HR must approve it before you can clock in with it. HR has been told.').phrase));
   assert.deepEqual(messagePhrase('Anything else'), { phrase: 'Anything else', vars: {} });
+});
+
+test('a punch waiting for a signal decides the next button', () => {
+  const p = (kind: string) => ({ path: '/api/hr/me/punch', body: { kind } });
+  assert.equal(inNowWith(false, []), false);
+  assert.equal(inNowWith(false, [p('IN')]), true, 'offline Clock in: offer Clock out');
+  assert.equal(inNowWith(true, [p('OUT')]), false);
+  assert.equal(inNowWith(false, [p('IN'), p('OUT')]), false);
+  assert.equal(inNowWith(true, [{ path: '/api/driver/loaded', body: {} }]), true, 'other waiting actions do not count');
 });

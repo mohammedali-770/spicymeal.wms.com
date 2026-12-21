@@ -12,7 +12,7 @@ import { Badge, Card, Screen, T, TopBar, ui, Wordmark, type IconName } from '@/c
 import { api } from '@/lib/api';
 import { trApp } from '@/lib/apps';
 import { timeOf, colorOf, type CalRange } from '@/lib/calendar-core';
-import { statusOf, type MyToday } from '@/lib/clock-core';
+import { inNowWith, statusOf, type MyToday } from '@/lib/clock-core';
 import { fmtDate } from '@/lib/format';
 import { ago, riyadhToday } from '@/lib/inbox-core';
 import { useSession } from '@/lib/session';
@@ -23,7 +23,7 @@ import {
 import { color, grad, radius, shadow, space } from '@/lib/theme';
 
 export function TodayScreen() {
-  const { t, lang, user } = useSession();
+  const { t, lang, user, pending } = useSession();
   const qc = useQueryClient();
   const today = riyadhToday();
   const home = roleHome(user?.role);
@@ -54,6 +54,7 @@ export function TodayScreen() {
   const items = cal.data ? todayItems(cal.data.items, today) : [];
   const unread = (c?.notifications ?? []).filter((n) => !n.read_at).slice(0, 5);
   const d = clock.data?.data;
+  const inNow = d ? inNowWith(!!d.clocked_in, pending) : false;
 
   return (
     <Screen>
@@ -69,10 +70,10 @@ export function TodayScreen() {
             <Pressable onPress={() => router.navigate('/home/clock')} accessibilityRole="button" accessibilityLabel={t('Clock')} style={({ pressed }) => [s.clockRow, pressed && { opacity: 0.85 }]}>
               <Ionicons name="time" size={22} color={color.accent} />
               <View style={ui.grow}>
-                <T weight="600">{!d ? '…' : d.clocked_in ? t('In since {t}', { t: d.clocked_in.since }) : d.today.out ? t('Out at {t}', { t: d.today.out }) : t('Not clocked in')}</T>
+                <T weight="600">{!d ? '…' : inNow && d.clocked_in ? t('In since {t}', { t: d.clocked_in.since }) : inNow ? t('Clocked in, waiting for a signal') : d.today.out ? t('Out at {t}', { t: d.today.out }) : t('Not clocked in')}</T>
                 {d?.today.status.length ? <T size="xs" muted>{d.today.status.map((k) => t(statusOf(k)[0])).join(' · ')}</T> : null}
               </View>
-              <View style={s.clockBtn}><T size="sm" weight="700" color="#fff">{t(d?.clocked_in ? 'Clock out' : 'Clock in')}</T></View>
+              <View style={s.clockBtn}><T size="sm" weight="700" color="#fff">{t(inNow ? 'Clock out' : 'Clock in')}</T></View>
             </Pressable>
           ) : null}
         </LinearGradient>

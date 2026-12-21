@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openScreen } from '@/components/Launcher';
 import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { hmm, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey, type MyToday, type PunchResult } from '@/lib/clock-core';
+import { hmm, inNowWith, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey, type MyToday, type PunchResult } from '@/lib/clock-core';
 import { fmtDate } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { prefs } from '@/lib/storage';
@@ -36,7 +36,7 @@ type Where = { lat: number; lng: number; accuracy: number | null; mocked?: boole
 type Step = 'idle' | 'locating' | 'camera' | 'sending';
 
 export function ClockScreen() {
-  const { t, send, user, lang } = useSession();
+  const { t, send, user, lang, pending } = useSession();
   const q = useCached<MyToday>('hr.today', '/api/hr/me/today');
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('idle');
@@ -59,7 +59,7 @@ export function ClockScreen() {
   }
   const r = q.data.data;
   const d = r.today;
-  const inNow = !!r.clocked_in;
+  const inNow = inNowWith(!!r.clocked_in, pending);
   const kind: 'IN' | 'OUT' = inNow ? 'OUT' : 'IN';
   const line = shiftLine(d);
 
@@ -96,9 +96,12 @@ export function ClockScreen() {
       setDone({ kind, at: out.at, queued: false, note: out.flags.includes('NO_PIN') ? 'Saved. Your workplace is not on the map yet; HR will check this punch.' : undefined });
     } catch (e) {
       if (e instanceof ApiError && (e.offline || e.status >= 500)) {
-        await send({ method: 'POST', path: '/api/hr/me/punch', body: punchBody(input, true), label: kind === 'IN' ? 'Clock in' : 'Clock out' }).catch(() => undefined);
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-        setDone({ kind, at: input.now.toISOString(), queued: true });
+        // send() tries once more when nothing else is waiting; a refusal then (phone not approved, too far away) is shown.
+        try {
+          const how = await send({ method: 'POST', path: '/api/hr/me/punch', body: punchBody(input, true), label: kind === 'IN' ? 'Clock in' : 'Clock out' });
+          void Haptics.notificationAsync(how === 'sent' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+          setDone({ kind, at: input.now.toISOString(), queued: how === 'queued' });
+        } catch (e2) { fail((e2 as Error).message); }
       } else fail((e as Error).message);
     } finally {
       setStep('idle');
@@ -128,7 +131,7 @@ export function ClockScreen() {
         <T size="sm" weight="500" color="rgba(248,238,236,0.85)" style={{ textAlign: 'center' }}>{t(line.phrase, line.vars)}</T>
         <T size="xxxl" weight="700" color="#fff" style={s.clock}>{clock}</T>
         <T size="md" weight="600" color={color.gold200} style={{ textAlign: 'center' }}>
-          {inNow ? t('In since {t}', { t: r.clocked_in!.since }) : d.out ? t('Out at {t}', { t: d.out }) : t('Not clocked in')}
+          {inNow && r.clocked_in ? t('In since {t}', { t: r.clocked_in.since }) : inNow ? t('Clocked in, waiting for a signal') : d.out ? t('Out at {t}', { t: d.out }) : t('Not clocked in')}
         </T>
         {d.status.length ? (
           <View style={s.badges}>{d.status.map((k) => { const [l, tone] = statusOf(k); return <Badge key={k} label={t(l)} tone={tone} />; })}</View>
