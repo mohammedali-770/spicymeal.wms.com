@@ -64,6 +64,7 @@ const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
+const PT = require('./permtree');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -794,6 +795,11 @@ route('POST', '/api/mail/:id/flags', [], ({ db, user, params, body }) => ML.setF
 route('POST', '/api/mail/:id/move', [], ({ db, user, params, body }) => ML.moveMessages(db, user, params.id, body));
 route('POST', '/api/mail/:id/send', [], ({ db, user, params, body }) => ML.send(db, user, params.id, body), { maxBody: 4.4e6 });
 route('POST', '/api/mail/:id/draft', [], ({ db, user, params, body }) => ML.saveDraft(db, user, params.id, body), { maxBody: 4.4e6 });
+// Permissions tree: tasks, sub-tasks and the people on them (src/permtree.js)
+route('GET', '/api/admin/permissions', [ADM], ({ db }) => PT.tree(db));
+route('POST', '/api/admin/permissions/nodes', [ADM], ({ db, user, body }) => PT.addNode(db, user, body));
+route('PUT', '/api/admin/permissions/nodes/:id', [ADM], ({ db, user, params, body }) => PT.updateNode(db, user, params.id, body));
+route('PUT', '/api/admin/permissions/nodes/:id/members', [ADM], ({ db, user, params, body }) => PT.setMembers(db, user, params.id, body));
 route('GET', '/api/teams', [ADM], ({ db, user }) => IB.listTeams(db, user));
 route('POST', '/api/teams', [ADM], ({ db, user, body }) => IB.saveTeam(db, user, null, body));
 route('PUT', '/api/teams/:id', [ADM], ({ db, user, params, body }) => IB.saveTeam(db, user, Number(params.id), body));
@@ -997,6 +1003,7 @@ function publicUser(db, u) {
     must_change_password: !!u.must_change_password,
     needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
+    features: PT.userFeatures(db, u.id),
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
@@ -1163,8 +1170,12 @@ function createServer({ dbFile, timers = true }) {
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
-        if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
-        user = s;
+        if (r.roles.length && !r.roles.includes(s.role)) {
+          // a feature given through the permissions tree (src/permtree.js) opens the route as that feature's role
+          const as = PT.actingRole(db, s, r.method, r.pattern, r.roles);
+          if (!as) throw new S.AppError(403, 'You do not have access to this');
+          user = { ...s, role: as, acting_from: s.role };
+        } else user = s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);

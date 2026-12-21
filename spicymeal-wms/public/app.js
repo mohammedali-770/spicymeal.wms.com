@@ -80,6 +80,7 @@ async function busy(btn, fn) {
 }
 
 const ICON = {
+  tree: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/>',
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   order: '<path d="M9 4h6v3H9zM6 5h2m8 0h2v16H6V5"/><path d="M9 12h6M9 16h4"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -199,9 +200,9 @@ for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
 const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp } : {}) };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, permissions: PermTree, whatsapp: AdminWhatsApp } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
-NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone']);
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/permissions', 'Permissions Tree', 'tree'], ['#/whatsapp', 'WhatsApp', 'phone']);
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */
@@ -217,7 +218,7 @@ async function router(quiet) {
   if (state.me.must_change_password) return renderFirstPassword();
   if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   const { path, query } = parseHash();
-  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me) };
+  const table = { ...featureRoutes(state.me), ...ROUTES[state.me.role], ...hrRoutes(state.me) };
   let page = null, params = {};
   for (const [pat, fn] of Object.entries(table)) {
     const re = new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$');
@@ -528,7 +529,8 @@ function navFor(me) {
   } else if (me.role === 'WAREHOUSE_MANAGER') {
     nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
   }
-  return [...nav, ...hrNav(me)];
+  const all = [...nav, ...hrNav(me)];
+  return [...all, ...featureNav(me, all)]; // screens given through the permissions tree (permtree.js)
 }
 
 /** Grey placeholder blocks while a screen loads (instead of the word "Loading…"). */

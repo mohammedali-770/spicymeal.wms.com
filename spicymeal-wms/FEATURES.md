@@ -507,6 +507,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.
+- **Permissions Tree.** A tree drawn from the company: tasks (for example Purchasing, Contracts), sub-tasks under
+  them, and people hung on them as leaves. A task can open one feature; everyone on it, or on any sub-task below it,
+  gets that feature's screens when they sign in, on top of what their own role gives. A switched-off task gives
+  nothing to anyone under it; nothing is deleted, and every change is in the change log. A "Who gets what" table
+  lists each person's tasks and features. Features so far: purchase orders (view), purchase orders (approve or
+  reject), and customers, campaigns and Instagram. A feature never gives more than the role it acts as already has
+  on those screens (for example the administrator-only customer settings stay closed). Administrator only.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 

@@ -38,7 +38,7 @@ const APPS = [
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff'] },
   { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners'] },
-  { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'whatsapp', 'branches', 'items', 'settings', 'audit'] },
+  { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'permissions', 'whatsapp', 'branches', 'items', 'settings', 'audit'] },
 ];
 
 /** The applications of the person signed in, each with only the screens of their role, in the order

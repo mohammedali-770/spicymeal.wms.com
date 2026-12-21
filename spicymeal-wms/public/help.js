@@ -168,7 +168,7 @@ async function HelpManual(main) {
   main.innerHTML = head('User manual', 'Every screen you can open, step by step. Use the search box or open a screen below.',
     '<button class="btn" id="hm-print">Print</button>') + '<div class="card"><div class="skel"></div><div class="skel short"></div></div>';
   await loadHelp();
-  const table = ROUTES[state.me.role] || {};
+  const table = { ...featureRoutes(state.me), ...(ROUTES[state.me.role] || {}) };
   const order = ['panel', ...navFor(state.me).map(([h]) => h.slice(2)), ...Object.keys(table)];
   const seen = new Set(), list = [];
   for (const pat of order) {

@@ -9,7 +9,7 @@ const REASON_LABEL = { EXPIRED: 'Expired', DAMAGED: 'Damaged', LOST: 'Lost or mi
   OVER_DELIVERY: 'Delivered too much', NOT_NEEDED: 'Not needed' };
 const ADJ_REASONS = { WRITE_OFF: ['EXPIRED', 'DAMAGED', 'LOST', 'QUALITY', 'OTHER'], SUPPLIER_RETURN: ['DAMAGED', 'WRONG_ITEM', 'QUALITY', 'OVER_DELIVERY', 'OTHER'], BRANCH_RETURN: ['NOT_NEEDED', 'WRONG_ITEM', 'DAMAGED', 'OTHER'] };
 const isPoMgr = () => state.me.role === 'WAREHOUSE_MANAGER';
-const isAdminUser = () => state.me.role === 'ADMIN';
+const isAdminUser = () => state.me.role === 'ADMIN' || hasFeature('po_approve'); // or given through the permissions tree
 const money2 = (h) => (h == null ? '' : (h / 100).toFixed(2));
 
 // ───────────────────────── list + suggestions ─────────────────────────

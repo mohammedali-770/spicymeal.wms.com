@@ -514,3 +514,27 @@ li.miss .ck { background: var(--bad-soft); color: var(--bad); }
   /* a line of words with buttons beside it: the words take the first line, the buttons the next */
   .card-b.row > .grow:not(:empty, input, select) { flex: 1 1 100%; }
 }
+
+/* Permissions tree (permtree.js): tasks branch out from the company, people hang on them as leaves.
+   Drawn from the start side, so it reads right to left in Arabic too. */
+.pt-wrap { overflow-x: auto; padding: var(--sp-4); }
+.ptree, .ptree ul { list-style: none; margin: 0; padding: 0; }
+.ptree ul { padding-inline-start: 34px; }
+.ptree li { position: relative; padding: 8px 0 0; }
+.ptree ul > li::before { content: ""; position: absolute; inset-inline-start: -18px; top: 0; bottom: 0; border-inline-start: 2px solid var(--line-2); }
+.ptree ul > li:last-child::before { bottom: auto; height: 32px; }
+.ptree ul > li::after { content: ""; position: absolute; inset-inline-start: -18px; top: 32px; width: 18px; border-top: 2px solid var(--line-2); }
+.pt-node { display: inline-flex; flex-direction: column; gap: 6px; min-width: 240px; max-width: 560px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-inline-start: 4px solid var(--gold); border-radius: var(--r-md); box-shadow: var(--sh-xs); }
+.pt-node.off { opacity: .55; border-inline-start-color: var(--line-3); }
+.pt-root { flex-direction: row; align-items: center; min-width: 0; border-inline-start-color: var(--accent); font-size: var(--t-md); }
+.pt-root svg { width: 18px; height: 18px; color: var(--accent); }
+.pt-top { font-size: var(--t-md); }
+.pt-feat { display: flex; align-items: center; gap: 6px; font-size: var(--t-xs); color: var(--ink-2); }
+.pt-feat svg { width: 14px; height: 14px; color: var(--gold); }
+.pt-feat.none { color: var(--ink-3); }
+.pt-leaves { display: flex; flex-wrap: wrap; gap: 6px; }
+.pt-leaf { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-full); font-size: var(--t-sm); }
+[dir="rtl"] .pt-leaf { padding: 3px 3px 3px 10px; }
+.pt-leaf.off { opacity: .5; }
+.pt-leaf.hit { background: var(--gold-tint); border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-tint); }
+.pt-acts { display: flex; flex-wrap: wrap; gap: 6px; }

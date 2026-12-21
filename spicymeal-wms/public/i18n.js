@@ -9,6 +9,18 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // ── Permissions tree (permtree.js) ──
+  'Permissions Tree': 'شجرة الصلاحيات', 'New task': 'مهمة جديدة', 'Sub-task': 'مهمة فرعية', 'No feature linked': 'لا توجد ميزة مرتبطة',
+  'Tasks branch out from the company and people hang on them as leaves. A task can open a feature: everyone under it gets it when they sign in.': 'تتفرع المهام من الشركة ويُعلَّق الأشخاص عليها كأوراق. يمكن أن تفتح المهمة ميزة: يحصل عليها كل من تحتها عند تسجيل الدخول.',
+  'No tasks yet': 'لا توجد مهام بعد', 'Start with a task such as Purchasing or Contracts, then add the people who do it.': 'ابدأ بمهمة مثل المشتريات أو العقود، ثم أضف الأشخاص الذين يقومون بها.',
+  'Who gets what': 'من يحصل على ماذا', 'Features they get': 'الميزات التي يحصلون عليها', 'Nobody is on the tree yet.': 'لا أحد على الشجرة بعد.',
+  'A person under a sub-task also gets the features of every task above it. A switched-off task gives nothing to anyone under it. Administrators already see every screen.': 'الشخص تحت مهمة فرعية يحصل أيضًا على ميزات كل مهمة فوقها. المهمة المتوقفة لا تعطي شيئًا لأي أحد تحتها. المسؤولون يرون كل الشاشات أصلًا.',
+  'No feature (only for organising)': 'بدون ميزة (للتنظيم فقط)', 'SpicyMeal (top level)': 'سبايسي ميل (المستوى الأعلى)', 'Task name (English)': 'اسم المهمة (بالإنجليزية)',
+  'Task name (Arabic)': 'اسم المهمة (بالعربية)', 'Feature it opens': 'الميزة التي تفتحها', 'Under': 'تحت', 'Change task': 'تعديل المهمة', 'People on this task': 'الأشخاص في هذه المهمة',
+  'Switching a task off takes its feature away from everyone under it. Nothing is deleted.': 'إيقاف المهمة يسحب ميزتها من كل من تحتها. لا يُحذف شيء.',
+  'Name is required': 'الاسم مطلوب', 'Choose a feature from the list': 'اختر ميزة من القائمة', 'A task with that name is already there': 'توجد مهمة بهذا الاسم هنا بالفعل',
+  'A task cannot go under itself or one of its own sub-tasks': 'لا يمكن وضع المهمة تحت نفسها أو تحت إحدى مهامها الفرعية', 'The task above was not found': 'لم يتم العثور على المهمة الأعلى',
+  'Task not found': 'لم يتم العثور على المهمة', 'Choose the people': 'اختر الأشخاص', 'A person was not found': 'لم يتم العثور على أحد الأشخاص',
   // ── HR: menus, applications and roles ──
   'Me': 'أنا', 'Clock In & Out': 'تسجيل الحضور والانصراف', 'My Attendance': 'حضوري', 'My Leave': 'إجازاتي', 'My Payslips': 'قسائم راتبي', 'My Requests': 'طلباتي',
   'My Team Today': 'فريقي اليوم', 'Team Requests': 'طلبات الفريق', 'My Team': 'فريقي', 'Employee Files': 'ملفات الموظفين', 'HR Overview': 'نظرة عامة على الموارد البشرية',
