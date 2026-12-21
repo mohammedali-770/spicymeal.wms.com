@@ -57,7 +57,7 @@ npx expo start    # then open in a development build on a phone
 The app uses native modules (secure storage, Face ID, SQLite), so it runs in a development build, not Expo Go:
 `npx eas-cli@latest build --profile development --platform ios` (or `android`).
 
-The server address is `extra.apiUrl` in `app.json` (the live site by default).
+The server address is `extra.apiUrl` in `app.json` (the live site, `https://portal.spicymeal.com.sa`, by default).
 
 ## Build and publish
 
