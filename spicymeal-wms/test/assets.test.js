@@ -1,0 +1,157 @@
+'use strict';
+// The equipment register (src/assets.js): asset codes, moves and status kept as history, jobs that change the status,
+// who sees what, QR labels, and the Asset Register for accounts with cost, depreciation and maintenance spend.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openDb } = require('../src/db');
+const S = require('../src/services');
+const M = require('../src/maintenance');
+const A = require('../src/assets');
+const FX = require('../src/fixedassets');
+const GL = require('../src/ledger');
+
+function setup() {
+  const { db } = openDb(':memory:');
+  const user = (email) => db.prepare('SELECT * FROM users WHERE email=?').get(email);
+  const branch = (name) => db.prepare('SELECT id FROM branches WHERE branch_name=?').get(name).id;
+  return { db, user, branch, sup: user('maintenance'), acc: user('accounts'), cfo: user('cfo'), admin: user('admin'), tech: user('tech1'), jish: user('jish'), awjam: user('awjam') };
+}
+const D = S.today();
+
+test('assets: codes are given by themselves, moves and status changes are kept, and the history cannot be changed', () => {
+  const { db, sup, jish, branch } = setup();
+  const fryer = A.saveAsset(db, sup, null, { name: 'Fryer 2', kind: 'EQUIPMENT', category: 'FRYER', brand: 'Henny Penny', model: 'OFE-322', tag: 'SN-7781',
+    location_type: 'BRANCH', branch_id: branch('Jish'), purchase_date: '2025-03-01', warranty_until: S.addDays(D, 10) });
+  assert.equal(fryer.code, 'EQ-0001');
+  const van = A.saveAsset(db, sup, null, { name: 'Van 1', kind: 'VEHICLE', category: 'VAN', location_type: 'COMPANY' });
+  assert.equal(van.code, 'VH-0001');
+  assert.equal(A.saveAsset(db, sup, null, { name: 'Oven', kind: 'EQUIPMENT', location_type: 'WAREHOUSE' }).code, 'EQ-0002');
+  assert.throws(() => A.saveAsset(db, sup, null, { name: 'Copy', kind: 'EQUIPMENT', code: 'eq-0001', location_type: 'WAREHOUSE' }), /already used/);
+  assert.throws(() => A.saveAsset(db, sup, null, { name: 'X', kind: 'EQUIPMENT', category: 'ROCKET', location_type: 'WAREHOUSE' }), /type/);
+  assert.throws(() => A.saveAsset(db, sup, null, { name: 'X', kind: 'EQUIPMENT', location_type: 'WAREHOUSE', purchase_date: '2025-05-01', warranty_until: '2025-01-01' }), /warranty/i);
+  assert.throws(() => A.saveAsset(db, jish, null, { name: 'X', kind: 'EQUIPMENT', location_type: 'WAREHOUSE' }), /supervisor/);
+
+  // moved from Jish to Awjam: the branch and the history follow
+  let a = A.moveAsset(db, sup, fryer.id, { location_type: 'BRANCH', branch_id: branch('Awjam'), note: 'Jish got a new one' });
+  assert.equal(a.branch_id, branch('Awjam'));
+  assert.throws(() => A.moveAsset(db, sup, fryer.id, { location_type: 'BRANCH', branch_id: branch('Awjam') }), /already there/);
+  assert.deepEqual(a.history.map((h) => h.kind), ['MOVED', 'ADDED']);
+  assert.equal(a.history[0].from_place, 'Jish');
+  assert.equal(a.history[0].to_place, 'Awjam');
+  // moving it through the edit form is recorded the same way
+  A.saveAsset(db, sup, fryer.id, { location_type: 'FACTORY' });
+  assert.equal(A.getAsset(db, sup, fryer.id).history[0].to_place, 'Factory');
+
+  // retiring needs a reason, and keeps the old Active switch in step
+  assert.throws(() => A.changeStatus(db, sup, van.id, { status: 'RETIRED' }), /why/);
+  a = A.changeStatus(db, sup, van.id, { status: 'RETIRED', note: 'Sold' });
+  assert.equal(a.status, 'RETIRED');
+  assert.equal(db.prepare('SELECT active FROM maint_assets WHERE id=?').get(van.id).active, 0);
+  assert.throws(() => A.moveAsset(db, sup, van.id, { location_type: 'WAREHOUSE' }), /retired/);
+  A.saveAsset(db, sup, van.id, { active: true });
+  assert.equal(A.getAsset(db, sup, van.id).status, 'IN_SERVICE');
+
+  assert.throws(() => db.prepare('UPDATE maint_asset_log SET note=?').run('x'), /never changed/);
+  assert.throws(() => db.prepare('DELETE FROM maint_asset_log').run(), /never deleted/);
+  // warranty ending in 10 days shows for the supervisor
+  assert.deepEqual(A.warranties(db).map((w) => [w.id, w.warranty_state]), [[fryer.id, 'ENDING']]);
+  assert.equal(M.supervisorHome(db, sup).warranties.length, 1);
+});
+
+test('assets: a reported breakdown puts it out of order; starting the job puts it under repair; closing it puts it back to working', () => {
+  const { db, sup, tech, jish, awjam, branch } = setup();
+  const fryer = A.saveAsset(db, sup, null, { name: 'Fryer 1', kind: 'EQUIPMENT', category: 'FRYER', location_type: 'BRANCH', branch_id: branch('Jish') });
+  const j = M.createJob(db, jish, { category: 'HARDWARE', title: 'Fryer will not heat', asset_id: fryer.id, asset_down: '1' });
+  assert.equal(A.getAsset(db, sup, fryer.id).status, 'OUT_OF_ORDER');
+  assert.equal(M.supervisorHome(db, sup).assets_down.length, 1);
+  M.updateJob(db, sup, j.id, { tech_id: tech.id });
+  M.startJob(db, tech, j.id);
+  assert.equal(A.getAsset(db, sup, fryer.id).status, 'UNDER_REPAIR');
+  // a second open job on it keeps it under repair until that one is closed too
+  const j2 = M.createJob(db, jish, { category: 'HARDWARE', title: 'Fryer basket handle loose', asset_id: fryer.id });
+  M.finishJob(db, tech, j.id, { work_note: 'New thermostat' });
+  M.closeJob(db, sup, j.id, {});
+  assert.equal(A.getAsset(db, sup, fryer.id).status, 'UNDER_REPAIR');
+  M.cancelJob(db, sup, j2.id, { reason: 'Same visit' });
+  const j3 = M.createJob(db, sup, { category: 'HARDWARE', title: 'Check after repair', asset_id: fryer.id, location_type: 'BRANCH', branch_id: branch('Jish'), tech_id: tech.id });
+  M.finishJob(db, tech, j3.id, { work_note: 'Checked' });
+  M.closeJob(db, sup, j3.id, {});
+  const a = A.getAsset(db, sup, fryer.id);
+  assert.equal(a.status, 'IN_SERVICE');
+  assert.deepEqual(a.history.filter((h) => h.kind === 'STATUS').map((h) => h.to_status), ['IN_SERVICE', 'UNDER_REPAIR', 'OUT_OF_ORDER']);
+  assert.equal(a.history.find((h) => h.to_status === 'OUT_OF_ORDER').job_number, db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(j.id).number);
+
+  // who sees it: the branch it is at (without costs), not another branch; the asset page lists the branch's own jobs
+  const seen = A.getAsset(db, jish, fryer.id);
+  assert.equal(seen.cost_h, undefined);
+  assert.equal(seen.books, undefined);
+  assert.equal(seen.can.report, true);
+  assert.equal(seen.can.edit, false);
+  assert.ok(seen.jobs_list.length >= 1);
+  assert.throws(() => A.getAsset(db, awjam, fryer.id), /not at your place/);
+  assert.deepEqual(A.listAssets(db, jish).map((x) => x.id), [fryer.id]);
+  assert.equal(A.listAssets(db, awjam).length, 0);
+  assert.equal(A.findByCode(db, jish, 'eq-0001').id, fryer.id);
+  assert.equal(A.findByCode(db, jish, `https://erp.example.com/#/assets/${fryer.id}`).id, fryer.id);
+  assert.throws(() => A.findByCode(db, awjam, 'EQ-0001'), /not at your place/);
+});
+
+test('assets: accounts see cost, depreciation and book value next to maintenance spend, and where the two disagree', () => {
+  const { db, sup, acc, cfo, admin, jish, branch } = setup();
+  const oven = A.saveAsset(db, sup, null, { name: 'Oven', kind: 'EQUIPMENT', category: 'OVEN', location_type: 'BRANCH', branch_id: branch('Jish') });
+  const grill = A.saveAsset(db, sup, null, { name: 'Grill', kind: 'EQUIPMENT', category: 'GRILL', location_type: 'WAREHOUSE' });
+  const cash = GL.accountFor(db, 'CASH_HQ');
+  const start = `${S.addDays(D, -400).slice(0, 7)}-01`;
+  const fa = FX.createAsset(db, acc, { name: 'Oven', category: 'KITCHEN', branch_id: branch('Jish'), acquired_date: start, cost: '12000', life_months: 60, funding: 'PAID', paid_account_id: cash, maint_asset_id: oven.id });
+  FX.createAsset(db, acc, { name: 'Office desks', category: 'FURNITURE', location: 'HEAD_OFFICE', acquired_date: start, cost: '3000', life_months: 60, funding: 'PAID', paid_account_id: cash });
+  // a contractor job on the oven: 500.00
+  const j = M.createJob(db, jish, { category: 'HARDWARE', title: 'Oven door seal', asset_id: oven.id });
+  M.updateJob(db, sup, j.id, { contractor_name: 'Cool Fix' });
+  M.setJobCost(db, sup, j.id, { cost: '500', invoice_no: 'INV-9' });
+
+  const r = A.register(db, acc);
+  const o = r.assets.find((x) => x.id === oven.id);
+  assert.equal(o.books.cost_h, 1200000);
+  assert.ok(o.books.accumulated_h > 0, 'depreciation so far');
+  assert.equal(o.books.book_value_h, 1200000 - o.books.accumulated_h);
+  assert.equal(o.books.monthly_h, 20000);
+  assert.equal(o.cost_h, 50000);
+  assert.equal(o.books_flag, null);
+  assert.equal(r.assets.find((x) => x.id === grill.id).books_flag, 'NOT_IN_BOOKS');
+  assert.deepEqual(r.books_only.map((f) => f.name), ['Office desks']);
+  assert.equal(r.totals.not_in_books, 1);
+  assert.equal(r.totals.maintenance_h, 50000);
+
+  // retired in maintenance but still depreciating: flagged until accounts record it as sold
+  A.changeStatus(db, sup, oven.id, { status: 'RETIRED', note: 'Scrapped' });
+  assert.equal(A.register(db, cfo).assets.find((x) => x.id === oven.id).books_flag, 'RETIRED_STILL_IN_BOOKS');
+  FX.disposeAsset(db, acc, fa.id, { date: D, note: 'Scrapped' });
+  assert.equal(A.register(db, cfo).assets.find((x) => x.id === oven.id).books_flag, null);
+
+  // the asset page: accounts, the CFO and the administrator see the books; the supervisor sees costs but not the books
+  const page = A.getAsset(db, admin, oven.id);
+  assert.equal(page.books_list.length, 1);
+  assert.equal(page.jobs_list.length, 1);
+  assert.equal(page.by_year.reduce((s, y) => s + y.total_h, 0), 50000);
+  const supPage = A.getAsset(db, sup, oven.id);
+  assert.equal(supPage.cost_h, 50000);
+  assert.equal(supPage.books, undefined);
+  assert.equal(A.register(db, sup).can_see_books, false);
+  assert.throws(() => A.register(db, jish), /only/);
+});
+
+test('assets: QR labels point at the asset page; codes are filled in for assets made before the register', () => {
+  const { db, sup, jish } = setup();
+  const a = A.saveAsset(db, sup, null, { name: 'Freezer', kind: 'EQUIPMENT', location_type: 'WAREHOUSE' });
+  const [l] = A.labels(db, sup, { ids: [a.id], base: 'https://portal.example.com/' });
+  assert.equal(l.url, `https://portal.example.com/#/assets/${a.id}`);
+  assert.match(l.qr, /^data:image\/svg\+xml;base64,/);
+  assert.throws(() => A.labels(db, sup, { ids: [a.id], base: 'javascript:alert(1)' }), /address/);
+  assert.throws(() => A.labels(db, jish, { ids: [a.id], base: 'https://x.example.com' }), /supervisor/);
+  // an asset added before codes existed gets the next one when the database opens
+  db.prepare("INSERT INTO maint_assets (name, kind, location_type, active) VALUES ('Old van', 'VEHICLE', 'COMPANY', 0)").run();
+  A.ensure(db);
+  const old = db.prepare("SELECT code, status FROM maint_assets WHERE name='Old van'").get();
+  assert.equal(old.code, 'VH-0001');
+  assert.equal(old.status, 'RETIRED');
+});

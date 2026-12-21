@@ -191,10 +191,10 @@ const sup = db.prepare("SELECT * FROM users WHERE email='maintenance'").get();
 const tech1 = db.prepare("SELECT * FROM users WHERE email='tech1'").get();
 const tech2 = db.prepare("SELECT * FROM users WHERE email='tech2'").get();
 const bid = (n) => db.prepare('SELECT id FROM branches WHERE branch_name=?').get(n).id;
-const vans = ['Driver 1', 'Driver 2', 'Driver 3'].map((d, k) => M.saveAsset(db, sup, null, { name: `Van ${k + 1}`, kind: 'VEHICLE', tag: `DEMO ${1000 + k}`, location_type: 'COMPANY', driver_id: drivers[d] }).id);
-const freezer = M.saveAsset(db, sup, null, { name: 'Walk-in freezer', kind: 'EQUIPMENT', tag: 'WF-01', location_type: 'WAREHOUSE' }).id;
-const cutter = M.saveAsset(db, sup, null, { name: 'Chicken cutting machine', kind: 'EQUIPMENT', tag: 'CM-02', location_type: 'FACTORY' }).id;
-M.saveAsset(db, sup, null, { name: 'Jish POS terminal', kind: 'EQUIPMENT', tag: 'POS-JSH-1', location_type: 'BRANCH', branch_id: bid('Jish') });
+const vans = ['Driver 1', 'Driver 2', 'Driver 3'].map((d, k) => M.saveAsset(db, sup, null, { name: `Van ${k + 1}`, kind: 'VEHICLE', category: 'VAN', brand: 'Toyota', model: 'Hiace', tag: `DEMO ${1000 + k}`, location_type: 'COMPANY', driver_id: drivers[d], purchase_date: '2024-02-01' }).id);
+const freezer = M.saveAsset(db, sup, null, { name: 'Walk-in freezer', kind: 'EQUIPMENT', category: 'FREEZER', tag: 'WF-01', location_type: 'WAREHOUSE', purchase_date: '2025-01-15', warranty_until: S.addDays(S.today(), 20) }).id;
+const cutter = M.saveAsset(db, sup, null, { name: 'Chicken cutting machine', kind: 'EQUIPMENT', category: 'PREP', tag: 'CM-02', location_type: 'FACTORY' }).id;
+M.saveAsset(db, sup, null, { name: 'Jish POS terminal', kind: 'EQUIPMENT', category: 'POS', tag: 'POS-JSH-1', location_type: 'BRANCH', branch_id: bid('Jish') });
 // Requests from the field
 const r1 = M.createJob(db, branchUser('Jish'), { category: 'LIGHTING', priority: 'HIGH', title: 'Two kitchen lights not working', description: 'Above the fryer station, since yesterday evening.' });
 const r2 = M.createJob(db, branchUser('Awjam'), { category: 'PLUMBING', priority: 'URGENT', title: 'Sink drain blocked', description: 'Water not draining in the washing area.' });

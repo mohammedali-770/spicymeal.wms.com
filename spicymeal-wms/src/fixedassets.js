@@ -198,4 +198,4 @@ function glEntries(ctx) {
   for (const [m, lines] of dep) ctx.add({ source: `FAD:${m}`, date: monthEnd(m), ref: `Depreciation ${m}`, memo: `Depreciation for ${m}`, lines });
 }
 
-module.exports = { listAssets, getAsset, createAsset, updateAsset, disposeAsset, cancelAsset, schedule, lastDueMonth, glEntries, CATS };
+module.exports = { listAssets, getAsset, createAsset, updateAsset, disposeAsset, cancelAsset, schedule, lastDueMonth, dress, glEntries, CATS };
