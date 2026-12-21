@@ -1,7 +1,7 @@
 // Talks to the SpicyMeal server's JSON API, signed in with the app's token ("Authorization: Bearer").
 import Constants from 'expo-constants';
 
-export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'https://spicymeal-wms.vercel.app';
+export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'https://portal.spicymeal.com.sa';
 
 export class ApiError extends Error {
   // status 0 = the server could not be reached (no signal, server down)
