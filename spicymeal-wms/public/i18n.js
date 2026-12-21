@@ -803,7 +803,7 @@ const AR = {
   'the day before delivery': 'اليوم السابق للتوصيل', 'on the delivery day': 'يوم التوصيل نفسه', 'two days before delivery': 'قبل التوصيل بيومين',
   'Example: 22:00 and “the day before delivery” means Wednesday’s order must be sent by Tuesday 22:00.': 'مثال: 22:00 و“اليوم السابق للتوصيل” يعني أن طلب الأربعاء يجب إرساله قبل الثلاثاء 22:00.',
   'Username: {n}–{n} letters, numbers, dot, dash or underscore': 'اسم المستخدم: من {n} إلى {n} حرفًا، أرقام، نقطة، شرطة أو شرطة سفلية',
-  'Choose a role': 'اختر الدور', 'Choose warehouse or factory': 'اختر المستودع أو المصنع', 'User not found': 'المستخدم غير موجود',
+  'Choose a role': 'اختر الدور', 'HR gives employee logins from the person’s file in Employees': 'تعطي الموارد البشرية حسابات الموظفين من ملف الموظف في شاشة الموظفين', 'Choose warehouse or factory': 'اختر المستودع أو المصنع', 'User not found': 'المستخدم غير موجود',
   'You cannot switch off your own account': 'لا يمكنك إيقاف حسابك', 'At least one administrator must stay active': 'يجب أن يبقى مدير نظام واحد نشطًا على الأقل',
   'Switch the user on first': 'فعّل المستخدم أولًا', 'Branch name is required': 'اسم الفرع مطلوب', 'A branch with that name already exists': 'يوجد فرع بهذا الاسم',
   'This branch still has {n} order(s) in progress': 'لا يزال لهذا الفرع {n} طلب قيد التنفيذ', 'finish or reject them first': 'أنهِها أو ارفضها أولًا',

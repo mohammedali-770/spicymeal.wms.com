@@ -503,7 +503,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Administration
 
-- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator.
+- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator. Any role can be
+  given here, including HR Manager, except drivers (added by the warehouse manager under Drivers) and employee
+  self-service logins (given by HR from the person's file).
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.
