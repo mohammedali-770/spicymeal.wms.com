@@ -127,5 +127,5 @@ const s = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 14, backgroundColor: color.panel, borderWidth: 1, borderColor: color.line, borderStartWidth: 4 },
   empty: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl },
-  fab: { position: 'absolute', end: space.lg, height: 50, paddingHorizontal: 20, borderRadius: 25, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.accent, boxShadow: '0 10px 22px -10px rgba(48,33,34,0.6)' },
+  fab: { position: 'absolute', end: space.lg, height: 50, paddingHorizontal: 20, borderRadius: 25, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.accent, boxShadow: '0 10px 22px -10px rgba(52,38,22,0.6)' },
 });
