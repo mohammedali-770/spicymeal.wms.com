@@ -15,6 +15,8 @@
 //     cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every shift and order
 //     carries the cashier, so sales and cash are tied to a person even though the iPad uses the branch login.
 //   • Training tills: their sales are marked and kept out of the sales figures, so staff can practise.
+//   • Add-ons and discounts (stage 5, posmenu.js): the till gets the office's add-on groups and discount list; an order's
+//     discount must name one of the list.
 //   • Menu: while LazyWait is still the branches' POS, the menu and prices are the ones read from LazyWait every night
 //     (lw_menu_items, see lwsync.js), so both tills sell at the same prices.
 //   • Who: the administrator and the CFO manage tills and see every sale; the accountants see the sales; a branch login
@@ -22,6 +24,8 @@
 const crypto = require('node:crypto');
 const S = require('./services');
 const { hashToken, newToken } = require('./crypto');
+const Z = require('./poszatca');
+const PM = require('./posmenu');
 
 const { AppError, bad, conflict, notFound, audit, now } = S;
 const ADM = 'ADMIN', CFO = 'CFO', ACC = 'ACCOUNTANT', BR = 'BRANCH';
@@ -49,7 +53,8 @@ const int = (v, what, min, max) => {
   return v;
 };
 const text = (v, max) => (v == null || v === '' ? null : String(v).trim().slice(0, max) || null);
-const vatOf = (totalH) => Math.round((totalH * 15) / 115);
+// VAT inside a total, as the till's ZATCA invoice states it: taxable = total / 1.15 rounded, VAT = taxable x 15% rounded.
+const vatOf = (totalH) => Math.round((Math.round((totalH * 100) / 115) * 15) / 100);
 // one-time code: 8 letters and digits without the ones that look alike (0/O, 1/I/L)
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(8), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
@@ -235,7 +240,8 @@ function terminalOf(db, user, req) {
 }
 
 // ───────────────────────── menu ─────────────────────────
-/** The menu the tills sell from: LazyWait's menu as read every night, prices in halalas, VAT included. */
+/** The menu the tills sell from: LazyWait's menu as read every night, prices in halalas, VAT included.
+ *  LazyWait keeps prices WITHOUT VAT (Hummus 6.09 there is 7.00 at its till), so the till price is price x 1.15, rounded to the halala. */
 function menu(db) {
   const rows = db.prepare('SELECT * FROM lw_menu_items ORDER BY category_en, name_en').all();
   let version = '';
@@ -245,7 +251,7 @@ function menu(db) {
     let prices = [];
     try { prices = JSON.parse(r.prices || '[]'); } catch { prices = []; }
     const sizes = prices.filter((p) => p && p.price != null && Number.isFinite(Number(p.price)))
-      .map((p) => ({ price_id: p.price_id == null ? null : String(p.price_id), size: p.size || null, price_h: Math.round(Number(p.price) * 100) }));
+      .map((p) => ({ price_id: p.price_id == null ? null : String(p.price_id), size: p.size || null, price_h: Math.round(Number(p.price) * 115) }));
     if (!sizes.length) continue; // an item with no price cannot be sold
     items.push({ menu_item_id: r.menu_item_id, name_en: r.name_en, name_ar: r.name_ar, category_en: r.category_en, category_ar: r.category_ar, sizes });
   }
@@ -260,7 +266,7 @@ function bootstrap(db, user, req) {
   const cashiers = db.prepare('SELECT id, name, pin_salt, pin_hash FROM pos_cashiers WHERE branch_id=? AND active=1 ORDER BY name').all(t.branch_id);
   const openShifts = db.prepare('SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND training=? AND closed_at IS NULL ORDER BY opened_at').all(t.branch_id, t.training ? 1 : 0);
   return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
-    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db) };
+    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db), zatca: Z.forTill(db, t), ...PM.forTill(db, t) };
 }
 
 // ───────────────────────── sync ─────────────────────────
@@ -281,7 +287,13 @@ function checkOrder(o) {
     const unit = int(l?.unit_price_h, `price on line ${i + 1}`, 0, MAX_AMOUNT_H);
     const addons = Array.isArray(l.addons) ? l.addons : [];
     if (addons.length > 30) throw bad(`Too many add-ons on line ${i + 1}`);
-    const adds = addons.map((a) => ({ name: text(a?.name, 80) || '', price_h: int(a?.price_h, `add-on price on line ${i + 1}`, 0, MAX_AMOUNT_H) }));
+    const adds = addons.map((a) => {
+      const add = { name: text(a?.name, 80) || '', price_h: int(a?.price_h, `add-on price on line ${i + 1}`, 0, MAX_AMOUNT_H) };
+      const ar = text(a?.name_ar, 80);
+      if (ar) add.name_ar = ar;
+      if (!add.name && !ar) throw bad(`An add-on on line ${i + 1} has no name`);
+      return add;
+    });
     const total = qty * (unit + adds.reduce((s, a) => s + a.price_h, 0));
     if (l.total_h !== total) throw bad(`Line ${i + 1} does not add up`);
     if (!text(l.name_en, 200) && !text(l.name_ar, 200)) throw bad(`Line ${i + 1} has no name`);
@@ -293,6 +305,8 @@ function checkOrder(o) {
   const discount = int(o.discount_h ?? 0, 'discount', 0, subtotal);
   const total = subtotal - discount;
   if (o.total_h !== total) throw bad('The total is not the subtotal less the discount');
+  // a discount is always one from the office list (stage 5): the till sends which one
+  const discountId = discount ? int(o.discount_id, 'discount', 1, 1e12) : null;
   if (o.vat_h !== vatOf(total)) throw bad('The VAT is not 15% of the total');
   if (!Array.isArray(o.payments) || o.payments.length > 10) throw bad('Invalid payments');
   const payments = o.payments.map((p, i) => {
@@ -302,7 +316,7 @@ function checkOrder(o) {
   if (payments.reduce((s, p) => s + p.amount_h, 0) !== total) throw bad('The payments do not add up to the total');
   return { uuid: uuid.toLowerCase(), seq, order_type: o.order_type, status: o.status, created_at: createdAt, cashier_id: cashierId, status_cashier_id: statusCashierId, shift_uuid: o.shift_uuid ? String(o.shift_uuid).toLowerCase() : null,
     customer_name: text(o.customer_name, 120), customer_phone: text(o.customer_phone, 30), note: text(o.note, 500),
-    subtotal_h: subtotal, discount_h: discount, total_h: total, vat_h: vatOf(total), lines, payments,
+    subtotal_h: subtotal, discount_h: discount, discount_id: discountId, discount_name: discount ? text(o.discount_name, 120) : null, total_h: total, vat_h: vatOf(total), lines, payments,
     status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null };
 }
 
@@ -328,6 +342,11 @@ function saveOrder(db, user, t, o) {
     if (!sh) throw bad('Unknown shift: send the shift before its orders');
     if (sh.branch_id !== t.branch_id || sh.cashier_id !== o.cashier_id || sh.training !== (t.training ? 1 : 0)) throw bad('This order does not belong to that shift');
   }
+  if (o.discount_id) {
+    const d = db.prepare('SELECT name_en FROM pos_discounts WHERE id=?').get(o.discount_id);
+    if (!d) throw bad('Unknown discount');
+    if (!o.discount_name) o.discount_name = d.name_en;
+  }
   const orderNo = `${t.letter}${o.seq}`;
   const id = Number(db.prepare(`INSERT INTO pos_orders (uuid, terminal_id, branch_id, shift_uuid, seq, order_no, order_type, status, training, created_at, created_by, cashier_id, status_cashier_id,
       customer_name, customer_phone, note, subtotal_h, discount_h, total_h, vat_h, status_at, status_by, status_reason, received_at)
@@ -335,6 +354,7 @@ function saveOrder(db, user, t, o) {
     .run(o.uuid, t.id, t.branch_id, o.shift_uuid, o.seq, orderNo, o.order_type, o.status, t.training ? 1 : 0, o.created_at, user.id, o.cashier_id, o.status_cashier_id,
       o.customer_name, o.customer_phone, o.note, o.subtotal_h, o.discount_h, o.total_h, o.vat_h,
       o.status === 'PAID' ? null : (o.status_at || o.created_at), o.status === 'PAID' ? null : user.id, o.status_reason, now()).lastInsertRowid);
+  if (o.discount_id) db.prepare('UPDATE pos_orders SET discount_id=?, discount_name=? WHERE id=?').run(o.discount_id, o.discount_name, id);
   const insL = db.prepare(`INSERT INTO pos_order_lines (order_id, seq, menu_item_id, price_id, name_en, name_ar, size, qty, unit_price_h, addons, total_h) VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
   for (const l of o.lines) insL.run(id, l.seq, l.menu_item_id, l.price_id, l.name_en, l.name_ar, l.size, l.qty, l.unit_price_h, l.addons, l.total_h);
   const insP = db.prepare('INSERT INTO pos_payments (order_id, seq, method, brand, amount_h, reference) VALUES (?,?,?,?,?,?)');
@@ -379,7 +399,8 @@ function sync(db, user, req, body = {}) {
   const t = terminalOf(db, user, req);
   const shifts = Array.isArray(body.shifts) ? body.shifts : [];
   const orders = Array.isArray(body.orders) ? body.orders : [];
-  if (shifts.length + orders.length > MAX_BATCH) throw bad(`Send at most ${MAX_BATCH} shifts and orders at a time`);
+  const invoices = Array.isArray(body.invoices) ? body.invoices : []; // signed ZATCA invoices and credit notes (stage 4)
+  if (shifts.length + orders.length + invoices.length > MAX_BATCH) throw bad(`Send at most ${MAX_BATCH} shifts and orders at a time`);
   const accepted = [], rejected = [];
   const one = (kind, raw, check, save) => {
     const id = raw && typeof raw === 'object' ? String(raw.uuid || '') : '';
@@ -394,6 +415,7 @@ function sync(db, user, req, body = {}) {
   };
   for (const s of shifts) one('shift', s, checkShift, saveShift);
   for (const o of orders) one('order', o, checkOrder, saveOrder);
+  for (const i of invoices) one('invoice', i, (x) => x, Z.saveInvoice);
   const last = db.prepare('SELECT MAX(seq) m FROM pos_orders WHERE terminal_id=?').get(t.id).m || 0;
   return { accepted, rejected, last_seq: last };
 }
@@ -460,5 +482,5 @@ function shifts(db, user, q = {}) {
   }) };
 }
 
-module.exports = { listTerminals, createTerminal, newPairCode, setTerminalActive, listCashiers, createCashier, newCashierPin, setCashierActive, pair, bootstrap, menu, sync, sales, orderDetail, shifts,
+module.exports = { terminalOf, listTerminals, createTerminal, newPairCode, setTerminalActive, listCashiers, createCashier, newCashierPin, setCashierActive, pair, bootstrap, menu, sync, sales, orderDetail, shifts,
   internal: { checkOrder, vatOf, newCode, pinHash, weakPin, ORDER_TYPES } };

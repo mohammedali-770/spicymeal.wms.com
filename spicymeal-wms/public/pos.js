@@ -1,10 +1,11 @@
 'use strict';
 /* SpicyMeal ERP — Branch POS (test system). The selling happens on the iPad app; this screen is the office side:
    the sales the iPads have sent, their shifts and cash counts, the tills (iPads) of each branch with their linking codes,
-   and the cashiers with their 4-digit PINs.
+   the cashiers with their 4-digit PINs, the add-on groups and the discount list the tills offer.
    The administrator and the CFO manage the tills; the accountants see the sales and shifts. Helpers (amt) are in ledger.js. */
 
-const POS_TABS = [['sales', 'Sales'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers']];
+const POS_TABS = [['sales', 'Sales'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers'], ['addons', 'Add-ons'], ['discounts', 'Discounts'], ['zatca', 'ZATCA']];
+const POS_ZATCA_ROLES = ['ADMIN', 'CFO'];
 const POS_TYPES = { PICKUP: 'Pickup', DINE_IN: 'Dine-in', DELIVERY: 'Delivery', CALL_CENTER: 'Call centre', APP: 'Spicy Meal app', AGGREGATOR: 'Delivery app' };
 const POS_STATUS = { PAID: 'Paid', VOIDED: 'Voided', REFUNDED: 'Refunded' };
 const POS_METHODS = { CASH: 'Cash', CARD: 'Card', OTHER: 'Other' };
@@ -16,11 +17,15 @@ const posPeriod = (o, tab) => `<form class="card card-b no-print" id="pos-f"><in
   </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
 
 async function PosOffice(main, _p, q) {
-  const tab = POS_TABS.some(([k]) => k === q.tab) ? q.tab : 'sales';
-  const tabs = `<div class="seg no-print">${POS_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/pos?${qs({ tab: k, from: q.from || '', to: q.to || '' })}">${l}</a>`).join('')}</div>`;
+  const tab = POS_TABS.some(([k]) => k === q.tab) && (q.tab !== 'zatca' || POS_ZATCA_ROLES.includes(state.me.role)) ? q.tab : 'sales';
+  const tabList = POS_TABS.filter(([k]) => k !== 'zatca' || POS_ZATCA_ROLES.includes(state.me.role));
+  const tabs = `<div class="seg no-print">${tabList.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/pos?${qs({ tab: k, from: q.from || '', to: q.to || '' })}">${l}</a>`).join('')}</div>`;
   const top = head('Branch POS', 'The test POS on the branch iPads: what they sold, their shifts, and the tills. LazyWait is still the branches’ POS.', '') + tabs;
   if (tab === 'tills') return posTills(main, top);
   if (tab === 'cashiers') return posCashiers(main, top);
+  if (tab === 'zatca') return posZatca(main, q, top);
+  if (tab === 'addons') return posAddons(main, top);
+  if (tab === 'discounts') return posDiscounts(main, top);
   if (tab === 'shifts') return posShifts(main, q, top);
   return posSales(main, q, top);
 }
@@ -157,4 +162,145 @@ async function posCashiers(main, top) {
       router();
     });
   };
+}
+
+// ZATCA e-invoicing (stage 4): the company's tax details on every invoice, each till's link to ZATCA, and the invoices
+// the tills signed with what ZATCA answered. Sandbox or simulation only while the POS is a test system.
+const ZATCA_UNIT = { NONE: 'Not linked', COMPLIANCE: 'Checks running', READY: 'Linked' };
+const ZATCA_INV = { PENDING: 'Waiting', REPORTED: 'Reported', WARNING: 'Reported with warnings', REJECTED: 'Refused', FAILED: 'Not sent', TRAINING: 'Training' };
+const zBadge = (s) => `<span class="badge ${['REPORTED', 'READY'].includes(s) ? 'b-RECEIVED' : ['REJECTED', 'FAILED'].includes(s) ? 'b-REJECTED' : ''}">${ZATCA_INV[s] || ZATCA_UNIT[s] || s}</span>`;
+async function posZatca(main, q, top) {
+  const o = await GET('/api/pos/zatca');
+  const list = await GET(`/api/pos/zatca/invoices?${qs({ status: q.status || '' })}`);
+  const st = o.settings;
+  const field = (name, label, extra = '') => `<label class="f">${label}<input class="input" name="${name}" value="${esc(st[name] || '')}" ${extra} required></label>`;
+  const form = `<form class="card card-b stack" id="zatca-f"><h2 style="margin:0">Company tax details</h2><div class="form-grid">
+      <label class="f">ZATCA environment<select class="input" name="env">${o.envs.map((e) => opt(e, e === 'sandbox' ? 'Sandbox (developer portal)' : 'Simulation', st.env)).join('')}</select></label>
+      ${field('vat_number', 'VAT number', 'maxlength="15" pattern="3[0-9]{13}3" data-noi18n')}${field('crn', 'Commercial registration number', 'maxlength="20"')}
+      ${field('name', 'Registered name')}${field('street', 'Street')}${field('building', 'Building number', 'maxlength="4" pattern="[0-9]{4}"')}
+      ${field('district', 'District')}${field('city', 'City')}${field('postal_code', 'Postal code', 'maxlength="5" pattern="[0-9]{5}"')}
+      <label class="f">Industry<input class="input" name="industry" value="${esc(st.industry || 'Restaurant')}"></label></div>
+    <div class="row"><span class="muted">Printed on every invoice. Changing the environment or the VAT number unlinks every till from ZATCA.</span><div class="grow"></div><button class="btn primary">Save</button></div></form>`;
+  const units = `<div class="card"><div class="card-h"><h2>Tills and ZATCA</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Till</th><th>ZATCA</th><th>Linked on</th></tr></thead><tbody>
+    ${o.units.map((u) => `<tr><td data-noi18n>${esc(u.branch_name)}</td><td><b data-noi18n>${esc(u.letter)}</b> · <span data-noi18n>${esc(u.name)}</span>${u.training ? ' <span class="badge">Training</span>' : ''}</td>
+      <td>${u.training ? '<span class="muted">No tax invoices</span>' : zBadge(u.status)}</td><td class="nowrap" data-noi18n>${u.onboarded_at ? fmtTime(u.onboarded_at) : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card-b muted">To link a till: on the iPad open the POS till, then ZATCA, and type the one-time code from the Fatoora portal (in the sandbox the code is 123345).</div></div>`;
+  const filters = `<div class="seg no-print">${[['', 'All'], ...Object.entries(ZATCA_INV)].map(([k, l]) => `<a class="${(q.status || '') === k ? 'on' : ''}" href="#/pos?${qs({ tab: 'zatca', status: k })}">${l}${k && o.counts[k] ? ` <span data-noi18n>(${o.counts[k]})</span>` : ''}</a>`).join('')}</div>`;
+  const rows = list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Kind</th><th>Branch and till</th><th>Received</th><th>Status</th><th>ZATCA’s answer</th><th></th></tr></thead><tbody>
+    ${list.map((r) => `<tr><td data-noi18n><b>${esc(r.number || '')}</b> <span class="muted">#${r.icv}</span></td><td>${r.kind === 'CREDIT' ? 'Credit note' : 'Invoice'}</td>
+      <td data-noi18n>${esc(r.branch_name)} · ${esc(r.letter)}</td><td class="nowrap" data-noi18n>${fmtTime(r.received_at)}</td><td>${zBadge(r.status)}</td>
+      <td data-noi18n class="muted">${esc((r.result?.messages || []).join(' · '))}</td>
+      <td class="nowrap"><a class="btn sm ghost" href="/api/pos/zatca/invoices/${r.id}/xml">XML</a>${['REJECTED', 'FAILED'].includes(r.status) ? ` <button class="btn sm" data-retry="${r.id}">Send again</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No invoices yet.</div>';
+  main.innerHTML = top + `<div class="stack">${o.complete ? '' : '<div class="card card-b"><b>Fill in the company’s tax details before linking any till to ZATCA.</b></div>'}${form}${units}
+    <div class="card"><div class="card-h"><h2>Invoices from the tills</h2></div><div class="card-b">${filters}</div>${rows}</div></div>`;
+  const f = $('#zatca-f', main);
+  f.onsubmit = (e) => { e.preventDefault(); busy($('button', f), async () => { await api('PUT', '/api/pos/zatca/settings', Object.fromEntries(new FormData(f))); toast('Saved'); router(); }); };
+  main.onclick = (e) => {
+    const b = e.target.closest('button[data-retry]');
+    if (b) busy(b, async () => { await api('POST', `/api/pos/zatca/invoices/${b.dataset.retry}/retry`); toast('Sent again'); router(); });
+  };
+}
+
+// Add-ons and discounts (stage 5): what the tills offer on top of the menu. Both are first filled from LazyWait (its menu has
+// no add-on list, so add-ons come from the extras seen in its orders) and then kept here. Prices in SAR, VAT included.
+const posSarIn = (v) => Math.round(Number(String(v ?? '').replace(/,/g, '')) * 100);
+const posPick = (g) => (g.min_pick && g.max_pick && g.min_pick === g.max_pick ? `${tr('Pick')} <span data-noi18n>${g.min_pick}</span>`
+  : `${g.min_pick ? `${tr('At least')} <span data-noi18n>${g.min_pick}</span>` : tr('Optional')}${g.max_pick ? ` · ${tr('at most')} <span data-noi18n>${g.max_pick}</span>` : ''}`);
+
+async function posAddons(main, top) {
+  const o = await GET('/api/pos/addons');
+  const man = o.can.manage;
+  const menuName = new Map(o.menu.map((m) => [m.menu_item_id, LANG === 'ar' && m.name_ar ? m.name_ar : m.name_en || m.name_ar || m.menu_item_id]));
+  const cards = o.groups.length ? o.groups.map((g) => `<div class="card"><div class="card-h"><h2 data-noi18n>${esc(LANG === 'ar' && g.name_ar ? g.name_ar : g.name_en)}</h2>
+      ${g.active ? '' : '<span class="badge b-REJECTED">Switched off</span>'} <span class="muted">${posPick(g)}</span><div class="grow"></div>${man ? `<button class="btn sm" data-edit="${g.id}">Edit</button>` : ''}</div>
+    <div class="card-b stack"><div>${g.addons.filter((a) => a.active).map((a) => `<span class="badge" data-noi18n>${esc(LANG === 'ar' && a.name_ar ? a.name_ar : a.name_en)} · ${a.price_h ? sar(a.price_h) : tr('free')}</span>`).join(' ') || '<span class="muted">No add-ons</span>'}</div>
+      <div class="muted"><span>Offered on</span>: <span data-noi18n>${g.items.length ? esc(g.items.map((i) => menuName.get(i) || i).join(', ')) : '—'}</span></div></div></div>`).join('')
+    : '<div class="card card-b empty">No add-on groups yet. Fill them from LazyWait, or add one.</div>';
+  const bar = man ? `<div class="card card-b row"><span class="muted">LazyWait’s menu has no add-on list, so the fill uses the extras seen in its orders: items sold with the same extras share one group. Filling again only adds what is new.</span><div class="grow"></div>
+    <button class="btn" id="pa-fill">Fill from LazyWait</button> <button class="btn primary" id="pa-add">Add group</button></div>` : '';
+  main.innerHTML = top + `<div class="stack">${bar}${cards}<div class="muted">The iPads pick up changes the next time they are online. Prices include VAT.</div></div>`;
+  if (!man) return;
+  $('#pa-fill', main).onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('POST', '/api/pos/addons/fill');
+    toast(`${tr('Groups added')}: ${r.groups_added} · ${tr('Add-ons added')}: ${r.addons_added} · ${tr('Items linked')}: ${r.items_linked}`); router();
+  });
+  $('#pa-add', main).onclick = () => posGroupDialog(null, o.menu);
+  main.onclick = (e) => { const b = e.target.closest('button[data-edit]'); if (b) posGroupDialog(o.groups.find((g) => g.id === Number(b.dataset.edit)), o.menu); };
+}
+
+async function posGroupDialog(g, menu) {
+  const row = (a = {}) => `<div class="row pa-row" style="gap:6px"><input type="hidden" name="aid" value="${a.id || ''}">
+    <input class="input" name="aen" placeholder="${esc(tr('Name (English)'))}" value="${esc(a.name_en || '')}" maxlength="80" style="flex:2">
+    <input class="input" name="aar" placeholder="${esc(tr('Name (Arabic)'))}" value="${esc(a.name_ar || '')}" maxlength="80" dir="rtl" style="flex:2">
+    <input class="input" name="apr" type="number" min="0" step="0.01" value="${a.price_h != null ? sarIn(a.price_h) : '0.00'}" style="flex:1" aria-label="${esc(tr('Price (SAR)'))}">
+    <button type="button" class="btn sm ghost" data-rm aria-label="${esc(tr('Remove'))}">×</button></div>`;
+  const on = new Set(g ? g.items : []);
+  const body = `<div class="stack"><div class="form-grid">
+      <label class="f">Name (English)<input class="input" name="name_en" value="${esc(g?.name_en || '')}" maxlength="80" required></label>
+      <label class="f">Name (Arabic)<input class="input" name="name_ar" value="${esc(g?.name_ar || '')}" maxlength="80" dir="rtl"></label>
+      <label class="f">Least to pick<input class="input" name="min_pick" type="number" min="0" max="30" value="${g?.min_pick ?? 0}"></label>
+      <label class="f">Most to pick (0 = no limit)<input class="input" name="max_pick" type="number" min="0" max="30" value="${g?.max_pick ?? 0}"></label>
+      <div class="f"><label class="row" style="gap:6px"><input type="checkbox" name="active" ${!g || g.active ? 'checked' : ''}><span>Offered on the tills</span></label></div></div>
+    <div><b>Add-ons</b> <span class="muted">Name, name in Arabic, price in SAR with VAT.</span></div><div class="stack" id="pa-rows">${(g?.addons.filter((a) => a.active) || []).map(row).join('') || row()}</div>
+    <div><button type="button" class="btn sm" id="pa-more">Add an add-on</button></div>
+    <div><b>Offered on these menu items</b></div><input class="input" id="pa-find" placeholder="${esc(tr('Search the menu'))}">
+    <div id="pa-items" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px">${menu.map((m) => `<label class="row" style="gap:6px" data-name="${esc(((m.name_en || '') + ' ' + (m.name_ar || '')).toLowerCase())}"><input type="checkbox" name="items" value="${esc(m.menu_item_id)}" ${on.has(m.menu_item_id) ? 'checked' : ''}><span data-noi18n>${esc(LANG === 'ar' && m.name_ar ? m.name_ar : m.name_en || m.name_ar)}</span><span class="muted" data-noi18n>${esc(m.category_en || '')}</span></label>`).join('')}</div></div>`;
+  const saved = await dialog({ title: g ? 'Edit add-on group' : 'Add an add-on group', body, wide: true,
+    onOpen: (f) => {
+      $('#pa-more', f).onclick = () => { $('#pa-rows', f).insertAdjacentHTML('beforeend', row()); $$('.pa-row input[name=aen]', f).pop().focus(); };
+      $('#pa-rows', f).onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.pa-row').remove(); };
+      $('#pa-find', f).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('#pa-items label', f).forEach((l) => { l.hidden = !!q && !l.dataset.name.includes(q); }); };
+    },
+    onOk: async (f) => {
+      const addons = $$('.pa-row', f).map((r) => ({ id: $('[name=aid]', r).value || null, name_en: $('[name=aen]', r).value, name_ar: $('[name=aar]', r).value, price_h: posSarIn($('[name=apr]', r).value) }))
+        .filter((a) => a.name_en.trim() || a.name_ar.trim());
+      const body2 = { name_en: f.name_en.value, name_ar: f.name_ar.value, min_pick: Number(f.min_pick.value || 0), max_pick: Number(f.max_pick.value || 0), active: f.active.checked,
+        addons, items: $$('input[name=items]:checked', f).map((x) => x.value) };
+      return g ? api('PUT', `/api/pos/addons/${g.id}`, body2) : api('POST', '/api/pos/addons', body2);
+    } });
+  if (saved) { toast('Saved'); router(); }
+}
+
+async function posDiscounts(main, top) {
+  const o = await GET('/api/pos/discounts');
+  const man = o.can.manage;
+  const bname = new Map(o.branches.map((b) => [b.id, b.branch_name]));
+  const value = (d) => (d.kind === 'PERCENT' ? `<span data-noi18n>${(d.percent_bp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%</span>` : amt(d.amount_h));
+  const rows = o.discounts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Discount</th><th class="num">Value</th><th class="num">Minimum order</th><th>Days</th><th>Branches</th><th>Status</th>${man ? '<th></th>' : ''}</tr></thead><tbody>
+    ${o.discounts.map((d) => `<tr><td><b data-noi18n>${esc(LANG === 'ar' && d.name_ar ? d.name_ar : d.name_en)}</b>${d.from_lazywait ? ' <span class="badge">LazyWait</span>' : ''}</td><td class="num">${value(d)}</td>
+      <td class="num">${d.min_spend_h ? amt(d.min_spend_h) : '<span class="muted">—</span>'}</td><td class="nowrap" data-noi18n>${d.valid_from || d.valid_to ? `${esc(d.valid_from || '…')} → ${esc(d.valid_to || '…')}` : '—'}</td>
+      <td>${d.branch_ids.length ? `<span data-noi18n>${esc(d.branch_ids.map((b) => bname.get(b) || b).join(', '))}</span>` : 'Every branch'}</td>
+      <td>${d.active ? '<span class="badge b-RECEIVED">Active</span>' : '<span class="badge b-REJECTED">Switched off</span>'}</td>${man ? `<td><button class="btn sm" data-edit="${d.id}">Edit</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No discounts yet. Fill them from LazyWait, or add one.</div>';
+  const bar = man ? `<div class="card card-b row"><span class="muted"><span>Cashiers can only give a discount from this list.</span> <span>LazyWait has</span> <span data-noi18n>${o.lazywait_active}</span> <span>active discounts; the fill copies the ones not here yet, with VAT added to fixed amounts.</span></span><div class="grow"></div>
+    <button class="btn" id="pd-fill">Fill from LazyWait</button> <button class="btn primary" id="pd-add">Add discount</button></div>` : '';
+  main.innerHTML = top + `<div class="stack">${bar}<div class="card"><div class="card-h"><h2>Discounts</h2></div>${rows}</div><div class="muted">The iPads pick up changes the next time they are online. Amounts include VAT.</div></div>`;
+  if (!man) return;
+  $('#pd-fill', main).onclick = (e) => busy(e.currentTarget, async () => { const r = await api('POST', '/api/pos/discounts/fill'); toast(`${tr('Discounts added')}: ${r.added}`); router(); });
+  $('#pd-add', main).onclick = () => posDiscountDialog(null, o.branches);
+  main.onclick = (e) => { const b = e.target.closest('button[data-edit]'); if (b) posDiscountDialog(o.discounts.find((d) => d.id === Number(b.dataset.edit)), o.branches); };
+}
+
+async function posDiscountDialog(d, branches) {
+  const on = new Set(d ? d.branch_ids : []);
+  const body = `<div class="stack"><div class="form-grid">
+      <label class="f">Name (English)<input class="input" name="name_en" value="${esc(d?.name_en || '')}" maxlength="80" required></label>
+      <label class="f">Name (Arabic)<input class="input" name="name_ar" value="${esc(d?.name_ar || '')}" maxlength="80" dir="rtl"></label>
+      <label class="f">Kind<select class="input" name="kind">${opt('PERCENT', 'Percent of the order', d?.kind)}${opt('AMOUNT', 'Fixed amount (SAR, VAT included)', d?.kind)}</select></label>
+      <label class="f">Value<input class="input" name="value" type="number" min="0.01" step="0.01" required value="${d ? (d.kind === 'PERCENT' ? d.percent_bp / 100 : sarIn(d.amount_h)) : ''}"></label>
+      <label class="f">Minimum order (SAR, VAT included)<input class="input" name="min_spend" type="number" min="0" step="0.01" value="${d ? sarIn(d.min_spend_h) : '0.00'}"></label>
+      <label class="f">Valid from<input class="input" type="date" name="valid_from" value="${esc(d?.valid_from || '')}"></label>
+      <label class="f">Valid until<input class="input" type="date" name="valid_to" value="${esc(d?.valid_to || '')}"></label>
+      <div class="f"><label class="row" style="gap:6px"><input type="checkbox" name="active" ${!d || d.active ? 'checked' : ''}><span>Offered on the tills</span></label></div></div>
+    <div><b>Branches</b> <span class="muted">None ticked = every branch.</span></div>
+    <div class="form-grid">${branches.map((b) => `<label class="row" style="gap:6px"><input type="checkbox" name="branch_ids" value="${b.id}" ${on.has(b.id) ? 'checked' : ''}><span data-noi18n>${esc(b.branch_name)}</span></label>`).join('')}</div></div>`;
+  const saved = await dialog({ title: d ? 'Edit discount' : 'Add a discount', body, wide: true, onOk: async (f) => {
+    const kind = f.kind.value, v = Number(f.value.value);
+    const b = { name_en: f.name_en.value, name_ar: f.name_ar.value, kind, percent_bp: kind === 'PERCENT' ? Math.round(v * 100) : null, amount_h: kind === 'AMOUNT' ? posSarIn(f.value.value) : null,
+      min_spend_h: posSarIn(f.min_spend.value || 0), valid_from: f.valid_from.value, valid_to: f.valid_to.value, active: f.active.checked,
+      branch_ids: $$('input[name=branch_ids]:checked', f).map((x) => Number(x.value)) };
+    return d ? api('PUT', `/api/pos/discounts/${d.id}`, b) : api('POST', '/api/pos/discounts', b);
+  } });
+  if (saved) { toast('Saved'); router(); }
 }
