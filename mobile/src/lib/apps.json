@@ -194,7 +194,8 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
-   ["#/instagram", "Marketing", "cal"]
+   ["#/instagram", "Marketing", "cal"],
+   ["#/menu-screens", "Menu Screens", "tv"]
   ],
   "GR_OFFICER": [
    ["#/home", "Overview", "home"],
@@ -608,6 +609,7 @@
   "Manual Journals": "القيود اليدوية",
   "Marketing": "التسويق",
   "Me": "أنا",
+  "Menu Screens": "شاشات القائمة",
   "Messages": "الرسائل",
   "Month-End": "إقفال الشهر",
   "More": "أكثر",
