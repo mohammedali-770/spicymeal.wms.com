@@ -22,14 +22,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - **Calendar:** a month with coloured dots, the chosen day's entries (own, shared, and requests with a due date),
   entry details with "Are you going?", and new or changed entries with the phone's own date and time pickers,
   who can see it, repeat, reminder and colour. Same API as the website (`/api/calendar`).
-<<<<<<< HEAD
 - **My Day (first tab for everyone but drivers):** a greeting, the clock (with Clock in/out), unread conversations
   and requests waiting, the role's to-do (branch: deliveries to receive and today's order; warehouse manager: the
   overview tiles), today's calendar and the unread notifications, which open the conversation, entry or screen.
   Other roles get a link to their website overview. Data: `/api/notifications`, `/api/calendar`, `/api/hr/me/today`,
   `/api/branch/home`, `/api/manager/home`.
-=======
->>>>>>> origin/main
 - The app wears the First Taste brand (maroon, plum, rose, mustard, the "1" mark); the website keeps Spicy Meal.
 - Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
 
