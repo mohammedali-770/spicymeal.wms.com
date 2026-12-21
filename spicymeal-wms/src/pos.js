@@ -22,6 +22,7 @@
 const crypto = require('node:crypto');
 const S = require('./services');
 const { hashToken, newToken } = require('./crypto');
+const Z = require('./poszatca');
 
 const { AppError, bad, conflict, notFound, audit, now } = S;
 const ADM = 'ADMIN', CFO = 'CFO', ACC = 'ACCOUNTANT', BR = 'BRANCH';
@@ -260,7 +261,7 @@ function bootstrap(db, user, req) {
   const cashiers = db.prepare('SELECT id, name, pin_salt, pin_hash FROM pos_cashiers WHERE branch_id=? AND active=1 ORDER BY name').all(t.branch_id);
   const openShifts = db.prepare('SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND training=? AND closed_at IS NULL ORDER BY opened_at').all(t.branch_id, t.training ? 1 : 0);
   return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
-    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db) };
+    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db), zatca: Z.forTill(db, t) };
 }
 
 // ───────────────────────── sync ─────────────────────────
@@ -379,7 +380,8 @@ function sync(db, user, req, body = {}) {
   const t = terminalOf(db, user, req);
   const shifts = Array.isArray(body.shifts) ? body.shifts : [];
   const orders = Array.isArray(body.orders) ? body.orders : [];
-  if (shifts.length + orders.length > MAX_BATCH) throw bad(`Send at most ${MAX_BATCH} shifts and orders at a time`);
+  const invoices = Array.isArray(body.invoices) ? body.invoices : []; // signed ZATCA invoices and credit notes (stage 4)
+  if (shifts.length + orders.length + invoices.length > MAX_BATCH) throw bad(`Send at most ${MAX_BATCH} shifts and orders at a time`);
   const accepted = [], rejected = [];
   const one = (kind, raw, check, save) => {
     const id = raw && typeof raw === 'object' ? String(raw.uuid || '') : '';
@@ -394,6 +396,7 @@ function sync(db, user, req, body = {}) {
   };
   for (const s of shifts) one('shift', s, checkShift, saveShift);
   for (const o of orders) one('order', o, checkOrder, saveOrder);
+  for (const i of invoices) one('invoice', i, (x) => x, Z.saveInvoice);
   const last = db.prepare('SELECT MAX(seq) m FROM pos_orders WHERE terminal_id=?').get(t.id).m || 0;
   return { accepted, rejected, last_seq: last };
 }
@@ -460,5 +463,5 @@ function shifts(db, user, q = {}) {
   }) };
 }
 
-module.exports = { listTerminals, createTerminal, newPairCode, setTerminalActive, listCashiers, createCashier, newCashierPin, setCashierActive, pair, bootstrap, menu, sync, sales, orderDetail, shifts,
+module.exports = { terminalOf, listTerminals, createTerminal, newPairCode, setTerminalActive, listCashiers, createCashier, newCashierPin, setCashierActive, pair, bootstrap, menu, sync, sales, orderDetail, shifts,
   internal: { checkOrder, vatOf, newCode, pinHash, weakPin, ORDER_TYPES } };
