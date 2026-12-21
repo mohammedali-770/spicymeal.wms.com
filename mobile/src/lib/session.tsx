@@ -1,0 +1,184 @@
+// Who is signed in, their language, the Face ID / fingerprint lock, and the queue of actions waiting for a signal.
+import * as LocalAuthentication from 'expo-local-authentication';
+import NetInfo from '@react-native-community/netinfo';
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState } from 'react-native';
+import { api, ApiError, setOnSignedOut, setToken, type User } from './api';
+import { translate, type Lang } from './i18n';
+import { enqueue, flush, type QueuedAction } from './queue';
+import { cache, prefs, queueStore, secure } from './storage';
+
+type Status = 'loading' | 'signedOut' | 'locked' | 'signedIn';
+
+interface Session {
+  status: Status;
+  user: User | null;
+  lang: Lang;
+  t: (phrase: string, vars?: Record<string, string | number>) => string;
+  notice: string | null; // a message for the sign-in screen, such as "Your session has ended"
+  biometricAvailable: boolean;
+  biometricOn: boolean;
+  online: boolean;
+  pending: QueuedAction[];
+  signIn(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  unlock(): Promise<boolean>;
+  setLang(lang: Lang): Promise<void>;
+  setBiometricOn(on: boolean): Promise<void>;
+  passwordChanged(): void;
+  // Sends a driver action now, or keeps it on the phone when there is no signal. Returns 'queued' in that case.
+  send(a: Omit<QueuedAction, 'id' | 'at'>): Promise<'sent' | 'queued'>;
+  syncNow(): Promise<void>;
+}
+
+const Ctx = createContext<Session | null>(null);
+export const useSession = () => {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('useSession outside SessionProvider');
+  return s;
+};
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<Status>('loading');
+  const [user, setUser] = useState<User | null>(null);
+  const [lang, setLangState] = useState<Lang>('en');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [biometricAvailable, setBioAvail] = useState(false);
+  const [biometricOn, setBioOn] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState<QueuedAction[]>([]);
+  const syncing = useRef(false);
+  const langRef = useRef<Lang>('en');
+  langRef.current = lang;
+  const qc = useQueryClient();
+
+  const t = useCallback((p: string, v?: Record<string, string | number>) => translate(lang, p, v), [lang]);
+
+  const clearLocal = useCallback(async () => {
+    setToken(null);
+    await secure.clearToken();
+    await cache.clear();
+    await prefs.set('user', '');
+    qc.clear(); // the next person to sign in on this phone must not see this person's screens
+    setPending([]);
+    setUser(null);
+  }, [qc]);
+
+  const loadMe = useCallback(async () => {
+    const me = await api<User>('GET', '/api/me');
+    setUser(me);
+    await prefs.set('user', JSON.stringify(me)); // shown when the app opens with no signal
+    if (me.lang === 'ar' || me.lang === 'en') { setLangState(me.lang); await prefs.set('lang', me.lang); }
+    return me;
+  }, []);
+
+  // Start: language and lock settings, then the saved token.
+  useEffect(() => {
+    setOnSignedOut(() => {
+      void clearLocal().then(() => { setNotice('Your session has ended. Please sign in again.'); setStatus('signedOut'); });
+    });
+    (async () => {
+      const savedLang = await prefs.get('lang');
+      if (savedLang === 'ar' || savedLang === 'en') setLangState(savedLang);
+      const avail = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
+      setBioAvail(avail);
+      const on = avail && (await prefs.get('biometric')) === '1';
+      setBioOn(on);
+      setPending(await queueStore.get());
+      const saved = await secure.getToken();
+      if (!saved) return setStatus('signedOut');
+      setToken(saved);
+      const cachedUser = await prefs.get('user');
+      if (cachedUser) setUser(JSON.parse(cachedUser) as User);
+      if (on) return setStatus('locked');
+      try { await loadMe(); } catch (e) { if (!(e instanceof ApiError && e.offline)) return; }
+      setStatus('signedIn');
+    })();
+    return () => setOnSignedOut(null);
+  }, [clearLocal, loadMe]);
+
+  // Lock again when the app comes back after more than 5 minutes in the background.
+  useEffect(() => {
+    let leftAt = 0;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') leftAt = Date.now();
+      if (s === 'active' && biometricOn && status === 'signedIn' && leftAt && Date.now() - leftAt > 5 * 60e3) setStatus('locked');
+    });
+    return () => sub.remove();
+  }, [biometricOn, status]);
+
+  const syncNow = useCallback(async () => {
+    if (syncing.current) return;
+    syncing.current = true;
+    try {
+      const r = await flush(queueStore, (a) => api(a.method, a.path, a.body).then(() => undefined));
+      if (r.sent.length || r.refused.length) await qc.invalidateQueries();
+      if (r.refused.length) {
+        Alert.alert(translate(langRef.current, 'Not sent'), r.refused.map((x) => `${x.action.label}: ${translate(langRef.current, x.message)}`).join('\n'));
+      }
+    } finally {
+      setPending(await queueStore.get());
+      syncing.current = false;
+    }
+  }, [qc]);
+
+  // Send waiting actions as soon as the phone is back online.
+  useEffect(() => NetInfo.addEventListener((s) => {
+    const up = s.isConnected !== false && s.isInternetReachable !== false;
+    setOnline(up);
+    if (up && status === 'signedIn') void syncNow();
+  }), [status, syncNow]);
+
+  const value = useMemo<Session>(() => ({
+    status, user, lang, t, notice, biometricAvailable, biometricOn, online, pending,
+    async signIn(email, password) {
+      const r = await api<{ token: string; user: User }>('POST', '/api/app/login', { email, password }, { auth: false });
+      setToken(r.token);
+      await secure.setToken(r.token);
+      setNotice(null);
+      await loadMe().catch(() => setUser(r.user));
+      setStatus('signedIn');
+    },
+    async signOut() {
+      await api('POST', '/api/logout', {}).catch(() => undefined);
+      await clearLocal();
+      setStatus('signedOut');
+    },
+    async unlock() {
+      const r = await LocalAuthentication.authenticateAsync({ promptMessage: translate(lang, 'Unlock SpicyMeal'), cancelLabel: translate(lang, 'Use password instead') });
+      if (!r.success) return false;
+      try { await loadMe(); } catch (e) { if (!(e instanceof ApiError && e.offline)) return false; }
+      setStatus('signedIn');
+      return true;
+    },
+    async setLang(l) {
+      setLangState(l);
+      await prefs.set('lang', l);
+      await api('PUT', '/api/me/lang', { lang: l }).catch(() => undefined);
+    },
+    async setBiometricOn(on) {
+      if (on) {
+        const r = await LocalAuthentication.authenticateAsync({ promptMessage: translate(lang, 'Unlock with Face ID or fingerprint') });
+        if (!r.success) return;
+      }
+      setBioOn(on);
+      await prefs.set('biometric', on ? '1' : '0');
+    },
+    passwordChanged() { setUser((u) => (u ? { ...u, must_change_password: 0 } : u)); },
+    async send(a) {
+      // Keep order: when something is already waiting, this waits behind it.
+      if ((await queueStore.get()).length === 0) {
+        try { await api(a.method, a.path, a.body); return 'sent'; } catch (e) {
+          if (!(e instanceof ApiError && (e.offline || e.status >= 500))) throw e;
+        }
+      }
+      await enqueue(queueStore, a);
+      setPending(await queueStore.get());
+      return 'queued';
+    },
+    syncNow,
+  }), [status, user, lang, t, notice, biometricAvailable, biometricOn, online, pending, loadMe, clearLocal, syncNow]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
