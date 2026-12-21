@@ -620,3 +620,11 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
   .ml-line { grid-template-columns: 1fr; gap: 4px; }
   .ml-cc-btns { margin: 0; }
 }
+
+/* ── Daily Brief and AI Settings (public/ai.js) ── */
+.brief-headline { font-size: 1.15rem; font-weight: 600; line-height: 1.5; }
+.brief-list { margin: 0; padding-inline-start: 1.2em; display: flex; flex-direction: column; gap: var(--sp-2); line-height: 1.55; }
+.brief-list.good li::marker { color: var(--ok); }
+.brief-list.warn li::marker { color: var(--warn); }
+.meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }

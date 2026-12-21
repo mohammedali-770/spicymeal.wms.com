@@ -397,6 +397,23 @@ built in steps.
 - **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
   integrity, integrations, settings and legal.
 
+## AI (Claude), administrator and CFO
+
+- **Daily Brief** (administrator and CFO). Every morning, after the hour set in AI Settings (07:00 Riyadh by
+  default), Claude writes a short brief of yesterday's business day in English and Arabic: the headline, what went
+  well, what needs attention and suggested next steps. It reads only figures the ERP already holds: Sales
+  Intelligence sales (the day against the same day last week, the last 7 days, the month so far, per branch), that
+  day's sales alerts, purchase orders and payment requests waiting for approval, open maintenance jobs and stock
+  lots that expired or expire within 3 days. No customer or cashier names are sent. Administrator and CFO get a
+  notification when it is ready; the administrator can press **Write it now** to write or rewrite a day. A failed
+  day is tried again up to 3 times.
+- **AI Settings** (administrator only). Switch AI on or off (it starts off), pick the model (Claude Opus 5.5 by
+  default), set the monthly spend cap (USD 50 by default) and the brief's hour. Shows whether the server key is
+  set, this month's spend against the cap, spend by feature and the last calls. When the cap is reached no more
+  calls are made until the next month (Riyadh time) and administrators are told once.
+- Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
+  cost (`ai_usage`). Settings changes are in the change log.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,

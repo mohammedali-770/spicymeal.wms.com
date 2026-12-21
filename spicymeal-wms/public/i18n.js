@@ -9,6 +9,41 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // ── Claude (AI): daily brief and AI settings ──
+  'AI': 'الذكاء الاصطناعي', 'Daily Brief': 'الملخص اليومي', 'AI Settings': 'إعدادات الذكاء الاصطناعي',
+  'The daily business brief written by Claude, and the AI settings.': 'ملخص الأعمال اليومي الذي يكتبه Claude، وإعدادات الذكاء الاصطناعي.',
+  'A short summary of the last business day, written each morning by AI.': 'ملخص قصير لآخر يوم عمل، يكتبه الذكاء الاصطناعي كل صباح.',
+  'Write it now': 'اكتبه الآن', 'Business day': 'يوم العمل', 'No brief yet': 'لا يوجد ملخص بعد',
+  'The first brief is written after {n}:{n} (Riyadh time), once yesterday\'s sales are in the system.': 'يُكتب أول ملخص بعد الساعة {n}:{n} (بتوقيت الرياض)، بعد وصول مبيعات الأمس إلى النظام.',
+  'AI is not switched on yet. The administrator sets it up under AI Settings.': 'الذكاء الاصطناعي غير مفعّل بعد. يضبطه مدير النظام من إعدادات الذكاء الاصطناعي.',
+  'The brief for this day could not be written:': 'تعذرت كتابة ملخص هذا اليوم:', 'The brief is being written. Refresh in a minute.': 'جارٍ كتابة الملخص. حدّث الصفحة بعد دقيقة.',
+  'What went well': 'ما سار بشكل جيد', 'Needs attention': 'يحتاج إلى متابعة', 'Suggested next steps': 'الخطوات المقترحة',
+  'Written by Claude from the figures in the system (Sales Intelligence, approvals, maintenance and stock). Check a figure on its own screen before acting on it.':
+    'كتبه Claude من الأرقام الموجودة في النظام (ذكاء المبيعات والموافقات والصيانة والمخزون). تحقّق من أي رقم في شاشته قبل اتخاذ إجراء بناءً عليه.',
+  'The brief is written': 'تمت كتابة الملخص',
+  'Claude (Anthropic) inside the system: which model, how much it may spend, and what it has cost.': 'Claude (من Anthropic) داخل النظام: النموذج المستخدم، وحد الإنفاق، وما تم صرفه.',
+  'AI is connected and switched on.': 'الذكاء الاصطناعي متصل ومفعّل.', 'AI is not working yet: the key is not on the server.': 'الذكاء الاصطناعي لا يعمل بعد: المفتاح غير موجود على الخادم.',
+  'AI is switched off.': 'الذكاء الاصطناعي متوقف.', '1. Key on the server': '١. المفتاح على الخادم', '2. Settings': '٢. الإعدادات',
+  'the Claude API key from console.anthropic.com': 'مفتاح Claude API من console.anthropic.com',
+  "For safety the key is never typed into this screen or kept in the database. It is added to the server's settings (Vercel → Settings → Environment Variables), then the system is published again.":
+    'للأمان لا يُكتب المفتاح في هذه الشاشة ولا يُحفظ في قاعدة البيانات. يُضاف إلى إعدادات الخادم (Vercel ← Settings ← Environment Variables) ثم يُعاد نشر النظام.',
+  'AI switched on': 'تفعيل الذكاء الاصطناعي', 'Model': 'النموذج', 'Monthly spend cap (US dollars)': 'حد الإنفاق الشهري (بالدولار الأمريكي)',
+  'Write the daily brief': 'كتابة الملخص اليومي', 'Daily brief after (Riyadh time)': 'الملخص اليومي بعد الساعة (بتوقيت الرياض)',
+  'When the cap is reached, AI stops until next month or until the cap is raised, and you get a notification.':
+    'عند بلوغ الحد يتوقف الذكاء الاصطناعي حتى الشهر التالي أو حتى رفع الحد، ويصلك إشعار بذلك.',
+  'Feature': 'الميزة', 'Calls': 'الطلبات', 'Last calls': 'آخر الطلبات',   'Tokens in / out': 'الرموز داخل / خارج', 
+  'AI is switched off. The administrator can switch it on under AI.': 'الذكاء الاصطناعي متوقف. يمكن لمدير النظام تفعيله من شاشة الذكاء الاصطناعي.',
+  'The AI key (ANTHROPIC_API_KEY) is not set on the server yet.': 'مفتاح الذكاء الاصطناعي (ANTHROPIC_API_KEY) غير مضاف إلى الخادم بعد.',
+  'The AI key was not accepted. Check ANTHROPIC_API_KEY on the server.': 'لم يُقبل مفتاح الذكاء الاصطناعي. تحقّق من ANTHROPIC_API_KEY على الخادم.',
+  'The AI service is busy or the account limit is reached. Try again later.': 'خدمة الذكاء الاصطناعي مشغولة أو بلغ الحساب حده. حاول لاحقًا.',
+  'The Claude account has no credit left.': 'لا يوجد رصيد متبقٍ في حساب Claude.', 'The AI service could not answer. Try again later.': 'لم تتمكن خدمة الذكاء الاصطناعي من الرد. حاول لاحقًا.',
+  'The AI declined to answer this.': 'رفض الذكاء الاصطناعي الإجابة عن هذا.', 'The AI answer was too long and was cut off.': 'كانت إجابة الذكاء الاصطناعي طويلة جدًا وتم قطعها.',
+  'The AI answer could not be read. Try again.': 'تعذرت قراءة إجابة الذكاء الاصطناعي. حاول مرة أخرى.',
+  'The brief is being written right now. Try again in a minute.': 'يُكتب الملخص الآن. حاول مرة أخرى بعد دقيقة.', 'There are no sales in the system yet.': 'لا توجد مبيعات في النظام بعد.',
+  'Only the administrator and the CFO can see the daily brief': 'لا يرى الملخص اليومي إلا مدير النظام والمدير المالي',
+  'Monthly cap: a number of dollars from 0 to 1000': 'الحد الشهري: عدد دولارات من 0 إلى 1000', 'Choose a model': 'اختر نموذجًا', 'Choose an hour': 'اختر ساعة',
+  'There are no sales for {n}-{n}-{n} in the system yet, so there is nothing to write about.': 'لا توجد مبيعات ليوم {n}-{n}-{n} في النظام بعد، فلا يوجد ما يُكتب عنه.',
+  'Daily business brief for {n}-{n}-{n} is ready': 'ملخص الأعمال اليومي ليوم {n}-{n}-{n} جاهز',
   // ── HR: menus, applications and roles ──
   'Me': 'أنا', 'Clock In & Out': 'تسجيل الحضور والانصراف', 'My Attendance': 'حضوري', 'My Leave': 'إجازاتي', 'My Payslips': 'قسائم راتبي', 'My Requests': 'طلباتي',
   'My Team Today': 'فريقي اليوم', 'Team Requests': 'طلبات الفريق', 'My Team': 'فريقي', 'Employee Files': 'ملفات الموظفين', 'HR Overview': 'نظرة عامة على الموارد البشرية',

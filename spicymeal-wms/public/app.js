@@ -202,6 +202,10 @@ const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose,
 for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone']);
+// Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
+for (const r of ['ADMIN', 'CFO']) { ROUTES[r].brief = DailyBrief; NAV[r].splice(NAV[r].findIndex((n) => n[0] === '#/dashboard') + 1, 0, ['#/brief', 'Daily Brief', 'star']); }
+ROUTES.ADMIN.ai = AdminAI;
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */

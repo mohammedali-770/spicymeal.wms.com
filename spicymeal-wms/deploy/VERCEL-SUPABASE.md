@@ -93,6 +93,13 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 
 Without these the Spicy Meal App screens stay view only.
 
+## AI (Claude)
+
+The Daily Brief and AI Settings call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
+Console, mark it sensitive) in Vercel, then switch AI on in **AI Settings**. Without the key, or while AI is off, nothing
+is sent and nothing is spent. The monthly cap in AI Settings stops calls once it is reached. The brief is written by
+the hourly job.
+
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
