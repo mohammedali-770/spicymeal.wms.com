@@ -195,6 +195,13 @@ export function refundedQty(o: PosOrder): Map<number, number> {
   for (const r of o.refunds ?? []) for (const l of r.lines) m.set(l.line_seq, (m.get(l.line_seq) ?? 0) + l.qty);
   return m;
 }
+/** The sale with every refund of it that waits in the outbox, in case the iPad stopped between queueing a refund and saving
+ *  the sale (so the same items can never be given back twice). */
+export function withQueuedRefunds(o: PosOrder, queued: PosRefund[] | undefined): PosOrder {
+  const have = new Set((o.refunds ?? []).map((r) => r.uuid));
+  const missing = (queued ?? []).filter((r) => r.order_uuid === o.uuid && !have.has(r.uuid));
+  return missing.length ? { ...o, refunds: [...(o.refunds ?? []), ...missing] } : o;
+}
 /** What is still to give back of each line. */
 export const leftToRefund = (o: PosOrder) => { const back = refundedQty(o); return o.lines.map((l, i) => l.qty - (back.get(i + 1) ?? 0)); };
 

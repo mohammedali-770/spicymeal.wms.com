@@ -256,6 +256,8 @@ const AR: Record<string, string> = {
   'Slip': 'الإيصال',
   'Not voided': 'لم يُلغَ',
   'Not refunded': 'لم يُسترجع',
+  'Refund saved, slip not printed': 'حُفظ الاسترجاع ولم يُطبع الإيصال',
+  'Print it again from the sales list.': 'اطبعه مرة أخرى من قائمة المبيعات.',
   'Refund receipt {n}': 'استرجاع الإيصال {n}',
   'Tick what the customer gives back. The money goes back the way the sale was paid.': 'حدّد ما يُرجعه العميل. يُعاد المبلغ بالطريقة التي دُفع بها.',
   '{n} can be given back': 'يمكن استرجاع {n}',

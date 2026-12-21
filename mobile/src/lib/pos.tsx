@@ -6,7 +6,7 @@ import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import {
-  buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putRefund, putShift, refundAsOrder, refundPlan, refundProblem, syncOutbox, updateOutbox, uuid, waitingCount,
+  buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putRefund, putShift, refundAsOrder, refundPlan, refundProblem, syncOutbox, withQueuedRefunds, updateOutbox, uuid, waitingCount,
   type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosRefundKept, type PosShift, type SyncAnswer,
 } from './pos-core';
 import { useSession } from './session';
@@ -91,7 +91,8 @@ export function usePosTill() {
     (async () => {
       key.current = await tillKey.get();
       await reloadOutbox();
-      setRecent((await posData.get<PosOrder[]>('recent')) ?? []);
+      const box = await posOutbox.get();
+      setRecent(((await posData.get<PosOrder[]>('recent')) ?? []).map((o) => withQueuedRefunds(o, box.refunds)));
       zkey.current = await zatcaKey.get();
       setZatca(await flushPending());
       if (!key.current) return setPhase('unlinked');
@@ -226,7 +227,8 @@ export function usePosTill() {
       if (voiding.current.has(order.uuid)) throw new Error('Wait: this sale is being changed');
       voiding.current.add(order.uuid);
       try {
-        const saved = ((await posData.get<PosOrder[]>('recent')) ?? recent).find((x) => x.uuid === order.uuid) ?? order;
+        const stored = ((await posData.get<PosOrder[]>('recent')) ?? recent).find((x) => x.uuid === order.uuid) ?? order;
+        const saved = withQueuedRefunds(stored, (await posOutbox.get()).refunds);
         const now = new Date();
         const problem = refundProblem(saved, now);
         if (problem === 'voided') throw new Error('This sale is voided and cannot be refunded');

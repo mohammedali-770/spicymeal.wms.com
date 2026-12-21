@@ -330,9 +330,12 @@ function RefundCard({ till, printing, order, onDone }: { till: PosTill; printing
   const go = () => {
     setBusy(true);
     void till.refund(order, picks, reason.trim())
-      .then(async (r) => { await printing.refund(r.order, r.refund); onDone(); })
-      .catch((e: Error) => Alert.alert(t('Not refunded'), t(e.message)))
-      .finally(() => setBusy(false));
+      .then((r) => {
+        // the refund is saved: close the form (so it cannot be given twice); a slip that fails can be printed again from the list
+        onDone();
+        printing.refund(r.order, r.refund).catch(() => Alert.alert(t('Refund saved, slip not printed'), t('Print it again from the sales list.')));
+      })
+      .catch((e: Error) => { setBusy(false); Alert.alert(t('Not refunded'), t(e.message)); });
   };
   return (
     <Card title={t('Refund receipt {n}', { n: till.receiptNo(order) })} edge={color.accent}>

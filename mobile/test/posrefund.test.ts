@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  businessDay, emptyOutbox, leftToRefund, putOrder, putRefund, refundAsOrder, refundPlan, refundProblem, refundShare, syncOutbox, vatOf,
+  businessDay, emptyOutbox, withQueuedRefunds, leftToRefund, putOrder, putRefund, refundAsOrder, refundPlan, refundProblem, refundShare, syncOutbox, vatOf,
   type Outbox, type PosOrder, type PosRefundKept,
 } from '../src/lib/pos-core.ts';
 import { amounts, invoiceLines } from '../src/lib/zatca-core.ts';
@@ -90,4 +90,12 @@ test('refund outbox: refunds are sent with the sales and leave once taken; a sal
   assert.equal('refunds' in sent.orders[0], false);
   assert.deepEqual(sent.refunds, [r]);
   assert.equal(res.left, 0);
+});
+
+test('refund: a refund still in the outbox counts on its sale, so the same items cannot be given back twice', () => {
+  const o = sale();
+  const r = kept(o, refundPlan(o, { 1: 2, 2: 1 })!, 1);
+  const back = withQueuedRefunds(o, [r]);
+  assert.equal(refundProblem(back, new Date('2026-12-20T13:00:00Z')), 'all_back');
+  assert.equal(withQueuedRefunds(back, [r]).refunds?.length, 1, 'not added twice');
 });
