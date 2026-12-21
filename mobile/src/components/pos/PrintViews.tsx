@@ -31,7 +31,7 @@ export function SlipView({ slip }: { slip: Slip }) {
   const big = k ? 34 : 24;
   return (
     <View collapsable={false} style={s.paper}>
-      {slip.ctx.training ? <Banner>TRAINING · تدريب — NOT A SALE</Banner> : null}
+      {slip.training || slip.ctx.training ? <Banner>TRAINING · تدريب — NOT A SALE</Banner> : null}
       {slip.voided ? <Banner>VOIDED · ملغى</Banner> : null}
       {slip.refund ? <Banner>REFUND · استرجاع</Banner> : null}
       {slip.reprint ? <Banner>COPY · نسخة</Banner> : null}

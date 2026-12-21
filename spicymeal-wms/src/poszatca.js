@@ -161,9 +161,11 @@ function saveInvoice(db, user, t, d) {
   if (have) { if (have.terminal_id !== t.id) throw conflict('This invoice belongs to another till'); return 'duplicate'; }
   if (db.prepare('SELECT 1 FROM pos_invoices WHERE terminal_id=? AND icv=?').get(t.id, v.icv)) throw conflict(`Invoice counter ${v.icv} is already used on this till`);
   const u = db.prepare('SELECT env FROM pos_zatca_units WHERE terminal_id=?').get(t.id);
+  // a sale made in training mode is never reported, even if a till signed it by mistake
+  const practice = t.training || (v.order_uuid && db.prepare('SELECT training FROM pos_orders WHERE uuid=?').get(v.order_uuid)?.training);
   db.prepare(`INSERT INTO pos_invoices (uuid, terminal_id, branch_id, order_uuid, kind, number, icv, hash, xml, env, status, tries, received_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?)`)
-    .run(v.uuid, t.id, t.branch_id, v.order_uuid, v.kind, v.number, v.icv, v.hash, v.xml, u?.env || null, t.training ? 'TRAINING' : 'PENDING', now());
+    .run(v.uuid, t.id, t.branch_id, v.order_uuid, v.kind, v.number, v.icv, v.hash, v.xml, u?.env || null, practice ? 'TRAINING' : 'PENDING', now());
   return 'added';
 }
 
