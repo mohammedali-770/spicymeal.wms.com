@@ -5,7 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Field, Note, T, Wordmark } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { color, font, grad, radius, space } from '@/lib/theme';
+import { company, font, radius, space } from '@/lib/theme';
+
+// Sign-in and unlock wear the company's own look (First Taste); the signed-in screens wear the brand's.
+const { color, grad } = company;
 
 // First Taste sign-in: the maroon stage, the brand mark in a white disc, the FIRST TASTE wordmark, a white card.
 export default function SignIn() {
@@ -58,7 +61,7 @@ export default function SignIn() {
             {needCode ? <Field label={t('Code from your authenticator app')} required value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6}
               autoComplete="one-time-code" textContentType="oneTimeCode" returnKeyType="go" onSubmitEditing={submit} autoFocus /> : null}
             {error ? <Note tone="bad">{t(error)}</Note> : null}
-            <Button label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password || (needCode && code.trim().length !== 6)} />
+            <Button company label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password || (needCode && code.trim().length !== 6)} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

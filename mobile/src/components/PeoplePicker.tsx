@@ -16,7 +16,7 @@ export const useDirectory = () => useQuery({ queryKey: ['people'], queryFn: () =
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const init = name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '·';
   // a steady colour per name from the brand family
-  const tones = [color.accent, color.ink2, '#a86a6e', '#bb7f83', color.gold, '#66393c'];
+  const tones = [color.accent, color.ink2, '#7a1430', '#9a6a3a', color.gold, '#5c6b7a'];
   const c = tones[[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % tones.length];
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>

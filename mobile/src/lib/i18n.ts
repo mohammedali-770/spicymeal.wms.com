@@ -7,6 +7,7 @@ export type Lang = 'en' | 'ar';
 const AR: Record<string, string> = {
   // sign-in and account
   'SpicyMeal': 'سبايسي ميل',
+  'Spicy Meal ERP': 'سبايسي ميل ERP',
   'First Taste Co': 'الطعم الأول',
   'Sign in': 'تسجيل الدخول',
   'Sign out': 'تسجيل الخروج',
