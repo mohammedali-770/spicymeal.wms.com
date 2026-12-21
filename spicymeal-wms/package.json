@@ -1,7 +1,7 @@
 {
   "name": "spicymeal-wms",
   "version": "1.0.0",
-  "description": "SpicyMeal ERP \u2014 branch orders, picking, receiving, inventory ledger, accepted-quantity reporting",
+  "description": "SpicyMeal ERP — branch orders, picking, receiving, inventory ledger, accepted-quantity reporting",
   "private": true,
   "engines": {
     "node": ">=22.13"
@@ -19,6 +19,9 @@
     "secret-scan": "node scripts/secret-scan.js"
   },
   "dependencies": {
+    "imapflow": "^1.7.8",
+    "mailparser": "^3.15.6",
+    "nodemailer": "^10.6.8",
     "pg": "^8.23.1"
   }
 }

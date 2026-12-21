@@ -394,6 +394,23 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
+## Email
+
+- **Email inside the system, like Outlook.** Folders on the left, the list in the middle and the email being read
+  on the right (one at a time on a phone). Search a folder, show only unread, flag, mark unread, move to another
+  folder, and delete (to Deleted first; from Deleted for good).
+- **Writing.** New email, reply, reply all and forward (the original attachments go along). A formatting bar
+  (bold, italic, lists, quote, alignment, right-to-left, links, size and colour), Cc and Bcc, files up to 3 MB in
+  one email, Save draft, and Ctrl+Enter to send. Drafts open again from the Drafts folder.
+- **Mailboxes.** Everyone except drivers and employees can connect their own work address (Zoho, GoDaddy,
+  Hostinger, cPanel or any IMAP/SMTP host). The administrator adds shared mailboxes such as purchasing@ and
+  chooses the people or jobs who may open them. Each mailbox has its own sender name, signature and the choice to
+  keep a copy of sent email in Sent. The connection is checked before it is saved.
+- **Privacy.** Mail stays on the mail host and is read live; nothing of it is copied into the system's database.
+  The mailbox password is kept encrypted. Pictures from the internet inside an email are not loaded (pictures
+  sent inside the email are shown), and nothing in an email can run.
+- **Hosted system.** Needs the `MAIL_KEY` setting (see `deploy/VERCEL-SUPABASE.md`).
+
 ## Help on every screen
 
 - **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic.
