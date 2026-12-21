@@ -128,7 +128,7 @@ export function ClockScreen() {
       ) : null}
 
       <LinearGradient colors={grad.stage.colors} locations={grad.stage.locations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
-        <T size="sm" weight="500" color="rgba(248,238,236,0.85)" style={{ textAlign: 'center' }}>{t(line.phrase, line.vars)}</T>
+        <T size="sm" weight="500" color="rgba(246,239,226,0.85)" style={{ textAlign: 'center' }}>{t(line.phrase, line.vars)}</T>
         <T size="xxxl" weight="700" color="#fff" style={s.clock}>{clock}</T>
         <T size="md" weight="600" color={color.gold200} style={{ textAlign: 'center' }}>
           {inNow && r.clocked_in ? t('In since {t}', { t: r.clocked_in.since }) : inNow ? t('Clocked in, waiting for a signal') : d.out ? t('Out at {t}', { t: d.out }) : t('Not clocked in')}
@@ -147,7 +147,7 @@ export function ClockScreen() {
             </>
           )}
         </Pressable>
-        <T size="xs" color="rgba(248,238,236,0.8)" style={{ textAlign: 'center' }}>
+        <T size="xs" color="rgba(246,239,226,0.8)" style={{ textAlign: 'center' }}>
           {step === 'locating' ? t('Finding your location…') : step === 'sending' ? t('Sending…') : t('Your location and a selfie are taken when you press the button.')}
         </T>
       </LinearGradient>
@@ -236,7 +236,7 @@ function SelfieCamera({ open, kind, onCancel, onPhoto }: { open: boolean; kind: 
       <View style={{ flex: 1 }}>
         <View style={[s.camWrap, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.xl }]}>
           <T size="xl" weight="700" color="#fff" style={{ textAlign: 'center' }}>{t(kind === 'IN' ? 'Selfie to clock in' : 'Selfie to clock out')}</T>
-          <T color="rgba(248,238,236,0.8)" style={{ textAlign: 'center' }}>{t('Look at the camera, then press the button.')}</T>
+          <T color="rgba(246,239,226,0.8)" style={{ textAlign: 'center' }}>{t('Look at the camera, then press the button.')}</T>
           <View style={s.circle}>
             {perm?.granted ? (
               <CameraView ref={cam} style={StyleSheet.absoluteFill} facing="front" mirror onCameraReady={() => setReady(true)} animateShutter={false} />
@@ -276,7 +276,7 @@ const s = StyleSheet.create({
   clock: { fontSize: 54, lineHeight: 64, letterSpacing: 1, textAlign: 'center', fontVariant: ['tabular-nums'] },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
   big: { width: 176, height: 176, borderRadius: 88, alignItems: 'center', justifyContent: 'center', gap: 6, marginVertical: space.md, borderWidth: 6 },
-  bigIn: { backgroundColor: '#fff', borderColor: 'rgba(246,224,168,0.9)', boxShadow: '0 14px 30px -10px rgba(30,20,21,0.6)' },
+  bigIn: { backgroundColor: '#fff', borderColor: 'rgba(243,229,171,0.9)', boxShadow: '0 14px 30px -10px rgba(30,20,21,0.6)' },
   bigOut: { backgroundColor: color.ink2, borderColor: 'rgba(230,165,170,0.85)', boxShadow: '0 14px 30px -10px rgba(30,20,21,0.6)' },
   tiles: { flexDirection: 'row', gap: space.sm },
   tile: { flex: 1, backgroundColor: color.panel, borderRadius: 14, padding: space.md, alignItems: 'center', borderWidth: 1, borderColor: color.line },

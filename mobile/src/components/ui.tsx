@@ -6,7 +6,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '@/lib/session';
-import { color, font, grad, radius, shadow, space, TAP, text } from '@/lib/theme';
+import { color, company, font, grad, radius, shadow, space, TAP, text } from '@/lib/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -34,7 +34,7 @@ export function Wordmark({ tone = 'light', width = 180 }: { tone?: 'light' | 'da
   );
 }
 
-// The plum bar at the top of every signed-in screen: logo, the area's name, and the person's initials.
+// The onyx bar at the top of every signed-in screen (Spicy Meal look): logo, the area's name, and the person's initials.
 export function TopBar({ title, icon, onBack, exit }: { title: string; icon: IconName; onBack?: () => void; exit?: { label: string; onPress: () => void } }) {
   const { user, t, lang } = useSession();
   const insets = useSafeAreaInsets();
@@ -51,7 +51,7 @@ export function TopBar({ title, icon, onBack, exit }: { title: string; icon: Ico
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t('Back')} hitSlop={8} style={({ pressed }) => [s.barLogo, s.barBack, pressed && { opacity: 0.7 }]}>
             <Ionicons name={lang === 'ar' ? 'chevron-forward' : 'chevron-back'} size={22} color={color.onOnyx} />
           </Pressable>
-        ) : <View style={[s.barLogo, s.barMark]}><Image source={require('../../assets/mark-white.png')} style={{ width: 24, height: 24 }} accessibilityLabel="First Taste" /></View>}
+        ) : <View style={s.barLogo}><Image source={require('../../assets/spicy-meal-logo.png')} style={{ width: 28, height: 30 }} resizeMode="contain" accessibilityLabel="Spicy Meal" /></View>}
         <View style={s.barPill}>
           <LinearGradient colors={grad.lacquer.colors} locations={grad.lacquer.locations} style={s.barPillIcon}><Ionicons name={icon} size={14} color="#fff" /></LinearGradient>
           <T weight="600" size="md" color={color.onOnyx} numberOfLines={1}>{title}</T>
@@ -112,12 +112,14 @@ export function SectionTitle({ children, extra }: { children: ReactNode; extra?:
   );
 }
 
-export function Button({ label, onPress, kind = 'primary', busy, disabled, style, icon, small }: {
+export function Button({ label, onPress, kind = 'primary', busy, disabled, style, icon, small, company: co }: {
   label: string; onPress: () => void; kind?: 'primary' | 'dark' | 'plain'; busy?: boolean; disabled?: boolean; style?: ViewStyle; icon?: IconName; small?: boolean;
+  company?: boolean; // the First Taste look (sign-in and unlock only)
 }) {
   const { lang } = useSession();
   const fg = kind === 'primary' ? '#fff' : kind === 'dark' ? color.gold200 : color.ink;
-  const g = kind === 'primary' ? grad.lacquer : kind === 'dark' ? grad.onyx : grad.satin;
+  const G = co ? company.grad : grad;
+  const g = kind === 'primary' ? G.lacquer : kind === 'dark' ? G.onyx : G.satin;
   const h = small ? 34 : TAP;
   return (
     <Pressable
@@ -128,7 +130,7 @@ export function Button({ label, onPress, kind = 'primary', busy, disabled, style
       onPress={onPress}
       style={({ pressed }) => [
         { borderRadius: small ? radius.sm : radius.lg, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
-        kind === 'primary' && !disabled ? shadow.glowRed : kind === 'dark' ? shadow.onyx : shadow.btn,
+        kind === 'primary' && !disabled ? (co ? company.shadow.glowRed : shadow.glowRed) : kind === 'dark' ? shadow.onyx : shadow.btn,
         style,
       ]}
     >
@@ -137,7 +139,7 @@ export function Button({ label, onPress, kind = 'primary', busy, disabled, style
         locations={g.locations}
         style={[s.btn, { minHeight: h, borderRadius: small ? radius.sm : radius.lg, paddingHorizontal: small ? 11 : 24 },
           kind === 'plain' && { borderWidth: 1, borderColor: color.line2 },
-          kind === 'dark' && { borderWidth: 1, borderColor: 'rgba(217,160,50,0.45)' }]}
+          kind === 'dark' && { borderWidth: 1, borderColor: 'rgba(212,175,55,0.45)' }]}
       >
         {busy ? <ActivityIndicator color={fg} /> : (
           <>
@@ -250,9 +252,8 @@ export const ui = StyleSheet.create({
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingBottom: 10 },
-  barLogo: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(217,160,50,0.6)' },
+  barLogo: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(212,175,55,0.6)' },
   barPill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, paddingStart: 5, paddingEnd: 14, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', flexShrink: 1 },
-  barMark: { backgroundColor: color.accent, borderColor: 'rgba(246,224,168,0.55)' },
   barBack: { backgroundColor: 'rgba(255,255,255,0.09)', borderColor: 'rgba(255,255,255,0.18)' },
   barPillIcon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: color.gold400, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)' },
@@ -263,7 +264,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: color.panel, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: 'hidden' },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 54, paddingVertical: 13, paddingHorizontal: space.xl, borderBottomWidth: 1, borderBottomColor: color.line },
   cardBody: { paddingVertical: space.lg, paddingHorizontal: space.xl, gap: space.md },
-  input: { minHeight: 42, borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, paddingHorizontal: 11, fontSize: text.base, color: color.ink, backgroundColor: '#fff', boxShadow: 'inset 0 1px 2px rgba(48,33,34,0.07)' },
+  input: { minHeight: 42, borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, paddingHorizontal: 11, fontSize: text.base, color: color.ink, backgroundColor: '#fff', boxShadow: 'inset 0 1px 2px rgba(52,38,22,0.07)' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 22, paddingHorizontal: 9, borderRadius: radius.full, alignSelf: 'flex-start' },
   note: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12, paddingHorizontal: 14, borderStartWidth: 3, borderRadius: radius.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

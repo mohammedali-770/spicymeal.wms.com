@@ -20,7 +20,7 @@ test('an entry over several days is on each of them', () => {
   assert.equal(timeOf(i), '09:00');
   assert.equal(timeOf({ ...i, end: '2026-12-20T10:30' }), '09:00–10:30');
   assert.equal(timeOf({ ...i, all_day: true }), null);
-  assert.equal(colorOf({ color: null, mine: true }), '#81494c');
+  assert.equal(colorOf({ color: null, mine: true }), '#e31937');
   assert.equal(colorOf({ color: 'green', mine: false }), '#15803d');
   assert.equal(colorOf({ color: 'request', mine: false, request_id: 4 }), '#b45309');
 });
