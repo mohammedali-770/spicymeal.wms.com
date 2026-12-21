@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "SpicyMeal",
+    "name": "First Taste Co",
     "slug": "first-taste",
     "version": "1.0.0",
     "orientation": "default",
@@ -10,11 +10,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.firsttaste.spicymeal",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Unlock SpicyMeal with Face ID instead of typing your password.",
+        "NSFaceIDUsageDescription": "Unlock First Taste Co with Face ID instead of typing your password.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "SpicyMeal uses the camera to scan item barcodes and to take photos for orders and maintenance jobs.",
-        "NSLocalNetworkUsageDescription": "SpicyMeal connects to the branch receipt and kitchen printers on the local network.",
-        "NSBluetoothAlwaysUsageDescription": "SpicyMeal uses Bluetooth only to reach branch receipt printers."
+        "NSCameraUsageDescription": "First Taste Co uses the camera to scan item barcodes and to take photos for orders and maintenance jobs.",
+        "NSLocalNetworkUsageDescription": "First Taste Co connects to the branch receipt and kitchen printers on the local network.",
+        "NSBluetoothAlwaysUsageDescription": "First Taste Co uses Bluetooth only to reach branch receipt printers."
       }
     },
     "android": {
@@ -52,7 +52,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Unlock SpicyMeal with Face ID instead of typing your password."
+          "faceIDPermission": "Unlock First Taste Co with Face ID instead of typing your password."
         }
       ]
     ],
