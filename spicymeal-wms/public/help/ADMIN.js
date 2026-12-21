@@ -503,6 +503,32 @@ H("pay-alerts", "ACCOUNTANT CFO ADMIN", {
     ["From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.","من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة."]
   ],
 });
+H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier Accounts","حسابات الموردين"],
+  what: ["Every supplier with what we owe them, invoices still to check or to request, and what was paid this year.","كل مورد مع المستحق علينا له، والفواتير المتبقية للتدقيق أو للطلب، والمدفوع هذا العام."],
+  steps: [
+    ["Read the tiles for the totals across all suppliers.","اقرأ البطاقات لمعرفة الإجماليات لكل الموردين."],
+    ["Search for a supplier, or choose **All suppliers** to see those with no activity too.","ابحث عن مورد، أو اختر **كل الموردين** لرؤية من ليس لهم حركة أيضًا.","#saf"],
+    ["Tap a supplier to open their account.","اضغط مورّدًا لفتح حسابه."],
+    ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
+  ],
+  tips: [
+    ["“We owe” comes from the books and includes VAT. Invoice amounts before a payment request are without VAT.","«المستحق علينا» من الدفاتر ويشمل الضريبة. مبالغ الفواتير قبل طلب الدفع بدون ضريبة."]
+  ],
+});
+H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["Supplier account","حساب المورد"],
+  what: ["One supplier: what we owe, invoices not paid yet, payment requests, recurring bills and a statement.","مورد واحد: المستحق علينا، والفواتير غير المدفوعة، وطلبات الدفع، والفواتير المتكررة، وكشف الحساب."],
+  steps: [
+    ["Read the tiles: what we owe now, invoices to check, checked invoices not yet in a request, and requests not paid yet.","اقرأ البطاقات: المستحق علينا الآن، والفواتير للتدقيق، والفواتير المُدققة غير الموجودة في طلب، والطلبات غير المدفوعة."],
+    ["Choose **From** and **To** and press **Show** for the statement and the payments in those dates.","اختر **من** و**إلى** واضغط **عرض** لكشف الحساب والمدفوعات في تلك الفترة.","#sacf"],
+    ["Tap an invoice, a payment request or a statement line to open it.","اضغط فاتورة أو طلب دفع أو سطرًا من الكشف لفتحه."],
+    ["Press **Excel** or **Print / PDF** to send the supplier a copy of the statement.","اضغط **إكسل** أو **طباعة / PDF** لإرسال نسخة من الكشف للمورد."]
+  ],
+  tips: [
+    ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
+  ],
+});
 H("_intro", "ADMIN", {
   title: ["Administrator — how your day works","مدير النظام — كيف يسير يومك"],
   what: ["You approve what is above your limits, follow the business, and keep users, branches, items, staff and settings up to date.","توافق على ما يتجاوز حدودك، وتتابع سير العمل، وتحدّث المستخدمين والفروع والأصناف والموظفين والإعدادات."],
@@ -547,6 +573,7 @@ H("users", "ADMIN", {
   ],
   tips: [
     ["Users are never deleted, only switched off. You cannot switch off your own login, and one administrator must stay active.","لا يُحذف المستخدمون أبدًا، بل يُوقَفون. لا يمكنك إيقاف حسابك، ويجب أن يبقى مدير نظام واحد نشطًا على الأقل."],
+    ["Administrators sign in with a password and a 6-digit code from an authenticator app. If an administrator loses their phone, press **Reset authenticator** on their row: they scan a new QR code at their next sign-in. You cannot reset your own.","يدخل المسؤولون بكلمة مرور ورمز من 6 أرقام من تطبيق المصادقة. إذا فقد مسؤول هاتفه، اضغط **إعادة تعيين تطبيق المصادقة** في صفه: يمسح رمز QR جديدًا عند الدخول التالي. لا يمكنك إعادة تعيين حسابك."],
     ["The temporary password shows only once; a reset also unlocks a locked username.","تظهر كلمة المرور المؤقتة مرة واحدة فقط، وإعادة التعيين تفك أيضًا قفل اسم المستخدم."],
     ["The role and branch cannot be changed later. Drivers are added by the warehouse manager, technicians by the maintenance supervisor.","لا يمكن تغيير الدور أو الفرع لاحقًا. يضيف مدير المستودع السائقين، ويضيف مشرف الصيانة الفنيين."]
   ],
@@ -1016,7 +1043,7 @@ H("journals/:id", "ACCOUNTANT CFO ADMIN", {
 });
 H("petty", "CFO ADMIN", {
   title: ["Petty Cash","العهدة النقدية"],
-  what: ["The cash boxes at the branches and head office, what is in them and what was spent.","صناديق النقد في الفروع والمكتب الرئيسي، وما فيها وما صُرف منها."],
+  what: ["The cash boxes at head office, what is in them and what was spent.","صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها."],
   steps: [
     ["Press a box to see only its records.","اضغط صندوقًا لرؤية سجلاته فقط."],
     ["Use **Waiting for accounts** to see spending that is not posted yet.","استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد."]
@@ -1103,6 +1130,146 @@ H("chart", "ADMIN", {
     ["Press an account to see its statement.","اضغط أي حساب لرؤية كشفه."]
   ],
   tips: [],
+});
+H("cash", "ACCOUNTANT CFO ADMIN", {
+  title: ["Cash Collection","تحصيل النقدية"],
+  what: ["The branches' till cash on its way to the bank: still at the branches, held by the cash collector, and deposited.","نقدية صناديق الفروع في طريقها إلى البنك: ما زالت في الفروع، أو لدى محصّل النقدية، أو أُودعت."],
+  steps: [
+    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.","تعرض **نقدية ما زالت في الفروع** إغلاقات الصناديق التي لم تُحصَّل نقديتها، الأقدم أولًا."],
+    ["**Cash received** shows each count against what the cashiers reported; a shortage is marked in red with the collector's note.","تعرض **النقدية المستلمة** كل عدّ مقابل ما أبلغ عنه الكاشيرية، ويظهر النقص بالأحمر مع ملاحظة المحصّل."],
+    ["When a deposit shows on the bank statement, book it from **Bank Lines to Book** to the account **Cash deposited, not yet on the bank statement**.","عندما يظهر الإيداع في كشف البنك، قيّده من **حركات البنك للقيد** على حساب **نقدية مودعة لم تظهر في كشف البنك بعد**."]
+  ],
+  tips: [
+    ["The books follow once the CFO switches on booking of till sales.","تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات الصناديق."]
+  ],
+});
+H("lazywait", "CFO ADMIN", {
+  title: ["Till Sales (LazyWait)","مبيعات الصناديق (LazyWait)"],
+  what: ["The branches' sales from LazyWait: by branch, how they were paid, where the orders came from, delivery, and each till closing.","مبيعات الفروع من LazyWait: حسب الفرع، وطريقة الدفع، ومصدر الطلبات، والتوصيل، وكل إغلاق صندوق."],
+  steps: [
+    ["**Branch report**: choose **From**, **To** and a branch, then **Show**. Tiles show gross sales, cash, Geidea, Locate and delivery.","**تقرير الفروع**: اختر **من** و**إلى** والفرع، ثم **عرض**. تعرض البطاقات إجمالي المبيعات والنقد وجيديا ولوكيت والتوصيل."],
+    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.","تعرض **إغلاقات الصناديق** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
+    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.","**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."]
+  ],
+  tips: [
+    ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.","كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]
+  ],
+});
+H("customers", "MARKETING ADMIN CFO", {
+  title: ["Customers & Campaigns","العملاء والحملات"],
+  what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
+  steps: [
+    ["**Overview** shows how many customers are in each stage. Revenue is before VAT and is not profit.","تعرض **نظرة عامة** عدد العملاء في كل مرحلة. الإيراد قبل الضريبة وليس ربحًا."],
+    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4."],
+    ["**Opt-outs**: paste the numbers that asked to stop. They never go in a file again.","**إلغاء الاشتراك**: الصق الأرقام التي طلبت التوقف. لن تدخل أي ملف بعد ذلك."],
+    ["**Data health** shows days that do not match LazyWait yet. Lists and results use complete days only.","تعرض **سلامة البيانات** الأيام التي لا تطابق ليزي ويت بعد. القوائم والنتائج تستخدم الأيام المكتملة فقط."]
+  ],
+  tips: [
+    ["Numbers are masked. Only the administrator and marketing can show one, and every time is logged.","الأرقام مخفية جزئيًا. فقط المدير والتسويق يمكنهم إظهار رقم، وكل مرة تُسجَّل."]
+  ],
+});
+H("instagram", "MARKETING ADMIN", {
+  title: ["Marketing","التسويق"],
+  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام."],
+  steps: [
+    ["The first time, press **Load the plan** on **Overview**: four weeks of posts and the open comments with drafted replies.","أول مرة، اضغط **تحميل الخطة** في **نظرة عامة**: منشورات أربعة أسابيع والتعليقات المفتوحة مع ردود مكتوبة."],
+    ["**Post plan**: press **Copy caption**, post on Instagram, then **Edit** it to **Posted** with its link, likes and comments.","**خطة المنشورات**: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **منشور** مع الرابط والإعجابات والتعليقات."],
+    ["**Comments**: add new questions and complaints, press **Copy reply**, answer on Instagram, then **Done**.","**التعليقات**: أضف الأسئلة والشكاوى الجديدة، واضغط **نسخ الرد**، وردّ في إنستغرام، ثم **تم**."],
+    ["**Weekly check**: once a week record the followers, what people said and anything urgent.","**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
+    ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
+    ["**All complaints**: record complaints from Google Maps, delivery apps, calls and WhatsApp too, with the branch. The table shows the last 30 days per branch.","**كل الشكاوى**: سجّل شكاوى خرائط جوجل وتطبيقات التوصيل والمكالمات وواتساب أيضًا، مع الفرع. يعرض الجدول آخر 30 يومًا لكل فرع."],
+    ["**Offer check**: press **Record an offer** with its days and branches. The result compares the offer days with the same number of days before, and with the other branches.","**نتيجة العروض**: اضغط **تسجيل عرض** مع أيامه وفروعه. تقارن النتيجة أيام العرض بنفس عدد الأيام قبله وبالفروع الأخرى."],
+    ["**Phone orders**: see when the call centre is busiest and which branches get phone orders.","**طلبات الهاتف**: اعرف متى يكون مركز الاتصال في أشد أوقاته وأي الفروع تأتيها طلبات الهاتف."]
+  ],
+  tips: [
+    ["Fill in the offer price where a caption says [..] before posting.","عبّئ سعر العرض حيث يوجد [..] في النص قبل النشر."],
+    ["Put the branch on a complaint so the weekly check shows complaints per branch.","حدّد الفرع في الشكوى حتى تُظهر المراجعة الأسبوعية الشكاوى لكل فرع."],
+    ["Record an offer only when it really ran; a holiday in the same days also changes sales.","سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]
+  ],
+});
+H("sma", "ADMIN", {
+  title: ["App Overview","نظرة عامة على التطبيق"],
+  what: ["The day's orders from the Spicy Meal customer app: how many, the sales, and the orders still open.","طلبات اليوم من تطبيق سبايسي ميل للعملاء: عددها، والمبيعات، والطلبات التي ما زالت مفتوحة."],
+  steps: [
+    ["Pick a **Date** and press **Show**. Days are Riyadh time.","اختر **التاريخ** واضغط **عرض**. الأيام بتوقيت الرياض."],
+    ["**Open right now** counts orders not yet delivered or cancelled. Press a status to see those orders.","**مفتوحة الآن** تعدّ الطلبات التي لم تُسلَّم ولم تُلغَ. اضغط على حالة لترى طلباتها."],
+    ["Sales include VAT and leave out cancelled orders.","المبيعات تشمل الضريبة ولا تحسب الطلبات الملغاة."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-orders", "ADMIN", {
+  title: ["App Orders","طلبات التطبيق"],
+  what: ["Every order placed in the customer app, newest first, 50 to a page.","كل طلب في تطبيق العملاء، الأحدث أولًا، 50 في كل صفحة."],
+  steps: [
+    ["Search by order number, customer name or phone, or filter by status, branch, type and day.","ابحث برقم الطلب أو اسم العميل أو الجوال، أو صفِّ حسب الحالة والفرع والنوع واليوم."],
+    ["Press an order to see its items, payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Customer names and phones are private. Do not copy them out of the system.","أسماء العملاء وأرقامهم خاصة. لا تنسخها خارج النظام."]
+  ],
+});
+H("sma-menu", "ADMIN", {
+  title: ["App Menu","منيو التطبيق"],
+  what: ["The app's categories, items, sizes and prices as customers see them.","أقسام التطبيق وأصنافه وأحجامه وأسعاره كما يراها العملاء."],
+  steps: [
+    ["Search for an item by its English or Arabic name.","ابحث عن صنف باسمه الإنجليزي أو العربي."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-branches", "ADMIN", {
+  title: ["App Branches","فروع التطبيق"],
+  what: ["Each branch in the app: shown or hidden, pickup and delivery, a delivery pause, the fee, minimum order and delivery time.","كل فرع في التطبيق: ظاهر أو مخفي، الاستلام والتوصيل، إيقاف التوصيل المؤقت، الرسوم والحد الأدنى للطلب ومدة التوصيل."],
+  steps: [
+
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-reports", "ADMIN", {
+  title: ["App Sales Report","تقرير مبيعات التطبيق"],
+  what: ["The app's sales between two days: totals, VAT, discounts, and the split by branch, type, payment and day.","مبيعات التطبيق بين يومين: الإجمالي والضريبة والخصومات، والتوزيع حسب الفرع والنوع والدفع واليوم."],
+  steps: [
+    ["Choose **From** and **To** (at most 92 days) and press **Show**. **Print** gives a paper copy.","اختر **من** و**إلى** (92 يومًا كحد أقصى) واضغط **عرض**. **طباعة** تعطيك نسخة ورقية."]
+  ],
+  tips: [
+    ["Cancelled orders are counted but left out of the money.","الطلبات الملغاة تُعدّ لكنها لا تدخل في المبالغ."]
+  ],
+});
+H("sma-coupons", "ADMIN", {
+  title: ["App Promo Codes","رموز الخصم في التطبيق"],
+  what: ["The codes customers can enter at checkout, their limits, dates and how often each was used.","الرموز التي يدخلها العملاء عند الدفع، وحدودها وتواريخها وعدد مرات استخدام كل رمز."],
+  steps: [
+
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-comps", "ADMIN", {
+  title: ["Comped Customers","عملاء الضيافة"],
+  what: ["Customers whose app orders are free (hospitality).","العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)."],
+  steps: [
+
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-banners", "ADMIN", {
+  title: ["App Banners","بانرات التطبيق"],
+  what: ["The pictures at the top of the app's home screen, in the order customers see them.","الصور أعلى الشاشة الرئيسية في التطبيق، بالترتيب الذي يراه العملاء."],
+  steps: [
+
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
 });
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],

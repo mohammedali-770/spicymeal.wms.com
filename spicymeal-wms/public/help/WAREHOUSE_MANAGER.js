@@ -116,7 +116,7 @@ H("_intro", "WAREHOUSE_MANAGER", {
   steps: [
     ["Start on **Overview** (in **My Day**) to see what needs you today.","ابدأ من **نظرة عامة** (ضمن **يومي**) لترى ما يحتاج عملك اليوم."],
     ["In **Daily Orders**, review each submitted order and accept or reject it.","في **الطلبات اليومية** راجع كل طلب مُرسل، ثم اقبله أو ارفضه."],
-    ["In **Drivers & Picking**, give each branch a driver, print the sheets and **Dispatch**.","في **السائقون والتجهيز** حدّد سائقًا لكل فرع، واطبع الأوراق، ثم اضغط **إرسال**."],
+    ["In **Drivers & Picking**, put each section in a car (frozen and chicken in one, dry and drinks in another), for warehouse and factory orders alike, then print the sheets.","في **السائقون والتجهيز** ضع كل قسم في سيارة (المجمدات والدجاج في واحدة، والجافة والمشروبات في أخرى)، لطلبات المستودع والمصنع معًا، ثم اطبع الأوراق."],
     ["Order from suppliers in **Purchase Orders**.","اطلب من الموردين في **أوامر الشراء**."],
     ["Record arriving goods with **Receive delivery**, or in **Supplier Receiving**.","سجّل البضائع الواصلة من **استلام التوريد** أو في **استلام الموردين**."],
     ["Daily, use **Stock Count**, **Expiry Dates** and **Write-offs & Returns**.","يوميًا استخدم **جرد المخزون** و**تواريخ الانتهاء** و**الإتلاف والمرتجعات**."],
@@ -137,7 +137,7 @@ H("_intro", "FACTORY", {
     ["Buy raw material in **Purchase Orders**, or record direct buys in **Purchases**.","اشترِ المواد الخام من **أوامر الشراء**، أو سجّل المشتريات المباشرة في **المشتريات**."],
     ["After each batch, record it in **Production** and print its **Labels**.","بعد كل دفعة سجّلها في **الإنتاج** واطبع **الملصقات** الخاصة بها."],
     ["In **Daily Orders**, review and accept the branch orders.","في **الطلبات اليومية** راجع طلبات الفروع واقبلها."],
-    ["In **Drivers & Picking**, give each branch a driver, print the sheets and **Dispatch**.","في **السائقون والتجهيز** حدّد سائقًا لكل فرع، واطبع الأوراق، ثم اضغط **إرسال**."],
+    ["The warehouse manager chooses the cars. In **Drivers & Picking**, see what each car takes from the factory and **Mark loaded** when it leaves.","مدير المستودع يختار السيارات. في **السائقون والتجهيز** شاهد ما تأخذه كل سيارة من المصنع واضغط **تسجيل التحميل** عند مغادرتها."],
     ["Daily, use **Stock Count**, **Expiry Dates** and **Write-offs & Returns**.","يوميًا استخدم **جرد المخزون** و**تواريخ الانتهاء** و**الإتلاف والمرتجعات**."],
     ["Each week, check **Yield Check** and keep **Recipes** up to date.","كل أسبوع راجع **فحص الإنتاجية** وحدّث **الوصفات**."]
   ],
@@ -179,36 +179,31 @@ H("orders", "FACTORY WAREHOUSE_MANAGER", {
 });
 H("picking", "FACTORY", {
   title: ["Drivers & Picking","السائقون والتجهيز"],
-  what: ["Accepted orders for one day, grouped by driver.","الطلبات المقبولة ليوم واحد مجمّعة حسب السائق."],
+  what: ["What each car takes from the factory on one day. The warehouse manager chooses the cars.","ما تأخذه كل سيارة من المصنع في يوم واحد. مدير المستودع هو من يختار السيارات."],
   steps: [
     ["Choose the day in the date box.","اختر اليوم من خانة التاريخ.","#pdate"],
-    ["Under **Needs a driver**, pick a driver for each branch (saved at once), or tap **Apply default routes**.","في **تحتاج سائقًا** اختر سائقًا لكل فرع (يُحفظ فورًا)، أو اضغط **تطبيق المسارات الافتراضية**.","#defaults"],
-    ["In a driver’s card, change stop numbers, or choose **— Unassigned —** to remove a branch.","في بطاقة السائق غيّر أرقام التوقف، أو اختر **غير مُسند** لإزالة الفرع.",".board"],
-    ["Check the **Load list — total per item**, then tap **Print sheet** or **Print all**.","راجع **قائمة التحميل — الإجمالي لكل صنف**، ثم اضغط **طباعة الورقة** أو **طباعة الكل**.","#print-all"],
-    ["When the van is loaded, tap **Dispatch** on the driver’s card; the branch can then receive.","عند انتهاء التحميل اضغط **إرسال** في بطاقة السائق؛ بعدها يستطيع الفرع الاستلام."],
-    ["In **Default routes & drivers**, set each branch’s usual driver and **Stop #**.","في **المسارات والسائقون الافتراضيون** حدّد السائق المعتاد و**رقم التوقف** لكل فرع."],
-    ["Tap **View** beside a branch to see its order.","اضغط **عرض** بجانب الفرع لرؤية طلبه."]
+    ["Each car’s card shows **Load at the factory** with the total per item, then its stops with the factory sections for each branch.","تعرض بطاقة كل سيارة **التحميل من المصنع** مع الإجمالي لكل صنف، ثم توقفاتها مع أقسام المصنع لكل فرع.",".board"],
+    ["Tap **Print sheet** or **Print all** to prepare the goods.","اضغط **طباعة الورقة** أو **طباعة الكل** لتجهيز البضاعة.","#print-all"],
+    ["When the car leaves, tap **Mark loaded**; its factory sections are then on the way.","عند مغادرة السيارة اضغط **تسجيل التحميل**؛ فتصبح أقسام المصنع فيها في الطريق."]
   ],
   tips: [
-    ["The driver’s **Loaded** button also dispatches his orders.","زر **تم التحميل** لدى السائق يُرسل طلباته أيضًا."],
-    ["Default routes are shared with the warehouse, whose manager adds new drivers.","المسارات الافتراضية مشتركة مع المستودع، ومديره هو من يضيف السائقين."]
+    ["The driver’s **Loaded** button at the factory does the same.","زر **تم التحميل** لدى السائق في المصنع يقوم بالشيء نفسه."]
   ],
 });
 H("picking", "WAREHOUSE_MANAGER", {
   title: ["Drivers & Picking","السائقون والتجهيز"],
-  what: ["Accepted orders for one day, grouped by driver.","الطلبات المقبولة ليوم واحد مجمّعة حسب السائق."],
+  what: ["Accepted warehouse and factory orders for one day, loaded by section: one car can carry frozen and chicken, another dry items and drinks.","طلبات المستودع والمصنع المقبولة ليوم واحد، تُحمّل حسب القسم: سيارة تحمل المجمدات والدجاج، وأخرى الجافة والمشروبات."],
   steps: [
     ["Choose the day in the date box.","اختر اليوم من خانة التاريخ.","#pdate"],
-    ["Under **Needs a driver**, pick a driver for each branch (saved at once), or tap **Apply default routes**.","في **تحتاج سائقًا** اختر سائقًا لكل فرع (يُحفظ فورًا)، أو اضغط **تطبيق المسارات الافتراضية**.","#defaults"],
-    ["In a driver’s card, change stop numbers, or choose **— Unassigned —** to remove a branch.","في بطاقة السائق غيّر أرقام التوقف، أو اختر **غير مُسند** لإزالة الفرع.",".board"],
-    ["Check the **Load list — total per item**, then tap **Print sheet** or **Print all**.","راجع **قائمة التحميل — الإجمالي لكل صنف**، ثم اضغط **طباعة الورقة** أو **طباعة الكل**.","#print-all"],
-    ["When the van is loaded, tap **Dispatch** on the driver’s card; the branch can then receive.","عند انتهاء التحميل اضغط **إرسال** في بطاقة السائق؛ بعدها يستطيع الفرع الاستلام."],
-    ["In **Default routes & drivers**, set each branch’s usual driver and **Stop #**, or type a **New driver name** and tap **Add driver**.","في **المسارات والسائقون الافتراضيون** حدّد السائق المعتاد و**رقم التوقف** لكل فرع، أو اكتب **اسم السائق الجديد** واضغط **إضافة سائق**."],
-    ["Tap **View** beside a branch to see its order.","اضغط **عرض** بجانب الفرع لرؤية طلبه."]
+    ["In **Sections → cars**, choose a car for each section; it puts that section of every branch in that car (saved at once). Or tap **Apply usual cars**.","في **الأقسام ← السيارات** اختر سيارة لكل قسم؛ فيوضع هذا القسم لكل الفروع في تلك السيارة (يُحفظ فورًا). أو اضغط **تطبيق السيارات المعتادة**.","#defaults"],
+    ["Under **Needs a car**, or in a car’s card, move one branch’s section to another car, or change the stop number.","في **تحتاج سيارة** أو في بطاقة السيارة انقل قسم فرع واحد إلى سيارة أخرى، أو غيّر رقم التوقف.",".board"],
+    ["Each car’s card shows what to load at the warehouse and at the factory, then one stop per branch. Tap **Print sheet** or **Print all**.","تعرض بطاقة كل سيارة ما يُحمّل من المستودع ومن المصنع، ثم توقفًا واحدًا لكل فرع. اضغط **طباعة الورقة** أو **طباعة الكل**.","#print-all"],
+    ["When the car is loaded, tap **Mark loaded**. An order is on its way once all its sections are loaded; the branch can then receive.","عند انتهاء التحميل اضغط **تسجيل التحميل**. يصبح الطلب في الطريق عندما تُحمّل كل أقسامه؛ وبعدها يستطيع الفرع الاستلام."],
+    ["In **Usual cars & routes**, set each section’s usual car, each branch’s usual driver and **Stop #**, or add a driver.","في **السيارات والمسارات المعتادة** حدّد السيارة المعتادة لكل قسم، والسائق المعتاد و**رقم التوقف** لكل فرع، أو أضف سائقًا."]
   ],
   tips: [
-    ["The driver’s **Loaded** button also dispatches his orders.","زر **تم التحميل** لدى السائق يُرسل طلباته أيضًا."],
-    ["Default routes are shared with the factory.","المسارات الافتراضية مشتركة مع المصنع."]
+    ["A section with no usual car goes with the branch’s usual driver.","القسم الذي ليس له سيارة معتادة يذهب مع سائق الفرع المعتاد."],
+    ["Once a section is loaded its quantities are locked; the other sections of the order can still change.","بعد تحميل قسم تُقفل كمياته؛ أما بقية أقسام الطلب فيمكن تغييرها."]
   ],
 });
 H("drivers", "WAREHOUSE_MANAGER", {

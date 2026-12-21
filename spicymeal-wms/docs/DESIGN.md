@@ -123,9 +123,10 @@ Anytime: Supplier Receiving (+ledger), Stock Count (± ledger), Inventory view
    waiting dispatch, waiting receiving, discrepancies; stock alerts.
 2. *Daily Orders* — date + branch + status filters; open order → edit
    accepted qty with live available-stock column → Accept / Reject.
-3. *Drivers & Picking* — accepted orders for a date grouped Driver → Branch;
-   change driver & sequence; "apply default routes"; per-driver picking sheet
-   (branch → item → qty, plus driver total per item); Dispatch.
+3. *Drivers & Picking* — accepted warehouse **and factory** orders for a date, loaded by section
+   (item category): Section → car → branch → items. Choose a car per section (all branches at once) or
+   per branch section; usual car per section, falling back to the branch's usual driver; stop numbers;
+   per-car sheet with load lists per source; Mark loaded. See "Delivery by section" below.
 4. *Supplier Receiving* — supplier name, date, item lines → Confirm.
 5. *Inventory* — current stock per item (search, category filter);
    click item → full ledger with running balance.
@@ -239,7 +240,25 @@ An accepted order where every accepted qty is 0 cannot be accepted — reject it
 * **Factory stock in:** *Purchases* (supplier receipt of raw chicken, etc.) and *Production*
   (used items go out as `PRODUCTION_INPUT`, cut/produced items come in as `PRODUCTION_OUTPUT`, in one
   confirmed step, stored in `production_batches` / `production_lines`). Stock count works as before.
-* **Drivers** are shared. Each manager assigns and dispatches his own orders; default routes are shared.
+* **Drivers** are shared. The warehouse manager chooses the cars for both sources (see "Delivery by
+  section"); the factory manager can only mark the factory's part of a car loaded.
+
+### Delivery by section (2026-12)
+
+* **One order for the day.** The branch fills one list with both sources' items
+  (`GET/PUT /api/branch/day-order`). Saving splits it by `items.warehouse_id` into the ordinary per-source
+  orders, so each manager still accepts or rejects their own part. A part already accepted cannot change; an
+  empty draft part is deleted; an empty submitted part is refused.
+* **Sections.** A section is an item category. Accepting an order creates one `order_sections` row per category
+  with an accepted quantity (kept in step when quantities are revised). Each row has its car (`driver_id`), stop
+  `sequence`, `loaded_at` and `delivered_at`. `section_drivers` holds the usual car per section.
+* **Order status follows its sections:** ACCEPTED while a section has no car, ASSIGNED when all have one,
+  DISPATCHED when all are loaded; `delivered_at` is set when all are delivered. The branch still confirms
+  receiving once per order. A loaded section's quantities are locked.
+* **Drivers** see one stop per branch and day (all their sections there, from both sources) and one pickup per
+  source. Differences on receiving count against the driver whose section held the item.
+* **Upgrade:** older orders get one section row per category with the whole order's driver and times
+  (`app_meta` `orders.sections`). `driver_assignments` is no longer written.
 * **Accountant** report gains a Source filter (both / warehouse / factory) with subtotals per source.
 * **Upgrade:** an existing v1 database is migrated automatically on start (`PRAGMA user_version = 2`);
   orders are rebuilt with the new unique key, the ledger is rebuilt to allow the new types, all rows kept.
@@ -596,14 +615,14 @@ The side bar and the phone's bottom menu are gone. No rule, permission or saved 
 - **Statements**, ready at any moment for accounts, the CFO and (read only) the administrator: Books Dashboard, Balance Sheet (any date, compare two dates), Profit & Loss (one column, by month, by branch; compare with the previous period or last year; one branch or head office), Cash Flow (direct method from the bank and cash accounts, grouped operating / investing / financing, checked against the change in cash), Trial Balance, account statements, the General Journal with an "export all lines" Excel file for the auditor, each entry with a link to its record, Supplier & Customer Balances with each party's account, and Branch Results (the cost of each branch from the books). There is no year-end closing entry: income and expense accounts restart each financial year and earlier years show as one line in equity.
 - **Manual journals** (`#/journals`): accruals, prepayments, zakat, opening balances, corrections. Accounts write and send; the CFO posts or returns with a reason (the CFO's own journals post at once). A posted journal is never changed or deleted: it is reversed by a new journal on a date the CFO chooses.
 - **Bank lines to book** (`#/bank-book`): bank lines that are not a recurring payment are booked to an account or to a paid payment request, or left out with a reason. A rule ("description contains …") books future lines by itself; lines in closed months are left for a person.
-- **Petty cash** (`#/petty`): boxes per branch or office with a usual amount and a reminder level. Accounts top up and take money back; a branch records spending with the receipt (waiting for accounts to post or return) and counts its box; a count books any shortage or extra by itself. Records are never deleted (database trigger); mistakes are cancelled with a reason (posted ones only by the CFO).
+- **Petty cash** (`#/petty`): head office boxes only (branches keep no petty cash and have no access) with a usual amount and a reminder level. Accounts top up, take money back, record spending with the receipt and count the box; a count books any shortage or extra by itself. Records are never deleted (database trigger); mistakes are cancelled with a reason (posted ones only by the CFO).
 - **Customers** (`#/receivables`): customers with VAT number, days to pay and credit limit; invoices with VAT per line and the e-invoice number from the e-invoicing system; credit notes; money received set against the oldest open invoices; aging; a printable statement of account. Only the CFO cancels an invoice (only when nothing was paid or credited on it) or a receipt. **Nothing is sent to ZATCA from here.**
 - **Fixed assets** (`#/fixed-assets`): cost, VAT, value at the end and useful life are always entered — nothing is assumed. Straight-line depreciation is booked at the end of each month from the month the asset went into use; sale or write-off books the gain or loss. An asset can be linked to a maintenance vehicle or equipment record.
 - **VAT return** (`#/vat`): the boxes (standard-rated and zero-rated sales, adjustments, purchases, net) and every document behind them, for the next period to file (monthly or quarterly). On a customer invoice or credit note that mixes lines with VAT and lines at 0%, the 0% lines are counted as zero-rated sales, not as standard-rated. The CFO records it as filed (VAT moves to "VAT due to ZATCA") and as paid (from the bank chosen).
 - **Profit plan** (`#/profit-plan`): the CFO sets a budget by account and month (for the company or a branch); everyone with the books sees actual against budget. It is separate from the spending *Budgets* by area.
 - **Books check** (`#/books-check`): before closing a month — journals and petty cash waiting, bank lines not booked, payments not tied to a bank, deliveries without prices, items without a cost price, supplier invoices not checked, branches without a month-end count, recurring bills still at the estimate, cost centers without a branch, stock in the books against the Stock Value report, opening balances not cleared, and the VAT return.
 - **Reminders** (inside the system, once a day, reference codes only): VAT return due in 10 days or late (CFO and accounts), overdue customer invoices (on the first day, then weekly), petty cash boxes below their level, last month not closed (3rd to 10th), journals waiting more than 2 days (CFO).
-- **Who sees what:** the books show totals by account — salaries appear only as the expense totals accounts and the CFO already pay; no employee-level data is in the books. Branches see only their own petty cash box. The warehouse, drivers and maintenance have no access.
+- **Who sees what:** the books show totals by account — salaries appear only as the expense totals accounts and the CFO already pay; no employee-level data is in the books. Branches have no access to the books or petty cash. The warehouse, drivers and maintenance have no access.
 - **Not built yet (planned):** restaurant sales and till closings from LazyWait (every statement says so until the link is set up; food cost % appears then), payroll, a read-only General Manager login, sending e-invoices to ZATCA, and photos of petty cash receipts.
 
 ## 36. Interactive screens — v25.0

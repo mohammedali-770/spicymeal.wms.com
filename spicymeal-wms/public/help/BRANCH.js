@@ -114,7 +114,7 @@ H("home", "BRANCH", {
   what: ["Today’s warehouse and factory orders, deliveries to receive, and your last accepted order.","طلبا المستودع والمصنع لليوم، والتوريدات التي تنتظر الاستلام، وآخر طلب مقبول."],
   steps: [
     ["If a bar at the top says deliveries are on the way, press **Receive …** to count and confirm what arrived.","إذا ظهر شريط في الأعلى بأن هناك توصيلات في الطريق، اضغط **استلام …** لعدّ ما وصل وتأكيده."],
-    ["Each source has a card for today’s order: **Order from Warehouse** or **Order from Factory** starts it; **Continue & submit** opens a draft not sent yet.","لكل مصدر بطاقة لطلب اليوم: **الطلب من المستودع** أو **الطلب من المصنع** يبدأه؛ و**متابعة وإرسال** يفتح مسودة لم تُرسل بعد.",".grid2"],
+    ["The two cards show today’s warehouse and factory parts. **Order for today** opens one list with both; **Continue & submit** opens a draft not sent yet.","البطاقتان تعرضان جزأي المستودع والمصنع لطلب اليوم. **طلب اليوم** يفتح قائمة واحدة فيها الاثنان؛ و**متابعة وإرسال** يفتح مسودة لم تُرسل بعد.",".grid2"],
     ["Once sent, the card shows the quantities. Press **View details**, or **Edit order** while it waits for approval.","بعد الإرسال تعرض البطاقة الكميات. اضغط **عرض التفاصيل**، أو **تعديل الطلب** ما دام بانتظار الموافقة."],
     ["A rejected order shows its reason on the card.","الطلب المرفوض يظهر سببه على البطاقة."],
     ["**Last accepted order** shows requested, accepted and received quantities; open it for the whole order.","**آخر طلب مقبول** يعرض الكميات المطلوبة والمقبولة والمستلمة؛ افتحه لرؤية الطلب كاملًا."]
@@ -128,29 +128,30 @@ H("order", "BRANCH", {
   title: ["Daily Order","الطلب اليومي"],
   what: ["Your orders that can still be changed, and where to start a new one.","طلباتك التي لا يزال بإمكانك تعديلها، ومكان بدء طلب جديد."],
   steps: [
-    ["Press **+ Start new order**. If both sources are free, choose Warehouse or Factory under **Order from?**.","اضغط **+ بدء طلب جديد**. إذا كان المصدران متاحين، اختر المستودع أو المصنع في **الطلب من؟**.","#start"],
-    ["Each open order shows its day and either **Draft — not sent yet** or **Sent — waiting for approval. You can still change it.**","يعرض كل طلب مفتوح يومه مع **مسودة — لم تُرسل بعد** أو **تم الإرسال — بانتظار الموافقة. لا يزال بإمكانك تعديله.**"],
+    ["Press **+ Start new order**: one list holds the factory and the warehouse items together.","اضغط **+ بدء طلب جديد**: قائمة واحدة فيها أصناف المصنع والمستودع معًا.","#start"],
+    ["Each open day shows its warehouse and factory parts, each **Not sent yet** or **Sent — waiting for approval**.","يعرض كل يوم مفتوح جزأي المستودع والمصنع، كلٌّ منهما **لم يُرسل بعد** أو **أُرسل — بانتظار الموافقة**."],
     ["Press **Continue** on a draft, or **Edit order** on a sent order.","اضغط **متابعة** على المسودة، أو **تعديل الطلب** على الطلب المرسل."],
-    ["Once accepted, an order moves to **My Orders** and can no longer be changed.","بعد القبول ينتقل الطلب إلى **طلباتي** ولا يمكن تعديله بعد ذلك."]
+    ["When you send, the factory part goes to the factory manager and the warehouse part to the warehouse manager. Each part is locked once its manager accepts it.","عند الإرسال يذهب جزء المصنع إلى مدير المصنع وجزء المستودع إلى مدير المستودع. ويُقفل كل جزء بعد أن يقبله مديره."]
   ],
   tips: [
-    ["You can have one open order per source at a time.","يمكنك أن يكون لديك طلب مفتوح واحد لكل مصدر في نفس الوقت."],
+    ["Each source can have one part waiting for approval at a time.","لكل مصدر جزء واحد فقط بانتظار الموافقة في نفس الوقت."],
     ["The warehouse sends frozen, dry, drinks, packaging and cleaning items; the factory sends chicken, meat, sauces and vegetables.","المستودع يرسل المجمدات والجافة والمشروبات والتغليف والتنظيف؛ والمصنع يرسل الدجاج واللحوم والصوصات والخضار."]
   ],
 });
 H("order/new", "BRANCH", {
   title: ["New order","طلب جديد"],
-  what: ["Order from the warehouse or the factory: choose the day, enter quantities, then save or submit.","اطلب من المستودع أو المصنع: اختر اليوم، وأدخل الكميات، ثم احفظ أو أرسل."],
+  what: ["One order for the day, warehouse and factory items in one list: choose the day, enter quantities, then save or send.","طلب واحد لليوم، أصناف المستودع والمصنع في قائمة واحدة: اختر اليوم، وأدخل الكميات، ثم احفظ أو أرسل."],
   steps: [
     ["Choose the **Order date**: today or up to 7 days ahead, on a day without an order. The closing time for ordering shows below it, if there is one.","اختر **تاريخ الطلب**: اليوم أو حتى 7 أيام مقدمًا، في يوم ليس له طلب. ويظهر تحته موعد إغلاق الطلب إن وُجد.","#odate"],
     ["**Quick fill** copies **Same as last order** or **Usual for this weekday**; check the numbers after.","**تعبئة سريعة** تنسخ **مثل آخر طلب** أو **المعتاد لهذا اليوم من الأسبوع**؛ ثم راجع الأرقام.","[data-fill]"],
     ["Find items with **Search item or code…**; tick **Only items I entered** to see only your lines.","ابحث عن الأصناف في **ابحث بالصنف أو الرمز…**؛ واختر **الأصناف التي أدخلتها فقط** لرؤية بنودك وحدها.","#search"],
     ["Type each quantity or use − and +; whole numbers only.","اكتب كل كمية أو استخدم − و+؛ أرقام صحيحة فقط.",".order-list"],
-    ["**Save draft** keeps it without sending; **Submit order** sends it after you confirm the list.","**حفظ كمسودة** يحتفظ به دون إرسال؛ و**إرسال الطلب** يرسله بعد تأكيد القائمة.","#submit"]
+    ["**Warehouse items** and **Factory items** jump to each part of the list.","**أصناف المستودع** و**أصناف المصنع** تنقلك إلى كل جزء من القائمة.","[data-jump]"],
+    ["**Save draft** keeps it without sending; **Send order** sends each part to its manager after you confirm the list.","**حفظ كمسودة** يحتفظ به دون إرسال؛ و**إرسال الطلب** يرسل كل جزء إلى مديره بعد تأكيد القائمة.","#submit"]
   ],
   tips: [
-    ["Submit before ordering for that day closes.","أرسل الطلب قبل إغلاق الطلب لذلك اليوم."],
-    ["If this source already has an open order, that order opens instead.","إذا كان لهذا المصدر طلب مفتوح، يُفتح ذلك الطلب بدلًا من طلب جديد."]
+    ["Send before ordering for that day closes.","أرسل الطلب قبل إغلاق الطلب لذلك اليوم."],
+    ["A part already accepted is shown without boxes and cannot change; the other part can.","الجزء المقبول يظهر دون خانات ولا يمكن تغييره؛ أما الجزء الآخر فيمكن."]
   ],
 });
 H("order/:id", "BRANCH", {
@@ -285,18 +286,6 @@ H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   tips: [
     ["If the supervisor rejects the job, the reason is shown at the top.","إذا رفض المشرف العمل يظهر السبب في الأعلى."],
     ["Notes cannot be added to rejected or cancelled jobs.","لا يمكن إضافة ملاحظات إلى عمل مرفوض أو ملغى."]
-  ],
-});
-H("petty", "BRANCH", {
-  title: ["Petty Cash","العهدة النقدية"],
-  what: ["What your branch spends from its petty cash box, with the receipt.","ما يصرفه فرعك من صندوق العهدة النقدية، مع الإيصال."],
-  steps: [
-    ["Press **Record spending**: date, amount with VAT, the VAT in it, what was bought and the receipt number.","اضغط **تسجيل صرف**: التاريخ، والمبلغ شاملًا الضريبة، والضريبة فيه، وما تم شراؤه، ورقم الإيصال.","#pc-spend"],
-    ["Keep the paper receipt for accounts. They post the spending or return it to you with a note.","احتفظ بالإيصال الورقي للحسابات. سيرحّلون الصرف أو يعيدونه إليك مع ملاحظة."],
-    ["When accounts ask, press **Count the box** and enter the cash in the box.","عندما تطلب الحسابات، اضغط **جرد الصندوق** وأدخل النقد الموجود في الصندوق.","#pc-count"]
-  ],
-  tips: [
-    ["You can cancel your own record while it is waiting or after it was returned.","يمكنك إلغاء سجلك ما دام بانتظار الحسابات أو بعد إعادته إليك."]
   ],
 });
 H("panel", "*", {

@@ -7,7 +7,7 @@ const { tempPassword } = require('./accounts');
 const { slug } = require('./db');
 
 const { bad, notFound, conflict, id, audit } = S;
-const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN'];
+const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING'];
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
 const flag = (v) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
 const meta = (db, key) => db.prepare('SELECT value FROM app_meta WHERE key=?').get(key)?.value ?? null;
@@ -16,7 +16,8 @@ const setMeta = (db, key, value) => db.prepare('INSERT INTO app_meta (key, value
 // ───────────────────────── users ─────────────────────────
 function listUsers(db) {
   return db.prepare(`SELECT u.id, u.name, u.email AS username, u.role, u.active, u.must_change_password, u.branch_id, b.branch_name,
-      u.warehouse_id, w.name AS source_name, w.code AS source_code, u.driver_id
+      u.warehouse_id, w.name AS source_name, w.code AS source_code, u.driver_id,
+      CASE WHEN u.totp_enabled_at IS NULL THEN 0 ELSE 1 END AS has_authenticator
     FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN warehouses w ON w.id=u.warehouse_id
     ORDER BY u.active DESC, u.role, u.name`).all();
 }

@@ -1,0 +1,160 @@
+'use strict';
+/* SpicyMeal ERP — Branch POS (test system). The selling happens on the iPad app; this screen is the office side:
+   the sales the iPads have sent, their shifts and cash counts, the tills (iPads) of each branch with their linking codes,
+   and the cashiers with their 4-digit PINs.
+   The administrator and the CFO manage the tills; the accountants see the sales and shifts. Helpers (amt) are in ledger.js. */
+
+const POS_TABS = [['sales', 'Sales'], ['shifts', 'Shifts'], ['tills', 'Tills'], ['cashiers', 'Cashiers']];
+const POS_TYPES = { PICKUP: 'Pickup', DINE_IN: 'Dine-in', DELIVERY: 'Delivery', CALL_CENTER: 'Call centre', APP: 'Spicy Meal app', AGGREGATOR: 'Delivery app' };
+const POS_STATUS = { PAID: 'Paid', VOIDED: 'Voided', REFUNDED: 'Refunded' };
+const POS_METHODS = { CASH: 'Cash', CARD: 'Card', OTHER: 'Other' };
+const posStatus = (s) => `<span class="badge ${s === 'PAID' ? 'b-RECEIVED' : 'b-REJECTED'}">${POS_STATUS[s] || s}</span>`;
+const posPeriod = (o, tab) => `<form class="card card-b no-print" id="pos-f"><input type="hidden" name="tab" value="${tab}"><div class="form-grid">
+    <label class="f">From<input class="input" type="date" name="from" value="${esc(o.from)}" required></label><label class="f">To<input class="input" type="date" name="to" value="${esc(o.to)}" required></label>
+    ${tab !== 'tills' ? `<label class="f">Show<select class="input" name="training">${opt('', tab === 'sales' ? 'Sales' : 'Shifts', o.training ? '1' : '')}${opt('1', 'Training tills only', o.training ? '1' : '')}</select></label>` : ''}
+    ${o.branches ? `<label class="f">Branch<select class="input" name="branch_id"><option value="">All branches</option>${o.branches.map((b) => opt(b.id, b.branch_name, String(o.branch_id || ''))).join('')}</select></label>` : ''}
+  </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
+
+async function PosOffice(main, _p, q) {
+  const tab = POS_TABS.some(([k]) => k === q.tab) ? q.tab : 'sales';
+  const tabs = `<div class="seg no-print">${POS_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/pos?${qs({ tab: k, from: q.from || '', to: q.to || '' })}">${l}</a>`).join('')}</div>`;
+  const top = head('Branch POS', 'The test POS on the branch iPads: what they sold, their shifts, and the tills. LazyWait is still the branches’ POS.', '') + tabs;
+  if (tab === 'tills') return posTills(main, top);
+  if (tab === 'cashiers') return posCashiers(main, top);
+  if (tab === 'shifts') return posShifts(main, q, top);
+  return posSales(main, q, top);
+}
+
+async function posSales(main, q, top) {
+  const o = await GET('/api/pos/sales?' + qs({ from: q.from || '', to: q.to || '', branch_id: q.branch_id || '', training: q.training || '' }));
+  o.branch_id = q.branch_id;
+  const t = o.totals;
+  const rows = o.orders.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Receipt</th><th>Time</th><th>Branch</th><th>Type</th><th>Cashier</th><th>Status</th><th class="num">Discount</th><th class="num">VAT</th><th class="num">Total</th></tr></thead><tbody>
+    ${o.orders.map((r) => `<tr class="click" data-order="${r.id}" tabindex="0"><td data-noi18n><b>${esc(r.order_no)}</b></td><td class="nowrap" data-noi18n>${fmtTime(r.created_at)}</td>
+      <td data-noi18n>${esc(r.branch_name)} · ${esc(r.till_name)}</td><td>${POS_TYPES[r.order_type] || esc(r.order_type)}</td><td data-noi18n>${esc(r.cashier || '')}</td><td>${posStatus(r.status)}</td>
+      <td class="num">${r.discount_h ? amt(r.discount_h) : '<span class="muted">—</span>'}</td><td class="num">${amt(r.vat_h)}</td><td class="num"><b>${amt(r.total_h)}</b></td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No sales from the POS iPads in this period.</div>';
+  main.innerHTML = top + `<div class="stack">${posPeriod(o, 'sales')}
+    <div class="tiles"><div class="card tile money-t"><div class="v">${sar(t.total_h)}</div><div class="l">Sales, VAT included (SAR)</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${t.orders}</div><div class="l">Orders</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.by_method.CASH)}</div><div class="l">Cash (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.by_method.CARD)}</div><div class="l">Card (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.vat_h)}</div><div class="l">VAT (SAR)</div></div>
+      <div class="card tile ${t.voided ? 'hot' : ''}"><div class="v" data-noi18n>${t.voided}</div><div class="l">Voided or refunded</div></div></div>
+    <div class="card"><div class="card-h"><h2>Orders</h2><span class="muted">Select an order to see its lines and payments.</span></div>${rows}</div></div>`;
+  posPeriodWire(main);
+  const open = (id) => posOrder(id);
+  main.onclick = (e) => { const r = e.target.closest('tr[data-order]'); if (r) open(r.dataset.order); };
+  main.onkeydown = (e) => { const r = e.target.closest('tr[data-order]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(r.dataset.order); } };
+}
+
+async function posOrder(id) {
+  const { order: o, lines, payments } = await GET(`/api/pos/orders/${id}`);
+  const body = `<div class="stack"><div class="muted"><span data-noi18n>${esc(o.branch_name)} · ${esc(o.till_name)} · ${fmtTime(o.created_at)}</span> · ${POS_TYPES[o.order_type] || ''} · ${posStatus(o.status)}</div>
+    ${o.status !== 'PAID' ? `<div class="note warn"><span>${POS_STATUS[o.status]}</span>: <span data-noi18n>${esc(o.status_reason || '')} · ${esc(o.status_by_name || '')} · ${fmtTime(o.status_at)}</span></div>` : ''}
+    ${o.customer_name || o.customer_phone ? `<div><span>Customer</span>: <span data-noi18n>${esc([o.customer_name, o.customer_phone].filter(Boolean).join(' · '))}</span></div>` : ''}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead><tbody>
+      ${lines.map((l) => `<tr><td><span data-noi18n>${esc(LANG === 'ar' && l.name_ar ? l.name_ar : l.name_en || l.name_ar)}${l.size ? ` · ${esc(l.size)}` : ''}</span>
+        ${l.addons.length ? `<div class="muted" data-noi18n>+ ${l.addons.map((a) => `${esc(a.name)} ${sar(a.price_h)}`).join(', ')}</div>` : ''}</td>
+        <td class="num" data-noi18n>${l.qty}</td><td class="num">${amt(l.unit_price_h)}</td><td class="num">${amt(l.total_h)}</td></tr>`).join('')}
+      <tr><td colspan="3">Subtotal</td><td class="num">${amt(o.subtotal_h)}</td></tr>
+      ${o.discount_h ? `<tr><td colspan="3">Discount</td><td class="num">${amt(-o.discount_h)}</td></tr>` : ''}
+      <tr><td colspan="3"><b>Total, VAT included</b></td><td class="num"><b>${amt(o.total_h)}</b></td></tr>
+      <tr><td colspan="3" class="muted">VAT 15% included</td><td class="num">${amt(o.vat_h)}</td></tr></tbody></table></div>
+    <div><b>Paid with</b>: ${payments.map((p) => `<span>${POS_METHODS[p.method]}</span><span data-noi18n>${p.brand ? ` (${esc(p.brand)})` : ''} ${sar(p.amount_h)}</span>`).join(' · ')}</div></div>`;
+  await dialog({ title: `${tr('Receipt')} ${o.order_no}`, rawTitle: true, body, ok: '', cancel: 'Close', wide: true });
+}
+
+async function posShifts(main, q, top) {
+  const o = await GET('/api/pos/shifts?' + qs({ from: q.from || '', to: q.to || '', training: q.training || '' }));
+  const diff = (d) => (d == null ? '<span class="muted">—</span>' : d ? `<span class="${d < 0 ? 'neg' : ''}" data-noi18n>${sar(d)}</span>` : '<span data-noi18n>0.00</span>');
+  const rows = o.shifts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch and till</th><th>Opened</th><th>Closed</th><th class="num">Orders</th><th class="num">Opening cash</th><th class="num">Cash expected</th><th class="num">Cash counted</th><th class="num">Short / over</th><th>Note</th></tr></thead><tbody>
+    ${o.shifts.map((s) => `<tr class="${s.diff_h < 0 ? 'warnrow' : ''}"><td data-noi18n>${esc(s.branch_name)} · ${esc(s.till_name)}</td>
+      <td class="nowrap"><span data-noi18n>${fmtTime(s.opened_at)}</span><div class="muted" data-noi18n>${esc(s.opened_by || '')}</div></td>
+      <td class="nowrap">${s.closed_at ? `<span data-noi18n>${fmtTime(s.closed_at)}</span><div class="muted" data-noi18n>${esc(s.closed_by || '')}</div>` : '<span class="badge">Open</span>'}</td>
+      <td class="num" data-noi18n>${s.orders}</td><td class="num">${amt(s.opening_cash_h)}</td><td class="num">${amt(s.cash_expected_h)}</td>
+      <td class="num">${s.cash_counted_h == null ? '<span class="muted">—</span>' : amt(s.cash_counted_h)}</td><td class="num">${diff(s.diff_h)}</td><td data-noi18n>${esc(s.note || '')}</td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No shifts from the POS iPads in this period.</div>';
+  main.innerHTML = top + `<div class="stack">${posPeriod(o, 'shifts')}<div class="card"><div class="card-h"><h2>Shifts</h2><span class="muted">A shift is the cashier’s, on any till of the branch. Cash expected = opening cash + cash taken on paid orders of the shift; the cashier counts without seeing it.</span></div>${rows}</div></div>`;
+  posPeriodWire(main);
+}
+
+function posPeriodWire(main) {
+  const f = $('#pos-f', main);
+  if (f) f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/pos?${qs(Object.fromEntries(new FormData(f)))}`; };
+}
+
+async function posTills(main, top) {
+  const o = await GET('/api/pos/tills');
+  const man = o.can.manage;
+  const rows = o.terminals.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Till</th><th>iPad</th><th>Last seen</th><th>Status</th>${man ? '<th></th>' : ''}</tr></thead><tbody>
+    ${o.terminals.map((t) => `<tr><td data-noi18n>${esc(t.branch_name)}</td><td><b data-noi18n>${esc(t.letter)}</b> · <span data-noi18n>${esc(t.name)}</span>${t.training ? ' <span class="badge">Training</span>' : ''}</td>
+      <td>${t.paired ? `<span>Linked</span> <span class="muted" data-noi18n>${fmtTime(t.paired_at)}</span>` : t.code_waiting ? '<span class="badge">Code waiting</span>' : '<span class="muted">Not linked</span>'}</td>
+      <td class="nowrap" data-noi18n>${fmtTime(t.last_seen_at)}</td><td>${t.active ? '<span class="badge b-RECEIVED">Active</span>' : '<span class="badge b-REJECTED">Switched off</span>'}</td>
+      ${man ? `<td class="nowrap">${t.active ? `<button class="btn sm" data-code="${t.id}">New linking code</button> <button class="btn sm ghost" data-off="${t.id}">Switch off</button>` : `<button class="btn sm" data-on="${t.id}">Switch on</button>`}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No POS tills yet.</div>';
+  const add = man ? `<form class="card card-b stack" id="pos-add"><h2 style="margin:0">Add a till</h2><div class="form-grid">
+      <label class="f">Branch<select class="input" name="branch_id" required><option value="">Choose…</option>${o.branches.map((b) => opt(b.id, b.branch_name)).join('')}</select></label>
+      <label class="f">Till letter<input class="input" name="letter" maxlength="1" pattern="[A-Za-z]" required></label>
+      <label class="f">Name<input class="input" name="name" maxlength="60" placeholder="iPad 1"></label>
+      <div class="f"><label class="row" style="gap:6px"><input type="checkbox" name="training" value="1"><span>Training till</span></label><span class="muted">Its sales are kept apart and never counted.</span></div></div>
+    <div class="row"><span class="muted">Each till is one iPad. Its letter starts every receipt number from it.</span><div class="grow"></div><button class="btn primary">Add till</button></div></form>` : '';
+  main.innerHTML = top + `<div class="stack">${add}<div class="card"><div class="card-h"><h2>Tills</h2></div>${rows}</div>
+    <div class="muted">To link an iPad: open the SpicyMeal app on it, sign in with the branch login, open Branch POS and type the linking code. A code works once, for 24 hours.</div></div>`;
+  const showCode = (c) => dialog({ title: 'Linking code', body: `<div class="stack"><div style="font-size:32px;letter-spacing:6px;font-weight:700" data-noi18n>${esc(c.code)}</div>
+    <div class="muted">Type this code on the iPad, signed in with the branch login. It works once, until</div><div data-noi18n>${fmtTime(c.expires_at)}</div></div>`, ok: '', cancel: 'Close' });
+  const f = $('#pos-add', main);
+  if (f) f.onsubmit = (e) => { e.preventDefault(); busy($('button', f), async () => {
+    const c = await api('POST', '/api/pos/tills', Object.fromEntries(new FormData(f)));
+    toast('Till added'); await showCode(c); router(); }); };
+  main.onclick = async (e) => {
+    const b = e.target.closest('button[data-code],button[data-off],button[data-on]');
+    if (!b) return;
+    if (b.dataset.code) {
+      if (!await modal({ title: 'Make a new linking code?', body: 'The iPad linked to this till now stops working once the new code is used.', ok: 'Make code' })) return;
+      return busy(b, async () => { await showCode(await api('POST', `/api/pos/tills/${b.dataset.code}/code`)); router(); });
+    }
+    const on = !!b.dataset.on;
+    if (!on && !await modal({ title: 'Switch this till off?', body: 'Its iPad is unlinked at once and can send nothing more. You can switch it on and link an iPad again later.', ok: 'Switch off', okClass: 'danger' })) return;
+    busy(b, async () => { await api('PUT', `/api/pos/tills/${b.dataset.on || b.dataset.off}/active`, { active: on }); toast(on ? 'Till switched on' : 'Till switched off'); router(); });
+  };
+}
+
+async function posCashiers(main, top) {
+  const o = await GET('/api/pos/cashiers');
+  const man = o.can.manage;
+  const rows = o.cashiers.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Cashier</th><th>PIN made</th><th>Status</th>${man ? '<th></th>' : ''}</tr></thead><tbody>
+    ${o.cashiers.map((c) => `<tr><td data-noi18n>${esc(c.branch_name)}</td><td data-noi18n><b>${esc(c.name)}</b></td><td class="nowrap" data-noi18n>${fmtTime(c.pin_set_at)}</td>
+      <td>${c.active ? '<span class="badge b-RECEIVED">Active</span>' : '<span class="badge b-REJECTED">Switched off</span>'}</td>
+      ${man ? `<td class="nowrap">${c.active ? `<button class="btn sm" data-newpin="${c.id}">New PIN</button> <button class="btn sm ghost" data-off="${c.id}">Switch off</button>` : `<button class="btn sm" data-on="${c.id}">Switch on</button>`}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No POS cashiers yet.</div>';
+  const add = man ? `<form class="card card-b stack" id="pos-cadd"><h2 style="margin:0">Add a cashier</h2><div class="form-grid">
+      <label class="f">Branch<select class="input" name="branch_id" required><option value="">Choose…</option>${o.branches.map((b) => opt(b.id, b.branch_name)).join('')}</select></label>
+      <label class="f">Name<input class="input" name="name" maxlength="60" required></label></div>
+    <div class="row"><span class="muted">The cashier gets a 4-digit PIN, shown once. On the iPad they tap their name and type it.</span><div class="grow"></div><button class="btn primary">Add cashier</button></div></form>` : '';
+  main.innerHTML = top + `<div class="stack">${add}<div class="card"><div class="card-h"><h2>Cashiers</h2></div>${rows}</div>
+    <div class="muted">The iPads pick up new cashiers and PINs the next time they are online.</div></div>`;
+  const showPin = (c) => dialog({ title: 'Cashier PIN', body: `<div class="stack"><div data-noi18n><b>${esc(c.name)}</b></div>
+    <div style="font-size:32px;letter-spacing:8px;font-weight:700" data-noi18n>${esc(c.pin)}</div>
+    <div class="muted">Give this PIN to the cashier only. It is shown once; if it is lost, make a new one.</div></div>`, ok: '', cancel: 'Close' });
+  const f = $('#pos-cadd', main);
+  if (f) f.onsubmit = (e) => { e.preventDefault(); busy($('button', f), async () => {
+    const c = await api('POST', '/api/pos/cashiers', Object.fromEntries(new FormData(f)));
+    toast('Cashier added'); await showPin(c); router(); }); };
+  main.onclick = async (e) => {
+    const b = e.target.closest('button[data-newpin],button[data-off],button[data-on]');
+    if (!b) return;
+    if (b.dataset.newpin) {
+      if (!await modal({ title: 'Make a new PIN?', body: 'The old PIN stops working on each iPad once it is next online.', ok: 'Make PIN' })) return;
+      return busy(b, async () => { await showPin(await api('POST', `/api/pos/cashiers/${b.dataset.newpin}/pin`)); router(); });
+    }
+    const on = !!b.dataset.on;
+    if (!on && !await modal({ title: 'Switch this cashier off?', body: 'They can no longer sign in on the iPads once each iPad is next online. Their past sales stay.', ok: 'Switch off', okClass: 'danger' })) return;
+    busy(b, async () => {
+      const r = await api('PUT', `/api/pos/cashiers/${b.dataset.on || b.dataset.off}/active`, { active: on });
+      toast(on ? 'Cashier switched on' : 'Cashier switched off');
+      if (r.pin) await showPin(r);
+      router();
+    });
+  };
+}

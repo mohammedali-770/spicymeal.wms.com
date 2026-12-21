@@ -150,7 +150,7 @@ test('lots: first expiry first out — picking sheet names the lots, expired sto
   const acc = S.acceptOrder(db, mgr, o.id, { version: o.version, lines: [{ item_id: FF, accepted_quantity: 8 }] });
   assert.deepEqual(acc.expired_stock.map((x) => [x.item_code, x.expired]), [['W0001', 5]]);
   S.assignOrder(db, mgr, o.id, { driver_id: db.prepare("SELECT id FROM drivers WHERE name='Driver 1'").get().id, sequence: 1 });
-  const load = S.picking(db, mgr, D).drivers.find((d) => d.name === 'Driver 1').item_totals.find((t) => t.item_id === FF);
+  const load = S.picking(db, mgr, D).drivers.find((d) => d.name === 'Driver 1').pickups[0].totals.find((t) => t.item_id === FF);
   // earliest expiry first: the 5 expired (flagged) then 3 from the lot that expires soon
   assert.deepEqual(load.lots.map((l) => [l.expired, l.quantity, l.supplier_lot]), [[true, 5, null], [false, 3, 'ABC-778']]);
 
@@ -237,28 +237,26 @@ test('spare parts: the supervisor takes parts from stock for a job; stock, books
   assert.equal(r.jobs.find((x) => x.id === j.id).total_h, 1000);
 });
 
-test('petty cash: receipt photos on spending — the branch adds them until posted, accounts any time; never deleted', () => {
+test('petty cash: receipt photos on spending — accounts add them (head office boxes only); never deleted', () => {
   const { db, acc, user } = setup();
   db.uploadsDir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'wms-test-'));
   const PC = require('../src/pettycash');
   const GL = require('../src/ledger');
-  const jish = user('jish'), awjam = user('awjam');
-  const box = PC.saveBox(db, acc, null, { name: 'Jish box', branch_id: user('jish').branch_id, float: '500' });
+  const jish = user('jish');
+  const box = PC.saveBox(db, acc, null, { name: 'HQ box', float: '500' });
   PC.addMove(db, acc, { box_id: box.id, kind: 'TOPUP', date: D, amount: '500', account_id: GL.accountFor(db, 'CASH_HQ') });
   const cat = db.prepare('SELECT id FROM expense_categories WHERE parent_id IS NULL AND active=1 ORDER BY id LIMIT 1').get().id;
-  const e = PC.addMove(db, jish, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '20', description: 'Soap', category_id: cat });
+  const e = PC.addMove(db, acc, { box_id: box.id, kind: 'EXPENSE', date: D, amount: '20', description: 'Soap', category_id: cat });
   const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64');
-  assert.throws(() => PC.addPhoto(db, jish, e.id, { data: Buffer.from('hello').toString('base64') }), /not a photo/);
-  assert.throws(() => PC.addPhoto(db, awjam, e.id, { data: jpeg }), /not found/, 'another branch cannot');
-  const p1 = PC.addPhoto(db, jish, e.id, { data: jpeg });
+  assert.throws(() => PC.addPhoto(db, acc, e.id, { data: Buffer.from('hello').toString('base64') }), /not a photo/);
+  assert.throws(() => PC.addPhoto(db, jish, e.id, { data: jpeg }), /Only accounts/, 'a branch cannot');
+  const p1 = PC.addPhoto(db, acc, e.id, { data: jpeg });
   assert.equal(PC.listMoves(db, acc).find((m) => m.id === e.id).photos, 1);
   assert.equal(PC.getPhoto(db, acc, p1.id).mime, 'image/jpeg');
-  assert.throws(() => PC.getPhoto(db, awjam, p1.id), /not found/);
-  PC.decideMove(db, acc, e.id, { approve: true });
-  assert.throws(() => PC.addPhoto(db, jish, e.id, { data: jpeg }), /posted/);
+  assert.throws(() => PC.getPhoto(db, jish, p1.id));
   PC.addPhoto(db, acc, e.id, { data: jpeg });
   PC.addPhoto(db, acc, e.id, { data: jpeg });
   assert.throws(() => PC.addPhoto(db, acc, e.id, { data: jpeg }), /At most 3/);
-  assert.equal(PC.listPhotos(db, jish, e.id).length, 3);
+  assert.equal(PC.listPhotos(db, acc, e.id).length, 3);
   assert.throws(() => db.prepare('DELETE FROM pc_photos').run(), /never deleted/);
 });

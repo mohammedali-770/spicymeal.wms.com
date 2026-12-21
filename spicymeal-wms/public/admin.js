@@ -2,7 +2,7 @@
 /* SpicyMeal ERP — administrator screens: users, branches, items, settings. */
 
 const ADMIN_ROLES = [['BRANCH', 'Branch'], ['WAREHOUSE_MANAGER', 'Warehouse / Factory Manager'], ['ACCOUNTANT', 'Accountant'], ['CFO', 'CFO'],
-  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['EMPLOYEE', 'Employee (self-service only)'], ['ADMIN', 'Administrator']];
+  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['EMPLOYEE', 'Employee (self-service only)'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['ADMIN', 'Administrator']];
 const YES_NO = [['1', 'Yes'], ['0', 'No']];
 const CUTOFF_DAYS = [['1', 'The day before delivery'], ['0', 'On the delivery day'], ['2', 'Two days before delivery']];
 const cutoffText = (s) => (s.cutoff_time ? `${s.cutoff_time} · ${CUTOFF_DAYS.find((d) => Number(d[0]) === s.cutoff_days)[1].toLowerCase()}` : 'No cut-off');
@@ -41,7 +41,7 @@ async function AdminUsers(main) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Branch / source</th><th>Status</th><th></th></tr></thead><tbody>
     ${list.map((u) => `<tr class="${u.active ? '' : 'dim'}" data-s="${esc((u.name + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.name)}</b></td><td class="code" data-noi18n>${esc(u.username)}</td>
       <td>${esc(u.role === 'WAREHOUSE_MANAGER' ? 'Manager' : ROLE_LABEL[u.role] || u.role)}</td><td>${where(u)}</td><td>${status(u)}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}${u.has_authenticator ? ` <button class="btn sm" data-mfa="${u.id}">Reset authenticator</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="card-b muted">Drivers are added by the warehouse manager under Drivers, and technicians by the maintenance supervisor. You can reset their passwords here.</div></div></div>`;
   $('#usearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
@@ -57,7 +57,12 @@ async function AdminUsers(main) {
     await showTempPassword('User created', made); router();
   };
   main.addEventListener('click', async (e) => {
-    const ed = e.target.dataset.edit, rs = e.target.dataset.reset;
+    const ed = e.target.dataset.edit, rs = e.target.dataset.reset, mf = e.target.dataset.mfa;
+    if (mf) {
+      const u = list.find((x) => x.id === Number(mf));
+      if (!await modal({ title: `Reset authenticator for ${u.name}?`, body: '<p>Use this when they lost their phone. They are signed out everywhere and scan a new QR code at their next sign-in.</p>', ok: 'Reset authenticator' })) return;
+      try { await api('POST', `/api/admin/users/${u.id}/reset-authenticator`, {}); toast('Authenticator reset'); router(); } catch (err) { toast(err.message, true); }
+    }
     if (ed) {
       const u = list.find((x) => x.id === Number(ed));
       const v = await formModal({ title: `Edit ${u.name}`, fields: [{ name: 'name', label: 'Name', value: u.name, required: true },
@@ -136,9 +141,35 @@ async function AdminItems(main, params, query) {
   });
 }
 
-async function AdminSettings(main) {
-  const [s, pu, pay, rc] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options')]);
-  main.innerHTML = head('Settings', 'Rules that apply to every branch') + `<form class="card card-b stack" id="sf" style="max-width:520px">
+// LazyWait (the restaurant tills): the WMS signs in once with read-only access and renews it itself
+const LW_BACK = { ok: 'LazyWait is connected', state: 'That sign-in link was already used or is not ours. Press Connect LazyWait again.',
+  expired: 'The sign-in took longer than 10 minutes. Press Connect LazyWait again.', refused: 'The sign-in was cancelled in LazyWait',
+  token: 'LazyWait did not accept the sign-in. Press Connect LazyWait again.', issuer: 'LazyWait did not accept the sign-in. Press Connect LazyWait again.',
+  code: 'LazyWait did not accept the sign-in. Press Connect LazyWait again.', error: 'LazyWait could not be reached. Try again in a minute.' };
+function lwConnectionCard(c) {
+  const on = c.connected;
+  return `<div class="card card-b stack" id="lwc" style="max-width:520px;margin-bottom:16px">
+    <div><h3 style="margin:0 0 4px">LazyWait connection</h3><div class="muted">Sales Intelligence, Delivery Drivers and Customer insights read the restaurant orders from LazyWait. The WMS can only read: it asks LazyWait for read-only access and never changes anything there.</div></div>
+    ${on ? `<div class="note"><span>${c.via === 'key' ? 'Connected with a fixed key on the server' : 'Connected'}</span>${c.connected_at ? ` <span data-noi18n>· ${esc(fmtTime(c.connected_at))}${c.connected_by ? ' · ' + esc(c.connected_by) : ''}</span>` : ''}</div>`
+      : '<div class="note warn"><span>Not connected. Nothing new arrives from LazyWait until you connect it.</span></div>'}
+    ${c.last_error ? `<div class="note warn" data-noi18n>${esc(c.last_error)}</div>` : ''}
+    <div class="row"><div class="grow"></div>
+      ${on && c.via === 'signin' ? '<button class="btn" id="lw-off" type="button">Disconnect</button>' : ''}
+      ${c.via !== 'key' ? `<button class="btn primary" id="lw-on" type="button">${on ? 'Connect again' : 'Connect LazyWait'}</button>` : ''}</div></div>`;
+}
+function lwConnectionWire(main) {
+  const onBtn = $('#lw-on', main), offBtn = $('#lw-off', main);
+  if (onBtn) onBtn.onclick = () => busy(onBtn, async () => { const r = await api('POST', '/api/admin/lazywait/connect', {}); location.href = r.url; });
+  if (offBtn) offBtn.onclick = async () => {
+    if (!await modal({ title: 'Disconnect LazyWait?', body: 'Nothing new will arrive from LazyWait until you connect it again. What is already in the WMS stays.', ok: 'Disconnect', okClass: 'danger' })) return;
+    busy(offBtn, async () => { await api('POST', '/api/admin/lazywait/disconnect', {}); toast('LazyWait disconnected'); router(); });
+  };
+}
+
+async function AdminSettings(main, _p, q = {}) {
+  const [s, pu, pay, rc, lwc] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options'), GET('/api/admin/lazywait')]);
+  if (q.lw && LW_BACK[q.lw]) { toast(LW_BACK[q.lw], q.lw !== 'ok'); history.replaceState(null, '', '#/settings'); }
+  main.innerHTML = head('Settings', 'Rules that apply to every branch') + lwConnectionCard(lwc) + `<form class="card card-b stack" id="sf" style="max-width:520px">
     <div><h3 style="margin:0 0 4px">Order cut-off</h3><div class="muted">After this time, branches can no longer send or change an order for that delivery day. The warehouse can still adjust accepted quantities.</div></div>
     <label class="f">Ordering closes at (leave empty for no cut-off)<input class="input" type="time" name="cutoff_time" value="${esc(s.cutoff_time)}"></label>
     <label class="f">On which day<select class="input" name="cutoff_days">${CUTOFF_DAYS.map(([v, l]) => opt(v, l, String(s.cutoff_days))).join('')}</select></label>
@@ -170,4 +201,5 @@ async function AdminSettings(main) {
   saveForm(forms[2], (fd) => api('PUT', '/api/admin/payments', Object.fromEntries(fd)));
   saveForm(forms[1], (fd) => api('PUT', '/api/admin/purchasing', Object.fromEntries(fd)));
   saveForm(forms[0], (fd) => api('PUT', '/api/admin/settings', Object.fromEntries(fd)));
+  lwConnectionWire(main);
 }

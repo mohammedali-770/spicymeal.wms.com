@@ -5,7 +5,8 @@ export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string
 
 export class ApiError extends Error {
   // status 0 = the server could not be reached (no signal, server down)
-  constructor(public status: number, message: string) { super(message); }
+  // data: extra fields the server sent with the refusal (for example need_code at sign-in)
+  constructor(public status: number, message: string, public data: Record<string, unknown> = {}) { super(message); }
   get offline() { return this.status === 0; }
 }
 
@@ -30,7 +31,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && opts.auth !== false && !opts.keepOn401) onSignedOut?.();
-    throw new ApiError(res.status, (data as { error?: string }).error || 'Something went wrong');
+    throw new ApiError(res.status, (data as { error?: string }).error || 'Something went wrong', data as Record<string, unknown>);
   }
   return data as T;
 }
@@ -39,7 +40,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
 export type Role = 'BRANCH' | 'WAREHOUSE_MANAGER' | 'DRIVER' | 'ACCOUNTANT' | 'CFO' | 'MAINT_SUPERVISOR' | 'TECHNICIAN' | 'ADMIN' | 'HR_MANAGER' | 'EMPLOYEE';
 export interface User {
   id: number; name: string; email: string; role: Role;
-  must_change_password?: number | boolean; lang?: 'en' | 'ar' | null; today?: string;
+  must_change_password?: number | boolean; needs_authenticator?: boolean; lang?: 'en' | 'ar' | null; today?: string;
   warehouse_code?: string | null; staff_id?: number | null; team_size?: number;
 }
 export interface Line { item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number }

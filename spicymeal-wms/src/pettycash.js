@@ -1,23 +1,19 @@
 'use strict';
-// Petty cash: a box of cash at a branch or at head office.
+// Petty cash: a box of cash at head office. Branches keep no petty cash and have no access here.
 //   • Accounts top a box up from a bank or cash account, and take money back.
-//   • A branch records what it spent from its own box, with the receipt number; accounts post it (or return it with a reason).
-//     What accounts record themselves is posted at once.
+//   • Accounts record spending with the receipt number; it is posted at once.
+//     (Records left waiting from when branches could send them are still posted or returned by accounts.)
 //   • Counting the box books any shortage or extra cash automatically.
 // Nothing is deleted: a mistake is cancelled with a reason and stays on record. Every posted movement is in the books.
 const S = require('./services');
 
 const { AppError, bad, notFound, conflict, id, money, reqDate, audit, now, today } = S;
-const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN', BR = 'BRANCH';
+const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
 const str = (v, max) => (v === undefined || v === null ? null : String(v).trim().slice(0, max) || null);
 const sar = (h) => (h / 100).toFixed(2);
 const KINDS = ['TOPUP', 'EXPENSE', 'COUNT', 'RETURN'];
 
-function canSeeBox(user, box) {
-  if ([ACC, CFO, ADM].includes(user.role)) return true;
-  return user.role === BR && box.branch_id === user.branch_id;
-}
-function seeAll(user) { if (![ACC, CFO, ADM, BR].includes(user.role)) throw new AppError(403, 'No access to petty cash'); }
+function seeAll(user) { if (![ACC, CFO, ADM].includes(user.role)) throw new AppError(403, 'No access to petty cash'); }
 
 // What the books say a box holds: posted top-ups less posted spending and money taken back, plus count differences.
 function balances(db, upTo = null) {
@@ -38,7 +34,6 @@ function listBoxes(db, user) {
   const bal = balances(db);
   const pend = new Map(db.prepare("SELECT box_id, COUNT(*) n, SUM(CASE WHEN kind='EXPENSE' THEN amount_h ELSE 0 END) s FROM pc_moves WHERE status='PENDING' GROUP BY box_id").all().map((r) => [r.box_id, r]));
   return db.prepare('SELECT b.*, br.branch_name FROM pc_boxes b LEFT JOIN branches br ON br.id=b.branch_id ORDER BY b.active DESC, b.name').all()
-    .filter((b) => canSeeBox(user, b))
     .map((b) => ({ ...b, balance_h: bal.get(b.id) || 0, pending: pend.get(b.id)?.n || 0, pending_h: pend.get(b.id)?.s || 0,
       low: b.active && b.low_h > 0 && (bal.get(b.id) || 0) < b.low_h, topup_needed_h: Math.max(0, b.float_h - (bal.get(b.id) || 0)) }));
 }
@@ -46,8 +41,7 @@ function saveBox(db, user, boxId, body) {
   if (user.role !== ACC) throw new AppError(403, 'Only accounts can set up petty cash boxes');
   const name = str(body.name, 80);
   if (!name) throw bad('Enter a name for the box');
-  const branch = body.branch_id ? id(body.branch_id, 'branch') : null;
-  if (branch && !db.prepare('SELECT 1 FROM branches WHERE id=?').get(branch)) throw bad('Branch not found');
+  const branch = null; // boxes are kept at head office only: branches have no petty cash
   const float = money(body.float, 'usual amount') ?? 0, low = money(body.low, 'reminder level') ?? 0;
   return db.tx(() => {
     if (boxId) {
@@ -84,17 +78,15 @@ function listMoves(db, user, { box_id, status, from, to } = {}) {
   if (status) { w.push('m.status=?'); p.push(String(status)); }
   if (from) { w.push('m.move_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('m.move_date<=?'); p.push(reqDate(to, 'to')); }
-  if (user.role === BR) { w.push('b.branch_id=?'); p.push(user.branch_id); }
   return db.prepare(`${MOVE_SELECT} ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY m.move_date DESC, m.id DESC LIMIT 500`).all(...p);
 }
 
 function addMove(db, user, body) {
-  if (![ACC, BR].includes(user.role)) throw new AppError(403, 'Only accounts or the branch can record petty cash');
+  if (user.role !== ACC) throw new AppError(403, 'Only accounts can record petty cash');
   const kind = KINDS.includes(body.kind) ? body.kind : null;
   if (!kind) throw bad('Choose what happened');
-  if (user.role === BR && !['EXPENSE', 'COUNT'].includes(kind)) throw new AppError(403, 'Branches record spending and counts; accounts top boxes up');
   const box = db.prepare('SELECT * FROM pc_boxes WHERE id=?').get(id(body.box_id, 'box'));
-  if (!box || !canSeeBox(user, box)) throw notFound('Box not found');
+  if (!box) throw notFound('Box not found');
   if (!box.active) throw conflict('This box is switched off');
   const date = reqDate(body.date || today(), 'date');
   if (date > today()) throw bad('The date cannot be in the future');
@@ -106,7 +98,7 @@ function addMove(db, user, body) {
     vat = money(body.vat, 'VAT') ?? 0;
     if (vat > amount) throw bad('The VAT cannot be more than the amount');
     if (!description) throw bad('Say what was bought');
-    if (body.account_id && user.role === ACC) {
+    if (body.account_id) {
       account = id(body.account_id, 'account');
       const a = db.prepare('SELECT type, active FROM gl_accounts WHERE id=?').get(account);
       if (!a || !a.active || !['EXPENSE', 'COST', 'ASSET'].includes(a.type)) throw bad('Choose an expense account');
@@ -121,7 +113,7 @@ function addMove(db, user, body) {
     if (!a || !a.active || a.grp !== 'CASH' || a.sys_key === `PETTY:${box.id}`) throw bad('Choose the bank or cash account the money came from or went back to');
     if (kind === 'RETURN' && amount > bookOf(db, box.id, date)) throw conflict('The books say the box holds less than that');
   }
-  const posted = user.role === ACC;
+  const posted = true;
   return db.tx(() => {
     const code = nextCode(db);
     const book = kind === 'COUNT' && posted ? bookOf(db, box.id, date) : null;
@@ -156,7 +148,7 @@ function decideMove(db, user, moveId, { approve, note }) {
     return db.prepare(`${MOVE_SELECT} WHERE m.id=?`).get(m.id);
   });
 }
-// Waiting or returned: the person who wrote it, or accounts. Posted: only the CFO, with a reason (it leaves the books).
+// Waiting or returned: accounts. Posted: only the CFO, with a reason (it leaves the books).
 function cancelMove(db, user, moveId, { reason }) {
   return db.tx(() => {
     const m = db.prepare('SELECT m.*, b.branch_id FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id WHERE m.id=?').get(id(moveId, 'record'));
@@ -165,7 +157,7 @@ function cancelMove(db, user, moveId, { reason }) {
     if (!why) throw bad('Say why it is cancelled');
     if (m.status === 'CANCELLED') throw conflict('Already cancelled');
     if (m.status === 'POSTED') { if (user.role !== CFO) throw new AppError(403, 'Only the CFO can cancel a posted record'); S.assertOpen(db, m.move_date); }
-    else if (!(user.role === ACC || (user.role === BR && m.created_by === user.id))) throw new AppError(403, 'You cannot cancel this');
+    else if (user.role !== ACC) throw new AppError(403, 'You cannot cancel this');
     db.prepare("UPDATE pc_moves SET status='CANCELLED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), why, m.id);
     audit(db, user, 'PETTY_CANCELLED', 'pc_move', m.id, `${m.code} cancelled: ${why}`);
     return { ok: true };
@@ -178,15 +170,14 @@ const MAX_PHOTO_BYTES = 1_500_000, MAX_PHOTOS = 3;
 function moveForPhotos(db, user, moveId) {
   seeAll(user);
   const m = db.prepare('SELECT m.*, b.branch_id FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id WHERE m.id=?').get(id(moveId, 'record'));
-  if (!m || !canSeeBox(user, m)) throw notFound('Record not found');
+  if (!m) throw notFound('Record not found');
   return m;
 }
 function addPhoto(db, user, moveId, { data }) {
-  if (![ACC, BR].includes(user.role)) throw new AppError(403, 'Only accounts or the branch can add receipt photos');
+  if (user.role !== ACC) throw new AppError(403, 'Only accounts can add receipt photos');
   const m = moveForPhotos(db, user, moveId);
   if (m.kind !== 'EXPENSE') throw bad('Receipt photos go on spending records');
   if (m.status === 'CANCELLED') throw conflict('This record was cancelled');
-  if (user.role === BR && !['PENDING', 'RETURNED'].includes(m.status)) throw conflict('Accounts have posted this record; ask them to add the photo');
   if (db.prepare('SELECT COUNT(*) n FROM pc_photos WHERE move_id=?').get(m.id).n >= MAX_PHOTOS) throw conflict(`At most ${MAX_PHOTOS} photos`);
   const buf = Buffer.from(String(data || '').replace(/^data:[^,]*,/, ''), 'base64');
   const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;

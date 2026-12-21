@@ -113,9 +113,9 @@ H("home", "DRIVER", {
   what: ["What to load at the warehouse or factory today, and the branches to deliver to, in order.","ما تحمّله اليوم من المستودع أو المصنع، والفروع التي توصل إليها بالترتيب."],
   steps: [
     ["If a bar at the top says you have open tasks, press **View tasks**.","إذا ظهر شريط في الأعلى بأن لديك مهام مفتوحة، اضغط **عرض المهام**."],
-    ["**Pick up** cards list the branches and the total of each item to load.","بطاقات **التحميل** تعرض الفروع وإجمالي كل صنف للتحميل."],
+    ["**Pick up** cards list the sections in your car, the branches and the total of each item to load.","بطاقات **التحميل** تعرض الأقسام التي في سيارتك، والفروع، وإجمالي كل صنف للتحميل."],
     ["When everything is loaded, press **✓ Loaded**, then **Yes, loaded**; those orders are now on the way.","عندما يكتمل التحميل اضغط **✓ تم التحميل** ثم **نعم، تم التحميل**؛ فتصبح هذه الطلبات في الطريق.","[data-load]"],
-    ["Under **Deliveries**, go to the stops in their numbered order; open a stop to see its items.","تحت **التوصيلات** اذهب إلى نقاط التوقف بترتيب أرقامها؛ وافتح التوقف لرؤية أصنافه."],
+    ["Under **Deliveries**, go to the stops in their numbered order. One stop per branch holds every section you carry there, from the warehouse and the factory.","تحت **التوصيلات** اذهب إلى نقاط التوقف بترتيب أرقامها. لكل فرع توقف واحد فيه كل الأقسام التي تحملها إليه، من المستودع والمصنع."],
     ["At each branch, press **Delivered to …**, then **Yes, delivered**.","عند كل فرع اضغط **تم التوصيل إلى …** ثم **نعم، تم التوصيل**.","[data-deliver]"],
     ["Finished stops move to **Delivered today**. Press **Refresh** to see new work.","تنتقل النقاط المنتهية إلى **وُصّل اليوم**. اضغط **تحديث** لرؤية عمل جديد.","#refresh"]
   ],
