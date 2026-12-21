@@ -42,6 +42,7 @@ export interface User {
   id: number; name: string; email: string; role: Role;
   must_change_password?: number | boolean; needs_authenticator?: boolean; lang?: 'en' | 'ar' | null; today?: string;
   warehouse_code?: string | null; staff_id?: number | null; team_size?: number;
+  branch_id?: number | null; branch_name?: string | null; driver_id?: number | null;
 }
 export interface Line { item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number }
 export interface Stop {

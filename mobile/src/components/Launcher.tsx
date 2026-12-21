@@ -18,12 +18,15 @@ const POS_ROLES = ['BRANCH', 'ADMIN'];
 // Screens already built into the app open natively; every other screen opens the website inside the app.
 // As more screens are built natively, they are added here.
 const NATIVE: Record<string, Record<string, Href>> = {
-  DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock' },
+  DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   EMPLOYEE: { '#/home': '/home/clock' },
   ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar' },
   // My Day covers the branch's and the warehouse manager's overview; other roles' overviews still open the website.
-  BRANCH: { '#/home': '/home', [POS_HREF]: '/pos' },
-  WAREHOUSE_MANAGER: { '#/home': '/home' },
+  BRANCH: { '#/home': '/home', [POS_HREF]: '/pos', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
+  WAREHOUSE_MANAGER: { '#/home': '/home', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
+  // Maintenance: the supervisor's overview and job list, the technician's jobs.
+  MAINT_SUPERVISOR: { '#/home': '/maint', '#/jobs': '/maint/jobs', '#/maintenance/new': '/maint/new' },
+  TECHNICIAN: { '#/home': '/maint' },
   ADMIN: { [POS_HREF]: '/pos' },
 };
 export const openScreen = (href: string, role?: string) => {
