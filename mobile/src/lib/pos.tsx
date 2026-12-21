@@ -27,6 +27,8 @@ export function usePosTill() {
   const [outbox, setOutbox] = useState<Outbox>(emptyOutbox());
   const [cashier, setCashier] = useState<PosCashier | null>(null);
   const [shift, setShift] = useState<PosShift | null>(null);
+  // training mode (stage 7): switched on this iPad for practice; a training till is always in it
+  const [practice, setPractice] = useState(false);
   const [recent, setRecent] = useState<PosOrder[]>([]);
   const [lastSync, setLastSync] = useState<{ at: string; ok: boolean; message?: string } | null>(null);
   const key = useRef<string | null>(null);
@@ -93,6 +95,7 @@ export function usePosTill() {
       await reloadOutbox();
       const box = await posOutbox.get();
       setRecent(((await posData.get<PosOrder[]>('recent')) ?? []).map((o) => withQueuedRefunds(o, box.refunds)));
+      setPractice(!!(await posData.get<boolean>('training')));
       zkey.current = await zatcaKey.get();
       setZatca(await flushPending());
       if (!key.current) return setPhase('unlinked');
@@ -112,11 +115,20 @@ export function usePosTill() {
     return () => { clearInterval(id); off(); };
   }, [phase, sync]);
 
+  const training = !!boot?.terminal.training || practice;
   return {
     phase, boot, outbox, cashier, shift, recent, lastSync,
+    /** True in training mode: practice sales, kept apart from real ones and never a tax invoice. */
+    training,
+    /** Switches training mode on or off; only with nobody signed in, so a shift is never half real and half practice. */
+    async setTraining(on: boolean) {
+      if (cashier) throw new Error('Sign out first');
+      await posData.set('training', on);
+      setPractice(on);
+    },
     waiting: waitingCount(outbox), zatca, zatcaError,
     /** True when each sale is signed as a ZATCA simplified tax invoice (not on a training till). */
-    get signs() { return signsNow(boot, zatca); },
+    get signs() { return !practice && signsNow(boot, zatca); },
     sync, refresh,
 
     /** The 8-character code from the office screen links this iPad to its till. */
@@ -150,14 +162,14 @@ export function usePosTill() {
       const local = (await posData.get<PosShift[]>('shifts')) ?? [];
       const box = await posOutbox.get();
       setCashier(c);
-      setShift(openShiftFor(c.id, local, boot?.open_shifts ?? [], new Set(box.shifts.map((x) => x.uuid))));
+      setShift(openShiftFor(c.id, local, boot?.open_shifts ?? [], new Set(box.shifts.map((x) => x.uuid)), training));
       return true;
     },
     signOut() { setCashier(null); setShift(null); },
 
     async openShift(openingCashH: number) {
       if (!cashier) return;
-      const s: PosShift = { uuid: uuid(), cashier_id: cashier.id, opened_at: new Date().toISOString(), opening_cash_h: openingCashH };
+      const s: PosShift = { uuid: uuid(), cashier_id: cashier.id, opened_at: new Date().toISOString(), opening_cash_h: openingCashH, ...(training ? { training: true } : {}) };
       await remember(s);
       await putShift(posOutbox, s);
       setShift(s);
@@ -183,6 +195,7 @@ export function usePosTill() {
       const seq = ((await posData.get<number>('seq')) ?? boot?.last_seq ?? 0) + 1;
       const order = buildOrder({ basket: a.basket, seq, cashierId: cashier.id, shiftUuid: shift.uuid, orderType: a.orderType, payments: a.payments, discount: a.discount ?? null,
         customerName: a.customerName, customerPhone: a.customerPhone, note: a.note });
+      if (training) order.training = true;
       await posData.set('seq', seq);
       const signed = await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
       if (signed) order.zatca = signed;
@@ -201,6 +214,7 @@ export function usePosTill() {
       const saved = ((await posData.get<PosOrder[]>('recent')) ?? []).find((x) => x.uuid === order.uuid);
       if (voiding.current.has(order.uuid) || saved?.status === 'VOIDED') return;
       if (saved?.refunds?.length) throw new Error('This sale has refunds and can no longer be voided');
+      if (!!order.training !== training) throw new Error(order.training ? 'Void a practice sale in training mode' : 'Leave training mode to void a real sale');
       voiding.current.add(order.uuid);
       try {
         const v: PosOrder = { ...order, status: 'VOIDED', status_cashier_id: cashier.id, status_reason: reason, status_at: new Date().toISOString() };
@@ -230,6 +244,7 @@ export function usePosTill() {
         const stored = ((await posData.get<PosOrder[]>('recent')) ?? recent).find((x) => x.uuid === order.uuid) ?? order;
         const saved = withQueuedRefunds(stored, (await posOutbox.get()).refunds);
         const now = new Date();
+        if (!!saved.training !== training) throw new Error(saved.training ? 'Refund a practice sale in training mode' : 'Leave training mode to refund a real sale');
         const problem = refundProblem(saved, now);
         if (problem === 'voided') throw new Error('This sale is voided and cannot be refunded');
         if (problem === 'other_day') throw new Error('The till refunds only sales of the same business day: ask the office');
@@ -240,6 +255,7 @@ export function usePosTill() {
         const r: PosRefundKept = {
           uuid: uuid(), order_uuid: saved.uuid, number: `${boot?.terminal.letter ?? ''}${saved.seq}-R${n}`, cashier_id: cashier.id, shift_uuid: shift.uuid,
           created_at: now.toISOString(), reason, lines: plan.lines, amount_h: plan.amount_h, vat_h: plan.vat_h, payments: plan.payments,
+          ...(saved.training ? { training: true } : {}),
         };
         // a sale that has a tax invoice gets a credit note for exactly what is given back
         if (saved.zatca && plan.amount_h > 0) {
@@ -323,6 +339,7 @@ export function usePosTill() {
   function sign(o: PosOrder, kind: 'invoice' | 'credit', number: string, extra: { creditFor?: string; reason?: string; issuedAt?: string } = {}) {
     const run = signing.current.catch(() => undefined).then(async () => {
       const z = await flushPending();
+      if (o.training) return null; // a practice sale is never a tax invoice
       if (!signsNow(boot, z) || !zkey.current || !z || !boot?.zatca) return null;
       const r = signNext(boot.zatca.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
         kind, number, uuid: uuid(), lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, discountH: o.discount_h, ...extra,

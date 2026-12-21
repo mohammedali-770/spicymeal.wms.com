@@ -75,6 +75,8 @@ export function CashierLogin({ till }: { till: PosTill }) {
   const [pin, setPin] = useState('');
   const [wrong, setWrong] = useState(false);
   const cashiers = till.boot?.cashiers ?? [];
+  const fixed = !!till.boot?.terminal.training; // a training till is always in training mode
+  const [switchErr, setSwitchErr] = useState<string | null>(null);
   const press = async (d: string) => {
     setWrong(false);
     const next = d === '⌫' ? pin.slice(0, -1) : (pin + d).slice(0, 4);
@@ -100,6 +102,17 @@ export function CashierLogin({ till }: { till: PosTill }) {
             </Pressable>
           ) : <View key={i} style={[s.key, { borderWidth: 0, backgroundColor: 'transparent' }]} />)}
         </View>
+        {fixed ? null : (
+          <View style={{ gap: 6, marginTop: space.sm }}>
+            <Button kind={till.training ? 'primary' : 'plain'} icon="school"
+              label={till.training ? t('Leave training mode') : t('Practise in training mode')}
+              onPress={() => { setSwitchErr(null); void till.setTraining(!till.training).catch((e: Error) => setSwitchErr(e.message)); }} />
+            <T muted size="sm" style={{ textAlign: 'center' }}>
+              {till.training ? t('Sales now are practice: not real, no tax invoice, not in the reports.') : t('For new staff: practice sales on this iPad, kept apart from real ones.')}
+            </T>
+            {switchErr ? <Note tone="bad">{t(switchErr)}</Note> : null}
+          </View>
+        )}
       </Card>
     </ScrollView>
   );
@@ -132,16 +145,23 @@ export function TillStrip({ till, actions }: { till: PosTill; actions?: ReactNod
   const { t } = useSession();
   const b = till.boot;
   return (
+    <View>
+    {till.training ? (
+      <View style={s.training} accessibilityRole="alert">
+        <T weight="700" color="#fff">{t('TRAINING MODE · practice sales, not real')}</T>
+      </View>
+    ) : null}
     <View style={s.strip}>
       <View style={[ui.row, { flexWrap: 'wrap', flex: 1 }]}>
         <T weight="700">{b ? `${b.terminal.letter} · ${b.terminal.name}` : '…'}</T>
         <T muted>{b?.terminal.branch_name ?? ''}</T>
-        {b?.terminal.training ? <Badge tone="warn" label={t('Training till')} /> : null}
+        {b?.terminal.training ? <Badge tone="warn" label={t('Training till')} /> : till.training ? <Badge tone="warn" label={t('Training mode')} /> : null}
         {till.cashier ? <Badge tone="info" label={till.cashier.name} /> : null}
         {till.waiting ? <Badge tone="warn" label={t('{n} waiting to send', { n: till.waiting })} /> : <Badge tone="ok" label={t('All sent')} />}
         {till.lastSync && !till.lastSync.ok ? <Badge tone="bad" label={t('Offline')} /> : null}
       </View>
       {actions}
+    </View>
     </View>
   );
 }
@@ -158,5 +178,6 @@ const s = StyleSheet.create({
   amount: { borderWidth: 1, borderColor: color.line, borderRadius: radius.md, backgroundColor: color.goldTint, paddingVertical: 10 },
   keySmall: { height: 52 },
   key: { width: '30%', height: 64, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadow.btn },
+  training: { backgroundColor: color.warn, paddingVertical: 6, alignItems: 'center' },
   strip: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: color.panel2, borderBottomWidth: 1, borderBottomColor: color.line },
 });
