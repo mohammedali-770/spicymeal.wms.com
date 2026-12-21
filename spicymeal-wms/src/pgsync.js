@@ -82,7 +82,7 @@ function translate(sql) {
   let code = masked;
   const head = code.trim().toUpperCase();
   if (/^PRAGMA\b/.test(head)) { const r = { skip: true }; cache.set(sql, r); return r; }
-  code = code.replace(/\bBEGIN\s+(IMMEDIATE|EXCLUSIVE|DEFERRED)\b/gi, 'BEGIN');
+  code = code.replace(/\bBEGIN\s+(IMMEDIATE|EXCLUSIVE)\b/gi, 'BEGIN; SELECT pg_advisory_xact_lock(727002)').replace(/\bBEGIN\s+DEFERRED\b/gi, 'BEGIN');
 
   // INSERT OR IGNORE → INSERT ... ON CONFLICT DO NOTHING
   let ignore = false;

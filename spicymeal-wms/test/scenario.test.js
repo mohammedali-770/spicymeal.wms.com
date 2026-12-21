@@ -1349,7 +1349,7 @@ test('photos: only the owning branch can add them, and only real images', async 
     const res = await fetch(`${base}/api/photos/${p.id}`, { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } });
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'image/png');
-  } finally { server.close(); require('node:fs').rmSync(db.uploadsDir, { recursive: true, force: true }); }
+  } finally { server.close(); if (db.uploadsDir) require('node:fs').rmSync(db.uploadsDir, { recursive: true, force: true }); }
 });
 
 test('expiry dates: what is on the shelf is estimated oldest-first; daily count list', () => {

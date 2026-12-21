@@ -60,6 +60,13 @@ TEST_DATABASE_URL=postgresql://localhost/wms_test npm test
 ```
 
 Each test gets its own empty schema. The SQLite file-backup test is skipped there.
+If the local Postgres asks for a password, put the user and password in the address (`postgresql://user:password@localhost/wms_test`).
+
+## One writer at a time
+
+SQLite lets one write transaction run at a time. On Postgres every app transaction (`BEGIN IMMEDIATE` in `src/db.js`) takes the
+same transaction lock (`pg_advisory_xact_lock(727002)`, added in `src/pgsync.js`), so two Vercel functions that change stock at the
+same moment run one after the other instead of both reading the old quantity. The lock ends with the transaction.
 
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
