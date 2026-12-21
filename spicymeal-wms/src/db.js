@@ -1678,6 +1678,105 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
+-- Branch POS (iPad tills inside the WMS app). Money in halalas (_h). Each iPad is a terminal of one branch with its own till
+-- letter; it sells offline and sends its shifts and orders later, each identified by the uuid the iPad gave it, so a batch
+-- sent twice is stored once. Orders and shifts are never deleted; an order only moves from PAID to VOIDED or REFUNDED.
+CREATE TABLE IF NOT EXISTS pos_terminals (
+  id INTEGER PRIMARY KEY,
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  name TEXT NOT NULL,
+  letter TEXT NOT NULL,                        -- the till letter at the start of each invoice number (A, B…)
+  training INTEGER NOT NULL DEFAULT 0,         -- a training till: its sales are kept apart and never counted as sales
+  active INTEGER NOT NULL DEFAULT 1,
+  pair_code_hash TEXT,                         -- one-time code typed on the iPad to link it; cleared once used
+  pair_expires_at TEXT,
+  key_hash TEXT UNIQUE,                        -- the iPad's own secret, sent with every sync (only its hash is kept)
+  paired_at TEXT, paired_by INTEGER REFERENCES users(id),
+  last_seen_at TEXT,
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL,
+  UNIQUE (branch_id, letter)
+);
+-- The cashiers who sell on a branch's tills. A cashier signs in on the iPad by tapping their name and typing a 4-digit PIN.
+-- The PIN is checked on the iPad itself (it must work offline), so the iPad gets the salt and hash; the hash is
+-- sha256(salt + ':' + PIN). Only a linked till signed in with its branch login receives them.
+CREATE TABLE IF NOT EXISTS pos_cashiers (
+  id INTEGER PRIMARY KEY,
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  name TEXT NOT NULL,
+  pin_salt TEXT NOT NULL,
+  pin_hash TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  pin_set_at TEXT NOT NULL, pin_set_by INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL,
+  UNIQUE (branch_id, name)
+);
+-- A shift belongs to the cashier who opened it, not to one iPad: the cashier may sell on several tills of the branch, and
+-- the cash stays theirs (terminal_id is where it was opened). It is closed with a blind count.
+CREATE TABLE IF NOT EXISTS pos_shifts (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),          -- the cashier whose shift it is
+  training INTEGER NOT NULL DEFAULT 0,         -- opened on a training till: practice only, kept apart from real shifts
+  closed_cashier_id INTEGER REFERENCES pos_cashiers(id),
+  opened_by INTEGER REFERENCES users(id), opened_at TEXT NOT NULL,
+  opening_cash_h INTEGER NOT NULL DEFAULT 0,
+  closed_by INTEGER REFERENCES users(id), closed_at TEXT,
+  cash_counted_h INTEGER,                      -- what the cashier counted at closing; the expected cash is worked out from the orders
+  note TEXT,
+  received_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pos_orders (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  shift_uuid TEXT,
+  seq INTEGER NOT NULL,                        -- counts up on each iPad; the receipt number is letter + seq
+  order_no TEXT NOT NULL,
+  order_type TEXT NOT NULL CHECK (order_type IN ('PICKUP','DINE_IN','DELIVERY','CALL_CENTER','APP','AGGREGATOR')),
+  status TEXT NOT NULL CHECK (status IN ('PAID','VOIDED','REFUNDED')),
+  training INTEGER NOT NULL DEFAULT 0,         -- sold on a training till
+  created_at TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
+  cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),          -- the cashier signed in on the iPad
+  status_cashier_id INTEGER REFERENCES pos_cashiers(id),            -- the cashier who voided or refunded it
+  customer_name TEXT, customer_phone TEXT, note TEXT,
+  subtotal_h INTEGER NOT NULL,                 -- lines, VAT included (menu prices include VAT)
+  discount_h INTEGER NOT NULL DEFAULT 0,
+  total_h INTEGER NOT NULL,                    -- subtotal less discount, VAT included
+  vat_h INTEGER NOT NULL,                      -- the VAT inside total_h (15/115)
+  status_at TEXT, status_by INTEGER REFERENCES users(id), status_reason TEXT,
+  received_at TEXT NOT NULL,
+  UNIQUE (terminal_id, seq)
+);
+CREATE INDEX IF NOT EXISTS ix_pos_orders_branch ON pos_orders(branch_id, created_at);
+CREATE TABLE IF NOT EXISTS pos_order_lines (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  seq INTEGER NOT NULL,
+  menu_item_id TEXT, price_id TEXT,            -- LazyWait menu ids while the menu comes from LazyWait
+  name_en TEXT, name_ar TEXT, size TEXT,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  unit_price_h INTEGER NOT NULL,
+  addons TEXT,                                 -- JSON [{name, price_h}]
+  total_h INTEGER NOT NULL,
+  UNIQUE (order_id, seq)
+);
+CREATE TABLE IF NOT EXISTS pos_payments (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  seq INTEGER NOT NULL,
+  method TEXT NOT NULL CHECK (method IN ('CASH','CARD','OTHER')),
+  brand TEXT,                                  -- Mada, Visa… for a card; the name for other
+  amount_h INTEGER NOT NULL,
+  reference TEXT,
+  UNIQUE (order_id, seq)
+);
+CREATE TRIGGER IF NOT EXISTS pos_orders_no_delete BEFORE DELETE ON pos_orders BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_lines_no_delete BEFORE DELETE ON pos_order_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_payments_no_delete BEFORE DELETE ON pos_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_shifts_no_delete BEFORE DELETE ON pos_shifts BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 ` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
