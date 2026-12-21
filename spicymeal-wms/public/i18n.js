@@ -9,6 +9,14 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // ── HR: menus, applications and roles ──
+  'Me': 'أنا', 'Clock In & Out': 'تسجيل الحضور والانصراف', 'My Attendance': 'حضوري', 'My Leave': 'إجازاتي', 'My Payslips': 'قسائم راتبي', 'My Requests': 'طلباتي',
+  'My Team Today': 'فريقي اليوم', 'Team Requests': 'طلبات الفريق', 'My Team': 'فريقي', 'Employee Files': 'ملفات الموظفين', 'HR Overview': 'نظرة عامة على الموارد البشرية',
+  'Clock-in Phones': 'جوالات تسجيل الحضور', 'Employees': 'الموظفون', 'Attendance Months': 'أشهر الحضور', 'Leave & Holidays': 'الإجازات والعطل الرسمية', 'Payroll': 'الرواتب',
+  'Advances': 'السلف', 'End of Service': 'نهاية الخدمة', 'Employee Documents': 'مستندات الموظفين', 'HR Reports': 'تقارير الموارد البشرية', 'HR Settings': 'إعدادات الموارد البشرية',
+  'HR Manager': 'مدير الموارد البشرية', 'Employee': 'موظف', 'Employee (self-service only)': 'موظف (الخدمة الذاتية فقط)',
+  'Clock in and out, your attendance, leave, payslips and requests.': 'تسجيل الحضور والانصراف، وحضورك وإجازاتك وقسائم راتبك وطلباتك.',
+  'Employees, attendance, leave, payroll and end of service.': 'الموظفون والحضور والإجازات والرواتب ونهاية الخدمة.',
   // ── Branch POS (test system) ──
   'Branch POS': 'نقاط البيع في الفروع',
   // Branch POS: add-ons and discounts
