@@ -1508,6 +1508,17 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- The WMS's own sign-in to LazyWait (OAuth, read-only scope), made once by the administrator in Settings. One row ('main').
+-- Access and refresh tokens are kept encrypted (AES-256-GCM, key from LW_TOKEN_KEY or derived from CRON_SECRET), never in clear.
+-- pending_* holds one sign-in in progress (a hash of its state, the encrypted PKCE verifier) for ten minutes.
+CREATE TABLE IF NOT EXISTS lw_oauth (
+  id TEXT PRIMARY KEY,
+  auth_server TEXT, client_id TEXT, redirect_uri TEXT,
+  access_enc TEXT, refresh_enc TEXT, expires_at TEXT, scope TEXT,
+  connected_by INTEGER REFERENCES users(id), connected_at TEXT,
+  last_ok_at TEXT, last_error TEXT, refresh_lock_until TEXT,
+  pending_state TEXT, pending_verifier_enc TEXT, pending_user INTEGER REFERENCES users(id), pending_expires TEXT
+);
 -- Cash collection: the cash collector takes the cash of a branch's till closings, counts it against what the cashiers reported,
 -- and later puts several handovers into one bank deposit.
 CREATE TABLE IF NOT EXISTS cash_handovers (
@@ -1667,7 +1678,7 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
-` + require('./hrschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -1900,7 +1911,9 @@ const LATE_COLUMNS = {
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
-  bank_accounts: ['import_layout TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
+  bank_accounts: ['import_layout TEXT'],
+  // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
   let changed = false;

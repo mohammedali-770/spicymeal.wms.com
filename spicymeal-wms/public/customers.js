@@ -173,7 +173,7 @@ async function crmHealth(main, top) {
   const h = await GET('/api/crm/health');
   const name = Object.fromEntries((h.branches || []).map((b) => [b.id, b.name]));
   main.innerHTML = top + `<div class="stack">
-    ${!h.lazywait_connected ? '<div class="note warn">LazyWait is not connected yet. The server needs LazyWait’s address and a read-only key (LW_MCP_URL, LW_MCP_TOKEN).</div>' : ''}
+    ${!h.lazywait_connected ? '<div class="note warn">LazyWait is not connected yet. The administrator connects it in Settings.</div>' : ''}
     ${!h.keys_set ? '<div class="note warn">The keys for customer numbers are not set (CUSTOMER_KEY_SECRET, CRM_PHONE_ENC_KEY). Keep an offline copy of both.</div>' : ''}
     <div class="tiles"><div class="card tile"><div class="v" data-noi18n>${h.complete_through ? fmtDate(h.complete_through) : '—'}</div><div class="l">Complete from the history start through</div></div>
       <div class="card tile"><div class="v" data-noi18n>${crmNum(h.orders_not_read)}</div><div class="l">Orders whose customer and lines are not read yet</div></div>

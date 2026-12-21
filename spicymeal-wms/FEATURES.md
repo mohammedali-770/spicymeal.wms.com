@@ -298,6 +298,13 @@ Each person has their own login and sees only the applications and screens their
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
   a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
+  (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
+- **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
+  with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
+  Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
+  If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
+  still works if LazyWait ever gives one.
 - **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
@@ -411,6 +418,23 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
+## Email
+
+- **Email inside the system, like Outlook.** Folders on the left, the list in the middle and the email being read
+  on the right (one at a time on a phone). Search a folder, show only unread, flag, mark unread, move to another
+  folder, and delete (to Deleted first; from Deleted for good).
+- **Writing.** New email, reply, reply all and forward (the original attachments go along). A formatting bar
+  (bold, italic, lists, quote, alignment, right-to-left, links, size and colour), Cc and Bcc, files up to 3 MB in
+  one email, Save draft, and Ctrl+Enter to send. Drafts open again from the Drafts folder.
+- **Mailboxes.** Everyone except drivers and employees can connect their own work address (Zoho, GoDaddy,
+  Hostinger, cPanel or any IMAP/SMTP host). The administrator adds shared mailboxes such as purchasing@ and
+  chooses the people or jobs who may open them. Each mailbox has its own sender name, signature and the choice to
+  keep a copy of sent email in Sent. The connection is checked before it is saved.
+- **Privacy.** Mail stays on the mail host and is read live; nothing of it is copied into the system's database.
+  The mailbox password is kept encrypted. Pictures from the internet inside an email are not loaded (pictures
+  sent inside the email are shown), and nothing in an email can run.
+- **Hosted system.** Needs the `MAIL_KEY` setting (see `deploy/VERCEL-SUPABASE.md`).
+
 ## Help on every screen
 
 - **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic.
@@ -469,7 +493,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers and Sales Intelligence: the automatic sync waits for LazyWait's address and read-only key for the ERP (LW_MCP_URL, LW_MCP_TOKEN).
+- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).

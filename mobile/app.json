@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "SpicyMeal",
+    "slug": "first-taste",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.firsttaste.spicymeal",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock SpicyMeal with Face ID instead of typing your password.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "SpicyMeal uses the camera to scan item barcodes and to take photos for orders and maintenance jobs."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F3ED",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.firsttaste.spicymeal",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-localization",
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F7F3ED",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock SpicyMeal with Face ID instead of typing your password."
+        }
+      ]
+    ],
+    "scheme": "spicymeal",
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "https://spicymeal-wms.vercel.app",
+      "eas": {
+        "projectId": "2a22e9f5-0877-4746-8acf-2fced6f57ffb"
+      }
+    },
+    "owner": "spicy-meal"
+  }
+}

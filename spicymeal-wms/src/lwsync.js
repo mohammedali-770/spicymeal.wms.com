@@ -63,10 +63,10 @@ function mapOrder(o, { rules, cutoffOf, secret, detail = null, nowIso }) {
 }
 
 function startRun(db, kind, from, to, nowMs) {
-  return db.prepare("INSERT INTO lw_sync_runs (kind, started_at, status, date_from, date_to) VALUES (?, ?, 'RUNNING', ?, ?)").run(kind, isoNow(nowMs), from, to).lastInsertRowid;
+  return db.prepare("INSERT INTO lw_sync_runs (kind, started_at, status, date_from, date_to, heartbeat_at) VALUES (?, ?, 'RUNNING', ?, ?, ?)").run(kind, isoNow(nowMs), from, to, isoNow(Date.now())).lastInsertRowid;
 }
 function endRun(db, id, status, counts, note, nowMs, failedBranches = null) {
-  db.prepare('UPDATE lw_sync_runs SET status=?, finished_at=?, orders=?, details=?, requests=?, note=?, failed_branches=? WHERE id=?')
+  db.prepare('UPDATE lw_sync_runs SET status=?, finished_at=?, orders=?, details=?, requests=?, note=?, failed_branches=?, resume=NULL WHERE id=?')
     .run(status, isoNow(nowMs), counts.orders || 0, counts.details || 0, counts.requests || 0, note ? String(note).slice(0, 300) : null,
       failedBranches && failedBranches.length ? JSON.stringify(failedBranches) : null, id);
 }
@@ -84,24 +84,41 @@ async function branches(db, source, retry, nowIso) {
   return out;
 }
 
-/** List pass for calendar days [from, to]. Returns counts; a branch-day that fails after retries is reported, the rest go on. */
-async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep, urgent = true } = {}) {
-  // last_listed_at is set to exactly this run's started_at (same nowMs): the Driver Tracker relies on that to tell orders that vanished.
-  const nowIso = isoNow(nowMs);
-  const run = startRun(db, kind, from, to, nowMs);
-  const counts = { orders: 0, requests: 0 };
-  const failed = [];
+/** List pass for calendar days [from, to]. Returns counts; a branch-day that fails after retries is reported, the rest go on.
+ *  deadline (ms since epoch): the pass stops before starting a branch-day or a detail read past it, keeps where it stopped in the
+ *  run (resume, heartbeat_at) and returns { stopped: true }. Called again with runId, it goes on from there (Vercel gives a call
+ *  60 seconds; the scheduler continues a stopped or cut-off run on the next minute). */
+async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.now(), sleep, urgent = true, deadline = Infinity, runId = null } = {}) {
+  let run, st, nowIso;
+  if (runId) {
+    const r = db.prepare('SELECT * FROM lw_sync_runs WHERE id = ?').get(runId);
+    run = r.id; kind = r.kind; from = r.date_from; to = r.date_to;
+    // last_listed_at stays exactly the run's started_at: the Driver Tracker relies on that to tell orders that vanished.
+    nowIso = r.started_at;
+    try { st = r.resume ? JSON.parse(r.resume) : null; } catch { st = null; }
+    db.prepare('UPDATE lw_sync_runs SET heartbeat_at=? WHERE id=?').run(isoNow(Date.now()), run);   // taken: no other call goes on with it
+  } else {
+    nowIso = isoNow(nowMs);
+    run = startRun(db, kind, from, to, nowMs);
+  }
+  st ||= { phase: 'list', day: from, done: [], counts: { orders: 0, requests: 0, kept_archive: 0 }, failed: [], failedBranches: [], touched: [] };
+  const counts = st.counts;
+  const failed = st.failed, failedBranches = st.failedBranches;
+  const touched = new Set(st.touched);
   const retry = (fn) => LW.withRetry(async () => { counts.requests++; return fn(); }, sleep ? { sleep } : {});
+  const save = (paused = false) => { st.touched = [...touched]; saveProgress(db, run, st, { paused }); };
+  let progressed = false;   // every call does at least one piece of work, so a run always moves on
+  const late = () => progressed && Date.now() >= deadline;
   try {
     const ids = await branches(db, source, retry, nowIso);
     const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
     const archived = db.prepare("SELECT 1 FROM lw_orders WHERE order_ref = ? AND origin = 'ARCHIVE'");
     const listedArchive = db.prepare('UPDATE lw_orders SET last_listed_at = ? WHERE order_ref = ?');
-    const failedBranches = [];
-    const touched = new Set();
-    counts.kept_archive = 0;
-    for (let day = from; day <= to; day = S.addDays(day, 1)) {
+    for (; st.phase === 'list' && st.day <= to; st.day = S.addDays(st.day, 1), st.done = []) {
+      const day = st.day;
       for (const id of ids) {
+        if (st.done.includes(id)) continue;
+        if (late()) { save(true); return { run, ...counts, failed, stopped: true }; }
         try {
           const orders = [];
           let cursor = null, pages = 0;
@@ -127,23 +144,35 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
             db.exec('COMMIT');
           } catch (e) { db.exec('ROLLBACK'); throw e; }
         } catch (e) { failed.push(`${id} ${day}: ${e.code || e.message}`.slice(0, 80)); failedBranches.push({ lw_branch: id, day }); }
+        st.done.push(id);
+        progressed = true;
+        save();
       }
     }
+    st.phase = 'detail';
     // urgent detail: Delivery drivers needs payments and staff yes/no the same day for generic deliveries (dtrules.needsDetail)
     if (urgent && kind === 'HOURLY') {
       const secret = S.secretFromEnv();
-      const todo = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
-                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to).filter((o) => DR.needsDetail(o)).slice(0, MAX_URGENT_DETAIL);
-      counts.details = 0;
+      const all = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
+                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to);
+      counts.details ||= 0;
+      st.tried ||= [];
+      // the cap is for the whole run, continuations included: details already read and orders that could not be read count
+      const tried = new Set(st.tried);
+      const budget = Math.max(0, MAX_URGENT_DETAIL - counts.details - st.tried.length);
+      const todo = all.filter((o) => !tried.has(o.order_ref) && DR.needsDetail(o)).slice(0, budget);
       for (const { order_ref } of todo) {
+        if (late()) { save(true); return { run, ...counts, failed, stopped: true }; }
         let d;
-        try { d = await retry(() => source.getOrder(order_ref)); } catch { failed.push(`detail ${order_ref.slice(0, 8)}`); continue; }
-        if (!d || !d.order_ref || !d.date) continue;
+        try { d = await retry(() => source.getOrder(order_ref)); } catch { failed.push(`detail ${order_ref.slice(0, 8)}`); st.tried.push(order_ref); progressed = true; continue; }
+        if (!d || !d.order_ref || !d.date) { st.tried.push(order_ref); progressed = true; continue; }
         const m = mapOrder(d, { rules, cutoffOf, secret, detail: d, nowIso });
         w.write(m.row, m.payments, m.items, nowIso);
         for (const fn of phoneHooks) { try { fn(db, order_ref, d.customer_phone ?? null); } catch (e) { console.error('Phone hook failed:', e.message); } }
         touched.add(`${m.row.lw_branch}|${m.row.biz_date}`);
         counts.details++;
+        progressed = true;
+        if (counts.details % 20 === 0) save();
       }
     }
     rebuildTouched(db, touched);
@@ -153,6 +182,14 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
     throw e;
   }
   return { run, ...counts, failed };
+}
+
+/** Where a run stopped, and that it is alive (the scheduler continues a run whose heartbeat is older than STALE_MS). */
+// paused: the run stopped at its deadline on purpose, so the next call may go on with it straight away (no heartbeat to wait out).
+function saveProgress(db, run, st, { paused = false } = {}) {
+  const c = st.counts || {};
+  db.prepare('UPDATE lw_sync_runs SET resume=?, heartbeat_at=?, orders=?, details=?, requests=? WHERE id=?')
+    .run(JSON.stringify(st), paused ? null : isoNow(Date.now()), c.orders || 0, c.details || 0, c.requests || 0, run);
 }
 
 function rebuildTouched(db, touched) {
@@ -167,22 +204,39 @@ function rebuildTouched(db, touched) {
  * Night pass: get_order for up to `limit` orders without detail, newest days first, from `detailFrom` on (Riyadh calendar day).
  * Archive orders from detailFrom on are read too (menu lines; phones for Customer insights' hook).
  */
-async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01', nowMs = Date.now(), sleep, secret = S.secretFromEnv() } = {}) {
+async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01', nowMs = Date.now(), sleep, secret = S.secretFromEnv(), deadline = Infinity, runId = null } = {}) {
   const nowIso = isoNow(nowMs);
-  const run = startRun(db, 'NIGHT', detailFrom, riyadhDay(nowMs), nowMs);
-  const counts = { orders: 0, details: 0, requests: 0 };
+  let run = runId, counts = { orders: 0, details: 0, requests: 0 }, failuresBefore = 0, tried = [];
+  if (runId) {   // going on with tonight's pass (it stopped at the deadline or was cut off)
+    const r = db.prepare('SELECT * FROM lw_sync_runs WHERE id = ?').get(runId);
+    counts = { orders: 0, details: r.details || 0, requests: r.requests || 0 };
+    db.prepare('UPDATE lw_sync_runs SET heartbeat_at=? WHERE id=?').run(isoNow(Date.now()), runId);
+    try { const st = JSON.parse(r.resume || '{}'); failuresBefore = st.failures || 0; tried = Array.isArray(st.tried) ? st.tried : []; } catch { /* none */ }
+    limit = Math.max(0, limit - counts.details - tried.length);
+  } else run = startRun(db, 'NIGHT', detailFrom, riyadhDay(nowMs), nowMs);
   const retry = (fn) => LW.withRetry(async () => { counts.requests++; return fn(); }, sleep ? { sleep } : {});
   // archive orders are read too: the archive has no menu lines, and Customer insights needs their phones (via its hook)
   const origins = "('SYNC','ARCHIVE')";
+  // orders that could not be read earlier tonight are skipped, so a continuation reaches the others (the LIMIT leaves room for them)
+  const triedSet = new Set(tried);
   const todo = db.prepare(`SELECT order_ref FROM lw_orders WHERE detail_at IS NULL AND origin IN ${origins} AND cal_date >= ? AND cal_date < ?
-                           ORDER BY cal_date DESC, order_ref LIMIT ?`).all(detailFrom, riyadhDay(nowMs), limit);
+                           ORDER BY cal_date DESC, order_ref LIMIT ?`).all(detailFrom, riyadhDay(nowMs), limit + tried.length)
+    .filter((o) => !triedSet.has(o.order_ref)).slice(0, limit);
   const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
   const touched = new Set();
-  let failures = 0;
+  let failures = failuresBefore;
+  const save = (paused = false) => saveProgress(db, run, { counts, failures, tried }, { paused });
+  let progressed = false;   // at least one order per call
   for (const { order_ref } of todo) {
+    if (progressed && Date.now() >= deadline) {
+      rebuildTouched(db, touched);
+      save(true);
+      return { run, ...counts, failures, stopped: true };
+    }
     let d;
-    try { d = await retry(() => source.getOrder(order_ref)); } catch (e) { failures++; if (failures > 50) break; continue; }
-    if (!d || !d.order_ref || !d.date) { failures++; continue; }
+    progressed = true;
+    try { d = await retry(() => source.getOrder(order_ref)); } catch (e) { failures++; tried.push(order_ref); save(); if (failures > 50) break; continue; }
+    if (!d || !d.order_ref || !d.date) { failures++; tried.push(order_ref); save(); continue; }
     const before = db.prepare('SELECT origin, channel_group, channel FROM lw_orders WHERE order_ref = ?').get(order_ref);
     const m = mapOrder(d, { rules, cutoffOf, secret, detail: d, nowIso });
     if (before && before.origin === 'ARCHIVE') {
@@ -196,6 +250,7 @@ async function detailPass(db, source, { limit = 20000, detailFrom = '2026-10-01'
     for (const fn of phoneHooks) { try { fn(db, order_ref, d.customer_phone ?? null); } catch (e) { console.error('Phone hook failed:', e.message); } }
     touched.add(`${m.row.lw_branch}|${m.row.biz_date}`);
     counts.details++;
+    if (counts.details % 25 === 0) save();
   }
   rebuildTouched(db, touched);
   endRun(db, run, failures ? 'PARTIAL' : 'OK', counts, failures ? `${failures} orders could not be read` : null, Date.now());
@@ -264,39 +319,74 @@ async function syncMenu(db, source, { nowMs = Date.now() } = {}) {
 }
 
 /**
- * Scheduler, called every minute by the server. Hourly at :05 → list pass for yesterday and today. At 05:30 Riyadh (after the 04:00
- * business-day cut-off) → night pass, the day check of the last 3 calendar days, the menu, and the after-night hook (alerts).
- * The first time (no sync run yet) a backfill from SI_SYNC_FROM (default 2026-10-01) to today runs, one week per hour.
+ * Scheduler, called every minute by the server (on Vercel by /api/cron/minute, which has 60 seconds). Each call does one piece of
+ * work until `deadline` and stops; a run that stopped (or was cut off) is continued on the next call from where it stopped.
+ *   1. an unfinished list run (hourly first, then a manual one, then the backfill) whose heartbeat is older than STALE_MS
+ *   2. the hourly list pass for yesterday and today, from :05 each hour
+ *   3. the backfill from SI_SYNC_FROM (default 2026-10-01), one week per run, until it reaches yesterday
+ *   4. from 05:30 Riyadh (after the 04:00 business-day cut-off): the night detail pass (continued until done), then the day check
+ *      of the last 3 calendar days, then the menu and the after-night hook (alerts), each in its own call
  */
+const STALE_MS = 75e3;          // a run's heartbeat moves after every branch-day (or every 20 detail reads)
+const GIVE_UP_MS = 26 * 3600e3; // a run not finished within this is closed as FAILED
 function scheduler(db, source, { log = console, env = process.env, afterNight = null } = {}) {
   let running = false;
   const from = env.SI_SYNC_FROM || '2026-10-01';
   const limit = Number(env.SI_DETAIL_PER_NIGHT || 20000);
   const detailFrom = env.SI_DETAIL_FROM || from;
-  return async function tick(nowMs = Date.now()) {
+  const meta = (k) => db.prepare('SELECT value FROM app_meta WHERE key = ?').get(k)?.value || null;
+  const setMeta = (k, v) => db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, v);
+  return async function tick(nowMs = Date.now(), { deadline = Infinity } = {}) {
     if (running || !source) return null;
     const local = new Date(nowMs + 3 * 3600e3);
     const hh = local.getUTCHours(), mm = local.getUTCMinutes();
     const today = riyadhDay(nowMs), yesterday = S.addDays(today, -1);
     const hourKey = `${today}T${String(hh).padStart(2, '0')}`;
+    const realNow = Date.now();
     running = true;
     try {
-      // backfill, one week at a time, until it reaches yesterday
+      // runs nobody will finish: too old, or an hourly pass replaced by a later one
+      db.prepare("UPDATE lw_sync_runs SET status='FAILED', finished_at=?, note='Not finished in time', resume=NULL WHERE status='RUNNING' AND started_at < ?")
+        .run(isoNow(realNow), isoNow(realNow - GIVE_UP_MS));
+      const lastHourly = db.prepare("SELECT max(id) id FROM lw_sync_runs WHERE kind='HOURLY'").get().id;
+      if (lastHourly) db.prepare("UPDATE lw_sync_runs SET status='FAILED', finished_at=?, note='Replaced by a later hourly pass', resume=NULL WHERE kind='HOURLY' AND status='RUNNING' AND id < ?").run(isoNow(realNow), lastHourly);
+      const stale = isoNow(realNow - STALE_MS);
+      // 1. go on with a list run that stopped or was cut off
+      const open = db.prepare(`SELECT id FROM lw_sync_runs WHERE status='RUNNING' AND kind IN ('HOURLY','MANUAL','BACKFILL') AND (heartbeat_at IS NULL OR heartbeat_at < ?)
+                               ORDER BY CASE kind WHEN 'HOURLY' THEN 0 WHEN 'MANUAL' THEN 1 ELSE 2 END, id DESC LIMIT 1`).get(stale);
+      if (open) return await listPass(db, source, null, null, { runId: open.id, deadline });
+      const busy = (kind) => db.prepare("SELECT 1 FROM lw_sync_runs WHERE status='RUNNING' AND kind = ?").get(kind);
+      // 2. the hourly pass
+      if (mm >= 5 && !db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='HOURLY' AND substr(started_at,1,13) = ?").get(new Date(Date.parse(`${hourKey}:00:00+03:00`)).toISOString().slice(0, 13))) {
+        return await listPass(db, source, yesterday, today, { kind: 'HOURLY', nowMs, deadline });
+      }
+      // 3. the backfill, one week at a time, until it reaches yesterday
       const done = db.prepare("SELECT max(date_to) d FROM lw_sync_runs WHERE kind='BACKFILL' AND status IN ('OK','PARTIAL')").get().d;
       const next = done ? S.addDays(done, 1) : from;
-      if (next < yesterday && mm >= 5 && !db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='BACKFILL' AND started_at >= ?").get(new Date(nowMs - 50 * 60e3).toISOString())) {
+      if (next < yesterday && !busy('BACKFILL')) {
         const to = S.addDays(next, 6) < yesterday ? S.addDays(next, 6) : S.addDays(yesterday, -1);
-        return await listPass(db, source, next, to, { kind: 'BACKFILL', nowMs });
+        return await listPass(db, source, next, to, { kind: 'BACKFILL', nowMs, deadline });
       }
-      if (mm >= 5 && !db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='HOURLY' AND substr(started_at,1,13) = ?").get(new Date(Date.parse(`${hourKey}:00:00+03:00`)).toISOString().slice(0, 13))) {
-        return await listPass(db, source, yesterday, today, { kind: 'HOURLY', nowMs });
-      }
-      if ((hh > 5 || (hh === 5 && mm >= 30)) && !db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND started_at >= ?").get(new Date(Date.parse(`${today}T05:00:00+03:00`)).toISOString())) {
-        const r = await detailPass(db, source, { limit, detailFrom, nowMs });
-        await reconcile(db, source, S.addDays(today, -3), yesterday, { nowMs });
-        try { await syncMenu(db, source, { nowMs }); } catch (e) { log.error('Menu sync failed:', e.code || e.message); }
-        if (afterNight) { try { afterNight(db, nowMs); } catch (e) { log.error('After-night job failed:', e.message); } }
-        return r;
+      // 4. the night: detail pass, then the day check, then the menu and the alerts
+      if (hh > 5 || (hh === 5 && mm >= 30)) {
+        const since = new Date(Date.parse(`${today}T05:00:00+03:00`)).toISOString();
+        const night = db.prepare("SELECT id, status, heartbeat_at FROM lw_sync_runs WHERE kind='NIGHT' AND started_at >= ? ORDER BY id DESC LIMIT 1").get(since);
+        if (!night) return await detailPass(db, source, { limit, detailFrom, nowMs, deadline });
+        if (night.status === 'RUNNING') {
+          if (night.heartbeat_at && night.heartbeat_at >= stale) return null;   // still being worked on
+          return await detailPass(db, source, { limit, detailFrom, nowMs, deadline, runId: night.id });
+        }
+        if (meta('lw.night_checked') !== today) {
+          const r = await reconcile(db, source, S.addDays(today, -3), yesterday, { nowMs });
+          setMeta('lw.night_checked', today);
+          return r;
+        }
+        if (meta('lw.night_after') !== today) {
+          setMeta('lw.night_after', today);
+          try { await syncMenu(db, source, { nowMs }); } catch (e) { log.error('Menu sync failed:', e.code || e.message); }
+          if (afterNight) { try { afterNight(db, nowMs); } catch (e) { log.error('After-night job failed:', e.message); } }
+          return { night_done: true };
+        }
       }
       return null;
     } catch (e) {
@@ -306,4 +396,4 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
   };
 }
 
-module.exports = { MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };
+module.exports = { STALE_MS, MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, scheduler, onPhone, phoneHooks, riyadhDay };
