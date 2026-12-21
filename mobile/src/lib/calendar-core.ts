@@ -16,7 +16,7 @@ export interface CalEvent {
 export interface CalDetail { event: CalEvent; invites: { user_id: number; response: 'YES' | 'NO' | 'MAYBE' | 'INVITED'; name: string }[] }
 
 // The website's colours, in the app's brand where it has its own red.
-export const CAL_COLORS: Record<string, string> = { red: '#81494c', gold: '#d9a032', green: '#15803d', blue: '#1d4ed8', purple: '#7c3aed', teal: '#0f766e', gray: '#6b7280', request: '#b45309' };
+export const CAL_COLORS: Record<string, string> = { red: '#e31937', gold: '#d99a00', green: '#15803d', blue: '#1d4ed8', purple: '#7c3aed', teal: '#0f766e', gray: '#6b7280', request: '#b45309' };
 export const colorOf = (i: Pick<CalItem, 'color' | 'mine' | 'request_id'>) => (i.request_id ? CAL_COLORS.request : CAL_COLORS[i.color ?? ''] ?? (i.mine ? CAL_COLORS.red : CAL_COLORS.blue));
 export const VIS_LABEL: Record<string, [string, string]> = { PRIVATE: ['lock-closed', 'Only me'], PEOPLE: ['people', 'Chosen people'], EVERYONE: ['globe', 'Everyone'] };
 export const VIS_HINT: Record<string, string> = { PRIVATE: 'Only you see it.', PEOPLE: 'The people you choose see it and are asked if they are coming.', EVERYONE: 'Everyone who uses the system sees it — for company events and holidays.' };

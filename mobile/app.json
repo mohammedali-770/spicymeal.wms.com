@@ -72,6 +72,14 @@
           "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "First Taste Co lets you choose a photo of a document, such as a medical report or a renewed ID, to send to HR.",
+          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+          "microphonePermission": false
+        }
+      ],
       "@react-native-community/datetimepicker"
     ],
     "scheme": "spicymeal",
@@ -79,7 +87,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://spicymeal-wms.vercel.app",
+      "apiUrl": "https://portal.spicymeal.com.sa",
       "eas": {
         "projectId": "2a22e9f5-0877-4746-8acf-2fced6f57ffb"
       }
