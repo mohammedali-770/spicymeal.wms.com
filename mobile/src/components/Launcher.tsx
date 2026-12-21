@@ -18,12 +18,14 @@ const POS_ROLES = ['BRANCH', 'ADMIN'];
 // Screens already built into the app open natively; every other screen opens the website inside the app.
 // As more screens are built natively, they are added here.
 const NATIVE: Record<string, Record<string, Href>> = {
-  DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks' },
+  DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock' },
+  EMPLOYEE: { '#/home': '/home/clock' },
+  ALL: { '#/me/clock': '/home/clock' },
   BRANCH: { [POS_HREF]: '/pos' },
   ADMIN: { [POS_HREF]: '/pos' },
 };
 export const openScreen = (href: string, role?: string) => {
-  const native = role ? NATIVE[role]?.[href] : undefined;
+  const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
   if (native) router.navigate(native);
   else router.push({ pathname: '/web', params: { to: href } });
 };

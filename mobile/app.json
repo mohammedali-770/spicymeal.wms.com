@@ -12,9 +12,10 @@
       "infoPlist": {
         "NSFaceIDUsageDescription": "Unlock First Taste Co with Face ID instead of typing your password.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "First Taste Co uses the camera to scan item barcodes and to take photos for orders and maintenance jobs.",
+        "NSCameraUsageDescription": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
         "NSLocalNetworkUsageDescription": "First Taste Co connects to the branch receipt and kitchen printers on the local network.",
-        "NSBluetoothAlwaysUsageDescription": "First Taste Co uses Bluetooth only to reach branch receipt printers."
+        "NSBluetoothAlwaysUsageDescription": "First Taste Co uses Bluetooth only to reach branch receipt printers.",
+        "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out."
       }
     },
     "android": {
@@ -28,7 +29,9 @@
       "package": "com.firsttaste.spicymeal",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.INTERNET"
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "web": {
@@ -53,6 +56,20 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Unlock First Taste Co with Face ID instead of typing your password."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out."
         }
       ]
     ],
