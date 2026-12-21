@@ -298,6 +298,8 @@ Each person has their own login and sees only the applications and screens their
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
   a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
+  (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
   with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
   Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
@@ -336,6 +338,30 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
 - **Menu.** While LazyWait is the branches' POS, the tills sell from the menu and prices read from LazyWait every night.
 - **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts, Tills
   and Cashiers. English and Arabic.
+
+## Spicy Meal App (administrator only)
+
+The admin console of the customer ordering app (repository `mohammedali-770/SMA`, `app.spicymeal.com.sa`), rebuilt inside
+the ERP as its own application on the launcher. Owner decision 20 Dec 2026: a full copy of every screen and every edit,
+built in steps.
+
+- **Step 1, view:** App Overview (a Riyadh day's orders, sales, cancelled, the orders open right now,
+  by branch, type, payment and hour), App Orders (search and filters, 50 a page, each order with its items, payment,
+  discounts and POS state), App Menu (categories, items, sizes, prices), App Branches, App Sales Report (up to 92 days,
+  totals with VAT and discounts, by branch, type, payment and day, printable), App Promo Codes, Comped Customers and
+  App Banners. English and Arabic.
+- **How it reads:** the ERP server calls the app's Supabase database over its REST interface with the app's service key,
+  from the server only (`src/smaclient.js`, `src/sma.js`), reading only. It needs `SMA_SUPABASE_URL` and
+  `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
+- **Step 2, edits through the app's own rules:** move an order to its next status or cancel it (the app refunds a paid
+  card order by itself), resend an order to the POS or mark it handled by hand, pause or resume delivery at a branch,
+  close an item or one size at a branch for a while and reopen it, and add, stop or restore a comped customer. Each edit
+  calls the app's own function as a dedicated app administrator account "ERP" (password and authenticator code held by
+  the server, `src/smaadmin.js`), so every app rule and its own change log run unchanged; the ERP audit log records
+  which person made it (`src/smaedit.js`, action `sma.*`). Needs `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD` and
+  `SMA_ERP_TOTP_SECRET`; without them the screens stay view only and say so.
+- **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
+  integrity, integrations, settings and legal.
 
 ## Reports
 
@@ -417,6 +443,23 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
+## Email
+
+- **Email inside the system, like Outlook.** Folders on the left, the list in the middle and the email being read
+  on the right (one at a time on a phone). Search a folder, show only unread, flag, mark unread, move to another
+  folder, and delete (to Deleted first; from Deleted for good).
+- **Writing.** New email, reply, reply all and forward (the original attachments go along). A formatting bar
+  (bold, italic, lists, quote, alignment, right-to-left, links, size and colour), Cc and Bcc, files up to 3 MB in
+  one email, Save draft, and Ctrl+Enter to send. Drafts open again from the Drafts folder.
+- **Mailboxes.** Everyone except drivers and employees can connect their own work address (Zoho, GoDaddy,
+  Hostinger, cPanel or any IMAP/SMTP host). The administrator adds shared mailboxes such as purchasing@ and
+  chooses the people or jobs who may open them. Each mailbox has its own sender name, signature and the choice to
+  keep a copy of sent email in Sent. The connection is checked before it is saved.
+- **Privacy.** Mail stays on the mail host and is read live; nothing of it is copied into the system's database.
+  The mailbox password is kept encrypted. Pictures from the internet inside an email are not loaded (pictures
+  sent inside the email are shown), and nothing in an email can run.
+- **Hosted system.** Needs the `MAIL_KEY` setting (see `deploy/VERCEL-SUPABASE.md`).
+
 ## Help on every screen
 
 - **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic.
@@ -426,7 +469,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Administration
 
-- **Users.** Add people, switch them off and reset passwords.
+- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.
@@ -450,6 +493,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 - **Own passwords.** Every account starts with its own temporary password and must choose a new one at first
   sign-in. Easy passwords are refused.
+- **Authenticator for administrators.** An administrator signs in with their password and the 6-digit code from an
+  authenticator app (Google or Microsoft Authenticator). The first time, the ERP shows a QR code to scan, and nothing
+  else opens until it is set up. Each code works once, and a wrong code counts like a wrong password. Another
+  administrator can reset it under Users (a lost phone). `ADMIN_MFA=off` on the server turns it off for everyone, only
+  to get back in after a lock-out (`src/mfa.js`).
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
 - **Permissions are checked on the server.** Hiding a screen is not the protection: the server refuses anything

@@ -13,7 +13,8 @@ const R = require('./dtrules');
 const LW = require('./lwsource');
 
 const MAX_DETAIL = 400;          // get_order calls per run, at most
-const STORE_WAIT_MIN = 15;       // a scheduled slot waits this long for the shared store's hourly pass, then reads LazyWait itself
+const STORE_WAIT_MIN = 15;
+const STORE_RUN_WAIT_MIN = 55;  // …and a pass that has started but not finished, this long (reading LazyWait directly would not fit one call on Vercel)       // a scheduled slot waits this long for the shared store's hourly pass, then reads LazyWait itself
 
 // The driver brief allows only these LazyWait calls. lwsource.readOnly may allow more for other modules (Sales Intelligence);
 // the driver collector sees only the methods below, so nothing else can be called from here.
@@ -201,9 +202,12 @@ function scheduler(db, source, { log = console } = {}) {
     if (nowMs - R.slotAt(s.op_date, s.slot) < 60e3) return null;
     if (db.prepare("SELECT 1 FROM dt_runs WHERE op_date=? AND slot=? AND trigger='schedule'").get(s.op_date, s.slot)) return null;
     // when the shared store is installed, give its hourly pass (from minute 5) time to finish before reading LazyWait ourselves
-    if (hasTable(db, 'lw_sync_runs') && nowMs - R.slotAt(s.op_date, s.slot) < STORE_WAIT_MIN * 60e3) {
+    if (hasTable(db, 'lw_sync_runs')) {
       const run = storeRun(db, s.op_date, s.slot);
-      if (!run || run.status === 'RUNNING') return null;
+      const waited = nowMs - R.slotAt(s.op_date, s.slot);
+      // wait for the store's hourly pass; it works in one-minute pieces, so a pass still RUNNING is waited for up to STORE_RUN_WAIT_MIN
+      if (waited < STORE_WAIT_MIN * 60e3 && (!run || run.status === 'RUNNING')) return null;
+      if (run && run.status === 'RUNNING' && waited < STORE_RUN_WAIT_MIN * 60e3) return null;
     }
     running = true;
     try {
