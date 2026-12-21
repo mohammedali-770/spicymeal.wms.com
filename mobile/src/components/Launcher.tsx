@@ -10,10 +10,17 @@ import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
 
+// The POS till lives only in the app (the website has the office side of it), so it gets a tile of its own.
+const POS_HREF = '#app/pos';
+const POS_APP: App = { id: 'pos', name: 'POS till', icon: 'money', desc: 'Sell at the counter on this iPad', single: true, sections: [], screens: [[POS_HREF, 'POS till', 'money']] };
+const POS_ROLES = ['BRANCH', 'ADMIN'];
+
 // Screens already built into the app open natively; every other screen opens the website inside the app.
 // As more screens are built natively, they are added here.
 const NATIVE: Record<string, Record<string, Href>> = {
   DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks' },
+  BRANCH: { [POS_HREF]: '/pos' },
+  ADMIN: { [POS_HREF]: '/pos' },
 };
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] : undefined;
@@ -34,7 +41,7 @@ export function Jewel({ id, icon, size = 44 }: { id: string; icon: string; size?
 export function Launcher() {
   const { user, lang } = useSession();
   const [q, setQ] = useState('');
-  const apps = useMemo(() => (user ? appList(user) : []), [user]);
+  const apps = useMemo(() => (user ? [...(POS_ROLES.includes(user.role) ? [POS_APP] : []), ...appList(user)] : []), [user]);
   const tr = (w: string, n?: number) => trApp(lang, w, n);
   const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', hour12: false }));
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';

@@ -27,14 +27,19 @@ export function T({ children, style, muted, weight = '400', size = 'base', numbe
 }
 
 // The onyx bar at the top of every signed-in screen: logo, the area's name, and the person's initials.
-export function TopBar({ title, icon, onBack }: { title: string; icon: IconName; onBack?: () => void }) {
+export function TopBar({ title, icon, onBack, exit }: { title: string; icon: IconName; onBack?: () => void; exit?: { label: string; onPress: () => void } }) {
   const { user, t, lang } = useSession();
   const insets = useSafeAreaInsets();
   const initials = (user?.name ?? '').split(/\s+/).filter((w) => w && !/^test$/i.test(w)).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '·';
   return (
     <View>
       <LinearGradient colors={grad.onyx.colors} locations={grad.onyx.locations} style={[s.bar, { paddingTop: insets.top + 8 }]}>
-        {onBack ? (
+        {exit ? (
+          <Pressable onPress={exit.onPress} accessibilityRole="button" accessibilityLabel={exit.label} hitSlop={8} style={({ pressed }) => [s.barPill, pressed && { opacity: 0.7 }]}>
+            <Ionicons name="log-out-outline" size={18} color={color.onOnyx} style={lang === 'ar' ? undefined : { transform: [{ scaleX: -1 }] }} />
+            <T weight="600" size="md" color={color.onOnyx}>{exit.label}</T>
+          </Pressable>
+        ) : onBack ? (
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t('Back')} hitSlop={8} style={({ pressed }) => [s.barLogo, s.barBack, pressed && { opacity: 0.7 }]}>
             <Ionicons name={lang === 'ar' ? 'chevron-forward' : 'chevron-back'} size={22} color={color.onOnyx} />
           </Pressable>

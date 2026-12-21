@@ -35,7 +35,9 @@ export const inkFor = (id: string) => (['finance', 'reports', 'staff', 'more', '
 
 // The website's own Arabic for these names (copied into apps.json with the lists).
 const AR = data.ar as Record<string, string>;
+// Arabic for the app's own tiles, which the website does not have.
+const APP_AR: Record<string, string> = { 'POS till': 'نقطة البيع', 'Sell at the counter on this iPad': 'البيع عند الكاشير من هذا الآيباد' };
 export const trApp = (lang: 'en' | 'ar', s: string, n?: number) => {
-  const w = lang === 'ar' ? (AR[s] ?? s) : s;
+  const w = lang === 'ar' ? (AR[s] ?? APP_AR[s] ?? s) : s;
   return n === undefined ? w : w.replace('{n}', String(n));
 };

@@ -1,0 +1,313 @@
+// The branch POS till on this iPad: its link to a till, the menu and cashiers it last received, the cashier signed in,
+// their shift, and the sales waiting to be sent. Selling never waits for the server: a sale is saved on the iPad first
+// and sent with the next sync (every 30 seconds while the till is open, and right after each sale).
+import NetInfo from '@react-native-community/netinfo';
+import * as Crypto from 'expo-crypto';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ApiError } from './api';
+import {
+  buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putShift, syncOutbox, updateOutbox, uuid, waitingCount,
+  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosOrder, type PosPayment, type PosShift, type SyncAnswer,
+} from './pos-core';
+import { useSession } from './session';
+import { posData, posOutbox, tillKey, zatcaKey } from './storage';
+import { FIRST_PIH, invoiceLines, makeCsr, newPrivateKey, onboardingDocs, paymentCodeOf, signNext, type ZatcaTill } from './zatca-core';
+
+const NOT_LINKED = 'This iPad is not linked to a till';
+const SYNC_EVERY_MS = 30_000;
+const REFRESH_EVERY_MS = 5 * 60_000; // menu, cashiers and open shifts are fetched again at least this often
+const OTHER_TILL_WAITING = 'Sales or shifts from the till this iPad was linked to are still waiting to be sent. Link it to the same till again, or send them first.';
+
+export type Phase = 'loading' | 'unlinked' | 'ready';
+
+export function usePosTill() {
+  const { signOut } = useSession();
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [boot, setBoot] = useState<PosBoot | null>(null);
+  const [outbox, setOutbox] = useState<Outbox>(emptyOutbox());
+  const [cashier, setCashier] = useState<PosCashier | null>(null);
+  const [shift, setShift] = useState<PosShift | null>(null);
+  const [recent, setRecent] = useState<PosOrder[]>([]);
+  const [lastSync, setLastSync] = useState<{ at: string; ok: boolean; message?: string } | null>(null);
+  const key = useRef<string | null>(null);
+  const syncing = useRef(false);
+  const refreshedAt = useRef(0);
+  const menuEmpty = useRef(true);
+  // ZATCA: this iPad's link (its chain of invoices) and its signing key. Signing runs one document at a time.
+  const [zatca, setZatca] = useState<ZatcaTill | null>(null);
+  const [zatcaError, setZatcaError] = useState<string | null>(null);
+  const zkey = useRef<string | null>(null);
+  const signing = useRef<Promise<unknown>>(Promise.resolve());
+  const voiding = useRef(new Set<string>()); // a void tapped twice is done once
+
+  const headers = () => ({ 'X-POS-Terminal': key.current ?? '' });
+  const reloadOutbox = useCallback(async () => setOutbox(await posOutbox.get()), []);
+
+  // A 401 from the POS is either "this iPad is not linked" (back to the link screen) or the end of the session.
+  const handle = useCallback(async (e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) {
+      if (e.message === NOT_LINKED) { await tillKey.clear(); key.current = null; setCashier(null); setShift(null); setPhase('unlinked'); }
+      else await signOut();
+    }
+    throw e;
+  }, [signOut]);
+
+  const refresh = useCallback(async () => {
+    const b = await api<PosBoot>('GET', '/api/pos/bootstrap', undefined, { headers: headers(), keepOn401: true }).catch(handle);
+    await posData.set('boot', b);
+    await reconcileZatca(b);
+    const seq = (await posData.get<number>('seq')) ?? 0;
+    if (b.last_seq > seq) await posData.set('seq', b.last_seq);
+    setBoot(b);
+    refreshedAt.current = Date.now();
+    menuEmpty.current = !b.menu.items.length;
+    return b;
+  }, [handle]);
+
+  /** Sends what is waiting, then fetches the menu, cashiers and open shifts again when something was sent, when asked
+   *  (Send now, back online), when the menu is empty, or every few minutes, even with nothing to send. */
+  const sync = useCallback(async (force = false) => {
+    if (syncing.current || !key.current) return;
+    syncing.current = true;
+    try {
+      const r = await syncOutbox(posOutbox, (body) => api<SyncAnswer>('POST', '/api/pos/sync', body, { headers: headers(), keepOn401: true }).catch(handle));
+      if (r.last_seq != null) {
+        const seq = (await posData.get<number>('seq')) ?? 0;
+        if (r.last_seq > seq) await posData.set('seq', r.last_seq);
+      }
+      setLastSync({ at: new Date().toISOString(), ok: true });
+      const stale = Date.now() - refreshedAt.current > REFRESH_EVERY_MS;
+      if (force || r.sent || r.refused || stale || menuEmpty.current) await refresh().catch(() => undefined);
+    } catch (e) {
+      setLastSync({ at: new Date().toISOString(), ok: false, message: (e as Error).message });
+    } finally {
+      syncing.current = false;
+      await reloadOutbox();
+    }
+  }, [handle, refresh, reloadOutbox]);
+
+  // Start: the till key, then what was saved, then a fresh copy from the server when there is a signal.
+  useEffect(() => {
+    (async () => {
+      key.current = await tillKey.get();
+      await reloadOutbox();
+      setRecent((await posData.get<PosOrder[]>('recent')) ?? []);
+      zkey.current = await zatcaKey.get();
+      setZatca(await flushPending());
+      if (!key.current) return setPhase('unlinked');
+      const saved = await posData.get<PosBoot>('boot');
+      if (saved) { setBoot(saved); setPhase('ready'); }
+      try { await refresh(); setPhase('ready'); } catch (e) {
+        if (!saved && !(e instanceof ApiError && e.status === 401)) setPhase('ready');
+      }
+      void sync();
+    })();
+  }, [refresh, reloadOutbox, sync]);
+
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const id = setInterval(() => { void sync(); }, SYNC_EVERY_MS);
+    const off = NetInfo.addEventListener((s) => { if (s.isConnected !== false && s.isInternetReachable !== false) void sync(true); });
+    return () => { clearInterval(id); off(); };
+  }, [phase, sync]);
+
+  return {
+    phase, boot, outbox, cashier, shift, recent, lastSync,
+    waiting: waitingCount(outbox), zatca, zatcaError,
+    /** True when each sale is signed as a ZATCA simplified tax invoice (not on a training till). */
+    get signs() { return signsNow(boot, zatca); },
+    sync, refresh,
+
+    /** The 8-character code from the office screen links this iPad to its till. */
+    // Records waiting on this iPad belong to the till it was linked to (the server knows the till by its key), so the
+    // iPad moves to another till only once nothing is waiting; its receipts and shifts start afresh for the new till.
+    async link(code: string) {
+      const r = await api<{ key: string }>('POST', '/api/pos/pair', { code }, { keepOn401: true });
+      const b = await api<PosBoot>('GET', '/api/pos/bootstrap', undefined, { headers: { 'X-POS-Terminal': r.key }, keepOn401: true });
+      const before = await posData.get<PosBoot>('boot');
+      const box = await posOutbox.get();
+      if (before && before.terminal.id !== b.terminal.id) {
+        if (waitingCount(box)) throw new Error(OTHER_TILL_WAITING);
+        await updateOutbox(posOutbox, () => emptyOutbox());
+        await Promise.all(['recent', 'shifts', 'seq', 'zatca'].map((k) => posData.remove(k)));
+        await zatcaKey.clear(); zkey.current = null; setZatca(null); // the ZATCA link belongs to the till
+        setRecent([]);
+      }
+      await tillKey.set(r.key);
+      key.current = r.key;
+      await refresh();
+      await reloadOutbox();
+      setPhase('ready');
+    },
+
+    /** Finds the cashier by their PIN, checked on the iPad (PINs differ within a branch), and their open shift
+     *  (from this till or another till of the branch). */
+    async signInWithPin(pin: string) {
+      const found = (boot?.cashiers ?? []).filter((x) => pinMatches(x, pin));
+      if (found.length !== 1) return false;
+      const c = found[0];
+      const local = (await posData.get<PosShift[]>('shifts')) ?? [];
+      const box = await posOutbox.get();
+      setCashier(c);
+      setShift(openShiftFor(c.id, local, boot?.open_shifts ?? [], new Set(box.shifts.map((x) => x.uuid))));
+      return true;
+    },
+    signOut() { setCashier(null); setShift(null); },
+
+    async openShift(openingCashH: number) {
+      if (!cashier) return;
+      const s: PosShift = { uuid: uuid(), cashier_id: cashier.id, opened_at: new Date().toISOString(), opening_cash_h: openingCashH };
+      await remember(s);
+      await putShift(posOutbox, s);
+      setShift(s);
+      await reloadOutbox();
+      void sync();
+    },
+
+    /** Blind count: the cashier types what they counted; the office compares it with what was expected. */
+    async closeShift(countedH: number, note: string | null) {
+      if (!cashier || !shift) return;
+      const s: PosShift = { ...shift, closed_at: new Date().toISOString(), closed_cashier_id: cashier.id, cash_counted_h: countedH, note };
+      await remember(s);
+      await putShift(posOutbox, s);
+      setShift(null);
+      setCashier(null);
+      await reloadOutbox();
+      void sync();
+    },
+
+    /** Saves the sale on the iPad with the next receipt number, then tries to send it. */
+    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; customerName?: string; customerPhone?: string; note?: string }) {
+      if (!cashier || !shift) throw new Error('Open a shift first');
+      const seq = ((await posData.get<number>('seq')) ?? boot?.last_seq ?? 0) + 1;
+      const order = buildOrder({ basket: a.basket, seq, cashierId: cashier.id, shiftUuid: shift.uuid, orderType: a.orderType, payments: a.payments,
+        customerName: a.customerName, customerPhone: a.customerPhone, note: a.note });
+      await posData.set('seq', seq);
+      const signed = await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
+      if (signed) order.zatca = signed;
+      await putOrder(posOutbox, order);
+      const list = [order, ...recent.filter((x) => x.uuid !== order.uuid)].slice(0, 30);
+      await posData.set('recent', list);
+      setRecent(list);
+      await reloadOutbox();
+      void sync();
+      return order;
+    },
+
+    /** Voids a sale of this till, with a reason. Sent like a sale. */
+    async voidOrder(order: PosOrder, reason: string) {
+      if (!cashier) throw new Error('Sign in first');
+      const saved = ((await posData.get<PosOrder[]>('recent')) ?? []).find((x) => x.uuid === order.uuid);
+      if (voiding.current.has(order.uuid) || saved?.status === 'VOIDED') return;
+      voiding.current.add(order.uuid);
+      try {
+        const v: PosOrder = { ...order, status: 'VOIDED', status_cashier_id: cashier.id, status_reason: reason, status_at: new Date().toISOString() };
+        // a sale that has a tax invoice gets a credit note that cancels it
+        if (order.zatca) {
+          const credit = await sign(v, 'credit', `${order.zatca.number}-V`, { creditFor: order.zatca.number, reason });
+          if (credit) v.zatca_credit = credit;
+        }
+        await putOrder(posOutbox, v);
+        const list = ((await posData.get<PosOrder[]>('recent')) ?? recent).map((x) => (x.uuid === v.uuid ? v : x));
+        await posData.set('recent', list);
+        setRecent(list);
+        await reloadOutbox();
+        void sync();
+      } finally {
+        voiding.current.delete(order.uuid);
+      }
+    },
+
+    receiptNo: (o: PosOrder) => `${boot?.terminal.letter ?? ''}${o.seq}`,
+
+    /** Links this iPad to ZATCA as an invoicing unit: a new key, a certificate request with the code from the Fatoora
+     *  portal, ZATCA's checks on three test documents, then the till's own certificate. Needs a signal. */
+    async linkZatca(otp: string) {
+      const b = boot;
+      if (!b?.zatca?.ready) throw new Error('The office has not filled in the company’s tax details yet (Branch POS → ZATCA)');
+      if (b.terminal.training) throw new Error('A training till does not issue tax invoices');
+      const z = b.zatca;
+      const h = { headers: headers(), keepOn401: true };
+      let state = await posData.get<ZatcaTill>('zatca');
+      let pk = zkey.current;
+      // a fresh start unless this iPad is half-way (linked, checks not passed) with the key it linked with
+      if (!(state && state.status === 'COMPLIANCE' && state.terminalId === b.terminal.id && pk && z.unit.status === 'COMPLIANCE')) {
+        pk = newPrivateKey((n) => Crypto.getRandomBytes(n));
+        const csr = makeCsr(pk, {
+          env: z.env === 'simulation' ? 'simulation' : 'sandbox', commonName: `EGS-${b.terminal.letter}-${b.terminal.id}`,
+          branchName: b.terminal.branch_name || 'Branch', taxpayerName: z.seller.name, vatNumber: z.seller.vatNumber,
+          serial: `1-SpicyMeal|2-POS|3-${uuid()}`, address: `${b.terminal.branch_name}, ${z.seller.city}`, industry: z.seller.industry || 'Restaurant',
+        });
+        const r = await api<{ status: string; cert: string }>('POST', '/api/pos/zatca/onboard', { csr, otp }, h).catch(handle);
+        await zatcaKey.set(pk);
+        zkey.current = pk;
+        state = { terminalId: b.terminal.id, env: z.env, status: 'COMPLIANCE', cert: r.cert, icv: 0, pih: FIRST_PIH };
+        await saveZatca(state);
+      }
+      const docs = onboardingDocs(z.seller, { certB64: state.cert, privateKeyHex: pk }, new Date(), () => uuid());
+      const c = await api<{ status: string; cert?: string; results: { number: string; ok: boolean; status: string; messages: string[] }[] }>(
+        'POST', '/api/pos/zatca/checks', { invoices: docs }, h).catch(handle);
+      if (c.status === 'READY' && c.cert) await saveZatca({ ...state, status: 'READY', cert: c.cert, icv: 0, pih: FIRST_PIH });
+      void refresh().catch(() => undefined);
+      return c;
+    },
+  };
+
+  /** A document signed just before the till was closed goes to the outbox (the outbox keeps one copy per id). */
+  async function flushPending() {
+    const z = await posData.get<ZatcaTill>('zatca');
+    if (z?.pending) { await putInvoice(posOutbox, z.pending); const done = { ...z, pending: null }; await saveZatca(done); return done; }
+    return z;
+  }
+
+  async function saveZatca(z: ZatcaTill | null) {
+    if (z) await posData.set('zatca', z); else await posData.remove('zatca');
+    setZatca(z);
+  }
+
+  // The office can start the link again (new tax number, other ZATCA environment): then this iPad stops signing.
+  // If the iPad stopped half-way after ZATCA issued its certificate, it takes the certificate from the WMS.
+  async function reconcileZatca(b: PosBoot) {
+    const z = await posData.get<ZatcaTill>('zatca');
+    if (!z) return;
+    const u = b.zatca?.unit;
+    if (z.terminalId !== b.terminal.id || !u || u.status === 'NONE' || (b.zatca && b.zatca.env !== z.env)) return saveZatca(null);
+    if (z.status === 'COMPLIANCE' && u.status === 'READY' && u.cert) return saveZatca({ ...z, status: 'READY', cert: u.cert, icv: 0, pih: FIRST_PIH });
+  }
+
+  /** Signs a sale's invoice (or a void's credit note) when this till signs, and queues it to be sent. One at a time,
+   *  so the counter and the chain never skip or repeat. Returns what the receipt prints, or null when not signing. */
+  function sign(o: PosOrder, kind: 'invoice' | 'credit', number: string, extra: { creditFor?: string; reason?: string } = {}) {
+    const run = signing.current.catch(() => undefined).then(async () => {
+      const z = await flushPending();
+      if (!signsNow(boot, z) || !zkey.current || !z || !boot?.zatca) return null;
+      const r = signNext(boot.zatca.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
+        kind, number, uuid: uuid(), issuedAt: kind === 'invoice' ? o.created_at : (o.status_at ?? new Date().toISOString()),
+        lines: invoiceLines(o), paymentCode: paymentCodeOf(o), orderUuid: o.uuid, ...extra,
+      });
+      // one write moves the chain on and keeps the signed document with it; then the document goes to the outbox
+      await saveZatca({ ...r.next, pending: r.invoice });
+      await putInvoice(posOutbox, r.invoice);
+      await saveZatca({ ...r.next, pending: null });
+      return r.mark;
+    }).catch((e: Error) => {
+      // a sale is never lost for its invoice: it is saved without one and the till shows why
+      setZatcaError(e?.message || 'The invoice could not be signed');
+      return null;
+    });
+    signing.current = run;
+    return run;
+  }
+
+  // the shifts this iPad opened or closed, kept after they are sent, so a shift closed here is never shown as open
+  async function remember(s: PosShift) {
+    const list = ((await posData.get<PosShift[]>('shifts')) ?? []).filter((x) => x.uuid !== s.uuid);
+    await posData.set('shifts', [s, ...list].slice(0, 50));
+  }
+}
+
+function signsNow(boot: PosBoot | null, z: ZatcaTill | null) {
+  return !!(z && z.status === 'READY' && boot?.zatca?.ready && boot.zatca.unit.status === 'READY' && !boot.terminal.training && z.terminalId === boot.terminal.id);
+}
+
+export type PosTill = ReturnType<typeof usePosTill>;
