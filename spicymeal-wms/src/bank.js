@@ -1,5 +1,6 @@
 'use strict';
-// The bank statement: imported or typed lines, matching them to recorded payments, and the monthly reconciliation.
+// The bank statement: imported or typed lines, matching them to recorded payments, supplier payment requests and customer
+// invoices, and the monthly reconciliation.
 // Nothing in this file talks to a bank. A statement line only records what the bank already did.
 //   • a line is never deleted: it is matched, set aside (with a reason) or voided (with a reason);
 //   • a match is only ever made by a person — suggestions are suggestions;
@@ -105,7 +106,31 @@ const fingerprint = (accountId, date, direction, amount, reference, description)
 function listAccounts(db, user) {
   canSee(user);
   return { can_edit: user.role === CFO, accounts: db.prepare(`SELECT a.*, (SELECT COUNT(*) FROM bank_lines l WHERE l.account_id=a.id AND l.void_at IS NULL) AS line_count,
-    (SELECT MAX(l.txn_date) FROM bank_lines l WHERE l.account_id=a.id AND l.void_at IS NULL) AS last_date FROM bank_accounts a ORDER BY a.active DESC, a.name`).all() };
+    (SELECT MAX(l.txn_date) FROM bank_lines l WHERE l.account_id=a.id AND l.void_at IS NULL) AS last_date FROM bank_accounts a ORDER BY a.active DESC, a.name`).all()
+    .map(({ import_layout, ...a }) => ({ ...a, layout: readLayout(import_layout) })) };
+}
+// ───────────────────────── the column layout of a bank's file ─────────────────────────
+// Each bank writes its file the same way every time. The layout of the last import into an account is kept — by the
+// headings' words, not their position — and offered for the next file. It is only a starting point: the screen shows it.
+const LAYOUT_FIELDS = ['date', 'description', 'debit', 'credit', 'amount', 'type', 'reference', 'beneficiary', 'balance'];
+function cleanLayout(v) {
+  if (!v || typeof v !== 'object') return null;
+  const headings = {};
+  for (const k of LAYOUT_FIELDS) {
+    const h = v.headings?.[k];
+    if (typeof h === 'string' && h.trim()) headings[k] = h.trim().slice(0, 80);
+  }
+  if (!headings.date) return null;
+  const hr = Number(v.header_row);
+  return { headings, header_row: Number.isInteger(hr) && hr >= 0 && hr < 20 ? hr : 0, sheet_name: typeof v.sheet_name === 'string' ? v.sheet_name.slice(0, 200) : null,
+    amount_mode: ['SEPARATE', 'SIGNED', 'TYPE'].includes(v.amount_mode) ? v.amount_mode : 'SEPARATE', negative_is: v.negative_is === 'CREDIT' ? 'CREDIT' : 'DEBIT',
+    date_order: ['DMY', 'MDY'].includes(v.date_order) ? v.date_order : 'AUTO' };
+}
+function readLayout(json) { try { return json ? cleanLayout(JSON.parse(json)) : null; } catch { return null; } }
+function saveLayout(db, accountId, layout) {
+  const v = cleanLayout(layout);
+  if (v) db.prepare('UPDATE bank_accounts SET import_layout=? WHERE id=?').run(JSON.stringify(v), accountId);
+  return v;
 }
 function saveAccount(db, user, accId, body) {
   cfoOnly(user, 'add or change a bank account');
@@ -265,6 +290,7 @@ function importStatement(db, user, body) {
       const msg = r.errors.length ? r.errors.join('; ') : r.duplicate ? (r.duplicate.kind === 'EXISTING' ? `Same as ${r.duplicate.code}${keptAgain ? ` — imported again: ${dupReason}` : ''}` : `Same as row ${r.duplicate.row_number}`) : null;
       insRow.run(impId, r.row_number, r.outcome, r.txn_date, r.description ? r.description.slice(0, 500) : null, r.amount_h, r.direction, msg ? msg.slice(0, 500) : null, lineId);
     }
+    saveLayout(db, account.id, body.layout);
     audit(db, user, 'BANK_STATEMENT_IMPORTED', 'bank_import', impId, `Bank statement ${fileName} imported into ${account.name}: ${summary.imported + summary.duplicate_kept} line(s), ${summary.duplicate} duplicate(s) left out, ${summary.rejected} rejected, ${summary.skipped} skipped`);
     if (again.length) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'bank_import', impId, `Bank statement ${fileName}: ${again.length} line(s) already in ${account.name} imported again (${rowList(again)}): ${dupReason}`);
     return { saved: true, import_id: impId, summary };
@@ -283,20 +309,25 @@ function getImport(db, user, impId) {
 }
 
 // ───────────────────────── lines ─────────────────────────
-const LINE_SELECT = `SELECT l.*, a.name AS account_name,
-    COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0) AS matched_h
+// matched = due payments matched + a supplier payment request the line pays (always the whole line) + money received from customers
+const MATCHED_SQL = `(COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0)
+    + CASE WHEN EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id AND g.kind='REQUEST') THEN l.amount_h ELSE 0 END
+    + COALESCE((SELECT SUM(r.amount_h) FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED'),0))`;
+const LINE_SELECT = `SELECT l.*, a.name AS account_name, a.bank_name AS account_bank, ${MATCHED_SQL} AS matched_h,
+    (SELECT g.kind FROM gl_bank_posts g WHERE g.line_id=l.id) AS booked_kind
   FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id`;
 // Status is derived, never stored. A debit is finished when every halala of it is matched or set aside.
 function dress(l) {
   l.rest_h = l.amount_h - l.matched_h;
   l.status = l.void_at ? 'VOID' : l.direction === 'CREDIT' ? 'MONEY_IN' : l.rest_h <= 0 ? 'MATCHED' : l.aside_at ? (l.matched_h ? 'MATCHED' : 'ASIDE') : l.matched_h ? 'PARTLY' : 'UNMATCHED';
-  l.available_h = l.status === 'UNMATCHED' || l.status === 'PARTLY' ? l.rest_h : 0;
+  // money in waits for nothing, but can be matched to customers while it is not booked another way in the books
+  l.available_h = l.status === 'UNMATCHED' || l.status === 'PARTLY' ? l.rest_h : l.status === 'MONEY_IN' && !l.booked_kind ? Math.max(0, l.rest_h) : 0;
   l.aside_h = l.aside_at && !l.void_at && l.direction === 'DEBIT' ? l.rest_h : 0;
   return l;
 }
 const getLineRow = (db, lineId) => { const l = db.prepare(`${LINE_SELECT} WHERE l.id=?`).get(id(lineId, 'bank line')); if (!l) throw notFound('Bank line not found'); return dress(l); };
 const toMatchCount = (db) => db.prepare(`SELECT COUNT(*) n FROM bank_lines l WHERE l.direction='DEBIT' AND l.void_at IS NULL AND l.aside_at IS NULL
-  AND l.amount_h > COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0)`).get().n;
+  AND l.amount_h > ${MATCHED_SQL}`).get().n;
 
 function listLines(db, user, { account_id, view = 'TO_MATCH', from, to, search } = {}) {
   canSee(user);
@@ -377,6 +408,178 @@ function suggest(db, line, search) {
   return out.sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25);
 }
 
+// ───────────────────────── supplier payment requests ─────────────────────────
+// A request is paid in one transfer, so the bank line must be exactly its total and nothing else may be matched on the line.
+const PR_SELECT = `SELECT pr.id AS pr_id, pr.number, pr.status, pr.total_h, pr.approved_at, pr.due_date, pr.paid_date, pr.payment_ref, pr.needs_owner, pr.owner_approved_at, pr.pay_iban,
+    COALESCE(pr.pay_supplier_name, s.supplier_name) AS payee, s.supplier_name, pr.supplier_id
+  FROM payment_requests pr JOIN suppliers s ON s.id=pr.supplier_id
+  WHERE (pr.status='APPROVED' OR (pr.status='PAID' AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.pr_id=pr.id)))`;
+const requestReady = (l) => l.direction === 'DEBIT' && !l.aside_at && !l.void_at && !l.booked_kind && l.matched_h === 0;
+/**
+ *   REQUEST       an approved payment request — matching marks it paid with the bank's date and reference
+ *   REQUEST_PAID  a request the CFO already marked paid — matching only ties it to this bank line
+ */
+function suggestRequests(db, line, search, user) {
+  if (line.direction !== 'DEBIT' || line.available_h <= 0) return [];
+  const lineText = `${line.description} ${line.beneficiary || ''} ${line.reference || ''}`;
+  const lineTokens = tokens(lineText), refText = norm(lineText) || '', digits = lineText.replace(/\s+/g, '').toUpperCase();
+  const q = search ? normText(search) : '';
+  const ready = requestReady(line), out = [];
+  for (const r of db.prepare(`${PR_SELECT} ORDER BY pr.id DESC LIMIT 400`).all()) {
+    if (q && !normText(`${r.number} ${r.payee} ${r.supplier_name} ${r.payment_ref || ''}`).includes(q)) continue;
+    const reasons = []; let score = 0;
+    if (r.total_h === line.amount_h) { score += 50; reasons.push('Same amount'); }
+    const num = norm(r.number);
+    if (num && refText.includes(num)) { score += 30; reasons.push('Request number'); }
+    if (r.status === 'PAID' && r.payment_ref && norm(r.payment_ref)?.length >= 4 && refText.includes(norm(r.payment_ref))) { score += 30; reasons.push('Same reference'); }
+    if (r.pay_iban && digits.includes(String(r.pay_iban).toUpperCase())) { score += 25; reasons.push('Supplier IBAN'); }
+    else if (overlap(tokens(r.payee), lineTokens) || overlap(tokens(r.supplier_name), lineTokens)) { score += 20; reasons.push('Name of who was paid'); }
+    const when = r.status === 'PAID' ? r.paid_date : (r.approved_at || '').slice(0, 10);
+    const dd = when ? Math.abs(daysBetween(when, line.txn_date)) : 999;
+    if (r.status === 'PAID') { if (dd <= 3) { score += 15; reasons.push('Date close'); } else if (dd <= DATE_WINDOW) { score += 8; reasons.push('Date near'); } }
+    else if (when && line.txn_date >= addDays(when, -1) && dd <= 30) { score += 10; reasons.push('Paid after approval'); }
+    if (!(q || score >= 50)) continue;
+    const waiting = r.status === 'APPROVED' && r.needs_owner && !r.owner_approved_at;
+    const why = waiting ? 'Waiting for the administrator to approve' : r.status === 'APPROVED' && user?.role !== 'CFO' ? 'Only the CFO marks a request paid' : r.total_h !== line.amount_h ? 'The amount is different' : !ready ? 'Only a line with nothing else matched' : null;
+    out.push({ kind: r.status === 'PAID' ? 'REQUEST_PAID' : 'REQUEST', score, reasons, matchable: !why, why, amount_h: r.total_h, days_apart: dd, date: when, ...r });
+  }
+  return out;
+}
+function matchRequest(db, user, lineId, body) {
+  return db.tx(() => {
+    const l = openLine(db, user, lineId);
+    if (l.direction !== 'DEBIT') throw conflict('A payment to a supplier is money going out');
+    if (l.aside_at) throw conflict('This bank line is set aside. Bring it back first.');
+    if (l.booked_kind === 'REQUEST') throw conflict('This bank line is already matched to a payment request');
+    if (l.booked_kind) throw conflict('This bank line is already booked in the books (Bank Lines to Book). Take it back out there first.');
+    if (l.matched_h) throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
+    const pr = db.prepare(`${PR_SELECT} AND pr.id=?`).get(id(body.pr_id, 'payment request'));
+    if (!pr) throw conflict('Choose an approved payment request, or a paid one that is not tied to a bank line yet');
+    if (pr.total_h !== l.amount_h) throw conflict(`${pr.number} is SAR ${sar(pr.total_h)} but the bank line is SAR ${sar(l.amount_h)}. A payment request is matched only to a line of exactly its amount.`);
+    let markedPaid = false;
+    if (pr.status === 'APPROVED') {
+      // paying is the CFO's step: accounts match only requests the CFO has already marked paid (Ahmed, 2026-12-20)
+      if (user.role !== 'CFO') throw new AppError(403, 'Only the CFO marks a payment request paid. Accounts can match it once it is marked paid.');
+      const from = `${l.account_name}${l.account_bank ? ` · ${l.account_bank}` : ''}`.slice(0, 120);
+      require('./finance').markPaidFromBank(db, user, pr.pr_id, { paid_date: l.txn_date, payment_ref: (l.reference || l.code).slice(0, 80), paid_from: from, line_code: l.code });
+      markedPaid = true;
+    }
+    db.prepare("INSERT INTO gl_bank_posts (line_id, kind, pr_id, note, by_user, at) VALUES (?, 'REQUEST', ?, ?, ?, ?)").run(l.id, pr.pr_id, 'Matched on the bank statement', user.id, now());
+    audit(db, user, 'BANK_LINE_MATCHED', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)}, ${l.txn_date}) matched to payment request ${pr.number} (${pr.payee})${markedPaid ? ' — marked paid' : ''}`);
+    return { pr_id: pr.pr_id, number: pr.number, marked_paid: markedPaid };
+  });
+}
+// Only the link goes. A request marked paid stays paid: the money did leave the bank.
+function undoRequestMatch(db, user, lineId, body) {
+  return db.tx(() => {
+    const l = openLine(db, user, lineId);
+    const g = db.prepare("SELECT g.*, pr.number FROM gl_bank_posts g JOIN payment_requests pr ON pr.id=g.pr_id WHERE g.line_id=? AND g.kind='REQUEST'").get(l.id);
+    if (!g) throw conflict('This bank line is not matched to a payment request');
+    const reason = text(body.reason, 'Reason', 300, true);
+    S.assertOpen(db, l.txn_date);
+    db.prepare('DELETE FROM gl_bank_posts WHERE line_id=?').run(l.id);
+    audit(db, user, 'BANK_MATCH_UNDONE', 'bank_line', l.id, `${l.code}: match to payment request ${g.number} undone: ${reason}`);
+    return { ok: true };
+  });
+}
+
+// ───────────────────────── money in: customers ─────────────────────────
+/**
+ *   INVOICE   one open customer invoice — matching records the money received against it (and the oldest after it)
+ *   CUSTOMER  everything a customer owes adds up to the line
+ *   RECEIPT   money received that was typed in by hand and is not tied to a bank line yet
+ */
+function suggestCustomers(db, line, search) {
+  if (line.direction !== 'CREDIT' || line.available_h <= 0) return [];
+  const AR = require('./receivables');
+  const avail = line.available_h, out = [];
+  const lineText = `${line.description} ${line.beneficiary || ''} ${line.reference || ''}`;
+  const lineTokens = tokens(lineText), refText = norm(lineText) || '';
+  const q = search ? normText(search) : '';
+  for (const r of db.prepare(`SELECT r.id AS receipt_id, r.number, r.receipt_date, r.amount_h, r.reference, r.customer_id, c.name AS customer_name FROM cust_receipts r JOIN customers c ON c.id=r.customer_id
+      WHERE r.status='POSTED' AND r.bank_line_id IS NULL AND r.receipt_date BETWEEN ? AND ? ORDER BY r.receipt_date DESC LIMIT 300`).all(addDays(line.txn_date, q ? -400 : -30), addDays(line.txn_date, q ? 400 : 30))) {
+    if (q && !normText(`${r.number} ${r.customer_name} ${r.reference || ''}`).includes(q)) continue;
+    const reasons = []; let score = 0;
+    if (r.amount_h === avail) { score += 50; reasons.push('Same amount'); } else if (r.amount_h < avail) { score += 8; reasons.push('Fits in this line'); }
+    const dd = Math.abs(daysBetween(r.receipt_date, line.txn_date));
+    if (dd <= 1) { score += 25; reasons.push('Same date'); } else if (dd <= 3) { score += 18; reasons.push('Date close'); } else if (dd <= DATE_WINDOW) { score += 8; reasons.push('Date near'); }
+    const ref = norm(r.reference);
+    if (ref && ref.length >= 4 && refText.includes(ref)) { score += 30; reasons.push('Same reference'); }
+    if (overlap(tokens(r.customer_name), lineTokens)) { score += 20; reasons.push('Customer name'); }
+    if (q || score >= 50) out.push({ kind: 'RECEIPT', score, reasons, matchable: r.amount_h <= avail, why: r.amount_h > avail ? 'More than is left on this line' : null, amount_h: r.amount_h, days_apart: dd, date: r.receipt_date, ...r });
+  }
+  const openOf = AR.invoiceOpen(db);
+  const byCustomer = new Map();
+  for (const i of db.prepare(`SELECT i.*, c.name AS customer_name FROM cust_invoices i JOIN customers c ON c.id=i.customer_id WHERE i.kind='INVOICE' AND i.status='ISSUED' ORDER BY COALESCE(i.due_date, i.invoice_date), i.id`).all()) {
+    const open = openOf(i).open_h;
+    if (open <= 0) continue;
+    if (!byCustomer.has(i.customer_id)) byCustomer.set(i.customer_id, { name: i.customer_name, list: [] });
+    byCustomer.get(i.customer_id).list.push({ ...i, open_h: open });
+  }
+  for (const [cid, c] of byCustomer) {
+    const named = overlap(tokens(c.name), lineTokens);
+    const owed = c.list.reduce((a, i) => a + i.open_h, 0);
+    for (const i of c.list) {
+      if (q && !normText(`${i.number} ${i.einvoice_no || ''} ${c.name}`).includes(q)) continue;
+      const reasons = []; let score = 0;
+      if (i.open_h === avail) { score += 50; reasons.push('Same amount'); }
+      const nums = [norm(i.number), norm(i.einvoice_no)].filter((x) => x && x.length >= 4);
+      if (nums.some((x) => refText.includes(x))) { score += 30; reasons.push('Invoice number'); }
+      if (named) { score += 20; reasons.push('Customer name'); }
+      const dd = Math.abs(daysBetween(i.due_date || i.invoice_date, line.txn_date));
+      if (dd <= DATE_WINDOW) { score += 5; reasons.push('Near the due date'); }
+      if (q || score >= 50) out.push({ kind: 'INVOICE', score, reasons, matchable: true, amount_h: Math.min(avail, i.open_h), open_h: i.open_h, days_apart: dd, date: i.due_date || i.invoice_date,
+        customer_id: cid, customer_name: c.name, invoice_ids: [i.id], number: i.number, einvoice_no: i.einvoice_no });
+    }
+    if (c.list.length > 1 && (q ? normText(c.name).includes(q) : true)) {
+      const reasons = []; let score = 0;
+      if (owed === avail) { score += 50; reasons.push('Same as all they owe'); }
+      if (named) { score += 20; reasons.push('Customer name'); }
+      if (q || score >= 50) out.push({ kind: 'CUSTOMER', score, reasons, matchable: true, amount_h: Math.min(avail, owed), open_h: owed, days_apart: 0, date: null,
+        customer_id: cid, customer_name: c.name, invoice_ids: c.list.map((i) => i.id), number: `${c.list.length} open invoices` });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25);
+}
+const bankGl = (db, accountId) => require('./ledger').accountFor(db, `BANK:${accountId}`);
+/** body: { receipt_id } to tie money received that is already recorded, or { customer_id, invoice_ids?, amount? } to record it from this line. */
+function matchCustomer(db, user, lineId, body) {
+  return db.tx(() => {
+    const l = openLine(db, user, lineId);
+    if (l.direction !== 'CREDIT') throw conflict('Only money coming in can be matched to a customer');
+    if (l.booked_kind) throw conflict('This bank line is already booked in the books (Bank Lines to Book). Take it back out there first.');
+    if (l.available_h <= 0) throw conflict('This bank line is already fully matched');
+    const gl = bankGl(db, l.account_id);
+    const AR = require('./receivables');
+    if (body.receipt_id) {
+      const r = db.prepare("SELECT * FROM cust_receipts WHERE id=? AND status='POSTED'").get(id(body.receipt_id, 'receipt'));
+      if (!r) throw notFound('Receipt not found');
+      if (r.amount_h > l.available_h) throw conflict(`${r.number} (SAR ${sar(r.amount_h)}) is more than what is left on this bank line (SAR ${sar(l.available_h)})`);
+      AR.linkReceiptToBank(db, user, r.id, { bank_gl_id: gl, line_id: l.id, line_code: l.code });
+      audit(db, user, 'BANK_LINE_MATCHED', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)} in, ${l.txn_date}): SAR ${sar(r.amount_h)} matched to ${r.number}`);
+      return { receipt_id: r.id, number: r.number, left_h: l.available_h - r.amount_h };
+    }
+    const amount = body.amount === undefined || body.amount === '' || body.amount === null ? l.available_h : money(body.amount, 'amount');
+    if (!amount) throw bad('Enter the amount');
+    if (amount > l.available_h) throw conflict(`Only SAR ${sar(l.available_h)} is left on this bank line`);
+    const rec = AR.receiptFromBank(db, user, { customer_id: body.customer_id, amount_h: amount, date: l.txn_date, bank_gl_id: gl, reference: l.reference || l.code, line_id: l.id, line_code: l.code,
+      invoice_ids: Array.isArray(body.invoice_ids) ? body.invoice_ids.slice(0, 200) : [] });
+    audit(db, user, 'BANK_LINE_MATCHED', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)} in, ${l.txn_date}): SAR ${sar(amount)} received from ${rec.customer_name} — ${rec.number} recorded`);
+    return { receipt_id: rec.id, number: rec.number, left_h: l.available_h - amount };
+  });
+}
+function undoCustomerMatch(db, user, receiptId, body) {
+  return db.tx(() => {
+    const r = db.prepare("SELECT * FROM cust_receipts WHERE id=? AND status='POSTED' AND bank_line_id IS NOT NULL").get(id(receiptId, 'receipt'));
+    if (!r) throw notFound('This receipt is not matched to a bank line');
+    const l = openLine(db, user, r.bank_line_id);
+    const reason = text(body.reason, 'Reason', 300, true);
+    const out = require('./receivables').unlinkBankReceipt(db, user, r.id, reason);
+    audit(db, user, 'BANK_MATCH_UNDONE', 'bank_line', l.id, `${l.code}: match to ${r.number} undone${out.cancelled ? ' — the receipt made from it is cancelled' : ''}: ${reason}`);
+    return out;
+  });
+}
+
 function getLine(db, user, lineId, { search } = {}) {
   canSee(user);
   const l = getLineRow(db, lineId);
@@ -390,7 +593,11 @@ function getLine(db, user, lineId, { search } = {}) {
   l.can_edit = [ACC, CFO].includes(user.role) && !l.closed && !l.void_at; l.can_void = user.role === CFO && !l.closed && !l.void_at;
   const q = text(search, 'Search', 80);
   l.search = q || '';
-  l.suggestions = l.can_edit && l.direction === 'DEBIT' ? suggest(db, l, q) : [];
+  l.request = db.prepare(`SELECT g.at, g.by_user, u.name AS by_name, pr.id, pr.number, pr.status, pr.total_h, pr.paid_date, pr.payment_ref, COALESCE(pr.pay_supplier_name, s.supplier_name) AS payee, pr.supplier_id
+    FROM gl_bank_posts g JOIN payment_requests pr ON pr.id=g.pr_id JOIN suppliers s ON s.id=pr.supplier_id LEFT JOIN users u ON u.id=g.by_user WHERE g.line_id=? AND g.kind='REQUEST'`).get(l.id) || null;
+  l.receipts = db.prepare(`SELECT r.id, r.number, r.receipt_date, r.amount_h, r.bank_made, r.customer_id, c.name AS customer_name, u.name AS by_name, r.created_at
+    FROM cust_receipts r JOIN customers c ON c.id=r.customer_id JOIN users u ON u.id=r.created_by WHERE r.bank_line_id=? AND r.status='POSTED' ORDER BY r.id`).all(l.id);
+  l.suggestions = !l.can_edit ? [] : l.direction === 'DEBIT' ? [...suggestRequests(db, l, q, user), ...suggest(db, l, q)].sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25) : suggestCustomers(db, l, q);
   delete l.fingerprint;
   return l;
 }
@@ -556,4 +763,5 @@ function reopenMonth(db, user, body) {
 }
 
 module.exports = { listAccounts, saveAccount, importStatement, listImports, getImport, listLines, getLine, addLine, matchLine, undoMatch, setAside, voidLine,
+  matchRequest, undoRequestMatch, matchCustomer, undoCustomerMatch, saveLayout,
   reconciliation, closeMonth, reopenMonth, toMatchCount, parseAmount, parseDate, guessOrder };

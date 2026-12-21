@@ -889,3 +889,81 @@ async function FoodCost(main, _p, query) {
     { name: 'Food cost', title: `Food cost of factory products on ${d}`, header: ['Code', 'Product', 'Recipe cost', 'Transfer price', 'Food cost %'],
       rows: fc.rows.map((r) => [r.item_code, r.item_name, sarNum(r.recipe_cost_h), sarNum(r.price_h), r.food_cost_pct ?? '']) }]);
 }
+
+// ───────────────────────── supplier accounts ─────────────────────────
+// One page per supplier for accounts: what the books say we owe, invoices not paid yet, payment requests and payments,
+// recurring bills and a statement with a running balance. Read only — each change is made on its own screen.
+async function SupplierAccounts(main, _p, query) {
+  const show = query.show === 'ALL' ? 'ALL' : '';
+  const r = await GET('/api/supplier-accounts?' + qs({ search: query.search || '', show }));
+  const t = r.totals;
+  main.innerHTML = head('Supplier Accounts', 'Each supplier’s account: what we owe, invoices not paid yet, payments and a statement', exportBtns(false)) + `<div class="stack">
+    <div class="tiles">
+      <div class="card tile money-t"><div class="v">${sar(t.owed_h)}</div><div class="l">We owe suppliers (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.to_check_h)}</div><div class="l">Invoices to check (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.ready_h)}</div><div class="l">Checked, not in a request (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.waiting_h)}</div><div class="l">In requests not paid yet (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.paid_year_h)}</div><div class="l">Paid this year (SAR)</div></div></div>
+    ${filterForm('saf', `<label class="f">Search<input class="input" name="search" value="${esc(query.search || '')}" maxlength="80" placeholder="Supplier name"></label>
+      <label class="f">Show<select class="input" name="show">${opt('', 'Suppliers with activity', show)}${opt('ALL', 'All suppliers', show)}</select></label>`)}
+    <div class="card">${r.rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Supplier</th><th class="num">We owe (SAR)</th><th class="num">To check (SAR)</th><th class="num">Checked, not in a request (SAR)</th><th class="num">In requests (SAR)</th><th class="num">Paid this year (SAR)</th><th>Last paid</th><th>Last delivery</th></tr></thead><tbody>
+      ${r.rows.map((s) => `<tr class="click ${s.active ? '' : 'muted'}" data-href="#/supplier-accounts/${s.id}"><td><b data-noi18n>${esc(s.supplier_name)}</b>${s.active ? '' : ' <span class="badge b-DRAFT">Inactive</span>'}${s.has_iban ? '' : '<div class="muted">No IBAN saved</div>'}</td>
+        <td class="num"><b>${sar(s.owed_h)}</b></td><td class="num">${s.to_check_count ? `${sar(s.to_check_h)}<div class="muted"><span data-noi18n>${s.to_check_count}</span> invoice(s)</div>` : ''}</td>
+        <td class="num">${s.ready_count ? `${sar(s.ready_h)}<div class="muted"><span data-noi18n>${s.ready_count}</span> invoice(s)</div>` : ''}</td><td class="num">${s.waiting_count ? sar(s.waiting_h) : ''}</td>
+        <td class="num">${s.paid_year_h ? sar(s.paid_year_h) : ''}</td><td>${s.last_paid ? fmtDate(s.last_paid) : ''}</td><td>${s.last_delivery ? fmtDate(s.last_delivery) : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">Nothing to show.</div>'}</div>
+    <div class="muted">“We owe” is the supplier’s balance in the books, VAT included. Invoice amounts before a payment request are without VAT.</div></div>`;
+  onFilter(main, 'saf', '#/supplier-accounts');
+  clickRows(main);
+  wireExport(main, `supplier-accounts-${r.today}`, () => [{ name: 'Supplier accounts', header: ['Supplier', 'We owe SAR', 'To check SAR', 'Checked, not in a request SAR', 'In requests SAR', 'Paid this year SAR', 'Last paid', 'Last delivery'],
+    rows: r.rows.map((s) => [s.supplier_name, sarNum(s.owed_h), sarNum(s.to_check_h), sarNum(s.ready_h), sarNum(s.waiting_h), sarNum(s.paid_year_h), s.last_paid || '', s.last_delivery || '']) }]);
+}
+
+async function SupplierAccount(main, { id }, query) {
+  const r = await GET(`/api/supplier-accounts/${id}?` + qs({ from: query.from || '', to: query.to || '' }));
+  const s = r.supplier, m = r.summary;
+  const open = r.invoices.filter((x) => x.state !== 'PAID'), paidInv = r.invoices.filter((x) => x.state === 'PAID');
+  const kv = (k, v) => `<div><div class="k">${k}</div><div>${v || '<span class="muted">—</span>'}</div></div>`;
+  const invRows = (list) => list.map((x) => `<tr class="click" data-href="#/invoices/${x.id}"><td>${fmtDate(x.received_date)}</td><td class="code" data-noi18n>${esc(x.invoice_no || '—')}</td><td data-noi18n>${esc(x.source_name)}</td>
+    <td><span class="badge ${INV_STATE[x.state][1]}">${INV_STATE[x.state][0]}</span>${x.request_number ? `<div class="muted" data-noi18n>${esc(x.request_number)}</div>` : ''}</td><td class="num"><b>${sar(x.total_h)}</b>${x.unpriced ? '<div class="muted">some prices missing</div>' : ''}</td></tr>`).join('');
+  main.innerHTML = head(`<span data-noi18n>${esc(s.supplier_name)}</span>`, 'Supplier account', '<a class="btn" href="#/supplier-accounts">All suppliers</a>' + exportBtns()) + `<div class="stack">
+    <div class="tiles">
+      <div class="card tile money-t ${m.owed_h > 0 ? 'hot' : ''}"><div class="v">${sar(m.owed_h)}</div><div class="l">We owe them now (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(m.to_check_h)}</div><div class="l">Invoices to check (SAR)</div></div>
+      <div class="card tile money-t"><div class="v">${sar(m.ready_h)}</div><div class="l">Checked, not in a request (SAR)</div></div>
+      <div class="card tile money-t ${m.overdue_h ? 'hot' : ''}"><div class="v">${sar(m.waiting_h)}</div><div class="l">In requests not paid yet (SAR)</div></div>
+      ${m.bills_due_h ? `<div class="card tile money-t"><div class="v">${sar(m.bills_due_h)}</div><div class="l">Recurring bills still to pay (SAR)</div></div>` : ''}
+      <div class="card tile money-t"><div class="v">${sar(m.paid_in_range_h)}</div><div class="l">Paid in these dates (SAR)</div></div></div>
+    <div class="card card-b"><div class="form-grid">
+      ${kv('Contact', [s.contact_name, s.phone, s.email].filter(Boolean).map((x) => `<span data-noi18n>${esc(x)}</span>`).join(' · '))}
+      ${kv('Payment terms (days)', s.payment_terms_days != null ? `<span data-noi18n>${s.payment_terms_days}</span>` : '')}
+      ${kv('Bank', [s.bank_name, s.iban].filter(Boolean).map((x) => `<span data-noi18n>${esc(x)}</span>`).join(' · '))}
+      ${kv('VAT number', s.vat_number ? `<span data-noi18n>${esc(s.vat_number)}</span>` : '')}</div>
+      <div class="muted no-print" style="margin-top:8px">Supplier details are changed in <a href="#/settings">Company &amp; Suppliers</a>.</div></div>
+    ${filterForm('sacf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(r.from)}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(r.to)}"></label>`)}
+    <div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices not paid yet</h3><div class="muted">Every one, whatever its date. Amounts without VAT.</div></div>
+      ${open.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(open)}</tbody></table></div>` : '<div class="empty">Nothing waiting.</div>'}</div>
+    <div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Payment requests</h3><div class="muted">Waiting or approved, and those paid in these dates.</div></div>
+      ${r.requests.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Request</th><th>Status</th><th>Due</th><th class="num">Total with VAT (SAR)</th><th>Paid on</th><th>Reference</th><th>Bank line</th></tr></thead><tbody>
+        ${r.requests.map((p) => `<tr class="click" data-href="#/requests/${p.id}"><td class="code" data-noi18n>${esc(p.number)}</td><td>${prBadge(p.status)}</td><td>${p.due_date ? fmtDate(p.due_date) : ''}${p.due_date && p.due_date < r.today && ['SUBMITTED', 'APPROVED'].includes(p.status) ? '<div class="neg">overdue</div>' : ''}</td>
+          <td class="num"><b>${sar(p.total_h)}</b></td><td>${p.paid_date ? fmtDate(p.paid_date) : ''}</td><td data-noi18n>${esc(p.payment_ref || '')}</td>
+          <td>${p.bank_line_id ? `<a class="code" href="#/bank/lines/${p.bank_line_id}" data-noi18n>${esc(p.bank_line_code)}</a>` : p.status === 'PAID' ? '<span class="muted">not matched yet</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing to show.</div>'}</div>
+    ${r.bills.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Recurring bills</h3></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Due payment</th><th>What</th><th>Due</th><th>Status</th><th class="num">Amount (SAR)</th><th class="num">Still to pay (SAR)</th></tr></thead><tbody>
+      ${r.bills.map((b) => `<tr class="click" data-href="#/due-payments/${b.id}"><td class="code" data-noi18n>${esc(b.code)}</td><td><span data-noi18n>${esc(b.name)} · ${esc(b.period_key)}</span>${b.invoice_no ? `<div class="muted" data-noi18n>${esc(b.invoice_no)}</div>` : ''}</td><td>${fmtDate(b.due_date)}</td>
+        <td><span class="badge ${RC_STATUS[b.status]?.[1] || ''}">${RC_STATUS[b.status]?.[0] || esc(b.status)}</span></td><td class="num">${sar(b.amount_h)}${b.estimated ? '<div class="muted">estimate</div>' : ''}</td><td class="num"><b>${sar(b.outstanding_h)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Statement</h3><div class="muted">From the books, VAT included. A positive balance is owed by us to the supplier.</div></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Reference</th><th>What</th><th class="num">Charged (SAR)</th><th class="num">Paid (SAR)</th><th class="num">Balance (SAR)</th></tr></thead><tbody>
+        <tr class="sub"><td></td><td></td><td>Balance at the start</td><td></td><td></td><td class="num"><b>${sar(r.statement.opening_h)}</b></td></tr>
+        ${r.statement.rows.map((x) => `<tr class="click" data-href="#/gl-entry/${x.entry_id}"><td class="nowrap">${fmtDate(x.d)}</td><td class="code" data-noi18n>${esc(x.ref || '')}</td><td data-noi18n>${esc(x.memo || '')}</td>
+          <td class="num">${x.charged_h ? sar(x.charged_h) : ''}</td><td class="num">${x.paid_h ? sar(x.paid_h) : ''}</td><td class="num">${sar(x.balance_h)}</td></tr>`).join('')}
+        <tr class="total"><td></td><td></td><td><b>Balance at the end</b></td><td></td><td></td><td class="num"><b>${sar(r.statement.closing_h)}</b></td></tr></tbody></table></div></div>
+    ${paidInv.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices paid</h3><div class="muted">Received in these dates.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(paidInv)}</tbody></table></div></div>` : ''}</div>`;
+  onFilter(main, 'sacf', `#/supplier-accounts/${s.id}`);
+  clickRows(main);
+  wireExport(main, `supplier-${s.supplier_name}-${r.to}`, () => [
+    { name: 'Statement', header: ['Date', 'Reference', 'What', 'Charged SAR', 'Paid SAR', 'Balance SAR'], rows: [['', '', 'Balance at the start', '', '', sarNum(r.statement.opening_h)],
+      ...r.statement.rows.map((x) => [x.d, x.ref || '', x.memo || '', x.charged_h ? sarNum(x.charged_h) : '', x.paid_h ? sarNum(x.paid_h) : '', sarNum(x.balance_h)]), ['', '', 'Balance at the end', '', '', sarNum(r.statement.closing_h)]] },
+    { name: 'Invoices', header: ['Received', 'Invoice no.', 'For', 'Status', 'Request', 'Amount SAR'], rows: r.invoices.map((x) => [x.received_date, x.invoice_no || '', x.source_name, INV_STATE[x.state][0], x.request_number || '', sarNum(x.total_h)]) },
+    { name: 'Payment requests', header: ['Request', 'Status', 'Due', 'Total SAR', 'Paid on', 'Reference', 'Bank line'], rows: r.requests.map((p) => [p.number, PR_STATE[p.status]?.[0] || p.status, p.due_date || '', sarNum(p.total_h), p.paid_date || '', p.payment_ref || '', p.bank_line_code || '']) },
+  ]);
+}

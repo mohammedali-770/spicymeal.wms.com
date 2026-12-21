@@ -33,7 +33,7 @@ function index(sql) {
 // the ones with a condition get a small function each (Postgres trigger conditions cannot hold a subquery).
 function trigger(r) {
   const s = stripComments(r.sql).replace(/\s+/g, ' ').trim();
-  const m = s.match(/^CREATE TRIGGER (?:IF NOT EXISTS )?(\w+) BEFORE (UPDATE|DELETE) ON (\w+)(?: WHEN (.*?))? BEGIN SELECT RAISE\(ABORT, '([^']*)'\); END$/i);
+  const m = s.match(/^CREATE TRIGGER (?:IF NOT EXISTS )?(\w+) BEFORE (INSERT|UPDATE|DELETE) ON (\w+)(?: WHEN (.*?))? BEGIN SELECT RAISE\(ABORT, '([^']*)'\); END$/i);
   if (!m) throw new Error(`Trigger not understood: ${s}`);
   const [, name, op, tbl, when, msg] = m;
   const drop = `DROP TRIGGER IF EXISTS ${name} ON ${tbl};`;
@@ -79,6 +79,8 @@ out.push('CREATE TABLE IF NOT EXISTS file_store (\n  name TEXT PRIMARY KEY,\n  d
 for (const r of rows.filter((x) => x.type === 'index')) out.push(index(r.sql));
 out.push('');
 for (const r of rows.filter((x) => x.type === 'trigger')) out.push(trigger(r), '');
+// views (Customer insights reads the shared LazyWait store through them); dropped first so a changed column list applies
+for (const r of rows.filter((x) => x.type === 'view')) out.push(`DROP VIEW IF EXISTS ${r.name};`, `${stripComments(r.sql).trim().replace(/;?$/, ';')}`, '');
 // every write moves the change counter (see total_changes() in compat.sql)
 out.push('CREATE SEQUENCE IF NOT EXISTS wms_changes;');
 for (const t of ordered) out.push(`DROP TRIGGER IF EXISTS zz_changes ON ${t.name};\nCREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON ${t.name} FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();`);

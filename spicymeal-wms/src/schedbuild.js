@@ -212,7 +212,7 @@ function buildCallCenter(db, base, days, rules, body, errors, rep) {
   const works = (i, x) => x >= 0 && x < N && !off[i].has(x);
 
   // the day shift: shared out fairly under the rules
-  const noDayBeforeOff = rules.day_before_off === 'NO', fair = rules.fair_day === 'YES';
+  const noDayBeforeOff = rules.day_before_off === 'NO', hardDay = rules.fair_day === 'STRICT', fair = rules.fair_day === 'YES' || hardDay;
   const working = days.map((_, x) => agents.map((a, i) => i).filter((i) => works(i, x)));
   const needOn = days.map((_, x) => Math.min(need, working[x].length));
   const short = days.filter((_, x) => needOn[x] < need);
@@ -233,11 +233,11 @@ function buildCallCenter(db, base, days, rules, body, errors, rep) {
     const byWd = new Map(), byWk = new Map();
     for (const x of idx) { const d = wdOf(days[x]); byWd.set(d, (byWd.get(d) || 0) + 1); byWk.set(Math.floor(x / 7), (byWk.get(Math.floor(x / 7)) || 0) + 1); if (noDayBeforeOff && x + 1 < N && !works(i, x + 1)) c += 5000; }
     if (fair) {
-      for (const v of byWd.values()) if (v > 1) c += 300 * (v - 1);
+      for (const v of byWd.values()) if (v > 1) c += (hardDay ? 5000 : 300) * (v - 1);
       for (const v of byWk.values()) { if (v > 1) c += 40 * (v - 1); if (v > 2) c += 400 * (v - 2); }
       for (let w = 0; w < W; w++) if (!byWk.get(w) && [0, 1, 2, 3, 4, 5, 6].some((j) => works(i, w * 7 + j))) c += 25;
-      for (let j = 1; j < n; j++) if (idx[j] - idx[j - 1] === 1) c += 600;
-      if (n && idx[0] === 0 && prev.get(a.st.id)?.lastDay) c += 600;
+      for (let j = 1; j < n; j++) if (idx[j] - idx[j - 1] === 1) c += hardDay ? 5000 : 600;
+      if (n && idx[0] === 0 && prev.get(a.st.id)?.lastDay) c += hardDay ? 5000 : 600;
     }
     return c;
   };
@@ -344,7 +344,7 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
       const free = [0, 1, 2, 3, 4, 5, 6].filter((w) => win.every((x) => wdOf(x) !== w || !has.has(x)));
       if (free.length === 1) { off = free[0]; noteFallback(sid, 'DAY_OFF'); }
     }
-    return { f, kinds, pref, cover, off, cannot: cannotOf(f) };
+    return { f, kinds, pref, cover, off, cannot: cannotOf(f), rank: f.cover_rank ?? null, never: new Set((f.never || []).map((p) => `${p.branch_id}|${p.shift}`)) };
   };
   const awayAll = (f) => f.scheduling === 'OFFICE' || f.scheduling === 'LEAVE';
   const cells = new Map(); // `${job}|${sid}` -> Map(dayIndex -> [shift])
@@ -402,7 +402,8 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     const f = F(sid), st = ST(sid);
     if (!f.roles.includes('CASHIER') || f.roles.includes('KITCHEN') || f.relief === 'YES' || f.relief === 'ONLY' || f.scheduling !== 'SCHEDULED') continue;
     const kinds = f.shifts.length === 1 ? { DAY: 'D', EVENING: 'N', FULL: 'DN' }[f.shifts[0]] : null, off = offFact(f);
-    const missing = [!st.branch_id || !placeOf.has(st.branch_id) ? 'HOME' : null, !kinds ? 'SHIFT' : null, off == null ? 'DAY_OFF' : null].filter(Boolean);
+    const neverHome = (f.never || []).some((p) => p.branch_id === st.branch_id && kinds && kinds.includes(p.shift));
+    const missing = [!st.branch_id || !placeOf.has(st.branch_id) ? 'HOME' : null, !kinds ? 'SHIFT' : null, off == null ? 'DAY_OFF' : null, neverHome ? 'NEVER_HOME' : null].filter(Boolean);
     if (missing.length) { rep.not_placed.push({ ...who(st), missing }); continue; }
     const t = timesFor(st.branch_id, kinds), cannot = cannotOf(f);
     for (let i = 0; i < N; i++) if (wdOf(days[i]) !== off && !cannot.has(wdOf(days[i])) && !gone(sid, i)) put('CASHIER', sid, i, { kind: kinds, branch_id: st.branch_id, from: t?.[0] ?? null, to: t?.[1] ?? null, note: null });
@@ -425,6 +426,7 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     if (!e.kinds.size) { rep.not_used.push({ ...who(st), why: 'NO_SHIFTS' }); continue; }
     pool.push({ sid, st, kitchen, relief, standby: relief && !regular.has(sid), ...e, covers: 0 });
   }
+  const byRank = pool.some((c) => c.rank != null);
   const restOk = (sid, i, k, t) => {
     const h = rules.min_rest_hours; if (h == null || !t) return true;
     const s = mins(t[0]) + 1440 * i, e = mins(t[1]) + 1440 * i + (mins(t[1]) <= mins(t[0]) ? 1440 : 0);
@@ -436,7 +438,7 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     return true;
   };
   const free = (c, i, b, k) => {
-    if (gone(c.sid, i) || c.off === wdOf(days[i]) || c.cannot.has(wdOf(days[i])) || !c.kinds.has(k)) return null;
+    if (gone(c.sid, i) || c.off === wdOf(days[i]) || c.cannot.has(wdOf(days[i])) || !c.kinds.has(k) || c.never.has(`${b}|${k}`)) return null;
     const now_ = on('CASHIER', c.sid, i).filter((x) => x.kind !== 'SB');
     if (now_.length) {
       if (now_.some((x) => clash(x.kind, k))) return null;
@@ -447,13 +449,16 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     if (!tier) return null;
     const busyToday = now_.length > 0;
     let group;
+    // with a recorded cover order, everyone at their preferred branches comes first in that order (also a
+    // cashier covering after their own shift), then everyone else anywhere in that order, then kitchen workers
+    const after = byRank ? 1 : 2;
     if (c.kitchen) group = tier === 'pref' ? 4 : 5;
-    else if (!c.standby) { if (!busyToday || tier !== 'pref') return null; group = 2; } // a regular cashier: only after their own shift, never on a day off
-    else if (busyToday) { if (tier !== 'pref') return null; group = 2; }
+    else if (!c.standby) { if (!busyToday || tier !== 'pref') return null; group = after; } // a regular cashier: only after their own shift, never on a day off
+    else if (busyToday) { if (tier !== 'pref') return null; group = after; }
     else group = tier === 'pref' ? 1 : 3;
-    return [group, pi >= 0 ? pi : 99, c.covers, c.st.staff_no];
+    return byRank ? [group, c.rank ?? 99, pi >= 0 ? pi : 99, c.covers, c.st.staff_no] : [group, pi >= 0 ? pi : 99, c.covers, c.st.staff_no];
   };
-  const better = (a, b) => { for (let j = 0; j < 4; j++) { if (a[j] < b[j]) return true; if (a[j] > b[j]) return false; } return false; };
+  const better = (a, b) => { for (let j = 0; j < a.length; j++) { if (a[j] < b[j]) return true; if (a[j] > b[j]) return false; } return false; };
   const covered = (i, b, k) => [...cells.entries()].some(([key, m]) => key.startsWith('CASHIER|') && (m.get(i) || []).some((x) => x.branch_id === b && (x.kind === k || x.kind === 'DN')));
   const offOf = (i, b, k) => { // whose day off this is: a regular cashier who works this branch and shift that week but not today
     const w = Math.floor(i / 7);
@@ -532,7 +537,8 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
   for (const sid of supportIds) {
     const st = ST(sid); if (goneBy(st, d0) || pool.some((c) => c.sid === sid) || regular.has(sid)) continue;
     const f = F(sid); if (awayAll(f)) { rep.dropped.push({ ...who(st), why: f.scheduling }); continue; }
-    const e = eff(sid), list = [...e.pref, ...(e.cover || []).filter((b) => !e.pref.includes(b))];
+    // support services work evenings: never at a branch whose evening shift this person never works
+    const e = eff(sid), list = [...e.pref, ...(e.cover || []).filter((b) => !e.pref.includes(b))].filter((b) => !e.never.has(`${b}|N`));
     if (!e.kinds.has('N')) { rep.not_used.push({ ...who(st), why: e.kinds.size ? 'NOT_EVENINGS' : 'NO_SHIFTS' }); continue; }
     if (!list.length) { rep.not_used.push({ ...who(st), why: 'NO_BRANCHES' }); continue; }
     if (e.off == null && (rules.off_per_week || 0) > 0) { rep.not_used.push({ ...who(st), why: 'NO_DAY_OFF' }); continue; }
@@ -559,7 +565,9 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     for (const c of pool.filter((x) => x.standby && x.kinds.has('N'))) {
       const l = on('CASHIER', c.sid, i);
       if (!missing.length || l.length !== 1 || l[0].kind !== 'SB') continue;
-      const p = missing.shift(), t = timesFor(p.branch_id, 'SP');
+      const at = missing.findIndex((m) => !c.never.has(`${m.branch_id}|N`)); // not at a branch whose evening they never work
+      if (at < 0) continue;
+      const p = missing.splice(at, 1)[0], t = timesFor(p.branch_id, 'SP');
       cell('CASHIER', c.sid).set(i, [{ kind: 'SP', branch_id: p.branch_id, from: t?.[0] ?? null, to: t?.[1] ?? null, note: null }]);
       asSupport += 1;
     }
