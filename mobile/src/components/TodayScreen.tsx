@@ -36,7 +36,13 @@ export function TodayScreen() {
   const mgr = useQuery({ queryKey: ['manager.home'], enabled: home === 'manager', queryFn: () => api<ManagerHome>('GET', '/api/manager/home') });
 
   const refresh = () => { void qc.invalidateQueries(); };
-  useFocusEffect(useCallback(() => { void notes.refetch(); void cal.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
+  // Coming back from a website screen (an order sent, a delivery received, an approval) shows the new state.
+  useFocusEffect(useCallback(() => {
+    void notes.refetch(); void cal.refetch();
+    if (staff) void clock.refetch();
+    if (home === 'branch') void branch.refetch();
+    if (home === 'manager') void mgr.refetch();
+  }, [staff, home])); // eslint-disable-line react-hooks/exhaustive-deps
   const busy = notes.isRefetching || cal.isRefetching;
   const chev = lang === 'ar' ? 'chevron-back' : 'chevron-forward';
   const c = notes.data;
