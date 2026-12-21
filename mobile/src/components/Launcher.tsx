@@ -21,7 +21,9 @@ const NATIVE: Record<string, Record<string, Href>> = {
   DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock' },
   EMPLOYEE: { '#/home': '/home/clock' },
   ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar' },
-  BRANCH: { [POS_HREF]: '/pos' },
+  // My Day covers the branch's and the warehouse manager's overview; other roles' overviews still open the website.
+  BRANCH: { '#/home': '/home', [POS_HREF]: '/pos' },
+  WAREHOUSE_MANAGER: { '#/home': '/home' },
   ADMIN: { [POS_HREF]: '/pos' },
 };
 export const openScreen = (href: string, role?: string) => {

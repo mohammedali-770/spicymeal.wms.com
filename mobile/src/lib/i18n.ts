@@ -526,6 +526,19 @@ const AR: Record<string, string> = {
   'Who can see it': 'من يمكنه رؤيته',
   'by': 'من',
   'until': 'حتى',
+  // My Day
+  'Unread conversations': 'محادثات غير مقروءة', 'Requests waiting for you': 'طلبات بانتظارك',
+  'To do today': 'مهام اليوم', 'Open my overview': 'فتح النظرة العامة', 'Nothing on your calendar today.': 'لا شيء في تقويمك اليوم.',
+  'Notifications': 'الإشعارات', 'Mark all read': 'تعليم الكل كمقروء', 'You are all caught up.': 'لا جديد، أنت على اطلاع بكل شيء.', 'Open': 'فتح',
+  'Draft': 'مسودة', 'Submitted': 'مُرسل', 'Accepted': 'مقبول', 'Assigned': 'مُسند', 'Dispatched': 'تم الإرسال', 'Received': 'مُستلم', 'Rejected': 'مرفوض',
+  '{src} delivery on the way': 'توصيلة {src} في الطريق', "{src}: today's order not started": '{src}: لم يبدأ طلب اليوم',
+  '{src}: draft too late to send': '{src}: مسودة فات وقت إرسالها', '{src}: draft with {n} items, not sent yet': '{src}: مسودة بها {n} صنف، لم تُرسل بعد',
+  '{src}: order rejected': '{src}: الطلب مرفوض', '{src}: {n} items ordered': '{src}: تم طلب {n} صنف',
+  'Receive': 'استلام', 'Order for today': 'اطلب لليوم', 'Order for another day': 'اطلب ليوم آخر', 'Continue & submit': 'أكمل وأرسل', 'View details': 'عرض التفاصيل',
+  'Waiting for approval': 'بانتظار الموافقة', 'Need a driver': 'تحتاج سائقًا', 'Waiting for dispatch': 'بانتظار الإرسال', 'Items to reorder': 'أصناف يجب إعادة طلبها',
+  'Expired or expiring this week': 'منتهية أو تنتهي هذا الأسبوع', 'Received with differences (14 days)': 'استُلمت بفروقات (14 يومًا)',
+  "Today's submitted orders": 'طلبات اليوم المرسلة', 'Accepted today': 'المقبولة اليوم', 'Waiting for branch receiving': 'بانتظار استلام الفرع',
+  'Branches not ordered today': 'فروع لم تطلب اليوم',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.
