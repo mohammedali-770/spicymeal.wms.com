@@ -10,7 +10,7 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
     "add-user": "node --disable-warning=ExperimentalWarning scripts/add-user.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "test": "node --disable-warning=ExperimentalWarning --require ./test/setup.js --test test/*.test.js",
     "reset-password": "node --disable-warning=ExperimentalWarning scripts/reset-password.js",
     "si-import": "node --disable-warning=ExperimentalWarning scripts/si-import-archive.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",

@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
   active BIGINT NOT NULL DEFAULT 1,
   warehouse_id BIGINT REFERENCES warehouses(id),
   driver_id BIGINT REFERENCES drivers(id),
-  must_change_password BIGINT NOT NULL DEFAULT 0, login_failures BIGINT NOT NULL DEFAULT 0, login_failed_since TEXT, locked_until TEXT,
+  must_change_password BIGINT NOT NULL DEFAULT 0, login_failures BIGINT NOT NULL DEFAULT 0, login_failed_since TEXT, locked_until TEXT, totp_secret TEXT, totp_pending TEXT, totp_enabled_at TEXT, totp_last_step BIGINT,
   CHECK (role <> 'BRANCH' OR branch_id IS NOT NULL),
   CHECK (role <> 'DRIVER' OR driver_id IS NOT NULL)
 );
@@ -2234,6 +2234,10 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BIGINT NOT NULL 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS login_failures BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS login_failed_since TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS alloc_mode TEXT;
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS alloc_by BIGINT REFERENCES users(id);
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS alloc_at TEXT;
