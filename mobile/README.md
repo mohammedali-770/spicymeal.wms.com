@@ -42,8 +42,17 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   filters, branches not ordered) and reviews an order on its page (accepted quantity against stock, stock after,
   reorder, Accept & finalize, Reject with a reason, Save changes), and Drivers & Picking (sections to cars, needs a
   car, each car's load and stops, Mark loaded). Website links such as `#/orders/12` or `#/receive/12` open these
-  screens with their parameters (`ordersRoute` in `src/lib/orders-core.ts`). Usual cars and routes, adding drivers and
+  screens with their parameters (`ordersRoute` in `src/lib/orders-core.ts`). Usual cars and routes and
   printing sheets stay on the website.
+- **Inventory:** the warehouse manager's Inventory (search, category, only items to reorder), one item's stock ledger
+  (every movement with its source and balance, linked orders, reorder level and unit), Stock Count (date, reason,
+  today's list, steppers, review & confirm, recent counts), Expiry Dates (7 / 14 / 30 days, lots), Write-offs & Returns
+  (write off, return to supplier, return from branch, last 30 days), Losses and Branch Stock (waste, usage between two
+  counts, transfers), Accepted Quantities (accounts also see values at cost) and Drivers (figures per driver, add a
+  driver, one driver's tasks and deliveries, give or cancel a task, edit details). The branch gets Stock & Waste:
+  closing count, waste with up to 3 photos, transfers to and from other branches, and usage. Links open natively through
+  `stockRoute` in `src/lib/stock-core.ts`. Finance inventory reports (stock value, item costs, food cost) come with the
+  Finance step.
 - **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
   day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
   report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,
