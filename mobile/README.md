@@ -19,6 +19,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - **Messages & requests:** the boxes (For me to do, Asked by me…), search, conversations as chat bubbles with the
   request's steps (I'll do it, Mark done, Pass on, Open again, Cancel), replies, putting away, and new messages or
   requests with a people/job/team picker, due date and urgency. Same API as the website (`/api/inbox`, `/api/people`).
+- **Calendar:** a month with coloured dots, the chosen day's entries (own, shared, and requests with a due date),
+  entry details with "Are you going?", and new or changed entries with the phone's own date and time pickers,
+  who can see it, repeat, reminder and colour. Same API as the website (`/api/calendar`).
 - The app wears the First Taste brand (maroon, plum, rose, mustard, the "1" mark); the website keeps Spicy Meal.
 - Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
 
