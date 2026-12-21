@@ -526,6 +526,7 @@ const AR: Record<string, string> = {
   'Who can see it': 'من يمكنه رؤيته',
   'by': 'من',
   'until': 'حتى',
+  'Another day': 'يوم آخر',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.
