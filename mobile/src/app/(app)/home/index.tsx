@@ -1,1 +1,1 @@
-export { LauncherScreen as default } from '@/components/Launcher';
+export { TodayScreen as default } from '@/components/TodayScreen';

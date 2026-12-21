@@ -71,3 +71,10 @@ export function messagePhrase(msg: string): { phrase: string; vars: Record<strin
   if (m) return { phrase: 'Attendance for {m} is closed by HR. Ask HR to reopen it first.', vars: { m: m[1] } };
   return { phrase: msg, vars: {} };
 }
+
+// Whether the person is clocked in, counting punches still waiting on the phone for a signal: after an offline
+// Clock in, the button must offer Clock out even though the saved answer from the server predates it.
+export function inNowWith(serverIn: boolean, pending: { path: string; body?: unknown }[]): boolean {
+  const last = pending.filter((a) => a.path === '/api/hr/me/punch').at(-1)?.body as { kind?: string } | undefined;
+  return last?.kind ? last.kind === 'IN' : serverIn;
+}
