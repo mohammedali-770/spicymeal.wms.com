@@ -1,0 +1,34 @@
+# Builds the iPhone/iPad app and sends it to TestFlight.
+#
+# No command line needed. To start it from the browser:
+#   GitHub -> Releases -> "Draft a new release" -> "Choose a tag",
+#   type a new tag that starts with "ios-" (for example ios-1.0.0-1),
+#   target main -> "Publish release".
+# Expo then builds with the production profile and submits the build
+# to App Store Connect (TestFlight) using the submit.production settings
+# in eas.json and the App Store Connect API key stored in Expo.
+#
+# With the CLI it can also be started by: eas workflow:run .eas/workflows/ios-testflight.yml
+name: iOS to TestFlight
+
+on:
+  push:
+    tags:
+      - ios-*
+  workflow_dispatch: {}
+
+jobs:
+  build_ios:
+    name: Build iOS (production)
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  submit_ios:
+    name: Submit to TestFlight
+    needs: [build_ios]
+    type: submit
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production

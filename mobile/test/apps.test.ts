@@ -47,7 +47,7 @@ test('the role decides the applications', () => {
   // the finance application keeps the website's sections
   const fin = appList(data.nav, data.apps, { role: 'ACCOUNTANT' } as never).find((a) => a.id === 'finance');
   assert.deepEqual(fin?.sections.map(([g]) => g), ['Statements', 'Bookkeeping', 'Closing']);
-  // a one-screen application takes the screen's name (branches lost Petty Cash in PR 17, so no finance application)
+  // a one-screen application takes the screen's name (petty cash is head office only, so branches have no finance)
   const branch = appList(data.nav, data.apps, { role: 'BRANCH' } as never);
   assert.ok(branch.some((a) => a.id === 'inventory' && a.single && a.name === 'Stock & Waste'));
   assert.ok(!branch.some((a) => a.id === 'finance'));

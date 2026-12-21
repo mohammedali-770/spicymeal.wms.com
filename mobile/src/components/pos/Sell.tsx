@@ -392,7 +392,7 @@ const s = StyleSheet.create({
   line: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.line },
   qtyBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: color.line2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   totals: { gap: 4, paddingTop: space.sm },
-  scrim: { flex: 1, backgroundColor: 'rgba(13,11,10,0.74)', alignItems: 'center', justifyContent: 'center', padding: space.lg },
+  scrim: { flex: 1, backgroundColor: 'rgba(30,20,21,0.74)', alignItems: 'center', justifyContent: 'center', padding: space.lg },
   // the sheet stands out clearly from the dimmed till behind it: dark backdrop, gold edge, deep shadow
   sheet: { width: '100%', maxWidth: 560, maxHeight: '90%', backgroundColor: color.panel, borderRadius: radius.xl, padding: space.xl, gap: space.md, borderTopWidth: 4, borderTopColor: color.gold, boxShadow: '0 24px 60px -12px rgba(0,0,0,0.6)' },
 });

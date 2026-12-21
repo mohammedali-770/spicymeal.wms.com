@@ -181,7 +181,7 @@ function Lines({ lines }: { lines: Line[] }) {
 
 const s = StyleSheet.create({
   wrap: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
-  seq: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px -4px rgba(200,16,46,0.7)' },
+  seq: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px -4px rgba(129,73,76,0.7)' },
   line: { paddingVertical: 9 },
   rowLine: { borderTopWidth: 1, borderTopColor: color.line },
   doneRow: { paddingVertical: 12, gap: space.md },

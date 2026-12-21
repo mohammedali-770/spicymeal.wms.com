@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "SpicyMeal",
+    "name": "First Taste Co",
     "slug": "first-taste",
     "version": "1.0.0",
     "orientation": "default",
@@ -10,16 +10,17 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.firsttaste.spicymeal",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Unlock SpicyMeal with Face ID instead of typing your password.",
+        "NSFaceIDUsageDescription": "Unlock First Taste Co with Face ID instead of typing your password.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "SpicyMeal uses the camera to scan item barcodes and to take photos for orders and maintenance jobs.",
-        "NSLocalNetworkUsageDescription": "SpicyMeal connects to the branch receipt and kitchen printers on the local network.",
-        "NSBluetoothAlwaysUsageDescription": "SpicyMeal uses Bluetooth only to reach branch receipt printers."
+        "NSCameraUsageDescription": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+        "NSLocalNetworkUsageDescription": "First Taste Co connects to the branch receipt and kitchen printers on the local network.",
+        "NSBluetoothAlwaysUsageDescription": "First Taste Co uses Bluetooth only to reach branch receipt printers.",
+        "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out."
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F7F3ED",
+        "backgroundColor": "#81494C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -28,7 +29,9 @@
       "package": "com.firsttaste.spicymeal",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.INTERNET"
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "web": {
@@ -52,7 +55,21 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Unlock SpicyMeal with Face ID instead of typing your password."
+          "faceIDPermission": "Unlock First Taste Co with Face ID instead of typing your password."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out."
         }
       ]
     ],

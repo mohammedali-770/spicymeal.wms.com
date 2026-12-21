@@ -2,12 +2,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Field, Note, T } from '@/components/ui';
+import { Button, Field, Note, T, Wordmark } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, space } from '@/lib/theme';
 
-// The website's sign-in: crimson lacquer stage, the logo in a gold ring, a white card.
+// First Taste sign-in: the maroon stage, the brand mark in a white disc, the FIRST TASTE wordmark, a white card.
 export default function SignIn() {
   const { signIn, t, notice, lang, setLang } = useSession();
   const insets = useSafeAreaInsets();
@@ -40,11 +40,10 @@ export default function SignIn() {
           </Pressable>
           <View style={s.brand}>
             <View style={s.logoRing}>
-              <View style={s.logoDisc}><Image source={require('../../assets/icon.png')} style={s.logo} accessibilityIgnoresInvertColors /></View>
+              <View style={s.logoDisc}><Image source={require('../../assets/mark.png')} style={s.logo} accessibilityIgnoresInvertColors /></View>
             </View>
-            <Text style={[s.title, { fontFamily: font(lang, '700') }]}>
-              {t('SpicyMeal')} <Text style={{ color: color.gold300 }}>{t('ERP System')}</Text>
-            </Text>
+            <Wordmark width={190} />
+            <Text style={[s.title, { fontFamily: font(lang, '500') }]}>{t('ERP System')}</Text>
           </View>
           <View style={s.card}>
             <View style={{ gap: 4 }}>
@@ -74,9 +73,9 @@ const s = StyleSheet.create({
   lang: { alignSelf: 'flex-end', paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)' },
   langText: { color: '#fff', fontSize: 13 },
   brand: { alignItems: 'center', gap: space.lg, marginTop: space.xl },
-  logoRing: { width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(243,229,171,0.45)', backgroundColor: 'rgba(255,255,255,0.06)' },
-  logoDisc: { width: 104, height: 104, borderRadius: 52, backgroundColor: '#fbf7ef', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: color.gold400, boxShadow: '0 10px 24px -8px rgba(60,4,14,0.6)' },
-  logo: { width: 84, height: 84, borderRadius: 42 },
-  title: { color: '#fff', fontSize: 26, textAlign: 'center', letterSpacing: -0.3 },
-  card: { backgroundColor: '#fff', borderRadius: radius.xl, padding: space.xl, gap: space.lg, borderWidth: 1, borderColor: 'rgba(243,229,171,0.6)', boxShadow: '0 4px 10px -2px rgba(52,38,22,0.08), 0 24px 52px -10px rgba(40,6,14,0.45)' },
+  logoRing: { width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(246,224,168,0.45)', backgroundColor: 'rgba(255,255,255,0.06)' },
+  logoDisc: { width: 104, height: 104, borderRadius: 52, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: color.gold400, boxShadow: '0 10px 24px -8px rgba(48,20,24,0.6)' },
+  logo: { width: 66, height: 66 },
+  title: { color: color.gold200, fontSize: 15, textAlign: 'center', letterSpacing: 0.4, marginTop: -space.sm },
+  card: { backgroundColor: '#fff', borderRadius: radius.xl, padding: space.xl, gap: space.lg, borderWidth: 1, borderColor: 'rgba(246,224,168,0.6)', boxShadow: '0 4px 10px -2px rgba(48,33,34,0.08), 0 24px 52px -10px rgba(48,20,24,0.45)' },
 });

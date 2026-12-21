@@ -153,7 +153,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStatus('signedOut');
     },
     async unlock() {
-      const r = await LocalAuthentication.authenticateAsync({ promptMessage: translate(lang, 'Unlock SpicyMeal'), cancelLabel: translate(lang, 'Use password instead') });
+      const r = await LocalAuthentication.authenticateAsync({ promptMessage: translate(lang, 'Unlock First Taste Co'), cancelLabel: translate(lang, 'Use password instead') });
       if (!r.success) return false;
       try { await loadMe(); } catch (e) { if (!(e instanceof ApiError && e.offline)) return false; }
       setStatus('signedIn');

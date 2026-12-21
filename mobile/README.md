@@ -12,7 +12,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   ("Mark done" with a note). Both screens keep the last answer on the phone and show it with no signal.
   "Loaded", "Delivered" and "Mark done" made with no signal wait on the phone and are sent, in order, when
   the signal returns.
-- Every other role sees a link to the website until its screens are built.
+- **Clock in and out (everyone on the staff list):** a Clock tab with one big button. It takes the phone's location
+  and a live selfie from the front camera and sends them to `/api/hr/me/punch`, with the phone's key (HR approves one
+  phone per person). With no signal the punch waits on the phone and is sent later with the time it was pressed.
+  Employees open the app on this tab.
+- The app wears the First Taste brand (maroon, plum, rose, mustard, the "1" mark); the website keeps Spicy Meal.
+- Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
 
 ## Run it
 
@@ -40,6 +45,12 @@ npx eas-cli@latest submit --platform all
 
 The first build asks for the Apple and Google accounts (First Taste Company) and creates the signing keys.
 Bundle id and package name: `com.firsttaste.spicymeal`.
+
+### iPhone to TestFlight without the command line
+
+`.eas/workflows/ios-testflight.yml` builds the iOS app and submits it to TestFlight on Expo's servers.
+Start it from the browser: on GitHub open Releases, choose "Draft a new release", create a new tag that
+starts with `ios-` (for example `ios-1.0.0-1`) on `main`, and publish. Follow the run on expo.dev under Workflows.
 
 ## Every feature of the website
 
