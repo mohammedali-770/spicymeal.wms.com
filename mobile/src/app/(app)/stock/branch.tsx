@@ -78,7 +78,10 @@ function Count() {
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(false); }
   };
   if (all.error) return <Failed error={all.error} retry={() => { void qc.invalidateQueries({ queryKey: ['items'] }); }} />;
-  if (!all.ready || counts.isPending) return <Loading />;
+  if (counts.isError) return <Failed error={counts.error} retry={() => { void counts.refetch(); }} />;
+  // Today's count is replaced as a whole on save, so its quantities must be loaded before anything can be edited.
+  if (todays && have.isError) return <Failed error={have.error} retry={() => { void have.refetch(); }} />;
+  if (!all.ready || counts.isPending || (todays && !have.data)) return <Loading />;
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <FlatList
