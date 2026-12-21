@@ -6,7 +6,7 @@
 export interface PosSize { price_id: string | null; size: string | null; price_h: number }
 export interface PosItem { menu_item_id: string; name_en: string; name_ar: string | null; category_en: string | null; category_ar: string | null; sizes: PosSize[] }
 export interface PosCashier { id: number; name: string; pin_salt: string; pin_hash: string }
-export interface PosOpenShift { uuid: string; cashier_id: number; terminal_id: number; opened_at: string; opening_cash_h: number }
+export interface PosOpenShift { uuid: string; cashier_id: number; terminal_id: number; opened_at: string; opening_cash_h: number; training?: boolean }
 export interface PosZatcaBoot {
   env: string; ready: boolean; // ready: the office filled in the company's tax details
   seller: { vatNumber: string; crn: string; name: string; street: string; building: string; district: string; city: string; postalCode: string; industry: string };
@@ -44,11 +44,13 @@ export interface PosOrder {
   // ZATCA (kept on the iPad for the receipt; the server ignores them): the invoice of the sale and, once voided, its credit note
   zatca?: { number: string; qr: string; vat_h: number; total_h: number }; zatca_credit?: { number: string; qr: string; vat_h: number; total_h: number };
   refunds?: PosRefundKept[]; // money given back on this iPad (stage 6), kept so the till knows what is left to give back
+  training?: boolean; // a practice sale made in training mode (stage 7): kept apart from real sales, never a tax invoice
 }
 /** Money given back for a whole sale or chosen items (stage 6). Sent on its own; the sale stays PAID. */
 export interface PosRefund {
   uuid: string; order_uuid: string; number: string; cashier_id: number; shift_uuid: string | null; created_at: string; reason: string;
   lines: { line_seq: number; qty: number }[]; amount_h: number; vat_h: number; payments: { method: Method; amount_h: number }[];
+  training?: boolean;
 }
 /** A refund as the iPad keeps it on its sale: with its credit note for the slip (the server ignores zatca). */
 export type PosRefundKept = PosRefund & { zatca?: { number: string; qr: string; vat_h: number; total_h: number } };
@@ -57,6 +59,7 @@ export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv
 export interface PosShift {
   uuid: string; cashier_id: number; opened_at: string; opening_cash_h: number;
   closed_at?: string; closed_cashier_id?: number; cash_counted_h?: number; note?: string | null;
+  training?: boolean; // a practice shift (training mode): its sales never land on a real shift
 }
 
 // VAT is inside the menu prices: 15/115 of the total, rounded to the halala (the server checks the same sum).
@@ -324,15 +327,18 @@ export async function syncOutbox(store: OutboxStore, send: SyncSend, now = new D
 
 /** The cashier's open shift: one kept on this iPad (open, not yet closed), else one the server says is open.
  *  A shift this iPad opened counts only while it is still waiting to be sent or the server still lists it as open,
- *  so a shift the cashier closed on another till is not resumed here. */
-export function openShiftFor(cashierId: number, local: PosShift[], server: PosOpenShift[], waiting: Set<string> = new Set()): PosShift | null {
+ *  so a shift the cashier closed on another till is not resumed here. In training mode only a practice shift counts,
+ *  out of it only a real one. */
+export function openShiftFor(cashierId: number, local: PosShift[], server: PosOpenShift[], waiting: Set<string> = new Set(), training = false): PosShift | null {
+  local = local.filter((s) => !!s.training === training);
+  server = server.filter((s) => !!s.training === training);
   const mine = local.filter((s) => s.cashier_id === cashierId);
   const openOnServer = new Set(server.map((s) => s.uuid));
   const localOpen = mine.find((s) => !s.closed_at && (waiting.has(s.uuid) || openOnServer.has(s.uuid)));
   if (localOpen) return localOpen;
   const closedHere = new Set(mine.filter((s) => s.closed_at).map((s) => s.uuid));
   const srv = server.find((s) => s.cashier_id === cashierId && !closedHere.has(s.uuid));
-  return srv ? { uuid: srv.uuid, cashier_id: srv.cashier_id, opened_at: srv.opened_at, opening_cash_h: srv.opening_cash_h } : null;
+  return srv ? { uuid: srv.uuid, cashier_id: srv.cashier_id, opened_at: srv.opened_at, opening_cash_h: srv.opening_cash_h, ...(training ? { training: true } : {}) } : null;
 }
 
 /** Categories of the menu in the order they come, with their items. */

@@ -1060,6 +1060,12 @@ test('administrator: users, branches and items are managed in the app', () => {
   assert.throws(() => AD.addUser(db, admin, { name: 'Sara 2', username: 'sara', role: 'CFO' }), /already used/);
   assert.throws(() => AD.addUser(db, admin, { name: 'X', username: 'x y', role: 'CFO' }), /Username/);
   assert.throws(() => AD.addUser(db, admin, { name: 'B', username: 'nobranch', role: 'BRANCH' }), /branch/i);
+  // HR Manager logins are made from Users; employee logins only from HR (tied to a staff file)
+  const hrU = AD.addUser(db, admin, { name: 'TEST HR', username: 'test.hrm', role: 'HR_MANAGER' });
+  assert.equal(user('test.hrm').role, 'HR_MANAGER');
+  assert.equal(user('test.hrm').must_change_password, 1);
+  assert.ok(hrU.temp_password);
+  assert.throws(() => AD.addUser(db, admin, { name: 'E', username: 'test.emp1', role: 'EMPLOYEE' }), /HR gives employee logins/);
   AD.updateUser(db, admin, user('sara').id, { active: 0 });
   assert.equal(user('sara').active, 0);
   assert.throws(() => AD.updateUser(db, admin, admin.id, { active: 0 }), /own account/);

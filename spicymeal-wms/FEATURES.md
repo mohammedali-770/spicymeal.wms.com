@@ -19,8 +19,9 @@ Each person has their own login and sees only the applications and screens their
 | Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings |
 | Cash Collector (part time) | Receives the cash from each branch, counts it against the till closings, deposits it in the bank |
 | CFO | Approves and pays, sets budgets, closes the months |
-| Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
+| Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
 | Technician | Sees and finishes their own jobs |
+| GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
 | Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
@@ -160,7 +161,12 @@ Each person has their own login and sees only the applications and screens their
   receipt (up to 3 photos of it), count the box and take money back.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
-  gain or loss.
+  gain or loss. A fixed asset linked to its maintenance record opens that record's page.
+- **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
+  state, what it was bought for, depreciation so far, book value, what maintenance has spent on it and the cost of
+  owning it so far, with Excel export. It points out equipment that is not in Fixed Assets, equipment retired by
+  maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
+  with no maintenance record.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   and paid.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
@@ -302,14 +308,51 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
   automatically before each due date.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
-  expiring soon or expired, with a renewal job in one press.
-- **Vehicles & Equipment.** Each with its jobs and costs. A vehicle can be linked to its driver.
+  expiring soon or expired, with a renewal job in one press. The GR officer keeps the same list (see GR below).
+- **Vehicles & Equipment (equipment register).** Every vehicle and piece of equipment gets an asset code (EQ-0001,
+  VH-0001), a type (fryer, oven, freezer, air conditioner, van…), brand, model, plate or serial number, when and from
+  whom it was bought, a warranty end date and a status: working, out of order, under repair or retired. A vehicle can
+  be linked to its driver. Moves between branches, the warehouse, the factory and head office, and every status
+  change, are kept as its history, which can never be changed or deleted. Find by code, name, serial or brand;
+  filter by type, place and status; export to Excel.
+- **Jobs keep the status up to date.** Reporting a problem with "It has stopped working" ticked marks the asset out
+  of order; starting the work marks it under repair; closing the last open job on it marks it working again. The
+  supervisor can also set the status by hand (retiring needs a reason).
+- **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
+  spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).
+  A branch, manager or driver sees the page of their own equipment and can report a problem on it from there.
+- **QR labels.** The supervisor prints a sheet of labels. Scanning one with a phone camera, or with "Scan label" in
+  the system, opens the asset's page. Branches see their own equipment under Maintenance → Equipment.
+- **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
+  next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
   with Excel export.
+
+## GR — Government Relations (GR officer; the administrator and HR read it; accounts and the CFO see the fees)
+
+- **Expiry board.** One list of every government paper with an expiry date, soonest first: employees' Iqama, ID,
+  passport, health certificate and driving licence (kept in the employee's HR file) and the licences, certificates
+  and vehicle papers of Maintenance (Balady, Civil Defence, CR, Chamber, Istimara, insurance, Fahas, and new types:
+  signboard licence, Zakat certificate, VAT registration certificate, Qiwa establishment file, Muqeem subscription).
+  Marked expired, expiring soon or valid; filters by status and by employees or licences; Excel export. The GR
+  officer adds, edits and renews licences here. Contracts and qualifications stay in HR only. GOSI is left out.
+- **GR tasks.** Iqama renewal, work permit, exit re-entry visa (with the day the person must be back), final exit,
+  passport, health certificate, driving licence, licence renewal, vehicle papers and other work, each with a due date,
+  the government transaction number and notes. Started from a paper on the board in one press (one open task per
+  paper) or by hand. Open, waiting for the government, done or cancelled with a reason, with its history. Finishing
+  a licence task with the new expiry date renews the licence; finishing an employee task tells HR to add the new copy
+  to the file.
+- **Government fees.** The GR officer records each fee paid (Qiwa, Muqeem, Balady, commercial licences, government
+  fees, other) with the SADAD or receipt number, branch and task. Accounts are told and post it to the books by
+  choosing the bank or cash account it was paid from (a government expense, by branch); a fee recorded by mistake is
+  cancelled with a reason before it is posted. Totals by type and Excel export.
+- **Reminders.** The GR officer is told once at each step before a paper expires (60, 30 and 7 days and on the day for
+  employee papers, as in HR settings; the paper's own warning days, 7 days and the day for licences), unless a GR task
+  is already open for it, and when a task is due in 3 days, due today or overdue.
 
 ## Delivery Drivers (LazyWait), CFO and administrator
 
@@ -503,7 +546,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Administration
 
-- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator.
+- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator. Any role can be
+  given here, including HR Manager, except drivers (added by the warehouse manager under Drivers) and employee
+  self-service logins (given by HR from the person's file).
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.

@@ -87,7 +87,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://spicymeal-wms.vercel.app",
+      "apiUrl": "https://portal.spicymeal.com.sa",
       "eas": {
         "projectId": "2a22e9f5-0877-4746-8acf-2fced6f57ffb"
       }

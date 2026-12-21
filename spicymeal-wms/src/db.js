@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -353,6 +353,25 @@ CREATE TABLE IF NOT EXISTS maint_job_notes (
   at TEXT NOT NULL,
   note TEXT NOT NULL
 );
+-- Where a vehicle or piece of equipment has been and what state it was in: added, moved, status changed. Never changed or deleted.
+CREATE TABLE IF NOT EXISTS maint_asset_log (
+  id INTEGER PRIMARY KEY,
+  asset_id INTEGER NOT NULL REFERENCES maint_assets(id),
+  at TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id),
+  kind TEXT NOT NULL CHECK (kind IN ('ADDED','MOVED','STATUS')),
+  from_location_type TEXT,
+  from_branch_id INTEGER REFERENCES branches(id),
+  to_location_type TEXT,
+  to_branch_id INTEGER REFERENCES branches(id),
+  from_status TEXT,
+  to_status TEXT,
+  job_id INTEGER REFERENCES maint_jobs(id),          -- the job that changed the status, if any
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_mal_asset ON maint_asset_log(asset_id);
+CREATE TRIGGER IF NOT EXISTS mal_no_update BEFORE UPDATE ON maint_asset_log BEGIN SELECT RAISE(ABORT, 'asset history is never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mal_no_delete BEFORE DELETE ON maint_asset_log BEGIN SELECT RAISE(ABORT, 'asset history is never deleted'); END;
 CREATE TABLE IF NOT EXISTS payment_request_jobs (
   id INTEGER PRIMARY KEY,
   request_id INTEGER NOT NULL REFERENCES payment_requests(id),
@@ -1968,7 +1987,7 @@ CREATE TABLE IF NOT EXISTS pos_refund_payments (
 CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
-` + require('./hrschema').SQL + require('./mailschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./govschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2192,7 +2211,10 @@ const LATE_COLUMNS = {
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
   occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)'],
   stock_counts: ['awaiting_dispatch INTEGER'],   // accepted, not yet dispatched: still on the shelf, so part of the expected figure
-  maint_schedules: ['anchor_day INTEGER'],      // day of the month a monthly schedule keeps to (31 → 28 Feb → 31 Mar)
+  maint_schedules: ['anchor_day INTEGER'],
+  // the equipment register: asset code (EQ-0001 / VH-0001), type, make, when and from whom it was bought, warranty and status
+  maint_assets: ['code TEXT', 'category TEXT', 'brand TEXT', 'model TEXT', 'purchase_date TEXT', 'supplier_id INTEGER REFERENCES suppliers(id)', 'warranty_until TEXT',
+    "status TEXT NOT NULL DEFAULT 'IN_SERVICE'"],      // day of the month a monthly schedule keeps to (31 → 28 Feb → 31 Mar)
   // a new recurring payment added by accounts: PENDING while the CFO decides, NOT_APPROVED after a rejection or withdrawal
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
   // who fills a gap first among the people who cover (1 first), and a branch's day or evening shift a person never works
@@ -2215,10 +2237,10 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector and marketing: the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING')";
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector, marketing and GR (government relations): the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER')";
 const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
-const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'");
+const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'") && sql.includes("'GR_OFFICER'");
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
   if (HAS_ALL_ROLES(usersSql)) return;
@@ -2433,6 +2455,7 @@ function openPg(file) {
     require('./ledger').ensureChart(db);
     seedRecipeVersions(db);
     require('./hr').ensureHr(db);
+    require('./assets').ensure(db);   // asset codes for vehicles and equipment added before the register had them
     db.prepare('SELECT wms_fix_ids()').get();
   } finally {
     db.call({ op: 'query', sql: 'SELECT pg_advisory_unlock(727001)' });
@@ -2455,6 +2478,7 @@ function openDb(file) {
   db.exec(SCHEMA);
   ensureLateColumns(db);
   db.exec('CREATE INDEX IF NOT EXISTS ix_custrec_bankline ON cust_receipts(bank_line_id)');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_maint_asset_code ON maint_assets(code)');
   require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)
   require('./crmschema').ensure(db);  // Customer insights: its own tables and its views over the shared store
   require('./sialerts').ensure(db);  // Sales Intelligence alerts and their follow-up
@@ -2475,6 +2499,7 @@ function openDb(file) {
   require('./ledger').ensureChart(db);
   seedRecipeVersions(db);
   require('./hr').ensureHr(db);
+  require('./assets').ensure(db);   // asset codes for vehicles and equipment added before the register had them
   return { db, seeded, migrated, itemsSynced };
 }
 
