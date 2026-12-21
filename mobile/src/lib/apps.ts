@@ -18,7 +18,7 @@ const ICONS: Record<string, Ion> = {
   home: 'home', truck: 'bus', box: 'cube', file: 'document-text', cut: 'cut', report: 'bar-chart', money: 'cash',
   tool: 'construct', grid: 'grid', cal: 'calendar', gear: 'settings', order: 'cart', check: 'checkmark-done',
   list: 'list', inbox: 'file-tray-full', clock: 'time', tag: 'pricetag', count: 'calculator', chat: 'chatbubbles',
-  users: 'people', user: 'person', car: 'car', lock: 'lock-closed', phone: 'logo-whatsapp', star: 'star',
+  users: 'people', user: 'person', car: 'car', lock: 'lock-closed', phone: 'logo-whatsapp', star: 'star', tv: 'tv',
 };
 export const ionFor = (name: string): Ion => ICONS[name] ?? 'apps';
 

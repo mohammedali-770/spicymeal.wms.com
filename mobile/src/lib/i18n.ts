@@ -1023,6 +1023,7 @@ const AR: Record<string, string> = {
   'the branch received a different quantity than was sent. Accepted quantities and stock are unchanged.': 'استلم الفرع كمية مختلفة عمّا أُرسل. الكميات المقبولة والمخزون لم تتغير.',
   '— Take out of cars —': '— إخراج من السيارات —',
   // inventory (native)
+  'Menu Screens': 'شاشات القائمة',
   'Accepted Quantities': 'الكميات المقبولة',
   'Quantities accepted and issued to a branch, by order date': 'الكميات المقبولة والمصروفة للفرع حسب تاريخ الطلب',
   'Source': 'المصدر',
