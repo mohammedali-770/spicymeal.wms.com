@@ -1,0 +1,183 @@
+'use strict';
+/* SpicyMeal ERP — the menu screen player (screen.html). A TV in a branch signs in once with its screen login and
+   then only plays. It reads what to play (GET /api/screen/feed) every minute, keeps the pictures and videos on the TV
+   (Cache Storage), and decides by itself which playlist is due, so it goes on playing, and switching on time,
+   when the internet is down. Marketing opens it with ?preview=<screen id> to look at a screen from the office.
+
+   Same rule as src/menuscreens.js (slotMatches): Riyadh time (UTC+3), days 0 = Sunday … 6 = Saturday. */
+
+const PREVIEW = /^\d+$/.test(new URLSearchParams(location.search).get('preview') || '') ? new URLSearchParams(location.search).get('preview') : null;
+const FEED_KEY = 'ms_feed';
+const CACHE_NAME = 'menu-screen-media';
+const ASK_EVERY = 60e3;
+const $id = (x) => document.getElementById(x);
+
+const st = { feed: null, urls: new Map(), pid: undefined, idx: 0, timer: 0, guard: 0, front: 'la', showing: null, loadedAt: Date.now() };
+
+// ───────────────────────── what plays when ─────────────────────────
+function riyadhNow(t = Date.now()) {
+  const d = new Date(t + 3 * 3600e3);
+  return { day: d.toISOString().slice(0, 10), dow: d.getUTCDay(), time: d.toISOString().slice(11, 16) };
+}
+function slotMatches(s, at) {
+  if (s.from_day && at.day < s.from_day) return false;
+  if (s.to_day && at.day > s.to_day) return false;
+  const days = String(s.days || '');
+  if (s.start_time < s.end_time) return days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
+  return (days.includes(String(at.dow)) && at.time >= s.start_time) || (days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
+}
+function duePlaylist(f = st.feed) {
+  if (!f) return null;
+  const at = riyadhNow();
+  const hit = [...f.slots].sort((a, b) => b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
+  const pid = hit ? hit.playlist_id : f.playlist_id;
+  return pid && f.playlists[pid] ? String(pid) : null;
+}
+
+// ───────────────────────── files kept on the TV ─────────────────────────
+const store = () => (window.caches ? caches.open(CACHE_NAME) : Promise.resolve(null));
+const cacheKey = (key) => `${location.origin}/ms-cache/${key}`;
+async function fileUrl(m) {
+  if (st.urls.has(m.key)) return st.urls.get(m.key);
+  const c = await store().catch(() => null);
+  let blob = null;
+  const hit = c && await c.match(cacheKey(m.key)).catch(() => null);
+  if (hit) blob = await hit.blob();
+  if (!blob || blob.size !== m.size) {
+    const parts = [];
+    for (let n = 0; n < m.parts; n += 1) {
+      const r = await fetch(`/api/screen/media/${m.key}/${n}`, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(`file ${r.status}`);
+      parts.push(await r.blob());
+    }
+    blob = new Blob(parts, { type: m.mime });
+    if (c) await c.put(cacheKey(m.key), new Response(blob, { headers: { 'Content-Type': m.mime } })).catch(() => {});
+  }
+  const url = URL.createObjectURL(blob);
+  st.urls.set(m.key, url);
+  return url;
+}
+// Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
+async function prepare(f) {
+  for (const m of Object.values(f.media)) await fileUrl(m);
+}
+async function tidy(f) {
+  const keep = new Set(Object.values(f.media).map((m) => m.key));
+  for (const [k, u] of st.urls) if (!keep.has(k) && st.showing?.key !== k) { URL.revokeObjectURL(u); st.urls.delete(k); }
+  const c = await store().catch(() => null);
+  if (!c) return;
+  for (const req of await c.keys()) if (!keep.has(req.url.split('/').pop())) await c.delete(req);
+}
+
+// ───────────────────────── playing ─────────────────────────
+function idle(lines) {
+  for (const id of ['la', 'lb']) { $id(id).classList.remove('on'); $id(id).replaceChildren(); }
+  st.showing = null;
+  const s = st.feed?.screen;
+  $id('idle-name').textContent = s ? `${s.branch_name || ''} · ${s.slot}${s.name ? ` · ${s.name}` : ''}` : '';
+  $id('idle-say').textContent = lines;
+  $id('idle').hidden = false;
+}
+function swapIn(el) {
+  const back = st.front === 'la' ? 'lb' : 'la';
+  const b = $id(back), f = $id(st.front);
+  b.replaceChildren(el);
+  $id('idle').hidden = true;
+  b.classList.add('on'); f.classList.remove('on');
+  setTimeout(() => { if (!f.classList.contains('on')) { f.querySelectorAll('video').forEach((v) => v.pause()); f.replaceChildren(); } }, 800);
+  st.front = back;
+}
+function later(ms) { clearTimeout(st.timer); st.timer = setTimeout(next, ms); }
+
+async function next() {
+  clearTimeout(st.timer); clearTimeout(st.guard);
+  const pid = duePlaylist();
+  if (pid !== st.pid) { st.pid = pid; st.idx = 0; }
+  const pl = pid && st.feed.playlists[pid];
+  if (!pl || !pl.items.length) { idle('Nothing to play yet — marketing chooses what this screen shows.\nلا يوجد ما يُعرض بعد — يختار التسويق ما تعرضه هذه الشاشة.'); return later(15e3); }
+  const item = pl.items[st.idx % pl.items.length];
+  st.idx = (st.idx + 1) % pl.items.length;
+  const m = st.feed.media[item.media_id];
+  const url = m && st.urls.get(m.key);
+  if (!url) return later(2e3);
+  const front = $id(st.front).firstElementChild;
+  // the same video again (a playlist of one video): start it over in place, without a fade
+  if (m.kind === 'VIDEO' && st.showing?.key === m.key && front?.tagName === 'VIDEO') {
+    front.currentTime = 0; front.play().catch(() => {});
+    st.guard = setTimeout(next, ((front.duration || 600) + 15) * 1e3);
+    return;
+  }
+  if (m.kind === 'IMAGE') {
+    if (st.showing?.key === m.key && front) return later(item.seconds * 1e3);
+    const img = new Image();
+    img.src = url;
+    try { await img.decode(); } catch { return later(2e3); }
+    swapIn(img); st.showing = { key: m.key };
+    return later(item.seconds * 1e3);
+  }
+  const v = document.createElement('video');
+  Object.assign(v, { src: url, muted: true, autoplay: true, playsInline: true, preload: 'auto' });
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  v.addEventListener('ended', () => next(), { once: true });
+  v.addEventListener('error', () => later(2e3), { once: true });
+  v.addEventListener('loadedmetadata', () => { clearTimeout(st.guard); st.guard = setTimeout(next, ((v.duration || 600) + 15) * 1e3); }, { once: true });
+  swapIn(v); st.showing = { key: m.key };
+  v.play().catch(() => {});
+  st.guard = setTimeout(next, 30 * 60e3); // a video that never starts or never ends does not stop the screen
+}
+
+// ───────────────────────── the feed ─────────────────────────
+function playingLabel() {
+  const pid = st.pid;
+  return pid && st.feed?.playlists[pid] ? st.feed.playlists[pid].name : '';
+}
+async function apply(f, fresh) {
+  try { await prepare(f); } catch { return false; } // a file did not arrive: keep playing what we have, try again next minute
+  const changed = !st.feed || st.feed.version !== f.version;
+  st.feed = f;
+  $id('stage').className = f.screen.rotate ? `r${f.screen.rotate}` : '';
+  if (fresh && !PREVIEW) { try { localStorage.setItem(FEED_KEY, JSON.stringify(f)); } catch { /* full: the TV still plays */ } }
+  if (changed) { st.pid = undefined; next(); tidy(f).catch(() => {}); }
+  if (PREVIEW) $id('bar').textContent = `Preview · معاينة — ${f.screen.branch_name} · ${f.screen.slot}${playingLabel() ? ` — ${playingLabel()}` : ''}`;
+  return true;
+}
+async function ask() {
+  const url = PREVIEW ? `/api/screen/feed?screen_id=${PREVIEW}` : `/api/screen/feed?playing=${encodeURIComponent(playingLabel())}`;
+  let r;
+  try { r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' }); } catch { return; } // offline: keep playing
+  if (r.status === 401) { location.replace('/'); return; } // signed out (a new password was given): the sign-in page
+  if (r.status === 403 || r.status === 404) {
+    if (!st.feed) idle('This login is not a menu screen, or the screen was switched off. Ask marketing.\nهذا الدخول ليس لشاشة قائمة، أو تم إيقاف الشاشة. تواصل مع التسويق.');
+    return;
+  }
+  if (!r.ok) return;
+  await apply(await r.json(), true);
+}
+
+// ───────────────────────── start ─────────────────────────
+function fullScreen() {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+}
+let lock = null;
+async function keepAwake() { try { if (navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch { /* not offered */ } }
+
+async function start() {
+  if (PREVIEW) { $id('bar').hidden = false; document.body.style.cursor = 'default'; }
+  else if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // the last feed this TV saw plays at once, even before the internet answers
+  if (!PREVIEW) {
+    try { const saved = JSON.parse(localStorage.getItem(FEED_KEY) || 'null'); if (saved) await apply(saved, false); } catch { /* nothing kept */ }
+  }
+  if (!st.feed) idle('Loading… · جارٍ التحميل…');
+  await ask();
+  setInterval(ask, ASK_EVERY);
+  // a time slot starts or ends: switch without waiting for the picture or video to finish
+  setInterval(() => { if (st.feed && duePlaylist() !== st.pid) next(); }, 20e3);
+  // once a night (04:00 Riyadh) the page is loaded again, so a TV picks up a newer version of this player
+  setInterval(() => { const t = riyadhNow().time; if (!PREVIEW && navigator.onLine && t >= '04:00' && t < '04:10' && Date.now() - st.loadedAt > 20 * 3600e3) location.reload(); }, 5 * 60e3);
+  keepAwake();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+  for (const ev of ['keydown', 'click', 'touchend']) document.addEventListener(ev, () => { if (!PREVIEW) fullScreen(); });
+}
+start();

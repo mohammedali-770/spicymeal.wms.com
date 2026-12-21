@@ -29,7 +29,7 @@ function jobOf(u) {
 }
 function directory(db) {
   return db.prepare(`SELECT u.id, u.name, u.role, b.branch_name, w.code AS warehouse_code FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN warehouses w ON w.id=u.warehouse_id
-    WHERE u.active=1 ORDER BY u.name COLLATE NOCASE`).all().map((u) => ({ id: u.id, name: u.name, role: u.role, job: jobOf(u), branch_name: u.branch_name || null }));
+    WHERE u.active=1 AND u.role <> 'SCREEN' ORDER BY u.name COLLATE NOCASE`).all().map((u) => ({ id: u.id, name: u.name, role: u.role, job: jobOf(u), branch_name: u.branch_name || null }));
 }
 function teamsOf(db, all = false) {
   const teams = db.prepare(`SELECT * FROM teams ${all ? '' : 'WHERE active=1'} ORDER BY name COLLATE NOCASE`).all();

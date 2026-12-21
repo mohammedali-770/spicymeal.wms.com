@@ -1,11 +1,12 @@
 /* SpicyMeal ERP — service worker. Its only job is to make the system installable as a phone app
    and to open instantly: the screens (not the data) are kept on the phone. Data always comes
-   from the server — nothing under /api is ever stored here. */
-const CACHE = 'wms-shell-v42';
-const SHELL = ['/', '/css/tokens.css', '/css/base.css', '/css/components.css', '/css/shell.css', '/css/screens.css', '/css/tables.css', '/css/motion.css', '/css/print.css', '/i18n.js', '/ui.js', '/xlsx.js', '/xlsxread.js', '/finance.js', '/maintenance.js', '/assets.js', '/admin.js', '/purchasing.js', '/branchstock.js', '/factory.js', '/owner.js', '/recurring.js', '/bank.js', '/payreports.js', '/ledger.js', '/bookkeeping.js', '/lazywait.js', '/drivertrack.js', '/salesintel.js', '/sma.js', '/customers.js', '/instagram.js', '/cash.js', '/pos.js', '/tables.js', '/charts.js', '/staff.js', '/schedules.js', '/scan.js', '/comms.js', '/mail.js', '/help.js', '/hr.js', '/gov.js', '/launcher.js', '/app.js', '/fx.js', '/logo.png', '/icon-192.png', '/fonts/inter-latin-opsz.woff2', '/fonts/plex-arabic-400.woff2', '/fonts/plex-arabic-500.woff2', '/fonts/plex-arabic-600.woff2', '/fonts/plex-arabic-700.woff2'];
+   from the server — nothing under /api is ever stored here. (The menu screens keep their pictures and videos in
+   their own store, menu-screen-media, which screen.js fills and empties; it is left alone here.) */
+const CACHE = 'wms-shell-v43';
+const SHELL = ['/', '/css/tokens.css', '/css/base.css', '/css/components.css', '/css/shell.css', '/css/screens.css', '/css/tables.css', '/css/motion.css', '/css/print.css', '/i18n.js', '/ui.js', '/xlsx.js', '/xlsxread.js', '/finance.js', '/maintenance.js', '/assets.js', '/admin.js', '/purchasing.js', '/branchstock.js', '/factory.js', '/owner.js', '/recurring.js', '/bank.js', '/payreports.js', '/ledger.js', '/bookkeeping.js', '/lazywait.js', '/drivertrack.js', '/salesintel.js', '/sma.js', '/customers.js', '/instagram.js', '/menuscreens.js', '/screen.html', '/screen.js', '/css/screen.css', '/cash.js', '/pos.js', '/tables.js', '/charts.js', '/staff.js', '/schedules.js', '/scan.js', '/comms.js', '/mail.js', '/help.js', '/hr.js', '/gov.js', '/launcher.js', '/app.js', '/fx.js', '/logo.png', '/icon-192.png', '/fonts/inter-latin-opsz.woff2', '/fonts/plex-arabic-400.woff2', '/fonts/plex-arabic-500.woff2', '/fonts/plex-arabic-600.woff2', '/fonts/plex-arabic-700.woff2'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'menu-screen-media').map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return; // straight to the server
