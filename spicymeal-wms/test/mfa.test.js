@@ -1,0 +1,96 @@
+'use strict';
+// Administrators sign in with a password and an authenticator code (src/mfa.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const MFA = require('../src/mfa');
+const { createServer } = require('../src/server');
+
+process.env.ADMIN_MFA = 'on'; // this file only: the other tests run with it off (test/setup.js)
+
+async function start() {
+  const { server, db } = createServer({ dbFile: ':memory:' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const json = { 'Content-Type': 'application/json' };
+  const login = (email, password = '1234', code) => fetch(base + '/api/app/login', { method: 'POST', headers: json, body: JSON.stringify({ email, password, ...(code ? { code } : {}) }) });
+  const call = (token, method, p, body) => fetch(base + p, { method, headers: { ...json, Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
+  return { server, db, login, call };
+}
+const plain = (s) => s.replace(/\s/g, '');
+
+test('TOTP: RFC 6238 SHA-1 vectors, base32 round trip, one step of drift, no reuse', () => {
+  const secret = MFA.toBase32(Buffer.from('12345678901234567890'));
+  assert.equal(secret, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  assert.equal(MFA.totp(secret, 59e3), '287082');
+  assert.equal(MFA.totp(secret, 1111111109e3), '081804');
+  assert.equal(MFA.totp(secret, 1234567890e3), '005924');
+  assert.deepEqual(MFA.fromBase32(MFA.toBase32(Buffer.from([1, 2, 3, 250]))), Buffer.from([1, 2, 3, 250]));
+  const now = 1234567890e3, step = Math.floor(now / 30e3);
+  assert.equal(MFA.check(secret, MFA.totp(secret, now), { now }), step);
+  assert.equal(MFA.check(secret, MFA.totp(secret, now - 30e3), { now }), step - 1, 'the previous code still works');
+  assert.equal(MFA.check(secret, MFA.totp(secret, now - 90e3), { now }), null, 'an old code does not');
+  assert.equal(MFA.check(secret, MFA.totp(secret, now), { now, lastStep: step }), null, 'a used code does not work again');
+  assert.equal(MFA.check(secret, 'abcdef', { now }), null);
+});
+
+test('an administrator without an authenticator can only set it up; then sign-in needs the code', async () => {
+  const { server, db, login, call } = await start();
+  try {
+    // other roles are not affected
+    assert.equal((await login('warehouse')).status, 200);
+
+    const r = await login('admin');
+    assert.equal(r.status, 200, 'first sign-in with the password alone');
+    const { token, user } = await r.json();
+    assert.equal(user.needs_authenticator, true);
+    assert.equal((await call(token, 'GET', '/api/admin/users')).status, 403, 'nothing else answers before the setup');
+    assert.equal((await call(token, 'GET', '/api/me')).status, 200);
+
+    const st = await (await call(token, 'POST', '/api/me/authenticator/start', {})).json();
+    assert.match(st.qr, /^data:image\/svg\+xml;base64,/);
+    const secret = plain(st.secret);
+    assert.equal((await call(token, 'POST', '/api/me/authenticator/confirm', { code: '000000' })).status, 400);
+    assert.equal((await call(token, 'POST', '/api/me/authenticator/confirm', { code: MFA.totp(secret) })).status, 200);
+    assert.equal((await call(token, 'GET', '/api/admin/users')).status, 200, 'the setup session now works');
+    assert.equal((await call(token, 'POST', '/api/me/authenticator/start', {})).status, 409, 'cannot be replaced without a reset');
+    assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE action='user.authenticator_on'").get());
+
+    // next sign-in: password alone is not enough
+    const noCode = await login('admin');
+    assert.equal(noCode.status, 401);
+    assert.equal((await noCode.json()).need_code, true);
+    assert.equal((await login('admin', 'wrong', MFA.totp(secret))).status, 401, 'the code does not replace the password');
+    const bad = await login('admin', '1234', '000000');
+    assert.equal(bad.status, 401);
+    assert.equal((await bad.json()).need_code, true);
+    // the code used to confirm the setup cannot be used again; the next one can
+    const later = Date.now() + 30e3;
+    const ok = await login('admin', '1234', MFA.totp(secret, later));
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).user.needs_authenticator, false);
+    assert.equal((await login('admin', '1234', MFA.totp(secret, later))).status, 401, 'one use only');
+  } finally { server.close(); }
+});
+
+test('another administrator can reset an authenticator; nobody resets their own; the break-glass switch', async () => {
+  const { server, db, login, call } = await start();
+  try {
+    const hash = db.prepare("SELECT password_hash FROM users WHERE email='admin'").get().password_hash;
+    db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Second admin', 'admin2', ?, 'ADMIN')").run(hash);
+    const secret = MFA.newSecret();
+    db.prepare("UPDATE users SET totp_secret=?, totp_enabled_at='2026-12-20T00:00:00Z' WHERE email IN ('admin','admin2')").run(secret);
+    const a1 = (await (await login('admin', '1234', MFA.totp(secret))).json()).token;
+    const id2 = db.prepare("SELECT id FROM users WHERE email='admin2'").get().id;
+    const id1 = db.prepare("SELECT id FROM users WHERE email='admin'").get().id;
+    const list = await (await call(a1, 'GET', '/api/admin/users')).json();
+    assert.equal(list.find((u) => u.id === id2).has_authenticator, 1);
+    assert.equal((await call(a1, 'POST', `/api/admin/users/${id1}/reset-authenticator`, {})).status, 400);
+    assert.equal((await call(a1, 'POST', `/api/admin/users/${id2}/reset-authenticator`, {})).status, 200);
+    assert.equal(db.prepare('SELECT totp_enabled_at FROM users WHERE id=?').get(id2).totp_enabled_at, null);
+    const again = await (await login('admin2')).json();
+    assert.equal(again.user.needs_authenticator, true, 'sets it up again at the next sign-in');
+
+    process.env.ADMIN_MFA = 'off';
+    assert.equal((await login('admin')).status, 200, 'ADMIN_MFA=off lets a locked-out administrator in with the password');
+  } finally { process.env.ADMIN_MFA = 'on'; server.close(); }
+});

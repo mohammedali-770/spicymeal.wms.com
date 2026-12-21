@@ -1851,7 +1851,7 @@ CREATE TRIGGER IF NOT EXISTS pos_orders_no_delete BEFORE DELETE ON pos_orders BE
 CREATE TRIGGER IF NOT EXISTS pos_lines_no_delete BEFORE DELETE ON pos_order_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_payments_no_delete BEFORE DELETE ON pos_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_shifts_no_delete BEFORE DELETE ON pos_shifts BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
-` + require('./hrschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2068,7 +2068,8 @@ const LATE_COLUMNS = {
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
-  users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT'],
+  users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
+    'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER'],   // administrators' authenticator (src/mfa.js)
   payment_occurrences: ['alloc_mode TEXT', 'alloc_by INTEGER REFERENCES users(id)', 'alloc_at TEXT', 'invoice_no TEXT', 'invoice_no_norm TEXT', 'invoice_date TEXT', 'invoice_notes TEXT', 'invoice_by INTEGER REFERENCES users(id)', 'invoice_at TEXT',
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
@@ -2084,7 +2085,9 @@ const LATE_COLUMNS = {
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
   bank_accounts: ['import_layout TEXT'],
-  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list   // the column layout of the last statement imported into this account (JSON), offered again next time
+  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
+  // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
   let changed = false;

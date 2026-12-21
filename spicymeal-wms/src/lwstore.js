@@ -168,7 +168,7 @@ const ARCHIVE_APPS_GROUP = 'Delivery apps (Deliverect)';
 const ARCHIVE_CUTOFF = (lwBranch) => (lwBranch === 'oNPSzkYdbs9Vc51Rl5x6' ? 1 : 2);
 const DEFAULT_CUTOFF = 4;
 
-const LATE = { lw_branches: ['cutoff_hour INTEGER NOT NULL DEFAULT 4', 'city TEXT'], lw_orders: ['last_listed_at TEXT'], lw_sync_runs: ['failed_branches TEXT'] };
+const LATE = { lw_branches: ['cutoff_hour INTEGER NOT NULL DEFAULT 4', 'city TEXT'], lw_orders: ['last_listed_at TEXT'], lw_sync_runs: ['failed_branches TEXT', 'resume TEXT', 'heartbeat_at TEXT'] };
 
 function ensure(db) {
   // On Postgres the tables come from pg/schema.sql (scripts/pg-schema.js); only the default channel rules are added here.

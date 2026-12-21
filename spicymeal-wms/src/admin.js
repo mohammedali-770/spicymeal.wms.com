@@ -16,7 +16,8 @@ const setMeta = (db, key, value) => db.prepare('INSERT INTO app_meta (key, value
 // ───────────────────────── users ─────────────────────────
 function listUsers(db) {
   return db.prepare(`SELECT u.id, u.name, u.email AS username, u.role, u.active, u.must_change_password, u.branch_id, b.branch_name,
-      u.warehouse_id, w.name AS source_name, w.code AS source_code, u.driver_id
+      u.warehouse_id, w.name AS source_name, w.code AS source_code, u.driver_id,
+      CASE WHEN u.totp_enabled_at IS NULL THEN 0 ELSE 1 END AS has_authenticator
     FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN warehouses w ON w.id=u.warehouse_id
     ORDER BY u.active DESC, u.role, u.name`).all();
 }
