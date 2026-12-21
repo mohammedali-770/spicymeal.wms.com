@@ -48,6 +48,7 @@
    ["#/petty", "Petty Cash", "money"],
    ["#/receivables", "Customers", "users"],
    ["#/fixed-assets", "Fixed Assets", "car"],
+   ["#/asset-register", "Asset Register", "car"],
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Closings (LazyWait)", "money"],
    ["#/cash", "Cash Collection", "money"],
@@ -105,6 +106,7 @@
    ["#/petty", "Petty Cash", "money"],
    ["#/receivables", "Customers", "users"],
    ["#/fixed-assets", "Fixed Assets", "car"],
+   ["#/asset-register", "Asset Register", "car"],
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Sales (LazyWait)", "money"],
    ["#/sales-intel", "Sales Intelligence", "report"],
@@ -194,6 +196,12 @@
    ["#/calendar", "Calendar", "cal"],
    ["#/instagram", "Marketing", "cal"]
   ],
+  "GR_OFFICER": [
+   ["#/home", "Overview", "home"],
+   ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
+   ["#/calendar", "Calendar", "cal"]
+  ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
@@ -215,6 +223,7 @@
    ["#/petty", "Petty Cash", "money"],
    ["#/receivables", "Customers", "users"],
    ["#/fixed-assets", "Fixed Assets", "car"],
+   ["#/asset-register", "Asset Register", "car"],
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Sales (LazyWait)", "money"],
    ["#/sales-intel", "Sales Intelligence", "report"],
@@ -463,6 +472,13 @@
    ]
   },
   {
+   "id": "gr",
+   "name": "Government Relations",
+   "icon": "file",
+   "desc": "Iqamas, licences and vehicle papers that expire, GR tasks and government fees.",
+   "screens": ["gr", "gr/tasks", "gr/fees"]
+  },
+  {
    "id": "staff",
    "name": "Staff Scheduling",
    "icon": "cal",
@@ -517,6 +533,7 @@
   "App Promo Codes": "رموز الخصم في التطبيق",
   "App Sales Report": "تقرير مبيعات التطبيق",
   "Applications": "التطبيقات",
+  "Asset Register": "سجل الأصول",
   "Attendance Months": "أشهر الحضور",
   "Balance Sheet": "الميزانية العمومية",
   "Bank Lines to Book": "حركات بنكية للقيد",
@@ -565,15 +582,19 @@
   "Factory Yield": "إنتاجية المصنع",
   "Finance & Accounting": "المالية والمحاسبة",
   "Fixed Assets": "الأصول الثابتة",
+  "GR Tasks": "مهام العلاقات الحكومية",
   "General Journal": "دفتر اليومية العام",
   "Good afternoon": "مساء الخير",
   "Good evening": "مساء الخير",
   "Good morning": "صباح الخير",
+  "Government Fees": "الرسوم الحكومية",
+  "Government Relations": "العلاقات الحكومية",
   "HR": "الموارد البشرية",
   "HR Overview": "نظرة عامة على الموارد البشرية",
   "HR Reports": "تقارير الموارد البشرية",
   "HR Settings": "إعدادات الموارد البشرية",
   "Inventory": "المخزون",
+  "Iqamas, licences and vehicle papers that expire, GR tasks and government fees.": "الإقامات والرخص ووثائق المركبات التي تنتهي، ومهام العلاقات الحكومية والرسوم الحكومية.",
   "Item Costs": "تكاليف الأصناف",
   "Items": "الأصناف",
   "Jobs": "الأعمال",

@@ -6,6 +6,7 @@ import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Screen as ScreenView, T, TopBar, ui } from '@/components/ui';
+import { ordersRoute } from '@/lib/orders-core';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
@@ -32,7 +33,9 @@ const NATIVE: Record<string, Record<string, Href>> = {
 };
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
+  const orders = native ? null : ordersRoute(href, role); // Orders & Delivery screens, with their parameters
   if (native) router.navigate(native);
+  else if (orders) router.navigate(orders as Href);
   else router.push({ pathname: '/web', params: { to: href } });
 };
 export const openApp = (a: App, role?: string) => (a.single ? openScreen(a.screens[0][0], role) : router.push({ pathname: '/apps/[id]', params: { id: a.id } }));
