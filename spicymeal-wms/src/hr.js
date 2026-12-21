@@ -366,7 +366,7 @@ function unlinkLogin(db, user, sidRaw, uidRaw) {
 // Logins that could be linked to a person (not branch logins, not linked yet).
 function linkableLogins(db, user) {
   if (!isHr(user) && user.role !== ADM) throw new AppError(403, 'Only HR or the administrator can do this');
-  return db.prepare("SELECT u.id, u.name, u.email AS username, u.role FROM users u WHERE u.active=1 AND u.role NOT IN ('BRANCH') AND NOT EXISTS (SELECT 1 FROM hr_logins l WHERE l.user_id=u.id) ORDER BY u.name").all();
+  return db.prepare("SELECT u.id, u.name, u.email AS username, u.role FROM users u WHERE u.active=1 AND u.role NOT IN ('BRANCH','SCREEN') AND NOT EXISTS (SELECT 1 FROM hr_logins l WHERE l.user_id=u.id) ORDER BY u.name").all();
 }
 
 // ───────────────────────── documents ─────────────────────────

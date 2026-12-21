@@ -20,7 +20,7 @@ const categoriesOf = (list) => [...new Set(list.map((i) => i.category))];
 const SOURCE_SHORT = { WH: 'Warehouse', FAC: 'Factory' };
 const srcLabel = (code, name) => SOURCE_SHORT[code] || name || '';
 const srcTag = (code, name) => `<span class="src src-${esc(code || '')}">${esc(srcLabel(code, name))}</span>`;
-const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee' };
+const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen' };
 
 function offlineError(sending, cause) {
   const err = new Error(sending ? "Can't reach the server — check the internet connection and try again. Nothing was saved." : "Can't reach the server — check the internet connection and try again.");
@@ -101,6 +101,7 @@ const ICON = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   car: '<path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/>',
   grid: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+  tv: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
@@ -146,7 +147,7 @@ const NAV = {
   HR_MANAGER: [['#/home', 'Overview', 'home']],
   EMPLOYEE: [['#/home', 'Clock In & Out', 'clock']],
   CASH_COLLECTOR: [['#/home', 'Cash Collection', 'money']],
-  MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal']],
+  MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/menu-screens', 'Menu Screens', 'tv']],
   GR_OFFICER: [['#/home', 'Overview', 'home']],
   ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
     ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe']],
@@ -162,7 +163,7 @@ const ROUTES = {
   HR_MANAGER: { home: HrHome, account: Account },
   EMPLOYEE: { home: MeClock, account: Account },
   CASH_COLLECTOR: { home: CashCollect, account: Account },
-  MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, account: Account },
+  MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, 'menu-screens': MenuScreens, account: Account },
   GR_OFFICER: { account: Account }, // its screens come from grRoutes (gov.js)
   ADMIN: { 'staff/schedules': StaffSchedules, 'staff/schedules/import': ScheduleImport, 'staff/schedules/build': ScheduleBuild, 'staff/schedules/:id/print': SchedulePrint, 'staff/schedules/:id': ScheduleView, staff: Staff, 'staff/new': StaffForm, 'staff/import': StaffImport, 'staff/imports': StaffImports, 'staff/check': StaffCheck, 'staff/places': StaffPlaces, 'staff/place': StaffPlace, 'staff/rules': StaffRules, 'staff/facts-import': StaffFactsImport, 'staff/:id/facts': StaffFacts, 'staff/:id/edit': StaffForm, 'staff/:id': StaffDetail, recurring: Recurring, 'recurring/new': RecurringForm, 'recurring/:id': RecurringDetail, 'recurring/:id/edit': RecurringForm, 'due-payments': DuePayments, 'due-payments/:id': DuePaymentDetail, 'change-requests': ChangeRequests, bank: BankLines, 'bank/import': BankImport, 'bank/imports': BankImports, 'bank/imports/:id': BankImports, 'bank/reconciliation': BankReconcile, 'bank/accounts': BankAccounts, 'bank/lines/:id': BankLine, 'pay-dashboard': PayDashboard, 'pay-reports': PayReports, 'pay-calendar': PayCalendar, 'pay-alerts': PayAlerts, 'cost-centers': CostCenters, 'cost-centers/import': CostCenterImport, 'cost-centers/imports': CostCenterImports, 'cost-centers/imports/:id': CostCenterImports, 'expense-categories': ExpenseCategories, home: AdminHome, dashboard: OwnerDashboard, scorecard: BranchScorecard, requests: Requests, 'requests/:id': RequestDetail, po: PurchaseOrders, 'po/:id': PODetail, losses: LossesReport, 'branch-stock': BranchStockReport, recipes: Recipes, 'yield-check': YieldCheck, users: AdminUsers, branches: AdminBranches, items: AdminItems, settings: AdminSettings, account: Account },
 };
@@ -187,7 +188,7 @@ ROUTES.CFO = { ...FIN_ROUTES, dashboard: OwnerDashboard };
 ROUTES.CFO.lazywait = TillSales;
 // Customer insights and WhatsApp campaign levels: the administrator, marketing and (numbers masked) the CFO
 for (const r of ['CFO', 'ADMIN']) Object.assign(ROUTES[r], { customers: Customers, 'customers/campaign/:id': CustomerCampaign });
-Object.assign(ROUTES.ADMIN, { instagram: Instagram });
+Object.assign(ROUTES.ADMIN, { instagram: Instagram, 'menu-screens': MenuScreens });
 ROUTES.ADMIN.lazywait = TillSales;
 ROUTES.CFO['delivery-drivers'] = DeliveryDrivers;
 ROUTES.ADMIN['delivery-drivers'] = DeliveryDrivers;
@@ -218,6 +219,7 @@ async function router(quiet) {
   if (!state.me) return;
   if (state.me.must_change_password) return renderFirstPassword();
   if (state.me.needs_authenticator) return renderAuthenticatorSetup();
+  if (state.me.role === 'SCREEN') { location.replace('/screen.html'); return; } // a menu screen only plays (screen.js)
   const { path, query } = parseHash();
   const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
   let page = null, params = {};

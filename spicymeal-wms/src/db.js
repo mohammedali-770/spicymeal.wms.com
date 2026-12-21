@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -1987,6 +1987,68 @@ CREATE TABLE IF NOT EXISTS pos_refund_payments (
 CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+-- Menu screens (src/menuscreens.js): the TV screens in each branch that show the menu. Marketing uploads pictures and
+-- videos, puts them in playlists and chooses what each screen plays and when. Each screen signs in with its own SCREEN login.
+-- A file is kept in parts of at most 3 MB (file_store rows on Postgres), so every part fits in one request on Vercel.
+CREATE TABLE IF NOT EXISTS ms_media (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('IMAGE','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size > 0),
+  parts INTEGER NOT NULL CHECK (parts > 0),
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  file_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ms_playlists (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ms_playlist_items (
+  id INTEGER PRIMARY KEY,
+  playlist_id INTEGER NOT NULL REFERENCES ms_playlists(id),
+  media_id INTEGER NOT NULL REFERENCES ms_media(id),
+  position INTEGER NOT NULL,
+  seconds INTEGER NOT NULL DEFAULT 10 CHECK (seconds BETWEEN 3 AND 3600)
+);
+CREATE INDEX IF NOT EXISTS ix_ms_playlist_items ON ms_playlist_items(playlist_id, position);
+CREATE TABLE IF NOT EXISTS ms_screens (
+  id INTEGER PRIMARY KEY,
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 9),
+  name TEXT,
+  user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+  playlist_id INTEGER REFERENCES ms_playlists(id),
+  rotate INTEGER NOT NULL DEFAULT 0 CHECK (rotate IN (0,90,180,270)),
+  active INTEGER NOT NULL DEFAULT 1,
+  last_seen_at TEXT,
+  last_playing TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (branch_id, slot)
+);
+-- Time slots: between start and end (Riyadh time) on the chosen days, and between the optional dates, the screen plays
+-- this playlist instead of its usual one. When two slots overlap, the one added last wins.
+CREATE TABLE IF NOT EXISTS ms_slots (
+  id INTEGER PRIMARY KEY,
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  playlist_id INTEGER NOT NULL REFERENCES ms_playlists(id),
+  days TEXT NOT NULL DEFAULT '0123456',
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  from_day TEXT,
+  to_day TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./govschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
@@ -2237,10 +2299,10 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector, marketing and GR (government relations): the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER')";
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector, marketing, GR (government relations) and the menu screens (SCREEN): the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN')";
 const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
-const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'") && sql.includes("'GR_OFFICER'");
+const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'") && sql.includes("'GR_OFFICER'") && sql.includes("'SCREEN'");
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
   if (HAS_ALL_ROLES(usersSql)) return;
