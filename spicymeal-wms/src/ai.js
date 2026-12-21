@@ -79,8 +79,8 @@ function capReachedOnce(db, s, month) {
  * feature: a short name for the usage log ('brief', …). user: who asked, or null for a scheduled job.
  */
 // prompt is text, or a list of content blocks (text, image, document) for reading a photo or a PDF.
-// messages, when given, is a whole conversation and replaces prompt.
-async function ask(db, { feature, user = null, system, prompt, messages = null, schema = null, maxTokens = 8000, effort = 'medium' }, env = process.env) {
+// messages, when given, is a whole conversation and replaces prompt. With tools, the caller runs the tools and calls again.
+async function ask(db, { feature, user = null, system, prompt, messages = null, schema = null, tools = null, maxTokens = 8000, effort = 'medium' }, env = process.env) {
   const s = settings(db);
   if (!s.enabled) throw new AppError(409, 'AI is switched off. The administrator can switch it on under AI.');
   if (FEATURE_KEY[feature] && s[FEATURE_KEY[feature]] === false) throw new AppError(409, 'This AI feature is switched off. The administrator can switch it on under AI.');
@@ -89,6 +89,8 @@ async function ask(db, { feature, user = null, system, prompt, messages = null, 
   if (monthSpendMicro(db, month) >= capMicro(s)) { capReachedOnce(db, s, month); throw new AppError(409, `The monthly AI spend cap ($${s.monthly_cap_usd}) is reached. AI is paused until next month or until the administrator raises the cap.`); }
   const req = { model: s.model, max_tokens: maxTokens, system, messages: messages || [{ role: 'user', content: prompt }], output_config: { effort } };
   if (schema) req.output_config.format = require('@anthropic-ai/sdk/helpers/json-schema').jsonSchemaOutputFormat(schema);
+  // with tools the conversation grows turn by turn: cache what was already sent
+  if (tools) { req.tools = tools; req.cache_control = { type: 'ephemeral' }; }
   let res;
   try {
     const c = getClient(env);
@@ -110,7 +112,7 @@ async function ask(db, { feature, user = null, system, prompt, messages = null, 
   const failed = res.stop_reason === 'refusal' ? 'declined' : res.stop_reason === 'max_tokens' ? 'too long' : null;
   log(db, { feature, user_id: user?.id, model: res.model || s.model, input_tokens: inTok, output_tokens: u.output_tokens, cost_micro: cost, status: failed ? 'ERROR' : 'OK', error: failed });
   if (failed) throw new AppError(502, failed === 'declined' ? 'The AI declined to answer this.' : 'The AI answer was too long and was cut off.');
-  if (!schema) return { text, model: res.model || s.model, cost_micro: cost };
+  if (!schema) return { text, content: res.content || [], stop_reason: res.stop_reason, model: res.model || s.model, cost_micro: cost };
   let data;
   try { data = JSON.parse(text); } catch { throw new AppError(502, 'The AI answer could not be read. Try again.'); }
   return { data, model: res.model || s.model, cost_micro: cost };

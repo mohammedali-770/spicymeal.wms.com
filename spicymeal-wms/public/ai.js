@@ -40,6 +40,49 @@ async function DailyBrief(main, params, query) {
   }));
 }
 
+// ───────────────────────── Ask the ERP (administrator and CFO) ─────────────────────────
+// The conversation stays in this browser tab (sessionStorage) and is sent back with each question.
+const ASK_KEY = 'ai.ask.history';
+const ASK_EXAMPLES = ['How did sales do last week compared with the week before?', 'Which branch sold the most this month?',
+  'What are the 5 best selling items in the last 30 days?', 'What is waiting for approval?', 'Which suppliers do we owe the most?'];
+async function AskErp(main) {
+  const av = await aiAvail();
+  let hist = [];
+  try { hist = JSON.parse(sessionStorage.getItem(ASK_KEY) || '[]'); } catch { hist = []; }
+  main.innerHTML = head('Ask the ERP', 'Ask about sales, menu items, approvals and supplier balances. Answers come from the figures in the system.',
+    '<button class="btn" id="ask-new" type="button">New conversation</button>') + `<div class="stack ask-wrap">
+    ${av.assistant ? '' : '<div class="note bad">AI is not switched on yet. The administrator sets it up under AI Settings.</div>'}
+    <div class="card"><div class="card-b ask-log" id="ask-log" aria-live="polite"></div></div>
+    <div class="row ask-ex" id="ask-ex">${ASK_EXAMPLES.map((x) => `<button type="button" class="chip" data-ex="${esc(x)}">${esc(tr(x))}</button>`).join('')}</div>
+    <form class="card card-b row ask-form" id="ask-f"><label class="grow"><span class="sr-only">Your question</span><textarea class="input" name="q" rows="2" maxlength="2000" dir="auto" placeholder="${esc(tr('Type a question'))}" ${av.assistant ? '' : 'disabled'}></textarea></label>
+      <button class="btn primary" ${av.assistant ? '' : 'disabled'}>${icon('send')}<span>Ask</span></button></form>
+    <div class="muted small">Claude can only read; it cannot change, approve or send anything. Check a figure on its own screen before acting on it.</div></div>`;
+  const log = $('#ask-log', main), f = $('#ask-f', main);
+  const draw = () => {
+    log.innerHTML = hist.length ? hist.map((m) => `<div class="ask-msg ${m.role === 'user' ? 'me' : 'ai'}"><div class="ask-b" data-noi18n dir="auto">${esc(m.text).replace(/\n/g, '<br>')}</div></div>`).join('')
+      : `<div class="empty">${icon('star')}<b>Ask a question to start</b></div>`;
+    $('#ask-ex', main).hidden = hist.length > 0;
+    log.scrollTop = log.scrollHeight;
+  };
+  draw();
+  const send = (q) => busy($('button.primary', f), async () => {
+    q = q.trim(); if (!q) return;
+    const past = hist.slice();
+    hist.push({ role: 'user', text: q }); draw();
+    f.q.value = '';
+    log.insertAdjacentHTML('beforeend', '<div class="ask-msg ai" id="ask-wait"><div class="ask-b"><span class="spin"></span></div></div>');
+    try {
+      const r = await api('POST', '/api/ai/ask', { question: q, history: past });
+      hist.push({ role: 'assistant', text: r.answer });
+    } catch (e) { hist.pop(); f.q.value = q; throw e; } finally { draw(); }
+    sessionStorage.setItem(ASK_KEY, JSON.stringify(hist.slice(-20)));
+  });
+  f.onsubmit = (e) => { e.preventDefault(); send(f.q.value); };
+  f.q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(f.q.value); } });
+  main.addEventListener('click', (e) => { const x = e.target.closest('[data-ex]'); if (x && av.assistant) send(tr(x.dataset.ex)); });
+  $('#ask-new', main).onclick = () => { hist = []; sessionStorage.removeItem(ASK_KEY); draw(); f.q.focus(); };
+}
+
 // ───────────────────────── administrator: AI settings and usage ─────────────────────────
 async function AdminAI(main) {
   const s = await GET('/api/ai');

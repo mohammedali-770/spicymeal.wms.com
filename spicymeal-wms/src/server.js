@@ -68,6 +68,7 @@ const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
 const AIM = require('./aimail');
+const AIA = require('./aiassist');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -643,6 +644,7 @@ route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
 route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
 route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
 route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
+route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
 route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
 const SI_SEE = [CFO, ADM];

@@ -95,7 +95,7 @@ Without these the Spicy Meal App screens stay view only.
 
 ## AI (Claude)
 
-The Daily Brief and AI Settings call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
+The AI features (Daily Brief, reading receipts, email helper, Ask the ERP) call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
 Console, mark it sensitive) in Vercel, then switch AI on in **AI Settings**. Without the key, or while AI is off, nothing
 is sent and nothing is spent. The monthly cap in AI Settings stops calls once it is reached. The brief is written by
 the hourly job.

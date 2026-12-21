@@ -152,4 +152,4 @@ async function writeNow(db, user) {
   return get(db, user, { day: D });
 }
 
-module.exports = { facts, runDue, produce, get, writeNow, SYSTEM, SCHEMA };
+module.exports = { facts, salesFacts, alertFacts, operationsFacts, runDue, produce, get, writeNow, SYSTEM, SCHEMA };

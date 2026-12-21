@@ -10,6 +10,15 @@ const LANG = getLang();
 
 const AR = {
   // ── Claude (AI): daily brief and AI settings ──
+  'Ask the ERP': 'اسأل النظام', 'Ask about sales, menu items, approvals and supplier balances. Answers come from the figures in the system.': 'اسأل عن المبيعات وأصناف القائمة والموافقات وأرصدة الموردين. الإجابات من أرقام النظام.',
+  'New conversation': 'محادثة جديدة', 'Your question': 'سؤالك', 'Type a question': 'اكتب سؤالًا', 'Ask': 'اسأل', 'Ask a question to start': 'اطرح سؤالًا للبدء',
+  'Claude can only read; it cannot change, approve or send anything. Check a figure on its own screen before acting on it.': 'يستطيع Claude القراءة فقط، ولا يمكنه تعديل أي شيء أو اعتماده أو إرساله. تحقق من الرقم في شاشته قبل التصرف.',
+  'How did sales do last week compared with the week before?': 'كيف كانت المبيعات الأسبوع الماضي مقارنة بالأسبوع الذي قبله؟',
+  'Which branch sold the most this month?': 'أي فرع حقق أعلى مبيعات هذا الشهر؟', 'What are the 5 best selling items in the last 30 days?': 'ما أكثر 5 أصناف مبيعًا في آخر 30 يومًا؟',
+  'What is waiting for approval?': 'ما الذي ينتظر الموافقة؟', 'Which suppliers do we owe the most?': 'لأي الموردين ندين بأكبر المبالغ؟',
+  'The daily business brief and Ask the ERP, written by Claude, and the AI settings.': 'ملخص الأعمال اليومي واسأل النظام من Claude، وإعدادات الذكاء الاصطناعي.',
+  'Only the administrator and the CFO can use the assistant': 'المساعد لمدير النظام والمدير المالي فقط',
+  'This question needs more steps than allowed in one go. Ask something narrower, for example one month or one branch.': 'يحتاج هذا السؤال إلى خطوات أكثر من المسموح. اسأل عن نطاق أضيق، مثل شهر واحد أو فرع واحد.',
   'Summarise (AI)': 'تلخيص (ذكاء اصطناعي)', 'Summary by AI': 'ملخص بالذكاء الاصطناعي', 'What they ask for': 'المطلوب منك',
   'Draft a reply with AI': 'صياغة رد بالذكاء الاصطناعي', 'Write with AI': 'الكتابة بالذكاء الاصطناعي',
   'What should the reply say? (optional)': 'ماذا يقول الرد؟ (اختياري)', 'What should the email say?': 'ماذا يقول البريد؟',
@@ -32,7 +41,7 @@ const AR = {
   'Read receipts and supplier invoices (accounts)': 'قراءة الإيصالات وفواتير الموردين (الحسابات)',
   'Email helper: summary and draft reply (everyone with email)': 'مساعد البريد: ملخص ومسودة رد (لكل من لديه بريد)',
   'Ask the ERP assistant (administrator and CFO)': 'مساعد اسأل النظام (مدير النظام والمدير المالي)',
-  'Reading receipts': 'قراءة الإيصالات', 'Email helper': 'مساعد البريد', 'Ask the ERP': 'اسأل النظام',
+  'Reading receipts': 'قراءة الإيصالات', 'Email helper': 'مساعد البريد',
   'AI': 'الذكاء الاصطناعي', 'Daily Brief': 'الملخص اليومي', 'AI Settings': 'إعدادات الذكاء الاصطناعي',
   'The daily business brief written by Claude, and the AI settings.': 'ملخص الأعمال اليومي الذي يكتبه Claude، وإعدادات الذكاء الاصطناعي.',
   'A short summary of the last business day, written each morning by AI.': 'ملخص قصير لآخر يوم عمل، يكتبه الذكاء الاصطناعي كل صباح.',

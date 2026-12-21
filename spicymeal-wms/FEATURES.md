@@ -397,7 +397,7 @@ built in steps.
 - **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
   integrity, integrations, settings and legal.
 
-## AI (Claude), administrator and CFO
+## AI (Claude)
 
 - **Daily Brief** (administrator and CFO). Every morning, after the hour set in AI Settings (07:00 Riyadh by
   default), Claude writes a short brief of yesterday's business day in English and Arabic: the headline, what went
@@ -411,6 +411,20 @@ built in steps.
   default), set the monthly spend cap (USD 50 by default) and the brief's hour. Shows whether the server key is
   set, this month's spend against the cap, spend by feature and the last calls. When the cap is reached no more
   calls are made until the next month (Riyadh time) and administrators are told once.
+- **Reading receipts** (accounts). In Petty Cash, **Record spending** has **Fill from a receipt photo (AI)**: Claude
+  reads the photo or PDF and fills the amount, VAT, date, receipt number, the shop's VAT number, what was bought and
+  the expense category; the photo is added to the record when it is saved. On a supplier invoice (Invoices → a
+  receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
+  quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
+  saved until the accountant saves.
+- **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
+  asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
+  text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].
+  Nothing is sent by AI. The email is passed to Claude as data, never as instructions.
+- **Ask the ERP** (administrator and CFO). A chat page: ask about sales (total, per branch, per day), best and worst
+  selling items, what is waiting for approval, sales alerts and what is owed to suppliers. Claude answers only from
+  what the ERP's read-only tools return and cannot change anything. The conversation stays in the browser tab.
+- Each AI feature can be switched off on its own in AI Settings.
 - Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
   cost (`ai_usage`). Settings changes are in the change log.
 
@@ -570,7 +584,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
 - Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
-- Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
+- Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
