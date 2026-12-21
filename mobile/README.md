@@ -34,6 +34,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   what happens next with its buttons (start, done, check & close, send back, reject, cancel), the facts, assign & plan,
   cost, parts from stock, notes and history. Same API as the website (`/api/maint/*`). Documents, schedules, vehicles
   and technicians registers still open the website.
+- **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
+  day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
+  report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,
+  deductions and net pay; advances, letters (and the letter itself), my documents, "Ask for an advance", "Ask for a
+  letter" and "Upload a renewed document"; one request with its steps and "Cancel request". Same API as the website
+  (`/api/hr/*`). Forms use `components/FormSheet.tsx`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

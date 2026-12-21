@@ -13,6 +13,8 @@ export class ApiError extends Error {
 let token: string | null = null;
 let onSignedOut: (() => void) | null = null;
 export const setToken = (t: string | null) => { token = t; };
+// For an <Image> that the server only shows to the signed-in person (a punch selfie).
+export const authSource = (path: string) => ({ uri: API_URL + path, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
 // Called when the server says the session is over, so the app can return to the sign-in screen.
 export const setOnSignedOut = (fn: (() => void) | null) => { onSignedOut = fn; };
 
