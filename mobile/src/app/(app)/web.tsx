@@ -89,5 +89,5 @@ export default function WebScreen() {
 }
 
 const s = StyleSheet.create({
-  fab: { position: 'absolute', bottom: 18, start: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(48,33,34,0.85)', alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', bottom: 18, start: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(52,38,22,0.85)', alignItems: 'center', justifyContent: 'center' },
 });

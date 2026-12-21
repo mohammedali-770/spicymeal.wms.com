@@ -1,7 +1,7 @@
 // Talks to the SpicyMeal server's JSON API, signed in with the app's token ("Authorization: Bearer").
 import Constants from 'expo-constants';
 
-export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'https://spicymeal-wms.vercel.app';
+export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'https://portal.spicymeal.com.sa';
 
 export class ApiError extends Error {
   // status 0 = the server could not be reached (no signal, server down)
@@ -13,6 +13,8 @@ export class ApiError extends Error {
 let token: string | null = null;
 let onSignedOut: (() => void) | null = null;
 export const setToken = (t: string | null) => { token = t; };
+// For an <Image> that the server only shows to the signed-in person (a punch selfie).
+export const authSource = (path: string) => ({ uri: API_URL + path, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
 // Called when the server says the session is over, so the app can return to the sign-in screen.
 export const setOnSignedOut = (fn: (() => void) | null) => { onSignedOut = fn; };
 
@@ -42,6 +44,7 @@ export interface User {
   id: number; name: string; email: string; role: Role;
   must_change_password?: number | boolean; needs_authenticator?: boolean; lang?: 'en' | 'ar' | null; today?: string;
   warehouse_code?: string | null; staff_id?: number | null; team_size?: number;
+  branch_id?: number | null; branch_name?: string | null; driver_id?: number | null;
 }
 export interface Line { item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number }
 export interface Stop {

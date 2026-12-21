@@ -283,12 +283,13 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
                 <T weight="700">{till.receiptNo(o)} · {sar(o.total_h)}</T>
                 <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
               </View>
+              {till.isPractice(o) ? <Badge tone="warn" label={t('Practice')} /> : null}
               {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
                 : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting')} /> : <Badge tone="ok" label={t('Sent')} />}
               {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
               {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
-              {!refundProblem(o, now) ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}
-              {o.status === 'PAID' && !o.refunds?.length && o.cashier_id === till.cashier?.id ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
+              {!refundProblem(o, now) && till.isPractice(o) === till.training ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}
+              {o.status === 'PAID' && !o.refunds?.length && o.cashier_id === till.cashier?.id && till.isPractice(o) === till.training ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
             </View>
             {(o.refunds ?? []).map((r) => (
               <View key={r.uuid} style={[ui.row, { paddingTop: 4 }]}>
@@ -392,7 +393,7 @@ const s = StyleSheet.create({
   line: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.line },
   qtyBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: color.line2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   totals: { gap: 4, paddingTop: space.sm },
-  scrim: { flex: 1, backgroundColor: 'rgba(30,20,21,0.74)', alignItems: 'center', justifyContent: 'center', padding: space.lg },
+  scrim: { flex: 1, backgroundColor: 'rgba(23,19,17,0.74)', alignItems: 'center', justifyContent: 'center', padding: space.lg },
   // the sheet stands out clearly from the dimmed till behind it: dark backdrop, gold edge, deep shadow
   sheet: { width: '100%', maxWidth: 560, maxHeight: '90%', backgroundColor: color.panel, borderRadius: radius.xl, padding: space.xl, gap: space.md, borderTopWidth: 4, borderTopColor: color.gold, boxShadow: '0 24px 60px -12px rgba(0,0,0,0.6)' },
 });

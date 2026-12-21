@@ -27,7 +27,22 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   overview tiles), today's calendar and the unread notifications, which open the conversation, entry or screen.
   Other roles get a link to their website overview. Data: `/api/notifications`, `/api/calendar`, `/api/hr/me/today`,
   `/api/branch/home`, `/api/manager/home`.
-- The app wears the First Taste brand (maroon, plum, rose, mustard, the "1" mark); the website keeps Spicy Meal.
+- **Maintenance:** branch, warehouse manager and driver see their requests (Open / All) and report a problem
+  (kind, description, priority, vehicle or equipment; drivers must pick their vehicle). The technician gets My Jobs
+  (in progress, to do, done). The supervisor gets the overview tiles, needs attention, documents to renew and mandatory
+  work, the job list with tabs and search, and new jobs with place, technician, contractor and due date. A job shows
+  what happens next with its buttons (start, done, check & close, send back, reject, cancel), the facts, assign & plan,
+  cost, parts from stock, notes and history. Same API as the website (`/api/maint/*`). Documents, schedules, vehicles
+  and technicians registers still open the website.
+- **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
+  day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
+  report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,
+  deductions and net pay; advances, letters (and the letter itself), my documents, "Ask for an advance", "Ask for a
+  letter" and "Upload a renewed document"; one request with its steps and "Cancel request". Same API as the website
+  (`/api/hr/*`). Forms use `components/FormSheet.tsx`.
+- Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
+  opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
+  (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
 - Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
 
 ## Run it
@@ -42,7 +57,7 @@ npx expo start    # then open in a development build on a phone
 The app uses native modules (secure storage, Face ID, SQLite), so it runs in a development build, not Expo Go:
 `npx eas-cli@latest build --profile development --platform ios` (or `android`).
 
-The server address is `extra.apiUrl` in `app.json` (the live site by default).
+The server address is `extra.apiUrl` in `app.json` (the live site, `https://portal.spicymeal.com.sa`, by default).
 
 ## Build and publish
 

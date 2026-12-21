@@ -4,8 +4,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Screen as ScreenView, T, TopBar, ui, Wordmark } from '@/components/ui';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Screen as ScreenView, T, TopBar, ui } from '@/components/ui';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
@@ -18,12 +18,16 @@ const POS_ROLES = ['BRANCH', 'ADMIN'];
 // Screens already built into the app open natively; every other screen opens the website inside the app.
 // As more screens are built natively, they are added here.
 const NATIVE: Record<string, Record<string, Href>> = {
-  DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock' },
+  DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   EMPLOYEE: { '#/home': '/home/clock' },
-  ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar' },
+  ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar',
+    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
   // My Day covers the branch's and the warehouse manager's overview; other roles' overviews still open the website.
-  BRANCH: { '#/home': '/home', [POS_HREF]: '/pos' },
-  WAREHOUSE_MANAGER: { '#/home': '/home' },
+  BRANCH: { '#/home': '/home', [POS_HREF]: '/pos', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
+  WAREHOUSE_MANAGER: { '#/home': '/home', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
+  // Maintenance: the supervisor's overview and job list, the technician's jobs.
+  MAINT_SUPERVISOR: { '#/home': '/maint', '#/jobs': '/maint/jobs', '#/maintenance/new': '/maint/new' },
+  TECHNICIAN: { '#/home': '/maint' },
   ADMIN: { [POS_HREF]: '/pos' },
 };
 export const openScreen = (href: string, role?: string) => {
@@ -58,8 +62,7 @@ export function Launcher() {
   return (
     <View style={{ gap: space.md }}>
       <LinearGradient colors={grad.stage.colors} locations={grad.stage.locations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
-        <Image source={require('../../assets/mark-white.png')} style={s.heroMark} accessibilityIgnoresInvertColors />
-        <View style={{ alignSelf: 'flex-start' }}><Wordmark width={96} /></View>
+        <T size="xs" weight="600" color="rgba(255,236,200,0.8)" style={{ letterSpacing: 1.5 }}>SPICY MEAL ERP</T>
         <T size="xxl" weight="400" color="#fff">{tr(hello)}{lang === 'ar' ? '،' : ','} <T size="xxl" weight="700" color="#fff">{user?.name}</T></T>
         <View style={s.search}>
           <Ionicons name="search" size={18} color={color.ink3} />
@@ -116,13 +119,12 @@ export function ScreenRow({ n, app, sub }: { n: Screen; app: App; sub?: string }
 }
 
 const s = StyleSheet.create({
-  heroMark: { position: 'absolute', top: -34, end: -30, width: 170, height: 170, opacity: 0.13 },
   hero: { borderRadius: radius.xl, padding: space.lg, gap: space.sm, overflow: 'hidden', ...shadow.card },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: radius.md, paddingHorizontal: 12, height: 44, marginTop: space.sm },
   searchInput: { flex: 1, fontSize: text.base, color: color.ink, height: 44, outlineWidth: 0 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   tile: { width: '47.5%', minHeight: 168, backgroundColor: '#fff', borderRadius: radius.lg, padding: space.md, gap: 6, borderWidth: 1, borderColor: color.line, ...shadow.card },
-  jewel: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(217,160,50,0.55)', marginBottom: 4 },
+  jewel: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(212,175,55,0.55)', marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: '#fff', borderRadius: radius.md, padding: space.md, borderWidth: 1, borderColor: color.line },
 });
 
@@ -131,7 +133,7 @@ export function LauncherScreen() {
   const { t } = useSession();
   return (
     <ScreenView>
-      <TopBar title={t('First Taste Co')} icon="apps" />
+      <TopBar title={t('Spicy Meal ERP')} icon="apps" />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
         <Launcher />
       </ScrollView>
