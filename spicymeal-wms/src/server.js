@@ -20,6 +20,7 @@ const SC = require('./schedules');
 const SB = require('./schedbuild');
 const N = require('./notify');
 const IB = require('./inbox');
+const ML = require('./mail');
 const CA = require('./calendar');
 const WA = require('./whatsapp');
 const DB = require('./dashboard');
@@ -54,7 +55,12 @@ const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const POS = require('./pos');
 const PZ = require('./poszatca');
-const PM = require('./posmenu')
+const PM = require('./posmenu');
+const SMA = require('./sma');
+const SMAC = require('./smaclient');
+const SMAA = require('./smaadmin');
+const SME = require('./smaedit');
+const MFA = require('./mfa');
 const POSR = require('./posreport');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -75,6 +81,8 @@ function route(method, pattern, roles, handler, opts = {}) {
 
 // Until a temporary password is replaced, only these routes answer.
 const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/logout']);
+// An administrator without an authenticator yet: only these routes answer until it is set up (src/mfa.js).
+const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 
 // Public
 // Behind a reverse proxy (TRUST_PROXY=1) the visitor's address is the last X-Forwarded-For entry: the one our proxy
@@ -113,7 +121,10 @@ function signIn({ db, body, req, failedLogins }) {
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
     throw new S.AppError(429, `Too many wrong passwords for this username. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes, or ask the administrator to reset your password.`);
   }
-  if (!u || !verifyPassword(body.password || '', u.password_hash)) {
+  const passwordOk = !!u && verifyPassword(body.password || '', u.password_hash);
+  // an administrator also gives the code from their authenticator; a wrong code counts like a wrong password
+  const codeOk = !passwordOk || !MFA.needsCode(u) || MFA.verifySignIn(db, u, body.code, t);
+  if (!passwordOk || !codeOk) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
     db.prepare('INSERT INTO login_ip_failures (ip_hash, at) VALUES (?,?)').run(ipKey, new Date(t).toISOString());
     if (u) {
@@ -122,7 +133,8 @@ function signIn({ db, body, req, failedLogins }) {
       if (n >= USER_LOGIN_MAX) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=? WHERE id=?').run(new Date(t + LOGIN_WINDOW_MS).toISOString(), u.id);
       else db.prepare('UPDATE users SET login_failures=?, login_failed_since=? WHERE id=?').run(n, fresh ? new Date(t).toISOString() : u.login_failed_since, u.id);
     }
-    throw new S.AppError(401, 'Wrong username or password');
+    if (!passwordOk) throw new S.AppError(401, 'Wrong username or password');
+    throw new S.AppError(401, 'That code is not right. Type the newest code from your authenticator app.', { need_code: true });
   }
   failedLogins.delete(key);
   if (u.login_failures || u.locked_until) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=NULL WHERE id=?').run(u.id);
@@ -171,6 +183,13 @@ route('POST', '/api/logout', [], ({ db, token, res }) => {
   return { ok: true };
 });
 route('GET', '/api/me', [], ({ db, user }) => ({ ...publicUser(db, user), today: S.today() }));
+// An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
+route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
+route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
+  const out = MFA.confirmSetup(db, user, body.code);
+  S.audit(db, user, 'user.authenticator_on', 'user', user.id, `${user.name} set up their authenticator`);
+  return out;
+});
 // Each user's screen language (en / ar), kept in app_meta so the users table is unchanged.
 route('PUT', '/api/me/lang', [], ({ db, user, body }) => {
   const lang = body.lang === 'ar' ? 'ar' : 'en';
@@ -231,6 +250,11 @@ route('POST', '/api/admin/users/:id/reset-password', [ADM], ({ db, user, params,
   const out = AD.resetUserPassword(db, user, params.id); // also unlocks the username (see /api/login)
   for (const k of failedLogins.keys()) if (k.endsWith(`|${out.username.toLowerCase()}`)) failedLogins.delete(k);
   return out;
+});
+route('POST', '/api/admin/users/:id/reset-authenticator', [ADM], ({ db, user, params }) => {
+  const u = MFA.reset(db, user, params.id);
+  S.audit(db, user, 'user.authenticator_reset', 'user', u.id, `Authenticator reset for ${u.name}`);
+  return { ok: true };
 });
 route('GET', '/api/admin/branches', [ADM], ({ db }) => AD.listBranches(db));
 route('POST', '/api/admin/branches', [ADM], ({ db, user, body }) => AD.addBranch(db, user, body));
@@ -553,6 +577,27 @@ route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => 
 route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
 route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
 route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
+// The Spicy Meal App (the customer ordering app): its admin console, rebuilt inside the ERP.
+const SMA_SEE = [ADM];
+route('GET', '/api/sma/status', SMA_SEE, () => ({ connected: SMAC.configured(), can_edit: SMAA.configured() }));
+route('GET', '/api/sma/overview', SMA_SEE, ({ query }) => SMA.overview(query));
+route('GET', '/api/sma/orders', SMA_SEE, ({ query }) => SMA.orders(query));
+route('GET', '/api/sma/orders/:id', SMA_SEE, ({ params }) => SMA.order(params.id));
+route('GET', '/api/sma/menu', SMA_SEE, ({ query }) => SMA.menu(query));
+route('GET', '/api/sma/branches', SMA_SEE, () => SMA.branches());
+route('GET', '/api/sma/report', SMA_SEE, ({ query }) => SMA.report(query));
+route('GET', '/api/sma/coupons', SMA_SEE, () => SMA.coupons());
+route('GET', '/api/sma/comps', SMA_SEE, () => SMA.comps());
+route('GET', '/api/sma/banners', SMA_SEE, () => SMA.banners());
+// Changes: each is the app's own action, made as the ERP account (src/smaadmin.js); the ERP's change log records who asked.
+route('POST', '/api/sma/orders/:id/status', SMA_SEE, ({ db, user, params, body }) => SME.setOrderStatus(db, user, params.id, body));
+route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) => SME.retryPos(db, user, params.id));
+route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
+route('POST', '/api/sma/branches/:id/delivery-pause', SMA_SEE, ({ db, user, params, body }) => SME.pauseDelivery(db, user, params.id, body));
+route('POST', '/api/sma/branches/:id/delivery-resume', SMA_SEE, ({ db, user, params }) => SME.resumeDelivery(db, user, params.id));
+route('POST', '/api/sma/menu/close', SMA_SEE, ({ db, user, body }) => SME.closeItem(db, user, body));
+route('POST', '/api/sma/menu/reopen', SMA_SEE, ({ db, user, body }) => SME.reopenItem(db, user, body));
+route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
 const dtJob = new WeakMap();   // per database: the history rebuild running in the background
@@ -710,6 +755,21 @@ route('POST', '/api/inbox/:id/forward', [], ({ db, user, params, body }) => IB.f
 route('POST', '/api/inbox/:id/take', [], ({ db, user, params }) => IB.take(db, user, params.id));
 route('POST', '/api/inbox/:id/status', [], ({ db, user, params, body }) => IB.setStatus(db, user, params.id, body));
 route('POST', '/api/inbox/:id/archive', [], ({ db, user, params, body }) => IB.setArchived(db, user, params.id, body));
+// Built-in email (IMAP/SMTP): everyone's own mailbox, and shared mailboxes the administrator assigns.
+route('GET', '/api/mail/accounts', [], ({ db, user }) => ML.myAccounts(db, user));
+route('GET', '/api/mail/shared', [ADM], ({ db, user }) => ML.sharedAccounts(db, user));
+route('POST', '/api/mail/accounts', [], ({ db, user, body }) => ML.saveAccount(db, user, body));
+route('POST', '/api/mail/accounts/test', [], ({ db, user, body }) => ML.testSettings(db, user, body));
+route('PUT', '/api/mail/accounts/:id', [], ({ db, user, params, body }) => ML.saveAccount(db, user, body, params.id));
+route('POST', '/api/mail/accounts/:id/test', [], ({ db, user, params, body }) => ML.testSettings(db, user, body, params.id));
+route('POST', '/api/mail/accounts/:id/remove', [], ({ db, user, params }) => ML.removeAccount(db, user, params.id));
+route('GET', '/api/mail/:id/messages', [], ({ db, user, params, query }) => ML.listMessages(db, user, params.id, query));
+route('GET', '/api/mail/:id/message', [], ({ db, user, params, query }) => ML.getMessage(db, user, params.id, query));
+route('GET', '/api/mail/:id/attachment', [], ({ db, user, params, query }) => ML.getAttachment(db, user, params.id, query));
+route('POST', '/api/mail/:id/flags', [], ({ db, user, params, body }) => ML.setFlags(db, user, params.id, body));
+route('POST', '/api/mail/:id/move', [], ({ db, user, params, body }) => ML.moveMessages(db, user, params.id, body));
+route('POST', '/api/mail/:id/send', [], ({ db, user, params, body }) => ML.send(db, user, params.id, body), { maxBody: 4.4e6 });
+route('POST', '/api/mail/:id/draft', [], ({ db, user, params, body }) => ML.saveDraft(db, user, params.id, body), { maxBody: 4.4e6 });
 route('GET', '/api/teams', [ADM], ({ db, user }) => IB.listTeams(db, user));
 route('POST', '/api/teams', [ADM], ({ db, user, body }) => IB.saveTeam(db, user, null, body));
 route('PUT', '/api/teams/:id', [ADM], ({ db, user, params, body }) => IB.saveTeam(db, user, Number(params.id), body));
@@ -911,6 +971,7 @@ function publicUser(db, u) {
   return { id: u.id, name: u.name, email: u.email, role: u.role, branch_id: u.branch_id, branch_name: b?.branch_name ?? null,
     warehouse_id: w?.id ?? null, warehouse_name: w?.name ?? null, warehouse_code: w?.code ?? null, driver_id: u.driver_id ?? null,
     must_change_password: !!u.must_change_password,
+    needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
@@ -983,9 +1044,12 @@ function createServer({ dbFile, timers = true }) {
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
+    // The sync works in pieces: it stops after LW_BUDGET_MS (default 40 s) and goes on from there at the next minute.
+    // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
     if (LM.configured(process.env, db)) {
-      try { if (await siTick()) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
       try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      try { if (await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
@@ -1074,6 +1138,7 @@ function createServer({ dbFile, timers = true }) {
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
+        if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
         if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         user = s;
       }
