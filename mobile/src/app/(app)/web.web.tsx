@@ -18,7 +18,7 @@ export default function WebScreen() {
   }, [to]);
   return (
     <Screen>
-      <TopBar title={title ? trApp(lang, title) : t('SpicyMeal')} icon="globe-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <TopBar title={title ? trApp(lang, title) : t('First Taste Co')} icon="globe-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <View style={{ padding: space.lg, gap: space.md }}>
         {uri ? <><T>{title ? trApp(lang, title) : ''}</T><Button icon="open-outline" label={t('Open the website')} onPress={() => window.open(uri, '_blank')} /></> : <Loading />}
       </View>

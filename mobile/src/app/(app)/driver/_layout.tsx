@@ -16,7 +16,7 @@ export default function DriverTabs() {
         tabBarActiveTintColor: color.accent,
         tabBarInactiveTintColor: color.ink3,
         tabBarLabelStyle: { fontFamily: font(lang, '600'), fontSize: 11 },
-        tabBarStyle: { height: 60 + insets.bottom, backgroundColor: '#fff', borderTopColor: color.line, boxShadow: '0 -6px 18px -12px rgba(52,38,22,0.25)' },
+        tabBarStyle: { height: 60 + insets.bottom, backgroundColor: '#fff', borderTopColor: color.line, boxShadow: '0 -6px 18px -12px rgba(48,33,34,0.25)' },
       }}
     >
       <Tabs.Screen name="index" options={{ title: t('Today'), tabBarBadge: pending.length || undefined, tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'car' : 'car-outline'} color={c as string} size={24} /> }} />
