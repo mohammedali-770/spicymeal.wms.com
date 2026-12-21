@@ -7,6 +7,7 @@ export type Lang = 'en' | 'ar';
 const AR: Record<string, string> = {
   // sign-in and account
   'SpicyMeal': 'سبايسي ميل',
+  'First Taste Co': 'الطعم الأول',
   'Sign in': 'تسجيل الدخول',
   'Sign out': 'تسجيل الخروج',
   'Username': 'اسم المستخدم',
@@ -39,7 +40,7 @@ const AR: Record<string, string> = {
   'Your session has ended. Please sign in again.': 'انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.',
   // unlock
   'Unlock with Face ID or fingerprint': 'فتح القفل ببصمة الوجه أو الإصبع',
-  'Unlock SpicyMeal': 'فتح سبايسي ميل',
+  'Unlock First Taste Co': 'فتح تطبيق الطعم الأول',
   'Unlock': 'فتح القفل',
   'Use password instead': 'استخدم كلمة المرور بدلًا من ذلك',
   'Ask for Face ID or fingerprint when the app opens': 'طلب بصمة الوجه أو الإصبع عند فتح التطبيق',

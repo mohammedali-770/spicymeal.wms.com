@@ -50,7 +50,7 @@ export default function WebScreen() {
 
   return (
     <Screen>
-      <TopBar title={title ? trApp(lang, title) : t('SpicyMeal')} icon="globe-outline" onBack={back} />
+      <TopBar title={title ? trApp(lang, title) : t('First Taste Co')} icon="globe-outline" onBack={back} />
       {error ? (
         <View style={{ padding: space.lg, gap: space.md }}>
           <T>{error}</T>
@@ -89,5 +89,5 @@ export default function WebScreen() {
 }
 
 const s = StyleSheet.create({
-  fab: { position: 'absolute', bottom: 18, start: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(23,19,17,0.85)', alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', bottom: 18, start: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(48,33,34,0.85)', alignItems: 'center', justifyContent: 'center' },
 });
