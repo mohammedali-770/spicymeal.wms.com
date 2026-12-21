@@ -1777,7 +1777,7 @@ CREATE TRIGGER IF NOT EXISTS pos_orders_no_delete BEFORE DELETE ON pos_orders BE
 CREATE TRIGGER IF NOT EXISTS pos_lines_no_delete BEFORE DELETE ON pos_order_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_payments_no_delete BEFORE DELETE ON pos_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_shifts_no_delete BEFORE DELETE ON pos_shifts BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
-` + require('./hrschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2009,7 +2009,9 @@ const LATE_COLUMNS = {
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
-  bank_accounts: ['import_layout TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
+  bank_accounts: ['import_layout TEXT'],
+  // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
   let changed = false;
