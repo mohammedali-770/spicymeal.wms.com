@@ -12,8 +12,17 @@ export interface PosZatcaBoot {
   seller: { vatNumber: string; crn: string; name: string; street: string; building: string; district: string; city: string; postalCode: string; industry: string };
   unit: { status: 'NONE' | 'COMPLIANCE' | 'READY'; cert: string | null };
 }
+// stage 5: extras on an item, kept in groups in the office, and the discount list (prices and amounts include VAT)
+export interface PosAddon { id: number; name_en: string; name_ar: string | null; price_h: number }
+export interface PosAddonGroup { id: number; name_en: string; name_ar: string | null; min_pick: number; max_pick: number; addons: PosAddon[] }
+export interface PosDiscount {
+  id: number; name_en: string; name_ar: string | null; kind: 'PERCENT' | 'AMOUNT'; percent_bp: number | null; amount_h: number | null;
+  min_spend_h: number; valid_from: string | null; valid_to: string | null; // Riyadh days
+}
 export interface PosBoot {
   zatca?: PosZatcaBoot;
+  // missing on a server older than stage 5, hence optional
+  addon_groups?: PosAddonGroup[]; item_addons?: Record<string, number[]>; discounts?: PosDiscount[];
   terminal: { id: number; name: string; letter: string; training: boolean; branch_id: number; branch_name: string };
   last_seq: number; cashiers: PosCashier[]; open_shifts: PosOpenShift[]; vat_rate_bp: number;
   menu: { version: string; items: PosItem[] };
@@ -23,12 +32,14 @@ export interface PosBoot {
 export type OrderType = 'PICKUP' | 'DINE_IN' | 'DELIVERY' | 'CALL_CENTER' | 'APP' | 'AGGREGATOR';
 export const ORDER_TYPES: OrderType[] = ['PICKUP', 'DINE_IN', 'DELIVERY', 'CALL_CENTER', 'APP', 'AGGREGATOR'];
 export type Method = 'CASH' | 'CARD' | 'OTHER';
-export interface PosLine { menu_item_id: string; price_id: string | null; name_en: string; name_ar: string | null; size: string | null; qty: number; unit_price_h: number; addons: { name: string; price_h: number }[]; total_h: number }
+export interface PosLineAddon { name: string; name_ar?: string; price_h: number }
+export interface PosLine { menu_item_id: string; price_id: string | null; name_en: string; name_ar: string | null; size: string | null; qty: number; unit_price_h: number; addons: PosLineAddon[]; total_h: number }
 export interface PosPayment { method: Method; brand: string | null; amount_h: number; reference: string | null }
 export interface PosOrder {
   uuid: string; seq: number; cashier_id: number; shift_uuid: string | null; order_type: OrderType; status: 'PAID' | 'VOIDED' | 'REFUNDED';
   created_at: string; customer_name: string | null; customer_phone: string | null; note: string | null;
   lines: PosLine[]; subtotal_h: number; discount_h: number; total_h: number; vat_h: number; payments: PosPayment[];
+  discount_id?: number | null; discount_name?: string | null; discount_name_ar?: string | null; // the discount picked from the office list
   status_cashier_id?: number; status_reason?: string; status_at?: string;
   // ZATCA (kept on the iPad for the receipt; the server ignores them): the invoice of the sale and, once voided, its credit note
   zatca?: { number: string; qr: string; vat_h: number; total_h: number }; zatca_credit?: { number: string; qr: string; vat_h: number; total_h: number };
@@ -41,23 +52,68 @@ export interface PosShift {
 }
 
 // VAT is inside the menu prices: 15/115 of the total, rounded to the halala (the server checks the same sum).
-export const vatOf = (totalH: number) => Math.round((totalH * 15) / 115);
+/** VAT inside a total, the way the ZATCA invoice states it: taxable = total / 1.15 rounded, VAT = taxable x 15% rounded. */
+export const vatOf = (totalH: number) => Math.round((Math.round((totalH * 100) / 115) * 15) / 100);
 export const sar = (h: number) => (h / 100).toFixed(2);
 
-// A basket line is one item in one size; the same item and size tapped again adds to the quantity.
-export interface BasketLine { key: string; item: PosItem; size: PosSize; qty: number }
-export const lineKey = (item: PosItem, size: PosSize) => `${item.menu_item_id}|${size.price_id ?? size.size ?? ''}`;
-export function addToBasket(basket: BasketLine[], item: PosItem, size: PosSize, qty = 1): BasketLine[] {
-  const key = lineKey(item, size);
+// A basket line is one item in one size with its add-ons; the same item, size and add-ons tapped again adds to the quantity.
+export interface BasketLine { key: string; item: PosItem; size: PosSize; qty: number; addons?: PosAddon[] }
+export const lineKey = (item: PosItem, size: PosSize, addons: PosAddon[] = []) =>
+  `${item.menu_item_id}|${size.price_id ?? size.size ?? ''}|${addons.map((a) => a.id).sort((x, y) => x - y).join(',')}`;
+export function addToBasket(basket: BasketLine[], item: PosItem, size: PosSize, qty = 1, addons: PosAddon[] = []): BasketLine[] {
+  const key = lineKey(item, size, addons);
   const have = basket.find((l) => l.key === key);
   if (have) return basket.map((l) => (l.key === key ? { ...l, qty: Math.min(999, l.qty + qty) } : l));
-  return [...basket, { key, item, size, qty }];
+  return [...basket, { key, item, size, qty, addons }];
+}
+/** One unit of a basket line: the size's price and its add-ons. */
+export const unitOf = (l: BasketLine) => l.size.price_h + (l.addons ?? []).reduce((s, a) => s + a.price_h, 0);
+
+/** The add-on groups an item offers (in the office's order). */
+export const groupsFor = (boot: Pick<PosBoot, 'addon_groups' | 'item_addons'> | null | undefined, item: PosItem): PosAddonGroup[] => {
+  const ids = boot?.item_addons?.[item.menu_item_id] ?? [];
+  return ids.map((id) => boot?.addon_groups?.find((g) => g.id === id)).filter((g): g is PosAddonGroup => !!g && g.addons.length > 0);
+};
+/** Whether the picked add-ons meet each group's least and most; returns the first group that does not, or null. */
+export function pickProblem(groups: PosAddonGroup[], picked: PosAddon[]): { group: PosAddonGroup; need: 'more' | 'fewer' } | null {
+  const ids = new Set(picked.map((a) => a.id));
+  for (const g of groups) {
+    const n = g.addons.filter((a) => ids.has(a.id)).length;
+    if (n < g.min_pick) return { group: g, need: 'more' };
+    if (g.max_pick && n > g.max_pick) return { group: g, need: 'fewer' };
+  }
+  return null;
+}
+/** Tapping an add-on: on or off; in a group of one (most 1) it replaces the one picked before. */
+export function toggleAddon(group: PosAddonGroup, picked: PosAddon[], a: PosAddon): PosAddon[] {
+  if (picked.some((x) => x.id === a.id)) return picked.filter((x) => x.id !== a.id);
+  const inGroup = new Set(group.addons.map((x) => x.id));
+  if (group.max_pick === 1) return [...picked.filter((x) => !inGroup.has(x.id)), a];
+  if (group.max_pick && picked.filter((x) => inGroup.has(x.id)).length >= group.max_pick) return picked;
+  return [...picked, a];
+}
+
+// ── discounts: one from the office list, worked out the same way as the server (spicymeal-wms/src/posmenu.js) ──
+export function discountAmount(d: Pick<PosDiscount, 'kind' | 'percent_bp' | 'amount_h'> | null | undefined, subtotalH: number): number {
+  if (!d || subtotalH <= 0) return 0;
+  const v = d.kind === 'PERCENT' ? Math.round((subtotalH * (d.percent_bp ?? 0)) / 10000) : d.amount_h ?? 0;
+  return Math.max(0, Math.min(subtotalH, v));
+}
+/** Riyadh's day for a time (the discount's days are Riyadh days). */
+export const riyadhDay = (now: Date) => new Date(now.getTime() + 3 * 3600e3).toISOString().slice(0, 10);
+/** Why a discount cannot be given now, or null when it can. */
+export function discountProblem(d: PosDiscount, subtotalH: number, now: Date): 'min_spend' | 'not_yet' | 'ended' | null {
+  const day = riyadhDay(now);
+  if (d.valid_from && day < d.valid_from) return 'not_yet';
+  if (d.valid_to && day > d.valid_to) return 'ended';
+  if (subtotalH < d.min_spend_h) return 'min_spend';
+  return null;
 }
 export function setQty(basket: BasketLine[], key: string, qty: number): BasketLine[] {
   return qty <= 0 ? basket.filter((l) => l.key !== key) : basket.map((l) => (l.key === key ? { ...l, qty: Math.min(999, qty) } : l));
 }
 export function basketTotals(basket: BasketLine[], discountH = 0) {
-  const subtotal = basket.reduce((s, l) => s + l.qty * l.size.price_h, 0);
+  const subtotal = basket.reduce((s, l) => s + l.qty * unitOf(l), 0);
   const discount = Math.max(0, Math.min(discountH, subtotal));
   const total = subtotal - discount;
   return { subtotal_h: subtotal, discount_h: discount, total_h: total, vat_h: vatOf(total), items: basket.reduce((s, l) => s + l.qty, 0) };
@@ -79,10 +135,13 @@ export function uuid(rand: () => number = Math.random): string {
 /** The order the server expects, from the basket and how it was paid. Payments must add up to the total. */
 export function buildOrder(a: {
   basket: BasketLine[]; seq: number; cashierId: number; shiftUuid: string | null; orderType: OrderType; payments: PosPayment[];
-  discountH?: number; customerName?: string | null; customerPhone?: string | null; note?: string | null; now?: Date; id?: string;
+  discount?: PosDiscount | null; customerName?: string | null; customerPhone?: string | null; note?: string | null; now?: Date; id?: string;
 }): PosOrder {
   if (!a.basket.length) throw new Error('The basket is empty');
-  const t = basketTotals(a.basket, a.discountH ?? 0);
+  const sub = basketTotals(a.basket).subtotal_h;
+  const d = a.discount ?? null;
+  if (d && discountProblem(d, sub, a.now ?? new Date())) throw new Error('This discount cannot be given on this order');
+  const t = basketTotals(a.basket, discountAmount(d, sub));
   const paid = a.payments.reduce((s, p) => s + p.amount_h, 0);
   if (paid !== t.total_h) throw new Error('The payments do not add up to the total');
   const blank = (v?: string | null) => (v && v.trim() ? v.trim() : null);
@@ -91,8 +150,10 @@ export function buildOrder(a: {
     created_at: (a.now ?? new Date()).toISOString(),
     customer_name: blank(a.customerName), customer_phone: blank(a.customerPhone), note: blank(a.note),
     lines: a.basket.map((l) => ({ menu_item_id: l.item.menu_item_id, price_id: l.size.price_id, name_en: l.item.name_en, name_ar: l.item.name_ar,
-      size: l.size.size, qty: l.qty, unit_price_h: l.size.price_h, addons: [], total_h: l.qty * l.size.price_h })),
+      size: l.size.size, qty: l.qty, unit_price_h: l.size.price_h,
+      addons: (l.addons ?? []).map((x) => ({ name: x.name_en, ...(x.name_ar ? { name_ar: x.name_ar } : {}), price_h: x.price_h })), total_h: l.qty * unitOf(l) })),
     subtotal_h: t.subtotal_h, discount_h: t.discount_h, total_h: t.total_h, vat_h: t.vat_h,
+    ...(t.discount_h && d ? { discount_id: d.id, discount_name: d.name_en, discount_name_ar: d.name_ar } : {}),
     payments: a.payments.filter((p) => p.amount_h > 0),
   };
 }

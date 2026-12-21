@@ -54,12 +54,15 @@ export function SlipView({ slip }: { slip: Slip }) {
         <View key={i} style={{ marginBottom: u(6) }}>
           <Row left={`${l.qty} × ${l.nameEn}${l.size ? ` (${l.size})` : ''}`} right={l.amount} size={big} bold={k} />
           {l.nameAr ? <Text style={[s.text, { fontSize: u(big), fontWeight: k ? '700' : '400', textAlign: 'right', writingDirection: 'rtl' }]}>{l.nameAr}</Text> : null}
+          {(l.addons ?? []).map((a, j) => <Row key={j} left={`   + ${a.en}${a.ar && a.ar !== a.en ? ` · ${a.ar}` : ''}`} size={k ? 30 : 22} bold={k} />)}
         </View>
       ))}
       {slip.note ? <><Rule /><Row left={`Note · ملاحظة: ${slip.note}`} size={k ? 30 : 22} bold={k} /></> : null}
       {slip.total ? (
         <>
           <Rule heavy />
+          {slip.discount ? <Row left="Subtotal · المجموع" right={slip.subtotal} size={22} /> : null}
+          {slip.discount ? <Row left={`${slip.discount.en}${slip.discount.ar ? ` · ${slip.discount.ar}` : ''} · خصم`} right={slip.discount.amount} size={22} /> : null}
           <Row left="Total · الإجمالي" right={slip.total} size={30} bold />
           <Row left="VAT 15% included · شامل ضريبة القيمة المضافة" right={slip.vat} size={22} />
           {slip.payments.map((p, i) => <Row key={i} left={p.label} right={p.amount} size={22} />)}

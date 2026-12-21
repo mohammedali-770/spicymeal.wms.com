@@ -115,6 +115,7 @@ export interface InvoiceInput {
   paymentCode: '10' | '48'; // 10 cash, 48 bank card
   creditFor?: string; // a credit or debit note: the invoice it changes
   reason?: string; // a credit or debit note: why (KSA-10)
+  discountH?: number; // a discount on the whole order, VAT included, in halalas (stage 5)
 }
 export interface Unit { certB64: string; privateKeyHex: string }
 
@@ -126,15 +127,24 @@ export function riyadhParts(iso: string) {
 
 /** VAT is inside the menu prices. Worked out per unit, so price × quantity is exactly the line net and the line
  *  and invoice totals add up to the halala: unit VAT = round(price × 15/115), net = price − VAT. */
-export function amounts(lines: InvoiceLine[]) {
+export function amounts(lines: InvoiceLine[], discountH = 0) {
   const rows = lines.map((l) => {
     const unitVat = Math.round((l.unitPriceH * 15) / 115);
     const unitNet = l.unitPriceH - unitVat;
     return { ...l, unitNet, net: unitNet * l.qty, vat: unitVat * l.qty, gross: l.unitPriceH * l.qty };
   });
   const net = rows.reduce((s, r) => s + r.net, 0);
-  const vat = rows.reduce((s, r) => s + r.vat, 0);
-  return { rows, net, vat, total: net + vat };
+  const gross = rows.reduce((s, r) => s + r.gross, 0);
+  const discount = Math.max(0, Math.min(Math.round(discountH), gross));
+  // ZATCA checks the invoice VAT as taxable amount x 15%, rounded. The customer paid `total` (prices less any discount):
+  // taxable = total / 1.15 rounded, VAT = taxable x 15% rounded; a halala left over between taxable + VAT and what was paid
+  // is the payable rounding. The lines' net (per-unit VAT rounding) can differ from the taxable amount by a few halalas
+  // either way: a gap below goes on the invoice as the discount (allowance), a gap above as a charge.
+  const total = gross - discount;
+  const taxable = Math.round((total * 100) / 115);
+  const vat = Math.round((taxable * 15) / 100);
+  const diff = net - taxable;
+  return { rows, net, vat, total, inclusive: taxable + vat, rounding: total - (taxable + vat), allowance: Math.max(0, diff), charge: Math.max(0, -diff), taxable };
 }
 
 const NS = 'xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2"';
@@ -146,7 +156,7 @@ const vatCategory = (tag: 'TaxCategory' | 'ClassifiedTaxCategory') =>
 /** The invoice in parts: what comes before the QR reference, the QR reference, and what comes after. */
 function parts(seller: Seller, inv: InvoiceInput) {
   const { date, time } = riyadhParts(inv.issuedAt);
-  const a = amounts(inv.lines);
+  const a = amounts(inv.lines, inv.discountH ?? 0);
   const head =
     `<cbc:ProfileID>reporting:1.0</cbc:ProfileID><cbc:ID>${esc(inv.number)}</cbc:ID><cbc:UUID>${esc(inv.uuid)}</cbc:UUID>` +
     `<cbc:IssueDate>${date}</cbc:IssueDate><cbc:IssueTime>${time}</cbc:IssueTime>` +
@@ -167,10 +177,14 @@ function parts(seller: Seller, inv: InvoiceInput) {
     `<cac:AccountingCustomerParty></cac:AccountingCustomerParty>` +
     `<cac:PaymentMeans><cbc:PaymentMeansCode>${inv.paymentCode}</cbc:PaymentMeansCode>` +
     (inv.kind !== 'invoice' ? `<cbc:InstructionNote>${esc(inv.reason || 'Sale voided')}</cbc:InstructionNote>` : '') + `</cac:PaymentMeans>` +
+    (a.allowance ? `<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReason>discount</cbc:AllowanceChargeReason>` +
+      `${amt('Amount', a.allowance)}${vatCategory('TaxCategory')}</cac:AllowanceCharge>` : '') +
+    (a.charge ? `<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>ZZZ</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>rounding</cbc:AllowanceChargeReason>` +
+      `${amt('Amount', a.charge)}${vatCategory('TaxCategory')}</cac:AllowanceCharge>` : '') +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}</cac:TaxTotal>` +
-    `<cac:TaxTotal>${amt('TaxAmount', a.vat)}<cac:TaxSubtotal>${amt('TaxableAmount', a.net)}${amt('TaxAmount', a.vat)}${vatCategory('TaxCategory')}</cac:TaxSubtotal></cac:TaxTotal>` +
-    `<cac:LegalMonetaryTotal>${amt('LineExtensionAmount', a.net)}${amt('TaxExclusiveAmount', a.net)}${amt('TaxInclusiveAmount', a.total)}` +
-    `${amt('AllowanceTotalAmount', 0)}${amt('PrepaidAmount', 0)}${amt('PayableAmount', a.total)}</cac:LegalMonetaryTotal>` +
+    `<cac:TaxTotal>${amt('TaxAmount', a.vat)}<cac:TaxSubtotal>${amt('TaxableAmount', a.taxable)}${amt('TaxAmount', a.vat)}${vatCategory('TaxCategory')}</cac:TaxSubtotal></cac:TaxTotal>` +
+    `<cac:LegalMonetaryTotal>${amt('LineExtensionAmount', a.net)}${amt('TaxExclusiveAmount', a.taxable)}${amt('TaxInclusiveAmount', a.inclusive)}` +
+    `${amt('AllowanceTotalAmount', a.allowance)}${a.charge ? amt('ChargeTotalAmount', a.charge) : ''}${amt('PrepaidAmount', 0)}${a.rounding ? amt('PayableRoundingAmount', a.rounding) : ''}${amt('PayableAmount', a.total)}</cac:LegalMonetaryTotal>` +
     a.rows.map((r, i) =>
       `<cac:InvoiceLine><cbc:ID>${i + 1}</cbc:ID><cbc:InvoicedQuantity unitCode="PCE">${r.qty}</cbc:InvoicedQuantity>${amt('LineExtensionAmount', r.net)}` +
       `<cac:TaxTotal>${amt('TaxAmount', r.vat)}${amt('RoundingAmount', r.gross)}</cac:TaxTotal>` +
@@ -352,20 +366,26 @@ export interface PosInvoice { uuid: string; kind: 'invoice' | 'credit' | 'debit'
 /** Printed on the receipt: the QR and the VAT as the invoice states it. */
 export interface InvoiceMark { number: string; qr: string; vat_h: number; total_h: number }
 
+/** The order's lines as invoice lines: the add-ons are part of the item (named after it), so the unit price is the item's
+ *  price plus its add-ons, as the order line's total is. */
 export const invoiceLines = (o: PosOrder): InvoiceLine[] =>
-  o.lines.map((l) => ({ name: `${l.name_en}${l.size ? ` (${l.size})` : ''}`, qty: l.qty, unitPriceH: l.unit_price_h }));
+  o.lines.map((l) => {
+    const adds = l.addons ?? [];
+    const extra = adds.length ? ` + ${adds.map((a) => a.name || a.name_ar).join(', ')}` : '';
+    return { name: `${l.name_en || l.name_ar || ''}${l.size ? ` (${l.size})` : ''}${extra}`.slice(0, 1000), qty: l.qty, unitPriceH: l.unit_price_h + adds.reduce((s, a) => s + a.price_h, 0) };
+  });
 /** 48 when any of it was paid by card, else 10 (cash). */
 export const paymentCodeOf = (o: PosOrder): '10' | '48' => (o.payments.some((p) => p.method === 'CARD') ? '48' : '10');
 
 /** Signs the next document of this till and moves its chain on. The caller saves next before anything else. */
 export function signNext(seller: Seller, unit: Unit, state: ZatcaTill, d: {
   kind: PosInvoice['kind']; number: string; uuid: string; issuedAt: string; lines: InvoiceLine[]; paymentCode: '10' | '48';
-  creditFor?: string; reason?: string; orderUuid?: string | null; now?: Date;
+  creditFor?: string; reason?: string; orderUuid?: string | null; now?: Date; discountH?: number;
 }): { invoice: PosInvoice; mark: InvoiceMark; next: ZatcaTill } {
   if (!d.lines.length) throw new Error('An invoice needs at least one line');
   const icv = state.icv + 1;
   const s = signInvoice(seller, unit, { kind: d.kind, number: d.number, uuid: d.uuid, icv, pih: state.pih, issuedAt: d.issuedAt,
-    lines: d.lines, paymentCode: d.paymentCode, creditFor: d.creditFor, reason: d.reason }, d.now);
+    lines: d.lines, paymentCode: d.paymentCode, creditFor: d.creditFor, reason: d.reason, discountH: d.discountH }, d.now);
   return {
     invoice: { uuid: d.uuid, kind: d.kind, number: d.number, icv, hash: s.hash, xml: s.xml, order_uuid: d.orderUuid ?? null },
     mark: { number: d.number, qr: s.qr, vat_h: s.vat_h, total_h: s.total_h },
