@@ -13,10 +13,12 @@ function setup() {
   const branches = db.prepare("SELECT b.id, b.branch_name, u.email FROM branches b JOIN users u ON u.branch_id=b.id AND u.role='BRANCH' ORDER BY b.id").all();
   const [b1, b2] = branches;
   db.prepare(`INSERT INTO lw_menu_items (menu_item_id, name_en, name_ar, category_en, category_ar, prices, seen_at) VALUES (?,?,?,?,?,?,?)`)
-    .run('TEST-M1', 'TEST Shawarma', 'TEST شاورما', 'TEST Sandwiches', null, JSON.stringify([{ price_id: 'P1', size: 'Regular', price: 11.5 }, { price_id: 'P2', size: 'Large', price: 15 }]), '2026-12-19T01:00:00.000Z');
+    .run('TEST-M1', 'TEST Shawarma', 'TEST شاورما', 'TEST Sandwiches', null, JSON.stringify([{ price_id: 'P1', size: 'Regular', price: 10 }, { price_id: 'P2', size: 'Large', price: 13.04 }]), '2026-12-19T01:00:00.000Z');
   db.prepare(`INSERT INTO lw_menu_items (menu_item_id, name_en, prices, seen_at) VALUES ('TEST-M2', 'TEST no price', '[]', '2026-12-19T01:00:00.000Z')`).run();
   // the first cashier of the first branch gets id 1, which order() and the shifts below use
   const cashier = POS.createCashier(db, user('admin'), { branch_id: b1.id, name: 'TEST Cashier One' });
+  // the first discount of the list gets id 1, which order() uses
+  require('../src/posmenu').saveDiscount(db, user('admin'), { name_en: 'TEST 2 off', kind: 'AMOUNT', amount_h: 200 });
   return { db, cashier, admin: user('admin'), cfo: user('cfo'), acc: user('accounts'), br1: user(b1.email), br2: user(b2.email), b1, b2 };
 }
 
@@ -29,7 +31,7 @@ function linked(db, admin, branchUser, branchId, letter = 'A') {
 const order = (seq, over = {}) => {
   const lines = [{ menu_item_id: 'TEST-M1', price_id: 'P1', name_en: 'TEST Shawarma', size: 'Regular', qty: 2, unit_price_h: 1150, addons: [{ name: 'TEST cheese', price_h: 200 }], total_h: 2700 }];
   const o = { uuid: crypto.randomUUID(), seq, cashier_id: 1, order_type: 'PICKUP', status: 'PAID', created_at: '2026-12-20T09:15:00.000Z', lines,
-    subtotal_h: 2700, discount_h: 200, total_h: 2500, vat_h: 326, payments: [{ method: 'CASH', amount_h: 2000 }, { method: 'CARD', brand: 'Mada', amount_h: 500 }], ...over };
+    subtotal_h: 2700, discount_h: 200, discount_id: 1, total_h: 2500, vat_h: 326, payments: [{ method: 'CASH', amount_h: 2000 }, { method: 'CARD', brand: 'Mada', amount_h: 500 }], ...over };
   return o;
 };
 

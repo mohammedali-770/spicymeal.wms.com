@@ -51,7 +51,6 @@
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Closings (LazyWait)", "money"],
    ["#/cash", "Cash Collection", "money"],
-   ["#/pos", "Branch POS", "money"],
    ["#/bank-book", "Bank Lines to Book", "check"],
    ["#/books-check", "Books Check", "check"],
    ["#/chart", "Chart of Accounts", "list"],
@@ -111,7 +110,6 @@
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/cash", "Cash Collection", "money"],
-   ["#/pos", "Branch POS", "money"],
    ["#/bank-book", "Bank Lines to Book", "check"],
    ["#/books-check", "Books Check", "check"],
    ["#/chart", "Chart of Accounts", "list"],
@@ -191,8 +189,7 @@
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"],
-   ["#/instagram", "Marketing", "cal"]
+   ["#/calendar", "Calendar", "cal"]
   ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
@@ -219,10 +216,8 @@
    ["#/lazywait", "Till Sales (LazyWait)", "money"],
    ["#/sales-intel", "Sales Intelligence", "report"],
    ["#/customers", "Customers & Campaigns", "users"],
-   ["#/instagram", "Marketing", "cal"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/cash", "Cash Collection", "money"],
-   ["#/pos", "Branch POS", "money"],
    ["#/books-check", "Books Check", "check"],
    ["#/chart", "Chart of Accounts", "list"],
    ["#/po", "Purchase Orders", "file"],
@@ -409,15 +404,6 @@
    ]
   },
   {
-   "id": "pos",
-   "name": "Branch POS",
-   "icon": "money",
-   "desc": "The test POS on branch iPads: sales, shifts and tills.",
-   "screens": [
-    "pos"
-   ]
-  },
-  {
    "id": "reports",
    "name": "Reports",
    "icon": "grid",
@@ -523,7 +509,6 @@
   "Books Check": "فحص الدفاتر",
   "Books Dashboard": "لوحة الدفاتر",
   "Books Settings": "إعدادات الدفاتر",
-  "Branch POS": "نقاط البيع في الفروع",
   "Branch Results": "نتائج الفروع",
   "Branch Scorecard": "تقييم الفروع",
   "Branch Stock": "مخزون الفروع",
@@ -571,7 +556,6 @@
   "Maintenance Bills": "فواتير الصيانة",
   "Maintenance Costs": "تكاليف الصيانة",
   "Manual Journals": "القيود اليدوية",
-  "Marketing": "التسويق",
   "Messages": "الرسائل",
   "Month-End": "إقفال الشهر",
   "More": "أكثر",
@@ -629,7 +613,6 @@
   "The customer ordering app: orders, menu, branches, sales and promotions.": "تطبيق طلبات العملاء: الطلبات والمنيو والفروع والمبيعات والعروض.",
   "The factory plan, batches, recipes and yield.": "خطة المصنع والدفعات والوصفات والعائد.",
   "The staff list and the schedules of each branch.": "قائمة الموظفين وجداول كل فرع.",
-  "The test POS on branch iPads: sales, shifts and tills.": "نقاط البيع التجريبية على أجهزة آيباد الفروع: المبيعات والورديات والأجهزة.",
   "Till Closings (LazyWait)": "إغلاقات الصناديق (LazyWait)",
   "Till Sales (LazyWait)": "مبيعات نقاط البيع (LazyWait)",
   "Today": "اليوم",

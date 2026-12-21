@@ -1829,6 +1829,40 @@ CREATE TABLE IF NOT EXISTS pos_orders (
   UNIQUE (terminal_id, seq)
 );
 CREATE INDEX IF NOT EXISTS ix_pos_orders_branch ON pos_orders(branch_id, created_at);
+-- ZATCA e-invoicing for the tills (stage 4, see poszatca.js). The company's tax details printed on every invoice.
+CREATE TABLE IF NOT EXISTS pos_zatca_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system
+  vat_number TEXT NOT NULL, crn TEXT NOT NULL, name TEXT NOT NULL,
+  street TEXT NOT NULL, building TEXT NOT NULL, district TEXT NOT NULL, city TEXT NOT NULL, postal_code TEXT NOT NULL,
+  industry TEXT NOT NULL DEFAULT 'Restaurant',
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
+-- Each till is its own ZATCA invoicing unit. ZATCA's login for it (token and secret) stays here, the secret sealed;
+-- the signing key stays on the iPad.
+CREATE TABLE IF NOT EXISTS pos_zatca_units (
+  terminal_id INTEGER PRIMARY KEY REFERENCES pos_terminals(id),
+  env TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('NONE','COMPLIANCE','READY')),
+  compliance_token TEXT, compliance_secret TEXT, request_id TEXT,
+  token TEXT, secret TEXT, cert TEXT,          -- the unit's certificate (production CSID)
+  onboarded_at TEXT, updated_at TEXT NOT NULL
+);
+-- The signed invoices and credit notes the tills send, and ZATCA's answer when reported.
+CREATE TABLE IF NOT EXISTS pos_invoices (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  order_uuid TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT, icv INTEGER NOT NULL, hash TEXT NOT NULL, xml TEXT NOT NULL, env TEXT,
+  status TEXT NOT NULL CHECK (status IN ('PENDING','REPORTED','WARNING','REJECTED','FAILED','TRAINING')),
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, result TEXT,
+  received_at TEXT NOT NULL, reported_at TEXT,
+  UNIQUE (terminal_id, icv)
+);
+CREATE INDEX IF NOT EXISTS ix_pos_invoices_status ON pos_invoices(status, terminal_id, icv);
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -1840,6 +1874,46 @@ CREATE TABLE IF NOT EXISTS pos_order_lines (
   addons TEXT,                                 -- JSON [{name, price_h}]
   total_h INTEGER NOT NULL,
   UNIQUE (order_id, seq)
+);
+-- Stage 5: the extras a cashier can add to an item (add-on groups) and the discounts a cashier can give, both kept in the
+-- office (Branch POS) and first filled from LazyWait. Prices and fixed amounts in halalas, VAT included.
+CREATE TABLE IF NOT EXISTS pos_addon_groups (
+  id INTEGER PRIMARY KEY,
+  name_en TEXT NOT NULL, name_ar TEXT,
+  min_pick INTEGER NOT NULL DEFAULT 0,         -- the cashier must pick at least this many (0 = optional)
+  max_pick INTEGER NOT NULL DEFAULT 0,         -- and at most this many (0 = no limit)
+  active INTEGER NOT NULL DEFAULT 1,
+  lw_key TEXT UNIQUE,                          -- filled from LazyWait: the add-on names it was made from, so a second fill adds nothing twice
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pos_addons (
+  id INTEGER PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES pos_addon_groups(id),
+  name_en TEXT NOT NULL, name_ar TEXT,
+  price_h INTEGER NOT NULL DEFAULT 0 CHECK (price_h >= 0),
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (group_id, name_en)
+);
+-- which menu items (LazyWait menu ids) offer which add-on groups
+CREATE TABLE IF NOT EXISTS pos_item_addon_groups (
+  menu_item_id TEXT NOT NULL,
+  group_id INTEGER NOT NULL REFERENCES pos_addon_groups(id),
+  sort INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (menu_item_id, group_id)
+);
+CREATE TABLE IF NOT EXISTS pos_discounts (
+  id INTEGER PRIMARY KEY,
+  name_en TEXT NOT NULL, name_ar TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('PERCENT','AMOUNT')),
+  percent_bp INTEGER CHECK (percent_bp IS NULL OR (percent_bp > 0 AND percent_bp <= 10000)),   -- 1500 = 15%
+  amount_h INTEGER CHECK (amount_h IS NULL OR amount_h > 0),                                    -- VAT included
+  min_spend_h INTEGER NOT NULL DEFAULT 0,      -- the order (VAT included) must reach this before the discount can be given
+  valid_from TEXT, valid_to TEXT,              -- Riyadh days, either may be empty
+  branch_ids TEXT,                             -- JSON array of our branch ids; empty = every branch
+  active INTEGER NOT NULL DEFAULT 1,
+  lw_id TEXT UNIQUE,                           -- filled from this LazyWait discount
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pos_payments (
   id INTEGER PRIMARY KEY,
@@ -1855,6 +1929,45 @@ CREATE TRIGGER IF NOT EXISTS pos_orders_no_delete BEFORE DELETE ON pos_orders BE
 CREATE TRIGGER IF NOT EXISTS pos_lines_no_delete BEFORE DELETE ON pos_order_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_payments_no_delete BEFORE DELETE ON pos_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_shifts_no_delete BEFORE DELETE ON pos_shifts BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+-- Stage 6: refunds. A cashier gives back the whole sale or chosen items (and quantities) on the same business day; the
+-- money goes back the way it was paid. Each refund is its own ZATCA credit note on the till; the sale itself stays PAID.
+CREATE TABLE IF NOT EXISTS pos_refunds (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  terminal_id INTEGER NOT NULL REFERENCES pos_terminals(id),   -- the till that gave the refund
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  shift_uuid TEXT,                             -- the refunding cashier's shift: cash refunds come out of its drawer
+  number TEXT NOT NULL,                        -- as on the refund slip and the credit note, e.g. A12-R1
+  cashier_id INTEGER NOT NULL REFERENCES pos_cashiers(id),
+  training INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  gross_h INTEGER NOT NULL,                    -- the items given back at their prices (VAT included)
+  amount_h INTEGER NOT NULL,                   -- what the customer got back: gross less its share of the sale's discount
+  vat_h INTEGER NOT NULL,                      -- the VAT inside amount_h
+  created_by INTEGER REFERENCES users(id),
+  received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pos_refunds_order ON pos_refunds(order_id);
+CREATE INDEX IF NOT EXISTS ix_pos_refunds_time ON pos_refunds(created_at);
+CREATE TABLE IF NOT EXISTS pos_refund_lines (
+  id INTEGER PRIMARY KEY,
+  refund_id INTEGER NOT NULL REFERENCES pos_refunds(id),
+  order_line_id INTEGER NOT NULL REFERENCES pos_order_lines(id),
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  UNIQUE (refund_id, order_line_id)
+);
+CREATE TABLE IF NOT EXISTS pos_refund_payments (
+  id INTEGER PRIMARY KEY,
+  refund_id INTEGER NOT NULL REFERENCES pos_refunds(id),
+  method TEXT NOT NULL CHECK (method IN ('CASH','CARD','OTHER')),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (refund_id, method)
+);
+CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 ` + require('./hrschema').SQL + require('./mailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
@@ -2089,6 +2202,7 @@ const LATE_COLUMNS = {
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
   bank_accounts: ['import_layout TEXT'],
+  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
