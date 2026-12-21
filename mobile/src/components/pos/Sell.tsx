@@ -11,14 +11,17 @@ import {
   type BasketLine, type OrderType, type PosItem, type PosOrder, type PosPayment,
 } from '@/lib/pos-core';
 import type { PosTill } from '@/lib/pos';
+import type { Printing } from '@/lib/print';
+import { stuckJobs } from '@/lib/print-core';
 import { useSession } from '@/lib/session';
 import { color, radius, shadow, space } from '@/lib/theme';
 import { AmountField, Chip, TillStrip } from './PosParts';
+import { PrintersSheet } from './PrintersSheet';
 
 const TYPE_LABEL: Record<OrderType, string> = { PICKUP: 'Pickup', DINE_IN: 'Dine-in', DELIVERY: 'Delivery', CALL_CENTER: 'Call centre', APP: 'Spicy Meal app', AGGREGATOR: 'Delivery app' };
 const CARD_BRANDS = ['Mada', 'Visa', 'Mastercard', 'Other'];
 
-export function Sell({ till }: { till: PosTill }) {
+export function Sell({ till, printing }: { till: PosTill; printing: Printing }) {
   const { t, lang } = useSession();
   const { width } = useWindowDimensions();
   const wide = width >= 760;
@@ -29,7 +32,9 @@ export function Sell({ till }: { till: PosTill }) {
   const [sizeOf, setSizeOf] = useState<PosItem | null>(null);
   const [paying, setPaying] = useState<'CASH' | 'CARD' | null>(null);
   const [done, setDone] = useState<{ no: string; change_h: number } | null>(null);
-  const [panel, setPanel] = useState<'sales' | 'close' | null>(null);
+  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | null>(null);
+  // slips that stopped trying on their own and wait for the cashier
+  const notPrinted = stuckJobs(printing.queue).filter((j) => !j.next_at).length;
   const totals = basketTotals(basket);
   const items = cats[Math.min(cat, cats.length - 1)]?.items ?? [];
 
@@ -44,6 +49,7 @@ export function Sell({ till }: { till: PosTill }) {
       const o = await till.sell({ basket, orderType, payments: [payment] });
       setBasket([]); setPaying(null); setOrderType('PICKUP');
       setDone({ no: till.receiptNo(o), change_h });
+      void printing.afterSale(o, change_h);
     } catch (e) { Alert.alert(t('Something went wrong'), t((e as Error).message)); }
   };
 
@@ -52,6 +58,7 @@ export function Sell({ till }: { till: PosTill }) {
       <View style={[ui.row, { flexWrap: 'wrap' }]}>
         <Button small kind="plain" icon="sync" label={t('Send now')} onPress={() => { void till.sync(true); }} />
         <Button small kind="plain" icon="receipt" label={t('Sales')} onPress={() => setPanel('sales')} />
+        <Button small kind="plain" icon="print" label={t('Printers')} onPress={() => setPanel('printers')} />
         <Button small kind="plain" icon="lock-closed" label={t('Close shift')} onPress={() => setPanel('close')} />
         <Button small kind="plain" icon="log-out" label={t('Switch cashier')} onPress={till.signOut} />
       </View>
@@ -109,6 +116,13 @@ export function Sell({ till }: { till: PosTill }) {
   return (
     <View style={{ flex: 1 }}>
       {strip}
+      {notPrinted ? (
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
+          <Note tone="bad" action={<Button small kind="plain" icon="print" label={t('Print again')} onPress={() => { void printing.retry(); }} />}>
+            {notPrinted === 1 ? t('1 slip did not print. Check the printer.') : t('{n} slips did not print. Check the printer.', { n: notPrinted })}
+          </Note>
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={[s.body, wide && { flexDirection: 'row', alignItems: 'flex-start' }]} keyboardShouldPersistTaps="handled">
         {menu}
         {side}
@@ -122,7 +136,8 @@ export function Sell({ till }: { till: PosTill }) {
       </Sheet>
 
       {paying ? <PaySheet kind={paying} totalH={totals.total_h} onClose={() => setPaying(null)} onPay={pay} /> : null}
-      {panel === 'sales' ? <SalesSheet till={till} onClose={() => setPanel(null)} /> : null}
+      {panel === 'sales' ? <SalesSheet till={till} printing={printing} onClose={() => setPanel(null)} /> : null}
+      {panel === 'printers' ? <PrintersSheet printing={printing} onClose={() => setPanel(null)} /> : null}
       {panel === 'close' ? <CloseShiftSheet till={till} onClose={() => setPanel(null)} /> : null}
     </View>
   );
@@ -175,7 +190,7 @@ function PaySheet({ kind, totalH, onClose, onPay }: { kind: 'CASH' | 'CARD'; tot
   );
 }
 
-function SalesSheet({ till, onClose }: { till: PosTill; onClose: () => void }) {
+function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Printing; onClose: () => void }) {
   const { t, lang } = useSession();
   const [voiding, setVoiding] = useState<PosOrder | null>(null);
   const [reason, setReason] = useState('');
@@ -194,6 +209,8 @@ function SalesSheet({ till, onClose }: { till: PosTill; onClose: () => void }) {
             <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
           </View>
           {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting')} /> : <Badge tone="ok" label={t('Sent')} />}
+          {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
+          {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
           {o.status === 'PAID' && o.cashier_id === till.cashier?.id ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
         </View>
       )) : <T muted>{t('No sales on this till yet.')}</T>}
