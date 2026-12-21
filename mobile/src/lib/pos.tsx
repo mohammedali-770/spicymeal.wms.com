@@ -116,10 +116,14 @@ export function usePosTill() {
   }, [phase, sync]);
 
   const training = !!boot?.terminal.training || practice;
+  // a sale is practice when marked so, or when made on a fixed training till (older builds did not mark those)
+  const isPractice = (o: PosOrder) => !!o.training || !!boot?.terminal.training;
   return {
     phase, boot, outbox, cashier, shift, recent, lastSync,
     /** True in training mode: practice sales, kept apart from real ones and never a tax invoice. */
     training,
+    /** True for a practice sale (marked, or made on a fixed training till). */
+    isPractice,
     /** Switches training mode on or off; only with nobody signed in, so a shift is never half real and half practice. */
     async setTraining(on: boolean) {
       if (cashier) throw new Error('Sign out first');
@@ -214,7 +218,7 @@ export function usePosTill() {
       const saved = ((await posData.get<PosOrder[]>('recent')) ?? []).find((x) => x.uuid === order.uuid);
       if (voiding.current.has(order.uuid) || saved?.status === 'VOIDED') return;
       if (saved?.refunds?.length) throw new Error('This sale has refunds and can no longer be voided');
-      if (!!order.training !== training) throw new Error(order.training ? 'Void a practice sale in training mode' : 'Leave training mode to void a real sale');
+      if (isPractice(order) !== training) throw new Error(isPractice(order) ? 'Void a practice sale in training mode' : 'Leave training mode to void a real sale');
       voiding.current.add(order.uuid);
       try {
         const v: PosOrder = { ...order, status: 'VOIDED', status_cashier_id: cashier.id, status_reason: reason, status_at: new Date().toISOString() };
@@ -244,7 +248,7 @@ export function usePosTill() {
         const stored = ((await posData.get<PosOrder[]>('recent')) ?? recent).find((x) => x.uuid === order.uuid) ?? order;
         const saved = withQueuedRefunds(stored, (await posOutbox.get()).refunds);
         const now = new Date();
-        if (!!saved.training !== training) throw new Error(saved.training ? 'Refund a practice sale in training mode' : 'Leave training mode to refund a real sale');
+        if (isPractice(saved) !== training) throw new Error(isPractice(saved) ? 'Refund a practice sale in training mode' : 'Leave training mode to refund a real sale');
         const problem = refundProblem(saved, now);
         if (problem === 'voided') throw new Error('This sale is voided and cannot be refunded');
         if (problem === 'other_day') throw new Error('The till refunds only sales of the same business day: ask the office');
@@ -255,7 +259,7 @@ export function usePosTill() {
         const r: PosRefundKept = {
           uuid: uuid(), order_uuid: saved.uuid, number: `${boot?.terminal.letter ?? ''}${saved.seq}-R${n}`, cashier_id: cashier.id, shift_uuid: shift.uuid,
           created_at: now.toISOString(), reason, lines: plan.lines, amount_h: plan.amount_h, vat_h: plan.vat_h, payments: plan.payments,
-          ...(saved.training ? { training: true } : {}),
+          ...(isPractice(saved) ? { training: true } : {}),
         };
         // a sale that has a tax invoice gets a credit note for exactly what is given back
         if (saved.zatca && plan.amount_h > 0) {

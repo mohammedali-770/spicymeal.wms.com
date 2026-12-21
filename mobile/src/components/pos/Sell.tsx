@@ -283,13 +283,13 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
                 <T weight="700">{till.receiptNo(o)} · {sar(o.total_h)}</T>
                 <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
               </View>
-              {o.training ? <Badge tone="warn" label={t('Practice')} /> : null}
+              {till.isPractice(o) ? <Badge tone="warn" label={t('Practice')} /> : null}
               {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
                 : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting')} /> : <Badge tone="ok" label={t('Sent')} />}
               {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
               {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
-              {!refundProblem(o, now) && !!o.training === till.training ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}
-              {o.status === 'PAID' && !o.refunds?.length && o.cashier_id === till.cashier?.id && !!o.training === till.training ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
+              {!refundProblem(o, now) && till.isPractice(o) === till.training ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}
+              {o.status === 'PAID' && !o.refunds?.length && o.cashier_id === till.cashier?.id && till.isPractice(o) === till.training ? <Button small kind="plain" label={t('Void')} onPress={() => { setReason(''); setVoiding(o); }} /> : null}
             </View>
             {(o.refunds ?? []).map((r) => (
               <View key={r.uuid} style={[ui.row, { paddingTop: 4 }]}>
