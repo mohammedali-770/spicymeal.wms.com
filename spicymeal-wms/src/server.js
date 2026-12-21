@@ -70,6 +70,7 @@ const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
 const AIM = require('./aimail');
 const AIA = require('./aiassist');
+const GOV = require('./gov');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -712,6 +713,27 @@ route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user,
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
 route('POST', '/api/crm/campaigns/:id/levels/:level/decide', CRM_NUM, ({ db, user, params, body }) => CRM.decide(db, user, { ...body, ...params }));
 
+// GR (Government Relations): expiry board, GR tasks and government fees (src/gov.js). The GR officer keeps them; the administrator
+// and HR read them; accounts post the fees to the books and the CFO reads them.
+const GRO = 'GR_OFFICER', GR_SEE = [GRO, ADM, 'HR_MANAGER'], GR_FEES = [GRO, ADM, 'HR_MANAGER', ACC, CFO];
+route('GET', '/api/gr/home', GR_SEE, ({ db, user }) => GOV.home(db, user));
+route('GET', '/api/gr/meta', GR_FEES, ({ db, user }) => GOV.meta(db, user));
+route('GET', '/api/gr/board', GR_SEE, ({ db, user, query }) => GOV.board(db, user, query));
+route('GET', '/api/gr/tasks', GR_SEE, ({ db, user, query }) => GOV.listTasks(db, user, query));
+route('POST', '/api/gr/tasks', [GRO], ({ db, user, body }) => GOV.createTask(db, user, body));
+route('GET', '/api/gr/tasks/:id', GR_SEE, ({ db, user, params }) => GOV.getTask(db, user, params.id));
+route('PUT', '/api/gr/tasks/:id', [GRO], ({ db, user, params, body }) => GOV.updateTask(db, user, params.id, body));
+route('POST', '/api/gr/tasks/:id/done', [GRO], ({ db, user, params, body }) => GOV.finishTask(db, user, params.id, body));
+route('POST', '/api/gr/tasks/:id/cancel', [GRO], ({ db, user, params, body }) => GOV.cancelTask(db, user, params.id, body));
+route('GET', '/api/gr/fees', GR_FEES, ({ db, user, query }) => GOV.listFees(db, user, query));
+route('POST', '/api/gr/fees', [GRO], ({ db, user, body }) => GOV.addFee(db, user, body));
+route('POST', '/api/gr/fees/:id/post', [ACC], ({ db, user, params, body }) => GOV.postFee(db, user, params.id, body));
+route('POST', '/api/gr/fees/:id/cancel', [GRO, ACC], ({ db, user, params, body }) => GOV.cancelFee(db, user, params.id, body));
+// licences, certificates and vehicle papers are the same records Maintenance keeps
+route('POST', '/api/gr/documents', [GRO], ({ db, user, body }) => M.saveDocument(db, user, null, body));
+route('PUT', '/api/gr/documents/:id', [GRO], ({ db, user, params, body }) => M.saveDocument(db, user, params.id, body));
+route('POST', '/api/gr/documents/:id/renew', [GRO], ({ db, user, params, body }) => M.renewDocument(db, user, params.id, body));
+
 // Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
 const IGR = [ADM, MKT];
 route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
@@ -1081,7 +1103,8 @@ function createServer({ dbFile, timers = true }) {
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
-    try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); } };
+    try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
+    try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
