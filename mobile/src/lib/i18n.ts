@@ -539,6 +539,7 @@ const AR: Record<string, string> = {
   'Expired or expiring this week': 'منتهية أو تنتهي هذا الأسبوع', 'Received with differences (14 days)': 'استُلمت بفروقات (14 يومًا)',
   "Today's submitted orders": 'طلبات اليوم المرسلة', 'Accepted today': 'المقبولة اليوم', 'Waiting for branch receiving': 'بانتظار استلام الفرع',
   'Branches not ordered today': 'فروع لم تطلب اليوم',
+  'Another day': 'يوم آخر',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
 import { PeopleField } from '@/components/PeoplePicker';
-import { Button, Field, Loading, Screen, T, TopBar } from '@/components/ui';
+import { Button, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { CAL_COLORS, defaults, eventBody, formFrom, REMIND_LABEL, REPEAT_LABEL, VIS_HINT, VIS_LABEL, type CalDetail, type EventForm } from '@/lib/calendar-core';
 import { riyadhToday, type Option } from '@/lib/inbox-core';
@@ -53,6 +53,17 @@ export default function EditEntry() {
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(false); }
   };
 
+  if (editing && !loaded && existing.isError) {
+    return (
+      <Screen>
+        <TopBar title={t('Change calendar entry')} icon="calendar" onBack={back} />
+        <View style={{ padding: space.lg, gap: space.md }}>
+          <Note tone="bad">{t(existing.error?.message || 'Something went wrong')}</Note>
+          <Button label={t('Try again')} onPress={() => { void existing.refetch(); }} />
+        </View>
+      </Screen>
+    );
+  }
   if (editing && !loaded) return <Screen><TopBar title={t('Change calendar entry')} icon="calendar" onBack={back} /><Loading /></Screen>;
   return (
     <Screen>
