@@ -13,7 +13,8 @@ const SHIFTS = ['DAY', 'EVENING', 'FULL'];
 const SCHED = ['SCHEDULED', 'OFFICE', 'LEAVE'], RELIEF = ['NO', 'YES', 'ONLY'];
 const NEED_ROLES = ['cashier', 'support', 'kitchen', 'driver', 'agent'], NEED_SHIFTS = ['day', 'eve'];
 const SAY = { SCHEDULED: 'On the schedule', OFFICE: 'Not on branch schedules', LEAVE: 'On leave', CASHIER: 'Cashier', SUPPORT: 'Support services', KITCHEN: 'Kitchen', DRIVER: 'Delivery driver', AGENT: 'Call center agent',
-  SUPERVISOR: 'Supervisor', OFFICE_ROLE: 'Office', DAY: 'Day', EVENING: 'Evening', FULL: 'Full day', ROTATING: 'Rotating', NO: 'No', YES: 'Yes', ONLY: 'Relief only', TWO: 'Day and evening', NEED_SS: 'Yes, and the branch then needs support', SAME: 'Only at the same branch' };
+  SUPERVISOR: 'Supervisor', OFFICE_ROLE: 'Office', DAY: 'Day', EVENING: 'Evening', FULL: 'Full day', ROTATING: 'Rotating', NO: 'No', YES: 'Yes', ONLY: 'Relief only', TWO: 'Day and evening', NEED_SS: 'Yes, and the branch then needs support', SAME: 'Only at the same branch',
+  STRICT: 'Yes, and never the same weekday twice or two in a row' };
 const say = (v, role) => (v == null || v === '' ? null : Array.isArray(v) ? (v.length ? v.map((x) => say(x, role)).join(', ') : null) : (role && v === 'OFFICE' ? SAY.OFFICE_ROLE : SAY[v]) ?? String(v));
 
 const subset = (v, list, field, max = list.length) => {
@@ -46,32 +47,51 @@ const refList = (db, v, field, max) => {
 const placesOf = (db, sid, kind) => db.prepare(`SELECT sp.branch_id, sp.workplace, b.branch_name FROM staff_places sp LEFT JOIN branches b ON b.id=sp.branch_id WHERE sp.staff_id=? AND sp.kind=? ORDER BY sp.position`).all(sid, kind)
   .map((r) => ({ branch_id: r.branch_id, workplace: r.workplace, label: r.branch_id ? r.branch_name : r.workplace, ref: refOf(r) }));
 
+// a branch and shift a person never works, such as one branch's day shift: stored as "b12|D" or "b12|N"
+const NEVER_SHIFT = { D: 'day', N: 'evening' };
+function neverOf(db, raw) {
+  return J(raw, []).map((x) => { const [ref, shift] = String(x).split('|'); const b = /^b\d{1,9}$/.test(ref) ? db.prepare('SELECT id, branch_name FROM branches WHERE id=?').get(Number(ref.slice(1))) : null;
+    return b && NEVER_SHIFT[shift] ? { ref, branch_id: b.id, label: b.branch_name, shift } : null; }).filter(Boolean);
+}
+function neverList(db, v) {
+  if (v == null || v === '') return [];
+  if (!Array.isArray(v) || v.length > 60) throw bad('Branch shifts they never work: at most 60');
+  const out = [];
+  for (const x of v) {
+    const [ref, shift] = String(x ?? '').split('|');
+    if (!NEVER_SHIFT[shift]) throw bad('Invalid shift');
+    const p = parseRef(db, ref); if (!p.branch_id) throw bad('Only a branch can be chosen here');
+    if (!out.some((o) => o.ref === `b${p.branch_id}` && o.shift === shift)) out.push({ ref: `b${p.branch_id}`, branch_id: p.branch_id, label: p.label, shift });
+  }
+  return out;
+}
+
 // ───────────────────────── facts about one person ─────────────────────────
-const EMPTY = { scheduling: null, status_note: null, roles: [], shifts: [], daily_hours: null, day_off: null, cannot_days: [], relief: null, note: null, checked: 0 };
+const EMPTY = { scheduling: null, status_note: null, roles: [], shifts: [], daily_hours: null, day_off: null, cannot_days: [], relief: null, cover_rank: null, never: [], note: null, checked: 0 };
 function factsOf(db, sid) {
   const r = db.prepare('SELECT f.*, u.name AS checked_by_name FROM staff_facts f LEFT JOIN users u ON u.id=f.checked_by WHERE f.staff_id=?').get(sid);
-  const f = r ? { scheduling: r.scheduling, status_note: r.status_note, roles: J(r.roles, []), shifts: J(r.shifts, []), daily_hours: r.daily_hours, day_off: r.day_off, cannot_days: J(r.cannot_days, []), relief: r.relief, note: r.note,
+  const f = r ? { scheduling: r.scheduling, status_note: r.status_note, roles: J(r.roles, []), shifts: J(r.shifts, []), daily_hours: r.daily_hours, day_off: r.day_off, cannot_days: J(r.cannot_days, []), relief: r.relief, cover_rank: r.cover_rank ?? null, never: neverOf(db, r.never_shifts), note: r.note,
     checked: r.checked, checked_at: r.checked_at, checked_by_name: r.checked_by_name, updated_at: r.updated_at } : { ...EMPTY };
   return { ...f, recorded: !!r, pref: placesOf(db, sid, 'PREF'), cover: placesOf(db, sid, 'COVER') };
 }
 const FACT_FIELDS = [['scheduling', 'Scheduling'], ['status_note', 'Status note'], ['roles', 'Jobs they can do'], ['shifts', 'Shifts allowed'], ['daily_hours', 'Daily hours'], ['day_off', 'Day off'], ['cannot_days', 'Days they cannot work'],
-  ['relief', 'Covers others'], ['pref', 'Preferred branches'], ['cover', 'Branches they can cover'], ['note', 'Scheduling note'], ['checked', 'Confirmed']];
-const shownFact = (f, v) => (f === 'pref' || f === 'cover' ? (v.length ? v.map((p) => p.label).join(', ') : null) : f === 'checked' ? (v ? 'Yes' : 'No') : say(v, f === 'roles'));
-const sameFact = (f, a, b) => (f === 'pref' || f === 'cover' ? a.map(refOf).join('|').toLowerCase() === b.map(refOf).join('|').toLowerCase() : f === 'checked' ? !!a === !!b : JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
+  ['relief', 'Covers others'], ['cover_rank', 'Cover order'], ['never', 'Branch shifts they never work'], ['pref', 'Preferred branches'], ['cover', 'Branches they can cover'], ['note', 'Scheduling note'], ['checked', 'Confirmed']];
+const shownFact = (f, v) => (f === 'pref' || f === 'cover' ? (v.length ? v.map((p) => p.label).join(', ') : null) : f === 'never' ? (v.length ? v.map((p) => `${p.label} ${NEVER_SHIFT[p.shift]}`).join(', ') : null) : f === 'cover_rank' ? (v == null ? null : String(v)) : f === 'checked' ? (v ? 'Yes' : 'No') : say(v, f === 'roles'));
+const sameFact = (f, a, b) => (f === 'never' ? a.map((p) => `${p.ref}|${p.shift}`).sort().join(',') === b.map((p) => `${p.ref}|${p.shift}`).sort().join(',') : f === 'pref' || f === 'cover' ? a.map(refOf).join('|').toLowerCase() === b.map(refOf).join('|').toLowerCase() : f === 'checked' ? !!a === !!b : JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
 const factDiff = (cur, next) => FACT_FIELDS.filter(([f]) => !sameFact(f, cur[f], next[f])).map(([f, label]) => ({ field: label, from: shownFact(f, cur[f]), to: shownFact(f, next[f]) }));
 function cleanFacts(db, b) {
   return {
     scheduling: pick(b.scheduling, SCHED, 'scheduling'), status_note: text(b.status_note, 'Status note', 300), roles: subset(b.roles, ROLES, 'jobs'), shifts: subset(b.shifts, SHIFTS, 'shifts'),
-    daily_hours: hoursOf(b.daily_hours), day_off: pick(b.day_off, ['ROTATING', ...DAYS], 'day off'), cannot_days: subset(b.cannot_days, DAYS, 'days'), relief: pick(b.relief, RELIEF, 'relief'),
+    daily_hours: hoursOf(b.daily_hours), day_off: pick(b.day_off, ['ROTATING', ...DAYS], 'day off'), cannot_days: subset(b.cannot_days, DAYS, 'days'), relief: pick(b.relief, RELIEF, 'relief'), cover_rank: whole(b.cover_rank, 'Cover order', 1, 99), never: neverList(db, b.never),
     note: text(b.note, 'Note', 1000), checked: b.checked === true || b.checked === 1 || b.checked === '1' ? 1 : 0, pref: refList(db, b.pref, 'Preferred branches', 5), cover: refList(db, b.cover, 'Branches they can cover', 60),
   };
 }
 function writeFacts(db, user, sid, cur, n, t) {
   const stamp = n.checked ? (cur.checked ? null : [t, user.id]) : [null, null];
-  db.prepare(`INSERT INTO staff_facts (staff_id, scheduling, status_note, roles, shifts, daily_hours, day_off, cannot_days, relief, note, checked, checked_at, checked_by, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  db.prepare(`INSERT INTO staff_facts (staff_id, scheduling, status_note, roles, shifts, daily_hours, day_off, cannot_days, relief, cover_rank, never_shifts, note, checked, checked_at, checked_by, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(staff_id) DO UPDATE SET scheduling=excluded.scheduling, status_note=excluded.status_note, roles=excluded.roles, shifts=excluded.shifts, daily_hours=excluded.daily_hours, day_off=excluded.day_off, cannot_days=excluded.cannot_days,
-      relief=excluded.relief, note=excluded.note, checked=excluded.checked, ${stamp ? 'checked_at=excluded.checked_at, checked_by=excluded.checked_by,' : ''} updated_at=excluded.updated_at, updated_by=excluded.updated_by`)
-    .run(sid, n.scheduling, n.status_note, JSON.stringify(n.roles), JSON.stringify(n.shifts), n.daily_hours, n.day_off, JSON.stringify(n.cannot_days), n.relief, n.note, n.checked, stamp ? stamp[0] : null, stamp ? stamp[1] : null, t, user.id);
+      relief=excluded.relief, cover_rank=excluded.cover_rank, never_shifts=excluded.never_shifts, note=excluded.note, checked=excluded.checked, ${stamp ? 'checked_at=excluded.checked_at, checked_by=excluded.checked_by,' : ''} updated_at=excluded.updated_at, updated_by=excluded.updated_by`)
+    .run(sid, n.scheduling, n.status_note, JSON.stringify(n.roles), JSON.stringify(n.shifts), n.daily_hours, n.day_off, JSON.stringify(n.cannot_days), n.relief, n.cover_rank ?? null, JSON.stringify((n.never || []).map((p) => `${p.ref}|${p.shift}`)), n.note, n.checked, stamp ? stamp[0] : null, stamp ? stamp[1] : null, t, user.id);
   db.prepare('DELETE FROM staff_places WHERE staff_id=?').run(sid);
   const ins = db.prepare('INSERT INTO staff_places (staff_id, kind, position, branch_id, workplace) VALUES (?,?,?,?,?)');
   n.pref.forEach((p, i) => ins.run(sid, 'PREF', i + 1, p.branch_id, p.workplace)); n.cover.forEach((p, i) => ins.run(sid, 'COVER', i + 1, p.branch_id, p.workplace));
@@ -161,7 +181,7 @@ const RULES_EMPTY = Object.fromEntries(RULE_FIELDS.map(([f]) => [f, f === 'no_of
 function rulesOf(db) { return { ...RULES_EMPTY, ...J(db.prepare("SELECT value FROM app_meta WHERE key='staff.rules'").get()?.value, {}) }; }
 function cleanRules(b) {
   const o = { off_per_week: whole(b.off_per_week, 'Days off per week', 0, 7), no_off_days: subset(b.no_off_days, DAYS, 'days'), min_rest_hours: whole(b.min_rest_hours, 'Minimum rest', 0, 24), max_days_in_row: whole(b.max_days_in_row, 'Most days in a row', 1, 31),
-    day_before_off: pick(b.day_before_off, ['NO', 'YES'], 'rule'), fair_day: pick(b.fair_day, ['NO', 'YES'], 'rule'), double: pick(b.double, ['NO', 'SAME', 'YES'], 'rule'), kw_cashier: pick(b.kw_cashier, ['NO', 'NEED_SS', 'YES'], 'rule') };
+    day_before_off: pick(b.day_before_off, ['NO', 'YES'], 'rule'), fair_day: pick(b.fair_day, ['NO', 'YES', 'STRICT'], 'rule'), double: pick(b.double, ['NO', 'SAME', 'YES'], 'rule'), kw_cashier: pick(b.kw_cashier, ['NO', 'NEED_SS', 'YES'], 'rule') };
   for (const f of RULE_TIMES) o[f] = hhmm(b[f], 'shift times');
   for (const f of RULE_TEXT) { const v = b[f]; if (v != null && typeof v !== 'string') throw bad('Invalid text'); const s = String(v ?? '').trim(); if (s.length > 3000) throw bad('The text is too long (at most 3000 characters)'); o[f] = s || null; }
   return o;
@@ -324,7 +344,7 @@ function importFacts(db, user, body) {
       if (has(rulesIn, 'no_off_days')) n.no_off_days = DAYS.filter((x) => (Array.isArray(rulesIn.no_off_days) ? rulesIn.no_off_days : []).some((y) => str(y, 5).toLowerCase() === x.toLowerCase()));
       if (has(rulesIn, 'min_rest')) n.min_rest_hours = whole(rulesIn.min_rest, 'Minimum rest', 0, 24);
       if (has(rulesIn, 'max_in_row')) n.max_days_in_row = whole(rulesIn.max_in_row, 'Most days in a row', 1, 31);
-      for (const [f, ok] of [['day_before_off', ['NO', 'YES']], ['fair_day', ['NO', 'YES']], ['double', ['NO', 'SAME', 'YES']], ['kw_cashier', ['NO', 'NEED_SS', 'YES']]]) if (has(rulesIn, f)) { const v = U(rulesIn[f]); if (!v) n[f] = null; else if (ok.includes(v)) n[f] = v; else errs.push(`Rule "${f}" is not understood`); }
+      for (const [f, ok] of [['day_before_off', ['NO', 'YES']], ['fair_day', ['NO', 'YES', 'STRICT']], ['double', ['NO', 'SAME', 'YES']], ['kw_cashier', ['NO', 'NEED_SS', 'YES']]]) if (has(rulesIn, f)) { const v = U(rulesIn[f]); if (!v) n[f] = null; else if (ok.includes(v)) n[f] = v; else errs.push(`Rule "${f}" is not understood`); }
       for (const f of RULE_TEXT) if (has(rulesIn, f)) n[f] = str(rulesIn[f], 3000) || null;
     } catch (e) { if (!(e instanceof AppError)) throw e; errs.push(e.message); }
     out.rules = errs.length ? [{ errors: errs }] : ruleDiff(cur, n); if (!errs.length) rulesNext = n; out.rules_error = errs.length ? errs : null;

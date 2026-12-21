@@ -60,7 +60,7 @@ function vatReturn(db, user, { from, to } = {}) {
   const { figures: f, docs } = figures(db, p.from, p.to);
   const filed = db.prepare("SELECT * FROM vat_returns WHERE status='FILED' AND period_from<=? AND period_to>=?").get(p.to, p.from);
   return { period: { ...p, kind, due_date: dueDate(p.to) }, figures: f, docs, filed: filed ? { ...filed, boxes: JSON.parse(filed.boxes) } : null,
-    returns: listReturns(db), sales_link: false, can: { file: user.role === 'CFO' && !filed && p.to < today() } };
+    returns: listReturns(db), sales_link: require('./sales').linked(db), can: { file: user.role === 'CFO' && !filed && p.to < today() } };
 }
 function listReturns(db) {
   return db.prepare(`SELECT v.*, u.name AS created_by_name, a.code AS paid_code, a.name_en AS paid_en, a.name_ar AS paid_ar FROM vat_returns v LEFT JOIN users u ON u.id=v.created_by LEFT JOIN gl_accounts a ON a.id=v.paid_account_id ORDER BY v.period_from DESC`).all()

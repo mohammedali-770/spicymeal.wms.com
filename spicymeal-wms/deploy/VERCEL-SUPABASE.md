@@ -32,6 +32,12 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
+| `MAIL_KEY` | a long random value (encrypts the mailbox passwords of the Email screen; never change it once mailboxes are connected, or everyone must enter their mailbox password again) |
+
+LazyWait needs no environment variable: the administrator presses **Connect LazyWait** in Settings once, and the sign-in is kept
+encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
+Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_URL` (e.g. `https://spicymeal-wms.vercel.app`)
+if LazyWait must send the browser back to an address other than the one the administrator opened.
 
 ## Scheduled jobs
 
@@ -55,3 +61,43 @@ TEST_DATABASE_URL=postgresql://localhost/wms_test npm test
 ```
 
 Each test gets its own empty schema. The SQLite file-backup test is skipped there.
+If the local Postgres asks for a password, put the user and password in the address (`postgresql://user:password@localhost/wms_test`).
+
+## One writer at a time
+
+SQLite lets one write transaction run at a time. On Postgres every app transaction (`BEGIN IMMEDIATE` in `src/db.js`) takes the
+same transaction lock (`pg_advisory_xact_lock(727002)`, added in `src/pgsync.js`), so two Vercel functions that change stock at the
+same moment run one after the other instead of both reading the old quantity. The lock ends with the transaction.
+
+## Administrator authenticator
+
+Administrators need an authenticator code at sign-in (`src/mfa.js`). Right after this is deployed, each administrator
+should sign in and scan the QR code at once: until they do, their password alone opens the setup screen.
+
+Locked out (lost phone, and no other administrator to reset it): set `ADMIN_MFA=off` on the server, sign in, have the
+authenticator reset or set up again, then remove `ADMIN_MFA` at once. The tests run with it off (`test/setup.js`),
+except `test/mfa.test.js`.
+
+## Spicy Meal App
+
+The Spicy Meal App screens read the customer app's own Supabase project. Set, on the server only (never `VITE_` or in
+code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
+mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
+
+Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
+
+1. In the app, create a user (for example `erp@spicymeal.com.sa`) with a strong password and give it the admin role.
+2. Enrol one authenticator (TOTP) factor for it and keep its secret (the base32 text behind the QR code).
+3. Have another app administrator confirm (pin) that factor, as for any new admin.
+4. Set on the ERP server, all sensitive: `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD`, `SMA_ERP_TOTP_SECRET`.
+
+Without these the Spicy Meal App screens stay view only.
+
+## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
+
+They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
+Customer insights also needs its own keys (see `src/crmcore.js`). A call has 60 seconds, so the sync works in pieces: each call
+works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on its run (`lw_sync_runs.resume`), and the next minute
+goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
+an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
+`SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.

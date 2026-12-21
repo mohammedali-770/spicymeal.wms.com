@@ -3,17 +3,18 @@
   "BRANCH": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/order", "Daily Order", "order"],
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
    ["#/stock", "Stock & Waste", "box"],
-   ["#/petty", "Petty Cash", "money"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
   "WAREHOUSE_MANAGER": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/orders", "Daily Orders", "order"],
    ["#/picking", "Drivers & Picking", "truck"],
@@ -31,6 +32,7 @@
   "ACCOUNTANT": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
@@ -40,12 +42,16 @@
    ["#/branch-results", "Branch Results", "grid"],
    ["#/profit-plan", "Profit Plan", "cal"],
    ["#/parties", "Supplier & Customer Balances", "users"],
+   ["#/supplier-accounts", "Supplier Accounts", "users"],
    ["#/gl-journal", "General Journal", "list"],
    ["#/journals", "Manual Journals", "file"],
    ["#/petty", "Petty Cash", "money"],
    ["#/receivables", "Customers", "users"],
    ["#/fixed-assets", "Fixed Assets", "car"],
    ["#/vat", "VAT Return", "file"],
+   ["#/lazywait", "Till Closings (LazyWait)", "money"],
+   ["#/cash", "Cash Collection", "money"],
+   ["#/pos", "Branch POS", "money"],
    ["#/bank-book", "Bank Lines to Book", "check"],
    ["#/books-check", "Books Check", "check"],
    ["#/chart", "Chart of Accounts", "list"],
@@ -82,6 +88,7 @@
   "CFO": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/books", "Books Dashboard", "report"],
@@ -92,12 +99,19 @@
    ["#/branch-results", "Branch Results", "grid"],
    ["#/profit-plan", "Profit Plan", "cal"],
    ["#/parties", "Supplier & Customer Balances", "users"],
+   ["#/supplier-accounts", "Supplier Accounts", "users"],
    ["#/gl-journal", "General Journal", "list"],
    ["#/journals", "Manual Journals", "file"],
    ["#/petty", "Petty Cash", "money"],
    ["#/receivables", "Customers", "users"],
    ["#/fixed-assets", "Fixed Assets", "car"],
    ["#/vat", "VAT Return", "file"],
+   ["#/lazywait", "Till Sales (LazyWait)", "money"],
+   ["#/sales-intel", "Sales Intelligence", "report"],
+   ["#/customers", "Customers & Campaigns", "users"],
+   ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
+   ["#/cash", "Cash Collection", "money"],
+   ["#/pos", "Branch POS", "money"],
    ["#/bank-book", "Bank Lines to Book", "check"],
    ["#/books-check", "Books Check", "check"],
    ["#/chart", "Chart of Accounts", "list"],
@@ -141,6 +155,7 @@
   "MAINT_SUPERVISOR": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/jobs", "Jobs", "tool"],
    ["#/schedules", "Schedules", "cal"],
@@ -152,11 +167,13 @@
   "TECHNICIAN": [
    ["#/home", "My Jobs", "tool"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"]
   ],
   "HR_MANAGER": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"]
   ],
   "EMPLOYEE": [
@@ -164,9 +181,23 @@
    ["#/inbox", "Messages", "chat"],
    ["#/calendar", "Calendar", "cal"]
   ],
+  "CASH_COLLECTOR": [
+   ["#/home", "Cash Collection", "money"],
+   ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
+   ["#/calendar", "Calendar", "cal"]
+  ],
+  "MARKETING": [
+   ["#/customers", "Customers & Campaigns", "users"],
+   ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
+   ["#/calendar", "Calendar", "cal"],
+   ["#/instagram", "Marketing", "cal"]
+  ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/scorecard", "Branch Scorecard", "grid"],
@@ -178,12 +209,20 @@
    ["#/branch-results", "Branch Results", "grid"],
    ["#/profit-plan", "Profit Plan", "cal"],
    ["#/parties", "Supplier & Customer Balances", "users"],
+   ["#/supplier-accounts", "Supplier Accounts", "users"],
    ["#/gl-journal", "General Journal", "list"],
    ["#/journals", "Manual Journals", "file"],
    ["#/petty", "Petty Cash", "money"],
    ["#/receivables", "Customers", "users"],
    ["#/fixed-assets", "Fixed Assets", "car"],
    ["#/vat", "VAT Return", "file"],
+   ["#/lazywait", "Till Sales (LazyWait)", "money"],
+   ["#/sales-intel", "Sales Intelligence", "report"],
+   ["#/customers", "Customers & Campaigns", "users"],
+   ["#/instagram", "Marketing", "cal"],
+   ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
+   ["#/cash", "Cash Collection", "money"],
+   ["#/pos", "Branch POS", "money"],
    ["#/books-check", "Books Check", "check"],
    ["#/chart", "Chart of Accounts", "list"],
    ["#/po", "Purchase Orders", "file"],
@@ -206,7 +245,15 @@
    ["#/items", "Items", "box"],
    ["#/teams", "Teams", "users"],
    ["#/whatsapp", "WhatsApp", "phone"],
-   ["#/settings", "Settings", "gear"]
+   ["#/settings", "Settings", "gear"],
+   ["#/sma", "App Overview", "phone"],
+   ["#/sma-orders", "App Orders", "order"],
+   ["#/sma-menu", "App Menu", "list"],
+   ["#/sma-branches", "App Branches", "grid"],
+   ["#/sma-reports", "App Sales Report", "report"],
+   ["#/sma-coupons", "App Promo Codes", "tag"],
+   ["#/sma-comps", "Comped Customers", "star"],
+   ["#/sma-banners", "App Banners", "globe"]
   ]
  },
  "apps": [
@@ -214,8 +261,13 @@
    "id": "day",
    "name": "My Day",
    "icon": "home",
-   "desc": "Your overview, messages and calendar.",
-   "screens": ["home", "inbox", "calendar"]
+   "desc": "Your overview, messages, email and calendar.",
+   "screens": [
+    "home",
+    "inbox",
+    "mail",
+    "calendar"
+   ]
   },
   {
    "id": "orders",
@@ -304,6 +356,8 @@
       "receivables",
       "fixed-assets",
       "vat",
+      "lazywait",
+      "cash",
       "bank-book",
       "books-check",
       "chart",
@@ -325,6 +379,7 @@
    "desc": "Payment requests, approvals, the bank and budgets.",
    "screens": [
     "requests",
+    "supplier-accounts",
     "payables",
     "recurring",
     "due-payments",
@@ -351,6 +406,15 @@
     "technicians",
     "maint-costs",
     "maint-bills"
+   ]
+  },
+  {
+   "id": "pos",
+   "name": "Branch POS",
+   "icon": "money",
+   "desc": "The test POS on branch iPads: sales, shifts and tills.",
+   "screens": [
+    "pos"
    ]
   },
   {
@@ -408,6 +472,22 @@
    ]
   },
   {
+   "id": "spicy",
+   "name": "Spicy Meal App",
+   "icon": "phone",
+   "desc": "The customer ordering app: orders, menu, branches, sales and promotions.",
+   "screens": [
+    "sma",
+    "sma-orders",
+    "sma-menu",
+    "sma-branches",
+    "sma-reports",
+    "sma-coupons",
+    "sma-comps",
+    "sma-banners"
+   ]
+  },
+  {
    "id": "admin",
    "name": "Administration",
    "icon": "gear",
@@ -428,6 +508,13 @@
   "Accepted Report": "تقرير المقبول",
   "Administration": "الإدارة",
   "All Branches": "كل الفروع",
+  "App Banners": "بانرات التطبيق",
+  "App Branches": "فروع التطبيق",
+  "App Menu": "منيو التطبيق",
+  "App Orders": "طلبات التطبيق",
+  "App Overview": "نظرة عامة على التطبيق",
+  "App Promo Codes": "رموز الخصم في التطبيق",
+  "App Sales Report": "تقرير مبيعات التطبيق",
   "Applications": "التطبيقات",
   "Balance Sheet": "الميزانية العمومية",
   "Bank Lines to Book": "حركات بنكية للقيد",
@@ -436,6 +523,7 @@
   "Books Check": "فحص الدفاتر",
   "Books Dashboard": "لوحة الدفاتر",
   "Books Settings": "إعدادات الدفاتر",
+  "Branch POS": "نقاط البيع في الفروع",
   "Branch Results": "نتائج الفروع",
   "Branch Scorecard": "تقييم الفروع",
   "Branch Stock": "مخزون الفروع",
@@ -443,21 +531,25 @@
   "Branches": "الفروع",
   "Budgets": "الميزانيات",
   "Calendar": "التقويم",
+  "Cash Collection": "تحصيل النقدية",
   "Cash Flow": "التدفقات النقدية",
   "Change Log": "سجل التغييرات",
   "Change Requests": "طلبات التغيير",
   "Chart of Accounts": "دليل الحسابات",
   "Closing": "الإقفال",
   "Company & Suppliers": "الشركة والموردون",
+  "Comped Customers": "عملاء الضيافة",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
   "Customers": "العملاء",
   "Daily Order": "الطلب اليومي",
   "Daily Orders": "الطلبات اليومية",
   "Dashboard": "لوحة المتابعة",
+  "Delivery Drivers (LazyWait)": "سائقو التوصيل (LazyWait)",
   "Drivers": "السائقون",
   "Drivers & Picking": "السائقون والتجهيز",
   "Due Payments": "المدفوعات المستحقة",
+  "Email": "البريد الإلكتروني",
   "Expense Categories": "فئات المصروفات",
   "Expiry Dates": "تواريخ الانتهاء",
   "Factory Yield": "إنتاجية المصنع",
@@ -467,6 +559,7 @@
   "Good afternoon": "مساء الخير",
   "Good evening": "مساء الخير",
   "Good morning": "صباح الخير",
+  "HR": "الموارد البشرية",
   "Inventory": "المخزون",
   "Item Costs": "تكاليف الأصناف",
   "Items": "الأصناف",
@@ -478,6 +571,7 @@
   "Maintenance Bills": "فواتير الصيانة",
   "Maintenance Costs": "تكاليف الصيانة",
   "Manual Journals": "القيود اليدوية",
+  "Marketing": "التسويق",
   "Messages": "الرسائل",
   "Month-End": "إقفال الشهر",
   "More": "أكثر",
@@ -510,10 +604,12 @@
   "Recurring Payments": "المدفوعات المتكررة",
   "Reports": "التقارير",
   "Requests": "الطلبات",
+  "Sales Intelligence": "ذكاء المبيعات",
   "Schedules": "الجداول",
   "Screens": "الشاشات",
   "Search applications and screens": "ابحث في التطبيقات والشاشات",
   "Settings": "الإعدادات",
+  "Spicy Meal App": "تطبيق سبايسي ميل",
   "Staff": "الموظفون",
   "Staff Scheduling": "جدولة الموظفين",
   "Statement Check": "مطابقة كشف الحساب",
@@ -524,13 +620,18 @@
   "Stock Value": "قيمة المخزون",
   "Stock on hand, counts, expiry dates and losses.": "المخزون المتوفر والجرد وتواريخ الانتهاء والفاقد.",
   "Supplier & Customer Balances": "أرصدة الموردين والعملاء",
+  "Supplier Accounts": "حسابات الموردين",
   "Supplier Invoices": "فواتير الموردين",
   "Supplier Receiving": "استلام الموردين",
   "Teams": "الفرق",
   "Technicians": "الفنيون",
   "The company dashboard and the branch scorecard.": "لوحة الشركة وبطاقة أداء الفروع.",
+  "The customer ordering app: orders, menu, branches, sales and promotions.": "تطبيق طلبات العملاء: الطلبات والمنيو والفروع والمبيعات والعروض.",
   "The factory plan, batches, recipes and yield.": "خطة المصنع والدفعات والوصفات والعائد.",
   "The staff list and the schedules of each branch.": "قائمة الموظفين وجداول كل فرع.",
+  "The test POS on branch iPads: sales, shifts and tills.": "نقاط البيع التجريبية على أجهزة آيباد الفروع: المبيعات والورديات والأجهزة.",
+  "Till Closings (LazyWait)": "إغلاقات الصناديق (LazyWait)",
+  "Till Sales (LazyWait)": "مبيعات نقاط البيع (LazyWait)",
   "Today": "اليوم",
   "Transfer Prices & Food Cost": "أسعار التحويل وتكلفة الطعام",
   "Trial Balance": "ميزان المراجعة",
@@ -542,7 +643,7 @@
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الإتلاف والمرتجعات",
   "Yield Check": "فحص الإنتاجية",
-  "Your overview, messages and calendar.": "نظرتك العامة ورسائلك وتقويمك.",
+  "Your overview, messages, email and calendar.": "نظرتك العامة ورسائلك وبريدك وتقويمك.",
   "{n} screens": "الشاشات: {n}"
  }
 }
