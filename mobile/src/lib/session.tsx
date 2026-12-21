@@ -21,7 +21,7 @@ interface Session {
   biometricOn: boolean;
   online: boolean;
   pending: QueuedAction[];
-  signIn(email: string, password: string): Promise<void>;
+  signIn(email: string, password: string, code?: string): Promise<void>;
   signOut(): Promise<void>;
   unlock(): Promise<boolean>;
   setLang(lang: Lang): Promise<void>;
@@ -132,8 +132,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Session>(() => ({
     status, user, lang, t, notice, biometricAvailable, biometricOn, online, pending,
-    async signIn(email, password) {
-      const r = await api<{ token: string; user: User }>('POST', '/api/app/login', { email, password }, { auth: false });
+    async signIn(email, password, code) {
+      const r = await api<{ token: string; user: User }>('POST', '/api/app/login', { email, password, ...(code ? { code } : {}) }, { auth: false });
+      // an administrator without an authenticator yet sets it up on the website (it shows the QR code to scan)
+      if (r.user.needs_authenticator) {
+        setToken(r.token);
+        await api('POST', '/api/logout', {}).catch(() => undefined);
+        setToken(null);
+        throw new ApiError(403, 'Set up your authenticator on the website first, then sign in here.');
+      }
       setToken(r.token);
       await secure.setToken(r.token);
       setNotice(null);
