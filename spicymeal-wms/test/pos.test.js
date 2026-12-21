@@ -192,7 +192,7 @@ test('pos: an order must belong to its shift; training never touches real shifts
   assert.match(err(POS.sync(db, br1, req(tk), { orders: [order(1, { shift_uuid: shift.uuid })] })), /does not belong/);
   const practice = { uuid: crypto.randomUUID(), cashier_id: 1, opened_at: '2026-12-20T09:00:00.000Z', opening_cash_h: 0 };
   assert.equal(POS.sync(db, br1, req(tk), { shifts: [practice], orders: [order(1, { shift_uuid: practice.uuid })] }).rejected.length, 0);
-  assert.match(err(POS.sync(db, br1, req(a.key), { shifts: [{ ...practice, closed_at: '2026-12-20T10:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 0 }] })), /training shift on a training till/);
+  assert.match(err(POS.sync(db, br1, req(a.key), { shifts: [{ ...practice, closed_at: '2026-12-20T10:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 0 }] })), /training shift in training mode/);
   POS.sync(db, br1, req(a.key), { orders: [order(1, { shift_uuid: shift.uuid })] });
   const real = POS.shifts(db, acc, { from: '2026-12-20', to: '2026-12-20' }).shifts;
   const mine = real.find((x) => x.opened_by === 'TEST Cashier One');
