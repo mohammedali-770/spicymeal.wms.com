@@ -4,22 +4,52 @@
    feature's screens when they sign in, on top of their own role's screens. The server checks it again
    (src/permtree.js). */
 
-/** The screens and menu entries each feature adds. A function, so the screens of later files exist when it runs. */
+/** The screens each feature adds, picked from the screens of the role it acts as (ROUTES and NAV in app.js).
+    A key also brings the screens under it ("invoices" brings "invoices/:id"). Kept in step with FEATURES in src/permtree.js. */
+const F_ACCOUNTING = ['books', 'balance-sheet', 'profit-loss', 'cash-flow', 'trial-balance', 'gl-account', 'gl-journal', 'gl-entry', 'journals', 'chart', 'gl-mappings',
+  'books-check', 'petty', 'receivables', 'customers/:id', 'cust-invoices', 'fixed-assets', 'vat', 'profit-plan', 'branch-results', 'parties', 'party', 'report', 'orders/:id',
+  'summary', 'statement', 'stock-value', 'costs', 'food-cost', 'invoices', 'statement-check', 'yield', 'scorecard', 'periods', 'audit', 'settings', 'losses', 'branch-stock',
+  'recipes', 'yield-check', 'maint-bills', 'maintenance/:id', 'supplier-accounts'];
+const F_PAYMENTS = ['requests', 'supplier-accounts', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'bank-book', 'pay-dashboard', 'pay-reports', 'pay-calendar',
+  'pay-alerts', 'cost-centers', 'budgets', 'expense-categories', 'invoices'];
 const FEATURE_UI = () => ({
-  po_view: { routes: { po: PurchaseOrders, 'po/:id': PODetail }, nav: [['#/po', 'Purchase Orders', 'file']] },
-  po_approve: { routes: { po: PurchaseOrders, 'po/:id': PODetail }, nav: [['#/po', 'Purchase Orders', 'file']] },
-  customers: { routes: { customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram },
-    nav: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal']] },
+  po_approve: { keys: ['po'] }, po_view: { keys: ['po'] }, payments_owner: { keys: ['requests'] },
+  finance_cfo: { keys: [...F_ACCOUNTING, ...F_PAYMENTS, 'dashboard'] }, accounting: { keys: F_ACCOUNTING }, payments: { keys: F_PAYMENTS },
+  tills: { keys: ['lazywait', 'cash'] }, pos_office: { keys: ['pos'] }, reports: { keys: ['dashboard', 'scorecard'] }, sales_intel: { keys: ['sales-intel'] },
+  delivery_drivers: { keys: ['delivery-drivers'] }, customers: { keys: ['customers'] }, instagram: { keys: ['instagram'] },
+  staff_scheduling: { keys: ['staff'] }, maintenance: { keys: ['jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maintenance'] },
+  spicy_app: { keys: ['sma', 'sma-orders', 'sma-menu', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners'] }, items: { keys: ['items'] }, branches: { keys: ['branches'] },
+  cash_collection: { routes: { cash: CashCollect }, nav: [['#/cash', 'Cash Collection', 'money']] },
+  hr: { hr: true },
 });
-const hasFeature = (k) => !!state.me?.features?.some((f) => f.key === k);
+const hasFeature = (k) => !!(state.me?.real || state.me)?.features?.some((f) => f.key === k);
+const fkeyHas = (keys, k) => keys.some((x) => k === x || k.startsWith(x + '/'));
+/** One feature's screens and menu entries, as the role it acts as has them. */
+function featureParts(me, f) {
+  const ui = FEATURE_UI()[f.key];
+  if (!ui) return { routes: {}, nav: [] };
+  if (ui.hr) { const as = { ...me, role: f.as }; return { routes: hrRoutes(as), nav: hrNav(as).filter((n) => n[0].startsWith('#/hr')) }; }
+  if (ui.routes) return ui;
+  const table = ROUTES[f.as] || {};
+  return { routes: Object.fromEntries(Object.entries(table).filter(([k]) => fkeyHas(ui.keys, k))),
+    nav: (NAV[f.as] || []).filter((n) => ui.keys.includes(n[0].slice(2))) };
+}
+/** The screens given by features. Each one opens as the feature's role would see it: the buttons and checks
+    on the screen follow that role while it is open (the router puts the person's own role back on every move). */
 function featureRoutes(me) {
-  const ui = FEATURE_UI();
-  return Object.assign({}, ...(me.features || []).map((f) => ui[f.key]?.routes || {}));
+  const out = {};
+  for (const f of me.features || []) {
+    for (const [k, fn] of Object.entries(featureParts(me, f).routes)) {
+      if (out[k]) continue; // the first (strongest) feature wins, as on the server
+      out[k] = (main, params, query) => { const real = state.me.real || state.me; state.me = { ...real, role: f.as, real }; return fn(main, params, query); };
+    }
+  }
+  return out;
 }
 /** Menu entries given by features that the person's own menu does not have yet. */
 function featureNav(me, have) {
-  const ui = FEATURE_UI(), seen = new Set(have.map((n) => n[0])), out = [];
-  for (const f of me.features || []) for (const n of ui[f.key]?.nav || []) if (!seen.has(n[0])) { seen.add(n[0]); out.push(n); }
+  const seen = new Set(have.map((n) => n[0])), out = [];
+  for (const f of me.features || []) for (const n of featureParts(me, f).nav) if (!seen.has(n[0])) { seen.add(n[0]); out.push(n); }
   return out;
 }
 

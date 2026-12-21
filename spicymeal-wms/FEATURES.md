@@ -511,9 +511,14 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   them, and people hung on them as leaves. A task can open one feature; everyone on it, or on any sub-task below it,
   gets that feature's screens when they sign in, on top of what their own role gives. A switched-off task gives
   nothing to anyone under it; nothing is deleted, and every change is in the change log. A "Who gets what" table
-  lists each person's tasks and features. Features so far: purchase orders (view), purchase orders (approve or
-  reject), and customers, campaigns and Instagram. A feature never gives more than the role it acts as already has
-  on those screens (for example the administrator-only customer settings stay closed). Administrator only.
+  lists each person's tasks and features. Every head-office area of the ERP is a feature: purchase orders (view;
+  approve or reject), payments owner approval, CFO finance sign-off, accounting and books, payments/bank/budgets,
+  till sales and cash, cash collection, branch POS office, dashboard and scorecard, sales intelligence, delivery
+  drivers, customers and campaigns, Instagram and marketing, HR, staff scheduling, maintenance supervision, the Spicy
+  Meal App, items and branches. So any person can be given any of them whatever their own role (an accountant can
+  get marketing). A feature's screens open as its role sees them, and the server never gives more than that role
+  has on those screens (administrator-only settings stay closed). Not offered: users, the permissions tree, teams
+  and WhatsApp, and work tied to one branch, the warehouse, the factory or a driver. Administrator only.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 

@@ -1175,7 +1175,10 @@ function createServer({ dbFile, timers = true }) {
           const as = PT.actingRole(db, s, r.method, r.pattern, r.roles);
           if (!as) throw new S.AppError(403, 'You do not have access to this');
           user = { ...s, role: as, acting_from: s.role };
-        } else user = s;
+        } else {
+          const as = r.roles.length ? null : PT.actingRole(db, s, r.method, r.pattern, r.roles);
+          user = as && as !== s.role ? { ...s, role: as, acting_from: s.role } : s;
+        }
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
@@ -1205,7 +1208,7 @@ function createServer({ dbFile, timers = true }) {
   return { server, handler, db, seeded, migrated, jobs: { tick, minute } };
 }
 
-module.exports = { createServer };
+module.exports = { createServer, routes };
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);

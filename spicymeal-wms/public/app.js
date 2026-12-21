@@ -133,7 +133,7 @@ async function items(source = '') {
   return state.items[source];
 }
 async function sources() { if (!state.sources) state.sources = await GET('/api/sources'); return state.sources; }
-const isFactoryMgr = () => state.me?.role === 'WAREHOUSE_MANAGER' && state.me.warehouse_code === 'FAC';
+const isFactoryMgr = () => { const me = state.me?.real || state.me; return me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC'; };
 const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.warehouse_code, me.warehouse_name)} Manager` : ROLE_LABEL[me.role]);
 
 const NAV = {
@@ -215,6 +215,7 @@ function parseHash() {
 async function router(quiet) {
   quiet = quiet === true;
   if (!state.me) return;
+  if (state.me.real) state.me = state.me.real; // back to the person's own role after a screen given by the permissions tree
   if (state.me.must_change_password) return renderFirstPassword();
   if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   const { path, query } = parseHash();
@@ -522,6 +523,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) live
 
 /** The menu of the person signed in (the factory manager's differs from the warehouse manager's). */
 function navFor(me) {
+  me = me.real || me; // on a screen given by the permissions tree, the menu stays the person's own
   let nav = NAV[me.role];
   if (isFactoryMgr()) {
     nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));

@@ -12,17 +12,50 @@ const S = require('./services');
 
 const { bad, notFound, conflict, id, audit } = S;
 
-// The features a task can switch on. `routes` are "METHOD /pattern" strings exactly as written in server.js.
+// The features a task can switch on: every head-office area of the ERP. `paths` are /api prefixes (a route
+// matches its prefix or anything under it); `methods` limits a feature to some methods. The first feature in
+// this list that a person has and that fits a route decides the role they act as there, so stronger ones come first.
+// Not here on purpose: users, the permissions tree, teams and WhatsApp (they would let someone give themselves
+// everything), and work tied to one place (a branch, the warehouse, the factory, a driver, a technician).
+// lists the screens look things up in (read only); "GET /api/x" limits a path to reading
+const SHARED = ['/api/sources', '/api/items', '/api/branches', '/api/branch-list', '/api/orders', '/api/scan', '/api/photos'].map((p) => 'GET ' + p);
+const ACCOUNTING = ['/api/gl', '/api/finance/audit', '/api/finance/company', '/api/finance/costs', '/api/finance/home', '/api/finance/periods',
+  '/api/finance/statement', '/api/finance/statement-check', '/api/finance/stock-value', '/api/finance/summary', '/api/finance/yield',
+  '/api/finance/invoices', '/api/finance/suppliers', '/api/petty', '/api/ar', '/api/assets', '/api/vat', '/api/costing', '/api/transfer-prices',
+  '/api/food-cost', '/api/finance-files', '/api/reports', '/api/scorecard', '/api/adjustments', '/api/factory', '/api/branch-stock', '/api/maint',
+  '/api/supplier-accounts', ...SHARED];
+const PAYMENTS = ['/api/finance/requests', '/api/finance/payable', '/api/finance/payable-jobs', '/api/finance/payables', '/api/finance/budgets',
+  '/api/finance/invoices', '/api/finance/suppliers', '/api/recurring', '/api/due-payments', '/api/due-payment-entries', '/api/pay', '/api/bank',
+  '/api/cost-centers', '/api/expense-categories', '/api/change-requests', '/api/supplier-accounts', '/api/gl', ...SHARED];
 const FEATURES = {
-  po_view: { en: 'Purchase orders: view', ar: 'أوامر الشراء: عرض', as: 'ACCOUNTANT',
-    routes: ['GET /api/po', 'GET /api/po/:id'] },
-  po_approve: { en: 'Purchase orders: approve or reject', ar: 'أوامر الشراء: الموافقة أو الرفض', as: 'ADMIN',
-    routes: ['GET /api/po', 'GET /api/po/:id', 'POST /api/po/:id/approve', 'POST /api/po/:id/reject'] },
-  customers: { en: 'Customers, campaigns and Instagram', ar: 'العملاء والحملات وإنستغرام', as: 'MARKETING',
-    routes: (key) => /^[A-Z]+ \/api\/(crm|instagram|marketing)(\/|$)/.test(key) },
+  po_approve: { en: 'Purchase orders: approve or reject', ar: 'أوامر الشراء: الموافقة أو الرفض', as: 'ADMIN', paths: ['/api/po'] },
+  payments_owner: { en: 'Payments: owner approval (second approval)', ar: 'المدفوعات: موافقة المالك (الموافقة الثانية)', as: 'ADMIN', paths: ['/api/finance/requests', ...SHARED] },
+  po_view: { en: 'Purchase orders: view', ar: 'أوامر الشراء: عرض', as: 'ACCOUNTANT', paths: ['/api/po'], methods: ['GET'] },
+  finance_cfo: { en: 'Finance: CFO sign-off (mark paid, VAT, month-end)', ar: 'المالية: اعتماد المدير المالي (السداد، الضريبة، إقفال الشهر)', as: 'CFO',
+    paths: [...ACCOUNTING, ...PAYMENTS, '/api/dashboard'] },
+  accounting: { en: 'Accounting and books', ar: 'المحاسبة والدفاتر', as: 'ACCOUNTANT', paths: ACCOUNTING },
+  payments: { en: 'Payments, bank and budgets', ar: 'المدفوعات والبنك والميزانيات', as: 'ACCOUNTANT', paths: PAYMENTS },
+  tills: { en: 'Till sales and cash (LazyWait)', ar: 'مبيعات الصناديق والنقد (ليزي ويت)', as: 'CFO', paths: ['/api/lazywait', '/api/cash', ...SHARED] },
+  cash_collection: { en: 'Cash collection rounds', ar: 'جولات تحصيل النقد', as: 'CASH_COLLECTOR', paths: ['/api/cash', ...SHARED] },
+  pos_office: { en: 'Branch POS office', ar: 'مكتب نقاط البيع للفروع', as: 'CFO', paths: ['/api/pos', ...SHARED] },
+  reports: { en: 'Company dashboard and branch scorecard', ar: 'لوحة الشركة وبطاقة أداء الفروع', as: 'CFO', paths: ['/api/dashboard', '/api/scorecard', ...SHARED] },
+  sales_intel: { en: 'Sales intelligence', ar: 'ذكاء المبيعات', as: 'CFO', paths: ['/api/si', ...SHARED] },
+  delivery_drivers: { en: 'Delivery drivers (LazyWait)', ar: 'سائقو التوصيل (ليزي ويت)', as: 'CFO', paths: ['/api/drivers', ...SHARED] },
+  customers: { en: 'Customers and campaigns', ar: 'العملاء والحملات', as: 'MARKETING', paths: ['/api/crm'] },
+  instagram: { en: 'Instagram and marketing', ar: 'إنستغرام والتسويق', as: 'MARKETING', paths: ['/api/instagram', '/api/marketing'] },
+  hr: { en: 'HR (employees, attendance, leave, payroll)', ar: 'الموارد البشرية (الموظفون، الحضور، الإجازات، الرواتب)', as: 'HR_MANAGER', paths: ['/api/hr', ...SHARED], except: ['/api/hr/me'] }, // a person's own clocking and payslips stay theirs
+  staff_scheduling: { en: 'Staff scheduling', ar: 'جدولة الموظفين', as: 'ADMIN', paths: ['/api/staff', '/api/schedules', ...SHARED] },
+  maintenance: { en: 'Maintenance supervision', ar: 'الإشراف على الصيانة', as: 'MAINT_SUPERVISOR', paths: ['/api/maint', '/api/drivers', ...SHARED] },
+  spicy_app: { en: 'Spicy Meal App (customer app)', ar: 'تطبيق سبايسي ميل (تطبيق العملاء)', as: 'ADMIN', paths: ['/api/sma', ...SHARED] },
+  items: { en: 'Items list', ar: 'قائمة الأصناف', as: 'ADMIN', paths: ['/api/admin/items', ...SHARED] },
+  branches: { en: 'Branches list', ar: 'قائمة الفروع', as: 'ADMIN', paths: ['/api/admin/branches', ...SHARED] },
 };
 const FEATURE_KEYS = Object.keys(FEATURES);
-const covers = (f, key) => (typeof f.routes === 'function' ? f.routes(key) : f.routes.includes(key));
+const under = (pattern, p) => pattern === p || pattern.startsWith(p + '/');
+const covers = (f, method, pattern) => (!f.methods || f.methods.includes(method)) && !(f.except || []).some((p) => under(pattern, p)) && f.paths.some((x) => {
+  const [m, p] = x.includes(' ') ? x.split(' ') : [null, x];
+  return (!m || m === method) && under(pattern, p);
+});
 const MAX_DEPTH = 6;
 
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
@@ -55,11 +88,11 @@ function userFeatures(db, userId) {
   return FEATURE_KEYS.filter((k) => out.has(k)).map((k) => ({ key: k, as: FEATURES[k].as }));
 }
 
-// The role a person may act as on a route their own role cannot use, or null. Called by the router only when
-// the person's role is not in the route's list.
+// The role a person may act as on a route, or null. The router asks when the person's role is not in the route's
+// list, and on routes open to everyone whose checks are inside the module (most of HR): there a feature's role
+// replaces the person's own, as on the feature's other routes.
 function actingRole(db, user, method, pattern, roles) {
-  const key = `${method} ${pattern}`;
-  const fits = FEATURE_KEYS.filter((k) => roles.includes(FEATURES[k].as) && covers(FEATURES[k], key));
+  const fits = FEATURE_KEYS.filter((k) => (!roles.length || roles.includes(FEATURES[k].as)) && covers(FEATURES[k], method, pattern));
   if (!fits.length) return null;
   const has = new Set(userFeatures(db, user.id).map((f) => f.key));
   const k = fits.find((x) => has.has(x));
@@ -167,4 +200,4 @@ function setMembers(db, admin, nodeId, body) {
   });
 }
 
-module.exports = { FEATURES, userFeatures, actingRole, tree, addNode, updateNode, setMembers };
+module.exports = { FEATURES, covers, userFeatures, actingRole, tree, addNode, updateNode, setMembers };

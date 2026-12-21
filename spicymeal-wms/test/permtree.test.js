@@ -21,7 +21,7 @@ test('permissions tree: tasks, sub-tasks, people and the features they get', () 
   PT.setMembers(db, admin, appr.id, { user_ids: [acc.id] });
   PT.setMembers(db, admin, con.id, { user_ids: [mgr.id, acc.id] });
   // a leaf under a sub-task gets the sub-task's feature and the one of the task above it
-  assert.deepEqual(PT.userFeatures(db, acc.id).map((f) => f.key), ['po_view', 'po_approve']);
+  assert.deepEqual(PT.userFeatures(db, acc.id).map((f) => f.key), ['po_approve', 'po_view']);
   assert.deepEqual(PT.userFeatures(db, mgr.id), [], 'a task without a feature gives nothing');
 
   // switching off the task above takes both away; switching on again gives them back
@@ -76,8 +76,16 @@ test('permissions tree: a feature opens its routes for its people, and never mor
 
     // the customers feature acts as marketing: never the administrator-only routes of the same area
     await call(adm, 'PUT', `/api/admin/permissions/nodes/${node.id}`, { feature: 'customers' });
-    assert.equal((await call(drv, 'GET', '/api/instagram')).status, 200);
+    assert.equal((await call(drv, 'GET', '/api/crm/campaigns')).status, 200);
     assert.equal((await call(drv, 'PUT', '/api/crm/shared', {})).status, 403, 'administrator-only even inside the customers area');
+    assert.equal((await call(drv, 'GET', '/api/instagram')).status, 403, 'Instagram is its own feature');
+
+    // a second task: an accountant-free login gets HR as the HR manager would
+    const hr = await (await call(adm, 'POST', '/api/admin/permissions/nodes', { name: 'TEST Recruitment', feature: 'hr' })).json();
+    await call(adm, 'PUT', `/api/admin/permissions/nodes/${hr.id}/members`, { user_ids: [driver.id] });
+    assert.equal((await call(drv, 'GET', '/api/hr/people')).status, 200, 'HR opens');
+    assert.equal((await call(drv, 'GET', '/api/crm/campaigns')).status, 200, 'and customers still open');
+    await call(adm, 'PUT', `/api/admin/permissions/nodes/${hr.id}`, { active: 0 });
     assert.equal((await call(drv, 'GET', '/api/po')).status, 403, 'the old feature is gone');
 
     // switched off: nothing
@@ -85,4 +93,18 @@ test('permissions tree: a feature opens its routes for its people, and never mor
     assert.equal((await call(drv, 'GET', '/api/instagram')).status, 403);
     assert.deepEqual((await (await call(drv, 'GET', '/api/me')).json()).features, []);
   } finally { server.close(); }
+});
+
+test('permissions tree: every head-office area is on the tree; giving away access itself never is', () => {
+  const { routes } = require('../src/server');
+  const opened = (r) => r.roles && Object.values(PT.FEATURES).some((f) => r.roles.includes(f.as) && PT.covers(f, r.method, r.pattern));
+  for (const r of routes) {
+    if (/^\/api\/(admin\/(users|permissions)|teams|whatsapp|me\/authenticator)/.test(r.pattern)) assert.ok(!opened(r), `${r.method} ${r.pattern} must stay administrator-only`);
+  }
+  // features act only as head-office roles, never as a place (branch, warehouse, driver, technician, employee)
+  for (const f of Object.values(PT.FEATURES)) assert.ok(!['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'TECHNICIAN', 'EMPLOYEE'].includes(f.as), f.en);
+  // each area of the ERP is reachable through some feature
+  for (const area of ['gl', 'finance', 'petty', 'vat', 'bank', 'recurring', 'due-payments', 'pay', 'lazywait', 'cash', 'pos', 'si', 'crm', 'instagram', 'marketing', 'hr', 'staff', 'schedules', 'maint', 'sma', 'po', 'dashboard', 'scorecard']) {
+    assert.ok(routes.some((r) => r.pattern.startsWith(`/api/${area}`) && opened(r)), `${area} is on the tree`);
+  }
 });
