@@ -7,7 +7,7 @@ const { tempPassword } = require('./accounts');
 const { slug } = require('./db');
 
 const { bad, notFound, conflict, id, audit } = S;
-const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING'];
+const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING', 'GR_OFFICER'];
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
 const flag = (v) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
 const meta = (db, key) => db.prepare('SELECT value FROM app_meta WHERE key=?').get(key)?.value ?? null;

@@ -2,7 +2,7 @@
 /* SpicyMeal ERP — administrator screens: users, branches, items, settings. */
 
 const ADMIN_ROLES = [['BRANCH', 'Branch'], ['WAREHOUSE_MANAGER', 'Warehouse / Factory Manager'], ['ACCOUNTANT', 'Accountant'], ['CFO', 'CFO'],
-  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['EMPLOYEE', 'Employee (self-service only)'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['ADMIN', 'Administrator']];
+  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['EMPLOYEE', 'Employee (self-service only)'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['GR_OFFICER', 'GR Officer (government relations)'], ['ADMIN', 'Administrator']];
 const YES_NO = [['1', 'Yes'], ['0', 'No']];
 const CUTOFF_DAYS = [['1', 'The day before delivery'], ['0', 'On the delivery day'], ['2', 'Two days before delivery']];
 const cutoffText = (s) => (s.cutoff_time ? `${s.cutoff_time} · ${CUTOFF_DAYS.find((d) => Number(d[0]) === s.cutoff_days)[1].toLowerCase()}` : 'No cut-off');

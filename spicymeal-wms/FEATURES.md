@@ -21,6 +21,7 @@ Each person has their own login and sees only the applications and screens their
 | CFO | Approves and pays, sets budgets, closes the months |
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
 | Technician | Sees and finishes their own jobs |
+| GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
 | Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
@@ -302,7 +303,7 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
   automatically before each due date.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
-  expiring soon or expired, with a renewal job in one press.
+  expiring soon or expired, with a renewal job in one press. The GR officer keeps the same list (see GR below).
 - **Vehicles & Equipment.** Each with its jobs and costs. A vehicle can be linked to its driver.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
@@ -310,6 +311,28 @@ marketing copies the text from here, does it on Instagram, and records what happ
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
   with Excel export.
+
+## GR — Government Relations (GR officer; the administrator and HR read it; accounts and the CFO see the fees)
+
+- **Expiry board.** One list of every government paper with an expiry date, soonest first: employees' Iqama, ID,
+  passport, health certificate and driving licence (kept in the employee's HR file) and the licences, certificates
+  and vehicle papers of Maintenance (Balady, Civil Defence, CR, Chamber, Istimara, insurance, Fahas, and new types:
+  signboard licence, Zakat certificate, VAT registration certificate, Qiwa establishment file, Muqeem subscription).
+  Marked expired, expiring soon or valid; filters by status and by employees or licences; Excel export. The GR
+  officer adds, edits and renews licences here. Contracts and qualifications stay in HR only. GOSI is left out.
+- **GR tasks.** Iqama renewal, work permit, exit re-entry visa (with the day the person must be back), final exit,
+  passport, health certificate, driving licence, licence renewal, vehicle papers and other work, each with a due date,
+  the government transaction number and notes. Started from a paper on the board in one press (one open task per
+  paper) or by hand. Open, waiting for the government, done or cancelled with a reason, with its history. Finishing
+  a licence task with the new expiry date renews the licence; finishing an employee task tells HR to add the new copy
+  to the file.
+- **Government fees.** The GR officer records each fee paid (Qiwa, Muqeem, Balady, commercial licences, government
+  fees, other) with the SADAD or receipt number, branch and task. Accounts are told and post it to the books by
+  choosing the bank or cash account it was paid from (a government expense, by branch); a fee recorded by mistake is
+  cancelled with a reason before it is posted. Totals by type and Excel export.
+- **Reminders.** The GR officer is told once at each step before a paper expires (60, 30 and 7 days and on the day for
+  employee papers, as in HR settings; the paper's own warning days, 7 days and the day for licences), unless a GR task
+  is already open for it, and when a task is due in 3 days, due today or overdue.
 
 ## Delivery Drivers (LazyWait), CFO and administrator
 
