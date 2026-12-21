@@ -2,7 +2,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +22,10 @@ export default function Conversation() {
   const { t, lang, user } = useSession();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['thread', id], queryFn: () => api<ThreadDetail>('GET', `/api/inbox/${id}`), refetchInterval: 10_000 });
+  // Reading a conversation marks it read on the server, so it is only fetched while it is on screen: a reply that
+  // arrives while another screen is on top stays unread.
+  const focused = useIsFocused();
+  const q = useQuery({ queryKey: ['thread', id], queryFn: () => api<ThreadDetail>('GET', `/api/inbox/${id}`), enabled: focused, refetchInterval: focused ? 10_000 : false });
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const [sheet, setSheet] = useState<null | 'done' | 'cancel' | 'pass' | 'add'>(null);
@@ -30,7 +33,9 @@ export default function Conversation() {
   const me = user?.id ?? 0;
   const back = () => (router.canGoBack() ? router.back() : router.replace('/inbox'));
   const count = q.data?.posts.length ?? 0;
-  useEffect(() => { if (count) setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 50); }, [count]);
+  // New posts scroll to the end only when the person is already near it (like the website), or on opening and after their own reply.
+  const nearEnd = useRef(true);
+  useEffect(() => { if (count && nearEnd.current) setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 50); }, [count]);
 
   const refresh = async () => { await q.refetch(); void qc.invalidateQueries({ queryKey: ['inbox'] }); };
   const act = async (path: string, body: unknown, done?: string) => {
@@ -44,7 +49,7 @@ export default function Conversation() {
   const send = async () => {
     if (!reply.trim() || sending) return;
     setSending(true);
-    try { await api('POST', `/api/inbox/${id}/reply`, { body: reply }); setReply(''); await refresh(); } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setSending(false); }
+    try { await api('POST', `/api/inbox/${id}/reply`, { body: reply }); setReply(''); nearEnd.current = true; await refresh(); } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setSending(false); }
   };
 
   if (q.isPending) return <Screen><TopBar title={t('Messages & requests')} icon="chatbubbles" onBack={back} /><Loading /></Screen>;
@@ -69,6 +74,8 @@ export default function Conversation() {
         <FlatList
           ref={listRef}
           data={items}
+          onScroll={(e) => { const n = e.nativeEvent; nearEnd.current = n.contentSize.height - n.contentOffset.y - n.layoutMeasurement.height < 120; }}
+          scrollEventThrottle={100}
           keyExtractor={(x, i) => (x.type === 'day' ? `d${x.day}` : `p${x.post.id}`) + i}
           contentContainerStyle={{ padding: space.lg, gap: 6 }}
           ListHeaderComponent={(
