@@ -15,7 +15,11 @@ function setup() {
   const user = (email) => db.prepare('SELECT * FROM users WHERE email=?').get(email);
   const branches = db.prepare("SELECT b.id, b.branch_name, u.email FROM branches b JOIN users u ON u.branch_id=b.id AND u.role='BRANCH' ORDER BY b.id").all();
   const [b1, b2] = branches;
-  db.exec('PRAGMA foreign_keys=OFF');
+  // each item needs its order (Postgres checks the link; SQLite here does not)
+  const order = db.prepare(`INSERT INTO lw_orders (order_ref, lw_branch, created_utc, local_ts, cal_date, local_hour, weekday, biz_date, channel_group, channel,
+    order_type_class, status, total_h, origin, first_seen, updated_at) VALUES (?, 'TEST-BR', '2026-12-19T09:00:00.000Z', '2026-12-19 12:00:00', '2026-12-19', 12, 4,
+    '2026-12-19', 'Till', 'Till', 'Pickup', 'PAID', 0, 'SYNC', '2026-12-19T09:00:00Z', '2026-12-19T09:00:00Z')`);
+  for (const ref of ['TEST-O1', 'TEST-O2', 'TEST-O3', 'TEST-O4', 'TEST-O5']) order.run(ref);
   const menu = db.prepare('INSERT INTO lw_menu_items (menu_item_id, name_en, name_ar, category_en, prices, seen_at) VALUES (?,?,?,?,?,?)');
   menu.run('TEST-BURGER', 'TEST Burger', 'TEST برجر', 'TEST', JSON.stringify([{ price_id: 'P1', size: null, price: 21.74 }]), '2026-12-19T01:00:00Z');
   menu.run('TEST-WRAP', 'TEST Wrap', null, 'TEST', JSON.stringify([{ price_id: 'P2', size: null, price: 13.04 }]), '2026-12-19T01:00:00Z');
@@ -27,7 +31,6 @@ function setup() {
   item.run('TEST-O3', 1, 'TEST-WRAP', 'TEST Wrap', adds(['Cheese', 0], ['Extra patty', 4.35]));
   item.run('TEST-O4', 1, 'TEST-WRAP', 'TEST Wrap', adds(['Extra patty', 3.48]));   // a one-off price: the usual one wins
   item.run('TEST-O5', 1, 'TEST-TEA', 'TEST Tea', null);
-  db.exec('PRAGMA foreign_keys=ON');
   return { db, admin: user('admin'), cfo: user('cfo'), acc: user('accounts'), br1: user(b1.email), b1, b2 };
 }
 
