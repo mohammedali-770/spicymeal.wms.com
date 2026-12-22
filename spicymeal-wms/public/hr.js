@@ -102,13 +102,21 @@ function hrLocate() {
       (e) => rej(new Error(e.code === 1 ? 'Allow location for this app to clock in' : 'Your location could not be found. Go outside or near a window and try again.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
 }
-// Punches that could not be sent (no internet) wait on the phone and go when it is back online.
-const HR_QUEUE = 'hr.queue';
+// Punches that could not be sent (no internet) wait on the phone and go when it is back online. The phone's clock can be
+// changed, so it never sets the time: the page's own timer says how long the punch waited, and the server takes that off
+// its own time. The timer stops when the page is closed (and on some phones while the screen is off); then the two clocks
+// disagree, nothing is claimed, and the server asks for a fix instead.
+const HR_QUEUE = 'hr.queue', HR_PAGE = Math.random().toString(36).slice(2);
+const hrTick = () => ({ page: HR_PAGE, ms: performance.now(), wall: Date.now() });
+function hrQueuedBody({ pressed, ...body }) {
+  const n = hrTick(), waited = pressed?.page === n.page ? n.ms - pressed.ms : -1;
+  return waited >= 0 && Math.abs(n.wall - pressed.wall - waited) < 5000 ? { ...body, waited_ms: Math.round(waited) } : body;
+}
 async function hrFlushQueue() {
   const q = JSON.parse(localStorage.getItem(HR_QUEUE) || '[]');
   if (!q.length || !navigator.onLine) return 0;
   const left = [];
-  for (const p of q) { try { await api('POST', '/api/hr/me/punch', p); } catch (e) { if (e.offline) left.push(p); else toast(e.message, true); } }
+  for (const p of q) { try { await api('POST', '/api/hr/me/punch', hrQueuedBody(p)); } catch (e) { if (e.offline) left.push(p); else toast(e.message, true); } }
   localStorage.setItem(HR_QUEUE, JSON.stringify(left));
   return q.length - left.length;
 }
@@ -138,6 +146,7 @@ async function MeClock(main) {
     const kind = inNow ? 'OUT' : 'IN';
     const where = await hrLocate();
     const selfie = await hrSelfie($('#cam', main));
+    const pressed = hrTick();
     const body = { kind, ...where, selfie, device_key: hrDeviceKey(), device_label: hrDeviceLabel(), device_time: new Date().toISOString() };
     try {
       const out = await api('POST', '/api/hr/me/punch', body);
@@ -145,8 +154,8 @@ async function MeClock(main) {
       if (out.flags?.includes('NO_PIN')) toast('Saved. Your workplace is not on the map yet; HR will check this punch.');
     } catch (x) {
       if (!x.offline) throw x;
-      const q = JSON.parse(localStorage.getItem(HR_QUEUE) || '[]'); q.push({ ...body, offline: true }); localStorage.setItem(HR_QUEUE, JSON.stringify(q));
-      toast('No internet: the punch is kept on this phone and sent when you are back online');
+      const q = JSON.parse(localStorage.getItem(HR_QUEUE) || '[]'); q.push({ ...body, offline: true, pressed }); localStorage.setItem(HR_QUEUE, JSON.stringify(q));
+      toast('No internet: keep this page open until the punch is sent. If you close it, ask for a fix.');
     }
     router();
   });

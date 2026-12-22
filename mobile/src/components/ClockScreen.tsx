@@ -1,7 +1,7 @@
 // Clock in and out, native: one big button, the phone's location and a live selfie from the front camera.
 // Same rules as the website's "Clock In & Out" (MeClock in public/hr.js): one approved phone per person (a key kept
 // on the phone), location checked against the workplace pin, and a punch with no signal kept on the phone and sent
-// later with the time it was pressed.
+// later. The time is always the server's, never the phone's clock: the phone only measures how long the punch waited.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -18,7 +18,9 @@ import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, T, T
 import { api, ApiError } from '@/lib/api';
 import { hmm, inNowWith, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey, type MyToday, type PunchResult } from '@/lib/clock-core';
 import { fmtDate } from '@/lib/format';
+import { PUNCH_PATH, realNow } from '@/lib/real-time';
 import { useSession } from '@/lib/session';
+import { steadyNow } from '@/lib/steady-clock';
 import { prefs } from '@/lib/storage';
 import { color, grad, space } from '@/lib/theme';
 import { useCached } from '@/lib/useCached';
@@ -41,9 +43,9 @@ export function ClockScreen() {
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('idle');
   const [where, setWhere] = useState<Where | null>(null);
-  const [done, setDone] = useState<{ kind: 'IN' | 'OUT'; at: string; queued: boolean; note?: string } | null>(null);
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const id = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(id); }, []);
+  const [done, setDone] = useState<{ kind: 'IN' | 'OUT'; at: string | null; queued: boolean; note?: string } | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(id); }, []);
 
   const tr = (m: string) => { const p = messagePhrase(m); return t(p.phrase, p.vars); };
   const fail = (m: string) => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); Alert.alert(t('Not clocked'), tr(m)); };
@@ -88,19 +90,23 @@ export function ClockScreen() {
   // 2. the selfie is taken, 3. the punch is sent (or kept for later)
   const punch = async (photo: string) => {
     if (!where) return;
+    const pressed = steadyNow();
     setStep('sending');
-    const input = { kind, ...where, selfie: photo, deviceKey: await deviceKey(), deviceLabel: deviceLabel(), now: new Date() };
+    const input = { kind, ...where, selfie: photo, deviceKey: await deviceKey(), deviceLabel: deviceLabel(), now: new Date(), pressed };
     try {
-      const out = await api<PunchResult>('POST', '/api/hr/me/punch', punchBody(input));
+      const out = await api<PunchResult>('POST', PUNCH_PATH, punchBody(input));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDone({ kind, at: out.at, queued: false, note: out.flags.includes('NO_PIN') ? 'Saved. Your workplace is not on the map yet; HR will check this punch.' : undefined });
     } catch (e) {
       if (e instanceof ApiError && (e.offline || e.status >= 500)) {
+        // Without the count there is no way to know the real time later, so the punch is not kept.
+        if (!pressed) { fail('No internet. Connect to the internet to clock in or out.'); return; }
         // send() tries once more when nothing else is waiting; a refusal then (phone not approved, too far away) is shown.
         try {
-          const how = await send({ method: 'POST', path: '/api/hr/me/punch', body: punchBody(input, true), label: kind === 'IN' ? 'Clock in' : 'Clock out' });
+          const how = await send({ method: 'POST', path: PUNCH_PATH, body: punchBody(input, true), label: kind === 'IN' ? 'Clock in' : 'Clock out' });
           void Haptics.notificationAsync(how === 'sent' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
-          setDone({ kind, at: input.now.toISOString(), queued: how === 'queued' });
+          const real = realNow(pressed);
+          setDone({ kind, at: real === null ? null : new Date(real).toISOString(), queued: how === 'queued' });
         } catch (e2) { fail((e2 as Error).message); }
       } else fail((e as Error).message);
     } finally {
@@ -110,7 +116,9 @@ export function ClockScreen() {
     }
   };
 
-  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  // The big clock shows the time a punch would get now: the server's, not the phone's. Unknown until the server answers once.
+  const real = realNow(steadyNow());
+  const clock = real === null ? '--:--' : hhmmLocal(new Date(real).toISOString());
   const busy = step === 'locating' || step === 'sending';
 
   return (
@@ -122,7 +130,7 @@ export function ClockScreen() {
       {done ? (
         <Note tone={done.queued ? 'warn' : 'ok'}>
           {done.queued ? t('No internet: the punch is kept on this phone and sent when you are back online')
-            : t(done.kind === 'IN' ? 'Clocked in at {t}' : 'Clocked out at {t}', { t: hhmmLocal(done.at) })}
+            : done.at ? t(done.kind === 'IN' ? 'Clocked in at {t}' : 'Clocked out at {t}', { t: hhmmLocal(done.at) }) : t(done.kind === 'IN' ? 'Clocked in' : 'Clocked out')}
           {done.note ? `\n${t(done.note)}` : ''}
         </Note>
       ) : null}

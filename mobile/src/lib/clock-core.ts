@@ -1,6 +1,7 @@
 // Clocking in and out: the shapes of /api/hr/me/today and /api/hr/me/punch (spicymeal-wms/src/hrtime.js),
 // the day's status words (DAY_ST in public/hr.js), and server messages turned into phrases the app can translate.
 // Pure logic, so it can be tested without a phone.
+import type { Tick } from './real-time';
 
 export interface DayShift { kind?: string; label: string; from: string | null; to: string | null; place: string | null }
 export interface DayView {
@@ -46,14 +47,15 @@ export const hmm = (m: number) => (m ? `${Math.floor(m / 60)}:${String(m % 60).p
 
 export interface PunchInput {
   kind: 'IN' | 'OUT'; lat: number; lng: number; accuracy: number | null; mocked?: boolean;
-  selfie: string; deviceKey: string; deviceLabel: string; now: Date;
+  selfie: string; deviceKey: string; deviceLabel: string; now: Date; pressed: Tick | null;
 }
-// The body the server expects. Sent from the queue later, it carries offline + the phone's time of the press.
+// The body the server expects. The server sets the time itself; device_time is only kept for HR to look at. A punch that
+// waits for a signal also carries `pressed`, the phone's count at the press, which sendBody (real-time.ts) turns into how long it waited.
 export function punchBody(p: PunchInput, offline = false) {
   return {
     kind: p.kind, lat: p.lat, lng: p.lng, accuracy: p.accuracy == null ? null : Math.round(p.accuracy), ...(p.mocked ? { mocked: true } : {}),
     selfie: p.selfie.startsWith('data:') ? p.selfie : `data:image/jpeg;base64,${p.selfie}`,
-    device_key: p.deviceKey, device_label: p.deviceLabel, device_time: p.now.toISOString(), ...(offline ? { offline: true } : {}),
+    device_key: p.deviceKey, device_label: p.deviceLabel, device_time: p.now.toISOString(), ...(offline ? { offline: true, pressed: p.pressed } : {}),
   };
 }
 

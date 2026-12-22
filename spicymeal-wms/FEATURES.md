@@ -44,6 +44,9 @@ Each person has their own login and sees only the applications and screens their
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
   listing and the phone app's sign-in and Account screens link to them.
+- **Android app ready for Google Play.** The build is uploaded to Google Play from a GitHub release (tag `android-*`) and waits
+  there as a draft. The app no longer asks to draw over other apps, and asks for "Nearby devices" only when a till looks for its
+  printer.
 - **Screens refresh themselves.** Waiting screens check every 20 seconds and reload quietly only when something
   changed, and never while you are typing.
 
@@ -512,8 +515,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
 - **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
-  selfie. A new phone waits for HR to approve it. Clocking works offline and is sent when the phone is back on
-  line (marked "sent late"). Drivers may clock out at any site.
+  selfie. A new phone waits for HR to approve it. The time is always the
+  real time from the server; changing the phone's clock has no effect. Clocking works offline and is sent when the
+  phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
+  off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
+  person asks for a fix. Drivers may clock out at any site.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Missed punches are fixed by a request.
