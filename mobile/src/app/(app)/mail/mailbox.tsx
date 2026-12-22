@@ -10,6 +10,7 @@ import { Choose } from '@/components/Choose';
 import { ActionBar, Failed, os } from '@/components/OrdersUi';
 import { PeopleField, useDirectory } from '@/components/PeoplePicker';
 import { Toggle } from '@/components/StockUi';
+import { useLeaveGuard } from '@/components/LeaveGuard';
 import { Button, Card, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { Option } from '@/lib/inbox-core';
@@ -65,11 +66,8 @@ export default function Mailbox() {
     if (!h) { setServers(true); return; }
     setV((x) => ({ ...x, ...h, imap_port: '993', smtp_port: '465' }));
   };
-  const leave = () => {
-    const go = () => (router.canGoBack() ? router.back() : router.replace('/mail/settings'));
-    if (!dirty) return go();
-    Alert.alert(t('Leave without saving?'), t('The mailbox details you entered are not saved.'), [{ text: t('Stay'), style: 'cancel' }, { text: t('Leave'), style: 'destructive', onPress: go }]);
-  };
+  const release = useLeaveGuard(dirty, 'Leave without saving?', 'The mailbox details you entered are not saved.');
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/mail/settings'));
   const title = t(old ? (shared ? 'Change shared mailbox' : 'Change my mailbox') : (shared ? 'Add a shared mailbox' : 'Connect my mailbox'));
   const top = <TopBar title={title} icon="mail-outline" onBack={leave} />;
   if (failed || acc.isError) return <Screen>{top}<Failed error={(failed ?? acc.error)!} retry={() => router.replace({ pathname: '/mail/mailbox', params: { id, kind } })} /></Screen>;
@@ -90,7 +88,7 @@ export default function Mailbox() {
       if (old) await api('PUT', `/api/mail/accounts/${old.id}`, body); else await api('POST', '/api/mail/accounts', body);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       void qc.invalidateQueries({ queryKey: ['mail-accounts'] }); void qc.invalidateQueries({ queryKey: ['mail-shared'] });
-      setDirty(false);
+      setDirty(false); release();
       Alert.alert(t(old ? 'Mailbox saved' : 'Mailbox connected'));
       router.canGoBack() ? router.back() : router.replace('/mail');
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(false); }

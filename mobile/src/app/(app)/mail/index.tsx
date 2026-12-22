@@ -34,7 +34,8 @@ export default function MailScreen() {
   const list = useQuery({
     queryKey: ['mail', a?.id, folder, page, search, unread],
     queryFn: () => api<MailList>('GET', `/api/mail/${a!.id}/messages?` + new URLSearchParams({ folder, page: String(page), search, unread: unread === '1' ? '1' : '' })),
-    enabled: !!a, placeholderData: (prev) => prev,
+    // Keep showing the last page while the next loads, but never another mailbox's emails.
+    enabled: !!a, placeholderData: (prev, q0) => (q0 && q0.queryKey[1] === a?.id ? prev : undefined),
   });
   // Back from an email (read, moved, deleted): the list is fetched again.
   useFocusEffect(useCallback(() => { if (a) void list.refetch(); }, [a?.id])); // eslint-disable-line react-hooks/exhaustive-deps

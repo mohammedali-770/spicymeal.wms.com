@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Choose } from '@/components/Choose';
 import { ActionBar, Failed, os } from '@/components/OrdersUi';
+import { useLeaveGuard } from '@/components/LeaveGuard';
 import { Button, Card, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -57,11 +58,8 @@ export default function MailCompose() {
   }, [acc.data, orig.data, mode]);
 
   const set = (k: keyof typeof f) => (v: string) => { setF((x) => ({ ...x, [k]: v })); setDirty(true); };
-  const leave = () => {
-    const go = () => (router.canGoBack() ? router.back() : router.replace('/mail'));
-    if (!dirty) return go();
-    Alert.alert(t('Leave without saving?'), t('The email you wrote is not sent or saved.'), [{ text: t('Stay'), style: 'cancel' }, { text: t('Leave'), style: 'destructive', onPress: go }]);
-  };
+  const release = useLeaveGuard(dirty, 'Leave without saving?', 'The email you wrote is not sent or saved.');
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/mail'));
   const title = t(MODE_TITLE[mode ?? 'new']);
   const top = <TopBar title={title} icon="create-outline" onBack={leave} />;
   if (acc.isPending || (mode && orig.isPending)) return <Screen>{top}<Loading /></Screen>;
@@ -90,7 +88,7 @@ export default function MailCompose() {
         await api('POST', `/api/mail/${a.id}/send`, payload());
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         void qc.invalidateQueries({ queryKey: ['mail', a.id] });
-        setDirty(false);
+        setDirty(false); release();
         Alert.alert(t('Email sent'));
         router.canGoBack() ? router.back() : router.replace('/mail');
       } catch (e) { Alert.alert(t('The email was not sent'), t((e as Error).message)); } finally { setBusy(null); }
@@ -103,8 +101,9 @@ export default function MailCompose() {
     try {
       const r = await api<{ uid: number | null }>('POST', `/api/mail/${a.id}/draft`, payload());
       // the new draft holds the new files first, then the ones kept
-      setKeep(r.uid ? [...files, ...keep].map((x, i) => ({ index: i, name: x.name, size: x.size })) : []);
-      setFiles([]); setDraftUid(r.uid); setDirty(false);
+      // With no number back from the mail host the files stay here, to go with the next save or the send.
+      if (r.uid) { setKeep([...files, ...keep].map((x, i) => ({ index: i, name: x.name, size: x.size }))); setFiles([]); } else setKeep([]);
+      setDraftUid(r.uid); setDirty(false);
       void qc.invalidateQueries({ queryKey: ['mail', a.id] });
       Alert.alert(t('Draft saved'));
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(null); }
