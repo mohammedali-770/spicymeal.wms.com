@@ -208,6 +208,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
   one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
   videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
+- **Spicy Meal App** (`/sma`, administrator only; `lib/sma-core.ts`, `components/SmaTabs*.tsx`): the customer ordering
+  app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
+  one order on `/sma/order/[id]`. Moving or cancelling an order, closing an item or size at a branch for a while, pausing
+  a branch's delivery and comping a customer are the app's own actions, made by the server as the app's ERP account.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
