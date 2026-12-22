@@ -27,7 +27,8 @@ export default function BudgetsScreen() {
   const [vals, setVals] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (b) { setVals(Object.fromEntries(b.areas.map((a) => [a.area, sarIn(a.budget_h)]))); setDirty(false); } }, [b]);
+  // fresh figures from a refresh never overwrite budgets being typed; a saved or changed month starts clean
+  useEffect(() => { if (b && !dirty) setVals(Object.fromEntries(b.areas.map((a) => [a.area, sarIn(a.budget_h)]))); }, [b]); // eslint-disable-line react-hooks/exhaustive-deps
   const release = useLeaveGuard(dirty && !busy, 'Leave without saving?', 'Your changes are not saved.');
   const save = () => {
     if (!b) return;
