@@ -32,7 +32,12 @@ const NATIVE: Record<string, Record<string, Href>> = {
   // Maintenance: the supervisor's overview and job list, the technician's jobs.
   MAINT_SUPERVISOR: { '#/home': '/maint', '#/jobs': '/maint/jobs', '#/maintenance/new': '/maint/new' },
   TECHNICIAN: { '#/home': '/maint' },
-  ADMIN: { [POS_HREF]: '/pos' },
+  // The office overviews and Cash Collection.
+  ADMIN: { [POS_HREF]: '/pos', '#/home': '/office', '#/cash': '/cash' },
+  ACCOUNTANT: { '#/home': '/office', '#/cash': '/cash' },
+  CFO: { '#/home': '/office', '#/cash': '/cash' },
+  HR_MANAGER: { '#/home': '/office' },
+  CASH_COLLECTOR: { '#/home': '/cash' },
 };
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
