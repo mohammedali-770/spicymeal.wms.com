@@ -117,11 +117,12 @@ function meta(db, user) {
 }
 
 // Location: requesters are pinned to their own place; the supervisor chooses.
-function resolveLocation(db, user, body) {
+// keep: the vehicle or equipment a schedule or document already has. It stays allowed after it is retired, so the record can still be changed or switched off.
+function resolveLocation(db, user, body, keep = null) {
   let asset = null;
   if (body.asset_id) {
-    asset = db.prepare('SELECT * FROM maint_assets WHERE id=? AND active=1').get(id(body.asset_id, 'asset'));
-    if (!asset) throw bad('Unknown vehicle / equipment');
+    asset = db.prepare('SELECT * FROM maint_assets WHERE id=?').get(id(body.asset_id, 'asset'));
+    if (!asset || (!asset.active && asset.id !== keep)) throw bad('Unknown vehicle / equipment');
     if (!docKeeper(user) && !assetsFor(db, user).some((a) => a.id === asset.id)) throw bad('You cannot report on that vehicle / equipment');
   }
   let loc, branchId = null;
@@ -390,6 +391,7 @@ function rejectJob(db, user, jobId, { reason }) {
   if (!r) throw bad('A reason is required');
   return db.tx(() => {
     const j = transition(db, user, jobId, ['OPEN', 'ASSIGNED'], 'REJECTED', { reject_reason: r, closed_at: now(), closed_by: user.id }, 'MAINT_REJECTED', `rejected: ${r}`);
+    A.jobEvent(db, user, j, 'DROPPED');
     tellJob(db, user, [j.requested_by, j.tech_id], 'REQUEST_UPDATE', `Maintenance request rejected: ${j.number}: ${j.title}`, r, j.id);
     return getJob(db, user, jobId);
   });
@@ -400,6 +402,7 @@ function cancelJob(db, user, jobId, { reason } = {}) {
   if (!j.can.cancel) throw new AppError(403, 'You cannot cancel this job');
   return db.tx(() => {
     transition(db, user, j.id, ['OPEN', 'ASSIGNED', 'IN_PROGRESS'], 'CANCELLED', { closed_at: now(), closed_by: user.id }, 'MAINT_CANCELLED', `cancelled${str(reason, 300) ? `: ${str(reason, 300)}` : ''}`);
+    A.jobEvent(db, user, j, 'DROPPED');
     tellJob(db, user, [j.requested_by, j.tech_id, ...(isSup(user) ? [] : sups(db))], 'REQUEST_UPDATE', `Maintenance job cancelled: ${j.number}: ${j.title}`, str(reason, 300), j.id);
     return getJob(db, user, j.id);
   });
@@ -509,11 +512,12 @@ function anchorOf(db, s) {
 }
 
 // Creates the next job for every schedule that is due (one open job per schedule at a time).
+// A schedule of a retired vehicle or piece of equipment makes no jobs (it goes on if the asset comes back into use).
 // A schedule that fell behind gets one job for the date it was due; the next due date then moves on to today or later.
 function generateDue(db) {
   const t = today();
   let created = 0;
-  const due = db.prepare('SELECT * FROM maint_schedules WHERE active=1 AND date(next_due, \'-\' || lead_days || \' days\') <= ?').all(t);
+  const due = db.prepare('SELECT * FROM maint_schedules WHERE active=1 AND date(next_due, \'-\' || lead_days || \' days\') <= ? AND NOT EXISTS (SELECT 1 FROM maint_assets a WHERE a.id=maint_schedules.asset_id AND a.active=0)').all(t);
   if (!due.length) return 0;
   db.tx(() => {
     for (const s of due) {
@@ -534,7 +538,7 @@ function generateDue(db) {
 
 function listSchedules(db, user) {
   if (!canSeeAll(user)) throw new AppError(403, 'Supervisor only');
-  return db.prepare(`SELECT s.*, ${LOC_NAME.replace(/j\./g, 's.')} AS location_name, a.name AS asset_name, ut.name AS tech_name, sp.supplier_name AS contractor_name,
+  return db.prepare(`SELECT s.*, ${LOC_NAME.replace(/j\./g, 's.')} AS location_name, a.name AS asset_name, CASE WHEN a.active=0 THEN 1 ELSE 0 END AS asset_retired, ut.name AS tech_name, sp.supplier_name AS contractor_name,
       (SELECT COUNT(*) FROM maint_jobs j WHERE j.schedule_id=s.id) AS jobs,
       (SELECT j.id FROM maint_jobs j WHERE j.schedule_id=s.id AND j.status IN (${IN(OPEN_STATES)}) ORDER BY j.id DESC LIMIT 1) AS open_job_id,
       (SELECT MAX(j.closed_at) FROM maint_jobs j WHERE j.schedule_id=s.id AND j.status='CLOSED') AS last_done
@@ -557,7 +561,7 @@ function saveSchedule(db, user, scheduleId, body) {
     if (!['DAY', 'WEEK', 'MONTH'].includes(v.every_unit)) throw bad('Choose days, weeks or months');
     const lead = Number(v.lead_days ?? 7);
     if (!Number.isInteger(lead) || lead < 0 || lead > 90) throw bad('Create-ahead days: 0–90');
-    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id });
+    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id }, cur?.asset_id);
     const row = [title, v.category, loc.location_type, loc.branch_id, loc.asset_id, n, v.every_unit, reqDate(v.next_due, 'next due date'), lead,
       PRIORITIES.includes(v.priority) ? v.priority : 'NORMAL', techId(db, v.tech_id), contractorId(db, user, v), str(v.details, 1000), v.active === false || v.active === 0 ? 0 : 1];
     // the day of the month it keeps to: taken from the due date typed in; kept when that date is not changed
@@ -602,7 +606,7 @@ function saveDocument(db, user, docId, body) {
     const type = str(v.doc_type, 80);
     if (!type) throw bad('Choose the document type');
     const title = str(v.title, 150) || type;
-    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id });
+    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id }, cur?.asset_id);
     const remind = Number(v.remind_days ?? 30);
     if (!Number.isInteger(remind) || remind < 0 || remind > 365) throw bad('Remind days: 0–365');
     const row = [type, title, str(v.reference_no, 80), loc.location_type, loc.branch_id, loc.asset_id, v.issued_on ? reqDate(v.issued_on, 'issue date') : null,
@@ -715,7 +719,7 @@ function supervisorHome(db, user) {
     attention: listJobs(db, user, { status: 'OPEN,ASSIGNED,IN_PROGRESS,DONE', sort: 'work' })
       .filter((j) => j.status === 'OPEN' || j.status === 'DONE' || j.overdue || j.priority === 'URGENT').slice(0, 12),
     documents: docs.slice(0, 10),
-    upcoming: listSchedules(db, user).filter((s) => s.active && s.next_due <= addDays(t, 30)).slice(0, 10),
+    upcoming: listSchedules(db, user).filter((s) => s.active && !s.asset_retired && s.next_due <= addDays(t, 30)).slice(0, 10),
     warranties: A.warranties(db, t),
     assets_down: db.prepare(`SELECT a.id, a.code, a.name, a.status, a.location_type, b.branch_name FROM maint_assets a LEFT JOIN branches b ON b.id=a.branch_id
       WHERE a.status IN ('OUT_OF_ORDER','UNDER_REPAIR') ORDER BY a.status, a.name`).all()

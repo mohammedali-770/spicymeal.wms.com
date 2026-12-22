@@ -55,7 +55,7 @@ function listAssets(db, user, { status } = {}) {
   const rows = db.prepare(`${SELECT} ${status ? 'WHERE f.status=?' : ''} ORDER BY f.code`).all(...(status ? [String(status)] : [])).map((a) => dress(a));
   const live = rows.filter((a) => a.status === 'IN_USE');
   const byCat = CATS.map((c) => { const l = live.filter((a) => a.category === c); return { category: c, count: l.length, cost_h: l.reduce((s, a) => s + a.cost_h, 0), accumulated_h: l.reduce((s, a) => s + a.accumulated_h, 0), book_value_h: l.reduce((s, a) => s + a.book_value_h, 0) }; });
-  return { assets: rows, by_category: byCat, maint_assets: db.prepare('SELECT id, name, kind, tag FROM maint_assets WHERE active=1 ORDER BY name').all() };
+  return { assets: rows, by_category: byCat, maint_assets: db.prepare('SELECT id, name, kind, tag FROM maint_assets WHERE active=1 OR id IN (SELECT maint_asset_id FROM fa_assets) ORDER BY name').all() };
 }
 function getAsset(db, user, assetId) {
   readOnly(user);
