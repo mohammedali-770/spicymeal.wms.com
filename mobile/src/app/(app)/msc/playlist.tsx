@@ -53,7 +53,8 @@ export default function Playlist() {
       <TopBar title={title} icon="albums-outline" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled">
         <PageHead title={title} icon="albums-outline" />
-        {pl.isPending || media.isPending ? <Loading /> : media.isError ? <Failed error={media.error} retry={() => { void media.refetch(); }} /> : <>
+        {pl.isPending || media.isPending ? <Loading /> : pl.isError ? <Failed error={pl.error} retry={() => { void pl.refetch(); }} /> : media.isError ? <Failed error={media.error} retry={() => { void media.refetch(); }} />
+          : id && !x ? <Note tone="bad">{t('Playlist not found')}</Note> : <>
           <Card bodyStyle={{ gap: space.sm }}>
             <Field label={t('Name')} value={name} onChangeText={(v) => { setName(v); setDirty(true); }} maxLength={80} placeholder={t('Main menu')} />
             {x ? <Toggle on={active} label={t('Switched on')} onChange={(v) => { setActive(v); setDirty(true); }} /> : null}

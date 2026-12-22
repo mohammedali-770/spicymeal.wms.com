@@ -11,7 +11,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { MS_ROTATE, STATE_LABEL, msMB, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlaylist } from '@/lib/msc-core';
-import { pickMenuFiles, uploadMenuFile } from '@/lib/msc-upload';
+import { checkPick, pickMenuFiles, readPick, uploadMenuFile } from '@/lib/msc-upload';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -134,7 +134,10 @@ export function MscFiles() {
     const bad: string[] = [];
     for (const [i, f] of files.entries()) {
       try {
-        await uploadMenuFile(f, (n, parts) => setSay(`${t('Uploading')} ${i + 1}/${files.length}: ${f.name}${parts > 1 ? ` (${n + 1}/${parts})` : ''}`));
+        const bad1 = checkPick(f);
+        if (bad1) throw new Error(bad1);
+        setSay(`${t('Uploading')} ${i + 1}/${files.length}: ${f.name}`);
+        await uploadMenuFile(await readPick(f), (n, parts) => setSay(`${t('Uploading')} ${i + 1}/${files.length}: ${f.name}${parts > 1 ? ` (${n + 1}/${parts})` : ''}`));
         ok += 1;
       } catch (e) { bad.push(`${f.name}: ${t((e as Error).message)}`); }
     }

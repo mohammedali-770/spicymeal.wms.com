@@ -4655,6 +4655,10 @@ const AR: Record<string, string> = {
   'Add at least one picture or video': 'أضف صورة أو فيديو واحدًا على الأقل',
   'Choose at least one screen': 'اختر شاشة واحدة على الأقل',
   'Choose at least one branch': 'اختر فرعًا واحدًا على الأقل',
+  // Menu Screens (native)
+  'Playlist not found': 'قائمة العرض غير موجودة',
+  'Videos can be 60 MB at most': 'الفيديو 60 ميغابايت كحد أقصى',
+  'Pictures can be 15 MB at most': 'الصورة 15 ميغابايت كحد أقصى',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

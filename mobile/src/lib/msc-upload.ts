@@ -5,23 +5,34 @@ import { File } from 'expo-file-system';
 import { api, ApiError } from './api';
 import { MS_TYPES, base64Parts, base64Size, splitDataUrl, titleOf } from './msc-core';
 
+export interface MsPick { name: string; mime: string; size: number | null; uri: string }
 export interface MsFile { name: string; mime: string; b64: string }
+const MAX: Record<string, number> = { IMAGE: 15 * 1024 * 1024, VIDEO: 60 * 1024 * 1024 };
 
-export async function pickMenuFiles(): Promise<MsFile[]> {
+/** The chosen files, not yet read: each is read only when its turn to upload comes, so a batch of videos never sits in memory at once. */
+export async function pickMenuFiles(): Promise<MsPick[]> {
   const r = await DocumentPicker.getDocumentAsync({ type: MS_TYPES, copyToCacheDirectory: true, multiple: true });
   if (r.canceled) return [];
-  const out: MsFile[] = [];
-  for (const a of r.assets) {
-    if (a.uri.startsWith('data:') || a.uri.startsWith('blob:')) { // the web preview
-      const blob = await (await fetch(a.uri)).blob();
-      const url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); });
-      const d = splitDataUrl(url);
-      out.push({ name: a.name, mime: (a.mimeType || d.mime).toLowerCase(), b64: d.b64 });
-    } else {
-      out.push({ name: a.name, mime: (a.mimeType || '').toLowerCase(), b64: await new File(a.uri).base64() });
-    }
+  return r.assets.map((a) => ({ name: a.name, mime: (a.mimeType || '').toLowerCase(), size: a.size ?? null, uri: a.uri }));
+}
+
+/** Refuses a file of the wrong kind or too big before reading it. */
+export function checkPick(p: MsPick): string | null {
+  const mime = p.mime === 'image/jpg' ? 'image/jpeg' : p.mime;
+  if (p.mime && !MS_TYPES.includes(mime)) return 'Pictures must be JPEG, PNG or WebP; videos must be MP4 or WebM';
+  const max = MAX[mime.startsWith('video/') ? 'VIDEO' : 'IMAGE'];
+  if (p.size != null && p.size > max) return mime.startsWith('video/') ? 'Videos can be 60 MB at most' : 'Pictures can be 15 MB at most';
+  return null;
+}
+
+export async function readPick(p: MsPick): Promise<MsFile> {
+  if (p.uri.startsWith('data:') || p.uri.startsWith('blob:')) { // the web preview
+    const blob = await (await fetch(p.uri)).blob();
+    const url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); });
+    const d = splitDataUrl(url);
+    return { name: p.name, mime: p.mime || d.mime, b64: d.b64 };
   }
-  return out;
+  return { name: p.name, mime: p.mime, b64: await new File(p.uri).base64() };
 }
 
 export async function uploadMenuFile(f: MsFile, say: (part: number, parts: number) => void) {
