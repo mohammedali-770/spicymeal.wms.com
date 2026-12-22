@@ -2,8 +2,8 @@
 // overdue), a month next to the month before, and any two periods side by side, grouped as chosen.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Line } from '@/components/MaintRegUi';
@@ -37,8 +37,10 @@ export default function PayReports() {
   const [month, setMonth] = useState(p.month ?? '');
   const pre = comparePresets(user?.today ?? new Date().toISOString().slice(0, 10));
   const [cmp, setCmp] = useState({ a_from: p.a_from ?? pre[0][1], a_to: p.a_to ?? pre[0][2], b_from: p.b_from ?? pre[0][3], b_to: p.b_to ?? pre[0][4], group: p.group ?? 'category' });
-  const path = tab === 'weekly' ? `/api/pay/weekly?${new URLSearchParams({ date, ...f })}` : tab === 'monthly' ? `/api/pay/monthly?${new URLSearchParams({ month, ...f })}` : `/api/pay/compare?${new URLSearchParams({ ...cmp, cc_ids: '', ...f })}`;
+  const ccIds = p.cc_ids ?? ''; // a link may name the cost centers to compare, as on the website
+  const path = tab === 'weekly' ? `/api/pay/weekly?${new URLSearchParams({ date, ...f })}` : tab === 'monthly' ? `/api/pay/monthly?${new URLSearchParams({ month, ...f })}` : `/api/pay/compare?${new URLSearchParams({ ...cmp, cc_ids: ccIds, ...f })}`;
   const r = useQuery({ queryKey: ['pay', 'reports', path], placeholderData: keepPreviousData, queryFn: () => api<Weekly | Monthly | Compare>('GET', path) });
+  useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps -- a payment recorded on a due period shows on return
   const d = r.data;
   const arrows = (label: string, back: () => void, fwd: () => void) => (
     <View style={os.row}>
