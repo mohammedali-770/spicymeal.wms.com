@@ -107,6 +107,9 @@ function distribute(total, weights) { // largest remainder; weights: [[weekday, 
   return out;
 }
 
+// Who is away on approved leave during these days, for the report.
+const onLeaveList = (leave, staff, days) => staff.flatMap((st) => (leave.get(st.id) || []).filter((l) => l.start_date <= days[days.length - 1] && l.end_date >= days[0]).map((l) => ({ ...who(st), from: l.start_date, to: l.end_date })));
+
 function buildCallCenter(db, base, days, rules, body, errors, rep) {
   const picks = Array.isArray(body.agents) ? body.agents : [];
   if (!picks.length) errors.push('Choose the agents for this schedule');
@@ -209,6 +212,10 @@ function buildCallCenter(db, base, days, rules, body, errors, rep) {
   if (!strict) rep.notes_cc.push('SAME_WEEKDAY_AS_LAST_WEEK');
   const off = best.o.map((s) => s);
   agents.forEach((a, i) => { if (a.until) for (let x = 0; x < N; x++) if (days[x] > a.until) off[i].add(x); });
+  // approved leave: not worked, and not counted as the week's days off
+  const leave = SC.internal.leaveIn(db, days[0], last), away = agents.map((a, i) => new Set([...days.keys()].filter((x) => !off[i].has(x) && SC.internal.isAway(leave, a.st.id, days[x]))));
+  away.forEach((s, i) => { for (const x of s) off[i].add(x); });
+  rep.on_leave = onLeaveList(leave, agents.map((a) => a.st), days);
   const works = (i, x) => x >= 0 && x < N && !off[i].has(x);
 
   // the day shift: shared out fairly under the rules
@@ -270,7 +277,7 @@ function buildCallCenter(db, base, days, rules, body, errors, rep) {
     for (let x = 0; x < N; x++) if (works(i, x)) { const kd = mine.has(x) ? 'D' : 'N'; shifts.push({ job: 'AGENT', staff_id: a.st.id, day: days[x], seq: 1, kind: kd, branch_id: null, workplace: null, from: times[kd]?.[0] ?? null, to: times[kd]?.[1] ?? null, note: null }); }
     const idx = dayIdx[i], wds = idx.map((x) => wdOf(days[x]));
     const offDays = [...off[i]].sort((p, q) => p - q);
-    const offWeek = []; for (let w = 0; w < W; w++) offWeek.push(offDays.filter((x) => Math.floor(x / 7) === w && (!a.until || days[x] <= a.until)).map((x) => DOW[wdOf(days[x])]));
+    const offWeek = []; for (let w = 0; w < W; w++) offWeek.push(offDays.filter((x) => Math.floor(x / 7) === w && !away[i].has(x) && (!a.until || days[x] <= a.until)).map((x) => DOW[wdOf(days[x])]));
     let run = prev.get(a.st.id)?.run || 0, longest = 0; for (let x = 0; x < N; x++) { if (works(i, x)) { run += 1; longest = Math.max(longest, run); } else if (!a.until || days[x] <= a.until) run = 0; }
     perAgent.push({ ...who(a.st), days_off: offWeek, day_shifts: idx.length, min_day: a.min, min_met: a.min == null || idx.length >= a.min, fixed_off: offFact(a.f) != null ? DOW[offFact(a.f)] : null,
       before_off: noDayBeforeOff ? idx.filter((x) => x + 1 < N && !works(i, x + 1)).length : 0,
@@ -353,7 +360,8 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
   const put = (job, sid, i, sh) => { const m = cell(job, sid); const l = (m.get(i) || []).filter((x) => x.kind !== 'SB'); l.push(sh); l.sort((a, b) => (a.from || '').localeCompare(b.from || '')); m.set(i, l); };
   const order = { CASHIER: [], SUPPORT: [] };
   const hideOff = new Set(B.people.filter((p) => p.hide_off).map((p) => `${p.job}|${p.staff_id}`));
-  const gone = (sid, i) => { const st = ST(sid); return st.status === 'LEFT' && st.left_on && days[i] > st.left_on; };
+  const { leaveIn, isAway } = SC.internal, leave = leaveIn(db, d0, dLast), baseLeave = winLen ? leaveIn(db, win[0], win[winLen - 1]) : new Map();
+  const gone = (sid, i) => { const st = ST(sid); return (st.status === 'LEFT' && st.left_on && days[i] > st.left_on) || isAway(leave, sid, days[i]); }; // left, or on approved leave
 
   // 1. the regular cashiers keep their own shifts from the last schedule (a shift with no note is the
   //    person's own; a shift with a note is a cover and is worked out again), with the recorded day off
@@ -374,6 +382,11 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     if (lostClosed) rep.closed_shifts.push(who(st));
     const sig = (l) => JSON.stringify(l.map((s) => [s.kind, s.branch_id, s.from, s.to]));
     const slotSig = commonest([...own.values()].map(sig)), slot = JSON.parse(slotSig).map(([kind, branch_id, from, to]) => ({ kind, branch_id, from, to, note: null }));
+    // days they were on leave in the last schedule are not days off: they come back to their own shift
+    if (baseLeave.has(st.id)) {
+      const wasAway = (i) => isAway(baseLeave, st.id, shiftAt(i)), offSeen = new Set([...Array(N).keys()].filter((i) => !own.has(i) && !wasAway(i)).map((i) => wdOf(days[i])));
+      for (let i = 0; i < N; i++) if (!own.has(i) && wasAway(i) && !offSeen.has(wdOf(days[i]))) own.set(i, slot.map((s) => ({ ...s })));
+    }
     const offWd = offFact(f);
     if (offWd != null) {
       let moved = null;
@@ -396,7 +409,7 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
   }
   // people recorded as regular cashiers who were not in the last schedule: placed from their facts when complete
   const actives = db.prepare("SELECT id FROM staff WHERE status='ACTIVE' OR (status='LEFT' AND left_on>=?) ORDER BY staff_no COLLATE NOCASE").all(d0).map((r) => r.id);
-  const inBase = new Set(B.people.map((p) => p.staff_id));
+  const inBase = new Set(B.people.filter((p) => baseOf(p.staff_id).length || !baseLeave.has(p.staff_id)).map((p) => p.staff_id)); // on leave for all of it: placed from their facts
   for (const sid of actives) {
     if (regular.has(sid) || inBase.has(sid)) continue;
     const f = F(sid), st = ST(sid);
@@ -461,10 +474,10 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
   const better = (a, b) => { for (let j = 0; j < a.length; j++) { if (a[j] < b[j]) return true; if (a[j] > b[j]) return false; } return false; };
   const covered = (i, b, k) => [...cells.entries()].some(([key, m]) => key.startsWith('CASHIER|') && (m.get(i) || []).some((x) => x.branch_id === b && (x.kind === k || x.kind === 'DN')));
   const offOf = (i, b, k) => { // whose day off this is: a regular cashier who works this branch and shift that week but not today
-    const w = Math.floor(i / 7);
     for (const sid of regular) {
       if (on('CASHIER', sid, i).length) continue;
-      for (let j = w * 7; j < Math.min(N, w * 7 + 7); j++) if (on('CASHIER', sid, j).some((x) => x.branch_id === b && !x.note && (x.kind === k || x.kind === 'DN'))) return ST(sid).staff_no;
+      const w = isAway(leave, sid, days[i]) ? null : Math.floor(i / 7); // a leave can fill the week: look at every day of the draft
+      for (let j = w == null ? 0 : w * 7; j < (w == null ? N : Math.min(N, w * 7 + 7)); j++) if (on('CASHIER', sid, j).some((x) => x.branch_id === b && !x.note && (x.kind === k || x.kind === 'DN'))) return { no: ST(sid).staff_no, leave: isAway(leave, sid, days[i]) };
     }
     return null;
   };
@@ -516,9 +529,9 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
     }
     for (const g of gaps) {
       const bestC = held.get(g) || null, whose = offOf(i, g.p.branch_id, g.k);
-      if (!bestC) { open.push({ day: days[i], label: g.p.label, shift: g.k, whose }); continue; }
+      if (!bestC) { open.push({ day: days[i], label: g.p.label, shift: g.k, whose: whose?.no ?? null }); continue; }
       const t = timesFor(g.p.branch_id, g.k);
-      const note = (whose ? `covers ${whose}'s day off` : 'covers an open shift') + (bestC.kitchen && kwNeedSS && g.k === 'N' ? ' (the branch needs support services)' : '');
+      const note = (whose ? `covers ${whose.no}'s ${whose.leave ? 'leave' : 'day off'}` : 'covers an open shift') + (bestC.kitchen && kwNeedSS && g.k === 'N' ? ' (the branch needs support services)' : '');
       put('CASHIER', bestC.sid, i, { kind: g.k, branch_id: g.p.branch_id, from: t?.[0] ?? null, to: t?.[1] ?? null, note });
       bestC.covers += 1;
     }
@@ -585,6 +598,7 @@ function buildBranch(db, base, days, rules, body, errors, rep) {
   }
   rep.fallback = [...fallback.values()];
   const everyone = new Set([...order.CASHIER, ...order.SUPPORT]);
+  rep.on_leave = onLeaveList(leave, [...new Set([...everyone, ...regular, ...B.people.map((p) => p.staff_id)])].map(ST), days);
   for (const sid of everyone) if (F(sid).note) rep.notes.push({ ...who(ST(sid)), note: F(sid).note });
 
   const shifts = [];

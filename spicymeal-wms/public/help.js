@@ -41,9 +41,12 @@ const helpMd = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 /** The roles to look for, most specific first: the factory manager has screens of their own. */
 const helpRoles = () => [...(isFactoryMgr() ? ['FACTORY'] : []), state.me.role, '*'];
 
+/** Every screen this person can open: those of the role, and the HR and government ones. */
+const helpRoutes = () => ({ ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) });
+
 /** The route pattern of a path, e.g. 'po/12/receive' → 'po/:id/receive' (the same matching as the router). */
 function helpPattern(path) {
-  for (const pat of Object.keys(ROUTES[state.me.role] || {})) {
+  for (const pat of Object.keys(helpRoutes())) {
     if (new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$').test(path)) return pat;
   }
   return null;
@@ -168,7 +171,7 @@ async function HelpManual(main) {
   main.innerHTML = head('User manual', 'Every screen you can open, step by step. Use the search box or open a screen below.',
     '<button class="btn" id="hm-print">Print</button>') + '<div class="card"><div class="skel"></div><div class="skel short"></div></div>';
   await loadHelp();
-  const table = ROUTES[state.me.role] || {};
+  const table = helpRoutes();
   const order = ['panel', ...navFor(state.me).map(([h]) => h.slice(2)), ...Object.keys(table)];
   const seen = new Set(), list = [];
   for (const pat of order) {

@@ -3559,6 +3559,13 @@ test('Staff stage 4 — schedule builder, call center: days off and the day shif
   const au = db.prepare("SELECT action, summary FROM audit_log WHERE entity='staff_schedule'").all();
   assert.ok(au.some((a) => a.action === 'SCHEDULE_BUILT') && au.some((a) => a.action === 'SCHEDULE_STARTED'));
   assert.ok(!au.some((a) => /TEST Agent/.test(a.summary)));
+  // an agent on approved leave gets no shifts on those days, and they are not shown as the week's days off
+  db.prepare("INSERT INTO hr_requests (kind, staff_id, status, data, created_by, created_at, updated_at) VALUES ('LEAVE',?,'APPROVED',?,?,?,?)").run(sid('TA-1'), JSON.stringify({ start_date: '2026-01-11', end_date: '2026-01-17', days: 7 }), admin.id, S.now(), S.now());
+  const lv = SB.buildSchedule(db, admin, body({ confirm: true, name: 'TEST leave' })), lg = SC.getSchedule(db, admin, lv.id);
+  assert.deepEqual(lg.shifts.filter((x) => x.staff_id === sid('TA-1') && x.day <= '2026-01-17'), []);
+  assert.ok(lg.shifts.some((x) => x.staff_id === sid('TA-1')));
+  assert.ok(lv.report.cc.agents.find((a) => a.staff_no === 'TA-1').days_off[0].length <= 1);
+  assert.equal(lv.report.on_leave.length, 1);
 });
 
 test('Staff stage 4 — schedule builder, branches: own shifts carried on, day off moved, leavers dropped, covers, support services, Thursday and Friday support', () => {
@@ -3634,6 +3641,19 @@ test('Staff stage 4 — schedule builder, branches: own shifts carried on, day o
   fx('TS-1', { roles: ['SUPPORT'], shifts: ['EVENING'], day_off: 'Sat', pref: [`b${b0.id}`, `b${b1.id}`] });
   fx('TR-1', { roles: ['CASHIER'], shifts: ['DAY', 'EVENING'], day_off: 'Sun', relief: 'YES', pref: [`b${b0.id}`, `b${b1.id}`], cover: [`b${b0.id}`, `b${b1.id}`] });
   fx('TN-1', { roles: ['CASHIER'], shifts: ['EVENING'] });
+  // approved leave: no shifts on those days, someone covers, and the draft says so; the next draft brings them back
+  const onLeave = (no, from, to) => Number(db.prepare("INSERT INTO hr_requests (kind, staff_id, status, data, created_by, created_at, updated_at) VALUES ('LEAVE',?,'APPROVED',?,?,?,?)").run(sid(no), JSON.stringify({ start_date: from, end_date: to, days: 7 }), admin.id, S.now(), S.now()).lastInsertRowid);
+  const lv = onLeave('TC-3', '2026-01-11', '2026-01-17');
+  assert.equal(SC.getSchedule(db, admin, one.id).look.on_leave.length, 6, 'the draft made before the leave points at the shifts');
+  const lvDraft = SB.buildSchedule(db, admin, { ...body, weeks: 1, confirm: true });
+  assert.deepEqual(lvDraft.report.on_leave.map((x) => [x.staff_no, x.from, x.to]), [['TC-3', '2026-01-11', '2026-01-17']]);
+  const lg = SC.getSchedule(db, admin, lvDraft.id);
+  assert.equal(lg.shifts.filter((x) => x.staff_id === sid('TC-3')).length, 0);
+  assert.equal(lg.look.on_leave.length, 0);
+  assert.ok(SC.saveDay(db, admin, lvDraft.id, { job: 'CASHIER', staff_id: sid('TC-1'), day: '2026-01-12', shifts: [] }).changed);
+  const back = SB.buildSchedule(db, admin, { kind: 'BRANCH', base_id: lvDraft.id, start: '2026-01-18', weeks: 1 });
+  assert.ok(back.report.added.some((x) => x.staff_no === 'TC-3') && !back.report.on_leave.length, 'back from leave: placed again from the facts');
+  db.prepare("UPDATE hr_requests SET status='CANCELLED' WHERE id=?").run(lv);
   // a closed branch is left out and said
   db.prepare('UPDATE branches SET active=0 WHERE id=?').run(b2.id);
   const r2 = SB.buildSchedule(db, admin, body);
