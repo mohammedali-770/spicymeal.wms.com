@@ -1,0 +1,96 @@
+// A customer invoice or credit note, native (the website's #/cust-invoices/:id): the lines, totals, what has been
+// paid or credited and what is still owed. Shared as a printable page. Accounts write a credit note against an
+// invoice; the CFO cancels one with nothing paid or credited on it.
+import { useQuery } from '@tanstack/react-query';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, RefreshControl, ScrollView, View } from 'react-native';
+import { AmtRow } from '@/components/BooksUi';
+import { FormSheet, type SheetSpec } from '@/components/FormSheet';
+import { Line } from '@/components/MaintRegUi';
+import { Failed, os } from '@/components/OrdersUi';
+import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
+import { api } from '@/lib/api';
+import { amt, invoiceHtml, type CustInvoice } from '@/lib/books-core';
+import { fmtDate } from '@/lib/format';
+import { riyadhToday } from '@/lib/inbox-core';
+import { sar } from '@/lib/me-core';
+import { shareHtml } from '@/lib/share-html';
+import { useSession } from '@/lib/session';
+import { color, space } from '@/lib/theme';
+
+export default function CustInvoiceScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { t, lang, user } = useSession();
+  const today = user?.today ?? riyadhToday();
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
+  const r = useQuery({ queryKey: ['books', 'ar', 'invoice', id], queryFn: () => api<CustInvoice>('GET', `/api/ar/invoices/${id}`) });
+  useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
+  const i = r.data;
+  const credit = i?.kind === 'CREDIT';
+  const share = async () => { if (i) try { await shareHtml(invoiceHtml(i, t, lang === 'ar'), `${i.number}.html`); } catch (e) { Alert.alert(t((e as Error).message)); } };
+  return (
+    <Screen>
+      <TopBar title={i?.number ?? t('Invoice')} icon="document-text" onBack={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/books/customers', params: { tab: 'invoices' } }))} />
+      <ScrollView contentContainerStyle={os.wrap} refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { void r.refetch(); }} tintColor={color.accent} />}>
+        {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : i ? (
+          <>
+            <PageHead title={i.number} sub={`${t(credit ? 'Credit note' : 'Customer invoice')} · ${i.customer_name}`} icon="document-text" />
+            <View style={[os.row, { flexWrap: 'wrap' }]}>
+              <Button small icon="share-outline" label={t('Share or print')} onPress={() => { void share(); }} />
+              <Button small kind="plain" icon="person-outline" label={t('Statement')} onPress={() => router.push({ pathname: '/books/customer/[id]', params: { id: String(i.customer_id) } })} />
+              {i.can.credit ? <Button small kind="plain" icon="return-down-back-outline" label={t('Credit note')} onPress={() => setSheet({
+                title: t('Credit note'), ok: t('Save'), done: 'Saved', intro: `${t('Lowers what is owed on')} ${i.number} (${t('at most')} ${sar(i.open_h)}).`,
+                fields: [{ name: 'date', label: t('Date'), kind: 'date', required: true, value: today }, { name: 'description', label: t('Description'), required: true, value: t('Returned / discount') },
+                  { name: 'quantity', label: t('Quantity'), kind: 'decimal', value: '1' }, { name: 'unit_price', label: t('Amount before VAT (SAR)'), kind: 'decimal', required: true },
+                  { name: 'vat_rate', label: t('VAT %'), kind: 'decimal', value: String((i.lines[0]?.vat_rate_bp ?? 1500) / 100) }, { name: 'einvoice_no', label: t('E-invoice number') }, { name: 'reason', label: t('Why'), kind: 'long', required: true }],
+                save: async (v) => {
+                  const cn = await api<{ id: number }>('POST', `/api/ar/invoices/${i.id}/credit`, { date: v.date, reason: v.reason, einvoice_no: v.einvoice_no, lines: [{ description: v.description, quantity: v.quantity, unit_price: v.unit_price, vat_rate: v.vat_rate }] });
+                  router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(cn.id) } });
+                },
+              })} /> : null}
+              {i.can.cancel ? <Button small kind="plain" icon="close-outline" label={t('Cancel')} onPress={() => setSheet({
+                title: t('Cancel this invoice?'), ok: t('Cancel invoice'), danger: true, done: 'Cancelled', fields: [{ name: 'reason', label: t('Reason (required)'), kind: 'long', required: true }],
+                save: async (v) => { await api('POST', `/api/ar/invoices/${i.id}/cancel`, v); },
+              })} /> : null}
+            </View>
+            {i.status === 'CANCELLED' ? <Note tone="bad">{`${t('Cancelled')}: ${i.cancel_reason ?? ''}`}</Note> : null}
+            <Card bodyStyle={{ gap: 4, alignItems: 'flex-start' }}>
+              <T weight="600">{i.customer_name}</T>
+              {i.customer?.vat_number ? <T size="sm">{`${t('VAT number')} ${i.customer.vat_number}`}</T> : null}
+              {i.customer?.address ? <T size="sm" muted>{i.customer.address}</T> : null}
+              <T size="sm" muted>{`${t('Date')} ${fmtDate(i.invoice_date)}`}</T>
+              {credit ? <Line title={i.credit_of_number ?? ''} sub={t('Against invoice')} onPress={i.credit_of ? () => router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(i.credit_of) } }) : undefined} />
+                : i.due_date ? <T size="sm" weight="600">{`${t('Due')} ${fmtDate(i.due_date)}`}</T> : null}
+              {i.einvoice_no ? <T size="sm" muted>{`${t('E-invoice number')} ${i.einvoice_no}`}</T> : null}
+              {i.branch_name ? <T size="sm" muted>{`${t('Branch')} ${i.branch_name}`}</T> : null}
+            </Card>
+            <Card bodyStyle={{ gap: space.sm }}>
+              {i.lines.map((l, k) => (
+                <View key={k} style={{ gap: 2, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: color.line }}>
+                  <View style={os.row}><T weight="600" style={{ flex: 1 }}>{l.description}</T><T weight="700">{amt(l.amount_h)}</T></View>
+                  <T size="sm" muted>{`${l.quantity} × ${sar(l.unit_price_h)} · ${t('VAT')} ${l.vat_rate_bp / 100}% ${sar(l.vat_h)}`}</T>
+                </View>
+              ))}
+              <AmtRow label={t('Before VAT')} values={[i.subtotal_h]} />
+              <AmtRow label={t('VAT')} values={[i.vat_h]} />
+              <AmtRow label={t('Total')} values={[i.total_h]} bold />
+            </Card>
+            {i.notes ? <Card><T size="sm">{i.notes}</T></Card> : null}
+            {credit ? null : (
+              <Card title={t('Paid and credited')} bodyStyle={{ paddingVertical: i.receipts.length || i.credits.length ? 0 : undefined }}>
+                {i.receipts.map((x) => <Line key={`r${x.id}`} dim={x.status === 'CANCELLED'} title={`${t('Money received')} · ${x.number}`} sub={`${fmtDate(x.receipt_date)}${x.status === 'CANCELLED' ? ` · ${t('Cancelled')}` : ''}`} right={<T weight="600">{amt(x.amount_h)}</T>} />)}
+                {i.credits.map((x) => <Line key={`c${x.id}`} dim={x.status === 'CANCELLED'} title={`${t('Credit note')} · ${x.number}`} sub={`${fmtDate(x.invoice_date)}${x.status === 'CANCELLED' ? ` · ${t('Cancelled')}` : ''}`} right={<T weight="600">{amt(x.total_h)}</T>}
+                  onPress={() => router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(x.id) } })} />)}
+                <View style={{ paddingVertical: space.sm }}><AmtRow label={t('Still owed')} values={[i.open_h]} bold /></View>
+              </Card>
+            )}
+            {i.status === 'CANCELLED' ? <Badge label={t('Cancelled')} tone="plain" /> : null}
+            <T size="xs" muted>{t("The official e-invoice (ZATCA) comes from the e-invoicing system; this is the company's record of it.")}</T>
+          </>
+        ) : null}
+      </ScrollView>
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); void r.refetch(); Alert.alert(t(msg)); }} />
+    </Screen>
+  );
+}

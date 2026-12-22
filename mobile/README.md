@@ -164,6 +164,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   up boxes, return or cancel with a reason; the CFO cancels a posted one) and Fixed Assets (`/books/fixed-assets`,
   `/books/asset/[id]`: book value by kind, each asset's depreciation month by month; accounts add, change or record an
   asset as sold or written off, the CFO cancels one entered by mistake).
+- **Customers (Finance part 5):** Customers (`/books/customers`: customers with what they owe, invoices and credit
+  notes, money received and aging; accounts add customers and record money received, the CFO cancels a receipt), a
+  customer's statement of account (`/books/customer/[id]`), each invoice or credit note (`/books/cust-invoice/[id]`,
+  shared as a printable page; accounts write a credit note, the CFO cancels) and a new invoice
+  (`/books/cust-invoice-new`, accounts).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
