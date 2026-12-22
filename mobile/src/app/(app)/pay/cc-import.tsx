@@ -2,7 +2,7 @@
 // The file is read on the phone (lib/sheet-read); the person says which column is which, the server checks the
 // rows, problems can be corrected or skipped, and nothing is saved until the import is confirmed. Administrator only.
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { Choose } from '@/components/Choose';
 import { useLeaveGuard } from '@/components/LeaveGuard';
@@ -26,22 +26,25 @@ export default function CcImport() {
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [res, setRes] = useState<ImportCheck | null>(null);
   const [busy, setBusy] = useState('');
+  const gen = useRef(0); // a change to the file or columns makes an answer still on its way out of date
   const release = useLeaveGuard(!!sheets && !busy, 'Leave without importing?', 'Nothing is imported.');
-  const pickSheet = (all: Sheet[], i: number) => { const d = detect(all[i].rows, CC_IMPORT_FIELDS); setSi(i); setHeader(d.header_row); setMap(d.mapping); setRes(null); };
+  const pickSheet = (all: Sheet[], i: number) => { const d = detect(all[i].rows, CC_IMPORT_FIELDS); setSi(i); setHeader(d.header_row); setMap(d.mapping); setRes(null); gen.current += 1; };
   const choose = async () => {
     try {
       const p = await pickDocument(true);
       if (!p) return;
       const all = readSheets(bytesOf(p.data), p.name);
       setFile(p.name); setSheets(all); setRows(null); pickSheet(all, Math.max(0, all.findIndex((s) => !s.hidden && s.rows.length)));
-    } catch (e) { setFile(null); setSheets(null); setRes(null); Alert.alert(t((e as Error).message)); }
+    } catch (e) { setFile(null); setSheets(null); setRes(null); gen.current += 1; Alert.alert(t((e as Error).message)); }
   };
   const sh = sheets?.[si];
   const send = (rs: ImportRow[], confirm: boolean) => {
     setBusy(confirm ? 'go' : 'check');
+    const mine = gen.current;
     api<ImportCheck>('POST', '/api/cost-centers/import', { file_name: file, sheet_name: sh?.name, rows: rs.map(({ row_number, code, name, department, branch, description, status, skip }) => ({ row_number, code, name, department, branch, description, status, skip })), confirm })
       .then((r) => {
         if (r.saved) { release(); Alert.alert(t('Cost centers imported')); router.replace({ pathname: '/pay/cc-imports', params: { id: String(r.import_id) } }); return; }
+        if (mine !== gen.current) return;
         setRes(r); setRows(rs.map((x, i) => ({ ...x, skip: r.rows[i]?.skip ?? x.skip })));
       })
       .catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(''));
@@ -73,11 +76,11 @@ export default function CcImport() {
         {sh && sheets ? (
           <Card title={`2 · ${t('Tell us which column is which')}`} bodyStyle={{ gap: space.md }}>
             {sheets.length > 1 ? <Chips items={sheets.map((s, i) => [String(i), `${s.name}${s.hidden ? ` (${t('hidden')})` : ''} · ${s.rows.length}`] as [string, string])} value={String(si)} onChange={(v) => pickSheet(sheets, Number(v))} /> : null}
-            <Choose label={t('The headings are in row')} value={String(header)} onChange={(v) => { const h = Number(v); setHeader(h); setMap(detect([sh.rows[h] ?? []], CC_IMPORT_FIELDS).mapping); setRes(null); }}
+            <Choose label={t('The headings are in row')} value={String(header)} onChange={(v) => { const h = Number(v); setHeader(h); setMap(detect([sh.rows[h] ?? []], CC_IMPORT_FIELDS).mapping); setRes(null); gen.current += 1; }}
               options={sh.rows.slice(0, 20).map((_, i) => ({ value: String(i), label: String(i + 1) }))} />
             {Object.keys(CC_FIELD_LABEL).map((k) => (
               <Choose key={k} label={t(CC_FIELD_LABEL[k])} required={k === 'code' || k === 'name'} value={map[k] === '' || map[k] == null ? '' : String(map[k])}
-                onChange={(v) => { setMap((o) => ({ ...o, [k]: v === '' ? '' : Number(v) })); setRes(null); }} options={colOpts} />
+                onChange={(v) => { setMap((o) => ({ ...o, [k]: v === '' ? '' : Number(v) })); setRes(null); gen.current += 1; }} options={colOpts} />
             ))}
             {sh.truncated ? <Note tone="warn">{t('The sheet is very long; only the first 5,000 rows were read.')}</Note> : null}
             <ScrollView horizontal style={{ borderWidth: 1, borderColor: color.line, borderRadius: 8 }}>
