@@ -1011,7 +1011,7 @@ const AR = {
   'Ordering for {n}-{n}-{n} closed at {n}:{n}': 'أُغلق الطلب ليوم {n}-{n}-{n} الساعة {n}:{n}',
   'call the warehouse to change this order': 'اتصل بالمستودع لتعديل هذا الطلب', 'start a new order for a later date': 'ابدأ طلبًا جديدًا لتاريخ لاحق',
   // ── quotation requests to suppliers ──
-  'item': 'صنف',
+  'item': 'صنف', '{n} items now have a supplier': 'أصبح لـ {n} من الأصناف مورد',
   'Quotation Requests': 'طلبات عروض الأسعار', 'Item Suppliers': 'موردو الأصناف', 'Item suppliers': 'موردو الأصناف',
   'Ask for a quotation': 'اطلب عرض سعر', 'Ask for a price': 'اطلب سعرًا', 'Ask suppliers for a price on WhatsApp, then turn the answer into a purchase order': 'اطلب السعر من الموردين عبر واتساب، ثم حوّل الرد إلى أمر شراء',
   'Waiting for a price': 'بانتظار السعر', 'Price received': 'وصل السعر', 'Answers': 'الردود',

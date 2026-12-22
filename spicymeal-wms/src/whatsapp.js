@@ -38,7 +38,7 @@ function getStatus(db, user) {
   const recent = db.prepare(`SELECT o.id, o.status, o.tries, o.last_error, o.delivery, o.created_at, o.sent_at, o.phone, u.name, n.kind FROM wa_outbox o JOIN users u ON u.id=o.user_id
     LEFT JOIN notifications n ON n.id=o.notification_id ORDER BY o.id DESC LIMIT 100`).all().map((r) => ({ ...r, phone: mask(r.phone) }));
   const people = db.prepare('SELECT u.name, c.phone, c.wa_on FROM user_contact c JOIN users u ON u.id=c.user_id WHERE u.active=1 AND c.wa_on=1 ORDER BY u.name COLLATE NOCASE').all().map((r) => ({ name: r.name, phone: mask(r.phone) }));
-  return { settings: s, keys: { token: !!e.token, phone_id: !!e.phone_id, app_secret: !!e.app_secret, verify_token: !!e.verify_token, phone_id_warehouse: !!e.phone_ids.WH, phone_id_factory: !!e.phone_ids.FAC }, ready: ready(db, e), quotes_ready: { warehouse: quoteReady(db, 'WH', e), factory: quoteReady(db, 'FAC', e) }, stats, recent, people };
+  return { settings: s, keys: { token: !!e.token, phone_id: !!e.phone_id, app_secret: !!e.app_secret, verify_token: !!e.verify_token }, own_numbers: { warehouse: !!e.phone_ids.WH, factory: !!e.phone_ids.FAC }, ready: ready(db, e), quotes_ready: { warehouse: quoteReady(db, 'WH', e), factory: quoteReady(db, 'FAC', e) }, stats, recent, people };
 }
 function saveSettings(db, user, b) {
   admOnly(user);

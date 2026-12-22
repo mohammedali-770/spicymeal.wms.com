@@ -214,7 +214,7 @@ async function ItemSuppliers(main, _p, query) {
         <td class="num"><button class="btn sm" data-num="${s.id}">Change</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No suppliers yet.</td></tr>'}</tbody>`}</table></div></div></div>`;
   const filter = () => { const s = $('#s', main).value.trim().toLowerCase(), only = $('#only', main)?.checked; $$('tbody tr[data-s]', main).forEach((tr) => { tr.hidden = (s && !tr.dataset.s.includes(s)) || (only && !tr.dataset.none); }); };
   $('#s', main).oninput = filter; if ($('#only', main)) $('#only', main).onchange = filter;
-  if ($('#ishist', main)) $('#ishist', main).onclick = (e) => busy(e.target, async () => { const r = await api('POST', '/api/item-suppliers/from-history', {}); toast(`${r.added} suppliers added`); router(); });
+  if ($('#ishist', main)) $('#ishist', main).onclick = (e) => busy(e.target, async () => { const r = await api('POST', '/api/item-suppliers/from-history', {}); toast(`${r.added} items now have a supplier`); router(); });
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-edit],[data-num]'); if (!b) return;
     if (b.dataset.edit) { if (await editItemSuppliers(d.items.find((i) => i.id === Number(b.dataset.edit)), d.suppliers)) { toast('Saved'); router(); } return; }
