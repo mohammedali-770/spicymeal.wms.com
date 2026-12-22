@@ -1890,7 +1890,6 @@ const AR: Record<string, string> = {
   'HR': 'الموارد البشرية',
   'File': 'الملف',
   'Fix': 'إصلاح',
-  'Clocked in': 'سجّلوا الحضور',
   'Nobody is scheduled.': 'لا أحد مجدول.',
   'My team today': 'فريقي اليوم',
   'Attendance today': 'الحضور اليوم',
