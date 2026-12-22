@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, booksRoute, csvOf, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -45,5 +45,47 @@ test('website links to the books open natively for finance roles only', () => {
   assert.deepEqual(booksRoute('#/gl-entry/77', 'ADMIN'), { pathname: '/books/entry/[id]', params: { id: '77' } });
   assert.deepEqual(booksRoute('#/gl-account?account_id=5', 'CFO'), { pathname: '/books/account', params: { account_id: '5' } });
   assert.equal(booksRoute('#/books', 'BRANCH'), null);
-  assert.equal(booksRoute('#/journals', 'CFO'), null);
+});
+
+test('journal amounts: typed riyals to halalas, Arabic digits too', () => {
+  assert.equal(parseSar('1,250.5'), 125050);
+  assert.equal(parseSar('٣٠٠'), 30000);
+  assert.equal(parseSar(''), null);
+  assert.ok(Number.isNaN(parseSar('12.345')));
+  assert.ok(Number.isNaN(parseSar('abc')));
+});
+
+test('a journal balances only when debits equal credits and are more than zero', () => {
+  const l = (account_id: string, debit: string, credit: string) => ({ account_id, debit, credit, branch_id: '', memo: '' });
+  assert.deepEqual(jvTotals([l('1', '100', ''), l('2', '', '100.00')]), { dr: 10000, cr: 10000, bad: false, balanced: true });
+  assert.equal(jvTotals([l('1', '100', ''), l('2', '', '90')]).balanced, false);
+  assert.equal(jvTotals([l('1', 'x', ''), l('2', '', '')]).bad, true);
+  assert.equal(jvTotals([l('', '', ''), l('', '', '')]).balanced, false);
+  // empty lines are not sent; a line without a branch sends null
+  assert.deepEqual(jvSend([l('1', ' 5 ', ''), l('', '', '')]), [{ account_id: '1', debit: '5', credit: '', branch_id: null, memo: '' }]);
+});
+
+test('a bank line is never booked to a bank account itself', () => {
+  assert.equal(bookable({ grp: 'CASH', sys_key: 'BANK:3' }), false);
+  assert.equal(bookable({ grp: 'CASH', sys_key: 'PETTY:1' }), true);
+  assert.equal(bookable({ grp: 'OPEX', sys_key: null }), true);
+});
+
+test('the books check is worded in the app so it can be translated', () => {
+  assert.deepEqual(checkPhrase({ key: 'journals', ok: false, text: '2 journal(s) waiting for the CFO', count: 2 }, 'November 2026'), ['{n} journal(s) waiting for the CFO', { n: 2, month: 'November 2026' }]);
+  assert.equal(checkPhrase({ key: 'unpriced', ok: true, text: 'x', count: 0 }, 'Nov')[0], 'Every delivery in {month} has prices');
+  assert.deepEqual(checkPhrase({ key: 'vat', ok: false, text: 'VAT return for 2026-10-01 to 2026-12-31 is not recorded yet (due 2027-01-31)' }, ''),
+    ['VAT return for {from} to {to} is not recorded yet (due {due})', { from: '2026-10-01', to: '2026-12-31', due: '2027-01-31' }]);
+  assert.deepEqual(checkPhrase({ key: 'new_one', ok: true, text: 'Something new' }, ''), ['Something new', {}]);
+});
+
+test('bookkeeping links open natively too', () => {
+  assert.deepEqual(booksRoute('#/journals?status=PENDING', 'CFO'), { pathname: '/books/journals', params: { status: 'PENDING' } });
+  assert.deepEqual(booksRoute('#/journals/12', 'ADMIN'), { pathname: '/books/jv/[id]', params: { id: '12' } });
+  assert.deepEqual(booksRoute('#/journals/new?kind=OPENING', 'ACCOUNTANT'), { pathname: '/books/jv-new', params: { kind: 'OPENING' } });
+  assert.deepEqual(booksRoute('#/journals/new', 'ADMIN'), { pathname: '/books/journals', params: {} });
+  assert.deepEqual(booksRoute('#/books-check?month=2026-11', 'CFO'), { pathname: '/books/check', params: { month: '2026-11' } });
+  assert.equal(booksRoute('#/gl-mappings', 'CFO')?.pathname, '/books/settings');
+  assert.equal(booksRoute('#/bank-book', 'ACCOUNTANT')?.pathname, '/books/bank-book');
+  assert.equal(booksRoute('#/chart', 'ADMIN')?.pathname, '/books/chart');
 });
