@@ -32,8 +32,8 @@ Give the marketing person a login with the role **Marketing** (Users screen).
 1. **Customers & Campaigns → Campaigns → Build.** Build Campaign 4 first (Campaigns 1, 2 and 3 leave out its
    customers). The list is frozen on the newest complete day and split at random into levels.
 2. For a discount campaign, **create the discount in LazyWait first** (BACK10, SAVE15, "WhatsApp 15%").
-   The system cannot create it.
-3. Open the campaign and press **Get the file** on the level marked *Next*. Give the planned send day when asked
+   The system cannot create it. If the code there is different, open the campaign and press **Change the code**.
+3. Open the campaign and press **Get the file** on the level marked *Up next*. Give the planned send day when asked
    (the offer's last valid day is printed in the file). The level is checked again and the file downloads (.xlsx).
    Do not save it as CSV: Excel breaks the numbers.
 4. In LazyWait, upload the file, choose the approved template, and **name the campaign with the level's code**,
@@ -41,7 +41,7 @@ Give the marketing person a login with the role **Marketing** (Users screen).
 5. The next morning the level shows as *Sent* with LazyWait's delivery counts (or press **Mark as sent**).
 6. **14 days later**, press **Measure**. You see how many of the messaged people came back, against people of the
    same campaign not messaged yet. "Unclear" means the difference could be chance.
-7. Press **Decide**: run the next level, change one thing and test it on the next level, or stop.
+7. Press **Decide** (the next level opens only after this): run the next level, change one thing and test it on the next level, or stop.
 
 ## What the numbers mean
 
