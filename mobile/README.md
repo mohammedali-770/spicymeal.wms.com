@@ -179,6 +179,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (`/books/food-cost`: accounts and the CFO set transfer prices). Bringing in a LazyWait file
   (`/books/lazywait-import`, checked before anything is saved) and the till setup (`/books/lazywait-setup`: branches,
   payment types, report groups, booking, the daily push key) for the CFO and the administrator.
+- **Production (the factory):** the factory manager records a batch (`/prod`: raw material used and products made,
+  optional kg and use-by date, with what the recipes expect shown while typing), the plan for a day (`/prod/plan`),
+  recipes (`/prod/recipes`, edited at `/prod/recipe/[id]`, each save kept as a version) and a batch's 60 × 40 mm labels
+  with barcodes (`/prod/labels/[id]`, shared or printed). Yield Check (`/prod/yield-check`) is also open to accounts,
+  the CFO and the administrator; Factory Yield (`/prod/yield`) is for accounts and the CFO.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
