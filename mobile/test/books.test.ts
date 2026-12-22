@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink, lwTabs, lwDelivery, lwAvg, chg, periodWarnings, lwWarning } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink, lwTabs, lwDelivery, lwAvg, chg, periodWarnings, lwWarning, readLwFile, lwBranchRows, lwGroupEn } from '../src/lib/books-core.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -166,8 +166,9 @@ test('till sales and Month-End links open natively for the right people', () => 
   assert.deepEqual(booksRoute('#/lazywait?tab=closings&from=2026-12-01', 'ACCOUNTANT'), { pathname: '/books/lazywait', params: { tab: 'closings', from: '2026-12-01' } });
   assert.deepEqual(booksRoute('#/lazywait', 'CFO'), { pathname: '/books/lazywait', params: {} });
   assert.equal(booksRoute('#/lazywait?tab=report', 'ACCOUNTANT')?.params.tab, 'closings', 'accounts see closings and cashiers only');
-  assert.equal(booksRoute('#/lazywait?tab=import', 'CFO'), null, 'bringing in a file stays on the website');
-  assert.equal(booksRoute('#/lazywait?tab=setup', 'ADMIN'), null);
+  assert.equal(booksRoute('#/lazywait?tab=import', 'CFO')?.pathname, '/books/lazywait-import');
+  assert.equal(booksRoute('#/lazywait?tab=setup', 'ADMIN')?.pathname, '/books/lazywait-setup');
+  assert.equal(booksRoute('#/lazywait?tab=setup', 'ACCOUNTANT')?.params.tab, 'closings', 'accounts do not set up the tills');
   assert.equal(booksRoute('#/periods', 'ACCOUNTANT')?.pathname, '/books/periods');
   assert.equal(booksRoute('#/periods', 'ADMIN'), null, 'Month-End is not the administrator\'s');
   assert.deepEqual(lwTabs('ACCOUNTANT').map(([k]) => k), ['closings', 'cashiers']);
@@ -186,4 +187,15 @@ test('till sales helpers', () => {
 test('till sales warnings are worded in the app', () => {
   assert.deepEqual(lwWarning({ kind: 'UNMATCHED', text: '3 LazyWait branch(es) are not matched to a branch here' }), ['{n} LazyWait branch(es) are not matched to a branch here', { n: 3 }]);
   assert.deepEqual(lwWarning({ kind: 'GAP', text: '2 branch day(s) where gross sales are not net sales plus VAT' }), ['{n} branch day(s) where gross sales are not net sales plus VAT', { n: 2 }]);
+});
+
+test('a LazyWait file and the till setup', () => {
+  assert.ok('data' in readLwFile('\uFEFF{"format":"spicymeal.lazywait.v1"}'));
+  assert.deepEqual(readLwFile('[1]'), { problem: 'This file is not a LazyWait sales file' });
+  assert.deepEqual(readLwFile('not json'), { problem: 'This file is not a LazyWait sales file' });
+  const br = [{ lw_id: 'A', name_en: 'A', name_ar: null, branch_id: 3, ignored: 0 }, { lw_id: 'B', name_en: 'B', name_ar: null, branch_id: null, ignored: 1 }, { lw_id: 'C', name_en: 'C', name_ar: null, branch_id: null, ignored: 0 }];
+  assert.deepEqual(lwBranchRows(br, { C: '5' }), [{ lw_id: 'A', ignored: false, branch_id: '3' }, { lw_id: 'B', ignored: true, branch_id: '' }, { lw_id: 'C', ignored: false, branch_id: '5' }]);
+  assert.deepEqual(lwBranchRows(br, { A: 'IGNORE', B: '' }).slice(0, 2), [{ lw_id: 'A', ignored: true, branch_id: '' }, { lw_id: 'B', ignored: false, branch_id: '' }]);
+  const ar = (s: string) => (s === 'Cash' ? 'نقدي' : s);
+  assert.equal(lwGroupEn('نقدي', ar), 'Cash'); assert.equal(lwGroupEn(' My group ', ar), 'My group');
 });

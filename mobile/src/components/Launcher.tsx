@@ -18,6 +18,7 @@ import { setupRoute } from '@/lib/setup-core';
 import { bankRoute } from '@/lib/bank-core';
 import { booksRoute } from '@/lib/books-core';
 import { payRepRoute } from '@/lib/payrep-core';
+import { finStockRoute } from '@/lib/finstock-core';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
@@ -50,7 +51,7 @@ const NATIVE: Record<string, Record<string, Href>> = {
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
   // Orders & Delivery, Inventory, Purchasing, Email, Maintenance and HR screens, with their parameters
-  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role);
+  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role);
   if (native) router.navigate(native);
   else if (orders) router.navigate(orders as Href);
   else router.push({ pathname: '/web', params: { to: href } });

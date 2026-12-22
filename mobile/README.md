@@ -171,9 +171,14 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (`/books/cust-invoice-new`, accounts).
 - **Till sales and Month-End (Finance part 6):** Till Sales from LazyWait (`/books/lazywait`: branch report, menu
   items, sales by day, till closings and cashiers for the CFO and the administrator; accounts see the till closings,
-  review each one as fine or send it to HR, and the cashiers). Bringing in a file and the till setup stay on the
-  website. Month-End (`/books/periods`: each month open or closed with what is still open in it; accounts close and
+  review each one as fine or send it to HR, and the cashiers). Month-End (`/books/periods`: each month open or closed with what is still open in it; accounts close and
   reopen a month with a reason).
+- **Stock at cost and till setup (Finance part 7):** All Branches (`/books/stock-summary`: what each branch was sent
+  at cost), a branch's statement for a month (`/books/statement`), Stock Value (`/books/stock-value`), Item Costs
+  (`/books/costs`: accounts set new cost prices from a start date; average cost on or off), Transfer Prices & Food Cost
+  (`/books/food-cost`: accounts and the CFO set transfer prices). Bringing in a LazyWait file
+  (`/books/lazywait-import`, checked before anything is saved) and the till setup (`/books/lazywait-setup`: branches,
+  payment types, report groups, booking, the daily push key) for the CFO and the administrator.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
