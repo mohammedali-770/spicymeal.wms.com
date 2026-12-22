@@ -9,6 +9,7 @@ import { Screen as ScreenView, T, TopBar, ui } from '@/components/ui';
 import { ordersRoute } from '@/lib/orders-core';
 import { stockRoute } from '@/lib/stock-core';
 import { buyRoute } from '@/lib/buy-core';
+import { mailRoute } from '@/lib/mail-core';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
@@ -35,8 +36,8 @@ const NATIVE: Record<string, Record<string, Href>> = {
 };
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
-  // Orders & Delivery, Inventory and Purchasing screens, with their parameters
-  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role);
+  // Orders & Delivery, Inventory, Purchasing and Email screens, with their parameters
+  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href);
   if (native) router.navigate(native);
   else if (orders) router.navigate(orders as Href);
   else router.push({ pathname: '/web', params: { to: href } });

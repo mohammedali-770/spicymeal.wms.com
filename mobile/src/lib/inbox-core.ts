@@ -83,9 +83,10 @@ export function chatItems(d: Pick<ThreadDetail, 'posts' | 'last_read'>, me: numb
 export const dayWord = (day: string, today = riyadhToday()) => (day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : null);
 
 // The choices in the "To" picker: teams, jobs, then people (not me), like the website's peoplePicker.
-export function options(dir: Directory, { people = true, groups = true } = {}): Option[] {
+export function options(dir: Directory, { people = true, groups = true, teams }: { people?: boolean; groups?: boolean; teams?: boolean } = {}): Option[] {
+  teams ??= groups;
   return [
-    ...(groups ? dir.teams.map((t): Option => ({ key: `t${t.id}`, to: { team: t.id }, label: t.name, sub: `Team · ${t.members.length}`, kind: 'team', find: `${t.name} ${t.members.map((m) => m.name).join(' ')}` })) : []),
+    ...(teams ? dir.teams.map((t): Option => ({ key: `t${t.id}`, to: { team: t.id }, label: t.name, sub: `Team · ${t.members.length}`, kind: 'team', find: `${t.name} ${t.members.map((m) => m.name).join(' ')}` })) : []),
     ...(groups ? dir.roles.map((r): Option => ({ key: `r${r.role}`, to: { role: r.role }, label: r.label, sub: `Everyone with this job · ${r.count}`, kind: 'role', find: r.label })) : []),
     ...(people ? dir.people.filter((p) => p.id !== dir.me).map((p): Option => ({ key: `u${p.id}`, to: { user: p.id }, label: p.name, sub: [p.job, p.branch_name].filter(Boolean).join(' · '), kind: 'user', find: `${p.name} ${p.job} ${p.branch_name ?? ''}` })) : []),
   ];

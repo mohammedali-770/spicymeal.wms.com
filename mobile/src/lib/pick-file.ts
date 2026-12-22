@@ -21,12 +21,13 @@ export async function pickPhoto(camera: boolean): Promise<Picked | null> {
   return { data, name: a.fileName || (type === 'image/png' ? 'photo.png' : 'photo.jpg') };
 }
 
-export async function pickDocument(): Promise<Picked | null> {
-  const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true, multiple: false });
+// any: every kind of file (an email's attachment), not only a PDF or a photo.
+export async function pickDocument(any = false): Promise<Picked | null> {
+  const r = await DocumentPicker.getDocumentAsync({ type: any ? '*/*' : ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true, multiple: false });
   const a = r.canceled ? null : r.assets[0];
   if (!a) return null;
   if (a.uri.startsWith('data:')) return { data: a.uri, name: a.name };
-  const type = a.mimeType || (a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : a.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+  const type = a.mimeType || (any ? 'application/octet-stream' : a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : a.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
   return { data: `data:${type};base64,${await new File(a.uri).base64()}`, name: a.name };
 }
 

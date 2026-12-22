@@ -62,6 +62,15 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   Invoices (filters, totals by supplier and month), one invoice (invoice number and prices, comparison with the
   purchase order, Save & mark as checked) and the Supplier Statement Check. Links open natively through `buyRoute`
   in `src/lib/buy-core.ts`; payment requests stay on the website until the Payments step.
+- **Email:** the person's mailboxes (their own first, then shared ones such as purchasing@), the folders with unread
+  counts, the emails newest first (search, unread only, pull to check for new email, 40 to a page), one email (reply,
+  reply all, forward, continue a draft, mark unread, flag, move, delete; attachments open in the phone's share sheet
+  through `expo-sharing`), writing an email (To, Cc, Bcc, subject, plain text, files or photos up to 3 MB, Save draft,
+  Send; the signature and the email being answered go under the text), and Mailbox settings (connect, change or
+  disconnect a mailbox; the administrator adds shared mailboxes and chooses who can open them). The email itself is
+  shown in a WebView with JavaScript off and nothing loaded from the internet. The website's formatting toolbar is
+  not in the app; a signature with website formatting is kept unless it is changed in the app. Links open natively
+  through `mailRoute` in `src/lib/mail-core.ts`.
 - **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
   day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
   report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,
