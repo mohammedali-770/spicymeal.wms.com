@@ -108,7 +108,7 @@ export interface Jv extends JvRow {
 export interface JvLine { account_id: string; debit: string; credit: string; branch_id: string; memo: string }
 // "1,234.5" or "1234.50" in halalas; anything else is not a number
 export function parseSar(v: string): number | null {
-  const s = String(v ?? '').replace(/[,\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
+  const s = String(v ?? '').replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
   if (!s) return null;
   if (!/^\d+(\.\d{1,2})?$/.test(s)) return NaN;
   return Math.round(Number(s) * 100);
@@ -118,8 +118,10 @@ export function jvTotals(lines: JvLine[]) {
   for (const l of lines) { const d = parseSar(l.debit), c = parseSar(l.credit); if (Number.isNaN(d) || Number.isNaN(c)) bad = true; dr += d || 0; cr += c || 0; }
   return { dr, cr, bad, balanced: !bad && dr === cr && dr > 0 };
 }
+// the server reads plain digits only, so an amount typed with Arabic digits goes as "300.00"
+const sendSar = (v: string) => { const h = parseSar(v); return h == null || Number.isNaN(h) ? v.trim() : (h / 100).toFixed(2); };
 export const jvSend = (lines: JvLine[]) => lines.filter((l) => l.account_id || l.debit.trim() || l.credit.trim())
-  .map((l) => ({ account_id: l.account_id, debit: l.debit.trim(), credit: l.credit.trim(), branch_id: l.branch_id || null, memo: l.memo.trim() }));
+  .map((l) => ({ account_id: l.account_id, debit: sendSar(l.debit), credit: sendSar(l.credit), branch_id: l.branch_id || null, memo: l.memo.trim() }));
 
 // ── chart of accounts, settings, bank lines to book ──
 export interface ChartAcc extends Acc { id: number; type: string; grp: string; active: number; lines: number; balance_h: number; system: boolean; note: string | null }

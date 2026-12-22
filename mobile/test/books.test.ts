@@ -62,7 +62,8 @@ test('a journal balances only when debits equal credits and are more than zero',
   assert.equal(jvTotals([l('1', 'x', ''), l('2', '', '')]).bad, true);
   assert.equal(jvTotals([l('', '', ''), l('', '', '')]).balanced, false);
   // empty lines are not sent; a line without a branch sends null
-  assert.deepEqual(jvSend([l('1', ' 5 ', ''), l('', '', '')]), [{ account_id: '1', debit: '5', credit: '', branch_id: null, memo: '' }]);
+  assert.deepEqual(jvSend([l('1', ' 5 ', ''), l('', '', '')]), [{ account_id: '1', debit: '5.00', credit: '', branch_id: null, memo: '' }]);
+  assert.deepEqual(jvSend([l('1', '', '١٬٢٠٠٫٥')])[0].credit, '1200.50');
 });
 
 test('a bank line is never booked to a bank account itself', () => {
