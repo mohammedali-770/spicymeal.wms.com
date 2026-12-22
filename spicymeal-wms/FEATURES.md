@@ -42,6 +42,8 @@ Each person has their own login and sees only the applications and screens their
   saved and follows them to any device.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
+- **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
+  listing and the phone app's sign-in and Account screens link to them.
 - **Screens refresh themselves.** Waiting screens check every 20 seconds and reload quietly only when something
   changed, and never while you are typing.
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyPending, enqueue, flush, type QueuedAction, type Store } from '../src/lib/queue.ts';
-import { translate } from '../src/lib/i18n.ts';
+import { hasArabic, translate } from '../src/lib/i18n.ts';
 import { fmtDate } from '../src/lib/format.ts';
 
 const memStore = (list: QueuedAction[] = []): Store & { list: QueuedAction[] } => {
@@ -104,4 +104,8 @@ test('dates are written like the website: day/month/year in both languages', () 
   assert.equal(fmtDate('2026-12-19', 'en'), '19/12/2026');
   assert.equal(fmtDate('2026-12-19', 'ar'), '19/12/2026');
   assert.equal(fmtDate('not a date', 'en'), 'not a date');
+});
+
+test('sign-in and Account: the support and privacy links, and every role name, are in Arabic too', () => {
+  for (const w of ['Help and privacy', 'Support', 'Privacy policy', 'Employee', 'HR Manager', 'Cash Collector', 'Marketing', 'GR Officer']) assert.ok(hasArabic(w), w);
 });
