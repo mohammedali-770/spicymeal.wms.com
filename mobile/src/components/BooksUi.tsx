@@ -7,7 +7,9 @@ import { Alert, Pressable, View } from 'react-native';
 import { os } from '@/components/OrdersUi';
 import { Button, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
-import { accLabel, amt, canBook, type Acc } from '@/lib/books-core';
+import { accLabel, amt, canBook, FA_CAT, FA_FUND, FA_LOC, type Acc, type FaAsset, type Options } from '@/lib/books-core';
+import { sarIn } from '@/lib/buy-core';
+import type { SheetSpec } from '@/components/FormSheet';
 import { shareText } from '@/lib/share-html';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -20,11 +22,11 @@ export function BooksNav({ except }: { except: string }) {
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 
-// the bookkeeping screens: manual journals, chart, settings, bank lines to book, books check
+// the bookkeeping screens: manual journals, chart, settings, bank lines to book, books check, petty cash, fixed assets
 export function LedgerNav({ except }: { except: string }) {
   const { t } = useSession();
   const all: [string, string, Icon][] = [['/books/journals', 'Manual Journals', 'create-outline'], ['/books/chart', 'Chart of Accounts', 'list-circle-outline'], ['/books/settings', 'Books Settings', 'settings-outline'],
-    ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline']];
+    ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline'], ['/books/petty', 'Petty Cash', 'wallet-outline'], ['/books/fixed-assets', 'Fixed Assets', 'car-outline']];
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 
@@ -92,4 +94,33 @@ export function AmtRow({ label, acc, from, to, values, bold, indent, sub }: { la
     </View>
   );
   return open ? <Pressable onPress={() => router.push({ pathname: '/books/account', params: { account_id: String(open), from: from ?? '', to: to ?? '' } })} accessibilityRole="button">{body}</Pressable> : body;
+}
+
+// the form for a new fixed asset or a change to one (accounts)
+export function faSheet(t: (p: string) => string, lang: string, o: Options, maint: { id: number; name: string }[], a: FaAsset | null, today: string, saved: (id: number) => void): SheetSpec {
+  const cash = o.accounts.filter((x) => x.active && x.grp === 'CASH' && x.sys_key !== 'CLEARING').map((x) => ({ value: String(x.id), label: accLabel(x, lang) }));
+  const none = { value: '', label: '—' };
+  return {
+    title: t(a ? 'Change asset' : 'New fixed asset'), ok: t('Save'), done: 'Saved',
+    intro: t('Depreciation is booked at the end of every month, the same amount each month, starting with the month it went into use. Enter its useful life: nothing is assumed.'),
+    fields: [
+      { name: 'name', label: t('Name'), value: a?.name, required: true },
+      { name: 'category', label: t('Kind'), kind: 'choose', value: a?.category || 'KITCHEN', options: Object.entries(FA_CAT).map(([value, l]) => ({ value, label: t(l) })) },
+      { name: 'branch_id', label: t('Branch'), kind: 'choose', value: a?.branch_id ? String(a.branch_id) : '', options: [{ value: '', label: t('Not at a branch') }, ...o.branches.map((b) => ({ value: String(b.id), label: b.branch_name }))] },
+      { name: 'location', label: t('If not at a branch'), kind: 'choose', value: a?.location || 'HEAD_OFFICE', options: Object.entries(FA_LOC).map(([value, l]) => ({ value, label: t(l) })) },
+      { name: 'acquired_date', label: t('Went into use on'), kind: 'date', value: a?.acquired_date || today, required: true },
+      { name: 'cost', label: t('Cost before VAT (SAR)'), kind: 'decimal', value: a ? sarIn(a.cost_h) : '', required: true },
+      { name: 'vat', label: t('VAT paid (SAR)'), kind: 'decimal', value: a ? sarIn(a.vat_h) : '' },
+      { name: 'salvage', label: t('Worth at the end (SAR)'), kind: 'decimal', value: a ? sarIn(a.salvage_h) : '' },
+      { name: 'life_months', label: t('Useful life (months)'), kind: 'number', value: a ? String(a.life_months) : '', required: true },
+      { name: 'funding', label: t('How it was paid for'), kind: 'choose', value: a?.funding || 'SUPPLIER', options: Object.entries(FA_FUND).map(([value, l]) => ({ value, label: t(l) })) },
+      { name: 'supplier_id', label: t('Supplier (if bought on credit)'), kind: 'choose', value: a?.supplier_id ? String(a.supplier_id) : '', options: [none, ...(o.suppliers ?? []).map((x) => ({ value: String(x.id), label: x.name }))] },
+      { name: 'paid_account_id', label: t('Paid from (if paid)'), kind: 'choose', value: a?.paid_account_id ? String(a.paid_account_id) : '', options: [none, ...cash] },
+      { name: 'opening_accum', label: t('Depreciation already charged (if already owned)'), kind: 'decimal', value: a ? sarIn(a.opening_accum_h) : '' },
+      { name: 'invoice_no', label: t('Invoice number'), value: a?.invoice_no ?? '' },
+      { name: 'maint_asset_id', label: t('Same as maintenance vehicle or equipment'), kind: 'choose', value: a?.maint_asset_id ? String(a.maint_asset_id) : '', options: [none, ...maint.map((m) => ({ value: String(m.id), label: m.name }))] },
+      { name: 'notes', label: t('Notes'), kind: 'long', value: a?.notes ?? '' },
+    ],
+    save: async (v) => { const r = await api<{ id: number }>(a ? 'PUT' : 'POST', a ? `/api/assets/${a.id}` : '/api/assets', v); saved(a ? a.id : r.id); },
+  };
 }

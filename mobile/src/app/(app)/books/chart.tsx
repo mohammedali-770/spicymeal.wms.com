@@ -63,7 +63,7 @@ export default function ChartScreen() {
                     <T weight="700" color={a.balance_h < 0 ? color.bad : undefined}>{amt(a.balance_h)}</T>
                     {a.system ? <Badge label={t('System')} tone="info" /> : null}
                     {a.active ? null : <Badge label={t('Switched off')} tone="plain" />}
-                    {can ? <Button small kind="plain" icon="create-outline" label={t('Change')} onPress={() => form(a)} /> : null}
+                    {can ? <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => form(a)} /> : null}
                   </>} />
               ))}
             </Card>

@@ -35,7 +35,7 @@ export default function ProfitPlanScreen() {
   // the plan shows accounts with a budget or something booked; the CFO can set a budget on any income or expense account
   const shown = d ? d.rows.filter((x) => x.budget.some((v) => v != null) || x.actual.some((v) => v)) : [];
   const setBudget = (x: PlanRow | null) => {
-    if (!d) return;
+    if (!d || r.isPlaceholderData) return; // the plan on screen is still the last year or branch: wait for the chosen one
     setSheet({
       title: t('Set the budget'), ok: t('Save the budget'), done: 'Budget saved',
       intro: t('Enter the budget for each month (SAR, before VAT). Leave a month empty for no budget. Only the CFO sets the profit plan.'),
@@ -57,7 +57,7 @@ export default function ProfitPlanScreen() {
         <PageHead title={t('Profit Plan')} sub={`${t('Budget against actual, by account')} · ${year}`} icon="calendar" />
         <ResultsNav except="/books/profit-plan" />
         <View style={[os.row, { flexWrap: 'wrap' }]}>
-          {d?.can_edit ? <Button small icon="create-outline" label={t('Set the budget')} onPress={() => setBudget(null)} /> : null}
+          {d?.can_edit && !r.isPlaceholderData ? <Button small icon="create-outline" label={t('Set the budget')} onPress={() => setBudget(null)} /> : null}
           {shown.length ? <ShareCsv name={`profit-plan-${year}`} make={csv} /> : null}
         </View>
         <View style={os.row}>
@@ -71,7 +71,7 @@ export default function ProfitPlanScreen() {
           const inc = x.type === 'INCOME';
           const yGap = planGap(x.budget_total_h || null, x.actual_total_h, inc);
           return (
-            <Card key={x.account_id} title={accLabel(x, lang)} right={d.can_edit ? <Button small kind="plain" icon="create-outline" label={t('Budget')} onPress={() => setBudget(x)} /> : null} bodyStyle={{ gap: space.xs }}>
+            <Card key={x.account_id} title={accLabel(x, lang)} right={d.can_edit && !r.isPlaceholderData ? <Button small kind="plain" icon="create-outline" label={t('Budget')} onPress={() => setBudget(x)} /> : null} bodyStyle={{ gap: space.xs }}>
               {d.months.map((m, i) => {
                 if (m > nowM && x.budget[i] == null) return null;
                 if (!x.actual[i] && x.budget[i] == null) return null;

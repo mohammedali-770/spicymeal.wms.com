@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -62,7 +62,8 @@ test('a journal balances only when debits equal credits and are more than zero',
   assert.equal(jvTotals([l('1', 'x', ''), l('2', '', '')]).bad, true);
   assert.equal(jvTotals([l('', '', ''), l('', '', '')]).balanced, false);
   // empty lines are not sent; a line without a branch sends null
-  assert.deepEqual(jvSend([l('1', ' 5 ', ''), l('', '', '')]), [{ account_id: '1', debit: '5', credit: '', branch_id: null, memo: '' }]);
+  assert.deepEqual(jvSend([l('1', ' 5 ', ''), l('', '', '')]), [{ account_id: '1', debit: '5.00', credit: '', branch_id: null, memo: '' }]);
+  assert.deepEqual(jvSend([l('1', '', '١٬٢٠٠٫٥')])[0].credit, '1200.50');
 });
 
 test('a bank line is never booked to a bank account itself', () => {
@@ -105,4 +106,25 @@ test('results and balances links open natively', () => {
   assert.equal(booksRoute('#/profit-plan?year=2026', 'CFO')?.pathname, '/books/profit-plan');
   assert.equal(booksRoute('#/parties', 'CFO')?.pathname, '/books/parties');
   assert.equal(booksRoute('#/vat', 'BRANCH'), null);
+});
+
+test('petty cash: money out shows as a minus and a count shows what is short or extra', () => {
+  assert.equal(pcSigned({ kind: 'EXPENSE', amount_h: 500 }), -500);
+  assert.equal(pcSigned({ kind: 'TOPUP', amount_h: 500 }), 500);
+  assert.deepEqual(countGap({ kind: 'COUNT', amount_h: 900, book_h: 1000 }), { short: true, h: 100 });
+  assert.deepEqual(countGap({ kind: 'COUNT', amount_h: 1100, book_h: 1000 }), { short: false, h: 100 });
+  assert.equal(countGap({ kind: 'COUNT', amount_h: 1000, book_h: 1000 }), null);
+});
+
+test('petty cash: accounts post and cancel waiting records, only the CFO cancels a posted one', () => {
+  assert.deepEqual(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0 }, 'ACCOUNTANT'), { decide: true, cancel: true, photo: true });
+  assert.deepEqual(pcCan({ status: 'POSTED', kind: 'EXPENSE', photos: 3 }, 'ACCOUNTANT'), { decide: false, cancel: false, photo: false });
+  assert.equal(pcCan({ status: 'POSTED', kind: 'COUNT', photos: 0 }, 'CFO').cancel, true);
+  assert.equal(pcCan({ status: 'PENDING', kind: 'COUNT', photos: 0 }, 'CFO').decide, false);
+});
+
+test('petty cash and fixed asset links open natively', () => {
+  assert.deepEqual(booksRoute('#/petty?status=PENDING', 'CFO'), { pathname: '/books/petty', params: { status: 'PENDING' } });
+  assert.deepEqual(booksRoute('#/fixed-assets/7', 'ACCOUNTANT'), { pathname: '/books/asset/[id]', params: { id: '7' } });
+  assert.equal(booksRoute('#/fixed-assets', 'ADMIN')?.pathname, '/books/fixed-assets');
 });
