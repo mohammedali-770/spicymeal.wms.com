@@ -1,6 +1,6 @@
 // Till sales and till closings from LazyWait, native (the website's #/lazywait). The CFO and the administrator see the
 // branch report, the menu items, the sales by day, the till closings and the cashiers; accounts see the till closings
-// (to review each one: fine, or send it to HR) and the cashiers. Bringing in a file and the setup stay on the website.
+// (to review each one: fine, or send it to HR) and the cashiers. Bringing in a file and the setup are screens of their own.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -88,7 +88,10 @@ export default function TillSalesScreen() {
         <PageHead title={t(title)} sub={t(SUB[tab])} icon="receipt" />
         <View style={[os.row, { flexWrap: 'wrap' }]}>
           {d ? <ShareCsv name={`till-${tab}-${from}-${to}`} make={csv} /> : null}
-          {acc ? null : <Button small kind="plain" icon="cloud-upload-outline" label={t('Bring in a file or setup (website)')} onPress={() => router.push({ pathname: '/web', params: { to: '#/lazywait?tab=import' } })} />}
+          {acc ? null : <>
+            <Button small kind="plain" icon="cloud-upload-outline" label={t('Bring in a file')} onPress={() => router.push('/books/lazywait-import')} />
+            <Button small kind="plain" icon="settings-outline" label={t('Setup')} onPress={() => router.push('/books/lazywait-setup')} />
+          </>}
         </View>
         <Chips<Tab> items={tabs.map(([k, l]) => [k as Tab, t(l)])} value={tab} onChange={(k) => go(k)} />
         <DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} />

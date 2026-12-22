@@ -100,8 +100,9 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   if (path === '#/lazywait') {
     const tabs = lwTabs(role);
     if (!tabs.length) return null;
-    // bringing in a file and the setup stay on the website for now
-    if (params.tab && !tabs.some(([k]) => k === params.tab)) return ['import', 'setup'].includes(params.tab) ? null : { pathname: '/books/lazywait', params: { ...params, tab: tabs[0][0] } };
+    // bringing in a file and the setup are the CFO's and the administrator's
+    if (params.tab === 'import' || params.tab === 'setup') return role === 'ACCOUNTANT' ? { pathname: '/books/lazywait', params: { tab: tabs[0][0] } } : { pathname: `/books/lazywait-${params.tab}`, params: {} };
+    if (params.tab && !tabs.some(([k]) => k === params.tab)) return { pathname: '/books/lazywait', params: { ...params, tab: tabs[0][0] } };
     return { pathname: '/books/lazywait', params };
   }
   const to = ({ '#/books': '/books', '#/balance-sheet': '/books/balance-sheet', '#/profit-loss': '/books/profit-loss', '#/cash-flow': '/books/cash-flow',
@@ -371,3 +372,31 @@ export function lwWarning(w: { kind?: string; text: string }): [string, Record<s
   if (w.kind === 'GAP') return ['{n} branch day(s) where gross sales are not net sales plus VAT', { n }];
   return [w.text, {}];
 }
+
+// ── bringing in a LazyWait file, and the till setup (the website's #/lazywait?tab=import and ?tab=setup) ──
+export interface LwImportRow { id: number; source: string; file_name: string | null; date_from: string; date_to: string; day_count: number; closing_count: number; added_count: number; changed_count: number; imported_at: string; by_name: string | null }
+export interface LwCheck {
+  saved: boolean;
+  summary: { days: number; closings: number; added: number; changed: number; unchanged: number; problems: string[]; date_from: string | null; date_to: string | null };
+  branches: { lw_id: string; name_en: string | null; branch_id: number | null; branch_name: string | null; ignored: boolean; new?: boolean; days: number; closings: number; gross_h: number; net_h: number; vat_h: number; cash_diff_h: number }[];
+}
+export interface LwGroup { name: string; amount_h: number; orders?: number; group: string; default_group: string; changed: boolean }
+export interface LwSettings {
+  book: boolean; book_from: string | null; first_day: string | null; push_key_at: string | null; can: { settings: boolean };
+  tenders: { ref: string; kind: 'CARD' | 'OTHER'; name: string; amount_h: number; account_id: number | null }[];
+  defaults: Record<string, Acc & { id: number }>; accounts: (Acc & { id: number })[];
+  groups: { pay: LwGroup[]; source: LwGroup[]; type: LwGroup[] };
+  branches: { lw_id: string; name_en: string | null; name_ar: string | null; branch_id: number | null; ignored: number | boolean }[];
+  our_branches: { id: number; branch_name: string }[];
+}
+// a LazyWait sales file read on the phone: the JSON in it, or why it is not one
+export function readLwFile(text: string): { data: unknown } | { problem: string } {
+  try { const data = JSON.parse(text.replace(/^\uFEFF/, '')); return data && typeof data === 'object' && !Array.isArray(data) ? { data } : { problem: 'This file is not a LazyWait sales file' }; }
+  catch { return { problem: 'This file is not a LazyWait sales file' }; }
+}
+// a branch's choice in the setup: a branch id, IGNORE ("not one of our restaurants") or '' (not matched yet)
+export const lwBranchChoice = (b: { branch_id: number | null; ignored: number | boolean }) => (b.ignored ? 'IGNORE' : b.branch_id ? String(b.branch_id) : '');
+export const lwBranchRows = (branches: LwSettings['branches'], pick: Record<string, string>) =>
+  branches.map((b) => { const v = pick[b.lw_id] ?? lwBranchChoice(b); return { lw_id: b.lw_id, ignored: v === 'IGNORE', branch_id: v === 'IGNORE' ? '' : v }; });
+// a group typed in Arabic is saved under its English name, so the report shows it in either language
+export const lwGroupEn = (typed: string, tr: (s: string) => string) => { const v = typed.trim(); return LW_GROUPS.find((g) => tr(g) === v) ?? v; };
