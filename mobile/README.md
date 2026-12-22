@@ -200,6 +200,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
   files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+- **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
+  the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
+  one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
+  videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
