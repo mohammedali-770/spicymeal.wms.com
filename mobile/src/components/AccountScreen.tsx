@@ -1,9 +1,11 @@
-import { ScrollView, Switch, View } from 'react-native';
+import { Linking, ScrollView, Switch, View } from 'react-native';
+import { publicPage } from '@/lib/links';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 import { Button, Card, PageHead, Screen, T, TopBar, ui } from './ui';
 
-const ROLE: Record<string, string> = { DRIVER: 'Driver', BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', ADMIN: 'Administrator' };
+const ROLE: Record<string, string> = { DRIVER: 'Driver', BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', ADMIN: 'Administrator',
+  HR_MANAGER: 'HR Manager', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', EMPLOYEE: 'Employee' };
 
 export function AccountBody() {
   const { user, t, lang, setLang, biometricAvailable, biometricOn, setBiometricOn, signOut } = useSession();
@@ -27,6 +29,10 @@ export function AccountBody() {
           </View>
         </Card>
       ) : null}
+      <Card title={t('Help and privacy')}>
+        <Button label={t('Support')} kind="plain" onPress={() => { void Linking.openURL(publicPage('support', lang)); }} />
+        <Button label={t('Privacy policy')} kind="plain" onPress={() => { void Linking.openURL(publicPage('privacy', lang)); }} />
+      </Card>
       <Button icon="log-out-outline" label={t('Sign out')} kind="plain" onPress={signOut} />
     </View>
   );

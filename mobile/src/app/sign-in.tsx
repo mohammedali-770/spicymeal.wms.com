@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Field, Note, T, Wordmark } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { publicPage, type PublicPage } from '@/lib/links';
 import { useSession } from '@/lib/session';
-import { company, font, radius, space } from '@/lib/theme';
+import { company, font, radius, space, text } from '@/lib/theme';
 
 // Sign-in and unlock wear the company's own look (First Taste); the signed-in screens wear the brand's.
 const { color, grad } = company;
@@ -63,6 +64,13 @@ export default function SignIn() {
             {error ? <Note tone="bad">{t(error)}</Note> : null}
             <Button company label={t('Sign in')} onPress={submit} busy={busy} disabled={!email.trim() || !password || (needCode && code.trim().length !== 6)} />
           </View>
+          <View style={s.links}>
+            {([['privacy', 'Privacy policy'], ['support', 'Support']] as [PublicPage, string][]).map(([page, label]) => (
+              <Pressable key={page} accessibilityRole="link" onPress={() => { void Linking.openURL(publicPage(page, lang)); }} style={({ pressed }) => [s.link, pressed && { opacity: 0.7 }]}>
+                <Text style={[s.linkText, { fontFamily: font(lang, '500') }]}>{t(label)}</Text>
+              </Pressable>
+            ))}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </LinearGradient>
@@ -80,5 +88,8 @@ const s = StyleSheet.create({
   logoDisc: { width: 104, height: 104, borderRadius: 52, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: color.gold400, boxShadow: '0 10px 24px -8px rgba(48,20,24,0.6)' },
   logo: { width: 66, height: 66 },
   title: { color: color.gold200, fontSize: 15, textAlign: 'center', letterSpacing: 0.4, marginTop: -space.sm },
+  links: { flexDirection: 'row', justifyContent: 'center', gap: space.lg },
+  link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.sm },
+  linkText: { color: '#fff', fontSize: text.base, textDecorationLine: 'underline' },
   card: { backgroundColor: '#fff', borderRadius: radius.xl, padding: space.xl, gap: space.lg, borderWidth: 1, borderColor: 'rgba(246,224,168,0.6)', boxShadow: '0 4px 10px -2px rgba(48,33,34,0.08), 0 24px 52px -10px rgba(48,20,24,0.45)' },
 });

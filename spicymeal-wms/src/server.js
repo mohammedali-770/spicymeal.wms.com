@@ -1088,9 +1088,12 @@ function readBody(req, max = 1e6) {
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+// pages anyone may open without signing in; the App Store listing and the phone app link to them
+const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
 function serveStatic(req, res, pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); } catch { res.writeHead(400); return res.end(); } // malformed %-escape
+  decoded = PUBLIC_PAGES[decoded.replace(/\/$/, '')] || decoded;
   let file = path.normalize(path.join(PUBLIC, decoded));
   if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html'); // SPA fallback
