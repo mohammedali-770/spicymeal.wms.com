@@ -1168,6 +1168,20 @@ H("lazywait", "ACCOUNTANT", {
   ],
   tips: [],
 });
+H("locate", "ACCOUNTANT CFO ADMIN", {
+  title: ["Locate Invoices","فواتير لوكيت"],
+  what: ["What the Locate app charges each branch every month, as a share of sales, and where it charged more than it should.","ما يحسبه تطبيق لوكيت على كل فرع كل شهر كنسبة من المبيعات، وأين حسب أكثر مما يجب."],
+  steps: [
+    ["Press **Add invoices** and choose the PDFs from Locate, all branches at once. Check the branch of each, then **Save invoices**.","اضغط **إضافة فواتير** واختر ملفات PDF من لوكيت لكل الفروع معًا. تأكد من فرع كل فاتورة ثم اضغط **حفظ الفواتير**."],
+    ["Read the **Share of sales** column: everything Locate charged, against the orders before VAT.","اقرأ عمود **النسبة من المبيعات**: كل ما حسبه لوكيت مقارنة بالطلبات قبل الضريبة."],
+    ["Open an invoice to see what is **Overcharged** and what **To ask Locate**. After asking, press **Follow up**.","افتح الفاتورة لترى ما هو **محسوب بالزيادة** و**أسئلة للوكيت**. بعد السؤال اضغط **متابعة**."],
+    ["The CFO or the administrator saves the agreed percentages under **The deal with Locate**.","يحفظ المدير المالي أو مدير النظام النسب المتفق عليها تحت **الاتفاق مع لوكيت**."]
+  ],
+  tips: [
+    ["Without a saved deal, a rate is compared with the invoice before and with the other branches.","بدون اتفاق محفوظ تُقارن النسبة بالفاتورة السابقة وبالفروع الأخرى."],
+    ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
+  ],
+});
 H("gr/fees", "GR_OFFICER ADMIN ACCOUNTANT CFO", {
   title: ["Government Fees","الرسوم الحكومية"],
   what: ["Government fees paid by GR. Accounts post each one to the books.","الرسوم الحكومية التي دفعتها العلاقات الحكومية، وتقوم الحسابات بترحيل كل منها إلى الدفاتر."],
