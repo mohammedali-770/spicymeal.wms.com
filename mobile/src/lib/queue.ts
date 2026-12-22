@@ -1,7 +1,9 @@
 // Driver actions that could not be sent (no signal) wait here and are sent again later, in order.
+// Each action belongs to the person who made it: it stays on the phone when their session ends or they sign out, and is
+// sent when that same person signs in again, never as someone else.
 // Pure logic with the storage and the sender passed in, so it can be tested without a phone.
 
-export interface QueuedAction { id: string; method: 'POST' | 'PUT'; path: string; body: unknown; label: string; at: string }
+export interface QueuedAction { id: string; method: 'POST' | 'PUT'; path: string; body: unknown; label: string; at: string; user?: number }
 export interface Store { get(): Promise<QueuedAction[]>; set(list: QueuedAction[]): Promise<void> }
 export type Send = (a: QueuedAction) => Promise<void>; // throws { status } like ApiError; status 0 = offline
 
@@ -12,9 +14,13 @@ export interface FlushResult { sent: QueuedAction[]; refused: { action: QueuedAc
 // A refusal that says the action is already done ("Already marked delivered" after a resend whose first answer
 // was lost) counts as sent. Any other refusal, including other conflicts such as a cancelled task or an order
 // reassigned to another driver, is dropped and reported so the driver can see it.
+// A 401 means the session has ended: nothing is dropped, everything waits for the next sign-in.
 // Only the actions processed here are removed: anything added while this was sending stays in the queue.
-export async function flush(store: Store, send: Send): Promise<FlushResult> {
-  const list = await store.get();
+// Whose action it is. One saved by an older version of the app has no name on it and goes to whoever is signed in.
+export const mine = (list: QueuedAction[], user?: number) => list.filter((a) => a.user === undefined || a.user === user);
+
+export async function flush(store: Store, send: Send, user?: number): Promise<FlushResult> {
+  const list = mine(await store.get(), user);
   const out: FlushResult = { sent: [], refused: [], left: 0 };
   let i = 0;
   for (; i < list.length; i++) {
@@ -24,7 +30,7 @@ export async function flush(store: Store, send: Send): Promise<FlushResult> {
       out.sent.push(a);
     } catch (e) {
       const status = (e as { status?: number }).status ?? 0;
-      if (status === 0 || status >= 500) break; // try again later
+      if (status === 0 || status === 401 || status >= 500) break; // try again later, or after signing in again
       if (status === 409 && ALREADY_DONE.has((e as Error).message)) out.sent.push(a);
       else out.refused.push({ action: a, message: (e as Error).message });
     }
@@ -32,7 +38,7 @@ export async function flush(store: Store, send: Send): Promise<FlushResult> {
   const processed = new Set(list.slice(0, i).map((a) => a.id));
   const rest = (await store.get()).filter((a) => !processed.has(a.id));
   await store.set(rest);
-  out.left = rest.length;
+  out.left = mine(rest, user).length;
   return out;
 }
 

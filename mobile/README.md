@@ -11,7 +11,8 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - **Drivers:** Today (pickups with item totals, "Loaded", stops in order, "Delivered") and My Tasks
   ("Mark done" with a note). Both screens keep the last answer on the phone and show it with no signal.
   "Loaded", "Delivered" and "Mark done" made with no signal wait on the phone and are sent, in order, when
-  the signal returns.
+  the signal returns. If the session ends or the driver signs out first, they stay on the phone and are sent when the
+  same person signs in there again.
 - **Clock in and out (everyone on the staff list):** a Clock tab with one big button. It takes the phone's location
   and a live selfie from the front camera and sends them to `/api/hr/me/punch`, with the phone's key (HR approves one
   phone per person). With no signal the punch waits on the phone and is sent later. The time
