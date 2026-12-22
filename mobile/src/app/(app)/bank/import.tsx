@@ -3,7 +3,7 @@
 // checks the rows and finds lines already here, and nothing is saved until the import is confirmed.
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { Choose } from '@/components/Choose';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
@@ -44,13 +44,16 @@ export default function BankImport() {
   const [busy, setBusy] = useState('');
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const release = useLeaveGuard(!!sheets && !busy, 'Leave without importing?', 'Nothing is imported.');
-  const set = <V,>(f: (v: V) => void) => (v: V) => { f(v); setRes(null); };
+  // any change to the account, file or columns makes an answer still on its way out of date
+  const gen = useRef(0);
+  const stale = () => { gen.current += 1; setRes(null); };
+  const set = <V,>(f: (v: V) => void) => (v: V) => { f(v); stale(); };
   // the columns: from the account's last import when its headings are all in this file, otherwise worked out
   const setup = (all: Sheet[], i: number, ac: BankAccount | undefined) => {
     const lay = findLayout(ac?.layout ?? null, all, i);
     if (lay) { setSi(lay.sheet); setHeader(lay.header); setMap(lay.map); setMode(lay.mode); setNegative(lay.negative); setOrder(lay.order); setKept(true); }
     else { const d = detect(all[i].rows, BK_FIELDS); setSi(i); setHeader(d.header_row); setMap(d.mapping); setMode(modeFor(d.mapping)); setKept(false); }
-    setRes(null);
+    stale();
   };
   const choose = async () => {
     try {
@@ -58,16 +61,18 @@ export default function BankImport() {
       if (!pk) return;
       const all = readSheets(bytesOf(pk.data), pk.name);
       setFile(pk.name); setSheets(all); setRows(null); setup(all, Math.max(0, all.findIndex((s) => !s.hidden && s.rows.length)), account);
-    } catch (e) { setFile(null); setSheets(null); setRes(null); Alert.alert(t((e as Error).message)); }
+    } catch (e) { setFile(null); setSheets(null); stale(); Alert.alert(t((e as Error).message)); }
   };
   const sh = sheets?.[si];
   const send = (rs: Row[], confirm: boolean, override_reason?: string) => {
     if (!account || !sh) return;
     setBusy(confirm ? 'go' : 'check');
+    const mine = gen.current;
     return api<BankCheck>('POST', '/api/bank/import', { account_id: account.id, file_name: file, sheet_name: sh.name, options: { amount_mode: mode, negative_is: negative, date_order: order }, rows: rs, confirm, override_reason,
       layout: confirm ? layoutOf(sh, header, map, mode, negative, order) : undefined })
       .then((r) => {
         if (r.saved) { release(); Alert.alert(t('Bank statement imported')); router.replace({ pathname: '/bank/imports', params: { id: String(r.import_id) } }); return; }
+        if (mine !== gen.current) return;
         setRes(r); setRows(rs);
       })
       .catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(''));
