@@ -204,6 +204,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
   from the app. Offers are recorded on `/mkt/offer`.
+- **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
+  the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
+  one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
+  videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

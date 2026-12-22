@@ -1,0 +1,74 @@
+// Menu Screens, native (the website's #/menu-screens, administrator and marketing): the TV screens in each branch,
+// their logins, what each plays and when, the playlists, and the pictures and videos they play.
+// The TVs themselves open the website's screen page. Pure functions only, so node can test them without a phone.
+import type { NativeRoute } from './orders-core';
+
+export const MSC_ROLES = ['ADMIN', 'MARKETING'];
+export type MscTab = 'screens' | 'playlists' | 'files';
+export const MSC_TABS: [MscTab, string][] = [['screens', 'Screens'], ['playlists', 'Playlists'], ['files', 'Pictures & videos']];
+export const MS_DAYS: [string, string][] = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
+export const MS_ROTATE: Record<string, string> = { 0: 'Not turned', 90: 'Turned right (portrait)', 180: 'Upside down', 270: 'Turned left (portrait)' };
+export const MS_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
+
+export function mscRoute(href: string, role: string | undefined): NativeRoute | null {
+  if (!MSC_ROLES.includes(role ?? '')) return null;
+  const [path, q = ''] = href.split('?');
+  if (path !== '#/menu-screens') return null;
+  const params: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(q)) params[k] = v;
+  return { pathname: '/msc', params };
+}
+
+// ── shapes (GET /api/menu-screens*) ──
+export interface MsScreen { id: number; branch_id: number; branch_name: string; slot: number; name: string | null; username: string; active: number | boolean; rotate: number;
+  playlist_id: number | null; playlist_name: string | null; slots: number; now_playlist_id: number | null; now_playlist_name: string | null; now_from_slot: boolean;
+  last_seen_at: string | null; online: boolean }
+export interface MsOverview { screens: MsScreen[]; branches: { id: number; branch_name: string }[]; totals: { screens: number; online: number; empty: number; storage_bytes: number } }
+export interface MsItem { media_id: number; seconds: number; title?: string; kind?: string }
+export interface MsPlaylist { id: number; name: string; active: number | boolean; items: MsItem[]; pictures: number; videos: number; picture_seconds: number; screens: number; slot_screens: number }
+export interface MsMedia { id: number; title: string; kind: 'IMAGE' | 'VIDEO'; mime: string; size: number; parts: number; file_key: string; playlists: number }
+export interface MsSlot { id: number; playlist_name: string; days: string; start_time: string; end_time: string; from_day: string | null; to_day: string | null }
+export interface MsLogin { branch_name: string; slot: number; username: string; password: string }
+
+// ── words and figures ──
+export const msMB = (b: number | null | undefined) => `${(Number(b || 0) / 1048576).toFixed(1).replace(/\.0$/, '')} MB`;
+/** The days of a time slot ('0123456' = every day); returns English day keys to translate. */
+export const msDays = (d: string): string[] => (d === '0123456' ? ['Every day'] : MS_DAYS.filter(([k]) => d.includes(k)).map(([, l]) => l));
+export type ScreenState = 'off' | 'online' | 'away' | 'never';
+export const screenState = (s: { active: number | boolean; online: boolean; last_seen_at: string | null }): ScreenState =>
+  (!s.active ? 'off' : s.online ? 'online' : s.last_seen_at ? 'away' : 'never');
+export const STATE_LABEL: Record<ScreenState, [string, 'plain' | 'ok' | 'warn']> = { off: ['Switched off', 'plain'], online: ['Connected', 'ok'], away: ['Not connected', 'warn'], never: ['Never signed in', 'plain'] };
+
+/** The screens a quick button picks: all, none, or every screen with that number; others stay as they were. */
+export function pickScreens(screens: { id: number; slot: number; active: number | boolean }[], chosen: number[], how: 'all' | 'none' | number): number[] {
+  const on = screens.filter((s) => s.active);
+  if (how === 'all') return on.map((s) => s.id);
+  if (how === 'none') return [];
+  return [...new Set([...chosen, ...on.filter((s) => s.slot === how).map((s) => s.id)])];
+}
+/** Moves one playlist item up (-1) or down (+1). */
+export function moveItem<T>(items: T[], i: number, by: -1 | 1): T[] {
+  const j = i + by;
+  if (j < 0 || j >= items.length) return items;
+  const out = items.slice();
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+/** A file as base64 cut into the server's parts (3 MB each, a multiple of 3 bytes, so each part is whole base64). */
+export function base64Parts(b64: string, partSize: number): string[] {
+  const step = (partSize / 3) * 4;
+  const out: string[] = [];
+  for (let i = 0; i < b64.length; i += step) out.push(b64.slice(i, i + step));
+  return out.length ? out : [''];
+}
+/** The byte size of base64 text. */
+export const base64Size = (b64: string) => Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+/** Splits a data URL into its type and its base64. */
+export function splitDataUrl(u: string): { mime: string; b64: string } {
+  const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(u);
+  return m ? { mime: (m[1] === 'image/jpg' ? 'image/jpeg' : m[1]).toLowerCase(), b64: m[3] } : { mime: '', b64: '' };
+}
+export const titleOf = (name: string) => name.replace(/\.[^.]+$/, '') || 'File';
+/** The screen logins as text to share or print, one line per screen. */
+export const loginsText = (made: MsLogin[], words: { screen: string; user: string; pass: string }) =>
+  made.map((m) => `${m.branch_name} · ${words.screen} ${m.slot}\n${words.user}: ${m.username}\n${words.pass}: ${m.password}`).join('\n\n');
