@@ -154,6 +154,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (`/books/settings`: financial year, "Paid from" accounts, category accounts, cost center branches), Bank Lines to Book
   with rules (`/books/bank-book`) and the Books Check before closing a month (`/books/check`), whose points the app words
   itself so they read in Arabic too.
+- **Results and balances (Finance part 3):** Branch Results (`/books/branch-results`: each branch's costs from the books,
+  sales, result, food cost), the Profit Plan (`/books/profit-plan`: budget against actual by account and month for a year,
+  company or branch; the CFO sets an account's twelve monthly budgets), Supplier & Customer Balances with each one's
+  account (`/books/parties`, `/books/party`), and the VAT Return (`/books/vat`: the boxes, the documents behind them, the
+  returns recorded; the CFO records a return as filed or paid, cancels it, or switches monthly and quarterly).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

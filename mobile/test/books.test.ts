@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -88,4 +88,21 @@ test('bookkeeping links open natively too', () => {
   assert.equal(booksRoute('#/gl-mappings', 'CFO')?.pathname, '/books/settings');
   assert.equal(booksRoute('#/bank-book', 'ACCOUNTANT')?.pathname, '/books/bank-book');
   assert.equal(booksRoute('#/chart', 'ADMIN')?.pathname, '/books/chart');
+});
+
+test('the profit plan calls a month better when income is above or costs are below the budget', () => {
+  assert.deepEqual(planGap(1000, 1200, true), { h: 200, better: true });
+  assert.deepEqual(planGap(1000, 1200, false), { h: -200, better: false });
+  assert.deepEqual(planGap(1000, 800, false), { h: 200, better: true });
+  assert.equal(planGap(null, 500, false), null);
+});
+
+test('results and balances links open natively', () => {
+  assert.deepEqual(booksRoute('#/profit-loss?from=2026-12-01&to=2026-12-22&branch_id=none', 'CFO')?.params, { from: '2026-12-01', to: '2026-12-22', branch_id: 'none' });
+  assert.deepEqual(booksRoute('#/party?party=S:4', 'ACCOUNTANT'), { pathname: '/books/party', params: { party: 'S:4' } });
+  assert.deepEqual(booksRoute('#/vat?from=2026-10-01&to=2026-12-31', 'CFO'), { pathname: '/books/vat', params: { from: '2026-10-01', to: '2026-12-31' } });
+  assert.equal(booksRoute('#/branch-results', 'ADMIN')?.pathname, '/books/branch-results');
+  assert.equal(booksRoute('#/profit-plan?year=2026', 'CFO')?.pathname, '/books/profit-plan');
+  assert.equal(booksRoute('#/parties', 'CFO')?.pathname, '/books/parties');
+  assert.equal(booksRoute('#/vat', 'BRANCH'), null);
 });

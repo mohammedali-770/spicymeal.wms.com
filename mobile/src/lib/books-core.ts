@@ -89,6 +89,7 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   if (path === '#/journals/new') return canBook(role) ? { pathname: '/books/jv-new', params } : { pathname: '/books/journals', params: {} };
   const to = ({ '#/books': '/books', '#/balance-sheet': '/books/balance-sheet', '#/profit-loss': '/books/profit-loss', '#/cash-flow': '/books/cash-flow',
     '#/trial-balance': '/books/trial-balance', '#/gl-account': '/books/account', '#/gl-journal': '/books/journal',
+    '#/branch-results': '/books/branch-results', '#/profit-plan': '/books/profit-plan', '#/parties': '/books/parties', '#/party': '/books/party', '#/vat': '/books/vat',
     '#/journals': '/books/journals', '#/chart': '/books/chart', '#/gl-mappings': '/books/settings', '#/bank-book': '/books/bank-book', '#/books-check': '/books/check' } as Record<string, string>)[path];
   return to ? { pathname: to, params } : null;
 }
@@ -167,4 +168,28 @@ export function checkPhrase(c: Check, month: string): [string, Record<string, st
   }
   const p = P[c.key];
   return p ? [c.ok ? p[1] : p[0], v] : [c.text, {}];
+}
+
+// ── branch results, profit plan, balances, VAT ──
+export const BR_COSTS: [string, string][] = [['food_h', 'Food sent'], ['stock_change_h', 'Shelf stock change'], ['waste_h', 'Waste'], ['short_h', 'Short on delivery'], ['maintenance_h', 'Maintenance'], ['depreciation_h', 'Depreciation'], ['other_h', 'Other costs']];
+export interface BranchRow { branch_id: number | null; branch_name: string | null; sales_h: number; total_cost_h: number; result_h: number; food_cost_pct: number | null; [k: string]: number | string | null }
+export interface BranchResults { sales_link: boolean; rows: BranchRow[] }
+export interface PlanRow extends Acc { account_id: number; type: string; budget: (number | null)[]; actual: number[]; budget_total_h: number; actual_total_h: number }
+export interface Plan { year: number; branch_id: number | null; months: string[]; rows: PlanRow[]; can_edit: boolean }
+// how far the actual is from the budget, "better" when it is (income above, costs below)
+export function planGap(budget: number | null, actual: number, income: boolean): { h: number; better: boolean } | null {
+  if (budget == null) return null;
+  const d = income ? actual - budget : budget - actual;
+  return { h: d, better: d >= 0 };
+}
+export interface Party { party: string; name: string; net_h: number }
+export interface Parties { date: string; suppliers: Party[]; customers: Party[] }
+export interface PartyLedger { party: string; name: string; to: string; opening_h: number; closing_h: number; rows: (LedgerRow & Acc)[] }
+export interface VatFigures { sales_std_base_h: number; sales_std_vat_h: number; sales_zero_base_h: number; sales_adj_vat_h: number; output_h: number; purch_std_base_h: number; purch_std_vat_h: number; purch_adj_vat_h: number; input_h: number; net_h: number }
+export interface VatReturnRow { id: number; period_from: string; period_to: string; filed_date: string; reference: string | null; net_h: number; status: string; cancel_reason: string | null; paid_date: string | null; due_date: string; paid_code: string | null; paid_en: string | null; paid_ar: string | null }
+export interface Vat {
+  period: { from: string; to: string; due_date: string; kind: 'QUARTER' | 'MONTH' }; figures: VatFigures; sales_link: boolean;
+  filed: { filed_date: string; reference: string | null } | null; can: { file: boolean };
+  docs: { entry_id: number; date: string; ref: string | null; side: 'SALES' | 'PURCHASES'; memo: string | null; base_h: number | null; vat_h: number }[];
+  returns: VatReturnRow[];
 }
