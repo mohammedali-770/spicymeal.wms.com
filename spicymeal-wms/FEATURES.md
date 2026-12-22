@@ -512,8 +512,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
 - **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
-  selfie. A new phone waits for HR to approve it. Clocking works offline and is sent when the phone is back on
-  line (marked "sent late"). Drivers may clock out at any site.
+  selfie. A new phone waits for HR to approve it. The time is always the
+  real time from the server; changing the phone's clock has no effect. Clocking works offline and is sent when the
+  phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
+  off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
+  person asks for a fix. Drivers may clock out at any site.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Missed punches are fixed by a request.

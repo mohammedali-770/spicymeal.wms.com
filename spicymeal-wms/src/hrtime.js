@@ -123,7 +123,7 @@ function selfieFrom(data) {
   return { buf, ext: isJpeg ? 'jpg' : 'png' };
 }
 
-/** Clock in or out. body: kind IN|OUT, lat, lng, accuracy, selfie (base64), device_key, device_label, device_time, offline, mocked. */
+/** Clock in or out. body: kind IN|OUT, lat, lng, accuracy, selfie (base64), device_key, device_label, device_time, offline, waited_ms, mocked. */
 function punch(db, user, body) {
   const sid = myStaff(db, user);
   const s = staffRow(db, sid);
@@ -131,12 +131,13 @@ function punch(db, user, body) {
   const kind = body.kind === 'OUT' ? 'OUT' : body.kind === 'IN' ? 'IN' : null;
   if (!kind) throw bad('Clock in or clock out?');
   const devId = deviceCheck(db, sid, user, body);
-  // time: the server's, unless the phone had no internet and sends the punch later
+  // time: always the server's. The phone's clock (device_time) can be changed by anyone, so it is only kept to look at.
+  // A punch pressed with no internet says how long it waited, measured by a counter that changing the clock does not move.
   let ms = Date.now(), late = 0;
-  if (body.offline && body.device_time) {
-    const dt = Date.parse(String(body.device_time));
-    if (!Number.isFinite(dt) || dt > ms + 120e3 || dt < ms - 72 * 3600e3) throw bad('The time on this punch cannot be used. Ask your manager for a fix.');
-    ms = dt; late = 1;
+  if (body.offline) {
+    const waited = body.waited_ms;
+    if (typeof waited !== 'number' || !(waited >= 0 && waited <= 72 * 3600e3)) throw bad('The real time of this punch could not be confirmed, so it was not saved. Ask for a fix in My attendance.');
+    ms -= Math.round(waited); late = 1;
   }
   const iso = new Date(ms).toISOString();
   const open = openIn(db, sid, ms);

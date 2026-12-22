@@ -7,6 +7,8 @@ import { Alert, AppState } from 'react-native';
 import { api, ApiError, setOnSignedOut, setToken, type User } from './api';
 import { translate, type Lang } from './i18n';
 import { enqueue, flush, type QueuedAction } from './queue';
+import { sendBody } from './real-time';
+import { steadyNow } from './steady-clock';
 import { cache, prefs, queueStore, secure } from './storage';
 
 type Status = 'loading' | 'signedOut' | 'locked' | 'signedIn';
@@ -112,7 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (syncing.current) return;
     syncing.current = true;
     try {
-      const r = await flush(queueStore, (a) => api(a.method, a.path, a.body).then(() => undefined));
+      const r = await flush(queueStore, (a) => api(a.method, a.path, sendBody(a.path, a.body, steadyNow())).then(() => undefined));
       if (r.sent.length || r.refused.length) await qc.invalidateQueries();
       if (r.refused.length) {
         Alert.alert(translate(langRef.current, 'Not sent'), r.refused.map((x) => `${x.action.label}: ${translate(langRef.current, x.message)}`).join('\n'));
@@ -176,7 +178,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async send(a) {
       // Keep order: when something is already waiting, this waits behind it.
       if ((await queueStore.get()).length === 0) {
-        try { await api(a.method, a.path, a.body); return 'sent'; } catch (e) {
+        try { await api(a.method, a.path, sendBody(a.path, a.body, steadyNow())); return 'sent'; } catch (e) {
           if (!(e instanceof ApiError && (e.offline || e.status >= 500))) throw e;
         }
       }

@@ -1146,6 +1146,8 @@ const AR = {
   'This phone’s browser cannot read barcodes with the camera. Type the code below, or use Chrome on Android.': 'متصفح هذا الجوال لا يقرأ الباركود بالكاميرا. اكتب الرمز أدناه أو استخدم كروم على أندرويد.',
   'The camera is only available on the secure (https) address. Type the code below.': 'الكاميرا متاحة فقط على العنوان الآمن (https). اكتب الرمز أدناه.',
   'The camera is blocked. Allow the camera for this site, or type the code below.': 'الكاميرا محجوبة. اسمح بالكاميرا لهذا الموقع أو اكتب الرمز أدناه.', 'The camera could not be opened. Type the code below.': 'تعذّر فتح الكاميرا. اكتب الرمز أدناه.',
+  'The real time of this punch could not be confirmed, so it was not saved. Ask for a fix in My attendance.': 'تعذّر التأكد من الوقت الحقيقي لهذا التسجيل، لذلك لم يُحفظ. اطلب تصحيحًا من صفحة «حضوري».',
+  'No internet: keep this page open until the punch is sent. If you close it, ask for a fix.': 'لا يوجد إنترنت: أبقِ هذه الصفحة مفتوحة حتى يُرسل التسجيل. إذا أغلقتها فاطلب تصحيحًا.',
   'No internet connection — changes cannot be saved until it is back': 'لا يوجد اتصال بالإنترنت — لا يمكن حفظ التغييرات حتى يعود', 'Back online': 'عاد الاتصال', 'Nothing was scanned': 'لم يُمسح شيء',
   'Another item already has that barcode': 'صنف آخر لديه هذا الباركود', 'Only the administrator and the CFO can see this': 'مدير النظام والمدير المالي فقط يمكنهما رؤية هذا',
   'Only the factory manager records production': 'مدير المصنع فقط يسجّل الإنتاج', 'Invalid data': 'بيانات غير صحيحة',
