@@ -1,0 +1,37 @@
+# Builds the Android app and uploads it to Google Play (internal testing, as a draft).
+#
+# No command line needed. To start it from the browser:
+#   GitHub -> Releases -> "Draft a new release" -> "Choose a tag",
+#   type a new tag that starts with "android-" (for example android-1.0.0-1),
+#   target main -> "Publish release".
+# Expo then builds with the production profile and uploads the app bundle using the
+# submit.production settings in eas.json and the Google service account key stored in Expo.
+# The release waits as a draft in Play Console until someone starts the rollout there.
+#
+# Needed once before the first run: the app created in Play Console, and the Google
+# service account key added on expo.dev (Credentials > Android).
+#
+# With the CLI it can also be started by: eas workflow:run .eas/workflows/android-play.yml
+name: Android to Google Play
+
+on:
+  push:
+    tags:
+      - android-*
+  workflow_dispatch: {}
+
+jobs:
+  build_android:
+    name: Build Android (production)
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  submit_android:
+    name: Upload to Google Play (internal testing, draft)
+    needs: [build_android]
+    type: submit
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: production

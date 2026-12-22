@@ -131,6 +131,17 @@ Bundle id and package name: `com.firsttaste.spicymeal`.
 Start it from the browser: on GitHub open Releases, choose "Draft a new release", create a new tag that
 starts with `ios-` (for example `ios-1.0.0-1`) on `main`, and publish. Follow the run on expo.dev under Workflows.
 
+### Android to Google Play without the command line
+
+`.eas/workflows/android-play.yml` builds the Android app bundle and uploads it to Google Play (internal testing track,
+as a **draft**: nobody gets it until someone presses "Start rollout" in Play Console). Start it like the iPhone one,
+with a new tag that starts with `android-` (for example `android-1.0.0-1`) on `main`. It needs, once: the app made in
+Play Console, and a Google service account key added on expo.dev under Credentials > Android (never in this repo).
+
+Android permissions are listed in `app.json`. "Nearby devices" (Bluetooth) is there because the Epson printer library
+asks for it before any printer search on Android 12 and newer, even on the network; without it "Find printers" fails.
+Microphone and "draw over other apps" are blocked because the app does not use them.
+
 ## Every feature of the website
 
 Every role gets an **Applications** tab that lists the same applications and screens as the website's launcher
