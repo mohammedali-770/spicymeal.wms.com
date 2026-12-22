@@ -215,7 +215,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - **Staff** (`/staff`, administrator only; `lib/staff-core.ts`, `components/StaffUi.tsx`): the staff list with search and
   filters, one person (`/staff/[id]`: details, scheduling facts, schedules, history, mark as left or working again), add
   and edit (`/staff/edit`), scheduling facts (`/staff/facts`), the facts check, and importing the owner's .json staff file
-  (`/staff/import`, checked first, branches chosen for unknown workplaces) with its history.
+  (`/staff/import`, checked first, branches chosen for unknown workplaces) with its history. Workplaces (`/staff/places`,
+  `/staff/place?ref=`: shifts, own shift times, opening hours, busy days, people needed), the scheduling rules and the
+  owner's open questions (`/staff/rules`), and the staffing facts import (`/staff/facts-import`: the sheet's .json files
+  chosen together, since a phone cannot choose a folder; `sortFacts` sorts them like the website). Schedules still open
+  the website.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
