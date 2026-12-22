@@ -2153,6 +2153,8 @@ const AR: Record<string, string> = {
   'Worked out again': 'أُعيد الحساب',
   'Checked: sent to the CFO': 'تمت المراجعة وأُرسل إلى المدير المالي',
   // Payments: requests, supplier accounts, payables (native)
+  'Leave without sending?': 'المغادرة دون إرسال؟',
+  'The payment request is not sent.': 'لم يُرسل طلب الدفع.',
   'VAT': 'الضريبة',
   'overdue': 'متأخر',
   'Waiting for administrator': 'بانتظار مدير النظام',

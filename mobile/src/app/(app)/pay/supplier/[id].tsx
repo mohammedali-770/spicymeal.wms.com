@@ -30,7 +30,14 @@ export default function SupplierAcc() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/pay/suppliers'));
   const top = <TopBar title={r.data?.supplier.supplier_name ?? t('Supplier account')} icon="business" onBack={back} />;
   if (r.isPending) return <Screen>{top}<Loading /></Screen>;
-  if (r.isError) return <Screen>{top}<Failed error={r.error} retry={() => { void r.refetch(); }} /></Screen>;
+  const dates = (
+    <View style={[os.row, { flexWrap: 'wrap' }]}>
+      <T size="sm" color={color.ink2}>{t('From')}</T><DateTimeField mode="date" label={t('From')} value={from || r.data?.from || ''} onChange={setFrom} />
+      <T size="sm" color={color.ink2}>{t('To')}</T><DateTimeField mode="date" label={t('To')} value={to || r.data?.to || ''} onChange={setTo} />
+    </View>
+  );
+  // a wrong range (From after To) is refused by the server: keep the dates on screen so they can be put right
+  if (r.isError) return <Screen>{top}<View style={os.wrap}>{from || to ? dates : null}<Failed error={r.error} retry={() => { void r.refetch(); }} /></View></Screen>;
   const a = r.data, s = a.supplier, m = a.summary;
   const open = a.invoices.filter((x) => x.state !== 'PAID'), paidInv = a.invoices.filter((x) => x.state === 'PAID');
   const inv = (x: SupplierAccount['invoices'][number]) => {
@@ -60,10 +67,7 @@ export default function SupplierAcc() {
           <Info k={t('Bank')}>{[s.bank_name, s.iban ? ibanSpaced(s.iban) : ''].filter(Boolean).join('\n')}</Info>
           <Info k={t('VAT number')}>{s.vat_number}</Info>
         </Card>
-        <View style={[os.row, { flexWrap: 'wrap' }]}>
-          <T size="sm" color={color.ink2}>{t('From')}</T><DateTimeField mode="date" label={t('From')} value={from || a.from} onChange={setFrom} />
-          <T size="sm" color={color.ink2}>{t('To')}</T><DateTimeField mode="date" label={t('To')} value={to || a.to} onChange={setTo} />
-        </View>
+        {dates}
 
         <Card title={t('Invoices not paid yet')}>
           <T size="xs" muted>{t('Every one, whatever its date. Amounts without VAT.')}</T>
