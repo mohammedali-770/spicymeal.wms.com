@@ -535,6 +535,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
   are posted to the books automatically.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
+  is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
+  current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
+  can read it; employees see their own. The final settlement warns when custody is still out, but does not deduct it. It
+  is separate from sales cash and is not posted to the books. A mistake is cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
