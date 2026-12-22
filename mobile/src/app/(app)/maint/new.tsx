@@ -4,7 +4,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Choose } from '@/components/Choose';
@@ -18,13 +18,14 @@ import { useSession } from '@/lib/session';
 import { color, font, radius, space, text } from '@/lib/theme';
 
 export default function NewJob() {
+  const { asset } = useLocalSearchParams<{ asset?: string }>();
   const { t, lang, user } = useSession();
   const qc = useQueryClient();
   const role = user?.role;
   const sup = role === 'MAINT_SUPERVISOR';
   const drv = role === 'DRIVER';
   const meta = useQuery({ queryKey: ['maint', 'meta'], queryFn: () => api<Meta>('GET', '/api/maint/meta') });
-  const [v, setV] = useState({ category: drv ? 'VEHICLE' : '', title: '', description: '', priority: 'NORMAL', asset_id: '', kind: 'REQUEST', location_type: 'BRANCH', branch_id: '', tech_id: '', contractor_name: '', due_date: '' });
+  const [v, setV] = useState({ category: drv ? 'VEHICLE' : '', title: '', description: '', priority: 'NORMAL', asset_id: asset ?? '', kind: 'REQUEST', location_type: 'BRANCH', branch_id: '', tech_id: '', contractor_name: '', due_date: '' });
   const set = (k: keyof typeof v) => (x: string) => setV((o) => ({ ...o, [k]: x }));
   const [busy, setBusy] = useState(false);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/maint'));

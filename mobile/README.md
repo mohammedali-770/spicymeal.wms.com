@@ -71,6 +71,13 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   shown in a WebView with JavaScript off and nothing loaded from the internet. The website's formatting toolbar is
   not in the app; a signature with website formatting is kept unless it is changed in the app. Links open natively
   through `mailRoute` in `src/lib/mail-core.ts`.
+- **Maintenance registers:** the supervisor's Schedules (repeating work, add / edit), Licenses & Documents (expiry,
+  "Renewed", "Start renewal job", add / edit), Vehicles & Equipment (find and filter, add, move, change status, edit),
+  each asset's page (spending, the books for accounts / CFO / administrator, jobs, schedules, documents, history),
+  QR labels (shared to print), Technicians (add a login, switch on or off) and Costs (by type, place, contractor and
+  asset). Accounts get Maintenance Bills, accounts / CFO / administrator the Asset Register, and branches, managers
+  and drivers an Equipment tab. "Scan label" reads an asset's QR label with the camera (`expo-camera`) or takes a typed
+  code. Website links open these screens through `maintRoute` in `src/lib/maint-reg-core.ts`.
 - **Overviews (Administrator, CFO, Accounts, HR):** "Open my overview" and the home tile open a native overview for
   the person's role (`app/(app)/office/index.tsx`, figures from `/api/admin/home`, `/api/finance/home`, `/api/hr/home`).
   The same tiles as the website, red when something waits; tapping a tile opens that screen (native where it is built,

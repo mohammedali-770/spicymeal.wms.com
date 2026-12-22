@@ -4,16 +4,18 @@
 // - supervisor: the overview (tiles, needs attention, documents to renew, mandatory work).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaintJobCard } from '@/components/MaintJobCard';
+import { AssetCard, ScanButton } from '@/components/MaintRegUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { openScreen } from '@/components/Launcher';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { maintView, OPEN_STATES, SUP_TILES, techSections, type JobRow, type SupHome } from '@/lib/maint-core';
+import type { Asset } from '@/lib/maint-reg-core';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
@@ -47,22 +49,31 @@ function Empty({ icon, text }: { icon: string; text: string }) {
 function Requests() {
   const { t, user } = useSession();
   const insets = useSafeAreaInsets();
-  const [show, setShow] = useState<'open' | 'all'>('open');
-  const list = useQuery({ queryKey: ['maint', 'jobs', show], queryFn: () => api<JobRow[]>('GET', `/api/maint/jobs${show === 'open' ? `?status=${OPEN_STATES}` : ''}`) });
-  useFocusEffect(useCallback(() => { void list.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
+  const p = useLocalSearchParams<{ show?: string }>();
+  const [show, setShow] = useState<'open' | 'all' | 'equipment'>(p.show === 'all' || p.show === 'equipment' ? p.show : 'open');
+  const list = useQuery({ queryKey: ['maint', 'jobs', show], enabled: show !== 'equipment', queryFn: () => api<JobRow[]>('GET', `/api/maint/jobs${show === 'open' ? `?status=${OPEN_STATES}` : ''}`) });
+  const gear = useQuery({ queryKey: ['maint', 'assets'], enabled: show === 'equipment', queryFn: () => api<Asset[]>('GET', '/api/maint/assets') });
+  useFocusEffect(useCallback(() => { void (show === 'equipment' ? gear.refetch() : list.refetch()); }, [show])); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: 110 + insets.bottom }]}
-        refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => { void list.refetch(); }} tintColor={color.accent} />}>
+        refreshControl={<RefreshControl refreshing={list.isRefetching || gear.isRefetching} onRefresh={() => { void (show === 'equipment' ? gear.refetch() : list.refetch()); }} tintColor={color.accent} />}>
         <PageHead title={t('Maintenance')} sub={t('Report a problem and follow it until it is fixed')} icon="construct" />
         <View style={s.seg}>
-          {(['open', 'all'] as const).map((k) => (
+          {(['open', 'all', 'equipment'] as const).map((k) => (
             <Pressable key={k} onPress={() => setShow(k)} style={[s.segBtn, show === k && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: show === k }}>
-              <T size="sm" weight="600" color={show === k ? '#fff' : color.ink2}>{t(k === 'open' ? 'Open' : 'All')}</T>
+              <T size="sm" weight="600" color={show === k ? '#fff' : color.ink2}>{t(k === 'open' ? 'Open' : k === 'all' ? 'All' : 'Equipment')}</T>
             </Pressable>
           ))}
         </View>
-        {list.isPending ? <Loading /> : list.isError ? <Failed error={list.error} retry={() => { void list.refetch(); }} /> : list.data.length ? (
+        {show === 'equipment' ? (
+          <>
+            <View style={{ flexDirection: 'row' }}><ScanButton small /></View>
+            {gear.isPending ? <Loading /> : gear.isError ? <Failed error={gear.error} retry={() => { void gear.refetch(); }} /> : gear.data.length ? (
+              gear.data.map((a) => <AssetCard key={a.id} a={a} />)
+            ) : <Empty icon="car-outline" text={t('No vehicles or equipment are listed for you yet.')} />}
+          </>
+        ) : list.isPending ? <Loading /> : list.isError ? <Failed error={list.error} retry={() => { void list.refetch(); }} /> : list.data.length ? (
           list.data.map((j) => <MaintJobCard key={j.id} j={j} showWhere={user?.role !== 'BRANCH'} />)
         ) : <Empty icon="construct-outline" text={t(show === 'open' ? 'No open maintenance requests.' : 'No requests yet.')} />}
       </ScrollView>
@@ -113,17 +124,25 @@ function SupOverview() {
                 const on = hot && v > 0;
                 return (
                   <Pressable key={k} style={({ pressed }) => [s.tile, on && s.tileHot, pressed && { opacity: 0.8 }]} accessibilityRole="button"
-                    onPress={() => (filter ? router.push({ pathname: '/maint/jobs', params: filter }) : openScreen('#/documents', role))}>
+                    onPress={() => (filter ? router.push({ pathname: '/maint/jobs', params: filter }) : router.push({ pathname: '/maint/documents', params: { status: k === 'docs_expired' ? 'EXPIRED' : 'EXPIRING' } }))}>
                     <T size="xxl" weight="700" color={on ? '#fff' : color.ink}>{v}</T>
                     <T size="xs" numberOfLines={3} color={on ? 'rgba(255,255,255,0.9)' : color.ink3}>{t(words)}</T>
                   </Pressable>
                 );
               })}
             </View>
+            <View style={s.regs}>
+              {REGS.map(([href, words, icon]) => (
+                <Pressable key={href} onPress={() => router.push(href)} style={({ pressed }) => [s.reg, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+                  <Ionicons name={icon as never} size={18} color={color.accent} />
+                  <T size="sm" weight="600" numberOfLines={2} style={{ flexShrink: 1 }}>{t(words)}</T>
+                </Pressable>
+              ))}
+            </View>
             <Card title={t('Needs attention')} right={<Button small kind="plain" label={t('All jobs')} onPress={() => router.push('/maint/jobs')} />} bodyStyle={{ gap: space.sm }}>
               {h.data.attention.length ? h.data.attention.map((j) => <MaintJobCard key={j.id} j={j} />) : <T muted>{t('Nothing needs attention.')}</T>}
             </Card>
-            <Card title={t('Documents to renew')} right={<Button small kind="plain" label={t('Register')} onPress={() => openScreen('#/documents', role)} />} bodyStyle={{ gap: space.md }}>
+            <Card title={t('Documents to renew')} right={<Button small kind="plain" label={t('Register')} onPress={() => router.push('/maint/documents')} />} bodyStyle={{ gap: space.md }}>
               {h.data.documents.length ? h.data.documents.map((d, i) => (
                 <View key={i} style={s.line}>
                   <View style={{ flex: 1, gap: 2 }}>
@@ -137,7 +156,7 @@ function SupOverview() {
                 </View>
               )) : <T muted>{t('All documents are valid.')}</T>}
             </Card>
-            <Card title={t('Mandatory work — next 30 days')} right={<Button small kind="plain" label={t('Schedules')} onPress={() => openScreen('#/schedules', role)} />} bodyStyle={{ gap: space.md }}>
+            <Card title={t('Mandatory work — next 30 days')} right={<Button small kind="plain" label={t('Schedules')} onPress={() => router.push('/maint/schedules')} />} bodyStyle={{ gap: space.md }}>
               {h.data.upcoming.length ? h.data.upcoming.map((u, i) => (
                 <Pressable key={i} style={s.line} disabled={!u.open_job_id} onPress={() => u.open_job_id && router.push({ pathname: '/maint/[id]', params: { id: String(u.open_job_id) } })}>
                   <View style={{ flex: 1, gap: 2 }}>
@@ -163,7 +182,15 @@ function SupOverview() {
   );
 }
 
+// The supervisor's registers (the website's side menu).
+const REGS: [string, string, string][] = [
+  ['/maint/schedules', 'Schedules', 'calendar'], ['/maint/documents', 'Licenses & Documents', 'document-text'], ['/maint/assets', 'Vehicles & Equipment', 'car'],
+  ['/maint/technicians', 'Technicians', 'people'], ['/maint/costs', 'Costs', 'cash'],
+];
+
 const s = StyleSheet.create({
+  regs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  reg: { flexGrow: 1, flexBasis: '45%', flexDirection: 'row', alignItems: 'center', gap: 8, padding: space.md, borderRadius: radius.lg, backgroundColor: color.panel, borderWidth: 1, borderColor: color.line },
   wrap: { padding: space.lg, gap: space.md, paddingBottom: 60 },
   seg: { flexDirection: 'row', gap: 6 },
   segBtn: { paddingHorizontal: 16, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: color.panel, borderWidth: 1, borderColor: color.line2 },
