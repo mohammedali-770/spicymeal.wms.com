@@ -169,6 +169,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   customer's statement of account (`/books/customer/[id]`), each invoice or credit note (`/books/cust-invoice/[id]`,
   shared as a printable page; accounts write a credit note, the CFO cancels) and a new invoice
   (`/books/cust-invoice-new`, accounts).
+- **Till sales and Month-End (Finance part 6):** Till Sales from LazyWait (`/books/lazywait`: branch report, menu
+  items, sales by day, till closings and cashiers for the CFO and the administrator; accounts see the till closings,
+  review each one as fine or send it to HR, and the cashiers). Bringing in a file and the till setup stay on the
+  website. Month-End (`/books/periods`: each month open or closed with what is still open in it; accounts close and
+  reopen a month with a reason).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink, lwTabs, lwDelivery, lwAvg, chg, periodWarnings, lwWarning } from '../src/lib/books-core.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -151,4 +151,39 @@ test('customer links open natively', () => {
   assert.equal(booksRoute('#/cust-invoices/new', 'ACCOUNTANT')?.pathname, '/books/cust-invoice-new');
   assert.equal(booksRoute('#/cust-invoices/new', 'CFO')?.pathname, '/books/customers');
   assert.equal(booksRoute('#/customers', 'ADMIN'), null);
+});
+
+test('an empty VAT % is the company rate, and Arabic digits go as plain numbers', () => {
+  const l = (q: string, p: string, r: string) => ({ description: 'x', quantity: q, unit_price: p, vat_rate: r });
+  assert.equal(invTotals([l('1', '100', '')], 1500).vat, 1500, 'empty VAT % = the company rate');
+  assert.equal(invTotals([l('1', '100', '')], 500).vat, 500);
+  assert.equal(invTotals([l('١٫٥', '١٠', '١٥')]).sub, 1500, 'Arabic quantity and rate');
+  assert.deepEqual(invSend([l('٢', '10', '١٥')]), [{ description: 'x', quantity: '2', unit_price: '10.00', vat_rate: '15' }]);
+  assert.equal(invSend([l('1', '10', '')])[0].vat_rate, '', 'empty stays empty: the server uses its rate');
+});
+
+test('till sales and Month-End links open natively for the right people', () => {
+  assert.deepEqual(booksRoute('#/lazywait?tab=closings&from=2026-12-01', 'ACCOUNTANT'), { pathname: '/books/lazywait', params: { tab: 'closings', from: '2026-12-01' } });
+  assert.deepEqual(booksRoute('#/lazywait', 'CFO'), { pathname: '/books/lazywait', params: {} });
+  assert.equal(booksRoute('#/lazywait?tab=report', 'ACCOUNTANT')?.params.tab, 'closings', 'accounts see closings and cashiers only');
+  assert.equal(booksRoute('#/lazywait?tab=import', 'CFO'), null, 'bringing in a file stays on the website');
+  assert.equal(booksRoute('#/lazywait?tab=setup', 'ADMIN'), null);
+  assert.equal(booksRoute('#/periods', 'ACCOUNTANT')?.pathname, '/books/periods');
+  assert.equal(booksRoute('#/periods', 'ADMIN'), null, 'Month-End is not the administrator\'s');
+  assert.deepEqual(lwTabs('ACCOUNTANT').map(([k]) => k), ['closings', 'cashiers']);
+});
+
+test('till sales helpers', () => {
+  assert.deepEqual(lwDelivery({ Pickup: { amount_h: 5, orders: 1 }, Delivery: { amount_h: 100, orders: 2 }, 'Delivery (own drivers)': { amount_h: 50, orders: 1 } }), { amount_h: 150, orders: 3 });
+  assert.equal(lwDelivery({ Pickup: { amount_h: 5, orders: 1 } }), null);
+  assert.equal(lwAvg({ gross_h: 1000, orders: 3 }), 333);
+  assert.equal(lwAvg({ gross_h: 1000, orders: 0 }), 0);
+  assert.equal(chg(0.256), '+26%'); assert.equal(chg(-0.1), '-10%'); assert.equal(chg(null), '');
+  const p = { month: '2026-11', future: false, current: false, locked: false, open_orders: 2, not_received: 0, unchecked_invoices: 1, locked_at: null, locked_by_name: null, unlocked_at: null, unlocked_by_name: null, unlock_reason: null };
+  assert.deepEqual(periodWarnings(p), [['{n} order(s) not accepted', 2], ['{n} invoice(s) not checked', 1]]);
+});
+
+test('till sales warnings are worded in the app', () => {
+  assert.deepEqual(lwWarning({ kind: 'UNMATCHED', text: '3 LazyWait branch(es) are not matched to a branch here' }), ['{n} LazyWait branch(es) are not matched to a branch here', { n: 3 }]);
+  assert.deepEqual(lwWarning({ kind: 'GAP', text: '2 branch day(s) where gross sales are not net sales plus VAT' }), ['{n} branch day(s) where gross sales are not net sales plus VAT', { n: 2 }]);
 });
