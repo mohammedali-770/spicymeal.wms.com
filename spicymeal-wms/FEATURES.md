@@ -619,6 +619,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   cancelled with a reason, and the original stays on record. The database itself refuses to change or delete
   stock counts, deliveries, write-offs, production, cost prices and receipt photos.
 - **Secret scan.** Every change sent to GitHub is checked for passwords and keys.
+- **All or nothing.** If the connection to the database drops in the middle of saving, nothing of that action is saved and
+  the person is told to try again.
 - **Closed months are locked.** Nothing dated in a closed month can change.
 - **Automatic backups.** A full copy of the database is saved every day, and the newest 30 are kept.
 - **Where the data lives.** The live system runs on the company's own Vercel account, and its database and

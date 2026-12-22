@@ -155,14 +155,25 @@ class PgDatabase {
     this.worker = new Worker(path.join(__dirname, 'pgworker.js'), { workerData: { url, flag: this.flag.buffer, port: port2 }, transferList: [port2] });
     this.worker.unref();
     this.isPostgres = true;
+    this.asked = 0;
     this.call({ op: 'connect' });
   }
   call(msg) {
-    Atomics.store(this.flag, 0, 0);
-    this.worker.postMessage(msg);
-    if (Atomics.wait(this.flag, 0, 0, TIMEOUT_MS) === 'timed-out') throw new Error('The database did not answer in time');
-    const got = receiveMessageOnPort(this.port);
-    if (!got) throw new Error('The database sent no answer');
+    // Every question has a number and only the answer with that number is taken. Being woken is not enough: the wake-up
+    // of the previous answer can arrive after this question was asked, and an answer that came after its question timed
+    // out is still waiting here. Taking either for this answer would give every later question the wrong one.
+    const id = ++this.asked;
+    this.worker.postMessage({ ...msg, id });
+    const until = Date.now() + TIMEOUT_MS;
+    let got;
+    for (;;) {
+      Atomics.store(this.flag, 0, 0); // before looking, so an answer that arrives after the look ends the wait at once
+      while ((got = receiveMessageOnPort(this.port)) && got.message.id !== id) { /* an old answer nobody waits for */ }
+      if (got) break;
+      const left = until - Date.now();
+      if (left <= 0) throw new Error('The database did not answer in time');
+      Atomics.wait(this.flag, 0, 0, left);
+    }
     if (got.message.error) {
       const err = sqliteError(got.message.error);
       if (process.env.PG_DEBUG && msg.sql) err.message += `\n  SQL: ${msg.sql.replace(/\s+/g, ' ').slice(0, 600)}`;
