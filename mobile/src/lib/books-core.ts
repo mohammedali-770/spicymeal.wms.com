@@ -25,7 +25,8 @@ export const canBook = (role?: string) => role === 'ACCOUNTANT' || role === 'CFO
 
 // ── shapes ──
 export interface Acc { id?: number; account_id?: number | null; code?: string; name_en?: string; name_ar?: string | null; type?: string; grp?: string; active?: number; sys_key?: string | null }
-export interface Options { branches: { id: number; branch_code: string; branch_name: string }[]; accounts: (Acc & { id: number })[]; today: string }
+export interface Options { branches: { id: number; branch_code: string; branch_name: string }[]; accounts: (Acc & { id: number })[]; today: string;
+  categories?: { id: number; parent_id: number | null; name_en: string; name_ar: string | null }[]; suppliers?: { id: number; name: string }[] }
 export interface Month { month: string; sales_h: number; other_income_h: number; cost_h: number; expenses_h: number; profit_h: number }
 export interface BooksDash {
   today: string; month: string; sales_link: boolean;
@@ -84,13 +85,16 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   const params = Object.fromEntries(new URLSearchParams(q));
   const m = path.match(/^#\/gl-entry\/(\d+)$/);
   if (m) return { pathname: '/books/entry/[id]', params: { id: m[1] } };
+  const fa = path.match(/^#\/fixed-assets\/(\d+)$/);
+  if (fa) return { pathname: '/books/asset/[id]', params: { id: fa[1] } };
   const j = path.match(/^#\/journals\/(\d+)$/);
   if (j) return { pathname: '/books/jv/[id]', params: { id: j[1] } };
   if (path === '#/journals/new') return canBook(role) ? { pathname: '/books/jv-new', params } : { pathname: '/books/journals', params: {} };
   const to = ({ '#/books': '/books', '#/balance-sheet': '/books/balance-sheet', '#/profit-loss': '/books/profit-loss', '#/cash-flow': '/books/cash-flow',
     '#/trial-balance': '/books/trial-balance', '#/gl-account': '/books/account', '#/gl-journal': '/books/journal',
     '#/branch-results': '/books/branch-results', '#/profit-plan': '/books/profit-plan', '#/parties': '/books/parties', '#/party': '/books/party', '#/vat': '/books/vat',
-    '#/journals': '/books/journals', '#/chart': '/books/chart', '#/gl-mappings': '/books/settings', '#/bank-book': '/books/bank-book', '#/books-check': '/books/check' } as Record<string, string>)[path];
+    '#/journals': '/books/journals', '#/chart': '/books/chart', '#/gl-mappings': '/books/settings', '#/bank-book': '/books/bank-book', '#/books-check': '/books/check',
+    '#/petty': '/books/petty', '#/fixed-assets': '/books/fixed-assets' } as Record<string, string>)[path];
   return to ? { pathname: to, params } : null;
 }
 
@@ -193,3 +197,40 @@ export interface Vat {
   docs: { entry_id: number; date: string; ref: string | null; side: 'SALES' | 'PURCHASES'; memo: string | null; base_h: number | null; vat_h: number }[];
   returns: VatReturnRow[];
 }
+
+// ── petty cash ──
+export const PC_KIND: Record<string, string> = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
+export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for accounts', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
+export const PC_TITLE: Record<string, string> = { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' };
+export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number }
+export interface PcMove {
+  id: number; code: string; box_id: number; box_name: string; kind: string; move_date: string; amount_h: number; vat_h: number | null; book_h: number | null; status: string; description: string | null;
+  category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by_name: string | null; photos: number;
+}
+// money out of the box shows as a minus
+export const pcSigned = (m: { kind: string; amount_h: number }) => (m.kind === 'EXPENSE' || m.kind === 'RETURN' ? -m.amount_h : m.amount_h);
+// a cash count against what the books said: null when it matches or there is nothing to compare
+export function countGap(m: { kind: string; amount_h: number; book_h: number | null }): { short: boolean; h: number } | null {
+  if (m.kind !== 'COUNT' || m.book_h == null || m.amount_h === m.book_h) return null;
+  return { short: m.amount_h < m.book_h, h: Math.abs(m.amount_h - m.book_h) };
+}
+// what a person may do with a petty cash record (accounts decide and cancel; only the CFO cancels a posted one)
+export function pcCan(m: { status: string; kind: string; photos: number }, role?: string) {
+  const acc = role === 'ACCOUNTANT';
+  return { decide: acc && m.status === 'PENDING', cancel: (acc && (m.status === 'PENDING' || m.status === 'RETURNED')) || (role === 'CFO' && m.status === 'POSTED'),
+    photo: acc && m.kind === 'EXPENSE' && m.status !== 'CANCELLED' && m.photos < 3 };
+}
+
+// ── fixed assets ──
+export const FA_CAT: Record<string, string> = { VEHICLES: 'Vehicles', KITCHEN: 'Kitchen equipment', FURNITURE: 'Furniture and fittings', IT: 'Computers and devices', LEASEHOLD: 'Shop fit-out', OTHER: 'Other equipment' };
+export const FA_LOC: Record<string, string> = { HEAD_OFFICE: 'Head office', WAREHOUSE: 'Warehouse', FACTORY: 'Factory' };
+export const FA_FUND: Record<string, string> = { SUPPLIER: 'Bought on credit from a supplier', PAID: 'Paid from a bank or cash account', OPENING: 'Already owned when the books started' };
+export const FA_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { IN_USE: ['In use', 'ok'], DISPOSED: ['Sold or written off', 'plain'], CANCELLED: ['Cancelled', 'bad'] };
+export interface FaAsset {
+  id: number; code: string; name: string; category: string; status: string; branch_id: number | null; branch_name: string | null; location: string | null; acquired_date: string; life_months: number;
+  cost_h: number; vat_h: number; salvage_h: number; opening_accum_h: number; accumulated_h: number; book_value_h: number; monthly_h: number; fully_depreciated: boolean;
+  funding: string; supplier_id: number | null; supplier_name: string | null; paid_account_id: number | null; paid_code: string | null; paid_en: string | null; paid_ar: string | null;
+  invoice_no: string | null; maint_asset_id: number | null; maint_asset_name: string | null; notes: string | null; disposed_date: string | null; disposal_proceeds_h: number | null; disposal_note: string | null;
+}
+export interface FaList { assets: FaAsset[]; by_category: { category: string; count: number; book_value_h: number }[]; maint_assets: { id: number; name: string }[] }
+export interface FaDetail extends FaAsset { schedule: { month: string; amount_h: number; accumulated_h: number; book_value_h: number; booked: boolean }[]; can: { edit: boolean; dispose: boolean; cancel: boolean } }

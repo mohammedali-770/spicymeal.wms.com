@@ -71,7 +71,7 @@ export default function ProfitLossScreen() {
           return (
             <>
               <SalesNote on={d.sales_link} />
-              {two ? <AmtRow label="" values={[...d.columns.map(colName), t('Change')]} bold /> : null}
+              {two ? <AmtRow label="" values={[...d.columns.map(colName), t('Difference')]} bold /> : null}
               {PL_ORDER.map((x) => {
                 if ('line' in x) return <Card key={x.line}><AmtRow label={t(x.label)} values={vals(d.lines[x.line])} bold /></Card>;
                 const s = d.sections.find((y) => y.key === x.sec);

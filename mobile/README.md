@@ -159,6 +159,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   company or branch; the CFO sets an account's twelve monthly budgets), Supplier & Customer Balances with each one's
   account (`/books/parties`, `/books/party`), and the VAT Return (`/books/vat`: the boxes, the documents behind them, the
   returns recorded; the CFO records a return as filed or paid, cancels it, or switches monthly and quarterly).
+- **Petty cash and fixed assets (Finance part 4):** Petty Cash (`/books/petty`: the head office cash boxes and every
+  top-up, spending, count and money taken back; accounts record and post them, add receipt photos from the phone, set
+  up boxes, return or cancel with a reason; the CFO cancels a posted one) and Fixed Assets (`/books/fixed-assets`,
+  `/books/asset/[id]`: book value by kind, each asset's depreciation month by month; accounts add, change or record an
+  asset as sold or written off, the CFO cancels one entered by mistake).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

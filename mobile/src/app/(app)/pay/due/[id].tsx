@@ -69,7 +69,7 @@ export default function DuePayment() {
   const adjust = () => setSheet({
     title: t(o.can_decide ? 'Adjust the amount' : 'Ask to adjust the amount'), ok: t(o.can_decide ? 'Adjust' : 'Send to the CFO'), done: o.can_decide ? 'Amount adjusted' : 'Sent to the CFO',
     intro: `${t('Amount to pay now')}: SAR ${sar(o.payable_h)}.${o.can_decide ? '' : ` ${t('Nothing changes until the CFO approves.')}`}`,
-    fields: [{ name: 'direction', label: t('Change'), kind: 'choose', required: true, value: 'DOWN', options: [{ value: 'DOWN', label: t('Reduce — credit note or discount') }, { value: 'UP', label: t('Increase — penalty or extra charge') }] },
+    fields: [{ name: 'direction', label: t('Direction'), kind: 'choose', required: true, value: 'DOWN', options: [{ value: 'DOWN', label: t('Reduce — credit note or discount') }, { value: 'UP', label: t('Increase — penalty or extra charge') }] },
       { name: 'amount', label: t('By how much (SAR)'), kind: 'decimal', required: true }, { name: 'reason', label: t('Reason'), kind: 'long', required: true }],
     save: async (v) => { if (o.can_decide) await api('POST', `/api/due-payments/${o.id}/adjustments`, v); else await ask({ type: 'ADJUSTMENT', occurrence_id: o.id, ...v }); },
   });
