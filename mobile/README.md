@@ -71,6 +71,15 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   shown in a WebView with JavaScript off and nothing loaded from the internet. The website's formatting toolbar is
   not in the app; a signature with website formatting is kept unless it is changed in the app. Links open natively
   through `mailRoute` in `src/lib/mail-core.ts`.
+- **Overviews (Administrator, CFO, Accounts, HR):** "Open my overview" and the home tile open a native overview for
+  the person's role (`app/(app)/office/index.tsx`, figures from `/api/admin/home`, `/api/finance/home`, `/api/hr/home`).
+  The same tiles as the website, red when something waits; tapping a tile opens that screen (native where it is built,
+  otherwise the website). The administrator also sees the order cut-off, accounts and the CFO the top branches this
+  month, the HR manager the go-live note. Tiles and their rules are in `src/lib/office-core.ts`.
+- **Cash Collection:** each branch's till cash still at the branch (tick the closings, type the cash counted, a note
+  when it differs, "Record cash received"), the cash held and not in the bank yet (tick, bank account, day, slip
+  number, amount, "Record bank deposit"), and the lists of cash received and bank deposits with "Take back". Same API as
+  the website (`/api/cash`). The cash collector opens straight into it.
 - **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
   day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
   report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,
