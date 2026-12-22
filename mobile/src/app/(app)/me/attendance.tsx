@@ -2,7 +2,7 @@
 // in/out, worked time and status, the punches of a day with their selfies, and "Ask for a fix".
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,32 +16,36 @@ import { monthName, nextMonth, prevMonth, type Attendance, type Punch } from '@/
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
+// With ?staff=ID it is that person's month (the website's #/hr/attendance/ID), for HR and their manager.
 export default function MyAttendance() {
-  const { t, lang } = useSession();
+  const p = useLocalSearchParams<{ staff?: string; month?: string }>();
+  const { t, lang, user } = useSession();
+  const other = p.staff ? Number(p.staff) : null;
+  const files = ['HR_MANAGER', 'ACCOUNTANT', 'CFO', 'ADMIN'].includes(user?.role ?? '');
   const thisMonth = riyadhToday().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(p.month ?? thisMonth);
   const [day, setDay] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  const r = useQuery({ queryKey: ['me', 'attendance', month], queryFn: () => api<Attendance>('GET', `/api/hr/attendance?month=${month}`) });
+  const r = useQuery({ queryKey: ['me', 'attendance', month, other], queryFn: () => api<Attendance>('GET', `/api/hr/attendance?month=${month}${other ? `&staff_id=${other}` : ''}`) });
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const chevL = lang === 'ar' ? 'chevron-forward' : 'chevron-back';
   const chevR = lang === 'ar' ? 'chevron-back' : 'chevron-forward';
 
   const askFix = () => setSheet({
-    title: t('Ask for a fix'), ok: t('Send'), done: 'Sent',
-    intro: t('Your manager and then HR approve it. The original punches stay on record.'),
+    title: t(other ? 'Fix a day' : 'Ask for a fix'), ok: t('Send'), done: 'Sent',
+    intro: t(other ? 'HR approves it. The original punches stay on record.' : 'Your manager and then HR approve it. The original punches stay on record.'),
     fields: [
       { name: 'day', label: t('Day'), kind: 'date', required: true, value: riyadhToday() },
       { name: 'in_time', label: t('Right clock in time (optional)'), kind: 'time' },
       { name: 'out_time', label: t('Right clock out time (optional)'), kind: 'time' },
       { name: 'reason', label: t('Reason'), kind: 'long', required: true },
     ],
-    save: async (v) => { await api('POST', '/api/hr/fixes', v); },
+    save: async (v) => { await api('POST', '/api/hr/fixes', other ? { ...v, staff_id: other } : v); },
   });
 
   return (
     <Screen>
-      <TopBar title={t('My attendance')} icon="calendar" onBack={back} />
+      <TopBar title={other ? r.data?.staff.name ?? t('Attendance') : t('My attendance')} icon="calendar" onBack={back} />
       <ScrollView contentContainerStyle={s.wrap} refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { void r.refetch(); }} tintColor={color.accent} />}>
         <View style={s.month}>
           <Pressable onPress={() => setMonth(prevMonth(month))} hitSlop={10} style={s.arrow} accessibilityRole="button" accessibilityLabel={t('Previous month')}><Ionicons name={chevL} size={20} color={color.ink2} /></Pressable>
@@ -51,7 +55,10 @@ export default function MyAttendance() {
           </View>
           <Pressable onPress={() => setMonth(nextMonth(month))} disabled={month >= thisMonth} hitSlop={10} style={[s.arrow, month >= thisMonth && { opacity: 0.3 }]} accessibilityRole="button" accessibilityLabel={t('Next month')}><Ionicons name={chevR} size={20} color={color.ink2} /></Pressable>
         </View>
-        <Button icon="create-outline" kind="plain" label={t('Ask for a fix')} onPress={askFix} />
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button style={{ flex: 1 }} icon="create-outline" kind="plain" label={t(other ? 'Fix a day' : 'Ask for a fix')} onPress={askFix} />
+          {other && files ? <Button style={{ flex: 1 }} icon="person-outline" kind="plain" label={t('File')} onPress={() => router.push({ pathname: '/hr/person/[id]', params: { id: String(other) } })} /> : null}
+        </View>
 
         {r.isPending ? <Loading /> : r.isError ? (
           <View style={{ gap: space.md }}><Note tone="bad">{t(r.error.message)}</Note><Button label={t('Try again')} onPress={() => { void r.refetch(); }} /></View>

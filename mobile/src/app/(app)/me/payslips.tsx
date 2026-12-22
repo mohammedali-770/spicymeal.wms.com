@@ -12,8 +12,8 @@ import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
 export default function MyPayslips() {
-  const { run } = useLocalSearchParams<{ run?: string }>();
-  return run ? <OnePayslip run={run} /> : <List />;
+  const { run, staff } = useLocalSearchParams<{ run?: string; staff?: string }>();
+  return run ? <OnePayslip run={run} staff={staff} /> : <List />;
 }
 
 function List() {
@@ -51,9 +51,10 @@ function List() {
   );
 }
 
-function OnePayslip({ run }: { run: string }) {
+// With a staff number it is that person's payslip in a payroll (HR, accounts, CFO).
+function OnePayslip({ run, staff }: { run: string; staff?: string }) {
   const { t, lang } = useSession();
-  const r = useQuery({ queryKey: ['me', 'payslip', run], queryFn: () => api<Payslip>('GET', `/api/hr/payslip?run_id=${run}`) });
+  const r = useQuery({ queryKey: ['me', 'payslip', run, staff], queryFn: () => api<Payslip>('GET', `/api/hr/payslip?run_id=${run}${staff ? `&staff_id=${staff}` : ''}`) });
   const back = () => (router.canGoBack() ? router.back() : router.replace('/me/payslips'));
   if (r.isPending) return <Screen><TopBar title={t('Payslip')} icon="cash" onBack={back} /><Loading /></Screen>;
   if (r.isError) return <Screen><TopBar title={t('Payslip')} icon="cash" onBack={back} /><View style={{ padding: space.lg, gap: space.md }}><Note tone="bad">{t(r.error.message)}</Note><Button label={t('Try again')} onPress={() => { void r.refetch(); }} /></View></Screen>;

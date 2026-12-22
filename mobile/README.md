@@ -93,6 +93,17 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   deductions and net pay; advances, letters (and the letter itself), my documents, "Ask for an advance", "Ask for a
   letter" and "Upload a renewed document"; one request with its steps and "Cancel request". Same API as the website
   (`/api/hr/*`). Forms use `components/FormSheet.tsx`.
+- **HR, daily screens (HR manager, managers, accounts, the CFO, the administrator):** today's attendance board (my
+  team today for a manager) with each person's status, opening their month; requests waiting for me, my team's, mine
+  and all, with approve (overtime minutes can be changed) or refuse with a reason, and "Plan overtime" for a manager;
+  employees with what is missing in each file, and the employee file (details, pay and "Change pay", logins with "Make
+  an employee login" / "Link an existing login" / "Unlink", documents with add, accept, refuse, remove and open, the
+  team, phones, "Final settlement" with its figures before it goes to the CFO, history); a person's attendance with
+  "Fix a day" for HR, their leave and payslips; attendance months with "Close month" / "Reopen month"; documents
+  expiring in 30 to 180 days; phones to approve; workplaces on the map with "Use where I am" (`expo-location`). The HR
+  overview has the HR menu for each role. Screens are in `app/(app)/hr/`; website links open them through `hrRoute` in
+  `src/lib/hr-core.ts`. Payroll, advances, end of service, leave setup, HR reports and HR settings still open the
+  website (next PR).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

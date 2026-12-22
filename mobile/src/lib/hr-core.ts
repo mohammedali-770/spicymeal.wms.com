@@ -1,0 +1,100 @@
+// HR for HR, managers, accounts, the CFO and the administrator, native (the website's public/hr.js): today's board,
+// requests, employees and their files, attendance months, expiring documents, phones and workplaces.
+// Pure functions only, so they can be tested without a phone.
+
+export const isHrM = (role?: string) => role === 'HR_MANAGER';
+export const hrPay = (role?: string) => ['HR_MANAGER', 'ACCOUNTANT', 'CFO'].includes(role ?? '');
+export const hrFiles = (role?: string) => ['HR_MANAGER', 'ACCOUNTANT', 'CFO', 'ADMIN'].includes(role ?? '');
+
+// ── types (what the API sends) ──
+export interface BoardRow { staff_id: number; staff_no: string; name: string; place: string | null; shift: { label: string; from: string | null; to: string | null } | null; in: string | null; out: string | null; status: string[]; late_min: number }
+export interface Board { day: string; totals: { scheduled: number; in: number; late: number; absent: number; not_in_yet: number; leave: number; missing: number }; rows: BoardRow[] }
+export interface ReqRow { id: number; name: string | null; kind: string; label: string; data: Record<string, unknown>; created_at: string; status: string }
+export interface Person {
+  id: number; staff_no: string; name: string; name_en?: string | null; job_title: string | null; department?: string | null; place: string | null; manager_name: string | null;
+  has_login: boolean | number; doc_alert: 'EXPIRED' | 'SOON' | null; next_expiry: string | null; missing: string[]; status?: string;
+}
+export interface People { team_only?: boolean; summary: { active: number; saudi: number; without_login: number; incomplete: number }; employees: Person[] }
+export interface Salary { effective_from: string; basic_h: number; housing_h: number; transport_h: number; food_h: number; other_h: number; total_h: number; reason: string; by_name: string }
+export interface StaffDoc { id: number; label: string; number: string | null; expiry_date: string | null; alert: 'EXPIRED' | 'SOON' | null; status: string; has_file: boolean | number }
+export interface Profile {
+  name_ar?: string | null; nationality?: string | null; saudi?: number | boolean; birth_date?: string | null; gender?: 'M' | 'F' | null; mobile?: string | null;
+  emergency_name?: string | null; emergency_phone?: string | null; id_number?: string | null; passport_no?: string | null; border_no?: string | null;
+  manager_staff_id?: number | null; manager_name?: string | null; start_date?: string | null; probation_end?: string | null; contract_type?: 'FIXED' | 'OPEN' | null;
+  contract_start?: string | null; contract_end?: string | null; work_start?: string | null; work_end?: string | null; work_days?: string | null; geo_free?: number | boolean;
+  bank_name?: string | null; iban?: string | null; gosi_no?: string | null; gosi_date?: string | null;
+}
+export interface PersonFile {
+  team_view?: boolean;
+  staff: { id: number; name: string; staff_no: string; job_title: string | null; place: string | null; status: string };
+  profile: Profile | null; can: { edit: boolean; pay: boolean }; salaries?: Salary[];
+  logins: { id: number; name: string; username: string; role: string }[]; documents: StaffDoc[]; team: { id: number; name: string }[];
+  devices?: { label: string | null; status: string; decided_at: string | null; created_at: string }[]; history: { at: string; by_name: string | null; summary: string }[];
+}
+export interface MonthState { closed: boolean; ended: boolean; record: { closed_by_name: string; closed_at: string } | null; waiting: unknown[] }
+export interface MonthRow { staff_id: number; staff_no: string; name: string; place: string | null; worked_h: number; late_days: number; late_min: number; absent_days: number; missing_punch: number; leave_days: number; overtime_min: number }
+export interface Expiring { staff_id: number; staff_no: string; name: string; place: string | null; label: string; number: string | null; expiry_date: string; expired: boolean; days_left: number }
+export interface Sites { default_radius: number; places: { ref: string; label: string; site: { lat: number; lng: number; radius_m: number } | null }[] }
+export interface Phone { id: number; staff_no: string; name: string; label: string | null; created_at: string; earlier: number }
+export interface Settlement { years: number; wage_h: number; gratuity: { years: number; amount_h: number; share: number; full_h: number }; leave_days: number; leave_pay_h: number; advances_h: number; total_h: number; note: string }
+
+// ── words ──
+export const DEVICE_ST: Record<string, string> = { APPROVED: 'Approved', PENDING: 'Waiting for HR', REFUSED: 'Refused', REPLACED: 'Replaced' };
+export const LEAVE_REASONS: [string, string][] = [['RESIGNED', 'Resigned'], ['ENDED', 'Ended by the company'], ['CONTRACT_END', 'Contract ended'], ['DISMISSED_ART80', 'Dismissed under Article 80'], ['OTHER', 'Other']];
+export const ROLE_LABEL: Record<string, string> = {
+  ADMIN: 'Administrator', BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse manager', DRIVER: 'Driver', ACCOUNTANT: 'Accountant', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance supervisor',
+  TECHNICIAN: 'Technician', HR_MANAGER: 'HR manager', EMPLOYEE: 'Employee', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', GR_OFFICER: 'Government relations', SCREEN: 'Menu screen',
+};
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// "0,1,2" → ['Sun', 'Mon', 'Tue'] (words to translate)
+export const workDays = (v: string | null | undefined) => (v ? v.split(',').map((d) => DAY_SHORT[Number(d)]).filter(Boolean) : []);
+
+// The request tabs this person has, in the website's order.
+export function requestTabs(me: { role?: string; team_size?: number; staff_id?: number | null }): [string, string][] {
+  return [['', 'Waiting for me'], ...(me.team_size ? [['team', 'My team'] as [string, string]] : []), ...(me.staff_id ? [['mine', 'Mine'] as [string, string]] : []),
+    ...(me.role === 'HR_MANAGER' || me.role === 'CFO' ? [['all', 'All'] as [string, string]] : [])];
+}
+// The employee list's search: number, name or English name.
+export const personMatch = (p: Pick<Person, 'staff_no' | 'name' | 'name_en'>, q: string) => !q.trim() || `${p.staff_no} ${p.name} ${p.name_en ?? ''}`.toLowerCase().includes(q.trim().toLowerCase());
+// The edit-file form values (strings), as the website fills them.
+export function profileValues(p: Profile | null): Record<string, string> {
+  const x = p ?? {};
+  const str = (v: unknown) => (v == null ? '' : String(v));
+  return {
+    name_ar: str(x.name_ar), nationality: str(x.nationality), saudi: x.saudi ? '1' : '0', gender: str(x.gender), birth_date: str(x.birth_date), mobile: str(x.mobile),
+    emergency_name: str(x.emergency_name), emergency_phone: str(x.emergency_phone), id_number: str(x.id_number), passport_no: str(x.passport_no), border_no: str(x.border_no),
+    manager_staff_id: str(x.manager_staff_id), start_date: str(x.start_date), probation_end: str(x.probation_end), contract_type: str(x.contract_type), contract_start: str(x.contract_start),
+    contract_end: str(x.contract_end), work_start: str(x.work_start), work_end: str(x.work_end), work_days: str(x.work_days), geo_free: x.geo_free ? '1' : '0',
+    bank_name: str(x.bank_name), iban: str(x.iban), gosi_no: str(x.gosi_no), gosi_date: str(x.gosi_date),
+  };
+}
+// A typed latitude / longitude: a number within range, or null.
+export function coord(v: string, max: number): number | null {
+  const n = Number(String(v).trim().replace(',', '.'));
+  return v.trim() !== '' && Number.isFinite(n) && Math.abs(n) <= max ? n : null;
+}
+// The first of this month (where a pay change starts by default).
+export const firstOfMonth = (today: string) => `${today.slice(0, 8)}01`;
+
+// ── links from the website's addresses to the native screens ──
+export type NativeRoute = { pathname: string; params?: Record<string, string> };
+export function hrRoute(href: string, role: string | undefined): NativeRoute | null {
+  const [path, q = ''] = href.split('?');
+  const query = Object.fromEntries(new URLSearchParams(q));
+  let m: RegExpMatchArray | null;
+  if ((m = path.match(/^#\/hr\/attendance\/(\d+)$/))) return { pathname: '/me/attendance', params: { ...query, staff: m[1] } };
+  if ((m = path.match(/^#\/hr\/people\/(\d+)$/))) return { pathname: '/hr/person/[id]', params: { id: m[1] } };
+  if ((m = path.match(/^#\/hr\/requests\/(\d+)$/))) return { pathname: '/me/request/[id]', params: { id: m[1] } };
+  if ((m = path.match(/^#\/hr\/letters\/(\d+)$/))) return { pathname: '/me/letter/[id]', params: { id: m[1] } };
+  if (path === '#/hr/payslip' && query.run) return { pathname: '/me/payslips', params: { run: query.run, ...(query.staff ? { staff: query.staff } : {}) } };
+  if (path === '#/me/leave' && query.staff) return { pathname: '/me/leave', params: { staff: query.staff } };
+  if (path === '#/hr') return { pathname: '/office', params: { view: 'hr' } };
+  if (path === '#/hr/board') return { pathname: '/hr/board', params: query };
+  if (path === '#/hr/requests') return { pathname: '/hr/requests', params: query };
+  if (path === '#/hr/people') return { pathname: '/hr/people', params: query };
+  if (path === '#/hr/attendance' && hrFiles(role)) return { pathname: '/hr/months', params: query };
+  if (path === '#/hr/documents' && hrFiles(role)) return { pathname: '/hr/documents', params: query };
+  if (path === '#/hr/phones' && isHrM(role)) return { pathname: '/hr/phones' };
+  if (path === '#/hr/sites' && (isHrM(role) || role === 'ADMIN')) return { pathname: '/hr/sites' };
+  return null;
+}

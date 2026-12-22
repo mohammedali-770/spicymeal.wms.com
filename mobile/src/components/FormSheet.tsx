@@ -24,6 +24,9 @@ export interface SheetSpec {
   done: string;
 }
 
+// Thrown by save() to keep the sheet open without a message.
+export const STAY = 'form-sheet:stay';
+
 export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; onClose: () => void; onDone: (msg: string, warning?: string) => void }) {
   const { t, lang } = useSession();
   const insets = useSafeAreaInsets();
@@ -67,7 +70,10 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
       const warning = await spec.save(v, files);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onDone(spec.done, warning || undefined);
-    } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setBusy(false); }
+    } catch (e) {
+      // STAY: the person stepped back from a last check; the sheet stays open with what they typed
+      if ((e as Error).message !== STAY) Alert.alert(t('Not sent'), t((e as Error).message));
+    } finally { setBusy(false); }
   };
 
   return (
