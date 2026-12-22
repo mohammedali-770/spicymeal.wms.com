@@ -160,6 +160,7 @@ function rememberBranches(db, list) {
 const DAY_COLS = ['net_h', 'vat_h', 'gross_h', 'discounts_h', 'tips_h', 'refunds_h', 'refund_count', 'voids_h', 'void_count', 'order_count'];
 const CLOSING_COLS = ['lw_branch', 'business_date', 'terminal', 'opened_at', 'closed_at', 'opened_by', 'closed_by', 'opening_cash_h', 'sales_h', 'cash_system_h', 'cash_counted_h',
   'cards_system_h', 'cards_counted_h', 'other_system_h', 'other_counted_h', 'cash_added_h', 'cash_removed_h', 'cash_end_h', 'difference_h', 'reason', 'tenders'];
+const CLOSING_MONEY = ['sales_h', 'cash_system_h', 'cash_counted_h', 'cards_system_h', 'cards_counted_h', 'other_system_h', 'other_counted_h', 'cash_added_h', 'cash_removed_h', 'cash_end_h', 'difference_h'];
 const DETAIL_COLS = ['payments', 'sources', 'order_types', 'items'];
 const same = (a, b, cols) => cols.every((c) => (a[c] ?? null) === (b[c] ?? null));
 const sameDay = (a, b) => same(a, b, DAY_COLS) && DETAIL_COLS.every((c) => b[c] == null || b[c] === a[c]);
@@ -194,7 +195,17 @@ function save(db, user, f, ev, source, fileName) {
   for (const d of ev.days) if (d.outcome !== 'SAME') upDay.run(d.lw_branch, d.business_date, ...cols.map((c) => d[c] ?? null), impId, now());
   const upClosing = db.prepare(`INSERT INTO lw_closings (closing_id, ${CLOSING_COLS.join(', ')}, import_id, updated_at) VALUES (?,${CLOSING_COLS.map(() => '?').join(',')},?,?)
     ON CONFLICT(closing_id) DO UPDATE SET ${CLOSING_COLS.map((c) => `${c}=excluded.${c}`).join(', ')}, import_id=excluded.import_id, updated_at=excluded.updated_at`);
-  for (const c of ev.closings) if (c.outcome !== 'SAME') upClosing.run(c.closing_id, ...CLOSING_COLS.map((k) => c[k]), impId, now());
+  // "Fine" was said about the old figures: when the money changes, the closing waits for a review again. What went to HR stays there.
+  const before = db.prepare(`SELECT c.* FROM lw_closings c JOIN lw_closing_reviews r ON r.closing_id=c.closing_id WHERE c.closing_id=? AND r.status='OK' AND r.hr_action IS NULL`);
+  const unreview = db.prepare('DELETE FROM lw_closing_reviews WHERE closing_id=?');
+  for (const c of ev.closings) {
+    if (c.outcome === 'SAME') continue;
+    const old = before.get(c.closing_id);
+    upClosing.run(c.closing_id, ...CLOSING_COLS.map((k) => c[k]), impId, now());
+    if (!old || same(old, c, CLOSING_MONEY)) continue;
+    unreview.run(c.closing_id);
+    audit(db, user, 'LW_CLOSING_REVIEW', 'lw_closing', old.id, `Till closing ${old.terminal || ''} ${old.business_date} (${cashierOf(old)}): the figures changed in LazyWait, so it is to be reviewed again`);
+  }
   audit(db, user, 'LW_IMPORTED', 'lw_import', impId, `Till sales brought in from LazyWait${source === 'PUSH' ? ' (automatic)' : ''}: ${ev.days.length} day(s), ${ev.closings.length} closing(s), ${ev.summary.date_from || ''} to ${ev.summary.date_to || ''}`,
     { added: ev.summary.added, changed: ev.summary.changed, same: ev.summary.unchanged });
   return impId;
@@ -254,10 +265,15 @@ function overview(db, user, q = {}) {
   const lw = q.branch ? text(q.branch, 64) : null;
   const branches = branchRows(db);
   const days = db.prepare(`SELECT * FROM lw_days WHERE business_date BETWEEN ? AND ? ${lw ? 'AND lw_branch=?' : ''} ORDER BY business_date DESC, lw_branch`).all(...[from, to, ...(lw ? [lw] : [])]);
-  const cl = db.prepare(`SELECT lw_branch, business_date, COUNT(*) n, SUM(COALESCE(sales_h,0)) sales_h, SUM(COALESCE(cash_counted_h,0) - COALESCE(cash_system_h,0)) cash_diff_h,
+  const cl = db.prepare(`SELECT lw_branch, business_date, COUNT(*) n, SUM(COALESCE(sales_h,0)) sales_h, SUM(COALESCE(cash_counted_h - cash_system_h, 0)) cash_diff_h,
       SUM(COALESCE(difference_h,0)) diff_h FROM lw_closings WHERE business_date BETWEEN ? AND ? GROUP BY lw_branch, business_date`).all(from, to);
   const clKey = new Map(cl.map((r) => [`${r.lw_branch}|${r.business_date}`, r]));
   const byId = new Map(branches.map((b) => [b.lw_id, b]));
+  // tills closed on a day LazyWait gave no sales for: shown with no sales, so a shortage is never left out of the totals
+  const haveDay = new Set(days.map((d) => `${d.lw_branch}|${d.business_date}`));
+  const noSales = cl.filter((c) => (!lw || c.lw_branch === lw) && !haveDay.has(`${c.lw_branch}|${c.business_date}`))
+    .map((c) => ({ lw_branch: c.lw_branch, business_date: c.business_date, ...Object.fromEntries(DAY_COLS.map((k) => [k, 0])), no_sales: true }));
+  if (noSales.length) days.push(...noSales), days.sort((a, b) => b.business_date.localeCompare(a.business_date) || (a.lw_branch < b.lw_branch ? -1 : 1));
   const rows = days.filter((d) => !byId.get(d.lw_branch)?.ignored).map((d) => {
     const c = clKey.get(`${d.lw_branch}|${d.business_date}`), b = byId.get(d.lw_branch);
     return { ...d, branch_name: b?.branch_name || null, lw_name: b?.name_en || d.lw_branch, matched: !!b?.branch_id, gap_h: d.gross_h - d.net_h - d.vat_h,
@@ -267,7 +283,8 @@ function overview(db, user, q = {}) {
   const perBranch = new Map();
   for (const r of rows) {
     const k = r.lw_branch, p = perBranch.get(k) || { lw_branch: k, branch_name: r.branch_name, lw_name: r.lw_name, matched: r.matched, days: 0, net_h: 0, vat_h: 0, gross_h: 0, orders: 0, cash_diff_h: 0 };
-    p.days++; p.net_h += r.net_h; p.vat_h += r.vat_h; p.gross_h += r.gross_h; p.orders += r.order_count; p.cash_diff_h += r.cash_diff_h;
+    if (!r.no_sales) p.days++;
+    p.net_h += r.net_h; p.vat_h += r.vat_h; p.gross_h += r.gross_h; p.orders += r.order_count; p.cash_diff_h += r.cash_diff_h;
     perBranch.set(k, p);
   }
   const warnings = [];
@@ -275,6 +292,8 @@ function overview(db, user, q = {}) {
   if (unmatched.length) warnings.push({ kind: 'UNMATCHED', text: `${unmatched.length} LazyWait branch(es) are not matched to a branch here`, names: unmatched.map((b) => b.name_en || b.lw_id) });
   const gaps = rows.filter((r) => Math.abs(r.gap_h) >= 100);
   if (gaps.length) warnings.push({ kind: 'GAP', text: `${gaps.length} branch day(s) where gross sales are not net sales plus VAT` });
+  const missing = rows.filter((r) => r.no_sales).length;
+  if (missing) warnings.push({ kind: 'NO_SALES', text: `${missing} branch day(s) have till closings but no sales from LazyWait` });
   const last = db.prepare('SELECT * FROM lw_imports ORDER BY id DESC LIMIT 1').get() || null;
   return { from, to, branch: lw, settings: settingsView(db), rows, branches: [...perBranch.values()].sort((a, b) => b.gross_h - a.gross_h), all_branches: branches,
     totals: { net_h: sum('net_h'), vat_h: sum('vat_h'), gross_h: sum('gross_h'), gap_h: sum('gap_h'), orders: sum('order_count'), cash_diff_h: sum('cash_diff_h'), closed_sales_h: sum('closed_sales_h') },
@@ -320,8 +339,9 @@ function groupsView(db) {
 function saveGroups(db, user, body) {
   seeOnly(user);
   return db.tx(() => {
-    const saved = savedGroups(db);
+    const saved = savedGroups(db), view = groupsView(db);
     for (const kind of Object.keys(GROUP_KINDS)) {
+      const usual = new Map(view[kind].map((x) => [x.name, x.default_group]));   // knows the payment's kind, which the name alone does not tell
       const m = body?.[kind];
       if (m == null) continue;
       if (typeof m !== 'object' || Array.isArray(m)) throw bad('Nothing to save');
@@ -329,7 +349,7 @@ function saveGroups(db, user, body) {
       for (const [name, group] of Object.entries(m)) {
         const n = text(name, 80), gname = text(group, 40);
         if (!n) continue;
-        if (!gname || gname === defaultGroup(kind, n)) delete saved[kind][n]; else saved[kind][n] = gname;
+        if (!gname || gname === (usual.get(n) ?? defaultGroup(kind, n))) delete saved[kind][n]; else saved[kind][n] = gname;
       }
     }
     setMeta(db, 'lw.groups', JSON.stringify(saved));

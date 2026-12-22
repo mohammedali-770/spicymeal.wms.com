@@ -31,13 +31,18 @@ function unrequested(db) {
   return m;
 }
 
+// money that left for a supplier: payment requests paid, and payments of the supplier's recurring bills (the books take both off what we owe)
+const PAID_SQL = `SELECT supplier_id, paid_date AS d, total_h AS h FROM payment_requests WHERE status='PAID'
+  UNION ALL SELECT rp.supplier_id, p.paid_date, p.amount_h FROM occurrence_payments p JOIN payment_occurrences o ON o.id=p.occurrence_id
+    JOIN recurring_payments rp ON rp.id=o.recurring_payment_id WHERE p.reversed_at IS NULL AND rp.supplier_id IS NOT NULL`;
+
 function listSupplierAccounts(db, user, { search, show } = {}) {
   canSee(user);
   GL.sync(db);
   const t = today(), yearStart = `${t.slice(0, 4)}-01-01`;
   const owed = bookBalances(db, t), open = unrequested(db);
   const waiting = new Map(db.prepare("SELECT supplier_id, COUNT(*) n, SUM(total_h) h FROM payment_requests WHERE status IN ('SUBMITTED','APPROVED') GROUP BY supplier_id").all().map((r) => [r.supplier_id, r]));
-  const paid = new Map(db.prepare("SELECT supplier_id, MAX(paid_date) last, SUM(CASE WHEN paid_date>=? THEN total_h ELSE 0 END) year_h FROM payment_requests WHERE status='PAID' GROUP BY supplier_id").all(yearStart).map((r) => [r.supplier_id, r]));
+  const paid = new Map(db.prepare(`SELECT supplier_id, MAX(d) last, SUM(CASE WHEN d>=? THEN h ELSE 0 END) year_h FROM (${PAID_SQL}) x GROUP BY supplier_id`).all(yearStart).map((r) => [r.supplier_id, r]));
   const bought = new Map(db.prepare(`SELECT r.supplier_id, COUNT(*) n, MAX(r.received_date) last FROM supplier_receipts r GROUP BY r.supplier_id`).all().map((r) => [r.supplier_id, r]));
   const q = String(search || '').trim().toLowerCase().slice(0, 80);
   let rows = db.prepare('SELECT id, supplier_name, active, payment_terms_days, iban FROM suppliers ORDER BY supplier_name').all().map((s) => {
@@ -87,7 +92,7 @@ function getSupplierAccount(db, user, supplierId, q = {}) {
     today: t, from, to,
     summary: { owed_h: owed, open_invoices: openInv.length, to_check_h: sum(openInv.filter((r) => ['TO_CHECK', 'INCOMPLETE'].includes(r.state)), 'total_h'),
       ready_h: sum(openInv.filter((r) => r.state === 'MATCHED'), 'total_h'), waiting_h: sum(requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status)), 'total_h'),
-      overdue_h: sum(overdue, 'total_h'), paid_in_range_h: sum(requests.filter((r) => r.status === 'PAID' && r.paid_date >= from && r.paid_date <= to), 'total_h'),
+      overdue_h: sum(overdue, 'total_h'), paid_in_range_h: db.prepare(`SELECT COALESCE(SUM(h),0) s FROM (${PAID_SQL}) x WHERE supplier_id=? AND d BETWEEN ? AND ?`).get(s.id, from, to).s,
       bills_due_h: sum(bills.filter((b) => b.status !== 'PAID'), 'outstanding_h') },
     invoices, requests, bills,
     statement: { opening_h: -statement.opening_h, closing_h: -statement.closing_h, rows: statement.rows.map((r) => ({ d: r.d, ref: r.ref, memo: r.memo, entry_id: r.entry_id, code: r.code,

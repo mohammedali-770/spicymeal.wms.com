@@ -26,8 +26,10 @@ const canDo = (u) => [COLLECTOR, CFO, ADM].includes(u?.role);
 const seeOnly = (u) => { if (!canSee(u)) throw new AppError(403, 'Only the cash collector, the accountants, the CFO and the administrator can see cash collection'); };
 const doOnly = (u) => { if (!canDo(u)) throw new AppError(403, 'Only the cash collector, the CFO and the administrator can record cash'); };
 
+// digits typed on an Arabic or Persian keyboard are read too
+const DIGIT = (c) => (c === '٫' ? '.' : c === '٬' ? ',' : String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c) % 10));
 function amountH(v, what) {
-  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, ''));
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[٠-٩۰-۹٫٬]/g, DIGIT).replace(/,/g, ''));
   if (v === '' || v == null || !Number.isFinite(n) || n < 0 || n > 1e8) throw bad(`Enter ${what}`);
   return Math.round(n * 100);
 }

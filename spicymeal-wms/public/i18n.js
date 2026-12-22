@@ -3479,6 +3479,7 @@ const AR = {
   '{n} LazyWait branch(es) are not matched to a branch here': '{n} فرع في LazyWait غير مربوط بفرع هنا',
   'Match them': 'اربطها',
   '{n} branch day(s) where gross sales are not net sales plus VAT': '{n} يوم فرع لا يساوي فيه إجمالي المبيعات صافي المبيعات زائد الضريبة',
+  '{n} branch day(s) have till closings but no sales from LazyWait': '{n} يوم فرع فيه إغلاقات صناديق بلا مبيعات من LazyWait',
   'Last brought in': 'آخر استيراد',
   'automatic': 'تلقائي',
   'Nothing brought in from LazyWait yet. Use “Bring in a file”.': 'لم يُستورد شيء من LazyWait بعد. استخدم «استيراد ملف».',

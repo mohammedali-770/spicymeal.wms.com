@@ -192,6 +192,7 @@ Each person has their own login and sees only the applications and screens their
 - **Till closings review (CFO, administrator, accountants).** Accountants mark each closing as fine or send it
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
+  When LazyWait later changes the money on a closing marked fine, it waits for a review again.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. Accounts, the CFO and the administrator see the same screen.
@@ -318,11 +319,12 @@ Marketing → Menu Screens.
     administrator's approval cannot be matched.
   - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
-  - Money that is not a regular payment is set aside with a reason.
+  - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
+    aside, and cannot be matched to a payment as well.
   - When every line of a month is matched or set aside, the CFO closes the month.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
-  running balance that prints or exports to Excel.
+  running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
 - **Payments Dashboard.** Due and paid this week and month, overdue, what is coming in 7, 15 and 30 days, and
   breakdowns by category, cost center and who is paid.
 - **Payment Reports.** Weekly, monthly, and a side-by-side comparison of any two periods.
@@ -414,7 +416,8 @@ Marketing → Menu Screens.
   If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
 - **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
-  Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator); comparison with
+  Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
+  stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
   and Arabic.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
