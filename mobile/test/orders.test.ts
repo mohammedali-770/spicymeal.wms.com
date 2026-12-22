@@ -76,8 +76,13 @@ test('receiving starts at what was sent and lists the differences', () => {
 
 test('manager review: first review starts at requested; revising counts only changes and gives back held stock', () => {
   const o = order('SUBMITTED', [line(1, 10, null, 8), line(2, 2, null, 20)]);
-  assert.equal(reviewEditable(o, 'WAREHOUSE_MANAGER'), true);
-  assert.equal(reviewEditable(o, 'BRANCH'), false);
+  assert.equal(reviewEditable(o, 'WAREHOUSE_MANAGER', o.order_date), true);
+  assert.equal(reviewEditable(o, 'BRANCH', o.order_date), false);
+  // a rejected order: the department can still accept it, starting from what was asked, until its day has passed
+  const rej = order('REJECTED', [line(1, 10, null, 8)]);
+  assert.equal(reviewEditable(rej, 'WAREHOUSE_MANAGER', rej.order_date), true);
+  assert.equal(reviewEditable(rej, 'WAREHOUSE_MANAGER', '2999-01-01'), false);
+  assert.deepEqual([reviewStart(rej), readReview(rej, { 1: '6' }).canSave], [{ 1: '10' }, true]);
   const v = reviewStart(o);
   assert.deepEqual(v, { 1: '10', 2: '2' });
   const r = readReview(o, v);
