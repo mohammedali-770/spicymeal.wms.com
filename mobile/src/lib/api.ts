@@ -15,6 +15,8 @@ let onSignedOut: (() => void) | null = null;
 export const setToken = (t: string | null) => { token = t; };
 // For an <Image> that the server only shows to the signed-in person (a punch selfie).
 export const authSource = (path: string) => ({ uri: API_URL + path, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+// The sign-in header for a download the app fetches itself (an email's attachment).
+export const authHeaders = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
 // Called when the server says the session is over, so the app can return to the sign-in screen.
 export const setOnSignedOut = (fn: (() => void) | null) => { onSignedOut = fn; };
 
