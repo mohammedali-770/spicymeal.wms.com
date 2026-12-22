@@ -188,6 +188,13 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   what is waiting, the last 14 days issued, top branches, budgets), the Branch Scorecard (`/reports/scorecard`, also
   for accounts) and Delivery Drivers from LazyWait (`/reports/drivers`, CFO and administrator: one day, hour by hour,
   drivers by exact name, branches over any range, data quality, the hourly collection and bringing in a file).
+- **Sales Intelligence** (`/si`, CFO and administrator; `lib/si-core.ts`, `components/Si*.tsx`): the website's eleven tabs
+  (overview, sales, branches, products, discounts, delivery, customers, orders, payments, alerts, data quality) with the
+  same period, comparison, grouping and branch filters, kept in the link. Wide tables become one line per row on the
+  phone and go out whole as CSV ("Share (Excel)"); missing figures show as —, never as zero; names keep their spaces
+  (␣ ⎵). A day opens that branch's orders (`/si/day`), a driver opens their days (`/si/driver`), and an alert opens
+  its facts and follow-up (`/si/alert`). The administrator can change a branch's business-day cut-off and read LazyWait
+  again from Data quality.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
