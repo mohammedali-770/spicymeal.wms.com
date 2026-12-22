@@ -127,6 +127,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   restore and reverse); change requests (approve, reject, withdraw); documents (attach, open, remove); the cost-center
   split editor (`/pay/split`, by percentage or amount). Accounts' changes go to the CFO as on the website; possible
   duplicate payments or invoices ask the CFO for a reason. Links open them through `rcRoute` in `src/lib/rc-core.ts`.
+- **Payments, part 3 (accounts, the CFO, the administrator):** cost centres (list, search, edit for the administrator);
+  import cost centres from the company's own Excel (.xlsx) or CSV file (`/pay/cc-import`: the file is read on the phone by
+  `src/lib/sheet-read.ts` with `fflate`, the person says which column is which, the server checks the rows, rows with a
+  problem can be corrected or skipped, nothing is saved until confirmed) and the import history; expense categories and
+  subcategories (add, rename, switch off); budgets by month (spent and on order against each area's budget; the CFO
+  changes them). Links open them through `setupRoute` in `src/lib/setup-core.ts`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

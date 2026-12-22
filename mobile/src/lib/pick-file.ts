@@ -27,6 +27,10 @@ export async function pickDocument(any = false): Promise<Picked | null> {
   const a = r.canceled ? null : r.assets[0];
   if (!a) return null;
   if (a.uri.startsWith('data:')) return { data: a.uri, name: a.name };
+  if (a.uri.startsWith('blob:')) { // the web preview: read the browser's copy of the file
+    const blob = await (await fetch(a.uri)).blob();
+    return { data: await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); }), name: a.name };
+  }
   const type = a.mimeType || (any ? 'application/octet-stream' : a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : a.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
   return { data: `data:${type};base64,${await new File(a.uri).base64()}`, name: a.name };
 }
