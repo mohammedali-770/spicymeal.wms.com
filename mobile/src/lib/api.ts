@@ -1,5 +1,7 @@
 // Talks to the SpicyMeal server's JSON API, signed in with the app's token ("Authorization: Bearer").
 import Constants from 'expo-constants';
+import { heardServer } from './real-time';
+import { steadyNow } from './steady-clock';
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'https://portal.spicymeal.com.sa';
 
@@ -32,6 +34,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check the internet and try again.');
   }
+  heardServer(res.headers.get('date'), steadyNow());
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && opts.auth !== false && !opts.keepOn401) onSignedOut?.();

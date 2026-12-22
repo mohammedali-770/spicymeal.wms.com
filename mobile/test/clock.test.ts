@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY_STATUS, hmm, inNowWith, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey } from '../src/lib/clock-core.ts';
+import { heardServer, msSince, PUNCH_PATH, realNow, sendBody } from '../src/lib/real-time.ts';
 import { hasArabic, translate } from '../src/lib/i18n.ts';
 
-const input = { kind: 'IN' as const, lat: 24.7, lng: 46.6, accuracy: 12.6, selfie: 'AAAA', deviceKey: 'a'.repeat(36), deviceLabel: 'iPhone', now: new Date('2026-12-21T05:00:00Z') };
+const input = { kind: 'IN' as const, lat: 24.7, lng: 46.6, accuracy: 12.6, selfie: 'AAAA', deviceKey: 'a'.repeat(36), deviceLabel: 'iPhone', now: new Date('2026-12-21T05:00:00Z'), pressed: { ms: 1000, boot: 'b1' } };
 
 test('the punch body is what the server reads', () => {
   const b = punchBody(input);
@@ -57,4 +58,32 @@ test('a punch waiting for a signal decides the next button', () => {
   assert.equal(inNowWith(true, [p('OUT')]), false);
   assert.equal(inNowWith(false, [p('IN'), p('OUT')]), false);
   assert.equal(inNowWith(true, [{ path: '/api/driver/loaded', body: {} }]), true, 'other waiting actions do not count');
+});
+
+test('a punch that waited says how long, measured without the phone clock', () => {
+  const waiting = punchBody({ ...input, now: new Date('2020-01-01T00:00:00Z') }, true); // the phone clock was changed
+  const sent = sendBody(PUNCH_PATH, waiting, { ms: 1000 + 45 * 60e3, boot: 'b1' }) as Record<string, unknown>;
+  assert.equal(sent.waited_ms, 45 * 60e3);
+  assert.equal('pressed' in sent, false);
+  const restarted = sendBody(PUNCH_PATH, waiting, { ms: 9e6, boot: 'b2' }) as Record<string, unknown>;
+  assert.equal('waited_ms' in restarted, false, 'restarted: the wait is unknown, so the server refuses it');
+  assert.equal('waited_ms' in (sendBody(PUNCH_PATH, waiting, null) as object), false);
+  const direct = punchBody(input), other = { offline: true };
+  assert.equal(sendBody(PUNCH_PATH, direct, null), direct);
+  assert.equal(sendBody('/api/driver/pickup', other, null), other, 'other actions are sent as they are');
+});
+
+test('the clock on the screen follows the server, not the phone', () => {
+  assert.equal(realNow({ ms: 5, boot: 'b1' }), null, 'unknown before the server has answered');
+  heardServer('Mon, 21 Dec 2026 05:00:00 GMT', { ms: 1000, boot: 'b1' });
+  assert.equal(realNow({ ms: 61_000, boot: 'b1' }), Date.parse('2026-12-21T05:01:00Z'));
+  heardServer(null, { ms: 70_000, boot: 'b1' });
+  assert.equal(realNow({ ms: 61_000, boot: 'b1' }), Date.parse('2026-12-21T05:01:00Z'), 'an answer with no date changes nothing');
+  assert.equal(realNow({ ms: 61_000, boot: 'b2' }), null, 'restarted');
+  assert.equal(msSince({ ms: 10, boot: 'b' }, { ms: 5, boot: 'b' }), null);
+});
+
+test('the refusals about the real time are in Arabic', () => {
+  assert.ok(hasArabic('The real time of this punch could not be confirmed, so it was not saved. Ask for a fix in My attendance.'));
+  assert.ok(hasArabic('No internet. Connect to the internet to clock in or out.'));
 });

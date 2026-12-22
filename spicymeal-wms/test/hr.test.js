@@ -101,6 +101,27 @@ test('clock in: needs the approved phone, the selfie and being within the distan
   assert.throws(() => T.punch(c.db, u, { ...base, device_key: 'phone-one-0000000001' }), /new phone|did not approve/, 'the old phone was replaced');
 });
 
+test('clock in: the time is the real time, never the one on the phone', () => {
+  const c = setup();
+  const sid = c.person('T410');
+  const u = login(c, sid);
+  H.saveSite(c.db, c.hr, { ref: `b${c.branch}`, ...RIYADH, radius_m: 100 });
+  const base = { kind: 'IN', lat: RIYADH.lat, lng: RIYADH.lng, accuracy: 10, selfie: JPEG, device_key: 'phone-one-0000000001' };
+  const near = (iso, ms) => assert.ok(Math.abs(Date.parse(iso) - ms) < 5000, `${iso} should be about ${new Date(ms).toISOString()}`);
+  const wrong = new Date(Date.now() - 3 * 3600e3).toISOString(); // the phone's clock was put 3 hours back
+  // no internet at the press and no measured wait: the phone's clock is not believed
+  for (const waited_ms of [undefined, null, '60000', -1, 73 * 3600e3, NaN]) {
+    assert.throws(() => T.punch(c.db, u, { ...base, device_time: wrong, offline: true, waited_ms }), (e) => e.status === 400 && /real time/.test(e.message));
+  }
+  // no internet: the server's time less the measured wait
+  const p = T.punch(c.db, u, { ...base, device_time: wrong, offline: true, waited_ms: 40 * 60e3 });
+  near(p.at, Date.now() - 40 * 60e3);
+  assert.ok(p.flags.includes('SENT_LATE'));
+  // with internet: the server's time
+  const out = T.punch(c.db, u, { ...base, kind: 'OUT', device_time: wrong });
+  near(out.at, Date.now());
+});
+
 test('attendance: late, left early, absent and extra time are judged against the usual hours', () => {
   const c = setup();
   const sid = c.person('T500');

@@ -14,7 +14,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   the signal returns.
 - **Clock in and out (everyone on the staff list):** a Clock tab with one big button. It takes the phone's location
   and a live selfie from the front camera and sends them to `/api/hr/me/punch`, with the phone's key (HR approves one
-  phone per person). With no signal the punch waits on the phone and is sent later with the time it was pressed.
+  phone per person). With no signal the punch waits on the phone and is sent later. The time
+  is always the server's: the phone's clock is never used, because anyone can change it. For a punch that waited, the
+  phone measures how long it waited with a counter the clock does not touch (`modules/steady-clock`, a small native
+  module, so it needs a new build); if the phone was restarted before sending, the server refuses it and the person asks
+  for a fix.
   Employees open the app on this tab.
 - **Messages & requests:** the boxes (For me to do, Asked by me…), search, conversations as chat bubbles with the
   request's steps (I'll do it, Mark done, Pass on, Open again, Cancel), replies, putting away, and new messages or
