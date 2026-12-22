@@ -123,6 +123,42 @@ H("whatsapp", "ADMIN", {
     ["Only people who switched it on under **My notifications** get messages; Meta charges per conversation.","لا تصل الرسائل إلا لمن فعّله في **إشعاراتي**؛ وتحاسب Meta على كل محادثة."]
   ],
 });
+H("quotes", "ADMIN", {
+  title: ["Quotation Requests","طلبات عروض الأسعار"],
+  what: ["The prices the warehouse and the factory asked suppliers for. You can read them; the managers send them.","الأسعار التي طلبها المستودع والمصنع من الموردين. يمكنك الاطلاع عليها، والمدراء هم من يرسلونها."],
+  steps: [
+    ["Tap a request to see the messages and the price.","اضغط على الطلب لرؤية الرسائل والسعر."],
+    ["Set who sells each item in **Item suppliers**.","حدد من يبيع كل صنف في **موردو الأصناف**.","a[href=\"#/item-suppliers\"]"]
+  ],
+  tips: [
+    ["Connect the company number on the **WhatsApp** screen, under **Quotation requests to suppliers**.","اربط رقم الشركة في شاشة **واتساب** ضمن **طلبات عروض الأسعار للموردين**."]
+  ],
+});
+H("quotes/:id", "FACTORY WAREHOUSE_MANAGER ADMIN", {
+  title: ["Quotation request","طلب عرض سعر"],
+  what: ["One request: the message, the supplier’s answers and the price.","طلب واحد: الرسالة وردود المورد والسعر."],
+  steps: [
+    ["While the company WhatsApp is not connected, the manager presses **Open WhatsApp**, sends the text, then presses **I sent it**.","ما دام واتساب الشركة غير مربوط، يضغط المدير **فتح واتساب** ويرسل النص ثم يضغط **أرسلتها**."],
+    ["When the price comes, the manager presses **Enter the price** and compares it with the last price paid and other suppliers.","عند وصول السعر يضغط المدير **أدخل السعر** ويقارنه بآخر سعر مدفوع وبالموردين الآخرين."],
+    ["**Create purchase order** opens an order with this supplier, items and prices already filled in.","**إنشاء أمر شراء** يفتح أمرًا معبأ بهذا المورد والأصناف والأسعار."]
+  ],
+  tips: [
+    ["You can answer the supplier here for 24 hours after their last message; WhatsApp does not allow it later.","يمكن الرد على المورد من هنا خلال 24 ساعة من آخر رسالة له؛ وبعدها لا يسمح واتساب بذلك."]
+  ],
+});
+H("item-suppliers", "FACTORY WAREHOUSE_MANAGER ADMIN", {
+  title: ["Item Suppliers","موردو الأصناف"],
+  what: ["Who sells each item, and the WhatsApp number to ask for a price.","من يبيع كل صنف، ورقم الواتساب لطلب السعر."],
+  steps: [
+    ["Press **Add supplier** on an item and enter the name, WhatsApp number and contact person.","اضغط **إضافة مورد** عند الصنف وأدخل الاسم ورقم الواتساب والشخص المسؤول."],
+    ["To fill many at once, press **Download Excel**, fill it in and use **Upload Excel**.","لتعبئة أصناف كثيرة دفعة واحدة اضغط **تنزيل Excel** وعبّئه ثم استخدم **رفع Excel**.","#isdown"],
+    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"]
+  ],
+  tips: [
+    ["The first supplier of an item is used for **Suggested orders**.","المورد الأول للصنف هو المستخدم في **طلبات مقترحة**."],
+    ["An uploaded file only adds suppliers; it never removes any.","الملف المرفوع يضيف الموردين فقط ولا يحذف أحدًا."]
+  ],
+});
 H("po", "ADMIN", {
   title: ["Purchase Orders","أوامر الشراء"],
   what: ["Purchase orders from the warehouse and the factory. Large orders wait here for your approval.","أوامر الشراء من المستودع والمصنع. الطلبات الكبيرة تنتظر موافقتك هنا."],

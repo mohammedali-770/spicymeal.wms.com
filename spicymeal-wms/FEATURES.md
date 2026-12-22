@@ -116,6 +116,16 @@ Each person has their own login and sees only the applications and screens their
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
+- **Item suppliers.** Each item has its suppliers, with a WhatsApp number and a contact person. The first one is the usual
+  supplier and is used for suggested orders. Filled in by the managers or the administrator, one by one, from past
+  deliveries, or from an Excel file.
+- **Quotation requests on WhatsApp.** From a low item, the suggested orders or an empty form, the warehouse or factory
+  manager picks items and presses Send; every chosen supplier gets one message with only the items they sell. Nothing goes
+  out on its own. Answers (text, photos, PDFs) come back into the request, the manager can answer within 24 hours, saves the
+  price, compares it with the last price paid and other suppliers, and turns it into a purchase order.
+  - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
+    Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
+    the same text from their own phone, and enters the price from there.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.

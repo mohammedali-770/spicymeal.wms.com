@@ -79,6 +79,7 @@ function hints(db, user) {
   const items = db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.category,
       (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
         WHERE ri.item_id=i.id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h,
+      (SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id WHERE l.item_id=i.id AND s.active=1 ORDER BY l.position, l.supplier_id LIMIT 1) AS usual_supplier_id,
       (SELECT c.unit_cost_h FROM item_costs c WHERE c.item_id=i.id AND c.effective_from<=? ORDER BY c.effective_from DESC, c.id DESC LIMIT 1) AS cost_h,
       (SELECT r.supplier_id FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
         WHERE ri.item_id=i.id ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_supplier_id
@@ -94,7 +95,7 @@ function nextNumber(db, date) {
 }
 
 // Save a draft, or (place = true) send it for approval / approve it automatically under the limit.
-function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, notes, lines, place }) {
+function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, notes, lines, place, quote_id }) {
   mgrOnly(user);
   const wh = whOf(user);
   const items = S.itemsById(db);
@@ -143,6 +144,7 @@ function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, no
     }
     const ins = db.prepare('INSERT INTO purchase_order_items (po_id, item_id, quantity, unit_price_h) VALUES (?,?,?,?)');
     for (const [itemId, l] of clean) ins.run(po.id, itemId, l.q, l.price);
+    if (quote_id) require('./quotes').linkOrder(db, user, quote_id, { id: po.id, number: po.number, supplier_id: sid });
     if (place) {
       const limit = settings(db).approval_limit_h;
       const supplier = db.prepare('SELECT supplier_name FROM suppliers WHERE id=?').get(sid).supplier_name;
@@ -292,7 +294,8 @@ function reorderSuggestions(db, user) {
   for (const it of h.items) {
     const lv = levels.get(it.id);
     // the factory makes its own products: only suggest what it buys (raw materials or anything bought before)
-    if (wh !== 1 && lv.orderable && !it.last_supplier_id) continue;
+    const supplier = it.usual_supplier_id || it.last_supplier_id || null; // the one set under Item Suppliers, else the last one
+    if (wh !== 1 && lv.orderable && !supplier) continue;
     const have = stock.get(it.id) || 0, coming = onOrder.get(it.id) || 0;
     const daily = Math.max(0, used.get(it.id) || 0) / 28;
     const level = lv.reorder_level;
@@ -302,8 +305,8 @@ function reorderSuggestions(db, user) {
     const target = Math.max(Math.ceil(daily * (lead + cover)), (level ?? 0) + Math.ceil(daily * cover), (level ?? 0) + 1);
     const suggested = target - (have + coming);
     if (suggested <= 0) continue;
-    const key = it.last_supplier_id || 0;
-    if (!groups.has(key)) groups.set(key, { supplier_id: it.last_supplier_id || null, supplier_name: supplierName.get(it.last_supplier_id) || null, lines: [], total_h: 0 });
+    const key = supplier || 0;
+    if (!groups.has(key)) groups.set(key, { supplier_id: supplier, supplier_name: supplierName.get(supplier) || null, lines: [], total_h: 0 });
     const g = groups.get(key);
     const price = it.last_price_h ?? it.cost_h ?? null;
     g.lines.push({ item_id: it.id, item_code: it.item_code, item_name: it.item_name, item_name_ar: it.item_name_ar, unit: it.unit, stock: have, on_order: coming,

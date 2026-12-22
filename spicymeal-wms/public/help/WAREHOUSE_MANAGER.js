@@ -269,6 +269,56 @@ H("supplier", "WAREHOUSE_MANAGER", {
     ["On a phone, the barcode button scans the item.","على الجوال، زر الباركود يمسح الصنف."]
   ],
 });
+H("quotes", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["Quotation Requests","طلبات عروض الأسعار"],
+  what: ["The prices you asked suppliers for on WhatsApp, and what they answered.","الأسعار التي طلبتها من الموردين عبر واتساب، وردودهم."],
+  steps: [
+    ["Tap **Ask for a quotation** to ask one or more suppliers for a price.","اضغط **اطلب عرض سعر** لطلب السعر من مورد أو أكثر.","a[href=\"#/quotes/new\"]"],
+    ["The **Status** shows whether you are waiting for a price, have one, or already ordered.","توضح **الحالة** هل تنتظر السعر أم وصل أم تم الطلب."],
+    ["Tap a request to read the answer and save the price.","اضغط على الطلب لقراءة الرد وحفظ السعر."]
+  ],
+  tips: [
+    ["You can also start from a low item in **Inventory**, **Stock alerts** or **Suggested orders**.","يمكنك البدء أيضًا من صنف منخفض في **المخزون** أو **تنبيهات المخزون** أو **طلبات مقترحة**."],
+    ["Nothing is sent to a supplier until you press Send.","لا يُرسل شيء إلى أي مورد حتى تضغط إرسال."]
+  ],
+});
+H("quotes/new", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["Ask for a quotation","اطلب عرض سعر"],
+  what: ["Ask suppliers for a price. Each one gets a WhatsApp message with only the items they sell.","اطلب السعر من الموردين. تصل إلى كل منهم رسالة واتساب فيها الأصناف التي يبيعها فقط."],
+  steps: [
+    ["Pick the items and, if you know it, the **Quantity**.","اختر الأصناف، و**الكمية** إن كنت تعرفها.","#ql"],
+    ["Under **Send to**, untick a supplier you do not want to ask.","ضمن **إرسال إلى** أزل العلامة عن المورد الذي لا تريد سؤاله.","#qsup"],
+    ["Press **Send on WhatsApp**.","اضغط **إرسال عبر واتساب**.","#qsend"]
+  ],
+  tips: [
+    ["If an item has no supplier, press **Add its supplier** on its line.","إذا لم يكن للصنف مورد فاضغط **أضف مورده** في سطره."]
+  ],
+});
+H("quotes/:id", "FACTORY WAREHOUSE_MANAGER ADMIN", {
+  title: ["Quotation request","طلب عرض سعر"],
+  what: ["One request: the message, the supplier’s answers and the price.","طلب واحد: الرسالة وردود المورد والسعر."],
+  steps: [
+    ["While the company WhatsApp is not connected, the manager presses **Open WhatsApp**, sends the text, then presses **I sent it**.","ما دام واتساب الشركة غير مربوط، يضغط المدير **فتح واتساب** ويرسل النص ثم يضغط **أرسلتها**."],
+    ["When the price comes, the manager presses **Enter the price** and compares it with the last price paid and other suppliers.","عند وصول السعر يضغط المدير **أدخل السعر** ويقارنه بآخر سعر مدفوع وبالموردين الآخرين."],
+    ["**Create purchase order** opens an order with this supplier, items and prices already filled in.","**إنشاء أمر شراء** يفتح أمرًا معبأ بهذا المورد والأصناف والأسعار."]
+  ],
+  tips: [
+    ["You can answer the supplier here for 24 hours after their last message; WhatsApp does not allow it later.","يمكن الرد على المورد من هنا خلال 24 ساعة من آخر رسالة له؛ وبعدها لا يسمح واتساب بذلك."]
+  ],
+});
+H("item-suppliers", "FACTORY WAREHOUSE_MANAGER ADMIN", {
+  title: ["Item Suppliers","موردو الأصناف"],
+  what: ["Who sells each item, and the WhatsApp number to ask for a price.","من يبيع كل صنف، ورقم الواتساب لطلب السعر."],
+  steps: [
+    ["Press **Add supplier** on an item and enter the name, WhatsApp number and contact person.","اضغط **إضافة مورد** عند الصنف وأدخل الاسم ورقم الواتساب والشخص المسؤول."],
+    ["To fill many at once, press **Download Excel**, fill it in and use **Upload Excel**.","لتعبئة أصناف كثيرة دفعة واحدة اضغط **تنزيل Excel** وعبّئه ثم استخدم **رفع Excel**.","#isdown"],
+    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"]
+  ],
+  tips: [
+    ["The first supplier of an item is used for **Suggested orders**.","المورد الأول للصنف هو المستخدم في **طلبات مقترحة**."],
+    ["An uploaded file only adds suppliers; it never removes any.","الملف المرفوع يضيف الموردين فقط ولا يحذف أحدًا."]
+  ],
+});
 H("po", "FACTORY WAREHOUSE_MANAGER", {
   title: ["Purchase Orders","أوامر الشراء"],
   what: ["Your orders to suppliers, from draft to delivery, with suggestions of what to order.","طلباتك من الموردين من المسودة حتى التسليم، مع اقتراحات لما يجب طلبه."],
