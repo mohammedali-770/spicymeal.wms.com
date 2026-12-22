@@ -40,12 +40,13 @@ function riyadhNow(t = Date.now()) {
 }
 // The same rule runs on the screen (public/screen.js), so a screen without internet still switches on time.
 function slotMatches(s, at) {
-  if (s.from_day && at.day < s.from_day) return false;
-  if (s.to_day && at.day > s.to_day) return false;
+  const inDates = (d) => !(s.from_day && d < s.from_day) && !(s.to_day && d > s.to_day);
   const days = String(s.days || '');
-  if (s.start_time < s.end_time) return days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
-  // past midnight (22:00 to 02:00): the evening of a chosen day, and the early hours of the day after it
-  return (days.includes(String(at.dow)) && at.time >= s.start_time) || (days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
+  if (s.start_time < s.end_time) return inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
+  // past midnight (22:00 to 02:00): the evening of a chosen day, and the early hours of the day after it. Those early hours
+  // belong to the evening before, for the first and last day too: an offer whose last day is the 10th plays until 02:00 on the 11th.
+  const before = new Date(Date.parse(`${at.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  return (inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time) || (inDates(before) && days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
 }
 function playlistAt(screen, slots, at) {
   const hit = [...slots].sort((a, b) => b.id - a.id).find((s) => slotMatches(s, at));
@@ -305,6 +306,10 @@ function startUpload(db, user, body) {
 
 function addPart(db, user, mediaId, partNo, body) {
   must(user);
+  // the part and its place in the count are kept together or not at all, so a part cut off half-way can be sent again
+  return db.tx(() => keepPart(db, user, mediaId, partNo, body));
+}
+function keepPart(db, user, mediaId, partNo, body) {
   const m = db.prepare('SELECT * FROM ms_media WHERE id=?').get(id(mediaId, 'file'));
   if (!m || m.status === 'REMOVED') throw notFound('Upload not found. Start it again.');
   const n = Number(partNo);
