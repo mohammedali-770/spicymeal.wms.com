@@ -143,6 +143,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   coming up, expected against actual, breakdowns), reports by week, by month and for two periods side by side
   (`/pay/reports`), the payment calendar with reminders and a calendar file to share into the phone's own calendar
   (`/pay/calendar`), and expense alerts (`/pay/alerts`). Links open them through `payRepRoute` in `src/lib/payrep-core.ts`.
+- **The books (accounts, the CFO and the administrator):** the books dashboard (`/books`), Balance Sheet with a second
+  date to compare, Profit & Loss (one column, month by month, branch by branch, against the period before or last year),
+  Cash Flow, Trial Balance, one account's statement (`/books/account`), the General Journal and one entry with a link to
+  the record it came from (`/books/entry/[id]`). Each statement can be shared as a CSV that Excel opens. Credits are in
+  brackets. Links open them through `booksRoute` in `src/lib/books-core.ts`; manual journals, the chart of accounts and
+  the rest of Finance follow in the next parts.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
