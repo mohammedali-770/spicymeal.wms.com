@@ -118,6 +118,14 @@ test('cash collection: amounts typed with Arabic digits are read', () => {
   assert.throws(() => CC.receive(db, cfo, { closing_ids: ['TEST-1'], counted: 'abc' }), /Enter the cash/);
 });
 
+test('cash collection: the float a cashier keeps is not taken off the sales cash to collect', () => {
+  const { db, cfo } = setup();
+  load(db, cfo, file({ closings: [close('TEST-1', 113, 110, { cash_end: 110 }), close('TEST-2', 951, 951, { cash_end: 5 })] }));
+  const w = CC.view(db, cfo).waiting;
+  assert.deepEqual(Object.fromEntries(w[0].closings.map((c) => [c.closing_id, c.cash_h])), { 'TEST-1': 11000, 'TEST-2': 95100 });
+  assert.equal(CC.receive(db, cfo, { closing_ids: ['TEST-1', 'TEST-2'], counted: 1061, received_on: T }).expected_h, 106100);
+});
+
 test('supplier accounts: paid includes recurring bills paid to the supplier, less reversed ones', () => {
   const { db, acc, cfo } = setup();
   const sup = Number(db.prepare("INSERT INTO suppliers (supplier_name, active) VALUES ('TEST Landlord Co', 1)").run().lastInsertRowid);

@@ -195,7 +195,7 @@ Each person has their own login and sees only the applications and screens their
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
-  records each bank deposit with its slip number. Accounts, the CFO and the administrator see the same screen.
+  records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
   When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
   until the bank line arrives.

@@ -33,8 +33,9 @@ function amountH(v, what) {
   if (v === '' || v == null || !Number.isFinite(n) || n < 0 || n > 1e8) throw bad(`Enter ${what}`);
   return Math.round(n * 100);
 }
-// the cash a closing hands over: what the cashier counted (or, if not counted, what the system expected), less any cash left in the drawer
-const closingCash = (c) => Math.max(0, (c.cash_counted_h ?? c.cash_system_h ?? 0) - (c.cash_end_h || 0));
+// the cash a closing hands over: what the cashier counted (or, if not counted, what the system expected). LazyWait's figures are the cash sales only.
+// Each cashier has a float (custody) that stays with them: it was never part of the sales cash, so LazyWait's "cash left" (cash_end) is not taken off.
+const closingCash = (c) => Math.max(0, c.cash_counted_h ?? c.cash_system_h ?? 0);
 const branchName = (r) => r.branch_name || r.lw_name || r.lw_branch;
 
 // ───────────────────────── what the screen shows ─────────────────────────
