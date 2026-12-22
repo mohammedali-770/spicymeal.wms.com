@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coord, firstOfMonth, hrFiles, hrPay, hrRoute, isHrM, personMatch, profileValues, requestTabs, workDays } from '../src/lib/hr-core.ts';
+import { coord, deductions, firstOfMonth, nextMonths, payMonths, SETTINGS_FORM, settingsBody, settingValues, hrFiles, hrPay, hrRoute, isHrM, personMatch, profileValues, requestTabs, workDays } from '../src/lib/hr-core.ts';
 
 test('who sees what in HR, as on the website', () => {
   assert.equal(isHrM('HR_MANAGER'), true);
@@ -62,5 +62,33 @@ test("the website's HR addresses open the native screens", () => {
   assert.equal(hrRoute('#/hr/phones', 'ADMIN'), null);
   assert.equal(hrRoute('#/hr/sites', 'ADMIN')?.pathname, '/hr/sites');
   assert.equal(hrRoute('#/hr/attendance', 'BRANCH'), null);
-  assert.equal(hrRoute('#/hr/payroll', 'HR_MANAGER'), null);
+  assert.equal(hrRoute('#/hr/payroll', 'ADMIN'), null);
+});
+
+test('the pay screens open natively for HR, accounts and the CFO', () => {
+  assert.deepEqual(hrRoute('#/hr/payroll', 'HR_MANAGER'), { pathname: '/hr/payroll' });
+  assert.deepEqual(hrRoute('#/hr/payroll/4', 'CFO'), { pathname: '/hr/payrun/[id]', params: { id: '4' } });
+  assert.deepEqual(hrRoute('#/hr/advances', 'ACCOUNTANT'), { pathname: '/hr/advances' });
+  assert.deepEqual(hrRoute('#/hr/eosb', 'CFO'), { pathname: '/hr/eosb' });
+  assert.deepEqual(hrRoute('#/hr/leave-setup', 'HR_MANAGER'), { pathname: '/hr/leave-setup' });
+  assert.deepEqual(hrRoute('#/hr/reports', 'ADMIN'), { pathname: '/hr/reports' });
+  assert.deepEqual(hrRoute('#/hr/settings', 'ACCOUNTANT'), { pathname: '/hr/settings' });
+  assert.equal(hrRoute('#/hr/eosb', 'ADMIN'), null);
+  assert.equal(hrRoute('#/hr/settings', 'BRANCH'), null);
+});
+
+test('payroll months back over the new year, pauses forward', () => {
+  assert.deepEqual(payMonths('2027-02-10', 4), ['2027-02', '2027-01', '2026-12', '2026-11']);
+  assert.deepEqual(nextMonths('2026-11-30'), ['2026-11', '2026-12', '2027-01']);
+  assert.equal(deductions({ gross_h: 540000, net_h: 501250 }), 38750);
+});
+
+test('HR settings round trip: lists as text, yes/no back to true/false', () => {
+  const v = settingValues({ grace_min: 10, doc_alert_days: [90, 60, 30], late_deduct: true, company_name: null });
+  assert.deepEqual(v, { grace_min: '10', doc_alert_days: '90,60,30', late_deduct: 'true', company_name: '' });
+  assert.equal(settingsBody({ ...v, late_deduct: 'false' }).late_deduct, false);
+  // every key the website's form has, once
+  const keys = SETTINGS_FORM.flatMap(([, f]) => f.map(([k]) => k));
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(keys.length, 23);
 });
