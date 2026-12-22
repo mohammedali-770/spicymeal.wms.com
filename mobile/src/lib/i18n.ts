@@ -5062,6 +5062,10 @@ const AR: Record<string, string> = {
   'The file is imported': 'تم استيراد الملف',
   'Shifts': 'الفترات',
   'People needed': 'العدد المطلوب',
+  // Staff (native)
+  'Staffing facts': 'بيانات التوظيف',
+  'Import staffing facts': 'استيراد بيانات التوظيف',
+  'Days off, shifts, branch lists, workplace facts and rules collected in the staffing facts sheet are imported separately.': 'أيام الإجازة والفترات وقوائم الفروع وبيانات أماكن العمل والقواعد المجموعة في ورقة بيانات التوظيف تُستورد بشكل مستقل.',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

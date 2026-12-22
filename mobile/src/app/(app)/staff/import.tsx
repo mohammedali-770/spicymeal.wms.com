@@ -74,6 +74,10 @@ export default function StaffImport() {
           <Button icon="document-outline" label={file ? `${t('Choose another file')} (${file.name})` : t('Choose the staff file (.json)')} busy={busy} onPress={() => { void choose(); }} />
           <T size="xs" muted>{t('The file is checked first; nothing is saved until you press Import. Each person needs a number and a name; job, workplace and department are optional.')}</T>
         </Card>
+        <Card title={t('Staffing facts')} bodyStyle={{ gap: space.sm }}>
+          <T size="xs" muted>{t('Days off, shifts, branch lists, workplace facts and rules collected in the staffing facts sheet are imported separately.')}</T>
+          <Button small kind="plain" label={t('Import staffing facts')} onPress={() => router.push({ pathname: '/web', params: { to: '#/staff/facts-import' } })} style={{ alignSelf: 'flex-start' }} />
+        </Card>
         {problem ? <Note tone="bad">{problem}</Note> : null}
         {ev && s ? <>
           <Stats>

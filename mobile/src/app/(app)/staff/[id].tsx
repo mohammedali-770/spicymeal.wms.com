@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Failed, os } from '@/components/OrdersUi';
 import { KV } from '@/components/StaffUi';
@@ -80,10 +80,10 @@ export default function StaffPerson() {
           {sc.data?.schedules.length ? (
             <Card title={t('Schedules')}>
               {sc.data.schedules.map((x) => (
-                <View key={x.id} style={[os.line, { paddingVertical: 5 }]}>
+                <Pressable key={x.id} onPress={() => router.push({ pathname: '/web', params: { to: `#/staff/schedules/${x.id}?view=person&person=${id}` } })} accessibilityRole="button" style={[os.line, { paddingVertical: 5 }]}>
                   <View style={{ flex: 1 }}><T size="sm" weight="500">{x.name}</T><T size="xs" muted>{`${fmtDate(x.start_date)} – ${fmtDate(x.end_date)}`}</T></View>
                   <Badge label={t(x.status === 'ARCHIVED' ? 'Put away' : 'In use')} tone={x.status === 'ARCHIVED' ? 'plain' : 'ok'} />
-                </View>
+                </Pressable>
               ))}
             </Card>
           ) : null}
