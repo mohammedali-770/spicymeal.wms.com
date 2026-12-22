@@ -114,6 +114,13 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   settlements (approve, paid, cancel) and what is owed to each person; leave types, public holidays and annual leave
   balances with change, add, remove and "Opening balance"; HR reports (headcount, Saudization, staff cost); HR settings
   (read-only except for HR).
+- **Payments, part 1 (accounts, the CFO, the administrator):** payment requests by state (the CFO lands on "Waiting for
+  CFO", the administrator on approved ones above the limit); "New payment request" (pick a supplier, tick checked
+  invoices and contractor maintenance bills, VAT, due date, note, send to the CFO); one request with who to pay, bank
+  details, invoices, products, totals, sign-offs and history, and "Approve", "Approve payment" (administrator), "Return
+  to accounts" (with a reason), "Mark as paid" (from one of the company bank accounts) and "Cancel request"; supplier
+  accounts and one supplier's account (open invoices, requests, recurring bills, statement for chosen dates); the
+  payables calendar. Screens are in `app/(app)/pay/`; website links open them through `payRoute` in `src/lib/pay-core.ts`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
