@@ -53,6 +53,15 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   closing count, waste with up to 3 photos, transfers to and from other branches, and usage. Links open natively through
   `stockRoute` in `src/lib/stock-core.ts`. Finance inventory reports (stock value, item costs, food cost) come with the
   Finance step.
+- **Purchasing:** Purchase Orders (open, delivered, rejected or cancelled; suggested orders from usage for the
+  warehouse or factory manager), a new order or draft (supplier from the list or a new one, expected delivery, items
+  with quantity and price, the approval limit, Save draft or Place order), one order (items ordered and delivered,
+  deliveries, share it with the supplier, mark as sent, cancel, close, approve or reject for the administrator),
+  Receive delivery against an order, and Supplier Receiving without an order (expiry date, supplier batch and, for
+  the factory, weight). A possible duplicate delivery can be saved anyway with a reason. Accounts get Supplier
+  Invoices (filters, totals by supplier and month), one invoice (invoice number and prices, comparison with the
+  purchase order, Save & mark as checked) and the Supplier Statement Check. Links open natively through `buyRoute`
+  in `src/lib/buy-core.ts`; payment requests stay on the website until the Payments step.
 - **Me (attendance, leave, payslips, advances, letters, documents):** the month's attendance totals and days, each
   day's punches with their selfies, and "Ask for a fix"; leave balances, requests and "Ask for leave" with a medical
   report or other document (photo or PDF via `expo-image-picker` / `expo-document-picker`); payslips with earnings,

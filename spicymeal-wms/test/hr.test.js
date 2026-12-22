@@ -143,7 +143,9 @@ test('leave: annual balance builds up, overlapping and too-long leave is refused
   const start = S.addDays(D, 10);
   const r = T.askLeave(c.db, u, { type_id: annual.id, start_date: start, end_date: S.addDays(start, 4), reason: 'TEST trip' });
   assert.ok(r.days >= 4 && r.days <= 5, 'working days, not counting the day off');
-  assert.throws(() => T.askLeave(c.db, u, { type_id: annual.id, start_date: start, end_date: start }), /overlap/);
+  // a working day inside the leave (start itself may be the Friday off)
+  const inside = [0, 1, 2].map((i) => S.addDays(start, i)).find((d) => !T.isDayOff(c.db, sid, d));
+  assert.throws(() => T.askLeave(c.db, u, { type_id: annual.id, start_date: inside, end_date: inside }), /overlap/);
   assert.throws(() => T.askLeave(c.db, u, { type_id: annual.id, start_date: S.addDays(D, 40), end_date: S.addDays(D, 80) }), /available/);
   const mat = c.db.prepare("SELECT id FROM hr_leave_types WHERE code='MATERNITY'").get().id;
   assert.throws(() => T.askLeave(c.db, u, { type_id: mat, start_date: S.addDays(D, 60), end_date: S.addDays(D, 61) }), /not for this person/);
