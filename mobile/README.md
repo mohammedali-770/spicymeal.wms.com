@@ -133,6 +133,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   problem can be corrected or skipped, nothing is saved until confirmed) and the import history; expense categories and
   subcategories (add, rename, switch off); budgets by month (spent and on order against each area's budget; the CFO
   changes them). Links open them through `setupRoute` in `src/lib/setup-core.ts`.
+- **Bank statement (accounts and the CFO):** bank lines with filters (`/bank`), type in one line, one line with its
+  suggested matches and search (match to a due payment, a payment, a payment request or money from a customer; set it
+  aside; undo a match; void for the CFO), import a statement from the bank's Excel or CSV file (`/bank/import`: the
+  columns are remembered per account, duplicates are recognised, the CFO can keep a real duplicate with a reason), the
+  import history, the month's reconciliation with close and reopen for the CFO, and the bank accounts. Links open them
+  through `bankRoute` in `src/lib/bank-core.ts`. Bank Lines to Book stays with the books (step 9).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
