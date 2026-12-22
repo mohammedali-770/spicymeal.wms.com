@@ -27,6 +27,7 @@ export default function AssetDetail() {
   const { t, user } = useSession();
   const role = user?.role;
   const sup = role === 'MAINT_SUPERVISOR';
+  const jobs = role !== 'ADMIN'; // the administrator sees job summaries here but cannot open a job (as on the website)
   const a = useQuery({ queryKey: ['maint', 'asset', id], queryFn: () => api<Detail>('GET', `/api/maint/assets/${id}`) });
   const meta = useQuery({ queryKey: ['maint', 'meta'], queryFn: () => api<AMeta>('GET', '/api/maint/meta'), enabled: sup });
   const drivers = useQuery({ queryKey: ['drivers'], queryFn: () => api<{ id: number; name: string }[]>('GET', '/api/drivers'), enabled: sup });
@@ -138,7 +139,7 @@ export default function AssetDetail() {
         ) : null}
 
         <T size="lg" weight="600">{t('Jobs')}</T>
-        {d.jobs_list.length ? d.jobs_list.map((j) => <MaintJobCard key={j.id} j={j} showWhere={false} />) : <T muted>{t('No jobs yet.')}</T>}
+        {d.jobs_list.length ? d.jobs_list.map((j) => <MaintJobCard key={j.id} j={j} showWhere={false} open={jobs} />) : <T muted>{t('No jobs yet.')}</T>}
 
         {d.schedules?.length ? (
           <Card title={t('Schedules')} bodyStyle={{ gap: 0 }}>
@@ -153,7 +154,7 @@ export default function AssetDetail() {
 
         <Card title={t('History')} bodyStyle={{ gap: 0 }}>
           {d.history.length ? d.history.map((l, i) => (
-            <Line key={i} onPress={l.job_id ? () => router.push({ pathname: '/maint/[id]', params: { id: String(l.job_id) } }) : undefined}
+            <Line key={i} onPress={l.job_id && jobs ? () => router.push({ pathname: '/maint/[id]', params: { id: String(l.job_id) } }) : undefined}
               title={l.kind === 'ADDED' ? <>{t('Added at')} {placeCell(l.to_location_type, l.to_place)}</>
                 : l.kind === 'MOVED' ? <>{t('Moved')} {placeCell(l.from_location_type, l.from_place)} → {placeCell(l.to_location_type, l.to_place)}</>
                   : <>{l.from_status ? `${t(A_STATE[l.from_status]?.[0] ?? l.from_status)} → ` : ''}{t(A_STATE[l.to_status ?? '']?.[0] ?? l.to_status ?? '')}{l.job_number ? ` · ${l.job_number}` : ''}</>}
