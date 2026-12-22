@@ -56,6 +56,12 @@ export default function HrPayrun() {
     fields: [{ name: 'paid_date', label: t('Date the bank paid'), kind: 'date', required: true, value: user?.today }],
     save: async (v) => { await step({ action: 'paid', ...v }); },
   });
+  // the server keeps the reason with the cancelled payroll
+  const cancel = () => setSheet({
+    title: t('Cancel payroll {m}?', { m: month }), ok: t('Cancel payroll'), done: 'Cancelled', danger: true,
+    fields: [{ name: 'reason', label: t('Reason'), kind: 'long', required: true }],
+    save: async (v) => { await step({ action: 'cancel', reason: v.reason }); },
+  });
   const bank = () => run('bank', async () => {
     const out = await api<{ text: string }>('GET', `/api/hr/payroll/${x.id}/bank-file`);
     await shareText(out.text, `wps-${x.month}.csv`, 'text/csv', 'public.comma-separated-values-text');
@@ -77,8 +83,7 @@ export default function HrPayrun() {
           {c.approve ? <Button small icon="checkmark-done" label={t('Approve')} busy={busy === 'approve'} disabled={!!busy}
             onPress={() => sure(t('Approve payroll {m}?', { m: month }), t('Net SAR {n}. After approval it can no longer change; payslips go to everyone.', { n: sar(tt.net_h) }), t('Approve'), () => run('approve', () => step({ action: 'approve' }), 'Approved'))} /> : null}
           {c.paid ? <Button small icon="cash-outline" label={t('Mark paid')} onPress={paid} /> : null}
-          {c.cancel ? <Button small kind="plain" label={t('Cancel payroll')} busy={busy === 'cancel'} disabled={!!busy}
-            onPress={() => sure(t('Cancel payroll {m}?', { m: month }), '', t('Cancel payroll'), () => run('cancel', () => step({ action: 'cancel' }), 'Cancelled'))} /> : null}
+          {c.cancel ? <Button small kind="plain" label={t('Cancel payroll')} onPress={cancel} /> : null}
         </View>
         <Stats>
           <Stat value={sar(tt.gross_h)} label={t('Gross (SAR)')} />
