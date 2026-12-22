@@ -2,7 +2,7 @@
 // with an optional medical report or other document (photo or PDF).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,11 +15,13 @@ import { balancePhrase, hrStatus, type MyLeave } from '@/lib/me-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
+// With ?staff=ID it is that person's leave (the website's #/me/leave?staff=ID), for HR.
 export default function MyLeaveScreen() {
-  const { t, lang } = useSession();
+  const { staff } = useLocalSearchParams<{ staff?: string }>();
+  const { t, lang, user } = useSession();
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  const r = useQuery({ queryKey: ['me', 'leave'], queryFn: () => api<MyLeave>('GET', '/api/hr/leave') });
+  const r = useQuery({ queryKey: ['me', 'leave', staff], queryFn: () => api<MyLeave>('GET', `/api/hr/leave${staff ? `?staff_id=${staff}` : ''}`) });
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const chev = lang === 'ar' ? 'chevron-back' : 'chevron-forward';
@@ -35,14 +37,14 @@ export default function MyLeaveScreen() {
       { name: 'reason', label: t('Note (optional)'), kind: 'long' },
     ],
     save: async (v, files) => {
-      const out = await api<{ warning?: string }>('POST', '/api/hr/leave', { type_id: v.type_id, start_date: v.start_date, end_date: v.end_date, reason: v.reason, data: files.file?.data });
+      const out = await api<{ warning?: string }>('POST', '/api/hr/leave', { type_id: v.type_id, start_date: v.start_date, end_date: v.end_date, reason: v.reason, data: files.file?.data, staff_id: staff || undefined });
       return out.warning;
     },
   });
 
   return (
     <Screen>
-      <TopBar title={t('My leave')} icon="airplane" onBack={back} />
+      <TopBar title={staff ? r.data?.staff.name ?? t('Leave') : t('My leave')} icon="airplane" onBack={back} />
       <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: 110 + insets.bottom }]} refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { void r.refetch(); }} tintColor={color.accent} />}>
         {r.isPending ? <Loading /> : r.isError ? (
           <View style={{ gap: space.md }}><Note tone="bad">{t(r.error.message)}</Note><Button label={t('Try again')} onPress={() => { void r.refetch(); }} /></View>
@@ -80,11 +82,12 @@ export default function MyLeaveScreen() {
           </>
         )}
       </ScrollView>
-      <View style={[s.fabs, { bottom: insets.bottom + space.lg }]}>
+      {/* for someone else, only HR asks on their behalf */}
+      {!staff || user?.role === 'HR_MANAGER' ? <View style={[s.fabs, { bottom: insets.bottom + space.lg }]}>
         <Pressable onPress={ask} style={s.fab} accessibilityRole="button" disabled={!r.data}>
           <Ionicons name="airplane-outline" size={19} color="#fff" /><T weight="700" color="#fff">{t('Ask for leave')}</T>
         </Pressable>
-      </View>
+      </View> : null}
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg, warning) => { setSheet(null); void r.refetch(); Alert.alert(t(msg), warning ? t(warning) : undefined); }} />
     </Screen>
   );

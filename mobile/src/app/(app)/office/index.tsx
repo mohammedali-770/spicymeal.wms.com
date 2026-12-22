@@ -2,7 +2,7 @@
 // say what is waiting, the main action, and for accounts and the CFO the top branches this month.
 // Each tile opens its screen (natively once the app has it, else the website).
 import { useQuery } from '@tanstack/react-query';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { openScreen } from '@/components/Launcher';
@@ -11,6 +11,7 @@ import { Failed, os } from '@/components/OrdersUi';
 import { Button, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
+import { hrNav } from '@/lib/apps-core';
 import { monthName } from '@/lib/me-core';
 import { adminTiles, cutoff, financeTiles, hrTiles, officeOf, sarText, type AdminHome, type FinanceHome, type HrHome } from '@/lib/office-core';
 import { useSession } from '@/lib/session';
@@ -19,8 +20,10 @@ import { color } from '@/lib/theme';
 const PATH = { admin: '/api/admin/home', finance: '/api/finance/home', hr: '/api/hr/home' } as const;
 
 export default function Office() {
+  const { view } = useLocalSearchParams<{ view?: string }>();
   const { t, lang, user } = useSession();
-  const kind = officeOf(user?.role);
+  // ?view=hr: the HR overview (the website's #/hr) for accounts, the CFO and the administrator too
+  const kind = view === 'hr' ? 'hr' : officeOf(user?.role);
   const cfo = user?.role === 'CFO';
   const q = useQuery({ queryKey: ['office', kind], enabled: !!kind, queryFn: () => api<AdminHome & FinanceHome & HrHome>('GET', PATH[kind!]) });
   // Back from a screen that changed something (an approval, a check): the numbers are fetched again.
@@ -77,12 +80,12 @@ export default function Office() {
       {user?.role === 'HR_MANAGER' ? (
         <Note tone="info">{t('Before go-live: check the leave figures and GOSI rates in HR settings, pin each workplace on the map in Workplaces, and give each employee a login from their file.')}</Note>
       ) : null}
-      {user?.role === 'HR_MANAGER' ? (
-        <View style={[os.row, { flexWrap: 'wrap' }]}>
-          <Button small kind="plain" icon="settings-outline" label={t('HR settings')} onPress={() => open('#/hr/settings')} />
-          <Button small kind="plain" icon="location-outline" label={t('Workplaces')} onPress={() => open('#/hr/sites')} />
-        </View>
-      ) : null}
+      {/* the HR menu this person has (the website's side menu) */}
+      <View style={[os.row, { flexWrap: 'wrap' }]}>
+        {(user ? hrNav(user) : []).filter(([href]) => href.startsWith('#/hr/')).map(([href, words]) => (
+          <Button key={href} small kind="plain" label={t(words)} onPress={() => open(href)} />
+        ))}
+      </View>
     </>;
   }
 

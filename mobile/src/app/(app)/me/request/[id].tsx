@@ -7,6 +7,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-nativ
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Badge, Button, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
+import { openAttachment } from '@/lib/mail-file';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { DECISION_WORD, hmmOrDash, hrStatus, requestWhat, STEP_WORD, type HrRequest } from '@/lib/me-core';
 import { useSession } from '@/lib/session';
@@ -29,6 +30,20 @@ export default function HrRequestScreen() {
     fields: [{ name: 'reason', label: t('Reason'), kind: 'long', required: x.status === 'APPROVED' }],
     save: async (v) => { await api('POST', `/api/hr/requests/${x.id}/cancel`, v); },
   });
+  const minutes = typeof x.data.minutes === 'number' ? x.data.minutes : null;
+  const approve = () => setSheet({
+    title: t('Approve'), ok: t('Approve'), done: 'Approved',
+    fields: [
+      ...(x.kind === 'OVERTIME' && minutes != null ? [{ name: 'minutes', label: t('Minutes approved (asked: {n})', { n: minutes }), kind: 'number' as const, value: String(minutes) }] : []),
+      { name: 'note', label: t('Note (optional)'), kind: 'long' },
+    ],
+    save: async (v) => { await api('POST', `/api/hr/requests/${x.id}/decide`, { approve: true, note: v.note, minutes: v.minutes !== undefined && v.minutes !== '' ? Number(v.minutes) : undefined }); },
+  });
+  const refuse = () => setSheet({
+    title: t('Refuse'), ok: t('Refuse'), danger: true, done: 'Refused',
+    fields: [{ name: 'note', label: t('Reason'), kind: 'long', required: true }],
+    save: async (v) => { await api('POST', `/api/hr/requests/${x.id}/decide`, { approve: false, note: v.note }); },
+  });
   const kv = (k: string, v: string | null | undefined) => (v ? <View key={k} style={s.cell}><T size="xs" weight="600" muted>{t(k)}</T><T>{v}</T></View> : null);
 
   return (
@@ -43,6 +58,7 @@ export default function HrRequestScreen() {
           {kv('What', t(what.phrase, what.vars))}{kv('Reason', x.reason)}{kv('Workplace', x.place)}{kv('Asked by', x.created_by_name)}
           {kv('Letter', x.letter?.ref_no)}
         </Card>
+        {x.data.doc ? <Button kind="plain" icon="attach" label={t('Open the document')} onPress={() => { openAttachment(`/api/hr/leave/${x.id}/document`, `request-${x.id}`, '').catch((e: Error) => Alert.alert(t(e.message))); }} /> : null}
         {x.letter ? <Button kind="plain" icon="document-text-outline" label={t('Open the letter')} onPress={() => router.push({ pathname: '/me/letter/[id]', params: { id: String(x.letter!.id) } })} /> : null}
         {x.leave ? (
           <Card bodyStyle={{ gap: space.md }}>
@@ -68,6 +84,12 @@ export default function HrRequestScreen() {
             </View>
           ))}
         </Card>
+        {x.can.decide ? (
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button style={{ flex: 1 }} kind="plain" label={t('Refuse')} onPress={refuse} />
+            <Button style={{ flex: 1 }} icon="checkmark" label={t('Approve')} onPress={approve} />
+          </View>
+        ) : null}
         {x.can.cancel ? <Button kind="plain" label={t('Cancel request')} onPress={cancel} /> : null}
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); void r.refetch(); Alert.alert(t(msg)); }} />
