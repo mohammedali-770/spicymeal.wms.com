@@ -24,7 +24,7 @@ export const BOOKS_ROLES = ['ACCOUNTANT', 'CFO', 'ADMIN'];
 export const canBook = (role?: string) => role === 'ACCOUNTANT' || role === 'CFO';
 
 // ── shapes ──
-export interface Acc { id?: number; account_id?: number | null; code?: string; name_en?: string; name_ar?: string | null; type?: string; grp?: string; active?: number }
+export interface Acc { id?: number; account_id?: number | null; code?: string; name_en?: string; name_ar?: string | null; type?: string; grp?: string; active?: number; sys_key?: string | null }
 export interface Options { branches: { id: number; branch_code: string; branch_name: string }[]; accounts: (Acc & { id: number })[]; today: string }
 export interface Month { month: string; sales_h: number; other_income_h: number; cost_h: number; expenses_h: number; profit_h: number }
 export interface BooksDash {
@@ -84,7 +84,87 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   const params = Object.fromEntries(new URLSearchParams(q));
   const m = path.match(/^#\/gl-entry\/(\d+)$/);
   if (m) return { pathname: '/books/entry/[id]', params: { id: m[1] } };
+  const j = path.match(/^#\/journals\/(\d+)$/);
+  if (j) return { pathname: '/books/jv/[id]', params: { id: j[1] } };
+  if (path === '#/journals/new') return canBook(role) ? { pathname: '/books/jv-new', params } : { pathname: '/books/journals', params: {} };
   const to = ({ '#/books': '/books', '#/balance-sheet': '/books/balance-sheet', '#/profit-loss': '/books/profit-loss', '#/cash-flow': '/books/cash-flow',
-    '#/trial-balance': '/books/trial-balance', '#/gl-account': '/books/account', '#/gl-journal': '/books/journal' } as Record<string, string>)[path];
+    '#/trial-balance': '/books/trial-balance', '#/gl-account': '/books/account', '#/gl-journal': '/books/journal',
+    '#/journals': '/books/journals', '#/chart': '/books/chart', '#/gl-mappings': '/books/settings', '#/bank-book': '/books/bank-book', '#/books-check': '/books/check' } as Record<string, string>)[path];
   return to ? { pathname: to, params } : null;
+}
+
+// ── manual journals ──
+export const JV_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for the CFO', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], WITHDRAWN: ['Withdrawn', 'plain'] };
+export interface JvRow { id: number; number: string; kind: string; entry_date: string; memo: string; status: string; total_h: number; created_by_name?: string | null; reversal_of: number | null; reversed_by: number | null }
+export interface Jv extends JvRow {
+  created_at: string; decided_at: string | null; decided_by_name: string | null; decision_note: string | null; reversal_of_number: string | null; reversed_by_number: string | null;
+  lines: (Acc & { amount_h: number; branch_name: string | null; party_name: string | null; memo: string | null })[]; can: { decide: boolean; withdraw: boolean; reverse: boolean };
+}
+export interface JvLine { account_id: string; debit: string; credit: string; branch_id: string; memo: string }
+// "1,234.5" or "1234.50" in halalas; anything else is not a number
+export function parseSar(v: string): number | null {
+  const s = String(v ?? '').replace(/[,\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
+  if (!s) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return NaN;
+  return Math.round(Number(s) * 100);
+}
+export function jvTotals(lines: JvLine[]) {
+  let dr = 0, cr = 0, bad = false;
+  for (const l of lines) { const d = parseSar(l.debit), c = parseSar(l.credit); if (Number.isNaN(d) || Number.isNaN(c)) bad = true; dr += d || 0; cr += c || 0; }
+  return { dr, cr, bad, balanced: !bad && dr === cr && dr > 0 };
+}
+export const jvSend = (lines: JvLine[]) => lines.filter((l) => l.account_id || l.debit.trim() || l.credit.trim())
+  .map((l) => ({ account_id: l.account_id, debit: l.debit.trim(), credit: l.credit.trim(), branch_id: l.branch_id || null, memo: l.memo.trim() }));
+
+// ── chart of accounts, settings, bank lines to book ──
+export interface ChartAcc extends Acc { id: number; type: string; grp: string; active: number; lines: number; balance_h: number; system: boolean; note: string | null }
+export interface Chart { types: string[]; groups: Record<string, string[]>; accounts: ChartAcc[] }
+export interface Mappings {
+  fy_start_month: number;
+  categories: { id: number; parent_id: number | null; name_en: string; name_ar: string | null; active: number; account_id: number | null; default_account_id: number | null }[];
+  cost_centers: { id: number; code: string; name: string; branch: string | null; active: number; branch_id: number | null; set: boolean }[];
+  paid_from: { text: string; payments: number; total_h: number; account_id: number | null; set: boolean }[];
+}
+export interface BankBook {
+  lines: { id: number; account_name: string; txn_date: string; description: string; amount_h: number; direction: 'DEBIT' | 'CREDIT'; reference: string | null }[];
+  booked: { line_id: number; kind: 'ACCOUNT' | 'REQUEST' | 'IGNORE'; txn_date: string; description: string; amount_h: number; direction: string; acc_code: string | null; name_en: string | null; name_ar: string | null; pr_id: number | null; pr_number: string | null; note: string | null; rule_id: number | null; by_name: string | null }[];
+  rules: { id: number; contains: string; direction: 'ANY' | 'DEBIT' | 'CREDIT'; account_id: number; active: number; acc_code: string; name_en: string; name_ar: string | null }[];
+  requests: { id: number; number: string; total_h: number; paid_date: string; pay_supplier_name: string | null }[];
+}
+export const RULE_DIR: Record<string, string> = { ANY: 'Both', DEBIT: 'Money out', CREDIT: 'Money in' };
+// a bank line can be booked to any account except a bank account itself
+export const bookable = (a: Acc) => a.grp !== 'CASH' || !String(a.sys_key ?? '').startsWith('BANK:');
+
+// ── the books check ──
+export interface Check { key: string; ok: boolean; text: string; count?: number; amount_h?: number; link?: string | null; info?: boolean }
+export interface Health { month: string; locked: boolean; open: number; checks: Check[] }
+// The server writes each check in English with its numbers inside; the app words it itself so it can be translated.
+// Returns [phrase, values] for t(); an unknown check keeps the server's words.
+export function checkPhrase(c: Check, month: string): [string, Record<string, string | number>] {
+  const n = c.count ?? 0;
+  const v = { n, month };
+  const dates = c.text.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+  const P: Record<string, [string, string]> = {
+    journals: ['{n} journal(s) waiting for the CFO', 'No journals waiting for the CFO'],
+    petty: ['{n} petty cash record(s) waiting for accounts', 'No petty cash waiting'],
+    bank: ['{n} bank line(s) not yet in the books', 'Every bank line is in the books'],
+    clearing: ['Payments recorded without a known bank account', 'Every payment is tied to a bank or cash account'],
+    unpriced: ['{n} delivery(ies) in {month} without prices (booked at cost price until priced)', 'Every delivery in {month} has prices'],
+    costs: ['{n} item(s) moved without a cost price', 'Every item that moved has a cost price'],
+    invoices: ['{n} supplier invoice(s) in {month} not checked yet', 'Supplier invoices in {month} are checked'],
+    branch_counts: ['{n} branch(es) with no stock count in {month}: their shelf stock keeps the earlier figure', 'Every branch that received stock counted it in {month}'],
+    estimates: ['{n} recurring bill(s) in {month} booked at the estimate: enter the real bill', 'Recurring bills in {month} have their real amounts'],
+    cc_branch: ['{n} cost center(s) not tied to a branch (their costs show under head office)', 'Cost centers are tied to branches'],
+    stock_value: ['Stock in the books differs from the Stock Value report (stock dated back, or items without a cost price)', 'Stock in the books agrees with the Stock Value report'],
+    opening: ['Opening balances are waiting to be moved to capital and retained earnings', 'Opening balances are cleared'],
+    till_sales: ['{n} branch day(s) in {month} with no till sales from LazyWait yet (the CFO brings them in)', 'Till sales from LazyWait are in for every branch day of {month}'],
+  };
+  if (c.key === 'vat' && dates.length >= 2) {
+    const w = { from: dates[0] ?? '', to: dates[1] ?? '', due: dates[2] ?? '' };
+    if (/is recorded/.test(c.text)) return ['VAT return for {from} to {to} is recorded', w];
+    if (/^No VAT/.test(c.text)) return ['No VAT in {from} to {to}', w];
+    return ['VAT return for {from} to {to} is not recorded yet (due {due})', w];
+  }
+  const p = P[c.key];
+  return p ? [c.ok ? p[1] : p[0], v] : [c.text, {}];
 }

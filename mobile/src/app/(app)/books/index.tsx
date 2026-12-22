@@ -6,7 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { openScreen } from '@/components/Launcher';
-import { AmtRow, BooksNav, RefreshBooks, SalesNote } from '@/components/BooksUi';
+import { AmtRow, BooksNav, LedgerNav, RefreshBooks, SalesNote } from '@/components/BooksUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Stat } from '@/components/StockUi';
 import { Card, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
@@ -70,6 +70,7 @@ export default function BooksHome() {
               <Card title={t('Cash and bank accounts')}>
                 {d.cash.length ? d.cash.map((c) => <AmtRow key={c.account_id} acc={c} from={mFrom} to={d.today} values={[c.balance_h]} bold />) : <T size="sm" muted>{t('No money recorded in any bank or cash account yet.')}</T>}
               </Card>
+              <Card title={t('Bookkeeping')}><LedgerNav except="" /></Card>
               <T size="xs" muted>{t('The books are kept up to date by themselves from every record in the system. Closed months never change; anything changed later is booked as a correction in the first open month.')}</T>
             </>
           );

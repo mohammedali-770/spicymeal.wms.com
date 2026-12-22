@@ -20,6 +20,14 @@ export function BooksNav({ except }: { except: string }) {
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 
+// the bookkeeping screens: manual journals, chart, settings, bank lines to book, books check
+export function LedgerNav({ except }: { except: string }) {
+  const { t } = useSession();
+  const all: [string, string, Icon][] = [['/books/journals', 'Manual Journals', 'create-outline'], ['/books/chart', 'Chart of Accounts', 'list-circle-outline'], ['/books/settings', 'Books Settings', 'settings-outline'],
+    ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline']];
+  return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
+}
+
 // accounts and the CFO can ask the server to bring the books up to date (it also does so by itself)
 export function RefreshBooks() {
   const { t, user } = useSession();
@@ -57,13 +65,23 @@ export function AmtRow({ label, acc, from, to, values, bold, indent, sub }: { la
   const { lang } = useSession();
   const open = acc?.account_id ?? acc?.id;
   const name = acc ? accLabel(acc, lang) : label ?? '';
-  const body = (
+  const many = values.length > 2;
+  const cells = values.map((v, i) => <T key={i} weight={bold ? '700' : '500'} style={{ minWidth: many ? 0 : 86, flexGrow: many ? 1 : 0, flexBasis: many ? 0 : 'auto', textAlign: 'right' }} color={typeof v === 'number' && v < 0 ? color.bad : undefined}>{typeof v === 'number' ? amt(v) : v}</T>);
+  // three or more amounts (a comparison, or with the share of sales) go on their own line under the name, so a narrow
+  // phone never cuts them or the name
+  const body = many ? (
+    <View style={[{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line, gap: 4 }, indent && { paddingStart: space.md }]}>
+      {name ? <T weight={bold ? '700' : '400'} color={open ? color.accent : undefined}>{name}</T> : null}
+      {sub ? <T size="xs" muted>{sub}</T> : null}
+      <View style={{ flexDirection: 'row', gap: space.sm }}>{cells}</View>
+    </View>
+  ) : (
     <View style={[os.line, indent && { paddingStart: space.md }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <T weight={bold ? '700' : '400'} color={open ? color.accent : undefined}>{name}</T>
         {sub ? <T size="xs" muted>{sub}</T> : null}
       </View>
-      {values.map((v, i) => <T key={i} weight={bold ? '700' : '500'} style={{ minWidth: 86, textAlign: 'right' }} color={typeof v === 'number' && v < 0 ? color.bad : undefined}>{typeof v === 'number' ? amt(v) : v}</T>)}
+      {cells}
     </View>
   );
   return open ? <Pressable onPress={() => router.push({ pathname: '/books/account', params: { account_id: String(open), from: from ?? '', to: to ?? '' } })} accessibilityRole="button">{body}</Pressable> : body;
