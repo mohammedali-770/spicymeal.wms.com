@@ -85,6 +85,11 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   const params = Object.fromEntries(new URLSearchParams(q));
   const m = path.match(/^#\/gl-entry\/(\d+)$/);
   if (m) return { pathname: '/books/entry/[id]', params: { id: m[1] } };
+  const ci = path.match(/^#\/cust-invoices\/(\d+)$/);
+  if (ci) return { pathname: '/books/cust-invoice/[id]', params: { id: ci[1] } };
+  if (path === '#/cust-invoices/new') return role === 'ACCOUNTANT' ? { pathname: '/books/cust-invoice-new', params } : { pathname: '/books/customers', params: { tab: 'invoices' } };
+  const cu = path.match(/^#\/customers\/(\d+)$/);
+  if (cu) return { pathname: '/books/customer/[id]', params: { ...params, id: cu[1] } };
   const fa = path.match(/^#\/fixed-assets\/(\d+)$/);
   if (fa) return { pathname: '/books/asset/[id]', params: { id: fa[1] } };
   const j = path.match(/^#\/journals\/(\d+)$/);
@@ -94,7 +99,7 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
     '#/trial-balance': '/books/trial-balance', '#/gl-account': '/books/account', '#/gl-journal': '/books/journal',
     '#/branch-results': '/books/branch-results', '#/profit-plan': '/books/profit-plan', '#/parties': '/books/parties', '#/party': '/books/party', '#/vat': '/books/vat',
     '#/journals': '/books/journals', '#/chart': '/books/chart', '#/gl-mappings': '/books/settings', '#/bank-book': '/books/bank-book', '#/books-check': '/books/check',
-    '#/petty': '/books/petty', '#/fixed-assets': '/books/fixed-assets' } as Record<string, string>)[path];
+    '#/petty': '/books/petty', '#/fixed-assets': '/books/fixed-assets', '#/receivables': '/books/customers' } as Record<string, string>)[path];
   return to ? { pathname: to, params } : null;
 }
 
@@ -236,3 +241,57 @@ export interface FaAsset {
 }
 export interface FaList { assets: FaAsset[]; by_category: { category: string; count: number; book_value_h: number }[]; maint_assets: { id: number; name: string }[] }
 export interface FaDetail extends FaAsset { schedule: { month: string; amount_h: number; accumulated_h: number; book_value_h: number; booked: boolean }[]; can: { edit: boolean; dispose: boolean; cancel: boolean } }
+
+// ── customers (receivables) ──
+export const AR_TABS: [string, string][] = [['customers', 'Customers'], ['invoices', 'Invoices'], ['receipts', 'Money received'], ['aging', 'Aging']];
+export const AGING: [string, string][] = [['current', 'Not due yet'], ['d30', '1–30 days late'], ['d60', '31–60 days'], ['d90', '61–90 days'], ['older', 'Over 90 days']];
+export const ST_KIND: Record<string, string> = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received' };
+export interface Customer {
+  id: number; name: string; vat_number: string | null; cr_number: string | null; contact_name: string | null; phone: string | null; email: string | null; address: string | null;
+  credit_days: number | null; credit_limit_h: number | null; active: number; owed_h: number; overdue_h: number; open_invoices: number;
+}
+export interface CustInvoiceRow { id: number; number: string; kind: string; status: string; invoice_date: string; due_date: string | null; customer_id: number; customer_name: string; einvoice_no: string | null; subtotal_h: number; vat_h: number; total_h: number; open_h: number; overdue: boolean }
+export interface CustLine { description: string; quantity: number; unit_price_h: number; vat_rate_bp: number; amount_h: number; vat_h: number }
+export interface Company { company_name?: string; company_name_ar?: string; address?: string; phone?: string; email?: string; cr_number?: string; vat_number?: string; vat_rate_bp: number }
+export interface CustInvoice extends CustInvoiceRow {
+  lines: CustLine[]; notes: string | null; branch_name: string | null; credit_of: number | null; credit_of_number: string | null; cancel_reason: string | null;
+  receipts: { id: number; number: string; receipt_date: string; status: string; amount_h: number }[]; credits: { id: number; number: string; invoice_date: string; total_h: number; status: string }[];
+  company: Company; customer: Customer; can: { cancel: boolean; credit: boolean };
+}
+export interface CustReceipt { id: number; number: string; receipt_date: string; customer_id: number; customer_name: string; amount_h: number; allocated_h: number; status: string; reference: string | null; account_code: string; account_en: string; account_ar: string | null }
+export interface AgingRow { customer_id: number; customer_name: string; total_h: number; unapplied_h: number; current: number; d30: number; d60: number; d90: number; older: number }
+export interface Aging { date: string; rows: AgingRow[]; totals: Record<string, number> }
+export interface Statement { customer: Customer; from: string | null; to: string; opening_h: number; closing_h: number; moves: { date: string; ref: string; kind: string; id: number; amount_h: number; balance_h: number; einvoice_no?: string | null; reference?: string | null }[]; company: Company }
+export interface InvLine { description: string; quantity: string; unit_price: string; vat_rate: string }
+// what the invoice comes to, line by line, the way the server works it out (amount rounded, VAT rounded per line)
+export function invTotals(lines: InvLine[]) {
+  let sub = 0, vat = 0, bad = false;
+  const amounts = lines.map((l) => {
+    const q = Number(String(l.quantity).replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.'));
+    const p = parseSar(l.unit_price), r = Number(String(l.vat_rate).replace('٫', '.'));
+    if ((l.unit_price.trim() && Number.isNaN(p)) || (l.quantity.trim() && !Number.isFinite(q)) || (l.vat_rate.trim() && !Number.isFinite(r))) bad = true;
+    const a = Math.round((Number.isFinite(q) ? q : 0) * (p && !Number.isNaN(p) ? p : 0)), v = Math.round((a * (Number.isFinite(r) ? r : 0)) / 100);
+    sub += a; vat += v;
+    return a;
+  });
+  return { amounts, sub, vat, total: sub + vat, bad };
+}
+export const invSend = (lines: InvLine[]) => lines.filter((l) => l.description.trim() || l.unit_price.trim()).map((l) => {
+  const p = parseSar(l.unit_price);
+  return { description: l.description.trim(), quantity: l.quantity.trim(), unit_price: p == null || Number.isNaN(p) ? l.unit_price.trim() : (p / 100).toFixed(2), vat_rate: l.vat_rate.trim() };
+});
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+// a printable invoice or credit note (shared as an HTML file to print or save as PDF)
+export function invoiceHtml(i: CustInvoice, t: (p: string) => string, ar: boolean): string {
+  const c = i.company, credit = i.kind === 'CREDIT', n = (h: number) => sar(h);
+  const rows = i.lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="n">${esc(l.quantity)}</td><td class="n">${n(l.unit_price_h)}</td><td class="n">${l.vat_rate_bp / 100}% · ${n(l.vat_h)}</td><td class="n">${n(l.amount_h)}</td></tr>`).join('');
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(i.number)}</title>
+<style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#222;margin:24px;font-size:13px}h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:start}.n{text-align:end;white-space:nowrap}.m{color:#666}.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.tot td{font-weight:700}</style></head><body>
+<div class="top"><div><b>${esc(c.company_name || 'SpicyMeal')}</b>${c.company_name_ar ? `<div>${esc(c.company_name_ar)}</div>` : ''}<div class="m">${[c.address, c.phone, c.email].filter(Boolean).map(esc).join(' · ')}</div><div class="m">${[c.cr_number ? `CR ${esc(c.cr_number)}` : '', c.vat_number ? `VAT ${esc(c.vat_number)}` : ''].filter(Boolean).join(' · ')}</div></div>
+<div><h1>${esc(t(credit ? 'Credit note' : 'Invoice'))}</h1><div>${esc(i.number)}</div><div>${esc(i.invoice_date)}</div></div></div>
+<div class="top" style="margin-top:16px"><div><div class="m">${esc(t('Customer'))}</div><b>${esc(i.customer_name)}</b>${i.customer?.vat_number ? `<div>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer?.address ? `<div class="m">${esc(i.customer.address)}</div>` : ''}</div>
+<div>${credit ? `<div class="m">${esc(t('Against invoice'))}</div><div>${esc(i.credit_of_number ?? '')}</div>` : `<div class="m">${esc(t('Due'))}</div><b>${esc(i.due_date ?? '')}</b>`}${i.einvoice_no ? `<div class="m">${esc(t('E-invoice number'))}</div><div>${esc(i.einvoice_no)}</div>` : ''}</div></div>
+<table><thead><tr><th>${esc(t('Description'))}</th><th class="n">${esc(t('Quantity'))}</th><th class="n">${esc(t('Unit price'))}</th><th class="n">${esc(t('VAT'))}</th><th class="n">${esc(t('Amount (SAR)'))}</th></tr></thead><tbody>${rows}
+<tr><td colspan="4" class="n">${esc(t('Before VAT'))}</td><td class="n">${n(i.subtotal_h)}</td></tr><tr><td colspan="4" class="n">${esc(t('VAT'))}</td><td class="n">${n(i.vat_h)}</td></tr><tr class="tot"><td colspan="4" class="n">${esc(t('Total'))}</td><td class="n">${n(i.total_h)}</td></tr></tbody></table>
+${i.notes ? `<p>${esc(i.notes)}</p>` : ''}${i.status === 'CANCELLED' ? `<p><b>${esc(t('Cancelled'))}</b>: ${esc(i.cancel_reason ?? '')}</p>` : ''}</body></html>`;
+}

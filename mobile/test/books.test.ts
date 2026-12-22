@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink } from '../src/lib/books-core.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -127,4 +127,28 @@ test('petty cash and fixed asset links open natively', () => {
   assert.deepEqual(booksRoute('#/petty?status=PENDING', 'CFO'), { pathname: '/books/petty', params: { status: 'PENDING' } });
   assert.deepEqual(booksRoute('#/fixed-assets/7', 'ACCOUNTANT'), { pathname: '/books/asset/[id]', params: { id: '7' } });
   assert.equal(booksRoute('#/fixed-assets', 'ADMIN')?.pathname, '/books/fixed-assets');
+});
+
+test('a customer invoice adds VAT per line, rounded like the server', () => {
+  const l = (q: string, p: string, r = '15') => ({ description: 'x', quantity: q, unit_price: p, vat_rate: r });
+  assert.deepEqual(invTotals([l('3', '33.33'), l('1', '10', '0')]), { amounts: [9999, 1000], sub: 10999, vat: 1500, total: 12499, bad: false });
+  assert.equal(invTotals([l('1', 'abc')]).bad, true);
+  assert.deepEqual(invSend([l('2', '١٠٠'), { description: '', quantity: '1', unit_price: '', vat_rate: '15' }]), [{ description: 'x', quantity: '2', unit_price: '100.00', vat_rate: '15' }]);
+});
+
+test('the shared invoice page escapes what people typed', () => {
+  const html = invoiceHtml({ id: 1, number: 'CI-1', kind: 'INVOICE', status: 'ISSUED', invoice_date: '2026-12-22', due_date: '2027-01-21', customer_id: 1, customer_name: '<b>Acme</b>', einvoice_no: null,
+    subtotal_h: 10000, vat_h: 1500, total_h: 11500, open_h: 11500, overdue: false, lines: [{ description: 'Lunch & tea', quantity: 1, unit_price_h: 10000, vat_rate_bp: 1500, amount_h: 10000, vat_h: 1500 }],
+    notes: null, branch_name: null, credit_of: null, credit_of_number: null, cancel_reason: null, receipts: [], credits: [], company: { company_name: 'SpicyMeal', vat_rate_bp: 1500 },
+    customer: { id: 1, name: 'Acme', vat_number: null, cr_number: null, contact_name: null, phone: null, email: null, address: null, credit_days: 30, credit_limit_h: null, active: 1, owed_h: 0, overdue_h: 0, open_invoices: 0 }, can: { cancel: false, credit: false } }, (x) => x, true);
+  assert.ok(html.includes('&lt;b&gt;Acme&lt;/b&gt;') && html.includes('Lunch &amp; tea') && html.includes('dir="rtl"') && html.includes('115.00'));
+});
+
+test('customer links open natively', () => {
+  assert.deepEqual(booksRoute('#/receivables?tab=receipts', 'CFO'), { pathname: '/books/customers', params: { tab: 'receipts' } });
+  assert.deepEqual(booksRoute('#/customers/4', 'ACCOUNTANT'), { pathname: '/books/customer/[id]', params: { id: '4' } });
+  assert.deepEqual(booksRoute('#/cust-invoices/9', 'ADMIN'), { pathname: '/books/cust-invoice/[id]', params: { id: '9' } });
+  assert.equal(booksRoute('#/cust-invoices/new', 'ACCOUNTANT')?.pathname, '/books/cust-invoice-new');
+  assert.equal(booksRoute('#/cust-invoices/new', 'CFO')?.pathname, '/books/customers');
+  assert.equal(booksRoute('#/customers', 'ADMIN'), null);
 });

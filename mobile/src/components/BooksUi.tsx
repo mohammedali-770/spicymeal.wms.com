@@ -7,7 +7,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { os } from '@/components/OrdersUi';
 import { Button, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
-import { accLabel, amt, canBook, FA_CAT, FA_FUND, FA_LOC, type Acc, type FaAsset, type Options } from '@/lib/books-core';
+import { accLabel, amt, canBook, FA_CAT, FA_FUND, FA_LOC, type Acc, type Customer, type FaAsset, type Options } from '@/lib/books-core';
 import { sarIn } from '@/lib/buy-core';
 import type { SheetSpec } from '@/components/FormSheet';
 import { shareText } from '@/lib/share-html';
@@ -26,7 +26,7 @@ export function BooksNav({ except }: { except: string }) {
 export function LedgerNav({ except }: { except: string }) {
   const { t } = useSession();
   const all: [string, string, Icon][] = [['/books/journals', 'Manual Journals', 'create-outline'], ['/books/chart', 'Chart of Accounts', 'list-circle-outline'], ['/books/settings', 'Books Settings', 'settings-outline'],
-    ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline'], ['/books/petty', 'Petty Cash', 'wallet-outline'], ['/books/fixed-assets', 'Fixed Assets', 'car-outline']];
+    ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline'], ['/books/petty', 'Petty Cash', 'wallet-outline'], ['/books/customers', 'Customers', 'business-outline'], ['/books/fixed-assets', 'Fixed Assets', 'car-outline']];
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 
@@ -122,5 +122,29 @@ export function faSheet(t: (p: string) => string, lang: string, o: Options, main
       { name: 'notes', label: t('Notes'), kind: 'long', value: a?.notes ?? '' },
     ],
     save: async (v) => { const r = await api<{ id: number }>(a ? 'PUT' : 'POST', a ? `/api/assets/${a.id}` : '/api/assets', v); saved(a ? a.id : r.id); },
+  };
+}
+
+// a customer, new or changed (accounts)
+export function custSheet(t: (p: string) => string, c: Customer | null): SheetSpec {
+  return {
+    title: t(c ? 'Change customer' : 'New customer'), ok: t('Save'), done: 'Customer saved',
+    fields: [{ name: 'name', label: t('Name'), value: c?.name, required: true }, { name: 'vat_number', label: t('VAT number (15 digits)'), value: c?.vat_number ?? '' }, { name: 'cr_number', label: t('CR number'), value: c?.cr_number ?? '' },
+      { name: 'contact_name', label: t('Contact person'), value: c?.contact_name ?? '' }, { name: 'phone', label: t('Phone'), value: c?.phone ?? '' }, { name: 'email', label: t('Email'), value: c?.email ?? '' },
+      { name: 'credit_days', label: t('Days to pay'), kind: 'number', value: c?.credit_days != null ? String(c.credit_days) : '' }, { name: 'credit_limit', label: t('Credit limit (SAR)'), kind: 'decimal', value: c?.credit_limit_h != null ? sarIn(c.credit_limit_h) : '' },
+      { name: 'address', label: t('Address'), kind: 'long', value: c?.address ?? '' },
+      ...(c ? [{ name: 'active', label: t('Active'), kind: 'choose' as const, value: c.active ? '1' : '0', options: [{ value: '1', label: t('Yes') }, { value: '0', label: t('No') }] }] : [])],
+    save: async (v) => { await api(c ? 'PUT' : 'POST', c ? `/api/ar/customers/${c.id}` : '/api/ar/customers', { ...v, active: v.active === undefined ? undefined : v.active === '1' }); },
+  };
+}
+// money a customer paid (accounts): set against their oldest open invoices by the server
+export function receiptSheet(t: (p: string) => string, lang: string, o: Options, customers: Customer[], cur: string | undefined, today: string): SheetSpec {
+  return {
+    title: t('Money received'), ok: t('Save'), done: 'Recorded', intro: t('It is set against the oldest open invoices of the customer by itself.'),
+    fields: [{ name: 'customer_id', label: t('Customer'), kind: 'choose', required: true, value: cur ?? '', options: customers.filter((c) => c.active).map((c) => ({ value: String(c.id), label: c.name })) },
+      { name: 'date', label: t('Date'), kind: 'date', required: true, value: today }, { name: 'amount', label: t('Amount (SAR)'), kind: 'decimal', required: true },
+      { name: 'account_id', label: t('Into'), kind: 'choose', required: true, options: o.accounts.filter((a) => a.active && a.grp === 'CASH' && a.sys_key !== 'CLEARING').map((a) => ({ value: String(a.id), label: accLabel(a, lang) })) },
+      { name: 'reference', label: t('Bank reference') }, { name: 'notes', label: t('Note'), kind: 'long' }],
+    save: async (v) => { await api('POST', '/api/ar/receipts', v); },
   };
 }
