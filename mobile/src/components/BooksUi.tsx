@@ -28,6 +28,13 @@ export function LedgerNav({ except }: { except: string }) {
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 
+// results and balances: branch results, profit plan, supplier and customer balances, VAT
+export function ResultsNav({ except }: { except: string }) {
+  const { t } = useSession();
+  const all: [string, string, Icon][] = [['/books/branch-results', 'Branch Results', 'grid-outline'], ['/books/profit-plan', 'Profit Plan', 'calendar-outline'], ['/books/parties', 'Supplier & Customer Balances', 'people-outline'], ['/books/vat', 'VAT Return', 'receipt-outline']];
+  return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
+}
+
 // accounts and the CFO can ask the server to bring the books up to date (it also does so by itself)
 export function RefreshBooks() {
   const { t, user } = useSession();
