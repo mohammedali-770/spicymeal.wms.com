@@ -181,6 +181,7 @@ function updateItem(db, admin, itemId, body) {
   const f = itemFields(db, body, it);
   return db.tx(() => {
     db.prepare('UPDATE items SET item_name=?, item_name_ar=?, category=?, unit=?, orderable=?, active=?, barcode=? WHERE id=?').run(f.name, f.ar, f.category, f.unit, f.orderable, f.active, f.barcode, it.id);
+    if (f.category !== it.category) S.moveItemSection(db, admin, it.id, it.category, f.category);
     setMeta(db, 'items.managed_in_app', '1');
     const ch = [];
     if (f.name !== it.item_name) ch.push(`name → ${f.name}`);

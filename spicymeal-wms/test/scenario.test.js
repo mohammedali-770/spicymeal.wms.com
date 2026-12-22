@@ -3680,3 +3680,40 @@ test('Staff stage 4 — schedule builder: a recorded cover order decides who fil
   const au = db.prepare("SELECT details FROM audit_log WHERE action='STAFF_FACTS_CHANGED' ORDER BY id DESC LIMIT 1").get();
   assert.match(au.details, /Branch shifts they never work/);
 });
+
+test('cars by section: switched-off drivers are not used, the stop number stays, a category change keeps the pick sheet whole', () => {
+  const { db, mgr, user } = setup();
+  const admin = user('admin'), jish = user('jish');
+  const T = S.addDays(S.today(), 1);
+  const items = db.prepare("SELECT id, category FROM items WHERE warehouse_id=1 AND active=1 AND orderable=1 AND category IN ('Frozen Items','Beverages') ORDER BY category, sort_order").all();
+  const bev = items.find((i) => i.category === 'Beverages'), frozen = items.filter((i) => i.category === 'Frozen Items').slice(0, 2);
+  const o = S.saveDayOrder(db, jish, { date: T, submit: true, lines: [bev, ...frozen].map((i) => ({ item_id: i.id, quantity: 2 })) }).parts.find((p) => p.order).order.id;
+  S.acceptOrder(db, mgr, o, { lines: [] });
+  const secs = () => Object.fromEntries(S.getOrder(db, mgr, o).sections.map((x) => [x.section, x]));
+  // the usual car of Frozen is a driver who has left; the branch's usual driver takes over
+  S.setSectionDriver(db, mgr, { section: 'Frozen Items', driver_id: 1 });
+  db.prepare('UPDATE drivers SET active=0 WHERE id=1').run();
+  db.prepare('UPDATE branches SET default_driver_id=2, default_sequence=NULL WHERE id=?').run(jish.branch_id);
+  S.applyDefaultRoutes(db, mgr, T);
+  assert.deepEqual(Object.values(secs()).map((x) => x.driver_id), [2, 2]);
+  S.assignSections(db, mgr, { order_id: o, driver_id: null });
+  db.prepare('UPDATE branches SET default_driver_id=1 WHERE id=?').run(jish.branch_id);
+  assert.equal(S.applyDefaultRoutes(db, mgr, T).assigned, 0);
+  // the same car chosen again keeps its stop number
+  S.assignSections(db, mgr, { order_id: o, section: 'Frozen Items', driver_id: 2, sequence: 1 });
+  S.assignSections(db, mgr, { order_id: o, section: 'Beverages', driver_id: 3 });
+  S.assignSections(db, mgr, { order_id: o, section: 'Frozen Items', driver_id: 2 });
+  assert.equal(secs()['Frozen Items'].sequence, 1);
+  // one frozen item moves to another category: it stays in the same car, and every line is on a pick sheet
+  require('../src/admin').updateItem(db, admin, frozen[0].id, { category: 'TEST Section' });
+  assert.equal(secs()['TEST Section'].driver_id, 2);
+  assert.equal(secs()['Frozen Items'].driver_id, 2);
+  assert.equal(S.getOrder(db, mgr, o).status, 'ASSIGNED');
+  const onSheet = () => S.picking(db, mgr, T).drivers.flatMap((d) => d.item_totals.map((x) => x.item_id));
+  assert.deepEqual(onSheet().sort((a, b) => a - b), [bev, ...frozen].map((i) => i.id).sort((a, b) => a - b));
+  // a loaded section is left as it is
+  S.dispatch(db, mgr, { driver_id: 3, date: T });
+  require('../src/admin').updateItem(db, admin, bev.id, { category: 'TEST Section 2' });
+  assert.ok(secs().Beverages.loaded_at);
+  assert.equal(secs()['TEST Section 2'], undefined);
+});
