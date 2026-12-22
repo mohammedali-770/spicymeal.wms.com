@@ -1,7 +1,7 @@
 // Sales Intelligence, native (the website's #/sales-intel, CFO and administrator): sales, branches, products, discounts,
 // delivery, customers, orders, payments, alerts and data quality, read from the shared LazyWait orders store.
 // The tab, the period, the comparison and the branches live in the link, like the website's.
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
@@ -25,6 +25,7 @@ export default function SalesIntel() {
   const params: Record<string, string> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] ?? '' : v ?? '']));
   const tab: SiTab = SI_TABS.some(([k]) => k === params.tab) ? (params.tab as SiTab) : 'overview';
   const f = filterOf(params);
+  const qc = useQueryClient();
   const meta = useQuery({ queryKey: ['si', 'meta'], queryFn: () => api<SiMeta>('GET', '/api/si/meta') });
   const [period, setPeriod] = useState<SiPeriod | null>(null);
   const [pickB, setPickB] = useState(false);
@@ -41,7 +42,7 @@ export default function SalesIntel() {
     <Screen>
       <TopBar title={t('Sales Intelligence')} icon="analytics-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={meta.isRefetching} onRefresh={() => { void meta.refetch(); }} tintColor={color.accent} />}>
+        refreshControl={<RefreshControl refreshing={meta.isRefetching} onRefresh={() => { void qc.invalidateQueries({ queryKey: ['si'] }); }} tintColor={color.accent} />}>
         <PageHead title={t('Sales Intelligence')} sub={t('From LazyWait (read only). Figures per business day; missing data shows as —, never as zero.')} icon="analytics-outline" />
         <Chips items={SI_TABS.map(([k, l]) => [k, t(l)] as [SiTab, string])} value={tab} onChange={(v) => { setPeriod(null); go({ tab: v, focus: '', item: '', day: '' }); }} />
         {meta.isPending ? <Loading /> : meta.isError ? <Failed error={meta.error} retry={() => { void meta.refetch(); }} /> : m && props ? <>

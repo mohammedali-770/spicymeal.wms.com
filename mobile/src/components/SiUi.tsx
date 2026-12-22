@@ -1,6 +1,6 @@
 // Sales Intelligence building blocks: figure tiles with their change, a column chart (with the comparison as dots),
 // a heat table, and a list that shows a wide table as one small card per row (the full table goes out as CSV).
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ShareCsv } from '@/components/BooksUi';
 import { Card, T } from '@/components/ui';
@@ -50,6 +50,8 @@ export function Columns({ cats, bars, line, fmt, onOpen }: {
 }) {
   const { t } = useSession();
   const [sel, setSel] = useState<number | null>(null);
+  const catKey = cats.map((c) => c.full).join('|');
+  useEffect(() => { setSel(null); }, [catKey]); // a new period: the old column may not exist any more
   if (!cats.length) return <T muted>{t('No data for this period.')}</T>;
   const all = scale([...bars.map((b) => b.values), ...(line ? [line.values] : [])]);
   const h = all.slice(0, bars.length), lh = line ? all[bars.length] : null;
@@ -77,7 +79,7 @@ export function Columns({ cats, bars, line, fmt, onOpen }: {
         {bars.map((b, bi) => <View key={b.name} style={s.key}><View style={[s.sw, { backgroundColor: SERIES[bi % SERIES.length] }]} /><T size="xs">{t(b.name)}</T></View>)}
         {line ? <View style={s.key}><View style={[s.sw, s.swDot]} /><T size="xs">{t(line.name)}</T></View> : null}
       </View>
-      {sel != null ? (
+      {sel != null && sel < cats.length ? (
         <View style={s.tip}>
           <T size="sm" weight="700">{cats[sel].full}</T>
           {bars.map((b) => <T key={b.name} size="sm">{`${t(b.name)}: ${fmt(b.values[sel])}`}</T>)}

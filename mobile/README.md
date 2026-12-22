@@ -195,6 +195,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (␣ ⎵). A day opens that branch's orders (`/si/day`), a driver opens their days (`/si/driver`), and an alert opens
   its facts and follow-up (`/si/alert`). The administrator can change a branch's business-day cut-off and read LazyWait
   again from Data quality.
+- **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
+  `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
+  release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
+  number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
+  files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
