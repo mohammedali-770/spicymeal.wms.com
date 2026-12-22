@@ -84,7 +84,7 @@ test('LazyWait dispatch (D1): per branch and driver id, as of the retrieval, on 
   assert.equal(d.dispatch.as_of.slot, '14:00');
   assert.equal(d.dispatch.drivers.length, 2);                                    // the same driver id at two branches: two rows
   assert.equal(d.slots[0].dispatched, null);                                     // 13:00 was rebuilt: dispatch cannot be rebuilt
-  assert.equal(d.slots[1].dispatched, 4);
+  assert.equal(d.slots[1].dispatched, 3);                                        // 4 given to drivers, 1 of them canceled
   const a = d.branches.find((b) => b.lw_branch === A);
   assert.deepEqual(a.dispatch, { deliveries: 3, delivered: 2, canceled: 1, drivers: 1 });
   assert.equal(a.dispatch_coverage, 2 / 3);                                      // 2 not canceled ÷ 3 own-fleet delivery orders
@@ -228,4 +228,66 @@ test('Driver collector: never reads the store\'s cashier column, and calls only 
     const src = fs.readFileSync(require.resolve(`../src/${f}`), 'utf8');
     assert.doesNotMatch(src, /get_sales_summary|search_menu_items|salesSummary|searchMenu/);
   }
+});
+
+test('History rebuild: kept in the database, one day per call, a failing day is given up after three tries', async () => {
+  const { db } = openDb(':memory:');
+  const adm = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+  const D1 = R.addDays(D, -2), D2 = R.addDays(D, -1);
+  const late = R.slotAt(D, '14:00');
+  for (const [body, msg] of [[{}, /first and last day/], [{ from: D, to: D1 }, /first and last day/], [{ from: D1, to: D }, /ended/], [{ from: '2026-01-01', to: D1 }, /At most/]]) {
+    assert.throws(() => DC.startRebuild(db, adm, body, late), msg);
+  }
+  DC.startRebuild(db, adm, { from: D1, to: D2 }, late);
+  assert.throws(() => DC.startRebuild(db, adm, { from: D1, to: D2 }, late), /already running/);
+  const orders = [ord(A, '12:00', 'محمد علي', { date: at('12:00', D1) }), ord(A, '13:30', 'جماهير', { date: at('13:30', D2) })];
+  const ok = fakeLazyWait({ orders }).source;
+  const down = LW.readOnly({ call: async () => { throw Object.assign(new Error('down'), { code: 'LW_HTTP' }); } });
+  let r = await DC.rebuildTick(db, ok, { nowMs: late, sleep: nosleep });
+  assert.equal(r.running, true);
+  assert.deepEqual(r.days.map((d) => [d.op_date, d.outcome, d.orders]), [[D1, 'success', 1]]);
+  for (let i = 0; i < 3; i += 1) r = await DC.rebuildTick(db, down, { nowMs: late + (i + 1) * 60e3, sleep: nosleep });
+  assert.equal(r.running, true);
+  r = await DC.rebuildTick(db, down, { nowMs: late + 5 * 60e3, sleep: nosleep });
+  assert.equal(r.running, false);
+  assert.deepEqual(DC.rebuildStatus(db).days.map((d) => d.outcome), ['success', 'failed']);
+  assert.equal(await DC.rebuildTick(db, ok, { nowMs: late + 6 * 60e3, sleep: nosleep }), null);
+  // asked again: only the day that is missing is read
+  DC.startRebuild(db, adm, { from: D1, to: D2 }, late + 7 * 60e3);
+  r = await DC.rebuildTick(db, ok, { nowMs: late + 8 * 60e3, sleep: nosleep });
+  assert.equal(r.running, false);
+  assert.deepEqual(r.days.map((d) => d.op_date), [D2]);
+});
+
+test('History rebuild: a call cut off half-way does not block it, and a second call at the same time does nothing', async () => {
+  const { db } = openDb(':memory:');
+  const adm = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+  const D1 = R.addDays(D, -1), late = R.slotAt(D, '14:00');
+  DC.startRebuild(db, adm, { from: D1, to: D1 }, late);
+  let release; const gate = new Promise((ok) => { release = ok; });
+  const { source } = fakeLazyWait({ orders: [ord(A, '12:00', 'محمد علي', { date: at('12:00', D1) })] });
+  const slow = LW.readOnly({ call: async () => { await gate; throw new Error('cut off'); } });
+  const first = DC.rebuildTick(db, slow, { nowMs: late, sleep: nosleep });
+  assert.equal(await DC.rebuildTick(db, source, { nowMs: late + 30e3, sleep: nosleep }), null);
+  const r = await DC.rebuildTick(db, source, { nowMs: late + 120e3, sleep: nosleep });
+  assert.equal(r.running, false);
+  assert.equal(r.days[0].outcome, 'success');
+  release(); await first;
+  assert.equal(DC.rebuildStatus(db).running, false, 'the late answer of the first call changes nothing');
+});
+
+test('History rebuild: a finished day the shared store holds whole is read from it', async () => {
+  const { db } = openDb(':memory:');
+  const st = withStore(db);
+  const api = ord(A, '12:20', 'delivery', { source: 'LWAPI', staff_present: 0 });
+  st.put(ord(A, '12:00', 'محمد علي')); st.put(api);
+  const { source, asked } = fakeLazyWait({ orders: [] });
+  st.run(R.slotAt(D, '22:00'), 'OK');
+  assert.equal(DC.storeDay(db, D), null, 'the day was not over when the store last read it');
+  st.run(R.slotAt(D, '01:00') + 60e3, 'OK');
+  assert.equal(DC.storeDay(db, D), null, 'an order detail is still missing');
+  db.prepare("UPDATE lw_orders SET detail_at='2026-12-18T23:00:00Z' WHERE order_ref=?").run(api.order_ref);
+  const out = await DC.collect(db, source, { op_date: D, slot: '01:00', trigger: 'history', sleep: nosleep });
+  assert.equal(out.orders, 2);
+  assert.ok(!asked.includes('list_orders'));
 });
