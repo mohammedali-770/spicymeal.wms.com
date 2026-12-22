@@ -200,6 +200,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
   files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
+  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
+  Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
+  from the app. Offers are recorded on `/mkt/offer`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
