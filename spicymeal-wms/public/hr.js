@@ -42,6 +42,7 @@ async function HrHome(main) {
       ${isHrM() ? hrTile(waiting, 'Requests waiting for HR', '#/hr/requests', waiting) : ''}
       ${h.team_waiting ? hrTile(h.team_waiting, 'Waiting for you as manager', '#/hr/requests', true) : ''}
       ${h.expiring !== undefined ? hrTile(h.expiring, 'Documents expiring in 30 days', '#/hr/documents', h.expiring) : ''}
+      ${h.custody_left ? hrTile(h.custody_left, 'Left and still hold custody', '#/hr/custody', true) : ''}
       ${h.phones ? hrTile(h.phones, 'New phones to approve', '#/hr/phones', true) : ''}
       ${h.docs_to_check ? hrTile(h.docs_to_check, 'Documents to check', '#/hr/people', true) : ''}
       ${hc ? hrTile(hc.active, 'Working now', '#/hr/people') + hrTile(`${hc.saudization_pct}%`, 'Saudization', '#/hr/reports') : ''}
@@ -268,6 +269,42 @@ async function HrPeople(main, _p, query) {
   wireExport(main, 'employees', () => [{ name: 'Employees', header: ['Number', 'Name', 'Job title', 'Department', 'Workplace', 'Nationality', 'Saudi', 'Start date', 'Manager', 'Contract ends', 'Login', 'Not filled in'], rows: list.map((p) => [p.staff_no, p.name, p.job_title || '', p.department || '', p.place || '', p.nationality || '', p.saudi ? 'Yes' : 'No', p.start_date || '', p.manager_name || '', p.contract_end || '', p.has_login ? 'Yes' : 'No', p.missing.join(', ')]) }]);
 }
 
+// ───────────────────────── cashier custody (the change money a cashier carries) ─────────────────────────
+const custodyWarn = (h) => (h > 0 ? `<div class="note warn" style="margin-top:10px"><span>Still holds cashier custody of</span> SAR <span data-noi18n>${sar(h)}</span>. <span>Take it back before paying. It is not deducted here.</span></div>` : '');
+const custodyCard = (c, s) => (c?.entries.length || s ? hrCard('Cashier custody', `<div class="card-b"><div class="form-grid">${hrKv('Holds now', `<b>SAR <span data-noi18n>${sar(c.held_h)}</span></b>`)}</div></div>${c.entries.length ? hrTable(['Date', 'What', 'Amount (SAR)', 'Note', 'Recorded by', ''], c.entries.map((x) => `<tr><td data-noi18n>${fmtDate(x.day)}</td><td>${x.kind === 'GIVEN' ? 'Given' : 'Returned'}${x.cancelled_at ? ' <span class="badge b-CANCELLED">Cancelled</span>' : ''}</td><td class="num" data-noi18n>${x.cancelled_at ? `<s>${sar(x.amount_h)}</s>` : sar(x.amount_h)}</td>
+  <td data-noi18n>${esc(x.note || '')}${x.cancel_reason ? ` ${esc(x.cancel_reason)}` : ''}</td><td data-noi18n>${esc(x.by_name)}</td><td>${s && !x.cancelled_at ? `<button class="btn sm" data-cxl="${x.id}">Cancel</button>` : ''}</td></tr>`)) : ''}`,
+  s ? `${c.held_h > 0 ? '<button class="btn" id="cret">Record return</button>' : ''}${s.status === 'ACTIVE' ? '<button class="btn" id="cgive">Record custody given</button>' : ''}` : '') : '');
+async function custodyForm(kind, s, held, startDate) {
+  const give = kind === 'GIVEN';
+  const v = await formModal({ title: give ? 'Custody given' : 'Custody returned', note: `<div class="muted" style="margin-bottom:10px"><span data-noi18n>${esc(s.staff_no)} · ${esc(s.name)}</span></div>`,
+    fields: [{ name: 'amount', label: 'Amount (SAR)', required: true, value: give ? '' : sarIn(held), attrs: 'inputmode="decimal"' }, { name: 'day', label: give ? 'Date given' : 'Date returned', type: 'date', required: true, value: give && startDate && startDate <= state.me.today ? startDate : state.me.today, attrs: `max="${state.me.today}"` }, { name: 'note', label: 'Note (optional)', full: true }],
+    save: (v) => api('POST', `/api/hr/people/${s.id}/custody`, { ...v, kind }) });
+  if (v) { toast('Saved'); router(); }
+}
+function wireCustody(main, s, held, startDate) {
+  const give = $('#cgive', main), ret = $('#cret', main);
+  if (give) give.onclick = () => custodyForm('GIVEN', s, held, held ? null : startDate);
+  if (ret) ret.onclick = () => custodyForm('RETURNED', s, held);
+  for (const b of $$('[data-cxl]', main)) b.onclick = async () => {
+    const v = await formModal({ title: 'Cancel this custody record?', ok: 'Cancel the record', note: '<div class="muted" style="margin-bottom:10px">For a mistake. The record stays in the file, marked as cancelled.</div>', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/custody/${b.dataset.cxl}/cancel`, v) });
+    if (v) { toast('Cancelled'); router(); }
+  };
+}
+async function HrCustody(main) {
+  const r = await GET('/api/hr/custody');
+  const t = r.totals, all = [...r.holding, ...r.not_recorded, ...r.returned];
+  const who = (x) => `<td class="code" data-noi18n>${esc(x.staff_no)}</td><td data-noi18n><a href="#/hr/people/${x.id}">${esc(x.name)}</a></td><td>${esc(x.place || '')}</td>`;
+  main.innerHTML = head('Cashier custody', 'The change money each cashier carries: given at signing, handed back on leaving. It is not sales cash.', exportBtns()) + `<div class="stack">
+    <div class="tiles">${hrTile(sar(t.held_h), 'Held by cashiers (SAR)', '#/hr/custody')}${hrTile(t.people, 'People holding custody', '#/hr/custody')}${hrTile(r.not_recorded.length, 'Cashiers with nothing recorded', '#/hr/custody', r.not_recorded.length)}${hrTile(t.left, 'Left and still hold custody', '#/hr/custody', t.left)}</div>
+    ${hrCard('Holding custody', hrTable(['Number', 'Name', 'Workplace', 'Last given', 'Holds (SAR)', ''], r.holding.map((x) => `<tr>${who(x)}<td data-noi18n>${fmtDate(x.given_on)}</td><td class="num"><b data-noi18n>${sar(x.held_h)}</b></td><td>${x.status === 'LEFT' ? '<span class="badge b-REJECTED">Has left</span> ' : ''}${isHrM() ? `<button class="btn sm" data-ret="${x.id}">Record return</button>` : ''}</td></tr>`), 'No custody recorded yet.'))}
+    ${r.not_recorded.length ? hrCard('Cashiers with nothing recorded', hrTable(['Number', 'Name', 'Workplace', 'Start date', ''], r.not_recorded.map((x) => `<tr>${who(x)}<td data-noi18n>${x.start_date ? fmtDate(x.start_date) : '—'}</td><td>${isHrM() ? `<button class="btn sm" data-give="${x.id}">Record custody given</button>` : ''}</td></tr>`))) : ''}
+    ${r.returned.length ? hrCard('Handed back', hrTable(['Number', 'Name', 'Workplace', 'Date returned'], r.returned.map((x) => `<tr>${who(x)}<td data-noi18n>${x.returned_on ? fmtDate(x.returned_on) : '—'}</td></tr>`))) : ''}</div>`;
+  const find = (v) => all.find((x) => String(x.id) === v);
+  for (const b of $$('[data-ret]', main)) b.onclick = () => { const x = find(b.dataset.ret); return custodyForm('RETURNED', x, x.held_h); };
+  for (const b of $$('[data-give]', main)) b.onclick = () => { const x = find(b.dataset.give); return custodyForm('GIVEN', x, 0, x.start_date); };
+  wireExport(main, 'cashier-custody', () => [{ name: 'Custody', header: ['Number', 'Name', 'Workplace', 'Last given', 'Last returned', 'Has left', 'Holds (SAR)'], rows: all.map((x) => [x.staff_no, x.name, x.place || '', x.given_on || '', x.returned_on || '', x.status === 'LEFT' ? 'Yes' : 'No', x.records ? sarNum(x.held_h) : '']) }]);
+}
+
 const DOC_KIND = { ID: 'National ID', IQAMA: 'Iqama', PASSPORT: 'Passport', CONTRACT: 'Contract', HEALTH: 'Health certificate', LICENCE: 'Driving licence', QUALIFICATION: 'Qualification', OTHER: 'Other' };
 async function HrPerson(main, { id }) {
   const r = await GET('/api/hr/people/' + id);
@@ -290,12 +327,14 @@ async function HrPerson(main, { id }) {
     ${hrCard('Documents', hrTable(['Document', 'Number', 'Expires', 'Status', 'File', ''], r.documents.map((d) => `<tr><td>${esc(d.label)}</td><td data-noi18n>${esc(d.number || '')}</td><td>${d.expiry_date ? `<span data-noi18n>${fmtDate(d.expiry_date)}</span>${d.alert === 'EXPIRED' ? ' <span class="badge b-REJECTED">Expired</span>' : d.alert === 'SOON' ? ' <span class="badge b-SUBMITTED">Soon</span>' : ''}` : '—'}</td><td>${hrBadge(d.status)}</td>
       <td>${d.has_file ? `<a href="/api/hr/documents/${d.id}" target="_blank" rel="noopener">Open</a>` : ''}</td><td>${isHrM() && d.status === 'PENDING' ? `<button class="btn sm" data-doc="${d.id}" data-act="accept">Accept</button><button class="btn sm" data-doc="${d.id}" data-act="refuse">Refuse</button>` : isHrM() && d.status === 'ACTIVE' ? `<button class="btn sm" data-doc="${d.id}" data-act="remove">Remove</button>` : ''}</td></tr>`)),
       isHrM() ? '<button class="btn" id="pdoc">Add a document</button>' : '')}
+    ${custodyCard(r.custody, isHrM() ? s : null)}
     ${r.team.length ? hrCard('Reports to this person', hrTable(['Name'], r.team.map((x) => `<tr class="click" data-href="#/hr/people/${x.id}"><td data-noi18n>${esc(x.name)}</td></tr>`))) : ''}
     ${r.devices?.length ? hrCard('Phones', hrTable(['Phone', 'Status', 'Since'], r.devices.map((d) => `<tr><td>${esc(d.label || 'Phone')}</td><td>${esc({ APPROVED: 'Approved', PENDING: 'Waiting for HR', REFUSED: 'Refused', REPLACED: 'Replaced' }[d.status])}</td><td data-noi18n>${fmtTime(d.decided_at || d.created_at)}</td></tr>`))) : ''}
     ${isHrM() && s.status === 'ACTIVE' ? hrCard('Leaving', '<div class="card-b muted">Work out the final settlement: end-of-service gratuity, unused leave and open advances. The CFO approves it.</div>', '<button class="btn" id="pset">Final settlement</button>') : ''}
     ${hrCard('History', hrTable(['When', 'By', 'What'], r.history.map((h) => `<tr><td data-noi18n>${fmtTime(h.at)}</td><td data-noi18n>${esc(h.by_name || '')}</td><td>${esc(h.summary)}</td></tr>`), 'No changes yet.'))}</div>`;
   clickRows(main);
   const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
+  wireCustody(main, s, r.custody.held_h, p.start_date);
   on('#pedit', async () => {
     const people = (await GET('/api/hr/people')).employees.filter((x) => x.id !== s.id && x.status === 'ACTIVE');
     const fields = [
@@ -352,7 +391,7 @@ async function HrPerson(main, { id }) {
       save: async (v) => {
         const pv = await api('POST', `/api/hr/people/${s.id}/settlement-preview`, v);
         const ok = await modal({ title: 'Final settlement', ok: 'Send to the CFO', body: `<div class="form-grid">${hrKv('Service', `<span data-noi18n>${pv.gratuity.years}</span> <span>years</span>`)}${hrKv('Monthly wage', `SAR <span data-noi18n>${sar(pv.wage_h)}</span>`)}${hrKv('End-of-service gratuity', `SAR <span data-noi18n>${sar(pv.gratuity.amount_h)}</span>${pv.gratuity.share < 1 ? ` <span class="muted" data-noi18n>(${Math.round(pv.gratuity.share * 100)}% of ${sar(pv.gratuity.full_h)})</span>` : ''}`)}
-          ${hrKv('Unused leave', `<span data-noi18n>${pv.leave_days}</span> <span>days</span> · SAR <span data-noi18n>${sar(pv.leave_pay_h)}</span>`)}${hrKv('Advances still owed', `SAR <span data-noi18n>${sar(pv.advances_h)}</span>`)}${hrKv('To pay', `<b>SAR <span data-noi18n>${sar(pv.total_h)}</span></b>`)}</div><div class="muted" style="margin-top:8px">${esc(pv.note)}</div>` });
+          ${hrKv('Unused leave', `<span data-noi18n>${pv.leave_days}</span> <span>days</span> · SAR <span data-noi18n>${sar(pv.leave_pay_h)}</span>`)}${hrKv('Advances still owed', `SAR <span data-noi18n>${sar(pv.advances_h)}</span>`)}${hrKv('To pay', `<b>SAR <span data-noi18n>${sar(pv.total_h)}</span></b>`)}</div>${custodyWarn(pv.custody_h)}<div class="muted" style="margin-top:8px">${esc(pv.note)}</div>` });
         if (!ok) return false;
         await api('POST', `/api/hr/people/${s.id}/settlement`, v);
       } });
@@ -478,6 +517,7 @@ async function MeRequests(main) {
   main.innerHTML = head('Advances, letters and documents', '', '<button class="btn" id="madv">Ask for an advance</button><button class="btn" id="mlet">Ask for a letter</button><button class="btn" id="mdoc">Upload a renewed document</button>') + `<div class="stack">
     ${hrCard('Advances', hrTable(['Amount (SAR)', 'Months', 'Paid out', 'Still to repay (SAR)'], a.advances.map((x) => `<tr><td class="num" data-noi18n>${sar(x.amount_h)}</td><td data-noi18n>${x.months}</td><td data-noi18n>${x.paid_date ? fmtDate(x.paid_date) : '—'}</td><td class="num" data-noi18n>${sar(x.left_h)}</td></tr>`), 'No advances.'))}
     ${a.requests.length ? hrCard('Advance requests', hrTable(['Asked', 'Amount (SAR)', 'Status'], a.requests.map((x) => `<tr class="click" data-href="#/hr/requests/${x.id}"><td data-noi18n>${fmtTime(x.created_at)}</td><td class="num" data-noi18n>${sar(x.data.amount_h)}</td><td>${hrBadge(x.status)}</td></tr>`))) : ''}
+    ${custodyCard(me.custody)}
     ${hrCard('Letters', hrTable(['Letter', 'Reference', 'Issued'], [...l.requests.map((x) => `<tr class="click" data-href="#/hr/requests/${x.id}"><td>${esc({ SALARY: 'Salary certificate', EMPLOYMENT: 'Employment letter', EXPERIENCE: 'Experience letter' }[x.data.kind])}</td><td>${hrBadge(x.status)}</td><td data-noi18n>${fmtTime(x.created_at)}</td></tr>`), ...l.letters.map((x) => `<tr class="click" data-href="#/hr/letters/${x.id}"><td>${esc(x.title)}</td><td class="code" data-noi18n>${esc(x.ref_no)}</td><td data-noi18n>${fmtTime(x.issued_at)}</td></tr>`)], 'No letters yet.'))}
     ${hrCard('My documents', hrTable(['Document', 'Expires', 'Status'], (me.documents || []).map((d) => `<tr><td>${esc(d.label)}</td><td data-noi18n>${d.expiry_date ? fmtDate(d.expiry_date) : '—'}${d.alert === 'EXPIRED' ? ' <span class="badge b-REJECTED">Expired</span>' : d.alert === 'SOON' ? ' <span class="badge b-SUBMITTED">Soon</span>' : ''}</td><td>${hrBadge(d.status)}</td></tr>`), 'No documents in your file yet.'))}</div>`;
   clickRows(main);
@@ -505,13 +545,13 @@ async function HrAdvances(main) {
 async function HrEosb(main) {
   const [r, s] = await Promise.all([GET('/api/hr/eosb'), GET('/api/hr/settlements')]);
   main.innerHTML = head('End of service', `<span>Owed if everyone left today</span>: <b>SAR <span data-noi18n>${sar(r.total_h)}</span></b>`, exportBtns()) + `<div class="stack">
-    ${hrCard('Final settlements', hrTable(['Person', 'Last day', 'Gratuity', 'Leave pay', 'Advances', 'To pay', 'Status', ''], s.settlements.map((x) => `<tr><td data-noi18n>${esc(x.staff_no)} ${esc(x.name)}</td><td data-noi18n>${fmtDate(x.last_day)}</td><td class="num" data-noi18n>${sar(x.gratuity_h)}</td><td class="num" data-noi18n>${sar(x.leave_pay_h)}</td><td class="num" data-noi18n>${sar(x.advances_h)}</td><td class="num"><b data-noi18n>${sar(x.total_h)}</b></td><td>${hrBadge(x.status)}</td>
+    ${hrCard('Final settlements', hrTable(['Person', 'Last day', 'Gratuity', 'Leave pay', 'Advances', 'To pay', 'Status', ''], s.settlements.map((x) => `<tr><td data-noi18n>${esc(x.staff_no)} ${esc(x.name)}</td><td data-noi18n>${fmtDate(x.last_day)}</td><td class="num" data-noi18n>${sar(x.gratuity_h)}</td><td class="num" data-noi18n>${sar(x.leave_pay_h)}</td><td class="num" data-noi18n>${sar(x.advances_h)}</td><td class="num"><b data-noi18n>${sar(x.total_h)}</b></td><td>${hrBadge(x.status)}${x.custody_h > 0 && x.status !== 'CANCELLED' ? ` <span class="badge b-REJECTED">Custody not returned</span>` : ''}</td>
       <td>${x.status === 'DRAFT' && state.me.role === 'CFO' ? `<button class="btn sm" data-st="${x.id}" data-a="approve">Approve</button>` : ''}${x.status === 'APPROVED' && ['HR_MANAGER', 'ACCOUNTANT'].includes(state.me.role) ? `<button class="btn sm" data-st="${x.id}" data-a="paid">Paid</button>` : ''}${x.status === 'DRAFT' && isHrM() ? `<button class="btn sm" data-st="${x.id}" data-a="cancel">Cancel</button>` : ''}</td></tr>`), 'No settlements.'))}
     ${hrCard('What is owed to each person', hrTable(['Number', 'Name', 'Workplace', 'Since', 'Years', 'Owed (SAR)'], r.rows.map((x) => `<tr><td class="code" data-noi18n>${esc(x.staff_no)}</td><td data-noi18n>${esc(x.name)}</td><td>${esc(x.place || '')}</td><td data-noi18n>${fmtDate(x.start_date)}</td><td data-noi18n>${x.years}</td><td class="num" data-noi18n>${sar(x.full_h)}</td></tr>`), 'Nobody has a start date and pay in their file yet.'))}</div>`;
   wireExport(main, 'end-of-service', () => [{ name: 'End of service', header: ['Number', 'Name', 'Workplace', 'Since', 'Years', 'Owed'], rows: r.rows.map((x) => [x.staff_no, x.name, x.place || '', x.start_date, x.years, sarNum(x.full_h)]) }]);
   for (const b of $$('[data-st]', main)) b.onclick = async () => {
     const a = b.dataset.a;
-    const body = a === 'paid' ? await formModal({ title: 'Settlement paid', fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }] }) : (await modal({ title: a === 'approve' ? 'Approve this settlement?' : 'Cancel this settlement?', body: '', ok: 'Yes' })) ? {} : null;
+    const body = a === 'paid' ? await formModal({ title: 'Settlement paid', note: custodyWarn(s.settlements.find((x) => String(x.id) === b.dataset.st)?.custody_h), fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }] }) : (await modal({ title: a === 'approve' ? 'Approve this settlement?' : 'Cancel this settlement?', body: '', ok: 'Yes' })) ? {} : null;
     if (!body) return;
     await api('POST', `/api/hr/settlements/${b.dataset.st}`, { ...body, action: a }); toast('Saved'); router();
   };
@@ -566,10 +606,10 @@ async function HrSettings(main) {
 // ───────────────────────── where the HR screens hang (used by app.js and launcher.js) ─────────────────────────
 // The menu depends on the person, not only on the role: anyone with a staff file gets "Me", anyone who manages
 // people gets their team, HR gets everything, accounts and the CFO get pay, the administrator gets the files.
-const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/people', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
+const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/people', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/custody', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
 const HR_ROUTES = { hr: HrHome, 'hr/board': HrBoard, 'hr/attendance/:id': HrPersonMonth, 'hr/attendance': HrAttendance, 'hr/requests': HrRequests, 'hr/requests/:id': HrRequest,
   'hr/people': HrPeople, 'hr/people/:id': HrPerson, 'hr/leave-setup': HrLeaveSetup, 'hr/payroll': HrPayroll, 'hr/payroll/:id': HrPayrun, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter,
-  'hr/advances': HrAdvances, 'hr/eosb': HrEosb, 'hr/documents': HrDocs, 'hr/sites': HrSites, 'hr/phones': HrPhones, 'hr/reports': HrReports, 'hr/settings': HrSettings };
+  'hr/advances': HrAdvances, 'hr/custody': HrCustody, 'hr/eosb': HrEosb, 'hr/documents': HrDocs, 'hr/sites': HrSites, 'hr/phones': HrPhones, 'hr/reports': HrReports, 'hr/settings': HrSettings };
 const ME_ROUTES = { 'me/clock': MeClock, 'me/attendance': HrPersonMonth, 'me/leave': MeLeave, 'me/payslips': MePayslips, 'me/requests': MeRequests, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter, 'hr/requests/:id': HrRequest };
 function hrNav(me) {
   const out = [];
@@ -579,14 +619,14 @@ function hrNav(me) {
   }
   if (me.role === 'HR_MANAGER') {
     out.push(['#/hr/board', 'Today', 'users'], ['#/hr/requests', 'Requests', 'check'], ['#/hr/people', 'Employees', 'user'], ['#/hr/attendance', 'Attendance Months', 'lock'], ['#/hr/leave-setup', 'Leave & Holidays', 'cal'],
-      ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
+      ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
       ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/phones', 'Clock-in Phones', 'user'], ['#/hr/reports', 'HR Reports', 'report'], ['#/hr/settings', 'HR Settings', 'gear']);
   } else if (['ACCOUNTANT', 'CFO'].includes(me.role)) {
-    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
+    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
     if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users']);
     if (me.team_size > 0 || me.role === 'CFO') out.push(['#/hr/requests', me.role === 'CFO' ? 'Requests' : 'Team Requests', 'check']); // the CFO decides big advances
   } else if (me.role === 'ADMIN') {
-    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
+    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
     if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
   } else if (me.team_size > 0) {
     out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/people', 'My Team', 'user']);

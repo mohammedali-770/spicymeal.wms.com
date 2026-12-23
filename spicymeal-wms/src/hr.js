@@ -270,6 +270,7 @@ function getEmployee(db, user, sidRaw) {
     profile: p ? { ...p, saudi: !!p.saudi, geo_free: !!p.geo_free, manager_name: p.manager_staff_id ? staffRow(db, p.manager_staff_id)?.name : null } : null,
     logins: db.prepare('SELECT u.id, u.name, u.email AS username, u.role, u.active FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=?').all(sid),
     documents: listDocs(db, sid),
+    custody: require('./hrcustody').custodyOf(db, sid),
     team: teamOf(db, sid).map((x) => ({ id: x, name: staffRow(db, x)?.name })),
     devices: (isHr(user) || self) ? db.prepare('SELECT id, label, status, created_at, decided_at FROM hr_devices WHERE staff_id=? ORDER BY id DESC').all(sid) : undefined,
     can: { edit: isHr(user) || user.role === ADM, pay: isHr(user), see_pay: canReadPay(user) || self },

@@ -10,6 +10,7 @@ const S = require('./services');
 const H = require('./hr');
 const T = require('./hrtime');
 const N = require('./notify');
+const C = require('./hrcustody');
 const { AppError, bad, notFound, conflict, id, audit, now, today, addDays } = S;
 const { HR, CFO, ACC, isHr, hrOnly, canReadPay, txt, reqDay, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, J,
   staffRow, staffOf, myStaff, loginsOf, logPayView, salaryOn, totalOf, sarToH, lastId } = H.internal;
@@ -425,7 +426,7 @@ function settlementPreview(db, user, sidRaw, body) {
   const leavePay = round((leaveDays * wage) / 30);
   const advances = db.prepare('SELECT * FROM hr_advances WHERE staff_id=? AND paid_date IS NOT NULL').all(sid).map((a) => ({ id: a.id, h: a.amount_h - repaidOf(db, a.id) })).filter((a) => a.h > 0);
   const advH = advances.reduce((a, x) => a + x.h, 0);
-  return { staff_id: sid, last_day: last, reason, wage_h: wage, gratuity: g, leave_days: leaveDays, leave_pay_h: leavePay, advances, advances_h: advH, total_h: g.amount_h + leavePay - advH,
+  return { staff_id: sid, last_day: last, reason, wage_h: wage, gratuity: g, leave_days: leaveDays, leave_pay_h: leavePay, advances, advances_h: advH, custody_h: C.heldOf(db, sid), total_h: g.amount_h + leavePay - advH,
     note: 'The last month’s salary is paid in that month’s payroll.' };
 }
 function createSettlement(db, user, sidRaw, body) {
@@ -439,7 +440,7 @@ function createSettlement(db, user, sidRaw, body) {
 }
 function listSettlements(db, user) {
   payOnly(user);
-  return { settlements: db.prepare('SELECT x.*, s.staff_no, s.name FROM hr_settlements x JOIN staff s ON s.id=x.staff_id ORDER BY x.id DESC').all().map((x) => ({ ...x, detail: J(x.detail, {}) })) };
+  return { settlements: db.prepare('SELECT x.*, s.staff_no, s.name FROM hr_settlements x JOIN staff s ON s.id=x.staff_id ORDER BY x.id DESC').all().map((x) => ({ ...x, detail: J(x.detail, {}), custody_h: C.heldOf(db, x.staff_id) })) };
 }
 function stepSettlement(db, user, xId, body) {
   const x = db.prepare('SELECT * FROM hr_settlements WHERE id=?').get(id(xId, 'settlement'));
@@ -554,6 +555,7 @@ function hrHome(db, user) {
     const b = T.board(db, user, {});
     out.board = b.totals;
     out.expiring = H.expiringDocuments(db, user, { days: 30 }).length;
+    out.custody_left = C.leftHolding(db);
     out.waiting = isHr(user) ? db.prepare(`SELECT r.kind, COUNT(*) n FROM hr_requests r WHERE ${H.internal.AT_HR} GROUP BY r.kind`).all() : [];
     out.phones = isHr(user) ? db.prepare("SELECT COUNT(*) n FROM hr_devices WHERE status='PENDING'").get().n : 0;
     out.docs_to_check = isHr(user) ? db.prepare("SELECT COUNT(*) n FROM hr_documents WHERE status='PENDING'").get().n : 0;

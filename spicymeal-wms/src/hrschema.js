@@ -290,6 +290,24 @@ CREATE TABLE IF NOT EXISTS hr_advance_pauses (
   set_at TEXT NOT NULL,
   PRIMARY KEY (advance_id, month)
 );
+-- Cashier custody: the change money a cashier carries, given when the contract is signed and handed back on leaving.
+-- What someone holds is what was given less what was returned. A mistake is cancelled with a reason, never deleted.
+CREATE TABLE IF NOT EXISTS hr_custody (
+  id INTEGER PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  kind TEXT NOT NULL CHECK (kind IN ('GIVEN','RETURNED')),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  day TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  cancelled_at TEXT,
+  cancelled_by INTEGER REFERENCES users(id),
+  cancel_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS hr_custody_staff ON hr_custody(staff_id, day);
+CREATE TRIGGER IF NOT EXISTS hr_custody_no_delete BEFORE DELETE ON hr_custody
+BEGIN SELECT RAISE(ABORT, 'custody records are never deleted'); END;
 -- Final settlements made when someone leaves.
 CREATE TABLE IF NOT EXISTS hr_settlements (
   id INTEGER PRIMARY KEY,
