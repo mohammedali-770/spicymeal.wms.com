@@ -123,7 +123,7 @@ test('fees: GR records, accounts post to the government expense, nothing is dele
   assert.equal(G.cancelFee(c.db, c.gr, g.id, { reason: 'TEST typed twice' }).status, 'CANCELLED');
   const list = G.listFees(c.db, c.cfo, {});
   assert.equal(list.rows.length, 2, 'the cancelled fee stays on record');
-  assert.deepEqual(list.totals, [{ category: 'Qiwa', amount_h: 125050 }]);
+  assert.deepEqual(list.totals, [{ category: 'Qiwa', category_ar: 'قوى', amount_h: 125050 }]);
 });
 
 test('reminders: the GR officer hears once per step about papers and tasks; a paper with a task is left alone', () => {
@@ -147,4 +147,30 @@ test('role: an administrator can give someone a GR officer login', () => {
   const r = AD.addUser(c.db, c.admin, { name: 'TEST GR 2', username: 'test.gr2', role: 'GR_OFFICER' });
   assert.ok(r);
   assert.equal(c.user('test.gr2').role, 'GR_OFFICER');
+});
+
+test('reminders: a step missed by the daily job, or a paper added between steps, is still told once', () => {
+  const c = setup();
+  const sid = c.person('G310');
+  c.hrDoc(sid, 'PASSPORT', S.addDays(D, 45));   // between 60 and 30
+  c.licence('TEST gone', S.addDays(D, -2), 30); // expired while nothing ran
+  c.licence('TEST old', S.addDays(D, -40), 30); // long expired: on the board, no late notice
+  assert.equal(G.reminders(c.db).length, 2);
+  assert.deepEqual(G.reminders(c.db), []);
+  const titles = notes(c, c.gr.id).map((n) => n.title);
+  assert.ok(titles.some((t) => t.startsWith('Expires in 45 days: Passport')) && titles.some((t) => t.startsWith('Expired: ')));
+  assert.deepEqual([61, 60, 45, 30, 8, 7, 1, 0, -7, -8].map((l) => H.reachedStep([60, 30, 7], l)), [null, 60, 60, 30, 30, 7, 7, 0, 0, null]);
+  // HR's own alerts follow the same rule
+  assert.equal(H.documentAlerts(c.db).length, 1);
+  assert.equal(H.documentAlerts(c.db).length, 0);
+});
+
+test('exit re-entry: told on the day the person must be back; a finished task is no longer late', () => {
+  const c = setup();
+  const sid = c.person('G320');
+  const t = G.createTask(c.db, c.gr, { kind: 'EXIT_REENTRY', staff_id: sid, due_date: S.addDays(D, 10), return_by: S.addDays(D, -1) });
+  assert.deepEqual(G.reminders(c.db), [t.number]);
+  assert.deepEqual(G.reminders(c.db), []);
+  assert.equal(G.getTask(c.db, c.gr, t.id).late_return, true);
+  assert.equal(G.finishTask(c.db, c.gr, t.id, {}).late_return, false);
 });

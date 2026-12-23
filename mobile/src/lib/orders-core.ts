@@ -28,7 +28,7 @@ export interface Section { section: string; driver_id: number | null; driver_nam
 // GET /api/orders/:id (services.js getOrder)
 export interface Order extends Omit<OrderRow, 'line_count' | 'requested_total' | 'accepted_total' | 'received_total'> {
   submitted_at: string | null; accepted_at: string | null; dispatched_at: string | null; delivered_at: string | null; received_at: string | null;
-  reject_reason: string | null; dispatched_by_name: string | null; received_by_name: string | null; receiving_notes: string | null;
+  reject_reason: string | null; accepted_by_name?: string | null; dispatched_by_name: string | null; received_by_name: string | null; receiving_notes: string | null;
   sequence: number | null; version: string; sections: Section[]; lines: OrderLine[];
   totals: { requested: number; accepted: number; received: number };
 }
@@ -155,8 +155,9 @@ export function sectionWhere(x: Section): { phrase: string; at?: string } {
 export const showCars = (o: Order, role: string) => o.sections?.length > 0 && !(role === 'BRANCH' && !['DISPATCHED', 'RECEIVED'].includes(o.status) && !o.sections.some((x) => x.driver_id));
 
 // Manager review: accepted quantities against what is in stock.
-export const reviewFirst = (o: Order) => o.status === 'SUBMITTED';
-export const reviewEditable = (o: Order, role: string) => role === 'WAREHOUSE_MANAGER' && ['SUBMITTED', 'ACCEPTED', 'ASSIGNED'].includes(o.status);
+// A rejected order can still be accepted by the department that rejected it, until its day has passed.
+export const reviewFirst = (o: Order) => o.status === 'SUBMITTED' || o.status === 'REJECTED';
+export const reviewEditable = (o: Order, role: string, today: string) => role === 'WAREHOUSE_MANAGER' && (['SUBMITTED', 'ACCEPTED', 'ASSIGNED'].includes(o.status) || (o.status === 'REJECTED' && o.order_date >= today));
 export function reviewStart(o: Order): Record<number, string> {
   const first = reviewFirst(o);
   return Object.fromEntries(o.lines.map((l) => [l.item_id, String(first ? l.requested_quantity : l.accepted_quantity ?? 0)]));

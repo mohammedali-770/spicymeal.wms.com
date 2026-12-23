@@ -921,9 +921,12 @@ function bookLine(db, user, lineId, body, rule = null) {
 function unbookLine(db, user, lineId) {
   finOnly(user);
   return db.tx(() => {
-    const g = db.prepare('SELECT g.*, l.txn_date, l.code FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.line_id=?').get(id(lineId, 'bank line'));
+    const g = db.prepare('SELECT g.*, l.txn_date, l.code, l.account_id, l.direction, l.aside_at FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.line_id=?').get(id(lineId, 'bank line'));
     if (!g) throw notFound('This line is not booked');
     S.assertOpen(db, g.txn_date);
+    // the bank month was closed with this line finished: without its booking it would be open again
+    if (g.direction === 'DEBIT' && !g.aside_at && db.prepare('SELECT 1 FROM bank_closings WHERE account_id=? AND month=? AND reopened_at IS NULL').get(g.account_id, g.txn_date.slice(0, 7)))
+      throw conflict('This month of the bank statement is closed. The CFO must reopen it first.');
     db.prepare('DELETE FROM gl_bank_posts WHERE line_id=?').run(g.line_id);
     audit(db, user, 'BANK_LINE_UNBOOKED', 'bank_line', g.line_id, `${g.code} taken back out of the books`);
     return { ok: true };

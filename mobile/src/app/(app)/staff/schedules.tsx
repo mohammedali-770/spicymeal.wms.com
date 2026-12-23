@@ -18,7 +18,6 @@ export default function StaffSchedules() {
   const { t } = useSession();
   const r = useQuery({ queryKey: ['staff', 'schedules'], queryFn: () => api<{ schedules: SchedRow[] }>('GET', '/api/schedules') });
   const list = r.data?.schedules ?? [];
-  const web = (to: string) => router.push({ pathname: '/web', params: { to } });
   return (
     <Screen>
       <TopBar title={t('Schedules')} icon="calendar-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/staff'))} />
@@ -26,8 +25,8 @@ export default function StaffSchedules() {
         <PageHead title={t('Schedules')} sub={t('Who works where on which day. A schedule is loaded from your own plan file exactly as it is, or made as a draft by the schedule builder. Every change after that is kept in its change log.')} icon="calendar-outline" />
         <StaffNav cur="/staff/schedules" />
         <View style={[os.row, { gap: space.sm, flexWrap: 'wrap' }]}>
-          <Button small icon="construct-outline" label={t('Build the next schedule')} onPress={() => web('#/staff/schedules/build')} />
-          <Button small kind="plain" icon="cloud-upload-outline" label={t('Load a schedule file')} onPress={() => web('#/staff/schedules/import')} />
+          <Button small icon="construct-outline" label={t('Build the next schedule')} onPress={() => router.push('/staff/schedule/build')} />
+          <Button small kind="plain" icon="cloud-upload-outline" label={t('Load a schedule file')} onPress={() => router.push('/staff/schedule/import')} />
         </View>
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : !list.length
           ? <Empty icon="calendar-outline" text={t('No schedule is loaded yet. Use "Load a schedule file" to bring in your current plan.')} /> : <>

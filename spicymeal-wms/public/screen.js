@@ -12,7 +12,7 @@ const CACHE_NAME = 'menu-screen-media';
 const ASK_EVERY = 60e3;
 const $id = (x) => document.getElementById(x);
 
-const st = { feed: null, urls: new Map(), pid: undefined, idx: 0, timer: 0, guard: 0, front: 'la', showing: null, loadedAt: Date.now() };
+const st = { feed: null, urls: new Map(), pid: undefined, idx: 0, timer: 0, guard: 0, turn: 0, preparing: false, front: 'la', showing: null, loadedAt: Date.now() };
 
 // ───────────────────────── what plays when ─────────────────────────
 function riyadhNow(t = Date.now()) {
@@ -20,11 +20,11 @@ function riyadhNow(t = Date.now()) {
   return { day: d.toISOString().slice(0, 10), dow: d.getUTCDay(), time: d.toISOString().slice(11, 16) };
 }
 function slotMatches(s, at) {
-  if (s.from_day && at.day < s.from_day) return false;
-  if (s.to_day && at.day > s.to_day) return false;
+  const inDates = (d) => !(s.from_day && d < s.from_day) && !(s.to_day && d > s.to_day);
   const days = String(s.days || '');
-  if (s.start_time < s.end_time) return days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
-  return (days.includes(String(at.dow)) && at.time >= s.start_time) || (days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
+  if (s.start_time < s.end_time) return inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
+  const before = new Date(Date.parse(`${at.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  return (inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time) || (inDates(before) && days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
 }
 function duePlaylist(f = st.feed) {
   if (!f) return null;
@@ -37,6 +37,19 @@ function duePlaylist(f = st.feed) {
 // ───────────────────────── files kept on the TV ─────────────────────────
 const store = () => (window.caches ? caches.open(CACHE_NAME) : Promise.resolve(null));
 const cacheKey = (key) => `${location.origin}/ms-cache/${key}`;
+// One part of a file. A weak connection gets three tries, and a part that hangs is given up after five minutes.
+async function readPart(m, n) {
+  for (let tries = 1; ; tries += 1) {
+    const stop = window.AbortController ? new AbortController() : null;
+    const limit = setTimeout(() => stop?.abort(), 5 * 60e3);
+    try {
+      const r = await fetch(`/api/screen/media/${m.key}/${n}`, { credentials: 'same-origin', ...(stop ? { signal: stop.signal } : {}) });
+      if (!r.ok) throw new Error(`file ${r.status}`);
+      return await r.blob();
+    } catch (e) { if (tries >= 3) throw e; } finally { clearTimeout(limit); }
+    await new Promise((ok) => setTimeout(ok, tries * 3e3));
+  }
+}
 async function fileUrl(m) {
   if (st.urls.has(m.key)) return st.urls.get(m.key);
   const c = await store().catch(() => null);
@@ -45,11 +58,7 @@ async function fileUrl(m) {
   if (hit) blob = await hit.blob();
   if (!blob || blob.size !== m.size) {
     const parts = [];
-    for (let n = 0; n < m.parts; n += 1) {
-      const r = await fetch(`/api/screen/media/${m.key}/${n}`, { credentials: 'same-origin' });
-      if (!r.ok) throw new Error(`file ${r.status}`);
-      parts.push(await r.blob());
-    }
+    for (let n = 0; n < m.parts; n += 1) parts.push(await readPart(m, n));
     blob = new Blob(parts, { type: m.mime });
     if (c) await c.put(cacheKey(m.key), new Response(blob, { headers: { 'Content-Type': m.mime } })).catch(() => {});
   }
@@ -91,6 +100,7 @@ function later(ms) { clearTimeout(st.timer); st.timer = setTimeout(next, ms); }
 
 async function next() {
   clearTimeout(st.timer); clearTimeout(st.guard);
+  const turn = ++st.turn; // a picture still loading when the screen moves on is not shown
   const pid = duePlaylist();
   if (pid !== st.pid) { st.pid = pid; st.idx = 0; }
   const pl = pid && st.feed.playlists[pid];
@@ -111,14 +121,16 @@ async function next() {
     if (st.showing?.key === m.key && front) return later(item.seconds * 1e3);
     const img = new Image();
     img.src = url;
-    try { await img.decode(); } catch { return later(2e3); }
+    try { await img.decode(); } catch { return turn === st.turn ? later(2e3) : undefined; }
+    if (turn !== st.turn) return;
     swapIn(img); st.showing = { key: m.key };
     return later(item.seconds * 1e3);
   }
   const v = document.createElement('video');
   Object.assign(v, { src: url, muted: true, autoplay: true, playsInline: true, preload: 'auto' });
   v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-  v.addEventListener('ended', () => next(), { once: true });
+  // every time it ends, not only the first: a playlist of one video plays it again in place
+  v.addEventListener('ended', () => { if ($id(st.front).firstElementChild === v) next(); });
   v.addEventListener('error', () => later(2e3), { once: true });
   v.addEventListener('loadedmetadata', () => { clearTimeout(st.guard); st.guard = setTimeout(next, ((v.duration || 600) + 15) * 1e3); }, { once: true });
   swapIn(v); st.showing = { key: m.key };
@@ -151,7 +163,10 @@ async function ask() {
     return;
   }
   if (!r.ok) return;
-  await apply(await r.json(), true);
+  // New files can take longer than a minute on a slow line: the screen goes on checking in, but only one set is fetched at a time.
+  if (st.preparing) return;
+  st.preparing = true;
+  try { await apply(await r.json(), true); } finally { st.preparing = false; }
 }
 
 // ───────────────────────── start ─────────────────────────
@@ -169,6 +184,8 @@ async function start() {
   if (!PREVIEW) {
     try { const saved = JSON.parse(localStorage.getItem(FEED_KEY) || 'null'); if (saved) await apply(saved, false); } catch { /* nothing kept */ }
   }
+  // ask the TV's browser not to clear the kept files when it is short of space
+  try { navigator.storage?.persist?.().catch(() => {}); } catch { /* not offered */ }
   if (!st.feed) idle('Loading… · جارٍ التحميل…');
   await ask();
   setInterval(ask, ASK_EVERY);

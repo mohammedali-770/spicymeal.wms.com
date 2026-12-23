@@ -9,18 +9,13 @@ import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
 type StaffPage = '/staff' | '/staff/check' | '/staff/import' | '/staff/imports' | '/staff/places' | '/staff/rules' | '/staff/schedules';
-type WebPage = '#/staff/schedules/import' | '#/staff/schedules/build';
-const PAGES: [StaffPage | WebPage, string][] = [['/staff', 'Staff list'], ['/staff/check', 'Facts check'], ['/staff/places', 'Workplaces'], ['/staff/rules', 'Rules'],
+const PAGES: [StaffPage, string][] = [['/staff', 'Staff list'], ['/staff/check', 'Facts check'], ['/staff/places', 'Workplaces'], ['/staff/rules', 'Rules'],
   ['/staff/schedules', 'Schedules'], ['/staff/import', 'Import'], ['/staff/imports', 'Import history']];
 
 export function StaffNav({ cur }: { cur: StaffPage }) {
   const { t } = useSession();
-  const go = (v: StaffPage | WebPage) => {
-    if (v === cur) return;
-    if (v.startsWith('#')) router.push({ pathname: '/web', params: { to: v } });
-    else router.replace(v as StaffPage);
-  };
-  return <Chips items={PAGES.map(([k, l]) => [k, t(l)] as [StaffPage | WebPage, string])} value={cur} onChange={go} />;
+  const go = (v: StaffPage) => { if (v !== cur) router.replace(v); };
+  return <Chips items={PAGES.map(([k, l]) => [k, t(l)] as [StaffPage, string])} value={cur} onChange={go} />;
 }
 
 /** Several choices at once, as chips that turn on and off. */

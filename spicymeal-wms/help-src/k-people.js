@@ -1,0 +1,145 @@
+// Help content — HR, clock-in and self-service (public/hr.js; server src/hr.js, hrtime.js, hrpay.js).
+
+H('_intro', 'HR_MANAGER', {
+  title: ['HR manager — how your work goes', 'مدير الموارد البشرية — كيف يسير عملك'],
+  what: ['You keep the employee files, decide requests, look after attendance and leave, and make the monthly payroll.', 'تحفظ ملفات الموظفين، وتقرر الطلبات، وتتابع الحضور والإجازات، وتعد مسير الرواتب الشهري.'],
+  steps: [
+    ['Each morning open **HR Overview**: who is in, who is late, and the requests waiting for you.', 'كل صباح افتح **نظرة عامة على الموارد البشرية**: من حضر ومن تأخر والطلبات التي تنتظرك.'],
+    ['Decide the **Requests**, and approve new phones in **Clock-in Phones**. A new phone cannot clock in before that.', 'اتخذ قرار **الطلبات**، ووافق على الهواتف الجديدة في **جوالات تسجيل الحضور**. الهاتف الجديد لا يسجل الحضور قبل ذلك.'],
+    ['When the month ends, press **Close month** in **Attendance Months**, then make the payroll in **Payroll**.', 'عند نهاية الشهر اضغط **إقفال الشهر** في **أشهر الحضور**، ثم أعد المسير في **الرواتب**.'],
+    ['Accounts check the payroll and the CFO approves it. After that nothing in it can change.', 'تراجع الحسابات المسير ويعتمده المدير المالي. بعد ذلك لا يتغير فيه شيء.'],
+  ],
+  tips: [
+    ['Every time someone opens a person\'s pay it is written down.', 'كل مرة يفتح فيها أحد راتب موظف تُسجَّل.'],
+    ['A request of your own is decided by the CFO when there is no other HR manager.', 'طلبك أنت يقرره المدير المالي إذا لم يوجد مدير موارد بشرية آخر.'],
+  ],
+});
+
+H('home', 'HR_MANAGER', {
+  title: ['HR Overview', 'نظرة عامة على الموارد البشرية'],
+  what: ['Today in numbers: who is in, late, absent or on leave, and what is waiting for you.', 'اليوم بالأرقام: من حضر أو تأخر أو غاب أو في إجازة، وما ينتظرك.'],
+  steps: [
+    ['Press a number to open the list behind it.', 'اضغط على أي رقم لفتح قائمته.'],
+    ['Before the first use, check the leave figures, pin each workplace on the map and give each person a login from their file.', 'قبل أول استخدام راجع أرقام الإجازات، وحدّد كل مكان عمل على الخريطة، وأعطِ كل موظف حساب دخول من ملفه.'],
+  ],
+  tips: [],
+});
+
+H('hr/requests', '*', {
+  title: ['Requests', 'الطلبات'],
+  what: ['Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.', 'الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا.'],
+  steps: [
+    ['**Waiting for me** shows only what you can decide now. Open a request to see the balance and who else is away.', '**بانتظاري** تعرض فقط ما يمكنك قراره الآن. افتح الطلب لترى الرصيد ومن الغائب أيضًا.'],
+    ['Press **Approve** or **Refuse**. A refusal needs a reason; the person sees it.', 'اضغط **موافقة** أو **رفض**. الرفض يحتاج سببًا يراه الموظف.'],
+    ['For overtime you can approve fewer minutes than asked, with the reason.', 'في العمل الإضافي يمكنك اعتماد دقائق أقل من المطلوب مع ذكر السبب.'],
+  ],
+  tips: [['Nobody can approve their own request.', 'لا أحد يعتمد طلبه بنفسه.'], ['When the manager has left or has no login, HR can decide straight away.', 'إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة.']],
+});
+
+H('hr/board', '*', {
+  title: ['Attendance today', 'الحضور اليوم'],
+  what: ['Everyone on the schedule for one day, with when they came and left.', 'كل من في الجدول ليوم واحد، مع وقت حضوره وانصرافه.'],
+  steps: [
+    ['Choose the date and press **Show**. **Not in yet** means the shift has started and there is no punch.', 'اختر التاريخ واضغط **عرض**. **لم يحضر بعد** تعني أن الفترة بدأت ولا توجد بصمة.'],
+    ['Open a person to see the whole month. Press **Fix a day** when a punch is missing or wrong.', 'افتح الموظف لترى الشهر كله. اضغط **تصحيح يوم** عند نقص بصمة أو خطئها.'],
+  ],
+  tips: [['Someone with two shifts in a day is shown once, for both shifts together.', 'من له فترتان في اليوم يظهر مرة واحدة للفترتين معًا.']],
+});
+
+H('hr/people/:id', 'HR_MANAGER', {
+  title: ['Employee file', 'ملف الموظف'],
+  what: ['The person\'s details, pay, login, documents and leaving.', 'بيانات الموظف وراتبه وحساب دخوله ومستنداته ومغادرته.'],
+  steps: [
+    ['**Edit the file** changes details, contract, direct manager, usual hours and IBAN.', '**تعديل الملف** يغيّر البيانات والعقد والمدير المباشر والدوام المعتاد والآيبان.'],
+    ['**Change pay** adds a new pay from a date. If it starts in the middle of a month, each part of the month is paid at its own rate.', '**تغيير الراتب** يضيف راتبًا جديدًا من تاريخ. إذا بدأ في منتصف الشهر يُحسب كل جزء من الشهر براتبه.'],
+    ['**Make an employee login** gives a username and a temporary password. A manager who already signs in uses **Link an existing login**.', '**إنشاء حساب دخول للموظف** يعطي اسم مستخدم وكلمة مرور مؤقتة. المدير الذي لديه حساب يُستخدم له **ربط حساب موجود**.'],
+    ['When the person leaves, press **Final settlement**. The CFO approves it.', 'عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي.'],
+  ],
+  tips: [['Each person has one login.', 'لكل موظف حساب دخول واحد.']],
+});
+
+H('hr/attendance', 'HR_MANAGER ACCOUNTANT CFO ADMIN', {
+  title: ['Attendance Months', 'أشهر الحضور'],
+  what: ['Each person\'s month in one line, and closing the month before payroll.', 'شهر كل موظف في سطر واحد، وإقفال الشهر قبل الرواتب.'],
+  steps: [
+    ['Decide the requests that are still waiting for the month.', 'اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر.'],
+    ['Press **Close month**. Attendance, fixes and leave for that month then stay as they are.', 'اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي.'],
+    ['A mistake? **Reopen month** works until accounts have the payroll.', 'هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات.'],
+  ],
+  tips: [],
+});
+
+H('hr/payroll', 'HR_MANAGER ACCOUNTANT CFO', {
+  title: ['Payroll', 'الرواتب'],
+  what: ['One payroll a month: HR makes it, accounts check it, the CFO approves it.', 'مسير واحد كل شهر: تعده الموارد البشرية وتراجعه الحسابات ويعتمده المدير المالي.'],
+  steps: [
+    ['Press **New payroll** after the month is closed. Everyone with pay in their file is included.', 'اضغط **مسير رواتب جديد** بعد إقفال الشهر. يُضاف كل من له راتب في ملفه.'],
+    ['Read **To look at** first: people without clock-ins, without an IBAN, or with a pay change in the month.', 'اقرأ **للمراجعة** أولًا: من بلا بصمات أو بلا آيبان أو تغيّر راتبه خلال الشهر.'],
+    ['Add bonuses and deductions with **Add bonus or deduction**, always with a reason.', 'أضف المكافآت والخصومات من **إضافة مكافأة أو خصم** مع ذكر السبب دائمًا.'],
+    ['After the CFO approves it, download the **Bank file (WPS)**, then press **Mark paid** when the bank has paid.', 'بعد اعتماد المدير المالي نزّل **ملف البنك (حماية الأجور)**، ثم اضغط **تسجيل الصرف** بعد صرف البنك.'],
+  ],
+  tips: [['After approval nothing changes; a correction goes into the next month as an addition or a deduction.', 'بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم.']],
+});
+
+H('_intro', 'EMPLOYEE', {
+  title: ['Your login — how it works', 'حسابك — كيف يعمل'],
+  what: ['Clock in and out on your own phone, and see your attendance, leave, payslips and requests.', 'سجّل الحضور والانصراف من هاتفك، واطلع على حضورك وإجازاتك وقسائم راتبك وطلباتك.'],
+  steps: [
+    ['The first time, sign in on the phone you will always use. HR approves that phone once.', 'أول مرة، سجّل الدخول من الهاتف الذي ستستخدمه دائمًا. توافق الموارد البشرية على الهاتف مرة واحدة.'],
+    ['At your workplace press **Clock in**, and **Clock out** when you leave.', 'في مكان عملك اضغط **تسجيل الحضور**، ثم **تسجيل الانصراف** عند المغادرة.'],
+    ['Look at **My Attendance** now and then, and ask for a fix within a few days if something is wrong.', 'راجع **حضوري** من وقت لآخر، واطلب التصحيح خلال أيام قليلة إن وجدت خطأ.'],
+  ],
+  tips: [['Never give your password to anyone, not even your manager.', 'لا تعطِ كلمة مرورك لأي أحد، ولا حتى لمديرك.']],
+});
+
+const CLOCK = {
+  title: ['Clock In & Out', 'الحضور والانصراف'],
+  what: ['Record when you start and finish. Your location and a selfie are taken when you press the button, not at any other time.', 'سجّل بداية عملك ونهايته. يُؤخذ موقعك وصورتك عند ضغط الزر فقط، وليس في أي وقت آخر.'],
+  steps: [
+    ['Be at your workplace, press **Clock in** and take the selfie. Allow location and camera when the phone asks.', 'كن في مكان عملك، واضغط **تسجيل الحضور** والتقط الصورة. اسمح بالموقع والكاميرا عندما يسألك الهاتف.'],
+    ['Press **Clock out** when you leave.', 'اضغط **تسجيل الانصراف** عند المغادرة.'],
+    ['No internet? The punch is kept on the phone and sent by itself later.', 'لا يوجد إنترنت؟ تُحفظ البصمة على الهاتف وتُرسل تلقائيًا لاحقًا.'],
+  ],
+  tips: [['Below the button you see your shifts for the next two weeks.', 'تحت الزر ترى فتراتك للأسبوعين القادمين.'], ['Forgot to press? Ask for a fix in **My Attendance**.', 'نسيت الضغط؟ اطلب تصحيحًا من **حضوري**.']],
+};
+H('home', 'EMPLOYEE', CLOCK);
+H('me/clock', '*', CLOCK);
+
+H('me/attendance', '*', {
+  title: ['My Attendance', 'حضوري'],
+  what: ['Each day of the month: on time, late, absent or a missing punch.', 'كل يوم في الشهر: في الوقت أو متأخر أو غائب أو بصمة ناقصة.'],
+  steps: [
+    ['Choose the month and press **Show**.', 'اختر الشهر واضغط **عرض**.'],
+    ['Press **Ask for a fix** when a day is wrong. Give the right time and the reason.', 'اضغط **طلب تصحيح** عندما يكون يوم ما خاطئًا. اكتب الوقت الصحيح والسبب.'],
+  ],
+  tips: [['The first punches always stay on record.', 'البصمات الأصلية تبقى دائمًا في السجل.']],
+});
+
+H('me/leave', '*', {
+  title: ['My Leave', 'إجازاتي'],
+  what: ['What leave you have, and your requests.', 'رصيد إجازاتك وطلباتك.'],
+  steps: [
+    ['Press **Ask for leave**, choose the type, the first day and the last day.', 'اضغط **طلب إجازة**، واختر النوع وأول يوم وآخر يوم.'],
+    ['For sick leave, add the medical report.', 'للإجازة المرضية أرفق التقرير الطبي.'],
+    ['Your manager decides first, then HR. The bell tells you the answer.', 'يقرر مديرك أولًا ثم الموارد البشرية، ويخبرك الجرس بالقرار.'],
+  ],
+  tips: [['Approved leave shows in the schedule: you get no shifts on those days.', 'تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام.']],
+});
+
+H('me/payslips', '*', {
+  title: ['My Payslips', 'قسائم راتبي'],
+  what: ['A payslip for each month, after the CFO approves the payroll.', 'قسيمة راتب لكل شهر بعد اعتماد المدير المالي للمسير.'],
+  steps: [['Open a month to see your pay, each deduction with its reason, and what was paid.', 'افتح الشهر لترى راتبك وكل خصم مع سببه والمبلغ المصروف.'], ['Something wrong? Ask HR. A correction is made in the next month.', 'هل يوجد خطأ؟ راجع الموارد البشرية. يكون التصحيح في الشهر التالي.']],
+  tips: [['Only you, HR, accounts and the CFO can see it.', 'لا يراها إلا أنت والموارد البشرية والحسابات والمدير المالي.']],
+});
+
+H('me/requests', '*', {
+  title: ['My Requests', 'طلباتي'],
+  what: ['Advances, letters and your documents.', 'السلف والخطابات ومستنداتك.'],
+  steps: [
+    ['**Ask for an advance**: write the amount and over how many months it is repaid from your salary.', '**طلب سلفة**: اكتب المبلغ وعدد الأشهر التي يُسدد خلالها من راتبك.'],
+    ['**Ask for a letter**: a salary certificate, an employment letter or an experience letter. HR issues it.', '**طلب خطاب**: شهادة راتب أو خطاب تعريف بالعمل أو شهادة خبرة. تصدره الموارد البشرية.'],
+    ['**Upload a renewed document** when you get a new Iqama, passport or health card.', '**رفع مستند مجدَّد** عندما تستلم إقامة أو جوازًا أو شهادة صحية جديدة.'],
+  ],
+  tips: [],
+});

@@ -7,7 +7,10 @@
 const CRM_TABS = [['overview', 'Overview'], ['campaigns', 'Campaigns'], ['find', 'Find a customer'], ['optouts', 'Opt-outs'], ['health', 'Data health']];
 const CRM_STAGE = { new: 'New', active: 'Active', reactivated: 'Came back', reduced: 'Reduced activity', at_risk: 'At risk', lapsed: 'Lapsed' };
 const CRM_CHANNEL = { pickup: 'Pickup', own_delivery: 'Own delivery', dine_in: 'Dine-in', delivery_app: 'Delivery apps', unknown: 'Unknown' };
-const CRM_LEVEL = { waiting: 'Waiting', next: 'Next', file_ready: 'File ready', sent: 'Sent', measured: 'Measured', done: 'Done', stopped: 'Stopped' };
+const CRM_LEVEL = { waiting: 'Not its turn yet', next: 'Up next', file_ready: 'File ready', sent: 'Sent', measured: 'Measured', done: 'Done', stopped: 'Stopped' };
+const CRM_KIND = { sale: 'Sale', zero: 'Free order', refund: 'Refund', unpaid: 'Not paid', void: 'Cancelled' };
+const CRM_CAMP = { active: 'Active', stopped: 'Stopped', replaced: 'Replaced by a newer version' };
+const CRM_PULL = { ARCHIVE: 'Old records file', HOURLY: 'Every hour', NIGHT: 'Every night', BACKFILL: 'Older days', MANUAL: 'Asked for' };
 const crmNum = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'));
 const crmSar = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const crmPct = (n) => (n === null || n === undefined ? '—' : `${Number(n).toFixed(1)}%`);
@@ -91,21 +94,27 @@ async function CustomerCampaign(main, p) {
     if (['sent', 'measured'].includes(l.status)) act.push(`<button class="btn" data-measure="${l.level}">Measure</button>`);
     if (can && ['measured'].includes(l.status)) act.push(`<button class="btn" data-decide="${l.level}">Decide</button>`);
     return `<tr><td data-noi18n>${esc(l.code_name)}</td><td><span class="badge">${esc(CRM_LEVEL[l.status] || l.status)}</span></td><td class="num" data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</td>
-      <td data-noi18n>${l.send_day ? fmtDate(l.send_day) : '—'}</td><td>${res}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop' }[l.decision])}</div>` : ''}</td><td class="no-print">${act.join(' ')}</td></tr>`;
+      <td data-noi18n>${l.send_day ? fmtDate(l.send_day) : '—'}</td><td>${res}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print">${act.join(' ')}</td></tr>`;
   };
-  main.innerHTML = head(`<span data-noi18n>${esc(c.code)} v${c.version}</span> · ${esc(c.name)}`, `Data to ${fmtDate(c.freeze_day)} · ${c.status}`, '<a class="btn" href="#/customers?tab=campaigns">Back</a>') + `<div class="stack">
-    <div class="card card-b"><div><b>Offer</b>: ${esc(c.offer || '—')}${c.discount_code ? ` · <span>code</span> <span data-noi18n>${esc(c.discount_code)}</span> <span class="muted">(create it in LazyWait before the level is sent)</span>` : ''}</div>
+  main.innerHTML = head(`<span data-noi18n>${esc(c.code)} v${c.version}</span> · ${esc(c.name)}`, `<span>Data to</span> <span data-noi18n>${fmtDate(c.freeze_day)}</span> · <span>${esc(CRM_CAMP[c.status] || c.status)}</span>`, '<a class="btn" href="#/customers?tab=campaigns">Back</a>') + `<div class="stack">
+    <div class="card card-b"><div><b>Offer</b>: ${esc(c.offer || '—')}${c.discount_code ? ` · <span>code</span> <span data-noi18n>${esc(c.discount_code)}</span> <span class="muted">(create it in LazyWait before the level is sent)</span>` : ''}${can && c.status === 'active' && c.file_vars.includes('code') ? ' <button class="btn sm no-print" id="crm-code">Change the code</button>' : ''}</div>
       <div class="muted">Name each send in LazyWait with the level’s code (for example <span data-noi18n>SM-${esc(c.code)}-L01</span>) so the system finds its send time and delivery counts by itself.</div>
       ${c.template_ar ? `<div class="form-grid"><div><div class="muted">Arabic message</div><pre class="code" dir="rtl" style="white-space:pre-wrap">${esc(c.template_ar)}</pre></div><div><div class="muted">English message</div><pre class="code" style="white-space:pre-wrap">${esc(c.template_en || '')}</pre></div></div>` : ''}</div>
     ${crmNoCause}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>Status</th><th class="num">People</th><th>Sent</th><th>Result</th><th></th></tr></thead><tbody>${c.levels.map(lv).join('')}</tbody></table></div></div></div>`;
+  $('#crm-code')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const ans = await dialog({ title: 'Change the code', ok: 'Save', body: `<p>Write the code exactly as it was made in LazyWait. It is printed in the files made from now on; files already downloaded keep the old one.</p><label class="f">Discount code<input class="input" name="c" maxlength="30" autocomplete="off" value="${esc(c.discount_code || '')}" required></label>`,
+      onOk: (f) => ({ discount_code: f.elements.c.value.trim() }) });
+    if (!ans) return;
+    await api('PUT', `/api/crm/campaigns/${c.id}/code`, ans); toast('Saved'); router();
+  }));
   main.querySelectorAll('[data-file]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const lev = Number(b.dataset.file);
     const l = c.levels.find((x) => x.level === lev);
     let body = {};
     if (!l.released_at) {
       const ans = await dialog({ title: `Release ${l.code_name}`, ok: 'Release and download',
-        body: `<p>The level is checked again first: people who ordered since the list was frozen, opted out, are in another released file or are shared numbers are left out. Then the file is made and the people in it are recorded as shared.</p>${needsDay ? '<label class="f">Planned send day<input class="input" type="date" name="d" required></label>' : ''}
+        body: `<p>The level is checked again first: people who ordered since the list was frozen, opted out, are in another released file or are shared numbers are left out. Then the file is made and the people in it are recorded as shared.</p>${needsDay ? '<label class="f">Planned send day<input class="input" type="date" name="d" min="' + state.me.today + '" required></label>' : ''}
           <label class="f">Language of the file’s words<select class="input" name="lang"><option value="ar">Arabic</option><option value="en">English</option></select></label>`,
         onOk: (f) => ({ send_day: f.elements.d?.value || undefined, lang: f.elements.lang.value }) });
       if (!ans) return;
@@ -118,7 +127,7 @@ async function CustomerCampaign(main, p) {
   main.querySelectorAll('[data-sent]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const lev = Number(b.dataset.sent);
     const ans = await dialog({ title: 'Mark as sent', ok: 'Save',
-      body: '<p>Use the day from LazyWait’s campaign record. If the LazyWait campaign name contains the level’s code, the system fills this in by itself overnight.</p><label class="f">Send day<input class="input" type="date" name="d" required></label><label class="f">Name in LazyWait<input class="input" name="n"></label>',
+      body: '<p>Use the day from LazyWait’s campaign record. If the LazyWait campaign name contains the level’s code, the system fills this in by itself overnight.</p><label class="f">Send day<input class="input" type="date" name="d" required max="' + state.me.today + '"></label><label class="f">Name in LazyWait<input class="input" name="n"></label>',
       onOk: (f) => ({ send_day: f.elements.d.value, lw_campaign_name: f.elements.n.value.trim() || undefined }) });
     if (!ans) return;
     await api('POST', `/api/crm/campaigns/${c.id}/levels/${lev}/sent`, ans); router();
@@ -149,10 +158,10 @@ async function crmFind(main, top, q) {
         <div class="card tile"><div class="v" data-noi18n>${crmNum(pr.visit_days)}</div><div class="l">Visit days</div></div>
         <div class="card tile"><div class="v" data-noi18n>${crmSar(pr.revenue)}</div><div class="l">Revenue before VAT (SAR)</div></div>
         <div class="card tile"><div class="v">${esc(CRM_CHANNEL[pr.top_channel] || '—')}</div><div class="l">Usual way of ordering</div></div></div>
-        <div class="muted"><span>First visit</span> <span data-noi18n>${fmtDate(pr.first_day)}</span> · <span>last visit</span> <span data-noi18n>${fmtDate(pr.last_day)}</span> · <span>favourite meal</span> <span data-noi18n>${esc(c.favourite?.name_en || '—')}</span></div>` : ''}
+        <div class="muted"><span>First visit</span> <span data-noi18n>${fmtDate(pr.first_day)}</span> · <span>last visit</span> <span data-noi18n>${fmtDate(pr.last_day)}</span> · <span>favourite meal</span> <span data-noi18n>${esc((LANG === 'ar' && c.favourite?.name_ar) || c.favourite?.name_en || '—')}</span></div>` : ''}
       ${c.can_reveal ? '<div class="row no-print"><button class="btn" id="crm-reveal">Show full number (logged)</button></div>' : ''}</div>
       <div class="card"><div class="card-h"><h2>Orders</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Day</th><th>Kind</th><th>Channel</th><th class="num">Total incl. VAT</th></tr></thead><tbody>
-      ${c.history.map((h) => `<tr><td data-noi18n>${fmtDate(h.day)}</td><td>${esc(h.kind)}</td><td>${esc(CRM_CHANNEL[h.channel] || '—')}</td><td class="num" data-noi18n>${crmSar(h.total)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      ${c.history.map((h) => `<tr><td data-noi18n>${fmtDate(h.day)}</td><td>${esc(CRM_KIND[h.kind] || h.kind)}</td><td>${esc(CRM_CHANNEL[h.channel] || '—')}</td><td class="num" data-noi18n>${crmSar(h.total)}</td></tr>`).join('')}</tbody></table></div></div>`;
     $('#crm-reveal')?.addEventListener('click', (ev) => busy(ev.target, async () => { $('#crm-num').textContent = (await api('POST', '/api/crm/reveal', { id: c.id })).phone; }));
   }); });
 }
@@ -182,5 +191,5 @@ async function crmHealth(main, top) {
     <div class="card"><div class="card-h"><h2>Branch-days that do not match</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Day</th><th>Branch</th><th class="num">Paid orders (ours / LazyWait)</th><th class="num">Gross incl. VAT (ours / LazyWait)</th></tr></thead><tbody>
       ${h.mismatched.map((d) => `<tr><td data-noi18n>${fmtDate(d.day)}</td><td data-noi18n>${esc(name[d.lw_branch] || d.lw_branch)}</td><td class="num" data-noi18n>${crmNum(d.settled)} / ${crmNum(d.lw_settled)}</td><td class="num" data-noi18n>${crmSar(d.gross)} / ${crmSar(d.lw_gross)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">None</td></tr>'}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Last LazyWait pulls</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Started</th><th>Kind</th><th>Days</th><th class="num">Orders</th><th class="num">Read in detail</th><th>Status</th></tr></thead><tbody>
-      ${h.runs.map((r) => `<tr><td data-noi18n>${esc(String(r.started_at).slice(0, 16).replace('T', ' '))}</td><td>${esc(r.kind)}</td><td data-noi18n>${esc(r.date_from || '')} … ${esc(r.date_to || '')}</td><td class="num" data-noi18n>${crmNum(r.orders)}</td><td class="num" data-noi18n>${crmNum(r.details)}</td><td>${esc(r.status)}${r.note ? ` · ${esc(r.note)}` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No pulls yet</td></tr>'}</tbody></table></div></div></div>`;
+      ${h.runs.map((r) => `<tr><td data-noi18n>${esc(String(r.started_at).slice(0, 16).replace('T', ' '))}</td><td>${esc(CRM_PULL[r.kind] || r.kind)}</td><td data-noi18n>${esc(r.date_from || '')} … ${esc(r.date_to || '')}</td><td class="num" data-noi18n>${crmNum(r.orders)}</td><td class="num" data-noi18n>${crmNum(r.details)}</td><td>${esc(r.status)}${r.note ? ` · ${esc(r.note)}` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No pulls yet</td></tr>'}</tbody></table></div></div></div>`;
 }

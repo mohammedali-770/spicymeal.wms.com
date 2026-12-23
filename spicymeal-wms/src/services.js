@@ -463,6 +463,8 @@ function ownOrder(db, user, orderId, cols = '*') {
 }
 
 // Manager: accept a SUBMITTED order, or revise accepted quantities on an ACCEPTED/ASSIGNED order.
+// A REJECTED order is the department's to put right (Ahmed, 2026-12-22): the branch cannot order again for that day, so
+// until the day has passed the same department can still accept it, with lower quantities if needed.
 // version: the order's version from the page the manager reviewed (see orderVersion).
 function acceptOrder(db, user, orderId, { lines, version }) {
   orderId = id(orderId);
@@ -476,7 +478,9 @@ function acceptOrder(db, user, orderId, { lines, version }) {
   return db.tx(() => {
     const o = ownOrder(db, user, orderId);
     assertOpen(db, o.order_date);
-    const first = o.status === 'SUBMITTED';
+    const rejected = o.status === 'REJECTED';
+    if (rejected && o.order_date < today()) throw conflict('The day of this rejected order has passed, so it can no longer be accepted');
+    const first = o.status === 'SUBMITTED' || rejected;
     if (!first && !['ACCEPTED', 'ASSIGNED'].includes(o.status)) {
       throw conflict(`Order is ${o.status.toLowerCase()}; accepted quantities can only be changed before dispatch`);
     }
@@ -518,13 +522,13 @@ function acceptOrder(db, user, orderId, { lines, version }) {
             note: `Accepted changed ${x.oldQ} → ${x.newQ}` });
     }
     if (first) {
-      db.prepare("UPDATE orders SET status='ACCEPTED', accepted_by=?, accepted_at=? WHERE id=?").run(user.id, now(), orderId);
+      db.prepare("UPDATE orders SET status='ACCEPTED', reject_reason=NULL, accepted_by=?, accepted_at=? WHERE id=?").run(user.id, now(), orderId);
     }
     syncSections(db, user, orderId);
     const codeOf = (iid) => items.get(iid).item_code;
     const diffs = plan.filter((x) => (first ? x.newQ !== x.e.requested_quantity : x.delta !== 0))
       .map((x) => ({ item: codeOf(x.e.item_id), requested: x.e.requested_quantity, from: first ? null : x.oldQ, to: x.newQ }));
-    if (first) audit(db, user, 'ORDER_ACCEPTED', 'order', orderId, `Accepted order #${orderId}${diffs.length ? ` (${diffs.length} line(s) changed from requested)` : ''}`, diffs.length ? diffs : undefined);
+    if (first) audit(db, user, 'ORDER_ACCEPTED', 'order', orderId, `Accepted order #${orderId}${rejected ? ' after rejecting it' : ''}${diffs.length ? ` (${diffs.length} line(s) changed from requested)` : ''}`, diffs.length ? diffs : undefined);
     if (first) tellOrderBranch(db, user, o.branch_id, orderId, `Your order #${orderId} for ${o.order_date} was accepted`, diffs.length ? 'Some quantities were changed — open it to see them.' : null);
     else if (changes) audit(db, user, 'ORDER_REVISED', 'order', orderId, `Changed accepted quantities on order #${orderId}: ` + diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', '), diffs);
     const out = getOrder(db, user, orderId);
@@ -641,6 +645,25 @@ function syncSections(db, user, orderId) {
   const ins = db.prepare('INSERT OR IGNORE INTO order_sections (order_id, section) VALUES (?,?)');
   for (const sec of want) ins.run(orderId, sec);
   refreshOrderStatus(db, user, orderId);
+}
+
+// An item moved to another category: orders accepted but not loaded yet follow, so its lines stay on a pick sheet. The new section
+// goes in the car the item was already planned for. An order whose old section is loaded is left alone: the goods are in the car.
+// Refused while an order has one of the two sections loaded and the other not: its lines would count as loaded when they are not, or
+// be loaded twice.
+function moveItemSection(db, user, itemId, from, to) {
+  const half = db.prepare(`SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id=o.id AND oi.item_id=? AND oi.accepted_quantity>0
+    JOIN order_sections a ON a.order_id=o.id AND a.section=? JOIN order_sections b ON b.order_id=o.id AND b.section=?
+    WHERE o.status IN ('ACCEPTED','ASSIGNED') AND (a.loaded_at IS NULL) <> (b.loaded_at IS NULL) LIMIT 1`).get(itemId, from, to);
+  if (half) throw conflict('An order with this item is being loaded now. Change the category once it is on its way');
+  const rows = db.prepare(`SELECT s.order_id, s.driver_id, s.sequence FROM order_sections s JOIN orders o ON o.id=s.order_id
+    JOIN order_items oi ON oi.order_id=o.id AND oi.item_id=? AND oi.accepted_quantity>0
+    WHERE s.section=? AND s.loaded_at IS NULL AND o.status IN ('ACCEPTED','ASSIGNED')`).all(itemId, from);
+  for (const r of rows) {
+    db.prepare('INSERT OR IGNORE INTO order_sections (order_id, section, driver_id, sequence, assigned_by, assigned_at) VALUES (?,?,?,?,?,?)')
+      .run(r.order_id, to, r.driver_id, r.sequence, r.driver_id ? user.id : null, r.driver_id ? now() : null);
+    syncSections(db, user, r.order_id);
+  }
 }
 
 function refreshOrderStatus(db, user, orderId) {
@@ -813,7 +836,7 @@ function assignSections(db, user, { order_id, date, section, driver_id, sequence
     }
     const up = db.prepare('UPDATE order_sections SET driver_id=?, sequence=?, assigned_by=?, assigned_at=? WHERE id=?');
     for (const r of rows) {
-      const seq = d ? (seqIn ?? stopNumber(db, d, r)) : 1;
+      const seq = d ? (seqIn ?? (r.driver_id === d ? r.sequence : stopNumber(db, d, r))) : 1;   // same car again: the stop number stays
       up.run(d, seq, user.id, now(), r.id);
     }
     for (const oid of new Set(rows.map((r) => r.order_id))) refreshOrderStatus(db, user, oid);
@@ -849,15 +872,17 @@ function assignOrder(db, user, orderId, { driver_id, sequence, section }) {
 }
 
 // Put every section still without a car in its usual car: the section's usual car first, else the branch's usual driver.
+// A driver who was switched off is not used.
 function applyDefaultRoutes(db, user, date) {
   carsManager(user);
   reqDate(date);
   return db.tx(() => {
-    const rows = db.prepare(`SELECT s.id, s.order_id, s.section, o.order_date, o.branch_id, COALESCE(sd.driver_id, b.default_driver_id) AS driver_id
+    const rows = db.prepare(`SELECT s.id, s.order_id, s.section, o.order_date, o.branch_id, COALESCE(d1.id, d2.id) AS driver_id
       FROM order_sections s JOIN orders o ON o.id=s.order_id JOIN branches b ON b.id=o.branch_id
-      LEFT JOIN section_drivers sd ON sd.section=s.section
+      LEFT JOIN section_drivers sd ON sd.section=s.section LEFT JOIN drivers d1 ON d1.id=sd.driver_id AND d1.active=1
+      LEFT JOIN drivers d2 ON d2.id=b.default_driver_id AND d2.active=1
       WHERE o.order_date=? AND o.status IN ('ACCEPTED','ASSIGNED') AND s.driver_id IS NULL AND s.loaded_at IS NULL
-        AND COALESCE(sd.driver_id, b.default_driver_id) IS NOT NULL`).all(date);
+        AND COALESCE(d1.id, d2.id) IS NOT NULL`).all(date);
     const up = db.prepare('UPDATE order_sections SET driver_id=?, sequence=?, assigned_by=?, assigned_at=? WHERE id=?');
     for (const r of rows) up.run(r.driver_id, stopNumber(db, r.driver_id, r), user.id, now(), r.id);
     for (const oid of new Set(rows.map((r) => r.order_id))) refreshOrderStatus(db, user, oid);
@@ -904,7 +929,8 @@ function confirmReceiving(db, user, orderId, { lines, notes }) {
     const o = db.prepare('SELECT * FROM orders WHERE id=?').get(orderId);
     if (!o || o.branch_id !== user.branch_id) throw notFound('Order not found');
     if (o.status !== 'DISPATCHED') throw conflict(o.status === 'RECEIVED' ? 'Receiving was already confirmed' : 'This order has not been dispatched yet');
-    assertOpen(db, o.order_date);
+    // No month-end check: receiving moves no stock, and goods can arrive after their month was closed. The books put any
+    // difference from a closed month on the first open day (ledger.js), so the closed month itself does not change.
     const expected = db.prepare('SELECT item_id, accepted_quantity FROM order_items WHERE order_id=? AND accepted_quantity>0').all(orderId);
     for (const e of expected) if (!input.has(e.item_id)) throw bad('Enter a received quantity for every item');
     const r = db.prepare('INSERT INTO receivings (order_id, branch_id, received_by, received_at, notes) VALUES (?,?,?,?,?)')
@@ -1481,7 +1507,7 @@ module.exports = {
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
-  listDrivers, addDriver, listBranches, setBranchRoute, picking, assignOrder, applyDefaultRoutes, dispatch,
+  listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,
   confirmReceiving, listSuppliers, supplierReceipt, listReceipts, confirmStockCount, listStockCounts,
   acceptedReport, branchHome, managerHome,
 };

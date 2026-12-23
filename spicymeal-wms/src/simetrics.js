@@ -38,18 +38,23 @@ function branches(db) {
   return rows.filter((r) => r.paid_orders > 0 || !r.ignored);
 }
 
-/** The data range and the last complete business day (the earlier of the clock and the data: DASHBOARD_SPEC §7.1 #1). */
+/** The data range and the last complete business day (the earlier of the clock and the data: DASHBOARD_SPEC §7.1 #1).
+ *  When the sync stopped during a day (no list pass after that business day ended), the day before it is the last complete one. */
 function dataRange(db, nowMs = Date.now()) {
   const r = db.prepare('SELECT min(biz_date) a, max(biz_date) b FROM si_daily WHERE paid_n > 0').get();
   const local = nowRiyadh(nowMs);
   const openDay = local.getUTCHours() < S.DEFAULT_CUTOFF ? addDays(local.toISOString().slice(0, 10), -1) : local.toISOString().slice(0, 10);
   const clockLast = addDays(openDay, -1);
-  const last = r.b && r.b < clockLast ? r.b : clockLast;
+  let last = r.b && r.b < clockLast ? r.b : clockLast;
+  if (r.b === last && r.a < last) {
+    const listed = db.prepare('SELECT max(last_listed_at) t FROM lw_orders WHERE biz_date = ?').get(last).t;   // empty for archive days: those are whole
+    if (listed && Date.parse(listed) < Date.parse(`${addDays(last, 1)}T00:00:00Z`) + (S.DEFAULT_CUTOFF - 3) * 3600000) last = addDays(last, -1);
+  }
   // regular trading: the first paid day of the first month with at least 100 paid orders
   const m = db.prepare("SELECT substr(biz_date,1,7) m FROM si_daily GROUP BY m HAVING sum(paid_n) >= 100 ORDER BY m LIMIT 1").get();
   const regular = m ? db.prepare('SELECT min(biz_date) d FROM si_daily WHERE substr(biz_date,1,7) = ? AND paid_n > 0').get(m.m).d : r.a;
   return { data_from: r.a, data_to: r.b, last_complete_biz_date: last, clock_last_complete: clockLast, open_biz_date: openDay,
-    lagging: !!(r.b && r.b < clockLast), regular_trading_from: regular };
+    lagging: !!(r.b && last < clockLast), regular_trading_from: regular };
 }
 
 const PRESETS = ['p_last_day', 'p_7', 'p_30', 'p_mtd', 'p_last_month', 'p_90', 'p_ytd', 'p_12m', 'p_all', 'p_custom'];

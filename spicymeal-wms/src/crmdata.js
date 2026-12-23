@@ -16,6 +16,14 @@ function getSetting(db, key, dflt = null) {
 function setSetting(db, key, value) {
   db.prepare('INSERT INTO crm_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value));
 }
+/** Adds many rows with few statements: on Postgres each statement is a trip to the database, and these lists hold tens of thousands of people. */
+function insertMany(db, table, cols, rows) {
+  const size = Math.max(1, Math.floor(9000 / cols.length)), one = `(${cols.map(() => '?').join(',')})`;
+  for (let i = 0; i < rows.length; i += size) {
+    const part = rows.slice(i, i + size);
+    db.prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES ${part.map(() => one).join(',')}`).run(...part.flat());
+  }
+}
 const historyFrom = (db) => getSetting(db, 'history_from', '2026-01-01');   // owner's decision 2 (19 Dec 2026)
 
 /** The phone hook for lwsync.onPhone: a valid Saudi mobile is kept encrypted under its customer key. Nothing else is kept. */
@@ -92,4 +100,4 @@ async function afterNight(db, { lwSource, crmSource, today, log = console } = {}
   return out;
 }
 
-module.exports = { getSetting, setSetting, historyFrom, phoneHook, dayStates, dayComplete, completeThrough, checkHistory, afterNight };
+module.exports = { insertMany, getSetting, setSetting, historyFrom, phoneHook, dayStates, dayComplete, completeThrough, checkHistory, afterNight };

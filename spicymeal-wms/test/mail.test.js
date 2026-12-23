@@ -68,7 +68,7 @@ test('shared mailbox: only the administrator sets it up; people and roles given 
 test('reading: folders, newest first, search, opening marks it read, attachments download', async () => {
   const c = setup();
   const a = await ML.saveAccount(c.db, c.acc, SETTINGS);
-  await c.host.deliver('INBOX', { from: 'TEST Supplier <test.supplier@example.test>', to: SETTINGS.email, subject: 'TEST price list', html: '<p>Prices <b>attached</b></p><script>alert(1)</script><img src="x" onerror="alert(2)">',
+  await c.host.deliver('INBOX', { from: 'TEST Supplier <test.supplier@example.test>', to: SETTINGS.email, subject: 'TEST price list', html: '<p>Prices <b>attached</b></p><script>alert(1)</script><img src="x" onerror="alert(2)"><img/onerror=alert(3) src=x><svg/onload=alert(4)>',
     attachments: [{ filename: 'prices.csv', content: 'item,price\nrice,10\n' }] });
   await c.host.deliver('INBOX', { from: 'test.other@example.test', to: SETTINGS.email, subject: 'TEST delivery tomorrow', text: 'Truck at 7' });
   const list = await ML.listMessages(c.db, c.acc, a.id, {});
@@ -82,7 +82,7 @@ test('reading: folders, newest first, search, opening marks it read, attachments
   const m = await ML.getMessage(c.db, c.acc, a.id, { folder: 'INBOX', uid: list.messages[1].uid });
   assert.equal(m.subject, 'TEST price list');
   assert.equal(m.from[0].address, 'test.supplier@example.test');
-  assert.ok(!/<script|onerror/i.test(m.html), 'scripts and event handlers are removed');
+  assert.ok(!/<script|onerror|onload/i.test(m.html), 'scripts and event handlers are removed, also when written without a space (<img/onerror=...>)');
   assert.equal(m.attachments.length, 1);
   assert.equal(m.attachments[0].name, 'prices.csv');
   assert.equal((await ML.listMessages(c.db, c.acc, a.id, {})).messages[1].seen, true, 'opening it marks it read');

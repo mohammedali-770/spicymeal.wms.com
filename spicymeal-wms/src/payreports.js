@@ -105,7 +105,8 @@ function options(db) {
 }
 function bankToMatch(db, from, to) {
   return db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(rest),0) AS amount_h FROM (SELECT l.amount_h - COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0) AS rest
-    FROM bank_lines l WHERE l.direction='DEBIT' AND l.void_at IS NULL AND l.aside_at IS NULL AND l.txn_date BETWEEN ? AND ?) WHERE rest > 0`).get(from || '0000-01-01', to || '9999-12-31');
+    FROM bank_lines l WHERE l.direction='DEBIT' AND l.void_at IS NULL AND l.aside_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND l.txn_date BETWEEN ? AND ?) WHERE rest > 0`).get(from || '0000-01-01', to || '9999-12-31');
 }
 function commitments(db, f) {
   const m = AL.maps(db); let total = 0, count = 0;

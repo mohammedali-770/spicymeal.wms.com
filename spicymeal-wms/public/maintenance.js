@@ -272,7 +272,9 @@ function locFields(m, v = {}) {
   return [
     { name: 'location_type', label: 'Where', value: v.location_type || 'BRANCH', options: Object.entries(LOC_LABEL) },
     { name: 'branch_id', label: 'Branch (if Where = Branch)', value: v.branch_id, options: [['', '—'], ...m.branches.map((b) => [b.id, b.branch_name])] },
-    { name: 'asset_id', label: 'Vehicle / equipment (optional)', value: v.asset_id, options: [['', '—'], ...m.assets.map((a) => [a.id, assetLabel(a)])] },
+    { name: 'asset_id', label: 'Vehicle / equipment (optional)', value: v.asset_id, options: [['', '—'], ...m.assets.map((a) => [a.id, assetLabel(a)]),
+      // a retired one is no longer in the list, but a record that already has it keeps it
+      ...(v.asset_id && !m.assets.some((a) => a.id === v.asset_id) ? [[v.asset_id, v.asset_name || `#${v.asset_id}`]] : [])] },
   ];
 }
 
@@ -281,7 +283,7 @@ async function Schedules(main) {
   main.innerHTML = head('Mandatory Schedules', 'Repeating work — a job is created automatically before each due date', '<button class="btn primary" id="sadd">Add schedule</button>') + `<div class="stack">
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Work</th><th>Where</th><th>Repeats</th><th>Next due</th><th>Assigned to</th><th>Current job</th><th></th></tr></thead><tbody>
-      ${list.map((s) => `<tr class="${s.active ? '' : 'muted'}"><td><b>${CAT_ICON[s.category] || ''} ${esc(s.title)}</b><div class="muted">${esc(s.category_label)}${s.active ? '' : ' · paused'}</div></td>
+      ${list.map((s) => `<tr class="${s.active ? '' : 'muted'}"><td><b>${CAT_ICON[s.category] || ''} ${esc(s.title)}</b><div class="muted">${esc(s.category_label)}${s.active ? '' : ' · paused'}${s.active && s.asset_retired ? ' · <span>Retired: no new jobs</span>' : ''}</div></td>
         <td>${esc(s.location_name)}${s.asset_name ? `<div class="muted">${esc(s.asset_name)}</div>` : ''}</td><td>${everyLabel(s)}<div class="muted">job created ${s.lead_days} day(s) ahead</div></td>
         <td class="${s.next_due < state.me.today ? 'neg' : ''}">${fmtDate(s.next_due)}</td><td>${esc(s.tech_name || s.contractor_name || '—')}</td>
         <td>${s.open_job_id ? `<a href="#/maintenance/${s.open_job_id}">Open job</a>` : '<span class="muted">—</span>'}<div class="muted">${s.jobs} job(s) so far</div></td>

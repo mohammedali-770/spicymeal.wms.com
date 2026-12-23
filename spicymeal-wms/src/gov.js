@@ -52,17 +52,18 @@ function board(db, user, { days } = {}) {
   const t = today();
   const limit = days === undefined || days === '' || days === null ? null : Math.min(Math.max(Number(days) || 0, 0), 3650);
   const until = limit === null ? null : addDays(t, limit);
-  const openTask = db.prepare(`SELECT id, number FROM gr_tasks WHERE status IN ('OPEN','WAITING') AND (hr_document_id=? OR maint_document_id=?) ORDER BY id DESC LIMIT 1`);
+  const tasks = new Map(); // the open task of each paper, read once
+  for (const k of db.prepare("SELECT id, number, hr_document_id AS hr, maint_document_id AS mt FROM gr_tasks WHERE status IN ('OPEN','WAITING') ORDER BY id").all()) { if (k.hr) tasks.set(`HR:${k.hr}`, k); if (k.mt) tasks.set(`MAINT:${k.mt}`, k); }
   const rows = [];
   for (const d of db.prepare(`SELECT d.id, d.kind, d.number, d.expiry_date, s.id AS staff_id, s.staff_no, s.name, COALESCE(b.branch_name, s.workplace) AS place
       FROM hr_documents d JOIN staff s ON s.id=d.staff_id LEFT JOIN branches b ON b.id=s.branch_id
       WHERE d.status='ACTIVE' AND d.expiry_date IS NOT NULL AND s.status='ACTIVE' AND d.kind IN (${S.IN(HR_KINDS)})`).all(...HR_KINDS)) {
-    const task = openTask.get(d.id, -1);
+    const task = tasks.get(`HR:${d.id}`);
     rows.push({ source: 'HR', id: d.id, label: H.DOC_LABEL[d.kind], kind: d.kind, reference: d.number, expires_on: d.expiry_date, remind_days: 60,
       who: d.name, staff_no: d.staff_no, staff_id: d.staff_id, place: d.place, task_id: task?.id ?? null, task_number: task?.number ?? null });
   }
   for (const d of M.listDocuments(db, { role: GRO }).filter((x) => x.active)) {
-    const task = openTask.get(-1, d.id);
+    const task = tasks.get(`MAINT:${d.id}`);
     rows.push({ source: 'MAINT', id: d.id, label: d.doc_type, kind: d.doc_type, title: d.title, reference: d.reference_no, expires_on: d.expires_on, remind_days: d.remind_days,
       who: d.asset_name ? `${d.asset_name}${d.asset_tag ? ` · ${d.asset_tag}` : ''}` : null, place: d.location_name, branch_id: d.branch_id,
       task_id: task?.id ?? null, task_number: task?.number ?? null, issued_on: d.issued_on, notes: d.notes, location_type: d.location_type, asset_id: d.asset_id });
@@ -108,7 +109,7 @@ const TASK_SELECT = `SELECT t.*, s.staff_no, s.name AS staff_name, b.branch_name
   FROM gr_tasks t LEFT JOIN staff s ON s.id=t.staff_id LEFT JOIN branches b ON b.id=t.branch_id
   LEFT JOIN users uc ON uc.id=t.created_by LEFT JOIN users ux ON ux.id=t.closed_by`;
 const shapeTask = (t, today_) => ({ ...t, kind_label: KIND_LABEL[t.kind] || t.kind, overdue: OPEN.includes(t.status) && t.due_date < today_, days_left: daysLeft(today_, t.due_date),
-  late_return: t.kind === 'EXIT_REENTRY' && t.return_by && t.return_by < today_ && t.status !== 'CANCELLED' });
+  late_return: t.kind === 'EXIT_REENTRY' && t.return_by && t.return_by < today_ && OPEN.includes(t.status) }); // a finished task: the person is back
 
 function listTasks(db, user, { status } = {}) {
   can(user, READERS);
@@ -121,7 +122,7 @@ function getTask(db, user, taskId) {
   can(user, READERS);
   const t = db.prepare(`${TASK_SELECT} WHERE t.id=?`).get(id(taskId, 'task'));
   if (!t) throw notFound('Task not found');
-  const fees = db.prepare('SELECT f.*, c.name_en AS category FROM gr_fees f JOIN expense_categories c ON c.id=f.category_id WHERE f.task_id=? ORDER BY f.id').all(t.id);
+  const fees = db.prepare('SELECT f.*, c.name_en AS category, c.name_ar AS category_ar FROM gr_fees f JOIN expense_categories c ON c.id=f.category_id WHERE f.task_id=? ORDER BY f.id').all(t.id);
   const history = db.prepare("SELECT a.at, a.summary, u.name AS by_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity='gr_task' AND a.entity_id=? ORDER BY a.id").all(t.id);
   return { ...shapeTask(t, today()), fees, history };
 }
@@ -253,8 +254,8 @@ function listFees(db, user, { status, from, to } = {}) {
   if (to) { w.push('f.fee_date<=?'); p.push(reqDate(to, 'to date')); }
   const rows = db.prepare(`${FEE_SELECT}${w.length ? ` WHERE ${w.join(' AND ')}` : ''} ORDER BY f.fee_date DESC, f.id DESC`).all(...p);
   const totals = {};
-  for (const r of rows) if (r.status !== 'CANCELLED') totals[r.category] = (totals[r.category] || 0) + r.amount_h;
-  return { rows, totals: Object.entries(totals).map(([category, amount_h]) => ({ category, amount_h })).sort((a, b) => b.amount_h - a.amount_h) };
+  for (const r of rows) if (r.status !== 'CANCELLED') (totals[r.category] ||= { category: r.category, category_ar: r.category_ar, amount_h: 0 }).amount_h += r.amount_h;
+  return { rows, totals: Object.values(totals).sort((a, b) => b.amount_h - a.amount_h) };
 }
 function addFee(db, user, body = {}) {
   groOnly(user);
@@ -337,7 +338,8 @@ function home(db, user) {
     soon: all.filter((r) => r.days_left <= 60).slice(0, 15),
   };
 }
-// Once a day: tells the GR officer when a government paper reaches its reminder steps, and when a task falls due.
+// Once a day: tells the GR officer when a government paper reaches its reminder steps, and when a task falls due. A step
+// missed because the job did not run that day, or a paper added between two steps, is told the next time (once a step).
 function reminders(db) {
   const to = grUsers(db);
   if (!to.length) return [];
@@ -347,18 +349,23 @@ function reminders(db) {
   for (const r of board(db, { role: GRO })) {
     if (r.task_id) continue; // someone is on it already
     const left = r.days_left;
-    const step = r.source === 'HR' ? (steps.includes(left) || left === 0) : (left === r.remind_days || left === 7 || left === 0);
-    if (!step || !once(`gr.doc.${r.source}.${r.id}.${r.expires_on}.${left}`)) continue;
+    const step = H.reachedStep(r.source === 'HR' ? steps : [r.remind_days, 7], left);
+    if (step === null || !once(`gr.doc.${r.source}.${r.id}.${r.expires_on}.${step}`)) continue;
     const what = `${r.label}${r.who ? `: ${r.who}` : ''}${r.place ? ` (${r.place})` : ''}`;
-    N.notify(db, to, { kind: 'REQUEST', title: left === 0 ? `Expires today: ${what}` : `Expires in ${left} days: ${what}`, link: '#/gr' });
+    N.notify(db, to, { kind: 'REQUEST', title: left < 0 ? `Expired: ${what}` : left === 0 ? `Expires today: ${what}` : `Expires in ${left} days: ${what}`, link: '#/gr' });
     sent.push(`${r.source}:${r.id}`);
   }
-  for (const k of db.prepare("SELECT id, number, title, due_date FROM gr_tasks WHERE status IN ('OPEN','WAITING') AND due_date<=?").all(addDays(t, 3))) {
+  for (const k of db.prepare("SELECT id, number, title, due_date, created_at FROM gr_tasks WHERE status IN ('OPEN','WAITING') AND due_date<=?").all(addDays(t, 3))) {
     const left = daysLeft(t, k.due_date);
-    const stage = left < 0 ? 'late' : String(left);
-    if (left > 0 && left !== 3) continue;
-    if (!once(`gr.task.${k.id}.${k.due_date}.${left < 0 ? 'late' : stage}`)) continue;
-    N.notify(db, to, { kind: 'REQUEST', title: left < 0 ? `GR task overdue: ${k.number} ${k.title}` : left === 0 ? `GR task due today: ${k.number} ${k.title}` : `GR task due in 3 days: ${k.number} ${k.title}`, link: '#/gr/tasks' });
+    if (left > 0 && left < 3 && String(k.created_at).slice(0, 10) >= t) continue; // written down today: they know
+    if (!once(`gr.task.${k.id}.${k.due_date}.${left < 0 ? 'late' : left === 0 ? '0' : '3'}`)) continue;
+    N.notify(db, to, { kind: 'REQUEST', title: left < 0 ? `GR task overdue: ${k.number} ${k.title}` : left === 0 ? `GR task due today: ${k.number} ${k.title}` : `GR task due in ${left} ${left === 1 ? 'day' : 'days'}: ${k.number} ${k.title}`, link: '#/gr/tasks' });
+    sent.push(k.number);
+  }
+  // exit re-entry: the day the person must be back
+  for (const k of db.prepare("SELECT id, number, title, return_by FROM gr_tasks WHERE kind='EXIT_REENTRY' AND status IN ('OPEN','WAITING') AND return_by<=?").all(t)) {
+    if (!once(`gr.back.${k.id}.${k.return_by}`)) continue;
+    N.notify(db, to, { kind: 'REQUEST', title: `Must be back by now: ${k.number} ${k.title}`, body: `Exit re-entry return date ${k.return_by}`, link: `#/gr/tasks/${k.id}` });
     sent.push(k.number);
   }
   return sent;

@@ -20,7 +20,9 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
   the detail of the generic deliveries this module needs). If that pass finished, the hour's orders come from the store, and only
   dispatch (and the 01:00 channel totals) are read from LazyWait. Branches the pass could not read (its `failed_branches`) are
   shown as missing for that hour. If the pass failed, was late or partial without naming its failed branches, or the day holds
-  archive rows, LazyWait is read directly as above. History rebuilds and yesterday's recovery always read LazyWait directly. The store
+  archive rows, LazyWait is read directly as above. History rebuilds and yesterday's recovery use the store only for a
+  day it holds whole (`storeDay`: a complete pass that started after 01:00 the next day, no archive rows, every needed detail read);
+  otherwise they read LazyWait directly. The store
   also keeps the cashier's name for other screens; this module names its columns one by one and never reads that column (tested).
   An order the pass no longer returned (its `last_listed_at` is older than the pass) is left out, so it is marked "gone" as before.
 - **Read only.** `src/lwsource.js` refuses every LazyWait tool that is not on its list (`list_branches`, `list_orders`, `get_order`,
@@ -36,6 +38,9 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
   (success before partial, then on time, late, manual, recovered, then the latest). From the API: `POST /api/drivers/run {date, slot}`.
 - **Whole days (history):** administrator, Collection tab, "Rebuild history from LazyWait". It suggests the last 45 days, not before 1 Dec 2026 (what the reports need, per Ahmed); older days can be added the same way. Days that already have a
   final 01:00 snapshot are skipped. Rebuilt hours come from the orders' creation times and are marked Recovered.
+  The request is kept in the database (`app_meta`, `dt.rebuild`) and the every-minute job works through it, one day every second
+  minute, so it also finishes on Vercel. Each day has the same time limit as the orders sync (`LW_BUDGET_MS`); past it, nothing of that try is kept. A day that fails or is cut off is tried three times, then listed as failed on the Collection tab;
+  asking again reads only the missing days. At most 120 days at a time, and the last day must be over.
 - **Old tracker:** "Bring in a file" also takes the stand-alone tracker's day files (or a bundle `spicymeal.lwdrivers.legacy.v1`
   with `days`). Their snapshots keep their own kind, so the real live hourly figures win over a later rebuild; a day is brought in once.
 - **From a file:** "Bring in a file" takes `spicymeal.lwdrivers.v1` (`{format, retrievals: [{op_date, slot, trigger, started_at,
@@ -55,7 +60,7 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
 - **Driver-name coverage** = DRV ÷ (DRV + UNK), paid + open: the share of our own deliveries that carry a driver name.
 - **LazyWait dispatch** (from 17 Dec): deliveries, delivered and canceled per branch and LazyWait driver id, as LazyWait reports them
   at the moment of the collection. They cannot be rebuilt for past hours, so a Recovered hour shows "—". Dispatch coverage =
-  (deliveries − canceled) ÷ (DRV + UNK).
+  (deliveries − canceled) ÷ (DRV + UNK). The hourly and range dispatch totals leave canceled ones out too.
 - **Daily figure** = the day's latest snapshot, never a sum of hours. **New this hour** = this hour minus the hour before, over the
   same branches; negative numbers are real (a void, or a driver changed).
 - **Complete day** = it has the final 01:00 snapshot with every branch. Incomplete and missing days are labelled and left out of

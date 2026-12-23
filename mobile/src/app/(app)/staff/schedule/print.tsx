@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Print from 'expo-print';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { HtmlPreview } from '@/components/HtmlPreview';
 import { Chips, Failed, os } from '@/components/OrdersUi';
@@ -41,14 +41,21 @@ export default function SchedulePrint() {
     } catch (e) { Alert.alert(t('Not printed'), e instanceof Error ? t(e.message) : String(e)); }
     finally { setBusy(''); }
   };
+  // One change at a time, each built from the list the last save left, so two quick taps never undo each other.
+  const [hiding, setHiding] = useState(false);
+  const lock = useRef(false);
   const hide = async (sid: string) => {
-    if (!d) return;
-    const now = new Set(d.people.filter((p) => p.hide_off).map((p) => String(p.staff_id)));
+    const cur = qc.getQueryData<SchedPage>(['staff', 'schedule', id]);
+    if (!cur || lock.current) return;
+    lock.current = true;
+    const now = new Set(cur.people.filter((p) => p.hide_off).map((p) => String(p.staff_id)));
     if (now.has(sid)) now.delete(sid); else now.add(sid);
+    setHiding(true);
     try {
       await api('PUT', `/api/schedules/${encodeURIComponent(id)}`, { hide_off: [...now].map(Number) });
       qc.setQueryData<SchedPage>(['staff', 'schedule', id], (x) => (x ? { ...x, people: x.people.map((p) => ({ ...p, hide_off: now.has(String(p.staff_id)) })) } : x));
     } catch (e) { Alert.alert(t('Not saved'), e instanceof Error ? t(e.message) : String(e)); }
+    finally { lock.current = false; setHiding(false); }
   };
   const layouts: [PrintOpts['layout'], string][] = d?.schedule.kind === 'BRANCH' ? [['person', 'One page for each person'], ['place', 'One page for each branch'], ['team', 'Everyone, week by week']]
     : [['person', 'One page for each person'], ['team', 'Everyone, week by week']];
@@ -75,6 +82,7 @@ export default function SchedulePrint() {
             <Card title={`${t('Do not show the days off of these people')} (${once.filter((p) => p.hide_off).length})`} bodyStyle={{ gap: space.sm }}>
               <T size="xs" muted>{t('Their days off are left blank on the sheet and are not counted on it. Notes that mention them are left out of everyone\'s sheet. The schedule itself is not changed.')}</T>
               <MultiChips options={once.map((p) => [String(p.staff_id), `${p.staff_no} ${p.name.trim().split(/\s+/)[0]}`])} value={once.filter((p) => p.hide_off).map((p) => String(p.staff_id))} onChange={(x) => { void hide(x); }} />
+              {hiding ? <T size="xs" muted>{t('Saving…')}</T> : null}
             </Card>
           ) : null}
           <View style={[os.row, { gap: space.sm }]}>
