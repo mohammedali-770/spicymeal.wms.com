@@ -624,13 +624,12 @@ route('POST', '/api/sma/menu/reopen', SMA_SEE, ({ db, user, body }) => SME.reope
 route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
-const dtJob = new WeakMap();   // per database: the history rebuild running in the background
 const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
 route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
 route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
-route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: dtJob.get(db) || null }));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
 route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
 route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
   const src = dtSource(db);
@@ -643,14 +642,7 @@ route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
 route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
   const src = dtSource(db);
   if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
-  if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
-  const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
-  dtJob.set(db, job);
-  S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${job.from} to ${job.to}`);
-  DC.rebuild(db, src, { from: job.from, to: job.to, user, onDay: (d) => job.days.push(d) })
-    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
-    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
-  return { started: true };
+  return DC.startRebuild(db, user, body);   // worked through by the every-minute job, one day at a time
 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
 const SI_SEE = [CFO, ADM];
@@ -712,6 +704,7 @@ route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOut
 route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
 route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
 route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
+route('PUT', '/api/crm/campaigns/:id/code', CRM_NUM, ({ db, user, params, body }) => CRM.setCode(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
@@ -1149,8 +1142,14 @@ function createServer({ dbFile, timers = true }) {
     // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
     if (LM.configured(process.env, db)) {
       const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
-      try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
-      try { if (await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      let took = null;
+      try { took = await dtTick(); if (took) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
+      let rebuilt = null;
+      if (!took && new Date().getUTCMinutes() % 2 === 0) {
+        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
+      }
+      try { if (!rebuilt && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
@@ -1249,7 +1248,8 @@ function createServer({ dbFile, timers = true }) {
       const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
-      if (out && (out.file || out.data)) { // a stored photo or document; documents open on their own, sandboxed
+      if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
+        // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         if (out.data) return res.end(out.data);

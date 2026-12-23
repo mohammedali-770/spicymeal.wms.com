@@ -11,6 +11,7 @@ import { ActionBar, Failed, ItemName, OrderBadge, Stepper, os } from '@/componen
 import { Badge, Button, Card, Loading, Note, Screen, SourceTag, T, TopBar } from '@/components/ui';
 import { api, authSource } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
+import { riyadhToday } from '@/lib/inbox-core';
 import {
   lifecycle, readReview, reviewEditable, reviewFirst, reviewStart, sectionWhere, showCars, type Order,
 } from '@/lib/orders-core';
@@ -33,7 +34,7 @@ export default function OrderScreen() {
     <Screen>
       <TopBar title={o ? t('Order #{n}', { n: o.id }) : t('Order')} icon="receipt" onBack={back} />
       {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} />
-        : o && reviewEditable(o, role) ? <Review o={o} onDone={() => { void q.refetch(); }} refreshing={q.isRefetching} />
+        : o && reviewEditable(o, role, user?.today ?? riyadhToday()) ? <Review o={o} onDone={() => { void q.refetch(); }} refreshing={q.isRefetching} />
           : o ? (
             <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={color.accent} />}>
               <Head o={o} />
@@ -67,7 +68,8 @@ function Head({ o }: { o: Order }) {
 
 function Steps({ o }: { o: Order }) {
   const { t } = useSession();
-  if (o.status === 'REJECTED') return <Note tone="bad">{t('Rejected') + (o.accepted_at ? ' ' + fmtDateTime(o.accepted_at) : '') + ' — ' + (o.reject_reason ?? '')}</Note>;
+  if (o.status === 'REJECTED') return <Note tone="bad">{t('Rejected') + (o.accepted_at ? ' ' + fmtDateTime(o.accepted_at) : '') + ' — ' + (o.reject_reason ?? '')
+    + (o.accepted_by_name ? '\n' + t('Rejected by {name}. The department that rejected the order is responsible for it.', { name: o.accepted_by_name }) : '')}</Note>;
   const steps = lifecycle(o);
   return (
     <Card>
@@ -188,7 +190,7 @@ function Review({ o, onDone, refreshing }: { o: Order; onDone: () => void; refre
     ]);
   };
   const reject = () => setSheet({
-    title: t('Reject {branch}\'s order?', { branch: o.branch_name }), intro: t('No stock will move. The branch will see the reason.'), ok: t('Reject order'), danger: true,
+    title: t('Reject {branch}\'s order?', { branch: o.branch_name }), intro: t('If you can send only part of it, go back and lower the quantities instead. If you reject the order, your department is responsible for it: the branch cannot order again for this day.') + '\n\n' + t('No stock will move. The branch will see the reason.'), ok: t('Reject order'), danger: true,
     fields: [{ name: 'reason', label: t('Reason (required)'), kind: 'long', required: true }],
     save: async (v) => { await api('POST', `/api/orders/${o.id}/reject`, { reason: v.reason.trim() }); await qc.invalidateQueries({ queryKey: ['orders'] }); },
     done: 'Order rejected',
@@ -230,7 +232,7 @@ function Review({ o, onDone, refreshing }: { o: Order; onDone: () => void; refre
           : <T size="sm" weight="600">{(r.short ? t('{n} line(s) will take stock below zero', { n: r.short }) + '  ·  ' : '') + t('Accepting {n} units across {m} lines', { n: r.total, m: o.lines.length }) + (!first ? '  ·  ' + t('{n} change(s)', { n: r.changed }) : '')}</T>
       }>
         {first ? (<>
-          <Button kind="plain" label={t('Reject order')} onPress={reject} disabled={!!busy} style={{ flex: 1 }} />
+          {o.status !== 'REJECTED' ? <Button kind="plain" label={t('Reject order')} onPress={reject} disabled={!!busy} style={{ flex: 1 }} /> : null}
           <Button label={t('Accept & finalize')} onPress={accept} busy={busy === 'accept'} disabled={!r.canSave || !!busy} style={{ flex: 1.4 }} />
         </>) : <Button label={t('Save changes')} onPress={accept} busy={busy === 'accept'} disabled={!r.canSave || !!busy} style={{ flex: 1 }} />}
       </ActionBar>

@@ -81,6 +81,7 @@ async function BankLine(main, { id }, query) {
       ${bkKv('Date', fmtDate(l.txn_date))}
       ${bkKv(out ? 'Out of the account (SAR)' : 'Into the account (SAR)', `<b>${sar(l.amount_h)}</b>`)}
       ${out ? bkKv('Matched (SAR)', sar(l.matched_h)) + bkKv('Still to match (SAR)', `<b class="${l.available_h ? 'neg' : ''}">${sar(l.available_h)}</b>`)
+          + (l.booked_kind && l.booked_kind !== 'REQUEST' ? bkKv('In the books', '<a href="#/bank-book">Booked in Bank Lines to Book</a>') : '')
         : bkKv('Received from customers (SAR)', sar(l.matched_h)) + (l.booked_kind ? bkKv('In the books', '<a href="#/bank-book">Booked in Bank Lines to Book</a>') : bkKv('Not matched yet (SAR)', `<b>${sar(l.available_h)}</b>`))}
       ${bkKv('Bank reference', l.reference ? `<span data-noi18n>${esc(l.reference)}</span>` : '')}
       ${bkKv('Beneficiary', l.beneficiary ? `<span data-noi18n>${esc(l.beneficiary)}</span>` : '')}

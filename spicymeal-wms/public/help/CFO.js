@@ -1145,7 +1145,8 @@ H("customers", "MARKETING ADMIN CFO", {
   what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
   steps: [
     ["**Overview** shows how many customers are in each stage. Revenue is before VAT and is not profit.","تعرض **نظرة عامة** عدد العملاء في كل مرحلة. الإيراد قبل الضريبة وليس ربحًا."],
-    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4."],
+    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first. Levels go out in order: decide on one before you get the file of the next.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4. المستويات تُرسل بالترتيب: اتخذ قرار المستوى قبل تنزيل ملف التالي."],
+    ["**Change the code**: when the discount code in LazyWait is different, write it here before you get the file.","**تغيير الرمز**: إذا كان رمز الخصم في LazyWait مختلفًا فاكتبه هنا قبل تنزيل الملف."],
     ["**Opt-outs**: paste the numbers that asked to stop. They never go in a file again.","**إلغاء الاشتراك**: الصق الأرقام التي طلبت التوقف. لن تدخل أي ملف بعد ذلك."],
     ["**Data health** shows days that do not match LazyWait yet. Lists and results use complete days only.","تعرض **سلامة البيانات** الأيام التي لا تطابق ليزي ويت بعد. القوائم والنتائج تستخدم الأيام المكتملة فقط."]
   ],
@@ -1160,6 +1161,110 @@ H("gr/fees", "GR_OFFICER ADMIN ACCOUNTANT CFO", {
     ["GR: press **Record a fee** with the type, amount, date and SADAD number.","العلاقات الحكومية: اضغط **تسجيل رسم** مع النوع والمبلغ والتاريخ ورقم سداد.","#gfadd"],
     ["Accounts: press **Post to the books** and choose the bank or cash account it was paid from.","الحسابات: اضغط **ترحيل إلى الدفاتر** واختر حساب البنك أو النقد الذي دُفع منه."],
     ["A fee typed by mistake is cancelled with a reason before it is posted; nothing is deleted.","الرسم المدخل خطأً يُلغى مع ذكر السبب قبل ترحيله، ولا يُحذف شيء."]
+  ],
+  tips: [],
+});
+H("hr/requests", "*", {
+  title: ["Requests","الطلبات"],
+  what: ["Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.","الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا."],
+  steps: [
+    ["**Waiting for me** shows only what you can decide now. Open a request to see the balance and who else is away.","**بانتظاري** تعرض فقط ما يمكنك قراره الآن. افتح الطلب لترى الرصيد ومن الغائب أيضًا."],
+    ["Press **Approve** or **Refuse**. A refusal needs a reason; the person sees it.","اضغط **موافقة** أو **رفض**. الرفض يحتاج سببًا يراه الموظف."],
+    ["For overtime you can approve fewer minutes than asked, with the reason.","في العمل الإضافي يمكنك اعتماد دقائق أقل من المطلوب مع ذكر السبب."]
+  ],
+  tips: [
+    ["Nobody can approve their own request.","لا أحد يعتمد طلبه بنفسه."],
+    ["When the manager has left or has no login, HR can decide straight away.","إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة."]
+  ],
+});
+H("hr/board", "*", {
+  title: ["Attendance today","الحضور اليوم"],
+  what: ["Everyone on the schedule for one day, with when they came and left.","كل من في الجدول ليوم واحد، مع وقت حضوره وانصرافه."],
+  steps: [
+    ["Choose the date and press **Show**. **Not in yet** means the shift has started and there is no punch.","اختر التاريخ واضغط **عرض**. **لم يحضر بعد** تعني أن الفترة بدأت ولا توجد بصمة."],
+    ["Open a person to see the whole month. Press **Fix a day** when a punch is missing or wrong.","افتح الموظف لترى الشهر كله. اضغط **تصحيح يوم** عند نقص بصمة أو خطئها."]
+  ],
+  tips: [
+    ["Someone with two shifts in a day is shown once, for both shifts together.","من له فترتان في اليوم يظهر مرة واحدة للفترتين معًا."]
+  ],
+});
+H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
+  title: ["Attendance Months","أشهر الحضور"],
+  what: ["Each person's month in one line, and closing the month before payroll.","شهر كل موظف في سطر واحد، وإقفال الشهر قبل الرواتب."],
+  steps: [
+    ["Decide the requests that are still waiting for the month.","اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر."],
+    ["Press **Close month**. Attendance, fixes and leave for that month then stay as they are.","اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي."],
+    ["A mistake? **Reopen month** works until accounts have the payroll.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات."]
+  ],
+  tips: [],
+});
+H("hr/payroll", "HR_MANAGER ACCOUNTANT CFO", {
+  title: ["Payroll","الرواتب"],
+  what: ["One payroll a month: HR makes it, accounts check it, the CFO approves it.","مسير واحد كل شهر: تعده الموارد البشرية وتراجعه الحسابات ويعتمده المدير المالي."],
+  steps: [
+    ["Press **New payroll** after the month is closed. Everyone with pay in their file is included.","اضغط **مسير رواتب جديد** بعد إقفال الشهر. يُضاف كل من له راتب في ملفه."],
+    ["Read **To look at** first: people without clock-ins, without an IBAN, or with a pay change in the month.","اقرأ **للمراجعة** أولًا: من بلا بصمات أو بلا آيبان أو تغيّر راتبه خلال الشهر."],
+    ["Add bonuses and deductions with **Add bonus or deduction**, always with a reason.","أضف المكافآت والخصومات من **إضافة مكافأة أو خصم** مع ذكر السبب دائمًا."],
+    ["After the CFO approves it, download the **Bank file (WPS)**, then press **Mark paid** when the bank has paid.","بعد اعتماد المدير المالي نزّل **ملف البنك (حماية الأجور)**، ثم اضغط **تسجيل الصرف** بعد صرف البنك."]
+  ],
+  tips: [
+    ["After approval nothing changes; a correction goes into the next month as an addition or a deduction.","بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم."]
+  ],
+});
+H("me/clock", "*", {
+  title: ["Clock In & Out","الحضور والانصراف"],
+  what: ["Record when you start and finish. Your location and a selfie are taken when you press the button, not at any other time.","سجّل بداية عملك ونهايته. يُؤخذ موقعك وصورتك عند ضغط الزر فقط، وليس في أي وقت آخر."],
+  steps: [
+    ["Be at your workplace, press **Clock in** and take the selfie. Allow location and camera when the phone asks.","كن في مكان عملك، واضغط **تسجيل الحضور** والتقط الصورة. اسمح بالموقع والكاميرا عندما يسألك الهاتف."],
+    ["Press **Clock out** when you leave.","اضغط **تسجيل الانصراف** عند المغادرة."],
+    ["No internet? The punch is kept on the phone and sent by itself later.","لا يوجد إنترنت؟ تُحفظ البصمة على الهاتف وتُرسل تلقائيًا لاحقًا."]
+  ],
+  tips: [
+    ["Below the button you see your shifts for the next two weeks.","تحت الزر ترى فتراتك للأسبوعين القادمين."],
+    ["Forgot to press? Ask for a fix in **My Attendance**.","نسيت الضغط؟ اطلب تصحيحًا من **حضوري**."]
+  ],
+});
+H("me/attendance", "*", {
+  title: ["My Attendance","حضوري"],
+  what: ["Each day of the month: on time, late, absent or a missing punch.","كل يوم في الشهر: في الوقت أو متأخر أو غائب أو بصمة ناقصة."],
+  steps: [
+    ["Choose the month and press **Show**.","اختر الشهر واضغط **عرض**."],
+    ["Press **Ask for a fix** when a day is wrong. Give the right time and the reason.","اضغط **طلب تصحيح** عندما يكون يوم ما خاطئًا. اكتب الوقت الصحيح والسبب."]
+  ],
+  tips: [
+    ["The first punches always stay on record.","البصمات الأصلية تبقى دائمًا في السجل."]
+  ],
+});
+H("me/leave", "*", {
+  title: ["My Leave","إجازاتي"],
+  what: ["What leave you have, and your requests.","رصيد إجازاتك وطلباتك."],
+  steps: [
+    ["Press **Ask for leave**, choose the type, the first day and the last day.","اضغط **طلب إجازة**، واختر النوع وأول يوم وآخر يوم."],
+    ["For sick leave, add the medical report.","للإجازة المرضية أرفق التقرير الطبي."],
+    ["Your manager decides first, then HR. The bell tells you the answer.","يقرر مديرك أولًا ثم الموارد البشرية، ويخبرك الجرس بالقرار."]
+  ],
+  tips: [
+    ["Approved leave shows in the schedule: you get no shifts on those days.","تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام."]
+  ],
+});
+H("me/payslips", "*", {
+  title: ["My Payslips","قسائم راتبي"],
+  what: ["A payslip for each month, after the CFO approves the payroll.","قسيمة راتب لكل شهر بعد اعتماد المدير المالي للمسير."],
+  steps: [
+    ["Open a month to see your pay, each deduction with its reason, and what was paid.","افتح الشهر لترى راتبك وكل خصم مع سببه والمبلغ المصروف."],
+    ["Something wrong? Ask HR. A correction is made in the next month.","هل يوجد خطأ؟ راجع الموارد البشرية. يكون التصحيح في الشهر التالي."]
+  ],
+  tips: [
+    ["Only you, HR, accounts and the CFO can see it.","لا يراها إلا أنت والموارد البشرية والحسابات والمدير المالي."]
+  ],
+});
+H("me/requests", "*", {
+  title: ["My Requests","طلباتي"],
+  what: ["Advances, letters and your documents.","السلف والخطابات ومستنداتك."],
+  steps: [
+    ["**Ask for an advance**: write the amount and over how many months it is repaid from your salary.","**طلب سلفة**: اكتب المبلغ وعدد الأشهر التي يُسدد خلالها من راتبك."],
+    ["**Ask for a letter**: a salary certificate, an employment letter or an experience letter. HR issues it.","**طلب خطاب**: شهادة راتب أو خطاب تعريف بالعمل أو شهادة خبرة. تصدره الموارد البشرية."],
+    ["**Upload a renewed document** when you get a new Iqama, passport or health card.","**رفع مستند مجدَّد** عندما تستلم إقامة أو جوازًا أو شهادة صحية جديدة."]
   ],
   tips: [],
 });

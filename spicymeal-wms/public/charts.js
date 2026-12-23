@@ -75,7 +75,7 @@ function vizLegend(series) {
     Values are in SAR (or a count); fmt writes a value for the tooltip. */
 function vizColumns(host, o) {
   if (!host) return;
-  const fmt = o.fmt || vizSAR;
+  const write = o.fmt || vizSAR, fmt = (v) => (Number.isFinite(v) ? write(v) : '—');
   const series = [...o.bars.map((b, i) => ({ ...b, slot: i + 1, kind: 'bar' })), ...(o.line ? [{ ...o.line, slot: o.bars.length + 1, kind: 'line' }] : [])];
   const fig = vizEl('figure', 'viz');
   fig.setAttribute('aria-label', tr(o.label));
@@ -140,13 +140,16 @@ function vizColumns(host, o) {
     }));
     s += `</g><line class="viz-axis" x1="${left}" x2="${W - right}" y1="${y0}" y2="${y0}"/>`;
     if (o.line) {
-      const pts = o.line.values.map((v, i) => [cx(i), y(v)]);
-      if (n > 1) s += `<path class="viz-area" fill="url(#${uid}-a)" d="M${pts[0][0]},${y0}L${pts.map((p) => p.join(',')).join('L')}L${pts[n - 1][0]},${y0}Z"/>`;
-      s += `<path class="viz-line" pathLength="1" style="stroke:var(--s${k + 1})" d="M${pts.map((p) => p.join(',')).join('L')}"/>`;
+      // a day without a figure is left out of the line: missing is not zero
+      const at = o.line.values.map((v, i) => i).filter((i) => Number.isFinite(o.line.values[i])), pts = at.map((i) => [cx(i), y(o.line.values[i])]), m = pts.length;
+      if (m > 1) s += `<path class="viz-area" fill="url(#${uid}-a)" d="M${pts[0][0]},${y0}L${pts.map((p) => p.join(',')).join('L')}L${pts[m - 1][0]},${y0}Z"/>`;
+      if (m) s += `<path class="viz-line" pathLength="1" style="stroke:var(--s${k + 1})" d="M${pts.map((p) => p.join(',')).join('L')}"/>`;
       s += pts.map(([px, py], i) => `<circle class="viz-dot" style="fill:var(--s${k + 1});--d:${i * 36}ms" cx="${px}" cy="${py}" r="4"/>`).join('');
-      const [lx, ly] = pts[n - 1], last = o.line.values[n - 1]; // the latest value, written at the end of the line
-      const low = last < 0 && ly + 18 > H - bot - 2; // a lowest point at the foot of the plot: keep its figure off the month names
-      s += `<text class="viz-end" x="${low && n > 1 ? lx - 10 : lx}" y="${low ? H - bot - 5 : ly + (last < 0 ? 18 : -10)}" text-anchor="${n > 1 ? 'end' : 'middle'}">${esc(af(last))}</text>`;
+      if (m) {
+        const [lx, ly] = pts[m - 1], last = o.line.values[at[m - 1]]; // the latest value, written at the end of the line
+        const low = last < 0 && ly + 18 > H - bot - 2; // a lowest point at the foot of the plot: keep its figure off the month names
+        s += `<text class="viz-end" x="${low && n > 1 ? lx - 10 : lx}" y="${low ? H - bot - 5 : ly + (last < 0 ? 18 : -10)}" text-anchor="${n > 1 ? 'end' : 'middle'}">${esc(af(last))}</text>`;
+      }
     }
     o.cats.forEach((c, i) => { if (i % every === 0 || i === n - 1 && (n - 1) % every >= every / 2) s += `<text class="viz-x" x="${cx(i)}" y="${H - 8}" text-anchor="middle">${esc(c.short || c.label)}</text>`; });
     o.cats.forEach((c, i) => {

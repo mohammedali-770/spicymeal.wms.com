@@ -96,14 +96,15 @@ function addWaste(db, user, { date, item_id, quantity, reason, note }) {
   return { id: wid };
 }
 
-function listWaste(db, user, { from, to, branch_id } = {}) {
+// The list shows the newest 500; `all` is for the waste report, whose totals must count every entry.
+function listWaste(db, user, { from, to, branch_id } = {}, { all = false } = {}) {
   const b = scope(user, branch_id);
   const t = to ? S.reqDate(to, 'to') : S.today();
   const f = from ? S.reqDate(from, 'from') : S.addDays(t, -30);
   const rows = db.prepare(`SELECT w.id, w.waste_date, w.quantity, w.reason, w.note, w.unit_cost_h, w.branch_id, b.branch_name, i.item_code, i.item_name, i.item_name_ar, i.unit,
       u.name AS created_by_name, (SELECT GROUP_CONCAT(a.id) FROM attachments a WHERE a.kind='WASTE' AND a.ref_id=w.id) AS photo_ids
     FROM branch_waste w JOIN branches b ON b.id=w.branch_id JOIN items i ON i.id=w.item_id JOIN users u ON u.id=w.created_by
-    WHERE w.waste_date BETWEEN ? AND ? ${b ? 'AND w.branch_id=?' : ''} ORDER BY w.waste_date DESC, w.id DESC LIMIT 500`).all(f, t, ...(b ? [b] : []));
+    WHERE w.waste_date BETWEEN ? AND ? ${b ? 'AND w.branch_id=?' : ''} ORDER BY w.waste_date DESC, w.id DESC${all ? '' : ' LIMIT 500'}`).all(f, t, ...(b ? [b] : []));
   for (const r of rows) {
     r.photo_ids = r.photo_ids ? String(r.photo_ids).split(',').map(Number) : [];
     if (user.role === BR) delete r.unit_cost_h; // branches never see costs
@@ -117,7 +118,7 @@ function wasteReport(db, user, { from, to } = {}) {
   const t = to ? S.reqDate(to, 'to') : S.today();
   const f = from ? S.reqDate(from, 'from') : t.slice(0, 8) + '01';
   if (f > t) throw bad('"From" date must be on or before "To" date');
-  const rows = listWaste(db, user, { from: f, to: t });
+  const rows = listWaste(db, user, { from: f, to: t }, { all: true });
   const group = (key, label) => {
     const m = new Map();
     for (const r of rows) {

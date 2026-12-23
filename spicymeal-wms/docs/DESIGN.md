@@ -186,6 +186,7 @@ DRAFT ──submit──▶ SUBMITTED ──accept──▶ ACCEPTED ──assig
 | DRAFT | submit | Branch | SUBMITTED | none |
 | SUBMITTED | accept | Manager | ACCEPTED | −accepted |
 | SUBMITTED | reject | Manager | REJECTED | none |
+| REJECTED | accept (until the order date has passed) | Same department's manager | ACCEPTED | −accepted |
 | ACCEPTED / ASSIGNED | edit accepted | Manager | unchanged | ±delta |
 | ACCEPTED | assign driver | Manager | ASSIGNED | none |
 | ASSIGNED | unassign | Manager | ACCEPTED | none |
@@ -462,7 +463,7 @@ checks the work).
 ## 22. Dashboard, scorecard, phone app and barcodes — v11.0
 
 - `src/dashboard.js` only reads. The owner dashboard reuses the finance reports (month to date against the same day range last month) for ADMIN and CFO.
-- Scorecard: score = 100 − waste (5 points per % above 2%, max 30) − deliveries with a difference (share × 30) − no stock count in every 30 days (20) − rejected orders (5 each, max 20). Branches with no activity are not scored.
+- Scorecard: score = 100 − waste (5 points per % above 2%, max 30) − deliveries with a difference (share × 30) − no stock count in every 30 days (20). Rejected orders are counted per warehouse/factory (`departments`), not against the branch. Branches with no activity are not scored.
 - Phone app: `manifest.webmanifest` + `sw.js`. The service worker is network-first for the screens and never touches `/api/`, so no business data is stored on a device and nothing works offline by design.
 - Barcodes: optional unique `items.barcode`. `/api/scan` resolves a supplier barcode, an item code, or a batch label `ITEMCODE-BATCH`. The camera scanner (`public/scan.js`) uses the browser `BarcodeDetector`; without it the dialog accepts a typed code. CSP gained `media-src`, `worker-src`, `manifest-src`.
 

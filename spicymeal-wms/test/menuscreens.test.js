@@ -148,3 +148,28 @@ test('menu screens: a screen login only plays, stays signed in, and is signed ou
     assert.equal((await login(made.username, fresh.password)).status, 401);
   } finally { server.close(); }
 });
+
+test('menu screens: an offer past midnight keeps to its first and last evening', () => {
+  const slot = { days: '0123456', start_time: '22:00', end_time: '02:00', from_day: '2026-12-09', to_day: '2026-12-10' };
+  const at = (day, time) => MS.slotMatches(slot, { day, time, dow: new Date(`${day}T00:00:00Z`).getUTCDay() });
+  assert.equal(at('2026-12-09', '01:00'), false, 'the night before the first evening');
+  assert.equal(at('2026-12-09', '22:30'), true);
+  assert.equal(at('2026-12-11', '01:59'), true, 'the last evening plays to its end');
+  assert.equal(at('2026-12-11', '02:00'), false);
+  assert.equal(at('2026-12-11', '22:30'), false);
+});
+
+test('menu screens: the screen applies the same time slot rule as the server', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'screen.js'), 'utf8');
+  const body = /function slotMatches\(s, at\) \{[\s\S]*?\n\}/.exec(src)[0];
+  const onScreen = new Function(`${body}; return slotMatches;`)();
+  for (const [start_time, end_time] of [['22:00', '02:00'], ['11:00', '15:00']]) {
+    for (const days of ['0123456', '4', '56']) {
+      const slot = { days, start_time, end_time, from_day: '2026-12-09', to_day: '2026-12-11' };
+      for (let d = 7; d <= 14; d += 1) for (const time of ['00:30', '02:00', '11:00', '14:59', '15:00', '21:59', '22:00', '23:59']) {
+        const day = `2026-12-${String(d).padStart(2, '0')}`, now = { day, time, dow: new Date(`${day}T00:00:00Z`).getUTCDay() };
+        assert.equal(onScreen(slot, now), MS.slotMatches(slot, now), `${start_time} ${days} ${day} ${time}`);
+      }
+    }
+  }
+});

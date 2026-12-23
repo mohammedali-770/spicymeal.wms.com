@@ -279,3 +279,141 @@ test('letters: asked for in the app, issued by HR with a reference number', () =
   assert.match(full.ref_no, /^HR-\d{4}-0001$/);
   assert.match(full.body, /SAR 6250\.00/);
 });
+
+// ───────────────────────── December 2026 review ─────────────────────────
+const monthDays = (m) => { const out = []; for (let d = `${m}-01`; d.slice(0, 7) === m; d = S.addDays(d, 1)) out.push(d); return out; };
+const leaveRow = (c, sid, code, from, to, status = 'APPROVED') => { const t = c.db.prepare('SELECT * FROM hr_leave_types WHERE code=?').get(code);
+  c.db.prepare("INSERT INTO hr_requests (kind, staff_id, status, data, created_by, created_at, updated_at) VALUES ('LEAVE',?,?,?,?,?,?)")
+    .run(sid, status, JSON.stringify({ type_id: t.id, type_code: code, type_name: t.name, start_date: from, end_date: to, days: 1 + Math.round((Date.parse(to) - Date.parse(from)) / 864e5) }), c.hr.id, S.now(), S.now()); };
+
+test('payroll: a pay change during the month counts from its own day', () => {
+  const c = setup();
+  const sid = c.person('T1000'), whole = c.person('T1001'), m = '2026-04';
+  for (const s of [sid, whole]) H.saveProfile(c.db, c.hr, s, { start_date: '2022-01-01' });
+  H.addSalary(c.db, c.hr, sid, { effective_from: '2022-01-01', basic: '3000', housing: '600', reason: 'TEST' });
+  H.addSalary(c.db, c.hr, sid, { effective_from: `${m}-16`, basic: '6000', housing: '600', reason: 'TEST raise' });
+  H.addSalary(c.db, c.hr, whole, { effective_from: '2022-01-01', basic: '3000', reason: 'TEST' });
+  H.addSalary(c.db, c.hr, whole, { effective_from: `${m}-01`, basic: '6000', reason: 'TEST raise from the 1st' });
+  const l = P.computeLine(c.db, sid, m, null);
+  assert.equal(l.basic_h, 450000, '15 days at 3,000 and 15 at 6,000');
+  assert.equal(l.allowances_h, 60000);
+  assert.equal(l.detail.housing_h, 60000);
+  assert.deepEqual(l.detail.pay_parts.map((x) => [x.from, x.days]), [[`${m}-01`, 15], [`${m}-16`, 15]]);
+  assert.equal(P.computeLine(c.db, sid, '2026-05', null).basic_h, 600000);
+  assert.equal(P.computeLine(c.db, whole, m, null).basic_h, 600000);
+  assert.equal(P.computeLine(c.db, whole, m, null).detail.pay_parts, undefined);
+});
+
+test('payroll: a month without any paid day pays nothing, and unpaid days never take more than the pay', () => {
+  const c = setup();
+  const sid = c.person('T1010');
+  H.saveProfile(c.db, c.hr, sid, { start_date: '2022-01-01', saudi: false });
+  H.addSalary(c.db, c.hr, sid, { effective_from: '2022-01-01', basic: '3000', reason: 'TEST' });
+  leaveRow(c, sid, 'UNPAID', '2026-01-01', '2026-02-28');
+  for (const m of ['2026-01', '2026-02']) { const l = P.computeLine(c.db, sid, m, null); assert.deepEqual([l.basic_h, l.absence_h, l.net_h], [300000, 300000, 0], m); }
+  leaveRow(c, sid, 'UNPAID', '2026-03-02', '2026-03-31');
+  const l = P.computeLine(c.db, sid, '2026-03', null);
+  assert.deepEqual([l.absence_h, l.net_h], [300000, 0], '30 unpaid days of a 31-day month');
+});
+
+test('requests: they never wait for a manager who has left, or for an HR login that may not decide', () => {
+  const c = setup();
+  const boss = c.person('T1020'), a = c.person('T1021');
+  H.saveProfile(c.db, c.hr, a, { manager_staff_id: boss, start_date: '2022-01-01' });
+  const uboss = login(c, boss), ua = login(c, a), annual = c.db.prepare("SELECT id FROM hr_leave_types WHERE code='ANNUAL'").get().id;
+  const ask = (from) => T.askLeave(c.db, ua, { type_id: annual, start_date: S.addDays(D, from), end_date: S.addDays(D, from + 2) }).id;
+  const r1 = ask(10);
+  assert.equal(H.getRequest(c.db, uboss, r1).status, 'MANAGER');
+  assert.equal(H.getRequest(c.db, c.hr, r1).can.decide, false, 'the manager comes first');
+  ST.markLeft(c.db, c.admin, boss, { left_on: D });
+  assert.equal(H.getRequest(c.db, c.hr, r1).can.decide, true, 'HR decides for a manager who has left');
+  assert.ok(H.listRequests(c.db, c.hr).requests.some((r) => r.id === r1));
+  assert.equal(P.hrHome(c.db, c.hr).waiting.find((w) => w.kind === 'LEAVE').n, 1);
+  assert.equal(H.decideRequest(c.db, c.hr, r1, { approve: true }).status, 'APPROVED', 'in one step');
+  assert.equal(H.getRequest(c.db, c.hr, ask(20)).status, 'HR');
+  // the only HR login asks for someone: the CFO decides; with a second HR login, that one does
+  const r3 = T.askLeave(c.db, c.hr, { staff_id: a, type_id: annual, start_date: S.addDays(D, 30), end_date: S.addDays(D, 31) }).id;
+  assert.equal(H.getRequest(c.db, c.hr, r3).can.decide, false);
+  assert.equal(H.getRequest(c.db, c.cfo, r3).can.decide, true);
+  assert.ok(H.listRequests(c.db, c.cfo).requests.some((r) => r.id === r3));
+  const hr2 = c.mk('HR_MANAGER', 'test.hr2');
+  assert.equal(H.getRequest(c.db, c.cfo, r3).can.decide, false);
+  assert.equal(H.getRequest(c.db, hr2, r3).can.decide, true);
+  // someone who has left asks for nothing new, except letters
+  ST.markLeft(c.db, c.admin, a, { left_on: D });
+  assert.throws(() => ask(40), (e) => e.status === 403);
+});
+
+test('logins: one login a person, said clearly; a new one can be made after unlinking', () => {
+  const c = setup();
+  const sid = c.person('T1030');
+  const first = H.linkLogin(c.db, c.hr, sid, {});
+  assert.throws(() => H.linkLogin(c.db, c.hr, sid, { user_id: c.acc.id }), (e) => e.status === 409 && /already has a login/.test(e.message));
+  H.unlinkLogin(c.db, c.hr, sid, first.user_id);
+  const second = H.linkLogin(c.db, c.hr, sid, {});
+  assert.deepEqual([first.username, second.username], ['et1030', 'et1030-2']);
+  const row = H.listEmployees(c.db, c.admin).employees.find((e) => e.id === sid);
+  assert.ok(!('iban' in row) && !('id_number' in row) && row.missing.includes('IBAN'));
+});
+
+test('attendance: two shifts in one day are judged as one day', () => {
+  const c = setup();
+  const sid = c.person('T1040'), day = S.addDays(D, -3), [b1, b2] = c.db.prepare('SELECT id, branch_name FROM branches ORDER BY id LIMIT 2').all();
+  const s = Number(c.db.prepare("INSERT INTO schedules (name, kind, start_date, end_date, version, status, draft, created_by, created_at, updated_at) VALUES ('TEST','BRANCH',?,?,1,'ACTIVE',0,?,?,?)").run(day, S.addDays(day, 2), c.admin.id, S.now(), S.now()).lastInsertRowid);
+  c.db.prepare("INSERT INTO schedule_people (schedule_id, job, staff_id, position, hide_off) VALUES (?,'CASHIER',?,1,0)").run(s, sid);
+  const sh = (d, seq, kind, b, from, to) => c.db.prepare("INSERT INTO schedule_shifts (schedule_id, job, staff_id, day, seq, kind, branch_id, time_from, time_to) VALUES (?,'CASHIER',?,?,?,?,?,?,?)").run(s, sid, d, seq, kind, b, from, to);
+  for (const d of [day, S.addDays(day, 1)]) { sh(d, 1, 'D', b1.id, '12:00', '17:00'); sh(d, 2, 'N', b2.id, '17:00', '23:00'); }
+  const put = (kind, d, t) => c.db.prepare("INSERT INTO hr_punches (staff_id, kind, at, day, source, created_by, created_at) VALUES (?,?,?,?,'APP',?,?)").run(sid, kind, new Date(Date.parse(`${d}T${t}:00+03:00`)).toISOString(), d, c.hr.id, S.now());
+  put('IN', day, '12:00'); put('OUT', day, '17:00'); put('IN', day, '17:20'); put('OUT', day, '23:00');
+  const v = T.dayView(c.db, sid, day);
+  assert.deepEqual([v.shift.label, v.shift.from, v.shift.to, v.shift.place], ['Day + Evening', '12:00', '23:00', `${b1.branch_name} + ${b2.branch_name}`]);
+  assert.deepEqual(v.status, ['ON_TIME', 'EXTRA']);
+  assert.equal(v.extra_min, 340, 'the hours of the second shift reach the manager as overtime');
+  // still at the second branch: not a missing punch, and not gone early
+  const nowAt = (d, t) => Date.parse(`${d}T${t}:00+03:00`), d2 = S.addDays(day, 1);
+  put('IN', d2, '12:00');
+  assert.deepEqual(T.dayView(c.db, sid, d2, { now: nowAt(d2, '22:30') }).status, ['ON_TIME', 'IN_NOW']);
+  put('OUT', d2, '17:00');
+  assert.deepEqual(T.dayView(c.db, sid, d2, { now: nowAt(d2, '17:05') }).status, ['ON_TIME']);
+  assert.deepEqual(T.dayView(c.db, sid, d2, { now: nowAt(d2, '23:30') }).status, ['ON_TIME', 'LEFT_EARLY'], 'the second shift was not worked');
+});
+
+test('attendance and payroll for everyone read the database a fixed number of times', () => {
+  const count = (people) => {
+    const c = setup(), m = lastMonth();
+    for (let i = 0; i < people; i++) {
+      const sid = c.person(`T2${i}`);
+      H.saveProfile(c.db, c.hr, sid, { start_date: '2022-01-01', work_start: '09:00', work_end: '17:00' });
+      H.addSalary(c.db, c.hr, sid, { effective_from: '2022-01-01', basic: '3000', reason: 'TEST' });
+      const put = (k, t) => c.db.prepare("INSERT INTO hr_punches (staff_id, kind, at, day, source, created_by, created_at) VALUES (?,?,?,?,'APP',?,?)").run(sid, k, `${monthDays(m)[3]}T${t}:00.000Z`, monthDays(m)[3], c.hr.id, S.now());
+      put('IN', '06:30'); put('OUT', '14:00');
+    }
+    // the same figures as one person at a time
+    const rep = P.attendanceReport(c.db, c.hr, { month: m });
+    for (const r of rep.rows.slice(0, 2)) { const one = T.monthView(c.db, r.staff_id, m).totals; for (const k of Object.keys(one)) assert.equal(r[k], one[k], k); }
+    let n = 0; const prep = c.db.prepare.bind(c.db);
+    c.db.prepare = (q) => { n++; return prep(q); };
+    P.attendanceReport(c.db, c.hr, { month: m }); const a = n; n = 0;
+    T.board(c.db, c.hr, {}); const b = n;
+    delete c.db.prepare;
+    return [a, b];
+  };
+  assert.deepEqual(count(2), count(6));
+});
+
+test('website: a request opens as a page of facts, not as a file (its own data field is not a stored file)', async () => {
+  const { createServer } = require('../src/server');
+  const { server, db } = createServer({ dbFile: ':memory:' });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST hr','test.hr',?,'HR_MANAGER')").run(hashPassword('Test-Pass-12345'));
+    const hr = db.prepare("SELECT * FROM users WHERE email='test.hr'").get(), admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+    const sid = ST.createStaff(db, admin, { staff_no: 'T900', name: 'TEST T900', job_title: 'Cashier', department: 'Restaurants' }).id;
+    const ot = T.planOvertime(db, hr, { staff_id: sid, day: D, minutes: 60, reason: 'TEST' });
+    const { token } = await (await fetch(`${base}/api/app/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'test.hr', password: 'Test-Pass-12345' }) })).json();
+    const r = await fetch(`${base}/api/hr/requests/${ot.id}`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).data.minutes, 60);
+  } finally { server.close(); }
+});

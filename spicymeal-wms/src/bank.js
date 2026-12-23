@@ -24,13 +24,16 @@ const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400
 // ───────────────────────── reading what a bank writes ─────────────────────────
 const DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9', '٫': '.', '٬': ',' };
 const western = (v) => String(v ?? '').replace(/[٠-٩۰-۹٫٬]/g, (c) => DIGITS[c]).trim();
+// The currency goes first: the dots in "ر.س." and "S.R." are not decimal marks ("100.50 ر.س" is 100.50). In "SAR .50" the dot is one.
+const CURRENCY = /(?:ر\s*\.\s*س|S\s*\.\s*R)\.?|(?:SAR|SR|ريال)(?:\.(?!\d{1,2}(?![\d.])))?/gi;
+const bare = (v) => western(v).replace(/[\u200e\u200f]/g, '').replace(CURRENCY, ' ').trim();
 /**
  * "1,234.50", "(1,234.50)", "-1234.5", "1.234,50", "SAR 1 234.50 DR" → { h, negative } or { error }.
  * "1.250" or "1,250" — one mark with exactly three digits after it — is 1.25 in one bank's file and 1,250 in another's.
  * It is read only when `mark` (the file's decimal mark, see decimalMark) says which; otherwise it is { error: 'ambiguous' }.
  */
 function parseAmount(v, mark = null) {
-  let s = western(v);
+  let s = bare(v);
   if (!s) return { error: 'empty' };
   let negative = false;
   if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1); }
@@ -58,7 +61,7 @@ function parseAmount(v, mark = null) {
 /** The decimal mark of a file: the mark seen before the last 1 or 2 digits of its amounts ("2,875.50", "12,5"). null when none or both are seen. */
 function decimalMark(values) {
   const seen = new Set();
-  for (const v of values) { const m = /([.,])\d{1,2}$/.exec(western(v).replace(/[^\d.,]/g, '')); if (m) seen.add(m[1]); }
+  for (const v of values) { const m = /([.,])\d{1,2}$/.exec(bare(v).replace(/[^\d.,]/g, '')); if (m) seen.add(m[1]); }
   return seen.size === 1 ? [...seen][0] : null;
 }
 // "1.250" → it could be 1.25 or 1,250
@@ -317,17 +320,19 @@ const LINE_SELECT = `SELECT l.*, a.name AS account_name, a.bank_name AS account_
     (SELECT g.kind FROM gl_bank_posts g WHERE g.line_id=l.id) AS booked_kind
   FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id`;
 // Status is derived, never stored. A debit is finished when every halala of it is matched or set aside.
+// A debit booked to an account in Bank Lines to Book is finished too: it counts as set aside, because it is not a regular payment.
 function dress(l) {
   l.rest_h = l.amount_h - l.matched_h;
-  l.status = l.void_at ? 'VOID' : l.direction === 'CREDIT' ? 'MONEY_IN' : l.rest_h <= 0 ? 'MATCHED' : l.aside_at ? (l.matched_h ? 'MATCHED' : 'ASIDE') : l.matched_h ? 'PARTLY' : 'UNMATCHED';
+  const aside = l.aside_at || l.booked_kind;
+  l.status = l.void_at ? 'VOID' : l.direction === 'CREDIT' ? 'MONEY_IN' : l.rest_h <= 0 ? 'MATCHED' : aside ? (l.matched_h ? 'MATCHED' : 'ASIDE') : l.matched_h ? 'PARTLY' : 'UNMATCHED';
   // money in waits for nothing, but can be matched to customers while it is not booked another way in the books
   l.available_h = l.status === 'UNMATCHED' || l.status === 'PARTLY' ? l.rest_h : l.status === 'MONEY_IN' && !l.booked_kind ? Math.max(0, l.rest_h) : 0;
-  l.aside_h = l.aside_at && !l.void_at && l.direction === 'DEBIT' ? l.rest_h : 0;
+  l.aside_h = aside && !l.void_at && l.direction === 'DEBIT' ? l.rest_h : 0;
   return l;
 }
 const getLineRow = (db, lineId) => { const l = db.prepare(`${LINE_SELECT} WHERE l.id=?`).get(id(lineId, 'bank line')); if (!l) throw notFound('Bank line not found'); return dress(l); };
 const toMatchCount = (db) => db.prepare(`SELECT COUNT(*) n FROM bank_lines l WHERE l.direction='DEBIT' AND l.void_at IS NULL AND l.aside_at IS NULL
-  AND l.amount_h > ${MATCHED_SQL}`).get().n;
+  AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND l.amount_h > ${MATCHED_SQL}`).get().n;
 
 function listLines(db, user, { account_id, view = 'TO_MATCH', from, to, search } = {}) {
   canSee(user);
@@ -638,6 +643,7 @@ function matchLine(db, user, lineId, body) {
     const l = openLine(db, user, lineId);
     if (l.direction !== 'DEBIT') throw conflict('Only money going out can be matched to a payment');
     if (l.aside_at) throw conflict('This bank line is set aside. Bring it back first.');
+    if (l.booked_kind && l.booked_kind !== 'REQUEST') throw conflict('This bank line is already booked in the books (Bank Lines to Book). Take it back out there first.');
     if (l.available_h <= 0) throw conflict('This bank line is already fully matched');
     let payId, amount, created = 0, o;
     if (body.payment_id) {
