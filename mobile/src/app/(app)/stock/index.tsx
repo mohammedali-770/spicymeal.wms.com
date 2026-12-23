@@ -18,7 +18,7 @@ import { color, radius, space } from '@/lib/theme';
 
 export default function Inventory() {
   const p = useLocalSearchParams<{ filter?: string; q?: string; cat?: string }>();
-  const { t } = useSession();
+  const { t, user } = useSession();
   const insets = useSafeAreaInsets();
   const q = useQuery({ queryKey: ['inventory'], queryFn: () => api<InvRow[]>('GET', '/api/inventory') });
   useFocusEffect(useCallback(() => { void q.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -36,6 +36,10 @@ export default function Inventory() {
         <Button small kind="plain" label={t('Expiry Dates')} icon="time" onPress={() => router.push('/stock/expiry')} style={{ flex: 1 }} />
         <Button small kind="plain" label={t('Write-offs')} icon="pricetag" onPress={() => router.push('/stock/adjust')} style={{ flex: 1 }} />
       </View>
+      {nRe && user?.role === 'WAREHOUSE_MANAGER' ? (
+        <Button small label={t('Ask for a quotation')} icon="paper-plane" style={{ alignSelf: 'flex-start' }}
+          onPress={() => router.push({ pathname: '/quotes/new', params: { item: (q.data ?? []).filter((r) => r.needs_reorder).slice(0, 40).map((r) => r.id).join(',') } })} />
+      ) : null}
       <SearchBox value={search} onChange={setSearch} placeholder={t('Search code or name…')} />
       <Choose label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories') }, ...categoriesOf(q.data ?? []).map((c) => ({ value: c, label: c }))]} />
       <View style={os.row}>
