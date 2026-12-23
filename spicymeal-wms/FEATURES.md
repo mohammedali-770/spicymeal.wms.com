@@ -44,6 +44,7 @@ Each person has their own login and sees only the applications and screens their
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
   listing and the phone app's sign-in and Account screens link to them.
+  The privacy page also covers HR setting a workplace on the map, and the customer and supplier details staff handle.
 - **Android app ready for Google Play.** The build is uploaded to Google Play from a GitHub release (tag `android-*`) and waits
   there as a draft. The app no longer asks to draw over other apps, and asks for "Nearby devices" only when a till looks for its
   printer.
