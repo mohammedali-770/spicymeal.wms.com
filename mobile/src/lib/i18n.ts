@@ -5675,6 +5675,8 @@ const AR: Record<string, string> = {
   'Till shifts': 'ورديات الكاشير',
   'Till cashiers': 'الكاشيرية',
   'ZATCA e-invoices': 'الفوترة الإلكترونية (زاتكا)',
+  // Catch-ups with website fixes (Dec 23)
+  'Retired: no new jobs': 'مستبعدة: لا مهام جديدة',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

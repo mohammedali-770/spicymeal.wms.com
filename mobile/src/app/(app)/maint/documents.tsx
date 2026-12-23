@@ -39,7 +39,7 @@ export default function Documents() {
     const fields: SheetField[] = [
       { name: 'doc_type', label: t('Type'), kind: 'choose', options: types.map((x) => ({ value: x, label: t(x) })) },
       { name: 'title', label: t('Name'), placeholder: t('e.g. Jish Baladiya license') },
-      ...locFields(m, t),
+      ...locFields(m, t, d),
       { name: 'reference_no', label: t('Reference / license no.') },
       { name: 'issued_on', label: t('Issued on'), kind: 'date' },
       { name: 'expires_on', label: t('Expires on'), kind: 'date', required: true },

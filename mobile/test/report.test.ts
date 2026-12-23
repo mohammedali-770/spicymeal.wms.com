@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barHeights, dashTiles, daysBefore, delta, dtBranch, dtBranchChoices, dtNum, dtPct, dtSigned, dtTab, lostPoints, readDriversFile, reportRoute, scoreTone, waitingRows, type Dashboard, type ScoreRow } from '../src/lib/report-core.ts';
+import { barHeights, dashTiles, daysBefore, riyadhClock, delta, dtBranch, dtBranchChoices, dtNum, dtPct, dtSigned, dtTab, lostPoints, readDriversFile, reportRoute, scoreTone, waitingRows, type Dashboard, type ScoreRow } from '../src/lib/report-core.ts';
 import { booksRoute } from '../src/lib/books-core.ts';
 import { finStockRoute } from '../src/lib/finstock-core.ts';
 import { stockRoute } from '../src/lib/stock-core.ts';
@@ -65,4 +65,10 @@ test('delivery drivers: tabs, numbers, branch names and files', () => {
   assert.deepEqual(readDriversFile('{"format":"spicymeal.lwdrivers.v1","retrievals":[]}'), { format: 'spicymeal.lwdrivers.v1', retrievals: [] });
   assert.throws(() => readDriversFile('not json'), /not a delivery-driver file/);
   assert.throws(() => readDriversFile('3'), /not a delivery-driver file/);
+});
+
+test('driver report: collection times in Riyadh time', () => {
+  assert.equal(riyadhClock('2026-12-22T21:05:00Z'), '00:05');
+  assert.equal(riyadhClock('2026-12-22T09:30:00.000Z'), '12:30');
+  assert.equal(riyadhClock(null), '—');
 });

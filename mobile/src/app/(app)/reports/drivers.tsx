@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { pickDocument } from '@/lib/pick-file';
-import { daysBefore, DT_CH, DT_FLAG, DT_LEGACY, DT_OUTCOME, DT_SIMILAR, DT_STATE, DT_TABS, DT_TRIGGER, dtBranch, dtBranchChoices, dtNum, dtPct, dtSigned, dtTab, readDriversFile,
+import { daysBefore, riyadhClock, DT_CH, DT_FLAG, DT_LEGACY, DT_OUTCOME, DT_SIMILAR, DT_STATE, DT_TABS, DT_TRIGGER, dtBranch, dtBranchChoices, dtNum, dtPct, dtSigned, dtTab, readDriversFile,
   type DtDay, type DtMetrics, type DtMonitor, type DtQuality, type DtRange, type Names } from '@/lib/report-core';
 import { useSession } from '@/lib/session';
 import { bytesOf } from '@/lib/sheet-read';
@@ -158,7 +158,7 @@ export default function DeliveryDriversScreen() {
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={[os.row, { flexWrap: 'wrap', gap: 4 }]}><Badge label={t(DT_STATE[x.state] ?? x.state)} tone={x.state === 'live' ? 'ok' : 'plain'} />{x.status === 'partial' ? <Badge label={t('Partial')} tone="bad" /> : null}</View>
                 <T size="xs" muted>{`${t('Paid')} ${dtNum(x.total?.paid)} · ${t('Delivery total')} ${dtNum(x.total?.delivery_total)}${x.new ? ` (${dtSigned(x.new.delivery_total)})` : ''} · ${t('LazyWait dispatch')} ${dtNum(x.dispatched)}`}</T>
-                <T size="xs" muted>{`${t('Retrieved')} ${String(x.retrieved_at ?? '').slice(11, 16)} UTC`}</T>
+                <T size="xs" muted>{`${t('Retrieved')} ${riyadhClock(x.retrieved_at)}`}</T>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <T weight="700">{dtNum(x.total?.assigned)}</T>
@@ -319,7 +319,7 @@ export default function DeliveryDriversScreen() {
             <View style={{ flex: 1, gap: 1 }}>
               <T size="sm" weight="600">{`${fmtDate(x.op_date)}${x.slot ? ` · ${x.slot}` : ''} · ${t(DT_TRIGGER[x.trigger] ?? x.trigger)}`}</T>
               <T size="xs" muted>{`${t('Started')} ${String(x.started_at).slice(0, 16).replace('T', ' ')} UTC · ${t('Orders')} ${dtNum(x.orders)} · ${t('Requests')} ${dtNum(x.requests)}`}</T>
-              {x.branches_failed.length ? <T size="xs" color={color.bad}>{`${t('Branches that failed')}: ${x.branches_failed.join(', ')}`}</T> : null}
+              {x.branches_failed.length ? <T size="xs" color={color.bad}>{`${t('Branches that failed')}: ${x.branches_failed.map(br).join(', ')}`}</T> : null}
             </View>
             <Badge label={`${t(DT_OUTCOME[x.outcome] ?? x.outcome)}${x.error_code ? ` ${x.error_code}` : ''}`} tone={x.outcome === 'success' ? 'ok' : x.outcome === 'partial' ? 'warn' : 'bad'} />
           </View>
