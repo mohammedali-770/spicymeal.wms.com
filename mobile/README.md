@@ -226,6 +226,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   `expo-print` prints it or makes a PDF to share), loading a schedule file (`/staff/schedule/import`: checked first,
   workplaces and first names matched) and the schedule builder (`/staff/schedule/build`: a checked draft with what the
   builder found, saved only as a draft).
+- **Administration** (administrator only; `lib/admin-core.ts`, `components/AdminUi.tsx`, screens in `app/(app)/admin/`):
+  users (`/admin/users`: search, add with a role and branch or warehouse, edit name or switch off, reset a password or an
+  authenticator; a new or reset password is shown once with a button to share it), branches (`/admin/branches`: add,
+  rename, open or close), items (`/admin/items`: warehouse or factory, search, add and edit) and settings
+  (`/admin/settings`: the LazyWait connection, whose sign-in opens in the browser, the order cut-off, purchase orders,
+  payments to suppliers and recurring payments, each box saved on its own). Website links open them through `adminRoute`.
 - **Teams, WhatsApp, Change Log, Company & Suppliers** (`lib/admin2-core.ts`): for the administrator, teams
   (`/admin/teams`, `/admin/team`: name, what they do, people, in use) and WhatsApp (`/admin/whatsapp`: which server keys
   are there, settings, a test message, the setup steps, who switched it on and the last messages); for accounts and the
