@@ -66,12 +66,19 @@ function updateUser(db, admin, userId, body) {
   if (!name) throw bad('Name is required');
   const active = body.active === undefined ? u.active : flag(body.active);
   const demo = body.demo === undefined ? u.demo : flag(body.demo);
-  if (demo && !u.demo) {
+  if (demo !== u.demo) {
     // the other roles open the company's real figures, so only an employee's own login can be a demo
-    if (u.role !== 'EMPLOYEE') throw bad('Only an employee login can be a demo account');
-    if (db.prepare(`SELECT 1 FROM msg_members m JOIN msg_members o ON o.thread_id=m.thread_id JOIN users x ON x.id=o.user_id WHERE m.user_id=? AND x.demo=0 AND x.id<>m.user_id LIMIT 1`).get(u.id)
-      || db.prepare(`SELECT 1 FROM cal_invites i JOIN cal_events e ON e.id=i.event_id JOIN users x ON x.id=e.owner_id WHERE i.user_id=? AND x.demo=0 LIMIT 1`).get(u.id)
-      || db.prepare(`SELECT 1 FROM cal_events e JOIN cal_invites i ON i.event_id=e.id JOIN users x ON x.id=i.user_id WHERE e.owner_id=? AND x.demo=0 LIMIT 1`).get(u.id)) throw bad('This login already has messages or calendar entries with real staff. Make a new login for the demo.');
+    if (demo && u.role !== 'EMPLOYEE') throw bad('Only an employee login can be a demo account');
+    // nothing may already tie it to the side it leaves: shared messages, shared calendar entries, or a manager or team in HR
+    const tied = (sql) => db.prepare(`${sql} LIMIT 1`).get(u.id, demo);
+    if (tied('SELECT 1 FROM msg_members m JOIN msg_members o ON o.thread_id=m.thread_id AND o.user_id<>m.user_id JOIN users x ON x.id=o.user_id WHERE m.user_id=? AND x.demo<>?')
+      || tied('SELECT 1 FROM cal_invites i JOIN cal_events e ON e.id=i.event_id JOIN users x ON x.id=e.owner_id WHERE i.user_id=? AND x.id<>i.user_id AND x.demo<>?')
+      || tied('SELECT 1 FROM cal_events e JOIN cal_invites i ON i.event_id=e.id JOIN users x ON x.id=i.user_id WHERE e.owner_id=? AND x.id<>e.owner_id AND x.demo<>?')) {
+      throw bad(demo ? 'This login already has messages or calendar entries with real staff. Make a new login for the demo.'
+        : 'This login has messages or calendar entries with demo accounts. Make a new login for the real person.');
+    }
+    const HR = require('./hr').internal, sid = HR.staffOf(db, u);
+    if (sid) HR.assertSameSide(db, sid, demo);
   }
   if (!active && u.id === admin.id) throw bad('You cannot switch off your own account');
   if (!active && u.role === 'ADMIN' && u.active && db.prepare("SELECT COUNT(*) n FROM users WHERE role='ADMIN' AND active=1").get().n <= 1) throw bad('At least one administrator must stay active');

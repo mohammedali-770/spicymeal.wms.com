@@ -115,3 +115,32 @@ test('demo account: a mailbox shared with all employees is not shared with it', 
   assert.equal(ML.myAccounts(c.db, real).accounts.length, 1);
   assert.equal(ML.myAccounts(c.db, a.user).accounts.length, 0);
 });
+
+test('demo account: it neither manages real staff nor reports to them', () => {
+  const c = setup();
+  const boss = c.employee('E1'), real = c.employee('E2'), a = c.demo('D1'), b = c.demo('D2');
+  const manager = (sid, m) => H.saveProfile(c.db, c.hr, sid, { manager_staff_id: m });
+  const SIDE = /cannot manage each other/;
+  manager(real.sid, boss.sid);
+  assert.throws(() => AD.updateUser(c.db, c.admin, boss.uid, { demo: '1' }), SIDE, 'it has a real team');
+  assert.throws(() => AD.updateUser(c.db, c.admin, real.uid, { demo: '1' }), SIDE, 'it has a real manager');
+  assert.throws(() => manager(real.sid, a.sid), SIDE);
+  assert.throws(() => manager(a.sid, boss.sid), SIDE);
+  manager(b.sid, a.sid);
+  assert.throws(() => AD.updateUser(c.db, c.admin, a.user.id, { demo: '0' }), SIDE);
+  // a new login does not get around it
+  H.unlinkLogin(c.db, c.hr, b.sid, b.user.id);
+  assert.throws(() => H.linkLogin(c.db, c.hr, b.sid, {}), SIDE);
+  assert.throws(() => H.linkLogin(c.db, c.hr, b.sid, { user_id: c.byEmail('accounts').id }), SIDE);
+  AD.updateUser(c.db, c.admin, b.user.id, { active: '1' }); // unlinking switched it off
+  H.linkLogin(c.db, c.hr, b.sid, { user_id: b.user.id });
+});
+
+test('demo account: one that has met other demo accounts cannot become a real login', () => {
+  const c = setup();
+  const a = c.demo('D1'), b = c.demo('D2');
+  IB.createThread(c.db, a.user, { subject: 'Hi', body: 'Text', to: [{ user: b.user.id }] });
+  assert.throws(() => AD.updateUser(c.db, c.admin, b.user.id, { demo: '0' }), /with demo accounts/);
+  AD.updateUser(c.db, c.admin, b.user.id, { active: '0' });
+  assert.equal(c.byId(b.user.id).active, 0, 'it can still be switched off');
+});

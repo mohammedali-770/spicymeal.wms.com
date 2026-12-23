@@ -620,7 +620,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   self-service logins (given by HR from the person's file).
 - **Demo accounts.** For an app store reviewer: under Users, open an employee's login and set Demo account to Yes. A demo
   account sees, messages and invites only other demo accounts, and real staff never see it in their lists. Its requests
-  reach HR's screens but send no notification, and any phone it uses can clock in. Only employee logins can be demo accounts.
+  reach HR's screens but send no notification, and any phone it uses can clock in. Only employee logins can be demo accounts,
+  and a demo account and real staff cannot be each other's manager in HR.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.

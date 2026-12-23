@@ -5356,6 +5356,8 @@ const AR: Record<string, string> = {
   'Demo': 'تجريبي',
   'Demo account': 'حساب تجريبي',
   'A demo account sees and can message only other demo accounts, for example for an app store reviewer.': 'الحساب التجريبي يرى الحسابات التجريبية الأخرى فقط ولا يراسل غيرها، مثلًا لمراجع متجر التطبيقات.',
+  'This login has messages or calendar entries with demo accounts. Make a new login for the real person.': 'لهذا الدخول رسائل أو مواعيد مع حسابات تجريبية. أنشئ دخولًا جديدًا للشخص الحقيقي.',
+  'A demo account and real staff cannot manage each other. Change the direct manager in HR first.': 'لا يمكن للحساب التجريبي والموظفين الحقيقيين أن يدير أحدهما الآخر. غيّر المدير المباشر في الموارد البشرية أولًا.',
   'Only an employee login can be a demo account': 'دخول الموظف فقط يمكن أن يكون حسابًا تجريبيًا',
   'This login already has messages or calendar entries with real staff. Make a new login for the demo.': 'لهذا الدخول رسائل أو مواعيد مع موظفين حقيقيين. أنشئ دخولًا جديدًا للتجربة.',
   'Can sign in': 'يستطيع الدخول',
