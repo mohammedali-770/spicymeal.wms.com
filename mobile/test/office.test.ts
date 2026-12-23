@@ -55,6 +55,8 @@ test('HR: the board, what waits and the last payroll', () => {
   assert.deepEqual(t.find((x) => x.key === 'run'), { key: 'run', value: 'M2026-11', phrase: 'Checked by accounts', href: '#/hr/payroll/9', hot: false });
   // a manager who is not HR sees only what waits for them
   assert.deepEqual(hrTiles({ today: '2026-12-22', team_waiting: 2 }, false, month).map((x) => [x.key, x.hot]), [['team', true]]);
+  // people who left still holding cashier custody
+  assert.deepEqual(hrTiles({ today: '2026-12-22', custody_left: 2 }, true, month).find((x) => x.key === 'custody'), { key: 'custody', value: '2', phrase: 'Left and still hold custody', href: '#/hr/custody', hot: true });
 });
 
 test('cash: totals, what is ticked, and counted against reported', () => {

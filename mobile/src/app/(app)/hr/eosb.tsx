@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
+import { custodyWarning } from '@/components/HrCustody';
 import { Line } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
@@ -29,7 +30,7 @@ export default function HrEosb() {
     { text: t('Yes'), onPress: () => { setBusy(`${a}${x.id}`); api('POST', `/api/hr/settlements/${x.id}`, { action: a }).then(() => { Alert.alert(t('Saved')); reload(); }).catch((e: Error) => Alert.alert(t(e.message))).finally(() => setBusy(null)); } },
   ]);
   const paid = (x: SettlementRow) => setSheet({
-    title: t('Settlement paid'), ok: t('Save'), done: 'Saved',
+    title: t('Settlement paid'), ok: t('Save'), done: 'Saved', intro: custodyWarning(t, x.custody_h) || undefined,
     fields: [{ name: 'paid_date', label: t('Date paid'), kind: 'date', required: true, value: user?.today }],
     save: async (v) => { await api('POST', `/api/hr/settlements/${x.id}`, { ...v, action: 'paid' }); },
   });

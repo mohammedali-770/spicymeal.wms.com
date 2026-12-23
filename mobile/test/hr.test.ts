@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coord, deductions, firstOfMonth, nextMonths, payMonths, SETTINGS_FORM, settingsBody, settingValues, hrFiles, hrPay, hrRoute, isHrM, personMatch, profileValues, requestTabs, workDays } from '../src/lib/hr-core.ts';
+import { coord, custodyStart, deductions, firstOfMonth, nextMonths, payMonths, SETTINGS_FORM, settingsBody, settingValues, hrFiles, hrPay, hrRoute, isHrM, personMatch, profileValues, requestTabs, workDays } from '../src/lib/hr-core.ts';
 
 test('who sees what in HR, as on the website', () => {
   assert.equal(isHrM('HR_MANAGER'), true);
@@ -91,4 +91,13 @@ test('HR settings round trip: lists as text, yes/no back to true/false', () => {
   const keys = SETTINGS_FORM.flatMap(([, f]) => f.map(([k]) => k));
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(keys.length, 23);
+});
+
+test('cashier custody: link and the starting values of the sheet', () => {
+  assert.deepEqual(hrRoute('#/hr/custody', 'ACCOUNTANT'), { pathname: '/hr/custody' });
+  assert.deepEqual(hrRoute('#/hr/custody', 'ADMIN'), { pathname: '/hr/custody' });
+  assert.equal(hrRoute('#/hr/custody', 'EMPLOYEE'), null);
+  assert.deepEqual(custodyStart('RETURNED', 50000, '2026-12-23'), { amount: '500.00', day: '2026-12-23' });
+  assert.deepEqual(custodyStart('GIVEN', 0, '2026-12-23', '2026-11-01'), { amount: '', day: '2026-11-01' });
+  assert.deepEqual(custodyStart('GIVEN', 0, '2026-12-23', '2027-01-05'), { amount: '', day: '2026-12-23' }); // a start date still to come is not allowed
 });

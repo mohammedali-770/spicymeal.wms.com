@@ -239,6 +239,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   CFO, the change log (`/office/audit`: period, action, person and words, shared as a list) and Company & Suppliers
   (`/office/company`: company details, bank accounts and suppliers; the CFO only reads). Links open them through
   `admin2Route`.
+- **Cashier custody** (`components/HrCustody.tsx`, `/hr/custody`): the change money each cashier carries. HR, accounts,
+  the CFO and the administrator see who holds it (people who left first) and the cashiers with nothing recorded; HR
+  records custody given and returned and cancels a mistaken record. The person's file and "Advances, letters and
+  documents" show it, and a settlement for someone still holding it warns before paying.
 - **Branch POS, office side** (`lib/posoffice-core.ts`, `components/PosOfficeUi.tsx`, screens in `app/(app)/posoffice/`):
   for the administrator, the CFO and accounts, what the POS iPads sold (`/posoffice`: period, branch, training tills,
   totals and orders), each receipt (`/posoffice/order`: lines, add-ons, payments, voids and refunds), the reports
