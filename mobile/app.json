@@ -15,7 +15,7 @@
         "NSCameraUsageDescription": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
         "NSLocalNetworkUsageDescription": "First Taste Co connects to the branch receipt and kitchen printers on the local network.",
         "NSBluetoothAlwaysUsageDescription": "First Taste Co uses Bluetooth only to reach branch receipt printers.",
-        "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out."
+        "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map."
       }
     },
     "android": {
@@ -75,7 +75,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out."
+          "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map."
         }
       ],
       [
