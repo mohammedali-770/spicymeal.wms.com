@@ -178,7 +178,7 @@ export const ACTION_NAME: Record<string, string> = {
   REORDER_LEVEL: 'Reorder level changed',
   SETTINGS_CHANGED: 'Settings changed',
   STOCK_COUNT: 'Stock count',
-  SUPPLIER_ADDED: 'Supplier added',
+  SUPPLIER_ADDED: 'Supplier added', SUPPLIERS_IMPORTED: 'Suppliers uploaded from a file', OPENING_DATE: 'Opening balance date set', OPENING_IMPORTED: 'Opening balances uploaded', OPENING_ADDED: 'Opening invoice added', OPENING_CHANGED: 'Opening invoice changed', OPENING_REMOVED: 'Opening invoice removed',
   SUPPLIER_RECEIPT: 'Delivery received',
   SUPPLIER_RETURN: 'Return to supplier',
   SUPPLIER_UPDATED: 'Supplier changed',

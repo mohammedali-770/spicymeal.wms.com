@@ -56,6 +56,10 @@ function payables(db, user) {
       due_date: j.payment_terms_days != null && j.done_date ? addDays(j.done_date, j.payment_terms_days) : null,
       amount_h: withVat(j.cost_h, bp), estimated: true, stage: j.matched_at ? 'CHECKED' : !j.invoice_no ? 'NEEDS_DETAILS' : 'TO_CHECK' });
   }
+  // still owed from before the books started: the amount is known, VAT included
+  for (const o of require('./supplierload').openInvoices(db).filter((x) => x.state === 'MATCHED')) {
+    rows.push({ kind: 'OPENING', ref: o.invoice_no, href: `supplier-accounts/${o.supplier_id}`, supplier_id: o.supplier_id, supplier_name: o.supplier_name, date: o.invoice_date, due_date: o.due_date, amount_h: o.amount_h, estimated: false, stage: 'CHECKED' });
+  }
   // recurring payments (rent, salaries, bills…): everything overdue and what falls due in the next 30 days
   // a variable bill with no estimate and no invoice yet: its amount is not known (null), never shown as 0
   for (const o of require('./recurring').openForPayables(db, t)) {
@@ -160,6 +164,10 @@ function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat =
       (SELECT pr.number FROM payment_request_jobs x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.job_id=j.id AND pr.status IN ${F.ACTIVE_PR} ORDER BY pr.id DESC LIMIT 1) AS request_number
       FROM maint_jobs j WHERE j.contractor_id=? AND j.cost_h IS NOT NULL AND j.status IN ('DONE','CLOSED') AND ${RIYADH('j.done_at')} BETWEEN ? AND ?`).all(sid, f, t)) {
     ours.push({ kind: 'MAINTENANCE', href: `maintenance/${j.id}`, ref: j.number, date: j.d, invoice_no: j.invoice_no, amount_h: withVat(j.cost_h, bp), paid: j.request_status === 'PAID', request_number: j.request_number });
+  }
+  for (const o of require('./supplierload').openInvoices(db, sid).filter((x) => x.invoice_date >= f && x.invoice_date <= t)) {
+    const vat = F.getCompany(db).vat_rate_bp; // its amount includes VAT; a statement without VAT is compared without it
+    ours.push({ kind: 'OPENING', href: `supplier-accounts/${sid}`, ref: o.invoice_no, date: o.invoice_date, invoice_no: o.invoice_no, amount_h: includes_vat ? o.amount_h : Math.round((o.amount_h * 10000) / (10000 + vat)), paid: o.state === 'PAID', request_number: o.request_number });
   }
   const byNo = new Map();
   for (const o of ours) if (o.invoice_no) { const k = norm(o.invoice_no); if (!byNo.has(k)) byNo.set(k, []); byNo.get(k).push(o); }

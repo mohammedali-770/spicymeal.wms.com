@@ -379,6 +379,30 @@ CREATE TABLE IF NOT EXISTS payment_request_jobs (
   amount_h INTEGER NOT NULL,
   UNIQUE (request_id, job_id)
 );
+-- What was still owed to suppliers on the day the books started, invoice by invoice (amounts with VAT). app_meta 'ap.opening_date' is that day.
+CREATE TABLE IF NOT EXISTS supplier_opening_invoices (
+  id INTEGER PRIMARY KEY,
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  invoice_no TEXT NOT NULL,
+  invoice_date TEXT NOT NULL,
+  due_date TEXT,
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT,
+  removed_by INTEGER REFERENCES users(id),
+  removed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_soi_invoice ON supplier_opening_invoices(supplier_id, invoice_no) WHERE removed_at IS NULL;
+CREATE TABLE IF NOT EXISTS payment_request_opening (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  opening_id INTEGER NOT NULL REFERENCES supplier_opening_invoices(id),
+  amount_h INTEGER NOT NULL,
+  UNIQUE (request_id, opening_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pro_opening ON payment_request_opening(opening_id);
 -- Purchasing (v7): orders to suppliers, and stock that leaves or returns outside normal orders
 CREATE TABLE IF NOT EXISTS purchase_orders (
   id INTEGER PRIMARY KEY,

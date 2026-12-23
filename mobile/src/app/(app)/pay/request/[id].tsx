@@ -29,7 +29,7 @@ export default function PayRequest() {
   const top = <TopBar title={r.data?.number ?? t('Payment request')} icon="cash" onBack={back} />;
   if (r.isPending) return <Screen>{top}<Loading /></Screen>;
   if (r.isError) return <Screen>{top}<Failed error={r.error} retry={() => { void r.refetch(); }} /></Screen>;
-  const p = r.data, s = p.supplier, c = p.company, jobs = p.jobs ?? [];
+  const p = r.data, s = p.supplier, c = p.company, jobs = p.jobs ?? [], old = p.opening ?? [];
   const can = prActions(p, role), wo = waitOwner(p);
   const [w, tone] = prState(p.status);
   const go = (key: string, path: string, body: Record<string, unknown>, done: string) => {
@@ -107,6 +107,9 @@ export default function PayRequest() {
             <Line key={`j${j.id}`} onPress={role === 'ADMIN' ? undefined : () => openScreen(`#/maintenance/${j.id}`, role)} title={`${j.invoice_no || '—'} · ${j.number}`}
               sub={`${t('Maintenance')} · ${j.title} · ${j.location_name}${j.asset_name ? ` · ${j.asset_name}` : ''}${j.done_at ? ` · ${fmtDate(j.done_at.slice(0, 10))}` : ''}`} right={<T weight="700">{sar(j.amount_h)}</T>} />
           ))}
+          {old.map((o) => (
+            <Line key={`o${o.id}`} title={o.invoice_no} sub={`${fmtDate(o.invoice_date)} · ${t('Owed from before the books started')} · ${t('with VAT')}`} right={<T weight="700">{sar(o.amount_h)}</T>} />
+          ))}
         </Card>
 
         {p.receipts.length ? (
@@ -127,9 +130,10 @@ export default function PayRequest() {
         ) : null}
 
         <Card>
-          <View style={os.line}><T muted style={{ flex: 1 }}>{t('Invoices')}</T><T>{p.receipts.length + jobs.length}</T></View>
+          <View style={os.line}><T muted style={{ flex: 1 }}>{t('Invoices')}</T><T>{p.receipts.length + jobs.length + old.length}</T></View>
           {p.receipts.length ? <View style={os.line}><T muted style={{ flex: 1 }}>{t('Units received')}</T><T>{units}</T></View> : null}
           <View style={os.line}><T muted style={{ flex: 1 }}>{t('Subtotal')}</T><T>{sar(p.subtotal_h)}</T></View>
+          {old.length ? <View style={os.line}><T muted style={{ flex: 1 }}>{t('Of which already include VAT')}</T><T>{sar(old.reduce((a, o) => a + o.amount_h, 0))}</T></View> : null}
           <View style={os.line}><T muted style={{ flex: 1 }}>{t('VAT')} {p.add_vat ? `${p.vat_rate_bp / 100}%` : t('(not added)')}</T><T>{sar(p.vat_h)}</T></View>
           <View style={os.line}><T weight="700" style={{ flex: 1 }}>{t('Total to pay (SAR)')}</T><T weight="700">{sar(p.total_h)}</T></View>
           {p.notes ? <Note tone="info">{`${t('Note')}: ${p.notes}`}</Note> : null}

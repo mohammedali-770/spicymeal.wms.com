@@ -28,6 +28,12 @@ function unrequested(db) {
     const x = m.get(r.supplier_id);
     if (r.checked) { x.ready_count += r.n; x.ready_h += r.h; } else { x.to_check_count += r.n; x.to_check_h += r.h; }
   }
+  // still owed from before the books started: ready to request, amounts with VAT
+  for (const o of require('./supplierload').openInvoices(db)) {
+    if (o.state !== 'MATCHED') continue;
+    if (!m.has(o.supplier_id)) m.set(o.supplier_id, { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 });
+    m.get(o.supplier_id).ready_count++; m.get(o.supplier_id).ready_h += o.amount_h;
+  }
   return m;
 }
 
@@ -53,7 +59,7 @@ function listSupplierAccounts(db, user, { search, show } = {}) {
       invoices: b?.n || 0, last_delivery: b?.last || null };
   });
   if (q) rows = rows.filter((r) => r.supplier_name.toLowerCase().includes(q));
-  if (show !== 'ALL') rows = rows.filter((r) => r.owed_h || r.invoices || r.waiting_count || r.paid_year_h);
+  if (show !== 'ALL') rows = rows.filter((r) => r.owed_h || r.invoices || r.ready_count || r.waiting_count || r.paid_year_h);
   rows.sort((a, b) => b.owed_h - a.owed_h || a.supplier_name.localeCompare(b.supplier_name));
   const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
   return { today: t, rows, totals: { owed_h: sum('owed_h'), ready_h: sum('ready_h'), to_check_h: sum('to_check_h'), waiting_h: sum('waiting_h'), paid_year_h: sum('paid_year_h') } };
@@ -84,6 +90,7 @@ function getSupplierAccount(db, user, supplierId, q = {}) {
     .map((o) => ({ id: o.id, code: o.code, name: o.name, period_key: o.period_key, due_date: o.due_date, status: o.status, amount_h: o.estimated ? o.expected_amount_h : o.payable_h, outstanding_h: o.outstanding_h, estimated: !!o.estimated, invoice_no: o.invoice_no }));
   const statement = GR.partyLedger(db, user, { party: `S:${s.id}`, from, to });
   const openInv = invoices.filter((r) => r.state !== 'PAID');
+  const opening = require('./supplierload').openInvoices(db, s.id);
   const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
   const overdue = requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status) && r.due_date && r.due_date < t);
   return {
@@ -91,10 +98,10 @@ function getSupplierAccount(db, user, supplierId, q = {}) {
       address: s.address, bank_name: s.bank_name, iban: s.iban, payment_terms_days: s.payment_terms_days },
     today: t, from, to,
     summary: { owed_h: owed, open_invoices: openInv.length, to_check_h: sum(openInv.filter((r) => ['TO_CHECK', 'INCOMPLETE'].includes(r.state)), 'total_h'),
-      ready_h: sum(openInv.filter((r) => r.state === 'MATCHED'), 'total_h'), waiting_h: sum(requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status)), 'total_h'),
+      ready_h: sum(openInv.filter((r) => r.state === 'MATCHED'), 'total_h') + sum(opening.filter((o) => o.state === 'MATCHED'), 'amount_h'), waiting_h: sum(requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status)), 'total_h'),
       overdue_h: sum(overdue, 'total_h'), paid_in_range_h: db.prepare(`SELECT COALESCE(SUM(h),0) s FROM (${PAID_SQL}) x WHERE supplier_id=? AND d BETWEEN ? AND ?`).get(s.id, from, to).s,
       bills_due_h: sum(bills.filter((b) => b.status !== 'PAID'), 'outstanding_h') },
-    invoices, requests, bills,
+    invoices, opening, requests, bills,
     statement: { opening_h: -statement.opening_h, closing_h: -statement.closing_h, rows: statement.rows.map((r) => ({ d: r.d, ref: r.ref, memo: r.memo, entry_id: r.entry_id, code: r.code,
       charged_h: r.amount_h < 0 ? -r.amount_h : 0, paid_h: r.amount_h > 0 ? r.amount_h : 0, balance_h: -r.balance_h })) },
   };

@@ -12,7 +12,8 @@ export const PAY_STAGE: Record<string, [string, Tone]> = {
   WAITING_CFO: ['Waiting for CFO', 'gold'], WAITING_OWNER: ['Waiting for administrator', 'gold'], TO_PAY: ['Approved — to pay', 'info'], CHECKED: ['Checked', 'info'],
   TO_CHECK: ['To check', 'gold'], NEEDS_DETAILS: ['Needs details', 'plain'], ESTIMATE: ['Estimate', 'plain'], PART_PAID: ['Partly paid', 'gold'],
 };
-export const PAY_KIND: Record<string, string> = { REQUEST: 'Payment request', INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment' };
+export const PAY_KIND: Record<string, string> = { REQUEST: 'Payment request', INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment', OPENING: 'Owed from before' };
+export const openingState = (s: string): [string, Tone] => (s === 'PAID' ? ['Paid', 'ok'] : s === 'IN_REQUEST' ? ['In payment request', 'warn'] : ['To pay', 'gold']);
 export const RC_STATUS: Record<string, [string, Tone]> = {
   UPCOMING: ['Upcoming', 'plain'], DUE: ['Due', 'info'], PARTIALLY_PAID: ['Partly paid', 'gold'], INVOICE_RECEIVED: ['Invoice received', 'gold'], PAID: ['Paid', 'ok'], OVERDUE: ['Overdue', 'bad'], CANCELLED: ['Cancelled', 'plain'],
 };
@@ -29,12 +30,20 @@ export interface Supplier { id: number; supplier_name: string; active: number | 
 export interface Company { company_name: string; vat_rate_bp: number; bank_accounts?: { bank: string | null; iban: string | null }[] }
 export interface PayableReceipt { id: number; received_date: string; invoice_no: string | null; source_name: string; source_code: string; total_h: number | null; unpriced: number; ready: boolean }
 export interface PayableJob { id: number; number: string; done_at: string | null; invoice_no: string | null; title: string; location_name: string; bill_state: string; cost_h: number | null; ready: boolean }
+// an invoice owed from before the books started: its amount already includes VAT
+export interface OpeningInvoice { id: number; invoice_no: string; invoice_date: string; due_date: string | null; amount_h: number }
+export interface OpeningRow extends OpeningInvoice { supplier_id: number; supplier_name: string; due_from_terms: boolean; state: string; request_id: number | null; request_number: string | null }
+export interface OpeningBalances {
+  as_at: string; can_edit: boolean; closed: boolean; totals: { total_h: number; paid_h: number; left_h: number }; rows: OpeningRow[];
+  by_supplier: { supplier_id: number; supplier_name: string; invoices: number; total_h: number; paid_h: number }[]; maybe_twice: { supplier_id: number; supplier_name: string; deliveries: number }[];
+}
 export interface PrLine { item_code: string; item_name: string; item_name_ar?: string | null; unit: string | null; quantity: number; unit_cost_h: number; amount_h: number }
 export interface Pr extends PrRow {
   supplier: Supplier; company: Company; add_vat: number | boolean; vat_rate_bp: number; notes: string | null;
   approved_by_name: string | null; approved_at: string | null; owner_approved_by_name: string | null; rejected_by_name: string | null; rejected_at: string | null; reject_reason: string | null; paid_by_name: string | null;
   receipts: { id: number; received_date: string; invoice_no: string | null; received_by_name: string; source_name: string; source_code: string; amount_h: number; lines: PrLine[] }[];
   jobs?: { id: number; number: string; done_at: string | null; invoice_no: string | null; title: string; location_name: string; category_label: string; work_note: string | null; asset_name: string | null; asset_tag: string | null; amount_h: number }[];
+  opening?: { id: number; invoice_no: string; invoice_date: string; amount_h: number }[];
   history: { at: string; user_name: string | null; summary: string }[];
 }
 export interface PayRow { bucket: string; due_date: string | null; supplier_name: string; kind: string; title: string | null; ref: string; stage: string; amount_h: number | null; href: string }
@@ -52,6 +61,7 @@ export interface SupplierAccount {
   today: string; from: string; to: string; supplier: Supplier;
   summary: { owed_h: number; to_check_h: number; ready_h: number; waiting_h: number; overdue_h: number; bills_due_h: number; paid_in_range_h: number };
   invoices: { id: number; received_date: string; invoice_no: string | null; source_name: string; state: string; request_number: string | null; total_h: number | null; unpriced: number }[];
+  opening?: (OpeningInvoice & { state: string; request_number: string | null })[];
   requests: { id: number; number: string; status: string; due_date: string | null; total_h: number; paid_date: string | null; payment_ref: string | null; bank_line_id: number | null; bank_line_code: string | null }[];
   bills: { id: number; code: string; name: string; period_key: string; invoice_no: string | null; due_date: string; status: string; amount_h: number; estimated: number | boolean; outstanding_h: number }[];
   statement: { opening_h: number; closing_h: number; rows: { entry_id: number; d: string; ref: string | null; memo: string | null; charged_h: number; paid_h: number; balance_h: number }[] };
@@ -72,10 +82,11 @@ export function prActions(p: Pick<PrRow, 'status' | 'needs_owner' | 'owner_appro
     cancel: role === 'ACCOUNTANT' && p.status === 'SUBMITTED',
   };
 }
-// The new request's totals: what is ticked, with VAT added when asked (rate in basis points).
-export function requestTotal(amounts: number[], vatBp: number, addVat: boolean) {
-  const sub = amounts.reduce((a, x) => a + x, 0);
-  const vat = addVat ? Math.round((sub * vatBp) / 10000) : 0;
+// The new request's totals: what is ticked, with VAT added when asked (rate in basis points). Amounts that already
+// include VAT (invoices owed from before the books started) are counted without adding it again.
+export function requestTotal(amounts: number[], vatBp: number, addVat: boolean, withVat: number[] = []) {
+  const sum = (list: number[]) => list.reduce((a, x) => a + x, 0);
+  const sub = sum(amounts) + sum(withVat), vat = addVat ? Math.round((sum(amounts) * vatBp) / 10000) : 0;
   return { sub, vat, total: sub + vat };
 }
 export const acctLabel = (a: { bank: string | null; iban: string | null }) => [a.bank, a.iban].filter(Boolean).join(' · ');
@@ -96,5 +107,6 @@ export function payRoute(href: string, role: string | undefined): NativeRoute | 
   if ((m = path.match(/^#\/supplier-accounts\/(\d+)$/)) && PR_ROLES.includes(r)) return { pathname: '/pay/supplier/[id]', params: { id: m[1], ...query } };
   if (path === '#/supplier-accounts' && PR_ROLES.includes(r)) return { pathname: '/pay/suppliers', params: query };
   if (path === '#/payables' && ['ACCOUNTANT', 'CFO'].includes(r)) return { pathname: '/pay/payables' };
+  if (path === '#/opening-balances' && ['ACCOUNTANT', 'CFO'].includes(r)) return { pathname: '/pay/opening' };
   return null;
 }
