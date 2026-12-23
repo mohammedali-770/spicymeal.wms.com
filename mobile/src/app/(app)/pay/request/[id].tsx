@@ -29,7 +29,7 @@ export default function PayRequest() {
   const top = <TopBar title={r.data?.number ?? t('Payment request')} icon="cash" onBack={back} />;
   if (r.isPending) return <Screen>{top}<Loading /></Screen>;
   if (r.isError) return <Screen>{top}<Failed error={r.error} retry={() => { void r.refetch(); }} /></Screen>;
-  const p = r.data, s = p.supplier, c = p.company, jobs = p.jobs ?? [];
+  const p = r.data, s = p.supplier, c = p.company, jobs = p.jobs ?? [], assets = p.assets ?? [], returns = p.returns ?? [];
   const can = prActions(p, role), wo = waitOwner(p);
   const [w, tone] = prState(p.status);
   const go = (key: string, path: string, body: Record<string, unknown>, done: string) => {
@@ -107,6 +107,12 @@ export default function PayRequest() {
             <Line key={`j${j.id}`} onPress={role === 'ADMIN' ? undefined : () => openScreen(`#/maintenance/${j.id}`, role)} title={`${j.invoice_no || '—'} · ${j.number}`}
               sub={`${t('Maintenance')} · ${j.title} · ${j.location_name}${j.asset_name ? ` · ${j.asset_name}` : ''}${j.done_at ? ` · ${fmtDate(j.done_at.slice(0, 10))}` : ''}`} right={<T weight="700">{sar(j.amount_h)}</T>} />
           ))}
+          {assets.map((a) => (
+            <Line key={`a${a.id}`} title={`${a.invoice_no || '—'} · ${a.code}`} sub={`${t('Equipment')} · ${a.name} · ${fmtDate(a.acquired_date)} · ${t('VAT included')}`} right={<T weight="700">{sar(a.amount_h)}</T>} />
+          ))}
+          {returns.map((x) => (
+            <Line key={`b${x.id}`} title={t('Goods returned')} sub={`${lang === 'ar' && x.item_name_ar ? x.item_name_ar : x.item_name} × ${x.quantity} · ${fmtDate(x.adj_date)}`} right={<T weight="700" color={color.bad}>{`−${sar(x.amount_h)}`}</T>} />
+          ))}
         </Card>
 
         {p.receipts.length ? (
@@ -127,7 +133,7 @@ export default function PayRequest() {
         ) : null}
 
         <Card>
-          <View style={os.line}><T muted style={{ flex: 1 }}>{t('Invoices')}</T><T>{p.receipts.length + jobs.length}</T></View>
+          <View style={os.line}><T muted style={{ flex: 1 }}>{t('Invoices')}</T><T>{p.receipts.length + jobs.length + assets.length}</T></View>
           {p.receipts.length ? <View style={os.line}><T muted style={{ flex: 1 }}>{t('Units received')}</T><T>{units}</T></View> : null}
           <View style={os.line}><T muted style={{ flex: 1 }}>{t('Subtotal')}</T><T>{sar(p.subtotal_h)}</T></View>
           <View style={os.line}><T muted style={{ flex: 1 }}>{t('VAT')} {p.add_vat ? `${p.vat_rate_bp / 100}%` : t('(not added)')}</T><T>{sar(p.vat_h)}</T></View>

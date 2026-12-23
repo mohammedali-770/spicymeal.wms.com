@@ -1433,6 +1433,23 @@ CREATE TABLE IF NOT EXISTS fa_assets (
   updated_at TEXT NOT NULL
 );
 CREATE TRIGGER IF NOT EXISTS fa_no_delete BEFORE DELETE ON fa_assets BEGIN SELECT RAISE(ABORT, 'assets are never deleted'); END;
+-- goods returned to the supplier that a request takes off (amount before VAT), and equipment bought on credit that it pays (amount with VAT)
+CREATE TABLE IF NOT EXISTS payment_request_returns (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  adjustment_id INTEGER NOT NULL REFERENCES stock_adjustments(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (request_id, adjustment_id)
+);
+CREATE INDEX IF NOT EXISTS ix_prr_adjustment ON payment_request_returns(adjustment_id);
+CREATE TABLE IF NOT EXISTS payment_request_assets (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  asset_id INTEGER NOT NULL REFERENCES fa_assets(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (request_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pra_asset ON payment_request_assets(asset_id);
 -- VAT returns filed with ZATCA: the figures as filed, and the payment.
 CREATE TABLE IF NOT EXISTS vat_returns (
   id INTEGER PRIMARY KEY,
@@ -2353,6 +2370,8 @@ const LATE_COLUMNS = {
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
+  // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
+  fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress

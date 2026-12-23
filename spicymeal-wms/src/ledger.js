@@ -438,11 +438,13 @@ function buildBranches(ctx) {
 function buildPayables(ctx) {
   const { db } = ctx;
   // payment requests: the VAT on them from the day they are made, the payment on the day it is paid
-  for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name FROM payment_requests`).all()) {
+  // (equipment in a request had its VAT booked with the asset, so it is not part of what this VAT is on)
+  for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name,
+      COALESCE((SELECT SUM(x.amount_h) FROM payment_request_assets x WHERE x.request_id=payment_requests.id), 0) AS asset_h FROM payment_requests`).all()) {
     const live = ['SUBMITTED', 'APPROVED', 'PAID'].includes(p.status);
     if (live && p.vat_h) {
       ctx.add({ source: `PRV:${p.id}`, date: riyadhDay(p.created_at), ref: p.number, memo: `VAT on payment request ${p.number} — ${p.pay_supplier_name || ''}`,
-        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
+        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h - p.asset_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
     }
     if (p.status === 'PAID') {
       const bank = ctx.prBank.get(p.id) || paidFromAccount(db, ctx, p.paid_from);
@@ -450,6 +452,7 @@ function buildPayables(ctx) {
         lines: [{ a: ctx.acc('AP'), v: p.total_h, p: `S:${p.supplier_id}` }, { a: bank, v: -p.total_h }] });
     }
   }
+  require('./supplierowed').glReturns(ctx);
   // maintenance bills from contractors, once the job is done and costed
   for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, done_at, closed_at, status FROM maint_jobs
       WHERE cost_h IS NOT NULL AND cost_h > 0 AND status IN ('DONE','CLOSED')`).all()) {
@@ -912,6 +915,7 @@ function bookLine(db, user, lineId, body, rule = null) {
       if (!pr) throw bad('Choose a paid payment request');
       if (l.direction !== 'DEBIT') throw bad('A payment to a supplier is money going out');
       if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE pr_id=?').get(prId)) throw conflict(`${pr.number} is already tied to a bank line`);
+      if (l.amount_h !== pr.total_h) throw conflict(`The bank line is SAR ${sar(l.amount_h)} and ${pr.number} is SAR ${sar(pr.total_h)}. The amounts must be the same.`);
     } else if (!note) throw bad('Say why this line stays out of the books');
     db.prepare('INSERT INTO gl_bank_posts (line_id, kind, account_id, pr_id, note, rule_id, by_user, at) VALUES (?,?,?,?,?,?,?,?)').run(l.id, kind, accountId, prId, note, rule, user ? user.id : null, now());
     audit(db, user, 'BANK_LINE_BOOKED', 'bank_line', l.id, `${l.code} booked${kind === 'ACCOUNT' ? ` to account #${accountId}` : kind === 'REQUEST' ? ` as payment request #${prId}` : ' as left out'}${rule ? ` by rule #${rule}` : ''}`);

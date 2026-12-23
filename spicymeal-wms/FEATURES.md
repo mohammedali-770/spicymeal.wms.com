@@ -166,6 +166,12 @@ Each person has their own login and sees only the applications and screens their
   margin. Food cost % for each factory product: its recipe at today's cost prices against its transfer price.
 - **Payment Requests.** Accounts combine a supplier's checked invoices into one numbered request with VAT, due
   date and bank details. It prints as a document with signature blocks.
+  - Goods returned to the supplier come off the next request, before VAT, at the last price the supplier charged. Accounts
+    can change the amount to match the supplier's credit note, or leave a return for a later request.
+  - Equipment bought on credit (Fixed Assets) is paid through a request too. Its amount already has its VAT. One that was
+    paid another way is recorded as already paid, so it is not offered again.
+  - An invoice number that is also recorded in another section for the same supplier (delivery, maintenance bill, recurring
+    bill or equipment) is pointed out to accounts and the CFO. It is a warning: it never stops a payment.
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
@@ -344,7 +350,7 @@ Marketing → Menu Screens.
   - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
-    aside, and cannot be matched to a payment as well.
+    aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every line of a month is matched or set aside, the CFO closes the month.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a

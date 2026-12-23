@@ -8,6 +8,7 @@
 //     of life it has left.
 //   • Selling or writing off books the gain or loss automatically. Nothing is deleted; a wrong asset is cancelled by the CFO.
 const S = require('./services');
+const OW = require('./supplierowed');
 
 const { AppError, bad, notFound, conflict, id, money, reqDate, audit, now, today } = S;
 const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
@@ -63,6 +64,9 @@ function getAsset(db, user, assetId) {
   if (!a) throw notFound('Asset not found');
   const d = dress(a);
   let acc = a.opening_accum_h;
+  d.request = OW.assetRequest(db, a.id); // the payment request that pays the supplier for it
+  d.owed = OW.openAssets(db, a.supplier_id || -1).some((x) => x.id === a.id);
+  d.same_number = a.supplier_id ? OW.usesOf(db, a.supplier_id)(a.invoice_no, 'ASSET', a.id) : [];
   d.schedule = schedule(a, '9999-12').map((x) => { acc += x.amount_h; return { ...x, accumulated_h: acc, book_value_h: a.cost_h - acc, booked: x.month <= lastDueMonth() }; });
   d.can = { edit: user.role === ACC && a.status === 'IN_USE', dispose: user.role === ACC && a.status === 'IN_USE', cancel: user.role === CFO && a.status === 'IN_USE' };
   return d;
@@ -126,6 +130,9 @@ function updateAsset(db, user, assetId, body) {
     const v = read(db, { ...a, cost: sar(a.cost_h), vat: sar(a.vat_h), salvage: sar(a.salvage_h), opening_accum: sar(a.opening_accum_h), ...body });
     if (v.acquired_date !== a.acquired_date) { S.assertOpen(db, a.acquired_date); S.assertOpen(db, v.acquired_date); }
     if ((v.cost_h !== a.cost_h || v.vat_h !== a.vat_h || v.funding !== a.funding) && S.isLocked(db, a.acquired_date)) throw conflict('The purchase is in a closed month: its cost and how it was paid cannot change');
+    const owed = v.cost_h !== a.cost_h || v.vat_h !== a.vat_h || v.funding !== a.funding || v.supplier_id !== a.supplier_id;
+    const pr = owed ? OW.assetRequest(db, a.id) : null;
+    if (pr) throw conflict(`This asset is in payment request ${pr.number}: what it cost and who is paid cannot change`);
     db.prepare(`UPDATE fa_assets SET ${COLS.map((k) => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...COLS.map((k) => v[k]), now(), a.id);
     const what = COLS.filter((k) => String(v[k] ?? '') !== String(a[k] ?? ''));
     audit(db, user, 'ASSET_UPDATED', 'fa_asset', a.id, `${a.code} changed: ${what.join(', ') || 'nothing'}`, { before: Object.fromEntries(what.map((k) => [k, a[k]])), after: Object.fromEntries(what.map((k) => [k, v[k]])) });
@@ -160,6 +167,8 @@ function cancelAsset(db, user, assetId, { reason }) {
     if (a.status !== 'IN_USE') throw conflict('Only an asset in use can be cancelled');
     const why = str(reason, 300);
     if (!why) throw bad('Say why it is cancelled');
+    const pr = OW.assetRequest(db, a.id);
+    if (pr) throw conflict(`This asset is in payment request ${pr.number}, so it cannot be cancelled`);
     db.prepare("UPDATE fa_assets SET status='CANCELLED', disposal_note=?, updated_at=? WHERE id=?").run(why, now(), a.id);
     audit(db, user, 'ASSET_CANCELLED', 'fa_asset', a.id, `${a.code} cancelled (entered by mistake): ${why}`);
     return getAsset(db, user, a.id);
