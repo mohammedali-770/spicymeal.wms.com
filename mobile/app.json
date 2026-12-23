@@ -6,16 +6,28 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "locales": {
+      "en": "./locales/en.json",
+      "ar": "./locales/ar.json"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.firsttaste.spicymeal",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Unlock First Taste Co with Face ID instead of typing your password.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+        "ExpoLocalization_supportsRTL": false,
+        "NSFaceIDUsageDescription": "Unlock First Taste Co with Face ID instead of typing your password.",
+        "NSCameraUsageDescription": "First Taste Co uses the camera for the selfie when you clock in or out, to scan barcodes, and to take photos of orders, documents and maintenance jobs.",
+        "NSPhotoLibraryUsageDescription": "First Taste Co lets you attach photos you choose, such as a document for HR, a receipt, a delivery or a picture in an email.",
         "NSLocalNetworkUsageDescription": "First Taste Co connects to the branch receipt and kitchen printers on the local network.",
-        "NSBluetoothAlwaysUsageDescription": "First Taste Co uses Bluetooth only to reach branch receipt printers.",
-        "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map."
+        "NSBluetoothAlwaysUsageDescription": "The receipt printer search may ask for Bluetooth. First Taste Co connects to branch printers over the network.",
+        "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map. It never reads your location in the background.",
+        "NSLocationAlwaysUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map. It never reads your location in the background.",
+        "NSMotionUsageDescription": "First Taste Co does not record your movement. iPhone may use motion to find your position when you clock in or out.",
+        "NSLocationTemporaryUsageDescriptionDictionary": {
+          "ExpoLocationFullAccuracy": "First Taste Co needs your precise location for a moment to check that you are at your workplace."
+        }
       }
     },
     "android": {
@@ -67,7 +79,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan barcodes, and to take photos of orders, documents and maintenance jobs.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
@@ -75,14 +87,18 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map."
+          "locationWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map.",
+          "locationAlwaysAndWhenInUsePermission": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map. It never reads your location in the background.",
+          "locationAlwaysPermission": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map. It never reads your location in the background.",
+          "locationFullAccuracyPermission": "First Taste Co needs your precise location for a moment to check that you are at your workplace.",
+          "motionUsagePermission": "First Taste Co does not record your movement. iPhone may use motion to find your position when you clock in or out."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "First Taste Co lets you choose a photo of a document, such as a medical report or a renewed ID, to send to HR.",
-          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan item barcodes, and to take photos for orders and maintenance jobs.",
+          "photosPermission": "First Taste Co lets you attach photos you choose, such as a document for HR, a receipt, a delivery or a picture in an email.",
+          "cameraPermission": "First Taste Co uses the camera for the selfie when you clock in or out, to scan barcodes, and to take photos of orders, documents and maintenance jobs.",
           "microphonePermission": false
         }
       ],

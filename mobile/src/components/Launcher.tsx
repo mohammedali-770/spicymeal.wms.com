@@ -12,7 +12,7 @@ import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
 
 // The POS till lives only in the app (the website has the office side of it), so it gets a tile of its own.
-const POS_APP: App = { id: 'pos', name: 'POS till', icon: 'money', desc: 'Sell at the counter on this iPad', single: true, sections: [], screens: [[POS_HREF, 'POS till', 'money']] };
+const POS_APP: App = { id: 'pos', name: 'POS till', icon: 'money', desc: 'Sell at the branch counter', single: true, sections: [], screens: [[POS_HREF, 'POS till', 'money']] };
 const POS_ROLES = ['BRANCH', 'ADMIN'];
 
 // Screens already built into the app open natively; every other screen opens the website inside the app.

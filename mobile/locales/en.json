@@ -1,0 +1,14 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Unlock First Taste Co with Face ID instead of typing your password.",
+    "NSCameraUsageDescription": "First Taste Co uses the camera for the selfie when you clock in or out, to scan barcodes, and to take photos of orders, documents and maintenance jobs.",
+    "NSPhotoLibraryUsageDescription": "First Taste Co lets you attach photos you choose, such as a document for HR, a receipt, a delivery or a picture in an email.",
+    "NSLocalNetworkUsageDescription": "First Taste Co connects to the branch receipt and kitchen printers on the local network.",
+    "NSBluetoothAlwaysUsageDescription": "The receipt printer search may ask for Bluetooth. First Taste Co connects to branch printers over the network.",
+    "NSLocationWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map. It never reads your location in the background.",
+    "NSLocationAlwaysUsageDescription": "First Taste Co checks that you are at your workplace when you clock in or out, and lets HR set a workplace on the map. It never reads your location in the background.",
+    "NSMotionUsageDescription": "First Taste Co does not record your movement. iPhone may use motion to find your position when you clock in or out.",
+    "ExpoLocationFullAccuracy": "First Taste Co needs your precise location for a moment to check that you are at your workplace."
+  }
+}
