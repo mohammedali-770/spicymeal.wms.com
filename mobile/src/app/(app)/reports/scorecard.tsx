@@ -1,5 +1,5 @@
 // Branch Scorecard, native (the website's #/scorecard): each branch scored out of 100 for a period, best first, with the
-// points it lost and why: waste, deliveries with a difference, no stock count, rejected orders.
+// points it lost and why: waste, deliveries with a difference, no stock count. Rejected orders are listed under the department that rejected them.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -7,7 +7,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { ShareCsv } from '@/components/BooksUi';
 import { Empty, Failed, os } from '@/components/OrdersUi';
 import { DateRange, Stat, Stats } from '@/components/StockUi';
-import { Badge, Card, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
+import { Badge, Card, Loading, PageHead, Screen, SourceTag, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { csvOf, sarNum } from '@/lib/books-core';
 import { fmtDate } from '@/lib/format';
@@ -57,7 +57,17 @@ export default function ScorecardScreen() {
               </Card>
             );
           }) : <Empty icon="podium-outline" text={t('No branches.')} />}
-          <T size="xs" muted>{t('How the score works: every branch starts at 100. It loses up to 30 points for waste above {p}% of what it received, up to 30 for deliveries where it reported a difference, 20 if it did not count its stock at least once every 30 days, and 5 for each order the warehouse had to reject (20 at most).', { p: d.waste_free_pct })}</T>
+          {d.departments?.length ? (
+            <Card title={t('Orders rejected by department')}>
+              {d.departments.map((x) => (
+                <View key={x.id} style={os.line}>
+                  <View style={{ flex: 1 }}><SourceTag code={x.code} />{x.rejected_by.length ? <T size="sm" muted>{x.rejected_by.map((b) => `${b.name} (${b.n})`).join(', ')}</T> : null}</View>
+                  <T size="sm" color={x.rejected ? color.bad : undefined}>{t('{n} of {total} orders', { n: x.rejected, total: x.orders })}</T>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+          <T size="xs" muted>{t('How the score works: every branch starts at 100. It loses up to 30 points for waste above {p}% of what it received, up to 30 for deliveries where it reported a difference, and 20 if it did not count its stock at least once every 30 days. Rejected orders do not lower the branch score: they are the responsibility of the department that rejected them.', { p: d.waste_free_pct })}</T>
         </> : null}
       </ScrollView>
     </Screen>

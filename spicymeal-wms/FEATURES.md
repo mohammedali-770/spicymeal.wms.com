@@ -67,7 +67,9 @@ Each person has their own login and sees only the applications and screens their
 **Warehouse and factory managers**
 
 - **Daily Orders.** Review each branch order, change the accepted quantities while seeing the stock available,
-  then accept or reject. Accepting takes the stock out.
+  then accept or reject. Accepting takes the stock out. The department that rejects an order is responsible for it: the
+  order shows who rejected it, the branch cannot order again for that day, and the department can still accept it (with
+  lower quantities if needed) until the day has passed.
 - **Drivers & Picking, by section.** Cars are loaded by section (item category), not by whole order: for example
   frozen items and chicken in one car, dry items and drinks in another. The warehouse manager chooses the car for
   each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
@@ -155,6 +157,8 @@ Each person has their own login and sees only the applications and screens their
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
 - **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason.
+  A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
+  the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
 
 **The books (general ledger)**
@@ -485,7 +489,8 @@ built in steps.
   bought, written off, branch waste, maintenance, stock value, what is owed, budgets and what is waiting for
   someone.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
-  counting stock and rejected orders. Best first, with Excel export.
+  counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
+  warehouse or factory that rejected them, with the person's name.
 
 ## Staff Scheduling (administrator only)
 

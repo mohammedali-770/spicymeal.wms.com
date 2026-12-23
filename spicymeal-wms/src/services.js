@@ -463,6 +463,8 @@ function ownOrder(db, user, orderId, cols = '*') {
 }
 
 // Manager: accept a SUBMITTED order, or revise accepted quantities on an ACCEPTED/ASSIGNED order.
+// A REJECTED order is the department's to put right (Ahmed, 2026-12-22): the branch cannot order again for that day, so
+// until the day has passed the same department can still accept it, with lower quantities if needed.
 // version: the order's version from the page the manager reviewed (see orderVersion).
 function acceptOrder(db, user, orderId, { lines, version }) {
   orderId = id(orderId);
@@ -476,7 +478,9 @@ function acceptOrder(db, user, orderId, { lines, version }) {
   return db.tx(() => {
     const o = ownOrder(db, user, orderId);
     assertOpen(db, o.order_date);
-    const first = o.status === 'SUBMITTED';
+    const rejected = o.status === 'REJECTED';
+    if (rejected && o.order_date < today()) throw conflict('The day of this rejected order has passed, so it can no longer be accepted');
+    const first = o.status === 'SUBMITTED' || rejected;
     if (!first && !['ACCEPTED', 'ASSIGNED'].includes(o.status)) {
       throw conflict(`Order is ${o.status.toLowerCase()}; accepted quantities can only be changed before dispatch`);
     }
@@ -518,13 +522,13 @@ function acceptOrder(db, user, orderId, { lines, version }) {
             note: `Accepted changed ${x.oldQ} → ${x.newQ}` });
     }
     if (first) {
-      db.prepare("UPDATE orders SET status='ACCEPTED', accepted_by=?, accepted_at=? WHERE id=?").run(user.id, now(), orderId);
+      db.prepare("UPDATE orders SET status='ACCEPTED', reject_reason=NULL, accepted_by=?, accepted_at=? WHERE id=?").run(user.id, now(), orderId);
     }
     syncSections(db, user, orderId);
     const codeOf = (iid) => items.get(iid).item_code;
     const diffs = plan.filter((x) => (first ? x.newQ !== x.e.requested_quantity : x.delta !== 0))
       .map((x) => ({ item: codeOf(x.e.item_id), requested: x.e.requested_quantity, from: first ? null : x.oldQ, to: x.newQ }));
-    if (first) audit(db, user, 'ORDER_ACCEPTED', 'order', orderId, `Accepted order #${orderId}${diffs.length ? ` (${diffs.length} line(s) changed from requested)` : ''}`, diffs.length ? diffs : undefined);
+    if (first) audit(db, user, 'ORDER_ACCEPTED', 'order', orderId, `Accepted order #${orderId}${rejected ? ' after rejecting it' : ''}${diffs.length ? ` (${diffs.length} line(s) changed from requested)` : ''}`, diffs.length ? diffs : undefined);
     if (first) tellOrderBranch(db, user, o.branch_id, orderId, `Your order #${orderId} for ${o.order_date} was accepted`, diffs.length ? 'Some quantities were changed — open it to see them.' : null);
     else if (changes) audit(db, user, 'ORDER_REVISED', 'order', orderId, `Changed accepted quantities on order #${orderId}: ` + diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', '), diffs);
     const out = getOrder(db, user, orderId);
@@ -925,7 +929,8 @@ function confirmReceiving(db, user, orderId, { lines, notes }) {
     const o = db.prepare('SELECT * FROM orders WHERE id=?').get(orderId);
     if (!o || o.branch_id !== user.branch_id) throw notFound('Order not found');
     if (o.status !== 'DISPATCHED') throw conflict(o.status === 'RECEIVED' ? 'Receiving was already confirmed' : 'This order has not been dispatched yet');
-    assertOpen(db, o.order_date);
+    // No month-end check: receiving moves no stock, and goods can arrive after their month was closed. The books put any
+    // difference from a closed month on the first open day (ledger.js), so the closed month itself does not change.
     const expected = db.prepare('SELECT item_id, accepted_quantity FROM order_items WHERE order_id=? AND accepted_quantity>0').all(orderId);
     for (const e of expected) if (!input.has(e.item_id)) throw bad('Enter a received quantity for every item');
     const r = db.prepare('INSERT INTO receivings (order_id, branch_id, received_by, received_at, notes) VALUES (?,?,?,?,?)')

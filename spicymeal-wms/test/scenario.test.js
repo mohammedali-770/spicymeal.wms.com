@@ -893,6 +893,54 @@ test('status guards', () => {
   assert.equal(S.rejectOrder(db, mgr, o2.id, { reason: 'Duplicate' }).status, 'REJECTED');
 });
 
+test('a rejected order is the responsibility of the department that rejected it', () => {
+  const { db, mgr, fmgr, user, item } = setup();
+  const DBD = require('../src/dashboard');
+  const FF = item('W0001'), T = S.today(), jish = user('jish');
+  S.confirmStockCount(db, mgr, { date: T, reason: 'Opening', lines: [{ item_id: FF, physical_quantity: 50 }] });
+  const stock = () => S.getOrder(db, mgr, o.id).lines[0].stock;
+  const o = S.saveBranchOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 5 }] });
+  S.rejectOrder(db, mgr, o.id, { reason: 'Not enough' });
+  // the branch loses no points; the warehouse carries it, with the name of who rejected
+  const sc = DBD.branchScorecard(db, user('admin'), {});
+  const wh = sc.departments.find((d) => d.id === o.warehouse_id), other = sc.departments.find((d) => d.id !== o.warehouse_id);
+  assert.deepEqual([wh.orders, wh.rejected, wh.rejected_by.map((x) => [x.name, x.n])], [1, 1, [[mgr.name, 1]]]);
+  assert.deepEqual([other.orders, other.rejected, other.rejected_by], [0, 0, []]);
+  assert.equal(sc.branches.find((b) => b.branch_name === 'Jish').lost.rejected, undefined);
+  // the branch cannot order again for that day, and another department cannot touch it
+  assert.throws(() => S.saveBranchOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 3 }] }), /already an order/);
+  assert.throws(() => S.acceptOrder(db, fmgr, o.id, { lines: [] }), /not found/i);
+  // the department puts it right with a lower quantity: stock leaves once, and it no longer counts as rejected
+  assert.equal(stock(), 50);
+  const a = S.acceptOrder(db, mgr, o.id, { lines: [{ item_id: FF, accepted_quantity: 3 }], version: S.getOrder(db, mgr, o.id).version });
+  assert.deepEqual([a.status, a.reject_reason, a.totals.accepted, stock()], ['ACCEPTED', null, 3, 47]);
+  assert.equal(DBD.branchScorecard(db, user('admin'), {}).departments.find((d) => d.id === o.warehouse_id).rejected, 0);
+  // once the day has passed it stays rejected
+  const old = S.saveBranchOrder(db, user('awjam'), { date: T, submit: true, lines: [{ item_id: FF, quantity: 5 }] });
+  S.rejectOrder(db, mgr, old.id, { reason: 'No stock' });
+  db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(S.addDays(T, -1), old.id);
+  assert.throws(() => S.acceptOrder(db, mgr, old.id, { lines: [] }), /has passed/);
+});
+
+test('an order on the road when its month is closed can still be received, and the closed month does not change', () => {
+  const { db, mgr, acc, user, item } = setup();
+  const L = require('../src/ledger');
+  const FF = item('W0001'), T = S.today(), jish = user('jish');
+  F.setItemCosts(db, acc, { effective_from: S.addDays(T, -70), lines: [{ item_id: FF, unit_cost: '10' }] });
+  const o = S.saveBranchOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 10 }] });
+  S.acceptOrder(db, mgr, o.id, { lines: [] }); S.assignOrder(db, mgr, o.id, { driver_id: 1, sequence: 1 }); S.dispatch(db, mgr, { order_ids: [o.id] });
+  const d = S.addDays(T.slice(0, 8) + '01', -1), month = d.slice(0, 7); // the last day of last month
+  db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(d, o.id);
+  F.lockPeriod(db, acc, { month });
+  const closed = () => JSON.stringify(db.prepare('SELECT l.account_id, l.amount_h FROM gl_lines l JOIN gl_entries e ON e.id=l.entry_id WHERE e.entry_date<=? ORDER BY l.id').all(d));
+  const before = closed();
+  assert.equal(S.confirmReceiving(db, jish, o.id, { lines: [{ item_id: FF, received_quantity: 8 }] }).status, 'RECEIVED');
+  L.sync(db, { force: true });
+  assert.equal(closed(), before, 'the closed month is unchanged');
+  const fix = db.prepare("SELECT e.entry_date AS d, SUM(CASE WHEN l.amount_h>0 THEN l.amount_h ELSE 0 END) AS h FROM gl_entries e JOIN gl_lines l ON l.entry_id=e.id WHERE e.source LIKE ? AND e.entry_date>? GROUP BY e.id, e.entry_date").all('RS:%', d);
+  assert.deepEqual(fix.map((x) => x.h), [2000], 'the SAR 20 difference is booked in the open month');
+});
+
 test('HTTP role permissions', async () => {
   const { server } = createServer({ dbFile: ':memory:' });
   await new Promise((r) => server.listen(0, r));
