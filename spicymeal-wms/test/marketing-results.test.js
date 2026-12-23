@@ -80,13 +80,24 @@ test('offer check: before and during per branch, against the branches without th
   assert.equal(Math.round(a.during.discounted_share * 1000), 333);
   assert.equal(Math.round(c.others.sales_change * 100), 10);
   assert.equal(Math.round(c.lift * 100), 40);
+  // still running: sales are in up to 6 Dec, so 3 of its 6 days count, against 3 days before it (not 6)
+  const run = MR.offerCheck(db, mkt, MR.saveOffer(db, mkt, null, { name: 'TEST running', start_day: '2026-12-04', end_day: '2026-12-09', lw_branches: ['TEST-A'] }).id);
+  assert.equal(run.during_complete, false);
+  assert.deepEqual([run.days, run.days_in], [6, 3]);
+  assert.deepEqual([run.before, run.during], [{ from: '2026-12-01', to: '2026-12-03' }, { from: '2026-12-04', to: '2026-12-06' }]);
+  assert.equal(run.branches[0].during.orders_per_day, 3);
+  assert.equal(run.total.sales_change, 0.5);
+  // not started: no change to show, not a fall of 100%
+  const soon = MR.offerCheck(db, mkt, MR.saveOffer(db, mkt, null, { name: 'TEST soon', start_day: '2026-12-07', end_day: '2026-12-09', lw_branches: ['TEST-A'] }).id);
+  assert.equal(soon.days_in, 0);
+  assert.deepEqual([soon.total.sales_change, soon.others.sales_change, soon.lift, soon.branches[0].sales_change], [null, null, null, null]);
   // every branch: no comparison group
   const all = MR.saveOffer(db, mkt, null, { name: 'TEST all', start_day: '2026-12-04', end_day: '2026-12-06' });
   const ca = MR.offerCheck(db, mkt, all.id);
   assert.equal(ca.all_branches, true);
   assert.equal(ca.others, null);
   assert.equal(ca.branches.length, 2);
-  assert.equal(MR.listOffers(db, mkt).offers.length, 2);
+  assert.equal(MR.listOffers(db, mkt).offers.length, 4);
 });
 
 test('phone orders: call-centre orders by weekday and hour and by branch, with their share of sales', () => {

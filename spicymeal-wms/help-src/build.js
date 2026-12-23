@@ -41,7 +41,7 @@ for (const [p, r, e] of entries) {
 }
 if (dropped) console.log(dropped, 'pointers dropped');
 fs.mkdirSync(OUT, { recursive: true });
-const ROLES = { BRANCH: ['BRANCH'], WAREHOUSE_MANAGER: ['WAREHOUSE_MANAGER', 'FACTORY'], ACCOUNTANT: ['ACCOUNTANT'], CFO: ['CFO'], DRIVER: ['DRIVER'], MAINT_SUPERVISOR: ['MAINT_SUPERVISOR'], TECHNICIAN: ['TECHNICIAN'], ADMIN: ['ADMIN'], CASH_COLLECTOR: ['CASH_COLLECTOR'], MARKETING: ['MARKETING'], GR_OFFICER: ['GR_OFFICER'] };
+const ROLES = { BRANCH: ['BRANCH'], WAREHOUSE_MANAGER: ['WAREHOUSE_MANAGER', 'FACTORY'], ACCOUNTANT: ['ACCOUNTANT'], CFO: ['CFO'], DRIVER: ['DRIVER'], MAINT_SUPERVISOR: ['MAINT_SUPERVISOR'], TECHNICIAN: ['TECHNICIAN'], ADMIN: ['ADMIN'], CASH_COLLECTOR: ['CASH_COLLECTOR'], MARKETING: ['MARKETING'], GR_OFFICER: ['GR_OFFICER'], HR_MANAGER: ['HR_MANAGER'], EMPLOYEE: ['EMPLOYEE'] };
 const J = (v) => JSON.stringify(v);
 for (const [role, codes] of Object.entries(ROLES)) {
   const mine = entries.filter(([, r]) => r === '*' || r.split(/\s+/).some((c) => codes.includes(c)));

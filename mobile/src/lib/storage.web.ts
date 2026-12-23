@@ -22,7 +22,7 @@ export const cache = {
   },
   async set(key: string, data: unknown) { ls().setItem(`cache.${key}`, JSON.stringify({ at: new Date().toISOString(), data })); },
   async clear() {
-    for (const k of Object.keys(ls())) if (k.startsWith('cache.') || k === 'queue') ls().removeItem(k);
+    for (const k of Object.keys(ls())) if (k.startsWith('cache.')) ls().removeItem(k);
   },
 };
 

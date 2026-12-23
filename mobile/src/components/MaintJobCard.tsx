@@ -8,13 +8,13 @@ import { catIcon, M_STATE, P_TONE, priorityLabel, whereLine, type JobRow } from 
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
-export function MaintJobCard({ j, showWhere = true, showStatus = true }: { j: JobRow; showWhere?: boolean; showStatus?: boolean }) {
+export function MaintJobCard({ j, showWhere = true, showStatus = true, open = true }: { j: JobRow; showWhere?: boolean; showStatus?: boolean; open?: boolean }) {
   const { t, lang } = useSession();
   const st = M_STATE[j.status];
   const pt = P_TONE[j.priority];
   const who = j.tech_name || j.contractor_name;
   return (
-    <Pressable onPress={() => router.push({ pathname: '/maint/[id]', params: { id: String(j.id) } })}
+    <Pressable disabled={!open} onPress={() => router.push({ pathname: '/maint/[id]', params: { id: String(j.id) } })}
       style={({ pressed }) => [s.card, j.overdue ? s.late : null, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={`${j.number} ${j.title}`}>
       <View style={s.icon}><Ionicons name={catIcon(j.category) as never} size={20} color={color.accent} /></View>
       <View style={{ flex: 1, gap: 3 }}>
@@ -34,7 +34,7 @@ export function MaintJobCard({ j, showWhere = true, showStatus = true }: { j: Jo
           {who ? <T size="xs" muted numberOfLines={1} style={{ flexShrink: 1 }}>· {who}</T> : null}
         </View>
       </View>
-      <Ionicons name={lang === 'ar' ? 'chevron-back' : 'chevron-forward'} size={18} color={color.ink4} style={{ alignSelf: 'center' }} />
+      {open ? <Ionicons name={lang === 'ar' ? 'chevron-back' : 'chevron-forward'} size={18} color={color.ink4} style={{ alignSelf: 'center' }} /> : null}
     </Pressable>
   );
 }

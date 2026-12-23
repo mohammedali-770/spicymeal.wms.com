@@ -99,7 +99,7 @@ export function nextStep(j: Pick<Job, 'status' | 'reject_reason'>, sup: boolean)
 }
 
 // The query string for the job list.
-export function jobsQuery(f: { status?: string; q?: string; overdue?: string; sort?: string }): string {
+export function jobsQuery(f: { status?: string; q?: string; overdue?: string; sort?: string; tech_id?: string; asset_id?: string }): string {
   const p = Object.entries(f).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
   return p.length ? `?${p.join('&')}` : '';
 }

@@ -21,12 +21,17 @@ export async function pickPhoto(camera: boolean): Promise<Picked | null> {
   return { data, name: a.fileName || (type === 'image/png' ? 'photo.png' : 'photo.jpg') };
 }
 
-export async function pickDocument(): Promise<Picked | null> {
-  const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true, multiple: false });
+// any: every kind of file (an email's attachment), not only a PDF or a photo.
+export async function pickDocument(any = false): Promise<Picked | null> {
+  const r = await DocumentPicker.getDocumentAsync({ type: any ? '*/*' : ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true, multiple: false });
   const a = r.canceled ? null : r.assets[0];
   if (!a) return null;
   if (a.uri.startsWith('data:')) return { data: a.uri, name: a.name };
-  const type = a.mimeType || (a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : a.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+  if (a.uri.startsWith('blob:')) { // the web preview: read the browser's copy of the file
+    const blob = await (await fetch(a.uri)).blob();
+    return { data: await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); }), name: a.name };
+  }
+  const type = a.mimeType || (any ? 'application/octet-stream' : a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : a.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
   return { data: `data:${type};base64,${await new File(a.uri).base64()}`, name: a.name };
 }
 
@@ -45,4 +50,21 @@ export async function pickSmallPhoto(camera: boolean): Promise<string | null> {
   const big = Math.max(a.width || 0, a.height || 0) > 1280;
   const out = await manipulateAsync(a.uri, big ? [{ resize: wide ? { width: 1280 } : { height: 1280 } }] : [], { compress: 0.8, format: SaveFormat.JPEG, base64: true });
   return out.base64 ? `data:image/jpeg;base64,${out.base64}` : null;
+}
+
+// Several .json files at once (the staffing facts sheet): each read as text. A file over 2 MB is not read; its name
+// comes back in "skipped" like a file that is not JSON.
+export async function pickJsonFiles(): Promise<{ files: { name: string; text: string }[]; skipped: string[] } | null> {
+  const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true, multiple: true });
+  if (r.canceled) return null;
+  const files: { name: string; text: string }[] = [], skipped: string[] = [];
+  for (const a of r.assets) {
+    if (!/\.json$/i.test(a.name)) continue;
+    if ((a.size ?? 0) > 2 * 1024 * 1024) { skipped.push(a.name); continue; }
+    try {
+      const text = a.uri.startsWith('data:') || a.uri.startsWith('blob:') ? await (await fetch(a.uri)).text() : await new File(a.uri).text();
+      files.push({ name: a.name, text });
+    } catch { skipped.push(a.name); }
+  }
+  return { files, skipped };
 }

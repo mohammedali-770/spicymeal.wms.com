@@ -16,13 +16,16 @@ import { color, font, radius, space, text } from '@/lib/theme';
 
 export interface SheetField {
   name: string; label: string; kind?: 'text' | 'long' | 'number' | 'decimal' | 'date' | 'time' | 'choose' | 'file';
-  required?: boolean; value?: string; placeholder?: string; options?: ChoiceOption[]; min?: string;
+  required?: boolean; value?: string; placeholder?: string; options?: ChoiceOption[]; min?: string; max?: number; // max: longest text (long fields default to 2,000)
 }
 export interface SheetSpec {
   title: string; ok: string; intro?: string; danger?: boolean; fields: SheetField[];
   save: (v: Record<string, string>, files: Record<string, Picked>) => Promise<string | void>; // a returned string is shown after saving (a warning)
   done: string;
 }
+
+// Thrown by save() to keep the sheet open without a message.
+export const STAY = 'form-sheet:stay';
 
 export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; onClose: () => void; onDone: (msg: string, warning?: string) => void }) {
   const { t, lang } = useSession();
@@ -67,7 +70,10 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
       const warning = await spec.save(v, files);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onDone(spec.done, warning || undefined);
-    } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setBusy(false); }
+    } catch (e) {
+      // STAY: the person stepped back from a last check; the sheet stays open with what they typed
+      if ((e as Error).message !== STAY) Alert.alert(t('Not sent'), t((e as Error).message));
+    } finally { setBusy(false); }
   };
 
   return (
@@ -97,7 +103,7 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
               return (
                 <View key={f.name} style={{ gap: 6 }}>
                   {label}
-                  <TextInput value={v[f.name] ?? ''} onChangeText={set(f.name)} multiline maxLength={2000} placeholder={f.placeholder} placeholderTextColor={color.ink4}
+                  <TextInput value={v[f.name] ?? ''} onChangeText={set(f.name)} multiline maxLength={f.max ?? 2000} placeholder={f.placeholder} placeholderTextColor={color.ink4}
                     style={[s.body, { fontFamily: font(lang), textAlign: lang === 'ar' ? 'right' : 'left' }]} accessibilityLabel={f.label} />
                 </View>
               );

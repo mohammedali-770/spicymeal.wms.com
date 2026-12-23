@@ -958,7 +958,7 @@ const itemCell = (l) => `<div class="iname">${esc(l.item_name)}</div><div class=
 function lifecycle(o) {
   const steps = [['Requested', o.submitted_at], ['Accepted', o.accepted_at], [`Loaded${o.dispatched_by_name ? ' · ' + o.dispatched_by_name : ''}`, o.dispatched_at],
     ...(o.delivered_at ? [['Delivered (driver)', o.delivered_at]] : []), ['Received', o.received_at]];
-  if (o.status === 'REJECTED') return `<div class="note bad"><b>Rejected</b> ${fmtTime(o.accepted_at)} — ${esc(o.reject_reason)}</div>`;
+  if (o.status === 'REJECTED') return `<div class="note bad"><b>Rejected</b> ${fmtTime(o.accepted_at)} — ${esc(o.reject_reason)}${o.accepted_by_name ? `<div>Rejected by <b data-noi18n>${esc(o.accepted_by_name)}</b>. <span>The department that rejected the order is responsible for it.</span></div>` : ''}</div>`;
   return `<div class="summary">${steps.map(([k, t]) => `<div><div class="k">${esc(k)}</div><div style="font-weight:600;color:${t ? 'var(--ink)' : 'var(--ink-3)'}">${t ? fmtTime(t) : 'Pending'}</div></div>`).join('')}
     ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)} · stop ${o.sequence}</div></div>` : ''}</div>`;
 }
@@ -974,7 +974,7 @@ function carsCard(o) {
 async function OrderDetail(main, { id }) {
   const o = await GET(`/api/orders/${id}`);
   const role = state.me.role;
-  const editable = role === 'WAREHOUSE_MANAGER' && ['SUBMITTED', 'ACCEPTED', 'ASSIGNED'].includes(o.status);
+  const editable = role === 'WAREHOUSE_MANAGER' && (['SUBMITTED', 'ACCEPTED', 'ASSIGNED'].includes(o.status) || o.status === 'REJECTED' && o.order_date >= state.me.today);
   const back = role === 'BRANCH' ? '#/orders' : isFin() ? '#/summary' : `#/orders?date=${o.order_date}`;
   main.innerHTML = head(`${esc(o.branch_name)} — ${fmtDate(o.order_date)} ${badge(o.status, o.discrepancies)}`, `${srcTag(o.source_code, o.source_name)} Order #${o.id} · ${esc(o.branch_code)}`,
     `<a class="btn" href="${back}" ${isFin() ? 'data-back' : ''}>Back</a>${role === 'BRANCH' && o.status === 'DISPATCHED' ? `<a class="btn primary" href="#/receive/${o.id}">Confirm receiving</a>` : ''}${role === 'BRANCH' && ['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `<a class="btn primary" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue editing' : 'Edit order'}</a>` : ''}`)
@@ -1007,7 +1007,8 @@ async function OrderDetail(main, { id }) {
 
 // Manager: edit accepted quantities, accept / reject / revise
 function ManagerReview(main, o) {
-  const first = o.status === 'SUBMITTED';
+  const rejected = o.status === 'REJECTED'; // rejected by this department, which can still accept it with lower quantities
+  const first = o.status === 'SUBMITTED' || rejected;
   const val = new Map(o.lines.map((l) => [l.item_id, first ? l.requested_quantity : l.accepted_quantity]));
   // available to this order = current stock (+ what this order already holds, when revising)
   const avail = (l) => l.stock + (first ? 0 : l.accepted_quantity);
@@ -1023,7 +1024,7 @@ function ManagerReview(main, o) {
       <td class="num after"></td><td><button class="btn sm ghost zero" title="Don't send this item">Remove</button></td></tr>`).join('')}</tbody>
     <tfoot><tr><td></td><td>Total</td><td></td><td class="num">${n0(o.totals.requested)}</td><td class="num" id="acc-total"></td><td></td><td></td></tr></tfoot></table></div></div>
     <div class="actionbar"><div class="grow" id="bar-msg"></div>
-      ${first ? '<button class="btn danger lg" id="reject">Reject order</button><button class="btn primary lg" id="accept">Accept & finalize</button>'
+      ${first ? (rejected ? '' : '<button class="btn danger lg" id="reject">Reject order</button>') + '<button class="btn primary lg" id="accept">Accept & finalize</button>'
     : '<button class="btn primary lg" id="save" disabled>Save changes</button>'}</div>`;
 
   const recalc = () => {
@@ -1078,7 +1079,7 @@ function ManagerReview(main, o) {
       });
     }
     if (t.id === 'reject') {
-      const reason = await modal({ title: `Reject ${o.branch_name}'s order?`, body: '<p>No stock will move. The branch will see the reason.</p>', ok: 'Reject order', okClass: 'danger', input: 'Reason (required)' });
+      const reason = await modal({ title: `Reject ${o.branch_name}'s order?`, body: '<p class="note warn">If you can send only part of it, go back and lower the quantities instead. If you reject the order, your department is responsible for it: the branch cannot order again for this day.</p><p>No stock will move. The branch will see the reason.</p>', ok: 'Reject order', okClass: 'danger', input: 'Reason (required)' });
       if (reason === false) return;
       if (!reason) return toast('A reason is required', true);
       await busy(t, async () => { await api('POST', `/api/orders/${o.id}/reject`, { reason }); toast('Order rejected'); router(); });

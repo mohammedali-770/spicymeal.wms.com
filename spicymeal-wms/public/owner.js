@@ -52,7 +52,7 @@ async function OwnerDashboard(main) {
 const scoreClass = (s) => (s == null ? '' : s >= 85 ? 'sc-good' : s >= 65 ? 'sc-mid' : 'sc-bad');
 async function BranchScorecard(main, _p, query) {
   const s = await GET('/api/scorecard?' + qs({ from: query.from || '', to: query.to || '' }));
-  const lost = (r) => { const o = []; if (r.lost.waste) o.push(['Waste', r.lost.waste]); if (r.lost.differences) o.push(['Delivery differences', r.lost.differences]); if (r.lost.no_count) o.push(['No stock count', r.lost.no_count]); if (r.lost.rejected) o.push(['Rejected orders', r.lost.rejected]);
+  const lost = (r) => { const o = []; if (r.lost.waste) o.push(['Waste', r.lost.waste]); if (r.lost.differences) o.push(['Delivery differences', r.lost.differences]); if (r.lost.no_count) o.push(['No stock count', r.lost.no_count]);
     return o.map(([l, n]) => `<span class="lost"><span>${l}</span> <span data-noi18n>−${n}</span></span>`).join(' ') || '<span class="muted">—</span>'; };
   main.innerHTML = head('Branch Scorecard', `${fmtDate(s.from)} – ${fmtDate(s.to)} · best first`, exportBtns()) + `<div class="stack">
     ${filterForm('scf', `<label class="f">From<input class="input" type="date" name="from" value="${s.from}"></label><label class="f">To<input class="input" type="date" name="to" value="${s.to}" max="${state.me.today}"></label>`)}
@@ -65,8 +65,11 @@ async function BranchScorecard(main, _p, query) {
         <td class="num">${sar(r.value_h)}</td><td class="num">${r.waste_h ? sar(r.waste_h) : '—'}</td><td class="num ${r.waste_pct > s.waste_free_pct ? 'neg' : ''}" data-noi18n>${r.waste_pct == null ? '—' : r.waste_pct + '%'}</td>
         <td class="num ${r.deliveries_with_diff ? 'neg' : ''}" data-noi18n>${r.deliveries_with_diff} / ${r.deliveries}</td><td class="num ${r.counts ? '' : 'neg'}">${r.counts}</td><td class="num">${r.rejected || '—'}</td><td class="num">${r.maintenance || '—'}</td></tr>`).join('')}
       </tbody></table></div></div>
-    <div class="card card-b muted">How the score works: every branch starts at 100. It loses up to 30 points for waste above ${s.waste_free_pct}% of what it received, up to 30 for deliveries where it reported a difference, 20 if it did not count its stock at least once every 30 days, and 5 for each order the warehouse had to reject (20 at most).</div></div>`;
+    <div class="card"><div class="card-h"><h3>Orders rejected by department</h3></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Department</th><th class="num">Orders from branches</th><th class="num">Rejected orders</th><th>Rejected by</th></tr></thead><tbody>
+      ${s.departments.map((d) => `<tr><td>${srcTag(d.code, d.name)}</td><td class="num">${d.orders}</td><td class="num ${d.rejected ? 'neg' : ''}">${d.rejected || '—'}</td><td data-noi18n>${d.rejected_by.map((x) => `${esc(x.name)} (${x.n})`).join(', ') || '—'}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card card-b muted">How the score works: every branch starts at 100. It loses up to 30 points for waste above ${s.waste_free_pct}% of what it received, up to 30 for deliveries where it reported a difference, and 20 if it did not count its stock at least once every 30 days. Rejected orders do not lower the branch score: they are the responsibility of the department that rejected them.</div></div>`;
   onFilter(main, 'scf', '#/scorecard');
   wireExport(main, `branch-scorecard-${s.to}`, () => [{ name: 'Scorecard', title: `Branch scorecard ${s.from} to ${s.to}`, header: ['Rank', 'Branch', 'Score', 'Received SAR', 'Waste SAR', 'Waste %', 'Deliveries', 'With a difference', 'Stock counts', 'Rejected orders', 'Maintenance requests'],
-    rows: s.branches.map((r, i) => [r.score == null ? '' : i + 1, r.branch_name, r.score ?? '', sarNum(r.value_h), sarNum(r.waste_h), r.waste_pct ?? '', r.deliveries, r.deliveries_with_diff, r.counts, r.rejected, r.maintenance]) }]);
+    rows: s.branches.map((r, i) => [r.score == null ? '' : i + 1, r.branch_name, r.score ?? '', sarNum(r.value_h), sarNum(r.waste_h), r.waste_pct ?? '', r.deliveries, r.deliveries_with_diff, r.counts, r.rejected, r.maintenance]) },
+    { name: 'Rejected orders', title: 'Orders rejected by department', header: ['Department', 'Orders from branches', 'Rejected orders', 'Rejected by'], rows: s.departments.map((d) => [d.name, d.orders, d.rejected, d.rejected_by.map((x) => `${x.name} (${x.n})`).join(', ')]) }]);
 }

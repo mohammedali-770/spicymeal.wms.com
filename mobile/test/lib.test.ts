@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyPending, enqueue, flush, type QueuedAction, type Store } from '../src/lib/queue.ts';
-import { translate } from '../src/lib/i18n.ts';
+import { hasArabic, translate } from '../src/lib/i18n.ts';
 import { fmtDate } from '../src/lib/format.ts';
 
 const memStore = (list: QueuedAction[] = []): Store & { list: QueuedAction[] } => {
@@ -104,4 +104,31 @@ test('dates are written like the website: day/month/year in both languages', () 
   assert.equal(fmtDate('2026-12-19', 'en'), '19/12/2026');
   assert.equal(fmtDate('2026-12-19', 'ar'), '19/12/2026');
   assert.equal(fmtDate('not a date', 'en'), 'not a date');
+});
+
+test('sign-in and Account: the support and privacy links, and every role name, are in Arabic too', () => {
+  for (const w of ['Help and privacy', 'Support', 'Privacy policy', 'Employee', 'HR Manager', 'Cash Collector', 'Marketing', 'GR Officer']) assert.ok(hasArabic(w), w);
+});
+
+test('queue: when the session has ended (401) nothing is lost, and it is sent after signing in again', async () => {
+  const store = memStore();
+  await enqueue(store, { method: 'POST', path: '/a', body: {}, label: 'a', user: 7 });
+  await enqueue(store, { method: 'POST', path: '/b', body: {}, label: 'b', user: 7 });
+  const r = await flush(store, async () => { throw err(401, 'Please sign in'); }, 7);
+  assert.deepEqual([r.sent.length, r.refused.length, r.left], [0, 0, 2]);
+  const r2 = await flush(store, async () => undefined, 7);
+  assert.deepEqual([r2.sent.length, r2.left, store.list.length], [2, 0, 0]);
+});
+
+test('queue: one person\'s actions are never sent as someone else', async () => {
+  const store = memStore();
+  await enqueue(store, { method: 'POST', path: '/a', body: {}, label: 'a', user: 7 });
+  await enqueue(store, { method: 'POST', path: '/b', body: {}, label: 'b', user: 8 });
+  const seen: string[] = [];
+  const r = await flush(store, async (a) => { seen.push(a.path); }, 8);
+  assert.deepEqual([seen, r.left], [['/b'], 0]);
+  assert.deepEqual(store.list.map((a) => a.path), ['/a'], 'the first person\'s action waits for them');
+  // saved by an older version of the app: no name on it, so it goes to whoever is signed in
+  const old = memStore([{ id: '1', method: 'POST', path: '/old', body: {}, label: 'old', at: 'x' }]);
+  assert.equal((await flush(old, async () => undefined, 8)).sent.length, 1);
 });

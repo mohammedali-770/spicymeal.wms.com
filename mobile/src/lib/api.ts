@@ -1,5 +1,7 @@
 // Talks to the SpicyMeal server's JSON API, signed in with the app's token ("Authorization: Bearer").
 import Constants from 'expo-constants';
+import { heardServer } from './real-time';
+import { steadyNow } from './steady-clock';
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'https://portal.spicymeal.com.sa';
 
@@ -15,6 +17,8 @@ let onSignedOut: (() => void) | null = null;
 export const setToken = (t: string | null) => { token = t; };
 // For an <Image> that the server only shows to the signed-in person (a punch selfie).
 export const authSource = (path: string) => ({ uri: API_URL + path, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+// The sign-in header for a download the app fetches itself (an email's attachment).
+export const authHeaders = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
 // Called when the server says the session is over, so the app can return to the sign-in screen.
 export const setOnSignedOut = (fn: (() => void) | null) => { onSignedOut = fn; };
 
@@ -30,6 +34,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check the internet and try again.');
   }
+  heardServer(res.headers.get('date'), steadyNow());
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && opts.auth !== false && !opts.keepOn401) onSignedOut?.();

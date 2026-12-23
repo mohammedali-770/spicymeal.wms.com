@@ -74,7 +74,8 @@ function postFields(b, old = {}) {
     notes: text(v('notes'), 'Notes', 1000),
   };
   if (f.status === 'POSTED' && !f.posted_at) f.posted_at = S.today();
-  if (f.status !== 'POSTED') f.posted_at = f.posted_at || null;
+  if (f.status !== 'POSTED') f.posted_at = null;   // moved back to planned: it was not posted after all
+  if (f.posted_at && f.posted_at > S.today()) throw bad('The day it was posted cannot be in the future');
   return f;
 }
 

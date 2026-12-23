@@ -175,6 +175,7 @@ const frequencyBand = (visitDays) => (visitDays >= 10 ? 5 : visitDays >= 5 ? 4 :
 
 const FAV_CATEGORIES = ['meals', 'sandwich'];
 /** lines: [{ menu_item_id, quantity }], categoryOf: id -> category name. Returns the menu_item_id or null. */
+// lines may already be added up per meal in the database.
 function favouriteMeal(lines, categoryOf) {
   const q = new Map();
   for (const l of lines) {
@@ -236,6 +237,7 @@ function validUntil(sendDay) {
 }
 
 module.exports = {
+  FAV_CATEGORIES,
   normalizePhone, maskPhone, fileForm,
   keysFromEnv, keysConfigured, phoneHash, encryptPhone, decryptPhone,
   riyadhDay, daysBetween, addDays,

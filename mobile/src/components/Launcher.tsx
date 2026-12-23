@@ -7,6 +7,29 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Screen as ScreenView, T, TopBar, ui } from '@/components/ui';
 import { ordersRoute } from '@/lib/orders-core';
+import { stockRoute } from '@/lib/stock-core';
+import { buyRoute } from '@/lib/buy-core';
+import { mailRoute } from '@/lib/mail-core';
+import { maintRoute } from '@/lib/maint-reg-core';
+import { hrRoute } from '@/lib/hr-core';
+import { payRoute } from '@/lib/pay-core';
+import { rcRoute } from '@/lib/rc-core';
+import { setupRoute } from '@/lib/setup-core';
+import { bankRoute } from '@/lib/bank-core';
+import { booksRoute } from '@/lib/books-core';
+import { payRepRoute } from '@/lib/payrep-core';
+import { finStockRoute } from '@/lib/finstock-core';
+import { prodRoute } from '@/lib/prod-core';
+import { reportRoute } from '@/lib/report-core';
+import { siRoute } from '@/lib/si-core';
+import { crmRoute } from '@/lib/crm-core';
+import { mktRoute } from '@/lib/mkt-core';
+import { mscRoute } from '@/lib/msc-core';
+import { smaRoute } from '@/lib/sma-core';
+import { schedRoute } from '@/lib/sched-core';
+import { adminRoute } from '@/lib/admin-core';
+import { admin2Route } from '@/lib/admin2-core';
+import { staffRoute } from '@/lib/staff-core';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
@@ -29,11 +52,17 @@ const NATIVE: Record<string, Record<string, Href>> = {
   // Maintenance: the supervisor's overview and job list, the technician's jobs.
   MAINT_SUPERVISOR: { '#/home': '/maint', '#/jobs': '/maint/jobs', '#/maintenance/new': '/maint/new' },
   TECHNICIAN: { '#/home': '/maint' },
-  ADMIN: { [POS_HREF]: '/pos' },
+  // The office overviews and Cash Collection.
+  ADMIN: { [POS_HREF]: '/pos', '#/home': '/office', '#/cash': '/cash' },
+  ACCOUNTANT: { '#/home': '/office', '#/cash': '/cash' },
+  CFO: { '#/home': '/office', '#/cash': '/cash' },
+  HR_MANAGER: { '#/home': '/office' },
+  CASH_COLLECTOR: { '#/home': '/cash' },
 };
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
-  const orders = native ? null : ordersRoute(href, role); // Orders & Delivery screens, with their parameters
+  // Orders & Delivery, Inventory, Purchasing, Email, Maintenance and HR screens, with their parameters
+  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role);
   if (native) router.navigate(native);
   else if (orders) router.navigate(orders as Href);
   else router.push({ pathname: '/web', params: { to: href } });

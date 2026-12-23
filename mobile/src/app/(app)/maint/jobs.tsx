@@ -13,7 +13,7 @@ import { useSession } from '@/lib/session';
 import { color, font, radius, space, text } from '@/lib/theme';
 
 export default function Jobs() {
-  const p = useLocalSearchParams<{ status?: string; priority?: string; overdue?: string }>();
+  const p = useLocalSearchParams<{ status?: string; priority?: string; overdue?: string; tech_id?: string; asset_id?: string }>();
   const { t, lang } = useSession();
   const insets = useSafeAreaInsets();
   const [status, setStatus] = useState(p.status ?? OPEN_STATES);
@@ -22,8 +22,8 @@ export default function Jobs() {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const list = useQuery({
-    queryKey: ['maint', 'jobs', 'sup', status, overdue, search],
-    queryFn: () => api<JobRow[]>('GET', `/api/maint/jobs${jobsQuery({ status: overdue ? '' : status, overdue: overdue ? '1' : '', q: search, sort: 'work' })}`),
+    queryKey: ['maint', 'jobs', 'sup', status, overdue, search, p.tech_id, p.asset_id],
+    queryFn: () => api<JobRow[]>('GET', `/api/maint/jobs${jobsQuery({ status: overdue ? '' : status, overdue: overdue ? '1' : '', q: search, sort: 'work', tech_id: p.tech_id, asset_id: p.asset_id })}`),
   });
   useFocusEffect(useCallback(() => { void list.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = (list.data ?? []).filter((j) => !urgent || j.priority === 'URGENT');

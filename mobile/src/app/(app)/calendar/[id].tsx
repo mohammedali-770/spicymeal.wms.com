@@ -78,7 +78,7 @@ export default function EntryView() {
         ) : null}
 
         <View style={{ gap: space.sm }}>
-          {e.can_edit ? <Button icon="create-outline" label={t('Change')} onPress={() => router.push({ pathname: '/calendar/edit', params: { id: String(e.id) } })} /> : null}
+          {e.can_edit ? <Button icon="create-outline" label={t('Edit')} onPress={() => router.push({ pathname: '/calendar/edit', params: { id: String(e.id) } })} /> : null}
           {e.owner_id !== user?.id ? <Button kind="plain" icon="chatbubble-outline" label={t('Message')} onPress={() => router.push({ pathname: '/inbox/new', params: { kind: 'MESSAGE' } })} /> : null}
           {e.can_edit ? <Button kind="plain" icon="trash-outline" label={t('Remove')} onPress={remove} /> : null}
         </View>

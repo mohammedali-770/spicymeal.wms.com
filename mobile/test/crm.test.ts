@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { campaignNow, crmCanNumbers, crmNum, crmPct, crmRoute, crmSar, fileNameOf, levelActions, liftText, optOutLines, verdictText } from '../src/lib/crm-core.ts';
+
+test('crm: website links open the native screens for the right roles', () => {
+  assert.deepEqual(crmRoute('#/customers?tab=campaigns', 'CFO'), { pathname: '/crm', params: { tab: 'campaigns' } });
+  assert.deepEqual(crmRoute('#/customers/campaign/7', 'MARKETING'), { pathname: '/crm/campaign/[id]', params: { id: '7' } });
+  assert.deepEqual(crmRoute('#/home', 'MARKETING'), { pathname: '/crm', params: {} });
+  assert.equal(crmRoute('#/home', 'CFO'), null);
+  assert.equal(crmRoute('#/customers', 'ACCOUNTANT'), null);
+  assert.equal(crmRoute('#/books/customers', 'ADMIN'), null);
+});
+
+test('crm: only the administrator and marketing get numbers and files', () => {
+  assert.equal(crmCanNumbers('ADMIN'), true);
+  assert.equal(crmCanNumbers('MARKETING'), true);
+  assert.equal(crmCanNumbers('CFO'), false);
+  assert.deepEqual(levelActions({ status: 'next' }, true), ['file']);
+  assert.deepEqual(levelActions({ status: 'next' }, false), []);
+  assert.deepEqual(levelActions({ status: 'file_ready', released_at: 'x' }, true), ['again', 'sent']);
+  assert.deepEqual(levelActions({ status: 'sent', released_at: 'x' }, false), ['measure']);
+  assert.deepEqual(levelActions({ status: 'measured', released_at: 'x' }, true), ['again', 'measure', 'decide']);
+  assert.deepEqual(levelActions({ status: 'waiting' }, true), []);
+});
+
+test('crm: figures, campaign state and results read like the website', () => {
+  assert.equal(crmNum(12345.4), '12,345');
+  assert.equal(crmNum(null), '—');
+  assert.equal(crmSar(1234567.5), '1,234,567.50');
+  assert.equal(crmSar(-3), '-3.00');
+  assert.equal(crmPct(12.345), '12.3%');
+  assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'done' }, { level: 2, status: 'file_ready' }] }), ['Level {n}: {s}', { n: 2, s: 'File ready' }]);
+  assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'done' }] }), ['All levels done']);
+  assert.deepEqual(campaignNow({ status: 'replaced', levels: [] }), ['Replaced by a newer version']);
+  assert.equal(liftText({ lift: 2.04, low: -0.5, high: 4.6 } as never), '+2.0 (-0.5 … 4.6)');
+  assert.equal(verdictText('more'), 'Clearly more came back');
+  assert.equal(verdictText('x'), 'Unclear');
+});
+
+test('crm: the file name and the typed opt-out numbers', () => {
+  assert.equal(fileNameOf("attachment; filename=\"x.xlsx\"; filename*=UTF-8''SM-C1-L01%20contacts.xlsx"), 'SM-C1-L01 contacts.xlsx');
+  assert.equal(fileNameOf(null), 'contacts.xlsx');
+  assert.deepEqual(optOutLines('0501234567\n\n 0559876543 ,0561112223;'), ['0501234567', '0559876543', '0561112223']);
+});

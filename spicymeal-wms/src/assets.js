@@ -5,7 +5,8 @@
 //   • Every move between branches, the warehouse, the factory and head office, and every change of status, is kept
 //     (maint_asset_log, never changed or deleted).
 //   • Jobs keep the status up to date: a problem reported as "it has stopped working" puts it out of order, starting
-//     the job puts it under repair, and closing the last open job on it puts it back to working.
+//     the job puts it under repair, and closing the last open job on it puts it back to working. A report rejected or
+//     cancelled before any work began puts it back to working too.
 //   • Accounts, the CFO and the administrator see the asset next to its record in Fixed Assets: cost, depreciation and
 //     book value beside what maintenance has spent on it, and where maintenance and the books disagree.
 //   • A printable QR label opens the asset's page on any phone.
@@ -90,6 +91,8 @@ function booksByAsset(db, t = today()) {
   return out;
 }
 const sumBooks = (list) => ({ count: list.length, codes: list.map((f) => f.code), cost_h: list.reduce((s, f) => s + f.cost_h, 0),
+  // what is still in the books (not sold or written off), for totals where cost less depreciation is the book value
+  in_use_cost_h: list.filter((f) => f.status === 'IN_USE').reduce((s, f) => s + f.cost_h, 0), in_use_accumulated_h: list.filter((f) => f.status === 'IN_USE').reduce((s, f) => s + f.accumulated_h, 0),
   accumulated_h: list.reduce((s, f) => s + f.accumulated_h, 0), book_value_h: list.reduce((s, f) => s + f.book_value_h, 0),
   monthly_h: list.filter((f) => f.status === 'IN_USE' && !f.fully_depreciated).reduce((s, f) => s + f.monthly_h, 0) });
 // Where maintenance and the books disagree: a retired asset still depreciating, or a working one sold in the books.
@@ -152,7 +155,7 @@ function getAsset(db, user, assetId) {
     // what maintenance has spent on it, year by year (contractor bills and own costs by the day the job was done; parts by the day they were taken)
     const years = new Map();
     const add = (y, k, v) => { if (!y) return; const r = years.get(y) || { year: y, work_h: 0, parts_h: 0, jobs: 0 }; r[k] += Number(v) || 0; years.set(y, r); };
-    for (const j of db.prepare("SELECT substr(COALESCE(done_at, requested_at),1,4) y, COUNT(*) n, COALESCE(SUM(cost_h),0) v FROM maint_jobs WHERE asset_id=? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY substr(COALESCE(done_at, requested_at),1,4)").all(a.id)) { add(j.y, 'work_h', j.v); add(j.y, 'jobs', j.n); }
+    for (const j of db.prepare("SELECT substr(date(COALESCE(done_at, requested_at), '+3 hours'),1,4) y, COUNT(*) n, COALESCE(SUM(cost_h),0) v FROM maint_jobs WHERE asset_id=? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY substr(date(COALESCE(done_at, requested_at), '+3 hours'),1,4)").all(a.id)) { add(j.y, 'work_h', j.v); add(j.y, 'jobs', j.n); }
     for (const p of db.prepare('SELECT substr(p.issue_date,1,4) y, COALESCE(SUM(p.quantity * COALESCE(p.unit_cost_h,0)),0) v FROM maint_job_parts p JOIN maint_jobs j ON j.id=p.job_id WHERE j.asset_id=? GROUP BY substr(p.issue_date,1,4)').all(a.id)) add(p.y, 'parts_h', p.v);
     a.by_year = [...years.values()].sort((x, y) => (x.year < y.year ? 1 : -1)).map((r) => ({ ...r, total_h: r.work_h + r.parts_h }));
   }
@@ -258,7 +261,8 @@ function changeStatus(db, user, assetId, body = {}) {
   });
 }
 
-/** Called by maintenance jobs: DOWN (reported as stopped working), START (work started), CLOSED (job checked and closed). */
+/** Called by maintenance jobs: DOWN (reported as stopped working), START (work started), CLOSED (job checked and closed),
+    DROPPED (job rejected or cancelled; `job` as it was just before). */
 function jobEvent(db, user, job, event) {
   if (!job?.asset_id) return;
   const a = db.prepare('SELECT * FROM maint_assets WHERE id=?').get(job.asset_id);
@@ -268,6 +272,16 @@ function jobEvent(db, user, job, event) {
   else if (event === 'START' && a.status === 'OUT_OF_ORDER') setStatus(db, user, a, 'UNDER_REPAIR', f);
   else if (event === 'CLOSED' && ['OUT_OF_ORDER', 'UNDER_REPAIR'].includes(a.status)
     && !db.prepare(`SELECT 1 FROM maint_jobs WHERE asset_id=? AND id<>? AND status IN ('OPEN','ASSIGNED','IN_PROGRESS')`).get(a.id, job.id)) setStatus(db, user, a, 'IN_SERVICE', f);
+  else if (event === 'DROPPED' && ['OUT_OF_ORDER', 'UNDER_REPAIR'].includes(a.status)
+    && !db.prepare(`SELECT 1 FROM maint_jobs WHERE asset_id=? AND id<>? AND status IN ${OPEN_JOB}`).get(a.id, job.id)) {
+    // Nobody is working on it any more. Back to working when this job was the report itself and no work had begun, or when
+    // another job repaired it since it stopped. Otherwise (work begun and given up, or set by hand) the supervisor decides.
+    const down = db.prepare("SELECT at, job_id FROM maint_asset_log WHERE asset_id=? AND kind='STATUS' AND to_status='OUT_OF_ORDER' ORDER BY id DESC LIMIT 1").get(a.id);
+    if (!down) return;
+    const withdrawn = a.status === 'OUT_OF_ORDER' && Number(down.job_id) === job.id && ['OPEN', 'ASSIGNED'].includes(job.status);
+    const repaired = db.prepare("SELECT 1 FROM maint_jobs WHERE asset_id=? AND id<>? AND status='CLOSED' AND closed_at>=?").get(a.id, job.id, down.at);
+    if (withdrawn || repaired) setStatus(db, user, a, 'IN_SERVICE', f);
+  }
 }
 
 /** The accounts view: every asset with its maintenance spend next to its Fixed Assets record, and Fixed Assets records not linked to one. */
@@ -280,7 +294,7 @@ function register(db, user) {
       .map((f) => { const d = FX.dress(f); return { id: d.id, code: d.code, name: d.name, category: d.category, status: d.status, place: d.branch_name || d.location, branch_name: d.branch_name, location: d.location, cost_h: d.cost_h, accumulated_h: d.accumulated_h, book_value_h: d.book_value_h }; });
     const live = assets.filter((a) => a.status !== 'RETIRED');
     out.totals = {
-      assets: live.length, cost_h: assets.reduce((s, a) => s + a.books.cost_h, 0), accumulated_h: assets.reduce((s, a) => s + a.books.accumulated_h, 0),
+      assets: live.length, cost_h: assets.reduce((s, a) => s + a.books.in_use_cost_h, 0), accumulated_h: assets.reduce((s, a) => s + a.books.in_use_accumulated_h, 0),
       book_value_h: assets.reduce((s, a) => s + a.books.book_value_h, 0), maintenance_h: assets.reduce((s, a) => s + a.cost_h, 0),
       not_in_books: assets.filter((a) => a.books_flag === 'NOT_IN_BOOKS').length,
       mismatched: assets.filter((a) => a.books_flag === 'RETIRED_STILL_IN_BOOKS' || a.books_flag === 'LEFT_BOOKS_STILL_USED').length,
