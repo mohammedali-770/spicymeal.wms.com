@@ -73,6 +73,9 @@ Each person has their own login and sees only the applications and screens their
   each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
   usual car per section and the stop order, and prints a sheet per car. The factory manager sees what each car
   takes from the factory and marks it loaded. An order is on its way once all its sections are loaded.
+  Usual cars whose driver was switched off are not used. When an item moves to another category, orders not loaded
+  yet follow it, in the car the item was already planned for. The change is refused while an order has only one of the
+  two sections loaded.
 - **Drivers.** Add drivers with their own login, give them tasks, and see how each one is doing: stops,
   deliveries, differences on arrival and tasks done or overdue.
 
@@ -172,7 +175,7 @@ Each person has their own login and sees only the applications and screens their
   state, what it was bought for, depreciation so far, book value, what maintenance has spent on it and the cost of
   owning it so far, with Excel export. It points out equipment that is not in Fixed Assets, equipment retired by
   maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
-  with no maintenance record.
+  with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   and paid.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
@@ -279,7 +282,8 @@ Marketing → Menu Screens.
   once. **Look** opens the screen as the TV shows it.
 - **One playlist for many screens.** For example every screen 1 in every branch plays the main menu, every screen 2 the offers.
 - **Time slots.** Between two times on chosen days, and optionally between two dates, a screen plays another playlist
-  (breakfast in the morning, an offer at the weekend, Ramadan hours). A slot can pass midnight. When two slots meet, the
+  (breakfast in the morning, an offer at the weekend, Ramadan hours). A slot can pass midnight; its dates count the
+  evenings, so an offer from 22:00 to 02:00 whose last day is the 10th plays until 02:00 on the 11th. When two slots meet, the
   one added last wins; outside every slot the usual playlist plays. Riyadh time.
 - **Playlists.** Pictures and videos in order, played again and again. Each picture shows for 3 to 3600 seconds; a video
   plays to its end. A playlist that screens use cannot be switched off.
@@ -339,7 +343,7 @@ Marketing → Menu Screens.
 - **Jobs.** The supervisor assigns a technician or an outside contractor, sets a priority and due date, and
   closes the job after checking the work. Technicians see only their own jobs.
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
-  automatically before each due date.
+  automatically before each due date. A schedule of a retired vehicle or piece of equipment makes no jobs.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
   expiring soon or expired, with a renewal job in one press. The GR officer keeps the same list (see GR below).
 - **Vehicles & Equipment (equipment register).** Every vehicle and piece of equipment gets an asset code (EQ-0001,
@@ -349,7 +353,8 @@ Marketing → Menu Screens.
   change, are kept as its history, which can never be changed or deleted. Find by code, name, serial or brand;
   filter by type, place and status; export to Excel.
 - **Jobs keep the status up to date.** Reporting a problem with "It has stopped working" ticked marks the asset out
-  of order; starting the work marks it under repair; closing the last open job on it marks it working again. The
+  of order; starting the work marks it under repair; closing the last open job on it marks it working again, and so
+  does rejecting or cancelling the report before any work began. The
   supervisor can also set the status by hand (retiring needs a reason).
 - **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
   spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).

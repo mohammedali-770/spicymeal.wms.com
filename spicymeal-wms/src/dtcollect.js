@@ -11,6 +11,7 @@
 const DT = require('./drivertrack');
 const R = require('./dtrules');
 const LW = require('./lwsource');
+const S = require('./services');
 
 const MAX_DETAIL = 400;          // get_order calls per run, at most
 const STORE_WAIT_MIN = 15;
@@ -58,6 +59,20 @@ function storeUsable(run, op_date) {
   if (!Array.isArray(list) || !list.every((x) => x && typeof x.lw_branch === 'string')) return null;
   return { failed: new Set(list.filter((x) => x.day === op_date).map((x) => x.lw_branch)) };
 }
+/** A finished day (history rebuild, yesterday's recovery) as the store holds it, or null when LazyWait has to be read. Only a complete
+ *  day: its latest list pass started after the day's last slot and read every branch, no archive rows, and every order whose class
+ *  needs its detail has it. */
+function storeDay(db, op_date) {
+  if (!hasTable(db, 'lw_orders') || !hasTable(db, 'lw_sync_runs')) return null;
+  const run = db.prepare(`SELECT id, started_at, finished_at, status FROM lw_sync_runs WHERE kind IN ('HOURLY','MANUAL','BACKFILL') AND finished_at IS NOT NULL
+    AND status IN ('OK','PARTIAL') AND date_from <= ? AND date_to >= ? ORDER BY started_at DESC, id DESC LIMIT 1`).get(op_date, op_date);
+  if (!run || run.status !== 'OK' || Date.parse(run.started_at) < R.slotAt(op_date, '01:00')) return null;
+  const any = db.prepare("SELECT SUM(CASE WHEN origin='SYNC' THEN 1 ELSE 0 END) synced, SUM(CASE WHEN origin<>'SYNC' THEN 1 ELSE 0 END) other FROM lw_orders WHERE cal_date=?").get(op_date);
+  if (!Number(any.synced) || Number(any.other)) return null;
+  const unread = db.prepare("SELECT order_type_raw order_type, source FROM lw_orders WHERE cal_date=? AND detail_at IS NULL AND source IN ('LWAPI','DELIVERECT')").all(op_date);
+  if (unread.some((o) => R.needsDetail(o))) return null;
+  return { db, run, failed: new Set(), listed: hasColumn(db, 'lw_orders', 'last_listed_at') };
+}
 const fromUnits = (v, scale) => (v == null ? undefined : Number(v) / 10 ** scale);
 /** A store row → the same cleaned order shape that list_orders + get_order give the collector (no personal data in either). */
 function storeOrder(db, row) {
@@ -77,10 +92,21 @@ function storeOrder(db, row) {
 
 const MAX_PAGES = 80;            // per branch and day (about 31 pages a day for all branches together)
 
-async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => Date.now(), store = null } = {}) {
+// A history day must not use up the whole call on Vercel (60 seconds): past its deadline the read stops and nothing of it is kept.
+const timeUp = () => Object.assign(new Error('out of time'), { code: 'time_up' });
+const stops = (e) => e instanceof LW.RefusedTool || e.code === 'time_up';
+async function inTime(deadline, fn) {
+  if (!deadline) return fn();
+  const left = deadline - Date.now();
+  if (left <= 0) throw timeUp();
+  let t;
+  try { return await Promise.race([fn(), new Promise((_, no) => { t = setTimeout(() => no(timeUp()), left); })]); } finally { clearTimeout(t); }
+}
+
+async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => Date.now(), store = null, deadline = 0 } = {}) {
   const startedAt = new Date(nowMs()).toISOString();
   let requests = 0;
-  const retry = (fn) => LW.withRetry(async () => { requests++; return fn(); }, sleep ? { sleep } : {});
+  const retry = (fn) => inTime(deadline, () => LW.withRetry(async () => { requests++; return fn(); }, sleep ? { sleep } : {}));
   const list = await retry(() => source.listBranches());
   const branchList = (list?.branches || list || []).filter((b) => b && (b.branch_id || b.id) && b.is_active !== false);
   const branches = [];
@@ -117,11 +143,11 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
           const c = R.cleanOrder({ ...full, order_ref: o.order_ref });
           if (c.staff_present !== undefined) o.staff_present = c.staff_present;
           if (c.payments) o.payments = c.payments;
-        } catch { /* left without detail: classified as "detail could not be read", never guessed */ }
+        } catch (e) { if (stops(e)) throw e; /* else left without detail: classified as "detail could not be read", never guessed */ }
       }
       entry.ok = true; entry.orders = orders;
     } catch (e) {
-      if (e instanceof LW.RefusedTool) throw e;
+      if (stops(e)) throw e;
       entry.ok = false; entry.error = String(e.code || 'read_failed').slice(0, 40);
     }
     branches.push(entry);
@@ -130,12 +156,12 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
   // LazyWait dispatch (D1) per branch: as of now. A branch whose dispatch cannot be read is simply left out.
   retrieval.dispatch = {};
   for (const b of branches.filter((x) => x.ok)) {
-    try { retrieval.dispatch[b.id] = await retry(() => source.deliveryKpis(op_date, op_date, b.id)); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
+    try { retrieval.dispatch[b.id] = await retry(() => source.deliveryKpis(op_date, op_date, b.id)); } catch (e) { if (stops(e)) throw e; }
   }
   if (slot === '01:00') {
     retrieval.channel_sales = {};
     for (const b of branches.filter((x) => x.ok)) {
-      try { retrieval.channel_sales[b.id] = await retry(() => source.channelSales(op_date, op_date, b.id)); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
+      try { retrieval.channel_sales[b.id] = await retry(() => source.channelSales(op_date, op_date, b.id)); } catch (e) { if (stops(e)) throw e; }
     }
   }
   // orders read from the store are as of the store's pass, not as of now
@@ -150,12 +176,13 @@ function failedRun(op_date, slot, trigger, startedAt, code) {
 }
 
 /** One collection for a slot (schedule or manual). Returns what ingest wrote. */
-async function collect(db, source, { op_date, slot, trigger = 'schedule', user = null, sleep, nowMs } = {}) {
+async function collect(db, source, { op_date, slot, trigger = 'schedule', user = null, sleep, nowMs, deadline } = {}) {
   source = driverOnly(source);
   const started = new Date().toISOString();
   let r;
   // Scheduled and manual slots read the shared store when its hourly pass for this slot finished (OK, or PARTIAL with the failed
-  // branch-days named: those branches are missing) and the day holds only synced rows. History, recovery, a partial pass or no store: LazyWait is read directly, as before.
+  // branch-days named: those branches are missing) and the day holds only synced rows. A finished day (history, recovery) reads the store when it
+  // holds that whole day (storeDay). Otherwise LazyWait is read directly.
   let store = null;
   if (trigger === 'schedule' || trigger === 'manual') {
     const run = storeRun(db, op_date, slot);
@@ -163,7 +190,8 @@ async function collect(db, source, { op_date, slot, trigger = 'schedule', user =
     const use = !archive && storeUsable(run, op_date);
     if (use) store = { db, run, failed: use.failed, listed: hasColumn(db, 'lw_orders', 'last_listed_at') };
   }
-  try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs, store }); } catch (e) {
+  if (trigger === 'history') store = storeDay(db, op_date);
+  try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs, store, deadline }); } catch (e) {
     if (e instanceof LW.RefusedTool) throw e;
     return DT.ingest(db, user, failedRun(op_date, slot, trigger, started, String(e.code || 'unreachable').slice(0, 40)));
   }
@@ -171,7 +199,7 @@ async function collect(db, source, { op_date, slot, trigger = 'schedule', user =
   // the previous day: rebuild its missing slots from one more retrieval of that whole day
   const prev = R.addDays(op_date, -1);
   if (trigger !== 'history' && hasGaps(db, prev) && hasAnyRun(db, prev)) {
-    try { out.previous_day = DT.ingest(db, user, await retrieve(source, prev, '01:00', 'recovery', { sleep, nowMs })); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
+    try { out.previous_day = DT.ingest(db, user, await retrieve(source, prev, '01:00', 'recovery', { sleep, nowMs, store: storeDay(db, prev) })); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
   }
   return out;
 }
@@ -190,6 +218,70 @@ async function rebuild(db, source, { from, to, user = null, sleep, onDay } = {})
     if (onDay) onDay(done[done.length - 1]);
   }
   return done;
+}
+
+// ───────────────────────── history rebuild asked for on the Collection tab ─────────────────────────
+// Kept in the database and worked through one day per call of the every-minute job, so it also finishes on Vercel, where nothing
+// goes on running after a request is answered. A day that fails or is cut off is tried three times, then listed as failed.
+const REBUILD_KEY = 'dt.rebuild';
+const REBUILD_MAX_DAYS = 120;
+const REBUILD_TRIES = 3;
+const REBUILD_BUSY_MS = 75e3;       // a call cut off on Vercel (60 seconds) is certainly over by then
+const REBUILD_STUCK_MS = 3600e3;    // nothing has moved for an hour (LazyWait disconnected…): a new one may be started
+function rebuildStatus(db) {
+  try { return JSON.parse(db.prepare('SELECT value FROM app_meta WHERE key=?').get(REBUILD_KEY)?.value || 'null'); } catch { return null; }
+}
+const saveRebuild = (db, job) => db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(REBUILD_KEY, JSON.stringify(job));
+function startRebuild(db, user, { from, to } = {}, nowMs = Date.now()) {
+  from = String(from || ''); to = String(to || '');
+  if (!R.isDate(from) || !R.isDate(to) || from > to) throw S.bad('Choose the first and last day');
+  // the last day must be over, with its 01:00 collection hour
+  if (R.slotAt(to, '01:00') > nowMs) throw S.bad('The last day must be a day that has ended');
+  if ((Date.parse(to) - Date.parse(from)) / 864e5 >= REBUILD_MAX_DAYS) throw S.bad(`At most ${REBUILD_MAX_DAYS} days at a time`);
+  return db.tx(() => {
+    const cur = rebuildStatus(db);
+    if (cur?.running && nowMs - Date.parse(cur.moved_at) < REBUILD_STUCK_MS) throw S.conflict('A rebuild is already running');
+    const at = new Date(nowMs).toISOString();
+    saveRebuild(db, { running: true, from, to, next: from, tries: 0, busy_at: null, user_id: user?.id ?? null, started_at: at, moved_at: at, days: [] });
+    S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${from} to ${to}`);
+    return { started: true };
+  });
+}
+/** One day of the rebuild. Returns null when there is nothing to do. */
+async function rebuildTick(db, source, { nowMs = Date.now(), sleep, deadline } = {}) {
+  if (!source) return null;
+  const job = db.tx(() => {      // taken by one call only
+    const j = rebuildStatus(db);
+    if (!j?.running || (j.busy_at && nowMs - Date.parse(j.busy_at) < REBUILD_BUSY_MS)) return null;
+    while (j.next <= j.to && (!hasGaps(db, j.next) || j.tries >= REBUILD_TRIES)) {   // days already final are skipped
+      if (hasGaps(db, j.next)) j.days.push({ op_date: j.next, outcome: 'failed' });
+      j.next = R.addDays(j.next, 1); j.tries = 0;
+    }
+    j.moved_at = new Date(nowMs).toISOString();
+    if (j.next > j.to) { j.running = false; j.busy_at = null; j.finished_at = j.moved_at; } else { j.tries += 1; j.busy_at = j.moved_at; }
+    saveRebuild(db, j);
+    return j;
+  });
+  if (!job || !job.running) return job;
+  const d = job.next;
+  let out = null;
+  try { out = await collect(db, source, { op_date: d, slot: '01:00', trigger: 'history', user: job.user_id ? { id: job.user_id } : null, sleep, deadline }); } catch (e) {
+    if (e instanceof LW.RefusedTool) throw e;
+    job.error = String(e.code || e.message).slice(0, 120);
+  }
+  const mine = job.busy_at;
+  job.busy_at = null;
+  if (out && out.outcome !== 'failed') {
+    job.days.push({ op_date: d, outcome: out.outcome, orders: out.orders });
+    job.next = R.addDays(d, 1); job.tries = 0; delete job.error;
+    if (job.next > job.to) { job.running = false; job.finished_at = new Date().toISOString(); }
+  }
+  return db.tx(() => {
+    const cur = rebuildStatus(db);
+    if (cur?.busy_at !== mine) return cur;      // this call took too long and another one carried on
+    saveRebuild(db, job);
+    return job;
+  });
 }
 
 /** Called every minute by the server: runs the slot of this hour once, from minute 1. */
@@ -220,4 +312,4 @@ function scheduler(db, source, { log = console } = {}) {
   };
 }
 
-module.exports = { retrieve, collect, rebuild, scheduler, driverOnly, storeRun, MAX_DETAIL, DRIVER_METHODS, STORE_ORDERS_SQL, STORE_ORDERS_LISTED_SQL, STORE_PAYMENTS_SQL, STORE_WAIT_MIN };
+module.exports = { retrieve, collect, rebuild, storeDay, startRebuild, rebuildStatus, rebuildTick, scheduler, driverOnly, storeRun, MAX_DETAIL, DRIVER_METHODS, STORE_ORDERS_SQL, STORE_ORDERS_LISTED_SQL, STORE_PAYMENTS_SQL, STORE_WAIT_MIN };

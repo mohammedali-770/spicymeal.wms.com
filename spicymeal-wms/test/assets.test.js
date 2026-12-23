@@ -155,3 +155,75 @@ test('assets: QR labels point at the asset page; codes are filled in for assets 
   assert.equal(old.code, 'VH-0001');
   assert.equal(old.status, 'RETIRED');
 });
+
+test('assets: a breakdown report rejected or cancelled before any work puts the asset back to working', () => {
+  const { db, sup, tech, jish, branch } = setup();
+  const fryer = A.saveAsset(db, sup, null, { name: 'Fryer', kind: 'EQUIPMENT', location_type: 'BRANCH', branch_id: branch('Jish') });
+  const status = () => A.getAsset(db, sup, fryer.id).status;
+  const down = () => M.createJob(db, jish, { category: 'HARDWARE', title: 'Fryer stopped', asset_id: fryer.id, asset_down: '1' });
+  M.rejectJob(db, sup, down().id, { reason: 'It was unplugged' });
+  assert.equal(status(), 'IN_SERVICE');
+  const j = down();
+  M.cancelJob(db, jish, j.id, { reason: 'Works again' });
+  assert.equal(status(), 'IN_SERVICE');
+  // work had begun and was given up: it may still be broken, so the supervisor decides
+  const j2 = down();
+  M.updateJob(db, sup, j2.id, { tech_id: tech.id });
+  M.startJob(db, tech, j2.id);
+  M.cancelJob(db, sup, j2.id, { reason: 'Waiting for a part' });
+  assert.equal(status(), 'UNDER_REPAIR');
+  // repaired by one job while a second report was still open: dropping the second one completes it
+  A.changeStatus(db, sup, fryer.id, { status: 'IN_SERVICE' });
+  const j3 = down();
+  const j4 = M.createJob(db, jish, { category: 'HARDWARE', title: 'Same problem again', asset_id: fryer.id });
+  M.updateJob(db, sup, j3.id, { tech_id: tech.id });
+  M.finishJob(db, tech, j3.id, { work_note: 'New switch' });
+  M.closeJob(db, sup, j3.id, {});
+  assert.notEqual(status(), 'IN_SERVICE', 'one job on it is still open');
+  M.rejectJob(db, sup, j4.id, { reason: 'Same report' });
+  assert.equal(status(), 'IN_SERVICE');
+});
+
+test('assets: a retired asset gets no planned jobs, and its schedule and documents can still be changed', () => {
+  const { db, sup } = setup();
+  const van = A.saveAsset(db, sup, null, { name: 'Van', kind: 'VEHICLE', location_type: 'COMPANY' });
+  const oven = A.saveAsset(db, sup, null, { name: 'Oven', kind: 'EQUIPMENT', location_type: 'WAREHOUSE' });
+  const plan = (id, title) => ({ title, category: 'HARDWARE', location_type: 'COMPANY', asset_id: id, every_n: 1, every_unit: 'MONTH', next_due: D });
+  M.saveSchedule(db, sup, null, plan(van.id, 'Van service'));
+  M.saveDocument(db, sup, null, { doc_type: 'Registration', location_type: 'COMPANY', asset_id: van.id, expires_on: S.addDays(D, 20) });
+  const s = M.listSchedules(db, sup).find((x) => x.title === 'Van service');
+  const doc = db.prepare('SELECT id FROM maint_documents WHERE asset_id=?').get(van.id);
+  if (s.open_job_id) M.cancelJob(db, sup, s.open_job_id, { reason: 'Sold' });
+  db.prepare('UPDATE maint_schedules SET next_due=? WHERE id=?').run(D, s.id);
+  A.changeStatus(db, sup, van.id, { status: 'RETIRED', note: 'Sold' });
+  const jobs = () => db.prepare('SELECT COUNT(*) n FROM maint_jobs WHERE schedule_id=?').get(s.id).n;
+  const before = jobs();
+  M.generateDue(db);
+  assert.equal(jobs(), before, 'no job for a retired van');
+  assert.equal(M.listSchedules(db, sup).find((x) => x.id === s.id).asset_retired, 1);
+  assert.ok(!M.supervisorHome(db, sup).upcoming.some((x) => x.id === s.id));
+  M.saveSchedule(db, sup, s.id, { ...plan(van.id, 'Van service'), active: false });
+  assert.equal(db.prepare('SELECT active FROM maint_schedules WHERE id=?').get(s.id).active, 0);
+  M.saveDocument(db, sup, doc.id, { doc_type: 'Registration', location_type: 'COMPANY', asset_id: van.id, expires_on: S.addDays(D, 20), reference_no: 'OLD-1' });
+  // but nothing new can be put on it
+  assert.throws(() => M.saveSchedule(db, sup, null, plan(van.id, 'New plan')), /Unknown vehicle/);
+  A.changeStatus(db, sup, oven.id, { status: 'RETIRED', note: 'Old' });
+  assert.throws(() => M.saveSchedule(db, sup, s.id, plan(oven.id, 'Van service')), /Unknown vehicle/);
+});
+
+test('assets: the register totals add up after one is sold, and a retired asset stays in its Fixed Assets record', () => {
+  const { db, sup, acc } = setup();
+  const cash = GL.accountFor(db, 'CASH_HQ');
+  const start = `${S.addDays(D, -400).slice(0, 7)}-01`;
+  const make = (name) => {
+    const m = A.saveAsset(db, sup, null, { name, kind: 'EQUIPMENT', location_type: 'WAREHOUSE' });
+    return { m, f: FX.createAsset(db, acc, { name, category: 'KITCHEN', location: 'WAREHOUSE', acquired_date: start, cost: '12000', life_months: 60, funding: 'PAID', paid_account_id: cash, maint_asset_id: m.id }) };
+  };
+  const sold = make('Old oven'); make('New oven');
+  A.changeStatus(db, sup, sold.m.id, { status: 'RETIRED', note: 'Sold' });
+  assert.ok(FX.listAssets(db, acc).maint_assets.some((x) => x.id === sold.m.id));
+  FX.disposeAsset(db, acc, sold.f.id, { date: D, note: 'Sold' });
+  const t = A.register(db, acc).totals;
+  assert.equal(t.cost_h, 1200000);
+  assert.equal(t.cost_h - t.accumulated_h, t.book_value_h);
+});
