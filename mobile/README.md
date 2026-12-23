@@ -212,6 +212,18 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
   one order on `/sma/order/[id]`. Moving or cancelling an order, closing an item or size at a branch for a while, pausing
   a branch's delivery and comping a customer are the app's own actions, made by the server as the app's ERP account.
+- **Staff** (`/staff`, administrator only; `lib/staff-core.ts`, `components/StaffUi.tsx`): the staff list with search and
+  filters, one person (`/staff/[id]`: details, scheduling facts, schedules, history, mark as left or working again), add
+  and edit (`/staff/edit`), scheduling facts (`/staff/facts`), the facts check, and importing the owner's .json staff file
+  (`/staff/import`, checked first, branches chosen for unknown workplaces) with its history. Workplaces (`/staff/places`,
+  `/staff/place?ref=`: shifts, own shift times, opening hours, busy days, people needed), the scheduling rules and the
+  owner's open questions (`/staff/rules`), and the staffing facts import (`/staff/facts-import`: the sheet's .json files
+  chosen together, since a phone cannot choose a folder; `sortFacts` sorts them like the website).
+- **Schedules** (`/staff/schedules`, administrator only; `lib/sched-core.ts`, `components/SchedUi.tsx`): the list, one
+  schedule (`/staff/schedule/[id]`: by day for each person, by branch, one person, to look at, change log with put back,
+  how a draft was built; start using, name, put away, bring back, add or take off a person, support priorities),
+  changing one person's day (`/staff/schedule/day`) and printing (`/staff/schedule/print`: `printHtml` builds the sheet,
+  `expo-print` prints it or makes a PDF to share). Loading a schedule file and the schedule builder still open the website.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
