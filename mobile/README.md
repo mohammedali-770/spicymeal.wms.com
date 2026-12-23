@@ -11,7 +11,8 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - **Drivers:** Today (pickups with item totals, "Loaded", stops in order, "Delivered") and My Tasks
   ("Mark done" with a note). Both screens keep the last answer on the phone and show it with no signal.
   "Loaded", "Delivered" and "Mark done" made with no signal wait on the phone and are sent, in order, when
-  the signal returns.
+  the signal returns. If the session ends or the driver signs out first, they stay on the phone and are sent when the
+  same person signs in there again.
 - **Clock in and out (everyone on the staff list):** a Clock tab with one big button. It takes the phone's location
   and a live selfie from the front camera and sends them to `/api/hr/me/punch`, with the phone's key (HR approves one
   phone per person). With no signal the punch waits on the phone and is sent later. The time
@@ -57,6 +58,18 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   closing count, waste with up to 3 photos, transfers to and from other branches, and usage. Links open natively through
   `stockRoute` in `src/lib/stock-core.ts`. Finance inventory reports (stock value, item costs, food cost) come with the
   Finance step.
+- **Government relations** (`/gr`, `lib/gr-core.ts`): the GR officer's overview is the expiry board of every
+  government paper (employee papers from HR, licences and vehicle papers from Maintenance) with tiles for what has
+  expired, open and overdue tasks and fees; the GR officer adds a licence, records a renewal and starts a task from a
+  paper. **GR Tasks** (renewals, visas, exit re-entry with "back by"; edit, waiting for the government, record a fee,
+  done or cancel) and **Government Fees** (accounts post a fee to the books or cancel it). The administrator and HR
+  see the board and tasks; accounts and the CFO see the fees.
+- **Quotation requests** (`/quotes`, `lib/quotes-core.ts`): the warehouse or factory manager asks suppliers for a price
+  on WhatsApp (one message per supplier with the items they sell; opened from low stock, an item's ledger or a
+  suggested order), sends it from their own phone while the company WhatsApp is not connected, enters the supplier's
+  price beside the last price paid and other suppliers' prices, answers the supplier, closes the request, or turns it
+  into a purchase order. **Item Suppliers** sets who sells each item and each supplier's WhatsApp number, fills
+  items from past deliveries, and shares or reads the list as a sheet. The administrator sees all of it.
 - **Purchasing:** Purchase Orders (open, delivered, rejected or cancelled; suggested orders from usage for the
   warehouse or factory manager), a new order or draft (supplier from the list or a new one, expected delivery, items
   with quantity and price, the approval limit, Save draft or Place order), one order (items ordered and delivered,
@@ -169,10 +182,93 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   customer's statement of account (`/books/customer/[id]`), each invoice or credit note (`/books/cust-invoice/[id]`,
   shared as a printable page; accounts write a credit note, the CFO cancels) and a new invoice
   (`/books/cust-invoice-new`, accounts).
+- **Till sales and Month-End (Finance part 6):** Till Sales from LazyWait (`/books/lazywait`: branch report, menu
+  items, sales by day, till closings and cashiers for the CFO and the administrator; accounts see the till closings,
+  review each one as fine or send it to HR, and the cashiers). Month-End (`/books/periods`: each month open or closed with what is still open in it; accounts close and
+  reopen a month with a reason).
+- **Stock at cost and till setup (Finance part 7):** All Branches (`/books/stock-summary`: what each branch was sent
+  at cost), a branch's statement for a month (`/books/statement`), Stock Value (`/books/stock-value`), Item Costs
+  (`/books/costs`: accounts set new cost prices from a start date; average cost on or off), Transfer Prices & Food Cost
+  (`/books/food-cost`: accounts and the CFO set transfer prices). Bringing in a LazyWait file
+  (`/books/lazywait-import`, checked before anything is saved) and the till setup (`/books/lazywait-setup`: branches,
+  payment types, report groups, booking, the daily push key) for the CFO and the administrator.
+- **Production (the factory):** the factory manager records a batch (`/prod`: raw material used and products made,
+  optional kg and use-by date, with what the recipes expect shown while typing), the plan for a day (`/prod/plan`),
+  recipes (`/prod/recipes`, edited at `/prod/recipe/[id]`, each save kept as a version) and a batch's 60 × 40 mm labels
+  with barcodes (`/prod/labels/[id]`, shared or printed). Yield Check (`/prod/yield-check`) is also open to accounts,
+  the CFO and the administrator; Factory Yield (`/prod/yield`) is for accounts and the CFO.
+- **Reports (part 1):** the Dashboard (`/reports`, administrator and CFO: this month against the same days last month,
+  what is waiting, the last 14 days issued, top branches, budgets), the Branch Scorecard (`/reports/scorecard`, also
+  for accounts) and Delivery Drivers from LazyWait (`/reports/drivers`, CFO and administrator: one day, hour by hour,
+  drivers by exact name, branches over any range, data quality, the hourly collection and bringing in a file).
+- **Sales Intelligence** (`/si`, CFO and administrator; `lib/si-core.ts`, `components/Si*.tsx`): the website's eleven tabs
+  (overview, sales, branches, products, discounts, delivery, customers, orders, payments, alerts, data quality) with the
+  same period, comparison, grouping and branch filters, kept in the link. Wide tables become one line per row on the
+  phone and go out whole as CSV ("Share (Excel)"); missing figures show as —, never as zero; names keep their spaces
+  (␣ ⎵). A day opens that branch's orders (`/si/day`), a driver opens their days (`/si/driver`), and an alert opens
+  its facts and follow-up (`/si/alert`). The administrator can change a branch's business-day cut-off and read LazyWait
+  again from Data quality.
+- **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
+  `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
+  release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
+  number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
+  files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
+  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
+  Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
+  from the app. Offers are recorded on `/mkt/offer`.
+- **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
+  the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
+  one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
+  videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
+- **Spicy Meal App** (`/sma`, administrator only; `lib/sma-core.ts`, `components/SmaTabs*.tsx`): the customer ordering
+  app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
+  one order on `/sma/order/[id]`. Moving or cancelling an order, closing an item or size at a branch for a while, pausing
+  a branch's delivery and comping a customer are the app's own actions, made by the server as the app's ERP account.
+- **Staff** (`/staff`, administrator only; `lib/staff-core.ts`, `components/StaffUi.tsx`): the staff list with search and
+  filters, one person (`/staff/[id]`: details, scheduling facts, schedules, history, mark as left or working again), add
+  and edit (`/staff/edit`), scheduling facts (`/staff/facts`), the facts check, and importing the owner's .json staff file
+  (`/staff/import`, checked first, branches chosen for unknown workplaces) with its history. Workplaces (`/staff/places`,
+  `/staff/place?ref=`: shifts, own shift times, opening hours, busy days, people needed), the scheduling rules and the
+  owner's open questions (`/staff/rules`), and the staffing facts import (`/staff/facts-import`: the sheet's .json files
+  chosen together, since a phone cannot choose a folder; `sortFacts` sorts them like the website).
+- **Schedules** (`/staff/schedules`, administrator only; `lib/sched-core.ts`, `components/SchedUi.tsx`): the list, one
+  schedule (`/staff/schedule/[id]`: by day for each person, by branch, one person, to look at, change log with put back,
+  how a draft was built; start using, name, put away, bring back, add or take off a person, support priorities),
+  changing one person's day (`/staff/schedule/day`) and printing (`/staff/schedule/print`: `printHtml` builds the sheet,
+  `expo-print` prints it or makes a PDF to share), loading a schedule file (`/staff/schedule/import`: checked first,
+  workplaces and first names matched) and the schedule builder (`/staff/schedule/build`: a checked draft with what the
+  builder found, saved only as a draft).
+- **Administration** (administrator only; `lib/admin-core.ts`, `components/AdminUi.tsx`, screens in `app/(app)/admin/`):
+  users (`/admin/users`: search, add with a role and branch or warehouse, edit name or switch off, reset a password or an
+  authenticator; a new or reset password is shown once with a button to share it), branches (`/admin/branches`: add,
+  rename, open or close), items (`/admin/items`: warehouse or factory, search, add and edit) and settings
+  (`/admin/settings`: the LazyWait connection, whose sign-in opens in the browser, the order cut-off, purchase orders,
+  payments to suppliers and recurring payments, each box saved on its own). Website links open them through `adminRoute`.
+- **Teams, WhatsApp, Change Log, Company & Suppliers** (`lib/admin2-core.ts`): for the administrator, teams
+  (`/admin/teams`, `/admin/team`: name, what they do, people, in use) and WhatsApp (`/admin/whatsapp`: which server keys
+  are there, settings, a test message, the setup steps, who switched it on and the last messages); for accounts and the
+  CFO, the change log (`/office/audit`: period, action, person and words, shared as a list) and Company & Suppliers
+  (`/office/company`: company details, bank accounts and suppliers; the CFO only reads). Links open them through
+  `admin2Route`.
+- **Cashier custody** (`components/HrCustody.tsx`, `/hr/custody`): the change money each cashier carries. HR, accounts,
+  the CFO and the administrator see who holds it (people who left first) and the cashiers with nothing recorded; HR
+  records custody given and returned and cancels a mistaken record. The person's file and "Advances, letters and
+  documents" show it, and a settlement for someone still holding it warns before paying.
+- **Branch POS, office side** (`lib/posoffice-core.ts`, `components/PosOfficeUi.tsx`, screens in `app/(app)/posoffice/`):
+  for the administrator, the CFO and accounts, what the POS iPads sold (`/posoffice`: period, branch, training tills,
+  totals and orders), each receipt (`/posoffice/order`: lines, add-ons, payments, voids and refunds), the reports
+  (`/posoffice/report`: by business day, payment, order type, cashier, top items and shift cash, shared as one CSV for
+  Excel) and the shifts (`/posoffice/shifts`: cash expected against cash counted). Part 2 (`lib/posoffice2-core.ts`,
+  `components/PosOffice2Ui.tsx`): tills (`/posoffice/tills`: add, linking code shown once, switch off), cashiers
+  (`/posoffice/cashiers`: add, PIN shown once), add-on groups (`/posoffice/addons`, `/posoffice/addon`), discounts
+  (`/posoffice/discounts`, `/posoffice/discount`), both fillable from LazyWait, and ZATCA (`/posoffice/zatca`, administrator
+  and CFO: tax details, each till's link, invoices with send again and the XML to share). Accounts only see. Links open
+  them through `posOfficeRoute`. The till itself is `/pos`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
-- Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
+- Every screen is native; the app has no website view (see "Every feature of the website" below).
 
 ## Run it
 
@@ -222,6 +318,8 @@ Microphone and "draw over other apps" are blocked because the app does not use t
 
 Every role gets an **Applications** tab that lists the same applications and screens as the website's launcher
 (`src/lib/apps.json`, copied from the website with `npm run gen:apps`; a test fails when the copy is out of date).
-Screens built into the app open natively (see `NATIVE` in `src/components/Launcher.tsx`). Every other screen opens
-the website inside the app, already signed in: the app asks `POST /api/app/web-link` for a one-minute, one-use link,
-and `GET /api/app/open` turns it into a normal website session. When a screen is rebuilt natively, add it to `NATIVE`.
+Every screen is native: `nativeRoute` in `src/lib/route-core.ts` matches a website link (a menu entry or a
+notification's link) to its app screen, and `test/route.test.ts` fails if any role's screen has none. The app has no
+website view: a link with no screen opens a plain "Not in the app" page. Email bodies and HTML previews still use
+`react-native-webview`, with JavaScript off and outside links opened in the phone's browser. When the website gets a
+new screen, build it natively and add its link to the part's route function.

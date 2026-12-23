@@ -42,13 +42,14 @@ export function hrNav(me: UserLike): Screen[] {
   }
   if (me.role === 'HR_MANAGER') {
     out.push(['#/hr/board', 'Today', 'users'], ['#/hr/requests', 'Requests', 'check'], ['#/hr/people', 'Employees', 'user'], ['#/hr/attendance', 'Attendance Months', 'lock'], ['#/hr/leave-setup', 'Leave & Holidays', 'cal'],
-      ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
+      ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
       ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/phones', 'Clock-in Phones', 'user'], ['#/hr/reports', 'HR Reports', 'report'], ['#/hr/settings', 'HR Settings', 'gear']);
   } else if (me.role === 'ACCOUNTANT' || me.role === 'CFO') {
-    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
-    if (team) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
+    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
+    if (team) out.push(['#/hr/board', 'My Team Today', 'users']);
+    if (team || me.role === 'CFO') out.push(['#/hr/requests', me.role === 'CFO' ? 'Requests' : 'Team Requests', 'check']); // the CFO decides big advances
   } else if (me.role === 'ADMIN') {
-    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
+    out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
     if (team) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
   } else if (team) {
     out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/people', 'My Team', 'user']);

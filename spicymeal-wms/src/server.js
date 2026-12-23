@@ -28,6 +28,7 @@ const M = require('./maintenance');
 const AS = require('./assets');
 const AD = require('./admin');
 const P = require('./purchasing');
+const QT = require('./quotes');
 const BS = require('./branchstock');
 const FA = require('./factory');
 const GL = require('./ledger');
@@ -40,6 +41,7 @@ const CO = require('./costing');
 const HRC = require('./hr');
 const HT = require('./hrtime');
 const HP = require('./hrpay');
+const HCU = require('./hrcustody');
 const SL = require('./sales');
 const DT = require('./drivertrack');
 const DC = require('./dtcollect');
@@ -320,6 +322,20 @@ route('POST', '/api/po/:id/reject', [ADM], ({ db, user, params, body }) => P.rej
 route('POST', '/api/po/:id/sent', [MGR], ({ db, user, params }) => P.markSent(db, user, params.id));
 route('POST', '/api/po/:id/close', [MGR], ({ db, user, params, body }) => P.closePO(db, user, params.id, body));
 route('POST', '/api/po/:id/receive', [MGR], ({ db, user, params, body }) => P.receivePO(db, user, params.id, body));
+// Quotation requests: who sells what, asking on WhatsApp (sent when the manager presses Send), answers and prices
+route('GET', '/api/item-suppliers', [MGR, ADM], ({ db, user }) => QT.listItemSuppliers(db, user));
+route('PUT', '/api/item-suppliers/:id', [MGR, ADM], ({ db, user, params, body }) => QT.setItemSuppliers(db, user, params.id, body));
+route('POST', '/api/item-suppliers/import', [MGR, ADM], ({ db, user, body }) => QT.importItemSuppliers(db, user, body));
+route('POST', '/api/item-suppliers/from-history', [MGR, ADM], ({ db, user }) => QT.linkFromHistory(db, user));
+route('PUT', '/api/supplier-contacts/:id', [MGR, ADM], ({ db, user, params, body }) => QT.saveSupplierContact(db, user, params.id, body));
+route('GET', '/api/quotes', [MGR, ADM], ({ db, user, query }) => QT.listQuotes(db, user, query));
+route('POST', '/api/quotes', [MGR], ({ db, user, body }) => QT.askSuppliers(db, user, body));
+route('GET', '/api/quotes/files/:id', [MGR, ADM], ({ db, user, params }) => QT.getFile(db, user, params.id));
+route('GET', '/api/quotes/:id', [MGR, ADM], ({ db, user, params }) => QT.getQuote(db, user, params.id));
+route('POST', '/api/quotes/:id/sent', [MGR], ({ db, user, params }) => QT.markSent(db, user, params.id));
+route('POST', '/api/quotes/:id/reply', [MGR], ({ db, user, params, body }) => QT.reply(db, user, params.id, body));
+route('PUT', '/api/quotes/:id/prices', [MGR], ({ db, user, params, body }) => QT.savePrices(db, user, params.id, body));
+route('POST', '/api/quotes/:id/close', [MGR], ({ db, user, params, body }) => QT.closeQuote(db, user, params.id, body));
 route('GET', '/api/adjustments', [MGR, ADM, ACC, CFO], ({ db, user, query }) => P.listAdjustments(db, user, query));
 route('POST', '/api/adjustments', [MGR], ({ db, user, body }) => P.addAdjustment(db, user, body));
 route('GET', '/api/reports/losses', [MGR, ADM, ACC, CFO], ({ db, user, query }) => P.lossesReport(db, user, query));
@@ -621,13 +637,12 @@ route('POST', '/api/sma/menu/reopen', SMA_SEE, ({ db, user, body }) => SME.reope
 route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
-const dtJob = new WeakMap();   // per database: the history rebuild running in the background
 const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
 route('GET', '/api/drivers/day', DRIVERS_SEE, ({ db, user, query }) => DT.day(db, user, query));
 route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.range(db, user, query));
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
-route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: dtJob.get(db) || null }));
+route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
 route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
 route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
   const src = dtSource(db);
@@ -640,14 +655,7 @@ route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
 route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
   const src = dtSource(db);
   if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
-  if (dtJob.get(db)?.running) throw new S.AppError(409, 'A rebuild is already running');
-  const job = { running: true, from: String(body.from || ''), to: String(body.to || ''), started_at: new Date().toISOString(), days: [] };
-  dtJob.set(db, job);
-  S.audit(db, user, 'DT_REBUILD', 'dt_runs', null, `Delivery drivers: history rebuild ${job.from} to ${job.to}`);
-  DC.rebuild(db, src, { from: job.from, to: job.to, user, onDay: (d) => job.days.push(d) })
-    .catch((e) => { job.error = String(e.code || e.message).slice(0, 120); })
-    .finally(() => { job.running = false; job.finished_at = new Date().toISOString(); });
-  return { started: true };
+  return DC.startRebuild(db, user, body);   // worked through by the every-minute job, one day at a time
 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
 const SI_SEE = [CFO, ADM];
@@ -709,6 +717,7 @@ route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOut
 route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
 route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
 route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
+route('PUT', '/api/crm/campaigns/:id/code', CRM_NUM, ({ db, user, params, body }) => CRM.setCode(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
@@ -948,6 +957,9 @@ route('GET', '/api/hr/logins', ['HR_MANAGER', ADM], ({ db, user }) => HRC.linkab
 route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: 8 * 1024 * 1024 });
 route('GET', '/api/hr/documents/:id', EVERYONE, ({ db, user, params }) => HRC.getDocument(db, user, params.id));
 route('POST', '/api/hr/documents/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDocument(db, user, params.id, body));
+route('GET', '/api/hr/custody', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HCU.listCustody(db, user));
+route('POST', '/api/hr/people/:id/custody', ['HR_MANAGER'], ({ db, user, params, body }) => HCU.addCustody(db, user, params.id, body));
+route('POST', '/api/hr/custody/:id/cancel', ['HR_MANAGER'], ({ db, user, params, body }) => HCU.cancelCustody(db, user, params.id, body));
 route('GET', '/api/hr/expiring', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user, query }) => HRC.expiringDocuments(db, user, query));
 route('GET', '/api/hr/sites', ['HR_MANAGER', ADM], ({ db, user }) => HRC.listSites(db, user));
 route('PUT', '/api/hr/sites', ['HR_MANAGER', ADM], ({ db, user, body }) => HRC.saveSite(db, user, body));
@@ -1137,6 +1149,8 @@ function createServer({ dbFile, timers = true }) {
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
+    // quotation requests that need another try, and the photos and PDFs suppliers answered with
+    try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
@@ -1144,8 +1158,14 @@ function createServer({ dbFile, timers = true }) {
     // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
     if (LM.configured(process.env, db)) {
       const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
-      try { if (await dtTick()) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
-      try { if (await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      let took = null;
+      try { took = await dtTick(); if (took) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
+      let rebuilt = null;
+      if (!took && new Date().getUTCMinutes() % 2 === 0) {
+        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
+      }
+      try { if (!rebuilt && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
@@ -1244,7 +1264,8 @@ function createServer({ dbFile, timers = true }) {
       const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
-      if (out && (out.file || out.data)) { // a stored photo or document; documents open on their own, sandboxed
+      if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
+        // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         if (out.data) return res.end(out.data);

@@ -5,6 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, STAY, type SheetField, type SheetSpec } from '@/components/FormSheet';
+import { CustodyCard, custodyWarning } from '@/components/HrCustody';
 import { Info, Line } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
@@ -126,7 +127,7 @@ export default function HrPerson() {
         `${t('Service')}: ${pv.gratuity.years} ${t('years')}`, `${t('Monthly wage')}: SAR ${sar(pv.wage_h)}`,
         `${t('End-of-service gratuity')}: SAR ${sar(pv.gratuity.amount_h)}${pv.gratuity.share < 1 ? ` (${Math.round(pv.gratuity.share * 100)}% / ${sar(pv.gratuity.full_h)})` : ''}`,
         `${t('Unused leave')}: ${pv.leave_days} ${t('days')} · SAR ${sar(pv.leave_pay_h)}`, `${t('Advances still owed')}: SAR ${sar(pv.advances_h)}`,
-        `${t('To pay')}: SAR ${sar(pv.total_h)}`, '', pv.note,
+        `${t('To pay')}: SAR ${sar(pv.total_h)}`, custodyWarning(t, pv.custody_h), '', pv.note,
       ].join('\n');
       const ok = await new Promise<boolean>((res) => Alert.alert(t('Final settlement'), lines, [
         { text: t('Cancel'), style: 'cancel', onPress: () => res(false) }, { text: t('Send to the CFO'), onPress: () => res(true) },
@@ -183,6 +184,7 @@ export default function HrPerson() {
           </Card>
         ) : null}
 
+        <CustodyCard c={x.custody} edit={hrm ? { person: s, startDate: p.start_date, open: setSheet } : undefined} />
         <Card title={t('Logins')}>
           {x.logins.length ? x.logins.map((u) => (
             <Line key={u.id} title={u.name} sub={`${u.username} · ${t(ROLE_LABEL[u.role] ?? u.role)}`}

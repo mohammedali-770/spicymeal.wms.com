@@ -27,6 +27,9 @@ export function LedgerNav({ except }: { except: string }) {
   const { t } = useSession();
   const all: [string, string, Icon][] = [['/books/journals', 'Manual Journals', 'create-outline'], ['/books/chart', 'Chart of Accounts', 'list-circle-outline'], ['/books/settings', 'Books Settings', 'settings-outline'],
     ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline'], ['/books/petty', 'Petty Cash', 'wallet-outline'], ['/books/customers', 'Customers', 'business-outline'], ['/books/fixed-assets', 'Fixed Assets', 'car-outline']];
+  const { user } = useSession();
+  if (canBook(user?.role)) all.push(['/books/periods', 'Month-End', 'lock-closed-outline']);
+  all.push(['/books/lazywait', user?.role === 'ACCOUNTANT' ? 'Till Closings (LazyWait)' : 'Till Sales (LazyWait)', 'receipt-outline']);
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 

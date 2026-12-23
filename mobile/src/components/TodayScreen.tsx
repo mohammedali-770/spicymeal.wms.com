@@ -36,7 +36,7 @@ export function TodayScreen() {
   const mgr = useQuery({ queryKey: ['manager.home'], enabled: home === 'manager', queryFn: () => api<ManagerHome>('GET', '/api/manager/home') });
 
   const refresh = () => { void qc.invalidateQueries(); };
-  // Coming back from a website screen (an order sent, a delivery received, an approval) shows the new state.
+  // Coming back from another screen (an order sent, a delivery received, an approval) shows the new state.
   useFocusEffect(useCallback(() => {
     void notes.refetch(); void cal.refetch();
     if (staff) void clock.refetch();

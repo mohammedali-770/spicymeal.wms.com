@@ -1,0 +1,116 @@
+// Spicy Meal App tabs, part two: the sales report, promo codes, comped customers and banners.
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Linking, Share, View } from 'react-native';
+import { FormSheet, type SheetSpec } from '@/components/FormSheet';
+import { Empty, Failed, os } from '@/components/OrdersUi';
+import { GroupList, Line, NoEdit, OnOff, useSmaDone, type Go } from '@/components/SmaTabs';
+import { DateRange, Stat, Stats } from '@/components/StockUi';
+import { Badge, Button, Card, Loading, T } from '@/components/ui';
+import { api } from '@/lib/api';
+import { fmtDate } from '@/lib/format';
+import { SMA_PAY, SMA_TYPE, couponOff, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaReport } from '@/lib/sma-core';
+import { useSession } from '@/lib/session';
+import { space } from '@/lib/theme';
+
+export function SmaReportTab({ from, to, go }: { from: string; to: string; go: Go }) {
+  const { t, lang } = useSession();
+  const qs = new URLSearchParams({ from, to }).toString();
+  const r = useQuery({ queryKey: ['sma', 'report', qs], queryFn: () => api<SmaReport>('GET', `/api/sma/report?${qs}`) });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <><DateRange from={from} to={to} onChange={(f, x) => go({ from: f, to: x })} /><Failed error={r.error} retry={() => { void r.refetch(); }} /></>;
+  const d = r.data, x = d.totals;
+  const text = [`${t('App Sales Report')} ${fmtDate(d.from)} – ${fmtDate(d.to)}`, `${t('Orders')}: ${smaN(x.orders)}`, `${t('Sales (SAR, with VAT)')}: ${smaSar(x.total)}`,
+    `${t('VAT')}: ${smaSar(x.vat)}`, `${t('Discounts')}: ${smaSar(x.discount + x.loyalty_discount + x.comp_discount)}`, `${t('Cancelled')}: ${smaN(x.cancelled)}`,
+    '', ...d.by_branch.map((g) => `${smaName(g, lang)}: ${smaSar(g.total)} (${smaN(g.orders)})`)].join('\n');
+  return <>
+    <DateRange from={d.from} to={d.to} onChange={(f, x2) => go({ from: f, to: x2 })} />
+    <Stats>
+      <Stat value={smaN(x.orders)} label={t('Orders')} />
+      <Stat value={smaSar(x.total)} label={t('Sales (SAR, with VAT)')} />
+      <Stat value={smaSar(x.vat)} label={t('VAT')} />
+      <Stat value={smaSar(x.discount + x.loyalty_discount + x.comp_discount)} label={t('Discounts')} />
+      <Stat value={smaN(x.cancelled)} label={t('Cancelled')} hot={x.cancelled > 0} />
+    </Stats>
+    <Card title={t('Totals')} right={<Button small kind="plain" icon="share-outline" label={t('Share the report')} onPress={() => { void Share.share({ message: text }); }} />}>
+      <Line label={t('Items')} value={smaSar(x.subtotal)} />
+      <Line label={t('Delivery fees')} value={smaSar(x.delivery_fee)} />
+      <Line label={t('Promo code discounts')} value={smaSar(-x.discount)} />
+      <Line label={t('Points discounts')} value={smaSar(-x.loyalty_discount)} />
+      <Line label={t('Comped')} value={smaSar(-x.comp_discount)} />
+      <Line label={t('VAT')} value={smaSar(x.vat)} />
+      <Line label={t('Total')} value={smaSar(x.total)} />
+    </Card>
+    <T size="xs" muted>{t('Cancelled orders are left out of the money. At most 92 days, in Riyadh time.')}</T>
+    <GroupList title={t('By branch')} rows={d.by_branch} label={(g) => smaName(g, lang)} />
+    <GroupList title={t('Delivery or pickup')} rows={d.by_type} label={(g) => t(SMA_TYPE[g.key] ?? g.key)} />
+    <GroupList title={t('How customers paid')} rows={d.by_payment} label={(g) => t(SMA_PAY[g.key] ?? g.key)} />
+    <GroupList title={t('Sales by day')} rows={d.by_day} label={(g) => fmtDate(g.key)} />
+  </>;
+}
+
+export function SmaCouponsTab() {
+  const { t } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'coupons'], queryFn: () => api<SmaCoupon[]>('GET', '/api/sma/coupons') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  return r.data.length ? <>{r.data.map((c) => (
+    <Card key={c.id} title={c.code} right={<OnOff on={c.is_active} />} bodyStyle={{ gap: 4 }}>
+      <Line label={t('Discount')} value={couponOff(c)} />
+      <Line label={t('Minimum order')} value={c.min_order_amount != null ? smaSar(c.min_order_amount) : '—'} />
+      <Line label={t('Most off')} value={c.max_discount_amount != null ? smaSar(c.max_discount_amount) : '—'} />
+      <Line label={t('Valid')} value={smaWhen(c.starts_at, c.ends_at)} />
+      <Line label={t('Times used')} value={`${smaN(c.usage_count)}${c.usage_limit ? ` / ${smaN(c.usage_limit)}` : ''}`} />
+    </Card>
+  ))}</> : <Empty icon="pricetag-outline" text={t('No promo codes.')} />;
+}
+
+export function SmaCompsTab({ can }: { can: boolean }) {
+  const { t } = useSession();
+  const done = useSmaDone();
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
+  const r = useQuery({ queryKey: ['sma', 'comps'], queryFn: () => api<SmaComp[]>('GET', '/api/sma/comps') });
+  const add = () => setSheet({
+    title: t('Add a comped customer'), ok: t('Add'), done: 'Customer comped in the app',
+    intro: t('Their app orders become free from the next order. They must already have an app account with this number.'),
+    fields: [{ name: 'phone', label: t('Mobile number'), required: true, placeholder: '+9665XXXXXXXX' }, { name: 'note', label: t('Why (optional)'), max: 300 }],
+    save: async (v) => {
+      if (!okPhone(v.phone ?? '')) throw new Error('Enter the customer\'s mobile number');
+      await api('POST', '/api/sma/comps', { phone: v.phone.replace(/[\s-]/g, ''), note: v.note?.trim() || undefined, active: true });
+    },
+  });
+  const flip = (c: SmaComp) => setSheet({
+    title: c.is_active ? t('Stop comping this customer?') : t('Comp this customer again?'), ok: t(c.is_active ? 'Stop comping' : 'Comp again'), danger: c.is_active, done: 'Saved in the app',
+    intro: t(c.is_active ? 'Their next app orders are charged as usual.' : 'Their next app orders are free again.'), fields: [],
+    save: async () => { await api('POST', '/api/sma/comps', { profile_id: c.profile_id, active: !c.is_active }); },
+  });
+  return <>
+    {can ? <Button small icon="add" label={t('Add a customer')} onPress={add} style={{ alignSelf: 'flex-start' }} /> : <NoEdit />}
+    {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : r.data.length ? r.data.map((c) => (
+      <Card key={c.id} title={c.full_name || '—'} right={<OnOff on={c.is_active} />} bodyStyle={{ gap: 4 }}>
+        <Line label={t('Phone')} value={c.phone || '—'} />
+        {c.note ? <Line label={t('Note')} value={c.note} /> : null}
+        <Line label={t('Added on')} value={smaTime(c.added_at)} />
+        {can && c.profile_id ? <Button small kind="plain" label={t(c.is_active ? 'Stop comping' : 'Comp again')} onPress={() => flip(c)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
+      </Card>
+    )) : <Empty icon="gift-outline" text={t('No comped customers.')} />}
+    <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(m) => { setSheet(null); done(m); }} />
+  </>;
+}
+
+export function SmaBannersTab() {
+  const { t, lang } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'banners'], queryFn: () => api<SmaBanner[]>('GET', '/api/sma/banners') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  return r.data.length ? <>{r.data.map((b, i) => (
+    <Card key={b.id} title={`${i + 1}. ${(lang === 'ar' && b.title_ar) || b.title_en || '—'}`} right={<OnOff on={b.is_active} />} bodyStyle={{ gap: 4 }}>
+      <Line label={t('Shown')} value={smaWhen(b.starts_at, b.ends_at)} />
+      <Line label={t('Opens')} value={[b.action_type, b.action_value].filter(Boolean).join(': ') || '—'} />
+      {b.image_url && /^https:\/\//.test(b.image_url)
+        ? <View style={os.row}><Button small kind="plain" icon="image-outline" label={t('Open picture')} onPress={() => { void Linking.openURL(b.image_url!); }} /></View>
+        : <Badge label={t('No picture')} tone="plain" />}
+    </Card>
+  ))}</> : <Empty icon="images-outline" text={t('No banners.')} />;
+}

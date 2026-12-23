@@ -79,6 +79,7 @@ function hints(db, user) {
   const items = db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.category,
       (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
         WHERE ri.item_id=i.id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h,
+      (SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id WHERE l.item_id=i.id AND s.active=1 ORDER BY l.position, l.supplier_id LIMIT 1) AS usual_supplier_id,
       (SELECT c.unit_cost_h FROM item_costs c WHERE c.item_id=i.id AND c.effective_from<=? ORDER BY c.effective_from DESC, c.id DESC LIMIT 1) AS cost_h,
       (SELECT r.supplier_id FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
         WHERE ri.item_id=i.id ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_supplier_id
@@ -94,7 +95,7 @@ function nextNumber(db, date) {
 }
 
 // Save a draft, or (place = true) send it for approval / approve it automatically under the limit.
-function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, notes, lines, place }) {
+function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, notes, lines, place, quote_id }) {
   mgrOnly(user);
   const wh = whOf(user);
   const items = S.itemsById(db);
@@ -143,6 +144,7 @@ function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, no
     }
     const ins = db.prepare('INSERT INTO purchase_order_items (po_id, item_id, quantity, unit_price_h) VALUES (?,?,?,?)');
     for (const [itemId, l] of clean) ins.run(po.id, itemId, l.q, l.price);
+    if (quote_id) require('./quotes').linkOrder(db, user, quote_id, { id: po.id, number: po.number, supplier_id: sid });
     if (place) {
       const limit = settings(db).approval_limit_h;
       const supplier = db.prepare('SELECT supplier_name FROM suppliers WHERE id=?').get(sid).supplier_name;
@@ -292,7 +294,8 @@ function reorderSuggestions(db, user) {
   for (const it of h.items) {
     const lv = levels.get(it.id);
     // the factory makes its own products: only suggest what it buys (raw materials or anything bought before)
-    if (wh !== 1 && lv.orderable && !it.last_supplier_id) continue;
+    const supplier = it.usual_supplier_id || it.last_supplier_id || null; // the one set under Item Suppliers, else the last one
+    if (wh !== 1 && lv.orderable && !supplier) continue;
     const have = stock.get(it.id) || 0, coming = onOrder.get(it.id) || 0;
     const daily = Math.max(0, used.get(it.id) || 0) / 28;
     const level = lv.reorder_level;
@@ -302,8 +305,8 @@ function reorderSuggestions(db, user) {
     const target = Math.max(Math.ceil(daily * (lead + cover)), (level ?? 0) + Math.ceil(daily * cover), (level ?? 0) + 1);
     const suggested = target - (have + coming);
     if (suggested <= 0) continue;
-    const key = it.last_supplier_id || 0;
-    if (!groups.has(key)) groups.set(key, { supplier_id: it.last_supplier_id || null, supplier_name: supplierName.get(it.last_supplier_id) || null, lines: [], total_h: 0 });
+    const key = supplier || 0;
+    if (!groups.has(key)) groups.set(key, { supplier_id: supplier, supplier_name: supplierName.get(supplier) || null, lines: [], total_h: 0 });
     const g = groups.get(key);
     const price = it.last_price_h ?? it.cost_h ?? null;
     g.lines.push({ item_id: it.id, item_code: it.item_code, item_name: it.item_name, item_name_ar: it.item_name_ar, unit: it.unit, stock: have, on_order: coming,
@@ -363,7 +366,8 @@ function addAdjustment(db, user, { kind, date, reason, note, supplier_id, branch
   });
 }
 
-function listAdjustments(db, user, { from, to, kind } = {}) {
+// The list shows the newest 500; `all` is for the reports, whose totals must count every entry.
+function listAdjustments(db, user, { from, to, kind } = {}, { all = false } = {}) {
   const f = from ? S.reqDate(from, 'from') : '0000-01-01', t = to ? S.reqDate(to, 'to') : '9999-12-31';
   const where = ['a.adj_date BETWEEN ? AND ?'], p = [f, t];
   if (user.role === MGR) { where.push('a.warehouse_id=?'); p.push(whOf(user)); }
@@ -373,7 +377,7 @@ function listAdjustments(db, user, { from, to, kind } = {}) {
       s.supplier_name, b.branch_name, w.code AS source_code, w.name AS source_name, u.name AS created_by_name
     FROM stock_adjustments a JOIN items i ON i.id=a.item_id JOIN warehouses w ON w.id=a.warehouse_id JOIN users u ON u.id=a.created_by
     LEFT JOIN suppliers s ON s.id=a.supplier_id LEFT JOIN branches b ON b.id=a.branch_id
-    WHERE ${where.join(' AND ')} ORDER BY a.adj_date DESC, a.id DESC LIMIT 500`).all(...p);
+    WHERE ${where.join(' AND ')} ORDER BY a.adj_date DESC, a.id DESC${all ? '' : ' LIMIT 500'}`).all(...p);
 }
 
 // Losses: what was written off, valued at cost — by reason and by item.
@@ -381,7 +385,7 @@ function lossesReport(db, user, { from, to } = {}) {
   const t = to ? S.reqDate(to, 'to') : S.today();
   const f = from ? S.reqDate(from, 'from') : t.slice(0, 8) + '01';
   if (f > t) throw bad('"From" date must be on or before "To" date');
-  const rows = listAdjustments(db, user, { from: f, to: t });
+  const rows = listAdjustments(db, user, { from: f, to: t }, { all: true });
   const off = rows.filter((r) => r.kind === 'WRITE_OFF');
   const group = (key, label) => {
     const m = new Map();

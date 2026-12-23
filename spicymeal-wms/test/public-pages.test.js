@@ -24,3 +24,10 @@ test('the privacy and support pages open without signing in, in both languages',
     assert.match(await (await fetch(`${base}/anything-else`)).text(), /<div id="app">/, 'other addresses still open the system');
   } finally { server.close(); }
 });
+
+test('the privacy page names every use of location and the customer and supplier details staff handle', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/privacy.html'), 'utf8');
+  for (const words of ['Use where I am', 'استخدم موقعي', 'Customers’ names, phone numbers', 'أسماء العملاء وأرقام جوالاتهم', 'message a supplier on WhatsApp', 'نراسل موردًا عبر واتساب']) {
+    assert.ok(html.includes(words), words);
+  }
+});

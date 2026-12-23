@@ -24,7 +24,7 @@ export const UNITS: [string, string][] = [['DAY', 'Days'], ['WEEK', 'Weeks'], ['
 // ── types (what the API sends) ──
 export interface Schedule {
   id: number; title: string; category: string; category_label: string; priority: string; details: string | null; active: number | boolean;
-  location_type: string; branch_id: number | null; asset_id: number | null; location_name: string; asset_name: string | null;
+  location_type: string; branch_id: number | null; asset_id: number | null; location_name: string; asset_name: string | null; asset_retired?: number | boolean | null;
   every_n: number; every_unit: 'DAY' | 'WEEK' | 'MONTH'; next_due: string; lead_days: number;
   tech_id: number | null; contractor_id: number | null; tech_name: string | null; contractor_name: string | null; open_job_id: number | null; jobs: number;
 }

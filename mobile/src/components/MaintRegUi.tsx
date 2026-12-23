@@ -134,11 +134,13 @@ const s = StyleSheet.create({
 
 type Translate = ReturnType<typeof useSession>['t'];
 // The place fields every register form shares (the website's locFields).
-export function locFields(m: Meta, t: Translate): SheetField[] {
+// A retired vehicle or piece of equipment is no longer in the list, but a record that already has it keeps it.
+export function locFields(m: Meta, t: Translate, cur?: { asset_id: number | null; asset_name: string | null } | null): SheetField[] {
+  const kept = cur?.asset_id && !m.assets.some((a) => a.id === cur.asset_id) ? [{ value: String(cur.asset_id), label: cur.asset_name || `#${cur.asset_id}` }] : [];
   return [
     { name: 'location_type', label: t('Where'), kind: 'choose', options: Object.entries(LOC_LABEL).map(([value, l]) => ({ value, label: t(l) })) },
     { name: 'branch_id', label: t('Branch (if Where = Branch)'), kind: 'choose', options: [{ value: '', label: '—' }, ...(m.branches ?? []).map((b) => ({ value: String(b.id), label: b.branch_name }))] },
-    { name: 'asset_id', label: t('Vehicle / equipment (optional)'), kind: 'choose', options: [{ value: '', label: '—' }, ...m.assets.map((a) => ({ value: String(a.id), label: `${a.name}${a.tag ? ` (${a.tag})` : ''}` }))] },
+    { name: 'asset_id', label: t('Vehicle / equipment (optional)'), kind: 'choose', options: [{ value: '', label: '—' }, ...m.assets.map((a) => ({ value: String(a.id), label: `${a.name}${a.tag ? ` (${a.tag})` : ''}` })), ...kept] },
   ];
 }
 export const techOptions = (m: Meta, t: Translate) => [{ value: '', label: t('— none —') }, ...(m.technicians ?? []).filter((x) => isOn(x.active)).map((x) => ({ value: String(x.id), label: x.name }))];

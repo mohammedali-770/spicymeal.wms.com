@@ -416,7 +416,7 @@ function day(db, user, query = {}) {
       const was = same.reduce((t, b) => addMetrics(t, metrics(prev.d.branches[b])), ZERO());
       fresh = { since: prev.slot, assigned: now2.assigned - was.assigned, paid: now2.paid - was.paid, delivery_total: now2.delivery_total - was.delivery_total, branches: same.length };
     }
-    const db2 = d.dispatch ? Object.entries(dispatchByBranch(d.dispatch)).filter(([b]) => !branchF || b === branchF).reduce((t, [, v]) => t + v.deliveries, 0) : null;
+    const db2 = d.dispatch ? Object.entries(dispatchByBranch(d.dispatch)).filter(([b]) => !branchF || b === branchF).reduce((t, [, v]) => t + v.deliveries - v.canceled, 0) : null;   // canceled ones left out, as in every dispatch total
     slots.push({ slot, state: s.kind, status: s.status, retrieved_at: s.retrieved_at, final: !!s.final, branches_failed: d.branches_failed, total: tot, new: fresh, dispatched: db2 });
     prev = { slot, d };
     latest = { s, d };
@@ -473,7 +473,7 @@ function range(db, user, query = {}) {
     let dsnap = null;
     for (let i = R.SLOTS.length - 1; i >= 0 && !dsnap; i--) dsnap = R.canonical(all.filter((x) => x.slot === R.SLOTS[i] && x.dispatch_branches));
     const dday = dsnap ? snapData(db, dsnap) : null;
-    days[days.length - 1].dispatch = dday ? { as_of: dsnap.slot, final: !!dsnap.final, deliveries: dday.dispatch.filter((x) => !branchF || x.lw_branch === branchF).reduce((t, x) => t + x.deliveries, 0) } : null;
+    days[days.length - 1].dispatch = dday ? { as_of: dsnap.slot, final: !!dsnap.final, deliveries: dday.dispatch.filter((x) => !branchF || x.lw_branch === branchF).reduce((t, x) => t + x.deliveries - x.canceled, 0) } : null;
     for (const x of dday ? dday.dispatch : []) {
       if (branchF && x.lw_branch !== branchF) continue;
       const k = `${x.lw_branch}\u0001${x.driver_id}`;
@@ -555,7 +555,7 @@ function monitoring(db, user, query = {}) {
     const c = canonicalBySlot(db, d);
     grid.push({ op_date: d, slots: R.SLOTS.map((s) => (c[s] ? { slot: s, kind: c[s].kind, status: c[s].status, late_s: Math.round((Date.parse(c[s].retrieved_at) - R.slotAt(d, s)) / 1000) } : { slot: s, kind: 'missing' })) });
   }
-  return { from, to, runs, grid };
+  return { from, to, runs, grid, names: branchNames(db) };
 }
 
 module.exports = { FORMAT, canSee, ingest, importFile, importLegacyDay, reconcile, day, range, registry, quality, monitoring, canonicalBySlot, metrics, internal: { count, snapData } };

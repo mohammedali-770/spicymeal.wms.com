@@ -58,7 +58,8 @@ function ownerDashboard(db, user) {
 
 // ───────────────────────── branch scorecard ─────────────────────────
 // Every branch starts at 100 and loses points for waste above 2% of what it received, deliveries
-// it reported differences on, not counting its stock, and orders the warehouse had to reject.
+// it reported differences on, and not counting its stock. A rejected order is the responsibility of the department that
+// rejected it (Ahmed, 2026-12-22): it costs the branch nothing and is listed under the warehouse or factory instead.
 const WASTE_FREE_PCT = 2;
 function branchScorecard(db, user, { from, to } = {}) {
   if (![ADM, CFO, ACC].includes(user.role)) throw new AppError(403, 'You do not have access to this');
@@ -89,15 +90,19 @@ function branchScorecard(db, user, { from, to } = {}) {
       waste: r.waste_pct == null ? 0 : Math.min(30, Math.round(Math.max(0, r.waste_pct - WASTE_FREE_PCT) * 5)),
       differences: r.deliveries ? Math.round((r.deliveries_with_diff / r.deliveries) * 30) : 0,
       no_count: r.counts >= Math.ceil(days / 30) ? 0 : 20,
-      rejected: Math.min(20, r.rejected * 5),
     };
     r.lost = lost;
-    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.rejected) : null;
+    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count) : null;
     return r;
   });
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.value_h - a.value_h);
   const scored = rows.filter((r) => r.score != null);
-  return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, branches: rows,
+  const departments = db.prepare(`SELECT w.id, w.code, w.name, COUNT(o.id) AS orders, COALESCE(SUM(CASE WHEN o.status='REJECTED' THEN 1 ELSE 0 END),0) AS rejected
+    FROM warehouses w LEFT JOIN orders o ON o.warehouse_id=w.id AND o.status <> 'DRAFT' AND o.order_date BETWEEN ? AND ? GROUP BY w.id, w.code, w.name ORDER BY w.id`).all(f, t);
+  const by = db.prepare(`SELECT u.name, COUNT(*) AS n FROM orders o JOIN users u ON u.id=o.accepted_by WHERE o.status='REJECTED' AND o.warehouse_id=? AND o.order_date BETWEEN ? AND ?
+    GROUP BY u.id, u.name ORDER BY n DESC, u.name`);
+  for (const d of departments) d.rejected_by = by.all(d.id, f, t);
+  return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, branches: rows, departments,
     average: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     totals: { value_h: rows.reduce((a, r) => a + r.value_h, 0), waste_h: rows.reduce((a, r) => a + r.waste_h, 0) } };
 }

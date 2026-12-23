@@ -10,6 +10,7 @@ const S = require('./services');
 const H = require('./hr');
 const T = require('./hrtime');
 const N = require('./notify');
+const C = require('./hrcustody');
 const { AppError, bad, notFound, conflict, id, audit, now, today, addDays } = S;
 const { HR, CFO, ACC, isHr, hrOnly, canReadPay, txt, reqDay, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, J,
   staffRow, staffOf, myStaff, loginsOf, logPayView, salaryOn, totalOf, sarToH, lastId } = H.internal;
@@ -39,17 +40,32 @@ function advancesDue(db, sid, month, runId = null) {
 // what has been taken back from pay for an advance, in approved or paid runs (and in the run being worked on)
 function repaidOf(db, advId, exceptRun = null) {
   let n = 0;
-  for (const l of db.prepare("SELECT l.detail, l.run_id FROM hr_payrun_lines l JOIN hr_payruns r ON r.id=l.run_id WHERE r.status IN ('APPROVED','PAID')").all()) {
+  const sid = db.prepare('SELECT staff_id FROM hr_advances WHERE id=?').get(advId)?.staff_id ?? 0;
+  for (const l of db.prepare("SELECT l.detail, l.run_id FROM hr_payrun_lines l JOIN hr_payruns r ON r.id=l.run_id WHERE l.staff_id=? AND l.advance_h>0 AND r.status IN ('APPROVED','PAID')").all(sid)) {
     if (l.run_id === exceptRun) continue;
     for (const a of J(l.detail, {}).advances || []) if (a.id === advId) n += a.h;
   }
-  for (const s of db.prepare("SELECT detail FROM hr_settlements WHERE status IN ('APPROVED','PAID')").all()) for (const a of J(s.detail, {}).advances || []) if (a.id === advId) n += a.h;
+  for (const s of db.prepare("SELECT detail FROM hr_settlements WHERE staff_id=? AND status IN ('APPROVED','PAID')").all(sid)) for (const a of J(s.detail, {}).advances || []) if (a.id === advId) n += a.h;
   return n;
 }
-/** Works out one person's pay for a month. null when they have no pay for it. */
-function computeLine(db, sid, month, runId, st = H.settings(db)) {
+/** The pay records that cover a part of a month, oldest first: [{ from, days, sal }]. The days add up to paidDays. */
+function payParts(db, sid, from, to, paidDays, last) {
+  const rows = db.prepare('SELECT * FROM hr_salaries WHERE staff_id=? AND effective_from<=? ORDER BY effective_from, id').all(sid, to);
+  const parts = [];
+  for (const r of rows) {
+    const start = r.effective_from > from ? r.effective_from : from;
+    if (parts.length && parts[parts.length - 1].from === start) parts[parts.length - 1].sal = r; // a later record for the same day replaces it
+    else parts.push({ from: parts.length ? start : from, sal: r }); // days before the first pay record use that record
+  }
+  if (!parts.length) return [{ from, days: paidDays, sal: last }];
+  let used = 0;
+  parts.forEach((x, i) => { x.days = i === parts.length - 1 ? paidDays - used : Math.min(daysBetween(x.from, parts[i + 1].from), paidDays - used); used += x.days; });
+  return parts;
+}
+/** Works out one person's pay for a month. null when they have no pay for it. bulk: T.loadDays for the month, when many are worked out. */
+function computeLine(db, sid, month, runId, st = H.settings(db), bulk = null) {
   const ms = monthStart(month), me = monthEnd(month);
-  const s = staffRow(db, sid), p = T.internal.profileOf(db, sid);
+  const s = bulk?.staff.get(sid) || staffRow(db, sid), p = bulk ? bulk.profiles.get(sid) || {} : T.internal.profileOf(db, sid);
   const sal = salaryOn(db, sid, me);
   if (!sal) return null;
   const from = p.start_date && p.start_date > ms ? p.start_date : ms;
@@ -58,33 +74,41 @@ function computeLine(db, sid, month, runId, st = H.settings(db)) {
   const notes = [];
   const fullMonth = from === ms && to === me;
   const paidDays = fullMonth ? 30 : Math.min(30, daysBetween(from, to) + 1);
-  const total = totalOf(sal);
-  const daily = total / 30, dayHours = st.day_hours || 8;
-  const minuteWage = daily / dayHours / 60, minuteBasic = sal.basic_h / 30 / dayHours / 60;
-  const basic = round((sal.basic_h * paidDays) / 30), allowances = round(((total - sal.basic_h) * paidDays) / 30);
+  // a pay change during the month counts from its own day
+  const parts = payParts(db, sid, from, to, paidDays, sal);
+  const partOn = (day) => parts.reduce((a, x) => (x.from <= day ? x : a), parts[0]).sal;
+  const over = (f) => parts.reduce((a, x) => a + f(x.sal) * x.days, 0) / 30;
+  const dailyOn = (day) => totalOf(partOn(day)) / 30, dayHours = st.day_hours || 8;
+  const basic = round(over((x) => x.basic_h)), allowances = round(over((x) => totalOf(x) - x.basic_h)), housing = round(over((x) => x.housing_h));
+  if (parts.length > 1) notes.push(`Pay changed on ${parts.slice(1).map((x) => x.from).join(', ')}: each part of the month is paid at its own rate`);
   // attendance
-  const mv = T.monthView(db, sid, month);
+  const mv = T.monthView(db, sid, month, bulk);
   const inRange = (d) => d.day >= from && d.day <= to;
-  const absentDays = mv.days.filter((d) => inRange(d) && d.status.includes('ABSENT')).length;
+  const absent = mv.days.filter((d) => inRange(d) && d.status.includes('ABSENT')).map((d) => d.day), absentDays = absent.length;
+  if (absentDays && !mv.days.some((d) => inRange(d) && d.punches)) notes.push('No clock-ins at all this month: check the absences before approving');
   // leave without pay and sick leave tiers
-  let unpaidDays = 0, sickH = 0, sick75 = 0, sickUnpaid = 0;
-  for (const l of T.leavesOf(db, sid, from, to)) {
+  let sickH = 0, sick75 = 0, sickUnpaid = 0;
+  const unpaid = [];
+  for (const l of bulk ? (bulk.leaves.get(sid) || []).filter((x) => x.start_date <= to && x.end_date >= from) : T.leavesOf(db, sid, from, to)) {
     const type = db.prepare('SELECT * FROM hr_leave_types WHERE id=?').get(l.type_id);
     if (!type) continue;
     const days = eachDay(l.start_date > from ? l.start_date : from, l.end_date < to ? l.end_date : to);
-    if (type.pay === 'UNPAID') unpaidDays += days.length;
+    if (type.pay === 'UNPAID') unpaid.push(...days);
     if (type.pay === 'SICK') {
       const tiers = T.sickTiers(db, sid, l);
-      for (const d of days) { if (tiers[d] === 'P75') { sick75++; sickH += daily * 0.25; } else if (tiers[d] === 'UNPAID') { sickUnpaid++; sickH += daily; } }
+      for (const d of days) { if (tiers[d] === 'P75') { sick75++; sickH += dailyOn(d) * 0.25; } else if (tiers[d] === 'UNPAID') { sickUnpaid++; sickH += dailyOn(d); } }
     }
   }
-  const absence = round((absentDays + unpaidDays) * daily);
+  // Days not paid are taken off at a thirtieth each, never more than the pay itself; when no day of the period is paid, nothing is.
+  const unpaidDays = unpaid.length, base = basic + allowances;
+  sickH = Math.min(round(sickH), base);
+  const nonePaid = absentDays + unpaidDays + sickUnpaid >= daysBetween(from, to) + 1;
+  const absence = nonePaid ? base - sickH : Math.min(round([...absent, ...unpaid].reduce((a, d) => a + dailyOn(d), 0)), base - sickH);
   const lateMin = mv.days.filter(inRange).reduce((a, d) => a + d.late_min, 0);
-  const late = st.late_deduct ? round(Math.max(0, lateMin - st.late_free_min) * minuteWage) : 0;
+  const late = st.late_deduct ? round((Math.max(0, lateMin - st.late_free_min) * base) / paidDays / dayHours / 60) : 0;
   // approved overtime
-  const otMin = db.prepare("SELECT data FROM hr_requests WHERE kind='OVERTIME' AND staff_id=? AND status='APPROVED'").all(sid).map((r) => J(r.data, {}))
-    .filter((d) => d.day >= from && d.day <= to).reduce((a, d) => a + (d.minutes_ok || 0), 0);
-  const overtime = round(otMin * (minuteWage + ((st.ot_rate_pct - 100) / 100) * minuteBasic));
+  const ot = T.overtimeOf(db, sid, from, to, bulk), otMin = ot.reduce((a, d) => a + (d.minutes_ok || 0), 0);
+  const overtime = round(ot.reduce((a, d) => a + (d.minutes_ok || 0) * (totalOf(partOn(d.day)) + ((st.ot_rate_pct - 100) / 100) * partOn(d.day).basic_h), 0) / 30 / dayHours / 60);
   if (otMin > st.ot_cap_h * 60) notes.push(`Overtime ${Math.round(otMin / 6) / 10} h is over the ${st.ot_cap_h} h limit`);
   // one-off items
   const items = runId ? db.prepare('SELECT * FROM hr_payrun_items WHERE run_id=? AND staff_id=? AND removed_at IS NULL').all(runId, sid) : [];
@@ -99,13 +123,14 @@ function computeLine(db, sid, month, runId, st = H.settings(db)) {
   const adv = advancesDue(db, sid, month, runId);
   const advance = adv.reduce((a, x) => a + x.h, 0);
   const gross = basic + allowances + overtime + additions;
-  const deductions = absence + late + round(sickH) + otherDed + gosiEmp + advance;
+  const deductions = absence + late + sickH + otherDed + gosiEmp + advance;
   const net = gross - deductions;
   if (net < 0) notes.push('Deductions are more than the pay this month');
   return {
-    staff_id: sid, branch_id: s.branch_id, department: s.department, basic_h: basic, allowances_h: allowances, overtime_h: overtime, additions_h: additions, absence_h: absence, late_h: late, sick_h: round(sickH),
+    staff_id: sid, branch_id: s.branch_id, department: s.department, basic_h: basic, allowances_h: allowances, overtime_h: overtime, additions_h: additions, absence_h: absence, late_h: late, sick_h: sickH,
     other_ded_h: otherDed, gosi_emp_h: gosiEmp, gosi_er_h: gosiEr, advance_h: advance, gross_h: gross, net_h: net,
     detail: { paid_days: paidDays, from, to, salary: { basic_h: sal.basic_h, housing_h: sal.housing_h, transport_h: sal.transport_h, food_h: sal.food_h, other_h: sal.other_h },
+      housing_h: housing, ...(parts.length > 1 ? { pay_parts: parts.map((x) => ({ from: x.from, days: x.days, total_h: totalOf(x.sal) })) } : {}),
       absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_free_min: st.late_free_min, overtime_min: otMin,
       gosi: { ...g, saudi: !!p.saudi }, advances: adv, items: items.map((i) => ({ id: i.id, kind: i.kind, amount_h: i.amount_h, reason: i.reason })), notes },
   };
@@ -123,8 +148,9 @@ function writeLines(db, run) {
   const ins = db.prepare(`INSERT INTO hr_payrun_lines (run_id, staff_id, branch_id, department, basic_h, allowances_h, overtime_h, additions_h, absence_h, late_h, sick_h, other_ded_h, gosi_emp_h, gosi_er_h, advance_h, gross_h, net_h, detail)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   let gross = 0, ded = 0, net = 0, er = 0, n = 0;
+  const bulk = T.loadDays(db, monthStart(run.month), monthEnd(run.month));
   for (const sid of eligible(db, run.month)) {
-    const l = computeLine(db, sid, run.month, run.id, st);
+    const l = computeLine(db, sid, run.month, run.id, st, bulk);
     if (!l) continue;
     ins.run(run.id, sid, l.branch_id, l.department, l.basic_h, l.allowances_h, l.overtime_h, l.additions_h, l.absence_h, l.late_h, l.sick_h, l.other_ded_h, l.gosi_emp_h, l.gosi_er_h, l.advance_h, l.gross_h, l.net_h, JSON.stringify(l.detail));
     gross += l.gross_h; ded += l.gross_h - l.net_h; net += l.net_h; er += l.gosi_er_h; n++;
@@ -261,7 +287,7 @@ function bankFile(db, user, rid) {
   const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const head = ['Employee Number', 'Employee Name', 'National ID / Iqama', 'IBAN', 'Bank', 'Basic Salary', 'Housing Allowance', 'Other Earnings', 'Deductions', 'Net Salary', 'Payment Month'];
   const lines = rows.map((x) => {
-    const d = J(x.detail, {}), housing = round((d.salary.housing_h * d.paid_days) / 30);
+    const d = J(x.detail, {}), housing = d.housing_h ?? round((d.salary.housing_h * d.paid_days) / 30);
     return [x.staff_no, x.name_en || x.name, x.id_number, x.iban, x.bank_name || '', sar(x.basic_h), sar(housing), sar(x.allowances_h - housing + x.overtime_h + x.additions_h), sar(x.gross_h - x.net_h), sar(x.net_h), r.month].map(q).join(',');
   });
   audit(db, user, 'HR_PAY_VIEW', 'hr_payrun', r.id, `Bank file for ${r.month} made`);
@@ -365,13 +391,13 @@ function gratuity(wageH, start, end, reason = 'ENDED') {
   return { years: Math.round(years * 100) / 100, full_h: round(full), share, amount_h: round(full * share) };
 }
 function liabilityOn(db, day) {
-  const out = [];
-  for (const s of db.prepare("SELECT s.id, s.status, s.left_on, s.branch_id FROM staff s WHERE s.status='ACTIVE' OR s.left_on>?").all(day)) {
-    const p = T.internal.profileOf(db, s.id);
-    if (!p.start_date || p.start_date > day) continue;
-    const sal = salaryOn(db, s.id, day);
+  const out = [], pay = new Map();
+  for (const r of db.prepare('SELECT * FROM hr_salaries WHERE effective_from<=? ORDER BY effective_from, id').all(day)) pay.set(r.staff_id, r); // the last one counts
+  for (const s of db.prepare("SELECT s.id, s.branch_id, p.start_date FROM staff s JOIN hr_profiles p ON p.staff_id=s.id WHERE s.status='ACTIVE' OR s.left_on>?").all(day)) {
+    if (!s.start_date || s.start_date > day) continue;
+    const sal = pay.get(s.id);
     if (!sal) continue;
-    const g = gratuity(totalOf(sal), p.start_date, day);
+    const g = gratuity(totalOf(sal), s.start_date, day);
     out.push({ staff_id: s.id, branch_id: s.branch_id, ...g });
   }
   return out;
@@ -400,7 +426,7 @@ function settlementPreview(db, user, sidRaw, body) {
   const leavePay = round((leaveDays * wage) / 30);
   const advances = db.prepare('SELECT * FROM hr_advances WHERE staff_id=? AND paid_date IS NOT NULL').all(sid).map((a) => ({ id: a.id, h: a.amount_h - repaidOf(db, a.id) })).filter((a) => a.h > 0);
   const advH = advances.reduce((a, x) => a + x.h, 0);
-  return { staff_id: sid, last_day: last, reason, wage_h: wage, gratuity: g, leave_days: leaveDays, leave_pay_h: leavePay, advances, advances_h: advH, total_h: g.amount_h + leavePay - advH,
+  return { staff_id: sid, last_day: last, reason, wage_h: wage, gratuity: g, leave_days: leaveDays, leave_pay_h: leavePay, advances, advances_h: advH, custody_h: C.heldOf(db, sid), total_h: g.amount_h + leavePay - advH,
     note: 'The last month’s salary is paid in that month’s payroll.' };
 }
 function createSettlement(db, user, sidRaw, body) {
@@ -414,7 +440,7 @@ function createSettlement(db, user, sidRaw, body) {
 }
 function listSettlements(db, user) {
   payOnly(user);
-  return { settlements: db.prepare('SELECT x.*, s.staff_no, s.name FROM hr_settlements x JOIN staff s ON s.id=x.staff_id ORDER BY x.id DESC').all().map((x) => ({ ...x, detail: J(x.detail, {}) })) };
+  return { settlements: db.prepare('SELECT x.*, s.staff_no, s.name FROM hr_settlements x JOIN staff s ON s.id=x.staff_id ORDER BY x.id DESC').all().map((x) => ({ ...x, detail: J(x.detail, {}), custody_h: C.heldOf(db, x.staff_id) })) };
 }
 function stepSettlement(db, user, xId, body) {
   const x = db.prepare('SELECT * FROM hr_settlements WHERE id=?').get(id(xId, 'settlement'));
@@ -511,7 +537,8 @@ function attendanceReport(db, user, { month } = {}) {
   let ids;
   if (H.internal.canReadFiles(user)) ids = db.prepare("SELECT id FROM staff WHERE status='ACTIVE' ORDER BY staff_no").all().map((r) => r.id);
   else ids = H.internal.teamOf(db, myStaff(db, user));
-  const rows = ids.map((sid) => { const s = staffRow(db, sid); const v = T.monthView(db, sid, m); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
+  const bulk = T.loadDays(db, monthStart(m), monthEnd(m));
+  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
   // best first: fewest absences, then least lateness
   rows.sort((a, b) => a.absent_days - b.absent_days || a.late_min - b.late_min || a.missing_punch - b.missing_punch || a.name.localeCompare(b.name));
   return { month: m, rows };
@@ -528,7 +555,8 @@ function hrHome(db, user) {
     const b = T.board(db, user, {});
     out.board = b.totals;
     out.expiring = H.expiringDocuments(db, user, { days: 30 }).length;
-    out.waiting = isHr(user) ? db.prepare("SELECT kind, COUNT(*) n FROM hr_requests WHERE status='HR' GROUP BY kind").all() : [];
+    out.custody_left = C.leftHolding(db);
+    out.waiting = isHr(user) ? db.prepare(`SELECT r.kind, COUNT(*) n FROM hr_requests r WHERE ${H.internal.AT_HR} GROUP BY r.kind`).all() : [];
     out.phones = isHr(user) ? db.prepare("SELECT COUNT(*) n FROM hr_devices WHERE status='PENDING'").get().n : 0;
     out.docs_to_check = isHr(user) ? db.prepare("SELECT COUNT(*) n FROM hr_documents WHERE status='PENDING'").get().n : 0;
     out.last_run = canReadPay(user) ? db.prepare("SELECT id, month, status, net_h FROM hr_payruns WHERE status<>'CANCELLED' ORDER BY month DESC LIMIT 1").get() || null : undefined;

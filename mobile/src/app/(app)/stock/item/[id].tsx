@@ -16,7 +16,7 @@ import { color, space } from '@/lib/theme';
 
 export default function ItemLedger() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, lang } = useSession();
+  const { t, lang, user } = useSession();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['inventory', id], queryFn: () => api<Ledger>('GET', '/api/inventory/' + id) });
   const l = q.data;
@@ -58,6 +58,7 @@ export default function ItemLedger() {
               <Stat value={String(l.transactions.length)} label={t('Transactions')} />
             </Stats>
             {needsReorder(l.stock, l.item.reorder_level) ? <Note tone="warn">{t('Reorder now: stock {n} is at or below the reorder level ({level}).', { n: l.stock, level: l.item.reorder_level ?? 0 })}</Note> : null}
+            {user?.role === 'WAREHOUSE_MANAGER' ? <Button small label={t('Ask for a quotation')} icon="paper-plane" style={{ alignSelf: 'flex-start' }} onPress={() => router.push({ pathname: '/quotes/new', params: { item: String(l.item.id) } })} /> : null}
             <Card>
               <View style={[os.row, { alignItems: 'flex-end' }]}>
                 <View style={{ flex: 1 }}><Field label={t('Reorder at')} value={level} onChangeText={setLevel} keyboardType="number-pad" placeholder={t('no alert')} /></View>

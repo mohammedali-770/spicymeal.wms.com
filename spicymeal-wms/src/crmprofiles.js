@@ -3,6 +3,7 @@
 // LazyWait's own customer counters are not used: they are unreliable (brief 2.2).
 
 const C = require('./crmcore');
+const { insertMany } = require('./crmdata');
 
 const SPARE_BRANCH = '3zyPEoR9OsbZylNfMfnl', SAFWA = 'FT4jSQkd1Bjs18Mwasdq';
 /** Branch "###" counted as Safwa from 23 Aug to 18 Oct 2026 only (owner, 11 Nov 2026). */
@@ -15,8 +16,8 @@ function markShared(db, asOf) {
   const now = new Date().toISOString();
   db.tx(() => {
     db.prepare('DELETE FROM crm_shared').run();
-    const ins = db.prepare('INSERT INTO crm_shared (phone_hash, orders, active_days, decided_at) VALUES (?,?,?,?)');
-    for (const r of rows) if (C.isShared({ orders: r.n, activeDays: r.d, manual: r.m === null ? undefined : !!r.m })) ins.run(r.h, r.n, r.d, now);
+    insertMany(db, 'crm_shared', ['phone_hash', 'orders', 'active_days', 'decided_at'],
+      rows.filter((r) => C.isShared({ orders: r.n, activeDays: r.d, manual: r.m === null ? undefined : !!r.m })).map((r) => [r.h, r.n, r.d, now]));
   });
   return db.prepare('SELECT COUNT(*) n FROM crm_shared').get().n;
 }
@@ -28,8 +29,11 @@ function rebuild(db, asOf) {
     WHERE o.day<=? AND o.kind IN ('sale','zero') AND o.phone_hash IS NOT NULL AND o.phone_hash NOT IN (SELECT phone_hash FROM crm_shared)
     ORDER BY o.phone_hash, o.day`).all(asOf);
   const cat = new Map(db.prepare('SELECT menu_item_id, category FROM crm_menu').all().map((r) => [r.menu_item_id, r.category]));
-  const linesOf = db.prepare(`SELECT l.menu_item_id, l.quantity FROM crm_order_lines l JOIN crm_orders o ON o.order_ref=l.order_ref
-    WHERE o.phone_hash=? AND o.day<=? AND o.kind IN ('sale','zero') AND l.is_refunded=0`);
+  // what each customer bought, added up per meal: one query for everyone
+  const lines = new Map();
+  for (const r of db.prepare(`SELECT o.customer_key h, i.menu_item_id, SUM(i.quantity_m) quantity FROM lw_order_items i JOIN lw_orders o ON o.order_ref=i.order_ref JOIN crm_menu m ON m.menu_item_id=i.menu_item_id
+    WHERE o.cal_date<=? AND o.status='PAID' AND o.total_h>=0 AND o.customer_key IS NOT NULL AND i.is_refunded=0 AND lower(trim(m.category)) IN (${C.FAV_CATEGORIES.map(() => '?').join(',')})
+    GROUP BY o.customer_key, i.menu_item_id`).all(asOf, ...C.FAV_CATEGORIES)) { if (!lines.has(r.h)) lines.set(r.h, []); lines.get(r.h).push(r); }
   const by = new Map();
   for (const o of orders) { if (!by.has(o.h)) by.set(o.h, []); by.get(o.h).push(o); }
   const y365 = C.addDays(asOf, -364);
@@ -47,7 +51,7 @@ function rebuild(db, asOf) {
     profiles.push({ h, first: days[0], last: days[days.length - 1], visitDays: days.length, orders: os.length,
       rev: Math.round(rev * 100) / 100, rev365: Math.round(rev365 * 100) / 100, gross: Math.round(os.reduce((a, o) => a + o.total, 0) * 100) / 100,
       ...lc, top: C.topChannel(os.map((o) => o.channel || 'unknown')), home,
-      fav: C.favouriteMeal(linesOf.all(h, asOf), (id) => cat.get(id)), frequent: visits365 >= 8 ? 1 : 0, months, visits365 });
+      fav: C.favouriteMeal(lines.get(h) || [], (id) => cat.get(id)), frequent: visits365 >= 8 ? 1 : 0, months, visits365 });
   }
   // high spender: top 20% of last-365-day revenue among customers with any spend
   const spend = profiles.filter((p) => p.rev365 > 0).map((p) => p.rev365).sort((a, b) => b - a);
@@ -55,11 +59,10 @@ function rebuild(db, asOf) {
   const rq = C.quintiles(profiles.map((p) => -p.recency)), mq = C.quintiles(profiles.map((p) => p.rev));
   db.tx(() => {
     db.prepare('DELETE FROM crm_customers').run();
-    const ins = db.prepare(`INSERT INTO crm_customers (phone_hash, as_of, first_day, last_day, visit_days, orders, revenue, revenue_365, gross, usual_gap, cutoff, recency,
-      stage, top_channel, home_branch, favourite_item, high_spender, frequent, loyal, r, f, m) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    profiles.forEach((p, i) => ins.run(p.h, asOf, p.first, p.last, p.visitDays, p.orders, p.rev, p.rev365, p.gross, p.usualGap, p.cutoff, p.recency,
+    insertMany(db, 'crm_customers', ['phone_hash', 'as_of', 'first_day', 'last_day', 'visit_days', 'orders', 'revenue', 'revenue_365', 'gross', 'usual_gap', 'cutoff', 'recency',
+      'stage', 'top_channel', 'home_branch', 'favourite_item', 'high_spender', 'frequent', 'loyal', 'r', 'f', 'm'], profiles.map((p, i) => [p.h, asOf, p.first, p.last, p.visitDays, p.orders, p.rev, p.rev365, p.gross, p.usualGap, p.cutoff, p.recency,
       p.stage, p.top, p.home, p.fav, p.rev365 > 0 && p.rev365 >= cut ? 1 : 0, p.frequent, p.stage === 'active' && p.months >= 6 ? 1 : 0,
-      rq[i], C.frequencyBand(p.visitDays), mq[i]));
+      rq[i], C.frequencyBand(p.visitDays), mq[i]]));
   });
   return { customers: profiles.length, shared, orders: orders.length };
 }

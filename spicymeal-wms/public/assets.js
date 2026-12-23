@@ -42,7 +42,7 @@ async function Assets(main, _p, query) {
       <label class="f grow">Find<input class="input" name="q" value="${esc(f.q)}" placeholder="Code, name, plate or serial, brand"></label>
       <label class="f">Type<select class="input" name="type">${opt('', 'All types', f.type)}${opt('VEHICLE', 'Vehicles', f.type)}${opt('EQUIPMENT', 'Equipment', f.type)}${m.asset_types.map((t) => opt(t.code, t.label, f.type)).join('')}</select></label>
       <label class="f">Where<select class="input" name="place">${opt('', 'Everywhere', f.place)}${places.map(([k, l]) => opt(k, l, f.place)).join('')}</select></label>
-      <label class="f">Status<select class="input" name="status">${opt('LIVE', 'Not retired', f.status)}${opt('', 'All', f.status)}${Object.entries(A_STATE).map(([k, [l]]) => opt(k, l, f.status))}${opt('WARRANTY', 'Warranty ending', f.status)}</select></label>
+      <label class="f">Status<select class="input" name="status">${opt('LIVE', 'Not retired', f.status)}${opt('', 'All', f.status)}${Object.entries(A_STATE).map(([k, [l]]) => opt(k, l, f.status)).join('')}${opt('WARRANTY', 'Warranty ending', f.status)}</select></label>
     </form>
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr>${isSupv() ? '<th class="no-print"><input type="checkbox" id="aall" aria-label="Select all"></th>' : ''}<th>Code</th><th>Name</th><th>Where</th><th>Status</th><th>Warranty</th><th class="num">Open jobs</th><th class="num">Cost SAR</th></tr></thead>
@@ -83,10 +83,11 @@ async function Assets(main, _p, query) {
     if (!ids.length) return toast('Nothing to print', true);
     location.hash = '#/asset-labels?' + qs({ ids: ids.join(',') });
   };
-  $('#aadd', main).onclick = async () => { const r = await assetForm(m, drivers, null); if (r) location.hash = '#/assets/' + r.id; };
+  $('#aadd', main).onclick = async () => { const r = await equipmentForm(m, drivers, null); if (r) location.hash = '#/assets/' + r.id; };
 }
 
-async function assetForm(m, drivers, a) {
+// (bookkeeping.js has the form of a fixed asset, assetForm: every page script shares one set of names)
+async function equipmentForm(m, drivers, a) {
   let saved = null;
   const v = await formModal({ title: a ? `Edit ${a.code}` : 'Add vehicle or equipment', ok: 'Save',
     note: a ? '' : '<div class="note">Leave the asset code empty and the system gives the next one (EQ-0001 for equipment, VH-0001 for vehicles).</div>', fields: [
@@ -162,7 +163,7 @@ async function AssetDetail(main, { id }) {
   if (!sup) return;
   const m = await mMeta();
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
-  bind('#aedit', async () => { const drivers = await GET('/api/drivers'); if (await assetForm(m, drivers, a)) router(); });
+  bind('#aedit', async () => { const drivers = await GET('/api/drivers'); if (await equipmentForm(m, drivers, a)) router(); });
   bind('#amove', () => formModal({ title: `Move ${a.code}`, ok: 'Move', fields: [
     { name: 'location_type', label: 'Move to', value: a.location_type, options: Object.entries(LOC_LABEL) },
     { name: 'branch_id', label: 'Branch (if moved to a branch)', value: a.branch_id || '', options: [['', '—'], ...m.branches.map((b) => [b.id, b.branch_name])] },

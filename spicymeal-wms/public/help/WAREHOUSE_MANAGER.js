@@ -269,6 +269,56 @@ H("supplier", "WAREHOUSE_MANAGER", {
     ["On a phone, the barcode button scans the item.","على الجوال، زر الباركود يمسح الصنف."]
   ],
 });
+H("quotes", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["Quotation Requests","طلبات عروض الأسعار"],
+  what: ["The prices you asked suppliers for on WhatsApp, and what they answered.","الأسعار التي طلبتها من الموردين عبر واتساب، وردودهم."],
+  steps: [
+    ["Tap **Ask for a quotation** to ask one or more suppliers for a price.","اضغط **اطلب عرض سعر** لطلب السعر من مورد أو أكثر.","a[href=\"#/quotes/new\"]"],
+    ["The **Status** shows whether you are waiting for a price, have one, or already ordered.","توضح **الحالة** هل تنتظر السعر أم وصل أم تم الطلب."],
+    ["Tap a request to read the answer and save the price.","اضغط على الطلب لقراءة الرد وحفظ السعر."]
+  ],
+  tips: [
+    ["You can also start from a low item in **Inventory**, **Stock alerts** or **Suggested orders**.","يمكنك البدء أيضًا من صنف منخفض في **المخزون** أو **تنبيهات المخزون** أو **طلبات مقترحة**."],
+    ["Nothing is sent to a supplier until you press Send.","لا يُرسل شيء إلى أي مورد حتى تضغط إرسال."]
+  ],
+});
+H("quotes/new", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["Ask for a quotation","اطلب عرض سعر"],
+  what: ["Ask suppliers for a price. Each one gets a WhatsApp message with only the items they sell.","اطلب السعر من الموردين. تصل إلى كل منهم رسالة واتساب فيها الأصناف التي يبيعها فقط."],
+  steps: [
+    ["Pick the items and, if you know it, the **Quantity**.","اختر الأصناف، و**الكمية** إن كنت تعرفها.","#ql"],
+    ["Under **Send to**, untick a supplier you do not want to ask.","ضمن **إرسال إلى** أزل العلامة عن المورد الذي لا تريد سؤاله.","#qsup"],
+    ["Press **Send on WhatsApp**.","اضغط **إرسال عبر واتساب**.","#qsend"]
+  ],
+  tips: [
+    ["If an item has no supplier, press **Add its supplier** on its line.","إذا لم يكن للصنف مورد فاضغط **أضف مورده** في سطره."]
+  ],
+});
+H("quotes/:id", "FACTORY WAREHOUSE_MANAGER ADMIN", {
+  title: ["Quotation request","طلب عرض سعر"],
+  what: ["One request: the message, the supplier’s answers and the price.","طلب واحد: الرسالة وردود المورد والسعر."],
+  steps: [
+    ["While the company WhatsApp is not connected, the manager presses **Open WhatsApp**, sends the text, then presses **I sent it**.","ما دام واتساب الشركة غير مربوط، يضغط المدير **فتح واتساب** ويرسل النص ثم يضغط **أرسلتها**."],
+    ["When the price comes, the manager presses **Enter the price** and compares it with the last price paid and other suppliers.","عند وصول السعر يضغط المدير **أدخل السعر** ويقارنه بآخر سعر مدفوع وبالموردين الآخرين."],
+    ["**Create purchase order** opens an order with this supplier, items and prices already filled in.","**إنشاء أمر شراء** يفتح أمرًا معبأ بهذا المورد والأصناف والأسعار."]
+  ],
+  tips: [
+    ["You can answer the supplier here for 24 hours after their last message; WhatsApp does not allow it later.","يمكن الرد على المورد من هنا خلال 24 ساعة من آخر رسالة له؛ وبعدها لا يسمح واتساب بذلك."]
+  ],
+});
+H("item-suppliers", "FACTORY WAREHOUSE_MANAGER ADMIN", {
+  title: ["Item Suppliers","موردو الأصناف"],
+  what: ["Who sells each item, and the WhatsApp number to ask for a price.","من يبيع كل صنف، ورقم الواتساب لطلب السعر."],
+  steps: [
+    ["Press **Add supplier** on an item and enter the name, WhatsApp number and contact person.","اضغط **إضافة مورد** عند الصنف وأدخل الاسم ورقم الواتساب والشخص المسؤول."],
+    ["To fill many at once, press **Download Excel**, fill it in and use **Upload Excel**.","لتعبئة أصناف كثيرة دفعة واحدة اضغط **تنزيل Excel** وعبّئه ثم استخدم **رفع Excel**.","#isdown"],
+    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"]
+  ],
+  tips: [
+    ["The first supplier of an item is used for **Suggested orders**.","المورد الأول للصنف هو المستخدم في **طلبات مقترحة**."],
+    ["An uploaded file only adds suppliers; it never removes any.","الملف المرفوع يضيف الموردين فقط ولا يحذف أحدًا."]
+  ],
+});
 H("po", "FACTORY WAREHOUSE_MANAGER", {
   title: ["Purchase Orders","أوامر الشراء"],
   what: ["Your orders to suppliers, from draft to delivery, with suggestions of what to order.","طلباتك من الموردين من المسودة حتى التسليم، مع اقتراحات لما يجب طلبه."],
@@ -597,6 +647,87 @@ H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
     ["If the supervisor rejects the job, the reason is shown at the top.","إذا رفض المشرف العمل يظهر السبب في الأعلى."],
     ["Notes cannot be added to rejected or cancelled jobs.","لا يمكن إضافة ملاحظات إلى عمل مرفوض أو ملغى."]
   ],
+});
+H("hr/requests", "*", {
+  title: ["Requests","الطلبات"],
+  what: ["Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.","الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا."],
+  steps: [
+    ["**Waiting for me** shows only what you can decide now. Open a request to see the balance and who else is away.","**بانتظاري** تعرض فقط ما يمكنك قراره الآن. افتح الطلب لترى الرصيد ومن الغائب أيضًا."],
+    ["Press **Approve** or **Refuse**. A refusal needs a reason; the person sees it.","اضغط **موافقة** أو **رفض**. الرفض يحتاج سببًا يراه الموظف."],
+    ["For overtime you can approve fewer minutes than asked, with the reason.","في العمل الإضافي يمكنك اعتماد دقائق أقل من المطلوب مع ذكر السبب."]
+  ],
+  tips: [
+    ["Nobody can approve their own request.","لا أحد يعتمد طلبه بنفسه."],
+    ["When the manager has left or has no login, HR can decide straight away.","إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة."]
+  ],
+});
+H("hr/board", "*", {
+  title: ["Attendance today","الحضور اليوم"],
+  what: ["Everyone on the schedule for one day, with when they came and left.","كل من في الجدول ليوم واحد، مع وقت حضوره وانصرافه."],
+  steps: [
+    ["Choose the date and press **Show**. **Not in yet** means the shift has started and there is no punch.","اختر التاريخ واضغط **عرض**. **لم يحضر بعد** تعني أن الفترة بدأت ولا توجد بصمة."],
+    ["Open a person to see the whole month. Press **Fix a day** when a punch is missing or wrong.","افتح الموظف لترى الشهر كله. اضغط **تصحيح يوم** عند نقص بصمة أو خطئها."]
+  ],
+  tips: [
+    ["Someone with two shifts in a day is shown once, for both shifts together.","من له فترتان في اليوم يظهر مرة واحدة للفترتين معًا."]
+  ],
+});
+H("me/clock", "*", {
+  title: ["Clock In & Out","الحضور والانصراف"],
+  what: ["Record when you start and finish. Your location and a selfie are taken when you press the button, not at any other time.","سجّل بداية عملك ونهايته. يُؤخذ موقعك وصورتك عند ضغط الزر فقط، وليس في أي وقت آخر."],
+  steps: [
+    ["Be at your workplace, press **Clock in** and take the selfie. Allow location and camera when the phone asks.","كن في مكان عملك، واضغط **تسجيل الحضور** والتقط الصورة. اسمح بالموقع والكاميرا عندما يسألك الهاتف."],
+    ["Press **Clock out** when you leave.","اضغط **تسجيل الانصراف** عند المغادرة."],
+    ["No internet? The punch is kept on the phone and sent by itself later.","لا يوجد إنترنت؟ تُحفظ البصمة على الهاتف وتُرسل تلقائيًا لاحقًا."]
+  ],
+  tips: [
+    ["Below the button you see your shifts for the next two weeks.","تحت الزر ترى فتراتك للأسبوعين القادمين."],
+    ["Forgot to press? Ask for a fix in **My Attendance**.","نسيت الضغط؟ اطلب تصحيحًا من **حضوري**."]
+  ],
+});
+H("me/attendance", "*", {
+  title: ["My Attendance","حضوري"],
+  what: ["Each day of the month: on time, late, absent or a missing punch.","كل يوم في الشهر: في الوقت أو متأخر أو غائب أو بصمة ناقصة."],
+  steps: [
+    ["Choose the month and press **Show**.","اختر الشهر واضغط **عرض**."],
+    ["Press **Ask for a fix** when a day is wrong. Give the right time and the reason.","اضغط **طلب تصحيح** عندما يكون يوم ما خاطئًا. اكتب الوقت الصحيح والسبب."]
+  ],
+  tips: [
+    ["The first punches always stay on record.","البصمات الأصلية تبقى دائمًا في السجل."]
+  ],
+});
+H("me/leave", "*", {
+  title: ["My Leave","إجازاتي"],
+  what: ["What leave you have, and your requests.","رصيد إجازاتك وطلباتك."],
+  steps: [
+    ["Press **Ask for leave**, choose the type, the first day and the last day.","اضغط **طلب إجازة**، واختر النوع وأول يوم وآخر يوم."],
+    ["For sick leave, add the medical report.","للإجازة المرضية أرفق التقرير الطبي."],
+    ["Your manager decides first, then HR. The bell tells you the answer.","يقرر مديرك أولًا ثم الموارد البشرية، ويخبرك الجرس بالقرار."]
+  ],
+  tips: [
+    ["Approved leave shows in the schedule: you get no shifts on those days.","تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام."]
+  ],
+});
+H("me/payslips", "*", {
+  title: ["My Payslips","قسائم راتبي"],
+  what: ["A payslip for each month, after the CFO approves the payroll.","قسيمة راتب لكل شهر بعد اعتماد المدير المالي للمسير."],
+  steps: [
+    ["Open a month to see your pay, each deduction with its reason, and what was paid.","افتح الشهر لترى راتبك وكل خصم مع سببه والمبلغ المصروف."],
+    ["Something wrong? Ask HR. A correction is made in the next month.","هل يوجد خطأ؟ راجع الموارد البشرية. يكون التصحيح في الشهر التالي."]
+  ],
+  tips: [
+    ["Only you, HR, accounts and the CFO can see it.","لا يراها إلا أنت والموارد البشرية والحسابات والمدير المالي."]
+  ],
+});
+H("me/requests", "*", {
+  title: ["My Requests","طلباتي"],
+  what: ["Advances, letters and your documents.","السلف والخطابات ومستنداتك."],
+  steps: [
+    ["**Ask for an advance**: write the amount and over how many months it is repaid from your salary.","**طلب سلفة**: اكتب المبلغ وعدد الأشهر التي يُسدد خلالها من راتبك."],
+    ["**Ask for a letter**: a salary certificate, an employment letter or an experience letter. HR issues it.","**طلب خطاب**: شهادة راتب أو خطاب تعريف بالعمل أو شهادة خبرة. تصدره الموارد البشرية."],
+    ["**Upload a renewed document** when you get a new Iqama, passport or health card.","**رفع مستند مجدَّد** عندما تستلم إقامة أو جوازًا أو شهادة صحية جديدة."]
+  ],
+  tips: [],
 });
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],

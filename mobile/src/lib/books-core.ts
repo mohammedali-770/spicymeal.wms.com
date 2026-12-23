@@ -95,6 +95,16 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   const j = path.match(/^#\/journals\/(\d+)$/);
   if (j) return { pathname: '/books/jv/[id]', params: { id: j[1] } };
   if (path === '#/journals/new') return canBook(role) ? { pathname: '/books/jv-new', params } : { pathname: '/books/journals', params: {} };
+  // Month-End is for accounts and the CFO; the till screens for those who see at least one of their tabs
+  if (path === '#/periods') return canBook(role) ? { pathname: '/books/periods', params } : null;
+  if (path === '#/lazywait') {
+    const tabs = lwTabs(role);
+    if (!tabs.length) return null;
+    // bringing in a file and the setup are the CFO's and the administrator's
+    if (params.tab === 'import' || params.tab === 'setup') return role === 'ACCOUNTANT' ? { pathname: '/books/lazywait', params: { tab: tabs[0][0] } } : { pathname: `/books/lazywait-${params.tab}`, params: {} };
+    if (params.tab && !tabs.some(([k]) => k === params.tab)) return { pathname: '/books/lazywait', params: { ...params, tab: tabs[0][0] } };
+    return { pathname: '/books/lazywait', params };
+  }
   const to = ({ '#/books': '/books', '#/balance-sheet': '/books/balance-sheet', '#/profit-loss': '/books/profit-loss', '#/cash-flow': '/books/cash-flow',
     '#/trial-balance': '/books/trial-balance', '#/gl-account': '/books/account', '#/gl-journal': '/books/journal',
     '#/branch-results': '/books/branch-results', '#/profit-plan': '/books/profit-plan', '#/parties': '/books/parties', '#/party': '/books/party', '#/vat': '/books/vat',
@@ -264,12 +274,15 @@ export interface Aging { date: string; rows: AgingRow[]; totals: Record<string, 
 export interface Statement { customer: Customer; from: string | null; to: string; opening_h: number; closing_h: number; moves: { date: string; ref: string; kind: string; id: number; amount_h: number; balance_h: number; einvoice_no?: string | null; reference?: string | null }[]; company: Company }
 export interface InvLine { description: string; quantity: string; unit_price: string; vat_rate: string }
 // what the invoice comes to, line by line, the way the server works it out (amount rounded, VAT rounded per line)
-export function invTotals(lines: InvLine[]) {
+// a plain number from what was typed: Arabic digits and separators become what the server reads
+const plainNum = (v: string) => String(v ?? '').replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
+// an empty VAT % is the company's rate (rateBp, in hundredths of a percent), as the server takes it
+export function invTotals(lines: InvLine[], rateBp = 1500) {
   let sub = 0, vat = 0, bad = false;
   const amounts = lines.map((l) => {
-    const q = Number(String(l.quantity).replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.'));
-    const p = parseSar(l.unit_price), r = Number(String(l.vat_rate).replace('٫', '.'));
-    if ((l.unit_price.trim() && Number.isNaN(p)) || (l.quantity.trim() && !Number.isFinite(q)) || (l.vat_rate.trim() && !Number.isFinite(r))) bad = true;
+    const q = Number(plainNum(l.quantity));
+    const p = parseSar(l.unit_price), r = l.vat_rate.trim() ? Number(plainNum(l.vat_rate)) : rateBp / 100;
+    if ((l.unit_price.trim() && Number.isNaN(p)) || (l.quantity.trim() && !Number.isFinite(q)) || !Number.isFinite(r)) bad = true;
     const a = Math.round((Number.isFinite(q) ? q : 0) * (p && !Number.isNaN(p) ? p : 0)), v = Math.round((a * (Number.isFinite(r) ? r : 0)) / 100);
     sub += a; vat += v;
     return a;
@@ -278,7 +291,7 @@ export function invTotals(lines: InvLine[]) {
 }
 export const invSend = (lines: InvLine[]) => lines.filter((l) => l.description.trim() || l.unit_price.trim()).map((l) => {
   const p = parseSar(l.unit_price);
-  return { description: l.description.trim(), quantity: l.quantity.trim(), unit_price: p == null || Number.isNaN(p) ? l.unit_price.trim() : (p / 100).toFixed(2), vat_rate: l.vat_rate.trim() };
+  return { description: l.description.trim(), quantity: plainNum(l.quantity), unit_price: p == null || Number.isNaN(p) ? l.unit_price.trim() : (p / 100).toFixed(2), vat_rate: plainNum(l.vat_rate) };
 });
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 // a printable invoice or credit note (shared as an HTML file to print or save as PDF)
@@ -295,3 +308,95 @@ export function invoiceHtml(i: CustInvoice, t: (p: string) => string, ar: boolea
 <tr><td colspan="4" class="n">${esc(t('Before VAT'))}</td><td class="n">${n(i.subtotal_h)}</td></tr><tr><td colspan="4" class="n">${esc(t('VAT'))}</td><td class="n">${n(i.vat_h)}</td></tr><tr class="tot"><td colspan="4" class="n">${esc(t('Total'))}</td><td class="n">${n(i.total_h)}</td></tr></tbody></table>
 ${i.notes ? `<p>${esc(i.notes)}</p>` : ''}${i.status === 'CANCELLED' ? `<p><b>${esc(t('Cancelled'))}</b>: ${esc(i.cancel_reason ?? '')}</p>` : ''}</body></html>`;
 }
+
+// ── till sales and till closings from LazyWait (#/lazywait), and Month-End (#/periods) ──
+// The CFO and the administrator see every tab; accounts review the till closings and the cashiers only.
+export const LW_TABS: [string, string][] = [['report', 'Branch report'], ['items', 'Menu items'], ['sales', 'Sales by day'], ['closings', 'Till closings'], ['cashiers', 'Cashiers']];
+export const lwTabs = (role?: string) => (role === 'ACCOUNTANT' ? LW_TABS.filter(([k]) => k === 'closings' || k === 'cashiers') : role === 'CFO' || role === 'ADMIN' ? LW_TABS : []);
+export interface LwBranchOpt { lw_id: string; branch_name: string | null; name_en: string | null; ignored?: boolean | number }
+export interface LwPeriod { from: string; to: string; all_branches: LwBranchOpt[] }
+export interface LwName { branch_name?: string | null; lw_name?: string | null; name_en?: string | null; lw_branch?: string; matched?: boolean }
+export const lwName = (r: LwName) => r.branch_name || r.lw_name || r.name_en || r.lw_branch || '';
+export interface LwOverview extends LwPeriod {
+  settings: { book: boolean; book_from: string | null }; can: { settings: boolean }; warnings: { kind?: string; text: string; names?: string[] }[];
+  last_import: { imported_at: string; date_from: string; date_to: string; source: string } | null;
+  totals: { net_h: number; vat_h: number; gross_h: number; orders: number; cash_diff_h: number; gap_h: number; closed_sales_h: number };
+  branches: (LwName & { lw_branch: string; days: number; orders: number; net_h: number; vat_h: number; gross_h: number; cash_diff_h: number })[];
+  rows: (LwName & { business_date: string; order_count: number; net_h: number; vat_h: number; gross_h: number; gap_h: number; closings: number; closed_sales_h: number; cash_diff_h: number; refund_count: number; refunds_h: number; void_count: number; voids_h: number })[];
+}
+export interface LwClosing extends LwName {
+  closing_id: string; business_date: string; terminal: string | null; opened_at: string | null; closed_at: string | null; cashier: string | null;
+  sales_h: number | null; cash_system_h: number | null; cash_counted_h: number | null; cash_diff_h: number | null; cards_system_h: number | null; other_system_h: number | null;
+  tenders: { name: string; amount_h: number }[]; reason: string | null; review: 'OK' | 'HR' | null; review_note: string | null; reviewed_by_name: string | null; reviewed_at: string | null; hr_action: string | null;
+}
+export interface LwClosings extends LwPeriod { rows: LwClosing[]; can: { review: boolean }; totals: { sales_h: number; short_h: number; over_h: number; todo: number; hr: number } }
+export interface LwCashier { cashier: string; watch: boolean; branches: string[]; closings: number; sales_h: number; short_n: number; short_share: number; short_h: number; worst_h: number; over_n: number; over_h: number; no_reason_n: number; hr_n: number; last: string }
+export interface LwCashiers extends LwPeriod { rows: LwCashier[] }
+export interface LwItem { name: string; units: number; net_h: number; share: number; cum_share: number; avg_h: number; branches: number; change: number | null; refunded: number }
+export interface LwItems extends LwPeriod {
+  branch: string | null; totals: { count: number; units: number; net_h: number; top_share: number; items_for_80: number; days: number; days_with: number; sales_net_h: number };
+  items: LwItem[]; prev: { has: boolean; from: string; to: string }; branches: (LwName & { lw_branch: string; net_h: number; top: { name: string; share: number; units: number }[] })[];
+}
+export interface LwCell { amount_h: number; orders: number }
+export interface LwSplit { pay: Record<string, LwCell>; source: Record<string, LwCell>; type: Record<string, LwCell> }
+export interface LwReport extends LwPeriod {
+  branch: string | null; columns: { pay: string[]; source: string[]; type: string[] };
+  totals: LwSplit & { days: number; detail_days: number; orders: number; net_h: number; vat_h: number; gross_h: number; refunds_h: number; voids_h: number };
+  branches: (LwName & LwSplit & { lw_branch: string; days: number; detail_days: number; orders: number; net_h: number; vat_h: number; gross_h: number; refunds_h: number; voids_h: number })[];
+  days: (LwSplit & { date: string; orders: number; gross_h: number })[];
+}
+export const LW_REVIEW: Record<string, [string, 'ok' | 'bad' | 'plain']> = { OK: ['Fine', 'ok'], HR: ['Sent to HR', 'bad'], todo: ['Not reviewed yet', 'plain'] };
+// the usual groups the website names (translated); a group the CFO named stays as written
+export const LW_GROUPS = ['Cash', 'Geidea', 'Locate', 'Online card', 'Card terminal', 'Coupons', 'Till (walk-in)', 'Call centre', 'Locate app', 'Online ordering', 'Pickup', 'Delivery', 'Delivery (own drivers)', 'Dine in'];
+// delivery sales: the "Delivery" order type and the in-house drivers' order types added together
+export function lwDelivery(type: Record<string, LwCell>): LwCell | null {
+  let out: LwCell | null = null;
+  for (const [k, c] of Object.entries(type)) if (/^Delivery/.test(k)) out = out ? { amount_h: out.amount_h + c.amount_h, orders: out.orders + c.orders } : { ...c };
+  return out;
+}
+export const lwAvg = (x: { gross_h: number; orders: number }) => (x.orders ? Math.round(x.gross_h / x.orders) : 0);
+// a closing can be reviewed while it has amounts and HR has not acted on it yet
+export const lwCanReview = (x: LwClosing) => x.sales_h != null && !x.hr_action;
+export const pct1 = (x: number) => `${(100 * x).toFixed(1)}%`;
+export const chg = (c: number | null) => (c == null ? '' : `${c > 0 ? '+' : ''}${(100 * c).toFixed(0)}%`);
+
+export interface Period { month: string; future: boolean; current: boolean; locked: boolean; open_orders: number; not_received: number; unchecked_invoices: number;
+  locked_at: string | null; locked_by_name: string | null; unlocked_at: string | null; unlocked_by_name: string | null; unlock_reason: string | null }
+// what is still open in a month before closing it
+export const periodWarnings = (p: Period): [string, number][] =>
+  ([['{n} order(s) not accepted', p.open_orders], ['{n} order(s) not received', p.not_received], ['{n} invoice(s) not checked', p.unchecked_invoices]] as [string, number][]).filter(([, n]) => n);
+// the server's warnings carry their count in the text: the app words them in either language
+export function lwWarning(w: { kind?: string; text: string }): [string, Record<string, number>] {
+  const n = Number(/^\d+/.exec(w.text)?.[0] ?? 0);
+  if (w.kind === 'UNMATCHED') return ['{n} LazyWait branch(es) are not matched to a branch here', { n }];
+  if (w.kind === 'GAP') return ['{n} branch day(s) where gross sales are not net sales plus VAT', { n }];
+  return [w.text, {}];
+}
+
+// ── bringing in a LazyWait file, and the till setup (the website's #/lazywait?tab=import and ?tab=setup) ──
+export interface LwImportRow { id: number; source: string; file_name: string | null; date_from: string; date_to: string; day_count: number; closing_count: number; added_count: number; changed_count: number; imported_at: string; by_name: string | null }
+export interface LwCheck {
+  saved: boolean;
+  summary: { days: number; closings: number; added: number; changed: number; unchanged: number; problems: string[]; date_from: string | null; date_to: string | null };
+  branches: { lw_id: string; name_en: string | null; branch_id: number | null; branch_name: string | null; ignored: boolean; new?: boolean; days: number; closings: number; gross_h: number; net_h: number; vat_h: number; cash_diff_h: number }[];
+}
+export interface LwGroup { name: string; amount_h: number; orders?: number; group: string; default_group: string; changed: boolean }
+export interface LwSettings {
+  book: boolean; book_from: string | null; first_day: string | null; push_key_at: string | null; can: { settings: boolean };
+  tenders: { ref: string; kind: 'CARD' | 'OTHER'; name: string; amount_h: number; account_id: number | null }[];
+  defaults: Record<string, Acc & { id: number }>; accounts: (Acc & { id: number })[];
+  groups: { pay: LwGroup[]; source: LwGroup[]; type: LwGroup[] };
+  branches: { lw_id: string; name_en: string | null; name_ar: string | null; branch_id: number | null; ignored: number | boolean }[];
+  our_branches: { id: number; branch_name: string }[];
+}
+// a LazyWait sales file read on the phone: the JSON in it, or why it is not one
+export function readLwFile(text: string): { data: unknown } | { problem: string } {
+  try { const data = JSON.parse(text.replace(/^\uFEFF/, '')); return data && typeof data === 'object' && !Array.isArray(data) ? { data } : { problem: 'This file is not a LazyWait sales file' }; }
+  catch { return { problem: 'This file is not a LazyWait sales file' }; }
+}
+// a branch's choice in the setup: a branch id, IGNORE ("not one of our restaurants") or '' (not matched yet)
+export const lwBranchChoice = (b: { branch_id: number | null; ignored: number | boolean }) => (b.ignored ? 'IGNORE' : b.branch_id ? String(b.branch_id) : '');
+export const lwBranchRows = (branches: LwSettings['branches'], pick: Record<string, string>) =>
+  branches.map((b) => { const v = pick[b.lw_id] ?? lwBranchChoice(b); return { lw_id: b.lw_id, ignored: v === 'IGNORE', branch_id: v === 'IGNORE' ? '' : v }; });
+// a group typed in Arabic is saved under its English name, so the report shows it in either language
+export const lwGroupEn = (typed: string, tr: (s: string) => string) => { const v = typed.trim(); return LW_GROUPS.find((g) => tr(g) === v) ?? v; };

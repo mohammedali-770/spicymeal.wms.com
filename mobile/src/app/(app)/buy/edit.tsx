@@ -10,10 +10,11 @@ import { SupplierPick } from '@/components/BuyUi';
 import { Choose } from '@/components/Choose';
 import { DateTimeField } from '@/components/DateTimeField';
 import { ActionBar, Failed, os } from '@/components/OrdersUi';
-import { Button, Card, Field, Loading, Screen, T, TopBar } from '@/components/ui';
+import { Button, Card, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { parseSar, readPoLines, sarIn, type Hints, type Po, type PoDraftLine, type Suggestions } from '@/lib/buy-core';
 import { riyadhToday } from '@/lib/inbox-core';
+import { poFromQuote, type Quote } from '@/lib/quotes-core';
 import { sar } from '@/lib/stock-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -22,13 +23,15 @@ let key = 1;
 const blank = (): PoDraftLine => ({ key: key++, item: '', qty: '', price: '' });
 
 export default function POEditor() {
-  const p = useLocalSearchParams<{ id?: string; suggest?: string }>();
+  const p = useLocalSearchParams<{ id?: string; suggest?: string; quote?: string }>();
   const { t, user } = useSession();
   const qc = useQueryClient();
   const today = user?.today ?? riyadhToday();
   const hints = useQuery({ queryKey: ['po', 'hints'], queryFn: () => api<Hints>('GET', '/api/po/hints') });
   const po = useQuery({ queryKey: ['po', 'one', p.id], queryFn: () => api<Po>('GET', '/api/po/' + p.id), enabled: !!p.id });
   const sug = useQuery({ queryKey: ['po', 'suggestions'], queryFn: () => api<Suggestions>('GET', '/api/po/suggestions'), enabled: p.suggest !== undefined && !p.id });
+  // From a quotation: the supplier and the quoted prices fill the order.
+  const quote = useQuery({ queryKey: ['quotes', 'one', p.quote], queryFn: () => api<Quote>('GET', '/api/quotes/' + Number(p.quote)), enabled: !!p.quote && !p.id });
   const [supplier, setSupplier] = useState('');
   const [expected, setExpected] = useState('');
   const [note, setNote] = useState('');
@@ -38,7 +41,7 @@ export default function POEditor() {
   // What the form held when it opened, to ask before leaving with unsaved changes.
   const snap = () => JSON.stringify([supplier.trim(), expected, note.trim(), lines.map((l) => [l.item, l.qty, l.price]).filter((l) => l.some(Boolean))]);
   const base = useRef<string | null>(null);
-  useEffect(() => { if (base.current === null && (started || (!p.id && p.suggest === undefined))) base.current = snap(); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (base.current === null && (started || (!p.id && p.suggest === undefined && !p.quote))) base.current = snap(); }); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = base.current !== null && base.current !== snap();
   const leave = () => {
     const go = () => (router.canGoBack() ? router.back() : router.replace('/buy'));
@@ -54,12 +57,16 @@ export default function POEditor() {
       setSupplier(po.data.supplier_name); setExpected(po.data.expected_date ?? ''); setNote(po.data.notes ?? '');
       setLines(po.data.lines.map((l) => ({ key: key++, item: String(l.item_id), qty: String(l.quantity), price: sarIn(l.unit_price_h) })));
       setStarted(true);
+    } else if (!p.id && p.quote && quote.data) {
+      setSupplier(quote.data.supplier_name);
+      setLines(poFromQuote(quote.data).map((l) => ({ key: key++, item: l.item, qty: l.qty, price: sarIn(l.price_h) })));
+      setStarted(true);
     } else if (!p.id && p.suggest !== undefined && sug.data) {
       const g = sug.data.groups.find((x) => (x.supplier_id ?? 0) === Number(p.suggest));
       if (g) { setSupplier(g.supplier_name ?? ''); setLines(g.lines.map((l) => ({ key: key++, item: String(l.item_id), qty: String(l.suggested), price: sarIn(l.price_h) }))); }
       setStarted(true);
     }
-  }, [p.id, p.suggest, po.data, sug.data, started]);
+  }, [p.id, p.suggest, p.quote, po.data, sug.data, quote.data, started]);
 
   const h = hints.data;
   const byId = new Map((h?.items ?? []).map((i) => [String(i.id), i]));
@@ -78,10 +85,11 @@ export default function POEditor() {
   const send = async (place: boolean) => {
     setBusy(place ? 'place' : 'save');
     try {
-      const body = { supplier_name: supplier.trim(), expected_date: expected || null, notes: note, place, lines: r.lines };
+      const body = { supplier_name: supplier.trim(), expected_date: expected || null, notes: note, place, quote_id: p.quote && !p.id ? Number(p.quote) : undefined, lines: r.lines };
       const saved = await api<{ id: number; number: string; status: string }>(p.id ? 'PUT' : 'POST', p.id ? '/api/po/' + p.id : '/api/po', body);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await qc.invalidateQueries({ queryKey: ['po'] });
+      if (p.quote) await qc.invalidateQueries({ queryKey: ['quotes'] }); // the quotation is now ordered
       Alert.alert(!place ? t('Draft saved') : saved.status === 'PENDING_APPROVAL' ? t('{n} sent for approval', { n: saved.number }) : t('{n} approved — send it to the supplier', { n: saved.number }));
       router.replace({ pathname: '/buy/po/[id]', params: { id: String(saved.id) } });
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(''); }
@@ -90,8 +98,8 @@ export default function POEditor() {
     t('Total SAR {v}.', { v: sar(r.total) }) + ' ' + t(over ? 'It goes to the administrator for approval first.' : 'It is approved straight away and ready to send to the supplier.'),
     [{ text: t('Cancel'), style: 'cancel' }, { text: t('Place order'), onPress: () => { void send(true); } }]);
 
-  const loading = hints.isPending || (!!p.id && po.isPending) || (p.suggest !== undefined && !p.id && sug.isPending);
-  const err = hints.error ?? po.error ?? sug.error;
+  const loading = hints.isPending || (!!p.id && po.isPending) || (p.suggest !== undefined && !p.id && sug.isPending) || (!!p.quote && !p.id && quote.isPending);
+  const err = hints.error ?? po.error ?? sug.error ?? quote.error;
   const ok = !r.bad && r.lines.length > 0 && !!supplier.trim();
   return (
     <Screen>
@@ -100,6 +108,7 @@ export default function POEditor() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 30 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <T muted>{t('What you want the supplier to deliver')}</T>
+            {quote.data && !p.id ? <Note>{t('Filled in from quotation {n}. Check the quantities before you place the order.', { n: quote.data.number })}</Note> : null}
             <Card>
               <SupplierPick value={supplier} onChange={setSupplier} suppliers={h.suppliers} />
               <View style={[os.row, { alignItems: 'center' }]}>

@@ -32,7 +32,7 @@ export default function NewCustInvoice() {
   const [lines, setLines] = useState<InvLine[] | null>(null);
   const [busy, setBusy] = useState(false);
   const ls = lines ?? [blank()];
-  const tot = invTotals(ls);
+  const tot = invTotals(ls, base.data?.company.vat_rate_bp ?? 1500);
   const dirty = !!lines?.some((l) => l.description || l.unit_price) || !!einv || !!notes;
   const release = useLeaveGuard(dirty && !busy, 'Leave without saving?', 'The invoice is not saved.');
   const set = (i: number, k: keyof InvLine, v: string) => setLines(ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));

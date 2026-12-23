@@ -30,13 +30,14 @@ export interface PersonFile {
   profile: Profile | null; can: { edit: boolean; pay: boolean }; salaries?: Salary[];
   logins: { id: number; name: string; username: string; role: string }[]; documents: StaffDoc[]; team: { id: number; name: string }[];
   devices?: { label: string | null; status: string; decided_at: string | null; created_at: string }[]; history: { at: string; by_name: string | null; summary: string }[];
+  custody?: Custody;
 }
 export interface MonthState { closed: boolean; ended: boolean; record: { closed_by_name: string; closed_at: string } | null; waiting: unknown[] }
 export interface MonthRow { staff_id: number; staff_no: string; name: string; place: string | null; worked_h: number; late_days: number; late_min: number; absent_days: number; missing_punch: number; leave_days: number; overtime_min: number }
 export interface Expiring { staff_id: number; staff_no: string; name: string; place: string | null; label: string; number: string | null; expiry_date: string; expired: boolean; days_left: number }
 export interface Sites { default_radius: number; places: { ref: string; label: string; site: { lat: number; lng: number; radius_m: number } | null }[] }
 export interface Phone { id: number; staff_no: string; name: string; label: string | null; created_at: string; earlier: number }
-export interface Settlement { years: number; wage_h: number; gratuity: { years: number; amount_h: number; share: number; full_h: number }; leave_days: number; leave_pay_h: number; advances_h: number; total_h: number; note: string }
+export interface Settlement { years: number; wage_h: number; gratuity: { years: number; amount_h: number; share: number; full_h: number }; leave_days: number; leave_pay_h: number; advances_h: number; custody_h?: number; total_h: number; note: string }
 
 // ── words ──
 export const DEVICE_ST: Record<string, string> = { APPROVED: 'Approved', PENDING: 'Waiting for HR', REFUSED: 'Refused', REPLACED: 'Replaced' };
@@ -90,7 +91,7 @@ export interface Payrun {
 }
 export interface PayrunRow { id: number; month: string; people: number; gross_h: number; net_h: number; gosi_er_h: number; status: string; paid_date: string | null }
 export interface Advance { id: number; staff_no: string; name: string; amount_h: number; months: number; paid_date: string | null; repaid_h: number; left_h: number; pauses: { month: string; reason: string }[] }
-export interface SettlementRow { id: number; staff_no: string; name: string; last_day: string; gratuity_h: number; leave_pay_h: number; advances_h: number; total_h: number; status: string }
+export interface SettlementRow { id: number; staff_no: string; name: string; last_day: string; gratuity_h: number; leave_pay_h: number; advances_h: number; total_h: number; status: string; custody_h?: number }
 export interface Eosb { as_of: string; total_h: number; rows: { staff_id: number; staff_no: string; name: string; place: string | null; start_date: string | null; years: number; full_h: number }[] }
 export interface LeaveType { id: number; name: string; name_ar: string | null; days: number; days_after5: number | null; counts: 'WORK' | 'CAL'; pay: 'FULL' | 'UNPAID' | 'SICK'; per: 'YEAR' | 'EVENT' | 'ONCE'; needs_doc: boolean; min_service_months: number; active: boolean }
 export interface LeaveBal { id: number; staff_no: string; name: string; annual: { known: boolean; since: string; earned: number; opening: number; used: number; pending: number; available: number } | null }
@@ -150,9 +151,22 @@ export function hrRoute(href: string, role: string | undefined): NativeRoute | n
   if (path === '#/hr/payroll' && hrPay(role)) return { pathname: '/hr/payroll' };
   if (path === '#/hr/advances' && hrPay(role)) return { pathname: '/hr/advances' };
   if (path === '#/hr/eosb' && hrPay(role)) return { pathname: '/hr/eosb' };
+  if (path === '#/hr/custody' && hrFiles(role)) return { pathname: '/hr/custody' };
   if (path === '#/hr/leave-setup') return { pathname: '/hr/leave-setup' };
   if (path === '#/hr/reports' && hrFiles(role)) return { pathname: '/hr/reports' };
   if (path === '#/hr/settings' && hrFiles(role)) return { pathname: '/hr/settings' };
   if (path === '#/hr/sites' && (isHrM(role) || role === 'ADMIN')) return { pathname: '/hr/sites' };
   return null;
+}
+
+// ── cashier custody: the change money a cashier carries (GET /api/hr/custody, and custody on a person's file) ──
+export interface CustodyEntry { id: number; kind: 'GIVEN' | 'RETURNED'; amount_h: number; day: string; note: string | null; by_name: string; cancelled_at: string | null; cancel_reason: string | null; cancelled_by_name?: string | null }
+export interface Custody { held_h: number; entries: CustodyEntry[] }
+export interface CustodyPerson { id: number; staff_no: string; name: string; job_title: string | null; status: string; left_on: string | null; place: string | null; start_date: string | null;
+  held_h: number; records: number; given_on: string | null; returned_on: string | null }
+export interface CustodyList { holding: CustodyPerson[]; returned: CustodyPerson[]; not_recorded: CustodyPerson[]; totals: { held_h: number; people: number; left: number; left_h: number } }
+// the sheet values for recording custody given or returned: a return starts at what is held, a first given at the start date
+export function custodyStart(kind: 'GIVEN' | 'RETURNED', held_h: number, today: string, startDate?: string | null) {
+  const day = kind === 'GIVEN' && startDate && startDate <= today ? startDate : today;
+  return { amount: kind === 'RETURNED' && held_h > 0 ? (held_h / 100).toFixed(2) : '', day };
 }
