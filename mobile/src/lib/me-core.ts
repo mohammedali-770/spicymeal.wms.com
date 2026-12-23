@@ -8,7 +8,7 @@ export type Tone = 'ok' | 'bad' | 'warn' | 'info' | 'plain' | 'gold' | 'violet' 
 // HR_ST in public/hr.js, with the website's badge colours.
 export const HR_ST: Record<string, [string, Tone]> = {
   MANAGER: ['With the manager', 'info'], HR: ['With HR', 'gold'], CFO: ['With the CFO', 'gold'], APPROVED: ['Approved', 'ok'], REFUSED: ['Refused', 'bad'],
-  CANCELLED: ['Cancelled', 'plain'], DRAFT: ['Draft', 'plain'], CHECKED: ['Checked by accounts', 'info'], PAID: ['Paid', 'ok'], PENDING: ['Waiting for HR', 'info'],
+  CANCELLED: ['Cancelled', 'plain'], DRAFT: ['Draft', 'plain'], CHECKED: ['With the CFO', 'info'], PAID: ['Paid', 'ok'], PENDING: ['Waiting for HR', 'info'],
   ACTIVE: ['In the file', 'ok'], REPLACED: ['Replaced', 'plain'], REMOVED: ['Removed', 'plain'],
 };
 export const hrStatus = (s: string): [string, Tone] => HR_ST[s] ?? [s, 'plain'];

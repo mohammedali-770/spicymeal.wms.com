@@ -1,5 +1,5 @@
 // One payroll, native (the website's HrPayrun): totals, notes to look at, each person's line with their payslip, and
-// bonuses and deductions. HR works it out again and adds items; accounts check; the CFO approves or sends it back;
+// bonuses and deductions. HR works it out again and adds items; HR sends it to the CFO, who approves it or sends it back;
 // HR or accounts mark it paid; the bank file (WPS) is shared once it is approved.
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -67,7 +67,7 @@ export default function HrPayrun() {
     await shareText(out.text, `wps-${x.month}.csv`, 'text/csv', 'public.comma-separated-values-text');
   });
   const [w, tone] = hrStatus(x.status);
-  const by = [`${t('Made by')} ${x.created_by_name}`, x.checked_by_name ? `${t('checked by')} ${x.checked_by_name}` : '', x.approved_by_name ? `${t('approved by')} ${x.approved_by_name}` : '', x.paid_date ? `${t('paid')} ${fmtDate(x.paid_date)}` : ''].filter(Boolean).join(' · ');
+  const by = [`${t('Made by')} ${x.created_by_name}`, x.checked_by_name ? `${t('sent to the CFO by')} ${x.checked_by_name}` : '', x.approved_by_name ? `${t('approved by')} ${x.approved_by_name}` : '', x.paid_date ? `${t('paid')} ${fmtDate(x.paid_date)}` : ''].filter(Boolean).join(' · ');
   return (
     <Screen>
       {top}
@@ -78,8 +78,9 @@ export default function HrPayrun() {
           {c.edit ? <Button small kind="plain" icon="refresh" label={t('Work out again')} busy={busy === 'recalc'} disabled={!!busy} onPress={() => run('recalc', () => api('POST', `/api/hr/payroll/${x.id}/recalc`), 'Worked out again')} /> : null}
           {c.edit ? <Button small kind="plain" icon="add" label={t('Add bonus or deduction')} onPress={item} /> : null}
           {c.bank_file ? <Button small kind="plain" icon="share-outline" label={t('Bank file (WPS)')} busy={busy === 'bank'} disabled={!!busy} onPress={bank} /> : null}
-          {c.check ? <Button small icon="checkmark" label={t('Mark checked')} busy={busy === 'check'} disabled={!!busy} onPress={() => run('check', () => step({ action: 'check' }), 'Checked: sent to the CFO')} /> : null}
-          {c.approve ? <Button small kind="plain" label={t('Send back')} onPress={sendBack} /> : null}
+          {c.check ? <Button small icon="checkmark" label={t('Send to the CFO')} busy={busy === 'check'} disabled={!!busy} onPress={() => run('check', () => step({ action: 'check' }), 'Sent to the CFO')} /> : null}
+          {c.send_back ? <Button small kind="plain" label={t(c.approve ? 'Send back' : 'Take it back')} onPress={sendBack} /> : null}
+          {r.data.redo ? <Note tone="warn">{t('Something changed since this payroll was worked out. HR works it out again first.')}</Note> : null}
           {c.approve ? <Button small icon="checkmark-done" label={t('Approve')} busy={busy === 'approve'} disabled={!!busy}
             onPress={() => sure(t('Approve payroll {m}?', { m: month }), t('Net SAR {n}. After approval it can no longer change; payslips go to everyone.', { n: sar(tt.net_h) }), t('Approve'), () => run('approve', () => step({ action: 'approve' }), 'Approved'))} /> : null}
           {c.paid ? <Button small icon="cash-outline" label={t('Mark paid')} onPress={paid} /> : null}

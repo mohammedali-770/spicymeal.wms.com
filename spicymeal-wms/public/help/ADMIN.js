@@ -1367,7 +1367,7 @@ H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
   steps: [
     ["Decide the requests that are still waiting for the month.","اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر."],
     ["Press **Close month**. Attendance, fixes and leave for that month then stay as they are.","اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي."],
-    ["A mistake? **Reopen month** works until accounts have the payroll.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات."]
+    ["A mistake? **Reopen month** works until the payroll is with the CFO.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى المدير المالي."]
   ],
   tips: [],
 });

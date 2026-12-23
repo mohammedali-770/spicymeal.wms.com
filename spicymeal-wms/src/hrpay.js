@@ -3,9 +3,11 @@
 // instalments), payslips, the bank (WPS) file, salary advances, end-of-service gratuity and final settlements,
 // letters, the HR reports, and the entries payroll puts in the books.
 //
-// Payroll steps: HR closes attendance → HR makes the run (DRAFT) → accounts check it (CHECKED) → the CFO approves
-// it (APPROVED, locked) → HR or accounts mark it paid when the bank confirms (PAID). Wages are worked out on a
-// 30-day month, as is usual in Saudi payroll. Every amount is whole halalas.
+// Payroll steps, made for one person: HR closes attendance and makes the run (DRAFT) → HR checks it and sends it to
+// the CFO (CHECKED) → the CFO approves it (APPROVED, locked) → HR or accounts mark it paid when the bank confirms
+// (PAID). What a second pair of eyes would catch is looked for by checksOf(), and nothing is sent or approved on
+// figures that have changed since they were worked out. Wages are worked out on a 30-day month, as is usual in Saudi
+// payroll. Every amount is whole halalas.
 const S = require('./services');
 const H = require('./hr');
 const T = require('./hrtime');
@@ -13,44 +15,70 @@ const N = require('./notify');
 const C = require('./hrcustody');
 const { AppError, bad, notFound, conflict, id, audit, now, today, addDays } = S;
 const { HR, CFO, ACC, isHr, hrOnly, canReadPay, txt, reqDay, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, J,
-  staffRow, staffOf, myStaff, loginsOf, logPayView, salaryOn, totalOf, sarToH, lastId } = H.internal;
+  staffRow, staffOf, myStaff, logPayView, salaryOn, totalOf, sarToH, lastId } = H.internal;
 
 const payOnly = (u) => { if (!canReadPay(u)) throw new AppError(403, 'Payroll access only'); };
 const round = (x) => Math.round(x);
 const sar = (h) => (h / 100).toFixed(2);
 
 // ───────────────────────── one person's month ─────────────────────────
-function gosiOf(st, saudi, sal) {
+// Saudis first registered with GOSI on or after 3 July 2024 are in the newer scheme. Its pension share, for the employee
+// and for the company, is higher by half a percent from each 1 July from 2025 to 2028.
+const GOSI_NEW_FROM = '2024-07-03';
+const gosiStep = (month) => (month < '2025-07' ? 0 : Math.min(4, Number(month.slice(0, 4)) - 2025 + (month.slice(5) >= '07' ? 1 : 0)) * 0.5);
+function gosiOf(st, saudi, sal, { registered = null, month = today().slice(0, 7) } = {}) {
+  const more = saudi && registered && registered >= GOSI_NEW_FROM ? gosiStep(month) : 0;
   const wage = Math.min(Math.max(sal.basic_h + sal.housing_h, st.gosi_min_wage * 100), st.gosi_max_wage * 100);
-  const emp = round((wage * (saudi ? st.gosi_saudi_emp_pct : st.gosi_other_emp_pct)) / 100);
-  const er = round((wage * (saudi ? st.gosi_saudi_er_pct : st.gosi_other_er_pct)) / 100);
-  return { wage_h: wage, emp_h: emp, er_h: er };
+  const emp = round((wage * (saudi ? st.gosi_saudi_emp_pct + more : st.gosi_other_emp_pct)) / 100);
+  const er = round((wage * (saudi ? st.gosi_saudi_er_pct + more : st.gosi_other_er_pct)) / 100);
+  return { wage_h: wage, emp_h: emp, er_h: er, ...(more ? { new_scheme: true } : {}) };
 }
-function advancesDue(db, sid, month, runId = null) {
+function advancesDue(pay, sid, month) {
   const out = [];
-  for (const a of db.prepare('SELECT * FROM hr_advances WHERE staff_id=? AND paid_date IS NOT NULL AND first_month<=? ORDER BY id').all(sid, month)) {
-    const repaid = repaidOf(db, a.id, runId);
-    const left = a.amount_h - repaid;
-    if (left <= 0) continue;
-    if (db.prepare('SELECT 1 FROM hr_advance_pauses WHERE advance_id=? AND month=?').get(a.id, month)) continue;
-    out.push({ id: a.id, h: Math.min(Math.ceil(a.amount_h / a.months), left) });
+  for (const a of pay.advances.get(sid) || []) {
+    if (a.first_month > month || pay.pauses.has(a.id)) continue;
+    const left = a.amount_h - (pay.repaid.get(a.id) || 0);
+    if (left > 0) out.push({ id: a.id, h: Math.min(Math.ceil(a.amount_h / a.months), left) });
   }
   return out;
 }
-// what has been taken back from pay for an advance, in approved or paid runs (and in the run being worked on)
-function repaidOf(db, advId, exceptRun = null) {
+// what has been taken back from pay for an advance, in approved or paid runs 
+function repaidOf(db, advId) {
   let n = 0;
   const sid = db.prepare('SELECT staff_id FROM hr_advances WHERE id=?').get(advId)?.staff_id ?? 0;
-  for (const l of db.prepare("SELECT l.detail, l.run_id FROM hr_payrun_lines l JOIN hr_payruns r ON r.id=l.run_id WHERE l.staff_id=? AND l.advance_h>0 AND r.status IN ('APPROVED','PAID')").all(sid)) {
-    if (l.run_id === exceptRun) continue;
+  for (const l of db.prepare("SELECT l.detail FROM hr_payrun_lines l JOIN hr_payruns r ON r.id=l.run_id WHERE l.staff_id=? AND l.advance_h>0 AND r.status IN ('APPROVED','PAID')").all(sid)) {
     for (const a of J(l.detail, {}).advances || []) if (a.id === advId) n += a.h;
   }
   for (const s of db.prepare("SELECT detail FROM hr_settlements WHERE staff_id=? AND status IN ('APPROVED','PAID')").all(sid)) for (const a of J(s.detail, {}).advances || []) if (a.id === advId) n += a.h;
   return n;
 }
+/** What a month of pay needs for everyone, read once (on Postgres every query is a trip to the database): attendance
+    (T.loadDays), pay records, advances with what is already repaid, and the run's one-off items. */
+function loadPay(db, month, runId = null) {
+  const me = monthEnd(month), bulk = T.loadDays(db, monthStart(month), me);
+  const group = (rows) => { const m = new Map(); for (const r of rows) { if (m.has(r.staff_id)) m.get(r.staff_id).push(r); else m.set(r.staff_id, [r]); } return m; };
+  const repaid = new Map();
+  const took = (rows) => { for (const r of rows) for (const a of J(r.detail, {}).advances || []) repaid.set(a.id, (repaid.get(a.id) || 0) + a.h); };
+  took(db.prepare("SELECT l.detail FROM hr_payrun_lines l JOIN hr_payruns r ON r.id=l.run_id WHERE l.advance_h>0 AND r.status IN ('APPROVED','PAID') AND r.id<>?").all(runId ?? 0));
+  took(db.prepare("SELECT detail FROM hr_settlements WHERE status IN ('APPROVED','PAID')").all());
+  bulk.pay = {
+    salaries: group(db.prepare('SELECT * FROM hr_salaries WHERE effective_from<=? ORDER BY effective_from, id').all(me)),
+    advances: group(db.prepare('SELECT * FROM hr_advances WHERE paid_date IS NOT NULL ORDER BY id').all()), repaid,
+    pauses: new Set(db.prepare('SELECT advance_id FROM hr_advance_pauses WHERE month=?').all(month).map((r) => r.advance_id)),
+    items: group(runId ? db.prepare('SELECT * FROM hr_payrun_items WHERE run_id=? AND removed_at IS NULL ORDER BY id').all(runId) : []),
+    types: new Map(db.prepare('SELECT * FROM hr_leave_types').all().map((t) => [t.id, t])),
+    // an app store reviewer's demo login is never paid
+    demo: new Set(db.prepare('SELECT l.staff_id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE u.demo=1').all().map((r) => r.staff_id)),
+  };
+  return bulk;
+}
+// Enough of an IBAN to notice that it changed, without keeping the number itself: its two check digits and last four.
+const bankMark = (iban) => (iban ? `${iban.slice(0, 4)}…${iban.slice(-4)}` : null);
+const ibanOk = (iban) => { let n = 0; for (const c of `${iban.slice(4)}2810${iban.slice(2, 4)}`) n = (n * 10 + Number(c)) % 97; return n === 1; }; // S=28 A=10
+
 /** The pay records that cover a part of a month, oldest first: [{ from, days, sal }]. The days add up to paidDays. */
-function payParts(db, sid, from, to, paidDays, last) {
-  const rows = db.prepare('SELECT * FROM hr_salaries WHERE staff_id=? AND effective_from<=? ORDER BY effective_from, id').all(sid, to);
+function payParts(records, from, to, paidDays, last) {
+  const rows = records.filter((r) => r.effective_from <= to);
   const parts = [];
   for (const r of rows) {
     const start = r.effective_from > from ? r.effective_from : from;
@@ -62,12 +90,13 @@ function payParts(db, sid, from, to, paidDays, last) {
   parts.forEach((x, i) => { x.days = i === parts.length - 1 ? paidDays - used : Math.min(daysBetween(x.from, parts[i + 1].from), paidDays - used); used += x.days; });
   return parts;
 }
-/** Works out one person's pay for a month. null when they have no pay for it. bulk: T.loadDays for the month, when many are worked out. */
-function computeLine(db, sid, month, runId, st = H.settings(db), bulk = null) {
+/** Works out one person's pay for a month. null when they have no pay for it. bulk: loadPay for the month and run. */
+function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
   const ms = monthStart(month), me = monthEnd(month);
-  const s = bulk?.staff.get(sid) || staffRow(db, sid), p = bulk ? bulk.profiles.get(sid) || {} : T.internal.profileOf(db, sid);
-  const sal = salaryOn(db, sid, me);
-  if (!sal) return null;
+  const st = bulk.settings, pay = bulk.pay, s = bulk.staff.get(sid), p = bulk.profiles.get(sid) || {};
+  const records = pay.salaries.get(sid);
+  if (!records) return null;
+  const sal = records[records.length - 1];
   const from = p.start_date && p.start_date > ms ? p.start_date : ms;
   const to = s.status === 'LEFT' && s.left_on && s.left_on < me ? s.left_on : me;
   if (from > to) return null;
@@ -75,7 +104,7 @@ function computeLine(db, sid, month, runId, st = H.settings(db), bulk = null) {
   const fullMonth = from === ms && to === me;
   const paidDays = fullMonth ? 30 : Math.min(30, daysBetween(from, to) + 1);
   // a pay change during the month counts from its own day
-  const parts = payParts(db, sid, from, to, paidDays, sal);
+  const parts = payParts(records, from, to, paidDays, sal);
   const partOn = (day) => parts.reduce((a, x) => (x.from <= day ? x : a), parts[0]).sal;
   const over = (f) => parts.reduce((a, x) => a + f(x.sal) * x.days, 0) / 30;
   const dailyOn = (day) => totalOf(partOn(day)) / 30, dayHours = st.day_hours || 8;
@@ -85,12 +114,13 @@ function computeLine(db, sid, month, runId, st = H.settings(db), bulk = null) {
   const mv = T.monthView(db, sid, month, bulk);
   const inRange = (d) => d.day >= from && d.day <= to;
   const absent = mv.days.filter((d) => inRange(d) && d.status.includes('ABSENT')).map((d) => d.day), absentDays = absent.length;
-  if (absentDays && !mv.days.some((d) => inRange(d) && d.punches)) notes.push('No clock-ins at all this month: check the absences before approving');
+  const noPunch = absentDays > 0 && !mv.days.some((d) => inRange(d) && d.punches), noSchedule = !mv.days.some((d) => inRange(d) && (d.scheduled || d.punches || d.leave));
+  if (noPunch) notes.push('No clock-ins at all this month: check the absences before approving');
   // leave without pay and sick leave tiers
   let sickH = 0, sick75 = 0, sickUnpaid = 0;
   const unpaid = [];
-  for (const l of bulk ? (bulk.leaves.get(sid) || []).filter((x) => x.start_date <= to && x.end_date >= from) : T.leavesOf(db, sid, from, to)) {
-    const type = db.prepare('SELECT * FROM hr_leave_types WHERE id=?').get(l.type_id);
+  for (const l of (bulk.leaves.get(sid) || []).filter((x) => x.start_date <= to && x.end_date >= from)) {
+    const type = pay.types.get(l.type_id);
     if (!type) continue;
     const days = eachDay(l.start_date > from ? l.start_date : from, l.end_date < to ? l.end_date : to);
     if (type.pay === 'UNPAID') unpaid.push(...days);
@@ -111,19 +141,23 @@ function computeLine(db, sid, month, runId, st = H.settings(db), bulk = null) {
   const overtime = round(ot.reduce((a, d) => a + (d.minutes_ok || 0) * (totalOf(partOn(d.day)) + ((st.ot_rate_pct - 100) / 100) * partOn(d.day).basic_h), 0) / 30 / dayHours / 60);
   if (otMin > st.ot_cap_h * 60) notes.push(`Overtime ${Math.round(otMin / 6) / 10} h is over the ${st.ot_cap_h} h limit`);
   // one-off items
-  const items = runId ? db.prepare('SELECT * FROM hr_payrun_items WHERE run_id=? AND staff_id=? AND removed_at IS NULL').all(runId, sid) : [];
+  const items = pay.items.get(sid) || [];
   const additions = items.filter((i) => i.kind === 'ADD').reduce((a, i) => a + i.amount_h, 0);
   const otherDed = items.filter((i) => i.kind === 'DEDUCT').reduce((a, i) => a + i.amount_h, 0);
   // GOSI on the month's full contributable wage (pro-rated for part months)
-  const g = gosiOf(st, !!p.saudi, sal);
+  const g = gosiOf(st, !!p.saudi, sal, { registered: p.gosi_date, month });
   const gosiEmp = round((g.emp_h * paidDays) / 30), gosiEr = round((g.er_h * paidDays) / 30);
   if (!p.gosi_no) notes.push('No GOSI number in the file');
   if (!p.iban) notes.push('No IBAN in the file');
   // advances
-  const adv = advancesDue(db, sid, month, runId);
-  const advance = adv.reduce((a, x) => a + x.h, 0);
-  const gross = basic + allowances + overtime + additions;
-  const deductions = absence + late + sickH + otherDed + gosiEmp + advance;
+  const gross = basic + allowances + overtime + additions, before = absence + late + sickH + otherDed + gosiEmp;
+  // never more than the pay that is left; what is not taken now stays owed and is taken in a later month
+  const due = advancesDue(pay, sid, month), adv = [];
+  let room = Math.max(0, gross - before);
+  for (const x of due) { const h = Math.min(x.h, room); room -= h; if (h) adv.push({ id: x.id, h }); }
+  const advance = adv.reduce((a, x) => a + x.h, 0), advanceCut = due.reduce((a, x) => a + x.h, 0) - advance;
+  if (advanceCut) notes.push('The advance instalment is more than the pay left: the rest is taken in a later month');
+  const deductions = before + advance;
   const net = gross - deductions;
   if (net < 0) notes.push('Deductions are more than the pay this month');
   return {
@@ -131,42 +165,114 @@ function computeLine(db, sid, month, runId, st = H.settings(db), bulk = null) {
     other_ded_h: otherDed, gosi_emp_h: gosiEmp, gosi_er_h: gosiEr, advance_h: advance, gross_h: gross, net_h: net,
     detail: { paid_days: paidDays, from, to, salary: { basic_h: sal.basic_h, housing_h: sal.housing_h, transport_h: sal.transport_h, food_h: sal.food_h, other_h: sal.other_h },
       housing_h: housing, ...(parts.length > 1 ? { pay_parts: parts.map((x) => ({ from: x.from, days: x.days, total_h: totalOf(x.sal) })) } : {}),
-      absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_free_min: st.late_free_min, overtime_min: otMin,
+      absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_free_min: st.late_free_min, overtime_min: otMin, ot_cap_h: st.ot_cap_h, ...(noPunch ? { no_punch: true } : {}), ...(noSchedule ? { no_schedule: true } : {}), ...(advanceCut ? { advance_cut_h: advanceCut } : {}), bank: bankMark(p.iban),
       gosi: { ...g, saudi: !!p.saudi }, advances: adv, items: items.map((i) => ({ id: i.id, kind: i.kind, amount_h: i.amount_h, reason: i.reason })), notes },
   };
 }
 
 // ───────────────────────── payroll runs ─────────────────────────
-function eligible(db, month) {
-  const ms = monthStart(month), me = monthEnd(month);
-  return db.prepare(`SELECT s.id FROM staff s WHERE (s.status='ACTIVE' OR (s.status='LEFT' AND s.left_on>=?))
-    AND EXISTS (SELECT 1 FROM hr_salaries x WHERE x.staff_id=s.id AND x.effective_from<=?) ORDER BY s.staff_no`).all(ms, me).map((r) => r.id);
-}
+const COUNTED = ['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'gosi_er_h', 'advance_h', 'gross_h', 'net_h'];
+// who worked in the month: current staff, and those who left during or after it
+const inMonth = (bulk, month) => [...bulk.staff.values()].filter((s) => !bulk.pay.demo.has(s.id) && (s.status === 'ACTIVE' || (s.status === 'LEFT' && s.left_on >= monthStart(month))))
+  .sort((a, b) => (a.staff_no < b.staff_no ? -1 : a.staff_no > b.staff_no ? 1 : 0));
+const computeAll = (db, month, runId, bulk) => inMonth(bulk, month).map((s) => computeLine(db, s.id, month, runId, bulk)).filter(Boolean);
+const total = (lines, k) => lines.reduce((a, l) => a + l[k], 0);
 function writeLines(db, run) {
-  const st = H.settings(db);
+  const lines = computeAll(db, run.month, run.id, loadPay(db, run.month, run.id));
   db.prepare('DELETE FROM hr_payrun_lines WHERE run_id=?').run(run.id);
-  const ins = db.prepare(`INSERT INTO hr_payrun_lines (run_id, staff_id, branch_id, department, basic_h, allowances_h, overtime_h, additions_h, absence_h, late_h, sick_h, other_ded_h, gosi_emp_h, gosi_er_h, advance_h, gross_h, net_h, detail)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  let gross = 0, ded = 0, net = 0, er = 0, n = 0;
-  const bulk = T.loadDays(db, monthStart(run.month), monthEnd(run.month));
-  for (const sid of eligible(db, run.month)) {
-    const l = computeLine(db, sid, run.month, run.id, st, bulk);
-    if (!l) continue;
-    ins.run(run.id, sid, l.branch_id, l.department, l.basic_h, l.allowances_h, l.overtime_h, l.additions_h, l.absence_h, l.late_h, l.sick_h, l.other_ded_h, l.gosi_emp_h, l.gosi_er_h, l.advance_h, l.gross_h, l.net_h, JSON.stringify(l.detail));
-    gross += l.gross_h; ded += l.gross_h - l.net_h; net += l.net_h; er += l.gosi_er_h; n++;
+  const cols = ['run_id', 'staff_id', 'branch_id', 'department', ...COUNTED, 'detail'];
+  for (let i = 0; i < lines.length; i += 50) {
+    const part = lines.slice(i, i + 50);
+    db.prepare(`INSERT INTO hr_payrun_lines (${cols.join(', ')}) VALUES ${part.map(() => `(${cols.map(() => '?').join(',')})`).join(',')}`)
+      .run(...part.flatMap((l) => [run.id, l.staff_id, l.branch_id, l.department, ...COUNTED.map((k) => l[k]), JSON.stringify(l.detail)]));
   }
-  db.prepare('UPDATE hr_payruns SET gross_h=?, deductions_h=?, net_h=?, gosi_er_h=?, people=? WHERE id=?').run(gross, ded, net, er, n, run.id);
+  const net = total(lines, 'net_h'), gross = total(lines, 'gross_h');
+  db.prepare('UPDATE hr_payruns SET gross_h=?, deductions_h=?, net_h=?, gosi_er_h=?, people=? WHERE id=?').run(gross, gross - net, net, total(lines, 'gosi_er_h'), lines.length, run.id);
+}
+const savedLines = (db, rid) => db.prepare('SELECT * FROM hr_payrun_lines WHERE run_id=?').all(rid).map((l) => ({ ...l, detail: J(l.detail, {}) }));
+/** Has anything that changes the pay (attendance, leave, pay, advances, settings) changed since the run was worked out? */
+function isStale(saved, fresh) {
+  const was = new Map(saved.map((l) => [l.staff_id, l]));
+  return saved.length !== fresh.length || fresh.some((l) => { const w = was.get(l.staff_id); return !w || COUNTED.some((k) => w[k] !== l[k]); });
+}
+// The last payroll that was approved before a month, to compare with.
+function lastRun(db, month) {
+  const r = db.prepare("SELECT * FROM hr_payruns WHERE status IN ('APPROVED','PAID') AND month<? ORDER BY month DESC LIMIT 1").get(month);
+  return r ? { ...r, lines: savedLines(db, r.id) } : null;
+}
+/** What needs a look, one entry for each kind with the people in it. level STOP: it cannot go to the CFO like this.
+    open: where to put it right. */
+function checksOf(bulk, month, lines, prev, run = null) {
+  const out = [], done = run && ['APPROVED', 'PAID'].includes(run.status);
+  const file = (l) => bulk.profiles.get(l.staff_id) || {};
+  const add = (code, level, open, title, help, rows) => { if (rows.length) out.push({ code, level, open, title, help, people: rows.map((l) => { const s = bulk.staff.get(l.staff_id); return { staff_id: l.staff_id, staff_no: s.staff_no, name: s.name, note: l.note || null }; }) }); };
+  const is = (f) => lines.filter(f), paid = new Set(lines.map((l) => l.staff_id));
+  add('BELOW_ZERO', 'STOP', 'payslip', 'Deductions are more than the pay', 'Take off a deduction, or add an addition with the reason.', is((l) => l.net_h < 0).map((l) => ({ ...l, note: sar(l.net_h) })));
+  if (!done) add('NO_PAY', 'LOOK', 'file', 'No pay in the file: not in this payroll', 'Add their pay in the file, or they will not be paid.',
+    inMonth(bulk, month).filter((s) => !paid.has(s.id) && !bulk.pay.salaries.has(s.id) && !(bulk.profiles.get(s.id)?.start_date > monthEnd(month))).map((s) => ({ staff_id: s.id })));
+  add('NO_BANK', 'LOOK', 'file', 'No IBAN or ID number: the bank cannot pay them', 'Add it in the file before you make the bank file.', is((l) => l.net_h > 0 && (!file(l).iban || !file(l).id_number)));
+  add('BAD_IBAN', 'LOOK', 'file', 'The IBAN is mistyped', 'Its check digits do not add up. Copy it again from the bank.', is((l) => file(l).iban && !ibanOk(file(l).iban)));
+  const byIban = new Map();
+  for (const l of lines) if (file(l).iban) byIban.set(file(l).iban, [...(byIban.get(file(l).iban) || []), l]);
+  add('SAME_IBAN', 'LOOK', 'file', 'More than one person with the same IBAN', 'Each salary should go to the person’s own account.', [...byIban.values()].filter((x) => x.length > 1).flat().map((l) => ({ ...l, note: bankMark(file(l).iban) })));
+  const old = new Map((done ? lines : prev?.lines || []).map((l) => [l.staff_id, l.detail.bank]));
+  add('BANK_CHANGED', 'LOOK', 'file', done ? 'Bank account changed after the CFO approved' : 'Bank account changed since the last payroll', 'Make sure the person asked for this change themselves.',
+    is((l) => old.get(l.staff_id) && bankMark(file(l).iban) !== old.get(l.staff_id)).map((l) => ({ ...l, note: `${old.get(l.staff_id)} → ${bankMark(file(l).iban) || '—'}` })));
+  add('NO_PUNCH', 'LOOK', 'attendance', 'On the schedule, but never clocked in all month', 'They are counted as absent and lose that pay. Check that it is true.', is((l) => l.detail.no_punch));
+  add('NO_SCHEDULE', 'LOOK', 'attendance', 'No schedule or usual hours: absences cannot be seen', 'They are paid the full month. Put them on a schedule, or set the usual hours in the file.', is((l) => l.detail.no_schedule));
+  add('NO_START', 'LOOK', 'file', 'No start date in the file', 'They are paid the full month, even if they joined during it.', is((l) => !file(l).start_date));
+  add('PAY_CHANGED', 'LOOK', 'payslip', 'Pay changed during the month', 'Each part of the month is paid at its own rate.', is((l) => l.detail.pay_parts).map((l) => ({ ...l, note: l.detail.pay_parts.slice(1).map((x) => x.from).join(', ') })));
+  add('OVER_HALF', 'LOOK', 'payslip', 'Deductions take more than half of the pay', 'The Labor Law (Article 93) allows at most half, unless the labor court decides otherwise.',
+    is((l) => l.net_h >= 0 && (l.late_h + l.other_ded_h + l.gosi_emp_h + l.advance_h) * 2 > l.gross_h - l.absence_h - l.sick_h));
+  add('ADVANCE_CUT', 'LOOK', 'payslip', 'Not enough pay left for the whole advance instalment', 'The rest is taken in a later month.', is((l) => l.detail.advance_cut_h).map((l) => ({ ...l, note: sar(l.detail.advance_cut_h) })));
+  add('OVERTIME', 'LOOK', 'attendance', 'Overtime over the monthly limit', 'It is paid in full because it was approved.', is((l) => l.detail.overtime_min > l.detail.ot_cap_h * 60).map((l) => ({ ...l, note: `${Math.round(l.detail.overtime_min / 6) / 10} h` })));
+  add('GOSI_DATE', 'LOOK', 'file', 'Saudi without a GOSI registration date', 'Those first registered from 3 July 2024 pay a higher rate. Without the date the older rate is used.', is((l) => file(l).saudi && !file(l).gosi_date));
+  return out;
+}
+const PARTS = ['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'advance_h'];
+/** This payroll against the last one: who is new, who is gone, and whose pay moved by a tenth or more (or whose salary changed), and why. */
+function compareRuns(bulk, lines, prev) {
+  if (!prev) return null;
+  const was = new Map(prev.lines.map((l) => [l.staff_id, l])), now2 = new Set(lines.map((l) => l.staff_id));
+  const who = (sid) => { const s = bulk.staff.get(sid); return { staff_id: sid, staff_no: s?.staff_no, name: s?.name }; };
+  const wage = (l) => totalOf({ basic_h: 0, housing_h: 0, transport_h: 0, food_h: 0, other_h: 0, ...l.detail.salary });
+  const changed = [];
+  for (const l of lines) {
+    const w = was.get(l.staff_id);
+    if (!w) continue;
+    const d = l.net_h - w.net_h;
+    if (Math.abs(d) * 10 < Math.max(1, Math.abs(w.net_h)) && wage(l) === wage(w)) continue;
+    const why = PARTS.map((k) => ({ k, h: l[k] - w[k] })).filter((x) => x.h).sort((a, b) => Math.abs(b.h) - Math.abs(a.h)).slice(0, 3);
+    changed.push({ ...who(l.staff_id), before_h: w.net_h, net_h: l.net_h, why });
+  }
+  changed.sort((a, b) => Math.abs(b.net_h - b.before_h) - Math.abs(a.net_h - a.before_h));
+  return { month: prev.month, net_h: prev.net_h, people: prev.people, changed,
+    joined: lines.filter((l) => !was.has(l.staff_id)).map((l) => ({ ...who(l.staff_id), net_h: l.net_h })),
+    gone: prev.lines.filter((l) => !now2.has(l.staff_id)).map((l) => ({ ...who(l.staff_id), before_h: l.net_h })) };
+}
+/** The payroll HR is on: the month, how far it is, and before it is made, what to put right first. Nothing is saved. */
+function payMonth(db, user, { month } = {}) {
+  payOnly(user);
+  const open = db.prepare("SELECT month FROM hr_payruns WHERE status IN ('DRAFT','CHECKED','APPROVED') ORDER BY month LIMIT 1").get();
+  const m = month ? reqMonth(month) : open?.month || prevMonth(today().slice(0, 7));
+  const st = T.monthStatus(db, user, { month: m }), run = db.prepare("SELECT id, month, status, people, net_h, paid_date FROM hr_payruns WHERE month=? AND status<>'CANCELLED'").get(m) || null;
+  const out = { month: m, ended: st.ended, closed: st.closed, waiting: st.waiting, run };
+  if (run) return out;
+  const bulk = loadPay(db, m), lines = computeAll(db, m, null, bulk), prev = lastRun(db, m);
+  audit(db, user, 'HR_PAY_VIEW', 'hr', null, `Payroll ${m} looked at before it is made`);
+  return { ...out, people: lines.length, net_h: total(lines, 'net_h'), prev: prev && { month: prev.month, net_h: prev.net_h, people: prev.people }, checks: checksOf(bulk, m, lines, prev), late: { on: !!bulk.settings.late_deduct, free_min: bulk.settings.late_free_min } };
 }
 const getRun = (db, rid) => { const r = db.prepare('SELECT * FROM hr_payruns WHERE id=?').get(id(rid, 'payroll')); if (!r) throw notFound('Not found'); return r; };
 function createRun(db, user, body) {
   hrOnly(user);
   const m = reqMonth(body.month);
-  if (!T.monthClosed(db, m)) throw conflict(`Close the attendance for ${m} first (HR › Attendance › Close month)`);
+  if (!T.monthClosed(db, m) && body.close !== true) throw conflict(`Close the attendance for ${m} first (HR › Attendance › Close month)`);
   if (db.prepare("SELECT 1 FROM hr_payruns WHERE month=? AND status<>'CANCELLED'").get(m)) throw conflict(`There is already a payroll for ${m}`);
   const prev = db.prepare("SELECT month FROM hr_payruns WHERE status IN ('DRAFT','CHECKED') AND month<?").get(m);
   if (prev) throw conflict(`Finish the payroll for ${prev.month} first`);
   const payDate = body.pay_date ? reqDay(body.pay_date, 'pay day') : null;
   const rid = db.tx(() => {
+    if (!T.monthClosed(db, m)) T.closeMonth(db, user, { month: m, confirm: body.confirm }); // both in one step
     const x = lastId(db.prepare("INSERT INTO hr_payruns (month, status, pay_date, created_by, created_at) VALUES (?, 'DRAFT', ?, ?, ?)").run(m, payDate, user.id, now()));
     writeLines(db, getRun(db, x));
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', x, `Payroll for ${m} made`);
@@ -174,11 +280,16 @@ function createRun(db, user, body) {
   });
   return getPayrun(db, user, rid);
 }
-function recalcRun(db, user, rid) {
+function recalcRun(db, user, rid, body = {}) {
   hrOnly(user);
   const r = getRun(db, rid);
   if (r.status !== 'DRAFT') throw conflict('Only a draft payroll can be worked out again');
-  db.tx(() => { writeLines(db, r); audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Payroll for ${r.month} worked out again`); });
+  if (!T.monthClosed(db, r.month) && body.close !== true) throw conflict(`Close the attendance for ${r.month} first (HR › Attendance › Close month)`);
+  db.tx(() => {
+    if (!T.monthClosed(db, r.month)) T.closeMonth(db, user, { month: r.month, confirm: body.confirm });
+    writeLines(db, r);
+    audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Payroll for ${r.month} worked out again`);
+  });
   return getPayrun(db, user, r.id);
 }
 function addItem(db, user, rid, body) {
@@ -199,6 +310,49 @@ function addItem(db, user, rid, body) {
   });
   return getPayrun(db, user, r.id);
 }
+// Many bonuses and deductions at once, pasted from Excel: staff number, amount (minus for a deduction), reason.
+// Every line must be right or none is added. dry: only say what would be added.
+function addItems(db, user, rid, body) {
+  hrOnly(user);
+  const r = getRun(db, rid);
+  if (r.status !== 'DRAFT') throw conflict('Items can be added to a draft payroll only');
+  if (typeof body.text !== 'string' || !body.text.trim()) throw bad('Paste the lines first');
+  if (body.text.length > 100_000) throw bad('That is too much at once: paste at most 1,000 lines');
+  const common = txt(body.reason, 'Reason', 200);
+  const people = new Map(db.prepare('SELECT s.id, s.staff_no, s.name FROM hr_payrun_lines l JOIN staff s ON s.id=l.staff_id WHERE l.run_id=?').all(r.id).map((s) => [String(s.staff_no).toLowerCase(), s]));
+  const key = (x) => `${x.staff_id}|${x.kind}|${x.amount_h}|${x.reason.toLowerCase()}`;
+  const seen = new Set(db.prepare('SELECT staff_id, kind, amount_h, reason FROM hr_payrun_items WHERE run_id=? AND removed_at IS NULL').all(r.id).map(key));
+  const rows = [], wrong = [];
+  body.text.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, ',').split(/\r?\n/).forEach((raw, i) => {
+    if (!raw.trim()) return;
+    const no = (why) => wrong.push(`${i + 1}: ${why}`);
+    const c = raw.split(/\t|;/.test(raw) ? /\t|;/ : ',').map((x) => x.trim());
+    while (c.length > 2 && !c[c.length - 1]) c.pop();
+    if (c.length < 2 || c.length > 3) return void no('needs a staff number, an amount and a reason');
+    const who = people.get(c[0].toLowerCase());
+    if (!who) { if (i === 0 && !/\d/.test(c[1])) return; return void no(`${c[0]} is not in this payroll`); } // the first line may be the column titles
+    const m = /^([-−+]?)(\d[\d,]*(?:\.\d{1,2})?)$/.exec(c[1].replace(/\s/g, '')) || /^(\()(\d[\d,]*(?:\.\d{1,2})?)\)$/.exec(c[1]);
+    const h = m ? sarToH(m[2], 'Amount') : 0;
+    if (!h) return void no(`${c[1] || '—'} is not an amount`);
+    const reason = c[2] || common;
+    if (!reason || /^[\d.,]+$/.test(reason) || reason.length > 200) return void no('needs a reason');
+    const x = { staff_id: who.id, staff_no: who.staff_no, name: who.name, kind: m[1] && m[1] !== '+' ? 'DEDUCT' : 'ADD', amount_h: h, reason };
+    if (seen.has(key(x))) return void no(`${who.staff_no} already has this amount for this reason`);
+    seen.add(key(x)); rows.push(x);
+  });
+  if (rows.length > 1000) throw bad('That is too much at once: paste at most 1,000 lines');
+  if (wrong.length) throw new AppError(400, `Nothing was added. Line ${wrong.slice(0, 5).join('; line ')}${wrong.length > 5 ? `; and ${wrong.length - 5} more` : ''}`, { wrong });
+  if (!rows.length) throw bad('Paste the lines first');
+  const sum = (k) => rows.filter((x) => x.kind === k).reduce((a, x) => a + x.amount_h, 0);
+  if (body.dry === true) return { rows, add_h: sum('ADD'), deduct_h: sum('DEDUCT') };
+  db.tx(() => {
+    const ins = db.prepare('INSERT INTO hr_payrun_items (run_id, staff_id, kind, amount_h, reason, created_by, created_at) VALUES (?,?,?,?,?,?,?)');
+    for (const x of rows) ins.run(r.id, x.staff_id, x.kind, x.amount_h, x.reason, user.id, now());
+    writeLines(db, r);
+    audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `${rows.length} bonuses and deductions added together`);
+  });
+  return getPayrun(db, user, r.id);
+}
 function removeItem(db, user, rid, itemId) {
   hrOnly(user);
   const r = getRun(db, rid);
@@ -212,28 +366,46 @@ function removeItem(db, user, rid, itemId) {
   });
   return getPayrun(db, user, r.id);
 }
+// Before it goes to the CFO, and again before the CFO approves it.
+function assertReady(db, r) {
+  if (!T.monthClosed(db, r.month)) throw conflict(`The attendance for ${r.month} was opened again. HR closes it and works the payroll out again first.`);
+  const saved = savedLines(db, r.id), bulk = loadPay(db, r.month, r.id);
+  if (!saved.length) throw conflict('Nobody is in this payroll yet: add pay to the files first');
+  if (isStale(saved, computeAll(db, r.month, r.id, bulk))) throw conflict('Something changed since this payroll was worked out. HR works it out again first.');
+  const stop = checksOf(bulk, r.month, saved, null, r).find((c) => c.level === 'STOP');
+  if (stop) throw conflict(`${stop.title}: ${stop.people.slice(0, 10).map((p) => p.staff_no).join(', ')}`);
+  return { saved, bulk };
+}
 function stepRun(db, user, rid, body) {
   const r = getRun(db, rid);
   const action = body.action;
   const note = txt(body.note, 'Note', 300);
-  const set = (status, extra = '', args = []) => db.prepare(`UPDATE hr_payruns SET status=?${extra} WHERE id=?`).run(status, ...args, r.id);
+  const set = (status, extra = '', args = []) => { // only from the status this person saw: two presses at once take one step
+    if (!Number(db.prepare(`UPDATE hr_payruns SET status=?${extra} WHERE id=? AND status=?`).run(status, ...args, r.id, r.status).changes)) throw conflict('Someone else has just changed this payroll. Open it again.');
+  };
   db.tx(() => {
     if (action === 'check') {
-      if (user.role !== ACC && user.role !== CFO) throw new AppError(403, 'Accounts check the payroll');
-      if (r.status !== 'DRAFT') throw conflict('Only a draft payroll can be checked');
+      if (!isHr(user)) throw new AppError(403, 'HR sends the payroll to the CFO');
+      if (r.status !== 'DRAFT') throw conflict('Only a draft payroll can be sent to the CFO');
+      assertReady(db, r);
       set('CHECKED', ', checked_by=?, checked_at=?', [user.id, now()]);
     } else if (action === 'send_back') {
       if (![ACC, CFO, HR].includes(user.role)) throw new AppError(403, 'Not allowed');
-      if (r.status !== 'CHECKED') throw conflict('Only a checked payroll can be sent back');
+      if (r.status !== 'CHECKED') throw conflict('Only a payroll that is with the CFO can be sent back');
       if (!note) throw bad('Say what needs changing');
       set('DRAFT', ', checked_by=NULL, checked_at=NULL');
       N.notify(db, H.internal.hrUsers(db), { kind: 'REQUEST', title: `Payroll ${r.month} sent back`, body: note, link: `#/hr/payroll/${r.id}` }, user);
     } else if (action === 'approve') {
       if (user.role !== CFO) throw new AppError(403, 'The CFO approves the payroll');
-      if (r.status !== 'CHECKED') throw conflict('Accounts check the payroll before it is approved');
+      if (r.status !== 'CHECKED') throw conflict('HR sends the payroll to the CFO before it is approved');
+      const { saved, bulk } = assertReady(db, r);
       set('APPROVED', ', approved_by=?, approved_at=?', [user.id, now()]);
       // payslips are ready
-      for (const l of db.prepare('SELECT staff_id FROM hr_payrun_lines WHERE run_id=?').all(r.id)) N.notify(db, loginsOf(db, l.staff_id), { kind: 'REQUEST_UPDATE', title: `Your payslip for ${r.month} is ready`, link: '#/me/payslips' }, user);
+      // the account each person has now is the one that was approved: a later change is shown
+      const mark = db.prepare('UPDATE hr_payrun_lines SET detail=? WHERE run_id=? AND staff_id=?');
+      for (const l of saved) { const b = bankMark(bulk.profiles.get(l.staff_id)?.iban); if (b !== (l.detail.bank ?? null)) mark.run(JSON.stringify({ ...l.detail, bank: b }), r.id, l.staff_id); }
+      N.notify(db, H.internal.hrUsers(db), { kind: 'REQUEST', title: `Payroll ${r.month} approved: download the bank file and pay it`, link: `#/hr/payroll/${r.id}` }, user);
+      N.notify(db, db.prepare('SELECT u.id FROM hr_payrun_lines l JOIN hr_logins g ON g.staff_id=l.staff_id JOIN users u ON u.id=g.user_id WHERE l.run_id=? AND u.active=1').all(r.id).map((u) => u.id), { kind: 'REQUEST_UPDATE', title: `Your payslip for ${r.month} is ready`, link: '#/me/payslips' }, user);
     } else if (action === 'paid') {
       if (![HR, ACC].includes(user.role)) throw new AppError(403, 'HR or accounts mark the payroll paid');
       if (r.status !== 'APPROVED') throw conflict('Only an approved payroll can be marked paid');
@@ -249,6 +421,7 @@ function stepRun(db, user, rid, body) {
     } else throw bad('Invalid action');
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Payroll ${r.month}: ${action.replace('_', ' ')}${note ? ` — ${note}` : ''}`);
   });
+  if (action === 'check') N.notify(db, N.roleUsers(db, ACC), { kind: 'REQUEST', title: `Payroll ${r.month} was sent to the CFO`, body: 'You can look at it, and send it back if something is wrong.', link: `#/hr/payroll/${r.id}` }, user);
   if (action === 'check') N.notify(db, N.roleUsers(db, CFO), { kind: 'REQUEST', title: `Payroll ${r.month} to approve`, link: `#/hr/payroll/${r.id}` }, user);
   return getPayrun(db, user, r.id);
 }
@@ -263,34 +436,40 @@ function getPayrun(db, user, rid) {
   const lines = db.prepare(`SELECT l.*, s.staff_no, s.name, s.job_title, COALESCE(b.branch_name, s.workplace) AS place FROM hr_payrun_lines l JOIN staff s ON s.id=l.staff_id
     LEFT JOIN branches b ON b.id=l.branch_id WHERE l.run_id=? ORDER BY s.staff_no`).all(r.id).map((l) => ({ ...l, detail: J(l.detail, {}) }));
   const items = db.prepare('SELECT i.*, s.staff_no, s.name FROM hr_payrun_items i JOIN staff s ON s.id=i.staff_id WHERE i.run_id=? AND i.removed_at IS NULL ORDER BY i.id').all(r.id);
-  const sum = (k) => lines.reduce((a, l) => a + l[k], 0);
+  const bulk = loadPay(db, r.month, r.id), prev = lastRun(db, r.month), was = new Map((prev?.lines || []).map((l) => [l.staff_id, l.net_h]));
+  for (const l of lines) l.before_h = was.get(l.staff_id) ?? null;
+  const working = ['DRAFT', 'CHECKED'].includes(r.status), closed = T.monthClosed(db, r.month);
+  const redo = working && (!closed || isStale(lines, computeAll(db, r.month, r.id, bulk)));
+  const checks = checksOf(bulk, r.month, lines, prev, r);
   audit(db, user, 'HR_PAY_VIEW', 'hr_payrun', r.id, `Payroll ${r.month} opened`);
   return {
     run: { ...r, created_by_name: names('created_by'), checked_by_name: names('checked_by'), approved_by_name: names('approved_by'), paid_by_name: names('paid_by') },
     lines, items,
-    totals: Object.fromEntries(['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'gosi_er_h', 'advance_h', 'gross_h', 'net_h'].map((k) => [k, sum(k)])),
+    totals: Object.fromEntries(COUNTED.map((k) => [k, total(lines, k)])),
+    checks, compare: compareRuns(bulk, lines, prev), closed, redo, late: { on: !!bulk.settings.late_deduct, free_min: bulk.settings.late_free_min },
     notes: lines.filter((l) => l.detail.notes?.length).map((l) => ({ staff_no: l.staff_no, name: l.name, notes: l.detail.notes })),
-    can: { edit: isHr(user) && r.status === 'DRAFT', check: [ACC, CFO].includes(user.role) && r.status === 'DRAFT', approve: user.role === CFO && r.status === 'CHECKED',
+    can: { edit: isHr(user) && r.status === 'DRAFT', check: isHr(user) && r.status === 'DRAFT' && !redo && !checks.some((c) => c.level === 'STOP'), approve: user.role === CFO && r.status === 'CHECKED' && !redo,
       paid: [HR, ACC].includes(user.role) && r.status === 'APPROVED', cancel: isHr(user) && ['DRAFT', 'CHECKED'].includes(r.status), send_back: r.status === 'CHECKED', bank_file: ['APPROVED', 'PAID'].includes(r.status) },
   };
 }
 // The bank file (WPS, uploaded through Mudad or the bank). The columns follow the usual WPS layout; HR checks them
 // against the bank's own template before the first upload.
-function bankFile(db, user, rid) {
+// Someone without an IBAN or ID number does not hold up everyone else: without_missing leaves them out, on record.
+function bankFile(db, user, rid, { without_missing } = {}) {
   payOnly(user);
   const r = getRun(db, rid);
   if (!['APPROVED', 'PAID'].includes(r.status)) throw conflict('The bank file is made after the CFO approves the payroll');
-  const rows = db.prepare(`SELECT l.*, s.staff_no, s.name, s.name_en, p.id_number, p.iban, p.bank_name FROM hr_payrun_lines l JOIN staff s ON s.id=l.staff_id
+  const all = db.prepare(`SELECT l.*, s.staff_no, s.name, s.name_en, p.id_number, p.iban, p.bank_name FROM hr_payrun_lines l JOIN staff s ON s.id=l.staff_id
     LEFT JOIN hr_profiles p ON p.staff_id=l.staff_id WHERE l.run_id=? AND l.net_h>0 ORDER BY s.staff_no`).all(r.id);
-  const missing = rows.filter((x) => !x.iban || !x.id_number);
-  if (missing.length) throw conflict(`IBAN or ID number missing for: ${missing.slice(0, 10).map((x) => x.staff_no).join(', ')}${missing.length > 10 ? '…' : ''}`);
+  const missing = all.filter((x) => !x.iban || !x.id_number), rows = all.filter((x) => x.iban && x.id_number);
+  if (missing.length && without_missing !== '1') throw conflict(`IBAN or ID number missing for: ${missing.slice(0, 10).map((x) => x.staff_no).join(', ')}${missing.length > 10 ? '…' : ''}`);
   const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const head = ['Employee Number', 'Employee Name', 'National ID / Iqama', 'IBAN', 'Bank', 'Basic Salary', 'Housing Allowance', 'Other Earnings', 'Deductions', 'Net Salary', 'Payment Month'];
   const lines = rows.map((x) => {
     const d = J(x.detail, {}), housing = d.housing_h ?? round((d.salary.housing_h * d.paid_days) / 30);
     return [x.staff_no, x.name_en || x.name, x.id_number, x.iban, x.bank_name || '', sar(x.basic_h), sar(housing), sar(x.allowances_h - housing + x.overtime_h + x.additions_h), sar(x.gross_h - x.net_h), sar(x.net_h), r.month].map(q).join(',');
   });
-  audit(db, user, 'HR_PAY_VIEW', 'hr_payrun', r.id, `Bank file for ${r.month} made`);
+  audit(db, user, 'HR_PAY_VIEW', 'hr_payrun', r.id, `Bank file for ${r.month} made${missing.length ? `, without ${missing.map((x) => x.staff_no).join(', ')} (no IBAN or ID number)` : ''}`);
   return { text: '\ufeff' + [head.join(','), ...lines].join('\r\n') + '\r\n' };
 }
 // A payslip: the person's own (once approved), or for payroll readers.
@@ -362,6 +541,7 @@ function pauseAdvance(db, user, advId, body) {
   if (!a) throw notFound('Not found');
   const m = reqMonth(body.month);
   if (db.prepare("SELECT 1 FROM hr_payruns WHERE month=? AND status IN ('APPROVED','PAID')").get(m)) throw conflict('That month’s payroll is already approved');
+  if (db.prepare('SELECT 1 FROM hr_advance_pauses WHERE advance_id=? AND month=?').get(a.id, m)) throw conflict('This advance is already paused for that month');
   db.prepare('INSERT INTO hr_advance_pauses (advance_id, month, reason, set_by, set_at) VALUES (?,?,?,?,?)').run(a.id, m, txt(body.reason, 'Reason', 300, true), user.id, now());
   audit(db, user, 'HR_ADVANCE', 'hr_person', a.staff_id, `Advance #${a.id} paused for ${m}`);
   return { ok: true };
@@ -448,6 +628,9 @@ function stepSettlement(db, user, xId, body) {
   if (body.action === 'approve') {
     if (user.role !== CFO) throw new AppError(403, 'The CFO approves settlements');
     if (x.status !== 'DRAFT') throw conflict('Not waiting for approval');
+    // a payroll approved in between may have taken an instalment already
+    const owed = db.prepare('SELECT id, amount_h FROM hr_advances WHERE staff_id=? AND paid_date IS NOT NULL').all(x.staff_id).reduce((a, d) => a + Math.max(0, d.amount_h - repaidOf(db, d.id)), 0);
+    if (owed !== x.advances_h) throw conflict('The advance left to repay has changed since this settlement was made. HR cancels it and makes it again.');
     db.prepare("UPDATE hr_settlements SET status='APPROVED', approved_by=?, approved_at=? WHERE id=?").run(user.id, now(), x.id);
   } else if (body.action === 'paid') {
     if (![HR, ACC].includes(user.role)) throw new AppError(403, 'HR or accounts mark it paid');
@@ -560,6 +743,8 @@ function hrHome(db, user) {
     out.phones = isHr(user) ? db.prepare("SELECT COUNT(*) n FROM hr_devices WHERE status='PENDING'").get().n : 0;
     out.docs_to_check = isHr(user) ? db.prepare("SELECT COUNT(*) n FROM hr_documents WHERE status='PENDING'").get().n : 0;
     out.last_run = canReadPay(user) ? db.prepare("SELECT id, month, status, net_h FROM hr_payruns WHERE status<>'CANCELLED' ORDER BY month DESC LIMIT 1").get() || null : undefined;
+    const last = prevMonth(t.slice(0, 7)); // last month's payroll is not made yet
+    out.payroll_due = isHr(user) && !db.prepare("SELECT 1 FROM hr_payruns WHERE month=? AND status<>'CANCELLED'").get(last) && db.prepare('SELECT 1 FROM hr_salaries LIMIT 1').get() ? last : null;
     out.headcount = headcount(db, user, {});
   }
   const me = staffOf(db, user);
@@ -613,7 +798,7 @@ function glEntries(ctx) {
 }
 
 module.exports = {
-  computeLine, createRun, recalcRun, addItem, removeItem, stepRun, listPayruns, getPayrun, bankFile, payslip, myPayslips,
+  computeLine, payMonth, createRun, recalcRun, addItem, addItems, removeItem, stepRun, listPayruns, getPayrun, bankFile, payslip, myPayslips,
   askAdvance, startAdvance, listAdvances, payAdvance, pauseAdvance, myAdvances,
   gratuity, eosbReport, settlementPreview, createSettlement, listSettlements, stepSettlement,
   askLetter, issueLetter, getLetter, myLetters, LETTER_KINDS,

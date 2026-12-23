@@ -658,6 +658,7 @@ function reopenMonth(db, user, body) {
   const m = reqMonth(body.month);
   if (!monthClosed(db, m)) throw conflict('This month is not closed');
   const run = db.prepare("SELECT status FROM hr_payruns WHERE month=? AND status IN ('APPROVED','PAID')").get(m);
+  if (db.prepare("SELECT 1 FROM hr_payruns WHERE month=? AND status='CHECKED'").get(m)) throw conflict(`The payroll for ${m} is with the CFO. Take it back first.`);
   if (run) throw conflict(`The payroll for ${m} is ${run.status.toLowerCase()}; attendance can no longer be reopened`);
   const reason = txt(body.reason, 'Reason', 300, true);
   db.prepare('UPDATE hr_months SET closed=0, reopened_by=?, reopened_at=?, reopen_reason=? WHERE month=?').run(user.id, now(), reason, m);
