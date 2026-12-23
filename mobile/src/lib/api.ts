@@ -52,14 +52,19 @@ export interface User {
   branch_id?: number | null; branch_name?: string | null; driver_id?: number | null;
 }
 export interface Line { item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number }
+// One section of an order in the driver's car (frozen from the warehouse, chicken from the factory...).
+export interface StopPart {
+  id: number; order_id: number; section: string; order_date: string; status: string; warehouse_id: number; source_name: string; source_code: string;
+  loaded_at: string | null; delivered_at: string | null; lines: Line[]; stage: 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED';
+}
+// One stop: a branch on a day, with every section the car carries there (GET /api/driver/route, toStops on the server).
 export interface Stop {
-  id: number; order_date: string; status: string; warehouse_id: number; source_name: string; source_code: string;
-  dispatched_at: string | null; delivered_at: string | null; branch_name: string; branch_code: string; sequence: number;
-  lines: Line[]; stage: 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED';
+  branch_id: number; branch_name: string; branch_code: string; order_date: string; sequence: number;
+  parts: StopPart[]; order_ids: number[]; stage: 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED'; delivered_at: string | null;
 }
 export interface Pickup {
   order_date: string; warehouse_id: number; source_name: string; source_code: string;
-  order_ids: number[]; branches: string[]; totals: Line[];
+  sections: string[]; branches: string[]; to_load: number; loaded: boolean; totals: Line[];
 }
 export interface DriverRoute { today: string; driver: { id: number; name: string; phone: string | null }; pickups: Pickup[]; stops: Stop[]; open_tasks: number }
 export interface Task {
