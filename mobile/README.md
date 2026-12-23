@@ -226,6 +226,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   `expo-print` prints it or makes a PDF to share), loading a schedule file (`/staff/schedule/import`: checked first,
   workplaces and first names matched) and the schedule builder (`/staff/schedule/build`: a checked draft with what the
   builder found, saved only as a draft).
+- **Teams, WhatsApp, Change Log, Company & Suppliers** (`lib/admin2-core.ts`): for the administrator, teams
+  (`/admin/teams`, `/admin/team`: name, what they do, people, in use) and WhatsApp (`/admin/whatsapp`: which server keys
+  are there, settings, a test message, the setup steps, who switched it on and the last messages); for accounts and the
+  CFO, the change log (`/office/audit`: period, action, person and words, shared as a list) and Company & Suppliers
+  (`/office/company`: company details, bank accounts and suppliers; the CFO only reads). Links open them through
+  `admin2Route`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
