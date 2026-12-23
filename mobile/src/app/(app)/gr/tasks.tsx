@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { csvOf } from '@/lib/books-core';
 import { fmtDate } from '@/lib/format';
 import { GR_TASK_TABS, grCan, grLeft, taskRows, type GrMeta, type GrTask } from '@/lib/gr-core';
+import { sarText } from '@/lib/office-core';
 import { useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
 
@@ -56,7 +57,7 @@ export default function GovTasks() {
                 {x.staff_name || x.branch_name ? <T size="sm">{[x.staff_name, x.staff_no, x.branch_name].filter(Boolean).join(' · ')}</T> : null}
                 <View style={os.row}>
                   <T size="sm" weight="700" color={x.overdue ? color.bad : color.ink} style={{ flex: 1 }}>{fmtDate(x.due_date) + (open ? ` · ${t(lw, lv)}` : '')}</T>
-                  {x.fees_h ? <T size="sm" muted>{'SAR ' + (x.fees_h / 100).toFixed(2)}</T> : null}
+                  {x.fees_h ? <T size="sm" muted>{'SAR ' + sarText(x.fees_h)}</T> : null}
                 </View>
                 {x.return_by ? <T size="xs" color={x.late_return ? color.bad : color.ink3}>{`${t('Back by')} ${fmtDate(x.return_by)}`}</T> : null}
                 {x.gov_ref ? <T size="xs" muted>{`${t('Government no.')} ${x.gov_ref}`}</T> : null}

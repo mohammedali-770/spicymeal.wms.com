@@ -13,6 +13,7 @@ import { Button, Card, Loading, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { grCan, type GrMeta, type GrTaskFull } from '@/lib/gr-core';
+import { sarText } from '@/lib/office-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -94,7 +95,7 @@ export default function GovTask() {
               <View key={f.id} style={{ gap: 2, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: color.line }}>
                 <View style={os.row}>
                   <T weight="600" style={{ flex: 1 }}>{lang === 'ar' && f.category_ar ? f.category_ar : f.category}</T>
-                  <T weight="700">{'SAR ' + (f.amount_h / 100).toFixed(2)}</T>
+                  <T weight="700">{'SAR ' + sarText(f.amount_h)}</T>
                 </View>
                 <T size="sm">{f.description}</T>
                 <View style={os.row}><T size="xs" muted style={{ flex: 1 }}>{`${f.code} · ${fmtDate(f.fee_date)}`}</T><GrFeeBadge status={f.status} /></View>
