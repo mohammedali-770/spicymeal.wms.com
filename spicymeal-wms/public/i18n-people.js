@@ -329,6 +329,10 @@ for (const [k, v] of Object.entries({
   'Overtime warning above (hours a month)': 'تنبيه العمل الإضافي فوق (ساعات شهرياً)',
   'Minutes late a month not deducted': 'دقائق تأخير شهرية لا تُخصم',
   'Advances above this need the CFO (SAR)': 'السلف فوق هذا المبلغ تحتاج المدير المالي (ريال)',
+  'Unused days carried into the next service year, at most': 'أقصى أيام غير مستخدمة تُرحَّل إلى سنة الخدمة التالية',
+  'Above the carry-over limit': 'فوق حد الترحيل',
+  'Days above this are not lost. The person can’t ask for them, HR can grant them, and the final settlement pays them.': 'الأيام فوق هذا الحد لا تسقط. لا يستطيع الموظف طلبها بنفسه، ويمكن للموارد البشرية منحها، وتُصرف في التصفية النهائية.',
+  'more are above the carry-over limit: only HR can grant them': 'أيام أخرى فوق حد الترحيل: تمنحها الموارد البشرية فقط',
   'Advance repaid over at most (months)': 'أقصى مدة لسداد السلفة (أشهر)',
   'Saudi: employee %': 'السعودي: نسبة الموظف %',
   'Saudi: company %': 'السعودي: نسبة الشركة %',
@@ -819,6 +823,7 @@ AR_RULES.unshift(
   // leave
   [/^These dates overlap leave already asked for \(#(\d+), (\S+) to (\S+)\)$/, (m) => `هذه الأيام تتداخل مع إجازة مطلوبة (#${m[1]}، من ${m[2]} إلى ${m[3]})`],
   [/^Only (\S+) days of sick leave are left in this service year$/, (m) => `بقي ${m[1]} يوم من الإجازة المرضية في سنة الخدمة هذه`],
+  [/^Only (\S+) days of (.+) are available on (\S+?)\. (\S+) more are above the carry-over limit: ask HR$/, (m) => `المتاح من ${arWord(m[2])} هو ${m[1]} يوم في ${m[3]}. توجد ${m[4]} يوم أخرى فوق حد الترحيل: اطلبها من الموارد البشرية`],
   [/^Only (\S+) days of (.+) are available on (\S+)$/, (m) => `المتاح من ${arWord(m[2])} هو ${m[1]} يوم في ${m[3]}`],
   [/^(.+) is not for this person$/, (m) => `${arWord(m[1])} لا تنطبق على هذا الموظف`],
   [/^(.+) needs (\d+) months of service$/, (m) => `${arWord(m[1])} تتطلب ${m[2]} شهرًا من الخدمة`],

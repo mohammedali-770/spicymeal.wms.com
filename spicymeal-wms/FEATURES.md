@@ -556,7 +556,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
 - **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
-  up daily. Public holidays are kept by HR.
+  up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
+  next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.
