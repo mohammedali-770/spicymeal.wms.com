@@ -1596,6 +1596,7 @@ CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
 -- The branches' card machines: the bank's report of what each machine settled (cardmachines.js), and which branch each machine is at.
 CREATE TABLE IF NOT EXISTS card_imports (
   id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- whose machines the file is about: 'ANB' (settlements) or 'HALA' (payments)
   file_name TEXT, first_at TEXT, last_at TEXT,
   settlement_count INTEGER NOT NULL, added_count INTEGER NOT NULL, changed_count INTEGER NOT NULL,
   imported_by INTEGER REFERENCES users(id),
@@ -1604,6 +1605,7 @@ CREATE TABLE IF NOT EXISTS card_imports (
 CREATE TABLE IF NOT EXISTS card_settlements (
   id INTEGER PRIMARY KEY,
   terminal_no TEXT NOT NULL,                   -- the machine's number at the bank
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- 'HALA': the row is one night or day of payments, summed
   settled_at TEXT NOT NULL,                    -- Riyadh time, as the bank gives it
   stan TEXT NOT NULL DEFAULT '',               -- the bank's trace number of the settlement
   business_date TEXT NOT NULL,                 -- 04:00 to 04:00, as LazyWait counts days

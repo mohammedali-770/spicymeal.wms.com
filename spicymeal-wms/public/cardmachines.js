@@ -3,10 +3,12 @@
    A tab of Till Sales (lazywait.js), also open to the accountants. Three views: the comparison, bringing in the bank's file,
    and the list of which machine is at which branch. Helpers (amt, accLabel…) are in ledger.js, the period form in lazywait.js. */
 
-const CMX_STATE = { SAME: ['Same', 'b-DONE'], LESS: ['Bank has less', 'b-REJECTED'], MORE: ['Bank has more', 'b-REJECTED'], NO_BANK: ['Not in the bank’s file', 'b-REJECTED'], NO_CLOSING: ['No till closing here', ''] };
+const CMX_STATE = { SAME: ['Same', 'b-DONE'], LESS: ['Bank has less', 'b-REJECTED'], MORE: ['Bank has more', 'b-REJECTED'], NO_BANK: ['Not in the bank’s file', 'b-REJECTED'], NO_CLOSING: ['No till closing here', ''], WAITING: ['A file is missing', ''] };
+const CMX_FROM = { ANB: 'ANB', HALA: 'Hala' };
+const cmxHala = (p) => (p === 'HALA' ? ' <span class="badge" data-noi18n>Hala</span>' : '');
 const cmxAt = (s) => (s ? `<span dir="ltr" data-noi18n>${fmtDate(s.slice(0, 10))} ${s.slice(11, 16)}</span>` : '—');
 const cmxDiff = (h) => (h == null ? '<span class="muted">—</span>' : h ? amt(h) : '<span class="muted">0.00</span>');
-const cmxNav = (view, o = {}) => `<div class="row no-print" style="margin-top:12px"><div class="grow"></div>${[['', 'Compare'], ['import', 'Bring in the bank’s file'], ['machines', 'Machines and branches']]
+const cmxNav = (view, o = {}) => `<div class="row no-print" style="margin-top:12px"><div class="grow"></div>${[['', 'Compare'], ['import', 'Bring in a file'], ['machines', 'Machines and branches']]
   .map(([k, l]) => `<a class="btn ${view === k ? 'primary' : ''}" href="#/lazywait?${qs({ tab: 'cards', view: k, from: o.from || '', to: o.to || '', branch: o.branch || '' })}">${l}</a>`).join('')}</div>`;
 
 async function CardMachines(main, q, top) {
@@ -14,8 +16,8 @@ async function CardMachines(main, q, top) {
   if (q.view === 'machines') return cmxMachines(main, q, top);
   const o = await GET('/api/card-machines?' + qs({ from: q.from || '', to: q.to || '', branch: q.branch || '' }));
   if (o.empty) {
-    main.innerHTML = top + `<div class="stack">${cmxNav('')}<div class="card"><div class="empty"><div>Nothing from the bank yet. Download the card machine report (ReconciliationDetails) from the bank and bring it in here.</div>
-      <a class="btn primary" href="#/lazywait?${qs({ tab: 'cards', view: 'import' })}">Bring in the bank’s file</a></div></div></div>`;
+    main.innerHTML = top + `<div class="stack">${cmxNav('')}<div class="card"><div class="empty"><div>Nothing from the bank yet. Download the card machine report (ReconciliationDetails) from the bank, or Hala’s statement, and bring it in here.</div>
+      <a class="btn primary" href="#/lazywait?${qs({ tab: 'cards', view: 'import' })}">Bring in a file</a></div></div></div>`;
     return;
   }
   const t = o.totals, only = q.show !== 'all';
@@ -26,7 +28,8 @@ async function CardMachines(main, q, top) {
   const showLink = (v) => `#/lazywait?${qs({ tab: 'cards', from: o.from, to: o.to, branch: o.branch || '', show: v })}`;
   const badge = (s) => `<span class="badge ${CMX_STATE[s][1]}">${CMX_STATE[s][0]}</span>`;
   main.innerHTML = top + `<div class="stack">${cmxNav('', o)}${lwPeriod({ branch: o.branch }, o, 'cards')}
-    <div class="muted"><span>The bank’s files here run from</span> <span data-noi18n>${cmxAt(o.first)}</span> <span>to</span> <span data-noi18n>${cmxAt(o.last)}</span>.</div>
+    <div class="muted"><span>The files here cover</span>: ${Object.entries(o.files).filter(([, l]) => l.length).map(([p, l]) => `<b data-noi18n>${CMX_FROM[p]}</b> <span data-noi18n>${l.map((r) => `${cmxAt(r.from)} – ${cmxAt(r.to)}`).join(' · ')}</span>`).join(' &nbsp; ')}</div>
+    ${t.waiting ? `<div class="note"><span data-noi18n>${t.waiting}</span> <span>branch day(s) are waiting for the other provider’s file. The branch has machines of both ANB and Hala, so these days are not in the totals yet.</span></div>` : ''}
     ${o.missing_days.map((d) => `<div class="note warn"><b data-noi18n>${fmtDate(d.date)}</b>: <span>most branches have almost nothing from the bank on this day, so the settlements are probably missing from the file. Ask the bank for them, and check that the money arrived.</span> <span>Cashiers</span> <span data-noi18n>${sar(d.cashier_h)}</span> · <span>Bank</span> <span data-noi18n>${sar(d.bank_h)}</span></div>`).join('')}
     ${lost.length ? `<div class="note warn"><span>Machines not placed at a branch, so their money is in no branch below</span>: <span data-noi18n>${esc(names(lost))}</span> · ${toList}</div>` : ''}
     ${idle.length ? `<div class="note warn"><span>Machines marked as not in use took money</span>: <span data-noi18n>${esc(names(idle))}</span> · ${toList}</div>` : ''}
@@ -39,11 +42,12 @@ async function CardMachines(main, q, top) {
     <div class="card"><div class="card-h"><h2>By day</h2><div class="seg no-print"><a class="${only ? 'on' : ''}" href="${showLink('')}">Only differences</a><a class="${only ? '' : 'on'}" href="${showLink('all')}">All days</a></div></div>
       ${rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Day</th><th>Branch</th><th class="num">Bank</th><th class="num">Cashiers</th><th class="num">Difference</th>${o.can.sales ? '<th class="num">Card on the orders</th>' : ''}<th>Result</th><th>Machines</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td class="nowrap" data-noi18n>${fmtDate(r.business_date)}</td><td data-noi18n>${esc(r.branch_name)}</td><td class="num">${amt(r.bank_h)}</td><td class="num">${r.closings ? amt(r.cashier_h) : '<span class="muted">—</span>'}</td><td class="num"><b>${cmxDiff(r.diff_h)}</b></td>
-        ${o.can.sales ? `<td class="num">${amt(r.orders_h)}</td>` : ''}<td>${badge(r.state)}</td><td data-noi18n>${r.machines.map((m) => `<div class="muted">${esc(m.terminal_no)}: ${sar(m.bank_h)} · ${m.times.join(', ')}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>`
+        ${o.can.sales ? `<td class="num">${amt(r.orders_h)}</td>` : ''}<td>${badge(r.state)}</td><td data-noi18n>${r.machines.map((m) => `<div class="muted">${esc(m.terminal_no)}: ${sar(m.bank_h)}${m.provider === 'HALA' ? ' · Hala' : ` · ${m.times.join(', ')}`}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">${o.rows.length ? 'No differences in this period.' : 'Nothing to compare in this period.'}</div>`}</div>
     ${o.disagreed.length ? `<div class="card"><div class="card-h"><h2>The machine and the bank do not agree</h2><span class="muted">The bank’s own report marks these settlements. The bank’s amount is the one used above.</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Settled</th><th>Branch</th><th>Machine</th><th class="num">On the machine</th><th class="num">At the bank</th><th class="num">Difference</th></tr></thead><tbody>
       ${o.disagreed.map((d) => `<tr><td class="nowrap" data-noi18n>${cmxAt(d.settled_at)}</td><td data-noi18n>${esc(d.branch_name || '—')}</td><td data-noi18n>${esc(d.terminal_no)}</td><td class="num">${amt(d.machine_h)}</td><td class="num">${amt(d.bank_h)}</td><td class="num">${cmxDiff(d.bank_h - d.machine_h)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="muted"><span>“Cashiers” is what they entered for Mada, Geidea and other card machine payments at closing; Locate and online cards are left out. A difference below zero means the bank has less. A day runs from 04:00 to 04:00.</span>
+      <span>Hala gives each payment after its fee. The fee (0.92% on Mada) is added back here, so it can be compared with the cashiers.</span>
       <span>Nothing here is booked into the books.</span></div></div>`;
   $('#lw-f', main).onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); location.hash = `#/lazywait?${qs({ tab: 'cards', ...v, show: q.show || '' })}`; };
 }
@@ -58,23 +62,26 @@ async function cmxImport(main, q, top) {
       <div class="card card-b stack"><h3 style="margin:0"><span data-noi18n>1 · </span><span>Choose the file</span></h3>
         <div class="row nowrap"><label class="btn">${st.file ? 'Choose another file' : 'Choose a file'}<input type="file" id="cmxfile" hidden accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
           ${st.file ? `<b data-noi18n style="overflow-wrap:anywhere">${esc(st.file)}</b>` : '<span class="muted">No file chosen yet</span>'}</div>
-        <div class="muted">The bank’s ReconciliationDetails report, as you download it (Excel). A settlement that is already here is not counted twice, so files may overlap.</div></div>
+        <div class="muted">The bank’s ReconciliationDetails report or Hala’s statement, as you download it (Excel). What is already here is not counted twice, so files may overlap.</div></div>
       ${s ? `<div class="card card-b stack" id="cmxres"><h3 style="margin:0"><span data-noi18n>2 · </span><span>Check, then bring in</span></h3>
-        <div class="tiles">${[['settlements', 'Settlements'], ['machines', 'Machines'], ['added', 'New'], ['changed', 'Changed'], ['same', 'Already here, the same']].map(([k, l]) => `<div class="card tile"><div class="v" data-noi18n>${s[k].toLocaleString('en-US')}</div><div class="l">${l}</div></div>`).join('')}
-          <div class="card tile money-t"><div class="v">${sar(s.bank_h)}</div><div class="l">Bank (SAR)</div></div></div>
+        <div class="tiles">${(s.info ? [['payments', 'Payments']] : [['settlements', 'Settlements']]).concat([['machines', 'Machines'], ['added', 'New'], ['changed', 'Changed'], ['same', 'Already here, the same']]).map(([k, l]) => `<div class="card tile"><div class="v" data-noi18n>${(s.info?.[k] ?? s[k]).toLocaleString('en-US')}</div><div class="l">${l}</div></div>`).join('')}
+          <div class="card tile money-t"><div class="v">${sar(s.bank_h)}</div><div class="l">${s.info ? 'Paid by the customers (SAR)' : 'Bank (SAR)'}</div></div></div>
+        ${s.info ? `<div class="note"><b>Hala’s statement.</b> <span>New and changed count the days of each machine, not the payments.</span>
+          <span>Received after the fee</span>: <span data-noi18n>${sar(s.info.received_h)}</span> · <span>Fee</span>: <span data-noi18n>${sar(s.info.fee_h)}</span>${s.info.left_out ? ` · <span>Transfers to the bank, left out</span>: <span data-noi18n>${sar(Math.abs(s.info.left_out_h))}</span>` : ''}
+          ${s.info.other_cards ? `<div><span data-noi18n>${s.info.other_cards}</span> <span>payment(s) by other cards than Mada: their fee is not known, so they count as they arrived.</span></div>` : ''}</div>` : ''}
         <div class="muted"><span>From</span> <span data-noi18n>${cmxAt(s.first)}</span> <span>to</span> <span data-noi18n>${cmxAt(s.last)}</span></div>
         ${s.problems.length ? `<div class="note warn"><b>The file has problems and cannot be brought in:</b>${s.problems.slice(0, 20).map((p) => `<div>${esc(p)}</div>`).join('')}</div>` : ''}
         ${s.new_machines.length ? `<div class="note"><span>Machines seen for the first time</span>: <span data-noi18n>${esc(s.new_machines.join(', '))}</span>. <span>After bringing the file in, say which branch each one is at.</span></div>` : ''}
         <div class="row"><div class="grow"></div><button class="btn primary" id="cmxgo" ${s.problems.length ? 'disabled' : ''}>Bring in</button></div></div>` : ''}
-      <div class="card"><div class="card-h"><h2>Brought in before</h2></div>${imports.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>File</th><th>Settlements from and to</th><th class="num">Settlements</th><th class="num">New</th><th class="num">Changed</th><th>By</th></tr></thead><tbody>
-        ${imports.map((i) => `<tr><td class="nowrap" data-noi18n>${fmtDate(String(i.imported_at).slice(0, 10))}</td><td data-noi18n>${esc(i.file_name || '')}</td><td data-noi18n>${cmxAt(i.first_at)} – ${cmxAt(i.last_at)}</td><td class="num" data-noi18n>${i.settlement_count}</td><td class="num" data-noi18n>${i.added_count}</td><td class="num" data-noi18n>${i.changed_count}</td><td data-noi18n>${esc(i.by_name || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing brought in yet.</div>'}</div></div>`;
+      <div class="card"><div class="card-h"><h2>Brought in before</h2></div>${imports.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>File</th><th>From and to</th><th class="num">Settlements</th><th class="num">New</th><th class="num">Changed</th><th>By</th></tr></thead><tbody>
+        ${imports.map((i) => `<tr><td class="nowrap" data-noi18n>${fmtDate(String(i.imported_at).slice(0, 10))}</td><td data-noi18n>${esc(i.file_name || '')}${cmxHala(i.provider)}</td><td data-noi18n>${cmxAt(i.first_at)} – ${cmxAt(i.last_at)}</td><td class="num" data-noi18n>${i.settlement_count}</td><td class="num" data-noi18n>${i.added_count}</td><td class="num" data-noi18n>${i.changed_count}</td><td data-noi18n>${esc(i.by_name || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing brought in yet.</div>'}</div></div>`;
     $('#cmxfile', main).onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       st.rows = st.file = st.sum = null;
       try {
         const sheet = (await SheetReader.read(file)).find((x) => x.rows.length);
         if (!sheet) throw new Error('There is nothing to import in this file');
-        if (sheet.truncated) throw new Error('The file has more than 5,000 rows. Download a shorter period from the bank.');
+        if (sheet.truncated) throw new Error('The file has more than 5,000 rows. Download a shorter period.');
         st.sum = (await api('POST', '/api/card-machines/import', { rows: sheet.rows, file_name: file.name })).summary;
         st.rows = sheet.rows; st.file = file.name; state.dirty = true;
       } catch (err) { state.dirty = false; toast(err.message, true); }
@@ -83,7 +90,7 @@ async function cmxImport(main, q, top) {
     const go = $('#cmxgo', main);
     if (go) go.onclick = () => busy(go, async () => {
       await api('POST', '/api/card-machines/import', { rows: st.rows, file_name: st.file, confirm: true });
-      state.dirty = false; toast('Card machine settlements brought in');
+      state.dirty = false; toast('Card machine file brought in');
       const list = await GET('/api/card-machines/list');
       location.hash = `#/lazywait?${qs({ tab: 'cards', view: list.machines.some((m) => !m.saved) ? 'machines' : '' })}`;
     });
@@ -96,10 +103,10 @@ async function cmxMachines(main, q, top) {
   const o = await GET('/api/card-machines/list');
   const added = [];
   const nameOf = (p) => { const b = o.branches.find((x) => x.lw_id === p); return b ? b.branch_name || b.name_en : ''; };
-  const row = (m) => `<tr data-t="${esc(m.terminal_no)}"><td><b data-noi18n>${esc(m.terminal_no)}</b></td>
+  const row = (m) => `<tr data-t="${esc(m.terminal_no)}"><td><b data-noi18n>${esc(m.terminal_no)}</b>${cmxHala(m.provider)}</td>
     <td><select class="input" data-k="place"><option value="">Not placed yet</option>${o.branches.map((b) => `<option data-noi18n value="${esc(b.lw_id)}" ${(m.place || m.suggested) === b.lw_id ? 'selected' : ''}>${esc(b.branch_name || b.name_en)}</option>`).join('')}<option value="UNUSED" ${(m.place || m.suggested) === 'UNUSED' ? 'selected' : ''}>Not in use</option></select>${m.suggested ? '<div class="muted">Suggested, not saved yet</div>' : ''}</td>
     <td><input class="input" type="date" data-k="since" value="${esc(m.since)}">${m.before.map((b) => `<div class="muted"><span>Before</span>: ${b.place === 'UNUSED' ? '<span>Not in use</span>' : `<span data-noi18n>${esc(nameOf(b.place))}</span>`}</div>`).join('')}</td>
-    <td class="num">${amt(m.bank_h)}</td><td class="nowrap" data-noi18n>${cmxAt(m.last_at)}</td></tr>`;
+    <td class="num">${amt(m.bank_h)}</td><td class="nowrap" data-noi18n>${m.provider === 'HALA' ? fmtDate(m.last_at.slice(0, 10)) : cmxAt(m.last_at)}</td></tr>`;
   const draw = () => {
     const list = [...added, ...o.machines], open = o.machines.filter((m) => !m.saved).length;
     main.innerHTML = top + `<div class="stack">${cmxNav('machines', q)}
@@ -107,7 +114,7 @@ async function cmxMachines(main, q, top) {
       <form class="card" id="cmxm"><div class="card-h"><h2>Machines and branches</h2><button class="btn" type="button" id="cmxadd">Add a machine</button></div>
         <div class="card-b muted">When a machine moves to another branch, choose the new branch and the first day it is there: its earlier settlements stay with the old branch. Leave the day empty to correct a machine that was at the wrong branch all along.</div>
         ${list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Machine</th><th>Branch</th><th>There since (empty: always)</th><th class="num">Bank so far (SAR)</th><th>Last settled</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>
-        <div class="card-b row"><div class="grow"></div><button class="btn primary">Save machines</button></div>` : '<div class="empty">The machines appear here after the bank’s first file is brought in.</div>'}</form></div>`;
+        <div class="card-b row"><div class="grow"></div><button class="btn primary">Save machines</button></div>` : '<div class="empty">The machines appear here after the first file is brought in.</div>'}</form></div>`;
     $('#cmxadd', main).onclick = async () => {
       const t = await modal({ title: 'Add a machine', ok: 'Add', input: 'The machine’s number' });
       if (!t) return;

@@ -6,6 +6,9 @@
 //     The same settlement brought in again replaces what was there, so files may overlap without counting twice.
 //   • The report has machine numbers only, so each machine is placed at a branch here. A machine can move: a place holds from a day on.
 //   • A settlement belongs to the business day it was made on (04:00 to 04:00, as LazyWait counts days): shifts settle after midnight.
+//   • Some machines are Hala's. Hala gives a statement of payments, not settlements, each after its fee. Per machine the payments are
+//     summed into two rows a date (before and after 04:00) and the fee is added back, since the cashiers enter what the customer paid.
+//     Card digits, references and the transfers to the bank are not kept.
 //   • Nothing is booked from here. It only shows where the bank and the tills do not say the same.
 const S = require('./services');
 const GL = require('./ledger');
@@ -73,7 +76,7 @@ function readReport(rows) {
     const found = Object.fromEntries(Object.entries(COLS).map(([k, h]) => [k, heads.indexOf(h)]));
     if (found.terminal >= 0 && found.date >= 0 && found.b_net_h >= 0) { at = i; col = found; }
   }
-  if (at < 0) throw bad('This is not the bank’s card machine report (ReconciliationDetails)');
+  if (at < 0) throw bad('This is neither the bank’s card machine report (ReconciliationDetails) nor Hala’s statement');
   const gone = Object.entries(col).filter(([, i]) => i < 0).map(([k]) => COLS[k]);
   if (gone.length) throw bad(`The report has no column for: ${gone.join(', ')}`);
   const out = new Map(), problems = [], seen = new Map();
@@ -95,51 +98,102 @@ function readReport(rows) {
     if (!seen.has(key)) seen.set(key, new Set());
     if (seen.get(key).has(line)) return;
     seen.get(key).add(line);
-    const s = out.get(key) || { terminal_no: terminal, settled_at, business_date: closedDay(settled_at), stan, agreed: 1, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
+    const s = out.get(key) || { terminal_no: terminal, provider: 'ANB', settled_at, business_date: closedDay(settled_at), stan, agreed: 1, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
     for (const k of MONEY) s[k] += v[k];
     if (/not/i.test(String(cell('status') ?? '')) || v.m_net_h !== v.b_net_h) s.agreed = 0;
     out.set(key, s);
   });
   const list = [...out.values()].sort((a, b) => (a.settled_at < b.settled_at ? -1 : 1));
   if (!list.length && !problems.length) throw bad('There is nothing to import in this file');
-  return { list, problems };
+  return { provider: 'ANB', list, problems, first: list[0]?.settled_at || '', last: list[list.length - 1]?.settled_at || '' };
 }
 
-const FIELDS = ['terminal_no', 'settled_at', 'stan', 'business_date', ...MONEY, 'agreed'];
+// Hala keeps 0.8% of a Mada payment, plus VAT on that: SAR 26.00 arrives as 25.76. Prices are whole riyals, so an amount
+// that comes back within two halalas of one is that riyal. Other cards' fee is not known here: they count as they arrived.
+const HALA_FEE = 0.008 * 1.15;
+function beforeFee(h) { const g = Math.round(h / (1 - HALA_FEE)), whole = Math.round(g / 100) * 100; return Math.abs(g - whole) <= 2 ? whole : g; }
+
+/** Hala's statement ("Transactions": a line per payment, with transfers to the bank between them), or null when the file is something else. */
+function readHala(rows) {
+  if (!Array.isArray(rows)) return null;
+  const at = rows.slice(0, 20).findIndex((r) => Array.isArray(r) && ['trxdate', 'trxreference', 'credit', 'debit', 'trxdescription'].every((h) => r.map(norm).includes(h)));
+  if (at < 0) return null;
+  const heads = rows[at].map(norm), col = (h) => heads.indexOf(h);
+  const [cAt, cRef, cIn, cOut, cText] = ['trxdate', 'trxreference', 'credit', 'debit', 'trxdescription'].map(col);
+  const out = new Map(), problems = [], refs = new Set(), info = { payments: 0, received_h: 0, other_cards: 0, left_out: 0, left_out_h: 0 };
+  let last = '', first = '';
+  rows.slice(at + 1).forEach((r, i) => {
+    if (!Array.isArray(r) || r.every((c) => c === '' || c == null)) return;
+    const where = `Row ${at + i + 2}`, [d, t] = String(r[cAt] ?? '').trim().split(/[ T]+/), day = dayOf(d), time = timeOf(String(t ?? '').slice(0, 8));
+    if (!day || !time) return problems.push(`${where}: no date and time of the payment`);
+    const amount = {};
+    for (const [k, c] of [['in', cIn], ['out', cOut]]) {
+      const raw = String(r[c] ?? '').replace(/,/g, '').trim(), n = raw === '' ? 0 : Number(raw);
+      if (!Number.isFinite(n) || n < 0 || n > 1e9) return problems.push(`${where}: “${raw.slice(0, 20)}” is not an amount`);
+      amount[k] = Math.round(n * 100);
+    }
+    const ref = String(r[cRef] ?? '').trim();
+    if (ref && refs.has(ref)) return;
+    refs.add(ref);
+    const when = `${day} ${time}`;
+    if (!first || when < first) first = when;
+    if (when > last) last = when;
+    const text = String(r[cText] ?? ''), terminal = /\bTerminal\s+([A-Za-z0-9-]{3,30})\b/i.exec(text)?.[1];
+    if (!terminal) { info.left_out++; info.left_out_h += amount.in - amount.out; return; }   // a transfer: not a sale
+    const mada = /\bmada\b/i.test(text), gross = (h) => (mada ? beforeFee(h) : h);
+    if (!mada) info.other_cards++;
+    info.payments++; info.received_h += amount.in - amount.out;
+    const settled_at = `${day} ${time < '04:00:00' ? '03:59:59' : '23:59:59'}`, key = `${terminal}|${settled_at}`;
+    const s = out.get(key) || { terminal_no: terminal, provider: 'HALA', settled_at, business_date: closedDay(settled_at), stan: '', agreed: 1, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
+    if (amount.in) { s.b_sales_n++; s.b_sales_h += gross(amount.in); }
+    if (amount.out) { s.b_refund_n++; s.b_refund_h += gross(amount.out); }
+    s.b_net_h = s.b_sales_h - s.b_refund_h;
+    for (const k of ['sales_n', 'sales_h', 'refund_n', 'refund_h', 'net_h']) s[`m_${k}`] = s[`b_${k}`];
+    out.set(key, s);
+  });
+  const list = [...out.values()].sort((a, b) => (a.settled_at < b.settled_at ? -1 : 1));
+  if (!list.length && !problems.length) throw bad('There is nothing to import in this file');
+  // the statement starts at midnight of its first day, whenever that day's first payment was
+  if (first) first = `${first.slice(0, 10)} 00:00:00`;
+  return { provider: 'HALA', list, problems, first, last, info: { ...info, fee_h: list.reduce((t, s) => t + s.b_net_h, 0) - info.received_h } };
+}
+
+const FIELDS = ['terminal_no', 'provider', 'settled_at', 'stan', 'business_date', ...MONEY, 'agreed'];
 /** Upload. Without confirm: what the file holds and what it would change. With confirm: true, saved. */
 function importReport(db, user, body = {}) {
   only(user);
   return db.tx(() => {
-    const { list, problems } = readReport(body.rows);
-    const first = list[0]?.settled_at || '', last = list[list.length - 1]?.settled_at || '';
-    const old = new Map(db.prepare('SELECT * FROM card_settlements WHERE settled_at BETWEEN ? AND ?').all(first, last).map((r) => [`${r.terminal_no}|${r.settled_at}|${r.stan}`, r]));
+    const { provider, list, problems, first, last, info } = readHala(body.rows) || readReport(body.rows);
+    const old = new Map(db.prepare('SELECT * FROM card_settlements WHERE settled_at BETWEEN ? AND ?').all(list[0]?.settled_at || '', list[list.length - 1]?.settled_at || '').map((r) => [`${r.terminal_no}|${r.settled_at}|${r.stan}`, r]));
     const known = new Set(terminals(db).map((t) => t.terminal_no));
     const fresh = [], changed = [];
     for (const s of list) {
       const o = old.get(`${s.terminal_no}|${s.settled_at}|${s.stan}`);
-      if (!o) fresh.push(s); else if (FIELDS.some((k) => o[k] !== s[k])) changed.push(s);
+      if (!o) fresh.push(s);
+      else if (provider === 'HALA' && o.b_sales_n > s.b_sales_n) continue;     // a statement taken before the day was over does not undo a fuller one
+      else if (FIELDS.some((k) => o[k] !== s[k])) changed.push(s);
     }
     const machines = [...new Set(list.map((s) => s.terminal_no))];
-    const summary = { settlements: list.length, machines: machines.length, new_machines: machines.filter((t) => !known.has(t)), first: first || null, last: last || null,
+    const summary = { provider, info: info || null, settlements: list.length, machines: machines.length, new_machines: machines.filter((t) => !known.has(t)), first: first || null, last: last || null,
       bank_h: list.reduce((t, s) => t + s.b_net_h, 0), disagreed: list.filter((s) => !s.agreed).length, added: fresh.length, changed: changed.length, same: list.length - fresh.length - changed.length, problems };
     if (body.confirm !== true) return { saved: false, summary };
     if (problems.length) throw bad(`The file has ${problems.length} problem(s). Fix the file and try again: ${problems.slice(0, 3).join('; ')}`);
-    const impId = Number(db.prepare('INSERT INTO card_imports (file_name, first_at, last_at, settlement_count, added_count, changed_count, imported_by, imported_at) VALUES (?,?,?,?,?,?,?,?)')
-      .run(str(body.file_name, 200) || 'Card machine report', first, last, list.length, fresh.length, changed.length, user.id, now()).lastInsertRowid);
+    const impId = Number(db.prepare('INSERT INTO card_imports (provider, file_name, first_at, last_at, settlement_count, added_count, changed_count, imported_by, imported_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(provider, str(body.file_name, 200) || 'Card machine report', first, last, list.length, fresh.length, changed.length, user.id, now()).lastInsertRowid);
     const save = [...fresh, ...changed];
     for (let i = 0; i < save.length; i += 100) {      // a month is some 1,600 settlements: written a hundred at a time
       const part = save.slice(i, i + 100);
       db.prepare(`INSERT INTO card_settlements (${FIELDS.join(', ')}, import_id) VALUES ${part.map(() => `(${FIELDS.map(() => '?').join(',')},?)`).join(',')}
-        ON CONFLICT(terminal_no, settled_at, stan) DO UPDATE SET ${['business_date', ...MONEY, 'agreed', 'import_id'].map((c) => `${c}=excluded.${c}`).join(', ')}`)
+        ON CONFLICT(terminal_no, settled_at, stan) DO UPDATE SET ${['provider', 'business_date', ...MONEY, 'agreed', 'import_id'].map((c) => `${c}=excluded.${c}`).join(', ')}`)
         .run(...part.flatMap((s) => [...FIELDS.map((k) => s[k]), impId]));
     }
-    audit(db, user, 'CARD_IMPORTED', 'card_import', impId, `Card machine settlements brought in: ${list.length} from ${first.slice(0, 10)} to ${last.slice(0, 10)}`, { added: fresh.length, changed: changed.length, same: summary.same });
+    audit(db, user, 'CARD_IMPORTED', 'card_import', impId, `${provider === 'HALA' ? 'Hala card payments' : 'Card machine settlements'} brought in: ${list.length} from ${first.slice(0, 10)} to ${last.slice(0, 10)}`, { added: fresh.length, changed: changed.length, same: summary.same });
     return { saved: true, import_id: impId, summary };
   });
 }
 
 // ───────────────────────── where each machine is ─────────────────────────
-const terminals = (db) => db.prepare('SELECT terminal_no, COUNT(*) AS n, MIN(settled_at) AS first_at, MAX(settled_at) AS last_at, SUM(b_net_h) AS bank_h FROM card_settlements GROUP BY terminal_no ORDER BY terminal_no').all();
+const terminals = (db) => db.prepare('SELECT terminal_no, MAX(provider) AS provider, COUNT(*) AS n, MIN(settled_at) AS first_at, MAX(settled_at) AS last_at, SUM(b_net_h) AS bank_h FROM card_settlements GROUP BY terminal_no ORDER BY terminal_no').all();
 const branchList = (db) => db.prepare(`SELECT l.lw_id, l.name_en, b.branch_name FROM lw_branches l LEFT JOIN branches b ON b.id=l.branch_id WHERE l.ignored=0 ORDER BY COALESCE(b.branch_name, l.name_en)`).all();
 /** For each machine its places, newest first. A place without a day ('') holds from the beginning. */
 function places(db) {
@@ -189,6 +243,22 @@ function saveMachines(db, user, body = {}) {
 const isMachine = (kind, name) => kind === 'CARD' || ['Geidea', 'Card terminal'].includes(defaultGroup('pay', name, kind));
 const hours = (at, n) => new Date(Date.parse(`${at.replace(' ', 'T')}Z`) + n * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 
+/** The stretches of time the files brought in hold, per provider. Files that follow each other closely are one stretch. */
+function covered(db) {
+  const out = { ANB: [], HALA: [] };
+  for (const i of db.prepare('SELECT provider, first_at, last_at FROM card_imports ORDER BY first_at').all()) {
+    const list = out[i.provider], prev = list[list.length - 1], to = i.last_at.slice(0, 16), from = i.first_at.slice(0, 16);
+    if (prev && from <= hours(`${prev.to}:00`, i.provider === 'HALA' ? 6 : 24)) { if (to > prev.to) prev.to = to; } else list.push({ from, to });
+  }
+  return out;
+}
+/** Is a shift inside a provider's files? A bank settlement is made at closing, so the closing decides. Hala's payments run through the day,
+ *  so the whole business day up to the closing must be there. */
+function inFiles(ranges, provider, day, at) {
+  return ranges[provider].some((r) => (provider === 'HALA' ? r.from <= `${day} 04:00` : at ? at >= hours(`${r.from}:00`, -1) : day >= closedDay(`${r.from}:00`))
+    && (at ? at <= hours(`${r.to}:00`, 1) : day <= closedDay(`${r.to}:00`)));
+}
+
 /** Each branch and business day: what the bank settled, what the cashiers entered for card machines at closing and, for the CFO and the
  *  administrator (the accountants do not see sales), what the orders say was paid by card. */
 function compare(db, user, q = {}) {
@@ -203,7 +273,7 @@ function compare(db, user, q = {}) {
   const rows = new Map();
   const row = (b, d) => {
     const k = `${b}|${d}`;
-    if (!rows.has(k)) rows.set(k, { lw_branch: b, branch_name: byId.get(b).branch_name || byId.get(b).name_en, business_date: d, bank_h: 0, cashier_h: 0, orders_h: null, closings: 0, settlements: 0, machines: [] });
+    if (!rows.has(k)) rows.set(k, { lw_branch: b, branch_name: byId.get(b).branch_name || byId.get(b).name_en, business_date: d, bank_h: 0, cashier_h: 0, orders_h: null, closings: 0, settlements: 0, machines: [], waiting: [] });
     return rows.get(k);
   };
   const unplaced = new Map(), disagreed = [];
@@ -218,17 +288,26 @@ function compare(db, user, q = {}) {
     const r = row(p.lw_branch, s.business_date);
     r.bank_h += s.b_net_h; r.settlements++;
     let m = r.machines.find((x) => x.terminal_no === s.terminal_no);
-    if (!m) r.machines.push(m = { terminal_no: s.terminal_no, bank_h: 0, times: [] });
-    m.bank_h += s.b_net_h; m.times.push(s.settled_at.slice(11, 16));
+    if (!m) r.machines.push(m = { terminal_no: s.terminal_no, provider: s.provider, bank_h: 0, times: [], payments: 0 });
+    m.bank_h += s.b_net_h;
+    if (s.provider === 'HALA') m.payments += s.b_sales_n; else m.times.push(s.settled_at.slice(11, 16));
   }
-  // only shifts closed while the bank's files run: a shift closed after the last settlement is not missing, it is not in a file yet
-  const lo = hours(span.first, -1), hi = hours(span.last, 1);
+  // only shifts the files hold: a shift closed after the last settlement is not missing, it is not in a file yet. A branch with
+  // machines of both providers needs both files; with only one of them the day is shown as waiting for the other.
+  const ranges = covered(db), owner = new Map(terminals(db).map((t) => [t.terminal_no, t.provider]));
+  const providersAt = (b, day) => {
+    const set = new Set();
+    for (const [t, l] of pl) if (owner.has(t) && placeOn(l, day)?.lw_branch === b) set.add(owner.get(t));
+    return set.size ? [...set] : ['ANB'];
+  };
   for (const c of db.prepare('SELECT lw_branch, business_date, closed_at, tenders FROM lw_closings WHERE sales_h IS NOT NULL AND business_date BETWEEN ? AND ?').all(from, to)) {
     if (!byId.has(c.lw_branch) || (lw && c.lw_branch !== lw)) continue;
     const at = String(c.closed_at || '').slice(0, 16).replace('T', ' ');
-    if (at ? at < lo || at > hi : c.business_date < closedDay(span.first) || c.business_date > closedDay(span.last)) continue;
+    const need = providersAt(c.lw_branch, c.business_date), gone = need.filter((p) => !inFiles(ranges, p, c.business_date, at));
+    if (gone.length === need.length) continue;
     const r = row(c.lw_branch, c.business_date);
     r.closings++;
+    for (const p of gone) if (!r.waiting.includes(p)) r.waiting.push(p);
     for (const t of JSON.parse(c.tenders || '[]')) if (isMachine(t.kind, t.name)) r.cashier_h += t.amount_h;
   }
   if (sales) for (const d of db.prepare('SELECT lw_branch, business_date, payments FROM lw_days WHERE payments IS NOT NULL AND business_date BETWEEN ? AND ?').all(from, to)) {
@@ -238,11 +317,11 @@ function compare(db, user, q = {}) {
   const list = [...rows.values()].filter((r) => r.bank_h || r.cashier_h || r.settlements).map((r) => {
     const diff_h = r.bank_h - r.cashier_h;
     // a day without closings here cannot be compared: it is not a difference
-    const state = !r.closings ? 'NO_CLOSING' : Math.abs(diff_h) <= SAME_H ? 'SAME' : !r.settlements ? 'NO_BANK' : diff_h < 0 ? 'LESS' : 'MORE';
+    const state = !r.closings ? 'NO_CLOSING' : r.waiting.length ? 'WAITING' : Math.abs(diff_h) <= SAME_H ? 'SAME' : !r.settlements ? 'NO_BANK' : diff_h < 0 ? 'LESS' : 'MORE';
     return { ...r, diff_h: r.closings ? diff_h : null, state };
   }).sort((a, b) => b.business_date.localeCompare(a.business_date) || a.branch_name.localeCompare(b.branch_name));
-  const blank = () => ({ days: 0, same: 0, bank_h: 0, cashier_h: 0, diff_h: 0, no_closing: 0 });
-  const add = (t, r) => { if (r.state === 'NO_CLOSING') { t.no_closing++; return; } t.days++; if (r.state === 'SAME') t.same++; t.bank_h += r.bank_h; t.cashier_h += r.cashier_h; t.diff_h += r.diff_h; };
+  const blank = () => ({ days: 0, same: 0, bank_h: 0, cashier_h: 0, diff_h: 0, no_closing: 0, waiting: 0 });
+  const add = (t, r) => { if (r.state === 'NO_CLOSING') { t.no_closing++; return; } if (r.state === 'WAITING') { t.waiting++; return; } t.days++; if (r.state === 'SAME') t.same++; t.bank_h += r.bank_h; t.cashier_h += r.cashier_h; t.diff_h += r.diff_h; };
   const totals = blank(), per = new Map(), days = new Map();
   for (const r of list) {
     add(totals, r);
@@ -251,12 +330,12 @@ function compare(db, user, q = {}) {
     if (!days.has(r.business_date)) days.set(r.business_date, { date: r.business_date, branches: 0, low: 0, ...blank() });
     const d = days.get(r.business_date);
     add(d, r);
-    if (r.cashier_h > 0) { d.branches++; if (r.bank_h < r.cashier_h / 2) d.low++; }
+    if (r.cashier_h > 0 && r.state !== 'WAITING') { d.branches++; if (r.bank_h < r.cashier_h / 2) d.low++; }
   }
   // most branches far below the cashiers on one day: the settlements are missing from the bank's file, not from a branch
   const missing_days = [...days.values()].filter((d) => d.branches >= 3 && d.low > d.branches / 2).map((d) => ({ date: d.date, bank_h: d.bank_h, cashier_h: d.cashier_h }));
-  return { from, to, branch: lw, all_branches, first: span.first, last: span.last, rows: list, totals, branches: [...per.values()].sort((a, b) => a.diff_h - b.diff_h), missing_days,
+  return { from, to, branch: lw, all_branches, files: ranges, rows: list, totals, branches: [...per.values()].sort((a, b) => a.diff_h - b.diff_h), missing_days,
     unplaced: [...unplaced.values()], disagreed, imports, can: { sales } };
 }
 
-module.exports = { importReport, machineList, saveMachines, compare, internal: { readReport, SUGGESTED, UNUSED, suggestedPlace } };
+module.exports = { importReport, machineList, saveMachines, compare, internal: { readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace } };

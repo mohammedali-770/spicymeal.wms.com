@@ -51,7 +51,7 @@ test('card machines: the report is previewed, saved, and loading it again counts
 
 test('card machines: a file that is not the report, or has bad rows, is not brought in', () => {
   const { db, acc } = setup([]);
-  assert.throws(() => CM.importReport(db, acc, { rows: [['Date', 'Amount'], ['1', '2']] }), /not the bank’s card machine report/);
+  assert.throws(() => CM.importReport(db, acc, { rows: [['Date', 'Amount'], ['1', '2']] }), /neither the bank’s card machine report/);
   assert.throws(() => CM.importReport(db, acc, { rows: [HEAD.filter((h) => h !== 'STAN'), line('T001', '19/12/2026', '00:30:00', 1)] }), /no column for: stan/);
   const bad = [HEAD, line('T001', '31/02/2026', '00:30:00', 1), line('T001', '19/12/2026', '25:00', 1), line('', '19/12/2026', '01:00:00', 1), line('T001', '19/12/2026', '01:00:00', 'x')];
   assert.equal(CM.importReport(db, acc, { rows: bad }).summary.problems.length, 4);
@@ -116,6 +116,47 @@ test('card machines: the known machines are suggested once each, and only for br
   SL.importSales(db, cfo, { confirm: true, data: { format: 'spicymeal.lazywait.v1', branches: [{ id: 'FOlfWiFR1ExvST94Ym6t', name_en: 'TEST Qudaih' }], days: [{ branch_id: 'FOlfWiFR1ExvST94Ym6t', date: '2026-12-16', net_sales: 1, vat: 0, gross_sales: 1 }] } });
   const m = CM.machineList(db, cfo).machines[0];
   assert.deepEqual([m.suggested, m.saved, m.place], ['FOlfWiFR1ExvST94Ym6t', false, '']);
+});
+
+// Hala's statement: a few lines about the company, then a line per payment after the fee, with transfers to the bank between them
+let ref = 0;
+const pay = (t, when, net, o = {}) => [String(++ref), when, o.ref || `REF${ref}`, o.out ? '' : String(net), o.out ? String(net) : '', '', '0', t ? `POS top-up using ${o.card || 'mada'} card 0000 Terminal ${t}` : 'Transfer to local banks TEST', ''];
+const hala = (...rows) => [['', 'Company Name', 'TEST'], ['', 'Start Date', '2026-12-18'], [], ['Seq', 'Trx Date', 'Trx Reference', 'Credit', 'Debit', 'Source', 'Balance', 'Trx Description', '.'], ...rows];
+
+test('card machines: Hala’s statement is summed per machine and day, before its fee and without the transfers', () => {
+  const { db, acc } = setup([]);
+  const day = [pay('H001', '2026-12-18 20:00:00', 25.76), pay('H001', '2026-12-18 21:00:00', 0.99), pay('H002', '2026-12-18 21:00:00', 97.1), pay('', '2026-12-18 22:00:00', 30000, { out: true })];
+  const night = [pay('H001', '2026-12-19 00:30:00', 334.89), pay('H001', '2026-12-19 01:00:00', 19.82, { out: true })];
+  const p = CM.importReport(db, acc, { rows: hala(...day, day[0], ...night) }).summary;
+  assert.deepEqual([p.provider, p.settlements, p.machines, p.info.payments, p.bank_h, p.info.received_h, p.info.fee_h, p.info.left_out_h], ['HALA', 3, 2, 5, 44300, 43892, 408, -3000000]);
+  CM.importReport(db, acc, { rows: hala(...day, ...night), confirm: true });
+  const all = () => db.prepare('SELECT terminal_no, business_date, b_sales_n, b_net_h FROM card_settlements ORDER BY terminal_no, settled_at').all().map((r) => Object.values(r));
+  const full = [['H001', '2026-12-18', 2, 2700], ['H001', '2026-12-18', 1, 31800], ['H002', '2026-12-18', 1, 9800]];
+  assert.deepEqual(all(), full, 'after midnight belongs to the day before');
+  // a statement taken before the day was over does not undo the fuller one; another card's fee is not guessed
+  CM.importReport(db, acc, { rows: hala(day[0]), confirm: true });
+  assert.deepEqual(all(), full);
+  assert.deepEqual([CM.importReport(db, acc, { rows: hala(pay('H001', '2026-12-18 20:00:00', 50, { card: 'visa' })) }).summary].map((s) => [s.bank_h, s.info.other_cards]), [[5000, 1]]);
+  assert.equal(CM.importReport(db, acc, { rows: hala(pay('H001', 'x', 1), pay('H001', '2026-12-18 20:00:00', 'y')) }).summary.problems.length, 2);
+});
+
+test('card machines: the fee is taken back off to the riyal for whole-riyal prices', () => {
+  for (let r = 1; r <= 1000; r++) assert.equal(CM.internal.beforeFee(Math.round(r * 100 * 0.9908)), r * 100, String(r));
+});
+
+test('card machines: a branch with machines of both providers waits until both files cover the day', () => {
+  const { db, cfo } = setup([closing('TEST-1', 'TEST-LW-A', '2026-12-19 00:40', 300), closing('TEST-2', 'TEST-LW-B', '2026-12-19 00:40', 100), closing('TEST-3', 'TEST-LW-A', '2026-12-20 00:40', 500), closing('TEST-4', 'TEST-LW-B', '2026-12-20 00:40', 100), closing('TEST-5', 'TEST-LW-B', '2026-12-10 00:40', 100)]);
+  load(db, cfo, [...settle('T001', '19/12/2026', '00:30:00', 200), ...settle('T002', '19/12/2026', '00:30:00', 100), ...settle('T001', '20/12/2026', '00:30:00', 400), ...settle('T002', '20/12/2026', '00:30:00', 100)]);
+  const bring = (...rows) => CM.importReport(db, cfo, { rows: hala(...rows), confirm: true });
+  bring(pay('H001', '2026-12-09 20:00:00', 9.91), pay('H001', '2026-12-18 20:00:00', 99.08), pay('H001', '2026-12-19 00:20:00', 0.99, { ref: 'LAST' }));
+  CM.saveMachines(db, cfo, { rows: [at('T001', 'A'), at('H001', 'A'), at('T002', 'B')] });
+  const see = () => { const o = CM.compare(db, cfo, { from: '2026-12-01', to: '2026-12-31' }); return { t: o.totals, r: Object.fromEntries(o.rows.map((r) => [`${r.lw_branch.slice(-1)}${r.business_date.slice(8)}`, `${r.state} ${r.diff_h}`])) }; };
+  let o = see();
+  assert.deepEqual(o.r, { A09: 'NO_CLOSING null', A18: 'SAME 100', B18: 'SAME 0', A19: 'WAITING -10000', B19: 'SAME 0' }, 'Hala’s earlier days do not make the bank’s look missing');
+  assert.deepEqual([o.t.days, o.t.waiting, o.t.diff_h], [3, 1, 100]);
+  bring(pay('H001', '2026-12-19 21:00:00', 99.08), pay('H001', '2026-12-20 01:00:00', 0.99));
+  o = see();
+  assert.deepEqual([o.r.A19, o.t.waiting], ['SAME 100', 0]);
 });
 
 test('card machines: only the accountants, the CFO and the administrator', async () => {
