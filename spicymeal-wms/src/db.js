@@ -2322,6 +2322,9 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
+  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
+  maint_jobs: ['paid_how TEXT'],   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional

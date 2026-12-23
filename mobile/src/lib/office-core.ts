@@ -105,9 +105,11 @@ export interface Handover {
 }
 export interface Deposit { id: number; deposit_date: string; bank_name: string; bank: string | null; last4: string | null; slip_no: string | null; amount_h: number; handovers: number; by_name: string | null }
 export interface Bank { id: number; name: string; bank_name: string | null; last4: string | null }
+// a closing LazyWait changed after its cash was collected
+export interface ChangedClosing { closing_id: string; branch_name: string; business_date: string; terminal: string | null; cashier: string; received_on: string; was_h: number; now_h: number; diff_h: number }
 export interface CashView {
   from: string; to: string; waiting: Waiting[]; held: Handover[]; handovers: Handover[]; deposits: Deposit[]; banks: Bank[];
-  totals: { waiting_h: number; held_h: number; short_h: number; over_h: number; deposited_h: number }; can: { record: boolean };
+  totals: { waiting_h: number; held_h: number; short_h: number; over_h: number; deposited_h: number }; can: { record: boolean; accept?: boolean }; changed?: ChangedClosing[];
 }
 export const bankLabel = (b: { name: string; bank_name?: string | null; last4?: string | null }) => [b.name, b.bank_name, b.last4 ? `••${b.last4}` : ''].filter(Boolean).join(' · ');
 export const cashTiles = (t: CashView['totals']): Tile[] => [

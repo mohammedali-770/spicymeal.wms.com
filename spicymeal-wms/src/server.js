@@ -600,6 +600,7 @@ route('GET', '/api/cash', [CASHC, CFO, ADM, ACC], ({ db, user, query }) => CC.vi
 route('GET', '/api/cash/handovers/:id', [CASHC, CFO, ADM, ACC], ({ db, user, params }) => CC.handoverClosings(db, user, params.id));
 route('POST', '/api/cash/handovers', [CASHC, CFO, ADM], ({ db, user, body }) => CC.receive(db, user, body));
 route('POST', '/api/cash/handovers/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoReceive(db, user, params.id));
+route('POST', '/api/cash/closings/:id/accept', [CFO, ADM, ACC], ({ db, user, params }) => CC.acceptChange(db, user, params.id));
 route('POST', '/api/cash/deposits', [CASHC, CFO, ADM], ({ db, user, body }) => CC.deposit(db, user, body));
 route('POST', '/api/cash/deposits/:id/undo', [CASHC, CFO, ADM], ({ db, user, params }) => CC.undoDeposit(db, user, params.id));
 // The Spicy Meal App (the customer ordering app): its admin console, rebuilt inside the ERP.
@@ -1023,6 +1024,8 @@ route('POST', '/api/maint/jobs/:id/close', [SUP], ({ db, user, params, body }) =
 route('POST', '/api/maint/jobs/:id/send-back', [SUP], ({ db, user, params, body }) => M.sendBack(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/reject', [SUP], ({ db, user, params, body }) => M.rejectJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/cancel', REQ, ({ db, user, params, body }) => M.cancelJob(db, user, params.id, body));
+route('GET', '/api/maint/jobs/:id/paid', [ACC], ({ db, user, params }) => M.paidChoices(db, user, params.id));
+route('PUT', '/api/maint/jobs/:id/paid', [ACC], ({ db, user, params, body }) => M.setJobPaid(db, user, params.id, body));
 route('PUT', '/api/maint/jobs/:id/cost', [SUP, ACC], ({ db, user, params, body }) => M.setJobCost(db, user, params.id, body));
 route('GET', '/api/maint/part-items', [SUP], ({ db, user }) => M.partItems(db, user));
 route('POST', '/api/maint/jobs/:id/parts', [SUP], ({ db, user, params, body }) => M.issueParts(db, user, params.id, body));

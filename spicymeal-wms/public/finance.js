@@ -613,7 +613,7 @@ const ACTION_NAME = {
   INVOICE_REMOVED: 'Invoice removed', INVOICE_UNMATCHED: 'Invoice check undone', ITEM_ADDED: 'Item added', ITEM_CHANGED: 'Item changed', ITEM_UNIT: 'Item unit changed',
   JOURNAL_CREATED: 'Journal written', JOURNAL_POSTED: 'Journal posted', JOURNAL_RETURNED: 'Journal returned', JOURNAL_REVERSED: 'Journal reversed', JOURNAL_WITHDRAWN: 'Journal withdrawn',
   MAINT_ASSET_ADDED: 'Maintenance asset added', MAINT_ASSET_UPDATED: 'Maintenance asset changed', MAINT_ASSIGNED: 'Maintenance job assigned', MAINT_BILL_CHECKED: 'Maintenance bill checked',
-  MAINT_BILL_UNCHECKED: 'Maintenance bill check undone', MAINT_CANCELLED: 'Maintenance job cancelled', MAINT_CLOSED: 'Maintenance job closed', MAINT_COST: 'Maintenance cost entered',
+  MAINT_BILL_UNCHECKED: 'Maintenance bill check undone', MAINT_CANCELLED: 'Maintenance job cancelled', MAINT_CLOSED: 'Maintenance job closed', MAINT_PAID_HOW: 'How a maintenance cost was paid', PETTY_RECOUNTED: 'Petty cash count worked out again', CASH_CLOSING_CHANGED: 'Changed till closing accepted', MAINT_COST: 'Maintenance cost entered',
   MAINT_DOC_ADDED: 'Maintenance document added', MAINT_DOC_RENEWED: 'Maintenance document renewed', MAINT_DOC_UPDATED: 'Maintenance document changed', MAINT_DONE: 'Maintenance work done',
   MAINT_REJECTED: 'Maintenance request rejected', MAINT_REQUESTED: 'Maintenance requested', MAINT_SCHEDULED: 'Mandatory maintenance job raised',
   MAINT_SCHEDULE_ADDED: 'Maintenance schedule added', MAINT_SCHEDULE_UPDATED: 'Maintenance schedule changed', MAINT_SENT_BACK: 'Maintenance job sent back',
