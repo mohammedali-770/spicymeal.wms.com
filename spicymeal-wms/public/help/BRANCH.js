@@ -5,7 +5,7 @@ H("inbox", "*", {
   what: ["Your conversations. A request stays open until it is marked done; a message just tells or asks.","محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط."],
   steps: [
     ["Press **New request** or **New message**. On a computer, the **+** beside the bell also starts a request.","اضغط **طلب جديد** أو **رسالة جديدة**. على الكمبيوتر، زر **+** بجانب الجرس يبدأ طلبًا أيضًا."],
-    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **محفوظ جانبًا**.",".ib-bar .seg"],
+    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **مؤرشف**.",".ib-bar .seg"],
     ["Type in **Search** and press Enter; **Show all** clears it.","اكتب في **بحث** واضغط Enter؛ و**عرض الكل** يلغي البحث.",".ib-search"],
     ["Badges show **Urgent**, **Due today** or **Late**, and who has a request: **With you** or **Anyone can take it**.","الشارات تبيّن **عاجل** أو **مستحق اليوم** أو **متأخر**، ومع من الطلب: **لديك** أو **يمكن لأي شخص استلامه**."],
     ["Tap a line to open it; a number on it means new replies.","اضغط على السطر لفتحه؛ والرقم عليه يعني وجود ردود جديدة."]
@@ -40,7 +40,7 @@ H("inbox/:id", "*", {
     ["**Mark done** closes it (optional note); **Pass on** hands it to another person or team.","**تم الإنجاز** يغلقه (مع ملاحظة اختيارية)؛ و**تحويل** يسلّمه إلى شخص أو فريق آخر."],
     ["**Cancel request** is for the one who asked; **Open again** reopens a closed request.","**إلغاء الطلب** متاح لصاحب الطلب؛ و**إعادة فتح** يعيد فتح طلب مغلق."],
     ["In a message, **Add people** brings others in; they see everything written so far.","في الرسالة، **إضافة أشخاص** يُدخل آخرين؛ ويرون كل ما كُتب من قبل.","[data-act=\"add\"]"],
-    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**ضعه جانبًا** يخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
+    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**أرشفة** تخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
     ["**Open the page this is about** opens the linked screen.","**فتح الصفحة المعنية** يفتح الشاشة المرتبطة."]
   ],
   tips: [
@@ -188,7 +188,7 @@ H("orders/:id", "BRANCH", {
   title: ["Order details","تفاصيل الطلب"],
   what: ["One order from start to finish: when it was requested, accepted, loaded, delivered and received, and the quantities at each step.","طلب واحد من البداية إلى النهاية: متى طُلب وقُبل وحُمّل ووُصّل واستُلم، والكميات في كل مرحلة."],
   steps: [
-    ["The top card shows the time of each step — **Requested**, **Accepted**, **Loaded**, **Delivered (driver)**, **Received** — and the driver and stop number.","تعرض البطاقة العلوية وقت كل مرحلة — **المطلوب**، **مقبول**، **تم التحميل**، **تم التوصيل (السائق)**، **مُستلم** — والسائق ورقم التوقف.",".summary"],
+    ["The top card shows the time of each step — **Requested**, **Accepted**, **Loaded**, **Delivered (driver)**, **Received** — and the driver and stop number.","تعرض البطاقة العلوية وقت كل مرحلة — **المطلوب**، **مقبول**، **تم التحميل**، **تم التوصيل (السائق)**، **مُستلم** — والسائق ورقم المحطة.",".summary"],
     ["The **Items** table shows **Requested**; **Accepted** appears once accepted, and **Received** and **Difference** after you confirm receiving.","جدول **الأصناف** يعرض **المطلوب**؛ ويظهر **مقبول** بعد القبول، و**مُستلم** و**الفرق** بعد تأكيد الاستلام.","#lines"],
     ["A draft has **Continue editing**; an order waiting for approval has **Edit order**.","المسودة فيها **متابعة التعديل**؛ والطلب بانتظار الموافقة فيه **تعديل الطلب**."],
     ["When the order is on its way, press **Confirm receiving**.","عندما يكون الطلب في الطريق اضغط **تأكيد الاستلام**.","a[href^=\"#/receive/\"]"],
@@ -274,13 +274,13 @@ H("maintenance/new", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   ],
 });
 H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
-  title: ["Maintenance job","عمل الصيانة"],
+  title: ["Maintenance job","أمر عمل الصيانة"],
   what: ["Follow one repair request: its status, who is working on it, and what was done.","تابع طلب إصلاح واحد: حالته، ومن يعمل عليه، وما الذي تم."],
   steps: [
     ["The bar at the top shows the next step, for example **Waiting for the maintenance supervisor.**","يبيّن الشريط في الأعلى الخطوة التالية، مثل **بانتظار مشرف الصيانة.**"],
-    ["See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.","اطّلع على **أين** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل."],
+    ["See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.","اطّلع على **المكان** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل."],
     ["Type in **Add a note or update** and tap **Add note** to tell the supervisor or technician something.","اكتب في **أضف ملاحظة أو تحديثًا** ثم اضغط **إضافة ملاحظة** لإبلاغ المشرف أو الفني بأي شيء.","#nf"],
-    ["If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.","إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء العمل**.","[data-a=\"cancel\"]"],
+    ["If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.","إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء أمر العمل**.","[data-a=\"cancel\"]"],
     ["See every change, with its time and who made it, under **History**.","تجد كل تغيير مع وقته ومن قام به في **السجل**.",".hist"]
   ],
   tips: [

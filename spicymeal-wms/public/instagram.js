@@ -80,7 +80,7 @@ async function igPlan(main, top, q) {
   const r = await GET(`/api/instagram/posts?from=${encodeURIComponent(q.from || '')}&to=${encodeURIComponent(q.to || '')}`);
   const rows = r.posts.map((x) => `<tr><td data-noi18n>${fmtDate(x.plan_day)}</td><td>${esc(IG_KIND[x.kind])}</td><td>${esc(IG_THEME[x.theme])}</td>
     <td><b data-noi18n>${esc(x.title)}</b>${x.caption_ar ? `<div class="muted" dir="rtl" data-noi18n style="white-space:pre-wrap">${esc(x.caption_ar)}</div>` : ''}${x.visual_brief ? `<div class="muted"><span>Shoot</span>: <span data-noi18n>${esc(x.visual_brief)}</span></div>` : ''}</td>
-    <td><span class="badge ${IG_PBADGE[x.status]}">${esc(IG_PSTATUS[x.status])}</span>${x.post_url ? `<div><a href="${esc(x.post_url)}" target="_blank" rel="noopener">Open</a></div>` : ''}</td>
+    <td><span class="badge ${IG_PBADGE[x.status]}">${esc(IG_PSTATUS[x.status])}</span>${x.post_url ? `<div><a href="${esc(x.post_url)}" target="_blank" rel="noopener">${say('Open', 'فتح')}</a></div>` : ''}</td>
     <td class="num" data-noi18n>${x.status === 'POSTED' ? `${igNum(x.likes)} ♥ · ${igNum(x.comments)} 💬${x.views ? ` · ${igNum(x.views)} ▶` : ''}` : ''}</td>
     <td class="no-print">${x.caption_ar ? `<button class="btn" data-copy="${x.id}">Copy caption</button> ` : ''}<button class="btn" data-edit="${x.id}">Edit</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">

@@ -100,7 +100,7 @@ export default function VatScreen() {
                       : v.paid_date ? <T size="xs" muted>{`${t('Paid')} ${fmtDate(v.paid_date)} · ${accLabel({ code: v.paid_code ?? '', name_en: v.paid_en ?? '', name_ar: v.paid_ar }, lang)}`}</T>
                       : v.net_h > 0 ? <T size="xs" weight="600" color={v.due_date < today ? color.bad : color.ink2}>{`${t('Due by')} ${fmtDate(v.due_date)}`}</T> : null}
                     <View style={[os.row, { flexWrap: 'wrap' }]}>
-                      <Button small kind="plain" icon="open-outline" label={t('Open')} onPress={() => { setFrom(v.period_from); setTo(v.period_to); }} />
+                      <Button small kind="plain" icon="open-outline" label={t('Open##link')} onPress={() => { setFrom(v.period_from); setTo(v.period_to); }} />
                       {cfo && v.status === 'FILED' && !v.paid_date && v.net_h > 0 ? <Button small icon="cash-outline" label={t('Paid')} onPress={() => setSheet({
                         title: t('VAT paid'), ok: t('Save'), done: 'Saved',
                         fields: [{ name: 'date', label: t('Paid on'), kind: 'date', required: true, value: today }, { name: 'account_id', label: t('From'), kind: 'choose', required: true, options: cash }, { name: 'reference', label: t('SADAD or bank reference') }],

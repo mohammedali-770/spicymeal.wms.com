@@ -5,7 +5,7 @@ H("inbox", "*", {
   what: ["Your conversations. A request stays open until it is marked done; a message just tells or asks.","محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط."],
   steps: [
     ["Press **New request** or **New message**. On a computer, the **+** beside the bell also starts a request.","اضغط **طلب جديد** أو **رسالة جديدة**. على الكمبيوتر، زر **+** بجانب الجرس يبدأ طلبًا أيضًا."],
-    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **محفوظ جانبًا**.",".ib-bar .seg"],
+    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **مؤرشف**.",".ib-bar .seg"],
     ["Type in **Search** and press Enter; **Show all** clears it.","اكتب في **بحث** واضغط Enter؛ و**عرض الكل** يلغي البحث.",".ib-search"],
     ["Badges show **Urgent**, **Due today** or **Late**, and who has a request: **With you** or **Anyone can take it**.","الشارات تبيّن **عاجل** أو **مستحق اليوم** أو **متأخر**، ومع من الطلب: **لديك** أو **يمكن لأي شخص استلامه**."],
     ["Tap a line to open it; a number on it means new replies.","اضغط على السطر لفتحه؛ والرقم عليه يعني وجود ردود جديدة."]
@@ -40,7 +40,7 @@ H("inbox/:id", "*", {
     ["**Mark done** closes it (optional note); **Pass on** hands it to another person or team.","**تم الإنجاز** يغلقه (مع ملاحظة اختيارية)؛ و**تحويل** يسلّمه إلى شخص أو فريق آخر."],
     ["**Cancel request** is for the one who asked; **Open again** reopens a closed request.","**إلغاء الطلب** متاح لصاحب الطلب؛ و**إعادة فتح** يعيد فتح طلب مغلق."],
     ["In a message, **Add people** brings others in; they see everything written so far.","في الرسالة، **إضافة أشخاص** يُدخل آخرين؛ ويرون كل ما كُتب من قبل.","[data-act=\"add\"]"],
-    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**ضعه جانبًا** يخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
+    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**أرشفة** تخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
     ["**Open the page this is about** opens the linked screen.","**فتح الصفحة المعنية** يفتح الشاشة المرتبطة."]
   ],
   tips: [
@@ -99,7 +99,7 @@ H("_intro", "DRIVER", {
   steps: [
     ["Open **Today** at the start of your shift to see what to load and where to go.","افتح **اليوم** في بداية نوبتك لترى ما تحمّله وإلى أين تذهب."],
     ["At each pickup, load the goods and press **✓ Loaded**.","عند كل نقطة تحميل، حمّل البضاعة واضغط **✓ تم التحميل**."],
-    ["Drive to the stops in their numbered order; at each branch press **Delivered to …**.","اذهب إلى نقاط التوقف بترتيب أرقامها؛ وعند كل فرع اضغط **تم التوصيل إلى …**."],
+    ["Drive to the stops in their numbered order; at each branch press **Delivered to …**.","اذهب إلى المحطات بترتيب أرقامها؛ وعند كل فرع اضغط **تم التوصيل إلى …**."],
     ["Check **My Tasks** for other jobs and press **✓ Mark done** when each is finished.","راجع **مهامي** للأعمال الأخرى واضغط **✓ تم الإنجاز** عند إنهاء كل منها."],
     ["Report a problem in **Maintenance** with **Report a problem**.","أبلغ عن أي مشكلة في **الصيانة** عبر **الإبلاغ عن مشكلة**."],
     ["Watch the bell and **Messages** for requests.","تابع الجرس و**الرسائل** لمعرفة الطلبات."]
@@ -115,12 +115,12 @@ H("home", "DRIVER", {
     ["If a bar at the top says you have open tasks, press **View tasks**.","إذا ظهر شريط في الأعلى بأن لديك مهام مفتوحة، اضغط **عرض المهام**."],
     ["**Pick up** cards list the sections in your car, the branches and the total of each item to load.","بطاقات **التحميل** تعرض الأقسام التي في سيارتك، والفروع، وإجمالي كل صنف للتحميل."],
     ["When everything is loaded, press **✓ Loaded**, then **Yes, loaded**; those orders are now on the way.","عندما يكتمل التحميل اضغط **✓ تم التحميل** ثم **نعم، تم التحميل**؛ فتصبح هذه الطلبات في الطريق.","[data-load]"],
-    ["Under **Deliveries**, go to the stops in their numbered order. One stop per branch holds every section you carry there, from the warehouse and the factory.","تحت **التوصيلات** اذهب إلى نقاط التوقف بترتيب أرقامها. لكل فرع توقف واحد فيه كل الأقسام التي تحملها إليه، من المستودع والمصنع."],
+    ["Under **Deliveries**, go to the stops in their numbered order. One stop per branch holds every section you carry there, from the warehouse and the factory.","تحت **التوصيلات** اذهب إلى المحطات بترتيب أرقامها. لكل فرع محطة واحدة فيها كل الأقسام التي تحملها إليه، من المستودع والمصنع."],
     ["At each branch, press **Delivered to …**, then **Yes, delivered**.","عند كل فرع اضغط **تم التوصيل إلى …** ثم **نعم، تم التوصيل**.","[data-deliver]"],
     ["Finished stops move to **Delivered today**. Press **Refresh** to see new work.","تنتقل النقاط المنتهية إلى **وُصّل اليوم**. اضغط **تحديث** لرؤية عمل جديد.","#refresh"]
   ],
   tips: [
-    ["A stop marked **To load** cannot be delivered before it is loaded at the pickup.","التوقف المعلَّم **للتحميل** لا يمكن توصيله قبل تحميله من نقطة الاستلام."],
+    ["A stop marked **To load** cannot be delivered before it is loaded at the pickup.","المحطة المعلَّمة **للتحميل** لا يمكن توصيلها قبل تحميلها من نقطة الاستلام."],
     ["This cannot be undone here. The branch then counts the goods and reports any differences.","لا يمكن التراجع عن ذلك هنا. بعدها يعدّ الفرع البضاعة ويبلّغ عن أي فروقات."]
   ],
 });
@@ -167,13 +167,13 @@ H("maintenance/new", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   ],
 });
 H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
-  title: ["Maintenance job","عمل الصيانة"],
+  title: ["Maintenance job","أمر عمل الصيانة"],
   what: ["Follow one repair request: its status, who is working on it, and what was done.","تابع طلب إصلاح واحد: حالته، ومن يعمل عليه، وما الذي تم."],
   steps: [
     ["The bar at the top shows the next step, for example **Waiting for the maintenance supervisor.**","يبيّن الشريط في الأعلى الخطوة التالية، مثل **بانتظار مشرف الصيانة.**"],
-    ["See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.","اطّلع على **أين** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل."],
+    ["See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.","اطّلع على **المكان** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل."],
     ["Type in **Add a note or update** and tap **Add note** to tell the supervisor or technician something.","اكتب في **أضف ملاحظة أو تحديثًا** ثم اضغط **إضافة ملاحظة** لإبلاغ المشرف أو الفني بأي شيء.","#nf"],
-    ["If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.","إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء العمل**.","[data-a=\"cancel\"]"],
+    ["If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.","إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء أمر العمل**.","[data-a=\"cancel\"]"],
     ["See every change, with its time and who made it, under **History**.","تجد كل تغيير مع وقته ومن قام به في **السجل**.",".hist"]
   ],
   tips: [
