@@ -363,7 +363,8 @@ function addAdjustment(db, user, { kind, date, reason, note, supplier_id, branch
   });
 }
 
-function listAdjustments(db, user, { from, to, kind } = {}) {
+// The list shows the newest 500; `all` is for the reports, whose totals must count every entry.
+function listAdjustments(db, user, { from, to, kind } = {}, { all = false } = {}) {
   const f = from ? S.reqDate(from, 'from') : '0000-01-01', t = to ? S.reqDate(to, 'to') : '9999-12-31';
   const where = ['a.adj_date BETWEEN ? AND ?'], p = [f, t];
   if (user.role === MGR) { where.push('a.warehouse_id=?'); p.push(whOf(user)); }
@@ -373,7 +374,7 @@ function listAdjustments(db, user, { from, to, kind } = {}) {
       s.supplier_name, b.branch_name, w.code AS source_code, w.name AS source_name, u.name AS created_by_name
     FROM stock_adjustments a JOIN items i ON i.id=a.item_id JOIN warehouses w ON w.id=a.warehouse_id JOIN users u ON u.id=a.created_by
     LEFT JOIN suppliers s ON s.id=a.supplier_id LEFT JOIN branches b ON b.id=a.branch_id
-    WHERE ${where.join(' AND ')} ORDER BY a.adj_date DESC, a.id DESC LIMIT 500`).all(...p);
+    WHERE ${where.join(' AND ')} ORDER BY a.adj_date DESC, a.id DESC${all ? '' : ' LIMIT 500'}`).all(...p);
 }
 
 // Losses: what was written off, valued at cost — by reason and by item.
@@ -381,7 +382,7 @@ function lossesReport(db, user, { from, to } = {}) {
   const t = to ? S.reqDate(to, 'to') : S.today();
   const f = from ? S.reqDate(from, 'from') : t.slice(0, 8) + '01';
   if (f > t) throw bad('"From" date must be on or before "To" date');
-  const rows = listAdjustments(db, user, { from: f, to: t });
+  const rows = listAdjustments(db, user, { from: f, to: t }, { all: true });
   const off = rows.filter((r) => r.kind === 'WRITE_OFF');
   const group = (key, label) => {
     const m = new Map();
