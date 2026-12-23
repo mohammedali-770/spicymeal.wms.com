@@ -48,6 +48,13 @@ test('item suppliers: names and numbers, own items only, the usual supplier firs
   Q.saveSupplierContact(c.db, c.admin, supplier(c, 'TEST Foods').id, { whatsapp: '+966 55 333 4444' });
   assert.equal(supplier(c, 'TEST Foods').whatsapp, '966553334444');
   assert.ok(c.db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action='SUPPLIER_CONTACT'").get().n >= 2);
+  // a switched-off supplier is hidden, but saving the list does not drop it
+  const foods = supplier(c, 'TEST Foods').id, on = (v) => c.db.prepare('UPDATE suppliers SET active=? WHERE id=?').run(v, foods);
+  const shown = (r) => r.items.find((i) => i.id === a.id).suppliers.map((s) => s.supplier_name);
+  on(0);
+  assert.deepEqual(shown(Q.setItemSuppliers(c.db, c.wh, a.id, { suppliers: [{ supplier_name: 'TEST Oil' }] })), ['TEST Oil']);
+  on(1);
+  assert.deepEqual(shown(Q.listItemSuppliers(c.db, c.wh)), ['TEST Oil', 'TEST Foods']);
   // past deliveries fill the gaps only
   require('../src/services').supplierReceipt(c.db, c.wh, { supplier_name: 'TEST Past', date: require('../src/services').today(), lines: [{ item_id: a.id, quantity: 1 }, { item_id: c.W[2].id, quantity: 1 }] });
   assert.deepEqual(Q.linkFromHistory(c.db, c.wh), { added: 1 });

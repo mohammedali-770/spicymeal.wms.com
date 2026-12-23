@@ -78,8 +78,10 @@ function setItemSuppliers(db, user, itemId, { suppliers }) {
     const names = () => db.prepare('SELECT s.supplier_name FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id WHERE l.item_id=? ORDER BY l.position, l.supplier_id').all(it.id).map((r) => r.supplier_name).join(', ');
     const before = names();
     const ids = [...new Set(list.map((s) => supplierByName(db, user, s)))];
+    // a switched-off supplier is not shown on the screen, so its link is kept (after the others) for when it is switched on again
+    const hidden = db.prepare('SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id WHERE l.item_id=? AND s.active=0 ORDER BY l.position, l.supplier_id').all(it.id).map((r) => r.supplier_id);
     db.prepare('DELETE FROM item_suppliers WHERE item_id=?').run(it.id);
-    ids.forEach((sid, i) => link(db, user, it.id, sid, i));
+    [...ids, ...hidden].forEach((sid, i) => link(db, user, it.id, sid, i));
     const after = names();
     if (before !== after) audit(db, user, 'ITEM_SUPPLIERS', 'item', it.id, `${it.item_code} suppliers: ${before || 'none'} → ${after || 'none'}`);
     return listItemSuppliers(db, user);
