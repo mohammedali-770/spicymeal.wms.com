@@ -538,3 +538,5 @@ li.miss .ck { background: var(--bad-soft); color: var(--bad); }
 .pt-leaf.off { opacity: .5; }
 .pt-leaf.hit { background: var(--gold-tint); border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-tint); }
 .pt-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.pt-warn { display: flex; align-items: center; gap: 6px; font-size: var(--t-xs); color: var(--p-amber-700); }
+.pt-warn svg { width: 13px; height: 13px; }

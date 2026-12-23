@@ -19,11 +19,13 @@ Each person has their own login and sees only the applications and screens their
 | Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings |
 | Cash Collector (part time) | Receives the cash from each branch, counts it against the till closings, deposits it in the bank |
 | CFO | Approves and pays, sets budgets, closes the months |
-| Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, vehicles and equipment |
+| Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
 | Technician | Sees and finishes their own jobs |
-| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check |
+| GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
+| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
+| Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
 ## Home and getting around
@@ -40,6 +42,14 @@ Each person has their own login and sees only the applications and screens their
   saved and follows them to any device.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
+- **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
+  listing and the phone app's sign-in and Account screens link to them.
+  The privacy page also covers HR setting a workplace on the map, and the customer and supplier details staff handle.
+- **Clear permission messages on iPhone.** When the app asks for the camera, photos, location or printers, the message says
+  exactly what it is for, in Arabic on an Arabic phone and in English otherwise.
+- **Android app ready for Google Play.** The build is uploaded to Google Play from a GitHub release (tag `android-*`) and waits
+  there as a draft. The app no longer asks to draw over other apps, and asks for "Nearby devices" only when a till looks for its
+  printer.
 - **Screens refresh themselves.** Waiting screens check every 20 seconds and reload quietly only when something
   changed, and never while you are typing.
 
@@ -60,12 +70,17 @@ Each person has their own login and sees only the applications and screens their
 **Warehouse and factory managers**
 
 - **Daily Orders.** Review each branch order, change the accepted quantities while seeing the stock available,
-  then accept or reject. Accepting takes the stock out.
+  then accept or reject. Accepting takes the stock out. The department that rejects an order is responsible for it: the
+  order shows who rejected it, the branch cannot order again for that day, and the department can still accept it (with
+  lower quantities if needed) until the day has passed.
 - **Drivers & Picking, by section.** Cars are loaded by section (item category), not by whole order: for example
   frozen items and chicken in one car, dry items and drinks in another. The warehouse manager chooses the car for
   each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
   usual car per section and the stop order, and prints a sheet per car. The factory manager sees what each car
   takes from the factory and marks it loaded. An order is on its way once all its sections are loaded.
+  Usual cars whose driver was switched off are not used. When an item moves to another category, orders not loaded
+  yet follow it, in the car the item was already planned for. The change is refused while an order has only one of the
+  two sections loaded.
 - **Drivers.** Add drivers with their own login, give them tasks, and see how each one is doing: stops,
   deliveries, differences on arrival and tasks done or overdue.
 
@@ -109,6 +124,16 @@ Each person has their own login and sees only the applications and screens their
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
+- **Item suppliers.** Each item has its suppliers, with a WhatsApp number and a contact person. The first one is the usual
+  supplier and is used for suggested orders. Filled in by the managers or the administrator, one by one, from past
+  deliveries, or from an Excel file.
+- **Quotation requests on WhatsApp.** From a low item, the suggested orders or an empty form, the warehouse or factory
+  manager picks items and presses Send; every chosen supplier gets one message with only the items they sell. Nothing goes
+  out on its own. Answers (text, photos, PDFs) come back into the request, the manager can answer within 24 hours, saves the
+  price, compares it with the last price paid and other suppliers, and turns it into a purchase order.
+  - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
+    Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
+    the same text from their own phone, and enters the price from there.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
@@ -145,6 +170,8 @@ Each person has their own login and sees only the applications and screens their
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
 - **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason.
+  A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
+  the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
 
 **The books (general ledger)**
@@ -160,7 +187,12 @@ Each person has their own login and sees only the applications and screens their
   receipt (up to 3 photos of it), count the box and take money back.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
-  gain or loss.
+  gain or loss. A fixed asset linked to its maintenance record opens that record's page.
+- **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
+  state, what it was bought for, depreciation so far, book value, what maintenance has spent on it and the cost of
+  owning it so far, with Excel export. It points out equipment that is not in Fixed Assets, equipment retired by
+  maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
+  with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   and paid.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
@@ -180,9 +212,10 @@ Each person has their own login and sees only the applications and screens their
 - **Till closings review (CFO, administrator, accountants).** Accountants mark each closing as fine or send it
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
+  When LazyWait later changes the money on a closing marked fine, it waits for a review again.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
-  records each bank deposit with its slip number. Accounts, the CFO and the administrator see the same screen.
+  records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
   When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
   until the bank line arrives.
@@ -215,8 +248,10 @@ Each person has their own login and sees only the applications and screens their
   the owner sends the file from LazyWait.
 - **Results after 14 days.** Who came back among the people messaged, against the same campaign's people not
   messaged yet, with the difference and its range, spend incl. VAT and revenue before VAT. Then: run the next level,
-  change one thing, or stop. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
-  delivery counts are filled in by themselves.
+  change one thing, or stop. Levels go out in order: the next one opens after the decision on the one before. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
+  delivery counts are filled in by themselves, for the version of the campaign that was live on that day.
+- **Change the code.** When the discount code made in LazyWait is different from the ready-made one, it can be changed on
+  the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
 ## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
@@ -238,7 +273,7 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Comments.** Record a question or complaint (subject, branch if named, link) with our reply. Copy the reply, answer
   on Instagram, then mark it Replied, Moved to private message, Hidden or No reply needed. Who did it and when is kept.
 - **Weekly check.** The week (Sunday to Saturday) in numbers: posts made and their likes, comments by subject, and
-  comments and complaints per branch. Marketing records the followers, a summary and anything urgent; earlier weeks stay.
+  comments and complaints per branch, for this week or an earlier one. Marketing records the followers, a summary and anything urgent; earlier weeks stay.
 - **Branches post.** Arabic name, area, opening hours, delivery apps and map link per branch, filled in once. The
   Arabic and English text of the pinned "all our branches" post is built from it, and can be added to the post plan.
 - **All complaints.** One list for complaints from Instagram, Google Maps, delivery apps, phone calls and WhatsApp, with
@@ -247,11 +282,38 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Offer check.** Marketing records an offer (name, first and last day, code, branches or every branch). The check reads
   the LazyWait sales already in the ERP: orders and sales a day per branch during the offer against the same number of days
   before it, average order, share of discounted orders, the change in the branches without the offer, the difference the
-  offer made, and once those days are in, sales after the offer. At most 92 days. This is the first screen that shows
+  offer made, and once those days are in, sales after the offer. While an offer is still running, only its days so far are compared, with as many days
+  before it. At most 92 days. This is the first screen that shows
   Marketing sales figures (orders and sales per branch); no customer or staff data.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
+
+## Menu Screens (administrator and marketing)
+
+The TV screens in each branch (usually two) that show the menu, instead of a USB stick playing the same file all day.
+Marketing → Menu Screens.
+
+- **Screens.** Add screens for one or all branches at once (screen 1 and 2, up to 9). Each screen gets its own login
+  (`screen-<branch>-<n>`) and a password that is shown once, to print or write down. A screen does not have to change its
+  password and stays signed in for a year. The list shows what every screen plays now, its usual playlist, its time slots,
+  and whether it is connected (it checks in every minute) or when it was last seen. Edit a screen to give it a name, its usual
+  playlist, how the TV is mounted (turned for a standing-up screen) or to switch it off. **New password** signs the TV out at
+  once. **Look** opens the screen as the TV shows it.
+- **One playlist for many screens.** For example every screen 1 in every branch plays the main menu, every screen 2 the offers.
+- **Time slots.** Between two times on chosen days, and optionally between two dates, a screen plays another playlist
+  (breakfast in the morning, an offer at the weekend, Ramadan hours). A slot can pass midnight; its dates count the
+  evenings, so an offer from 22:00 to 02:00 whose last day is the 10th plays until 02:00 on the 11th. When two slots meet, the
+  one added last wins; outside every slot the usual playlist plays. Riyadh time.
+- **Playlists.** Pictures and videos in order, played again and again. Each picture shows for 3 to 3600 seconds; a video
+  plays to its end. A playlist that screens use cannot be switched off.
+- **Pictures & videos.** Upload JPEG, PNG or WebP pictures (up to 15 MB) and MP4 or WebM videos (up to 60 MB). Files are sent
+  and kept in parts of 3 MB (on Postgres in `file_store`), so large videos work on Vercel. A file no playlist uses can be removed
+  to free the space.
+- **On the TV** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
+  login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
+  of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
+  Sound is off. It reloads itself once a night at 04:00 to pick up a newer player.
 
 ## Payments
 
@@ -281,11 +343,12 @@ marketing copies the text from here, does it on Instagram, and records what happ
     administrator's approval cannot be matched.
   - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
-  - Money that is not a regular payment is set aside with a reason.
+  - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
+    aside, and cannot be matched to a payment as well.
   - When every line of a month is matched or set aside, the CFO closes the month.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
-  running balance that prints or exports to Excel.
+  running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
 - **Payments Dashboard.** Due and paid this week and month, overdue, what is coming in 7, 15 and 30 days, and
   breakdowns by category, cost center and who is paid.
 - **Payment Reports.** Weekly, monthly, and a side-by-side comparison of any two periods.
@@ -300,16 +363,56 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Jobs.** The supervisor assigns a technician or an outside contractor, sets a priority and due date, and
   closes the job after checking the work. Technicians see only their own jobs.
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
-  automatically before each due date.
+  automatically before each due date. A schedule of a retired vehicle or piece of equipment makes no jobs.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
-  expiring soon or expired, with a renewal job in one press.
-- **Vehicles & Equipment.** Each with its jobs and costs. A vehicle can be linked to its driver.
+  expiring soon or expired, with a renewal job in one press. The GR officer keeps the same list (see GR below).
+- **Vehicles & Equipment (equipment register).** Every vehicle and piece of equipment gets an asset code (EQ-0001,
+  VH-0001), a type (fryer, oven, freezer, air conditioner, van…), brand, model, plate or serial number, when and from
+  whom it was bought, a warranty end date and a status: working, out of order, under repair or retired. A vehicle can
+  be linked to its driver. Moves between branches, the warehouse, the factory and head office, and every status
+  change, are kept as its history, which can never be changed or deleted. Find by code, name, serial or brand;
+  filter by type, place and status; export to Excel.
+- **Jobs keep the status up to date.** Reporting a problem with "It has stopped working" ticked marks the asset out
+  of order; starting the work marks it under repair; closing the last open job on it marks it working again, and so
+  does rejecting or cancelling the report before any work began. The
+  supervisor can also set the status by hand (retiring needs a reason).
+- **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
+  spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).
+  A branch, manager or driver sees the page of their own equipment and can report a problem on it from there.
+- **QR labels.** The supervisor prints a sheet of labels. Scanning one with a phone camera, or with "Scan label" in
+  the system, opens the asset's page. Branches see their own equipment under Maintenance → Equipment.
+- **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
+  next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
   with Excel export.
+
+## GR — Government Relations (GR officer; the administrator and HR read it; accounts and the CFO see the fees)
+
+- **Expiry board.** One list of every government paper with an expiry date, soonest first: employees' Iqama, ID,
+  passport, health certificate and driving licence (kept in the employee's HR file) and the licences, certificates
+  and vehicle papers of Maintenance (Balady, Civil Defence, CR, Chamber, Istimara, insurance, Fahas, and new types:
+  signboard licence, Zakat certificate, VAT registration certificate, Qiwa establishment file, Muqeem subscription).
+  Marked expired, expiring soon or valid; filters by status and by employees or licences; Excel export. The GR
+  officer adds, edits and renews licences here. Contracts and qualifications stay in HR only. GOSI is left out.
+- **GR tasks.** Iqama renewal, work permit, exit re-entry visa (with the day the person must be back), final exit,
+  passport, health certificate, driving licence, licence renewal, vehicle papers and other work, each with a due date,
+  the government transaction number and notes. Started from a paper on the board in one press (one open task per
+  paper) or by hand. Open, waiting for the government, done or cancelled with a reason, with its history. Finishing
+  a licence task with the new expiry date renews the licence; finishing an employee task tells HR to add the new copy
+  to the file.
+- **Government fees.** The GR officer records each fee paid (Qiwa, Muqeem, Balady, commercial licences, government
+  fees, other) with the SADAD or receipt number, branch and task. Accounts are told and post it to the books by
+  choosing the bank or cash account it was paid from (a government expense, by branch); a fee recorded by mistake is
+  cancelled with a reason before it is posted. Totals by type and Excel export.
+- **Reminders.** The GR officer is told once at each step before a paper expires (60, 30 and 7 days and on the day for
+  employee papers, as in HR settings; the paper's own warning days, 7 days and the day for licences), unless a GR task
+  is already open for it, and when a task is due in 3 days, due today or overdue. A step missed (the system was off that day)
+  is caught up, and an expired paper is told once, up to 7 days after. For an exit re-entry visa, also on the day the person
+  must be back.
 
 ## Delivery Drivers (LazyWait), CFO and administrator
 
@@ -340,7 +443,8 @@ marketing copies the text from here, does it on Instagram, and records what happ
   If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
 - **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
-  Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator); comparison with
+  Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
+  stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
   and Arabic.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
@@ -403,7 +507,8 @@ built in steps.
   bought, written off, branch waste, maintenance, stock value, what is owed, budgets and what is waiting for
   someone.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
-  counting stock and rejected orders. Best first, with Excel export.
+  counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
+  warehouse or factory that rejected them, with the person's name.
 
 ## Staff Scheduling (administrator only)
 
@@ -426,7 +531,7 @@ stored.
 - **Print.** In English or Arabic: one page per person, one page per branch, or everyone week by week.
 - **Schedule builder.** Makes a draft for the next period for cashiers and support services, or for the call
   center, from the last schedule, the facts and the rules. Nothing is guessed: what it cannot decide is left
-  open and listed. A draft is not in use until someone presses "Start using it".
+  open and listed. People on approved leave get no shifts on those days, and the report lists them. A draft is not in use until someone presses "Start using it".
 - **Call center day shifts.** Shared fairly, or strictly: never the same weekday twice in a period and never two
   in a row.
 
@@ -441,23 +546,32 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
 - **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
-  selfie. A new phone waits for HR to approve it. Clocking works offline and is sent when the phone is back on
-  line (marked "sent late"). Drivers may clock out at any site.
+  selfie. A new phone waits for HR to approve it. The time is always the
+  real time from the server; changing the phone's clock has no effect. Clocking works offline and is sent when the
+  phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
+  off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
+  person asks for a fix. Drivers may clock out at any site.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
-  board shows who is in today. Missed punches are fixed by a request.
+  board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
 - **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
   up daily. Public holidays are kept by HR.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
-  a limit also to the CFO). Letters go straight to HR.
+  a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
+  when the only HR login may not decide (their own request), the CFO does.
 - **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
 - **Payroll.** HR closes the attendance month, then makes the run: pro-rated pay, absence and unpaid leave,
-  sick-leave tiers, lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
+  sick-leave tiers, a pay change in the middle of the month (each part at its own rate), lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
   and advance instalments. Accounts check it, the CFO approves it, then it is marked paid. The bank file (WPS)
   is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
   are posted to the books automatically.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
+  is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
+  current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
+  can read it; employees see their own. The final settlement warns when custody is still out, but does not deduct it. It
+  is separate from sales cash and is not posted to the books. A mistake is cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
@@ -496,14 +610,20 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Help on every screen
 
-- **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic.
+- **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic. HR managers and employees have their own guides too.
 - **Show me.** Scrolls to the button or box a step talks about and makes it glow.
 - **Ask someone about this screen.** Starts a request with a link to the screen.
 - **User manual.** Every screen of your role with its steps, a search box and Print. Useful for training.
 
 ## Administration
 
-- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator.
+- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator. Any role can be
+  given here, including HR Manager, except drivers (added by the warehouse manager under Drivers) and employee
+  self-service logins (given by HR from the person's file).
+- **Demo accounts.** For an app store reviewer: under Users, open an employee's login and set Demo account to Yes. A demo
+  account sees, messages and invites only other demo accounts, and real staff never see it in their lists. Its requests
+  reach HR's screens but send no notification, and any phone it uses can clock in. Only employee logins can be demo accounts,
+  and a demo account and real staff cannot be each other's manager in HR.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.
@@ -514,11 +634,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   lists each person's tasks and features. Every head-office area of the ERP is a feature: purchase orders (view;
   approve or reject), payments owner approval, CFO finance sign-off, accounting and books, payments/bank/budgets,
   till sales and cash, cash collection, branch POS office, dashboard and scorecard, sales intelligence, delivery
-  drivers, customers and campaigns, Instagram and marketing, HR, staff scheduling, maintenance supervision, the Spicy
-  Meal App, items and branches. So any person can be given any of them whatever their own role (an accountant can
+  drivers, customers and campaigns, Instagram and marketing, menu screens, government relations (GR), supplier
+  quotations (view), HR, staff scheduling, maintenance supervision, the Spicy Meal App, items and branches. So any person can be given any of them whatever their own role (an accountant can
   get marketing). A feature's screens open as its role sees them, and the server never gives more than that role
   has on those screens (administrator-only settings stay closed). Not offered: users, the permissions tree, teams
   and WhatsApp, and work tied to one branch, the warehouse, the factory or a driver. Administrator only.
+  Features that act as the administrator are marked ⚠: anyone given one must use the authenticator code like an
+  administrator, and is signed out when they first get one. HR (salaries and payroll) and CFO sign-off carry a warning.
+- **Nobody approves their own.** A purchase order, a payment request (first or second approval, or marking it paid),
+  a manual journal, a petty cash record or a GR fee cannot be approved, posted or paid by the person who raised it.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 
@@ -552,6 +676,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   cancelled with a reason, and the original stays on record. The database itself refuses to change or delete
   stock counts, deliveries, write-offs, production, cost prices and receipt photos.
 - **Secret scan.** Every change sent to GitHub is checked for passwords and keys.
+- **All or nothing.** If the connection to the database drops in the middle of saving, nothing of that action is saved and
+  the person is told to try again.
 - **Closed months are locked.** Nothing dated in a closed month can change.
 - **Automatic backups.** A full copy of the database is saved every day, and the newest 30 are kept.
 - **Where the data lives.** The live system runs on the company's own Vercel account, and its database and

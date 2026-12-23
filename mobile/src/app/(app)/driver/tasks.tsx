@@ -88,6 +88,6 @@ export default function DriverTasks() {
 
 const s = StyleSheet.create({
   wrap: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
-  scrim: { flex: 1, backgroundColor: 'rgba(48,33,34,.46)', justifyContent: 'center', padding: space.xl },
-  sheet: { backgroundColor: color.panel, borderRadius: radius.xl, padding: space.xl, gap: space.lg, boxShadow: '0 8px 18px -4px rgba(48,33,34,0.12), 0 44px 96px -16px rgba(48,33,34,0.36)' },
+  scrim: { flex: 1, backgroundColor: 'rgba(52,38,22,.46)', justifyContent: 'center', padding: space.xl },
+  sheet: { backgroundColor: color.panel, borderRadius: radius.xl, padding: space.xl, gap: space.lg, boxShadow: '0 8px 18px -4px rgba(52,38,22,0.12), 0 44px 96px -16px rgba(52,38,22,0.36)' },
 });

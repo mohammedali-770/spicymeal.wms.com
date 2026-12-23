@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -353,6 +353,25 @@ CREATE TABLE IF NOT EXISTS maint_job_notes (
   at TEXT NOT NULL,
   note TEXT NOT NULL
 );
+-- Where a vehicle or piece of equipment has been and what state it was in: added, moved, status changed. Never changed or deleted.
+CREATE TABLE IF NOT EXISTS maint_asset_log (
+  id INTEGER PRIMARY KEY,
+  asset_id INTEGER NOT NULL REFERENCES maint_assets(id),
+  at TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id),
+  kind TEXT NOT NULL CHECK (kind IN ('ADDED','MOVED','STATUS')),
+  from_location_type TEXT,
+  from_branch_id INTEGER REFERENCES branches(id),
+  to_location_type TEXT,
+  to_branch_id INTEGER REFERENCES branches(id),
+  from_status TEXT,
+  to_status TEXT,
+  job_id INTEGER REFERENCES maint_jobs(id),          -- the job that changed the status, if any
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_mal_asset ON maint_asset_log(asset_id);
+CREATE TRIGGER IF NOT EXISTS mal_no_update BEFORE UPDATE ON maint_asset_log BEGIN SELECT RAISE(ABORT, 'asset history is never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mal_no_delete BEFORE DELETE ON maint_asset_log BEGIN SELECT RAISE(ABORT, 'asset history is never deleted'); END;
 CREATE TABLE IF NOT EXISTS payment_request_jobs (
   id INTEGER PRIMARY KEY,
   request_id INTEGER NOT NULL REFERENCES payment_requests(id),
@@ -393,6 +412,72 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
   unit_price_h INTEGER NOT NULL CHECK (unit_price_h >= 0),
   UNIQUE (po_id, item_id)
 );
+-- Which suppliers sell each item (position 0 = the usual one), and the quotation requests sent to them on WhatsApp
+CREATE TABLE IF NOT EXISTS item_suppliers (
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  position INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (item_id, supplier_id)
+);
+CREATE INDEX IF NOT EXISTS ix_item_suppliers_supplier ON item_suppliers(supplier_id);
+CREATE TABLE IF NOT EXISTS quote_requests (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- RFQ-YYYY-NNNN
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  status TEXT NOT NULL CHECK (status IN ('OPEN','QUOTED','ORDERED','CLOSED')),
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  quoted_at TEXT,
+  quoted_by INTEGER REFERENCES users(id),
+  lead_days INTEGER,
+  valid_until TEXT,
+  quote_note TEXT,
+  po_id INTEGER REFERENCES purchase_orders(id),
+  closed_at TEXT,
+  closed_by INTEGER REFERENCES users(id),
+  close_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_quote_requests_supplier ON quote_requests(supplier_id, created_at);
+CREATE TABLE IF NOT EXISTS quote_request_items (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quote_requests(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER,                            -- empty: a price only
+  unit_price_h INTEGER,                        -- what the supplier quoted
+  UNIQUE (quote_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_quote_items_item ON quote_request_items(item_id);
+-- BY_HAND: waiting for the manager to send it from their own phone (WhatsApp not connected yet)
+CREATE TABLE IF NOT EXISTS quote_messages (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quote_requests(id),
+  direction TEXT NOT NULL CHECK (direction IN ('OUT','IN')),
+  status TEXT NOT NULL CHECK (status IN ('QUEUED','SENT','FAILED','SKIPPED','BY_HAND','SENT_BY_HAND','RECEIVED')),
+  phone TEXT NOT NULL,
+  body TEXT NOT NULL,
+  params TEXT,                                 -- the slots of the message template; empty for a free answer
+  tries INTEGER NOT NULL DEFAULT 0,
+  next_try_at TEXT,
+  last_error TEXT,
+  wamid TEXT,
+  delivery TEXT,
+  media_id TEXT,                               -- a photo or PDF the supplier sent, until it is copied here
+  media_mime TEXT,
+  media_name TEXT,
+  media_error TEXT,
+  file_name TEXT,
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_quote ON quote_messages(quote_id);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_phone ON quote_messages(phone);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_wamid ON quote_messages(wamid);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_status ON quote_messages(status);
 CREATE TABLE IF NOT EXISTS stock_adjustments (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('WRITE_OFF','SUPPLIER_RETURN','BRANCH_RETURN')),
@@ -1988,7 +2073,69 @@ CREATE TABLE IF NOT EXISTS pos_refund_payments (
 CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
-` + require('./hrschema').SQL + require('./mailschema').SQL;
+-- Menu screens (src/menuscreens.js): the TV screens in each branch that show the menu. Marketing uploads pictures and
+-- videos, puts them in playlists and chooses what each screen plays and when. Each screen signs in with its own SCREEN login.
+-- A file is kept in parts of at most 3 MB (file_store rows on Postgres), so every part fits in one request on Vercel.
+CREATE TABLE IF NOT EXISTS ms_media (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('IMAGE','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size > 0),
+  parts INTEGER NOT NULL CHECK (parts > 0),
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  file_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ms_playlists (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ms_playlist_items (
+  id INTEGER PRIMARY KEY,
+  playlist_id INTEGER NOT NULL REFERENCES ms_playlists(id),
+  media_id INTEGER NOT NULL REFERENCES ms_media(id),
+  position INTEGER NOT NULL,
+  seconds INTEGER NOT NULL DEFAULT 10 CHECK (seconds BETWEEN 3 AND 3600)
+);
+CREATE INDEX IF NOT EXISTS ix_ms_playlist_items ON ms_playlist_items(playlist_id, position);
+CREATE TABLE IF NOT EXISTS ms_screens (
+  id INTEGER PRIMARY KEY,
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 9),
+  name TEXT,
+  user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+  playlist_id INTEGER REFERENCES ms_playlists(id),
+  rotate INTEGER NOT NULL DEFAULT 0 CHECK (rotate IN (0,90,180,270)),
+  active INTEGER NOT NULL DEFAULT 1,
+  last_seen_at TEXT,
+  last_playing TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (branch_id, slot)
+);
+-- Time slots: between start and end (Riyadh time) on the chosen days, and between the optional dates, the screen plays
+-- this playlist instead of its usual one. When two slots overlap, the one added last wins.
+CREATE TABLE IF NOT EXISTS ms_slots (
+  id INTEGER PRIMARY KEY,
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  playlist_id INTEGER NOT NULL REFERENCES ms_playlists(id),
+  days TEXT NOT NULL DEFAULT '0123456',
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  from_day TEXT,
+  to_day TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./govschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2198,7 +2345,8 @@ const LATE_COLUMNS = {
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional
-  suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER'],
+  suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER',
+    'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
   supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)'],
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],
@@ -2206,13 +2354,17 @@ const LATE_COLUMNS = {
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
   users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
-    'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER'],   // administrators' authenticator (src/mfa.js)
+    'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER',   // administrators' authenticator (src/mfa.js)
+    'demo INTEGER NOT NULL DEFAULT 0'],   // a demo login (an app store's reviewer): it and the real staff never see or reach each other
   payment_occurrences: ['alloc_mode TEXT', 'alloc_by INTEGER REFERENCES users(id)', 'alloc_at TEXT', 'invoice_no TEXT', 'invoice_no_norm TEXT', 'invoice_date TEXT', 'invoice_notes TEXT', 'invoice_by INTEGER REFERENCES users(id)', 'invoice_at TEXT',
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
   occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)'],
   stock_counts: ['awaiting_dispatch INTEGER'],   // accepted, not yet dispatched: still on the shelf, so part of the expected figure
-  maint_schedules: ['anchor_day INTEGER'],      // day of the month a monthly schedule keeps to (31 → 28 Feb → 31 Mar)
+  maint_schedules: ['anchor_day INTEGER'],
+  // the equipment register: asset code (EQ-0001 / VH-0001), type, make, when and from whom it was bought, warranty and status
+  maint_assets: ['code TEXT', 'category TEXT', 'brand TEXT', 'model TEXT', 'purchase_date TEXT', 'supplier_id INTEGER REFERENCES suppliers(id)', 'warranty_until TEXT',
+    "status TEXT NOT NULL DEFAULT 'IN_SERVICE'"],      // day of the month a monthly schedule keeps to (31 → 28 Feb → 31 Mar)
   // a new recurring payment added by accounts: PENDING while the CFO decides, NOT_APPROVED after a rejection or withdrawal
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
   // who fills a gap first among the people who cover (1 first), and a branch's day or evening shift a person never works
@@ -2235,10 +2387,10 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector and marketing: the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING')";
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector, marketing, GR (government relations) and the menu screens (SCREEN): the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN')";
 const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
-const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'");
+const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'") && sql.includes("'GR_OFFICER'") && sql.includes("'SCREEN'");
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
   if (HAS_ALL_ROLES(usersSql)) return;
@@ -2453,6 +2605,7 @@ function openPg(file) {
     require('./ledger').ensureChart(db);
     seedRecipeVersions(db);
     require('./hr').ensureHr(db);
+    require('./assets').ensure(db);   // asset codes for vehicles and equipment added before the register had them
     db.prepare('SELECT wms_fix_ids()').get();
   } finally {
     db.call({ op: 'query', sql: 'SELECT pg_advisory_unlock(727001)' });
@@ -2475,6 +2628,7 @@ function openDb(file) {
   db.exec(SCHEMA);
   ensureLateColumns(db);
   db.exec('CREATE INDEX IF NOT EXISTS ix_custrec_bankline ON cust_receipts(bank_line_id)');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_maint_asset_code ON maint_assets(code)');
   require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)
   require('./crmschema').ensure(db);  // Customer insights: its own tables and its views over the shared store
   require('./sialerts').ensure(db);  // Sales Intelligence alerts and their follow-up
@@ -2495,6 +2649,7 @@ function openDb(file) {
   require('./ledger').ensureChart(db);
   seedRecipeVersions(db);
   require('./hr').ensureHr(db);
+  require('./assets').ensure(db);   // asset codes for vehicles and equipment added before the register had them
   return { db, seeded, migrated, itemsSynced };
 }
 

@@ -41,6 +41,10 @@ const FEATURES = {
   reports: { en: 'Company dashboard and branch scorecard', ar: 'لوحة الشركة وبطاقة أداء الفروع', as: 'CFO', paths: ['/api/dashboard', '/api/scorecard', ...SHARED] },
   sales_intel: { en: 'Sales intelligence', ar: 'ذكاء المبيعات', as: 'CFO', paths: ['/api/si', ...SHARED] },
   delivery_drivers: { en: 'Delivery drivers (LazyWait)', ar: 'سائقو التوصيل (ليزي ويت)', as: 'CFO', paths: ['/api/drivers', ...SHARED] },
+  menu_screens: { en: 'Menu screens (branch TVs)', ar: 'شاشات القائمة (شاشات الفروع)', as: 'MARKETING', paths: ['/api/menu-screens', 'GET /api/screen'] },
+  gr: { en: 'Government relations (GR tasks, documents and fees)', ar: 'العلاقات الحكومية (مهام ومستندات ورسوم)', as: 'GR_OFFICER', paths: ['/api/gr', ...SHARED] },
+  supplier_quotes: { en: 'Supplier quotations and item suppliers: view', ar: 'عروض أسعار الموردين وموردو الأصناف: عرض', as: 'ADMIN',
+    paths: ['/api/quotes', '/api/item-suppliers', ...SHARED], methods: ['GET'] },
   customers: { en: 'Customers and campaigns', ar: 'العملاء والحملات', as: 'MARKETING', paths: ['/api/crm'] },
   instagram: { en: 'Instagram and marketing', ar: 'إنستغرام والتسويق', as: 'MARKETING', paths: ['/api/instagram', '/api/marketing'] },
   hr: { en: 'HR (employees, attendance, leave, payroll)', ar: 'الموارد البشرية (الموظفون، الحضور، الإجازات، الرواتب)', as: 'HR_MANAGER', paths: ['/api/hr', ...SHARED], except: ['/api/hr/me'] }, // a person's own clocking and payslips stay theirs
@@ -51,6 +55,10 @@ const FEATURES = {
   branches: { en: 'Branches list', ar: 'قائمة الفروع', as: 'ADMIN', paths: ['/api/admin/branches', ...SHARED] },
 };
 const FEATURE_KEYS = Object.keys(FEATURES);
+// Features that act as the administrator. Like administrators, their people need the authenticator code (src/mfa.js).
+const ADMIN_LEVEL = new Set(FEATURE_KEYS.filter((k) => FEATURES[k].as === 'ADMIN'));
+// Features that open salaries and payroll: the screen warns before one is given.
+const SENSITIVE = { hr: 'Opens salaries, payroll and every employee file.', finance_cfo: 'Lets them mark payments paid and close the month.' };
 const under = (pattern, p) => pattern === p || pattern.startsWith(p + '/');
 const covers = (f, method, pattern) => (!f.methods || f.methods.includes(method)) && !(f.except || []).some((p) => under(pattern, p)) && f.paths.some((x) => {
   const [m, p] = x.includes(' ') ? x.split(' ') : [null, x];
@@ -99,6 +107,18 @@ function actingRole(db, user, method, pattern, roles) {
   return k ? FEATURES[k].as : null;
 }
 
+// Does this person hold any feature that acts as the administrator?
+const adminLevel = (db, userId) => userFeatures(db, userId).some((f) => ADMIN_LEVEL.has(f.key));
+// Everyone who holds an administrator-level feature now. A tree change that gives someone one for the first time
+// signs them out, so they come back through the authenticator.
+function adminLevelUsers(db) {
+  const ids = db.prepare('SELECT DISTINCT user_id FROM perm_members').all().map((r) => r.user_id);
+  return new Set(ids.filter((u) => adminLevel(db, u)));
+}
+function signOutNewAdminLevel(db, before) {
+  for (const u of adminLevelUsers(db)) if (!before.has(u)) db.prepare("DELETE FROM sessions WHERE user_id=? AND (SELECT role FROM users WHERE id=?) <> 'ADMIN'").run(u, u);
+}
+
 // ───────────────────────── the tree ─────────────────────────
 function tree(db) {
   const nodes = db.prepare(`SELECT n.id, n.parent_id, n.name, n.name_ar, n.feature, n.active, n.sort_order
@@ -107,7 +127,7 @@ function tree(db) {
     FROM perm_members m JOIN users u ON u.id=m.user_id ORDER BY u.name`).all();
   const people = db.prepare(`SELECT u.id, u.name, u.email AS username, u.role, b.branch_name
     FROM users u LEFT JOIN branches b ON b.id=u.branch_id WHERE u.active=1 ORDER BY u.name`).all();
-  return { nodes, members, people, features: FEATURE_KEYS.map((k) => ({ key: k, en: FEATURES[k].en, ar: FEATURES[k].ar, as: FEATURES[k].as })) };
+  return { nodes, members, people, features: FEATURE_KEYS.map((k) => ({ key: k, en: FEATURES[k].en, ar: FEATURES[k].ar, as: FEATURES[k].as, admin_level: ADMIN_LEVEL.has(k), warning: SENSITIVE[k] || null })) };
 }
 
 function depthOf(db, nodeId) {
@@ -151,6 +171,7 @@ function updateNode(db, admin, nodeId, body) {
   const f = body.feature === undefined ? n.feature : feature(body.feature);
   const active = body.active === undefined ? n.active : flag(body.active);
   return db.tx(() => {
+    const before = adminLevelUsers(db);
     let parent = n.parent_id;
     if (body.parent_id !== undefined) {
       parent = body.parent_id == null || body.parent_id === '' ? null : id(body.parent_id, 'parent');
@@ -173,6 +194,7 @@ function updateNode(db, admin, nodeId, body) {
     if (parent !== n.parent_id) ch.push('moved');
     if (active !== n.active) ch.push(active ? 'switched on' : 'switched off');
     if (ch.length) audit(db, admin, 'PERM_TASK_CHANGED', 'perm_node', n.id, `Permissions tree: task ${n.name}: ${ch.join(', ')}`);
+    signOutNewAdminLevel(db, before);
     return { ok: true };
   });
 }
@@ -187,6 +209,7 @@ function setMembers(db, admin, nodeId, body) {
   if (want.length > 500) throw bad('Too many people');
   return db.tx(() => {
     for (const u of want) if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(u)) throw bad('A person was not found');
+    const before = adminLevelUsers(db);
     const had = new Set(db.prepare('SELECT user_id FROM perm_members WHERE node_id=?').all(n.id).map((r) => r.user_id));
     const added = want.filter((u) => !had.has(u)), removed = [...had].filter((u) => !want.includes(u));
     const ins = db.prepare('INSERT INTO perm_members (node_id, user_id, added_by, added_at) VALUES (?,?,?,?)');
@@ -196,8 +219,9 @@ function setMembers(db, admin, nodeId, body) {
     const names = (ids) => ids.map((u) => db.prepare('SELECT email FROM users WHERE id=?').get(u).email).join(', ');
     if (added.length) audit(db, admin, 'PERM_PEOPLE_ADDED', 'perm_node', n.id, `Permissions tree: ${names(added)} added to ${n.name}`);
     if (removed.length) audit(db, admin, 'PERM_PEOPLE_REMOVED', 'perm_node', n.id, `Permissions tree: ${names(removed)} taken off ${n.name}`);
+    signOutNewAdminLevel(db, before);
     return { added: added.length, removed: removed.length };
   });
 }
 
-module.exports = { FEATURES, covers, userFeatures, actingRole, tree, addNode, updateNode, setMembers };
+module.exports = { FEATURES, ADMIN_LEVEL, adminLevel, covers, userFeatures, actingRole, tree, addNode, updateNode, setMembers };

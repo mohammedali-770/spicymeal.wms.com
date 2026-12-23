@@ -37,6 +37,10 @@ test('instagram: plan a post, mark it posted with its link and numbers', () => {
   assert.equal(o.last_posted, S.today());
   assert.equal(o.days_since_post, 0);
   assert.equal(o.week.posted >= 1, true);
+  assert.throws(() => IG.savePost(db, mkt, p.id, { posted_at: S.addDays(S.today(), 2) }), /in the future/);
+  const back = IG.savePost(db, mkt, p.id, { status: 'PLANNED' });   // marked by mistake
+  assert.equal(back.posted_at, null);
+  assert.equal(IG.savePost(db, mkt, p.id, { status: 'POSTED' }).posted_at, S.today());
 });
 
 test('instagram: comments are worked through and complaints counted per branch in the weekly check', () => {

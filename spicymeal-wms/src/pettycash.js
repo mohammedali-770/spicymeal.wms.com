@@ -133,6 +133,7 @@ function decideMove(db, user, moveId, { approve, note }) {
     const m = db.prepare('SELECT * FROM pc_moves WHERE id=?').get(id(moveId, 'record'));
     if (!m) throw notFound('Record not found');
     if (m.status !== 'PENDING') throw conflict('Only a record waiting for accounts can be decided');
+    if (approve) S.notOwn(user, m.created_by);
     if (approve) {
       S.assertOpen(db, m.move_date);
       const book = m.kind === 'COUNT' ? bookOf(db, m.box_id, m.move_date, m.id) : null;

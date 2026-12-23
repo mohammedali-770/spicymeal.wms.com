@@ -104,7 +104,22 @@ test('permissions tree: every head-office area is on the tree; giving away acces
   // features act only as head-office roles, never as a place (branch, warehouse, driver, technician, employee)
   for (const f of Object.values(PT.FEATURES)) assert.ok(!['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'TECHNICIAN', 'EMPLOYEE'].includes(f.as), f.en);
   // each area of the ERP is reachable through some feature
-  for (const area of ['gl', 'finance', 'petty', 'vat', 'bank', 'recurring', 'due-payments', 'pay', 'lazywait', 'cash', 'pos', 'si', 'crm', 'instagram', 'marketing', 'hr', 'staff', 'schedules', 'maint', 'sma', 'po', 'dashboard', 'scorecard']) {
+  for (const area of ['gr', 'menu-screens', 'quotes', 'gl', 'finance', 'petty', 'vat', 'bank', 'recurring', 'due-payments', 'pay', 'lazywait', 'cash', 'pos', 'si', 'crm', 'instagram', 'marketing', 'hr', 'staff', 'schedules', 'maint', 'sma', 'po', 'dashboard', 'scorecard']) {
     assert.ok(routes.some((r) => r.pattern.startsWith(`/api/${area}`) && opened(r)), `${area} is on the tree`);
   }
+});
+
+test('nobody approves, posts or pays what they raised themselves', () => {
+  const { db } = openDb(':memory:');
+  const S = require('../src/services');
+  const P = require('../src/purchasing');
+  const mgr = user(db, 'warehouse');
+  assert.throws(() => S.notOwn(mgr, mgr.id), /someone else/);
+  assert.doesNotThrow(() => S.notOwn(mgr, null, mgr.id + 1));
+  // a purchase order above the limit, raised by the manager: the same person acting as the administrator cannot approve it
+  const FF = db.prepare("SELECT id FROM items WHERE item_code='W0001'").get().id;
+  const big = P.savePO(db, mgr, { supplier_name: 'ABC Food', place: true, lines: [{ item_id: FF, quantity: 200, unit_price: '52' }] });
+  assert.equal(big.status, 'PENDING_APPROVAL');
+  assert.throws(() => P.approvePO(db, { ...mgr, role: 'ADMIN' }, big.id), /someone else/);
+  assert.equal(P.approvePO(db, user(db, 'admin'), big.id).status, 'APPROVED');
 });

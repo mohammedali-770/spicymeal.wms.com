@@ -20,7 +20,9 @@ const STEP = 30;
 /** Is the authenticator required on this server? */
 const required = (env = process.env) => env.ADMIN_MFA !== 'off';
 /** Does this user's role need an authenticator? */
-const appliesTo = (u) => u?.role === 'ADMIN';
+// Administrators, and people given an administrator-level feature on the permissions tree (src/permtree.js), which
+// the server marks as admin_level when it loads them.
+const appliesTo = (u) => u?.role === 'ADMIN' || !!u?.admin_level;
 
 function toBase32(buf) {
   let bits = 0, value = 0, out = '';
@@ -101,7 +103,7 @@ function verifySignIn(db, u, code, now = Date.now()) {
 
 /** Setup step 1: a new secret (kept as pending until confirmed) and its QR code. */
 function startSetup(db, user) {
-  if (!appliesTo(user)) throw new AppError(403, 'Only administrators use an authenticator');
+  if (!appliesTo(user)) throw new AppError(403, 'Only administrators and people with administrator-level tasks use an authenticator');
   if (enabled(user)) throw new AppError(409, 'Your authenticator is already set up');
   const secret = newSecret();
   db.prepare('UPDATE users SET totp_pending=? WHERE id=?').run(secret, user.id);
@@ -111,7 +113,7 @@ function startSetup(db, user) {
 
 /** Setup step 2: the first code from the app turns the authenticator on. */
 function confirmSetup(db, user, code, now = Date.now()) {
-  if (!appliesTo(user)) throw new AppError(403, 'Only administrators use an authenticator');
+  if (!appliesTo(user)) throw new AppError(403, 'Only administrators and people with administrator-level tasks use an authenticator');
   const u = db.prepare('SELECT totp_pending, totp_enabled_at FROM users WHERE id=?').get(user.id);
   if (u.totp_enabled_at) throw new AppError(409, 'Your authenticator is already set up');
   if (!u.totp_pending) throw new AppError(400, 'Start the setup again: no QR code is waiting');

@@ -16,7 +16,7 @@ const CAT_ICON = { VEHICLE: '🚚', HARDWARE: '🖨️', SOFTWARE: '💻', LIGHT
 const isSupv = () => state.me?.role === 'MAINT_SUPERVISOR';
 const isTech = () => state.me?.role === 'TECHNICIAN';
 async function mMeta(force) { if (!state.mmeta || force) state.mmeta = await GET('/api/maint/meta'); return state.mmeta; }
-const assetLabel = (a) => `${a.name}${a.tag ? ` (${a.tag})` : ''}`;
+const assetLabel = (a) => `${a.code ? a.code + ' · ' : ''}${a.name}${a.tag ? ` (${a.tag})` : ''}`;
 const everyLabel = (s) => `Every ${s.every_n === 1 ? '' : s.every_n + ' '}${{ DAY: 'day', WEEK: 'week', MONTH: 'month' }[s.every_unit]}${s.every_n === 1 ? '' : 's'}`;
 const whereCell = (j) => `${esc(j.location_name || LOC_LABEL[j.location_type])}${j.asset_name ? `<div class="muted">${esc(j.asset_name)}${j.asset_tag ? ` · ${esc(j.asset_tag)}` : ''}</div>` : ''}`;
 
@@ -35,21 +35,24 @@ const jobHead = (opts = {}) => `<thead><tr><th>Job</th><th>Problem</th>${opts.no
 // ───────────────────────── requesters (branch / managers / drivers) ─────────────────────────
 async function MaintRequests(main, _p, query) {
   const show = query.show || 'open';
+  if (show === 'equipment') return MyEquipment(main);
   const list = await GET('/api/maint/jobs?' + qs({ status: show === 'open' ? 'OPEN,ASSIGNED,IN_PROGRESS,DONE' : '' }));
-  main.innerHTML = head('Maintenance', 'Report a problem and follow it until it is fixed', '<a class="btn primary" href="#/maintenance/new">Report a problem</a>') + `<div class="stack">
-    <div class="seg"><a href="#/maintenance?show=open" class="${show === 'open' ? 'on' : ''}">Open</a><a href="#/maintenance?show=all" class="${show === 'all' ? 'on' : ''}">All</a></div>
+  main.innerHTML = head('Maintenance', 'Report a problem and follow it until it is fixed', '<button class="btn" id="ascan">Scan label</button><a class="btn primary" href="#/maintenance/new">Report a problem</a>') + `<div class="stack">
+    <div class="seg"><a href="#/maintenance?show=open" class="${show === 'open' ? 'on' : ''}">Open</a><a href="#/maintenance?show=all" class="${show === 'all' ? 'on' : ''}">All</a><a href="#/maintenance?show=equipment">Equipment</a></div>
     <div class="card"><div class="tbl-wrap"><table class="t">${jobHead({ noWhere: state.me.role === 'BRANCH' })}<tbody>
       ${list.map((j) => jobRow(j, { noWhere: state.me.role === 'BRANCH' })).join('') || `<tr><td colspan="6" class="empty">${show === 'open' ? 'No open maintenance requests.' : 'No requests yet.'}</td></tr>`}
     </tbody></table></div></div></div>`;
   clickRows(main);
+  $('#ascan', main).onclick = scanAsset;
 }
 
-async function MaintNew(main) {
+async function MaintNew(main, _p, query = {}) {
   const m = await mMeta(true);
   const sup = isSupv();
   const drv = state.me.role === 'DRIVER';
   const assets = drv ? m.assets.filter((a) => a.kind === 'VEHICLE') : m.assets;
-  const back = sup ? '#/jobs' : '#/maintenance';
+  const back = query.asset ? `#/assets/${query.asset}` : sup ? '#/jobs' : '#/maintenance';
+  const pre = query.asset || (drv && assets[0]?.driver_id === state.me.driver_id ? assets[0].id : '');
   main.innerHTML = head(sup ? 'New maintenance job' : 'Report a problem', sup ? 'A request or a mandatory job' : `Your request goes to the maintenance supervisor${state.me.branch_name ? ` · ${esc(state.me.branch_name)}` : ''}`, `<a class="btn" href="${back}">Back</a>`) + `
     <form class="stack" id="mf">
       <div class="card card-b"><div class="k-label">What kind of problem?</div>
@@ -58,7 +61,8 @@ async function MaintNew(main) {
         <label class="f full">Short description<input class="input" name="title" maxlength="150" required placeholder="e.g. Freezer door light not working"></label>
         <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Where exactly, since when, anything already tried"></textarea></label>
         <label class="f">Priority<select class="input" name="priority">${m.priorities.map((p) => opt(p, p === 'URGENT' ? 'Urgent — stops work' : p[0] + p.slice(1).toLowerCase(), 'NORMAL')).join('')}</select></label>
-        ${assets.length || drv ? `<label class="f">${drv ? 'Vehicle' : 'Vehicle / equipment (optional)'}<select class="input" name="asset_id" ${drv ? 'required' : ''}>${opt('', drv ? 'Select vehicle ▾' : '—', '')}${assets.map((a) => opt(a.id, `${assetLabel(a)}${a.driver_name ? ` · ${a.driver_name}` : ''}${sup && a.branch_name ? ` · ${a.branch_name}` : ''}`, drv && assets[0]?.driver_id === state.me.driver_id ? assets[0].id : '')).join('')}</select></label>` : ''}
+        ${assets.length || drv ? `<label class="f">${drv ? 'Vehicle' : 'Vehicle / equipment (optional)'}<select class="input" name="asset_id" ${drv ? 'required' : ''}>${opt('', drv ? 'Select vehicle ▾' : '—', '')}${assets.map((a) => opt(a.id, `${assetLabel(a)}${a.driver_name ? ` · ${a.driver_name}` : ''}${sup && a.branch_name ? ` · ${a.branch_name}` : ''}`, pre)).join('')}</select></label>
+        <label class="row" style="gap:6px;font-weight:600" id="downf"><input type="checkbox" name="asset_down" value="1"> <span>It has stopped working</span></label>` : ''}
         ${sup ? `
         <label class="f">Type<select class="input" name="kind">${opt('REQUEST', 'Request', 'REQUEST')}${opt('MANDATORY', 'Mandatory (supervisor)', '')}</select></label>
         <label class="f">Where<select class="input" name="location_type" required>${Object.entries(LOC_LABEL).map(([k, l]) => opt(k, l, 'BRANCH')).join('')}</select></label>
@@ -71,6 +75,7 @@ async function MaintNew(main) {
       <div class="actionbar"><div class="grow muted">${sup ? 'Assigning a technician or contractor sets the job to Assigned.' : 'You can follow the progress under Maintenance.'}</div><button class="btn primary lg">${sup ? 'Create job' : 'Send request'}</button></div>
     </form>`;
   const f = $('#mf', main);
+  if (f.asset_id) { const syncDown = () => { $('#downf', main).hidden = !f.asset_id.value; }; f.asset_id.addEventListener('change', syncDown); syncDown(); }
   if (sup) {
     const sync = () => { $('#brf', main).hidden = f.location_type.value !== 'BRANCH'; };
     f.location_type.onchange = sync; sync();
@@ -107,7 +112,7 @@ async function MaintJob(main, { id }) {
   main.innerHTML = head(`${esc(j.number)} · ${esc(j.title)}`, `${CAT_ICON[j.category] || ''} ${esc(j.category_label)} ${kindTag(j.kind)} ${mBadge(j.status)} ${pBadge(j.priority)}`, `<a class="btn" href="${back}" ${backAttr}>Back</a>`) + `<div class="stack">
     <div class="card card-b row"><div class="grow ${j.overdue ? 'neg' : ''}">${j.overdue ? '<b>Overdue.</b> ' : ''}${nextStep}</div>${acts.join('')}</div>
     <div class="card card-b info-grid">
-      ${info('Where', whereCell(j))}
+      ${info('Where', whereCell(j))}${j.asset_id && state.me.role !== 'ACCOUNTANT' && state.me.role !== 'CFO' ? info('Vehicle / equipment', `<a href="#/assets/${j.asset_id}" data-noi18n>${esc(j.asset_name)}</a>`) : ''}
       ${info('Reported by', `${esc(j.requested_by_name)}<div class="muted">${fmtTime(j.requested_at)}</div>`)}
       ${info('Due', j.due_date ? `<span class="${j.overdue ? 'neg' : ''}">${fmtDate(j.due_date)}</span>` : '—')}
       ${info('Technician', esc(j.tech_name || '—'))}
@@ -226,6 +231,13 @@ async function SupHome(main) {
         ${h.upcoming.map((s) => `<tr class="click" data-href="${s.open_job_id ? '#/maintenance/' + s.open_job_id : '#/schedules'}"><td><b>${esc(s.title)}</b><div class="muted">${esc(s.location_name)}${s.asset_name ? ` · ${esc(s.asset_name)}` : ''} · ${everyLabel(s)}</div></td><td class="num">${fmtDate(s.next_due)}</td><td>${s.open_job_id ? '<span class="badge b-ACCEPTED">Job open</span>' : ''}</td></tr>`).join('') || '<tr><td class="empty">Nothing scheduled.</td></tr>'}
       </tbody></table></div></div>
     </div>
+    ${h.assets_down.length || h.warranties.length ? `<div class="grid2">
+      <div class="card"><div class="card-h"><h2>Not working</h2><a class="btn sm" href="#/assets">Vehicles &amp; Equipment</a></div><div class="tbl-wrap"><table class="t compact"><tbody>
+        ${h.assets_down.map((a) => `<tr class="click" data-href="#/assets/${a.id}"><td><b data-noi18n>${esc(a.code || '')} · ${esc(a.name)}</b><div class="muted">${placeHtml(a.location_type, a.branch_name)}</div></td><td>${aBadge(a.status)}</td></tr>`).join('') || '<tr><td class="empty">Everything is working.</td></tr>'}
+      </tbody></table></div></div>
+      <div class="card"><div class="card-h"><h2>Warranties ending</h2></div><div class="tbl-wrap"><table class="t compact"><tbody>
+        ${h.warranties.map((a) => `<tr class="click" data-href="#/assets/${a.id}"><td><b data-noi18n>${esc(a.code || '')} · ${esc(a.name)}</b><div class="muted">${placeHtml(a.location_type, a.branch_name)}</div></td><td>${wBadge(a.warranty_state)}</td><td class="num">${fmtDate(a.warranty_until)}</td></tr>`).join('') || '<tr><td class="empty">No warranty ends in the next 30 days.</td></tr>'}
+      </tbody></table></div></div></div>` : ''}
     ${h.by_category.length ? `<div class="card"><div class="card-h"><h2>Open jobs by type</h2></div><div class="card-b row" style="flex-wrap:wrap">${h.by_category.map((x) => `<a class="btn" href="#/jobs?category=${x.category}">${CAT_ICON[x.category] || ''} ${esc(x.label)} <b>${x.n}</b></a>`).join('')}</div></div>` : ''}
   </div>`;
   clickRows(main);
@@ -260,7 +272,9 @@ function locFields(m, v = {}) {
   return [
     { name: 'location_type', label: 'Where', value: v.location_type || 'BRANCH', options: Object.entries(LOC_LABEL) },
     { name: 'branch_id', label: 'Branch (if Where = Branch)', value: v.branch_id, options: [['', '—'], ...m.branches.map((b) => [b.id, b.branch_name])] },
-    { name: 'asset_id', label: 'Vehicle / equipment (optional)', value: v.asset_id, options: [['', '—'], ...m.assets.map((a) => [a.id, assetLabel(a)])] },
+    { name: 'asset_id', label: 'Vehicle / equipment (optional)', value: v.asset_id, options: [['', '—'], ...m.assets.map((a) => [a.id, assetLabel(a)]),
+      // a retired one is no longer in the list, but a record that already has it keeps it
+      ...(v.asset_id && !m.assets.some((a) => a.id === v.asset_id) ? [[v.asset_id, v.asset_name || `#${v.asset_id}`]] : [])] },
   ];
 }
 
@@ -269,7 +283,7 @@ async function Schedules(main) {
   main.innerHTML = head('Mandatory Schedules', 'Repeating work — a job is created automatically before each due date', '<button class="btn primary" id="sadd">Add schedule</button>') + `<div class="stack">
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Work</th><th>Where</th><th>Repeats</th><th>Next due</th><th>Assigned to</th><th>Current job</th><th></th></tr></thead><tbody>
-      ${list.map((s) => `<tr class="${s.active ? '' : 'muted'}"><td><b>${CAT_ICON[s.category] || ''} ${esc(s.title)}</b><div class="muted">${esc(s.category_label)}${s.active ? '' : ' · paused'}</div></td>
+      ${list.map((s) => `<tr class="${s.active ? '' : 'muted'}"><td><b>${CAT_ICON[s.category] || ''} ${esc(s.title)}</b><div class="muted">${esc(s.category_label)}${s.active ? '' : ' · paused'}${s.active && s.asset_retired ? ' · <span>Retired: no new jobs</span>' : ''}</div></td>
         <td>${esc(s.location_name)}${s.asset_name ? `<div class="muted">${esc(s.asset_name)}</div>` : ''}</td><td>${everyLabel(s)}<div class="muted">job created ${s.lead_days} day(s) ahead</div></td>
         <td class="${s.next_due < state.me.today ? 'neg' : ''}">${fmtDate(s.next_due)}</td><td>${esc(s.tech_name || s.contractor_name || '—')}</td>
         <td>${s.open_job_id ? `<a href="#/maintenance/${s.open_job_id}">Open job</a>` : '<span class="muted">—</span>'}<div class="muted">${s.jobs} job(s) so far</div></td>
@@ -353,34 +367,6 @@ async function Documents(main, _p, query) {
       if (v && made) { toast(`${made.number} created`); location.hash = '#/maintenance/' + made.id; }
     }
   });
-}
-
-async function Assets(main) {
-  const [m, list, drivers] = await Promise.all([mMeta(true), GET('/api/maint/assets'), isSupv() ? GET('/api/drivers') : []]);
-  main.innerHTML = head('Vehicles & Equipment', 'Things that get maintained — pick them on jobs, schedules and documents', isSupv() ? '<button class="btn primary" id="aadd">Add</button>' : '') + `<div class="stack">
-    <div class="card"><div class="tbl-wrap"><table class="t">
-      <thead><tr><th>Name</th><th>Type</th><th>Plate / serial</th><th>Where</th><th>Driver</th><th class="num">Jobs</th><th class="num">Cost SAR</th><th></th></tr></thead><tbody>
-      ${list.map((a) => `<tr class="${a.active ? '' : 'muted'}"><td><b>${esc(a.name)}</b>${a.active ? '' : ' (inactive)'}${a.notes ? `<div class="muted">${esc(a.notes)}</div>` : ''}</td><td>${a.kind === 'VEHICLE' ? '🚚 Vehicle' : '🖨️ Equipment'}</td>
-        <td>${esc(a.tag || '—')}</td><td>${esc(a.location_type === 'BRANCH' ? a.branch_name : LOC_LABEL[a.location_type])}</td><td>${esc(a.driver_name || '—')}</td>
-        <td class="num"><a href="#/jobs?status=&asset_id=${a.id}">${a.jobs}</a></td><td class="num">${sar(a.cost_h)}</td><td>${isSupv() ? `<button class="btn sm" data-edit="${a.id}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Nothing added yet — add the delivery vans first.</td></tr>'}
-      </tbody></table></div></div></div>`;
-  if (!isSupv()) return;
-  const edit = async (a) => {
-    const v = await formModal({ title: a ? `Edit ${a.name}` : 'Add vehicle or equipment', ok: 'Save', fields: [
-      { name: 'kind', label: 'Type', value: a?.kind || 'VEHICLE', options: [['VEHICLE', 'Vehicle'], ['EQUIPMENT', 'Equipment']] },
-      { name: 'name', label: 'Name', value: a?.name, required: true, placeholder: 'e.g. Van 1 / Walk-in freezer' },
-      { name: 'tag', label: 'Plate / serial no.', value: a?.tag },
-      { name: 'location_type', label: 'Kept at', value: a?.location_type || 'COMPANY', options: Object.entries(LOC_LABEL) },
-      { name: 'branch_id', label: 'Branch (if kept at a branch)', value: a?.branch_id, options: [['', '—'], ...m.branches.map((b) => [b.id, b.branch_name])] },
-      { name: 'driver_id', label: 'Driver (vehicles)', value: a?.driver_id, options: [['', '—'], ...drivers.map((d) => [d.id, d.name])] },
-      { name: 'notes', label: 'Notes', value: a?.notes, full: true },
-      ...(a ? [{ name: 'active', label: 'Status', value: a.active ? '1' : '', options: [['1', 'Active'], ['', 'Inactive']] }] : []),
-    ], save: (v) => { if (a) v.active = !!v.active; return api(a ? 'PUT' : 'POST', '/api/maint/assets' + (a ? '/' + a.id : ''), v); } });
-    if (!v) return;
-    state.mmeta = null; toast('Saved'); router();
-  };
-  $('#aadd', main).onclick = () => edit(null);
-  main.addEventListener('click', (e) => { const i = e.target.dataset.edit; if (i) edit(list.find((a) => String(a.id) === i)); });
 }
 
 async function Technicians(main) {

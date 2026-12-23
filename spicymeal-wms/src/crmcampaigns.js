@@ -90,14 +90,27 @@ function build(db, user, body = {}) {
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(code, version, String(body.name || preset.name || code).slice(0, 120), rule_key, JSON.stringify({ ...params, exclude }), JSON.stringify(split), freeze,
       body.template_ar ?? preset.template_ar ?? null, body.template_en ?? preset.template_en ?? null, body.offer ?? preset.offer ?? null,
       body.discount_code ?? preset.discount_code ?? null, JSON.stringify(body.file_vars || preset.file_vars || []), user.id, nowIso()).lastInsertRowid);
-    const ins = db.prepare('INSERT INTO crm_members (campaign_id, phone_hash, level, favourite_item) VALUES (?,?,?,?)');
     const count = {};
-    for (const [h, l] of levels) { ins.run(id, h, l, fav.get(h) || null); count[l] = (count[l] || 0) + 1; }
+    for (const l of levels.values()) count[l] = (count[l] || 0) + 1;
+    CC.insertMany(db, 'crm_members', ['campaign_id', 'phone_hash', 'level', 'favourite_item'], [...levels].map(([h, l]) => [id, h, l, fav.get(h) || null]));
     const lv = db.prepare('INSERT INTO crm_levels (campaign_id, level, status, drawn) VALUES (?,?,?,?)');
     for (const l of Object.keys(count).map(Number).sort((a, b) => a - b)) lv.run(id, l, l === 1 ? 'next' : 'waiting', count[l]);
     S.audit(db, user, 'CREATE', 'crm_campaign', id, `Built campaign ${key}: ${ids.length} customers, data to ${freeze}`);
   });
   return get(db, user, { id });
+}
+
+/** The discount's code as it was made in LazyWait. It is printed in the files made from now on. */
+function setCode(db, user, { id, discount_code } = {}) {
+  must(user, NUMBERS, 'the administrator or marketing');
+  const c = db.prepare('SELECT * FROM crm_campaigns WHERE id=?').get(Number(id));
+  if (!c) throw new AppError(404, 'Campaign not found');
+  if (c.status !== 'active') throw new AppError(409, 'This campaign is stopped or replaced');
+  const code = String(discount_code || '').trim();
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(code)) throw bad('The code has 2 to 30 letters and digits, without spaces');
+  db.prepare('UPDATE crm_campaigns SET discount_code=? WHERE id=?').run(code, c.id);
+  S.audit(db, user, 'UPDATE', 'crm_campaign', c.id, `Discount code of ${c.code} v${c.version}: ${c.discount_code || 'none'} to ${code}`);
+  return get(db, user, { id: c.id });
 }
 
 /* ---------- Contact file (6.2, rule 14) ---------- */
@@ -116,32 +129,34 @@ function levelFile(db, user, keys, { id, level, send_day, lang = 'ar' } = {}) {
   if (!lv) throw new AppError(404, 'Level not found');
   const vars = JSON.parse(camp.file_vars || '[]');
   if (vars.includes('valid_until') && !/^\d{4}-\d{2}-\d{2}$/.test(String(send_day || lv.send_day || ''))) throw bad('Give the planned send day: the offer\'s last valid day is printed in the file');
-  if (vars.includes('code') && !camp.discount_code) throw bad('This campaign has no discount code yet. Create it in LazyWait first, then add its name to the campaign.');
+  if (vars.includes('code') && !camp.discount_code) throw bad('This campaign has no discount code yet. Create it in LazyWait first, then add it here with Change the code.');
   let members;
   if (!lv.released_at) {
     if (camp.status !== 'active') throw new AppError(409, 'This campaign is stopped or replaced');
-    if (!['next', 'waiting'].includes(lv.status)) throw new AppError(409, `Level ${lv.level} is ${lv.status}`);
     const others = db.prepare("SELECT COUNT(*) n FROM crm_levels WHERE campaign_id=? AND released_at IS NOT NULL AND status IN ('file_ready')").get(camp.id).n;
     if (others) throw new AppError(409, 'Another level of this campaign has a file that is not marked as sent yet');
+    if (lv.status !== 'next') throw new AppError(409, lv.status === 'waiting' ? 'Levels go out in order: measure and decide on the level before this one first' : 'This level is stopped');
+    if (send_day && send_day < C.riyadhDay(nowIso())) throw bad('The planned send day has passed');
     const all = db.prepare('SELECT phone_hash, favourite_item FROM crm_members WHERE campaign_id=? AND level=?').all(camp.id, lv.level);
     const dropped = { ordered_since: 0, opted_out: 0, shared: 0, already_released: 0 };
-    const orderedSince = db.prepare("SELECT 1 FROM crm_orders WHERE phone_hash=? AND day>? AND kind IN ('sale','zero') LIMIT 1");
-    const optedOut = db.prepare('SELECT 1 FROM crm_phones WHERE phone_hash=? AND opted_out_at IS NOT NULL');
-    const shared = db.prepare('SELECT 1 FROM crm_shared WHERE phone_hash=?');
-    const released = db.prepare('SELECT 1 FROM crm_released WHERE phone_hash=? AND campaign_id<>?');
+    // each check once for the whole level
+    const inLevel = 'IN (SELECT phone_hash FROM crm_members WHERE campaign_id=? AND level=?)', setOf = (sql, ...a) => new Set(db.prepare(sql).all(...a, camp.id, lv.level).map((r) => r.phone_hash));
+    const orderedSince = setOf(`SELECT DISTINCT phone_hash FROM crm_orders WHERE day>? AND kind IN ('sale','zero') AND phone_hash ${inLevel}`, camp.freeze_day);
+    const optedOut = setOf(`SELECT phone_hash FROM crm_phones WHERE opted_out_at IS NOT NULL AND phone_hash ${inLevel}`);
+    const shared = setOf(`SELECT phone_hash FROM crm_shared WHERE phone_hash ${inLevel}`);
+    const released = setOf(`SELECT DISTINCT phone_hash FROM crm_released WHERE campaign_id<>? AND phone_hash ${inLevel}`, camp.id);
     members = all.filter((m) => {
-      if (optedOut.get(m.phone_hash)) { dropped.opted_out++; return false; }
-      if (shared.get(m.phone_hash)) { dropped.shared++; return false; }
-      if (released.get(m.phone_hash, camp.id)) { dropped.already_released++; return false; }
-      if (orderedSince.get(m.phone_hash, camp.freeze_day)) { dropped.ordered_since++; return false; }
+      if (optedOut.has(m.phone_hash)) { dropped.opted_out++; return false; }
+      if (shared.has(m.phone_hash)) { dropped.shared++; return false; }
+      if (released.has(m.phone_hash)) { dropped.already_released++; return false; }
+      if (orderedSince.has(m.phone_hash)) { dropped.ordered_since++; return false; }
       return true;
     });
     if (!members.length) throw new AppError(409, 'Nobody is left in this level after the checks');
-    const rows = buildRows(db, keys, camp, members, vars, send_day, lang);   // throws, releasing nothing, when a final check fails
+    const rows = buildRows(db, keys, camp, lv.level, members, vars, send_day, lang);   // throws, releasing nothing, when a final check fails
     db.tx(() => {
-      const ins = db.prepare('INSERT INTO crm_released (phone_hash, campaign_id, level, released_at) VALUES (?,?,?,?)');
       const t = nowIso();
-      for (const m of members) ins.run(m.phone_hash, camp.id, lv.level, t);
+      CC.insertMany(db, 'crm_released', ['phone_hash', 'campaign_id', 'level', 'released_at'], members.map((m) => [m.phone_hash, camp.id, lv.level, t]));
       db.prepare("UPDATE crm_levels SET status='file_ready', released_at=?, released_by=?, file_rows=?, dropped=?, send_day=COALESCE(?, send_day) WHERE campaign_id=? AND level=?")
         .run(t, user.id, members.length, JSON.stringify(dropped), send_day || null, camp.id, lv.level);
       S.audit(db, user, 'RELEASE', 'crm_level', camp.id, `Released ${codeName(camp, lv.level)}: ${members.length} rows`, dropped);
@@ -151,17 +166,17 @@ function levelFile(db, user, keys, { id, level, send_day, lang = 'ar' } = {}) {
   // downloaded again: the release register is kept, but anyone who has opted out since is left out of the new file
   members = db.prepare(`SELECT r.phone_hash, m.favourite_item FROM crm_released r JOIN crm_members m ON m.campaign_id=r.campaign_id AND m.phone_hash=r.phone_hash
     WHERE r.campaign_id=? AND r.level=? AND r.phone_hash NOT IN (SELECT phone_hash FROM crm_phones WHERE opted_out_at IS NOT NULL)`).all(camp.id, lv.level);
-  return finishFile(db, user, camp, lv.level, buildRows(db, keys, camp, members, vars, send_day || lv.send_day, lang));
+  return finishFile(db, user, camp, lv.level, buildRows(db, keys, camp, lv.level, members, vars, send_day || lv.send_day, lang));
 }
 
-function buildRows(db, keys, camp, members, vars, sendDay, lang) {
-  const menu = db.prepare('SELECT name_en, name_ar FROM crm_menu WHERE menu_item_id=?');
-  const enc = db.prepare('SELECT phone_enc FROM crm_phones WHERE phone_hash=?');
+function buildRows(db, keys, camp, level, members, vars, sendDay, lang) {
+  const menu = new Map(vars.includes('favourite') ? db.prepare('SELECT menu_item_id, name_en, name_ar FROM crm_menu').all().map((r) => [r.menu_item_id, r]) : []);
+  const enc = new Map(db.prepare('SELECT p.phone_hash, p.phone_enc FROM crm_phones p JOIN crm_members m ON m.phone_hash=p.phone_hash WHERE m.campaign_id=? AND m.level=?').all(camp.id, level).map((r) => [r.phone_hash, r.phone_enc]));
   const seen = new Set();
   const rows = [];
   const valid = sendDay ? C.validUntil(sendDay) : null;
   for (const m of members) {
-    const e164 = C.decryptPhone(keys, enc.get(m.phone_hash).phone_enc);
+    const e164 = C.decryptPhone(keys, enc.get(m.phone_hash));
     const n = C.normalizePhone(e164);
     if (n.kind !== 'mobile') throw new AppError(409, 'Check failed: a number in this level is not a valid Saudi mobile. Nothing was released.');
     if (seen.has(n.e164)) throw new AppError(409, 'Check failed: a number appears twice. Nothing was released.');
@@ -197,6 +212,8 @@ function markSent(db, user, { id, level, send_day, lw_campaign_name, lw_campaign
   if (!lv) throw new AppError(404, 'Level not found');
   if (lv.status !== 'file_ready') throw new AppError(409, 'Only a level whose file was released can be marked as sent');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(send_day || ''))) throw bad('Give the send day (from LazyWait\'s campaign record)');
+  if (send_day > C.riyadhDay(nowIso())) throw bad('The send day cannot be in the future. Mark the level as sent after sending it.');
+  if (send_day < C.riyadhDay(lv.released_at)) throw bad('The send day is before the day the file was made');
   db.prepare("UPDATE crm_levels SET status='sent', send_day=?, lw_campaign_name=?, lw_campaign_id=?, lw_counters=?, sent_by=?, sent_noted_at=? WHERE campaign_id=? AND level=?")
     .run(send_day, lw_campaign_name ? String(lw_campaign_name).slice(0, 120) : null, lw_campaign_id ? String(lw_campaign_id).slice(0, 64) : null,
       counters ? JSON.stringify(counters) : null, user.id, nowIso(), lv.campaign_id, lv.level);
@@ -206,8 +223,9 @@ function markSent(db, user, { id, level, send_day, lw_campaign_name, lw_campaign
 
 /** Finds LazyWait WhatsApp campaigns named SM-<code>-Lnn and fills in the send day and counters of levels waiting for them. */
 async function matchSends(db, src, { today }) {
-  const waiting = db.prepare("SELECT l.*, c.code FROM crm_levels l JOIN crm_campaigns c ON c.id=l.campaign_id WHERE l.status IN ('file_ready','sent') AND l.released_at IS NOT NULL").all();
+  const waiting = db.prepare("SELECT l.*, c.code, c.version FROM crm_levels l JOIN crm_campaigns c ON c.id=l.campaign_id WHERE l.status IN ('file_ready','sent') AND l.released_at IS NOT NULL").all();
   if (!waiting.length) return 0;
+  const others = db.prepare("SELECT l.level, l.released_at, c.code, c.version FROM crm_levels l JOIN crm_campaigns c ON c.id=l.campaign_id WHERE l.status NOT IN ('file_ready','sent') AND l.released_at IS NOT NULL").all();
   const from = waiting.map((l) => l.released_at.slice(0, 10)).sort()[0];
   const found = [];
   let cursor = null;
@@ -219,7 +237,10 @@ async function matchSends(db, src, { today }) {
   let n = 0;
   for (const l of waiting) {
     const tag = `SM-${l.code}-L${String(l.level).padStart(2, '0')}`;
-    const hits = found.filter((c) => String(c.name || '').toUpperCase().includes(tag) && c.sent_at);
+    // sent after this file was made, and before the same level of a newer version of the campaign was
+    const later = waiting.concat(others).filter((x) => x.code === l.code && x.level === l.level && x.version > l.version).map((x) => Date.parse(x.released_at));
+    const start = Date.parse(l.released_at), end = later.length ? Math.min(...later) : Infinity;
+    const hits = found.filter((c) => String(c.name || '').toUpperCase().includes(tag) && c.sent_at && Date.parse(c.sent_at) >= start && Date.parse(c.sent_at) < end);
     if (!hits.length) continue;
     const best = hits.sort((a, b) => Number(b.delivered || 0) - Number(a.delivered || 0))[0];   // a failed first try and a second try: keep the one that delivered
     const counters = Object.fromEntries(['recipients', 'sent', 'delivered', 'failed', 'read', 'replied'].map((k) => [k, best[k] ?? null]));
@@ -241,15 +262,15 @@ function measure(db, user, { id, level } = {}) {
   const missing = [];
   for (let d = from; d <= to; d = C.addDays(d, 1)) if (!CC.dayComplete(db, d)) missing.push(d);
   if (missing.length) throw new AppError(409, `Not available yet: ${missing.length} of the 14 days are not complete (first: ${missing[0]}). Results use complete days only.`);
-  const contacted = db.prepare('SELECT phone_hash FROM crm_released WHERE campaign_id=? AND level=?').all(camp.id, lv.level).map((r) => r.phone_hash);
-  const comparison = db.prepare(`SELECT m.phone_hash FROM crm_members m JOIN crm_levels l ON l.campaign_id=m.campaign_id AND l.level=m.level
+  const who1 = ['SELECT phone_hash FROM crm_released WHERE campaign_id=? AND level=?', [camp.id, lv.level]];
+  const who2 = [`SELECT m.phone_hash FROM crm_members m JOIN crm_levels l ON l.campaign_id=m.campaign_id AND l.level=m.level
     WHERE m.campaign_id=? AND l.released_at IS NULL AND m.phone_hash NOT IN (
-      SELECT r.phone_hash FROM crm_released r JOIN crm_levels x ON x.campaign_id=r.campaign_id AND x.level=r.level WHERE x.send_day IS NOT NULL AND x.send_day<=?)`)
-    .all(camp.id, to).map((r) => r.phone_hash);
-  const q = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(total),0) gross, COALESCE(SUM(total-vat),0) net FROM crm_orders
-    WHERE phone_hash=? AND day BETWEEN ? AND ? AND kind IN ('sale','zero')`);
-  const sum = (hs) => hs.reduce((a, h) => { const r = q.get(h, from, to); a.returned += r.n ? 1 : 0; a.orders += r.n; a.gross += r.gross; a.net += r.net; return a; }, { returned: 0, orders: 0, gross: 0, net: 0 });
-  const a = sum(contacted), b = sum(comparison);
+      SELECT r.phone_hash FROM crm_released r JOIN crm_levels x ON x.campaign_id=r.campaign_id AND x.level=r.level WHERE x.send_day IS NOT NULL AND x.send_day<=?)`, [camp.id, to]];
+  // each group with one question to the database, not one a person
+  const sizeOf = ([sql, args]) => ({ length: db.prepare(`SELECT COUNT(*) n FROM (${sql}) g`).get(...args).n });
+  const sum = ([sql, args]) => { const r = db.prepare(`SELECT COUNT(DISTINCT phone_hash) returned, COUNT(*) orders, COALESCE(SUM(total),0) gross, COALESCE(SUM(total-vat),0) net FROM crm_orders
+    WHERE day BETWEEN ? AND ? AND kind IN ('sale','zero') AND phone_hash IN (${sql})`).get(from, to, ...args); return { returned: r.returned, orders: r.orders, gross: r.gross, net: r.net }; };
+  const contacted = sizeOf(who1), comparison = sizeOf(who2), a = sum(who1), b = sum(who2);
   const l = C.lift({ returned1: a.returned, n1: contacted.length, returned2: b.returned, n2: comparison.length });
   const r2 = (x) => Math.round(x * 100) / 100;
   const result = { window: { from, to }, contacted: { size: contacted.length, ...a, net: r2(a.net), gross: r2(a.gross) },
@@ -336,4 +357,4 @@ function addOptOuts(db, user, keys, { numbers, note } = {}) {
   return { added, already, invalid, total: db.prepare('SELECT COUNT(*) n FROM crm_phones WHERE opted_out_at IS NOT NULL').get().n };
 }
 
-module.exports = { RULES, PRESETS, NUMBERS, SEE, build, levelFile, markSent, matchSends, measure, decide, list, get, addOptOuts, codeName };
+module.exports = { RULES, PRESETS, NUMBERS, SEE, build, setCode, levelFile, markSent, matchSends, measure, decide, list, get, addOptOuts, codeName };

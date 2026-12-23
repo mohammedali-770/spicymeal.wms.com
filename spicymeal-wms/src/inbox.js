@@ -10,8 +10,8 @@ const { AppError, audit, id, bad, notFound, conflict, now, today } = S;
 const N = require('./notify');
 const { clip } = N.internal;
 
-const ROLE_SAY = { BRANCH: 'Branches', WAREHOUSE_MANAGER: 'Warehouse managers', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Drivers', MAINT_SUPERVISOR: 'Maintenance supervisors', CASH_COLLECTOR: 'Cash collectors', MARKETING: 'Marketing', TECHNICIAN: 'Technicians', ADMIN: 'Administrators' };
-const ROLE_ONE = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse manager', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Driver', MAINT_SUPERVISOR: 'Maintenance supervisor', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', TECHNICIAN: 'Technician', ADMIN: 'Administrator' };
+const ROLE_SAY = { BRANCH: 'Branches', WAREHOUSE_MANAGER: 'Warehouse managers', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Drivers', MAINT_SUPERVISOR: 'Maintenance supervisors', CASH_COLLECTOR: 'Cash collectors', MARKETING: 'Marketing', GR_OFFICER: 'GR officers', TECHNICIAN: 'Technicians', ADMIN: 'Administrators' };
+const ROLE_ONE = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse manager', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Driver', MAINT_SUPERVISOR: 'Maintenance supervisor', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', GR_OFFICER: 'GR officer', TECHNICIAN: 'Technician', ADMIN: 'Administrator' };
 const LINK_RE = /^#\/[A-Za-z0-9/_\-?=&.%]{0,200}$/;
 const text = (v, field, max, required = false) => {
   if (v != null && typeof v !== 'string' && typeof v !== 'number') throw bad(`Invalid ${field}`);
@@ -27,9 +27,11 @@ function jobOf(u) {
   if (u.role === 'WAREHOUSE_MANAGER') return u.warehouse_code === 'FAC' ? 'Factory manager' : 'Warehouse manager';
   return ROLE_ONE[u.role] || u.role;
 }
-function directory(db) {
+// Demo logins (an app store's reviewer) and the real staff are two separate worlds: neither sees nor reaches the other.
+const worldOf = (user) => (user && user.demo ? 1 : 0);
+function directory(db, user) {
   return db.prepare(`SELECT u.id, u.name, u.role, b.branch_name, w.code AS warehouse_code FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN warehouses w ON w.id=u.warehouse_id
-    WHERE u.active=1 ORDER BY u.name COLLATE NOCASE`).all().map((u) => ({ id: u.id, name: u.name, role: u.role, job: jobOf(u), branch_name: u.branch_name || null }));
+    WHERE u.active=1 AND u.role <> 'SCREEN' AND u.demo=? ORDER BY u.name COLLATE NOCASE`).all(worldOf(user)).map((u) => ({ id: u.id, name: u.name, role: u.role, job: jobOf(u), branch_name: u.branch_name || null }));
 }
 function teamsOf(db, all = false) {
   const teams = db.prepare(`SELECT * FROM teams ${all ? '' : 'WHERE active=1'} ORDER BY name COLLATE NOCASE`).all();
@@ -37,29 +39,30 @@ function teamsOf(db, all = false) {
   return teams.map((t) => ({ id: t.id, name: t.name, note: t.note, active: !!t.active, members: mem.all(t.id) }));
 }
 function people(db, user) {
-  const dir = directory(db), roles = Object.keys(ROLE_SAY).map((r) => ({ role: r, label: ROLE_SAY[r], count: dir.filter((p) => p.role === r).length })).filter((r) => r.count);
-  return { people: dir, teams: teamsOf(db), roles, me: user.id };
+  const dir = directory(db, user), roles = Object.keys(ROLE_SAY).map((r) => ({ role: r, label: ROLE_SAY[r], count: dir.filter((p) => p.role === r).length })).filter((r) => r.count);
+  return { people: dir, teams: worldOf(user) ? [] : teamsOf(db), roles, me: user.id };
 }
 // "to" is a list of {user: id} | {team: id} | {role: 'CFO'}; returns the people it means and a short label.
-function resolve(db, to) {
+function resolve(db, to, user) {
+  const world = worldOf(user);
   if (!Array.isArray(to) || !to.length) throw bad('Choose who it is for');
   if (to.length > 50) throw bad('Too many people at once');
   const ids = new Set(), labels = [];
   for (const x of to) {
     if (!x || typeof x !== 'object') throw bad('Invalid recipient');
     if (x.user != null) {
-      const u = db.prepare('SELECT id, name FROM users WHERE id=? AND active=1').get(id(x.user, 'person'));
+      const u = db.prepare('SELECT id, name FROM users WHERE id=? AND active=1 AND demo=?').get(id(x.user, 'person'), world);
       if (!u) throw bad('This person cannot be reached');
       ids.add(u.id); labels.push(u.name);
     } else if (x.team != null) {
       const t = db.prepare('SELECT id, name FROM teams WHERE id=? AND active=1').get(id(x.team, 'team'));
-      if (!t) throw bad('This team cannot be reached');
-      const m = db.prepare('SELECT tm.user_id FROM team_members tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND u.active=1').all(t.id);
+      if (!t || world) throw bad('This team cannot be reached');
+      const m = db.prepare('SELECT tm.user_id FROM team_members tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND u.active=1 AND u.demo=0').all(t.id);
       if (!m.length) throw bad(`The team "${t.name}" has nobody in it yet`);
       m.forEach((r) => ids.add(r.user_id)); labels.push(t.name);
     } else if (x.role != null) {
       if (!ROLE_SAY[x.role]) throw bad('Invalid recipient');
-      const m = db.prepare('SELECT id FROM users WHERE role=? AND active=1').all(x.role);
+      const m = db.prepare('SELECT id FROM users WHERE role=? AND active=1 AND demo=?').all(x.role, world);
       if (!m.length) throw bad('Nobody has this role');
       m.forEach((r) => ids.add(r.id)); labels.push(ROLE_SAY[x.role]);
     } else throw bad('Invalid recipient');
@@ -139,7 +142,7 @@ function createThread(db, user, b) {
     const priority = b.priority === 'URGENT' ? 'URGENT' : 'NORMAL';
     const link = b.link ? String(b.link) : null;
     if (link && !LINK_RE.test(link)) throw bad('Invalid link');
-    const r = resolve(db, b.to);
+    const r = resolve(db, b.to, user);
     const to = r.ids.filter((x) => x !== user.id);
     if (!to.length) throw bad('Choose someone other than yourself');
     const assignee = kind === 'REQUEST' && r.single ? to[0] : null;
@@ -169,7 +172,7 @@ function reply(db, user, tid, b, via = 'TEXT') {
 function forward(db, user, tid, b) {
   return db.tx(() => {
     const { t } = member(db, user, tid);
-    const r = resolve(db, b.to), note = text(b.note, 'Note', 2000);
+    const r = resolve(db, b.to, user), note = text(b.note, 'Note', 2000);
     const isReq = t.kind === 'REQUEST';
     if (isReq && t.status !== 'OPEN') throw conflict('This request is closed');
     if (isReq && t.assignee_id && t.assignee_id !== user.id && t.created_by !== user.id) throw new AppError(403, 'Only the person it is with, or the one who asked, can pass it on');
@@ -237,14 +240,14 @@ function replyFromWhatsApp(db, userId, tid, body) {
 
 // ───────────────────────── teams (administrator) ─────────────────────────
 const admOnly = (u) => { if (u.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this'); };
-function listTeams(db, user) { admOnly(user); return { teams: teamsOf(db, true), people: directory(db) }; }
+function listTeams(db, user) { admOnly(user); return { teams: teamsOf(db, true), people: directory(db, user) }; }
 function saveTeam(db, user, tid, b) {
   admOnly(user);
   return db.tx(() => {
     const name = oneLine(b.name, 'Team name', 80, true), note = oneLine(b.note, 'Note', 300);
     if (!Array.isArray(b.members)) throw bad('Choose the people in the team');
     const ids = [...new Set(b.members.map((x) => id(x, 'person')))];
-    for (const u of ids) if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(u)) throw bad('Invalid person');
+    for (const u of ids) if (!db.prepare('SELECT 1 FROM users WHERE id=? AND demo=0').get(u)) throw bad('Invalid person');
     const dup = db.prepare('SELECT id FROM teams WHERE name=? COLLATE NOCASE AND id<>?').get(name, tid ?? 0);
     if (dup) throw conflict('A team with this name already exists');
     let teamId = tid;

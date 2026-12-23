@@ -28,7 +28,9 @@ const text = (v, field, max, required = false) => {
 
 // ───────────────────────── who sees what ─────────────────────────
 function canSee(db, user, e) {
-  if (e.owner_id === user.id || e.visibility === 'EVERYONE') return true;
+  if (e.owner_id === user.id) return true;
+  // "everyone" is everyone on the same side: a demo login and the real staff never see each other's entries (src/inbox.js)
+  if (e.visibility === 'EVERYONE') return db.prepare('SELECT demo FROM users WHERE id=?').get(e.owner_id).demo === (user.demo ? 1 : 0);
   return e.visibility === 'PEOPLE' && !!db.prepare('SELECT 1 FROM cal_invites WHERE event_id=? AND user_id=?').get(e.id, user.id);
 }
 function loadEvent(db, user, eid) {
@@ -77,8 +79,8 @@ function listRange(db, user, q = {}) {
   const who = q.who === 'mine' ? 'mine' : /^\d{1,9}$/.test(q.who || '') ? Number(q.who) : 'all';
   const rows = db.prepare(`SELECT e.*, u.name AS owner_name FROM cal_events e JOIN users u ON u.id=e.owner_id
     WHERE e.starts_at<=? AND (e.repeat<>'NONE' OR e.ends_at>=?) AND (e.repeat='NONE' OR e.repeat_until IS NULL OR e.repeat_until>=?)
-      AND (e.owner_id=? OR e.visibility='EVERYONE' OR (e.visibility='PEOPLE' AND EXISTS (SELECT 1 FROM cal_invites i WHERE i.event_id=e.id AND i.user_id=?)))
-    ORDER BY e.starts_at LIMIT 3000`).all(toS, fromS, from, user.id, user.id);
+      AND (e.owner_id=? OR (e.visibility='EVERYONE' AND u.demo=?) OR (e.visibility='PEOPLE' AND EXISTS (SELECT 1 FROM cal_invites i WHERE i.event_id=e.id AND i.user_id=?)))
+    ORDER BY e.starts_at LIMIT 3000`).all(toS, fromS, from, user.id, user.demo ? 1 : 0, user.id);
   const inv = db.prepare('SELECT user_id, response FROM cal_invites WHERE event_id=?');
   const items = [];
   for (const e of rows) {
@@ -129,7 +131,7 @@ function clean(db, user, b) {
   if (remind != null && !REMIND.includes(remind)) throw bad('Invalid reminder');
   const color = COLORS.includes(b.color) ? b.color : null;
   let invite = { ids: [], label: null };
-  if (visibility === 'PEOPLE') { invite = IB.internal.resolve(db, b.share || []); invite.ids = invite.ids.filter((x) => x !== user.id); if (!invite.ids.length) throw bad('Choose who to share it with'); }
+  if (visibility === 'PEOPLE') { invite = IB.internal.resolve(db, b.share || [], user); invite.ids = invite.ids.filter((x) => x !== user.id); if (!invite.ids.length) throw bad('Choose who to share it with'); }
   return { title, all_day: allDay ? 1 : 0, starts_at: starts, ends_at: ends, location: text(b.location, 'Place', 150), notes: text(b.notes, 'Notes', 2000), visibility, repeat, repeat_until: until, remind_minutes: remind, color, invite };
 }
 const when = (e) => (e.all_day ? (e.starts_at.slice(0, 10) === e.ends_at.slice(0, 10) ? e.starts_at.slice(0, 10) : `${e.starts_at.slice(0, 10)} – ${e.ends_at.slice(0, 10)}`) : `${e.starts_at.slice(0, 10)} ${e.starts_at.slice(11)}`);

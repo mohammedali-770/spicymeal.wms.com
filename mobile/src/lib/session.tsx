@@ -6,7 +6,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Alert, AppState } from 'react-native';
 import { api, ApiError, setOnSignedOut, setToken, type User } from './api';
 import { translate, type Lang } from './i18n';
-import { enqueue, flush, type QueuedAction } from './queue';
+import { enqueue, flush, mine, type QueuedAction } from './queue';
+import { sendBody } from './real-time';
+import { steadyNow } from './steady-clock';
 import { cache, prefs, queueStore, secure } from './storage';
 
 type Status = 'loading' | 'signedOut' | 'locked' | 'signedIn';
@@ -51,6 +53,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const syncing = useRef(false);
   const langRef = useRef<Lang>('en');
   langRef.current = lang;
+  const userRef = useRef<number | undefined>(undefined);
+  userRef.current = user?.id;
   const qc = useQueryClient();
 
   const t = useCallback((p: string, v?: Record<string, string | number>) => translate(lang, p, v), [lang]);
@@ -85,12 +89,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setBioAvail(avail);
       const on = avail && (await prefs.get('biometric')) === '1';
       setBioOn(on);
-      setPending(await queueStore.get());
       const saved = await secure.getToken();
       if (!saved) return setStatus('signedOut');
       setToken(saved);
       const cachedUser = await prefs.get('user');
-      if (cachedUser) setUser(JSON.parse(cachedUser) as User);
+      const who = cachedUser ? (JSON.parse(cachedUser) as User) : null;
+      if (who) setUser(who);
+      setPending(mine(await queueStore.get(), who?.id));
       if (on) return setStatus('locked');
       try { await loadMe(); } catch (e) { if (!(e instanceof ApiError && e.offline)) return; }
       setStatus('signedIn');
@@ -112,13 +117,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (syncing.current) return;
     syncing.current = true;
     try {
-      const r = await flush(queueStore, (a) => api(a.method, a.path, a.body).then(() => undefined));
+      const r = await flush(queueStore, (a) => api(a.method, a.path, sendBody(a.path, a.body, steadyNow())).then(() => undefined), userRef.current);
       if (r.sent.length || r.refused.length) await qc.invalidateQueries();
       if (r.refused.length) {
         Alert.alert(translate(langRef.current, 'Not sent'), r.refused.map((x) => `${x.action.label}: ${translate(langRef.current, x.message)}`).join('\n'));
       }
     } finally {
-      setPending(await queueStore.get());
+      setPending(mine(await queueStore.get(), userRef.current));
       syncing.current = false;
     }
   }, [qc]);
@@ -144,10 +149,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setToken(r.token);
       await secure.setToken(r.token);
       setNotice(null);
-      await loadMe().catch(() => setUser(r.user));
+      const me = await loadMe().catch(() => { setUser(r.user); return r.user; });
+      setPending(mine(await queueStore.get(), me.id)); // what this person did before their session ended; sent below, once signed in
       setStatus('signedIn');
     },
     async signOut() {
+      const waiting = mine(await queueStore.get(), user?.id).length;
+      if (waiting) {
+        const go = await new Promise<boolean>((done) => Alert.alert(translate(lang, 'Not sent yet'),
+          translate(lang, '{n} action(s) are still waiting to be sent. They stay on this phone and are sent when you sign in here again.', { n: waiting }),
+          [{ text: translate(lang, 'Cancel'), style: 'cancel', onPress: () => done(false) }, { text: translate(lang, 'Sign out'), onPress: () => done(true) }], { onDismiss: () => done(false) }));
+        if (!go) return;
+      }
       await api('POST', '/api/logout', {}).catch(() => undefined);
       await clearLocal();
       setStatus('signedOut');
@@ -175,13 +188,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     passwordChanged() { setUser((u) => (u ? { ...u, must_change_password: 0 } : u)); },
     async send(a) {
       // Keep order: when something is already waiting, this waits behind it.
-      if ((await queueStore.get()).length === 0) {
-        try { await api(a.method, a.path, a.body); return 'sent'; } catch (e) {
+      if (mine(await queueStore.get(), user?.id).length === 0) {
+        try { await api(a.method, a.path, sendBody(a.path, a.body, steadyNow())); return 'sent'; } catch (e) {
           if (!(e instanceof ApiError && (e.offline || e.status >= 500))) throw e;
         }
       }
-      await enqueue(queueStore, a);
-      setPending(await queueStore.get());
+      await enqueue(queueStore, { ...a, user: user?.id });
+      setPending(mine(await queueStore.get(), user?.id));
       return 'queued';
     },
     syncNow,

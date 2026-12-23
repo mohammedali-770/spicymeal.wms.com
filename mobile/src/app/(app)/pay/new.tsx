@@ -1,0 +1,118 @@
+// New payment request, native (the website's NewRequest): pick a supplier, tick the checked invoices (and
+// contractor maintenance bills) to pay together, VAT, due date and a note, then send to the CFO.
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQuery } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Choose } from '@/components/Choose';
+import { DateTimeField } from '@/components/DateTimeField';
+import { useLeaveGuard } from '@/components/LeaveGuard';
+import { Failed, os } from '@/components/OrdersUi';
+import { Toggle } from '@/components/StockUi';
+import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
+import { api } from '@/lib/api';
+import { fmtDate } from '@/lib/format';
+import { sar } from '@/lib/me-core';
+import { addDays, requestTotal, type Company, type PayableJob, type PayableReceipt, type Supplier } from '@/lib/pay-core';
+import { useSession } from '@/lib/session';
+import { color, space } from '@/lib/theme';
+
+export default function NewRequest() {
+  const p = useLocalSearchParams<{ supplier_id?: string }>();
+  const { t, user } = useSession();
+  const [sid, setSid] = useState(p.supplier_id ?? '');
+  const base = useQuery({ queryKey: ['pay', 'new-base'], queryFn: async () => ({ sups: await api<Supplier[]>('GET', '/api/finance/suppliers'), company: await api<Company>('GET', '/api/finance/company') }) });
+  const sup = base.data?.sups.find((s) => String(s.id) === sid);
+  const open = useQuery({
+    queryKey: ['pay', 'payable', sid], enabled: !!sup,
+    queryFn: async () => ({ rec: await api<PayableReceipt[]>('GET', `/api/finance/payable?supplier_id=${sid}`), jobs: await api<PayableJob[]>('GET', `/api/finance/payable-jobs?supplier_id=${sid}`) }),
+  });
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [vat, setVat] = useState(true);
+  const [due, setDue] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setPicked(new Set()); setDue(sup?.payment_terms_days != null && user?.today ? addDays(user.today, sup.payment_terms_days) : ''); }, [sid, sup?.payment_terms_days, user?.today]);
+  const release = useLeaveGuard((picked.size > 0 || !!note.trim()) && !busy, 'Leave without sending?', 'The payment request is not sent.');
+  const amounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of open.data?.rec ?? []) m.set(`r${x.id}`, x.total_h ?? 0);
+    for (const j of open.data?.jobs ?? []) m.set(`j${j.id}`, j.cost_h ?? 0);
+    return m;
+  }, [open.data]);
+  const tot = requestTotal([...picked].map((k) => amounts.get(k) ?? 0), base.data?.company.vat_rate_bp ?? 0, vat);
+  const flip = (k: string) => setPicked((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const allReady = () => setPicked(new Set([...(open.data?.rec ?? []).filter((x) => x.ready).map((x) => `r${x.id}`), ...(open.data?.jobs ?? []).filter((j) => j.ready).map((j) => `j${j.id}`)]));
+  const send = () => {
+    if (!sup) return;
+    Alert.alert(t('Send {n} invoice(s) to the CFO?', { n: picked.size }), `${sup.supplier_name} — SAR ${sar(tot.total)}`, [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Send to CFO'), onPress: () => {
+        setBusy(true);
+        const ids = [...picked];
+        api<{ id: number; number: string }>('POST', '/api/finance/requests', {
+          supplier_id: sup.id, receipt_ids: ids.filter((k) => k[0] === 'r').map((k) => Number(k.slice(1))), job_ids: ids.filter((k) => k[0] === 'j').map((k) => Number(k.slice(1))),
+          add_vat: vat, due_date: due || null, notes: note,
+        }).then((pr) => { release(); Alert.alert(t('{n} sent to the CFO', { n: pr.number })); router.replace({ pathname: '/pay/request/[id]', params: { id: String(pr.id) } }); })
+          .catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(false));
+      } },
+    ]);
+  };
+  const tick = (k: string, ready: boolean, children: React.ReactNode) => (
+    <Pressable key={k} disabled={!ready} onPress={() => flip(k)} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(k), disabled: !ready }}
+      style={({ pressed }) => [os.line, { gap: space.sm, alignItems: 'flex-start', opacity: ready ? 1 : 0.55 }, pressed && { opacity: 0.75 }]}>
+      <Ionicons name={picked.has(k) ? 'checkbox' : 'square-outline'} size={22} color={picked.has(k) ? color.accent : color.ink3} />
+      <View style={{ flex: 1, gap: 2 }}>{children}</View>
+    </Pressable>
+  );
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/pay'));
+  return (
+    <Screen>
+      <TopBar title={t('New Payment Request')} icon="add-circle" onBack={back} />
+      <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 140 }]} keyboardShouldPersistTaps="handled">
+        <PageHead title={t('New Payment Request')} sub={t('Pick a supplier, tick the checked invoices to pay together, and send to the CFO')} icon="add-circle" />
+        {base.isPending ? <Loading /> : base.isError ? <Failed error={base.error} retry={() => { void base.refetch(); }} /> : (
+          <>
+            <Choose label={t('Supplier')} required value={sid} onChange={setSid} placeholder={t('Select supplier')}
+              options={base.data.sups.filter((s) => s.active).map((s) => ({ value: String(s.id), label: s.supplier_name }))} />
+            {!sup ? <Note tone="info">{t('Select a supplier to see their invoices.')}</Note> : open.isPending ? <Loading /> : open.isError ? <Failed error={open.error} retry={() => { void open.refetch(); }} /> : (
+              <>
+                {!sup.iban ? <Note tone="warn">{t('No IBAN saved for {name}. Add bank details in Company & Suppliers so the CFO can pay.', { name: sup.supplier_name })}</Note> : null}
+                <Card title={t('Invoices not yet requested')} right={<Button small kind="plain" label={t('Select all ready')} onPress={allReady} />}>
+                  {open.data.rec.length ? open.data.rec.map((x) => tick(`r${x.id}`, x.ready, <>
+                    <View style={os.row}><T weight="600" style={{ flex: 1 }}>{x.invoice_no || '—'}  <T size="xs" muted>#{x.id}</T></T><T weight="700">{sar(x.total_h)}</T></View>
+                    <View style={os.row}>
+                      <T size="xs" muted style={{ flex: 1 }}>{fmtDate(x.received_date)} · {x.source_name}</T>
+                      <Badge label={t(x.ready ? 'Checked' : x.invoice_no && !x.unpriced ? 'To check' : 'Needs details')} tone={x.ready ? 'info' : x.invoice_no && !x.unpriced ? 'gold' : 'plain'} />
+                    </View>
+                  </>)) : <T muted>{t('No open goods invoices for this supplier.')}</T>}
+                  <T size="xs" muted style={{ marginTop: space.sm }}>{t('Only checked invoices can be requested. Open an invoice to add its number and prices.')}</T>
+                </Card>
+                {open.data.jobs.length ? (
+                  <Card title={t('Maintenance bills (contractor)')}>
+                    {open.data.jobs.map((j) => tick(`j${j.id}`, j.ready, <>
+                      <View style={os.row}><T weight="600" style={{ flex: 1 }}>{j.number} · {j.invoice_no || '—'}</T><T weight="700">{sar(j.cost_h)}</T></View>
+                      <T size="xs" muted>{j.title} · {j.location_name}{j.done_at ? ` · ${fmtDate(j.done_at.slice(0, 10))}` : ''}</T>
+                    </>))}
+                  </Card>
+                ) : null}
+                <Card bodyStyle={{ gap: space.sm }}>
+                  <Toggle on={vat} onChange={setVat} label={t('Add VAT {n}%', { n: base.data.company.vat_rate_bp / 100 })} />
+                  <View style={os.row}><T size="sm" weight="500" color={color.ink2} style={{ flex: 1 }}>{t('Due date')}</T><DateTimeField mode="date" label={t('Due date')} value={due} onChange={setDue} /></View>
+                  <Field label={t('Note to CFO')} value={note} onChangeText={setNote} placeholder={t('Optional')} />
+                </Card>
+              </>
+            )}
+          </>
+        )}
+      </ScrollView>
+      {sup ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.lg, gap: 6, backgroundColor: color.panel, borderTopWidth: 1, borderColor: color.line }}>
+          <T size="sm">{t('{n} invoice(s)', { n: picked.size })} · {t('Subtotal')} {sar(tot.sub)} · {t('VAT')} {sar(tot.vat)}</T>
+          <Button icon="send" label={`${t('Send to CFO')} · SAR ${sar(tot.total)}`} disabled={!picked.size} busy={busy} onPress={send} />
+        </View>
+      ) : null}
+    </Screen>
+  );
+}

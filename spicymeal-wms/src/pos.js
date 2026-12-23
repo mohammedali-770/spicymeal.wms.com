@@ -14,7 +14,7 @@
 //   • Cashiers: each cashier has a name and a 4-digit PIN, made by the server and shown once to the office. On the iPad the
 //     cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every shift and order
 //     carries the cashier, so sales and cash are tied to a person even though the iPad uses the branch login.
-//   • Training tills: their sales are marked and kept out of the sales figures, so staff can practise.
+//   • Training: a training till, or any till switched into training mode (stage 7), marks its shifts, sales and refunds; they are kept out of the sales figures and ZATCA, so staff can practise.
 //   • Refunds (stage 6): any cashier gives back the whole sale or chosen items, on the sale's business day (04:00 cut-off),
 //     the money going back the way it was paid. Each refund is its own record; cash refunds come out of the shift's drawer.
 //     The office reports (posreport.js) show sales less refunds by day, payment, order type, cashier and item.
@@ -267,7 +267,9 @@ function bootstrap(db, user, req) {
   const last = db.prepare('SELECT MAX(seq) m FROM pos_orders WHERE terminal_id=?').get(t.id).m || 0;
   // the branch's cashiers (the iPad checks their PINs itself) and their open shifts, from whichever till they were opened on
   const cashiers = db.prepare('SELECT id, name, pin_salt, pin_hash FROM pos_cashiers WHERE branch_id=? AND active=1 ORDER BY name').all(t.branch_id);
-  const openShifts = db.prepare('SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h FROM pos_shifts WHERE branch_id=? AND training=? AND closed_at IS NULL ORDER BY opened_at').all(t.branch_id, t.training ? 1 : 0);
+  // a training till sees only training shifts; any other till sees both kinds, marked (training mode, stage 7)
+  const openShifts = db.prepare(`SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h, training FROM pos_shifts WHERE branch_id=? AND closed_at IS NULL${t.training ? ' AND training=1' : ''} ORDER BY opened_at`)
+    .all(t.branch_id).map((x) => ({ ...x, training: !!x.training }));
   return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
     cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db), zatca: Z.forTill(db, t), ...PM.forTill(db, t) };
 }
@@ -320,8 +322,13 @@ function checkOrder(o) {
   return { uuid: uuid.toLowerCase(), seq, order_type: o.order_type, status: o.status, created_at: createdAt, cashier_id: cashierId, status_cashier_id: statusCashierId, shift_uuid: o.shift_uuid ? String(o.shift_uuid).toLowerCase() : null,
     customer_name: text(o.customer_name, 120), customer_phone: text(o.customer_phone, 30), note: text(o.note, 500),
     subtotal_h: subtotal, discount_h: discount, discount_id: discountId, discount_name: discount ? text(o.discount_name, 120) : null, total_h: total, vat_h: vatOf(total), lines, payments,
-    status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null };
+    status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null, training: flag(o.training) };
 }
+
+// Training (stage 7): a training till is always in training; any other till can switch into training mode for a
+// practice session. The till marks each shift, sale and refund it makes in that mode, and they stay apart from real ones.
+const kindOf = (t, x) => (t.training || x.training ? 1 : 0);
+const flag = (v) => v === true || v === 1 || v === '1';
 
 // Takes the sale's row lock for the rest of the transaction (Postgres: concurrent refunds or a void of the same sale wait
 // here and then read what the other committed; SQLite's BEGIN IMMEDIATE already runs one writer at a time).
@@ -332,6 +339,7 @@ function saveOrder(db, user, t, o) {
   const have = db.prepare('SELECT * FROM pos_orders WHERE uuid=?').get(o.uuid);
   if (have) {
     if (have.terminal_id !== t.id) throw conflict('This order belongs to another till');
+    if (have.training !== kindOf(t, o)) throw conflict('Void a training sale in training mode, and a real sale out of it');
     if (have.status === o.status) return 'duplicate';
     if (have.status !== 'PAID') throw conflict(`This order is already ${have.status.toLowerCase()}`);
     if (!o.status_reason) throw bad('Write why the order was voided or refunded');
@@ -349,7 +357,7 @@ function saveOrder(db, user, t, o) {
     // the shift must be this cashier's, in this branch, and of the same kind (a training sale never lands on a real shift)
     const sh = db.prepare('SELECT branch_id, cashier_id, training FROM pos_shifts WHERE uuid=?').get(o.shift_uuid);
     if (!sh) throw bad('Unknown shift: send the shift before its orders');
-    if (sh.branch_id !== t.branch_id || sh.cashier_id !== o.cashier_id || sh.training !== (t.training ? 1 : 0)) throw bad('This order does not belong to that shift');
+    if (sh.branch_id !== t.branch_id || sh.cashier_id !== o.cashier_id || sh.training !== kindOf(t, o)) throw bad('This order does not belong to that shift');
   }
   if (o.discount_id) {
     const d = db.prepare('SELECT name_en FROM pos_discounts WHERE id=?').get(o.discount_id);
@@ -360,7 +368,7 @@ function saveOrder(db, user, t, o) {
   const id = Number(db.prepare(`INSERT INTO pos_orders (uuid, terminal_id, branch_id, shift_uuid, seq, order_no, order_type, status, training, created_at, created_by, cashier_id, status_cashier_id,
       customer_name, customer_phone, note, subtotal_h, discount_h, total_h, vat_h, status_at, status_by, status_reason, received_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(o.uuid, t.id, t.branch_id, o.shift_uuid, o.seq, orderNo, o.order_type, o.status, t.training ? 1 : 0, o.created_at, user.id, o.cashier_id, o.status_cashier_id,
+    .run(o.uuid, t.id, t.branch_id, o.shift_uuid, o.seq, orderNo, o.order_type, o.status, kindOf(t, o), o.created_at, user.id, o.cashier_id, o.status_cashier_id,
       o.customer_name, o.customer_phone, o.note, o.subtotal_h, o.discount_h, o.total_h, o.vat_h,
       o.status === 'PAID' ? null : (o.status_at || o.created_at), o.status === 'PAID' ? null : user.id, o.status_reason, now()).lastInsertRowid);
   if (o.discount_id) db.prepare('UPDATE pos_orders SET discount_id=?, discount_name=? WHERE id=?').run(o.discount_id, o.discount_name, id);
@@ -381,7 +389,7 @@ function checkShift(s) {
   const cashierId = int(s.cashier_id, 'cashier', 1, 1e12);
   const closedCashierId = closedAt ? int(s.closed_cashier_id, 'cashier who closed the shift', 1, 1e12) : null;
   return { uuid: uuid.toLowerCase(), cashier_id: cashierId, closed_cashier_id: closedCashierId, opened_at: openedAt, opening_cash_h: int(s.opening_cash_h ?? 0, 'opening cash', 0, MAX_AMOUNT_H), closed_at: closedAt,
-    cash_counted_h: closedAt ? int(s.cash_counted_h, 'cash counted', 0, MAX_AMOUNT_H) : null, note: text(s.note, 500) };
+    cash_counted_h: closedAt ? int(s.cash_counted_h, 'cash counted', 0, MAX_AMOUNT_H) : null, note: text(s.note, 500), training: flag(s.training) };
 }
 
 function saveShift(db, user, t, s) {
@@ -390,16 +398,16 @@ function saveShift(db, user, t, s) {
     if (have.branch_id !== t.branch_id) throw conflict('This shift belongs to another branch');
     if (have.closed_at || !s.closed_at) return 'duplicate';
     if (s.closed_cashier_id !== have.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
-    if (have.training !== (t.training ? 1 : 0)) throw conflict('Close a training shift on a training till, and a real shift on a real till');
+    if (have.training !== kindOf(t, s)) throw conflict('Close a training shift in training mode, and a real shift out of it');
     db.prepare('UPDATE pos_shifts SET closed_at=?, closed_by=?, closed_cashier_id=?, cash_counted_h=?, note=? WHERE id=?').run(s.closed_at, user.id, s.closed_cashier_id, s.cash_counted_h, s.note, have.id);
     return 'updated';
   }
   cashierOf(db, t, s.cashier_id);
   if (s.closed_at && s.closed_cashier_id !== s.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
-  if (db.prepare('SELECT 1 FROM pos_shifts WHERE branch_id=? AND cashier_id=? AND training=? AND closed_at IS NULL').get(t.branch_id, s.cashier_id, t.training ? 1 : 0) && !s.closed_at)
+  if (db.prepare('SELECT 1 FROM pos_shifts WHERE branch_id=? AND cashier_id=? AND training=? AND closed_at IS NULL').get(t.branch_id, s.cashier_id, kindOf(t, s)) && !s.closed_at)
     throw conflict('This cashier already has an open shift in this branch');
   db.prepare(`INSERT INTO pos_shifts (uuid, terminal_id, branch_id, cashier_id, training, closed_cashier_id, opened_by, opened_at, opening_cash_h, closed_by, closed_at, cash_counted_h, note, received_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(s.uuid, t.id, t.branch_id, s.cashier_id, t.training ? 1 : 0, s.closed_cashier_id, user.id, s.opened_at, s.opening_cash_h, s.closed_at ? user.id : null, s.closed_at, s.cash_counted_h, s.note, now());
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(s.uuid, t.id, t.branch_id, s.cashier_id, kindOf(t, s), s.closed_cashier_id, user.id, s.opened_at, s.opening_cash_h, s.closed_at ? user.id : null, s.closed_at, s.cash_counted_h, s.note, now());
   return 'added';
 }
 
@@ -441,7 +449,7 @@ function checkRefund(r) {
   });
   return { uuid: uuid.toLowerCase(), order_uuid: orderUuid.toLowerCase(), number, reason, cashier_id: int(r.cashier_id, 'cashier', 1, 1e12),
     shift_uuid: r.shift_uuid ? String(r.shift_uuid).toLowerCase() : null, created_at: isoTime(r.created_at, 'refund time'),
-    amount_h: int(r.amount_h, 'refund amount', 0, MAX_AMOUNT_H), vat_h: int(r.vat_h, 'refund VAT', 0, MAX_AMOUNT_H), lines, payments };
+    amount_h: int(r.amount_h, 'refund amount', 0, MAX_AMOUNT_H), vat_h: int(r.vat_h, 'refund VAT', 0, MAX_AMOUNT_H), lines, payments, training: flag(r.training) };
 }
 
 function saveRefund(db, user, t, r) {
@@ -451,7 +459,7 @@ function saveRefund(db, user, t, r) {
   const o = db.prepare('SELECT * FROM pos_orders WHERE uuid=?').get(r.order_uuid);
   if (!o) throw bad('Unknown sale: send the sale before its refund');
   if (o.branch_id !== t.branch_id) throw conflict('This sale belongs to another branch');
-  if (o.training !== (t.training ? 1 : 0)) throw conflict('Refund a training sale on a training till, and a real sale on a real till');
+  if (o.training !== kindOf(t, r)) throw conflict('Refund a training sale in training mode, and a real sale out of it');
   if (o.status !== 'PAID') throw conflict(`This sale is ${o.status.toLowerCase()} and cannot be refunded`);
   if (r.created_at < o.created_at) throw bad('The refund is before the sale');
   if (Date.parse(r.created_at) > Date.now() + 15 * 60e3) throw bad('The refund time is in the future');
@@ -460,7 +468,7 @@ function saveRefund(db, user, t, r) {
   if (r.shift_uuid) {
     const sh = db.prepare('SELECT branch_id, cashier_id, training FROM pos_shifts WHERE uuid=?').get(r.shift_uuid);
     if (!sh) throw bad('Unknown shift: send the shift before its refunds');
-    if (sh.branch_id !== t.branch_id || sh.cashier_id !== r.cashier_id || sh.training !== (t.training ? 1 : 0)) throw bad('This refund does not belong to that shift');
+    if (sh.branch_id !== t.branch_id || sh.cashier_id !== r.cashier_id || sh.training !== kindOf(t, r)) throw bad('This refund does not belong to that shift');
   }
   const lines = db.prepare('SELECT id, seq, qty, total_h FROM pos_order_lines WHERE order_id=?').all(o.id);
   const back = new Map(db.prepare(`SELECT rl.order_line_id id, SUM(rl.qty) q FROM pos_refund_lines rl JOIN pos_refunds f ON f.id=rl.refund_id
@@ -490,7 +498,7 @@ function saveRefund(db, user, t, r) {
   if (r.payments.reduce((s, p) => s + p.amount_h, 0) !== amount) throw bad('The money given back does not add up to the refund');
   const id = Number(db.prepare(`INSERT INTO pos_refunds (uuid, order_id, terminal_id, branch_id, shift_uuid, number, cashier_id, training, created_at, reason, gross_h, amount_h, vat_h, created_by, received_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(r.uuid, o.id, t.id, t.branch_id, r.shift_uuid, r.number, r.cashier_id, t.training ? 1 : 0, r.created_at, r.reason, gross, amount, r.vat_h, user.id, now()).lastInsertRowid);
+    .run(r.uuid, o.id, t.id, t.branch_id, r.shift_uuid, r.number, r.cashier_id, kindOf(t, r), r.created_at, r.reason, gross, amount, r.vat_h, user.id, now()).lastInsertRowid);
   const insL = db.prepare('INSERT INTO pos_refund_lines (refund_id, order_line_id, qty) VALUES (?,?,?)');
   for (const x of rows) insL.run(id, x.order_line_id, x.qty);
   const insP = db.prepare('INSERT INTO pos_refund_payments (refund_id, method, amount_h) VALUES (?,?,?)');

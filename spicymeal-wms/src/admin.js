@@ -7,7 +7,9 @@ const { tempPassword } = require('./accounts');
 const { slug } = require('./db');
 
 const { bad, notFound, conflict, id, audit } = S;
-const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING'];
+// Roles the administrator can give from Users. Drivers come from the warehouse manager's Drivers screen and
+// employee (self-service) logins from HR, because both must be tied to a driver or a staff file.
+const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING', 'HR_MANAGER', 'GR_OFFICER'];
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
 const flag = (v) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
 const meta = (db, key) => db.prepare('SELECT value FROM app_meta WHERE key=?').get(key)?.value ?? null;
@@ -16,7 +18,7 @@ const setMeta = (db, key, value) => db.prepare('INSERT INTO app_meta (key, value
 // ───────────────────────── users ─────────────────────────
 function listUsers(db) {
   return db.prepare(`SELECT u.id, u.name, u.email AS username, u.role, u.active, u.must_change_password, u.branch_id, b.branch_name,
-      u.warehouse_id, w.name AS source_name, w.code AS source_code, u.driver_id,
+      u.warehouse_id, w.name AS source_name, w.code AS source_code, u.driver_id, u.demo,
       CASE WHEN u.totp_enabled_at IS NULL THEN 0 ELSE 1 END AS has_authenticator
     FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN warehouses w ON w.id=u.warehouse_id
     ORDER BY u.active DESC, u.role, u.name`).all();
@@ -34,6 +36,7 @@ function addUser(db, admin, body) {
   const uname = username(body.username);
   const role = String(body.role || '');
   if (role === 'DRIVER') throw bad('Add drivers from the warehouse manager’s Drivers screen');
+  if (role === 'EMPLOYEE') throw bad('HR gives employee logins from the person’s file in Employees');
   if (!ROLES.includes(role)) throw bad('Choose a role');
   let branchId = null, whId = null;
   if (role === 'BRANCH') {
@@ -62,12 +65,28 @@ function updateUser(db, admin, userId, body) {
   const name = body.name === undefined ? u.name : text(body.name, 80, 'Name');
   if (!name) throw bad('Name is required');
   const active = body.active === undefined ? u.active : flag(body.active);
+  const demo = body.demo === undefined ? u.demo : flag(body.demo);
+  if (demo !== u.demo) {
+    // the other roles open the company's real figures, so only an employee's own login can be a demo
+    if (demo && u.role !== 'EMPLOYEE') throw bad('Only an employee login can be a demo account');
+    // nothing may already tie it to the side it leaves: shared messages, shared calendar entries, or a manager or team in HR
+    const tied = (sql) => db.prepare(`${sql} LIMIT 1`).get(u.id, demo);
+    if (tied('SELECT 1 FROM msg_members m JOIN msg_members o ON o.thread_id=m.thread_id AND o.user_id<>m.user_id JOIN users x ON x.id=o.user_id WHERE m.user_id=? AND x.demo<>?')
+      || tied('SELECT 1 FROM cal_invites i JOIN cal_events e ON e.id=i.event_id JOIN users x ON x.id=e.owner_id WHERE i.user_id=? AND x.id<>i.user_id AND x.demo<>?')
+      || tied('SELECT 1 FROM cal_events e JOIN cal_invites i ON i.event_id=e.id JOIN users x ON x.id=i.user_id WHERE e.owner_id=? AND x.id<>e.owner_id AND x.demo<>?')) {
+      throw bad(demo ? 'This login already has messages or calendar entries with real staff. Make a new login for the demo.'
+        : 'This login has messages or calendar entries with demo accounts. Make a new login for the real person.');
+    }
+    const HR = require('./hr').internal, sid = HR.staffOf(db, u);
+    if (sid) HR.assertSameSide(db, sid, demo);
+  }
   if (!active && u.id === admin.id) throw bad('You cannot switch off your own account');
   if (!active && u.role === 'ADMIN' && u.active && db.prepare("SELECT COUNT(*) n FROM users WHERE role='ADMIN' AND active=1").get().n <= 1) throw bad('At least one administrator must stay active');
   return db.tx(() => {
-    db.prepare('UPDATE users SET name=?, active=? WHERE id=?').run(name, active, u.id);
+    db.prepare('UPDATE users SET name=?, active=?, demo=? WHERE id=?').run(name, active, demo, u.id);
+    if (demo && !u.demo) db.prepare('DELETE FROM team_members WHERE user_id=?').run(u.id);
     if (!active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
-    const what = [name !== u.name ? `name → ${name}` : '', active !== u.active ? (active ? 'switched on' : 'switched off') : ''].filter(Boolean).join(', ');
+    const what = [name !== u.name ? `name → ${name}` : '', active !== u.active ? (active ? 'switched on' : 'switched off') : '', demo !== u.demo ? (demo ? 'made a demo account' : 'no longer a demo account') : ''].filter(Boolean).join(', ');
     if (what) audit(db, admin, 'USER_CHANGED', 'user', u.id, `User ${u.email}: ${what}`);
     return { ok: true };
   });
@@ -178,6 +197,7 @@ function updateItem(db, admin, itemId, body) {
   const f = itemFields(db, body, it);
   return db.tx(() => {
     db.prepare('UPDATE items SET item_name=?, item_name_ar=?, category=?, unit=?, orderable=?, active=?, barcode=? WHERE id=?').run(f.name, f.ar, f.category, f.unit, f.orderable, f.active, f.barcode, it.id);
+    if (f.category !== it.category) S.moveItemSection(db, admin, it.id, it.category, f.category);
     setMeta(db, 'items.managed_in_app', '1');
     const ch = [];
     if (f.name !== it.item_name) ch.push(`name → ${f.name}`);

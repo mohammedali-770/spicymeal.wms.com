@@ -1,4 +1,6 @@
 import { Redirect, Stack, useSegments } from 'expo-router';
+import { View } from 'react-native';
+import { BrandIntro } from '@/components/BrandIntro';
 import { useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
 
@@ -8,5 +10,11 @@ export default function AppLayout() {
   const segments = useSegments();
   const onPasswordScreen = segments[segments.length - 1] === 'change-password';
   if (user?.must_change_password && !onPasswordScreen) return <Redirect href="/change-password" />;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />;
+  // Opens in the First Taste look, then fades into the Spicy Meal ERP screens.
+  return (
+    <View style={{ flex: 1 }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />
+      <BrandIntro />
+    </View>
+  );
 }

@@ -329,7 +329,7 @@ function listSupplierInvoices(db, user, { from, to, supplier_id, source, status 
       w.name AS source_name, w.code AS source_code, u.name AS received_by_name, um.name AS matched_by_name, ${receiptTotalsSql()}
     FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id JOIN warehouses w ON w.id=r.warehouse_id
     JOIN users u ON u.id=r.received_by LEFT JOIN users um ON um.id=r.matched_by
-    WHERE ${where.join(' AND ')} ORDER BY r.received_date DESC, r.id DESC LIMIT 500`).all(...p);
+    WHERE ${where.join(' AND ')} ORDER BY r.received_date DESC, r.id DESC`).all(...p); // no limit: the totals and the status filter below need every receipt of the period
   for (const r of rows) {
     r.state = r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
   }
@@ -632,7 +632,8 @@ const waitingOwner = (pr) => pr.status === 'APPROVED' && !!pr.needs_owner && !pr
 
 function approveRequest(db, user, prId) {
   cfoOnly(user);
-  const pr = db.prepare('SELECT id, supplier_id, total_h FROM payment_requests WHERE id=?').get(id(prId));
+  const pr = db.prepare('SELECT id, supplier_id, total_h, created_by FROM payment_requests WHERE id=?').get(id(prId));
+  if (pr) S.notOwn(user, pr.created_by);
   const limit = ownerLimit(db);
   let needs = 0, why = 'above the limit';
   if (pr && limit !== null) {
@@ -656,6 +657,7 @@ function ownerApprove(db, user, prId) {
   if (user.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this');
   const pr = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (pr && !waitingOwner(pr)) throw conflict('This request is not waiting for your approval');
+  if (pr) S.notOwn(user, pr.created_by, pr.approved_by); // the second approval comes from a second person
   return transition(db, user, prId, ['APPROVED'], 'APPROVED', { owner_approved_by: user.id, owner_approved_at: now() }, 'PAYMENT_OWNER_APPROVED', 'approved by the administrator',
     (p) => tellPr(db, user, [p.created_by, p.approved_by, ...roleUsers(db, CFO)], 'REQUEST_UPDATE', `${user.name} gave the second approval: payment request ${p.number}`, 'It can be paid now.', p.id));
 }
@@ -681,6 +683,7 @@ function markPaid(db, user, prId, { paid_date, payment_ref, paid_from }) {
   if (!from) throw bad('Choose the bank account the payment was made from');
   const cur = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (cur && waitingOwner(cur)) throw conflict('This payment is above the limit and is waiting for the administrator to approve it');
+  if (cur) S.notOwn(user, cur.created_by);
   // Paid to the bank details saved on the request (see createPaymentRequest), named in the history.
   const to = cur && cur.pay_supplier_name !== null ? ` to ${[cur.pay_bank_name, cur.pay_iban && `IBAN ${ibanEnd(cur.pay_iban)}`].filter(Boolean).join(' ') || 'no bank details on the request'}` : '';
   return transition(db, user, prId, ['APPROVED'], 'PAID', { paid_by: user.id, paid_at: now(), paid_date: d, payment_ref: ref, paid_from: from }, 'PAYMENT_PAID', `paid on ${d} from ${from}${to} (ref ${ref})`,

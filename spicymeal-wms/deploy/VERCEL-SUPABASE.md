@@ -34,6 +34,11 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
 | `MAIL_KEY` | a long random value (encrypts the mailbox passwords of the Email screen; never change it once mailboxes are connected, or everyone must enter their mailbox password again) |
 
+WhatsApp (optional, for notifications and quotation requests to suppliers): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
+`WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. To send quotation requests from separate numbers, add
+`WHATSAPP_PHONE_NUMBER_ID_WAREHOUSE` and/or `WHATSAPP_PHONE_NUMBER_ID_FACTORY` (numbers of the same WhatsApp Business
+account). Then switch each use on under Administration, WhatsApp.
+
 LazyWait needs no environment variable: the administrator presses **Connect LazyWait** in Settings once, and the sign-in is kept
 encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
 Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_URL` (e.g. `https://spicymeal-wms.vercel.app`)
@@ -101,3 +106,5 @@ works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on i
 goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
 an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
 `SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.
+While a delivery drivers history rebuild is running (asked for on its Collection tab), every second minute reads one of its days
+instead of the orders sync.

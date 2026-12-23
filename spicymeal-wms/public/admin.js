@@ -2,7 +2,7 @@
 /* SpicyMeal ERP — administrator screens: users, branches, items, settings. */
 
 const ADMIN_ROLES = [['BRANCH', 'Branch'], ['WAREHOUSE_MANAGER', 'Warehouse / Factory Manager'], ['ACCOUNTANT', 'Accountant'], ['CFO', 'CFO'],
-  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['EMPLOYEE', 'Employee (self-service only)'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['ADMIN', 'Administrator']];
+  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['GR_OFFICER', 'GR Officer (government relations)'], ['ADMIN', 'Administrator']];
 const YES_NO = [['1', 'Yes'], ['0', 'No']];
 const CUTOFF_DAYS = [['1', 'The day before delivery'], ['0', 'On the delivery day'], ['2', 'Two days before delivery']];
 const cutoffText = (s) => (s.cutoff_time ? `${s.cutoff_time} · ${CUTOFF_DAYS.find((d) => Number(d[0]) === s.cutoff_days)[1].toLowerCase()}` : 'No cut-off');
@@ -35,7 +35,7 @@ async function AdminHome(main) {
 async function AdminUsers(main) {
   const [list, branches, srcs] = await Promise.all([GET('/api/admin/users'), GET('/api/admin/branches'), sources()]);
   const where = (u) => (u.branch_name ? esc(u.branch_name) : u.role === 'WAREHOUSE_MANAGER' ? esc(srcLabel(u.source_code, u.source_name)) : '<span class="muted">—</span>');
-  const status = (u) => (!u.active ? '<span class="badge">Switched off</span>' : u.must_change_password ? '<span class="badge b-SUBMITTED">Has not chosen a password</span>' : '<span class="badge b-RECEIVED">Active</span>');
+  const status = (u) => (!u.active ? '<span class="badge">Switched off</span>' : u.must_change_password ? '<span class="badge b-SUBMITTED">Has not chosen a password</span>' : '<span class="badge b-RECEIVED">Active</span>') + (u.demo ? ' <span class="badge">Demo</span>' : '');
   main.innerHTML = head('Users', 'Everyone who can sign in', '<button class="btn primary" id="uadd">Add user</button>') + `<div class="stack">
     <div class="card"><div class="card-h no-print"><input class="input grow" id="usearch" placeholder="Search name or username…" style="min-width:180px"></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Branch / source</th><th>Status</th><th></th></tr></thead><tbody>
@@ -65,8 +65,9 @@ async function AdminUsers(main) {
     }
     if (ed) {
       const u = list.find((x) => x.id === Number(ed));
-      const v = await formModal({ title: `Edit ${u.name}`, fields: [{ name: 'name', label: 'Name', value: u.name, required: true },
-        { name: 'active', label: 'Can sign in', options: YES_NO, value: u.active ? '1' : '0' }], save: (v) => api('PUT', '/api/admin/users/' + u.id, v) });
+      const v = await formModal({ title: `Edit ${u.name}`, note: u.role === 'EMPLOYEE' ? '<p class="muted">A demo account sees and can message only other demo accounts, for example for an app store reviewer.</p>' : '', fields: [{ name: 'name', label: 'Name', value: u.name, required: true },
+        { name: 'active', label: 'Can sign in', options: YES_NO, value: u.active ? '1' : '0' },
+        ...(u.role === 'EMPLOYEE' ? [{ name: 'demo', label: 'Demo account', options: YES_NO, value: u.demo ? '1' : '0' }] : [])], save: (v) => api('PUT', '/api/admin/users/' + u.id, v) });
       if (v) { toast('Saved'); router(); }
     }
     if (rs) {

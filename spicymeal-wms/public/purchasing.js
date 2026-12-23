@@ -24,7 +24,8 @@ async function PurchaseOrders(main, params, query) {
     ${sug && sug.groups.length ? `<div class="card"><div class="card-h"><h2>Suggested orders</h2><span class="muted">From the last 28 days of usage · delivery ${sug.lead_days} days · keep ${sug.cover_days} days of stock</span></div>
       ${sug.groups.map((g) => `<div class="card-b" style="border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>${g.supplier_name ? esc(g.supplier_name) : 'No supplier yet'}</b>
         <span class="muted">${g.lines.length} item${g.lines.length > 1 ? 's' : ''} · about SAR ${sar(g.total_h)}</span>
-        <a class="btn primary sm" href="#/po/new?suggest=${g.supplier_id || 0}">Create order</a></div>
+        <a class="btn primary sm" href="#/po/new?suggest=${g.supplier_id || 0}">Create order</a>
+        <a class="btn sm" href="#/quotes/new?suggest=${g.supplier_id || 0}">Ask for a quotation</a></div>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">In stock</th><th class="num">On order</th><th class="num">Used per day</th><th class="num">Lasts</th><th class="num">Suggested</th></tr></thead><tbody>
         ${g.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num ${l.stock <= 0 ? 'neg' : ''}">${n0(l.stock)}</td><td class="num">${l.on_order ? n0(l.on_order) : '—'}</td>
           <td class="num">${l.daily || '—'}</td><td class="num">${l.days_left == null ? '—' : l.days_left + ' days'}</td><td class="num"><b>${n0(l.suggested)}</b></td></tr>`).join('')}</tbody></table></div></div>`).join('')}</div>` : ''}
@@ -47,8 +48,12 @@ async function POEditor(main, params, query) {
     const g = (await GET('/api/po/suggestions')).groups.find((x) => (x.supplier_id || 0) === Number(query.suggest));
     if (g) { start = g.lines.map((l) => ({ item_id: l.item_id, quantity: l.suggested, price_h: l.price_h })); supplierName = g.supplier_name || ''; }
   }
+  // from a quotation: its supplier, items and prices; the order stays linked to it
+  const quote = !po && query.quote ? await GET('/api/quotes/' + Number(query.quote)) : null;
+  if (quote) { start = quote.lines.filter((l) => l.unit_price_h != null).map((l) => ({ item_id: l.item_id, quantity: l.quantity || '', price_h: l.unit_price_h })); supplierName = quote.supplier_name; }
   const limit = h.settings.approval_limit_h;
-  main.innerHTML = head(po ? `Edit ${esc(po.number)}` : 'New purchase order', 'What you want the supplier to deliver', `<a class="btn" href="${po ? '#/po/' + po.id : '#/po'}">Back</a>`) + `<div class="stack">
+  main.innerHTML = head(po ? `Edit ${esc(po.number)}` : 'New purchase order', 'What you want the supplier to deliver', `<a class="btn" href="${po ? '#/po/' + po.id : quote ? '#/quotes/' + quote.id : '#/po'}">Back</a>`) + `<div class="stack">
+    ${quote ? `<div class="note">Filled in from quotation <b data-noi18n>${esc(quote.number)}</b>. Check the quantities before you place the order.</div>` : ''}
     <div class="card"><div class="card-b filters">
       <label class="f grow">Supplier<input class="input" id="psup" list="psup-dl" value="${esc(supplierName)}" placeholder="e.g. ABC Food" autocomplete="off"></label>
       <datalist id="psup-dl">${h.suppliers.map((s) => `<option value="${esc(s.supplier_name)}">`).join('')}</datalist>
@@ -101,7 +106,7 @@ async function POEditor(main, params, query) {
     if (place && !await modal({ title: `Place this order with ${sup}?`, ok: 'Place order',
       body: `<p>Total <b>SAR ${sar(total)}</b>. ${total > limit ? 'It goes to the administrator for approval first.' : 'It is approved straight away and ready to send to the supplier.'}</p>` })) return;
     await busy(btn, async () => {
-      const body = { supplier_name: sup, expected_date: $('#pexp', main).value || null, notes: $('#pnote', main).value, place, lines: lines.map(({ item_id, quantity, unit_price }) => ({ item_id, quantity, unit_price })) };
+      const body = { supplier_name: sup, expected_date: $('#pexp', main).value || null, notes: $('#pnote', main).value, place, quote_id: quote?.id, lines: lines.map(({ item_id, quantity, unit_price }) => ({ item_id, quantity, unit_price })) };
       const saved = po ? await api('PUT', '/api/po/' + po.id, body) : await api('POST', '/api/po', body);
       state.dirty = false;
       toast(!place ? 'Draft saved' : saved.status === 'PENDING_APPROVAL' ? `${saved.number} sent for approval` : `${saved.number} approved — send it to the supplier`);

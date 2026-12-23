@@ -893,6 +893,54 @@ test('status guards', () => {
   assert.equal(S.rejectOrder(db, mgr, o2.id, { reason: 'Duplicate' }).status, 'REJECTED');
 });
 
+test('a rejected order is the responsibility of the department that rejected it', () => {
+  const { db, mgr, fmgr, user, item } = setup();
+  const DBD = require('../src/dashboard');
+  const FF = item('W0001'), T = S.today(), jish = user('jish');
+  S.confirmStockCount(db, mgr, { date: T, reason: 'Opening', lines: [{ item_id: FF, physical_quantity: 50 }] });
+  const stock = () => S.getOrder(db, mgr, o.id).lines[0].stock;
+  const o = S.saveBranchOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 5 }] });
+  S.rejectOrder(db, mgr, o.id, { reason: 'Not enough' });
+  // the branch loses no points; the warehouse carries it, with the name of who rejected
+  const sc = DBD.branchScorecard(db, user('admin'), {});
+  const wh = sc.departments.find((d) => d.id === o.warehouse_id), other = sc.departments.find((d) => d.id !== o.warehouse_id);
+  assert.deepEqual([wh.orders, wh.rejected, wh.rejected_by.map((x) => [x.name, x.n])], [1, 1, [[mgr.name, 1]]]);
+  assert.deepEqual([other.orders, other.rejected, other.rejected_by], [0, 0, []]);
+  assert.equal(sc.branches.find((b) => b.branch_name === 'Jish').lost.rejected, undefined);
+  // the branch cannot order again for that day, and another department cannot touch it
+  assert.throws(() => S.saveBranchOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 3 }] }), /already an order/);
+  assert.throws(() => S.acceptOrder(db, fmgr, o.id, { lines: [] }), /not found/i);
+  // the department puts it right with a lower quantity: stock leaves once, and it no longer counts as rejected
+  assert.equal(stock(), 50);
+  const a = S.acceptOrder(db, mgr, o.id, { lines: [{ item_id: FF, accepted_quantity: 3 }], version: S.getOrder(db, mgr, o.id).version });
+  assert.deepEqual([a.status, a.reject_reason, a.totals.accepted, stock()], ['ACCEPTED', null, 3, 47]);
+  assert.equal(DBD.branchScorecard(db, user('admin'), {}).departments.find((d) => d.id === o.warehouse_id).rejected, 0);
+  // once the day has passed it stays rejected
+  const old = S.saveBranchOrder(db, user('awjam'), { date: T, submit: true, lines: [{ item_id: FF, quantity: 5 }] });
+  S.rejectOrder(db, mgr, old.id, { reason: 'No stock' });
+  db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(S.addDays(T, -1), old.id);
+  assert.throws(() => S.acceptOrder(db, mgr, old.id, { lines: [] }), /has passed/);
+});
+
+test('an order on the road when its month is closed can still be received, and the closed month does not change', () => {
+  const { db, mgr, acc, user, item } = setup();
+  const L = require('../src/ledger');
+  const FF = item('W0001'), T = S.today(), jish = user('jish');
+  F.setItemCosts(db, acc, { effective_from: S.addDays(T, -70), lines: [{ item_id: FF, unit_cost: '10' }] });
+  const o = S.saveBranchOrder(db, jish, { date: T, submit: true, lines: [{ item_id: FF, quantity: 10 }] });
+  S.acceptOrder(db, mgr, o.id, { lines: [] }); S.assignOrder(db, mgr, o.id, { driver_id: 1, sequence: 1 }); S.dispatch(db, mgr, { order_ids: [o.id] });
+  const d = S.addDays(T.slice(0, 8) + '01', -1), month = d.slice(0, 7); // the last day of last month
+  db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(d, o.id);
+  F.lockPeriod(db, acc, { month });
+  const closed = () => JSON.stringify(db.prepare('SELECT l.account_id, l.amount_h FROM gl_lines l JOIN gl_entries e ON e.id=l.entry_id WHERE e.entry_date<=? ORDER BY l.id').all(d));
+  const before = closed();
+  assert.equal(S.confirmReceiving(db, jish, o.id, { lines: [{ item_id: FF, received_quantity: 8 }] }).status, 'RECEIVED');
+  L.sync(db, { force: true });
+  assert.equal(closed(), before, 'the closed month is unchanged');
+  const fix = db.prepare("SELECT e.entry_date AS d, SUM(CASE WHEN l.amount_h>0 THEN l.amount_h ELSE 0 END) AS h FROM gl_entries e JOIN gl_lines l ON l.entry_id=e.id WHERE e.source LIKE ? AND e.entry_date>? GROUP BY e.id, e.entry_date").all('RS:%', d);
+  assert.deepEqual(fix.map((x) => x.h), [2000], 'the SAR 20 difference is booked in the open month');
+});
+
 test('HTTP role permissions', async () => {
   const { server } = createServer({ dbFile: ':memory:' });
   await new Promise((r) => server.listen(0, r));
@@ -1060,6 +1108,12 @@ test('administrator: users, branches and items are managed in the app', () => {
   assert.throws(() => AD.addUser(db, admin, { name: 'Sara 2', username: 'sara', role: 'CFO' }), /already used/);
   assert.throws(() => AD.addUser(db, admin, { name: 'X', username: 'x y', role: 'CFO' }), /Username/);
   assert.throws(() => AD.addUser(db, admin, { name: 'B', username: 'nobranch', role: 'BRANCH' }), /branch/i);
+  // HR Manager logins are made from Users; employee logins only from HR (tied to a staff file)
+  const hrU = AD.addUser(db, admin, { name: 'TEST HR', username: 'test.hrm', role: 'HR_MANAGER' });
+  assert.equal(user('test.hrm').role, 'HR_MANAGER');
+  assert.equal(user('test.hrm').must_change_password, 1);
+  assert.ok(hrU.temp_password);
+  assert.throws(() => AD.addUser(db, admin, { name: 'E', username: 'test.emp1', role: 'EMPLOYEE' }), /HR gives employee logins/);
   AD.updateUser(db, admin, user('sara').id, { active: 0 });
   assert.equal(user('sara').active, 0);
   assert.throws(() => AD.updateUser(db, admin, admin.id, { active: 0 }), /own account/);
@@ -3553,6 +3607,13 @@ test('Staff stage 4 — schedule builder, call center: days off and the day shif
   const au = db.prepare("SELECT action, summary FROM audit_log WHERE entity='staff_schedule'").all();
   assert.ok(au.some((a) => a.action === 'SCHEDULE_BUILT') && au.some((a) => a.action === 'SCHEDULE_STARTED'));
   assert.ok(!au.some((a) => /TEST Agent/.test(a.summary)));
+  // an agent on approved leave gets no shifts on those days, and they are not shown as the week's days off
+  db.prepare("INSERT INTO hr_requests (kind, staff_id, status, data, created_by, created_at, updated_at) VALUES ('LEAVE',?,'APPROVED',?,?,?,?)").run(sid('TA-1'), JSON.stringify({ start_date: '2026-01-11', end_date: '2026-01-17', days: 7 }), admin.id, S.now(), S.now());
+  const lv = SB.buildSchedule(db, admin, body({ confirm: true, name: 'TEST leave' })), lg = SC.getSchedule(db, admin, lv.id);
+  assert.deepEqual(lg.shifts.filter((x) => x.staff_id === sid('TA-1') && x.day <= '2026-01-17'), []);
+  assert.ok(lg.shifts.some((x) => x.staff_id === sid('TA-1')));
+  assert.ok(lv.report.cc.agents.find((a) => a.staff_no === 'TA-1').days_off[0].length <= 1);
+  assert.equal(lv.report.on_leave.length, 1);
 });
 
 test('Staff stage 4 — schedule builder, branches: own shifts carried on, day off moved, leavers dropped, covers, support services, Thursday and Friday support', () => {
@@ -3628,6 +3689,19 @@ test('Staff stage 4 — schedule builder, branches: own shifts carried on, day o
   fx('TS-1', { roles: ['SUPPORT'], shifts: ['EVENING'], day_off: 'Sat', pref: [`b${b0.id}`, `b${b1.id}`] });
   fx('TR-1', { roles: ['CASHIER'], shifts: ['DAY', 'EVENING'], day_off: 'Sun', relief: 'YES', pref: [`b${b0.id}`, `b${b1.id}`], cover: [`b${b0.id}`, `b${b1.id}`] });
   fx('TN-1', { roles: ['CASHIER'], shifts: ['EVENING'] });
+  // approved leave: no shifts on those days, someone covers, and the draft says so; the next draft brings them back
+  const onLeave = (no, from, to) => Number(db.prepare("INSERT INTO hr_requests (kind, staff_id, status, data, created_by, created_at, updated_at) VALUES ('LEAVE',?,'APPROVED',?,?,?,?)").run(sid(no), JSON.stringify({ start_date: from, end_date: to, days: 7 }), admin.id, S.now(), S.now()).lastInsertRowid);
+  const lv = onLeave('TC-3', '2026-01-11', '2026-01-17');
+  assert.equal(SC.getSchedule(db, admin, one.id).look.on_leave.length, 6, 'the draft made before the leave points at the shifts');
+  const lvDraft = SB.buildSchedule(db, admin, { ...body, weeks: 1, confirm: true });
+  assert.deepEqual(lvDraft.report.on_leave.map((x) => [x.staff_no, x.from, x.to]), [['TC-3', '2026-01-11', '2026-01-17']]);
+  const lg = SC.getSchedule(db, admin, lvDraft.id);
+  assert.equal(lg.shifts.filter((x) => x.staff_id === sid('TC-3')).length, 0);
+  assert.equal(lg.look.on_leave.length, 0);
+  assert.ok(SC.saveDay(db, admin, lvDraft.id, { job: 'CASHIER', staff_id: sid('TC-1'), day: '2026-01-12', shifts: [] }).changed);
+  const back = SB.buildSchedule(db, admin, { kind: 'BRANCH', base_id: lvDraft.id, start: '2026-01-18', weeks: 1 });
+  assert.ok(back.report.added.some((x) => x.staff_no === 'TC-3') && !back.report.on_leave.length, 'back from leave: placed again from the facts');
+  db.prepare("UPDATE hr_requests SET status='CANCELLED' WHERE id=?").run(lv);
   // a closed branch is left out and said
   db.prepare('UPDATE branches SET active=0 WHERE id=?').run(b2.id);
   const r2 = SB.buildSchedule(db, admin, body);
@@ -3673,4 +3747,49 @@ test('Staff stage 4 — schedule builder: a recorded cover order decides who fil
   assert.throws(() => fx('TR-1', { cover_rank: 0 }), /Cover order must be a whole number/);
   const au = db.prepare("SELECT details FROM audit_log WHERE action='STAFF_FACTS_CHANGED' ORDER BY id DESC LIMIT 1").get();
   assert.match(au.details, /Branch shifts they never work/);
+});
+
+test('cars by section: switched-off drivers are not used, the stop number stays, a category change keeps the pick sheet whole', () => {
+  const { db, mgr, user } = setup();
+  const admin = user('admin'), jish = user('jish');
+  const T = S.addDays(S.today(), 1);
+  const items = db.prepare("SELECT id, category FROM items WHERE warehouse_id=1 AND active=1 AND orderable=1 AND category IN ('Frozen Items','Beverages') ORDER BY category, sort_order").all();
+  const bev = items.find((i) => i.category === 'Beverages'), frozen = items.filter((i) => i.category === 'Frozen Items').slice(0, 2);
+  const o = S.saveDayOrder(db, jish, { date: T, submit: true, lines: [bev, ...frozen].map((i) => ({ item_id: i.id, quantity: 2 })) }).parts.find((p) => p.order).order.id;
+  S.acceptOrder(db, mgr, o, { lines: [] });
+  const secs = () => Object.fromEntries(S.getOrder(db, mgr, o).sections.map((x) => [x.section, x]));
+  // the usual car of Frozen is a driver who has left; the branch's usual driver takes over
+  S.setSectionDriver(db, mgr, { section: 'Frozen Items', driver_id: 1 });
+  db.prepare('UPDATE drivers SET active=0 WHERE id=1').run();
+  db.prepare('UPDATE branches SET default_driver_id=2, default_sequence=NULL WHERE id=?').run(jish.branch_id);
+  S.applyDefaultRoutes(db, mgr, T);
+  assert.deepEqual(Object.values(secs()).map((x) => x.driver_id), [2, 2]);
+  S.assignSections(db, mgr, { order_id: o, driver_id: null });
+  db.prepare('UPDATE branches SET default_driver_id=1 WHERE id=?').run(jish.branch_id);
+  assert.equal(S.applyDefaultRoutes(db, mgr, T).assigned, 0);
+  // the same car chosen again keeps its stop number
+  S.assignSections(db, mgr, { order_id: o, section: 'Frozen Items', driver_id: 2, sequence: 1 });
+  S.assignSections(db, mgr, { order_id: o, section: 'Beverages', driver_id: 3 });
+  S.assignSections(db, mgr, { order_id: o, section: 'Frozen Items', driver_id: 2 });
+  assert.equal(secs()['Frozen Items'].sequence, 1);
+  // one frozen item moves to another category: it stays in the same car, and every line is on a pick sheet
+  require('../src/admin').updateItem(db, admin, frozen[0].id, { category: 'TEST Section' });
+  assert.equal(secs()['TEST Section'].driver_id, 2);
+  assert.equal(secs()['Frozen Items'].driver_id, 2);
+  assert.equal(S.getOrder(db, mgr, o).status, 'ASSIGNED');
+  const onSheet = () => S.picking(db, mgr, T).drivers.flatMap((d) => d.item_totals.map((x) => x.item_id));
+  assert.deepEqual(onSheet().sort((a, b) => a - b), [bev, ...frozen].map((i) => i.id).sort((a, b) => a - b));
+  // a loaded section is left as it is
+  S.dispatch(db, mgr, { driver_id: 3, date: T });
+  require('../src/admin').updateItem(db, admin, bev.id, { category: 'TEST Section 2' });
+  assert.ok(secs().Beverages.loaded_at);
+  assert.equal(secs()['TEST Section 2'], undefined);
+  // half loaded: moving an item into a loaded section, or out of one into a waiting one, is refused and changes nothing
+  const upd = require('../src/admin').updateItem;
+  db.prepare("UPDATE items SET category='Beverages' WHERE id=?").run(bev.id);
+  assert.throws(() => upd(db, admin, frozen[1].id, { category: 'Beverages' }), /being loaded/);
+  assert.throws(() => upd(db, admin, bev.id, { category: 'Frozen Items' }), /being loaded/);
+  assert.equal(db.prepare('SELECT category FROM items WHERE id=?').get(frozen[1].id).category, 'Frozen Items');
+  assert.equal(secs()['Frozen Items'].loaded_at, null);
+  assert.equal(S.getOrder(db, mgr, o).status, 'ASSIGNED');
 });

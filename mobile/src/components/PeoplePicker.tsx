@@ -16,7 +16,7 @@ export const useDirectory = () => useQuery({ queryKey: ['people'], queryFn: () =
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const init = name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '·';
   // a steady colour per name from the brand family
-  const tones = [color.accent, color.ink2, '#a86a6e', '#bb7f83', color.gold, '#66393c'];
+  const tones = [color.accent, color.ink2, '#7a1430', '#9a6a3a', color.gold, '#5c6b7a'];
   const c = tones[[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % tones.length];
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>
@@ -25,7 +25,8 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   );
 }
 
-export function PeopleField({ value, onChange, groups = true }: { value: Option[]; onChange: (v: Option[]) => void; groups?: boolean }) {
+// teams: false leaves out teams (a shared mailbox is opened by people or by a job, not by a team).
+export function PeopleField({ value, onChange, groups = true, teams = groups }: { value: Option[]; onChange: (v: Option[]) => void; groups?: boolean; teams?: boolean }) {
   const { t } = useSession();
   const [open, setOpen] = useState(false);
   return (
@@ -43,17 +44,17 @@ export function PeopleField({ value, onChange, groups = true }: { value: Option[
           <T size="sm" weight="600">{value.length ? t('Add') : t('Choose who')}</T>
         </Pressable>
       </View>
-      <PickSheet open={open} groups={groups} chosen={value} onClose={() => setOpen(false)} onPick={(o) => { onChange([...value.filter((x) => x.key !== o.key), o]); setOpen(false); }} />
+      <PickSheet open={open} groups={groups} teams={teams} chosen={value} onClose={() => setOpen(false)} onPick={(o) => { onChange([...value.filter((x) => x.key !== o.key), o]); setOpen(false); }} />
     </View>
   );
 }
 
-function PickSheet({ open, groups, chosen, onClose, onPick }: { open: boolean; groups: boolean; chosen: Option[]; onClose: () => void; onPick: (o: Option) => void }) {
+function PickSheet({ open, groups, teams, chosen, onClose, onPick }: { open: boolean; groups: boolean; teams: boolean; chosen: Option[]; onClose: () => void; onPick: (o: Option) => void }) {
   const { t, lang } = useSession();
   const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const [q, setQ] = useState('');
-  const all = useMemo(() => (dir.data ? options(dir.data, { groups }) : []), [dir.data, groups]);
+  const all = useMemo(() => (dir.data ? options(dir.data, { groups, teams }) : []), [dir.data, groups, teams]);
   const shown = search(all, q, (o) => trApp(lang, o.sub)).filter((o) => !chosen.some((c) => c.key === o.key)).slice(0, 80);
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>

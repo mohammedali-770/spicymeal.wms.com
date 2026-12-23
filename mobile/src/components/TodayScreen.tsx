@@ -6,9 +6,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { openScreen } from '@/components/Launcher';
-import { Badge, Card, Screen, T, TopBar, ui, Wordmark, type IconName } from '@/components/ui';
+import { Badge, Card, Screen, T, TopBar, ui, type IconName } from '@/components/ui';
 import { api } from '@/lib/api';
 import { trApp } from '@/lib/apps';
 import { timeOf, colorOf, type CalRange } from '@/lib/calendar-core';
@@ -36,7 +36,7 @@ export function TodayScreen() {
   const mgr = useQuery({ queryKey: ['manager.home'], enabled: home === 'manager', queryFn: () => api<ManagerHome>('GET', '/api/manager/home') });
 
   const refresh = () => { void qc.invalidateQueries(); };
-  // Coming back from a website screen (an order sent, a delivery received, an approval) shows the new state.
+  // Coming back from another screen (an order sent, a delivery received, an approval) shows the new state.
   useFocusEffect(useCallback(() => {
     void notes.refetch(); void cal.refetch();
     if (staff) void clock.refetch();
@@ -68,10 +68,9 @@ export function TodayScreen() {
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl }}
         refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} tintColor={color.accent} />}>
         <LinearGradient colors={grad.stage.colors} locations={grad.stage.locations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
-          <Image source={require('../../assets/mark-white.png')} style={s.heroMark} accessibilityIgnoresInvertColors />
-          <View style={{ alignSelf: 'flex-start' }}><Wordmark width={84} /></View>
+          <T size="xs" weight="600" color="rgba(255,236,200,0.8)" style={{ letterSpacing: 1.5 }}>SPICY MEAL ERP</T>
           <T size="xxl" color="#fff">{trApp(lang, greeting(riyadhHour()))}{lang === 'ar' ? '،' : ','} <T size="xxl" weight="700" color="#fff">{user?.name}</T></T>
-          <T size="sm" weight="500" color="rgba(248,238,236,0.85)">{t('Today')} · {fmtDate(today)}{branch.data ? ` · ${branch.data.branch.branch_name}` : ''}</T>
+          <T size="sm" weight="500" color="rgba(246,239,226,0.85)">{t('Today')} · {fmtDate(today)}{branch.data ? ` · ${branch.data.branch.branch_name}` : ''}</T>
           {staff ? (
             <Pressable onPress={() => router.navigate('/home/clock')} accessibilityRole="button" accessibilityLabel={t('Clock')} style={({ pressed }) => [s.clockRow, pressed && { opacity: 0.85 }]}>
               <Ionicons name="time" size={22} color={color.accent} />
@@ -167,7 +166,6 @@ function Tile({ icon, value, label, hot, small, onPress }: { icon?: IconName; va
 
 const s = StyleSheet.create({
   hero: { borderRadius: radius.xl, padding: space.lg, gap: space.sm, overflow: 'hidden', ...shadow.card },
-  heroMark: { position: 'absolute', top: -34, end: -30, width: 170, height: 170, opacity: 0.13 },
   clockRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: '#fff', borderRadius: radius.lg, padding: space.md, marginTop: space.sm },
   clockBtn: { backgroundColor: color.accent, borderRadius: radius.full, paddingHorizontal: 14, paddingVertical: 8 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },

@@ -1,14 +1,17 @@
 'use strict';
 // Maintenance: requests (anyone) and mandatory jobs (supervisor), technicians / contractors,
 // repeating schedules, government documents with expiry dates, and costs that feed payment requests.
+// The GR officer (government relations, src/gov.js) also keeps the government documents.
 
 const S = require('./services');
+const A = require('./assets');
 const { AppError, money, audit, assertOpen, id, reqDate, bad, notFound, conflict, IN, now, today, addDays, whOf } = S;
 
 const SUP = 'MAINT_SUPERVISOR';
 const TECH = 'TECHNICIAN';
 const ACC = 'ACCOUNTANT';
 const CFO = 'CFO';
+const GRO = 'GR_OFFICER';
 
 const CATEGORIES = [
   ['VEHICLE', 'Cars & vehicles'], ['HARDWARE', 'Hardware & equipment'], ['SOFTWARE', 'Software & systems'],
@@ -18,7 +21,8 @@ const CATEGORIES = [
 const CAT = new Map(CATEGORIES);
 const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
 const DOC_TYPES = ['Municipality license (Baladiya)', 'Civil Defense certificate', 'Commercial Registration (CR)', 'Chamber of Commerce',
-  'Health certificates', 'Vehicle registration (Istimara)', 'Vehicle insurance', 'Periodic vehicle inspection (Fahas)', 'Operating card', 'Other'];
+  'Health certificates', 'Vehicle registration (Istimara)', 'Vehicle insurance', 'Periodic vehicle inspection (Fahas)', 'Operating card',
+  'Signboard license', 'Zakat certificate', 'VAT registration certificate', 'Qiwa establishment file', 'Muqeem subscription', 'Other'];
 const LOCS = ['BRANCH', 'WAREHOUSE', 'FACTORY', 'COMPANY'];
 const OPEN_STATES = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE'];
 const ACTIVE_PR = "('SUBMITTED','APPROVED','PAID')";
@@ -27,6 +31,9 @@ const str = (v, max) => (v === undefined || v === null ? null : String(v).trim()
 const isSup = (u) => u.role === SUP;
 const canSeeAll = (u) => [SUP, ACC, CFO].includes(u.role);
 const supOnly = (u) => { if (!isSup(u)) throw new AppError(403, 'Only the maintenance supervisor can do this'); };
+// government documents: the maintenance supervisor and the GR officer keep them
+const docKeeper = (u) => isSup(u) || u.role === GRO;
+const docOnly = (u) => { if (!docKeeper(u)) throw new AppError(403, 'Only the maintenance supervisor or the GR officer can do this'); };
 const riyadhDate = (col) => `date(${col}, '+3 hours')`;
 
 const LOC_NAME = `CASE j.location_type WHEN 'BRANCH' THEN b.branch_name WHEN 'WAREHOUSE' THEN 'Warehouse' WHEN 'FACTORY' THEN 'Factory' ELSE 'Company' END`;
@@ -91,7 +98,7 @@ function assetsFor(db, user) {
   const rows = db.prepare(`SELECT a.*, b.branch_name, d.name AS driver_name FROM maint_assets a
     LEFT JOIN branches b ON b.id=a.branch_id LEFT JOIN drivers d ON d.id=a.driver_id
     WHERE a.active=1 ORDER BY a.kind DESC, a.name`).all();
-  if (canSeeAll(user) || user.role === TECH) return rows;
+  if (canSeeAll(user) || user.role === TECH || user.role === GRO) return rows;
   if (user.role === 'BRANCH') return rows.filter((a) => a.location_type === 'BRANCH' && a.branch_id === user.branch_id);
   if (user.role === 'WAREHOUSE_MANAGER') return rows.filter((a) => a.kind === 'VEHICLE' || a.location_type === (whOf(user) === 2 ? 'FACTORY' : 'WAREHOUSE'));
   if (user.role === 'DRIVER') return rows.filter((a) => a.kind === 'VEHICLE').sort((x, y) => (y.driver_id === user.driver_id) - (x.driver_id === user.driver_id));
@@ -99,7 +106,8 @@ function assetsFor(db, user) {
 }
 
 function meta(db, user) {
-  const out = { categories: CATEGORIES.map(([code, label]) => ({ code, label })), priorities: PRIORITIES, doc_types: DOC_TYPES, assets: assetsFor(db, user) };
+  const out = { categories: CATEGORIES.map(([code, label]) => ({ code, label })), priorities: PRIORITIES, doc_types: DOC_TYPES, assets: assetsFor(db, user),
+    asset_types: A.TYPES.map(([code, label]) => ({ code, label })) };
   if (canSeeAll(user)) {
     out.branches = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all();
     out.technicians = db.prepare(`SELECT id, name, email, active FROM users WHERE role='TECHNICIAN' ORDER BY active DESC, name`).all();
@@ -109,12 +117,13 @@ function meta(db, user) {
 }
 
 // Location: requesters are pinned to their own place; the supervisor chooses.
-function resolveLocation(db, user, body) {
+// keep: the vehicle or equipment a schedule or document already has. It stays allowed after it is retired, so the record can still be changed or switched off.
+function resolveLocation(db, user, body, keep = null) {
   let asset = null;
   if (body.asset_id) {
-    asset = db.prepare('SELECT * FROM maint_assets WHERE id=? AND active=1').get(id(body.asset_id, 'asset'));
-    if (!asset) throw bad('Unknown vehicle / equipment');
-    if (!isSup(user) && !assetsFor(db, user).some((a) => a.id === asset.id)) throw bad('You cannot report on that vehicle / equipment');
+    asset = db.prepare('SELECT * FROM maint_assets WHERE id=?').get(id(body.asset_id, 'asset'));
+    if (!asset || (!asset.active && asset.id !== keep)) throw bad('Unknown vehicle / equipment');
+    if (!docKeeper(user) && !assetsFor(db, user).some((a) => a.id === asset.id)) throw bad('You cannot report on that vehicle / equipment');
   }
   let loc, branchId = null;
   if (user.role === 'BRANCH') { loc = 'BRANCH'; branchId = user.branch_id; }
@@ -208,6 +217,7 @@ function createJob(db, user, body) {
     if (body.document_id && isSup(user)) f.document_id = id(body.document_id, 'document');
     const jid = insertJob(db, user, f);
     const number = db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(jid).number;
+    if (body.asset_down && f.asset_id) A.jobEvent(db, user, { id: jid, number, asset_id: f.asset_id }, 'DOWN');   // reported as stopped working
     if (kind === 'REQUEST' && !isSup(user)) tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name}`, jid);
     if (f.tech_id) tellJob(db, user, [f.tech_id], 'REQUEST', `Job assigned to you: ${number}: ${title}`, null, jid);
     return getJob(db, user, jid);
@@ -329,7 +339,10 @@ function addNote(db, user, jobId, { note: text }) {
 const startJob = (db, user, jobId) => {
   const j = getJob(db, user, jobId);
   if (!j.can.start) throw new AppError(403, 'You cannot start this job');
-  transition(db, user, j.id, ['ASSIGNED'], 'IN_PROGRESS', { started_at: now() }, 'MAINT_STARTED', 'work started');
+  db.tx(() => {
+    transition(db, user, j.id, ['ASSIGNED'], 'IN_PROGRESS', { started_at: now() }, 'MAINT_STARTED', 'work started');
+    A.jobEvent(db, user, j, 'START');
+  });
   return getJob(db, user, j.id);
 };
 
@@ -354,6 +367,7 @@ function closeJob(db, user, jobId, { note: text, new_expires_on, new_reference_n
     if (j.document_id && new_expires_on) renewDocument(db, user, j.document_id, { expires_on: new_expires_on, reference_no: new_reference_no, note: `Renewed by ${j.number}` });
     const was = billReady(billRow(db, j.id));
     transition(db, user, j.id, ['DONE'], 'CLOSED', { closed_at: now(), closed_by: user.id }, 'MAINT_CLOSED', 'checked and closed', str(text, 500) && `Closed: ${str(text, 500)}`);
+    A.jobEvent(db, user, j, 'CLOSED');
     if (j.kind === 'REQUEST') tellJob(db, user, [j.requested_by], 'REQUEST_DONE', `Your maintenance request is done: ${j.number}: ${j.title}`, null, j.id);
     tellBillReady(db, user, j.id, was);
     return getJob(db, user, j.id);
@@ -377,6 +391,7 @@ function rejectJob(db, user, jobId, { reason }) {
   if (!r) throw bad('A reason is required');
   return db.tx(() => {
     const j = transition(db, user, jobId, ['OPEN', 'ASSIGNED'], 'REJECTED', { reject_reason: r, closed_at: now(), closed_by: user.id }, 'MAINT_REJECTED', `rejected: ${r}`);
+    A.jobEvent(db, user, j, 'DROPPED');
     tellJob(db, user, [j.requested_by, j.tech_id], 'REQUEST_UPDATE', `Maintenance request rejected: ${j.number}: ${j.title}`, r, j.id);
     return getJob(db, user, jobId);
   });
@@ -387,6 +402,7 @@ function cancelJob(db, user, jobId, { reason } = {}) {
   if (!j.can.cancel) throw new AppError(403, 'You cannot cancel this job');
   return db.tx(() => {
     transition(db, user, j.id, ['OPEN', 'ASSIGNED', 'IN_PROGRESS'], 'CANCELLED', { closed_at: now(), closed_by: user.id }, 'MAINT_CANCELLED', `cancelled${str(reason, 300) ? `: ${str(reason, 300)}` : ''}`);
+    A.jobEvent(db, user, j, 'DROPPED');
     tellJob(db, user, [j.requested_by, j.tech_id, ...(isSup(user) ? [] : sups(db))], 'REQUEST_UPDATE', `Maintenance job cancelled: ${j.number}: ${j.title}`, str(reason, 300), j.id);
     return getJob(db, user, j.id);
   });
@@ -496,11 +512,12 @@ function anchorOf(db, s) {
 }
 
 // Creates the next job for every schedule that is due (one open job per schedule at a time).
+// A schedule of a retired vehicle or piece of equipment makes no jobs (it goes on if the asset comes back into use).
 // A schedule that fell behind gets one job for the date it was due; the next due date then moves on to today or later.
 function generateDue(db) {
   const t = today();
   let created = 0;
-  const due = db.prepare('SELECT * FROM maint_schedules WHERE active=1 AND date(next_due, \'-\' || lead_days || \' days\') <= ?').all(t);
+  const due = db.prepare('SELECT * FROM maint_schedules WHERE active=1 AND date(next_due, \'-\' || lead_days || \' days\') <= ? AND NOT EXISTS (SELECT 1 FROM maint_assets a WHERE a.id=maint_schedules.asset_id AND a.active=0)').all(t);
   if (!due.length) return 0;
   db.tx(() => {
     for (const s of due) {
@@ -521,7 +538,7 @@ function generateDue(db) {
 
 function listSchedules(db, user) {
   if (!canSeeAll(user)) throw new AppError(403, 'Supervisor only');
-  return db.prepare(`SELECT s.*, ${LOC_NAME.replace(/j\./g, 's.')} AS location_name, a.name AS asset_name, ut.name AS tech_name, sp.supplier_name AS contractor_name,
+  return db.prepare(`SELECT s.*, ${LOC_NAME.replace(/j\./g, 's.')} AS location_name, a.name AS asset_name, CASE WHEN a.active=0 THEN 1 ELSE 0 END AS asset_retired, ut.name AS tech_name, sp.supplier_name AS contractor_name,
       (SELECT COUNT(*) FROM maint_jobs j WHERE j.schedule_id=s.id) AS jobs,
       (SELECT j.id FROM maint_jobs j WHERE j.schedule_id=s.id AND j.status IN (${IN(OPEN_STATES)}) ORDER BY j.id DESC LIMIT 1) AS open_job_id,
       (SELECT MAX(j.closed_at) FROM maint_jobs j WHERE j.schedule_id=s.id AND j.status='CLOSED') AS last_done
@@ -544,7 +561,7 @@ function saveSchedule(db, user, scheduleId, body) {
     if (!['DAY', 'WEEK', 'MONTH'].includes(v.every_unit)) throw bad('Choose days, weeks or months');
     const lead = Number(v.lead_days ?? 7);
     if (!Number.isInteger(lead) || lead < 0 || lead > 90) throw bad('Create-ahead days: 0–90');
-    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id });
+    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id }, cur?.asset_id);
     const row = [title, v.category, loc.location_type, loc.branch_id, loc.asset_id, n, v.every_unit, reqDate(v.next_due, 'next due date'), lead,
       PRIORITIES.includes(v.priority) ? v.priority : 'NORMAL', techId(db, v.tech_id), contractorId(db, user, v), str(v.details, 1000), v.active === false || v.active === 0 ? 0 : 1];
     // the day of the month it keeps to: taken from the due date typed in; kept when that date is not changed
@@ -570,7 +587,7 @@ function docStatus(d, t = today()) {
   return 'VALID';
 }
 function listDocuments(db, user) {
-  if (!canSeeAll(user)) throw new AppError(403, 'Supervisor only');
+  if (!canSeeAll(user) && user.role !== GRO) throw new AppError(403, 'Supervisor only');
   const t = today();
   return db.prepare(`SELECT d.*, ${LOC_NAME.replace(/j\./g, 'd.')} AS location_name, a.name AS asset_name, a.tag AS asset_tag, u.name AS updated_by_name,
       (SELECT j.id FROM maint_jobs j WHERE j.document_id=d.id AND j.status IN (${IN(OPEN_STATES)}) ORDER BY j.id DESC LIMIT 1) AS open_job_id,
@@ -581,7 +598,7 @@ function listDocuments(db, user) {
 }
 
 function saveDocument(db, user, docId, body) {
-  supOnly(user);
+  docOnly(user);
   return db.tx(() => {
     const cur = docId ? db.prepare('SELECT * FROM maint_documents WHERE id=?').get(id(docId)) : null;
     if (docId && !cur) throw notFound('Document not found');
@@ -589,7 +606,7 @@ function saveDocument(db, user, docId, body) {
     const type = str(v.doc_type, 80);
     if (!type) throw bad('Choose the document type');
     const title = str(v.title, 150) || type;
-    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id });
+    const loc = resolveLocation(db, user, { location_type: v.location_type, branch_id: v.branch_id, asset_id: v.asset_id }, cur?.asset_id);
     const remind = Number(v.remind_days ?? 30);
     if (!Number.isInteger(remind) || remind < 0 || remind > 365) throw bad('Remind days: 0–365');
     const row = [type, title, str(v.reference_no, 80), loc.location_type, loc.branch_id, loc.asset_id, v.issued_on ? reqDate(v.issued_on, 'issue date') : null,
@@ -608,7 +625,7 @@ function saveDocument(db, user, docId, body) {
 }
 
 function renewDocument(db, user, docId, { expires_on, reference_no, issued_on, note: text }) {
-  supOnly(user);
+  docOnly(user);
   return db.tx(() => {
     const d = db.prepare('SELECT * FROM maint_documents WHERE id=?').get(id(docId));
     if (!d) throw notFound('Document not found');
@@ -637,33 +654,12 @@ function renewalJob(db, user, docId, body = {}) {
 }
 
 // ───────────────────────── assets & technicians ─────────────────────────
+// The equipment register itself is in assets.js; these names stay for the screens and scripts that use them.
 function listAssets(db, user) {
   if (!canSeeAll(user)) throw new AppError(403, 'Supervisor only');
-  return db.prepare(`SELECT a.*, b.branch_name, d.name AS driver_name,
-      (SELECT COUNT(*) FROM maint_jobs j WHERE j.asset_id=a.id) AS jobs,
-      (SELECT COALESCE(SUM(j.cost_h),0) FROM maint_jobs j WHERE j.asset_id=a.id AND j.status NOT IN ('REJECTED','CANCELLED')) AS cost_h
-    FROM maint_assets a LEFT JOIN branches b ON b.id=a.branch_id LEFT JOIN drivers d ON d.id=a.driver_id ORDER BY a.active DESC, a.kind DESC, a.name`).all();
+  return A.listAssets(db, user);
 }
-function saveAsset(db, user, assetId, body) {
-  supOnly(user);
-  return db.tx(() => {
-    const cur = assetId ? db.prepare('SELECT * FROM maint_assets WHERE id=?').get(id(assetId)) : null;
-    if (assetId && !cur) throw notFound('Not found');
-    const v = { ...(cur || {}), ...body };
-    const name = str(v.name, 100);
-    if (!name) throw bad('Name is required');
-    if (!['VEHICLE', 'EQUIPMENT'].includes(v.kind)) throw bad('Choose vehicle or equipment');
-    if (!LOCS.includes(v.location_type)) throw bad('Choose where it is kept');
-    const bid = v.location_type === 'BRANCH' ? id(v.branch_id, 'branch') : null;
-    const did = v.kind === 'VEHICLE' && v.driver_id ? id(v.driver_id, 'driver') : null;
-    const row = [name, v.kind, str(v.tag, 40), v.location_type, bid, did, str(v.notes, 500), v.active === false || v.active === 0 || v.active === '' ? 0 : 1];
-    let aid = cur?.id;
-    if (cur) db.prepare('UPDATE maint_assets SET name=?, kind=?, tag=?, location_type=?, branch_id=?, driver_id=?, notes=?, active=? WHERE id=?').run(...row, aid);
-    else aid = Number(db.prepare('INSERT INTO maint_assets (name, kind, tag, location_type, branch_id, driver_id, notes, active) VALUES (?,?,?,?,?,?,?,?)').run(...row).lastInsertRowid);
-    audit(db, user, cur ? 'MAINT_ASSET_UPDATED' : 'MAINT_ASSET_ADDED', 'maint_asset', aid, `${v.kind === 'VEHICLE' ? 'Vehicle' : 'Equipment'} ${name}${row[2] ? ` (${row[2]})` : ''} ${cur ? 'updated' : 'added'}`);
-    return { id: aid };
-  });
-}
+const saveAsset = (db, user, assetId, body) => A.saveAsset(db, user, assetId, body);
 
 function listTechnicians(db, user) {
   if (!canSeeAll(user)) throw new AppError(403, 'Supervisor only');
@@ -723,7 +719,11 @@ function supervisorHome(db, user) {
     attention: listJobs(db, user, { status: 'OPEN,ASSIGNED,IN_PROGRESS,DONE', sort: 'work' })
       .filter((j) => j.status === 'OPEN' || j.status === 'DONE' || j.overdue || j.priority === 'URGENT').slice(0, 12),
     documents: docs.slice(0, 10),
-    upcoming: listSchedules(db, user).filter((s) => s.active && s.next_due <= addDays(t, 30)).slice(0, 10),
+    upcoming: listSchedules(db, user).filter((s) => s.active && !s.asset_retired && s.next_due <= addDays(t, 30)).slice(0, 10),
+    warranties: A.warranties(db, t),
+    assets_down: db.prepare(`SELECT a.id, a.code, a.name, a.status, a.location_type, b.branch_name FROM maint_assets a LEFT JOIN branches b ON b.id=a.branch_id
+      WHERE a.status IN ('OUT_OF_ORDER','UNDER_REPAIR') ORDER BY a.status, a.name`).all()
+      .map((a) => ({ ...a, place: a.location_type === 'BRANCH' ? a.branch_name : { WAREHOUSE: 'Warehouse', FACTORY: 'Factory', COMPANY: 'Company / head office' }[a.location_type] })),
   };
 }
 
@@ -782,7 +782,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  CATEGORIES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
-  listAssets, saveAsset, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
+  listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

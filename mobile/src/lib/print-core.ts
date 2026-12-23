@@ -75,7 +75,7 @@ export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: num
     payments: o.payments.map((p) => ({ label: payLabel(p), amount: sar(p.amount_h) })),
     change: opts.changeH ? sar(opts.changeH) : null,
     note: o.note, customer: [o.customer_name, o.customer_phone].filter(Boolean).join(' · ') || null,
-    voided: o.status === 'VOIDED', training: ctx.training, reprint: !!opts.reprint, ctx,
+    voided: o.status === 'VOIDED', training: ctx.training || !!o.training, reprint: !!opts.reprint, ctx,
   };
 }
 
