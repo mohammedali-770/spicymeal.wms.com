@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { atPlace, byLabel, dayBody, dayShift, placeRows, printHtml, riyadhDay, schedRoute, scIndex, scKey, scWeeks, supportOrder, weekOf, type SchedPage, type Shift } from '../src/lib/sched-core.ts';
+import { agentPicks, atPlace, buildBody, buildForm, importShifts, byLabel, dayBody, dayShift, placeRows, printHtml, riyadhDay, schedRoute, scIndex, scKey, scWeeks, supportOrder, weekOf, type SchedPage, type Shift } from '../src/lib/sched-core.ts';
 
 const sh = (x: Partial<Shift>): Shift => ({ job: 'CASHIER', staff_id: 1, day: '2026-12-27', seq: 1, kind: 'N', place: 'b1', place_label: 'Safwa', from: '17:00', to: '01:00', note: null, ...x });
 
@@ -8,8 +8,8 @@ test('schedules: website links open the native screens for the administrator onl
   assert.deepEqual(schedRoute('#/staff/schedules', 'ADMIN'), { pathname: '/staff/schedules', params: {} });
   assert.deepEqual(schedRoute('#/staff/schedules/3?view=person&person=10&week=1', 'ADMIN'), { pathname: '/staff/schedule/[id]', params: { id: '3', view: 'person', person: '10' } });
   assert.deepEqual(schedRoute('#/staff/schedules/3/print', 'ADMIN'), { pathname: '/staff/schedule/print', params: { id: '3' } });
-  assert.equal(schedRoute('#/staff/schedules/import', 'ADMIN'), null); // part 2
-  assert.equal(schedRoute('#/staff/schedules/build?kind=BRANCH', 'ADMIN'), null);
+  assert.deepEqual(schedRoute('#/staff/schedules/import', 'ADMIN'), { pathname: '/staff/schedule/import', params: {} });
+  assert.deepEqual(schedRoute('#/staff/schedules/build?kind=CALLCENTER&base=2&x=1', 'ADMIN'), { pathname: '/staff/schedule/build', params: { kind: 'CALLCENTER', base: '2' } });
   assert.equal(schedRoute('#/staff/schedules', 'HR_MANAGER'), null);
 });
 
@@ -60,4 +60,17 @@ test('schedules: the printed sheet', () => {
   assert.match(ar, />Ali </); // the Arabic sheet uses the recorded name
   assert.doesNotMatch(ar, /Day cashier/); // evening-only branch with no day shifts
   assert.doesNotMatch(ar, /17:00/);
+});
+
+test('schedules: loading a file and the builder', () => {
+  assert.equal(importShifts({ jobs: [{ job: 'CASHIER', people: 3, shifts: 20 }, { job: 'SUPPORT', people: 1, shifts: 4 }], by_kind: { N: 24 } } as never), 24);
+  assert.equal(importShifts({ jobs: [], by_kind: { D: 5, N: 7 } } as never), 12);
+  assert.deepEqual(agentPicks([{ name: 'Ali', staff_id: 10, suggested: 10 }, { name: 'Omar', staff_id: null, suggested: 11 }, { name: 'Sami', staff_id: null, suggested: null }], { Sami: 12 }), { Ali: 10, Sami: 12 });
+  const o = { kind: 'CALLCENTER', bases: [], base_id: 2, start: '2026-12-27', weeks: 2, rules: {}, day_need: 3,
+    agents: [{ staff_id: 10, ticked: true, left: false, min_day: null }, { staff_id: 12, ticked: true, left: false, min_day: 3 }, { staff_id: 15, ticked: false, left: true, min_day: null }] } as never;
+  const f = buildForm(o);
+  assert.deepEqual(f.agents, { 10: { on: true, min: '' }, 12: { on: true, min: '3' }, 15: { on: false, min: '' } });
+  assert.deepEqual(buildBody('CALLCENTER', f), { kind: 'CALLCENTER', base_id: 2, start: '2026-12-27', weeks: 2, name: '', day_need: 3, agents: [{ staff_id: 10, min_day: null }, { staff_id: 12, min_day: 3 }] });
+  const b = buildForm({ kind: 'BRANCH', bases: [], base_id: null, start: null, weeks: 2, rules: {}, standby_days: ['Thu'] } as never);
+  assert.deepEqual(buildBody('BRANCH', { ...b, weeks: '' }), { kind: 'BRANCH', base_id: null, start: '', weeks: null, name: '', standby_days: ['Thu'] });
 });
