@@ -24,6 +24,14 @@ function periodOf(d, kind) {
 // Filing is due by the last day of the month after the period ends.
 const dueDate = (to) => { const [y, m] = to.split('-').map(Number); return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); };
 
+// Every month of the period has to be closed before it is filed: a change afterwards then goes into a later month, so it is
+// in the next return instead of in none, or in two.
+function openMonths(db, from, to) {
+  const out = [];
+  for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = GL.internal.nextMonth(m)) if (!S.isLocked(db, `${m}-01`)) out.push(m);
+  return out;
+}
+
 function figures(db, from, to) {
   const out = GL.accountFor(db, 'VAT_OUTPUT'), inp = GL.accountFor(db, 'VAT_INPUT');
   const rows = db.prepare(`SELECT l.account_id, l.amount_h, l.vat_box, l.base_h, l.memo, e.id AS entry_id, e.entry_date, e.ref, e.memo AS entry_memo, e.source, e.kind
@@ -59,7 +67,7 @@ function vatReturn(db, user, { from, to } = {}) {
   if (p.to < p.from) throw bad('The period ends before it starts');
   const { figures: f, docs } = figures(db, p.from, p.to);
   const filed = db.prepare("SELECT * FROM vat_returns WHERE status='FILED' AND period_from<=? AND period_to>=?").get(p.to, p.from);
-  return { period: { ...p, kind, due_date: dueDate(p.to) }, figures: f, docs, filed: filed ? { ...filed, boxes: JSON.parse(filed.boxes) } : null,
+  return { period: { ...p, kind, due_date: dueDate(p.to), open_months: p.to < today() ? openMonths(db, p.from, p.to) : [] }, figures: f, docs, filed: filed ? { ...filed, boxes: JSON.parse(filed.boxes) } : null,
     returns: listReturns(db), sales_link: require('./sales').linked(db), can: { file: user.role === 'CFO' && !filed && p.to < today() } };
 }
 function listReturns(db) {
@@ -75,6 +83,8 @@ function fileReturn(db, user, body) {
   if (filed < to) throw bad('The filing date cannot be before the period ends');
   if (filed > today()) throw bad('The filing date cannot be in the future');
   return db.tx(() => {
+    const open = openMonths(db, from, to);
+    if (open.length) throw conflict(`Close these months first: ${open.join(', ')}. A change made after filing would otherwise be in no VAT return, or in two.`);
     GL.sync(db);
     if (db.prepare("SELECT 1 FROM vat_returns WHERE status='FILED' AND period_from<=? AND period_to>=?").get(to, from)) throw conflict('A return covering part of this period is already recorded');
     const { figures: f } = figures(db, from, to);
@@ -84,20 +94,22 @@ function fileReturn(db, user, body) {
     return { id: vid };
   });
 }
+// VAT to pay: the day and the bank account it was paid from. VAT to reclaim: the day and the account ZATCA paid it into.
 function payReturn(db, user, retId, body) {
   cfoOnly(user);
   return db.tx(() => {
     const v = db.prepare('SELECT * FROM vat_returns WHERE id=?').get(id(retId, 'return'));
     if (!v || v.status !== 'FILED') throw notFound('Return not found');
     if (v.paid_date) throw conflict('Already recorded as paid');
-    if (v.net_h <= 0) throw conflict('Nothing is to be paid on this return');
+    if (!v.net_h) throw conflict('Nothing is to be paid on this return');
+    const back = v.net_h < 0;
     const d = reqDate(body.date || today(), 'payment date');
     if (d > today()) throw bad('The date cannot be in the future');
     S.assertOpen(db, d);
     const a = db.prepare('SELECT id, grp, active FROM gl_accounts WHERE id=?').get(id(body.account_id, 'bank account'));
-    if (!a || !a.active || a.grp !== 'CASH') throw bad('Choose the bank account it was paid from');
+    if (!a || !a.active || a.grp !== 'CASH') throw bad(back ? 'Choose the bank account it was paid into' : 'Choose the bank account it was paid from');
     db.prepare('UPDATE vat_returns SET paid_date=?, paid_account_id=?, paid_ref=?, paid_by=?, paid_at=? WHERE id=?').run(d, a.id, str(body.reference, 80), user.id, now(), v.id);
-    audit(db, user, 'VAT_PAID', 'vat_return', v.id, `VAT return ${v.period_from} to ${v.period_to} paid on ${d}: SAR ${sar(v.net_h)}`);
+    audit(db, user, back ? 'VAT_REFUNDED' : 'VAT_PAID', 'vat_return', v.id, `VAT return ${v.period_from} to ${v.period_to} ${back ? 'refund received' : 'paid'} on ${d}: SAR ${sar(Math.abs(v.net_h))}`);
     return { ok: true };
   });
 }
@@ -128,8 +140,8 @@ function glEntries(ctx) {
   for (const v of db.prepare("SELECT * FROM vat_returns WHERE status='FILED'").all()) {
     ctx.add({ source: `VATS:${v.id}`, date: v.filed_date, ref: `VAT ${v.period_from}…${v.period_to}`, memo: `VAT return filed for ${v.period_from} to ${v.period_to}`,
       lines: [{ a: ctx.acc('VAT_OUTPUT'), v: v.output_h }, { a: ctx.acc('VAT_INPUT'), v: -v.input_h }, { a: ctx.acc('VAT_DUE'), v: -v.net_h }] });
-    if (v.paid_date && v.net_h > 0) {
-      ctx.add({ source: `VATP:${v.id}`, date: v.paid_date, ref: `VAT ${v.period_from}…${v.period_to}`, memo: `VAT paid to ZATCA${v.paid_ref ? ` (ref ${v.paid_ref})` : ''}`,
+    if (v.paid_date && v.net_h) {
+      ctx.add({ source: `VATP:${v.id}`, date: v.paid_date, ref: `VAT ${v.period_from}…${v.period_to}`, memo: `${v.net_h > 0 ? 'VAT paid to ZATCA' : 'VAT refund received from ZATCA'}${v.paid_ref ? ` (ref ${v.paid_ref})` : ''}`,
         lines: [{ a: ctx.acc('VAT_DUE'), v: v.net_h }, { a: v.paid_account_id, v: -v.net_h }] });
     }
   }
