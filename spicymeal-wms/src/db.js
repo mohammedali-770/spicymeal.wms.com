@@ -412,6 +412,72 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
   unit_price_h INTEGER NOT NULL CHECK (unit_price_h >= 0),
   UNIQUE (po_id, item_id)
 );
+-- Which suppliers sell each item (position 0 = the usual one), and the quotation requests sent to them on WhatsApp
+CREATE TABLE IF NOT EXISTS item_suppliers (
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  position INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (item_id, supplier_id)
+);
+CREATE INDEX IF NOT EXISTS ix_item_suppliers_supplier ON item_suppliers(supplier_id);
+CREATE TABLE IF NOT EXISTS quote_requests (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- RFQ-YYYY-NNNN
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  status TEXT NOT NULL CHECK (status IN ('OPEN','QUOTED','ORDERED','CLOSED')),
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  quoted_at TEXT,
+  quoted_by INTEGER REFERENCES users(id),
+  lead_days INTEGER,
+  valid_until TEXT,
+  quote_note TEXT,
+  po_id INTEGER REFERENCES purchase_orders(id),
+  closed_at TEXT,
+  closed_by INTEGER REFERENCES users(id),
+  close_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_quote_requests_supplier ON quote_requests(supplier_id, created_at);
+CREATE TABLE IF NOT EXISTS quote_request_items (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quote_requests(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER,                            -- empty: a price only
+  unit_price_h INTEGER,                        -- what the supplier quoted
+  UNIQUE (quote_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_quote_items_item ON quote_request_items(item_id);
+-- BY_HAND: waiting for the manager to send it from their own phone (WhatsApp not connected yet)
+CREATE TABLE IF NOT EXISTS quote_messages (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quote_requests(id),
+  direction TEXT NOT NULL CHECK (direction IN ('OUT','IN')),
+  status TEXT NOT NULL CHECK (status IN ('QUEUED','SENT','FAILED','SKIPPED','BY_HAND','SENT_BY_HAND','RECEIVED')),
+  phone TEXT NOT NULL,
+  body TEXT NOT NULL,
+  params TEXT,                                 -- the slots of the message template; empty for a free answer
+  tries INTEGER NOT NULL DEFAULT 0,
+  next_try_at TEXT,
+  last_error TEXT,
+  wamid TEXT,
+  delivery TEXT,
+  media_id TEXT,                               -- a photo or PDF the supplier sent, until it is copied here
+  media_mime TEXT,
+  media_name TEXT,
+  media_error TEXT,
+  file_name TEXT,
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_quote ON quote_messages(quote_id);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_phone ON quote_messages(phone);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_wamid ON quote_messages(wamid);
+CREATE INDEX IF NOT EXISTS ix_quote_messages_status ON quote_messages(status);
 CREATE TABLE IF NOT EXISTS stock_adjustments (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('WRITE_OFF','SUPPLIER_RETURN','BRANCH_RETURN')),
@@ -2259,7 +2325,8 @@ const LATE_COLUMNS = {
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional
-  suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER'],
+  suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER',
+    'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
   supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)'],
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],

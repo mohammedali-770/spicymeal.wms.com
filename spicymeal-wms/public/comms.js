@@ -656,6 +656,11 @@ function waSteps(template) {
     'أعطِ المفاتيح الأربعة للشخص المسؤول عن الخادم. بعد إعادة التشغيل، فعّل واتساب هنا واضغط <b>أرسل لي رسالة تجريبية</b> (أضف رقمك أولًا في «إشعاراتي»).'];
   return `<ol class="steps" data-noi18n>${(LANG === 'ar' ? ar : en).map((x) => `<li>${x}</li>`).join('')}</ol>`;
 }
+// the wording of the quotation template: the same text as in src/quotes.js, with the three slots
+const WA_QUOTE_TEXT = {
+  ar: 'السلام عليكم، معكم {{1}}.\nنحتاج عرض سعر بشكل عاجل للأصناف التالية: {{2}}.\nيرجى الرد على هذه الرسالة بالسعر وموعد التوريد. رقم الطلب {{3}}، وشكرًا لكم.',
+  en: 'Hello, this is {{1}}.\nWe urgently need a quotation for these items: {{2}}.\nPlease reply to this message with your price and delivery time. Request number {{3}}, thank you.',
+};
 async function AdminWhatsApp(main) {
   const s = await GET('/api/whatsapp');
   const k = s.keys, st = s.settings;
@@ -673,6 +678,15 @@ async function AdminWhatsApp(main) {
         <label class="f">Morning summary at<select class="input" name="digest_hour">${Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + ':00').map((h) => opt(h, h, st.digest_hour)).join('')}</select></label></div>
         <div class="row"><button class="btn primary">Save</button></div></div></form></div>
     <div class="tiles">${stat('SENT', 'Sent')}${stat('QUEUED', 'Waiting to go')}${stat('FAILED', 'Could not send')}${stat('SKIPPED', 'Too old, not sent')}</div>
+    <form class="card" id="waq"><div class="card-h"><h3>Quotation requests to suppliers</h3>${s.quotes_ready.warehouse && s.quotes_ready.factory ? '<span class="badge b-DONE">Connected</span>' : '<span class="badge">Not connected yet</span>'}</div><div class="card-b stack">
+        <div class="muted">When a warehouse or factory manager presses Send on a quotation request, the supplier gets this message. While this is off, managers send the same text from their own phone.</div>
+        <label class="switch"><input type="checkbox" name="quotes_on" ${st.quotes_on ? 'checked' : ''}><span></span><b>Send quotation requests from the company WhatsApp</b></label>
+        <div class="form-grid"><label class="f">Message template name<input class="input" name="quote_template" value="${esc(st.quote_template)}" data-noi18n></label>
+        <label class="f">Language of the message<select class="input" name="quote_lang">${[['ar', 'Arabic'], ['en', 'English']].map(([v, l]) => opt(v, l, st.quote_lang)).join('')}</select></label></div>
+        <div><div class="k">Text to paste in Meta for this template (category Utility)</div><pre class="note" data-noi18n dir="auto" style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${esc(WA_QUOTE_TEXT[st.quote_lang] || WA_QUOTE_TEXT.ar)}</pre></div>
+        <ul class="checklist">${key(k.phone_id, 'WHATSAPP_PHONE_NUMBER_ID', 'the company number, used for both unless they have their own')}</ul>
+        <div class="muted small">${[[s.own_numbers.warehouse, 'WHATSAPP_PHONE_NUMBER_ID_WAREHOUSE', 'optional: a number only for the warehouse'], [s.own_numbers.factory, 'WHATSAPP_PHONE_NUMBER_ID_FACTORY', 'optional: a number only for the factory']].map(([ok, name, what]) => `<div><code data-noi18n>${name}</code> — <span>${what}</span>${ok ? ' · <b>Added</b>' : ''}</div>`).join('')}</div>
+        <div class="row"><button class="btn primary">Save</button></div></div></form>
     <div class="card"><div class="card-h"><h3>How to connect it (done once)</h3></div><div class="card-b">${waSteps(st.template)}
       <div class="note">Meta charges the company per conversation it starts. Messages only go to people who switched WhatsApp on for themselves.</div></div></div>
     <div class="grid2"><div class="card"><div class="card-h"><h3>People who switched it on</h3><span class="badge">${s.people.length}</span></div>
@@ -681,5 +695,7 @@ async function AdminWhatsApp(main) {
         ${s.recent.map((r) => `<tr><td data-noi18n>${fmtTime(r.created_at)}</td><td><span data-noi18n>${esc(r.name)}</span> <span class="muted code">${esc(r.phone)}</span></td><td><span class="badge b-WA-${esc(r.status)}">${esc({ SENT: 'Sent', QUEUED: 'Waiting', FAILED: 'Failed', SKIPPED: 'Not sent' }[r.status] || r.status)}</span>${r.last_error ? `<div class="small muted" data-noi18n>${esc(r.last_error)}</div>` : ''}</td><td>${esc({ sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Failed' }[r.delivery] || '—')}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing sent yet</td></tr>'}</tbody></table></div></div></div></div>`;
   const f = $('#waset', main);
   f.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', f), async () => { await api('PUT', '/api/whatsapp', { enabled: f.enabled.checked, template: f.template.value.trim(), lang: f.lang.value, digest_hour: f.digest_hour.value }); toast('Saved'); router(); }); };
+  const fq = $('#waq', main);
+  fq.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', fq), async () => { await api('PUT', '/api/whatsapp', { quotes_on: fq.quotes_on.checked, quote_template: fq.quote_template.value.trim(), quote_lang: fq.quote_lang.value }); toast('Saved'); router(); }); };
   $('#watest', main)?.addEventListener('click', (e) => busy(e.currentTarget, async () => { const r = await api('POST', '/api/whatsapp/test', {}); toast(r.recent[0]?.status === 'SENT' ? 'Test message sent — check your WhatsApp' : 'Could not send — see Last messages', r.recent[0]?.status !== 'SENT'); router(); }));
 }
