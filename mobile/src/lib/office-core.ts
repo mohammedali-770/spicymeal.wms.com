@@ -5,7 +5,7 @@ export type Tone = 'ok' | 'bad' | 'warn' | 'info' | 'plain' | 'gold';
 // One tile: a number or an amount, what it counts, and the website screen it opens.
 export interface Tile { key: string; value: string; phrase: string; href: string; hot: boolean; vars?: Record<string, string | number> }
 
-const money = (h: number | null | undefined) => (h == null ? '—' : (h / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const money = (h: number | null | undefined) => (h == null ? '—' : ((Math.round(h) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 export { money as sarText };
 
 // Which overview a role gets on the "Overview" screen.
