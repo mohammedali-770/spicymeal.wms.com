@@ -181,6 +181,15 @@ function quoteSafe(html) {
   doc.querySelectorAll('style, link, meta, title, base, script, iframe, object, embed, form').forEach((x) => x.remove());
   doc.querySelectorAll('[style]').forEach((x) => { ['position', 'z-index', 'inset', 'top', 'left', 'right', 'bottom'].forEach((k) => x.style.removeProperty(k)); });
   doc.querySelectorAll('[class], [id]').forEach((x) => { x.removeAttribute('class'); x.removeAttribute('id'); });
+  // the writer is part of the page itself (no sandbox), so nothing in a received email may run there:
+  // no event handlers (onerror, onload...) and no javascript: links, however they are written
+  doc.querySelectorAll('svg, math, noscript, template').forEach((x) => x.remove());
+  doc.body.querySelectorAll('*').forEach((x) => {
+    [...x.attributes].forEach((at) => {
+      const n = at.name.toLowerCase(), v = at.value.replace(/[\u0000-\u0020]/g, '').toLowerCase();
+      if (n.startsWith('on') || (/^(href|src|action|formaction|xlink:href|background|poster)$/.test(n) && /^(javascript|vbscript):/.test(v))) x.removeAttribute(at.name);
+    });
+  });
   return doc.body.innerHTML;
 }
 const quoteHead = (m) => `<p>${esc(tr('On {d}, {w} wrote:').replace('{d}', m.date ? fmtTime(m.date) : '').replace('{w}', whoFull(m.from)))}</p>`;
