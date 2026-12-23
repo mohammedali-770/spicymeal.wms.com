@@ -80,7 +80,7 @@ export default function StaffPerson() {
           {sc.data?.schedules.length ? (
             <Card title={t('Schedules')}>
               {sc.data.schedules.map((x) => (
-                <Pressable key={x.id} onPress={() => router.push({ pathname: '/web', params: { to: `#/staff/schedules/${x.id}?view=person&person=${id}` } })} accessibilityRole="button" style={[os.line, { paddingVertical: 5 }]}>
+                <Pressable key={x.id} onPress={() => router.push({ pathname: '/staff/schedule/[id]', params: { id: String(x.id), view: 'person', person: id } })} accessibilityRole="button" style={[os.line, { paddingVertical: 5 }]}>
                   <View style={{ flex: 1 }}><T size="sm" weight="500">{x.name}</T><T size="xs" muted>{`${fmtDate(x.start_date)} – ${fmtDate(x.end_date)}`}</T></View>
                   <Badge label={t(x.status === 'ARCHIVED' ? 'Put away' : 'In use')} tone={x.status === 'ARCHIVED' ? 'plain' : 'ok'} />
                 </Pressable>
