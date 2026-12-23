@@ -1076,13 +1076,13 @@ function listSuppliers(db) {
   return db.prepare('SELECT id, supplier_name FROM suppliers WHERE active=1 ORDER BY supplier_name').all();
 }
 
-// Without an invoice number: deliveries of the same day, from the same supplier, with exactly the same items and quantities
+// Without an invoice number: other deliveries without one, of the same day, from the same supplier, with exactly the same items and quantities
 // (a different price or expiry date means another delivery).
 function sameDelivery(db, supplierId, wh, date, { clean, prices, expiry }) {
   const lines = db.prepare(`SELECT ri.item_id, ri.quantity, ri.unit_cost_h, (SELECT MAX(l.expiry_date) FROM stock_lots l WHERE l.source_type='SUPPLIER_RECEIPT' AND l.source_id=ri.receipt_id AND l.item_id=ri.item_id) AS expiry
     FROM supplier_receipt_items ri WHERE ri.receipt_id=?`);
   const alike = (a, b) => a == null || b == null || a === b;
-  return db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND warehouse_id=? AND received_date=? ORDER BY id LIMIT 50').all(supplierId, wh, date)
+  return db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND invoice_no IS NULL AND supplier_id=? AND warehouse_id=? AND received_date=? ORDER BY id LIMIT 50').all(supplierId, wh, date)
     .filter((r) => { const l = lines.all(r.id); return l.length === clean.size && l.every((x) => clean.get(x.item_id) === x.quantity && alike(prices.get(x.item_id), x.unit_cost_h) && alike(expiry.get(x.item_id), x.expiry)); }).slice(0, 10);
 }
 // supplier_id (receiving against a purchase order) is used as it is; otherwise the supplier is found or added by name.
