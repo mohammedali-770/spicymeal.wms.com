@@ -48,10 +48,13 @@ export default function StaffCheck() {
           </Card>
           <Card title={`${t('Workplaces to look at')} · ${d.places.length}`}>
             {d.places.length ? d.places.map((p, k) => (
-              <T key={k} size="sm" style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>
-                {p.kind === 'SAME_RANK' ? `${t('The same support priority')} ${p.rank} ${t('is given to')} ${(p.names ?? []).join(comma)}`
-                  : `${p.label} — ${t('Not recorded yet')}: ${(p.missing ?? []).map((m) => t(m)).join(comma)}`}
-              </T>
+              <Pressable key={k} disabled={!p.ref} onPress={() => { if (p.ref) router.push({ pathname: '/staff/place', params: { ref: p.ref } }); }} accessibilityRole={p.ref ? 'button' : undefined}
+                style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>
+                <T size="sm">
+                  {p.kind === 'SAME_RANK' ? `${t('The same support priority')} ${p.rank} ${t('is given to')} ${(p.names ?? []).join(comma)}`
+                    : `${p.label} — ${t('Not recorded yet')}: ${(p.missing ?? []).map((m) => t(m)).join(comma)}`}
+                </T>
+              </Pressable>
             )) : <T muted>{t('Nothing to look at.')}</T>}
           </Card>
         </> : null}

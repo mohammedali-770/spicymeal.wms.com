@@ -76,7 +76,7 @@ export default function StaffImport() {
         </Card>
         <Card title={t('Staffing facts')} bodyStyle={{ gap: space.sm }}>
           <T size="xs" muted>{t('Days off, shifts, branch lists, workplace facts and rules collected in the staffing facts sheet are imported separately.')}</T>
-          <Button small kind="plain" label={t('Import staffing facts')} onPress={() => router.push({ pathname: '/web', params: { to: '#/staff/facts-import' } })} style={{ alignSelf: 'flex-start' }} />
+          <Button small kind="plain" label={t('Import staffing facts')} onPress={() => router.push('/staff/facts-import')} style={{ alignSelf: 'flex-start' }} />
         </Card>
         {problem ? <Note tone="bad">{problem}</Note> : null}
         {ev && s ? <>

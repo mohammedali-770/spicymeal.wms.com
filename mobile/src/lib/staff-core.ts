@@ -5,7 +5,7 @@ import type { NativeRoute } from './orders-core';
 
 export const STAFF_SEE = ['ADMIN'];
 
-// Website links that open these screens natively. Workplaces, rules and schedules come in their own step.
+// Website links that open these screens natively. Schedules come in their own step.
 export function staffRoute(href: string, role: string | undefined): NativeRoute | null {
   if (!STAFF_SEE.includes(role ?? '')) return null;
   const [path, q = ''] = href.split('?');
@@ -16,6 +16,10 @@ export function staffRoute(href: string, role: string | undefined): NativeRoute 
   if (path === '#/staff/check') return { pathname: '/staff/check', params: {} };
   if (path === '#/staff/import') return { pathname: '/staff/import', params: {} };
   if (path === '#/staff/imports') return { pathname: '/staff/imports', params: {} };
+  if (path === '#/staff/places') return { pathname: '/staff/places', params: {} };
+  if (path === '#/staff/place' && params.ref) return { pathname: '/staff/place', params: { ref: params.ref } };
+  if (path === '#/staff/rules') return { pathname: '/staff/rules', params: {} };
+  if (path === '#/staff/facts-import') return { pathname: '/staff/facts-import', params: {} };
   const m = /^#\/staff\/(\d+)(\/edit|\/facts)?$/.exec(path);
   if (m) return m[2] === '/edit' ? { pathname: '/staff/edit', params: { id: m[1] } } : m[2] === '/facts' ? { pathname: '/staff/facts', params: { id: m[1] } } : { pathname: '/staff/[id]', params: { id: m[1] } };
   return null;
@@ -115,3 +119,78 @@ export function utf8(u8: Uint8Array): string {
   }
   return s.charCodeAt(0) === 0xfeff ? s.slice(1) : s;
 }
+
+// ── workplaces, rules and the staffing facts import (step 13b) ──
+export const SF_PATTERN: Record<string, string> = { TWO: 'Day and evening', EVENING: 'Evening only' };
+export const SF_NEED: Record<string, string> = { cashier: 'Cashiers', support: 'Support services', kitchen: 'Kitchen', driver: 'Delivery drivers', agent: 'Call center agents' };
+export const RULE_DAY_BEFORE: [string, string][] = [['NO', 'Not allowed'], ['YES', 'Allowed']];
+export const RULE_FAIR: [string, string][] = [['YES', 'Yes'], ['STRICT', 'Yes, never the same weekday twice or two in a row'], ['NO', 'No']];
+export const RULE_DOUBLE: [string, string][] = [['NO', 'Never'], ['SAME', 'Only at the same branch'], ['YES', 'Allowed']];
+export const RULE_KW: [string, string][] = [['NO', 'Never'], ['NEED_SS', 'Yes, and the branch then needs support'], ['YES', 'Yes']];
+
+export interface DayHours { open?: string; close?: string; closed?: boolean }
+export interface PlaceRow { ref: string; label: string; branch: boolean; active: boolean; staff: number; shift_pattern: string | null; day_start: string | null; day_end: string | null;
+  eve_start: string | null; eve_end: string | null; hours: Record<string, DayHours>; needs: Record<string, number>; busy: Record<string, number>; ss_rank: number | null; note: string | null }
+export interface PlacePage extends PlaceRow { days: string[]; need_roles: string[] }
+export interface RulesPage { rules: Record<string, string | number | string[] | null>; days: string[];
+  items: { id: number; text: string; status: 'OPEN' | 'DONE'; answer: string | null; created_at: string; closed_at: string | null; closed_by_name: string | null }[] }
+
+/** A workplace's own shift times, on one line. */
+export const shiftTimes = (p: { day_start: string | null; day_end: string | null; eve_start: string | null; eve_end: string | null }) =>
+  [p.day_start && `${p.day_start}–${p.day_end ?? ''}`, p.eve_start && `${p.eve_start}–${p.eve_end ?? ''}`].filter(Boolean).join(' · ');
+
+/** A workplace as an editable form: every value a string, empty = not recorded. */
+export interface PlaceForm { shift_pattern: string; ss_rank: string; day_start: string; day_end: string; eve_start: string; eve_end: string; note: string;
+  hours: Record<string, { open: string; close: string; closed: boolean }>; needs: Record<string, string>; busy: Record<string, string> }
+export function placeForm(p: PlacePage): PlaceForm {
+  const s = (v: unknown) => (v == null ? '' : String(v));
+  return { shift_pattern: s(p.shift_pattern), ss_rank: s(p.ss_rank), day_start: s(p.day_start), day_end: s(p.day_end), eve_start: s(p.eve_start), eve_end: s(p.eve_end), note: s(p.note),
+    hours: Object.fromEntries(p.days.map((d) => [d, { open: s(p.hours[d]?.open), close: s(p.hours[d]?.close), closed: !!p.hours[d]?.closed }])),
+    needs: Object.fromEntries(p.need_roles.flatMap((r) => ['day', 'eve'].map((x) => [`${r}_${x}`, s(p.needs[`${r}_${x}`])]))),
+    busy: Object.fromEntries(p.days.map((d) => [d, s(p.busy[d])])) };
+}
+/** Rules as an editable form. */
+export const RULE_TEXT = ['off_per_week', 'min_rest_hours', 'max_days_in_row', 'day_before_off', 'fair_day', 'double', 'kw_cashier', 'day_start', 'day_end', 'eve_start', 'eve_end',
+  'full_start', 'full_end', 'cover_order', 'ramadan', 'other'] as const;
+export type RulesForm = Record<(typeof RULE_TEXT)[number], string> & { no_off_days: string[] };
+export function rulesForm(r: RulesPage['rules']): RulesForm {
+  const f = Object.fromEntries(RULE_TEXT.map((k) => [k, r[k] == null ? '' : String(r[k])])) as unknown as RulesForm;
+  f.no_off_days = Array.isArray(r.no_off_days) ? [...r.no_off_days] : [];
+  return f;
+}
+/** A whole number in a range, or empty; anything else is a problem to show before saving. */
+export const badWhole = (v: string, min: number, max: number) => v.trim() !== '' && !(/^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max);
+
+/** Sorts the staffing facts sheet's files the way the website does: people, added people, workplaces, rules, branch shifts. */
+export interface FactsFile { name: string; dir?: string; data: unknown }
+export interface FactsBody { people: { staff_no: string; data: unknown }[]; extras: unknown[]; places: { name: string; data: unknown }[]; patterns: { name: string; two: boolean }[]; rules: Record<string, unknown> | null; open_items: string[] }
+export function sortFacts(files: FactsFile[]): { body: FactsBody; skipped: string[] } {
+  const body: FactsBody = { people: [], extras: [], places: [], patterns: [], rules: null, open_items: [] }, skipped: string[] = [];
+  for (const f of files) {
+    const d = f.data as Record<string, unknown> | null;
+    const base = f.name.replace(/\.json$/i, ''), dir = f.dir ?? '';
+    if (!d || typeof d !== 'object' || Array.isArray(d)) { skipped.push(f.name); continue; }
+    if (Array.isArray(d.open_items)) body.open_items.push(...d.open_items.filter((x): x is string => typeof x === 'string'));
+    const br = d.branches as unknown[] | undefined;
+    if (Array.isArray(br) && br.every((b) => b && typeof (b as { name?: unknown }).name === 'string')) {
+      body.patterns.push(...(br as { name: string; two?: unknown }[]).filter((b) => typeof b.two === 'boolean').map((b) => ({ name: b.name, two: b.two as boolean })));
+      continue;
+    }
+    if (Array.isArray(d.open_items)) continue;
+    const isRules = dir === 'rules' || 'off_per_week' in d || 'no_off_days' in d || 'cover_order' in d;
+    const isPlace = dir === 'branches' || 'ss_rank' in d || Object.keys(d).some((k) => /^(busy_|need_|open_|close_|closed_)/.test(k));
+    const isExtra = dir === 'extra' || ('no' in d && 'n' in d);
+    if (isRules) body.rules = { ...(body.rules ?? {}), ...d };
+    else if (isExtra) body.extras.push(d);
+    else if (isPlace) body.places.push({ name: base, data: d });
+    else body.people.push({ staff_no: base, data: d });
+  }
+  return { body, skipped };
+}
+export interface FactsImportPerson { staff_no?: string; name?: string; place?: string; outcome: string; errors: string[]; changes?: Change[]; notes?: string[]; pending?: boolean }
+export interface FactsImportCheck {
+  summary: { people_changed: number; people_same: number; added: number; places_changed: number; rules_changed: number; people_rejected: number; questions: number };
+  people: FactsImportPerson[]; extras: FactsImportPerson[]; places: { name: string; errors: string[]; changes?: Change[] }[]; rules: Change[]; rules_error?: string[] | null; items: string[];
+  unknown_places: { key: string; name: string }[]; branches: { id: number; branch_name: string }[] }
+/** Whether the import has anything to save and nothing left to choose. */
+export const factsReady = (ev: FactsImportCheck) => !ev.unknown_places.length && ev.summary.people_changed + ev.summary.added + ev.summary.places_changed + ev.summary.rules_changed + ev.summary.questions > 0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkWhy, factsBody, factsForm, listOf, sameForm, staffRoute, staffRows, toggle, utf8, type Facts } from '../src/lib/staff-core.ts';
+import { badWhole, checkWhy, factsBody, factsForm, factsReady, listOf, placeForm, rulesForm, sameForm, shiftTimes, sortFacts, staffRoute, staffRows, toggle, utf8, type Facts, type FactsImportCheck } from '../src/lib/staff-core.ts';
 
 test('staff: website links open the native screens for the administrator only', () => {
   assert.deepEqual(staffRoute('#/staff?status=left', 'ADMIN'), { pathname: '/staff', params: { status: 'left' } });
@@ -11,7 +11,12 @@ test('staff: website links open the native screens for the administrator only', 
   assert.equal(staffRoute('#/staff/check', 'ADMIN')?.pathname, '/staff/check');
   assert.equal(staffRoute('#/staff/import', 'ADMIN')?.pathname, '/staff/import');
   assert.equal(staffRoute('#/staff/imports', 'ADMIN')?.pathname, '/staff/imports');
-  assert.equal(staffRoute('#/staff/places', 'ADMIN'), null); // its own step
+  assert.equal(staffRoute('#/staff/places', 'ADMIN')?.pathname, '/staff/places');
+  assert.deepEqual(staffRoute('#/staff/place?ref=b2', 'ADMIN'), { pathname: '/staff/place', params: { ref: 'b2' } });
+  assert.equal(staffRoute('#/staff/place', 'ADMIN'), null);
+  assert.equal(staffRoute('#/staff/rules', 'ADMIN')?.pathname, '/staff/rules');
+  assert.equal(staffRoute('#/staff/facts-import', 'ADMIN')?.pathname, '/staff/facts-import');
+  assert.equal(staffRoute('#/staff/schedules', 'ADMIN'), null); // its own step
   assert.equal(staffRoute('#/staff', 'HR_MANAGER'), null);
   assert.equal(staffRoute('#/staff', 'CFO'), null);
 });
@@ -58,4 +63,49 @@ test('staff: the owner file is read under any of its names, from UTF-8 bytes', (
   assert.equal(rows[1].name, 'Sara');
   assert.throws(() => staffRows(null), /not a staff list/);
   assert.equal(utf8(new TextEncoder().encode('😀 ok')), '😀 ok');
+});
+
+test('staff: a workplace and the rules become forms where empty means not recorded', () => {
+  const p = placeForm({ ref: 'b2', label: 'Awamiyah', branch: true, active: true, staff: 3, shift_pattern: 'EVENING', day_start: null, day_end: null, eve_start: '17:00', eve_end: '01:00',
+    hours: { Fri: { closed: true }, Sat: { open: '12:00', close: '02:00' } }, needs: { cashier_eve: 2 }, busy: { Thu: 1 }, ss_rank: 2, note: null, days: ['Fri', 'Sat', 'Thu'], need_roles: ['cashier'] });
+  assert.equal(p.shift_pattern, 'EVENING');
+  assert.equal(p.ss_rank, '2');
+  assert.deepEqual(p.hours.Fri, { open: '', close: '', closed: true });
+  assert.deepEqual(p.hours.Sat, { open: '12:00', close: '02:00', closed: false });
+  assert.deepEqual(p.needs, { cashier_day: '', cashier_eve: '2' });
+  assert.deepEqual(p.busy, { Fri: '', Sat: '', Thu: '1' });
+  assert.equal(shiftTimes({ day_start: null, day_end: null, eve_start: '17:00', eve_end: '01:00' }), '17:00–01:00');
+  const r = rulesForm({ off_per_week: 1, no_off_days: ['Thu'], fair_day: 'YES', double: null });
+  assert.equal(r.off_per_week, '1');
+  assert.equal(r.double, '');
+  assert.equal(r.cover_order, '');
+  assert.deepEqual(r.no_off_days, ['Thu']);
+  assert.equal(badWhole('', 0, 7), false);
+  assert.equal(badWhole('8', 0, 7), true);
+  assert.equal(badWhole('1.5', 0, 7), true);
+  assert.equal(badWhole(' 3 ', 0, 7), false);
+});
+
+test('staff: the staffing facts files are sorted like the website does', () => {
+  const { body, skipped } = sortFacts([
+    { name: 'S001.json', data: { days_off: 'Fri' } },
+    { name: 'Awamiyah.json', data: { ss_rank: 2 } },
+    { name: 'rules.json', data: { off_per_week: 1 } },
+    { name: 'more.json', data: { cover_order: 'A then B' } },
+    { name: 'open_items.json', data: { open_items: ['Q1'], cover_order: 'only a question file' } },
+    { name: 'added.json', data: { no: 'X9', n: 'New person' } },
+    { name: 'schedule.json', data: { branches: [{ name: 'Safwa', two: true }, { name: 'Qudaih' }], open_items: ['Q2'] } },
+    { name: 'list.json', data: [1, 2] },
+  ]);
+  assert.deepEqual(body.people, [{ staff_no: 'S001', data: { days_off: 'Fri' } }]);
+  assert.deepEqual(body.places, [{ name: 'Awamiyah', data: { ss_rank: 2 } }]);
+  assert.deepEqual(body.rules, { off_per_week: 1, cover_order: 'A then B' }); // a file with open_items carries questions only
+  assert.deepEqual(body.extras, [{ no: 'X9', n: 'New person' }]);
+  assert.deepEqual(body.patterns, [{ name: 'Safwa', two: true }]);
+  assert.deepEqual(body.open_items, ['Q1', 'Q2']);
+  assert.deepEqual(skipped, ['list.json']);
+  const ev = { summary: { people_changed: 0, people_same: 3, added: 0, places_changed: 0, rules_changed: 0, people_rejected: 0, questions: 0 }, unknown_places: [] } as unknown as FactsImportCheck;
+  assert.equal(factsReady(ev), false);
+  assert.equal(factsReady({ ...ev, summary: { ...ev.summary, questions: 1 } }), true);
+  assert.equal(factsReady({ ...ev, summary: { ...ev.summary, added: 1 }, unknown_places: [{ key: 'x', name: 'X' }] }), false);
 });

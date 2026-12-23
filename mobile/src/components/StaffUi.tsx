@@ -2,15 +2,16 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { DateTimeField } from '@/components/DateTimeField';
 import { Chips, os } from '@/components/OrdersUi';
-import { T } from '@/components/ui';
+import { Button, T } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
-type StaffPage = '/staff' | '/staff/check' | '/staff/import' | '/staff/imports';
-// Workplaces, rules and schedules are not native yet: these still open the website's pages.
-type WebPage = '#/staff/places' | '#/staff/rules' | '#/staff/schedules';
-const PAGES: [StaffPage | WebPage, string][] = [['/staff', 'Staff list'], ['/staff/check', 'Facts check'], ['#/staff/places', 'Workplaces'], ['#/staff/rules', 'Rules'],
+type StaffPage = '/staff' | '/staff/check' | '/staff/import' | '/staff/imports' | '/staff/places' | '/staff/rules';
+// Schedules are not native yet: they still open the website's page.
+type WebPage = '#/staff/schedules';
+const PAGES: [StaffPage | WebPage, string][] = [['/staff', 'Staff list'], ['/staff/check', 'Facts check'], ['/staff/places', 'Workplaces'], ['/staff/rules', 'Rules'],
   ['#/staff/schedules', 'Schedules'], ['/staff/import', 'Import'], ['/staff/imports', 'Import history']];
 
 export function StaffNav({ cur }: { cur: StaffPage }) {
@@ -55,3 +56,17 @@ const s = StyleSheet.create({
   on: { backgroundColor: color.accent, borderColor: color.accent },
 });
 export const ss = { gap: space.sm };
+
+/** A time that may be "not recorded": a button to set it, then the phone's picker and a way to clear it. */
+export function TimeOrNone({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const { t } = useSession();
+  return (
+    <View style={[os.line, { gap: space.sm }]}>
+      <T size="sm" color={color.ink2} style={{ flex: 1 }}>{label}</T>
+      {value ? <>
+        <DateTimeField mode="time" label={label} value={value} onChange={onChange} />
+        <Button small kind="plain" icon="close" label={t('Clear')} onPress={() => onChange('')} />
+      </> : <Button small kind="plain" icon="time-outline" label={t('Set the time')} onPress={() => onChange('12:00')} />}
+    </View>
+  );
+}
