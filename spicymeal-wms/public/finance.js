@@ -605,7 +605,7 @@ const ACTION_NAME = {
   CHANGE_REQUESTED: 'Change requested', CHANGE_WITHDRAWN: 'Change request withdrawn', COMPANY_UPDATED: 'Company details changed', COST_CENTERS_IMPORTED: 'Cost centers imported',
   COST_CENTER_CHANGED: 'Cost center changed', COST_CHANGED: 'Item costs changed', CUSTOMER_CREATED: 'Customer added', CUSTOMER_CREDIT: 'Credit note issued',
   CUSTOMER_INVOICE: 'Customer invoice issued', CUSTOMER_INVOICE_CANCELLED: 'Customer invoice cancelled', CUSTOMER_RECEIPT: 'Money received from a customer',
-  CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
+  CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',

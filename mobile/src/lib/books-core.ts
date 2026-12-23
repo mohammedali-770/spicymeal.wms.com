@@ -13,7 +13,7 @@ export const GL_KIND_LABEL: Record<string, string> = { AUTO: 'Automatic', MANUAL
 export const SOURCE_LABEL: Record<string, string> = {
   SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
   BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROP: 'Recurring payment', ROPX: 'Payment reversed',
-  BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid',
+  BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', CF: 'Money paid back to a customer', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid',
 };
 // the profit and loss, top to bottom: sections and the subtotals between them
 export type PlStep = { sec: string } | { line: string; label: string };
@@ -67,7 +67,7 @@ export function sourceLink(e: { journal_id: number | null; source: string | null
   if (e.journal_id) return `#/journals/${e.journal_id}`;
   const [k, a] = String(e.source ?? '').split(':');
   return ({ SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
-    CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
+    CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', CF: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
     GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' } as Record<string, string>)[k] ?? '';
 }
 
@@ -255,7 +255,7 @@ export interface FaDetail extends FaAsset { schedule: { month: string; amount_h:
 // ── customers (receivables) ──
 export const AR_TABS: [string, string][] = [['customers', 'Customers'], ['invoices', 'Invoices'], ['receipts', 'Money received'], ['aging', 'Aging']];
 export const AGING: [string, string][] = [['current', 'Not due yet'], ['d30', '1–30 days late'], ['d60', '31–60 days'], ['d90', '61–90 days'], ['older', 'Over 90 days']];
-export const ST_KIND: Record<string, string> = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received' };
+export const ST_KIND: Record<string, string> = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received', REFUND: 'Money paid back' };
 export interface Customer {
   id: number; name: string; vat_number: string | null; cr_number: string | null; contact_name: string | null; phone: string | null; email: string | null; address: string | null;
   credit_days: number | null; credit_limit_h: number | null; active: number; owed_h: number; overdue_h: number; open_invoices: number;
@@ -266,9 +266,9 @@ export interface Company { company_name?: string; company_name_ar?: string; addr
 export interface CustInvoice extends CustInvoiceRow {
   lines: CustLine[]; notes: string | null; branch_name: string | null; credit_of: number | null; credit_of_number: string | null; cancel_reason: string | null;
   receipts: { id: number; number: string; receipt_date: string; status: string; amount_h: number }[]; credits: { id: number; number: string; invoice_date: string; total_h: number; status: string }[];
-  company: Company; customer: Customer; can: { cancel: boolean; credit: boolean };
+  creditable_h?: number; company: Company; customer: Customer; can: { cancel: boolean; credit: boolean };
 }
-export interface CustReceipt { id: number; number: string; receipt_date: string; customer_id: number; customer_name: string; amount_h: number; allocated_h: number; status: string; reference: string | null; account_code: string; account_en: string; account_ar: string | null }
+export interface CustReceipt { id: number; number: string; receipt_date: string; customer_id: number; customer_name: string; amount_h: number; allocated_h: number; refunded_h?: number; status: string; reference: string | null; account_code: string; account_en: string; account_ar: string | null }
 export interface AgingRow { customer_id: number; customer_name: string; total_h: number; unapplied_h: number; current: number; d30: number; d60: number; d90: number; older: number }
 export interface Aging { date: string; rows: AgingRow[]; totals: Record<string, number> }
 export interface Statement { customer: Customer; from: string | null; to: string; opening_h: number; closing_h: number; moves: { date: string; ref: string; kind: string; id: number; amount_h: number; balance_h: number; einvoice_no?: string | null; reference?: string | null }[]; company: Company }

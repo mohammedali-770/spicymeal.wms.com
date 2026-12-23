@@ -186,6 +186,8 @@ Each person has their own login and sees only the applications and screens their
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+  A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
+  what is paid back (website). A credit note can't be dated in the future.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
 - **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
