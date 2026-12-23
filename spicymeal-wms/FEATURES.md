@@ -213,6 +213,14 @@ Each person has their own login and sees only the applications and screens their
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
+- **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
+  Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
+  fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
+  refunds, Moyasar's fees and VAT, by branch and by card. It checks the invoice against the list, the fee rates, payments that
+  come twice, whether the invoice carries our VAT number, and whether the money is in the bank statements brought in.
+  The CFO and administrator also see the payments against the app's orders in LazyWait: payments without an order, orders
+  marked as paid online that Moyasar has not paid out, and cancelled orders whose money was not given back. Customer names,
+  phones and emails in Moyasar's list are never sent or kept. Nothing is booked from it.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
