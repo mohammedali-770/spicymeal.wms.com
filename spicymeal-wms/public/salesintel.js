@@ -171,7 +171,7 @@ function siFilters(q, P, tab) {
 }
 function siPeriodNote(P) {
   const R = P.range;
-  const lag = R.lagging ? `<div class="note warn"><span>LazyWait data reaches only</span> ${siD(R.data_to)}<span>. The days after it are missing, not zero.</span></div>` : '';
+  const lag = R.lagging ? `<div class="note warn"><span>LazyWait data reaches only</span> ${siD(R.last_complete_biz_date)}<span>. The days after it are missing, not zero.</span></div>` : '';
   const cuts = new Set((siMeta.branches || []).filter((b) => !b.ignored).map((b) => b.cutoff_hour));
   return `<div class="si-period muted"><span>Period:</span> <b data-noi18n>${esc(siRange(P.from, P.to))}</b> (<span data-noi18n>${P.days}</span> <span>days</span>)
     ${P.cmp ? ` · <span>compared with</span> <span data-noi18n>${esc(siRange(P.cmp.from, P.cmp.to))}</span>` : ''}
