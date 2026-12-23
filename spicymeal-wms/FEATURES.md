@@ -121,6 +121,16 @@ Each person has their own login and sees only the applications and screens their
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
+- **Item suppliers.** Each item has its suppliers, with a WhatsApp number and a contact person. The first one is the usual
+  supplier and is used for suggested orders. Filled in by the managers or the administrator, one by one, from past
+  deliveries, or from an Excel file.
+- **Quotation requests on WhatsApp.** From a low item, the suggested orders or an empty form, the warehouse or factory
+  manager picks items and presses Send; every chosen supplier gets one message with only the items they sell. Nothing goes
+  out on its own. Answers (text, photos, PDFs) come back into the request, the manager can answer within 24 hours, saves the
+  price, compares it with the last price paid and other suppliers, and turns it into a purchase order.
+  - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
+    Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
+    the same text from their own phone, and enters the price from there.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
@@ -585,6 +595,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
   are posted to the books automatically.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
+  is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
+  current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
+  can read it; employees see their own. The final settlement warns when custody is still out, but does not deduct it. It
+  is separate from sales cash and is not posted to the books. A mistake is cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
