@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, SectionTitle, SourceTag, T, TopBar, ui } from '@/components/ui';
 import type { DriverRoute, Line, Pickup, Stop } from '@/lib/api';
+
+const stopKey = (o: Stop) => `${o.branch_id}-${o.order_date}`;
 import { fmtDate } from '@/lib/format';
 import { applyPending } from '@/lib/queue';
 import { useSession } from '@/lib/session';
@@ -46,7 +48,7 @@ export default function DriverToday() {
       } finally { setBusy(null); }
     };
     const load = (p: Pickup) => {
-      Alert.alert(t('Everything loaded?'), t('{n} orders will be marked as on the way.', { n: p.order_ids.length }), [
+      Alert.alert(t('Everything loaded?'), t('The orders for {name} will be marked as on the way.', { name: p.branches.join(' · ') }), [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Yes, loaded'), onPress: () => act(`load-${p.warehouse_id}-${p.order_date}`, { method: 'POST', path: '/api/driver/pickup', body: { source: p.warehouse_id, date: p.order_date }, label: 'Loaded' }, 'Loaded — on the way') },
       ]);
@@ -54,7 +56,7 @@ export default function DriverToday() {
     const deliver = (o: Stop) => {
       Alert.alert(t('Delivered to {name}?', { name: o.branch_name }), t('The branch will count and confirm the quantities.'), [
         { text: t('Cancel'), style: 'cancel' },
-        { text: t('Yes, delivered'), onPress: () => act(`deliver-${o.id}`, { method: 'POST', path: `/api/driver/orders/${o.id}/delivered`, body: {}, label: `Delivered to ${o.branch_name}` }, 'Delivered') },
+        { text: t('Yes, delivered'), onPress: () => act(`deliver-${stopKey(o)}`, { method: 'POST', path: '/api/driver/stops/delivered', body: { branch_id: o.branch_id, date: o.order_date }, label: `Delivered to ${o.branch_name}` }, 'Delivered') },
       ]);
     };
     const factory = (code: string) => code?.toUpperCase().startsWith('F');
@@ -89,12 +91,13 @@ export default function DriverToday() {
             title={<View style={[ui.row, { flexShrink: 1 }]}><SourceTag code={p.source_code} /><T size="md" weight="600" style={{ flexShrink: 1 }}>{factory(p.source_code) ? t('Load at the factory') : t('Load at the warehouse')}</T></View>}
             right={<T size="sm" muted>{fmtDate(p.order_date)}</T>}
           >
+            <T muted>{t('Sections: {list}', { list: p.sections.join(' · ') })}</T>
             <T muted>{t('For: {name}', { name: p.branches.join(' · ') })}</T>
             <Lines lines={p.totals} />
             <CardDivider />
             <Button
               icon="checkmark"
-              label={p.order_ids.length === 1 ? t('Loaded — 1 order') : t('Loaded — {n} orders', { n: p.order_ids.length })}
+              label={p.branches.length === 1 ? t('Loaded — 1 branch') : t('Loaded — {n} branches', { n: p.branches.length })}
               busy={busy === `load-${p.warehouse_id}-${p.order_date}`}
               onPress={() => load(p)}
             />
@@ -104,15 +107,15 @@ export default function DriverToday() {
         <SectionTitle extra={todo.length ? <T size="lg" muted>({t('{n} to go', { n: todo.length })})</T> : null}>
           {r.pickups.length ? '2 · ' : ''}{t('Deliveries')}
         </SectionTitle>
-        {todo.length ? todo.map((o) => <StopCard key={o.id} o={o} today={r.today} busy={busy === `deliver-${o.id}`} onDeliver={() => deliver(o)} />)
+        {todo.length ? todo.map((o) => <StopCard key={stopKey(o)} o={o} today={r.today} busy={busy === `deliver-${stopKey(o)}`} onDeliver={() => deliver(o)} />)
           : <Card><T muted style={{ textAlign: 'center' }}>{t('Nothing left to deliver.')}</T></Card>}
 
         {done.length ? (
           <Card title={t('Delivered today')} right={<T size="sm" muted>{done.length}</T>} bodyStyle={{ paddingVertical: 0, gap: 0 }}>
             {done.map((o, i) => (
-              <View key={o.id} style={[ui.row, s.doneRow, i > 0 && s.rowLine]}>
+              <View key={stopKey(o)} style={[ui.row, s.doneRow, i > 0 && s.rowLine]}>
                 <T weight="600" color={color.ink3} style={ui.grow} numberOfLines={1}>{o.branch_name}</T>
-                <SourceTag code={o.source_code} />
+                <T size="sm" muted numberOfLines={1} style={{ flexShrink: 1 }}>{o.parts.map((x) => x.section).join(' · ')}</T>
                 <T muted style={{ minWidth: 44, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{o.delivered_at ? hhmm(o.delivered_at) : '✓'}</T>
               </View>
             ))}
@@ -133,7 +136,9 @@ export default function DriverToday() {
 function StopCard({ o, today, busy, onDeliver }: { o: Stop; today: string; busy: boolean; onDeliver: () => void }) {
   const { t, lang } = useSession();
   const [open, setOpen] = useState(o.stage === 'ON_THE_WAY');
-  const units = o.lines.reduce((a, l) => a + l.quantity, 0);
+  const units = o.parts.reduce((a, x) => a + x.lines.reduce((b, l) => b + l.quantity, 0), 0);
+  const items = o.parts.reduce((a, x) => a + x.lines.length, 0);
+  const canDeliver = o.parts.some((x) => x.stage === 'ON_THE_WAY');
   return (
     <Card
       title={(
@@ -142,18 +147,25 @@ function StopCard({ o, today, busy, onDeliver }: { o: Stop; today: string; busy:
             <T size="sm" weight="700" color="#fff">{o.sequence}</T>
           </LinearGradient>
           <T size="md" weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{o.branch_name}</T>
-          <SourceTag code={o.source_code} />
         </View>
       )}
       right={<Badge tone={o.stage === 'TO_LOAD' ? 'warn' : 'teal'} label={o.stage === 'TO_LOAD' ? t('To load') : t('On the way')} />}
     >
+      <View style={[ui.row, { flexWrap: 'wrap', gap: 6 }]}>
+        {o.parts.map((x) => <View key={x.id} style={[ui.row, s.chip]}><SourceTag code={x.source_code} /><T size="sm">{x.section}</T></View>)}
+      </View>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8} style={[ui.row, { gap: 6 }]}>
         <T size="xs">{open ? '▼' : lang === 'ar' ? '◀' : '▶'}</T>
-        <T weight="600">{t('{n} items · {u} units', { n: o.lines.length, u: units })}{o.order_date !== today ? ` · ${fmtDate(o.order_date)}` : ''}</T>
+        <T weight="600">{t('{n} items · {u} units', { n: items, u: units })}{o.order_date !== today ? ` · ${fmtDate(o.order_date)}` : ''}</T>
       </Pressable>
-      {open ? <Lines lines={o.lines} /> : null}
+      {open ? o.parts.map((x) => (
+        <View key={x.id}>
+          <T size="sm" muted style={{ marginTop: 6 }}>{x.section}{x.stage === 'TO_LOAD' ? ` — ${t('not loaded yet')}` : ''}</T>
+          <Lines lines={x.lines} />
+        </View>
+      )) : null}
       <CardDivider />
-      {o.stage === 'ON_THE_WAY'
+      {canDeliver
         ? <Button kind="dark" label={t('Delivered to {name}', { name: o.branch_name })} busy={busy} onPress={onDeliver} />
         : <T muted>{t('Load it at the pickup first.')}</T>}
     </Card>
@@ -185,4 +197,5 @@ const s = StyleSheet.create({
   line: { paddingVertical: 9 },
   rowLine: { borderTopWidth: 1, borderTopColor: color.line },
   doneRow: { paddingVertical: 12, gap: space.md },
+  chip: { gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: color.panel2, borderWidth: 1, borderColor: color.line },
 });

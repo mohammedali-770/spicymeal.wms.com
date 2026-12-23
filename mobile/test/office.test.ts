@@ -42,6 +42,7 @@ test('accounts and CFO: the website tiles, in its order, with its conditions', (
   assert.equal(cfo.find((x) => x.key === 'month')!.href, '#/summary?from=2026-12-01&to=2026-12-22');
   assert.equal(financeTiles(fin(), false, month).find((x) => x.key === 'ready')!.value, '2');
   assert.equal(sarText(null), '—');
+  assert.equal(sarText(-0.4), '0.00', 'a rounding crumb is not shown as minus zero');
 });
 
 test('HR: the board, what waits and the last payroll', () => {

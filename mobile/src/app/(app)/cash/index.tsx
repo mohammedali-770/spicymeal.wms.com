@@ -14,7 +14,7 @@ import { Failed, os } from '@/components/OrdersUi';
 import { DateRange } from '@/components/StockUi';
 import { Badge, Button, Card, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
-import { fmtDate } from '@/lib/format';
+import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { bankLabel, cashTiles, chosenSum, countCheck, sarText, type CashView, type Handover, type Waiting } from '@/lib/office-core';
 import { useSession } from '@/lib/session';
@@ -120,7 +120,7 @@ function Receive({ w, rec, onDone }: { w: Waiting; rec: boolean; onDone: () => v
           {rec ? <Ionicons name={on2 ? 'checkbox' : 'square-outline'} size={20} color={on2 ? color.accent : color.ink3} /> : null}
           <View style={{ flex: 1 }}>
             <T size="sm" weight="600">{fmtDate(c.business_date)}</T>
-            <T size="xs" muted>{[c.terminal, c.cashier, c.closed_at].filter(Boolean).join(' · ')}</T>
+            <T size="xs" muted>{[c.terminal, c.cashier, c.closed_at ? fmtDateTime(c.closed_at) : null].filter(Boolean).join(' · ')}</T>
           </View>
           <T weight="600">{sarText(c.cash_h)}</T>
         </>;

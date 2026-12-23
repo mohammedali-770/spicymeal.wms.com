@@ -5966,6 +5966,12 @@ const AR: Record<string, string> = {
   // A link with no screen in the app (the website view is gone)
   'Not in the app': 'غير موجودة في التطبيق',
   'This link has no screen in the app. Open it from the menu, or on the website on a computer.': 'هذا الرابط ليس له شاشة في التطبيق. افتحه من القائمة، أو من الموقع على الكمبيوتر.',
+  // The driver's route by stop and section (the server's change of 20 Dec)
+  'The orders for {name} will be marked as on the way.': 'ستُسجَّل طلبات {name} على أنها في الطريق.',
+  'Sections: {list}': 'الأقسام: {list}',
+  'Loaded — 1 branch': 'تم التحميل — فرع واحد',
+  'Loaded — {n} branches': 'تم التحميل — {n} فروع',
+  'not loaded yet': 'لم يُحمَّل بعد',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.
