@@ -268,7 +268,7 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
-- Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
+- Every screen is native; the app has no website view (see "Every feature of the website" below).
 
 ## Run it
 
@@ -318,6 +318,8 @@ Microphone and "draw over other apps" are blocked because the app does not use t
 
 Every role gets an **Applications** tab that lists the same applications and screens as the website's launcher
 (`src/lib/apps.json`, copied from the website with `npm run gen:apps`; a test fails when the copy is out of date).
-Screens built into the app open natively (see `NATIVE` in `src/components/Launcher.tsx`). Every other screen opens
-the website inside the app, already signed in: the app asks `POST /api/app/web-link` for a one-minute, one-use link,
-and `GET /api/app/open` turns it into a normal website session. When a screen is rebuilt natively, add it to `NATIVE`.
+Every screen is native: `nativeRoute` in `src/lib/route-core.ts` matches a website link (a menu entry or a
+notification's link) to its app screen, and `test/route.test.ts` fails if any role's screen has none. The app has no
+website view: a link with no screen opens a plain "Not in the app" page. Email bodies and HTML previews still use
+`react-native-webview`, with JavaScript off and outside links opened in the phone's browser. When the website gets a
+new screen, build it natively and add its link to the part's route function.

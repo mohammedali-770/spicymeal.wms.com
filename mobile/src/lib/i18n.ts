@@ -5963,6 +5963,9 @@ const AR: Record<string, string> = {
   'Final exit': 'خروج نهائي',
   'Licence or certificate renewal': 'تجديد رخصة أو شهادة',
   'Vehicle papers': 'وثائق المركبات',
+  // A link with no screen in the app (the website view is gone)
+  'Not in the app': 'غير موجودة في التطبيق',
+  'This link has no screen in the app. Open it from the menu, or on the website on a computer.': 'هذا الرابط ليس له شاشة في التطبيق. افتحه من القائمة، أو من الموقع على الكمبيوتر.',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.

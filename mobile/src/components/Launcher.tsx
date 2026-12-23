@@ -6,39 +6,12 @@ import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Screen as ScreenView, T, TopBar, ui } from '@/components/ui';
-import { ordersRoute } from '@/lib/orders-core';
-import { stockRoute } from '@/lib/stock-core';
-import { buyRoute } from '@/lib/buy-core';
-import { mailRoute } from '@/lib/mail-core';
-import { maintRoute } from '@/lib/maint-reg-core';
-import { hrRoute } from '@/lib/hr-core';
-import { payRoute } from '@/lib/pay-core';
-import { rcRoute } from '@/lib/rc-core';
-import { setupRoute } from '@/lib/setup-core';
-import { bankRoute } from '@/lib/bank-core';
-import { booksRoute } from '@/lib/books-core';
-import { payRepRoute } from '@/lib/payrep-core';
-import { finStockRoute } from '@/lib/finstock-core';
-import { prodRoute } from '@/lib/prod-core';
-import { reportRoute } from '@/lib/report-core';
-import { siRoute } from '@/lib/si-core';
-import { crmRoute } from '@/lib/crm-core';
-import { mktRoute } from '@/lib/mkt-core';
-import { mscRoute } from '@/lib/msc-core';
-import { smaRoute } from '@/lib/sma-core';
-import { schedRoute } from '@/lib/sched-core';
-import { adminRoute } from '@/lib/admin-core';
-import { admin2Route } from '@/lib/admin2-core';
-import { grRoute } from '@/lib/gr-core';
-import { quotesRoute } from '@/lib/quotes-core';
-import { posOfficeRoute } from '@/lib/posoffice-core';
-import { staffRoute } from '@/lib/staff-core';
+import { nativeRoute, POS_HREF } from '@/lib/route-core';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
 
 // The POS till lives only in the app (the website has the office side of it), so it gets a tile of its own.
-const POS_HREF = '#app/pos';
 const POS_APP: App = { id: 'pos', name: 'POS till', icon: 'money', desc: 'Sell at the counter on this iPad', single: true, sections: [], screens: [[POS_HREF, 'POS till', 'money']] };
 const POS_ROLES = ['BRANCH', 'ADMIN'];
 
@@ -64,12 +37,9 @@ const NATIVE: Record<string, Record<string, Href>> = {
   GR_OFFICER: { '#/home': '/gr' },
 };
 export const openScreen = (href: string, role?: string) => {
-  const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
-  // Orders & Delivery, Inventory, Purchasing, Email, Maintenance and HR screens, with their parameters
-  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? quotesRoute(href, role) ?? grRoute(href, role);
-  if (native) router.navigate(native);
-  else if (orders) router.navigate(orders as Href);
-  else router.push({ pathname: '/web', params: { to: href } });
+  const to = nativeRoute(href, role);
+  if (to) router.navigate(to as Href);
+  else router.push({ pathname: '/missing', params: { to: href } });
 };
 export const openApp = (a: App, role?: string) => (a.single ? openScreen(a.screens[0][0], role) : router.push({ pathname: '/apps/[id]', params: { id: a.id } }));
 
