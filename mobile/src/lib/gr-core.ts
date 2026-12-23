@@ -6,12 +6,12 @@ import type { NativeRoute } from './orders-core';
 import type { Tile } from './office-core';
 
 export type Tone = 'ok' | 'bad' | 'warn' | 'info' | 'plain' | 'gold';
-export const GR_TASK_ST: Record<string, [string, Tone]> = { OPEN: ['Open', 'info'], WAITING: ['Waiting for the government', 'warn'], DONE: ['Done', 'ok'], CANCELLED: ['Cancelled', 'plain'] };
+export const GR_TASK_ST: Record<string, [string, Tone]> = { OPEN: ['Still open', 'info'], WAITING: ['Waiting for the government', 'warn'], DONE: ['Done', 'ok'], CANCELLED: ['Cancelled', 'plain'] };
 export const GR_FEE_ST: Record<string, [string, Tone]> = { RECORDED: ['Waiting for accounts', 'info'], POSTED: ['In the books', 'ok'], CANCELLED: ['Cancelled', 'plain'] };
 export const GR_SRC: Record<string, string> = { HR: 'Employee', MAINT: 'Licence / vehicle' };
 export const GR_BOARD_TABS: [string, string][] = [['', 'All'], ['EXPIRED', 'Expired'], ['EXPIRING', 'Expiring soon'], ['VALID', 'Valid']];
 export const GR_SOURCE_TABS: [string, string][] = [['', 'Everything'], ['HR', 'Employees'], ['MAINT', 'Licences & vehicles']];
-export const GR_TASK_TABS: [string, string][] = [['', 'Open'], ['DONE', 'Done'], ['CANCELLED', 'Cancelled'], ['ALL', 'All']];
+export const GR_TASK_TABS: [string, string][] = [['', 'Still open'], ['DONE', 'Done'], ['CANCELLED', 'Cancelled'], ['ALL', 'All']];
 
 // "in 5 days", "today", "3 days ago"
 export function grLeft(n: number): [string, Record<string, number>] {
