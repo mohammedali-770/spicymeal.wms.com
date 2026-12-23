@@ -3548,7 +3548,7 @@ const AR = {
   'The transfer is not in the bank statements here': 'الحوالة غير موجودة في كشوف البنك هنا',
   'Check the account Moyasar pays into.': 'راجع الحساب الذي يحوّل إليه ميسر.',
   'payment(s)': 'دفعة',
-  'At the bank': 'وصلت البنك',
+  'Arrived at the bank': 'وصلت البنك',
   'Not seen at the bank': 'لم تظهر في البنك',
   'No bank statement yet': 'لا يوجد كشف بنكي بعد',
   'App orders paid online (SAR)': 'طلبات التطبيق المدفوعة إلكترونيًا (ريال)',
