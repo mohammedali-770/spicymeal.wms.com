@@ -266,7 +266,9 @@ export interface Company { company_name?: string; company_name_ar?: string; addr
 export interface CustInvoice extends CustInvoiceRow {
   lines: CustLine[]; notes: string | null; branch_name: string | null; credit_of: number | null; credit_of_number: string | null; cancel_reason: string | null;
   receipts: { id: number; number: string; receipt_date: string; status: string; amount_h: number }[]; credits: { id: number; number: string; invoice_date: string; total_h: number; status: string }[];
-  company: Company; customer: Customer; can: { cancel: boolean; credit: boolean };
+  company: Company; customer: Customer; can: { cancel: boolean; credit: boolean; return_goods?: boolean };
+  // goods sold straight from the warehouse or factory: the sale behind this invoice
+  sale?: { id: number; number: string; source_code: string; source_name: string; lines: { item_id: number; item_code: string; item_name: string; quantity: number; returned: number; unit_price_h: number }[] } | null;
 }
 export interface CustReceipt { id: number; number: string; receipt_date: string; customer_id: number; customer_name: string; amount_h: number; allocated_h: number; status: string; reference: string | null; account_code: string; account_en: string; account_ar: string | null }
 export interface AgingRow { customer_id: number; customer_name: string; total_h: number; unapplied_h: number; current: number; d30: number; d60: number; d90: number; older: number }

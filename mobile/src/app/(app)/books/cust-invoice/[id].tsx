@@ -12,6 +12,7 @@ import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { amt, invoiceHtml, type CustInvoice } from '@/lib/books-core';
+import { returnable, returnBody } from '@/lib/directsales-core';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { sar } from '@/lib/me-core';
@@ -26,7 +27,7 @@ export default function CustInvoiceScreen() {
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const r = useQuery({ queryKey: ['books', 'ar', 'invoice', id], queryFn: () => api<CustInvoice>('GET', `/api/ar/invoices/${id}`) });
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
-  const i = r.data;
+  const i = r.data, sale = i?.sale;
   const credit = i?.kind === 'CREDIT';
   const share = async () => { if (i) try { await shareHtml(invoiceHtml(i, t, lang === 'ar'), `${i.number}.html`); } catch (e) { Alert.alert(t((e as Error).message)); } };
   return (
@@ -39,6 +40,16 @@ export default function CustInvoiceScreen() {
             <View style={[os.row, { flexWrap: 'wrap' }]}>
               <Button small icon="share-outline" label={t('Share or print')} onPress={() => { void share(); }} />
               <Button small kind="plain" icon="person-outline" label={t('Statement')} onPress={() => router.push({ pathname: '/books/customer/[id]', params: { id: String(i.customer_id) } })} />
+              {i.can.return_goods && sale ? <Button small kind="plain" icon="cube-outline" label={t('Goods returned')} onPress={() => setSheet({
+                title: t('Goods returned'), ok: t('Save credit note'), done: 'Goods back in stock',
+                intro: t('The goods go back into stock and the customer owes less, at the price they were sold for. Record damaged goods as a write-off after that.'),
+                fields: [...returnable(sale).map((l) => ({ name: `q${l.item_id}`, label: `${l.item_name} · ${t('Can be returned')}: ${l.quantity - l.returned}`, kind: 'number' as const, placeholder: '0' })),
+                  { name: 'date', label: t('Date'), kind: 'date', required: true, value: today }, { name: 'einvoice_no', label: t('E-invoice number') }, { name: 'reason', label: t('Why'), kind: 'long', required: true }],
+                save: async (v) => {
+                  const cn = await api<{ id: number }>('POST', `/api/ar/invoices/${i.id}/credit`, returnBody(sale, v));
+                  router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(cn.id) } });
+                },
+              })} /> : null}
               {i.can.credit ? <Button small kind="plain" icon="return-down-back-outline" label={t('Credit note')} onPress={() => setSheet({
                 title: t('Credit note'), ok: t('Save'), done: 'Saved', intro: `${t('Lowers what is owed on')} ${i.number} (${t('at most')} ${sar(i.open_h)}).`,
                 fields: [{ name: 'date', label: t('Date'), kind: 'date', required: true, value: today }, { name: 'description', label: t('Description'), required: true, value: t('Returned / discount') },
@@ -54,6 +65,7 @@ export default function CustInvoiceScreen() {
                 save: async (v) => { await api('POST', `/api/ar/invoices/${i.id}/cancel`, v); },
               })} /> : null}
             </View>
+            {sale ? <Line title={sale.number} sub={t('Goods sold from stock:')} onPress={() => router.push({ pathname: '/direct/[id]', params: { id: String(sale.id) } })} /> : null}
             {i.status === 'CANCELLED' ? <Note tone="bad">{`${t('Cancelled')}: ${i.cancel_reason ?? ''}`}</Note> : null}
             <Card bodyStyle={{ gap: 4, alignItems: 'flex-start' }}>
               <T weight="600">{i.customer_name}</T>

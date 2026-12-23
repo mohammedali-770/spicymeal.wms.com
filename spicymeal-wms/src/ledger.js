@@ -87,10 +87,12 @@ const TEMPLATE = [
   ['4110', 'SALES_FOOD', 'INCOME', 'SALES', 'Restaurant sales', 'مبيعات المطاعم'],
   ['4120', 'SALES_CATERING', 'INCOME', 'SALES', 'Catering and company sales', 'مبيعات التموين والشركات'],
   ['4130', 'LW_SALES_GAP', 'INCOME', 'SALES', 'Till sales not split into price and VAT (to check)', 'مبيعات نقاط البيع غير مفصولة عن الضريبة (للمراجعة)'],
+  ['4140', 'SALES_DIRECT', 'INCOME', 'SALES', 'Sales from the warehouse and factory', 'مبيعات المستودع والمصنع'],
   ['4910', 'OTHER_INCOME', 'INCOME', 'OTHER_INCOME', 'Other income', 'إيرادات أخرى'],
   ['4920', 'ASSET_GAIN', 'INCOME', 'OTHER_INCOME', 'Gain on equipment sold', 'أرباح بيع أصول'],
   ['5110', 'COGS_FOOD', 'COST', 'COGS', 'Food and supplies sent to branches', 'المواد المرسلة للفروع'],
   ['5120', 'BRANCH_STOCK_CHANGE', 'COST', 'COGS', 'Change in stock at branches', 'التغير في مخزون الفروع'],
+  ['5130', 'COGS_DIRECT', 'COST', 'COGS', 'Cost of goods sold to customers', 'تكلفة البضاعة المباعة للعملاء'],
   ['5210', 'WASTE', 'COST', 'COGS', 'Waste and spoilage', 'الهدر والتالف'],
   ['5220', 'COUNT_DIFF', 'COST', 'COGS', 'Stock count differences', 'فروقات الجرد'],
   ['5230', 'TRANSIT_LOSS', 'COST', 'COGS', 'Short deliveries (sent but not received)', 'عجز التوصيل (أُرسل ولم يُستلم)'],
@@ -341,6 +343,9 @@ function buildStock(ctx) {
     ctx.add({ source: `MP:${r.id}`, date: r.d, ref: r.number, memo: `Parts for maintenance ${r.number}: ${r.item_name}`,
       lines: [{ a: ctx.acc('MAINTENANCE'), v, ...loc }, { a: inv(r.w), v: -v, w: r.w }] });
   }
+
+  // goods sold to customers straight from the warehouse or factory, and what they gave back
+  require('./directsales').stockEntries(ctx, inv);
 
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();

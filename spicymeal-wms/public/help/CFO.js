@@ -1027,6 +1027,43 @@ H("receivables", "CFO ADMIN", {
     ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."]
   ],
 });
+H("direct-sales", "ACCOUNTANT CFO ADMIN", {
+  title: ["Direct Sales","المبيعات المباشرة"],
+  what: ["Goods the warehouse or factory sells straight to a customer, from the sale to its invoice.","بضاعة يبيعها المستودع أو المصنع إلى العميل مباشرة، من البيع حتى فاتورته."],
+  steps: [
+    ["**Not invoiced yet** shows sales that need the CFO to approve a price, or accounts to issue the invoice.","**لم تصدر فاتورتها** تعرض المبيعات التي تحتاج موافقة المدير المالي على السعر، أو إصدار الحسابات للفاتورة.",".seg"],
+    ["Press a sale to open it.","اضغط على البيع لفتحه."]
+  ],
+  tips: [
+    ["Only a warehouse or factory manager records a sale. Accounts add new customers in **Customers**.","مدير المستودع أو المصنع فقط يسجّل البيع. وتضيف الحسابات العملاء الجدد في **العملاء**."]
+  ],
+});
+H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["One sale","بيع واحد"],
+  what: ["What is sold, the price against the list price and the cost, and what the customer already owes.","ما يُباع، والسعر مقارنة بسعر القائمة والتكلفة، وما على العميل حاليًا."],
+  steps: [
+    ["The CFO presses **Approve price** or **Reject price** when a price is not the list price.","يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة."],
+    ["Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
+    ["Goods came back? Open the invoice and press **Goods returned**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
+  ],
+  tips: [
+    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
+  ],
+});
+H("selling-prices", "CFO", {
+  title: ["Selling Prices","أسعار البيع"],
+  what: ["The price list for goods sold from the warehouse or factory, before VAT.","قائمة أسعار البضاعة المبيعة من المستودع أو المصنع، قبل الضريبة."],
+  steps: [
+    ["Choose the day the new prices start: today or later.","اختر يوم بدء الأسعار الجديدة: اليوم أو بعده.","#speff"],
+    ["Type the **New price** next to each item. **Margin** compares the price with the cost price.","اكتب **السعر الجديد** بجانب كل صنف. يقارن **هامش الربح** السعر بسعر التكلفة."],
+    ["Press **Save new prices**.","اضغط **حفظ الأسعار الجديدة**.","#spsave"]
+  ],
+  tips: [
+    ["Any other price, higher or lower, comes to you for approval.","أي سعر آخر، أعلى أو أقل، يصل إليك للموافقة."],
+    ["Sales already recorded keep the price they were recorded with.","تحتفظ المبيعات المسجلة بالسعر الذي سُجّلت به."]
+  ],
+});
 H("customers/:id", "ACCOUNTANT CFO ADMIN", {
   title: ["Statement of account","كشف حساب العميل"],
   what: ["A customer’s invoices, credit notes and payments with the running balance — ready to print and send.","فواتير العميل وإشعارات الدائن والمدفوعات مع الرصيد المتراكم — جاهز للطباعة والإرسال."],

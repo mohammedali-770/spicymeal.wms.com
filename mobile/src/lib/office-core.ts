@@ -35,7 +35,7 @@ export interface FinanceHome {
   month: string; today: string; requests_waiting: number; requests_to_pay: number; overdue_h: number; overdue_count: number; due_week_h: number;
   over_budget: number; waiting_owner: number; change_requests: number; bank_to_match: number; reminders: number;
   month_value_h: number; month_wh_h: number; month_fac_h: number; invoices_to_check: number; invoices_ready: number; maint_bills_ready: number; maint_bills_to_check: number;
-  to_pay_h: number; paid_this_month_h: number; items_without_cost: number; last_closed: string | null;
+  to_pay_h: number; paid_this_month_h: number; items_without_cost: number; last_closed: string | null; sales_price_waiting?: number; sales_to_invoice?: number;
   top_branches: { branch_id: number; branch_name: string; wh_value_h: number; fac_value_h: number; returned_qty: number; returned_value_h: number; total_value_h: number }[];
 }
 // The same tiles, in the same order and with the same conditions, as the website.
@@ -45,6 +45,8 @@ export function financeTiles(h: FinanceHome, cfo: boolean, monthWord: (ym: strin
   const sum = `#/summary?from=${h.month}-01&to=${h.today}`;
   add(cfo, 'waiting', String(h.requests_waiting), 'Waiting for your approval', '#/requests?status=SUBMITTED', h.requests_waiting);
   add(cfo, 'topay', String(h.requests_to_pay), 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay);
+  add(cfo && h.sales_price_waiting, 'dsprice', String(h.sales_price_waiting), 'Sales waiting for you to approve the price', '#/direct-sales', true);
+  add(!cfo && h.sales_to_invoice, 'dsinv', String(h.sales_to_invoice), 'Sales ready for their invoice', '#/direct-sales', true);
   add(true, 'overdue', money(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count);
   add(true, 'week', money(h.due_week_h), 'Due in the next 7 days (SAR)', '#/payables', false);
   add(h.over_budget, 'budget', String(h.over_budget), 'Budget areas over budget', '#/budgets', true);
