@@ -1164,7 +1164,8 @@ H("lazywait", "ACCOUNTANT", {
   steps: [
     ["In **Till closings**, set **Review** to **Not reviewed yet**.","في **إغلاقات الصناديق**، اجعل **مراجعة** على **لم يُراجَع بعد**."],
     ["Press **Fine** for a closing that is in order, or **Send to HR** and say why for one that is not.","اضغط **سليم** للإغلاق السليم، أو **إرسال إلى الموارد البشرية** واذكر السبب لغير السليم."],
-    ["The **Cashiers** tab shows how often each cashier was short or over; **Watch** marks the ones to look at.","يعرض تبويب **الكاشيرية** عدد مرات النقص أو الزيادة لكل كاشير، وتشير **متابعة** إلى من يحتاج انتباهًا."]
+    ["The **Cashiers** tab shows how often each cashier was short or over; **Watch** marks the ones to look at.","يعرض تبويب **الكاشيرية** عدد مرات النقص أو الزيادة لكل كاشير، وتشير **متابعة** إلى من يحتاج انتباهًا."],
+    ["**Card machines** compares the bank's settlement report with the card sales the cashiers entered. Press **Bring in the bank’s file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.","يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف البنك**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."]
   ],
   tips: [],
 });
