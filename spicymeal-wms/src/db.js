@@ -1697,6 +1697,29 @@ CREATE TABLE IF NOT EXISTS cash_deposits (
   made_by INTEGER NOT NULL REFERENCES users(id),
   made_at TEXT NOT NULL
 );
+-- Money Received (moneyin.js): what each provider transferred to our bank, and which bank lines are which provider's money.
+CREATE TABLE IF NOT EXISTS card_payouts (
+  id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL,                      -- 'HALA': its statement lists the transfers someone made from the balance it holds for us
+  paid_at TEXT NOT NULL,                       -- Riyadh time
+  ref TEXT NOT NULL DEFAULT '',
+  amount_h INTEGER NOT NULL,
+  import_id INTEGER REFERENCES card_imports(id),
+  UNIQUE (provider, paid_at, ref, amount_h)
+);
+CREATE TABLE IF NOT EXISTS mr_rules (
+  id INTEGER PRIMARY KEY,
+  words TEXT NOT NULL,                         -- a bank line whose text has these words is this channel's
+  direction TEXT NOT NULL CHECK (direction IN ('CREDIT','DEBIT')),   -- DEBIT: a fee the bank takes out in a line of its own
+  channel TEXT NOT NULL CHECK (channel IN ('ANB','HALA','MOYASAR','LOCATE','CASH','NONE')),   -- NONE: not sales money
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  removed_by INTEGER REFERENCES users(id), removed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mr_lines (
+  line_id INTEGER PRIMARY KEY REFERENCES bank_lines(id),   -- a line placed by hand; it goes before the rules
+  channel TEXT NOT NULL CHECK (channel IN ('ANB','HALA','MOYASAR','LOCATE','CASH','NONE')),
+  set_by INTEGER NOT NULL REFERENCES users(id), set_at TEXT NOT NULL
+);
 -- An accountant's look at a till closing: fine, or sent to HR (a cashier who is careless with the till). HR records what it did.
 CREATE TABLE IF NOT EXISTS lw_closing_reviews (
   closing_id TEXT PRIMARY KEY REFERENCES lw_closings(closing_id),
@@ -2386,6 +2409,8 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
+  card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional

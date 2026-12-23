@@ -73,6 +73,7 @@ const POSR = require('./posreport');
 const MS = require('./menuscreens');
 const GOV = require('./gov');
 const LOC = require('./locate');
+const MI = require('./moneyin');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -586,6 +587,12 @@ route('GET', '/api/locate/invoices/:id', LOCATE, ({ db, user, params }) => LOC.g
 route('GET', '/api/locate/invoices/:id/file', LOCATE, ({ db, user, params }) => LOC.getFile(db, user, params.id));
 route('PUT', '/api/locate/invoices/:id/followup', LOCATE, ({ db, user, params, body }) => LOC.followUp(db, user, params.id, body));
 route('POST', '/api/locate/invoices/:id/cancel', [CFO, ADM], ({ db, user, params, body }) => LOC.cancel(db, user, params.id, body));
+// Money Received: each way customers pay, from the sale to the bank (roles are checked again in moneyin.js)
+route('GET', '/api/money-received', LOCATE, ({ db, user, query }) => MI.view(db, user, query));
+route('PUT', '/api/money-received/lines/:id', LOCATE, ({ db, user, params, body }) => MI.placeLine(db, user, params.id, body));
+route('POST', '/api/money-received/words', LOCATE, ({ db, user, body }) => MI.saveRule(db, user, body));
+route('POST', '/api/money-received/words/:id/remove', LOCATE, ({ db, user, params }) => MI.removeRule(db, user, params.id));
+route('PUT', '/api/money-received/fee', TILLS, ({ db, user, body }) => MI.saveFee(db, user, body));
 // the automatic daily push: no sign-in, a key made on the settings screen instead
 // cash collection: the branches' till cash to the bank (the cash collector; accountants see it)
 const CASHC = 'CASH_COLLECTOR';
