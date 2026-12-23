@@ -58,6 +58,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   closing count, waste with up to 3 photos, transfers to and from other branches, and usage. Links open natively through
   `stockRoute` in `src/lib/stock-core.ts`. Finance inventory reports (stock value, item costs, food cost) come with the
   Finance step.
+- **Quotation requests** (`/quotes`, `lib/quotes-core.ts`): the warehouse or factory manager asks suppliers for a price
+  on WhatsApp (one message per supplier with the items they sell; opened from low stock, an item's ledger or a
+  suggested order), sends it from their own phone while the company WhatsApp is not connected, enters the supplier's
+  price beside the last price paid and other suppliers' prices, answers the supplier, closes the request, or turns it
+  into a purchase order. **Item Suppliers** sets who sells each item and each supplier's WhatsApp number, fills
+  items from past deliveries, and shares or reads the list as a sheet. The administrator sees all of it.
 - **Purchasing:** Purchase Orders (open, delivered, rejected or cancelled; suggested orders from usage for the
   warehouse or factory manager), a new order or draft (supplier from the list or a new one, expected delivery, items
   with quantity and price, the approval limit, Save draft or Place order), one order (items ordered and delivered,

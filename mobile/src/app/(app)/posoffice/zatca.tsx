@@ -39,7 +39,7 @@ export default function PosZatcaScreen() {
     setSaving(true);
     try {
       await api('PUT', '/api/pos/zatca/settings', zatcaBody(f));
-      const next = await qc.fetchQuery({ queryKey: ['posoffice', 'zatca'], queryFn: () => api<ZatcaOverview>('GET', '/api/pos/zatca') });
+      const next = await qc.fetchQuery({ queryKey: ['posoffice', 'zatca'], queryFn: () => api<ZatcaOverview>('GET', '/api/pos/zatca'), staleTime: 0 }); // never the copy from before saving
       setF(zatcaForm(next.settings)); release(); Alert.alert(t('Saved'));
     } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setSaving(false); }
   };
