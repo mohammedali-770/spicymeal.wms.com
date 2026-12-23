@@ -336,6 +336,9 @@ Marketing → Menu Screens.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
 - **Bank Statement.**
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
+  - A PDF statement works too, when it is the bank's own PDF and not a scan or photo. The person types the opening and
+    closing balance from the statement, and the PDF is imported only if every line agrees with the running balance from one to
+    the other. Otherwise nothing is imported. The PDF and its password stay on the person's device.
   - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
   - Each line shows suggested matches; nothing is matched until someone presses Match.
   - Money going out can be matched to an approved supplier payment request of exactly the same amount. Matching marks

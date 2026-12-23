@@ -640,6 +640,7 @@ H("bank/import", "ACCOUNTANT CFO", {
   what: ["Load a bank statement file so its lines can be matched to payments.","حمّل ملف كشف البنك لتتم مطابقة حركاته مع المدفوعات."],
   steps: [
     ["Choose the bank account and the file; press **Download a blank template** if needed.","اختر الحساب البنكي والملف؛ واضغط **تنزيل قالب فارغ** عند الحاجة.","#bkfile"],
+    ["For a PDF, also type the opening and closing balance from the statement.","لملف PDF، اكتب أيضًا الرصيد الافتتاحي والختامي من الكشف."],
     ["Choose the sheet, the headings row, how amounts and dates are shown, and match the columns.","اختر الورقة وسطر العناوين وطريقة عرض المبالغ والتواريخ، وطابق الأعمدة."],
     ["Press **Check the file** and read the tiles and the balance check.","اضغط **فحص الملف** واقرأ البطاقات وفحص الرصيد.","#bkcheck"],
     ["Skip rows you do not want, or tick **Import anyway** for a duplicate you are sure about, then press **Check again**.","تجاوز الأسطر غير المطلوبة، أو اختر **استيراد على أي حال** للمكرر المؤكد، ثم اضغط **فحص مرة أخرى**.","#bkagain"],
@@ -648,6 +649,7 @@ H("bank/import", "ACCOUNTANT CFO", {
   tips: [
     ["Duplicates, lines already in the account or repeated in the file, are left out unless you choose otherwise.","المكررات، أي الحركات الموجودة في الحساب أو المكررة في الملف، تُستبعد ما لم تختر غير ذلك."],
     ["Only the CFO can import lines already in the account again, with a reason.","المدير المالي وحده يمكنه استيراد حركات موجودة في الحساب مرة أخرى، مع ذكر السبب."],
+    ["Excel or CSV is best. A PDF is imported only when every line agrees with the balance, and a scan or photo cannot be read.","الأفضل Excel أو CSV. يُستورد ملف PDF فقط إذا اتفقت كل حركة مع الرصيد، ولا يمكن قراءة المسح الضوئي أو الصورة."],
     ["Importing makes no payment and matches nothing.","الاستيراد لا يسجل أي دفعة ولا يطابق شيئًا."],
     ["The columns chosen for an account are kept. The next file from the same bank is set up the same way; check it and press **Check the file**.","تُحفظ الأعمدة المختارة لكل حساب. يُضبط الملف التالي من البنك نفسه بالطريقة نفسها؛ راجعه واضغط **فحص الملف**."]
   ],

@@ -178,10 +178,11 @@ async function BankImport(main, _p, query) {
   if (!isAcc() && !isCfo()) { location.hash = '#/bank'; return; }
   const accounts = (await GET('/api/bank/accounts')).accounts.filter((a) => a.active);
   if (!accounts.length) { location.hash = '#/bank'; return; }
-  const st = { account: String(query.account_id && accounts.some((a) => String(a.id) === query.account_id) ? query.account_id : accounts[0].id), file: null, sheets: null, sheet: 0, header: 0, map: {}, mode: 'SEPARATE', negative: 'DEBIT', order: 'AUTO', rows: null, result: null };
+  const st = { account: String(query.account_id && accounts.some((a) => String(a.id) === query.account_id) ? query.account_id : accounts[0].id), file: null, sheets: null, sheet: 0, header: 0, map: {}, mode: 'SEPARATE', negative: 'DEBIT', order: 'AUTO', open: '', close: '', rows: null, result: null };
   const has = (k) => st.map[k] !== '' && st.map[k] != null;
   const template = () => XLSX.download('bank-statement-template', [{ name: 'Statement', header: ['Date', 'Description', 'Debit', 'Credit', 'Reference', 'Beneficiary', 'Balance'], rows: [] }]);
-  const pickSheet = () => { const d = SheetReader.detect(st.sheets[st.sheet].rows, BK_FIELDS); st.header = d.header_row; st.map = d.mapping; st.mode = has('debit') || has('credit') ? 'SEPARATE' : has('type') ? 'TYPE' : has('amount') ? 'SIGNED' : 'SEPARATE'; };
+  const isPdf = () => !!st.sheets?.[st.sheet].pdf;
+  const pickSheet = () => { const sh = st.sheets[st.sheet], d = sh.pdf ? { header_row: 0, mapping: Object.fromEntries(Object.keys(BK_FIELDS).map((k) => [k, sh.map[k] ?? ''])) } : SheetReader.detect(sh.rows, BK_FIELDS); st.header = d.header_row; st.map = d.mapping; st.mode = has('debit') || has('credit') ? 'SEPARATE' : has('type') ? 'TYPE' : has('amount') ? 'SIGNED' : 'SEPARATE'; };
   // The layout kept from the last import into this account, found again by the headings' words. Used only when every
   // heading it names is in the new file; otherwise the columns are worked out as for a new bank.
   const hnorm = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -206,19 +207,25 @@ async function BankImport(main, _p, query) {
     for (const k of BK_MODE_FIELDS[st.mode]) if (has(k) && String(heads[Number(st.map[k])] ?? '').trim()) headings[k] = String(heads[Number(st.map[k])]).trim().slice(0, 80);
     return { sheet_name: st.sheets[st.sheet].name, header_row: st.header, headings, amount_mode: st.mode, negative_is: st.negative, date_order: st.order };
   };
+  // the password opens the file on this device only; it is not sent or kept
+  const askPassword = async (wrong) => (await formModal({ title: 'This PDF has a password', ok: 'Open', note: `<div class="muted" style="margin-bottom:10px">${wrong ? 'That password did not open the file. Try again.' : 'The password is used on this device only. It is not sent or kept.'}</div>`,
+    fields: [{ name: 'pw', label: 'Password', type: 'password', required: true, full: true, attrs: 'autocomplete="off"' }] }))?.pw;
   const draw = () => {
     const sh = st.sheets?.[st.sheet], res = st.result, s = res?.summary;
     const colOpts = (cur) => `<option value="">Not in the file</option>${sh.rows[st.header].map((h, i) => `<option value="${i}" ${String(cur) === String(i) ? 'selected' : ''} data-noi18n>${esc(colName(i))}${h ? ' · ' + esc(String(h).slice(0, 40)) : ''}</option>`).join('')}`;
     const need = (k) => k === 'date' || k === 'amount' || k === 'type' || (k === 'debit' && !has('credit')) || (k === 'credit' && !has('debit'));
-    main.innerHTML = head('Import a Bank Statement', 'From the Excel (.xlsx) or CSV file your bank gives you. Nothing is saved until you confirm.', '<a class="btn" href="#/bank">Back to bank lines</a><button class="btn" id="tpl">Download a blank template</button>') + `<div class="stack">
+    main.innerHTML = head('Import a Bank Statement', 'From the Excel (.xlsx), CSV or PDF file your bank gives you. Nothing is saved until you confirm.', '<a class="btn" href="#/bank">Back to bank lines</a><button class="btn" id="tpl">Download a blank template</button>') + `<div class="stack">
       <div class="card card-b stack"><h3 style="margin:0"><span data-noi18n>1 · </span><span>Choose the account and the file</span></h3>
         <div class="form-grid"><label class="f">Bank account<select class="input" id="bkacc" data-noi18n>${accounts.map((a) => opt(a.id, bkAccount(a), st.account)).join('')}</select></label>
-          <div class="f"><span>Statement file</span><div class="row nowrap"><label class="btn">${st.file ? 'Choose another file' : 'Choose a file'}<input type="file" id="bkfile" hidden accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+          <div class="f"><span>Statement file</span><div class="row nowrap"><label class="btn">${st.file ? 'Choose another file' : 'Choose a file'}<input type="file" id="bkfile" hidden accept=".xlsx,.csv,.txt,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
             ${st.file ? `<b data-noi18n style="overflow-wrap:anywhere">${esc(st.file)}</b>` : '<span class="muted">No file chosen yet</span>'}</div></div></div>
-        ${st.file ? '' : '<div class="muted">The file is read on this device. Lines that are already here are recognised and left out, so the same statement — or one that overlaps an earlier one — can be imported safely.</div>'}</div>
+        ${st.file ? '' : '<div class="muted">The file is read on this device. Lines that are already here are recognised and left out, so the same statement — or one that overlaps an earlier one — can be imported safely.</div><div class="muted">Excel or CSV is best. A PDF is accepted only when every line agrees with the balance.</div>'}</div>
       ${sh ? `<div class="card card-b stack"><h3 style="margin:0"><span data-noi18n>2 · </span><span>Tell us which column is which</span></h3>
         ${st.usedLayout ? '<div class="note">The columns are set as in the last statement imported into this account. Check them, then press “Check the file”.</div>' : ''}
+        ${sh.pdf ? '<div class="note"><b>Type the two balances from the statement itself.</b> <span>They prove that every line of the PDF was read. If one amount does not agree, nothing is imported.</span></div>' : ''}
         <div class="form-grid">
+          ${sh.pdf ? `<label class="f"><span><span>Opening balance on the statement (SAR)</span> <span data-noi18n>*</span></span><input class="input" id="bkopen" inputmode="decimal" maxlength="30" value="${esc(st.open)}"></label>
+          <label class="f"><span><span>Closing balance on the statement (SAR)</span> <span data-noi18n>*</span></span><input class="input" id="bkclose" inputmode="decimal" maxlength="30" value="${esc(st.close)}"></label>` : ''}
           ${st.sheets.length > 1 ? `<label class="f">Sheet<select class="input" id="bksheet">${st.sheets.map((x, i) => `<option value="${i}" ${i === st.sheet ? 'selected' : ''} data-noi18n>${esc(x.name)}${x.hidden ? ' (hidden)' : ''} · ${x.rows.length}</option>`).join('')}</select></label>` : ''}
           <label class="f">The headings are in row<select class="input" id="bkhead">${sh.rows.slice(0, 20).map((_, i) => `<option value="${i}" ${i === st.header ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
           <label class="f">How the file shows amounts<select class="input" id="bkmode">${opt('SEPARATE', 'One column for money out, one for money in', st.mode)}${opt('SIGNED', 'One column, with a minus sign', st.mode)}${opt('TYPE', 'One column, and a column saying debit or credit', st.mode)}</select></label>
@@ -234,8 +241,11 @@ async function BankImport(main, _p, query) {
           <div class="card tile money-t"><div class="v">${sar(s.debit_h)}</div><div class="l"><span>Money out (SAR)</span> · <span data-noi18n>${s.debit_count}</span></div></div>
           <div class="card tile money-t"><div class="v">${sar(s.credit_h)}</div><div class="l"><span>Money in (SAR)</span> · <span data-noi18n>${s.credit_count}</span></div></div></div>
         ${s.date_from ? `<div class="muted"><span>Dates in the file:</span> <span data-noi18n>${fmtDate(s.date_from)} – ${fmtDate(s.date_to)}</span> · <span>${s.date_order === 'MDY' ? 'read as month first' : 'read as day first'}</span></div>` : ''}
-        ${s.balance_check ? (s.balance_check.ok ? '<div class="note">The balance column agrees with the amounts on every row.</div>' : `<div class="note warn"><b>The balance column does not agree with the amounts on <span data-noi18n>${s.balance_check.breaks}</span> row(s).</b> <span>Check that money out and money in are not the wrong way round, and that no rows are missing.</span></div>`) : ''}
-        ${s.rejected ? '<div class="note warn"><b>Some rows have a problem.</b> <span>They are never imported. Fix the file and upload it again, or go ahead without them.</span></div>' : ''}
+        ${s.pdf_check ? (s.pdf_check.ok ? '<div class="note"><b>Every line was read.</b> <span>The balance runs from the opening to the closing balance without a difference.</span></div>'
+          : `<div class="note warn"><b>This PDF cannot be imported.</b> <span>${{ BALANCES: 'Type the opening and closing balance exactly as the statement shows them.', UNREAD: 'Some rows could not be read.', BALANCE: 'The balance does not agree with the amounts on some rows.', CLOSING: 'The lines do not end at the closing balance. Check the balance you typed; if it is right, some lines were not read.' }[s.pdf_check.reason]}</span>${s.pdf_check.rows.length ? ` <span>Rows:</span> <span data-noi18n>${s.pdf_check.rows.slice(0, 20).join(', ')}${s.pdf_check.rows.length > 20 ? ' …' : ''}</span>` : ''}
+            <div>Nothing is imported from a PDF unless all of it agrees. Ask the bank for Excel or CSV if this one cannot be read.</div></div>`)
+          : s.balance_check ? (s.balance_check.ok ? '<div class="note">The balance column agrees with the amounts on every row.</div>' : `<div class="note warn"><b>The balance column does not agree with the amounts on <span data-noi18n>${s.balance_check.breaks}</span> row(s).</b> <span>Check that money out and money in are not the wrong way round, and that no rows are missing.</span></div>`) : ''}
+        ${s.rejected && !s.pdf_check ? '<div class="note warn"><b>Some rows have a problem.</b> <span>They are never imported. Fix the file and upload it again, or go ahead without them.</span></div>' : ''}
         ${s.duplicate ? `<div class="note"><b>Some rows look the same as a line that is already here, or as another row in this file.</b> <span>They are left out. Tick “Import anyway” only when the bank really made the same payment twice.</span>${isCfo() ? ' <span>For a line that is already in this account you will be asked for the reason.</span>' : ' <span>A line that is already in this account can be imported again only by the CFO, with a reason.</span>'}</div>` : ''}
         <div class="tbl-wrap" style="max-height:480px;overflow:auto"><table class="t"><thead><tr><th>Row</th><th>Date</th><th>Description</th><th>Reference</th><th class="num">Out (SAR)</th><th class="num">In (SAR)</th><th>Result</th><th>Details</th><th>Skip</th></tr></thead><tbody>
           ${res.rows.map((r, i) => `<tr class="${r.outcome === 'REJECTED' ? 'row-bad' : ''}"><td class="muted">${r.row_number}</td><td>${r.txn_date ? fmtDate(r.txn_date) : `<span class="neg" data-noi18n>${esc(r.raw_date)}</span>`}</td>
@@ -244,12 +254,16 @@ async function BankImport(main, _p, query) {
             <td>${r.errors.map((x) => `<div class="neg">${esc(x)}</div>`).join('')}${r.duplicate ? `<div class="muted">${r.duplicate.kind === 'EXISTING' ? `<span>Same as</span> <span data-noi18n>${esc(r.duplicate.code)}</span>` : `<span>Same as row</span> <span data-noi18n>${r.duplicate.row_number}</span>`}</div>
               ${r.duplicate.kind === 'EXISTING' && !isCfo() ? '<div class="muted">Only the CFO can import this line again.</div>' : `<label class="row" style="gap:6px"><input type="checkbox" class="bkkeep" data-i="${i}" ${st.rows[i].decision === 'keep' ? 'checked' : ''}><span>Import anyway</span></label>`}` : ''}</td>
             <td>${r.duplicate ? '' : `<input type="checkbox" class="bkskip" data-i="${i}" ${st.rows[i].decision === 'skip' ? 'checked' : ''} aria-label="Skip">`}</td></tr>`).join('')}</tbody></table></div>
-        <div class="row"><div class="grow"></div><button class="btn" id="bkagain">Check again</button><button class="btn primary" id="bkgo" ${s.imported + s.duplicate_kept ? '' : 'disabled'}><span>Import</span> <span data-noi18n>${s.imported + s.duplicate_kept}</span> <span>bank line(s)</span></button></div></div>` : ''}</div>`;
+        <div class="row"><div class="grow"></div><button class="btn" id="bkagain">Check again</button><button class="btn primary" id="bkgo" ${s.imported + s.duplicate_kept && (!s.pdf_check || s.pdf_check.ok) ? '' : 'disabled'}><span>Import</span> <span data-noi18n>${s.imported + s.duplicate_kept}</span> <span>bank line(s)</span></button></div></div>` : ''}</div>`;
     $('#tpl', main).onclick = template;
     $('#bkacc', main).onchange = (e) => { st.account = e.target.value; st.result = null; if (st.sheets) { pickSheet(); applyLayout(); } draw(); };
     $('#bkfile', main).onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
-      try { st.sheets = await SheetReader.read(file); } catch (err) { st.sheets = null; st.file = null; st.result = null; draw(); return toast(err.message, true); }
+      try {
+        const u8 = new Uint8Array(await file.arrayBuffer());
+        st.sheets = PdfStatement.isPdf(u8) ? await PdfStatement.read(u8, BK_FIELDS, askPassword) : await SheetReader.read(file);
+        st.open = ''; st.close = '';
+      } catch (err) { st.sheets = null; st.file = null; st.result = null; draw(); return toast(err.message, true); }
       st.file = file.name; st.sheet = Math.max(0, st.sheets.findIndex((x) => !x.hidden && x.rows.length)); st.result = null; pickSheet(); applyLayout(); draw();
       state.dirty = true; // a file chosen and not imported yet
     };
@@ -260,8 +274,9 @@ async function BankImport(main, _p, query) {
     sel('#bkneg', (v) => { st.negative = v; });
     sel('#bkorder', (v) => { st.order = v; });
     $$('.bkmap', main).forEach((e) => { e.onchange = () => { st.map[e.dataset.k] = e.value; }; });
+    for (const [sid, k] of [['#bkopen', 'open'], ['#bkclose', 'close']]) { const e = $(sid, main); if (e) e.oninput = () => { st[k] = e.value; }; }
     const check = (btn, confirm, override_reason) => busy(btn, async () => {
-      const r = await api('POST', '/api/bank/import', { account_id: Number(st.account), file_name: st.file, sheet_name: st.sheets[st.sheet].name, options: { amount_mode: st.mode, negative_is: st.negative, date_order: st.order }, rows: st.rows, confirm, override_reason, layout: confirm ? layoutNow() : undefined });
+      const r = await api('POST', '/api/bank/import', { account_id: Number(st.account), file_name: st.file, sheet_name: st.sheets[st.sheet].name, source: isPdf() ? 'PDF' : undefined, options: { amount_mode: st.mode, negative_is: st.negative, date_order: st.order, ...(isPdf() ? { opening_balance: st.open, closing_balance: st.close } : {}) }, rows: st.rows, confirm, override_reason, layout: confirm ? layoutNow() : undefined });
       if (r.saved) { state.dirty = false; toast('Bank statement imported'); location.hash = `#/bank/imports/${r.import_id}`; return; }
       st.result = r; draw(); $('#bkres', main)?.scrollIntoView({ behavior: 'smooth' });
     });
@@ -274,6 +289,8 @@ async function BankImport(main, _p, query) {
       if (!has('description') && !has('beneficiary') && !has('reference')) return toast('Choose the column for the description', true);
       const cols = fields.filter(has).map((k) => String(st.map[k]));
       if (new Set(cols).size !== cols.length) return toast('Each column can be used only once', true);
+      if (isPdf() && (!st.open.trim() || !st.close.trim())) return toast('Type the opening and closing balance exactly as the statement shows them', true);
+      if (isPdf() && !has('balance')) return toast('Choose the column for the balance', true);
       st.rows = [];
       st.sheets[st.sheet].rows.forEach((row, i) => { if (i <= st.header || row.every((c) => !c)) return; const o = { row_number: i + 1 };
         for (const k of fields) if (has(k)) o[k] = String(row[Number(st.map[k])] ?? '').slice(0, 600); st.rows.push(o); });

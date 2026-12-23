@@ -188,7 +188,7 @@ function evaluate(db, account, body, user) {
     else if (!row.txn_date) row.errors.push('The date is not understood');
     else if (row.txn_date > t) row.errors.push('The date is in the future');
     else if (row.txn_date < oldest) row.errors.push('The date is too far back');
-    else if (isClosed(db, account.id, row.txn_date)) row.errors.push('This month of the bank statement is closed');
+    else if (isClosed(db, account.id, row.txn_date)) row.errors.push(MONTH_CLOSED);
     let amt = null;
     if (mode === 'SEPARATE') {
       const d = cell(raw, 'debit') ? amount(cell(raw, 'debit')) : { h: 0 }, c = cell(raw, 'credit') ? amount(cell(raw, 'credit')) : { h: 0 };
@@ -240,8 +240,34 @@ function evaluate(db, account, body, user) {
     }
   }
   summary.balance_check = balanceCheck(rows);
+  if (isPdfFile(body)) summary.pdf_check = pdfCheck(rows, amount(opt.opening_balance), amount(opt.closing_balance));
   return { rows, summary };
 }
+// A PDF has no cells, only words placed on a page, so a figure could land in the wrong column or a line could be left out.
+// It is therefore imported whole or not at all: every row must be read, and the balance must run from the opening balance to the
+// closing balance, both typed in by the person from the statement, without one halala of difference. That also covers the first
+// row and rows missing at the end, which the balance column alone does not.
+const isPdfFile = (body) => body.source === 'PDF' || /\.pdf$/i.test(String(body.file_name || '').trim());
+const MONTH_CLOSED = 'This month of the bank statement is closed';
+function pdfCheck(rows, open, close) {
+  if (open.error || close.error) return { ok: false, reason: 'BALANCES', rows: [] };
+  const signed = (x) => (x.negative ? -x.h : x.h), first = signed(open), end = signed(close);
+  const unread = rows.filter((r) => r.balance_h === null || !r.amount_h || r.errors.some((e) => e !== MONTH_CLOSED));
+  if (unread.length) return { ok: false, reason: 'UNREAD', rows: unread.map((r) => r.row_number) };
+  const walk = (list) => {
+    const broken = []; let bal = first;
+    for (const r of list) { if (bal + (r.direction === 'CREDIT' ? r.amount_h : -r.amount_h) !== r.balance_h) broken.push(r.row_number); bal = r.balance_h; }
+    return { broken, end_ok: bal === end };
+  };
+  // oldest first or newest first: the order that agrees best
+  const [w] = [walk(rows), walk([...rows].reverse())].sort((a, b) => a.broken.length - b.broken.length || b.end_ok - a.end_ok);
+  if (w.broken.length) return { ok: false, reason: 'BALANCE', rows: w.broken };
+  return w.end_ok ? { ok: true, reason: null, rows: [] } : { ok: false, reason: 'CLOSING', rows: [] };
+}
+const PDF_REFUSED = { BALANCES: 'Type the opening and closing balance exactly as the statement shows them',
+  UNREAD: 'Some rows of this PDF could not be read. Nothing was imported. Ask the bank for Excel or CSV.',
+  BALANCE: 'The balance in this PDF does not agree with the amounts. Nothing was imported. Ask the bank for Excel or CSV.',
+  CLOSING: 'The lines in this PDF do not end at the closing balance. Nothing was imported. Check the balance you typed, or ask the bank for Excel or CSV.' };
 // With a running balance in the file, each balance must equal the one before plus the movement.
 // When it does not, debit and credit are almost always mapped the wrong way round.
 function balanceCheck(rows) {
@@ -273,6 +299,7 @@ function importStatement(db, user, body) {
     const { rows, summary } = evaluate(db, account, body, user);
     const view = rows.map(({ fingerprint: _f, ...r }) => r);
     if (body.confirm !== true) return { saved: false, account: { id: account.id, name: account.name }, rows: view, summary };
+    if (summary.pdf_check && !summary.pdf_check.ok) throw bad(PDF_REFUSED[summary.pdf_check.reason]);
     const rowList = (list) => `row${list.length > 1 ? 's' : ''} ${list.map((r) => r.row_number).join(', ')}`;
     const refused = rows.filter((r) => r.cfo_only);
     if (refused.length) throw new AppError(403, `Only the CFO can import a line that is already in this account (${rowList(refused)}). Untick “Import anyway” there, or ask the CFO to import this file.`);
