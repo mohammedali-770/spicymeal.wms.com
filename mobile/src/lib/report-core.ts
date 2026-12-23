@@ -68,6 +68,8 @@ export function lostPoints(r: ScoreRow): [string, number][] {
 export const DT_TABS: [string, string][] = [['day', 'Daily overview'], ['hourly', 'Hourly tracking'], ['drivers', 'Driver performance'], ['range', 'Branches and months'],
   ['quality', 'Data quality'], ['monitor', 'Collection'], ['import', 'Bring in a file']];
 export const DT_CH: [string, string][] = [['DRV', 'Own drivers (named)'], ['LWA', 'LazyWait app'], ['LOC', 'Locate app'], ['UNK', 'Delivery, source unknown'], ['OTH', 'Other']];
+// LazyWait times are kept in UTC; people read Riyadh time (UTC+3 all year)
+export const riyadhClock = (iso: string | null | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(11, 16) : '—');
 export const DT_STATE: Record<string, string> = { live: 'On time', late: 'Late', recovered: 'Recovered', manual: 'Manual', missing: 'Missing' };
 export const DT_FLAG: Record<string, string> = { staff_generic_delivery: 'Delivery without a driver name', app_check_missing: 'App order whose detail could not be read', unidentified_type: 'Order type is not a name',
   conflict: 'Conflicting signs (app and driver)', phone_like_type: 'Order type looks like a phone number (hidden)', deliverect_other_channel: 'Deliverect, not Locate', deliverect_no_channel: 'Deliverect without a channel' };

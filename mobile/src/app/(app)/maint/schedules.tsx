@@ -32,7 +32,7 @@ export default function Schedules() {
       { name: 'title', label: t('Work to do'), required: true, placeholder: t('e.g. Van oil change and service') },
       { name: 'category', label: t('Type'), kind: 'choose', options: m.categories.map((c) => ({ value: c.code, label: t(c.label) })) },
       { name: 'priority', label: t('Priority'), kind: 'choose', options: m.priorities.map((p) => ({ value: p, label: t(priorityLabel(p)) })) },
-      ...locFields(m, t),
+      ...locFields(m, t, s),
       { name: 'every_n', label: t('Repeat every'), kind: 'number', required: true },
       { name: 'every_unit', label: t('Unit'), kind: 'choose', options: UNITS.map(([value, l]) => ({ value, label: t(l) })) },
       { name: 'next_due', label: t('Next due date'), kind: 'date', required: true },
@@ -61,7 +61,7 @@ export default function Schedules() {
           return (
             <Card key={s.id} title={s.title} style={isOn(s.active) ? undefined : { opacity: 0.65 }}
               right={sup ? <Button small kind="plain" label={t('Edit')} onPress={() => edit(s)} disabled={!meta.data} /> : undefined} bodyStyle={{ gap: 6 }}>
-              <T size="sm" muted>{t(s.category_label)}{isOn(s.active) ? '' : ` · ${t('paused')}`}</T>
+              <T size="sm" muted>{t(s.category_label)}{isOn(s.active) ? '' : ` · ${t('paused')}`}{isOn(s.active) && isOn(s.asset_retired) ? ` · ${t('Retired: no new jobs')}` : ''}</T>
               <T size="sm"><Place type={s.location_type} branch={s.location_name} />{s.asset_name ? ` · ${s.asset_name}` : ''}</T>
               <View style={os.row}>
                 <Badge label={t(ph, vars)} tone="navy" dot={false} />

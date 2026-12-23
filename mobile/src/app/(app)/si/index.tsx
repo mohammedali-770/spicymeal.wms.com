@@ -68,7 +68,7 @@ export default function SalesIntel() {
             {withPeriod && period ? <View style={{ gap: 2 }}>
               <T size="xs" muted>{`${t('Period:')} ${range(period.from, period.to, lang)} (${period.days} ${t('days')})${period.cmp ? ` · ${t('compared with')} ${range(period.cmp.from, period.cmp.to, lang)}` : ''}`}</T>
               <T size="xs" muted>{`${cuts.size > 1 ? t('Business day cut-off differs by branch') : t('Business day ends at {h}:00', { h: String(m.branches[0]?.cutoff_hour ?? 4).padStart(2, '0') })} · ${t('Last complete business day:')} ${day(R?.last_complete_biz_date, lang)}`}</T>
-              {R?.lagging ? <Note tone="warn">{t('LazyWait data reaches only {d}. The days after it are missing, not zero.', { d: day(R.data_to, lang) })}</Note> : null}
+              {R?.lagging ? <Note tone="warn">{t('LazyWait data reaches only {d}. The days after it are missing, not zero.', { d: day(R.last_complete_biz_date, lang) })}</Note> : null}
             </View> : null}
             {tab === 'overview' ? <SiOverviewTab {...props} /> : tab === 'sales' ? <SiSalesTab {...props} /> : tab === 'branches' ? <SiBranchesTab {...props} />
               : tab === 'products' ? <SiProductsTab {...props} /> : tab === 'discounts' ? <SiDiscountsTab {...props} /> : tab === 'delivery' ? <SiDeliveryTab {...props} />

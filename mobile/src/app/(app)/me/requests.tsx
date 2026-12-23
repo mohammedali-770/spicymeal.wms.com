@@ -6,8 +6,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
+import { CustodyCard } from '@/components/HrCustody';
 import { Badge, Button, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
+import type { Custody } from '@/lib/hr-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { DOC_KIND, hrStatus, LETTER_KIND, sar, type MyAdvances, type MyDoc, type MyLetters } from '@/lib/me-core';
 import { useSession } from '@/lib/session';
@@ -22,9 +24,9 @@ export default function MyRequests() {
     queryFn: async () => {
       const [a, l, me] = await Promise.all([
         api<MyAdvances>('GET', '/api/hr/me/advances'), api<MyLetters>('GET', '/api/hr/me/letters'),
-        staffId ? api<{ documents?: MyDoc[] }>('GET', `/api/hr/people/${staffId}`) : Promise.resolve({ documents: [] as MyDoc[] }),
+        staffId ? api<{ documents?: MyDoc[]; custody?: Custody }>('GET', `/api/hr/people/${staffId}`) : Promise.resolve({ documents: [] as MyDoc[], custody: undefined }),
       ]);
-      return { a, l, docs: me.documents ?? [] };
+      return { a, l, docs: me.documents ?? [], custody: me.custody };
     },
   });
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,6 +84,7 @@ export default function MyRequests() {
               )) : <T muted>{t('No advances.')}</T>}
               {r.data.a.requests.map((x) => <ReqLine key={x.id} title={`${t('SAR')} ${sar(x.data.amount_h)}`} sub={fmtDateTime(x.created_at)} status={x.status} chev={chev} onPress={() => openReq(x.id)} />)}
             </Card>
+            <CustodyCard c={r.data.custody} />
             <Card title={t('Letters')} bodyStyle={{ gap: 0 }}>
               {r.data.l.requests.map((x) => <ReqLine key={`r${x.id}`} title={t(LETTER_KIND[x.data.kind] ?? '')} sub={fmtDateTime(x.created_at)} status={x.status} chev={chev} onPress={() => openReq(x.id)} />)}
               {r.data.l.letters.map((x) => (
