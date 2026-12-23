@@ -29,6 +29,7 @@ import { smaRoute } from '@/lib/sma-core';
 import { schedRoute } from '@/lib/sched-core';
 import { adminRoute } from '@/lib/admin-core';
 import { admin2Route } from '@/lib/admin2-core';
+import { grRoute } from '@/lib/gr-core';
 import { posOfficeRoute } from '@/lib/posoffice-core';
 import { staffRoute } from '@/lib/staff-core';
 import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
@@ -59,11 +60,12 @@ const NATIVE: Record<string, Record<string, Href>> = {
   CFO: { '#/home': '/office', '#/cash': '/cash' },
   HR_MANAGER: { '#/home': '/office' },
   CASH_COLLECTOR: { '#/home': '/cash' },
+  GR_OFFICER: { '#/home': '/gr' },
 };
 export const openScreen = (href: string, role?: string) => {
   const native = role ? NATIVE[role]?.[href] ?? NATIVE.ALL[href] : undefined;
   // Orders & Delivery, Inventory, Purchasing, Email, Maintenance and HR screens, with their parameters
-  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role);
+  const orders = native ? null : ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? grRoute(href, role);
   if (native) router.navigate(native);
   else if (orders) router.navigate(orders as Href);
   else router.push({ pathname: '/web', params: { to: href } });
