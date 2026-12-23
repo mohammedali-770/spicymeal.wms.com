@@ -33,8 +33,12 @@ export function ItemSuppliersSheet({ item, suppliers, onClose, saved }: {
     if (r.key !== k) return r;
     const n = { ...r, ...patch };
     if (patch.name !== undefined) {
-      const s = suppliers.find((y) => y.supplier_name.toLowerCase() === patch.name!.trim().toLowerCase());
-      if (s && !r.wa && !r.contact) { n.wa = s.whatsapp ? '+' + s.whatsapp : s.phone ?? ''; n.contact = s.contact_name ?? ''; }
+      // A supplier already in the system brings its own number; moving away from one clears the number it brought,
+      // so one supplier's number is never saved under another's name.
+      const find = (name: string) => suppliers.find((y) => y.supplier_name.toLowerCase() === name.trim().toLowerCase());
+      const was = find(r.name), now = find(patch.name);
+      if (now && now !== was) { n.wa = now.whatsapp ? '+' + now.whatsapp : now.phone ?? ''; n.contact = now.contact_name ?? ''; }
+      else if (!now && was) { n.wa = ''; n.contact = ''; }
     }
     return n;
   }));

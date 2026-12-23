@@ -89,6 +89,7 @@ export default function POEditor() {
       const saved = await api<{ id: number; number: string; status: string }>(p.id ? 'PUT' : 'POST', p.id ? '/api/po/' + p.id : '/api/po', body);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await qc.invalidateQueries({ queryKey: ['po'] });
+      if (p.quote) await qc.invalidateQueries({ queryKey: ['quotes'] }); // the quotation is now ordered
       Alert.alert(!place ? t('Draft saved') : saved.status === 'PENDING_APPROVAL' ? t('{n} sent for approval', { n: saved.number }) : t('{n} approved — send it to the supplier', { n: saved.number }));
       router.replace({ pathname: '/buy/po/[id]', params: { id: String(saved.id) } });
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(''); }
