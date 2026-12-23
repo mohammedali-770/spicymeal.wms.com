@@ -26,5 +26,7 @@ test("the server's notification links open a screen for the person they go to", 
   ];
   for (const [href, role, want] of cases) assert.equal(nativeRoute(href, role)?.pathname, want, `${href} for ${role}`);
   assert.equal(nativeRoute('#/calendar?open=7', 'CFO')?.params?.id, '7');
+  // a day with no event (a cancelled one) opens that day, not today
+  assert.deepEqual(nativeRoute('#/calendar?day=2027-01-14', 'BRANCH'), { pathname: '/calendar', params: { day: '2027-01-14' } });
   assert.equal(nativeRoute('#/no-such-screen', 'ADMIN'), null);
 });
