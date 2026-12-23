@@ -197,7 +197,9 @@ Each person has their own login and sees only the applications and screens their
   and paid.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
-  cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
+  cashier's reason) come in by themselves once LazyWait is connected in Settings: every morning from 05:30 for the day
+  before, starting from the first day of the month, and each day is read once more the next morning for corrections. The
+  "Bring in a file" tab shows how that is going. A LazyWait file, or a push with a key, still works for a missing day.
   Loading the same day again replaces it, never counts it twice. LazyWait branches are matched to ours and each
   payment type (Geidea, Locate, Mada…) is given the account it is paid into. Once the CFO switches booking on,
   the sales, VAT, till cash, payments awaiting the bank and cash shortages go into the books by themselves, and
@@ -674,7 +676,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
+- Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
