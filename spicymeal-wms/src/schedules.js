@@ -56,11 +56,25 @@ function load(db, s) {
   return { places, people, shifts };
 }
 
+// Approved leave (HR) that touches these days: staff_id → [{ start_date, end_date }].
+function leaveIn(db, from, to) {
+  const out = new Map();
+  for (const r of db.prepare("SELECT staff_id, data FROM hr_requests WHERE kind='LEAVE' AND status='APPROVED'").all()) {
+    const l = J(r.data, {});
+    if (!l.start_date || !l.end_date || l.start_date > to || l.end_date < from) continue;
+    if (!out.has(r.staff_id)) out.set(r.staff_id, []);
+    out.get(r.staff_id).push({ start_date: l.start_date, end_date: l.end_date });
+  }
+  return out;
+}
+const isAway = (leave, sid, day) => (leave.get(sid) || []).some((l) => l.start_date <= day && l.end_date >= day);
+
 // What deserves a look. It only points: nothing is changed and nothing is decided here.
-function lookAt(s, d) {
-  const out = { gaps: [], support_open: [], kitchen_nights: [], left: [], roles_unknown: 0, support_places: 0 };
+function lookAt(s, d, leave = new Map()) {
+  const out = { gaps: [], support_open: [], kitchen_nights: [], left: [], on_leave: [], roles_unknown: 0, support_places: 0 };
   const person = new Map(d.people.map((p) => [`${p.job}|${p.staff_id}`, p]));
-  for (const sh of d.shifts) { const p = person.get(`${sh.job}|${sh.staff_id}`); if (p && p.status === 'LEFT' && p.left_on && sh.day > p.left_on) out.left.push({ staff_no: p.staff_no, staff_id: p.staff_id, job: sh.job, day: sh.day }); }
+  for (const sh of d.shifts) { const p = person.get(`${sh.job}|${sh.staff_id}`); if (p && p.status === 'LEFT' && p.left_on && sh.day > p.left_on) out.left.push({ staff_no: p.staff_no, staff_id: p.staff_id, job: sh.job, day: sh.day });
+    else if (p && sh.kind !== 'SB' && isAway(leave, sh.staff_id, sh.day)) out.on_leave.push({ staff_no: p.staff_no, name: p.name, staff_id: p.staff_id, job: sh.job, day: sh.day, label: sh.place_label ?? null }); }
   if (s.kind !== 'BRANCH') return out;
   const days = daysOf(s.start_date, s.end_date), dayCash = new Set(), eveCash = new Set(), support = new Set();
   for (const sh of d.shifts) {
@@ -105,7 +119,7 @@ function getSchedule(db, user, sid) {
   const { extra, ...schedule } = s;
   const inIt = new Set(d.people.map((p) => p.staff_id));
   const build = J(extra, {}).build || null;
-  return { build, schedule: { ...schedule, draft: !!s.draft, created_by_name: db.prepare('SELECT name FROM users WHERE id=?').get(s.created_by)?.name ?? null }, days: daysOf(s.start_date, s.end_date), ...d, look: lookAt(s, d), usual: usualTimes(db, d),
+  return { build, schedule: { ...schedule, draft: !!s.draft, created_by_name: db.prepare('SELECT name FROM users WHERE id=?').get(s.created_by)?.name ?? null }, days: daysOf(s.start_date, s.end_date), ...d, look: lookAt(s, d, leaveIn(db, s.start_date, s.end_date)), usual: usualTimes(db, d),
     jobs: JOBS[s.kind], kinds: KINDS_FOR,
     options: { places: db.prepare('SELECT id, branch_name, active FROM branches ORDER BY branch_name').all().map((b) => ({ ref: `b${b.id}`, label: b.branch_name, active: !!b.active })),
       staff: db.prepare("SELECT id, staff_no, name FROM staff WHERE status='ACTIVE' ORDER BY staff_no COLLATE NOCASE").all().map((x) => ({ ...x, in: inIt.has(x.id) })) },
@@ -312,6 +326,7 @@ function saveDay(db, user, sid, body) {
     // things worth a second look — the change is saved either way
     const warnings = [];
     if (member.status === 'LEFT' && member.left_on && day > member.left_on && next.length) warnings.push(`${member.staff_no} is marked as left on ${member.left_on}`);
+    if (next.some((x) => x.kind !== 'SB') && isAway(leaveIn(db, day, day), staffId, day)) warnings.push(`${member.staff_no} is on approved leave on ${day}`);
     for (const x of next) {
       if (!x.branch_id) continue;
       const pl = db.prepare('SELECT two_shifts FROM schedule_places WHERE schedule_id=? AND branch_id=?').get(s.id, x.branch_id);
@@ -422,4 +437,4 @@ function startUsing(db, user, sid) {
   });
 }
 
-module.exports = { startUsing, listSchedules, getSchedule, listChanges, importSchedule, saveDay, addPerson, removePerson, saveSettings, setArchived, internal: { exportCells, lookAt, load } };
+module.exports = { startUsing, listSchedules, getSchedule, listChanges, importSchedule, saveDay, addPerson, removePerson, saveSettings, setArchived, internal: { exportCells, lookAt, load, leaveIn, isAway } };

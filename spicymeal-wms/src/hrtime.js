@@ -24,10 +24,29 @@ function onSchedule(db, sid, day) {
   return !!db.prepare(`SELECT 1 FROM schedule_people p JOIN schedules s ON s.id=p.schedule_id
     WHERE p.staff_id=? AND s.status='ACTIVE' AND s.draft=0 AND s.start_date<=? AND s.end_date>=?`).get(sid, day, day);
 }
+/** What the day views of many people need, read once: on Postgres every query is a trip to the database, and a month for the
+    whole company used to make tens of thousands of them. Hand it on as pre.bulk (and cache.bulk). */
+function loadDays(db, from, to) {
+  const group = (rows, key) => { const m = new Map(); for (const r of rows) { const k = key(r); if (m.has(k)) m.get(k).push(r); else m.set(k, [r]); } return m; };
+  const reqs = db.prepare("SELECT id, staff_id, kind, data, status FROM hr_requests WHERE kind IN ('LEAVE','OVERTIME') AND status='APPROVED'").all().map((r) => ({ id: r.id, staff_id: r.staff_id, kind: r.kind, ...J(r.data, {}) }));
+  return {
+    settings: H.settings(db), rules: rules(db),
+    staff: new Map(db.prepare('SELECT s.*, b.branch_name FROM staff s LEFT JOIN branches b ON b.id=s.branch_id').all().map((s) => [s.id, s])),
+    profiles: new Map(db.prepare('SELECT * FROM hr_profiles').all().map((p) => [p.staff_id, p])),
+    holidays: new Map(db.prepare('SELECT day, name FROM hr_holidays WHERE day>=? AND day<=?').all(from, to).map((h) => [h.day, h.name])),
+    shifts: group(db.prepare(`SELECT sh.staff_id, sh.day, sh.kind, sh.time_from, sh.time_to, sh.branch_id, sh.workplace, b.branch_name FROM schedule_shifts sh JOIN schedules s ON s.id=sh.schedule_id
+      LEFT JOIN branches b ON b.id=sh.branch_id WHERE sh.day>=? AND sh.day<=? AND s.status='ACTIVE' AND s.draft=0 AND sh.kind<>'SB' AND sh.staff_id IS NOT NULL ORDER BY sh.seq`).all(from, to), (r) => `${r.staff_id}|${r.day}`),
+    schedules: group(db.prepare(`SELECT p.staff_id, s.start_date, s.end_date FROM schedule_people p JOIN schedules s ON s.id=p.schedule_id
+      WHERE p.staff_id IS NOT NULL AND s.status='ACTIVE' AND s.draft=0 AND s.start_date<=? AND s.end_date>=?`).all(to, from), (r) => r.staff_id),
+    punches: group(db.prepare('SELECT * FROM hr_punches WHERE day>=? AND day<=? AND void_at IS NULL ORDER BY at, id').all(from, to), (r) => r.staff_id),
+    leaves: group(reqs.filter((r) => r.kind === 'LEAVE' && r.start_date <= to && r.end_date >= from), (r) => r.staff_id),
+    overtime: group(reqs.filter((r) => r.kind === 'OVERTIME' && r.day >= from && r.day <= to), (r) => r.staff_id),
+  };
+}
 /** [{ kind, from, to, start, end, branch_id, workplace, place }] — start/end are epoch ms; none means a day off or not scheduled. */
 function shiftsOf(db, sid, day, cache = {}) {
-  const r = cache.rules || (cache.rules = rules(db)), times = KIND_TIMES(r);
-  const rows = db.prepare(`SELECT sh.kind, sh.time_from, sh.time_to, sh.branch_id, sh.workplace, b.branch_name FROM schedule_shifts sh JOIN schedules s ON s.id=sh.schedule_id
+  const bulk = cache.bulk, r = bulk?.rules || cache.rules || (cache.rules = rules(db)), times = KIND_TIMES(r);
+  const rows = bulk ? bulk.shifts.get(`${sid}|${day}`) || [] : db.prepare(`SELECT sh.kind, sh.time_from, sh.time_to, sh.branch_id, sh.workplace, b.branch_name FROM schedule_shifts sh JOIN schedules s ON s.id=sh.schedule_id
     LEFT JOIN branches b ON b.id=sh.branch_id WHERE sh.staff_id=? AND sh.day=? AND s.status='ACTIVE' AND s.draft=0 AND sh.kind<>'SB' ORDER BY sh.seq`).all(sid, day);
   const mk = (kind, from, to, branch_id, workplace, place) => {
     if (!from || !to) return { kind, from: null, to: null, start: null, end: null, branch_id, workplace, place };
@@ -36,16 +55,26 @@ function shiftsOf(db, sid, day, cache = {}) {
     return { kind, from, to, start, end, branch_id, workplace, place };
   };
   if (rows.length) return { scheduled: true, shifts: rows.map((x) => mk(x.kind, x.time_from || times[x.kind]?.[0], x.time_to || times[x.kind]?.[1], x.branch_id, x.workplace, x.branch_name || x.workplace)) };
-  if (onSchedule(db, sid, day)) return { scheduled: true, shifts: [] }; // on a schedule, no shift that day: a day off
-  const p = cache.profile || profileOf(db, sid);
+  if (bulk ? (bulk.schedules.get(sid) || []).some((s) => s.start_date <= day && s.end_date >= day) : onSchedule(db, sid, day)) return { scheduled: true, shifts: [] }; // on a schedule, no shift that day: a day off
+  const p = bulk ? bulk.profiles.get(sid) || {} : cache.profile || profileOf(db, sid);
   if (p.work_start && p.work_end) {
     const days = (p.work_days || '0,1,2,3,4,6').split(',').map(Number); // default: Friday off
     if (!days.includes(weekday(day))) return { scheduled: true, shifts: [] };
-    const s = cache.staff || staffRow(db, sid);
+    const s = bulk?.staff.get(sid) || cache.staff || staffRow(db, sid);
     return { scheduled: true, shifts: [mk('FIXED', p.work_start, p.work_end, s.branch_id, s.branch_id ? null : s.workplace, s.branch_name || s.workplace)] };
   }
   return { scheduled: false, shifts: [] };
 }
+/** A day's shifts as one: a cashier can work the day at their own branch and the evening at another. */
+function daySpan(shifts) {
+  const timed = shifts.filter((x) => x.start).sort((a, b) => a.start - b.start);
+  if (!timed.length) return shifts[0] ? { ...shifts[0], label: KIND_SAY[shifts[0].kind] || shifts[0].kind, parts: 1 } : null;
+  const first = timed[0], last = timed.reduce((a, x) => (x.end > a.end ? x : a));
+  const uniq = (l) => [...new Set(l.filter(Boolean))];
+  return { ...first, to: last.to, end: last.end, label: uniq(timed.map((x) => KIND_SAY[x.kind] || x.kind)).join(' + '), place: uniq(timed.map((x) => x.place)).join(' + ') || null,
+    parts: timed.length, first_end: first.end, last_start: timed[timed.length - 1].start };
+}
+const shiftOut = (x) => (x ? { kind: x.kind, label: x.label, from: x.from, to: x.to, place: x.place } : null);
 // The person's weekly day off, for counting leave in working days.
 function isDayOff(db, sid, day, cache = {}) {
   const sh = shiftsOf(db, sid, day, cache);
@@ -199,7 +228,7 @@ function dayView(db, sid, day, pre = {}) {
   const st = pre.settings || H.settings(db);
   const t = pre.now || Date.now();
   const sh = shiftsOf(db, sid, day, pre.cache || {});
-  const shift = sh.shifts.find((x) => x.start) || sh.shifts[0] || null;
+  const shift = daySpan(sh.shifts);
   const ps = pre.punches ? pre.punches.filter((x) => x.day === day) : punchesOf(db, sid, day, day);
   const ins = ps.filter((x) => x.kind === 'IN'), outs = ps.filter((x) => x.kind === 'OUT');
   const first = ins[0] || null, last = outs[outs.length - 1] || null;
@@ -211,7 +240,7 @@ function dayView(db, sid, day, pre = {}) {
   }
   const leave = (pre.leaves || leavesOf(db, sid, day, day)).find((l) => l.start_date <= day && l.end_date >= day) || null;
   const holiday = pre.holidays ? pre.holidays.get(day) ?? null : isHoliday(db, day);
-  const out = { day, scheduled: sh.scheduled, shift: shift ? { kind: shift.kind, label: KIND_SAY[shift.kind] || shift.kind, from: shift.from, to: shift.to, place: shift.place } : null,
+  const out = { day, scheduled: sh.scheduled, shift: shiftOut(shift),
     in: first ? riyadhTime(first.at) : null, out: last ? riyadhTime(last.at) : null, worked_min: Math.round(worked / 60e3), late_min: 0, early_min: 0, extra_min: 0,
     status: [], leave: leave ? { id: leave.id, type: leave.type_name || leave.type_code, code: leave.type_code } : null, holiday, flags: [...new Set(ps.flatMap((x) => (x.flags ? x.flags.split(',') : [])))], punches: ps.length };
   if (leave) out.status.push('LEAVE');
@@ -220,10 +249,14 @@ function dayView(db, sid, day, pre = {}) {
     if (first) {
       const lateMs = Date.parse(first.at) - shift.start;
       if (lateMs > st.grace_min * 60e3) { out.late_min = Math.round(lateMs / 60e3); out.status.push('LATE'); } else out.status.push('ON_TIME');
-      if (last && Date.parse(last.at) > Date.parse(first.at)) {
-        const early = shift.end - Date.parse(last.at);
-        if (early > st.early_min * 60e3) { out.early_min = Math.round(early / 60e3); out.status.push('LEFT_EARLY'); }
-        const extra = Date.parse(last.at) - shift.end;
+      const lastMs = last ? Date.parse(last.at) : 0;
+      if (last && lastMs > Date.parse(first.at)) {
+        // two shifts: between them the day is judged by the end of the first one, and someone clocked in has not left
+        const between = shift.parts > 1 && lastMs <= shift.last_start + st.grace_min * 60e3 && (openSince !== null || t < shift.last_start + st.grace_min * 60e3);
+        const early = (between ? shift.first_end : shift.end) - lastMs;
+        if (early > st.early_min * 60e3 && !(shift.parts > 1 && openSince !== null)) { out.early_min = Math.round(early / 60e3); out.status.push('LEFT_EARLY'); }
+        // the hours of a second shift are extra time too: they reach the manager as overtime, as before
+        const extra = shift.parts > 1 ? ps.reduce((a, x, i) => (x.kind === 'OUT' && i && ps[i - 1].kind === 'IN' ? a + Math.max(0, Date.parse(x.at) - Math.max(Date.parse(ps[i - 1].at), shift.first_end)) : a), 0) : lastMs - shift.end;
         if (extra > st.extra_min * 60e3) { out.extra_min = Math.round(extra / 60e3); out.status.push('EXTRA'); }
       }
       if (openSince !== null && t > shift.end + st.missing_after_h * 3600e3) out.status.push('MISSING_PUNCH');
@@ -238,13 +271,18 @@ function dayView(db, sid, day, pre = {}) {
   return out;
 }
 
-function monthView(db, sid, month) {
+const preOf = (bulk, sid) => ({ settings: bulk.settings, holidays: bulk.holidays, punches: bulk.punches.get(sid) || [], leaves: bulk.leaves.get(sid) || [], cache: { bulk } });
+function overtimeOf(db, sid, from, to, bulk = null) {
+  if (bulk) return (bulk.overtime.get(sid) || []).filter((d) => d.day >= from && d.day <= to);
+  return db.prepare("SELECT data FROM hr_requests WHERE kind='OVERTIME' AND staff_id=? AND status='APPROVED'").all(sid).map((r) => J(r.data, {})).filter((d) => d.day >= from && d.day <= to);
+}
+function monthView(db, sid, month, bulk = null) {
   const from = monthStart(month), to = monthEnd(month);
-  const pre = { settings: H.settings(db), punches: punchesOf(db, sid, from, to), leaves: leavesOf(db, sid, from, to),
+  const pre = bulk ? preOf(bulk, sid) : { settings: H.settings(db), punches: punchesOf(db, sid, from, to), leaves: leavesOf(db, sid, from, to),
     holidays: new Map(db.prepare('SELECT day, name FROM hr_holidays WHERE day>=? AND day<=?').all(from, to).map((h) => [h.day, h.name])), cache: {} };
   const t = today();
   const days = eachDay(from, to).filter((d) => d <= t).map((d) => dayView(db, sid, d, pre));
-  const ot = db.prepare("SELECT data FROM hr_requests WHERE kind='OVERTIME' AND staff_id=? AND status='APPROVED'").all(sid).map((r) => J(r.data, {})).filter((d) => d.day >= from && d.day <= to);
+  const ot = overtimeOf(db, sid, from, to, bulk);
   const has = (d, k) => d.status.includes(k);
   return {
     month, days,
@@ -258,7 +296,7 @@ function monthView(db, sid, month) {
       leave_days: days.filter((d) => has(d, 'LEAVE')).length,
       overtime_min: ot.reduce((a, d) => a + (d.minutes_ok || 0), 0),
     },
-    closed: monthClosed(db, month),
+    closed: bulk ? undefined : monthClosed(db, month),
   };
 }
 function myAttendance(db, user, { month, staff_id } = {}) {
@@ -276,7 +314,7 @@ function myToday(db, user) {
   const devs = db.prepare("SELECT status FROM hr_devices WHERE staff_id=? ORDER BY id DESC LIMIT 1").get(sid);
   return { staff: { id: sid, name: staffRow(db, sid).name }, today: v, clocked_in: open ? { since: riyadhTime(open.at), day: open.day } : null,
     sites: sites.map((x) => ({ lat: x.lat, lng: x.lng, radius_m: x.radius_m })), geo_free: !!profileOf(db, sid).geo_free, device: devs?.status ?? null,
-    next: eachDay(d, addDays(d, 13)).map((x) => { const sh = shiftsOf(db, sid, x); const f = sh.shifts[0]; return { day: x, shift: f ? { label: KIND_SAY[f.kind] || f.kind, from: f.from, to: f.to, place: f.place } : null, off: sh.scheduled && !f, holiday: isHoliday(db, x) }; }) };
+    next: eachDay(d, addDays(d, 13)).map((x) => { const sh = shiftsOf(db, sid, x); const f = daySpan(sh.shifts); return { day: x, shift: shiftOut(f), off: sh.scheduled && !f, holiday: isHoliday(db, x) }; }) };
 }
 // Who is in, late, absent or on leave today: HR sees everyone, a manager their team.
 function board(db, user, { day, place } = {}) {
@@ -285,12 +323,12 @@ function board(db, user, { day, place } = {}) {
   if (H.internal.canReadFiles(user)) ids = db.prepare("SELECT id FROM staff WHERE status='ACTIVE'").all().map((r) => r.id);
   else { const me = myStaff(db, user); ids = teamOf(db, me); }
   const rows = [];
-  const settings = H.settings(db), holidays = new Map(db.prepare('SELECT day, name FROM hr_holidays WHERE day=?').all(d).map((h) => [h.day, h.name]));
+  const bulk = loadDays(db, d, d);
   for (const sid of ids) {
-    const s = staffRow(db, sid);
+    const s = bulk.staff.get(sid);
     const pl = s.branch_id ? `b${s.branch_id}` : s.workplace ? `w:${s.workplace}` : '';
     if (place && pl !== place) continue;
-    const v = dayView(db, sid, d, { settings, holidays, cache: {} });
+    const v = dayView(db, sid, d, preOf(bulk, sid));
     rows.push({ staff_id: sid, staff_no: s.staff_no, name: s.name, job_title: s.job_title, place: s.branch_name || s.workplace, ...v });
   }
   const count = (k) => rows.filter((r) => r.status.includes(k)).length;
@@ -624,7 +662,7 @@ function reopenMonth(db, user, body) {
 }
 
 module.exports = {
-  shiftsOf, dayView, monthView, myAttendance, myToday, board, punch, getSelfie, dayPunches, askFix, applyFix, planOvertime, otWarning,
+  shiftsOf, dayView, monthView, loadDays, overtimeOf, myAttendance, myToday, board, punch, getSelfie, dayPunches, askFix, applyFix, planOvertime, otWarning,
   leaveTypes, saveLeaveType, countDays, balanceOf, sickTiers, askLeave, checkLeave, myLeave, leaveContext, getLeaveDoc, setOpening, leavesOf,
   listHolidays, saveHolidays, removeHoliday, monthStatus, closeMonth, reopenMonth, monthClosed, assertMonthOpen, isDayOff, isHoliday,
   internal: { distanceM, serviceYear, profileOf, KIND_SAY },
