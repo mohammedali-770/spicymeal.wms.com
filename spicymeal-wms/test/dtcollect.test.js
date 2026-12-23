@@ -291,3 +291,22 @@ test('History rebuild: a finished day the shared store holds whole is read from 
   assert.equal(out.orders, 2);
   assert.ok(!asked.includes('list_orders'));
 });
+
+test('History rebuild: a day that takes too long stops at the deadline, keeps nothing and is tried again', async () => {
+  const { db } = openDb(':memory:');
+  const adm = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+  const D1 = R.addDays(D, -1), late = R.slotAt(D, '14:00');
+  DC.startRebuild(db, adm, { from: D1, to: D1 }, late);
+  const { source } = fakeLazyWait({ orders: [ord(A, '12:00', 'محمد علي', { date: at('12:00', D1) })] });
+  const slow = { ...source, listOrdersPage: (from, to, cursor, id) => (id === B ? new Promise(() => {}) : source.listOrdersPage(from, to, cursor, id)) };
+  const t0 = Date.now();
+  let r = await DC.rebuildTick(db, slow, { nowMs: late, sleep: nosleep, deadline: t0 + 150 });
+  assert.ok(Date.now() - t0 < 5000);
+  assert.equal(r.running, true);
+  assert.equal(r.days.length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM dt_snapshots').get().n, 0);
+  assert.equal(db.prepare('SELECT error_code FROM dt_runs').get().error_code, 'time_up');
+  r = await DC.rebuildTick(db, source, { nowMs: late + 120e3, sleep: nosleep, deadline: Date.now() + 30e3 });
+  assert.equal(r.running, false);
+  assert.equal(r.days[0].outcome, 'success');
+});

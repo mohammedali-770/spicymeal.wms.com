@@ -39,7 +39,7 @@ warehouse truck driver (the DRIVER login). Ported from the stand-alone SpicyMeal
 - **Whole days (history):** administrator, Collection tab, "Rebuild history from LazyWait". It suggests the last 45 days, not before 1 Dec 2026 (what the reports need, per Ahmed); older days can be added the same way. Days that already have a
   final 01:00 snapshot are skipped. Rebuilt hours come from the orders' creation times and are marked Recovered.
   The request is kept in the database (`app_meta`, `dt.rebuild`) and the every-minute job works through it, one day every second
-  minute, so it also finishes on Vercel. A day that fails or is cut off is tried three times, then listed as failed on the Collection tab;
+  minute, so it also finishes on Vercel. Each day has the same time limit as the orders sync (`LW_BUDGET_MS`); past it, nothing of that try is kept. A day that fails or is cut off is tried three times, then listed as failed on the Collection tab;
   asking again reads only the missing days. At most 120 days at a time, and the last day must be over.
 - **Old tracker:** "Bring in a file" also takes the stand-alone tracker's day files (or a bundle `spicymeal.lwdrivers.legacy.v1`
   with `days`). Their snapshots keep their own kind, so the real live hourly figures win over a later rebuild; a day is brought in once.

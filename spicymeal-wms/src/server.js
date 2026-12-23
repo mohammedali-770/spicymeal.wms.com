@@ -1129,7 +1129,7 @@ function createServer({ dbFile, timers = true }) {
       // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
       let rebuilt = null;
       if (!took && new Date().getUTCMinutes() % 2 === 0) {
-        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db)); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
+        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
       }
       try { if (!rebuilt && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }

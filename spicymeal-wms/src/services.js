@@ -645,7 +645,13 @@ function syncSections(db, user, orderId) {
 
 // An item moved to another category: orders accepted but not loaded yet follow, so its lines stay on a pick sheet. The new section
 // goes in the car the item was already planned for. An order whose old section is loaded is left alone: the goods are in the car.
+// Refused while an order has one of the two sections loaded and the other not: its lines would count as loaded when they are not, or
+// be loaded twice.
 function moveItemSection(db, user, itemId, from, to) {
+  const half = db.prepare(`SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id=o.id AND oi.item_id=? AND oi.accepted_quantity>0
+    JOIN order_sections a ON a.order_id=o.id AND a.section=? JOIN order_sections b ON b.order_id=o.id AND b.section=?
+    WHERE o.status IN ('ACCEPTED','ASSIGNED') AND (a.loaded_at IS NULL) <> (b.loaded_at IS NULL) LIMIT 1`).get(itemId, from, to);
+  if (half) throw conflict('An order with this item is being loaded now. Change the category once it is on its way');
   const rows = db.prepare(`SELECT s.order_id, s.driver_id, s.sequence FROM order_sections s JOIN orders o ON o.id=s.order_id
     JOIN order_items oi ON oi.order_id=o.id AND oi.item_id=? AND oi.accepted_quantity>0
     WHERE s.section=? AND s.loaded_at IS NULL AND o.status IN ('ACCEPTED','ASSIGNED')`).all(itemId, from);

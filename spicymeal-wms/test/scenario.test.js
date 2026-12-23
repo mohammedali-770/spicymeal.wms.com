@@ -3716,4 +3716,12 @@ test('cars by section: switched-off drivers are not used, the stop number stays,
   require('../src/admin').updateItem(db, admin, bev.id, { category: 'TEST Section 2' });
   assert.ok(secs().Beverages.loaded_at);
   assert.equal(secs()['TEST Section 2'], undefined);
+  // half loaded: moving an item into a loaded section, or out of one into a waiting one, is refused and changes nothing
+  const upd = require('../src/admin').updateItem;
+  db.prepare("UPDATE items SET category='Beverages' WHERE id=?").run(bev.id);
+  assert.throws(() => upd(db, admin, frozen[1].id, { category: 'Beverages' }), /being loaded/);
+  assert.throws(() => upd(db, admin, bev.id, { category: 'Frozen Items' }), /being loaded/);
+  assert.equal(db.prepare('SELECT category FROM items WHERE id=?').get(frozen[1].id).category, 'Frozen Items');
+  assert.equal(secs()['Frozen Items'].loaded_at, null);
+  assert.equal(S.getOrder(db, mgr, o).status, 'ASSIGNED');
 });

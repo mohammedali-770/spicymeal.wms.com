@@ -74,7 +74,8 @@ Each person has their own login and sees only the applications and screens their
   usual car per section and the stop order, and prints a sheet per car. The factory manager sees what each car
   takes from the factory and marks it loaded. An order is on its way once all its sections are loaded.
   Usual cars whose driver was switched off are not used. When an item moves to another category, orders not loaded
-  yet follow it, in the car the item was already planned for.
+  yet follow it, in the car the item was already planned for. The change is refused while an order has only one of the
+  two sections loaded.
 - **Drivers.** Add drivers with their own login, give them tasks, and see how each one is doing: stops,
   deliveries, differences on arrival and tasks done or overdue.
 

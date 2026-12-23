@@ -92,10 +92,21 @@ function storeOrder(db, row) {
 
 const MAX_PAGES = 80;            // per branch and day (about 31 pages a day for all branches together)
 
-async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => Date.now(), store = null } = {}) {
+// A history day must not use up the whole call on Vercel (60 seconds): past its deadline the read stops and nothing of it is kept.
+const timeUp = () => Object.assign(new Error('out of time'), { code: 'time_up' });
+const stops = (e) => e instanceof LW.RefusedTool || e.code === 'time_up';
+async function inTime(deadline, fn) {
+  if (!deadline) return fn();
+  const left = deadline - Date.now();
+  if (left <= 0) throw timeUp();
+  let t;
+  try { return await Promise.race([fn(), new Promise((_, no) => { t = setTimeout(() => no(timeUp()), left); })]); } finally { clearTimeout(t); }
+}
+
+async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => Date.now(), store = null, deadline = 0 } = {}) {
   const startedAt = new Date(nowMs()).toISOString();
   let requests = 0;
-  const retry = (fn) => LW.withRetry(async () => { requests++; return fn(); }, sleep ? { sleep } : {});
+  const retry = (fn) => inTime(deadline, () => LW.withRetry(async () => { requests++; return fn(); }, sleep ? { sleep } : {}));
   const list = await retry(() => source.listBranches());
   const branchList = (list?.branches || list || []).filter((b) => b && (b.branch_id || b.id) && b.is_active !== false);
   const branches = [];
@@ -132,11 +143,11 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
           const c = R.cleanOrder({ ...full, order_ref: o.order_ref });
           if (c.staff_present !== undefined) o.staff_present = c.staff_present;
           if (c.payments) o.payments = c.payments;
-        } catch { /* left without detail: classified as "detail could not be read", never guessed */ }
+        } catch (e) { if (stops(e)) throw e; /* else left without detail: classified as "detail could not be read", never guessed */ }
       }
       entry.ok = true; entry.orders = orders;
     } catch (e) {
-      if (e instanceof LW.RefusedTool) throw e;
+      if (stops(e)) throw e;
       entry.ok = false; entry.error = String(e.code || 'read_failed').slice(0, 40);
     }
     branches.push(entry);
@@ -145,12 +156,12 @@ async function retrieve(source, op_date, slot, trigger, { sleep, nowMs = () => D
   // LazyWait dispatch (D1) per branch: as of now. A branch whose dispatch cannot be read is simply left out.
   retrieval.dispatch = {};
   for (const b of branches.filter((x) => x.ok)) {
-    try { retrieval.dispatch[b.id] = await retry(() => source.deliveryKpis(op_date, op_date, b.id)); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
+    try { retrieval.dispatch[b.id] = await retry(() => source.deliveryKpis(op_date, op_date, b.id)); } catch (e) { if (stops(e)) throw e; }
   }
   if (slot === '01:00') {
     retrieval.channel_sales = {};
     for (const b of branches.filter((x) => x.ok)) {
-      try { retrieval.channel_sales[b.id] = await retry(() => source.channelSales(op_date, op_date, b.id)); } catch (e) { if (e instanceof LW.RefusedTool) throw e; }
+      try { retrieval.channel_sales[b.id] = await retry(() => source.channelSales(op_date, op_date, b.id)); } catch (e) { if (stops(e)) throw e; }
     }
   }
   // orders read from the store are as of the store's pass, not as of now
@@ -165,7 +176,7 @@ function failedRun(op_date, slot, trigger, startedAt, code) {
 }
 
 /** One collection for a slot (schedule or manual). Returns what ingest wrote. */
-async function collect(db, source, { op_date, slot, trigger = 'schedule', user = null, sleep, nowMs } = {}) {
+async function collect(db, source, { op_date, slot, trigger = 'schedule', user = null, sleep, nowMs, deadline } = {}) {
   source = driverOnly(source);
   const started = new Date().toISOString();
   let r;
@@ -180,7 +191,7 @@ async function collect(db, source, { op_date, slot, trigger = 'schedule', user =
     if (use) store = { db, run, failed: use.failed, listed: hasColumn(db, 'lw_orders', 'last_listed_at') };
   }
   if (trigger === 'history') store = storeDay(db, op_date);
-  try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs, store }); } catch (e) {
+  try { r = await retrieve(source, op_date, slot, trigger, { sleep, nowMs, store, deadline }); } catch (e) {
     if (e instanceof LW.RefusedTool) throw e;
     return DT.ingest(db, user, failedRun(op_date, slot, trigger, started, String(e.code || 'unreachable').slice(0, 40)));
   }
@@ -237,7 +248,7 @@ function startRebuild(db, user, { from, to } = {}, nowMs = Date.now()) {
   });
 }
 /** One day of the rebuild. Returns null when there is nothing to do. */
-async function rebuildTick(db, source, { nowMs = Date.now(), sleep } = {}) {
+async function rebuildTick(db, source, { nowMs = Date.now(), sleep, deadline } = {}) {
   if (!source) return null;
   const job = db.tx(() => {      // taken by one call only
     const j = rebuildStatus(db);
@@ -254,7 +265,7 @@ async function rebuildTick(db, source, { nowMs = Date.now(), sleep } = {}) {
   if (!job || !job.running) return job;
   const d = job.next;
   let out = null;
-  try { out = await collect(db, source, { op_date: d, slot: '01:00', trigger: 'history', user: job.user_id ? { id: job.user_id } : null, sleep }); } catch (e) {
+  try { out = await collect(db, source, { op_date: d, slot: '01:00', trigger: 'history', user: job.user_id ? { id: job.user_id } : null, sleep, deadline }); } catch (e) {
     if (e instanceof LW.RefusedTool) throw e;
     job.error = String(e.code || e.message).slice(0, 120);
   }

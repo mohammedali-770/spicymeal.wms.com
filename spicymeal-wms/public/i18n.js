@@ -3689,6 +3689,7 @@ const AR = {
   'Success': 'نجاح',
   'Failed': 'فشل',
   'Branches that failed': 'الفروع التي فشلت',
+  'An order with this item is being loaded now. Change the category once it is on its way': 'طلب يحتوي هذا الصنف قيد التحميل الآن. غيّر الفئة بعد خروجه للتوصيل',
   'Old tracker file': 'ملف المتتبع القديم',
   'Days that could not be read:': 'أيام تعذرت قراءتها:',
   'It works in the background, one day about every two minutes. You can leave this page.': 'تعمل في الخلفية، يوم واحد كل دقيقتين تقريبا. يمكنك مغادرة هذه الصفحة.',
