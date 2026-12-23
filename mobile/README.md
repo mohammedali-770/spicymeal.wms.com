@@ -223,7 +223,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   schedule (`/staff/schedule/[id]`: by day for each person, by branch, one person, to look at, change log with put back,
   how a draft was built; start using, name, put away, bring back, add or take off a person, support priorities),
   changing one person's day (`/staff/schedule/day`) and printing (`/staff/schedule/print`: `printHtml` builds the sheet,
-  `expo-print` prints it or makes a PDF to share). Loading a schedule file and the schedule builder still open the website.
+  `expo-print` prints it or makes a PDF to share), loading a schedule file (`/staff/schedule/import`: checked first,
+  workplaces and first names matched) and the schedule builder (`/staff/schedule/build`: a checked draft with what the
+  builder found, saved only as a draft).
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.

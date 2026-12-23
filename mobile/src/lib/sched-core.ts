@@ -30,13 +30,15 @@ export interface Said { kind: string; place?: string | null; place_label: string
 export interface SchedChange { id: number; version: number; changed_at: string; from_file: boolean; when_text: string | null; text: string; cells: number | null; by_name: string | null;
   details: { day: string; job: string; staff_id: number; staff_no: string; before: Said[]; after: Said[]; reason: string | null } | null }
 
-/** Website links to schedules (administrator only). Loading a file and the builder still open the website. */
+/** Website links to schedules (administrator only). */
 export function schedRoute(href: string, role: string | undefined): NativeRoute | null {
   if (role !== 'ADMIN') return null;
   const [path, q = ''] = href.split('?');
   const params: Record<string, string> = {};
   for (const [k, v] of new URLSearchParams(q)) params[k] = v;
   if (path === '#/staff/schedules') return { pathname: '/staff/schedules', params: {} };
+  if (path === '#/staff/schedules/import') return { pathname: '/staff/schedule/import', params: {} };
+  if (path === '#/staff/schedules/build') return { pathname: '/staff/schedule/build', params: Object.fromEntries(['kind', 'base'].filter((k) => params[k]).map((k) => [k, params[k]])) };
   const m = /^#\/staff\/schedules\/(\d+)(\/print)?$/.exec(path);
   if (!m) return null;
   if (m[2]) return { pathname: '/staff/schedule/print', params: { id: m[1] } };
@@ -145,3 +147,45 @@ th,td{border:1px solid #d6d3d1;padding:3px;vertical-align:top}thead th{backgroun
 .k-SB{background:#e7e5e4}.k-SP,.k-S{background:#dcfce7}.off{color:#a8a29e}.t{color:#57534e}.n{color:#78716c;font-style:italic}.f{margin-top:6px;color:#57534e}.br th:first-child{width:16%;text-align:start}`;
   return `<!doctype html><html lang="${o.ar ? 'ar' : 'en'}" dir="${o.ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><style>${css}</style></head><body>${html || `<p>${E(P('Nothing to print.'))}</p>`}</body></html>`;
 }
+
+// ───────────────────────── loading a file and the builder ─────────────────────────
+export interface SchedImportCheck {
+  summary: { kind: string; start: string | null; end: string | null; days: number; version: number; jobs: { job: string; people: number; shifts: number }[]; by_kind: Record<string, number>; places: number; changes: number };
+  errors: string[]; unknown_places: { key: string; name: string }[]; branches: { id: number; branch_name: string }[];
+  agents: { name: string; staff_id: number | null; suggested: number | null }[]; staff: { id: number; staff_no: string; name: string }[]; name: string; ready: boolean;
+}
+/** Shifts in a checked file: the job totals, or else the shift kinds. */
+export const importShifts = (s: SchedImportCheck['summary']) => s.jobs.reduce((a, j) => a + j.shifts, 0) || Object.values(s.by_kind).reduce((a, b) => a + b, 0);
+/** Agents the server already knows or suggests are filled in; the rest wait for a choice. */
+export function agentPicks(list: SchedImportCheck['agents'], cur: Record<string, number>) {
+  const out: Record<string, number> = {};
+  for (const a of list) { const v = cur[a.name] ?? a.staff_id; if (v != null) out[a.name] = v; }
+  return out;
+}
+
+export interface BuildOptions {
+  kind: string; bases: { id: number; name: string; start_date: string; end_date: string; status: string; draft: boolean; version: number }[]; base_id: number | null; start: string | null; weeks: number;
+  rules: Record<string, unknown> & { has_text?: string[] }; standby_days?: string[]; day_need?: number | null; day_need_from?: string | null;
+  agents?: { staff_id: number; staff_no: string; name: string; in_base: boolean; left: boolean; left_on: string | null; day_shifts_last: number | null; ticked: boolean; min_day: number | null }[];
+}
+export interface BuildForm { base: string; start: string; weeks: string; name: string; day_need: string; agents: Record<string, { on: boolean; min: string }>; standby: string[] }
+export function buildForm(o: BuildOptions): BuildForm {
+  return { base: o.base_id ? String(o.base_id) : '0', start: o.start ?? '', weeks: String(o.weeks), name: '', day_need: o.day_need != null ? String(o.day_need) : '', standby: [...(o.standby_days ?? [])],
+    agents: Object.fromEntries((o.agents ?? []).map((a) => [String(a.staff_id), { on: a.ticked && !a.left, min: a.min_day != null ? String(a.min_day) : '' }])) };
+}
+const num = (v: string) => (v.trim() === '' ? null : Number(v));
+/** What the builder is asked for (the same body checks the draft and, with confirm, saves it). */
+export function buildBody(kind: string, f: BuildForm) {
+  const b: Record<string, unknown> = { kind, base_id: Number(f.base) || null, start: f.start, weeks: num(f.weeks), name: f.name };
+  if (kind === 'CALLCENTER') {
+    b.day_need = num(f.day_need);
+    b.agents = Object.entries(f.agents).filter(([, a]) => a.on).map(([id, a]) => ({ staff_id: Number(id), min_day: num(a.min) }));
+  } else b.standby_days = f.standby;
+  return b;
+}
+export interface BuildCheck {
+  errors: string[]; ready: boolean; start: string; end: string; days: number; report: unknown;
+  summary: { people: Record<string, number>; shifts: number; gaps: number; support_open: number; support_total: number; kitchen_nights: number } | null;
+}
+/** The rules the builder follows, as label and value pairs (the value is a key into a list of words, or a number). */
+export const BUILD_RULES: Record<string, string[]> = { CALLCENTER: ['off_per_week', 'no_off_days', 'max_days_in_row', 'day_before_off', 'fair_day'], BRANCH: ['off_per_week', 'no_off_days', 'min_rest_hours', 'max_days_in_row', 'double', 'kw_cashier'] };
