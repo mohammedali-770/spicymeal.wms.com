@@ -8,11 +8,10 @@ import { Button, T } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
-type StaffPage = '/staff' | '/staff/check' | '/staff/import' | '/staff/imports' | '/staff/places' | '/staff/rules';
-// Schedules are not native yet: they still open the website's page.
-type WebPage = '#/staff/schedules';
+type StaffPage = '/staff' | '/staff/check' | '/staff/import' | '/staff/imports' | '/staff/places' | '/staff/rules' | '/staff/schedules';
+type WebPage = '#/staff/schedules/import' | '#/staff/schedules/build';
 const PAGES: [StaffPage | WebPage, string][] = [['/staff', 'Staff list'], ['/staff/check', 'Facts check'], ['/staff/places', 'Workplaces'], ['/staff/rules', 'Rules'],
-  ['#/staff/schedules', 'Schedules'], ['/staff/import', 'Import'], ['/staff/imports', 'Import history']];
+  ['/staff/schedules', 'Schedules'], ['/staff/import', 'Import'], ['/staff/imports', 'Import history']];
 
 export function StaffNav({ cur }: { cur: StaffPage }) {
   const { t } = useSession();
