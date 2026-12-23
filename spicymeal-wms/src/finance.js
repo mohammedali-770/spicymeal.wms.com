@@ -81,7 +81,7 @@ const SUPPLIER_FIELDS = ['supplier_name', 'vat_number', 'cr_number', 'contact_na
 
 function listSuppliersFull(db, user) {
   readOnly(user);
-  return db.prepare(`SELECT s.*, (SELECT COUNT(*) FROM supplier_receipts r WHERE r.supplier_id=s.id) AS receipts
+  return db.prepare(`SELECT s.*, (SELECT COUNT(*) FROM supplier_receipts r WHERE r.supplier_id=s.id AND r.cancelled_at IS NULL) AS receipts
     FROM suppliers s ORDER BY s.active DESC, s.supplier_name`).all();
 }
 
@@ -136,7 +136,7 @@ function listItemCosts(db, user, { date } = {}) {
       (SELECT c.effective_from FROM item_costs c WHERE c.item_id=i.id AND c.effective_from<=? ORDER BY c.effective_from DESC, c.id DESC LIMIT 1) AS cost_from,
       (SELECT c.unit_cost_h FROM item_costs c WHERE c.item_id=i.id AND c.effective_from>? ORDER BY c.effective_from, c.id LIMIT 1) AS next_cost_h,
       (SELECT c.effective_from FROM item_costs c WHERE c.item_id=i.id AND c.effective_from>? ORDER BY c.effective_from, c.id LIMIT 1) AS next_cost_from,
-      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
         WHERE ri.item_id=i.id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_purchase_h
     FROM items i JOIN warehouses w ON w.id=i.warehouse_id
     WHERE i.active=1 ORDER BY i.warehouse_id, i.sort_order`).all(d, d, d, d);
@@ -321,7 +321,8 @@ function listSupplierInvoices(db, user, { from, to, supplier_id, source, status 
   readOnly(user);
   const f = from ? reqDate(from, 'from') : addDays(today(), -30);
   const t = to ? reqDate(to, 'to') : today();
-  const where = ['r.received_date BETWEEN ? AND ?']; const p = [f, t];
+  // deliveries cancelled as a mistake are listed only when asked for, never with the others: the totals must not count them
+  const where = ['r.received_date BETWEEN ? AND ?', status === 'CANCELLED' ? 'r.cancelled_at IS NOT NULL' : 'r.cancelled_at IS NULL']; const p = [f, t];
   if (supplier_id) { where.push('r.supplier_id=?'); p.push(id(supplier_id, 'supplier')); }
   if (source) { where.push('r.warehouse_id=?'); p.push(id(source, 'source')); }
   let rows = db.prepare(`
@@ -331,7 +332,7 @@ function listSupplierInvoices(db, user, { from, to, supplier_id, source, status 
     JOIN users u ON u.id=r.received_by LEFT JOIN users um ON um.id=r.matched_by
     WHERE ${where.join(' AND ')} ORDER BY r.received_date DESC, r.id DESC`).all(...p); // no limit: the totals and the status filter below need every receipt of the period
   for (const r of rows) {
-    r.state = r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
+    r.state = status === 'CANCELLED' ? 'CANCELLED' : r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
   }
   if (status) rows = rows.filter((r) => String(status).split(',').includes(r.state));
   const bySupplierMonth = {};
@@ -347,9 +348,9 @@ function listSupplierInvoices(db, user, { from, to, supplier_id, source, status 
 
 function getSupplierInvoice(db, user, receiptId) {
   if (!canRead(user)) throw new AppError(403, 'Accounts access only');
-  const r = db.prepare(`SELECT r.*, s.supplier_name, w.name AS source_name, w.code AS source_code, u.name AS received_by_name, um.name AS matched_by_name, ${receiptTotalsSql()}
+  const r = db.prepare(`SELECT r.*, s.supplier_name, w.name AS source_name, w.code AS source_code, u.name AS received_by_name, um.name AS matched_by_name, ux.name AS cancelled_by_name, ${receiptTotalsSql()}
     FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id JOIN warehouses w ON w.id=r.warehouse_id
-    JOIN users u ON u.id=r.received_by LEFT JOIN users um ON um.id=r.matched_by WHERE r.id=?`).get(id(receiptId));
+    JOIN users u ON u.id=r.received_by LEFT JOIN users um ON um.id=r.matched_by LEFT JOIN users ux ON ux.id=r.cancelled_by WHERE r.id=?`).get(id(receiptId));
   if (!r) throw notFound('Receipt not found');
   r.lines = db.prepare(`SELECT ri.item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, ri.quantity, ri.unit_cost_h,
       ${COST_AT('ri.item_id', '?')} AS standard_cost_h
@@ -362,14 +363,15 @@ function updateSupplierInvoice(db, user, receiptId, { invoice_no, lines }) {
   accOnly(user);
   return db.tx(() => {
     const r = getSupplierInvoice(db, user, receiptId);
+    if (r.cancelled_at) throw conflict('This delivery is already cancelled');
     if (r.request_status) throw conflict(`This receipt is in payment request ${r.request_number} — cancel or reject that request first`);
     if (r.matched_at) throw conflict('Un-check this invoice before changing it');
     assertOpen(db, r.received_date);
-    const changes = [];
+    const changes = [], prices = [];
     if (invoice_no !== undefined) {
       const inv = str(invoice_no, 60);
       // the same supplier's invoice number on two receipts would let it be paid twice
-      const dup = inv && inv !== r.invoice_no ? db.prepare('SELECT id FROM supplier_receipts WHERE supplier_id=? AND id<>? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 1').get(r.supplier_id, r.id, inv.trim()) : null;
+      const dup = inv && inv !== r.invoice_no ? db.prepare('SELECT id FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND id<>? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 1').get(r.supplier_id, r.id, inv.trim()) : null;
       if (dup) throw conflict(`Invoice ${inv} is already on receipt #${dup.id} from this supplier`);
       if (inv !== r.invoice_no) { db.prepare('UPDATE supplier_receipts SET invoice_no=? WHERE id=?').run(inv, r.id); changes.push(`invoice ${r.invoice_no || '—'}→${inv || '—'}`); }
     }
@@ -379,9 +381,10 @@ function updateSupplierInvoice(db, user, receiptId, { invoice_no, lines }) {
         const cur = r.lines.find((x) => x.item_id === Number(l.item_id));
         if (!cur) throw bad('Item is not on this receipt');
         const v = money(l.unit_price, 'unit price');
-        if (v !== cur.unit_cost_h) { up.run(v, r.id, cur.item_id); changes.push(`${cur.item_code} ${cur.unit_cost_h == null ? '—' : (cur.unit_cost_h / 100).toFixed(2)}→${v == null ? '—' : (v / 100).toFixed(2)}`); }
+        if (v !== cur.unit_cost_h) { up.run(v, r.id, cur.item_id); prices.push({ itemId: cur.item_id, qty: cur.quantity, oldH: cur.unit_cost_h, unitH: v }); changes.push(`${cur.item_code} ${cur.unit_cost_h == null ? '—' : (cur.unit_cost_h / 100).toFixed(2)}→${v == null ? '—' : (v / 100).toFixed(2)}`); }
       }
     }
+    if (prices.length) require('./costing').averageAfterPrice(db, user, { date: r.received_date, what: `delivery #${r.id} priced`, lines: prices });
     if (changes.length) audit(db, user, 'RECEIPT_PRICED', 'supplier_receipt', r.id, `Receipt #${r.id} (${r.supplier_name}) updated: ${changes.join(', ')}`);
     return getSupplierInvoice(db, user, r.id);
   });
@@ -391,6 +394,7 @@ function setInvoiceMatched(db, user, receiptId, { matched, note }) {
   accOnly(user);
   return db.tx(() => {
     const r = getSupplierInvoice(db, user, receiptId);
+    if (r.cancelled_at) throw conflict('This delivery is already cancelled');
     if (r.request_status) throw conflict(`This receipt is in payment request ${r.request_number}`);
     if (matched) {
       if (!r.invoice_no) throw bad('Enter the supplier invoice number first');
@@ -412,7 +416,7 @@ function factoryYield(db, user, { from, to }) {
   const f = from ? reqDate(from, 'from') : addDays(today(), -30);
   const t = to ? reqDate(to, 'to') : today();
   const batches = db.prepare(`SELECT p.id, p.production_date, p.notes, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
-    WHERE p.production_date BETWEEN ? AND ? ORDER BY p.production_date DESC, p.id DESC`).all(f, t);
+    WHERE p.cancelled_at IS NULL AND p.production_date BETWEEN ? AND ? ORDER BY p.production_date DESC, p.id DESC`).all(f, t);
   const lines = db.prepare(`SELECT l.item_id, i.item_code, i.item_name, i.item_name_ar, i.orderable, l.direction, l.quantity,
       ${COST_AT('l.item_id', 'p.production_date')} AS unit_cost_h
     FROM production_lines l JOIN items i ON i.id=l.item_id JOIN production_batches p ON p.id=l.batch_id WHERE l.batch_id=? ORDER BY l.direction, i.sort_order`);
@@ -450,7 +454,7 @@ function listPeriods(db, user) {
   const open = db.prepare(`SELECT
       (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN ? AND ? AND status IN ('DRAFT','SUBMITTED')) AS open_orders,
       (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN ? AND ? AND status IN ('ACCEPTED','ASSIGNED','DISPATCHED')) AS not_received,
-      (SELECT COUNT(*) FROM supplier_receipts r WHERE r.received_date BETWEEN ? AND ? AND (r.invoice_no IS NULL OR r.matched_at IS NULL)) AS unchecked_invoices`);
+      (SELECT COUNT(*) FROM supplier_receipts r WHERE r.cancelled_at IS NULL AND r.received_date BETWEEN ? AND ? AND (r.invoice_no IS NULL OR r.matched_at IS NULL)) AS unchecked_invoices`);
   return [...months].sort().reverse().map((m) => {
     const p = get.get(m) || { month: m, locked: 0 };
     const f = `${m}-01`, e = monthEnd(m);
@@ -519,7 +523,7 @@ function payableReceipts(db, user, { supplier_id }) {
   const sid = id(supplier_id, 'supplier');
   return db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, w.name AS source_name, w.code AS source_code, ${receiptTotalsSql()}
     FROM supplier_receipts r JOIN warehouses w ON w.id=r.warehouse_id
-    WHERE r.supplier_id=? AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id
+    WHERE r.supplier_id=? AND r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id
       WHERE x.receipt_id=r.id AND pr.status IN ${ACTIVE_PR})
     ORDER BY r.received_date, r.id`).all(sid).map((r) => ({ ...r, ready: !!(r.matched_at && r.invoice_no && !r.unpriced) }));
 }

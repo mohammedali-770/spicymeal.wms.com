@@ -42,7 +42,7 @@ function payables(db, user) {
   }
   for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, r.supplier_id, s.supplier_name, s.payment_terms_days, ${F.receiptTotalsSql()}
       FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id
-      WHERE NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${F.ACTIVE_PR})`).all()) {
+      WHERE r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${F.ACTIVE_PR})`).all()) {
     rows.push({ kind: 'INVOICE', ref: r.invoice_no || `#${r.id}`, href: `invoices/${r.id}`, supplier_id: r.supplier_id, supplier_name: r.supplier_name, date: r.received_date,
       due_date: r.payment_terms_days != null ? addDays(r.received_date, r.payment_terms_days) : null,
       amount_h: r.unpriced || r.total_h == null ? null : withVat(r.total_h, bp), estimated: true,
@@ -95,8 +95,8 @@ function budgetReport(db, user, { month } = {}) {
   const from = `${m}-01`, to = monthEnd(m);
   const current = m === today().slice(0, 7);
   const bought = (wh) => db.prepare(`SELECT COALESCE(SUM(ri.quantity * ri.unit_cost_h),0) AS h, COALESCE(SUM(ri.unit_cost_h IS NULL),0) AS unpriced
-    FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id WHERE r.warehouse_id=? AND r.received_date BETWEEN ? AND ?`).get(wh, from, to);
-  const onOrder = (wh) => (current ? db.prepare(`SELECT COALESCE(SUM(MAX(pi.quantity - COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+    FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE r.warehouse_id=? AND r.received_date BETWEEN ? AND ?`).get(wh, from, to);
+  const onOrder = (wh) => (current ? db.prepare(`SELECT COALESCE(SUM(MAX(pi.quantity - COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
       WHERE r.po_id=pi.po_id AND ri.item_id=pi.item_id),0), 0) * pi.unit_price_h),0) AS h
     FROM purchase_order_items pi JOIN purchase_orders po ON po.id=pi.po_id WHERE po.warehouse_id=? AND po.status IN ('APPROVED','PARTIALLY_RECEIVED')`).get(wh).h : 0);
   const maint = db.prepare(`SELECT COALESCE(SUM(cost_h),0) AS h FROM maint_jobs WHERE status IN ('DONE','CLOSED') AND cost_h IS NOT NULL AND ${RIYADH('done_at')} BETWEEN ? AND ?`).get(from, to).h;
@@ -151,7 +151,7 @@ function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat =
   if (lines.length > 500) throw bad('Too many lines (500 at most)');
   const bp = includes_vat ? F.getCompany(db).vat_rate_bp : 0;
   const ours = [];
-  for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, ${F.receiptTotalsSql()} FROM supplier_receipts r WHERE r.supplier_id=? AND r.received_date BETWEEN ? AND ?`).all(sid, f, t)) {
+  for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, ${F.receiptTotalsSql()} FROM supplier_receipts r WHERE r.cancelled_at IS NULL AND r.supplier_id=? AND r.received_date BETWEEN ? AND ?`).all(sid, f, t)) {
     ours.push({ kind: 'INVOICE', href: `invoices/${r.id}`, ref: `#${r.id}`, date: r.received_date, invoice_no: r.invoice_no, amount_h: r.unpriced || r.total_h == null ? null : withVat(r.total_h, bp),
       paid: r.request_status === 'PAID', request_number: r.request_number });
   }

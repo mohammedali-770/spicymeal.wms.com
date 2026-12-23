@@ -779,7 +779,7 @@ function saveInvoice(db, user, occId, body) {
         WHERE x.id<>? AND x.cancelled=0 AND x.invoice_no_norm=? AND (r.id=? OR (? IS NOT NULL AND r.supplier_id=?) OR (? IS NOT NULL AND r.beneficiary=? COLLATE NOCASE)) LIMIT 10`)
         .all(o.id, numNorm, o.recurring_payment_id, rp.supplier_id, rp.supplier_id, rp.beneficiary, rp.beneficiary)
         .map((x) => ({ what: `${x.code} · ${x.name}`, detail: `${x.invoice_no} · ${x.due_date}` }));
-      if (rp.supplier_id) for (const x of db.prepare('SELECT id, invoice_no, received_date FROM supplier_receipts WHERE supplier_id=? AND invoice_no IS NOT NULL').all(rp.supplier_id)) {
+      if (rp.supplier_id) for (const x of db.prepare('SELECT id, invoice_no, received_date FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND invoice_no IS NOT NULL').all(rp.supplier_id)) {
         if (norm(x.invoice_no) === numNorm) dups.push({ what: `Supplier invoice #${x.id}`, detail: `${x.invoice_no} · ${x.received_date}` });
       }
       override = resolveDuplicate(user, 'This invoice number is already recorded for the same payee', dups.slice(0, 10), body.override_reason);

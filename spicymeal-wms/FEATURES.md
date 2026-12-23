@@ -97,6 +97,14 @@ Each person has their own login and sees only the applications and screens their
   and out, and each item shows its full history with a running balance.
 - **Reorder alerts.** A reorder level per item. Items at or below it are flagged on the manager's home page and
   in the inventory list.
+- **Correcting a mistake.** Until a delivery is in a payment request, accounts or the CFO can correct a quantity or
+  cancel the whole delivery, with a reason. The factory manager can cancel a production batch, and a branch can cancel
+  its own waste record for 7 days (accounts and the CFO at any time). Nothing is deleted: the entry stays on file as
+  cancelled, its stock moves back, and the purchase order, the reports and the books leave it out. If the item was
+  counted since, the count is kept. A closed month cannot be changed.
+- **Typing slips are caught.** The same goods from the same supplier on the same day, sent twice without an invoice
+  number, are questioned before saving. A branch that confirms far more than was sent, or records waste of an item it
+  never received, has to write a note.
 - **Stock Count.** Enter the physical count, see the difference straight away, give a reason and confirm.
   "Today's list" suggests the 10 items that have gone longest without a count.
 - **Expiry Dates and lots.** Optional when goods arrive or are produced, with the supplier's batch number. Each

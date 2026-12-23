@@ -22,7 +22,7 @@ function bookBalances(db, date) {
 function unrequested(db) {
   const m = new Map();
   for (const r of db.prepare(`SELECT r.supplier_id, r.matched_at IS NOT NULL AS checked, COUNT(*) n, COALESCE(SUM((SELECT SUM(ri.quantity * ri.unit_cost_h) FROM supplier_receipt_items ri WHERE ri.receipt_id=r.id)),0) h
-      FROM supplier_receipts r WHERE NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${ACTIVE})
+      FROM supplier_receipts r WHERE r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${ACTIVE})
       GROUP BY r.supplier_id, checked`).all()) {
     if (!m.has(r.supplier_id)) m.set(r.supplier_id, { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 });
     const x = m.get(r.supplier_id);
@@ -43,7 +43,7 @@ function listSupplierAccounts(db, user, { search, show } = {}) {
   const owed = bookBalances(db, t), open = unrequested(db);
   const waiting = new Map(db.prepare("SELECT supplier_id, COUNT(*) n, SUM(total_h) h FROM payment_requests WHERE status IN ('SUBMITTED','APPROVED') GROUP BY supplier_id").all().map((r) => [r.supplier_id, r]));
   const paid = new Map(db.prepare(`SELECT supplier_id, MAX(d) last, SUM(CASE WHEN d>=? THEN h ELSE 0 END) year_h FROM (${PAID_SQL}) x GROUP BY supplier_id`).all(yearStart).map((r) => [r.supplier_id, r]));
-  const bought = new Map(db.prepare(`SELECT r.supplier_id, COUNT(*) n, MAX(r.received_date) last FROM supplier_receipts r GROUP BY r.supplier_id`).all().map((r) => [r.supplier_id, r]));
+  const bought = new Map(db.prepare(`SELECT r.supplier_id, COUNT(*) n, MAX(r.received_date) last FROM supplier_receipts r WHERE r.cancelled_at IS NULL GROUP BY r.supplier_id`).all().map((r) => [r.supplier_id, r]));
   const q = String(search || '').trim().toLowerCase().slice(0, 80);
   let rows = db.prepare('SELECT id, supplier_name, active, payment_terms_days, iban FROM suppliers ORDER BY supplier_name').all().map((s) => {
     const o = open.get(s.id) || { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 };
@@ -71,7 +71,7 @@ function getSupplierAccount(db, user, supplierId, q = {}) {
   const owed = bookBalances(db, t).get(s.id) || 0;
   // every invoice still open, whatever its date, and the rest within the dates
   const invoices = db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, w.name AS source_name, ${F.receiptTotalsSql()}
-    FROM supplier_receipts r JOIN warehouses w ON w.id=r.warehouse_id WHERE r.supplier_id=? ORDER BY r.received_date DESC, r.id DESC LIMIT 2000`).all(s.id)
+    FROM supplier_receipts r JOIN warehouses w ON w.id=r.warehouse_id WHERE r.supplier_id=? AND r.cancelled_at IS NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 2000`).all(s.id)
     .map((r) => ({ ...r, state: STATE(r), total_h: r.total_h || 0 }))
     .filter((r) => r.state !== 'PAID' || (r.received_date >= from && r.received_date <= to));
   const requests = db.prepare(`SELECT pr.id, pr.number, pr.status, pr.subtotal_h, pr.vat_h, pr.total_h, pr.due_date, pr.created_at, pr.approved_at, pr.paid_date, pr.payment_ref, pr.paid_from, pr.needs_owner, pr.owner_approved_at,

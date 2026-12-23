@@ -38,6 +38,7 @@ const AR = require('./receivables');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const CO = require('./costing');
+const FIX = require('./corrections');
 const HRC = require('./hr');
 const HT = require('./hrtime');
 const HP = require('./hrpay');
@@ -250,6 +251,7 @@ function branchDate(d) {
   if (typeof d !== 'string' || d < t || d > max.toISOString().slice(0, 10)) throw new S.AppError(400, 'Orders can be placed for today or up to 7 days ahead');
   return d;
 }
+route('POST', '/api/branch/orders/:id/cancel-late', [BR], ({ db, user, params }) => S.cancelLateOrder(db, user, params.id));
 route('POST', '/api/branch/orders/:id/receive', [BR], ({ db, user, params, body }) => S.confirmReceiving(db, user, params.id, body));
 
 // Administrator: users, branches, items and settings
@@ -347,6 +349,7 @@ route('GET', '/api/branch-stock/counts', BSEE, ({ db, user, query }) => BS.listC
 route('GET', '/api/branch-stock/counts/:id', BSEE, ({ db, user, params }) => BS.getCount(db, user, params.id));
 route('POST', '/api/branch-stock/counts', [BR], ({ db, user, body }) => BS.saveCount(db, user, body));
 route('GET', '/api/branch-stock/waste', BSEE, ({ db, user, query }) => BS.listWaste(db, user, query));
+route('POST', '/api/branch-stock/waste/:id/cancel', [BR, ACC, CFO], ({ db, user, params, body }) => FIX.cancelWaste(db, user, params.id, body));
 route('POST', '/api/branch-stock/waste', [BR], ({ db, user, body }) => BS.addWaste(db, user, body));
 route('GET', '/api/branch-stock/transfers', BSEE, ({ db, user, query }) => BS.listTransfers(db, user, query));
 route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => BS.createTransfer(db, user, body));
@@ -395,6 +398,7 @@ route('PUT', '/api/items/:id/unit', [MGR], ({ db, user, params, body }) => S.set
 route('GET', '/api/inventory/:id', [MGR], ({ db, user, params }) => S.itemLedger(db, user, params.id));
 route('GET', '/api/stock-counts', [MGR], ({ db, user }) => S.listStockCounts(db, user));
 route('GET', '/api/production', [MGR], ({ db, user }) => S.listProduction(db, user));
+route('POST', '/api/production/:id/cancel', [MGR], ({ db, user, params, body }) => FIX.cancelProduction(db, user, params.id, body));
 route('POST', '/api/production', [MGR], ({ db, user, body }) => S.recordProduction(db, user, body));
 route('POST', '/api/stock-counts', [MGR], ({ db, user, body }) => S.confirmStockCount(db, user, body));
 
@@ -441,6 +445,8 @@ route('GET', '/api/finance/stock-value', FIN, ({ db, user, query }) => F.stockVa
 route('GET', '/api/finance/invoices', FIN, ({ db, user, query }) => F.listSupplierInvoices(db, user, query));
 route('GET', '/api/finance/invoices/:id', FIN, ({ db, user, params }) => F.getSupplierInvoice(db, user, params.id));
 route('PUT', '/api/finance/invoices/:id', [ACC], ({ db, user, params, body }) => F.updateSupplierInvoice(db, user, params.id, body));
+route('POST', '/api/finance/invoices/:id/correct', [ACC, CFO], ({ db, user, params, body }) => FIX.correctDelivery(db, user, params.id, body));
+route('POST', '/api/finance/invoices/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => FIX.cancelDelivery(db, user, params.id, body));
 route('POST', '/api/finance/invoices/:id/check', [ACC], ({ db, user, params, body }) => F.setInvoiceMatched(db, user, params.id, body));
 route('GET', '/api/finance/yield', FIN, ({ db, user, query }) => F.factoryYield(db, user, query));
 route('GET', '/api/finance/periods', FIN, ({ db, user }) => F.listPeriods(db, user));
