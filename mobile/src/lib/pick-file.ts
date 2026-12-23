@@ -51,3 +51,20 @@ export async function pickSmallPhoto(camera: boolean): Promise<string | null> {
   const out = await manipulateAsync(a.uri, big ? [{ resize: wide ? { width: 1280 } : { height: 1280 } }] : [], { compress: 0.8, format: SaveFormat.JPEG, base64: true });
   return out.base64 ? `data:image/jpeg;base64,${out.base64}` : null;
 }
+
+// Several .json files at once (the staffing facts sheet): each read as text. A file over 2 MB is not read; its name
+// comes back in "skipped" like a file that is not JSON.
+export async function pickJsonFiles(): Promise<{ files: { name: string; text: string }[]; skipped: string[] } | null> {
+  const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true, multiple: true });
+  if (r.canceled) return null;
+  const files: { name: string; text: string }[] = [], skipped: string[] = [];
+  for (const a of r.assets) {
+    if (!/\.json$/i.test(a.name)) continue;
+    if ((a.size ?? 0) > 2 * 1024 * 1024) { skipped.push(a.name); continue; }
+    try {
+      const text = a.uri.startsWith('data:') || a.uri.startsWith('blob:') ? await (await fetch(a.uri)).text() : await new File(a.uri).text();
+      files.push({ name: a.name, text });
+    } catch { skipped.push(a.name); }
+  }
+  return { files, skipped };
+}
