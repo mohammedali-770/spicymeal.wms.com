@@ -24,6 +24,7 @@ export default function AdminUsers() {
   const [q, setQ] = useState('');
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const afterSave = useRef<() => void>(() => undefined); // what to show once the sheet has saved
+  const reloadOnClose = useRef(false);
   const [shown, setShown] = useState<{ title: string; login: TempLogin } | null>(null);
   const list = useMemo(() => (r.data ?? []).filter((u) => matches(q, u.name, u.username)), [r.data, q]);
   const reload = () => { void qc.invalidateQueries({ queryKey: ['admin'] }); };
@@ -57,7 +58,8 @@ export default function AdminUsers() {
   };
   const reset = (u: AdminUser) => {
     let out: TempLogin | null = null;
-    afterSave.current = () => { if (out) setShown({ title: t('New temporary password'), login: out }); };
+    // nothing is read again until the password has been noted: resetting your own password ends this session
+    afterSave.current = () => { if (out) { reloadOnClose.current = true; setShown({ title: t('New temporary password'), login: out }); } };
     setSheet({
       title: `${t('Reset password for')} ${u.name}?`, ok: t('Reset password'), danger: true, done: '', fields: [],
       intro: t('They are signed out everywhere and must use a new temporary password.'),
@@ -104,8 +106,8 @@ export default function AdminUsers() {
         )}
         <Note tone="info">{t('Drivers are added by the warehouse manager under Drivers, and technicians by the maintenance supervisor. You can reset their passwords here.')}</Note>
       </ScrollView>
-      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={() => { setSheet(null); reload(); afterSave.current(); }} />
-      <TempPassword title={shown?.title ?? ''} login={shown?.login ?? null} onClose={() => setShown(null)} />
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={() => { setSheet(null); afterSave.current(); if (!reloadOnClose.current) reload(); }} />
+      <TempPassword title={shown?.title ?? ''} login={shown?.login ?? null} onClose={() => { setShown(null); if (reloadOnClose.current) { reloadOnClose.current = false; reload(); } }} />
     </Screen>
   );
 }

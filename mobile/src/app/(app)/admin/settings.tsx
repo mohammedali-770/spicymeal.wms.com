@@ -36,7 +36,12 @@ export default function AdminSettings() {
   const [v, setV] = useState<SettingsForm | null>(null);
   const [busy, setBusy] = useState<SettingsBox | 'lw' | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  useEffect(() => { if (r.data && !saved) { setSaved(r.data); setV(r.data); } }, [r.data, saved]);
+  // fresh values from the server fill the form when nothing is typed in it
+  useEffect(() => {
+    if (!r.data) return;
+    if (saved && v && changedBoxes(saved, v).length) return;
+    setSaved(r.data); setV(r.data);
+  }, [r.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // back from the LazyWait sign-in in the browser: read the connection again
   const lwAgain = lw.refetch;
   useEffect(() => {
@@ -61,6 +66,7 @@ export default function AdminSettings() {
         for (const key of k) (next as Record<string, unknown>)[key] = saved[key];
       }
       setSaved(next);
+      qc.setQueryData(['admin', 'settings'], next); // reopening the screen shows what was saved
       void qc.invalidateQueries({ queryKey: ['office'] });
       Alert.alert(t('Settings saved'));
     } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setBusy(null); }
