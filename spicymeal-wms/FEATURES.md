@@ -121,6 +121,16 @@ Each person has their own login and sees only the applications and screens their
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
+- **Item suppliers.** Each item has its suppliers, with a WhatsApp number and a contact person. The first one is the usual
+  supplier and is used for suggested orders. Filled in by the managers or the administrator, one by one, from past
+  deliveries, or from an Excel file.
+- **Quotation requests on WhatsApp.** From a low item, the suggested orders or an empty form, the warehouse or factory
+  manager picks items and presses Send; every chosen supplier gets one message with only the items they sell. Nothing goes
+  out on its own. Answers (text, photos, PDFs) come back into the request, the manager can answer within 24 hours, saves the
+  price, compares it with the last price paid and other suppliers, and turns it into a purchase order.
+  - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
+    Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
+    the same text from their own phone, and enters the price from there.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
@@ -235,8 +245,10 @@ Each person has their own login and sees only the applications and screens their
   the owner sends the file from LazyWait.
 - **Results after 14 days.** Who came back among the people messaged, against the same campaign's people not
   messaged yet, with the difference and its range, spend incl. VAT and revenue before VAT. Then: run the next level,
-  change one thing, or stop. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
-  delivery counts are filled in by themselves.
+  change one thing, or stop. Levels go out in order: the next one opens after the decision on the one before. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
+  delivery counts are filled in by themselves, for the version of the campaign that was live on that day.
+- **Change the code.** When the discount code made in LazyWait is different from the ready-made one, it can be changed on
+  the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
 ## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
@@ -258,7 +270,7 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Comments.** Record a question or complaint (subject, branch if named, link) with our reply. Copy the reply, answer
   on Instagram, then mark it Replied, Moved to private message, Hidden or No reply needed. Who did it and when is kept.
 - **Weekly check.** The week (Sunday to Saturday) in numbers: posts made and their likes, comments by subject, and
-  comments and complaints per branch. Marketing records the followers, a summary and anything urgent; earlier weeks stay.
+  comments and complaints per branch, for this week or an earlier one. Marketing records the followers, a summary and anything urgent; earlier weeks stay.
 - **Branches post.** Arabic name, area, opening hours, delivery apps and map link per branch, filled in once. The
   Arabic and English text of the pinned "all our branches" post is built from it, and can be added to the post plan.
 - **All complaints.** One list for complaints from Instagram, Google Maps, delivery apps, phone calls and WhatsApp, with
@@ -267,7 +279,8 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Offer check.** Marketing records an offer (name, first and last day, code, branches or every branch). The check reads
   the LazyWait sales already in the ERP: orders and sales a day per branch during the offer against the same number of days
   before it, average order, share of discounted orders, the change in the branches without the offer, the difference the
-  offer made, and once those days are in, sales after the offer. At most 92 days. This is the first screen that shows
+  offer made, and once those days are in, sales after the offer. While an offer is still running, only its days so far are compared, with as many days
+  before it. At most 92 days. This is the first screen that shows
   Marketing sales figures (orders and sales per branch); no customer or staff data.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
@@ -394,7 +407,9 @@ Marketing → Menu Screens.
   cancelled with a reason before it is posted. Totals by type and Excel export.
 - **Reminders.** The GR officer is told once at each step before a paper expires (60, 30 and 7 days and on the day for
   employee papers, as in HR settings; the paper's own warning days, 7 days and the day for licences), unless a GR task
-  is already open for it, and when a task is due in 3 days, due today or overdue.
+  is already open for it, and when a task is due in 3 days, due today or overdue. A step missed (the system was off that day)
+  is caught up, and an expired paper is told once, up to 7 days after. For an exit re-entry visa, also on the day the person
+  must be back.
 
 ## Delivery Drivers (LazyWait), CFO and administrator
 
@@ -513,7 +528,7 @@ stored.
 - **Print.** In English or Arabic: one page per person, one page per branch, or everyone week by week.
 - **Schedule builder.** Makes a draft for the next period for cashiers and support services, or for the call
   center, from the last schedule, the facts and the rules. Nothing is guessed: what it cannot decide is left
-  open and listed. A draft is not in use until someone presses "Start using it".
+  open and listed. People on approved leave get no shifts on those days, and the report lists them. A draft is not in use until someone presses "Start using it".
 - **Call center day shifts.** Shared fairly, or strictly: never the same weekday twice in a period and never two
   in a row.
 
@@ -535,19 +550,25 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   person asks for a fix. Drivers may clock out at any site.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
-  board shows who is in today. Missed punches are fixed by a request.
+  board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
 - **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
   up daily. Public holidays are kept by HR.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
-  a limit also to the CFO). Letters go straight to HR.
+  a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
+  when the only HR login may not decide (their own request), the CFO does.
 - **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
 - **Payroll.** HR closes the attendance month, then makes the run: pro-rated pay, absence and unpaid leave,
-  sick-leave tiers, lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
+  sick-leave tiers, a pay change in the middle of the month (each part at its own rate), lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
   and advance instalments. Accounts check it, the CFO approves it, then it is marked paid. The bank file (WPS)
   is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
   are posted to the books automatically.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
+  is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
+  current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
+  can read it; employees see their own. The final settlement warns when custody is still out, but does not deduct it. It
+  is separate from sales cash and is not posted to the books. A mistake is cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
@@ -586,7 +607,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Help on every screen
 
-- **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic.
+- **The ? button.** Opens the steps for the screen you are on, written for your role, in English or Arabic. HR managers and employees have their own guides too.
 - **Show me.** Scrolls to the button or box a step talks about and makes it glow.
 - **Ask someone about this screen.** Starts a request with a link to the screen.
 - **User manual.** Every screen of your role with its steps, a search box and Print. Useful for training.

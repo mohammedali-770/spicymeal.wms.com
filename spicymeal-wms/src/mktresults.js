@@ -92,6 +92,8 @@ function compare(before, during, after, n) {
 }
 
 /**
+ * While an offer is still running (or its last days are not in the store yet) only the days so far count, against as many days before it;
+ * otherwise a few days of sales would be set against the whole period before and look like a fall.
  * Before = the same number of days just before the offer; after = the same number of days just after it (only once those days are in).
  * "Lift" = the offer branches' sales change minus the other branches' change over the same days, so a busy season is not counted as the offer.
  */
@@ -99,13 +101,16 @@ function offerCheck(db, user, oid) {
   must(user);
   const o = db.prepare('SELECT * FROM mkt_offers WHERE id=?').get(S.id(oid, 'offer'));
   if (!o) throw notFound('Offer not found');
-  const n = days(o.start_day, o.end_day);
+  const planned = days(o.start_day, o.end_day);
   const last = lastDay(db);
+  const started = !!last && last >= o.start_day;
+  const until = started && last < o.end_day ? last : o.end_day;   // the last offer day with sales in the store
+  const n = days(o.start_day, until);
   const before = { from: S.addDays(o.start_day, -n), to: S.addDays(o.start_day, -1) };
-  const after = { from: S.addDays(o.end_day, 1), to: S.addDays(o.end_day, n) };
+  const after = { from: S.addDays(o.end_day, 1), to: S.addDays(o.end_day, planned) };
   const afterReady = !!last && last >= after.to;
   const duringComplete = !!last && last >= o.end_day;
-  const sb = sums(db, before.from, before.to), sd = sums(db, o.start_day, o.end_day), sa = afterReady ? sums(db, after.from, after.to) : null;
+  const sb = sums(db, before.from, before.to), sd = started ? sums(db, o.start_day, until) : {}, sa = afterReady ? sums(db, after.from, after.to) : null;
   const all = lwBranches(db);
   const chosen = o.lw_branches ? JSON.parse(o.lw_branches) : null;
   const inOffer = (id) => !chosen || chosen.includes(id);
@@ -119,10 +124,13 @@ function offerCheck(db, user, oid) {
     if (inOffer(br.lw_id)) rows.push({ lw_branch: br.lw_id, name_en: br.name_en, name_ar: br.name_ar, ...compare(b, d, a, n), new_branch: !b.paid_n });
   }
   rows.sort((x, y) => (y.sales_change ?? -9) - (x.sales_change ?? -9));
+  if (!started) for (const r of rows) { r.orders_change = null; r.sales_change = null; }   // nothing sold yet is not a fall of 100%
   const offer = compare(offerTot.b, offerTot.d, sa ? offerTot.a : null, n);
+  if (!started) { offer.orders_change = null; offer.sales_change = null; }
   const others = chosen ? compare(otherTot.b, otherTot.d, sa ? otherTot.a : null, n) : null;
+  if (others && !started) { others.orders_change = null; others.sales_change = null; }
   const lift = others && offer.sales_change !== null && others.sales_change !== null ? offer.sales_change - others.sales_change : null;
-  return { offer: o, days: n, last_day: last, before, during: { from: o.start_day, to: o.end_day }, after, after_ready: afterReady, during_complete: duringComplete,
+  return { offer: o, days: planned, days_in: started ? n : 0, last_day: last, before, during: { from: o.start_day, to: until }, after, after_ready: afterReady, during_complete: duringComplete,
     all_branches: !chosen, total: offer, others, lift, branches: rows };
 }
 

@@ -746,7 +746,7 @@ const AR: Record<string, string> = {
   'English': 'English',
   'Arabic': 'العربية',
   'New expiry date': 'تاريخ الانتهاء الجديد',
-  'Advances': 'السلف',
+  'Advances': 'السلف', 'Cashier Custody': 'عهدة الكاشير',
   'Expires': 'تنتهي',
   'Sent to HR': 'أُرسل إلى الموارد البشرية',
   'With the manager': 'لدى المدير',

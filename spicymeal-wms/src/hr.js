@@ -238,7 +238,7 @@ function listEmployees(db, user, f = {}) {
   }
   const status = f.status === 'left' ? "s.status='LEFT'" : f.status === 'all' ? '1=1' : "s.status='ACTIVE'";
   const rows = db.prepare(`SELECT s.id, s.staff_no, s.name, s.name_en, s.job_title, s.department, s.branch_id, b.branch_name, s.workplace, s.status, s.left_on,
-      p.nationality, p.saudi, p.start_date, p.manager_staff_id, m.name AS manager_name, p.contract_end, p.iban, p.id_number,
+      p.nationality, p.saudi, p.start_date, p.manager_staff_id, m.name AS manager_name, p.contract_end, p.iban, p.id_number, EXISTS (SELECT 1 FROM hr_salaries x WHERE x.staff_id=s.id) AS has_pay,
       (SELECT COUNT(*) FROM hr_logins l WHERE l.staff_id=s.id) AS has_login
     FROM staff s LEFT JOIN branches b ON b.id=s.branch_id LEFT JOIN hr_profiles p ON p.staff_id=s.id LEFT JOIN staff m ON m.id=p.manager_staff_id
     WHERE ${status} ORDER BY s.staff_no LIMIT 5000`).all();
@@ -246,9 +246,9 @@ function listEmployees(db, user, f = {}) {
   const docs = new Map();
   for (const d of db.prepare("SELECT staff_id, MIN(expiry_date) e FROM hr_documents WHERE status='ACTIVE' AND expiry_date IS NOT NULL GROUP BY staff_id").all()) docs.set(d.staff_id, d.e);
   const pay = canReadPay(user);
-  const out = rows.map((r) => {
+  const out = rows.map(({ iban, id_number, has_pay, ...r }) => { // the numbers themselves stay in the person's file
     const next = docs.get(r.id) || null;
-    const missing = [!r.start_date && 'start date', !r.id_number && 'ID / Iqama', !r.iban && 'IBAN', !r.manager_staff_id && 'manager', pay && !salaryOn(db, r.id, '9999-12-31') && 'salary'].filter(Boolean);
+    const missing = [!r.start_date && 'start date', !id_number && 'ID / Iqama', !iban && 'IBAN', !r.manager_staff_id && 'manager', pay && !has_pay && 'salary'].filter(Boolean);
     return { ...r, place: r.branch_name || r.workplace, has_login: !!r.has_login, saudi: !!r.saudi, next_expiry: next, doc_alert: next ? (next < t ? 'EXPIRED' : next <= soon ? 'SOON' : null) : null, missing };
   });
   const active = out.filter((r) => r.status === 'ACTIVE');
@@ -270,6 +270,7 @@ function getEmployee(db, user, sidRaw) {
     profile: p ? { ...p, saudi: !!p.saudi, geo_free: !!p.geo_free, manager_name: p.manager_staff_id ? staffRow(db, p.manager_staff_id)?.name : null } : null,
     logins: db.prepare('SELECT u.id, u.name, u.email AS username, u.role, u.active FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=?').all(sid),
     documents: listDocs(db, sid),
+    custody: require('./hrcustody').custodyOf(db, sid),
     team: teamOf(db, sid).map((x) => ({ id: x, name: staffRow(db, x)?.name })),
     devices: (isHr(user) || self) ? db.prepare('SELECT id, label, status, created_at, decided_at FROM hr_devices WHERE staff_id=? ORDER BY id DESC').all(sid) : undefined,
     can: { edit: isHr(user) || user.role === ADM, pay: isHr(user), see_pay: canReadPay(user) || self },
@@ -333,12 +334,18 @@ function linkLogin(db, user, sidRaw, body) {
     if (u.role === 'BRANCH') throw bad('A branch login is shared by the branch; give the person their own login instead');
     const other = db.prepare('SELECT staff_id FROM hr_logins WHERE user_id=?').get(uid);
     if (other && other.staff_id !== sid) throw conflict('That login is already linked to another person');
+    if (!other && db.prepare('SELECT 1 FROM hr_logins WHERE staff_id=?').get(sid)) throw conflict('This person already has a login. Unlink it first.');
     db.prepare('INSERT INTO hr_logins (user_id, staff_id, linked_by, linked_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET staff_id=excluded.staff_id').run(uid, sid, user.id, now());
     audit(db, user, 'HR_LOGIN_LINKED', 'hr_person', sid, `Login ${u.email} linked to ${s.staff_no}`);
     return { user_id: uid };
   }
-  if (db.prepare("SELECT 1 FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.role='EMPLOYEE'").get(sid)) throw conflict('This person already has an employee login');
-  const uname = txt(body.username, 'Username', 60) || `e${String(s.staff_no).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+  if (db.prepare('SELECT 1 FROM hr_logins WHERE staff_id=?').get(sid)) throw conflict('This person already has a login. Unlink it first.');
+  let uname = txt(body.username, 'Username', 60);
+  if (!uname) { // e + the staff number; a second login after an unlinked one gets -2, -3…
+    const base = `e${String(s.staff_no).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+    uname = base;
+    for (let n = 2; db.prepare('SELECT 1 FROM users WHERE email=?').get(uname) && n < 100; n++) uname = `${base}-${n}`;
+  }
   if (!/^[a-z0-9._-]{3,60}$/i.test(uname)) throw bad('Username: 3 to 60 letters, numbers, dots, dashes');
   if (db.prepare('SELECT 1 FROM users WHERE email=?').get(uname)) throw conflict(`The username ${uname} is taken`);
   const A = require('./accounts');
@@ -456,18 +463,26 @@ function expiringDocuments(db, user, { days } = {}) {
     WHERE d.status='ACTIVE' AND d.expiry_date IS NOT NULL AND d.expiry_date<=? AND s.status='ACTIVE' ORDER BY d.expiry_date`).all(until)
     .map((r) => ({ ...r, label: DOC_LABEL[r.kind], expired: r.expiry_date < t, days_left: daysBetween(t, r.expiry_date) }));
 }
+/** The reminder step a paper has reached: the smallest step at or above the days left, 0 from the expiry day until a week after, null when none.
+    Reached, not hit exactly: a day without a run, or a paper added between two steps, still gets its reminder. */
+function reachedStep(steps, left) {
+  if (left <= 0) return left >= -7 ? 0 : null;
+  const s = steps.filter((x) => x >= left);
+  return s.length ? Math.min(...s) : null;
+}
 // Run once a day: tells HR (and the person) at each alert step before a document expires.
 function documentAlerts(db) {
   const st = settings(db), t = today(), sent = [];
   for (const d of db.prepare("SELECT d.*, s.name FROM hr_documents d JOIN staff s ON s.id=d.staff_id WHERE d.status='ACTIVE' AND d.expiry_date IS NOT NULL AND s.status='ACTIVE'").all()) {
     const left = daysBetween(t, d.expiry_date);
-    if (!st.doc_alert_days.includes(left) && left !== 0) continue;
-    const key = `hr.docalert.${d.id}.${left}`;
+    const step = reachedStep(st.doc_alert_days, left);
+    if (step === null) continue;
+    const key = `hr.docalert.${d.id}.${step}`;
     if (db.prepare('SELECT 1 FROM app_meta WHERE key=?').get(key)) continue;
     db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run(key, now());
-    const title = left === 0 ? `${DOC_LABEL[d.kind]} expires today: ${d.name}` : `${DOC_LABEL[d.kind]} expires in ${left} days: ${d.name}`;
+    const title = left < 0 ? `${DOC_LABEL[d.kind]} expired: ${d.name}` : left === 0 ? `${DOC_LABEL[d.kind]} expires today: ${d.name}` : `${DOC_LABEL[d.kind]} expires in ${left} days: ${d.name}`;
     N.notify(db, hrUsers(db), { kind: 'REQUEST', title, link: `#/hr/people/${d.staff_id}` });
-    N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST', title: left === 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} expires today` : `Your ${DOC_LABEL[d.kind].toLowerCase()} expires in ${left} days`, link: '#/me' });
+    N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST', title: left < 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} has expired` : left === 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} expires today` : `Your ${DOC_LABEL[d.kind].toLowerCase()} expires in ${left} days`, link: '#/me' });
     // drivers' licences and food handlers' health certificates: their manager is told too
     if (['LICENCE', 'HEALTH'].includes(d.kind)) { const m = managerOf(db, d.staff_id); if (m) N.notify(db, loginsOf(db, m), { kind: 'REQUEST', title, link: '#/hr/team' }); }
     sent.push(d.id);
@@ -525,14 +540,28 @@ function pendingDevices(db, user) {
 
 // ───────────────────────── the request flow: manager, then HR (then the CFO for big advances) ─────────────────────────
 const KIND_LABEL = { LEAVE: 'Leave', FIX: 'Attendance fix', OVERTIME: 'Overtime', ADVANCE: 'Salary advance', LETTER: 'Letter' };
-function firstStep(db, sid, byUser) {
+// The logins of someone's manager, when the manager still works here.
+function managerLogins(db, sid) {
   const mgr = managerOf(db, sid);
-  const mgrLogins = mgr ? loginsOf(db, mgr) : [];
+  return mgr && staffRow(db, mgr)?.status === 'ACTIVE' ? loginsOf(db, mgr) : [];
+}
+// Nobody decides their own request, so one can be left with no one to decide it. Then the next step may:
+//   • the manager has left or has no login any more → HR decides it at the manager step;
+//   • the only HR login made the request, or it is their own → the CFO decides it at the HR step.
+const NO_MANAGER = `NOT EXISTS (SELECT 1 FROM hr_profiles mp JOIN staff ms ON ms.id=mp.manager_staff_id AND ms.status='ACTIVE' JOIN hr_logins ml ON ml.staff_id=ms.id
+  JOIN users mu ON mu.id=ml.user_id AND mu.active=1 WHERE mp.staff_id=r.staff_id AND mu.id<>r.created_by)`;
+const NO_HR = `NOT EXISTS (SELECT 1 FROM users hu WHERE hu.role='${HR}' AND hu.active=1 AND hu.id<>r.created_by AND NOT EXISTS (SELECT 1 FROM hr_logins hl WHERE hl.user_id=hu.id AND hl.staff_id=r.staff_id))`;
+const AT_HR = `(r.status='HR' OR (r.status='MANAGER' AND ${NO_MANAGER}))`;
+const isAtHr = (db, r) => !!db.prepare(`SELECT 1 FROM hr_requests r WHERE r.id=? AND ${AT_HR}`).get(r.id);
+const hrStuck = (db, r) => !!db.prepare(`SELECT 1 FROM hr_requests r WHERE r.id=? AND ${NO_HR}`).get(r.id);
+function firstStep(db, sid, byUser) {
+  const mgrLogins = managerLogins(db, sid);
   // no manager with a login, or the manager is the one asking: it goes straight to HR
   if (!mgrLogins.length || mgrLogins.includes(byUser.id)) return 'HR';
   return 'MANAGER';
 }
 function newRequest(db, user, kind, sid, data, reason, { startAt } = {}) {
+  if (kind !== 'LETTER' && staffOf(db, user) === sid && staffRow(db, sid)?.status !== 'ACTIVE') throw new AppError(403, 'Only current staff can ask for this. Ask HR.');
   const status = startAt || firstStep(db, sid, user);
   const rid = lastId(db.prepare('INSERT INTO hr_requests (kind, staff_id, status, data, reason, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
     .run(kind, sid, status, JSON.stringify(data), reason, user.id, now(), now()));
@@ -548,7 +577,7 @@ function tellNext(db, rid, author) {
   const who = staffRow(db, r.staff_id)?.name || '';
   const title = `${KIND_LABEL[r.kind]} to approve: ${who}`;
   if (r.status === 'MANAGER') N.notify(db, loginsOf(db, managerOf(db, r.staff_id)), { kind: 'REQUEST', title, link: `#/hr/requests/${rid}` }, author);
-  else if (r.status === 'HR') N.notify(db, hrUsers(db), { kind: 'REQUEST', title, link: `#/hr/requests/${rid}` }, author);
+  else if (r.status === 'HR') N.notify(db, hrStuck(db, r) ? N.roleUsers(db, CFO) : hrUsers(db), { kind: 'REQUEST', title, link: `#/hr/requests/${rid}` }, author);
   else if (r.status === 'CFO') N.notify(db, N.roleUsers(db, CFO), { kind: 'REQUEST', title, link: `#/hr/requests/${rid}` }, author);
   else if (['APPROVED', 'REFUSED'].includes(r.status)) N.notify(db, loginsOf(db, r.staff_id), { kind: 'REQUEST_UPDATE', title: `Your ${KIND_LABEL[r.kind].toLowerCase()} request was ${r.status === 'APPROVED' ? 'approved' : 'refused'}`, link: `#/hr/requests/${rid}` }, author);
 }
@@ -569,8 +598,8 @@ function listRequests(db, user, f = {}) {
     // waiting for me
     const parts = [];
     if (me) { parts.push("(r.status='MANAGER' AND r.staff_id IN (SELECT staff_id FROM hr_profiles WHERE manager_staff_id=?))"); p.push(me); }
-    if (isHr(user)) parts.push("r.status='HR'");
-    if (user.role === CFO) parts.push("r.status='CFO'");
+    if (isHr(user)) parts.push(AT_HR);
+    if (user.role === CFO) parts.push(`r.status='CFO' OR (${AT_HR} AND ${NO_HR})`);
     if (!parts.length) return { requests: [] };
     where.push(`(${parts.join(' OR ')})`);
   }
@@ -593,8 +622,8 @@ function getRequest(db, user, ridRaw) {
 function canDecide(db, user, r) {
   if (r.created_by === user.id && r.status !== 'CFO') return false; // nobody approves their own request
   if (staffOf(db, user) === r.staff_id) return false;
-  if (r.status === 'MANAGER') return isManagerOf(db, user, r.staff_id);
-  if (r.status === 'HR') return isHr(user);
+  if (r.status === 'MANAGER' && isManagerOf(db, user, r.staff_id)) return true;
+  if (['MANAGER', 'HR'].includes(r.status) && isAtHr(db, r)) return isHr(user) || (user.role === CFO && hrStuck(db, r));
   if (r.status === 'CFO') return user.role === CFO;
   return false;
 }
@@ -616,6 +645,7 @@ function decideRequest(db, user, ridRaw, body) {
   const note = txt(body.note, 'Note', 500, !approve);
   const T = require('./hrtime');
   const P = require('./hrpay');
+  const step = r.status === 'MANAGER' && !isManagerOf(db, user, r.staff_id) ? 'HR' : r.status;
   db.tx(() => {
     let data = J(r.data, {});
     // a manager or HR may approve part of the overtime asked for
@@ -626,8 +656,8 @@ function decideRequest(db, user, ridRaw, body) {
       data = { ...data, minutes_ok: m };
     }
     db.prepare('INSERT INTO hr_request_steps (request_id, step, decision, note, data, by_user, at) VALUES (?,?,?,?,?,?,?)')
-      .run(r.id, r.status, approve ? 'APPROVED' : 'REFUSED', note, data.minutes_ok !== undefined ? JSON.stringify({ minutes_ok: data.minutes_ok }) : null, user.id, now());
-    let next = !approve ? 'REFUSED' : r.status === 'MANAGER' ? 'HR' : r.status === 'HR' && r.kind === 'ADVANCE' && data.amount_h > settings(db).advance_cfo_over * 100 ? 'CFO' : 'APPROVED';
+      .run(r.id, step, approve ? 'APPROVED' : 'REFUSED', note, data.minutes_ok !== undefined ? JSON.stringify({ minutes_ok: data.minutes_ok }) : null, user.id, now());
+    let next = !approve ? 'REFUSED' : step === 'MANAGER' ? 'HR' : step === 'HR' && r.kind === 'ADVANCE' && data.amount_h > settings(db).advance_cfo_over * 100 ? 'CFO' : 'APPROVED';
     if (next === 'APPROVED') {
       // the last check before it takes effect
       if (r.kind === 'LEAVE') T.checkLeave(db, r.staff_id, data, r.id);
@@ -658,9 +688,9 @@ function cancelRequest(db, user, ridRaw, body) {
 module.exports = {
   ensureHr, settings, getSettings, saveSettings, SETTING_DEFAULTS, LEAVE_DEFAULTS,
   listEmployees, getEmployee, saveProfile, addSalary, linkLogin, unlinkLogin, linkableLogins,
-  addDocument, decideDocument, getDocument, expiringDocuments, documentAlerts, DOC_KINDS, DOC_LABEL,
+  addDocument, decideDocument, getDocument, expiringDocuments, documentAlerts, reachedStep, DOC_KINDS, DOC_LABEL,
   listSites, saveSite, decideDevice, pendingDevices,
   newRequest, listRequests, getRequest, decideRequest, cancelRequest, KIND_LABEL,
   internal: { HR, CFO, ACC, ADM, EMP, isHr, hrOnly, canReadFiles, canReadPay, txt, isDate, optDate, reqDay, isMonth, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, weekday,
-    riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, hrUsers, canSeePerson, assertSee, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
+    riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, hrUsers, canSeePerson, assertSee, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
 };

@@ -167,7 +167,11 @@ test('collect, reconcile, profile, campaign levels, file, send and measure', asy
   // level 2 cannot be released before level 1 is marked sent
   assert.throws(() => CM.levelFile(db, mkt, keys, { id: camp.id, level: 2 }), /not marked as sent/);
 
+  assert.throws(() => CM.markSent(db, mkt, { id: camp.id, level: 1, send_day: C.addDays(C.riyadhDay(new Date().toISOString()), 1) }), /in the future/);
+  assert.throws(() => CM.markSent(db, mkt, { id: camp.id, level: 1, send_day: day(-29) }), /before the day the file was made/);
+  db.prepare('UPDATE crm_levels SET released_at=? WHERE campaign_id=? AND level=1').run(`${day(-29)}T08:00:00.000Z`, camp.id); // the file was made that morning
   CM.markSent(db, mkt, { id: camp.id, level: 1, send_day: day(-29), lw_campaign_name: 'SM-C3-L01' });
+  assert.throws(() => CM.levelFile(db, mkt, keys, { id: camp.id, level: 2 }), /in order/);
   // two contacted customers come back within the 14 days; one comparison customer orders too
   const back = phones.slice(0, 2).map((p) => '0' + p.slice(3));
   for (const p of back) lw.add(day(-25), B1, p, { total: 58 });
@@ -202,6 +206,34 @@ test('collect, reconcile, profile, campaign levels, file, send and measure', asy
   assert.equal(h.problems, 0);
   const ov = CV.overview(db, cfo);
   assert.ok(ov.coverage.sales > 0); assert.equal(typeof ov.coverage.percent, 'number');
+});
+
+test('campaign code, send records of the right version, and the number of questions to the database', async () => {
+  const { db, cfo, mkt } = setup();
+  const lw = fakeLazyWait();
+  for (let i = 0; i < 40; i++) for (const d of [-90, -80, -70]) lw.add(day(d), B1, custPhone(i));
+  await night(db, lw.src, day(-100), day(-30));
+  // profiles, a file and a result ask the database the same number of times for 40 people as for a few
+  const counted = (fn) => { let n = 0; const p = db.prepare.bind(db); db.prepare = (q) => { const st = p(q); return new Proxy(st, { get: (t, k) => (['get', 'all', 'run'].includes(k) ? (...a) => { n++; return t[k](...a); } : t[k]) }); }; try { fn(); } finally { delete db.prepare; } return n; };
+  assert.ok(counted(() => CP.rebuild(db, day(-31))) < 12);
+  const v1 = CM.build(db, mkt, { preset: 'C1', rule_key: 'miss_you', params: {}, exclude: [], split: { levels: 1 } });
+  assert.throws(() => CM.setCode(db, cfo, { id: v1.id, discount_code: 'NEW10' }), /Only/);
+  assert.throws(() => CM.setCode(db, mkt, { id: v1.id, discount_code: 'NEW 10' }), /without spaces/);
+  assert.equal(CM.setCode(db, mkt, { id: v1.id, discount_code: 'NEW10' }).discount_code, 'NEW10');
+  const now = C.riyadhDay(new Date().toISOString());
+  assert.throws(() => CM.levelFile(db, mkt, keys, { id: v1.id, level: 1, send_day: C.addDays(now, -1) }), /has passed/);
+  let f; const n = counted(() => { f = CM.levelFile(db, mkt, keys, { id: v1.id, level: 1, send_day: now }); });
+  assert.ok(n < 20, `${n} statements`);
+  assert.equal((unzipSheet(f.download).match(/NEW10/g) || []).length, 40);
+  // a second version with the same level name: each version keeps its own send
+  const v2 = CM.build(db, mkt, { preset: 'C1', rule_key: 'miss_you', params: {}, exclude: [], split: { levels: 1 } });
+  const at = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  db.prepare('UPDATE crm_levels SET released_at=? WHERE campaign_id=?').run(at(-72), v1.id);
+  db.prepare("UPDATE crm_levels SET released_at=?, status='file_ready' WHERE campaign_id=?").run(at(-24), v2.id);
+  const sends = [{ id: 'old', name: 'SM-C1-L01', sent_at: at(-60), delivered: 10 }, { id: 'new', name: 'sm-c1-l01 second', sent_at: at(-12), delivered: 39 }];
+  await CM.matchSends(db, { whatsappCampaigns: async () => ({ campaigns: sends }) }, { today: now });
+  const id = (c) => CM.get(db, mkt, { id: c.id }).levels[0].lw_campaign_id;
+  assert.deepEqual([id(v1), id(v2)], ['old', 'new']);
 });
 
 test('a branch-day that does not match LazyWait is not complete and blocks the campaign day', async () => {

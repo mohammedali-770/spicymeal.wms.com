@@ -6,7 +6,7 @@
 const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['phone', 'Phone orders']];
 const IG_KIND = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
 const IG_THEME = { OFFER: 'Offer', QUIZ: 'Question or quiz', PRODUCT: 'Product', BRAND: 'Brand story', BRANCHES: 'Branches', OCCASION: 'Occasion', OTHER: 'Other' };
-const IG_PSTATUS = { PLANNED: 'Planned', READY: 'Ready to post', POSTED: 'Posted', SKIPPED: 'Skipped' };
+const IG_PSTATUS = { PLANNED: 'Planned', READY: 'Ready to post', POSTED: 'Posted on Instagram', SKIPPED: 'Skipped' };
 const IG_PBADGE = { PLANNED: 'b-DRAFT', READY: 'b-SUBMITTED', POSTED: 'b-RECEIVED', SKIPPED: 'b-REJECTED' };
 const IG_TOPIC = { OFFER: 'Asks for an offer', DELIVERY: 'Delivery complaint', QUALITY: 'Food or taste complaint', SLOW: 'Slow or late order', PHONE: 'Could not reach us by phone', STAFF: 'Staff or service complaint', NEW_BRANCH: 'Wants a new branch', MENU: 'Menu request', QUESTION: 'Question', PRAISE: 'Praise', SPAM: 'Spam or job request', OTHER: 'Other' };
 const IG_COMPLAINTS = ['DELIVERY', 'QUALITY', 'SLOW', 'PHONE', 'STAFF'];
@@ -14,6 +14,7 @@ const IG_CHANNEL = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', DELIVERY_APP
 const IG_CSTATUS = { OPEN: 'Waiting for a reply', REPLIED: 'Replied', DM: 'Moved to private message', HIDDEN: 'Hidden', NO_REPLY: 'No reply needed' };
 const IG_CBADGE = { OPEN: 'b-ACCEPTED', REPLIED: 'b-RECEIVED', DM: 'b-RECEIVED', HIDDEN: 'b-DRAFT', NO_REPLY: 'b-DRAFT' };
 const igNum = (n) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('en-US'));
+const igDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const igSel = (name, map, cur) => `<select class="input" name="${name}">${Object.entries(map).map(([k, l]) => opt(k, l, cur)).join('')}</select>`;
 const igCopy = async (txt) => { try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it on Instagram.'); } catch { toast('Copy did not work. Select the text and copy it by hand.', true); } };
 
@@ -26,7 +27,7 @@ async function Instagram(main, p, q) {
   if (tab === 'complaints') return igComments(main, top('One list of complaints from Instagram, Google Maps, delivery apps, calls and WhatsApp, with the branch on each. Record every complaint here, then answer it where it was made.'), q, true);
   if (tab === 'offers') return mkOffers(main, top('Record each offer with its days and branches. The check compares sales during the offer with the same number of days before it, and with the branches that did not have it.'), q);
   if (tab === 'phone') return mkPhone(main, top('Orders taken by the call centre, from LazyWait. LazyWait records no calls yet, so missed calls cannot be counted here.'));
-  if (tab === 'week') return igWeek(main, top('Once a week: look through the account, record the followers and what people said, and note anything urgent.'));
+  if (tab === 'week') return igWeek(main, top('Once a week: look through the account, record the followers and what people said, and note anything urgent.'), q);
   if (tab === 'branches') return igBranches(main, top('One pinned post listing every branch, its hours and which delivery apps serve it. Fill in each branch once; the text is built for you.'));
   return igOverview(main, top('Where the account stands: when we last posted, what is planned next, and comments still waiting for an answer.'));
 }
@@ -83,7 +84,7 @@ async function igPlan(main, top, q) {
     <td class="num" data-noi18n>${x.status === 'POSTED' ? `${igNum(x.likes)} ♥ · ${igNum(x.comments)} 💬${x.views ? ` · ${igNum(x.views)} ▶` : ''}` : ''}</td>
     <td class="no-print">${x.caption_ar ? `<button class="btn" data-copy="${x.id}">Copy caption</button> ` : ''}<button class="btn" data-edit="${x.id}">Edit</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
-    <div class="row no-print"><div class="muted"><span>From</span> <span data-noi18n>${fmtDate(r.from)}</span> <span>to</span> <span data-noi18n>${fmtDate(r.to)}</span></div><div class="grow"></div><button class="btn primary" id="ig-add">Add a post</button></div>
+    <div class="row no-print"><div class="muted"><span>From</span> <span data-noi18n>${fmtDate(r.from)}</span> <span>to</span> <span data-noi18n>${fmtDate(r.to)}</span></div><a class="btn" href="#/instagram?tab=plan&from=${igDay(r.from, -60)}&to=${igDay(r.to, -60)}">Earlier</a><a class="btn" href="#/instagram?tab=plan&from=${igDay(r.from, 60)}&to=${igDay(r.to, 60)}">Later</a><div class="grow"></div><button class="btn primary" id="ig-add">Add a post</button></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Type</th><th>Theme</th><th>What we post</th><th>Status</th><th class="num">Result</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="7" class="empty">No posts planned yet</td></tr>'}</tbody></table></div></div></div>`;
   const edit = async (x) => {
@@ -134,7 +135,7 @@ async function igComments(main, top, q, all) {
     <div class="row no-print">${filt}<div class="grow"></div><button class="btn primary" id="ig-addc">${all ? 'Add a complaint' : 'Add a comment'}</button></div>
     <div class="note">Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.</div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Subject</th><th>Comment</th><th>Status</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="5" class="empty">No comments waiting</td></tr>'}</tbody></table></div></div></div>`;
+      <tbody>${rows || `<tr><td colspan="5" class="empty">${status !== 'ALL' ? 'No comments waiting' : all ? 'No complaints recorded' : 'No comments recorded yet'}</td></tr>`}</tbody></table></div></div></div>`;
   const edit = async (x) => {
     const ans = await dialog({ title: x ? 'Edit comment' : (all ? 'Add a complaint' : 'Add a comment'), wide: true,
       body: igCommentForm(x || (all ? { channel: 'GOOGLE', topic: 'QUALITY' } : {}), br.rows), onOk: igCommentBody });
@@ -152,19 +153,21 @@ async function igComments(main, top, q, all) {
   })));
 }
 
-async function igWeek(main, top) {
-  const r = await GET('/api/instagram/checks');
+async function igWeek(main, top, q) {
+  const r = await GET(`/api/instagram/checks?week=${encodeURIComponent(q.week || '')}`);
   const w = r.week;
+  const thisWeek = w.week_start <= riyadhToday() && riyadhToday() <= w.week_end;
+  const go = (n) => `#/instagram?tab=week&week=${igDay(w.week_start, n)}`;
   const cur = r.checks.find((c) => c.week_start === w.week_start) || {};
   main.innerHTML = top + `<div class="stack">
-    <div class="card"><div class="card-h"><h2><span>This week</span> <span data-noi18n>${fmtDate(w.week_start)} – ${fmtDate(w.week_end)}</span></h2></div><div class="card-b">
+    <div class="card"><div class="card-h"><h2><span>${thisWeek ? 'This week' : 'Week'}</span> <span data-noi18n>${fmtDate(w.week_start)} – ${fmtDate(w.week_end)}</span></h2><div class="row no-print"><a class="btn" href="${go(-7)}">Week before</a>${thisWeek ? '' : `<a class="btn" href="${go(7)}">Week after</a>`}</div></div><div class="card-b">
       <div class="tiles"><div class="card tile"><div class="v" data-noi18n>${igNum(w.posted)}</div><div class="l">Posts made</div></div>
         <div class="card tile"><div class="v" data-noi18n>${igNum(w.likes)}</div><div class="l">Likes on them</div></div>
         <div class="card tile"><div class="v" data-noi18n>${igNum(w.open_complaints)}</div><div class="l">Complaints still waiting (all weeks)</div></div></div>
       <div class="form-grid"><div><h3>Comments by subject</h3><table class="t"><tbody>${w.topics.map((t) => `<tr><td>${esc(IG_TOPIC[t.topic])}</td><td class="num" data-noi18n>${igNum(t.n)}</td></tr>`).join('') || '<tr><td class="empty">None recorded</td></tr>'}</tbody></table></div>
         <div><h3>By branch</h3><table class="t"><thead><tr><th>Branch</th><th class="num">Comments</th><th class="num">Complaints</th></tr></thead><tbody>${w.branches.map((b) => `<tr><td data-noi18n>${esc(b.branch_name)}</td><td class="num" data-noi18n>${igNum(b.n)}</td><td class="num" data-noi18n>${igNum(b.complaints)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No branch named</td></tr>'}</tbody></table>
         <div class="muted">Delivery complaints for a branch: compare with its delivery times in Delivery Drivers.</div></div></div></div></div>
-    <form class="card card-b no-print" id="ig-check"><h2>Record this week’s check</h2><div class="form-grid">
+    <form class="card card-b no-print" id="ig-check"><h2>${thisWeek ? 'Record this week’s check' : 'Record the check for this earlier week'}</h2><div class="form-grid">
       <label class="f">Followers<input class="input" type="number" min="0" name="followers" value="${esc(cur.followers ?? '')}"></label>
       <label class="f">Posts this week<input class="input" type="number" min="0" name="posts_in_week" value="${esc(cur.posts_in_week ?? w.posted)}"></label></div>
       <label class="f">What people said, what worked<textarea class="input" name="summary" rows="4" dir="auto" required>${esc(cur.summary || '')}</textarea></label>
@@ -182,7 +185,7 @@ async function igWeek(main, top) {
 async function igBranches(main, top) {
   const r = await GET('/api/instagram/branches');
   main.innerHTML = top + `<div class="stack">
-    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Arabic name</th><th>Area</th><th>Opening hours</th><th>Delivery apps</th><th>In the post</th><th></th></tr></thead><tbody>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Arabic name</th><th>Area or district</th><th>Opening hours</th><th>Delivery apps</th><th>In the post</th><th></th></tr></thead><tbody>
       ${r.rows.map((b) => `<tr><td data-noi18n>${esc(b.branch_name)}</td><td dir="rtl" data-noi18n>${esc(b.name_ar || '')}</td><td data-noi18n>${esc(b.area || '')}</td><td data-noi18n>${esc(b.hours || '')}</td><td data-noi18n>${esc(b.delivery_apps || '')}</td>
         <td>${Number(b.show_in_post) ? 'Yes' : 'No'}</td><td class="no-print"><button class="btn" data-edit="${b.branch_id}">Edit</button></td></tr>`).join('')}</tbody></table></div></div>
     <div class="form-grid"><div class="card card-b"><div class="card-h"><h2>Arabic text</h2><button class="btn" data-copyt="ar">Copy</button></div><pre class="code" dir="rtl" data-noi18n style="white-space:pre-wrap">${esc(r.caption_ar)}</pre></div>
@@ -235,7 +238,7 @@ async function mkOffers(main, top, q) {
   const per = (k) => (c ? `<span data-noi18n>${fmtDate(c[k].from)} – ${fmtDate(c[k].to)}</span>` : '');
   const res = c ? `<div class="card"><div class="card-h"><h2 data-noi18n>${esc(c.offer.name)}</h2></div><div class="card-b">
       ${c.last_day ? '' : '<div class="note warn">No LazyWait sales in the ERP yet. Connect LazyWait in Settings first.</div>'}
-      ${c.during_complete ? '' : `<div class="note warn"><span>The offer is not over, or its days are not in the ERP yet. Sales are in up to</span> <b data-noi18n>${c.last_day ? fmtDate(c.last_day) : '—'}</b>.</div>`}
+      ${c.during_complete ? '' : `<div class="note warn"><span>The offer is not over, or its days are not in the ERP yet. Sales are in up to</span> <b data-noi18n>${c.last_day ? fmtDate(c.last_day) : '—'}</b>. <span>${c.days_in ? 'The figures use the offer days so far, against as many days before it.' : 'No offer day is in yet.'}</span></div>`}
       <div class="muted"><span>Before</span>: ${per('before')} · <span>During</span>: ${per('during')} · <span>After</span>: ${per('after')}${c.after_ready ? '' : ' <span>(not in yet)</span>'}</div>
       <div class="tiles">
         <div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.sales_change)}</div><div class="l">Sales change, offer branches</div></div>

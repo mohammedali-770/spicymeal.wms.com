@@ -133,7 +133,7 @@ async function GovTask(main, p) {
       ${hrKv('Government transaction no.', t.gov_ref ? `<span data-noi18n>${esc(t.gov_ref)}</span>` : '')}${hrKv('Notes', t.notes ? `<span data-noi18n>${esc(t.notes)}</span>` : '')}
       ${hrKv('Started by', `<span data-noi18n>${esc(t.created_by_name || '')}</span> · ${fmtTime(t.created_at)}`)}
       ${t.closed_at ? hrKv(t.status === 'DONE' ? 'Done' : 'Cancelled', `<span data-noi18n>${esc(t.closed_by_name || '')}</span> · ${fmtTime(t.closed_at)}${t.close_note ? `<div data-noi18n>${esc(t.close_note)}</div>` : ''}`) : ''}</div></div>
-    ${hrCard('Fees', hrTable(['Code', 'Date', 'Type', 'For', 'Amount (SAR)', 'Status'], t.fees.map((f) => `<tr><td class="code" style="white-space:nowrap" data-noi18n>${esc(f.code)}</td><td>${fmtDate(f.fee_date)}</td><td>${esc(f.category)}</td>
+    ${hrCard('Fees', hrTable(['Code', 'Date', 'Type', 'For', 'Amount (SAR)', 'Status'], t.fees.map((f) => `<tr><td class="code" style="white-space:nowrap" data-noi18n>${esc(f.code)}</td><td>${fmtDate(f.fee_date)}</td><td>${esc(LANG === 'ar' && f.category_ar ? f.category_ar : f.category)}</td>
       <td data-noi18n>${esc(f.description)}</td><td class="num">${sar(f.amount_h)}</td><td>${grFeeBadge(f.status)}</td></tr>`), 'No fees recorded for this task.'))}
     ${hrCard('History', hrTable(['When', 'Who', 'What'], t.history.map((x) => `<tr><td>${fmtTime(x.at)}</td><td data-noi18n>${esc(x.by_name || '')}</td><td data-noi18n>${esc(x.summary)}</td></tr>`)))}</div>`;
   if (!isGro() || !open) return;
@@ -174,14 +174,14 @@ async function GovFees(main, _p, query) {
   main.innerHTML = head('Government Fees', 'Qiwa, Muqeem, Balady and other government fees paid by GR', (isGro() ? '<button class="btn primary" id="gfadd">Record a fee</button>' : '') + exportBtns()) + `<div class="stack">
     ${filterForm('gff', `<label class="f">Status<select class="input" name="status">${opt('', 'All', query.status)}${Object.entries(GR_FEE_ST).map(([k, [l]]) => opt(k, l, query.status)).join('')}</select></label>
       <label class="f">From<input class="input" type="date" name="from" value="${esc(query.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(query.to || '')}"></label>`)}
-    ${r.totals.length ? `<div class="tiles">${r.totals.map((x) => hrTile(sar(x.amount_h), esc(x.category), '#/gr/fees')).join('')}</div>` : ''}
-    ${hrCard('Fees', hrTable(['Code', 'Paid on', 'Type', 'What for', 'Branch', 'Receipt', 'GR task', 'Amount (SAR)', 'Status', ''], r.rows.map((f) => `<tr>
+    ${r.totals.length ? `<div class="tiles">${r.totals.map((x) => hrTile(sar(x.amount_h), esc(LANG === 'ar' && x.category_ar ? x.category_ar : x.category), '#/gr/fees')).join('')}</div>` : ''}
+    ${hrCard('Fees', hrTable(['Code', 'Paid on', 'Type', 'What for', 'Branch', 'Receipt no.', 'GR task', 'Amount (SAR)', 'Status', ''], r.rows.map((f) => `<tr>
       <td class="code" style="white-space:nowrap" data-noi18n>${esc(f.code)}</td><td>${fmtDate(f.fee_date)}</td><td>${esc(LANG === 'ar' && f.category_ar ? f.category_ar : f.category)}</td><td data-noi18n>${esc(f.description)}</td>
       <td>${esc(f.branch_name || '—')}</td><td class="code" style="white-space:nowrap" data-noi18n>${esc(f.receipt_no || '—')}</td><td>${f.task_id ? (grSeesTasks() ? `<a href="#/gr/tasks/${f.task_id}" data-noi18n>${esc(f.task_number)}</a>` : `<span data-noi18n>${esc(f.task_number)}</span>`) : '—'}</td>
       <td class="num">${sar(f.amount_h)}</td><td>${grFeeBadge(f.status)}${f.status === 'POSTED' && f.account_name ? `<div class="muted">${esc(LANG === 'ar' && f.account_name_ar ? f.account_name_ar : f.account_name)}</div>` : ''}${f.cancel_reason ? `<div class="muted" data-noi18n>${esc(f.cancel_reason)}</div>` : ''}</td>
       <td><div class="row">${f.status === 'RECORDED' && acc ? `<button class="btn sm primary" data-post="${f.id}">Post to the books</button>` : ''}${f.status === 'RECORDED' && (acc || isGro()) ? `<button class="btn sm ghost" data-cancel="${f.id}">Cancel</button>` : ''}</div></td></tr>`), 'No government fees here.'))}</div>`;
   onFilter(main, 'gff', '#/gr/fees');
-  wireExport(main, `government-fees-${state.me.today}`, () => [{ name: 'Government fees', header: ['Code', 'Paid on', 'Type', 'What for', 'Branch', 'Receipt', 'GR task', 'Amount SAR', 'Status'],
+  wireExport(main, `government-fees-${state.me.today}`, () => [{ name: 'Government fees', header: ['Code', 'Paid on', 'Type', 'What for', 'Branch', 'Receipt no.', 'GR task', 'Amount SAR', 'Status'],
     rows: r.rows.map((f) => [f.code, f.fee_date, f.category, f.description, f.branch_name || '', f.receipt_no || '', f.task_number || '', sarNum(f.amount_h), GR_FEE_ST[f.status]?.[0] || f.status]) }]);
   if (isGro()) $('#gfadd', main).onclick = () => grFeeForm(m);
   main.addEventListener('click', async (e) => {
