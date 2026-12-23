@@ -48,12 +48,13 @@ export default function AdminUsers() {
   const edit = (u: AdminUser) => {
     afterSave.current = () => { Alert.alert(t('Saved')); };
     setSheet({
-      title: `${t('Edit')} ${u.name}`, ok: t('Save'), done: '',
+      title: `${t('Edit')} ${u.name}`, ok: t('Save'), done: '', intro: u.role === 'EMPLOYEE' ? t('A demo account sees and can message only other demo accounts, for example for an app store reviewer.') : undefined,
       fields: [
         { name: 'name', label: t('Name'), required: true, value: u.name, max: 80 },
         { name: 'active', label: t('Can sign in'), kind: 'choose', required: true, value: u.active ? '1' : '0', options: [{ value: '1', label: t('Yes') }, { value: '0', label: t('No') }] },
+        ...(u.role === 'EMPLOYEE' ? [{ name: 'demo', label: t('Demo account'), kind: 'choose' as const, required: true, value: u.demo ? '1' : '0', options: [{ value: '1', label: t('Yes') }, { value: '0', label: t('No') }] }] : []),
       ],
-      save: async (v) => { await api('PUT', `/api/admin/users/${u.id}`, { name: v.name.trim(), active: v.active }); },
+      save: async (v) => { await api('PUT', `/api/admin/users/${u.id}`, { name: v.name.trim(), active: v.active, ...(v.demo !== undefined ? { demo: v.demo } : {}) }); },
     });
   };
   const reset = (u: AdminUser) => {
@@ -91,6 +92,7 @@ export default function AdminUsers() {
                 <View key={u.id} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line, gap: 6, opacity: u.active ? 1 : 0.6 }}>
                   <View style={os.row}>
                     <T weight="700" style={{ flex: 1 }}>{u.name}</T>
+                    {u.demo ? <Badge label={t('Demo')} tone="plain" /> : null}
                     <Badge label={t(st)} tone={tone} />
                   </View>
                   <T size="sm" muted>{[u.username, t(ROLE_WORD[u.role] ?? u.role), where(u)].filter(Boolean).join(' · ')}</T>

@@ -53,7 +53,9 @@ function notify(db, to, n, author) {
   if (!ids.length) return [];
   const t = now(), out = [];
   const ins = db.prepare('INSERT INTO notifications (user_id, kind, title, body, link, thread_id, event_id, created_at) VALUES (?,?,?,?,?,?,?,?)');
-  const active = db.prepare('SELECT 1 FROM users WHERE id=? AND active=1');
+  // what a demo login does (a leave request, a clock-in) never disturbs the real staff
+  const by = author?.id ?? author, demo = by != null && !!db.prepare('SELECT 1 FROM users WHERE id=? AND demo=1').get(by);
+  const active = db.prepare(`SELECT 1 FROM users WHERE id=? AND active=1${demo ? ' AND demo=1' : ''}`);
   for (const uid of ids) {
     if (!active.get(uid)) continue;
     const nid = Number(ins.run(uid, n.kind, clip(n.title, 200), clip(n.body, 600) || null, n.link || null, n.thread_id ?? null, n.event_id ?? null, t).lastInsertRowid);

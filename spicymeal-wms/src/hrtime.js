@@ -133,7 +133,11 @@ function deviceCheck(db, sid, user, body) {
   if (mine?.status === 'APPROVED') return mine.id;
   const any = db.prepare("SELECT 1 FROM hr_devices WHERE staff_id=? AND status IN ('APPROVED','REPLACED')").get(sid);
   const label = txt(body.device_label, 'Phone', 80);
-  if (!any && !mine) { // the first phone is approved at once
+  if (user.demo && mine && mine.status !== 'REFUSED') { // a demo login is tried on several devices, with nobody at HR waiting to approve them
+    db.prepare("UPDATE hr_devices SET status='APPROVED', decided_at=? WHERE id=?").run(now(), mine.id);
+    return mine.id;
+  }
+  if ((!any || user.demo) && !mine) { // the first phone is approved at once
     return lastId(db.prepare("INSERT INTO hr_devices (staff_id, device_key, label, status, created_at, decided_at) VALUES (?,?,?,'APPROVED',?,?)").run(sid, hash, label, now(), now()));
   }
   if (!mine) {
