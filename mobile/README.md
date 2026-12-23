@@ -58,6 +58,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   closing count, waste with up to 3 photos, transfers to and from other branches, and usage. Links open natively through
   `stockRoute` in `src/lib/stock-core.ts`. Finance inventory reports (stock value, item costs, food cost) come with the
   Finance step.
+- **Government relations** (`/gr`, `lib/gr-core.ts`): the GR officer's overview is the expiry board of every
+  government paper (employee papers from HR, licences and vehicle papers from Maintenance) with tiles for what has
+  expired, open and overdue tasks and fees; the GR officer adds a licence, records a renewal and starts a task from a
+  paper. **GR Tasks** (renewals, visas, exit re-entry with "back by"; edit, waiting for the government, record a fee,
+  done or cancel) and **Government Fees** (accounts post a fee to the books or cancel it). The administrator and HR
+  see the board and tasks; accounts and the CFO see the fees.
 - **Quotation requests** (`/quotes`, `lib/quotes-core.ts`): the warehouse or factory manager asks suppliers for a price
   on WhatsApp (one message per supplier with the items they sell; opened from low stock, an item's ledger or a
   suggested order), sends it from their own phone while the company WhatsApp is not connected, enters the supplier's
