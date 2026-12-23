@@ -37,6 +37,12 @@ export default function PurchaseOrders() {
             <Button small kind="plain" label={t('Supplier Receiving')} icon="file-tray-full" onPress={() => router.push('/buy/receiving')} style={{ flex: 1 }} />
           </View>
         ) : null}
+        {mgr || admin ? (
+          <View style={os.row}>
+            <Button small kind="plain" label={t('Quotation Requests')} icon="paper-plane" onPress={() => router.push('/quotes')} style={{ flex: 1 }} />
+            <Button small kind="plain" label={t('Item suppliers')} icon="people" onPress={() => router.push('/quotes/suppliers')} style={{ flex: 1 }} />
+          </View>
+        ) : null}
         {admin && waiting ? <Note tone="warn">{t('{n} purchase order(s) waiting for your approval', { n: waiting })}</Note> : null}
         {sug.data?.groups.length ? (
           <Card title={t('Suggested orders')}>
@@ -48,6 +54,7 @@ export default function PurchaseOrders() {
                     <T weight="700">{g.supplier_name ?? t('No supplier yet')}</T>
                     <T size="xs" muted>{t('{n} item(s) · about SAR {v}', { n: g.lines.length, v: sar(g.total_h) })}</T>
                   </View>
+                  <Button small kind="plain" label={t('Ask for a quotation')} onPress={() => router.push({ pathname: '/quotes/new', params: { suggest: String(g.supplier_id ?? 0) } })} />
                   <Button small label={t('Create order')} onPress={() => router.push({ pathname: '/buy/edit', params: { suggest: String(g.supplier_id ?? 0) } })} />
                 </View>
                 {g.lines.map((l) => (
