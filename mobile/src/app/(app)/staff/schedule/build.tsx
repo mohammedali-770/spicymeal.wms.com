@@ -33,13 +33,16 @@ export default function ScheduleBuild() {
   const qc = useQueryClient();
   const r = useQuery({ queryKey: ['staff', 'build', kind, p.base ?? ''], queryFn: () => api<BuildOptions>('GET', `/api/schedules/build/options?kind=${kind}&base=${encodeURIComponent(p.base ?? '')}`) });
   const o = r.data;
-  const [f, setF] = useState<BuildForm | null>(null);
+  // the form belongs to the options it was made from: until it is made for these options, it is not shown
+  const [fs, setFs] = useState<{ o: BuildOptions; f: BuildForm } | null>(null);
+  const f = fs && fs.o === o ? fs.f : null;
+  const setF = (fn: (s: BuildForm | null) => BuildForm | null) => setFs((x) => (x ? { o: x.o, f: fn(x.f) ?? x.f } : x));
   const [res, setRes] = useState<BuildCheck | null>(null);
   const [stale, setStale] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  useEffect(() => { if (o) { setF(buildForm(o)); setRes(null); setStale(false); } }, [o]);
+  useEffect(() => { if (o) { setFs({ o, f: buildForm(o) }); setRes(null); setStale(false); } }, [o]);
   const comma = lang === 'ar' ? '، ' : ', ';
   const set = <K extends keyof BuildForm>(k: K, x: BuildForm[K]) => { setF((s) => (s ? { ...s, [k]: x } : s)); if (res) setStale(true); };
   const check = async () => {
