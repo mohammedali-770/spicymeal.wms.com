@@ -637,7 +637,7 @@ function hrNav(me) {
 /** The screens this person may open. The server still checks every request. */
 function hrRoutes(me) {
   const nav = hrNav(me), hasHr = nav.some((n) => n[0].startsWith('#/hr'));
-  return { ...(me.staff_id ? ME_ROUTES : {}), ...(hasHr ? HR_ROUTES : {}), ...(me.role === 'HR_MANAGER' ? { hr: HrHome } : {}) };
+  return { ...(me.staff_id ? ME_ROUTES : {}), ...(hasHr ? { ...HR_ROUTES, 'me/leave': MeLeave } : {}), ...(me.role === 'HR_MANAGER' ? { hr: HrHome } : {}) };
 }
 /** Which menu entry lights up on an HR screen: the longest entry the address starts with. */
 function hrIsOn(path, href, nav) {
