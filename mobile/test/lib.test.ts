@@ -1,7 +1,7 @@
 // Runs with Node's own test runner: npm test (no phone needed). Covers the parts that decide what the driver sees.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPending, enqueue, flush, type QueuedAction, type Store } from '../src/lib/queue.ts';
+import { applyPending, enqueue, isStopRoute, flush, type QueuedAction, type Store } from '../src/lib/queue.ts';
 import { hasArabic, translate } from '../src/lib/i18n.ts';
 import { fmtDate } from '../src/lib/format.ts';
 
@@ -93,6 +93,12 @@ test('waiting actions are shown as already done on the saved route (stops by bra
   assert.equal(r.stops[0].delivered_at, at);
   assert.equal(r.stops[1].delivered_at, null);
   assert.equal(route.stops[0].parts[0].stage, 'TO_LOAD', 'the saved copy itself is not changed');
+});
+
+test('a route saved by an older app (stops without sections) is not shown offline', () => {
+  assert.equal(isStopRoute({ pickups: [], stops: [{ id: 7, lines: [] }] }), false);
+  assert.equal(isStopRoute({ pickups: [], stops: [{ branch_id: 1, parts: [] }] }), true);
+  assert.equal(isStopRoute(null), false);
 });
 
 test('Arabic: phrases, filled-in values, and unknown server messages left in English', () => {

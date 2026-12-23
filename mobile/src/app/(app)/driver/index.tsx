@@ -9,7 +9,7 @@ import type { DriverRoute, Line, Pickup, Stop } from '@/lib/api';
 
 const stopKey = (o: Stop) => `${o.branch_id}-${o.order_date}`;
 import { fmtDate } from '@/lib/format';
-import { applyPending } from '@/lib/queue';
+import { applyPending, isStopRoute } from '@/lib/queue';
 import { useSession } from '@/lib/session';
 import { color, font, grad, space } from '@/lib/theme';
 import { hhmm, useCached } from '@/lib/useCached';
@@ -17,7 +17,7 @@ import { hhmm, useCached } from '@/lib/useCached';
 // The driver's day, laid out like the website's "Today's route" (DriverToday in public/app.js).
 export default function DriverToday() {
   const { t, send, pending, online } = useSession();
-  const q = useCached<DriverRoute>('driver.route', '/api/driver/route');
+  const q = useCached<DriverRoute>('driver.route', '/api/driver/route', isStopRoute);
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
 

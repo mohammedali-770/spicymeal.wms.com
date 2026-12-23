@@ -55,6 +55,11 @@ export async function enqueue(store: Store, a: Omit<QueuedAction, 'id' | 'at'>, 
 type Stage = 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED';
 interface PartLike { warehouse_id: number; order_id: number; order_date: string; stage: Stage }
 interface RouteLike { pickups: { warehouse_id: number; order_date: string }[]; stops: { branch_id: number; order_date: string; order_ids: number[]; stage: Stage; delivered_at: string | null; parts: PartLike[] }[] }
+// A route saved by an older app (before stops came with their sections) has stops without parts: not shown offline.
+export const isStopRoute = (d: unknown): boolean => {
+  const r = d as { pickups?: unknown; stops?: { parts?: unknown }[] } | null;
+  return !!r && Array.isArray(r.pickups) && Array.isArray(r.stops) && r.stops.every((s) => Array.isArray(s?.parts));
+};
 const stageOf = (parts: PartLike[]): Stage => (parts.some((p) => p.stage === 'TO_LOAD') ? 'TO_LOAD' : parts.every((p) => p.stage === 'DELIVERED') ? 'DELIVERED' : 'ON_THE_WAY');
 export function applyPending<R extends RouteLike>(route: R, pending: QueuedAction[]): R {
   const r: R = { ...route, pickups: [...route.pickups], stops: route.stops.map((s) => ({ ...s, parts: s.parts.map((p) => ({ ...p })) })) };
