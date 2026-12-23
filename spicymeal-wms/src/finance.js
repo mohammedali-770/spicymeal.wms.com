@@ -329,7 +329,7 @@ function listSupplierInvoices(db, user, { from, to, supplier_id, source, status 
       w.name AS source_name, w.code AS source_code, u.name AS received_by_name, um.name AS matched_by_name, ${receiptTotalsSql()}
     FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id JOIN warehouses w ON w.id=r.warehouse_id
     JOIN users u ON u.id=r.received_by LEFT JOIN users um ON um.id=r.matched_by
-    WHERE ${where.join(' AND ')} ORDER BY r.received_date DESC, r.id DESC LIMIT 500`).all(...p);
+    WHERE ${where.join(' AND ')} ORDER BY r.received_date DESC, r.id DESC`).all(...p); // no limit: the totals and the status filter below need every receipt of the period
   for (const r of rows) {
     r.state = r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
   }

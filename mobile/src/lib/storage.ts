@@ -23,7 +23,8 @@ export const cache = {
     return v ? JSON.parse(v) : null;
   },
   async set(key: string, data: unknown) { await Storage.setItemAsync(`cache.${key}`, JSON.stringify({ at: new Date().toISOString(), data })); },
-  async clear() { for (const k of await Storage.getAllKeysAsync()) if (k.startsWith('cache.') || k === 'queue') await Storage.removeItemAsync(k); },
+  // the waiting actions (queueStore) are not a copy of anything on the server, so signing out must not delete them
+  async clear() { for (const k of await Storage.getAllKeysAsync()) if (k.startsWith('cache.')) await Storage.removeItemAsync(k); },
 };
 
 export const queueStore: Store = {

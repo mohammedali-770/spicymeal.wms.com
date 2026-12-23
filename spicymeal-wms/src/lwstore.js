@@ -344,7 +344,10 @@ function writer(db) {
       has_customer_name = coalesce(excluded.has_customer_name, lw_orders.has_customer_name),
       staff_present = coalesce(excluded.staff_present, lw_orders.staff_present), o2p_min = coalesce(excluded.o2p_min, lw_orders.o2p_min),
       origin = CASE WHEN lw_orders.origin = 'ARCHIVE' AND excluded.origin = 'SYNC' THEN 'SYNC' ELSE excluded.origin END,
-      detail_at = coalesce(excluded.detail_at, lw_orders.detail_at), last_listed_at = coalesce(excluded.last_listed_at, lw_orders.last_listed_at),
+      detail_at = CASE WHEN excluded.detail_at IS NOT NULL THEN excluded.detail_at
+        WHEN excluded.origin = 'SYNC' AND (lw_orders.status <> excluded.status OR lw_orders.total_h <> excluded.total_h) THEN NULL
+        ELSE lw_orders.detail_at END,
+      last_listed_at = coalesce(excluded.last_listed_at, lw_orders.last_listed_at),
       updated_at = excluded.updated_at`);
   const delPay = db.prepare('DELETE FROM lw_order_payments WHERE order_ref = ?');
   const insPay = db.prepare('INSERT INTO lw_order_payments (order_ref, seq, method, amount_h, pay_class) VALUES (?,?,?,?,?)');

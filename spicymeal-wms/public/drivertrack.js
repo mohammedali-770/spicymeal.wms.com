@@ -15,14 +15,16 @@ const dtPct = (v) => (v == null ? '<span class="muted">—</span>' : `<span data
 const dtSigned = (v) => (v == null ? '<span class="muted">—</span>' : `<span data-noi18n class="${v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${v}</span>`);
 const dtName = (s) => `<span data-noi18n dir="auto" style="white-space:pre">${esc(s)}</span>`;   // exact name: inner double spaces kept
 const dtBranch = (names, id) => { const b = names?.[id]; return `<span data-noi18n>${esc((LANG === 'ar' && b?.name_ar) || b?.name_en || id)}</span>`; };
+// LazyWait times are kept in UTC; people read Riyadh time (UTC+3 all year)
+const dtClock = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(11, 16) : '—');
 const dtStateBadge = (s) => `<span class="badge ${s === 'missing' ? 'b-REJECTED' : s === 'live' ? 'b-DONE' : ''}">${DT_STATE[s] || esc(s)}</span>`;
 
-function dtFilters(q, tab, names, { range = false, driver = false, slot = false } = {}) {
+function dtFilters(q, tab, names, { range = false, driver = false, slot = false, branch = true } = {}) {
   const branches = Object.entries(names || {}).filter(([, b]) => !b.ignored).sort((a, b) => String(a[1].name_en).localeCompare(String(b[1].name_en)));
   return `<form class="card card-b no-print filters" id="dt-f"><div class="form-grid">
     ${range ? `<label class="f">From<input class="input" type="date" name="from" value="${esc(q.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(q.to || '')}"></label>`
       : `<label class="f">Date<input class="input" type="date" name="date" value="${esc(q.date || '')}"></label>`}
-    <label class="f">Branch<select class="input" name="branch"><option value="">All branches</option>${branches.map(([id, b]) => opt(id, (LANG === 'ar' && b.name_ar) || b.name_en || id, q.branch)).join('')}</select></label>
+    ${branch ? `<label class="f">Branch<select class="input" name="branch"><option value="">All branches</option>${branches.map(([id, b]) => opt(id, (LANG === 'ar' && b.name_ar) || b.name_en || id, q.branch)).join('')}</select></label>` : ''}
     ${driver ? `<label class="f">Driver (exact name)<input class="input" name="driver" dir="auto" value="${esc(q.driver || '')}"></label>` : ''}
     ${slot ? `<label class="f">Hour<select class="input" name="slot"><option value="">Latest</option>${['13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '00:00', '01:00'].map((s) => opt(s, s, q.slot)).join('')}</select></label>` : ''}
   </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
@@ -77,7 +79,7 @@ async function dtDay(main, q, tab, top) {
       ${d.slots.map((s) => (s.state === 'missing' ? `<tr class="warnrow"><td data-noi18n>${s.slot}</td><td>${dtStateBadge('missing')}</td><td colspan="7" class="muted">Missing: no collection for this hour.</td></tr>`
         : `<tr><td data-noi18n>${s.slot}</td><td>${dtStateBadge(s.state)}${s.status === 'partial' ? ' <span class="badge b-REJECTED">Partial</span>' : ''}</td><td class="num"><b>${dtN(s.total.assigned)}</b></td>
           <td class="num">${s.new ? dtSigned(s.new.assigned) : '<span class="muted">—</span>'}</td><td class="num">${dtN(s.total.paid)}</td><td class="num">${dtN(s.total.delivery_total)}</td>
-          <td class="num">${s.new ? dtSigned(s.new.delivery_total) : '<span class="muted">—</span>'}</td><td class="num">${dtN(s.dispatched)}</td><td class="nowrap" data-noi18n>${esc(String(s.retrieved_at).slice(11, 16))} UTC</td></tr>`)).join('')}</tbody></table></div>
+          <td class="num">${s.new ? dtSigned(s.new.delivery_total) : '<span class="muted">—</span>'}</td><td class="num">${dtN(s.dispatched)}</td><td class="nowrap" data-noi18n>${dtClock(s.retrieved_at)}</td></tr>`)).join('')}</tbody></table></div>
       <div class="card-b muted"><span>Each hour is cumulative for the day. “New this hour” compares with the hour before over the same branches; a negative number is real (a void or a driver changed).</span>
       <span>“Recovered” hours were rebuilt later from the orders’ creation times. LazyWait dispatch is read at the hour itself and cannot be rebuilt for past hours.</span></div></div>`;
   } else {
@@ -136,7 +138,7 @@ async function dtRange(main, q, tab, top) {
 async function dtQuality(main, q, top) {
   const r = await GET('/api/drivers/quality?' + qs({ from: q.from || '', to: q.to || '' }));
   const names = (await GET('/api/drivers/day?' + qs({ date: r.to }))).names;
-  main.innerHTML = top + `<div class="stack">${dtFilters({ ...q, from: r.from, to: r.to }, 'quality', names, { range: true })}
+  main.innerHTML = top + `<div class="stack">${dtFilters({ ...q, from: r.from, to: r.to }, 'quality', names, { range: true, branch: false })}
     <div class="card"><div class="card-h"><h2>Similar driver names to look at</h2></div><div class="card-b muted">These are only suggestions for a person to check. They are never merged or counted together: each exact name stays its own driver.</div>
       ${r.similar_names.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th>Name</th><th>Why</th></tr></thead><tbody>${r.similar_names.map((p) => `<tr><td>${dtName(p.a)}</td><td>${dtName(p.b)}</td><td>${{ same_letters: 'Only spaces or letter forms differ', one_letter: 'One letter differs', contained: 'One name is inside the other' }[p.reason]}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No similar names.</div>'}</div>
     <div class="card"><div class="card-h"><h2>Flags</h2></div>${r.flags.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Branch</th><th>Flag</th><th class="num">Orders</th></tr></thead><tbody>${r.flags.map((f) => `<tr><td data-noi18n>${fmtDate(f.op_date)}</td><td>${dtBranch(names, f.lw_branch)}</td><td>${DT_FLAG[f.flag] || esc(f.flag)}</td><td class="num">${dtN(f.n)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No flags.</div>'}</div>
@@ -157,15 +159,16 @@ async function dtMonitor(main, q, top) {
   main.innerHTML = top + `<div class="stack">
     <div class="note ${r.lazywait_connected ? '' : 'warn'}">${r.lazywait_connected ? '<span>LazyWait is connected: the collection runs every hour from 13:00 to 01:00.</span>'
       : '<span>LazyWait is not connected yet, so nothing is collected automatically. The administrator connects it in Settings.</span>'}</div>
-    ${r.rebuild ? `<div class="note"><span>History rebuild</span> <span data-noi18n>${esc(r.rebuild.from)} – ${esc(r.rebuild.to)}</span>: ${r.rebuild.running ? '<span>running</span>' : '<span>finished</span>'} · <span data-noi18n>${r.rebuild.days.length}</span> <span>days</span>${r.rebuild.error ? ` · <span class="neg" data-noi18n>${esc(r.rebuild.error)}</span>` : ''}</div>` : ''}
+    ${r.rebuild ? `<div class="note"><span>History rebuild</span> <span data-noi18n>${esc(r.rebuild.from)} – ${esc(r.rebuild.to)}</span>: ${r.rebuild.running ? '<span>running</span>' : '<span>finished</span>'} · <span data-noi18n>${r.rebuild.days.length}</span> <span>days</span>${r.rebuild.days.some((d) => d.outcome === 'failed') ? ` · <span class="neg"><span>Days that could not be read:</span> <span data-noi18n>${r.rebuild.days.filter((d) => d.outcome === 'failed').map((d) => fmtDate(d.op_date)).join(', ')}</span></span>` : ''}${r.rebuild.error ? ` · <span class="neg" data-noi18n>${esc(r.rebuild.error)}</span>` : ''}</div>` : ''}
     <div class="card"><div class="card-h"><h2>Hours collected</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th>${r.grid[0]?.slots.map((s) => `<th data-noi18n>${s.slot}</th>`).join('') || ''}</tr></thead><tbody>
       ${r.grid.map((g) => `<tr><td data-noi18n class="nowrap">${fmtDate(g.op_date)}</td>${g.slots.map(cell).join('')}</tr>`).join('')}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Runs</h2></div>${r.runs.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Hour</th><th>Kind</th><th>Result</th><th>Started</th><th class="num">Orders</th><th class="num">Requests</th><th>Branches that failed</th></tr></thead><tbody>
-      ${r.runs.map((x) => `<tr class="${x.outcome === 'success' ? '' : 'warnrow'}"><td data-noi18n>${fmtDate(x.op_date)}</td><td data-noi18n>${esc(x.slot || '')}</td><td>${{ schedule: 'Scheduled', manual: 'Manual', recovery: 'Recovery', history: 'History rebuild' }[x.trigger]}</td>
-        <td>${{ success: 'Success', partial: 'Partial', failed: 'Failed', skipped: 'Skipped' }[x.outcome]}${x.error_code ? ` <span class="muted" data-noi18n>${esc(x.error_code)}</span>` : ''}</td><td data-noi18n class="nowrap">${esc(String(x.started_at).slice(0, 16).replace('T', ' '))} UTC</td>
-        <td class="num">${dtN(x.orders)}</td><td class="num">${dtN(x.requests)}</td><td>${x.branches_failed.map((b) => `<span data-noi18n>${esc(b)}</span>`).join(', ')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No collections yet.</div>'}</div>
+      ${r.runs.map((x) => `<tr class="${x.outcome === 'success' ? '' : 'warnrow'}"><td data-noi18n>${fmtDate(x.op_date)}</td><td data-noi18n>${esc(x.slot || '')}</td><td>${{ schedule: 'Scheduled', manual: 'Manual', recovery: 'Recovery', history: 'History rebuild', legacy: 'Old tracker file' }[x.trigger] || esc(x.trigger)}</td>
+        <td>${{ success: 'Success', partial: 'Partial', failed: 'Failed', skipped: 'Skipped' }[x.outcome]}${x.error_code ? ` <span class="muted" data-noi18n>${esc(x.error_code)}</span>` : ''}</td><td data-noi18n class="nowrap">${fmtTime(x.started_at)}</td>
+        <td class="num">${dtN(x.orders)}</td><td class="num">${dtN(x.requests)}</td><td>${x.branches_failed.map((b) => dtBranch(r.names, b)).join(', ')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No collections yet.</div>'}</div>
     ${state.me?.role === 'ADMIN' && r.lazywait_connected ? `<form class="card card-b no-print" id="dt-rb"><h3 style="margin:0">Rebuild history from LazyWait</h3><div class="form-grid"><label class="f">From<input class="input" type="date" name="from" value="${[dtDaysBack(45), '2026-12-01'].sort()[1]}" required></label><label class="f">To<input class="input" type="date" name="to" value="${dtDaysBack(1)}" required></label></div>
-      <div class="muted">The last 45 days are what the reports need; older days can be added the same way. Days that already have a final snapshot are skipped. Rebuilt days are marked “Recovered”.</div><div class="row"><div class="grow"></div><button class="btn primary">Start</button></div></form>` : ''}</div>`;
+      <div class="muted">The last 45 days are what the reports need; older days can be added the same way. Days that already have a final snapshot are skipped. Rebuilt days are marked “Recovered”.</div>
+      <div class="muted">It works in the background, one day about every two minutes. You can leave this page.</div><div class="row"><div class="grow"></div><button class="btn primary">Start</button></div></form>` : ''}</div>`;
   const f = $('#dt-rb', main);
   if (f) f.onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/api/drivers/rebuild', Object.fromEntries(new FormData(f))); toast('Rebuild started'); DeliveryDrivers(main, null, { tab: 'monitor' }); } catch (err) { toast(err.message, true); } };
 }

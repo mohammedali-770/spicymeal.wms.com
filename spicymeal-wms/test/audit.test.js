@@ -142,3 +142,30 @@ test('production: an expiry date before the production date is refused with a me
   assert.throws(() => S.supplierReceipt(db, fmgr, { supplier_name: 'TEST Poultry', date: D, lines: [{ item_id: item('FR001'), quantity: 1, expiry_date: S.addDays(D, -1) }] }),
     (e) => e.status === 400 && e.message === 'The expiry date is before the date received');
 });
+
+test('reports: totals of losses, branch waste and supplier invoices count every entry, not only the newest 500', () => {
+  const { db, mgr, acc, user, item } = setup();
+  const P = require('../src/purchasing'), BS = require('../src/branchstock');
+  const FF = item('W0001'), n = 510, jish = user('jish'), at = S.now();
+  const sup = Number(db.prepare("INSERT INTO suppliers (supplier_name) VALUES ('TEST Supplier')").run().lastInsertRowid);
+  db.tx(() => {
+    const adj = db.prepare("INSERT INTO stock_adjustments (kind, warehouse_id, adj_date, item_id, quantity, reason, unit_cost_h, created_by, created_at) VALUES ('WRITE_OFF',?,?,?,1,'EXPIRED',1000,?,?)");
+    const waste = db.prepare("INSERT INTO branch_waste (branch_id, waste_date, item_id, quantity, reason, unit_cost_h, created_by, created_at) VALUES (?,?,?,1,'SPILLED',1000,?,?)");
+    const rec = db.prepare('INSERT INTO supplier_receipts (warehouse_id, supplier_id, received_date, received_by, created_at) VALUES (?,?,?,?,?)');
+    const line = db.prepare('INSERT INTO supplier_receipt_items (receipt_id, item_id, quantity, unit_cost_h) VALUES (?,?,1,1000)');
+    for (let i = 0; i < n; i++) {
+      adj.run(mgr.warehouse_id, D, FF, mgr.id, at);
+      waste.run(jish.branch_id, D, FF, jish.id, at);
+      line.run(Number(rec.run(mgr.warehouse_id, sup, D, mgr.id, at).lastInsertRowid), FF);
+    }
+  });
+  const l = P.lossesReport(db, acc, { from: D, to: D });
+  assert.deepEqual([l.written_off.quantity, l.written_off.value_h, l.by_item[0].value_h, l.rows.length], [n, n * 1000, n * 1000, n]);
+  const w = BS.wasteReport(db, acc, { from: D, to: D });
+  assert.deepEqual([w.quantity, w.total_h, w.by_branch[0].entries, w.rows.length], [n, n * 1000, n, n]);
+  const inv = F.listSupplierInvoices(db, acc, { from: D, to: D });
+  assert.deepEqual([inv.by_supplier_month[0].receipts, inv.by_supplier_month[0].total_h, inv.receipts.length], [n, n * 1000, n]);
+  // the plain lists still show the newest 500 only
+  assert.equal(P.listAdjustments(db, acc, {}).length, 500);
+  assert.equal(BS.listWaste(db, acc, {}).length, 500);
+});

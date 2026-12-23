@@ -12,6 +12,8 @@ pg.types.setTypeParser(16, (v) => (v === 't' ? 1 : 0));   // boolean
 const flag = new Int32Array(workerData.flag);
 const port = workerData.port;
 let client = null, schema = null;
+let inTx = false; // between BEGIN and COMMIT/ROLLBACK
+
 
 function sslFor(url) {
   if (/sslmode=disable/.test(url) || /@(localhost|127\.0\.0\.1)[:/]/.test(url) || /host=\/|@\/|%2F/.test(url)) return false;
@@ -21,7 +23,7 @@ function sslFor(url) {
 async function connect() {
   const url = workerData.url;
   const c = new pg.Client({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), ssl: sslFor(url), application_name: 'spicymeal-wms' });
-  c.on('error', () => { if (client === c) client = null; }); // a dropped connection is opened again on the next query
+  c.on('error', () => { if (client === c) client = null; }); // a dropped connection is opened again on the next query (never in the middle of a transaction, see handle)
   await c.connect();
   if (schema) await c.query(`SET search_path TO ${schema}, public`);
   client = c;
@@ -30,8 +32,27 @@ async function connect() {
 async function handle(m) {
   if (m.op === 'schema') { schema = m.schema; if (client) await client.query(`SET search_path TO ${schema}, public`); return {}; }
   if (m.op === 'close') { if (client) await client.end().catch(() => {}); client = null; return {}; }
+  const word = m.op === 'query' ? (/^\s*(BEGIN|COMMIT|ROLLBACK)\b(?!\s+TO\b)/i.exec(m.sql)?.[1] || '').toUpperCase() : '';
+  // The connection was lost in the middle of a transaction: Postgres has already undone what it did so far. Going on
+  // with a new connection would save only the rest of it, so every step fails until the app ends the transaction.
+  if (inTx && !client) {
+    if (word === 'ROLLBACK') { inTx = false; return { rows: [], rowCount: 0 }; }
+    throw new Error('The connection to the database was lost in the middle of saving, so nothing was saved. Try again.');
+  }
   if (!client) await connect();
   if (m.op === 'connect') return {};
+  if (word === 'BEGIN') inTx = true;
+  try {
+    return await run(m);
+  } catch (e) {
+    if (word === 'BEGIN') inTx = false; // it never started
+    throw e;
+  } finally {
+    if (word === 'ROLLBACK' || (word === 'COMMIT' && client)) inTx = false;
+  }
+}
+
+async function run(m) {
   const params = (m.params || []).map((p) => (p instanceof Uint8Array && !Buffer.isBuffer(p) ? Buffer.from(p) : p));
   const r = m.params ? await client.query(m.sql, params) : await client.query(m.sql);
   const last = Array.isArray(r) ? r[r.length - 1] : r;
@@ -43,7 +64,8 @@ parentPort.on('message', async (m) => {
   try { out = await handle(m); } catch (e) {
     out = { error: { message: e.message, code: e.code, detail: e.detail, constraint: e.constraint, table: e.table, column: e.column } };
   }
-  try { port.postMessage(out); } catch (e) { port.postMessage({ error: { message: `Could not send the result: ${e.message}` } }); }
+  out.id = m.id; // src/pgsync.js takes only the answer to the question it asked
+  try { port.postMessage(out); } catch (e) { port.postMessage({ id: m.id, error: { message: `Could not send the result: ${e.message}` } }); }
   Atomics.store(flag, 0, 1);
   Atomics.notify(flag, 0);
 });
