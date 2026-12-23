@@ -307,7 +307,8 @@ function myAttendance(db, user, { month, staff_id } = {}) {
   const sid = staff_id ? id(staff_id, 'person') : myStaff(db, user);
   assertSee(db, user, sid);
   const m = month ? reqMonth(month) : today().slice(0, 7);
-  return { staff: { id: sid, name: staffRow(db, sid).name, staff_no: staffRow(db, sid).staff_no }, ...monthView(db, sid, m) };
+  const photo = H.internal.maySeePhoto(db, user, sid) ? H.internal.hasPhoto(db, sid) : null;
+  return { staff: { id: sid, name: staffRow(db, sid).name, staff_no: staffRow(db, sid).staff_no, photo_at: photo }, ...monthView(db, sid, m) };
 }
 // Today: the person's shift, whether they are in, and the place they can clock in at.
 function myToday(db, user) {

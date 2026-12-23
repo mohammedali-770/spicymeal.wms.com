@@ -80,7 +80,8 @@ async function HrPersonMonth(main, { id }, query) {
   wireExport(main, `attendance-${r.staff.staff_no}-${r.month}`, () => [{ name: 'Days', header: ['Date', 'Shift', 'From', 'To', 'Time in', 'Time out', 'Worked (min)', 'Late (min)', 'Status'], rows: r.days.map((d) => [d.day, d.shift?.label || '', d.shift?.from || '', d.shift?.to || '', d.in || '', d.out || '', d.worked_min, d.late_min, d.status.map((k) => DAY_ST[k]?.[0] || k).join(', ')]) }]);
   for (const b of $$('[data-day]', main)) b.onclick = async () => {
     const list = await GET('/api/hr/punches?' + qs({ staff_id: r.staff.id, day: b.dataset.day }));
-    await dialog({ title: `Punches ${fmtDate(b.dataset.day)}`, ok: '', cancel: 'Close', wide: true, body: hrTable(['Time', 'In/out', 'How', 'Distance', 'Notes', 'Selfie'], list.map((p) => `<tr${p.void_at ? ' style="opacity:.5;text-decoration:line-through"' : ''}><td data-noi18n>${p.time}</td><td>${p.kind === 'IN' ? 'Clock in' : 'Clock out'}</td><td>${p.source === 'FIX' ? 'Correction' : 'App'}${p.sent_late ? ' · sent late' : ''}</td>
+    const ref = r.staff.photo_at ? `<div class="row" style="gap:12px;align-items:center;margin-bottom:12px"><img src="/api/hr/people/${r.staff.id}/photo?v=${encodeURIComponent(r.staff.photo_at)}" alt="Reference photo" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><span class="muted">Reference photo from the employee file. Compare it with each selfie.</span></div>` : '';
+    await dialog({ title: `Punches ${fmtDate(b.dataset.day)}`, ok: '', cancel: 'Close', wide: true, body: ref + hrTable(['Time', 'In/out', 'How', 'Distance', 'Notes', 'Selfie'], list.map((p) => `<tr${p.void_at ? ' style="opacity:.5;text-decoration:line-through"' : ''}><td data-noi18n>${p.time}</td><td>${p.kind === 'IN' ? 'Clock in' : 'Clock out'}</td><td>${p.source === 'FIX' ? 'Correction' : 'App'}${p.sent_late ? ' · sent late' : ''}</td>
       <td data-noi18n>${p.distance_m != null ? `${p.distance_m} m` : '—'}</td><td>${String(p.flags || '').split(/[ ,]+/).filter(Boolean).map((f) => `<span>${esc(HR_FLAG[f] || f)}</span>`).join(', ')}${p.void_reason ? ` <span data-noi18n>${esc(p.void_reason)}</span>` : ''}</td><td>${p.has_selfie ? `<img src="/api/hr/punches/${p.id}/selfie" alt="Selfie" style="width:64px;height:64px;object-fit:cover;border-radius:8px">` : ''}</td></tr>`)) });
   };
   $('#fixb', main).onclick = async () => {
@@ -327,6 +328,8 @@ async function HrPerson(main, { id }) {
     ${hrCard('Documents', hrTable(['Document', 'Number', 'Expires', 'Status', 'File', ''], r.documents.map((d) => `<tr><td>${esc(d.label)}</td><td data-noi18n>${esc(d.number || '')}</td><td>${d.expiry_date ? `<span data-noi18n>${fmtDate(d.expiry_date)}</span>${d.alert === 'EXPIRED' ? ' <span class="badge b-REJECTED">Expired</span>' : d.alert === 'SOON' ? ' <span class="badge b-SUBMITTED">Soon</span>' : ''}` : '—'}</td><td>${hrBadge(d.status)}</td>
       <td>${d.has_file ? `<a href="/api/hr/documents/${d.id}" target="_blank" rel="noopener">Open</a>` : ''}</td><td>${isHrM() && d.status === 'PENDING' ? `<button class="btn sm" data-doc="${d.id}" data-act="accept">Accept</button><button class="btn sm" data-doc="${d.id}" data-act="refuse">Refuse</button>` : isHrM() && d.status === 'ACTIVE' ? `<button class="btn sm" data-doc="${d.id}" data-act="remove">Remove</button>` : ''}</td></tr>`)),
       isHrM() ? '<button class="btn" id="pdoc">Add a document</button>' : '')}
+    ${r.photo_at !== undefined ? hrCard('Reference photo', `<div class="card-b row" style="gap:16px;align-items:center">${r.photo_at ? `<img src="/api/hr/people/${s.id}/photo?v=${encodeURIComponent(r.photo_at)}" alt="Reference photo" style="width:120px;height:120px;object-fit:cover;border-radius:12px">` : ''}<div class="muted">${r.photo_at ? 'Shown beside each clock-in selfie, so a manager can check the right person clocked in.' : 'No photo yet. Add one so managers can compare it with the clock-in selfies.'}</div></div>`,
+      can.photo ? `<button class="btn" id="pphoto">${r.photo_at ? 'Replace photo' : 'Add photo'}</button>${r.photo_at ? '<button class="btn" id="pphotox">Remove</button>' : ''}` : '') : ''}
     ${custodyCard(r.custody, isHrM() ? s : null)}
     ${r.team.length ? hrCard('Reports to this person', hrTable(['Name'], r.team.map((x) => `<tr class="click" data-href="#/hr/people/${x.id}"><td data-noi18n>${esc(x.name)}</td></tr>`))) : ''}
     ${r.devices?.length ? hrCard('Phones', hrTable(['Phone', 'Status', 'Since'], r.devices.map((d) => `<tr><td>${esc(d.label || 'Phone')}</td><td>${esc({ APPROVED: 'Approved', PENDING: 'Waiting for HR', REFUSED: 'Refused', REPLACED: 'Replaced' }[d.status])}</td><td data-noi18n>${fmtTime(d.decided_at || d.created_at)}</td></tr>`))) : ''}
@@ -352,6 +355,13 @@ async function HrPerson(main, { id }) {
     const v = await formModal({ title: 'Edit the file', fields, save: (v) => api('PUT', `/api/hr/people/${s.id}`, v) });
     if (v) { toast('Saved'); router(); }
   });
+  on('#pphoto', async () => {
+    const v = await formModal({ title: r.photo_at ? 'Replace photo' : 'Add photo', ok: 'Save', note: '<div class="muted" style="margin-bottom:10px">A clear photo of the face, like a passport photo. Only HR, the direct manager and the person can see it.</div>',
+      fields: [{ name: 'file', label: 'Photo (JPEG or PNG, at most 1.5 MB)', type: 'file', attrs: 'accept="image/jpeg,image/png" required' }],
+      save: async (v) => api('PUT', `/api/hr/people/${s.id}/photo`, { photo: await readAsData(v.file) }) });
+    if (v) { toast('Saved'); router(); }
+  });
+  on('#pphotox', async () => { if (!(await modal({ title: 'Remove the reference photo?', body: 'Managers will no longer see it beside the clock-in selfies.', ok: 'Remove' }))) return; await api('DELETE', `/api/hr/people/${s.id}/photo`); toast('Removed'); router(); });
   on('#psal', async () => {
     const v = await formModal({ title: 'Change pay', ok: 'Save', note: '<div class="muted" style="margin-bottom:10px">The old pay stays on record. The new pay starts on the date you give.</div>',
       fields: [{ name: 'effective_from', label: 'Starts from', type: 'date', required: true, value: state.me.today.slice(0, 8) + '01' }, { name: 'basic', label: 'Basic (SAR)', required: true, value: sal ? sarIn(sal.basic_h) : '' }, { name: 'housing', label: 'Housing (SAR)', value: sal ? sarIn(sal.housing_h) : '' },

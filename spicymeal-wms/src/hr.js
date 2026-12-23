@@ -180,6 +180,51 @@ function logPayView(db, user, sid, what) {
   db.prepare('INSERT INTO hr_pay_views (staff_id, what, by_user, at) VALUES (?,?,?,?)').run(sid, what, user.id, now());
 }
 
+// ───────────────────────── reference photo ─────────────────────────
+// Same people as the clock-in selfies: HR, the person's direct manager and the person. Only HR sets or removes it.
+const MAX_PHOTO = 1.5e6;
+const maySeePhoto = (db, user, sid) => isHr(user) || isManagerOf(db, user, sid) || staffOf(db, user) === sid;
+/** When the reference photo was set (also used to make its address change when it is replaced), or null. */
+const hasPhoto = (db, sid) => db.prepare('SELECT set_at FROM hr_photos WHERE staff_id=?').get(sid)?.set_at || null;
+function setPhoto(db, user, sidRaw, body) {
+  hrOnly(user);
+  const sid = id(sidRaw, 'person');
+  if (!staffRow(db, sid)) throw notFound('Not found');
+  const data = body && body.photo;
+  if (typeof data !== 'string' || !data) throw bad('Choose a photo');
+  const buf = Buffer.from(data.replace(/^data:[^,]*,/, ''), 'base64');
+  const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng = buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (!isJpeg && !isPng) throw bad('The photo must be a JPEG or PNG picture');
+  if (buf.length > MAX_PHOTO) throw new AppError(413, 'The photo is too large (at most 1.5 MB)');
+  const name = `hr-photo-${sid}-${crypto.randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
+  db.tx(() => {
+    putFile(db, name, buf);
+    const had = hasPhoto(db, sid);
+    db.prepare('INSERT INTO hr_photos (staff_id, file_name, set_by, set_at) VALUES (?,?,?,?) ON CONFLICT(staff_id) DO UPDATE SET file_name=excluded.file_name, set_by=excluded.set_by, set_at=excluded.set_at').run(sid, name, user.id, now());
+    audit(db, user, 'HR_PHOTO', 'hr_person', sid, had ? 'Reference photo replaced' : 'Reference photo added');
+  });
+  return { ok: true };
+}
+function removePhoto(db, user, sidRaw) {
+  hrOnly(user);
+  const sid = id(sidRaw, 'person');
+  if (!hasPhoto(db, sid)) throw notFound('Not found');
+  db.tx(() => {
+    db.prepare('DELETE FROM hr_photos WHERE staff_id=?').run(sid);
+    audit(db, user, 'HR_PHOTO', 'hr_person', sid, 'Reference photo removed');
+  });
+  return { ok: true };
+}
+function getPhoto(db, user, sidRaw) {
+  const sid = id(sidRaw, 'person');
+  const r = db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(sid);
+  if (!r || !maySeePhoto(db, user, sid)) throw notFound('Not found');
+  const f = readFile(db, r.file_name);
+  if (!f) throw notFound('Not found');
+  return { ...f, mime: r.file_name.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+}
+
 // ───────────────────────── employee files ─────────────────────────
 const PROFILE_FIELDS = ['name_ar', 'nationality', 'saudi', 'birth_date', 'gender', 'mobile', 'emergency_name', 'emergency_phone', 'id_number', 'passport_no', 'border_no',
   'manager_staff_id', 'start_date', 'probation_end', 'contract_type', 'contract_start', 'contract_end', 'weekly_hours', 'work_start', 'work_end', 'work_days', 'bank_name', 'iban', 'gosi_no', 'gosi_date', 'geo_free'];
@@ -270,7 +315,7 @@ function getEmployee(db, user, sidRaw) {
   const self = staffOf(db, user) === sid;
   if (!self && !canReadFiles(user)) {
     if (!isManagerOf(db, user, sid)) throw notFound('Not found');
-    return { staff: { id: s.id, staff_no: s.staff_no, name: s.name, job_title: s.job_title, place: s.branch_name || s.workplace }, team_view: true };
+    return { staff: { id: s.id, staff_no: s.staff_no, name: s.name, job_title: s.job_title, place: s.branch_name || s.workplace }, photo_at: hasPhoto(db, sid), team_view: true };
   }
   const p = db.prepare('SELECT * FROM hr_profiles WHERE staff_id=?').get(sid) || null;
   const out = {
@@ -281,8 +326,9 @@ function getEmployee(db, user, sidRaw) {
     custody: require('./hrcustody').custodyOf(db, sid),
     team: teamOf(db, sid).map((x) => ({ id: x, name: staffRow(db, x)?.name })),
     devices: (isHr(user) || self) ? db.prepare('SELECT id, label, status, created_at, decided_at FROM hr_devices WHERE staff_id=? ORDER BY id DESC').all(sid) : undefined,
-    can: { edit: isHr(user) || user.role === ADM, pay: isHr(user), see_pay: canReadPay(user) || self },
+    can: { edit: isHr(user) || user.role === ADM, pay: isHr(user), see_pay: canReadPay(user) || self, photo: isHr(user) },
   };
+  if (maySeePhoto(db, user, sid)) out.photo_at = hasPhoto(db, sid);
   if (canReadPay(user) || self) {
     out.salaries = db.prepare('SELECT s.*, u.name AS by_name FROM hr_salaries s JOIN users u ON u.id=s.created_by WHERE s.staff_id=? ORDER BY s.effective_from DESC, s.id DESC').all(sid)
       .map((r) => ({ ...r, total_h: totalOf(r) }));
@@ -699,8 +745,8 @@ module.exports = {
   ensureHr, settings, getSettings, saveSettings, SETTING_DEFAULTS, LEAVE_DEFAULTS,
   listEmployees, getEmployee, saveProfile, addSalary, linkLogin, unlinkLogin, linkableLogins,
   addDocument, decideDocument, getDocument, expiringDocuments, documentAlerts, reachedStep, DOC_KINDS, DOC_LABEL,
-  listSites, saveSite, decideDevice, pendingDevices,
+  listSites, saveSite, decideDevice, pendingDevices, setPhoto, removePhoto, getPhoto,
   newRequest, listRequests, getRequest, decideRequest, cancelRequest, KIND_LABEL,
-  internal: { HR, CFO, ACC, ADM, EMP, isHr, hrOnly, canReadFiles, canReadPay, txt, isDate, optDate, reqDay, isMonth, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, weekday,
+  internal: { HR, CFO, ACC, ADM, EMP, isHr, hrOnly, canReadFiles, maySeePhoto, hasPhoto, canReadPay, txt, isDate, optDate, reqDay, isMonth, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, weekday,
     riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, assertSameSide, hrUsers, canSeePerson, assertSee, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
 };
