@@ -63,8 +63,10 @@ const routeOf = (href: string, role?: string): NativeRoute | null => {
   const thread = /^#\/inbox\/(\d+)$/.exec(path);
   if (thread) return { pathname: '/inbox/[id]', params: { id: thread[1] } };
   if (path === '#/calendar') {
-    const open = new URLSearchParams(q).get('open');
-    return open && /^\d+$/.test(open) ? { pathname: '/calendar/[id]', params: { id: open } } : { pathname: '/calendar' };
+    const query = new URLSearchParams(q);
+    const open = query.get('open'), day = query.get('day');
+    if (open && /^\d+$/.test(open)) return { pathname: '/calendar/[id]', params: { id: open } };
+    return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { pathname: '/calendar', params: { day } } : { pathname: '/calendar' };
   }
   return ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? quotesRoute(href, role) ?? grRoute(href, role);
 };
