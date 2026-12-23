@@ -243,8 +243,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   for the administrator, the CFO and accounts, what the POS iPads sold (`/posoffice`: period, branch, training tills,
   totals and orders), each receipt (`/posoffice/order`: lines, add-ons, payments, voids and refunds), the reports
   (`/posoffice/report`: by business day, payment, order type, cashier, top items and shift cash, shared as one CSV for
-  Excel) and the shifts (`/posoffice/shifts`: cash expected against cash counted). Tills, cashiers, add-ons, discounts
-  and ZATCA still open the website. Links open them through `posOfficeRoute`. The till itself is `/pos`.
+  Excel) and the shifts (`/posoffice/shifts`: cash expected against cash counted). Part 2 (`lib/posoffice2-core.ts`,
+  `components/PosOffice2Ui.tsx`): tills (`/posoffice/tills`: add, linking code shown once, switch off), cashiers
+  (`/posoffice/cashiers`: add, PIN shown once), add-on groups (`/posoffice/addons`, `/posoffice/addon`), discounts
+  (`/posoffice/discounts`, `/posoffice/discount`), both fillable from LazyWait, and ZATCA (`/posoffice/zatca`, administrator
+  and CFO: tax details, each till's link, invoices with send again and the XML to share). Accounts only see. Links open
+  them through `posOfficeRoute`. The till itself is `/pos`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
