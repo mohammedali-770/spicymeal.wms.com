@@ -28,7 +28,7 @@ test('menu recipes: the list has every menu item with its sizes; only the admini
   assert.equal(MR.list(x.db, x.mgr).can_edit, false, 'a manager reads');
   assert.throws(() => MR.list(x.db, x.branch), /do not have access/);
   assert.deepEqual(item(r, 'TEST-M1').sizes.map((z) => [z.size_key, z.size, z.price_h]), [['P1', 'Regular', 2300], ['P2', 'Large', 3000]], 'two sizes, prices with VAT');
-  assert.deepEqual(item(r, 'TEST-M2').sizes.map((z) => [z.size_key, z.price_h]), [['', 700]], 'one size is the whole item');
+  assert.deepEqual(item(r, 'TEST-M2').sizes.map((z) => [z.size_key, z.price_h]), [['P3', 700]], 'one size keeps the till\'s own key');
   assert.deepEqual(item(r, 'TEST-M3').sizes.map((z) => [z.size_key, z.price_h]), [['', null]]);
   assert.equal(r.without_recipe, 4);
   assert.ok(r.inputs.length >= 3 && r.inputs.every((i) => i.item_code && i.unit));
@@ -37,7 +37,7 @@ test('menu recipes: the list has every menu item with its sizes; only the admini
   assert.throws(() => MR.save(x.db, x.acc, 'TEST-M1', { size_key: 'P1', lines: [{ item_id: a.id, quantity: '0.2' }] }), /Only the administrator and the CFO/);
   assert.throws(() => MR.save(x.db, x.mgr, 'TEST-M1', { size_key: 'P1', lines: [] }), /Only the administrator and the CFO/);
   assert.deepEqual(MR.save(x.db, x.cfo, 'TEST-M1', { size_key: 'P1', lines: [{ item_id: a.id, quantity: '0.2' }, { item_id: b.id, quantity: '0.0125' }, { item_id: '', quantity: '' }] }), { ok: true, lines: 2 });
-  assert.deepEqual(MR.save(x.db, x.admin, 'TEST-M2', { lines: [{ item_id: b.id, quantity: 1 }] }), { ok: true, lines: 1 });
+  assert.deepEqual(MR.save(x.db, x.admin, 'TEST-M2', { size_key: 'P3', lines: [{ item_id: b.id, quantity: 1 }] }), { ok: true, lines: 1 });
   const after = MR.list(x.db, x.admin);
   assert.deepEqual(item(after, 'TEST-M1').sizes[0].lines.map((l) => [l.item_id, l.quantity, l.item_code]), [[a.id, 0.2, a.item_code], [b.id, 0.0125, b.item_code]]);
   assert.equal(item(after, 'TEST-M1').sizes[0].version, 1);
@@ -81,6 +81,24 @@ test('menu recipes: a line is checked, and every change is kept as a version', (
   const K = MR.internal.keyOf('TEST-M1', 'P1');
   assert.deepEqual(MR.internal.recipesAt(x.db, '').get(K), []);
   assert.equal(MR.internal.recipesAt(x.db, '2000-01-01T00:00:00.000Z').has(K), false);
+});
+
+test('menu recipes: a recipe stays with its size when the till adds or removes a size', () => {
+  const x = setup();
+  const [a, b] = x.items;
+  const prices = (list) => x.db.prepare("UPDATE lw_menu_items SET prices=? WHERE menu_item_id='TEST-M2'").run(JSON.stringify(list));
+  const seen = () => item(MR.list(x.db, x.admin), 'TEST-M2').sizes.map((z) => [z.size_key, z.size, z.lines.map((l) => l.quantity), z.version]);
+  const R = { price_id: 'P3', size: 'Regular', price: 6.09 }, L = { price_id: 'P4', size: 'Large', price: 9 };
+  MR.save(x.db, x.admin, 'TEST-M2', { size_key: 'P3', lines: [{ item_id: a.id, quantity: '0.1' }] });
+  assert.deepEqual(seen(), [['P3', null, [0.1], 1]]);
+  prices([R, L]);
+  assert.deepEqual(seen(), [['P3', 'Regular', [0.1], 1], ['P4', 'Large', [], null]], 'the first size keeps its recipe; the new one has none');
+  assert.equal(MR.versions(x.db, x.admin, 'TEST-M2', { size: 'P3' }).length, 1, 'and its history');
+  MR.save(x.db, x.admin, 'TEST-M2', { size_key: 'P4', lines: [{ item_id: b.id, quantity: '0.3' }] });
+  prices([L]);
+  assert.deepEqual(seen(), [['P4', null, [0.3], 1]], 'the size that is left keeps its own recipe, not the removed one\'s');
+  prices([L, R]);
+  assert.deepEqual(seen(), [['P4', 'Large', [0.3], 1], ['P3', 'Regular', [0.1], 1]], 'a size that comes back has its recipe again');
 });
 
 test('menu recipes: the pages answer through the server, a text id with a space included', async () => {

@@ -88,14 +88,14 @@ test('menu recipes: the links, the rows and quantities up to 4 decimals', () => 
       { size_key: 'r', size: 'Regular', price_h: 2300, version: 2, lines: [{ item_id: 5, quantity: 0.15, item_code: 'CH', item_name: 'Chicken', item_name_ar: 'دجاج', unit: 'kg' }, { item_id: 6, quantity: 1, item_code: 'BX', item_name: 'Box', unit: 'pc' }] },
       { size_key: 'l', size: 'Large', price_h: 2900, version: null, lines: [] },
     ] },
-    { menu_item_id: 'm2', name_en: 'Hummus', name_ar: null, category_en: 'Sides', category_ar: null, sizes: [{ size_key: '', size: null, price_h: 700, version: null, lines: [] }] },
+    { menu_item_id: 'm2', name_en: 'Hummus', name_ar: null, category_en: 'Sides', category_ar: null, sizes: [{ size_key: 'h', size: null, price_h: 700, version: null, lines: [] }] },
   ];
-  assert.deepEqual(menuRows({ items }).map((x) => x.key), ['m1|r', 'm1|l', 'm2|']);
-  assert.deepEqual(menuRows({ items }, '', true).map((x) => x.key), ['m1|l', 'm2|'], 'only the ones without a recipe');
+  assert.deepEqual(menuRows({ items }).map((x) => x.key), ['m1|r', 'm1|l', 'm2|h']);
+  assert.deepEqual(menuRows({ items }, '', true).map((x) => x.key), ['m1|l', 'm2|h'], 'only the ones without a recipe');
   assert.deepEqual(menuRows({ items }, 'chicken').map((x) => x.key), ['m1|r', 'm1|l'], 'by the menu item');
   assert.deepEqual(menuRows({ items }, 'box').map((x) => x.key), ['m1|r'], 'by an ingredient');
   assert.deepEqual(menuRows({ items }, 'دجاج').map((x) => x.key), ['m1|r', 'm1|l'], 'by the Arabic name');
-  assert.deepEqual(menuRows({ items }, ' sides ').map((x) => x.key), ['m2|']);
+  assert.deepEqual(menuRows({ items }, ' sides ').map((x) => x.key), ['m2|h']);
   assert.equal(menuRecipeText(items[0].sizes[0].lines), '0.15 × Chicken + 1 × Box');
   assert.equal(q4(0.0125), '0.0125');
   assert.equal(q4(2), '2');
