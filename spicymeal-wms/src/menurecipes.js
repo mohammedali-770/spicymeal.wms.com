@@ -96,15 +96,28 @@ function save(db, user, menuItemId, { size_key, lines } = {}) {
   });
 }
 
-// The recipe in force at `at` (an ISO time) for every menu item and size: Map(key → [{item_id, quantity}]).
-// Used by expected stock use and by the cost of a menu item; `at` empty = the recipes as they stand now.
-function recipesAt(db, at) {
-  const out = new Map();
-  for (const v of db.prepare('SELECT menu_item_id, size_key, version, lines, created_at FROM menu_recipe_versions ORDER BY menu_item_id, size_key, version').all()) {
-    if (at && v.created_at > at) continue;
-    out.set(keyOf(v.menu_item_id, v.size_key), JSON.parse(v.lines));
+// The till's menu by id, each item with its sizes.
+const menuById = (db) => new Map(menuRows(db).map((m) => [m.menu_item_id, { m, sizes: sizesOf(m) }]));
+
+// The size of a sold line: the size whose price is nearest to the line's unit price (billionths of a riyal, before VAT).
+function sizeSold(sizes, unitPriceN) {
+  let size = sizes[0];
+  if (sizes.length < 2 || unitPriceN == null) return size;
+  const h = Math.round((Number(unitPriceN) / 1e7) * 1.15);   // with VAT, in halalas, like the sizes' prices
+  for (const z of sizes) if (z.price_h != null && (size.price_h == null || Math.abs(z.price_h - h) < Math.abs(size.price_h - h))) size = z;
+  return size;
+}
+
+// The recipes over time: (key, at) → the lines of the version in force at that moment (an ISO time). Before the first version
+// the first one is used, so a recipe typed today explains last week's sales too. null = no recipe was ever saved.
+// `day` fixes the moment for every call.
+function recipeOn(db, day) {
+  const vers = new Map();
+  for (const v of db.prepare('SELECT menu_item_id, size_key, lines, created_at FROM menu_recipe_versions ORDER BY menu_item_id, size_key, version').all()) {
+    const k = keyOf(v.menu_item_id, v.size_key);
+    (vers.get(k) || vers.set(k, []).get(k)).push({ at: v.created_at, lines: JSON.parse(v.lines) });
   }
-  return out;
+  return (k, at = day) => { const a = vers.get(k); if (!a) return null; let pick = a[0]; for (const v of a) if (v.at <= at) pick = v; return pick.lines; };
 }
 
 // What a branch's sales should have taken from stock between two moments (ISO, UTC; after < time <= upto):
@@ -118,13 +131,7 @@ function expectedUse(db, branchId, after, upto) {
   const tills = db.prepare('SELECT lw_id FROM lw_branches WHERE branch_id=? AND ignored=0').all(branchId).map((r) => r.lw_id);
   const out = { linked: tills.length > 0, portions: 0, without_recipe: 0, missing: [], items: new Map() };
   if (!tills.length) return out;
-  const menu = new Map(menuRows(db).map((m) => [m.menu_item_id, { m, sizes: sizesOf(m) }]));
-  const vers = new Map();
-  for (const v of db.prepare('SELECT menu_item_id, size_key, lines, created_at FROM menu_recipe_versions ORDER BY menu_item_id, size_key, version').all()) {
-    const k = keyOf(v.menu_item_id, v.size_key);
-    (vers.get(k) || vers.set(k, []).get(k)).push({ at: v.created_at, lines: JSON.parse(v.lines) });
-  }
-  const recipeAt = (k, at) => { const a = vers.get(k); if (!a) return null; let pick = a[0]; for (const v of a) if (v.at <= at) pick = v; return pick.lines; };
+  const menu = menuById(db), recipe = recipeOn(db);
   const miss = new Map();
   const rows = db.prepare(`SELECT i.menu_item_id, i.name, i.unit_price_n, i.quantity_m, o.created_utc FROM lw_order_items i JOIN lw_orders o ON o.order_ref=i.order_ref
     WHERE o.status='PAID' AND i.is_refunded=0 AND o.lw_branch IN (${tills.map(() => '?').join(',')}) AND o.biz_date >= ? AND o.biz_date <= ?
@@ -134,12 +141,8 @@ function expectedUse(db, branchId, after, upto) {
     if (!(q > 0)) continue;
     out.portions += q;
     const known = r.menu_item_id ? menu.get(r.menu_item_id) : null;
-    let size = known ? known.sizes[0] : null;
-    if (known && known.sizes.length > 1 && r.unit_price_n != null) {
-      const h = Math.round((r.unit_price_n / 1e7) * 1.15);   // the line's price with VAT, in halalas, like the sizes'
-      for (const z of known.sizes) if (z.price_h != null && (size.price_h == null || Math.abs(z.price_h - h) < Math.abs(size.price_h - h))) size = z;
-    }
-    const lines = known ? recipeAt(keyOf(r.menu_item_id, size.size_key), r.created_utc) : null;
+    const size = known ? sizeSold(known.sizes, r.unit_price_n) : null;
+    const lines = known ? recipe(keyOf(r.menu_item_id, size.size_key), r.created_utc) : null;
     if (!lines || !lines.length) {
       out.without_recipe += q;
       const mk = known ? keyOf(r.menu_item_id, size.size_key) : `?${r.name || ''}`;
@@ -155,4 +158,4 @@ function expectedUse(db, branchId, after, upto) {
   return out;
 }
 
-module.exports = { list, versions, save, expectedUse, internal: { sizesOf, keyOf, recipesAt, canEdit, EDITORS, READERS } };
+module.exports = { list, versions, save, expectedUse, internal: { sizesOf, keyOf, menuById, sizeSold, recipeOn, canEdit, EDITORS, READERS } };

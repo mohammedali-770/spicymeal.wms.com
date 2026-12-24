@@ -518,6 +518,8 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .si-heat td[style] { background: rgba(212, 175, 55, calc(var(--a) * .75)); }
 .si-heat th:first-child { white-space: nowrap; text-align: start; }
 .si-heat td, .si-heat th { padding: 4px 6px; font-size: var(--t-xs); }
+.si-map td { vertical-align: top; width: 45%; }
+.si-map ul { margin: 6px 0 0; padding-inline-start: 20px; line-height: 1.6; }
 .si-heat caption { text-align: start; font-weight: 600; padding-bottom: 6px; }
 .si-bsel { position: relative; }
 .si-bsel summary { list-style: none; cursor: pointer; display: flex; align-items: center; }

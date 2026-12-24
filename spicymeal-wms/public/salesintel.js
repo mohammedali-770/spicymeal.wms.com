@@ -11,7 +11,7 @@
    CSV files: UTF-8 with a BOM, headers in the screen's language, raw numbers (SAR with 2 decimals, rates as fractions),
    and the period in every file name. "Print / A4" prints the section on screen, with its own heading. */
 
-const SI_TABS = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['discounts', 'Discounts'], ['losses', 'Losses'], ['delivery', 'Delivery'],
+const SI_TABS = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['menu_profit', 'Menu profit'], ['discounts', 'Discounts'], ['losses', 'Losses'], ['delivery', 'Delivery'],
   ['customers', 'Customers'], ['orders', 'Orders'], ['payments', 'Payments'], ['alerts', 'Alerts'], ['quality', 'Data quality']];
 const SI_PRESETS = [['p_last_day', 'Last complete day'], ['p_7', 'Last 7 days'], ['p_30', 'Last 30 days'], ['p_mtd', 'Month to date'], ['p_last_month', 'Last month'],
   ['p_90', 'Last 90 days'], ['p_ytd', 'Year to date'], ['p_12m', 'Last 12 months'], ['p_all', 'All history'], ['p_custom', 'Custom dates']];
@@ -93,7 +93,8 @@ function siRows(id) {
 function siCsv(id) {
   const T = siTables.get(id), p = siState.period;
   const q = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const lines = [T.cols.map((c) => q(tr(c.l.replace(/<[^>]+>/g, '')))).join(','), ...T.rows.map((r) => T.cols.map((c) => q(siCsvVal(c, r))).join(','))];
+  const cols = [...T.cols, ...(T.opts.csv || [])];   // opts.csv: columns only the file has
+  const lines = [cols.map((c) => q(tr(c.l.replace(/<[^>]+>/g, '')))).join(','), ...T.rows.map((r) => cols.map((c) => q(siCsvVal(c, r))).join(','))];
   const stem = `${T.opts.name}${p ? `_${p.from}_${p.to}` : ''}`.replace(/[^A-Za-z0-9_.-]+/g, '_');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
@@ -247,7 +248,7 @@ async function SalesIntel(main, _p, q) {
     main.innerHTML = top + `<div class="empty">No LazyWait orders yet. Bring in the archive or wait for the first sync (see Data quality).</div>`;
     return siWirePage(main, tab);
   }
-  const fn = { overview: siOverview, sales: siSales, branches: siBranches, products: siProducts, discounts: siDiscounts, losses: siLosses, delivery: siDelivery,
+  const fn = { overview: siOverview, sales: siSales, branches: siBranches, products: siProducts, menu_profit: siMenuProfit, discounts: siDiscounts, losses: siLosses, delivery: siDelivery,
     customers: siCustomers, orders: siOrders, payments: siPayments, alerts: siAlerts, quality: siQuality }[tab];
   const out = await fn(q, tab);
   siState.period = out.period || null;
@@ -399,11 +400,15 @@ const SI_PROD_COLS = [
   { k: 'branches', l: 'Branches', t: 'n' },
   { k: 'category_en', l: 'Category', t: 'text', v: (x) => (LANG === 'ar' ? x.category_ar || x.category_en : x.category_en) },
 ];
+/** How many paid orders of the period have their menu lines read; `tail` says what that means for the tab. */
+function siLinesNote(cov, tail) {
+  const pct = cov.paid ? cov.with_items / cov.paid : null;
+  return `<div class="note ${pct != null && pct < 0.99 ? 'warn' : ''}"><span>Menu lines are read from LazyWait order by order (the night pass). In this period</span> <span data-noi18n>${siFmt(cov.with_items)}</span> <span>of</span> <span data-noi18n>${siFmt(cov.paid)}</span> <span>paid orders have their lines</span> (${siP(pct)}). ${tail}</div>`;
+}
 async function siProducts(q) {
   const r = await siApi('products', q, { item: q.item || '' });
   const P = r.period, cov = r.coverage;
-  const pct = cov.paid ? cov.with_items / cov.paid : null;
-  const covNote = `<div class="note ${pct != null && pct < 0.99 ? 'warn' : ''}"><span>Menu lines are read from LazyWait order by order (the night pass). In this period</span> <span data-noi18n>${siFmt(cov.with_items)}</span> <span>of</span> <span data-noi18n>${siFmt(cov.paid)}</span> <span>paid orders have their lines</span> (${siP(pct)}). <span>Products figures cover only those orders. The archive before December 2026 has no menu lines. Cost and profit are not available.</span></div>`;
+  const covNote = siLinesNote(cov, `<span>Products figures cover only those orders. The archive before December 2026 has no menu lines. For cost and profit see</span> <a href="${siHref(q, { tab: 'menu_profit' })}">Menu profit</a>`);
   if (!cov.with_items) return { period: P, html: covNote + '<div class="empty">No menu lines for this period yet.</div>' };
   const top = r.top.rows.slice(0, 12);
   const brIds = [...new Set(r.by_branch.map((x) => x.lw_branch))].sort((a, b) => siBName(a).localeCompare(siBName(b)));
@@ -429,6 +434,71 @@ async function siProducts(q) {
     f.item.onchange = () => { location.hash = siHref(q, { tab: 'products', item: f.item.value }); };
     vizColumns($('#si-itemd', main), { label: 'Daily units', fmt: (v) => v.toLocaleString('en-US'), cats: r.item_daily.map((d) => ({ label: siDay(d.d), short: d.d.slice(8) })), bars: [{ name: 'Units', values: r.item_daily.map((d) => d.qty_m / 1000) }] });
   } };
+}
+
+// ── Menu profit ──
+// The four groups: [name, what to do]. The order is the map's: popular first, profitable on top.
+const SI_MP = {
+  BOTH: ['Popular and profitable', 'Keep it as it is, and never run out of it.'],
+  PROFITABLE: ['Profitable, sells little', 'Show it more: photos, offers, a better place on the menu.'],
+  POPULAR: ['Popular, low profit', 'Raise the price a little, or lower what its ingredients cost.'],
+  NEITHER: ['Sells little, low profit', 'Change it, or take it off the menu.'],
+};
+const SI_MP_LEFT = { NO_RECIPE: 'No recipe', NO_COST: 'A stock item has no cost price', NOT_ON_MENU: 'Not found on the till’s menu' };
+const siMpName = (x) => `<span data-noi18n dir="auto">${esc(((LANG === 'ar' ? x.name_ar || x.name : x.name) || '—') + (x.size ? ` (${x.size})` : ''))}</span>`;
+const SI_MP_ITEM = { k: 'name', l: 'Menu item', t: 'text', v: (x) => `${x.name || ''}${x.size ? ` (${x.size})` : ''}`, f: (x) => `${siMpName(x)}${x.name_ar && LANG !== 'ar' ? `<div class="ar muted" data-noi18n>${esc(x.name_ar)}</div>` : ''}` };
+const SI_MP_CAT = { k: 'category_en', l: 'Category', t: 'text', v: (x) => (LANG === 'ar' ? x.category_ar || x.category_en : x.category_en) };
+const SI_MP_COLS = [
+  { ...SI_MP_ITEM, f: (x) => `${SI_MP_ITEM.f(x)}${SI_MP_CAT.v(x) ? `<div class="muted" data-noi18n dir="auto">${esc(SI_MP_CAT.v(x))}</div>` : ''}` },   // its category: the items it is compared with
+  { k: 'group', l: 'Group', t: 'label', v: (x) => (x.group ? SI_MP[x.group][0] : ''), csv: (x) => (x.group ? tr(SI_MP[x.group][0]) : ''), f: (x) => (x.group ? `<span class="badge">${SI_MP[x.group][0]}</span>` : siS(null)) },
+  { k: 'portions', l: 'Portions', t: 'n' },
+  { k: 'unit_price_h', l: 'Price (SAR)', t: 'sar' },
+  { k: 'unit_cost_h', l: 'Ingredients (SAR)', t: 'sar' },
+  { k: 'unit_commission_h', l: 'Commission (SAR)', t: 'sar' },
+  { k: 'unit_profit_h', l: 'Profit (SAR)', t: 'sar' },
+  { k: 'cost_share', l: 'Ingredients, % of price', t: 'pct' },
+  { k: 'profit_h', l: 'Total profit (SAR)', t: 'sar' },
+];
+const SI_MP_SALES = { k: 'sales_h', l: 'Sales ex VAT (SAR)', t: 'sar' };
+const SI_MP_SHOW = 8;
+function siMpMap(r) {
+  const cell = (g) => {
+    const t = r.groups.find((x) => x.group === g), list = r.rows.filter((x) => x.group === g);
+    return `<td><b>${SI_MP[g][0]}</b><div class="muted">${SI_MP[g][1]}</div>
+      ${list.length ? `<div><span>Items:</span> ${siN(t.items)} · <span>profit</span> ${siSar(t.profit_h)} <span>SAR</span></div>
+        <ul>${list.slice(0, SI_MP_SHOW).map((x) => `<li>${siMpName(x)}: ${siSar(x.unit_profit_h)}</li>`).join('')}</ul>
+        ${list.length > SI_MP_SHOW ? `<div class="muted">${siN(list.length - SI_MP_SHOW)} <span>more in the table below</span></div>` : ''}` : '<div class="muted">No item</div>'}</td>`;
+  };
+  return `<div class="tbl-wrap"><table class="t si-map" data-nosort data-nocards><thead><tr><th></th><th>Popular</th><th>Sells little</th></tr></thead><tbody>
+    <tr><th>Profitable</th>${cell('BOTH')}${cell('PROFITABLE')}</tr><tr><th>Low profit</th>${cell('POPULAR')}${cell('NEITHER')}</tr></tbody></table></div>`;
+}
+/** Where Locate's commission comes from, in one sentence. */
+function siMpCommission(c) {
+  if (c.rate == null) return '';
+  const months = c.month_from === c.month_to ? vizMonth(c.month_to, true).full : `${vizMonth(c.month_from, true).full} – ${vizMonth(c.month_to, true).full}`;
+  return `<span>Locate’s commission is counted on its own orders, at</span> ${siP(c.rate)} <span>of sales before VAT:</span> ${c.from === 'DEAL' ? '<span>the agreed deal, because no invoice is saved yet.</span>' : `<span>what its invoices took in</span> <span data-noi18n>${esc(months)}</span>.`}`;
+}
+async function siMenuProfit(q) {
+  const r = await siApi('menu-profit', q);
+  const P = r.period, t = r.total;
+  const covNote = siLinesNote(r.coverage, '<span>Menu profit covers only those orders.</span>');
+  if (!r.coverage.with_items) return { period: P, html: covNote + '<div class="empty">No menu lines for this period yet.</div>' };
+  const some = r.rows.length > 0;
+  const noRate = some && r.commission.rate == null && t.commission_h == null;   // Locate orders in the figures, and no share to take off
+  const html = `${covNote}${noRate ? '<div class="note warn"><span>No Locate invoice or deal is saved, so its commission is not taken off and shows as a dash.</span> <a href="#/locate">Locate Invoices</a></div>' : ''}
+    <div class="tiles si-tiles">
+      ${siTile('Profit after ingredients and commission (SAR)', some ? siSar(t.profit_h) : siS(null), some ? `${siP(t.margin)} <span>of sales</span>` : '', false, 'Sales before VAT, less the ingredients and Locate’s commission. Salaries, rent and other costs are not taken off.')}
+      ${siTile('Ingredients (SAR)', some ? siSar(t.cost_h) : siS(null), some ? `${siP(t.cost_share)} <span>of sales</span>` : '')}
+      ${siTile('Locate’s commission (SAR)', some ? siSar(t.commission_h) : siS(null))}
+      ${siTile('Sales with a known profit', siP(r.sales_share), `${siSar(t.sales_h)} <span>of</span> ${siSar(r.all_sales_h)} <span>SAR ex VAT</span>`)}</div>
+    ${siCard('Popular against profitable', r.rows.some((x) => x.group) ? siMpMap(r) : `<div class="empty">${some ? 'At least 3 menu items need a recipe and cost prices before they can be compared.' : 'No menu item can be worked out yet. Start with the best sellers in the list below: each needs a recipe, and its stock items a cost price.'}</div>`,
+      'Next to each item: its profit per portion (SAR). An item is compared with its own category, or with the whole menu when fewer than 3 items of its category have a result. Popular: at least 70% of the average number of portions. Profitable: at least the average profit per portion, and not a loss.')}
+    ${some ? siCard('Profit by menu item', siTable('si-t-mp', SI_MP_COLS, r.rows, { name: 'menu_profit', csv: [SI_MP_SALES, SI_MP_CAT] }), `<span>Average per portion, before VAT; the totals are for the period. Recipes and cost prices are those of the last day of the period, or the first one entered after it. Not counted: ingredients of add-ons, Locate’s other charges, and other delivery apps’ commission.</span> ${siMpCommission(r.commission)}`) : ''}
+    ${r.left.length ? siCard('Menu items without a result', siTable('si-t-mpl', [SI_MP_ITEM,
+      { k: 'reason', l: 'Why', t: 'label', v: (x) => SI_MP_LEFT[x.reason], csv: (x) => `${tr(SI_MP_LEFT[x.reason])}${x.uncosted.length ? `: ${x.uncosted.map((i) => i.item_code).join(' ')}` : ''}`,
+        f: (x) => `${x.reason === 'NO_RECIPE' ? `<span>No recipe</span> · <a href="${menuRecipeHref(x, x)}">Set recipe</a>` : x.reason === 'NO_COST' ? `<span>${SI_MP_LEFT[x.reason]}</span>: ${x.uncosted.map((i) => `<a href="#/costs?missing=1" data-noi18n dir="auto">${esc((LANG === 'ar' && i.item_name_ar) || i.item_name || i.item_code)}</a>`).join(', ')}` : `<span>${SI_MP_LEFT[x.reason]}</span>`}` },
+      { k: 'portions', l: 'Portions', t: 'n' }, SI_MP_SALES, SI_MP_CAT], r.left, { name: 'menu_items_without_profit' }), 'Best sellers first: a recipe or a cost price here adds the most to the figures above') : ''}`;
+  return { period: P, html };
 }
 
 // ── Discounts ──
