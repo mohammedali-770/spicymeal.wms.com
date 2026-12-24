@@ -109,6 +109,15 @@ export function problemOf(e: unknown): TvProblem | '' {
   return e.status === 507 ? 'NO_ROOM' : e.status === 422 ? 'DAMAGED' : e.status === 404 ? 'MISSING' : 'DOWNLOAD';
 }
 
+/** A download that failed, from what the file system said about it. A server that answered with a refusal keeps its number
+ *  ("HTTP 404" on Android, "status 404" on an iPhone), so the ERP hears of a missing or refused file; anything else (no
+ *  connection, a time-out, a connection that broke) counts as no internet, and is tried again without a word. */
+export function downloadError(e: unknown): TvError {
+  const said = e instanceof Error ? e.message : String(e ?? '');
+  const m = /\b(?:HTTP|status)\s+([45]\d\d)\b/i.exec(said);
+  return new TvError(m ? Number(m[1]) : 0, 'The file could not be downloaded');
+}
+
 export interface TvNet {
   pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
   pairCheck(key: string): Promise<TvPairCheck>;
@@ -483,7 +492,8 @@ export class TvEngine {
       return this.at('item', 15e3, () => this.next());
     }
     // the same picture again (a playlist of one picture) stays as it is; a video is started over by a new turn
-    if (m.kind === 'IMAGE' && this.showing === m.key && this.view.kind === 'playing') return this.at('item', item.seconds * 1e3, () => this.next());
+    // (unless the screen was turned meanwhile: the picture is then shown again, the new way up)
+    if (m.kind === 'IMAGE' && this.showing === m.key && this.view.kind === 'playing' && this.view.rotate === (f.screen.rotate || 0)) return this.at('item', item.seconds * 1e3, () => this.next());
     this.turn += 1; this.showing = m.key;
     this.show({ kind: 'playing', turn: this.turn, media: m, uri, seconds: item.seconds, rotate: f.screen.rotate || 0, screen: f.screen });
     this.at('item', m.kind === 'IMAGE' ? item.seconds * 1e3 : VIDEO_GUARD_MS, () => this.next());
@@ -513,6 +523,8 @@ export class TvEngine {
   async leave() {
     this.stop();
     this.s = { ...EMPTY_SAVED };
+    // what this engine remembered about the files goes with them: linked again, it fetches them before it plays
+    this.uris.clear(); this.bad.clear(); this.showing = null; this.idx = 0;
     await this.d.store.clear().catch(() => {});
     await this.d.files.tidy([]).catch(() => {});
   }
