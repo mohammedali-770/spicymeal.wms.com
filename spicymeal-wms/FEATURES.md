@@ -446,8 +446,11 @@ Marketing → Menu Screens.
 - **Playlists.** Pictures and videos in order, played again and again. Each picture shows for 3 to 3600 seconds; a video
   plays to its end. A playlist that screens use cannot be switched off.
 - **Pictures & videos.** Upload JPEG, PNG or WebP pictures (up to 15 MB) and MP4 or WebM videos (up to 60 MB). Files are sent
-  and kept in parts of 3 MB (on Postgres in `file_store`), so large videos work on Vercel. A file no playlist uses can be removed
-  to free the space.
+  and kept in parts of 3 MB, so large videos work on Vercel. A file no playlist uses can be removed to free the space.
+- **Where the files are kept.** When the server has a file storage (`MS_STORAGE_URL` and `MS_STORAGE_KEY`, see
+  `deploy/VERCEL-SUPABASE.md`), the parts go to a private Supabase Storage bucket (`src/msstore.js`) instead of the
+  database, and the SHA-256 of every part is recorded so a player can tell a damaged download. Without it, parts stay in
+  `file_store` on Postgres as before. Each file remembers where its parts are, so files from before and after both play.
 - **On the TV** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
