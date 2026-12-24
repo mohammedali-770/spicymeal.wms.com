@@ -529,6 +529,13 @@ Marketing → Menu Screens.
   on many at once (**Closed hours** on the Screens tab). In its closed hours a silent screen counts as **Closed hours**,
   not offline, and no offline alert is sent; a screen that is still silent 20 minutes after its hours end is told then.
   The TV stays switched on: the screen is black, not off.
+- **Urgent message** (`src/msurgent.js`, tables `ms_urgent`, `ms_urgent_screens`). **Urgent message** on the Screens tab shows
+  a text (a title and a few lines, in any language), a picture or a playlist on every screen or on chosen screens for
+  15 minutes to 24 hours. It goes ahead of campaigns, time slots and the usual playlist, reaches a screen within about a
+  minute, and goes away by itself at its end time, also when the TV has no internet. Of two on one screen the one sent last
+  shows; a screen in its closed hours stays black. The Screens tab lists what shows now, with **Stop now**. While a message
+  uses a picture or a playlist, that picture cannot be removed and that playlist cannot be switched off. Sending and
+  stopping are written to the audit log.
 - **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
   plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's

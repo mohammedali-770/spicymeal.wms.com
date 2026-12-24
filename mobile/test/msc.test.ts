@@ -59,6 +59,13 @@ test('menu screens: what a screen plays now, and why', () => {
   assert.deepEqual(msNow({ now_playlist_name: 'Breakfast', now_from: 'slot' }), { name: 'Breakfast', say: null, why: 'From a time slot', whyName: null });
   assert.deepEqual(msNow({ now_playlist_name: 'Menu', now_from: 'default' }), { name: 'Menu', say: null, why: 'The default playlist', whyName: null });
   assert.deepEqual(msNow({ now_playlist_name: 'Menu', now_from: 'usual' }), { name: 'Menu', say: null, why: null, whyName: null });
+  // an urgent message goes ahead of what would play, but a screen in its closed hours is black
+  const urgent = { id: 3, kind: 'TEXT' as const, label: 'Closed today', ends_at: '2099-01-05T10:00:00.000Z' };
+  assert.deepEqual(msNow({ now_playlist_name: 'Menu', now_from: 'urgent', now_urgent: urgent }), { name: 'Closed today', say: null, why: 'Urgent message', whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: null, now_urgent: { ...urgent, kind: 'MEDIA', label: 'Notice board' } }), { name: 'Notice board', say: null, why: 'Urgent message', whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: null, now_urgent: { ...urgent, kind: 'MEDIA', label: null } }), { name: null, say: 'A picture', why: 'Urgent message', whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: 'Notice', now_urgent: { ...urgent, kind: 'PLAYLIST', label: 'Notice' } }), { name: 'Notice', say: null, why: 'Urgent message', whyName: null });
+  assert.equal(msNow({ now_playlist_name: null, closed_now: true, now_urgent: urgent }).say, 'Closed hours (black screen)');
   // a server from before campaigns only says whether a time slot plays
   assert.equal(msNow({ now_playlist_name: 'Breakfast', now_from_slot: true }).why, 'From a time slot');
   assert.equal(msNow({ now_playlist_name: 'Menu', now_from_slot: false }).why, null);

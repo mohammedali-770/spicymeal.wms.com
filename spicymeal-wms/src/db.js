@@ -2466,6 +2466,26 @@ CREATE TABLE IF NOT EXISTS ms_campaign_targets (
   screen_id INTEGER REFERENCES ms_screens(id)
 );
 CREATE INDEX IF NOT EXISTS ix_ms_campaign_targets ON ms_campaign_targets(campaign_id);
+CREATE TABLE IF NOT EXISTS ms_urgent (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('TEXT','MEDIA','PLAYLIST')),
+  title TEXT,
+  body TEXT,
+  media_id INTEGER REFERENCES ms_media(id),
+  playlist_id INTEGER REFERENCES ms_playlists(id),
+  everywhere INTEGER NOT NULL DEFAULT 0,
+  ends_at TEXT NOT NULL,
+  ended_at TEXT,
+  stopped_by INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ms_urgent_screens (
+  id INTEGER PRIMARY KEY,
+  urgent_id INTEGER NOT NULL REFERENCES ms_urgent(id),
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  UNIQUE (urgent_id, screen_id)
+);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';

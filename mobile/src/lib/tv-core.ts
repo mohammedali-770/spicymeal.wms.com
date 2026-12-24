@@ -14,9 +14,13 @@ export interface TvFeed {
   screen: TvScreen; playlist_id: number | null; slots: TvSlot[];
   /** Closed hours: between these two times, every day, the screen is black. */
   closed?: { start_time: string; end_time: string } | null;
+  /** An urgent message: until its end time it shows instead of everything else (the closed hours stay black). Either a
+   *  text to draw, or the key of a playlist in this feed (a picture is a playlist of one). */
+  urgent?: TvUrgent | null;
   playlists: Record<string, { name: string; items: { media_id: number; seconds: number }[] }>;
   media: Record<string, TvMedia>; version: string;
 }
+export interface TvUrgent { id: number; until: string; playlist?: string; title?: string; body?: string }
 /** What marketing asked this TV to do (spicymeal-wms/src/msremote.js): read its content again, start the player again,
  *  clear the kept files, or send a picture of the screen. */
 export type TvCommandKind = 'SYNC' | 'RESTART' | 'CLEAR' | 'SHOT';
@@ -55,11 +59,25 @@ export function closedNow(f: TvFeed | null, t: number): boolean {
   if (!c || typeof c.start_time !== 'string' || typeof c.end_time !== 'string' || c.start_time === c.end_time) return false;
   return slotMatches({ id: 0, playlist_id: 0, days: '0123456', start_time: c.start_time, end_time: c.end_time, from_day: null, to_day: null }, riyadhNow(t));
 }
-/** The playlist that is due at time t. Of the entries that match, the highest rank plays (a campaign before a time slot,
- *  a higher priority before a lower one) and of two alike the one added last; with none, the usual playlist. Nothing
- *  is due in the closed hours. */
+/** The urgent message that shows at time t, or null: its end time has not come (by this TV's own clock), the screen is
+ *  not in its closed hours, and it has something to show (a text, or a playlist that is in the feed). */
+export function urgentNow(f: TvFeed | null, t: number): TvUrgent | null {
+  const u = f?.urgent;
+  if (!f || !u || typeof u !== 'object' || typeof u.id !== 'number' || typeof u.until !== 'string') return null;
+  const until = Date.parse(u.until);
+  if (!(t < until) || closedNow(f, t)) return null;
+  if (typeof u.playlist === 'string') return f.playlists[u.playlist] ? u : null;
+  return (typeof u.title === 'string' && u.title) || (typeof u.body === 'string' && u.body) ? u : null;
+}
+/** The key the player follows for an urgent message: its playlist, or a key of its own for a text. */
+const urgentKey = (u: TvUrgent) => u.playlist ?? `u${u.id}`;
+/** The playlist that is due at time t. An urgent message goes first. Then, of the entries that match, the highest rank
+ *  plays (a campaign before a time slot, a higher priority before a lower one) and of two alike the one added last; with
+ *  none, the usual playlist. Nothing is due in the closed hours. */
 export function duePlaylist(f: TvFeed | null, t: number): string | null {
   if (!f || closedNow(f, t)) return null;
+  const u = urgentNow(f, t);
+  if (u) return urgentKey(u);
   const at = riyadhNow(t);
   const hit = [...f.slots].sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
   const pid = hit ? hit.playlist_id : f.playlist_id;
@@ -67,6 +85,19 @@ export function duePlaylist(f: TvFeed | null, t: number): string | null {
 }
 
 // ───────────────────────── small helpers ─────────────────────────
+/** How large an urgent message in words is drawn on a screen of this size (after turning). It is read from across the
+ *  room, so the sizes follow the shorter side; a long text is drawn smaller until its estimated lines fit. */
+export function noticeSize(width: number, height: number, title = '', body = '') {
+  const side = Math.max(240, Math.min(width, height));
+  const pad = Math.round(side * 0.08); const gap = Math.round(side * 0.05);
+  const lines = (words: string, size: number) => (words ? words.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * size * 0.6) / (width - 2 * pad))), 0) : 0);
+  let k = 1;
+  const tall = () => lines(title, side * 0.1 * k) * side * 0.1 * k * 1.3 + lines(body, side * 0.058 * k) * side * 0.058 * k * 1.5 + 2 * gap;
+  while (k > 0.3 && tall() > height - 2 * pad) k -= 0.05;
+  return { title: Math.round(side * 0.1 * k), body: Math.round(side * 0.058 * k), pad, gap };
+}
+/** Arabic letters in a text: it is then drawn in the Arabic typeface. */
+export const wordsLang = (s: string): 'ar' | 'en' => (/[\u0600-\u06FF]/.test(s) ? 'ar' : 'en');
 /** A feed as it arrived (from the ERP, the file storage, or the TV's own memory) is only played when it has the right shape. */
 export function checkFeed(raw: unknown): TvFeed | null {
   const f = raw as TvFeed | null;
@@ -158,7 +189,8 @@ export type TvIdle = 'starting' | 'loading' | 'empty' | 'off' | 'closed';   // c
 export type TvView =
   | { kind: 'pairing'; code: string | null; problem: 'offline' | 'busy' | null }
   | { kind: 'idle'; why: TvIdle; screen: TvScreen | null; done: number; total: number }
-  | { kind: 'playing'; turn: number; media: TvMedia; uri: string; seconds: number; rotate: number; screen: TvScreen };
+  | { kind: 'playing'; turn: number; media: TvMedia; uri: string; seconds: number; rotate: number; screen: TvScreen }
+  | { kind: 'text'; id: number; title: string; body: string; rotate: number; screen: TvScreen };   // an urgent message in words
 
 const SLOT_CHECK_MS = 20e3;
 const VIDEO_GUARD_MS = 30 * 60e3; // a video that never starts or never ends does not stop the screen
@@ -204,7 +236,10 @@ export class TvEngine {
   private clock() { return this.d.now() + this.s.clockOffset; }
   private save() { return this.d.store.save(this.s).catch(() => {}); }
   get linked() { return !!this.s.token; }
-  playingLabel() { return this.pid && this.s.feed?.playlists[this.pid] ? this.s.feed.playlists[this.pid].name : ''; }
+  playingLabel() {
+    if (this.view.kind === 'text') return (this.view.title || this.view.body).slice(0, 80);
+    return this.pid && this.s.feed?.playlists[this.pid] ? this.s.feed.playlists[this.pid].name : '';
+  }
 
   /** How the TV is doing, for its report. */
   health(): TvHealth {
@@ -423,7 +458,7 @@ export class TvEngine {
       }
       this.want = { ready: all.length - missing.length, total: all.length };
       if (missing.length && token) {
-        const quiet = this.view.kind === 'playing' || (this.view.kind === 'idle' && this.view.why === 'closed'); // closed hours stay black while files come
+        const quiet = this.view.kind === 'playing' || this.view.kind === 'text' || (this.view.kind === 'idle' && this.view.why === 'closed'); // closed hours stay black, and an urgent text stays, while files come
         const progress = (done: number) => { if (!quiet && !this.off) this.show({ kind: 'idle', why: 'loading', screen: feed.screen, done, total: missing.length }); };
         progress(0);
         let links: TvLinks | null = null;
@@ -470,6 +505,14 @@ export class TvEngine {
       // closed hours: black, and the files stay where they are; the report goes on, so the office sees the TV is alive
       this.showing = null;
       if (!(this.view.kind === 'idle' && this.view.why === 'closed')) this.show({ kind: 'idle', why: 'closed', screen: f.screen, done: 0, total: 0 });
+      return this.at('item', 15e3, () => this.next());
+    }
+    // an urgent message in words: it stays until its end time (the look every few seconds notices that)
+    const u = urgentNow(f, this.clock());
+    if (u && !u.playlist) {
+      this.showing = null;
+      const v = this.view; const title = u.title || ''; const body = u.body || ''; const rotate = f.screen.rotate || 0;
+      if (!(v.kind === 'text' && v.id === u.id && v.title === title && v.body === body && v.rotate === rotate)) this.show({ kind: 'text', id: u.id, title, body, rotate, screen: f.screen });
       return this.at('item', 15e3, () => this.next());
     }
     const pl = pid ? f.playlists[pid] : null;

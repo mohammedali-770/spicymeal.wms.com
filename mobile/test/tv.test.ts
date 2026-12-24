@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_SAVED, TvEngine, TvError, checkFeed, closedNow, downloadError, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
+import { EMPTY_SAVED, TvEngine, TvError, checkFeed, closedNow, downloadError, duePlaylist, fileName, fresh, noticeSize, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn, urgentNow, wordsLang } from '../src/lib/tv-core.ts';
 import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
 
 const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
@@ -127,7 +127,7 @@ function rig(saved: TvSaved | null = null) {
   };
   return { tv, state, calls, beats, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
 }
-const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : `pairing ${v.code}`);
+const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : v.kind === 'text' ? `text ${v.title}` : `pairing ${v.code}`);
 
 test('tv: a new TV shows a code, is linked, downloads its files and plays', async () => {
   const r = rig();
@@ -509,4 +509,87 @@ test('tv: in the closed hours the screen is black, keeps reporting, and plays ag
   await r.run(4 * 60e3);                         // 12:20:30
   assert.equal(playing(r.tv.view), 'aaaaaaaa1');
   r.tv.stop();
+});
+
+test('tv: an urgent message goes ahead of everything until its end time, but not into the closed hours', () => {
+  const lists = { 1: { name: 'Menu', items: [] }, 3: { name: 'Offer', items: [] }, 7: { name: 'Notice', items: [] }, u9: { name: 'Urgent message', items: [] } };
+  const offer = { id: 900, rank: 3, playlist_id: 3, days: '0123456', start_time: '00:00', end_time: '24:00', from_day: null, to_day: null };
+  const until = new Date(NOON + 30 * 60e3).toISOString();
+  const f = feedOf('v1', { slots: [offer], playlists: lists });
+  assert.equal(duePlaylist(f, NOON), '3');
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, playlist: '7' } }, NOON), '7');             // a playlist
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, playlist: 'u9' } }, NOON), 'u9');           // a picture, as a playlist of one
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, title: 'Closed today', body: '' } }, NOON), 'u9'); // a text has a key of its own
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, playlist: '7' } }, NOON + 30 * 60e3), '3'); // over at its end time
+  assert.equal(urgentNow({ ...f, urgent: { id: 9, until, playlist: '55' } }, NOON), null);              // its playlist is not in the feed
+  assert.equal(urgentNow({ ...f, urgent: { id: 9, until, title: '', body: '' } }, NOON), null);         // nothing to show
+  assert.equal(urgentNow({ ...f, urgent: { id: 9, until: 'soon', title: 'x' } }, NOON), null);          // no end time that can be read
+  assert.equal(urgentNow({ ...f, urgent: null }, NOON), null);
+  const shut = { ...f, closed: { start_time: '11:00', end_time: '13:00' }, urgent: { id: 9, until, title: 'Closed today' } };
+  assert.equal(urgentNow(shut, NOON), null);
+  assert.equal(duePlaylist(shut, NOON), null);
+});
+
+test('tv: an urgent text shows at once, is what the TV reports, and gives way at its end time with no internet', async () => {
+  const menu = { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } };
+  const f = feedOf('v2', { playlists: menu, urgent: { id: 4, until: new Date(NOON + 10 * 60e3).toISOString(), title: 'Closed today', body: 'We open again tomorrow' } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1', { playlists: menu }) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = feedOf('v1', { playlists: menu });
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.state.serverFeed = f;                       // marketing sends the message
+  await r.run(61e3);                            // the next look
+  assert.deepEqual(r.tv.view.kind === 'text' && [r.tv.view.title, r.tv.view.body, r.tv.view.rotate], ['Closed today', 'We open again tomorrow', 0]);
+  assert.equal(r.tv.playingLabel(), 'Closed today');
+  const shown = r.views.length;
+  await r.run(4 * 60e3);
+  assert.equal(r.views.filter((v, i) => i >= shown && v.kind === 'text').length, 0, 'it is not drawn again while it stays');
+  assert.ok(r.beats.some((b) => b.playing === 'Closed today'));
+  r.state.offline = true;
+  await r.run(6 * 60e3);                        // past its end time (the TV follows the server's clock)
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.equal(r.tv.playingLabel(), 'Menu');
+  r.tv.stop();
+});
+
+test('tv: an urgent picture is fetched first and then plays; a screen in its closed hours stays black', async () => {
+  const menu = { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } };
+  const until = new Date(NOON + 30 * 60e3).toISOString();
+  const withPic = (over: Partial<TvFeed> = {}) => feedOf('v2', { playlists: { ...menu, u6: { name: 'Urgent message', items: [{ media_id: 9, seconds: 3600 }] } },
+    media: { 1: media('aaaaaaaa1'), 9: media('cccccccc9') }, urgent: { id: 6, until, playlist: 'u6' }, ...over });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1', { playlists: menu }) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = feedOf('v1', { playlists: menu });
+  await r.tv.start(); await r.settle();
+  r.state.serverFeed = withPic();
+  await r.run(61e3);
+  assert.ok(r.calls.includes('fetch cccccccc9 1'));
+  assert.equal(playing(r.tv.view), 'cccccccc9');
+  assert.equal(r.tv.playingLabel(), 'Urgent message');
+  await r.run(30 * 60e3);                       // its time is over
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+
+  const shut = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1', { playlists: menu }) });
+  shut.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  shut.state.serverFeed = withPic({ closed: { start_time: '11:00', end_time: '12:10' } });
+  await shut.tv.start(); await shut.run(61e3);
+  assert.equal(playing(shut.tv.view), 'closed');
+  await shut.run(10 * 60e3);                    // 12:11, the closed hours are over and the message still runs
+  assert.equal(playing(shut.tv.view), 'cccccccc9');
+  shut.tv.stop();
+});
+
+test('tv: an urgent text is large, and a long one is drawn smaller so it fits, also on a screen standing up', () => {
+  assert.deepEqual(noticeSize(1920, 1080, 'Closed today', 'We open again tomorrow'), { title: 108, body: 63, pad: 86, gap: 54 });
+  const long = 'x'.repeat(400);
+  for (const [w, h] of [[1920, 1080], [1080, 1920], [960, 540]]) {
+    const s = noticeSize(w, h, 'x'.repeat(80), long);
+    const rows = (n: number, size: number) => Math.ceil((n * size * 0.6) / (w - 2 * s.pad));
+    assert.ok(rows(80, s.title) * s.title * 1.3 + rows(400, s.body) * s.body * 1.5 + 2 * s.gap <= (h - 2 * s.pad) * 1.02, `${w}x${h}`);
+    assert.ok(s.body >= Math.min(w, h) * 0.03, 'still readable');
+  }
+  assert.equal(wordsLang('مغلق today'), 'ar');
+  assert.equal(wordsLang('Closed'), 'en');
 });
