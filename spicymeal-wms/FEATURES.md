@@ -233,7 +233,7 @@ Each person has their own login and sees only the applications and screens their
   delivery offers above the agreed limit). It lists what to ask Locate: a rate that went up or is lower at another
   branch, other or new charges, delivery offers taking a bigger share, VAT or a balance that doesn't add up, and (CFO
   and administrator only) more orders than our tills recorded. The CFO or administrator saves the agreed deal by month.
-  Nothing is booked to the books.
+  Nothing is booked to the books. The phone app has the same screens, with the PDFs chosen from the phone.
 - **Menu items (CFO and administrator).** Best and weakest items for a date range and branch: units, net
   sales, share of sales, how many items make 80% of sales, average price, and the change against the period
   before. Each branch's top three items side by side.
