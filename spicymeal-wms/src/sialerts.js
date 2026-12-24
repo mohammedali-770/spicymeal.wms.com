@@ -358,7 +358,7 @@ function evaluate(db, D, ctx = {}) {
         observed: { value: zn, unit: 'zero-total orders' }, expected: { value: r2(r.median), range: [r2(r.p10), r2(r.p90)], n_obs: r.n }, variance: { abs: r2(zn - r.median), pct: null, z: r2(r.z) },
         facts: [`${zn} paid orders had a total of zero after discounts; their menu value was SAR ${sar(zv)} with VAT.`, `${val(b, D, 'paid')} paid orders at the branch that day.`], evidence: ev(b, { free: 1 }),
         hypotheses: ['Staff meals or management orders rung up at 100% discount.', 'Customer compensation after complaints.', 'A promotion that makes an order free.'],
-        recommended: ['Open Losses and read the list of zero-total orders for the day.', 'Check which discount each one used and who approved it.'] });
+        recommended: ['Open Losses and read the list of zero-total orders for the day.', 'Ask the branch which discount each one used and who approved it.'] });
     }
   }
 
