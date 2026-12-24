@@ -2710,7 +2710,7 @@ CREATE TABLE IF NOT EXISTS social_messages (
   private_reply BIGINT NOT NULL DEFAULT 0,
   by_ai BIGINT NOT NULL DEFAULT 0,
   sent_by BIGINT REFERENCES users(id),
-  at TEXT NOT NULL,
+  at TEXT NOT NULL, handover BIGINT NOT NULL DEFAULT 0,
   UNIQUE (thread_id, external_id)
 );
 
@@ -2733,6 +2733,7 @@ CREATE TABLE IF NOT EXISTS social_ai_log (
   outcome TEXT NOT NULL,                           
   reason TEXT,
   topic TEXT,
+  question TEXT,                                   
   draft TEXT,                                      
   final TEXT,                                      
   reviewed BIGINT NOT NULL DEFAULT 0
@@ -3092,6 +3093,7 @@ ALTER TABLE card_imports ADD COLUMN IF NOT EXISTS balance_h BIGINT;
 ALTER TABLE card_settlements ADD COLUMN IF NOT EXISTS received_h BIGINT;
 ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS intake_asks BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS intake_note TEXT;
+ALTER TABLE social_messages ADD COLUMN IF NOT EXISTS handover BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE lw_days ADD COLUMN IF NOT EXISTS payments TEXT;
 ALTER TABLE lw_days ADD COLUMN IF NOT EXISTS sources TEXT;
 ALTER TABLE lw_days ADD COLUMN IF NOT EXISTS order_types TEXT;

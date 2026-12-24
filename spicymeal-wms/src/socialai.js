@@ -207,7 +207,7 @@ function close(db, SOC, id, at) {
 async function courtesy(db, SOC, t, opts) {
   const last = db.prepare("SELECT body FROM social_messages WHERE thread_id=? AND direction='IN' ORDER BY at DESC, id DESC LIMIT 1").get(t.id)?.body || '';
   const text = handover(SOC.settings(db), last);
-  try { await SOC.send(db, null, t.id, { text, keepOpen: true, onlyIf: (x) => x.status === 'OPEN' && x.ai_state === 'PERSON' }, opts); } catch { /* the person answers anyway */ }
+  try { await SOC.send(db, null, t.id, { text, keepOpen: true, handover: true, onlyIf: (x) => x.status === 'OPEN' && x.ai_state === 'PERSON' }, opts); } catch { /* the person answers anyway */ }
 }
 /** A person asks for a draft now (any mode; nothing is sent). */
 async function draftNow(db, user, id, env = process.env) {

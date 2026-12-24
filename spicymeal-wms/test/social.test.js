@@ -378,6 +378,13 @@ test('social knowledge: marketing keeps the answers, the AI reads only the ones 
   assert.equal(d.entries[0].updated_by, 'TEST Marketing');
   const said = db.prepare("SELECT summary details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id").all().map((x) => x.details);
   assert.equal(said.length, 3); assert.match(said[2], /answer before: TEST yes, within 15 km/);
+  // a long answer is kept whole in the log when it is changed or removed
+  const long = `TEST ${'long answer '.repeat(110)}end-of-answer`;
+  const big = K.saveEntry(db, mkt, null, { subject: 'OTHER', question: 'TEST long?', answer: long }).entries.find((e) => e.question === 'TEST long?');
+  K.saveEntry(db, mkt, big.id, { subject: 'OTHER', question: 'TEST long?', answer: 'TEST short' });
+  assert.equal(JSON.parse(db.prepare("SELECT details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id DESC").get().details).before.answer, long);
+  K.removeEntry(db, mkt, big.id);
+  assert.equal(JSON.parse(db.prepare("SELECT details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id DESC").get().details).removed.answer, 'TEST short');
   db.prepare("UPDATE social_knowledge SET checked_at='2026-01-01T00:00:00.000Z' WHERE id=?").run(job.id);
   assert.ok(K.checkEntry(db, mkt, job.id).entries[1].checked_at > '2026-06-01');
   assert.equal(K.removeEntry(db, mkt, job.id).entries.length, 1);
@@ -428,6 +435,13 @@ test('social results: answered alone, handed over, and what became of the trial 
   assert.ok(r.wait.ai != null && r.wait.people != null);
   assert.ok(r.cost.period_micro > 0 && r.cost.month_micro >= r.cost.period_micro && r.cost.cap_usd > 0);
   assert.equal(r.edits.length, 1); assert.equal(r.missing.length, 1); assert.match(r.missing[0].preview, /kids menu/);
+  // a person answers the handed-over question: the line still shows what the customer wrote, and the wait counts for the people
+  const six = T(db, "customer_ref='6'");
+  assert.equal(msgs(db, six.id).filter((m) => m.handover).length, 1, 'the "a colleague will answer" message is marked');
+  db.prepare("UPDATE social_messages SET at=? WHERE thread_id=? AND direction='IN'").run(ago(10 * MIN), six.id);
+  await SOC.reply(db, mkt, six.id, { text: 'نعم لدينا وجبة أطفال' }, { fetchImpl: net({ '/900/messages': { message_id: 'o7' } }), env: ENV });
+  r = K.results(db, mkt, { days: '7' });
+  assert.match(r.missing[0].preview, /kids menu/); assert.ok(r.wait.people >= 3, 'the person’s answer is timed from the customer’s message');
   // read once, then gone from the lists
   r = K.reviewed(db, mkt, r.edits[0].id, { days: '7' });
   r = K.reviewed(db, mkt, r.missing[0].id, { days: '7' });

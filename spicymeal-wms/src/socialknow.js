@@ -44,7 +44,8 @@ function saveEntry(db, user, id, b = {}) {
       if (!k) throw notFound('Entry not found');
       db.prepare('UPDATE social_knowledge SET subject=?, question=?, answer=?, active=?, checked_at=?, updated_by=?, updated_at=? WHERE id=?').run(subject, question, answer, active, at, user.id, at, k.id);
       // the earlier answer stays readable in the audit log
-      audit(db, user, 'SOCIAL_KNOWLEDGE', 'social_knowledge', k.id, `AI knowledge changed (${subject}): ${question}${k.answer !== answer ? ` | answer before: ${k.answer}` : ''}${k.active !== active ? ` | ${active ? 'switched on' : 'switched off'}` : ''}`);
+      audit(db, user, 'SOCIAL_KNOWLEDGE', 'social_knowledge', k.id, `AI knowledge changed (${subject}): ${question}${k.answer !== answer ? ` | answer before: ${k.answer}` : ''}${k.active !== active ? ` | ${active ? 'switched on' : 'switched off'}` : ''}`,
+        { before: { subject: k.subject, question: k.question, answer: k.answer, active: !!k.active } }); // the summary is cut at 500 characters, this is whole
     }
   });
   return knowledge(db, user);
@@ -61,7 +62,7 @@ function removeEntry(db, user, id) {
     const k = db.prepare('SELECT * FROM social_knowledge WHERE id=?').get(S.id(id, 'entry'));
     if (!k) throw notFound('Entry not found');
     db.prepare('DELETE FROM social_knowledge WHERE id=?').run(k.id);
-    audit(db, user, 'SOCIAL_KNOWLEDGE', 'social_knowledge', k.id, `AI knowledge removed (${k.subject}): ${k.question} | answer: ${k.answer}`);
+    audit(db, user, 'SOCIAL_KNOWLEDGE', 'social_knowledge', k.id, `AI knowledge removed (${k.subject}): ${k.question} | answer: ${k.answer}`, { removed: { subject: k.subject, question: k.question, answer: k.answer, active: !!k.active } });
   });
   return knowledge(db, user);
 }
@@ -76,7 +77,10 @@ function forAi(db) {
 function log(db, threadId, outcome, { reason = null, draft = null, final = null } = {}) {
   try {
     const t = db.prepare('SELECT platform, topic FROM social_threads WHERE id=?').get(threadId);
-    if (t && OUTCOMES.includes(outcome)) db.prepare('INSERT INTO social_ai_log (thread_id, at, platform, outcome, reason, topic, draft, final) VALUES (?,?,?,?,?,?,?,?)').run(threadId, now(), t.platform, outcome, reason, t.topic, draft, final);
+    if (!(t && OUTCOMES.includes(outcome))) return;
+    // what the customer had written is kept with the line: the conversation moves on, the gap in the knowledge stays readable
+    const question = outcome === 'PERSON' ? String(db.prepare("SELECT body FROM social_messages WHERE thread_id=? AND direction='IN' AND body IS NOT NULL ORDER BY at DESC, id DESC LIMIT 1").get(threadId)?.body || '').slice(0, 500) || null : null;
+    db.prepare('INSERT INTO social_ai_log (thread_id, at, platform, outcome, reason, topic, question, draft, final) VALUES (?,?,?,?,?,?,?,?,?)').run(threadId, now(), t.platform, outcome, reason, t.topic, question, draft, final);
   } catch { /* the conversation matters more than its line here */ }
 }
 const same = (a, b) => clean(a).replace(/\s+/g, ' ') === clean(b).replace(/\s+/g, ' ');
@@ -110,7 +114,7 @@ function results(db, user, q = {}) {
   }
   // time to the first answer: from the customer's message to the next answer in the same conversation
   const wait = { ai: { n: 0, ms: 0 }, people: { n: 0, ms: 0 } }, asked = new Map();
-  for (const m of db.prepare("SELECT thread_id, direction, by_ai, at FROM social_messages WHERE at>=? AND status='SENT' ORDER BY at, id LIMIT 50000").all(since)) {
+  for (const m of db.prepare("SELECT thread_id, direction, by_ai, at FROM social_messages WHERE at>=? AND status='SENT' AND handover=0 ORDER BY at, id LIMIT 50000").all(since)) {
     if (m.direction === 'IN') { if (!asked.has(m.thread_id)) asked.set(m.thread_id, m.at); continue; }
     const from = asked.get(m.thread_id);
     if (!from) continue;
@@ -126,7 +130,7 @@ function results(db, user, q = {}) {
     weeks: Object.entries(weeks).map(([week, v]) => ({ week, ...v })).sort((a, b) => (a.week < b.week ? 1 : -1)),
     cost: { period_micro: Number(db.prepare("SELECT COALESCE(SUM(cost_micro),0) n FROM ai_usage WHERE feature='social' AND at>=?").get(since).n), month_micro: Number(I.monthSpendMicro(db)), cap_usd: Number(s.monthly_cap_usd) || 0 },
     edits: db.prepare("SELECT l.id, l.thread_id, l.at, l.platform, l.topic, l.draft, l.final FROM social_ai_log l WHERE l.outcome='DRAFT_EDITED' AND l.reviewed=0 ORDER BY l.at DESC LIMIT 30").all(),
-    missing: db.prepare(`SELECT l.id, l.thread_id, l.at, l.platform, l.topic, l.reason, t.preview FROM social_ai_log l JOIN social_threads t ON t.id=l.thread_id
+    missing: db.prepare(`SELECT l.id, l.thread_id, l.at, l.platform, l.topic, l.reason, l.question preview FROM social_ai_log l
       WHERE l.outcome='PERSON' AND l.reason IN ('UNSURE','NUMBER') AND l.reviewed=0 AND l.at>=? ORDER BY l.at DESC LIMIT 30`).all(since),
   };
 }

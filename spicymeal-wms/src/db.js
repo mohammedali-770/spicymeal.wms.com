@@ -2578,6 +2578,7 @@ const LATE_COLUMNS = {
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
   // a complaint in a private chat: how often the AI asked for its details, and what the customer told (JSON: when, what)
   social_threads: ['intake_asks INTEGER NOT NULL DEFAULT 0', 'intake_note TEXT'],
+  social_messages: ['handover INTEGER NOT NULL DEFAULT 0'],   // 1 = only tells the customer that a person will answer; not an answer
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT', 'photo TEXT'],   // barcode printed on the supplier's carton, optional · photo: the name of its picture in the file store

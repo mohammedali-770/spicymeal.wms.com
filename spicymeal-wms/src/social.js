@@ -292,7 +292,7 @@ function checkText(t, text) {
  * keepOpen: the customer was told that a person will answer, so the conversation goes on waiting.
  * Returns { ok, error }. What was tried is always kept in the conversation.
  */
-async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOpen = false } = {}, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOpen = false, handover = false } = {}, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
   const t0 = get(db, id), body = checkText(isPrivate ? { ...t0, kind: 'DM' } : t0, text);
   const acc = t0.account_id ? db.prepare('SELECT * FROM social_accounts WHERE id=?').get(t0.account_id) : null;
   let token = null;
@@ -309,7 +309,7 @@ async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOp
     if (!a.ok) throw conflict('More than 24 hours have passed since the customer’s last message, so the platform no longer allows a reply here.');
     if (isPrivate && !a.private_ok) throw conflict('A private reply to this comment is no longer possible (one only, within 7 days).');
     if (db.prepare("SELECT 1 FROM social_messages WHERE thread_id=? AND status='SENDING' AND at>?").get(t.id, new Date(Date.now() - 60e3).toISOString())) throw conflict('A reply is already being sent. Wait a moment.');
-    return Number(db.prepare("INSERT INTO social_messages (thread_id, direction, body, status, private_reply, by_ai, sent_by, at) VALUES (?,'OUT',?,'SENDING',?,?,?,?)").run(t.id, body, isPrivate ? 1 : 0, by ? 0 : 1, by ? by.id : null, started).lastInsertRowid);
+    return Number(db.prepare("INSERT INTO social_messages (thread_id, direction, body, status, private_reply, by_ai, handover, sent_by, at) VALUES (?,'OUT',?,'SENDING',?,?,?,?,?)").run(t.id, body, isPrivate ? 1 : 0, by ? 0 : 1, handover ? 1 : 0, by ? by.id : null, started).lastInsertRowid);
   });
   if (mid == null) return { ok: false, skipped: true };
   let r, ext = null;

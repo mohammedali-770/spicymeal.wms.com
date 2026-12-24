@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS social_ai_log (
   outcome TEXT NOT NULL,                           -- AUTO_SENT, AUTO_NONE, PERSON, DRAFT_SAME, DRAFT_EDITED, DRAFT_DROPPED
   reason TEXT,
   topic TEXT,
+  question TEXT,                                   -- PERSON: what the customer had written, as it was then
   draft TEXT,                                      -- what the AI wrote
   final TEXT,                                      -- what was sent
   reviewed INTEGER NOT NULL DEFAULT 0
