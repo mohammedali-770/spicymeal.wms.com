@@ -892,6 +892,26 @@ built in steps.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
   counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
   warehouse or factory that rejected them, with the person's name.
+  Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.
+- **Branch Checklists** (`#/checklists`; website and phone app). The ERP's own daily checklists for the branches:
+  opening, closing, cleaning, food safety or any other.
+  - **The administrator writes the lists** (website): name in English and Arabic, kind, the days of the week, all
+    branches or chosen ones, and the lines. A line is a tick or a measured number with a lowest and highest value
+    allowed, and may need a photo. A list is due from the day it is written; a line taken off a list stays on the days
+    already filled; a list is switched off, never deleted. **A change counts from the day it is made**: a branch or a
+    weekday added today was not missed on earlier days, and a branch, a weekday or a whole list taken off today keeps
+    its earlier days in the results and in the score (table `chk_template_periods`). **A finished checklist is never
+    rewritten**: changing a line that was already answered makes a new line and keeps the old one, with its question
+    and its allowed range, on the days it was answered.
+  - **The branch fills today's lists** (branch account, website or phone): OK, Problem or Not applicable on each
+    line, or the measured value, which the server judges against the range. A problem takes a note and can open a
+    maintenance request in one step (one request per line). Up to 3 photos on a line. "Finish checklist" needs every
+    line answered and every needed photo, and a finished list cannot be changed. The day ends at 4:00 in the morning,
+    Riyadh time.
+  - **The office reads the results** (administrator, CFO, accounts): finished, missed and problems for any period up
+    to 92 days, by branch, the problems with their notes, photos and maintenance request numbers, and each day's
+    lists, with Excel export. Today's lists are counted only once finished.
+  - Nothing here reads LazyWait. No reminders are sent yet.
 
 ## Staff Scheduling (administrator and HR)
 

@@ -467,7 +467,23 @@ H("scorecard", "ACCOUNTANT CFO ADMIN", {
     ["Press **Excel** or **Print / PDF** to keep a copy.","اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بنسخة."]
   ],
   tips: [
-    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة."]
+    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة."],
+    ["Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.","بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها."]
+  ],
+});
+H("checklists", "ACCOUNTANT CFO ADMIN", {
+  title: ["Checklists","قوائم التحقق"],
+  what: ["What each branch finished and missed from its daily checklists, and the problems the branches reported.","ما أنهاه كل فرع وما فاته من قوائم التحقق اليومية، والمشاكل التي أبلغت بها الفروع."],
+  steps: [
+    ["Choose **From**, **To** and a **Branch**, then press **Show**.","اختر **من** و**إلى** و**الفرع**، ثم اضغط **عرض**.","#ckf"],
+    ["Read the tiles: **Checklists finished**, **Finished**, **Missed** and **Problems reported**.","اقرأ البطاقات: **القوائم المنتهية** و**منتهي** و**فائتة** و**المشاكل المبلّغ عنها**."],
+    ["In **Problems reported** read what the branch wrote, open its photos, and see the maintenance request it opened.","في **المشاكل المبلّغ عنها** اقرأ ما كتبه الفرع، وافتح صوره، وشاهد طلب الصيانة الذي فتحه."],
+    ["In **Day by day** press **Open** to read one filled checklist line by line.","في **يومًا بيوم** اضغط **فتح** لقراءة قائمة معبأة بندًا بندًا."],
+    ["Press **The lists** at the top to see the lists themselves. The administrator writes and changes them there.","اضغط **القوائم** في الأعلى لرؤية القوائم نفسها. مدير النظام يكتبها ويعدّلها هناك."]
+  ],
+  tips: [
+    ["A checklist counts as finished only when the branch presses **Finish checklist** before 4:00 in the morning.","تُحسب القائمة منتهية فقط عندما يضغط الفرع **إنهاء القائمة** قبل الساعة 4:00 صباحًا."],
+    ["Missed checklists lower the branch’s score on the Branch Scorecard, by up to 15 points.","القوائم الفائتة تخفض درجة الفرع في تقييم الفروع، حتى 15 نقطة."]
   ],
 });
 H("recurring", "ACCOUNTANT CFO", {
