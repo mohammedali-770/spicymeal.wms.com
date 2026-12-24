@@ -3,12 +3,15 @@
 // uploads pictures and videos, puts them in playlists, and chooses what each screen plays and at which times.
 // Each screen signs in once with its own SCREEN login and then only plays (public/screen.html). It keeps the files
 // on the TV, so it goes on playing when the internet is down, and checks for changes every minute.
+// The files are kept in 3 MB parts: in the server's file storage when it has one (src/msstore.js), otherwise with the
+// other uploads (src/filestore.js). Each file remembers where its parts are, so both kinds work side by side.
 const crypto = require('node:crypto');
 const S = require('./services');
 const { AppError, bad, notFound, conflict, id, audit, now } = S;
 const { hashPassword } = require('./crypto');
 const { tempPassword } = require('./accounts');
 const { putFile, readFile, removeFile } = require('./filestore');
+const MSS = require('./msstore');
 
 const ADM = 'ADMIN', MKT = 'MARKETING', SCR = 'SCREEN';
 const must = (u) => { if (!u || ![ADM, MKT].includes(u.role)) throw new AppError(403, 'Only the administrator or marketing can do this'); };
@@ -27,7 +30,11 @@ const MAX_SLOTS = 20;
 const ONLINE_MS = 3 * 60e3; // a screen asks every minute; three minutes without a word means it is off or offline
 
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
-const partName = (key, n) => `ms-${key}-${n}`;
+const partName = (key, n) => `ms-${key}-${n}`;          // a part kept with the other uploads
+const objectName = (key, n) => `media/${key}/${n}`;     // a part kept in the file storage
+const STORED = 'STORAGE';
+const noStore = () => new AppError(503, 'The file storage is not set up on this server, so this file cannot be reached');
+const sumsOf = (m) => { try { const a = JSON.parse(m.sums || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const validDay = (d) => DAY.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
@@ -271,24 +278,31 @@ function savePlaylist(db, user, pid, body) {
 }
 
 // ───────────────────────── pictures and videos ─────────────────────────
-function listMedia(db, user) {
+async function listMedia(db, user, store = MSS.fromEnv()) {
   must(user);
   // an upload left half-way for a day is dropped (the parts already sent are deleted)
   const stale = db.prepare("SELECT * FROM ms_media WHERE status='UPLOADING' AND created_at < ?").all(new Date(Date.now() - 86400e3).toISOString());
-  for (const m of stale) dropFiles(db, m);
+  for (const m of stale) { try { await dropFiles(db, m, store); } catch { /* the storage is away: tried again the next time the list opens */ } }
   const used = db.prepare('SELECT media_id, COUNT(DISTINCT playlist_id) n FROM ms_playlist_items GROUP BY media_id').all();
-  return { part_size: PART, types: Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, { kind: v.kind, max: v.max }])),
+  return { part_size: PART, kept_in: store ? STORED : 'FILES', types: Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, { kind: v.kind, max: v.max }])),
     media: db.prepare("SELECT id, title, kind, mime, size, parts, file_key, status, created_at FROM ms_media WHERE status='READY' ORDER BY id DESC").all()
       .map((m) => ({ ...m, playlists: Number(used.find((u) => u.media_id === m.id)?.n || 0) })) };
 }
 
-function dropFiles(db, m) {
-  for (let n = 0; n < m.parts_done; n += 1) removeFile(db, partName(m.file_key, n));
+// The parts go first and the file is marked as removed after: if the storage does not answer, nothing has changed and
+// removing can be tried again. (One part more than counted, because a part may be kept just before its count is.)
+async function dropFiles(db, m, store) {
+  if (m.store === STORED) {
+    if (!store) throw noStore();
+    await store.remove(Array.from({ length: Math.min(m.parts, m.parts_done + 1) }, (_, n) => objectName(m.file_key, n)));
+  } else {
+    for (let n = 0; n < m.parts_done; n += 1) removeFile(db, partName(m.file_key, n));
+  }
   db.prepare("UPDATE ms_media SET status='REMOVED', parts_done=0 WHERE id=?").run(m.id);
 }
 
 // Step 1 of an upload: what the file is. Then its parts are sent one by one, in order (addPart).
-function startUpload(db, user, body) {
+function startUpload(db, user, body, store = MSS.fromEnv()) {
   must(user);
   const mime = String(body.mime || '').toLowerCase();
   const t = TYPES[mime];
@@ -299,32 +313,44 @@ function startUpload(db, user, body) {
   const title = text(body.title, 120, 'Title') || (t.kind === 'VIDEO' ? 'Video' : 'Picture');
   const key = crypto.randomBytes(12).toString('hex');
   const parts = Math.ceil(size / PART);
-  const mid = Number(db.prepare('INSERT INTO ms_media (title, kind, mime, size, parts, file_key, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
-    .run(title, t.kind, mime, size, parts, key, user.id, now()).lastInsertRowid);
+  const mid = Number(db.prepare('INSERT INTO ms_media (title, kind, mime, size, parts, file_key, store, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(title, t.kind, mime, size, parts, key, store ? STORED : 'FILES', user.id, now()).lastInsertRowid);
   return { id: mid, parts, part_size: PART };
 }
 
-function addPart(db, user, mediaId, partNo, body) {
+// A part is checked, kept, and only then counted. In the file storage the keeping is a call to another server, so it
+// happens before the count is written: a part cut off half-way, or kept but not counted, can simply be sent again.
+async function addPart(db, user, mediaId, partNo, body, store = MSS.fromEnv()) {
   must(user);
-  // the part and its place in the count are kept together or not at all, so a part cut off half-way can be sent again
-  return db.tx(() => keepPart(db, user, mediaId, partNo, body));
+  const first = checkPart(db, mediaId, partNo, body);
+  if (first.answer) return first.answer;
+  if (first.m.store === STORED) {
+    if (!store) throw noStore();
+    await store.put(objectName(first.m.file_key, first.n), first.buf);
+  }
+  return db.tx(() => {
+    const { m, n, buf, answer } = checkPart(db, mediaId, partNo, body); // again: another request may have counted this part meanwhile
+    if (answer) return answer;
+    if (m.store !== STORED) putFile(db, partName(m.file_key, n), buf);
+    const done = n + 1, status = done === m.parts ? 'READY' : 'UPLOADING';
+    const sums = [...sumsOf(m).slice(0, n), crypto.createHash('sha256').update(buf).digest('hex')];
+    db.prepare('UPDATE ms_media SET parts_done=?, status=?, sums=? WHERE id=?').run(done, status, JSON.stringify(sums), m.id);
+    if (status === 'READY') audit(db, user, 'MS_MEDIA_ADD', 'ms_media', m.id, `${m.kind === 'VIDEO' ? 'Video' : 'Picture'} "${m.title}" added for the menu screens`);
+    return { status, parts_done: done };
+  });
 }
-function keepPart(db, user, mediaId, partNo, body) {
+function checkPart(db, mediaId, partNo, body) {
   const m = db.prepare('SELECT * FROM ms_media WHERE id=?').get(id(mediaId, 'file'));
   if (!m || m.status === 'REMOVED') throw notFound('Upload not found. Start it again.');
   const n = Number(partNo);
   if (!Number.isInteger(n) || n < 0 || n >= m.parts) throw bad('Invalid part');
-  if (n < m.parts_done) return { status: m.status, parts_done: m.parts_done }; // sent twice (a retry): already kept
+  if (n < m.parts_done) return { answer: { status: m.status, parts_done: m.parts_done } }; // sent twice (a retry): already kept
   if (n > m.parts_done) throw conflict('Parts must be sent in order');
   const buf = Buffer.from(String(body.data || '').replace(/^data:[^,]*,/, ''), 'base64');
   const want = n < m.parts - 1 ? PART : m.size - PART * (m.parts - 1);
   if (buf.length !== want) throw bad('This part of the file did not arrive whole. Try again.');
   if (n === 0 && !TYPES[m.mime].magic(buf)) throw bad(m.kind === 'VIDEO' ? 'That file is not an MP4 or WebM video' : 'That file is not a JPEG, PNG or WebP picture');
-  putFile(db, partName(m.file_key, n), buf);
-  const done = n + 1, status = done === m.parts ? 'READY' : 'UPLOADING';
-  db.prepare('UPDATE ms_media SET parts_done=?, status=? WHERE id=?').run(done, status, m.id);
-  if (status === 'READY') audit(db, user, 'MS_MEDIA_ADD', 'ms_media', m.id, `${m.kind === 'VIDEO' ? 'Video' : 'Picture'} "${m.title}" added for the menu screens`);
-  return { status, parts_done: done };
+  return { m, n, buf };
 }
 
 function renameMedia(db, user, mediaId, body) {
@@ -338,25 +364,32 @@ function renameMedia(db, user, mediaId, body) {
 }
 
 // Removing frees the space; only a file that no playlist uses can be removed.
-function removeMedia(db, user, mediaId) {
+async function removeMedia(db, user, mediaId, store = MSS.fromEnv()) {
   must(user);
   const m = db.prepare("SELECT * FROM ms_media WHERE id=? AND status<>'REMOVED'").get(id(mediaId, 'file'));
   if (!m) throw notFound('Not found');
   if (db.prepare('SELECT 1 FROM ms_playlist_items WHERE media_id=?').get(m.id)) throw conflict('A playlist uses this. Take it out of the playlist first.');
-  dropFiles(db, m);
+  await dropFiles(db, m, store);
   audit(db, user, 'MS_MEDIA_REMOVE', 'ms_media', m.id, `"${m.title}" removed from the menu screens files`);
   return { ok: true };
 }
 
 // One part of a file, for the screens (and for marketing to look at). The key in the address is random.
-function getPart(db, user, key, partNo) {
+async function getPart(db, user, key, partNo, store = MSS.fromEnv()) {
   if (![ADM, MKT, SCR].includes(user?.role)) throw new AppError(403, 'You do not have access to this');
   const m = db.prepare("SELECT * FROM ms_media WHERE file_key=? AND status='READY'").get(String(key));
   const n = Number(partNo);
   if (!m || !Number.isInteger(n) || n < 0 || n >= m.parts) throw notFound('Not found');
+  const mime = m.parts === 1 ? m.mime : 'application/octet-stream';
+  if (m.store === STORED) {
+    if (!store) throw noStore();
+    const data = await store.get(objectName(m.file_key, n));
+    if (!data) throw notFound('Not found');
+    return { data, mime };
+  }
   const f = readFile(db, partName(m.file_key, n));
   if (!f) throw notFound('Not found');
-  return { ...f, mime: m.parts === 1 ? m.mime : 'application/octet-stream' };
+  return { ...f, mime };
 }
 
 // ───────────────────────── the screen itself ─────────────────────────
@@ -380,10 +413,13 @@ function feed(db, user, query = {}) {
   for (const pid of pids) {
     const p = db.prepare('SELECT id, name FROM ms_playlists WHERE id=? AND active=1').get(pid);
     if (!p) continue;
-    const items = db.prepare(`SELECT i.media_id, i.seconds, m.kind, m.mime, m.size, m.parts, m.file_key FROM ms_playlist_items i JOIN ms_media m ON m.id=i.media_id
+    const items = db.prepare(`SELECT i.media_id, i.seconds, m.kind, m.mime, m.size, m.parts, m.file_key, m.sums FROM ms_playlist_items i JOIN ms_media m ON m.id=i.media_id
       WHERE i.playlist_id=? AND m.status='READY' ORDER BY i.position`).all(pid);
     playlists[pid] = { name: p.name, items: items.map((i) => ({ media_id: i.media_id, seconds: i.seconds })) };
-    for (const i of items) media[i.media_id] = { kind: i.kind, mime: i.mime, size: i.size, parts: i.parts, key: i.file_key };
+    for (const i of items) {
+      const sums = sumsOf(i); // the SHA-256 of each part, for a player that checks what it downloaded (files from before have none)
+      media[i.media_id] = { kind: i.kind, mime: i.mime, size: i.size, parts: i.parts, key: i.file_key, ...(sums.length === i.parts ? { sums } : {}) };
+    }
   }
   const body = { screen: { id: s.id, slot: s.slot, name: s.name, branch_name: b?.branch_name, rotate: s.rotate },
     playlist_id: s.playlist_id, slots, playlists, media };
@@ -393,4 +429,4 @@ function feed(db, user, query = {}) {
 
 module.exports = { overview, addScreens, updateScreen, setPlaylistMany, newPassword, listSlots, addSlots, removeSlot,
   listPlaylists, savePlaylist, listMedia, startUpload, addPart, renameMedia, removeMedia, getPart, feed,
-  slotMatches, playlistAt, riyadhNow, PART };
+  slotMatches, playlistAt, riyadhNow, PART, objectName };
