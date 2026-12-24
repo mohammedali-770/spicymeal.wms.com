@@ -357,6 +357,7 @@ function getOccurrence(db, user, occId) {
     WHERE a.occurrence_id=? ORDER BY a.id`).all(o.id);
   o.requests = db.prepare(`${CR_SELECT} WHERE q.occurrence_id=? ORDER BY q.id DESC`).all(o.id);
   o.files = filesOf(db, 'occurrence_id', o.id);
+  o.same_number = o.supplier_id ? require('./supplierowed').usesOf(db, o.supplier_id)(o.invoice_no, 'RECURRING', o.id) : [];
   o.invoice_by_name = o.invoice_by ? db.prepare('SELECT name FROM users WHERE id=?').get(o.invoice_by)?.name : null;
   o.can_edit = [ACC, CFO].includes(user.role); o.can_reverse = user.role === CFO; o.can_decide = user.role === CFO; o.can_request = user.role === ACC;
   o.today = today();

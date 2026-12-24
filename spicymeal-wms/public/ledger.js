@@ -395,7 +395,7 @@ async function BankBook(main) {
         <td class="num">${l.direction === 'CREDIT' ? amt(l.amount_h) : ''}</td><td class="num">${l.direction === 'DEBIT' ? amt(l.amount_h) : ''}</td>
         <td>${can ? `<div class="row" style="flex-wrap:nowrap"><select class="input" data-line="${l.id}" data-noi18n style="min-width:220px"><option value="">${esc(tr('Choose…'))}</option>
           <optgroup label="${esc(tr('An account'))}">${o.accounts.filter((a) => a.active && other(a)).map((a) => opt(`A${a.id}`, accLabel(a), '')).join('')}</optgroup>
-          ${l.direction === 'DEBIT' && r.requests.length ? `<optgroup label="${esc(tr('A paid payment request'))}">${r.requests.map((p) => opt(`R${p.id}`, `${p.number} · ${p.pay_supplier_name || ''} · ${sar(p.total_h)}`, '')).join('')}</optgroup>` : ''}
+          ${l.direction === 'DEBIT' && r.requests.some((p) => p.total_h === l.amount_h) ? `<optgroup label="${esc(tr('A paid payment request'))}">${r.requests.filter((p) => p.total_h === l.amount_h).map((p) => opt(`R${p.id}`, `${p.number} · ${p.pay_supplier_name || ''} · ${sar(p.total_h)}`, '')).join('')}</optgroup>` : ''}
           <option value="I">${esc(tr('Leave out of the books…'))}</option></select><button class="btn sm primary" data-book="${l.id}">Book</button></div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Every bank line is in the books.</div>'}</div>
     <div class="card"><div class="card-h"><h2>Rules</h2></div><div class="card-b muted">A rule books every new bank line whose description contains its words, by itself (lines in closed months are left for you).</div>
       ${r.rules.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Description contains</th><th>Direction</th><th>Book to</th><th></th></tr></thead><tbody>
@@ -404,7 +404,7 @@ async function BankBook(main) {
       ${r.booked.map((b) => `<tr><td class="nowrap" data-noi18n>${fmtDate(b.txn_date)}</td><td data-noi18n>${esc(b.description)}</td><td class="num">${amt(b.direction === 'DEBIT' ? -b.amount_h : b.amount_h)}</td>
         <td>${b.kind === 'ACCOUNT' ? `<span data-noi18n>${esc(accLabel({ code: b.acc_code, name_en: b.name_en, name_ar: b.name_ar }))}</span>` : b.kind === 'REQUEST' ? `<a href="#/requests/${b.pr_id}" data-noi18n>${esc(b.pr_number)}</a>` : `<span>Left out</span>: <span data-noi18n>${esc(b.note || '')}</span>`}</td>
         <td data-noi18n>${b.rule_id ? esc(tr('Rule')) : esc(b.by_name || '')}</td><td>${can ? `<button class="btn sm" data-unbook="${b.line_id}">Undo</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing booked yet.</div>'}</div>
-    <div class="muted"><span>Lines matched to recurring payments on the Bank Statement screen are already in the books and do not show here.</span></div></div>`;
+    <div class="muted"><span>Lines matched to recurring payments on the Bank Statement screen are already in the books and do not show here.</span> <span>A payment request is offered only for a line of exactly the same amount.</span></div></div>`;
   const ruleForm = (x) => formModal({ title: x ? 'Change rule' : 'New rule', fields: [{ name: 'contains', label: 'Description contains', value: x?.contains, required: true },
     { name: 'direction', label: 'Direction', value: x?.direction || 'ANY', options: [['ANY', 'Both'], ['DEBIT', 'Money out'], ['CREDIT', 'Money in']] },
     { name: 'account_id', label: 'Book to', value: x?.account_id, options: o.accounts.filter((a) => a.active && other(a)).map((a) => [String(a.id), accLabel(a)]) },

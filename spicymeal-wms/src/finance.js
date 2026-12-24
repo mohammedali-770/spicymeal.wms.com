@@ -6,6 +6,7 @@
 const S = require('./services');
 const { AppError, money, audit, assertOpen, id, qty, reqDate, bad, notFound, conflict, IN, COMMITTED, now, today, addDays } = S;
 
+const OW = require('./supplierowed');
 const ACC = 'ACCOUNTANT';
 const CFO = 'CFO';
 const canRead = (u) => [ACC, CFO].includes(u.role);
@@ -356,6 +357,7 @@ function getSupplierInvoice(db, user, receiptId) {
       ${COST_AT('ri.item_id', '?')} AS standard_cost_h
     FROM supplier_receipt_items ri JOIN items i ON i.id=ri.item_id WHERE ri.receipt_id=? ORDER BY i.sort_order`).all(r.received_date, r.id);
   r.po_match = require('./purchasing').poMatch(db, r.id); // order vs delivery vs invoice, when there is a purchase order
+  r.same_number = OW.usesOf(db, r.supplier_id)(r.invoice_no, 'INVOICE', r.id); // the same invoice number recorded somewhere else
   return r;
 }
 
@@ -518,26 +520,28 @@ function nextRequestNumber(db) {
 
 function payableJobs(db, user, { supplier_id }) {
   readOnly(user);
-  return require('./maintenance').payableJobs(db, id(supplier_id, 'supplier'));
+  const sid = id(supplier_id, 'supplier'), uses = OW.usesOf(db, sid);
+  return require('./maintenance').payableJobs(db, sid).map((j) => ({ ...j, same_number: uses(j.invoice_no, 'MAINTENANCE', j.id) }));
 }
 
 function payableReceipts(db, user, { supplier_id }) {
   readOnly(user);
-  const sid = id(supplier_id, 'supplier');
+  const sid = id(supplier_id, 'supplier'), uses = OW.usesOf(db, sid);
   return db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, w.name AS source_name, w.code AS source_code, ${receiptTotalsSql()}
     FROM supplier_receipts r JOIN warehouses w ON w.id=r.warehouse_id
     WHERE r.supplier_id=? AND r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id
       WHERE x.receipt_id=r.id AND pr.status IN ${ACTIVE_PR})
-    ORDER BY r.received_date, r.id`).all(sid).map((r) => ({ ...r, ready: !!(r.matched_at && r.invoice_no && !r.unpriced) }));
+    ORDER BY r.received_date, r.id`).all(sid).map((r) => ({ ...r, ready: !!(r.matched_at && r.invoice_no && !r.unpriced), same_number: uses(r.invoice_no, 'INVOICE', r.id) }));
 }
 
-function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, add_vat = true, due_date, notes }) {
+function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, asset_ids, returns, add_vat = true, due_date, notes }) {
   accOnly(user);
   const M = require('./maintenance');
   const sid = id(supplier_id, 'supplier');
   const ids = [...new Set((Array.isArray(receipt_ids) ? receipt_ids : []).map((x) => id(x, 'receipt')))];
   const jids = [...new Set((Array.isArray(job_ids) ? job_ids : []).map((x) => id(x, 'job')))];
-  if (!ids.length && !jids.length) throw bad('Select at least one invoice');
+  const aids = Array.isArray(asset_ids) ? asset_ids : [];
+  if (!ids.length && !jids.length && !aids.length) throw bad('Select at least one invoice');
   if (due_date) reqDate(due_date, 'due date');
   return db.tx(() => {
     const sup = db.prepare('SELECT * FROM suppliers WHERE id=?').get(sid);
@@ -557,8 +561,15 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, add
       if (!j.ready) throw bad(`${j.number} must have an invoice number, a cost, and be checked before it can be requested`);
       subtotal += j.cost_h;
     }
+    // goods returned come off what the invoices charge, before VAT
+    const back = OW.chooseReturns(db, sid, returns, subtotal);
+    for (const x of back) subtotal -= x.amount_h;
     const rate = add_vat ? getCompany(db).vat_rate_bp : 0;
     const vat = Math.round((subtotal * rate) / 10000);
+    // equipment comes after the VAT: its amounts already include it
+    const assets = OW.chooseAssets(db, sid, aids);
+    for (const a of assets) subtotal += a.amount_h;
+    if (subtotal + vat <= 0) throw bad('The goods returned cover these invoices in full, so there is nothing to pay. Add another invoice.');
     const number = nextRequestNumber(db);
     const due = due_date || (sup.payment_terms_days != null ? addDays(today(), sup.payment_terms_days) : null);
     // The name and bank details are copied onto the request: the CFO approves and pays exactly these.
@@ -568,7 +579,11 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, add
     for (const rid of ids) ins.run(prId, rid, avail.get(rid).total_h);
     const insJ = db.prepare('INSERT INTO payment_request_jobs (request_id, job_id, amount_h) VALUES (?,?,?)');
     for (const jid of jids) insJ.run(prId, jid, availJobs.get(jid).cost_h);
-    audit(db, user, 'PAYMENT_REQUESTED', 'payment_request', prId, `${number} sent to CFO: ${sup.supplier_name}, ${ids.length + jids.length} invoice(s), SAR ${((subtotal + vat) / 100).toFixed(2)}`);
+    const insR = db.prepare('INSERT INTO payment_request_returns (request_id, adjustment_id, amount_h) VALUES (?,?,?)');
+    for (const x of back) insR.run(prId, x.id, x.amount_h);
+    const insA = db.prepare('INSERT INTO payment_request_assets (request_id, asset_id, amount_h) VALUES (?,?,?)');
+    for (const a of assets) insA.run(prId, a.id, a.amount_h);
+    audit(db, user, 'PAYMENT_REQUESTED', 'payment_request', prId, `${number} sent to CFO: ${sup.supplier_name}, ${ids.length + jids.length + assets.length} invoice(s)${back.length ? `, less goods returned SAR ${(back.reduce((s, x) => s + x.amount_h, 0) / 100).toFixed(2)}` : ''}, SAR ${((subtotal + vat) / 100).toFixed(2)}`);
     tellPr(db, user, roleUsers(db, CFO), 'REQUEST', `${user.name} asks for your approval: payment request ${number}`, 'Open it to approve or return it.', prId);
     return getPaymentRequest(db, user, prId);
   });
@@ -578,7 +593,8 @@ function listPaymentRequests(db, user, { status } = {}) {
   seeRequests(user);
   const st = status ? String(status).split(',') : null;
   return db.prepare(`SELECT pr.id, pr.number, pr.status, pr.subtotal_h, pr.vat_h, pr.total_h, pr.due_date, pr.created_at, pr.approved_at, pr.paid_date, pr.payment_ref, pr.paid_from, pr.needs_owner, pr.owner_approved_at,
-      s.supplier_name, u.name AS created_by_name, (SELECT COUNT(*) FROM payment_request_receipts x WHERE x.request_id=pr.id) + (SELECT COUNT(*) FROM payment_request_jobs x WHERE x.request_id=pr.id) AS invoices
+      s.supplier_name, u.name AS created_by_name, (SELECT COUNT(*) FROM payment_request_receipts x WHERE x.request_id=pr.id) + (SELECT COUNT(*) FROM payment_request_jobs x WHERE x.request_id=pr.id)
+        + (SELECT COUNT(*) FROM payment_request_assets x WHERE x.request_id=pr.id) AS invoices
     FROM payment_requests pr JOIN suppliers s ON s.id=pr.supplier_id JOIN users u ON u.id=pr.created_by
     ${st ? `WHERE pr.status IN (${IN(st)})` : ''} ORDER BY pr.id DESC LIMIT 300`).all(...(st || []));
 }
@@ -607,6 +623,13 @@ function getPaymentRequest(db, user, prId) {
     WHERE x.request_id=? ORDER BY j.done_at, j.id`).all(pr.id);
   const cats = new Map(require('./maintenance').CATEGORIES);
   for (const j of pr.jobs) j.category_label = cats.get(j.category) || j.category;
+  pr.returns = OW.requestReturns(db, pr.id);
+  pr.assets = OW.requestAssets(db, pr.id);
+  // an invoice number that is also recorded somewhere else for this supplier, so it is not paid twice
+  const uses = OW.usesOf(db, pr.supplier_id);
+  for (const r of pr.receipts) r.same_number = uses(r.invoice_no, 'INVOICE', r.id);
+  for (const j of pr.jobs) j.same_number = uses(j.invoice_no, 'MAINTENANCE', j.id);
+  for (const a of pr.assets) a.same_number = uses(a.invoice_no, 'ASSET', a.id);
   pr.history = db.prepare(`SELECT a.at, a.action, a.summary, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
     WHERE a.entity='payment_request' AND a.entity_id=? ORDER BY a.id`).all(pr.id);
   return pr;
