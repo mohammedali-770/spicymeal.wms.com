@@ -28,9 +28,11 @@ function list(db, user, { nowMs = Date.now() } = {}) {
     if (!reach.has(r.urgent_id)) reach.set(r.urgent_id, []);
     reach.get(r.urgent_id).push(Number(r.screen_id));
   }
+  // the ones that show now come first, so that no number of newer, ended ones can push them out of the list
   const rows = db.prepare(`SELECT u.*, m.title AS media_title, p.name AS playlist_name, c.name AS by_name, x.name AS stopped_by_name
     FROM ms_urgent u LEFT JOIN ms_media m ON m.id=u.media_id LEFT JOIN ms_playlists p ON p.id=u.playlist_id
-    LEFT JOIN users c ON c.id=u.created_by LEFT JOIN users x ON x.id=u.stopped_by ORDER BY u.id DESC LIMIT 60`).all().map((u) => {
+    LEFT JOIN users c ON c.id=u.created_by LEFT JOIN users x ON x.id=u.stopped_by 
+    ORDER BY CASE WHEN u.ended_at IS NULL AND u.ends_at > ? THEN 0 ELSE 1 END, u.id DESC LIMIT 60`).all(new Date(nowMs).toISOString()).map((u) => {
     const screen_ids = reach.get(u.id) || [];
     return { id: u.id, kind: u.kind, title: u.title, body: u.body, media_id: u.media_id, media_title: u.media_title, playlist_id: u.playlist_id, playlist_name: u.playlist_name,
       everywhere: u.everywhere ? 1 : 0, screen_ids, screens: u.everywhere ? active.size : screen_ids.filter((x) => active.has(x)).length,
