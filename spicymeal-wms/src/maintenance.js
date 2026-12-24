@@ -176,7 +176,21 @@ const note = (db, user, jobId, text) => db.prepare('INSERT INTO maint_job_notes 
 // Job notifications carry the job number and its short title (what the requester typed) — never a cost.
 const N = () => require('./notify');
 const sups = (db) => N().roleUsers(db, SUP);
-function tellJob(db, user, to, kind, title, body, jobId) { N().notify(db, to, { kind, title, body, link: `#/maintenance/${jobId}` }, user); }
+// Roles that open maintenance jobs on the website. Anyone else (an employee who reported a problem by scanning an
+// equipment label) is sent to the equipment's own page instead, where their report and its progress show.
+const JOB_PAGE_ROLES = new Set(['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', SUP, TECH, ACC, CFO, 'ADMIN']);
+function tellJob(db, user, to, kind, title, body, jobId) {
+  const ids = [...new Set(to.filter(Boolean).map(Number))];
+  if (!ids.length) return;
+  const roles = new Map(db.prepare(`SELECT id, role FROM users WHERE id IN (${IN(ids)})`).all(...ids).map((u) => [u.id, u.role]));
+  const own = ids.filter((u) => JOB_PAGE_ROLES.has(roles.get(u)));
+  const others = ids.filter((u) => !JOB_PAGE_ROLES.has(roles.get(u)));
+  if (own.length) N().notify(db, own, { kind, title, body, link: `#/maintenance/${jobId}` }, user);
+  if (others.length) {
+    const a = db.prepare('SELECT asset_id FROM maint_jobs WHERE id=?').get(jobId)?.asset_id;
+    N().notify(db, others, { kind, title, body, link: a ? `#/assets/${a}` : null }, user);
+  }
+}
 // A contractor bill is ready for accounts once the work is finished and the cost and invoice number are in.
 /** The place a job's cost is booked at (branch or warehouse). */
 const bookLoc = (j) => (j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {});
@@ -226,6 +240,25 @@ function createJob(db, user, body) {
     if (kind === 'REQUEST' && !isSup(user)) tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name}`, jid);
     if (f.tech_id) tellJob(db, user, [f.tech_id], 'REQUEST', `Job assigned to you: ${number}: ${title}`, null, jid);
     return getJob(db, user, jid);
+  });
+}
+
+// A problem reported from an equipment label (QR) by anyone who signs in, an employee's own login included: the
+// label proves they stand next to it, so the request is made where the register keeps it. The supervisor gets it
+// like any other request.
+function reportScanned(db, user, asset, body) {
+  if (asset.status === 'RETIRED' || !asset.active) throw bad('This has been retired and is no longer looked after');
+  const title = str(body.title, 150);
+  if (!title) throw bad('Describe the problem in a few words');
+  return db.tx(() => {
+    const f = { kind: 'REQUEST', category: asset.kind === 'VEHICLE' ? 'VEHICLE' : 'HARDWARE', priority: body.asset_down ? 'HIGH' : 'NORMAL', title,
+      description: str(body.description, 2000), location_type: asset.location_type, branch_id: asset.location_type === 'BRANCH' ? asset.branch_id : null,
+      asset_id: asset.id, requested_by: user.id, due_date: null, tech_id: null, contractor_id: null };
+    const jid = insertJob(db, user, f);
+    const number = db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(jid).number;
+    if (body.asset_down) A.jobEvent(db, user, { id: jid, number, asset_id: asset.id }, 'DOWN');
+    tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name} (scanned the label of ${asset.code || asset.name})`, jid);
+    return { id: jid, number };
   });
 }
 
@@ -819,7 +852,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, reportScanned, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
   listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

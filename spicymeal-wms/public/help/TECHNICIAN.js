@@ -137,16 +137,15 @@ H("home", "TECHNICIAN", {
     ["Once the supervisor closes a job, it leaves this page.","عندما يغلق المشرف العمل يختفي من هذه الصفحة."]
   ],
 });
-H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER TECHNICIAN", {
+H("assets/:id", "TECHNICIAN", {
   title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
-  what: ["One of your vehicles or pieces of equipment: whether it works, its warranty, its jobs and where it has been. A QR label on it opens this page.","مركبة أو معدة من مركباتك أو معداتك: هل تعمل، وضمانها، وأعمالها، وأين كانت. ملصق QR عليها يفتح هذه الصفحة."],
+  what: ["One vehicle or piece of equipment: whether it works, its warranty, its jobs and where it has been. A QR label on it opens this page.","مركبة أو معدة واحدة: هل تعمل، وضمانها، وأعمالها، وأين كانت. ملصق QR عليها يفتح هذه الصفحة."],
   steps: [
     ["Check the status next to the name: **Working**, **Out of order**, **Under repair** or **Retired**.","راجع الحالة بجانب الاسم: **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**."],
-    ["Tap **Report a problem** to send a repair request for it. It is already chosen for you.","اضغط **الإبلاغ عن مشكلة** لإرسال طلب إصلاح لها، وهي مختارة لك مسبقًا."],
-    ["**Jobs** lists the repairs on it; tap one to follow it.","تعرض **الأعمال** الإصلاحات عليها؛ اضغط أيًّا منها لمتابعته."]
+    ["**Jobs** lists the repairs on it; tap one to open it.","تعرض **الأعمال** الإصلاحات عليها؛ اضغط أيًّا منها لفتحه."]
   ],
   tips: [
-    ["You see only the equipment at your own place (drivers: the vehicles). Costs are not shown here.","ترى فقط المعدات في موقعك (والسائق المركبات). ولا تظهر التكاليف هنا."]
+    ["Costs are not shown here.","لا تظهر التكاليف هنا."]
   ],
 });
 H("hr/requests", "*", {

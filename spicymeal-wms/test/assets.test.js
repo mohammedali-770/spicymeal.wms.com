@@ -93,7 +93,8 @@ test('assets: a reported breakdown puts it out of order; starting the job puts i
   assert.equal(A.listAssets(db, awjam).length, 0);
   assert.equal(A.findByCode(db, jish, 'eq-0001').id, fryer.id);
   assert.equal(A.findByCode(db, jish, `https://erp.example.com/#/assets/${fryer.id}`).id, fryer.id);
-  assert.throws(() => A.findByCode(db, awjam, 'EQ-0001'), /not at your place/);
+  // a label scanned at another branch still opens its simple page (the register may be behind on a move)
+  assert.equal(A.findByCode(db, awjam, 'EQ-0001').id, fryer.id);
 });
 
 test('assets: accounts see cost, depreciation and book value next to maintenance spend, and where the two disagree', () => {
@@ -226,4 +227,59 @@ test('assets: the register totals add up after one is sold, and a retired asset 
   const t = A.register(db, acc).totals;
   assert.equal(t.cost_h, 1200000);
   assert.equal(t.cost_h - t.accumulated_h, t.book_value_h);
+});
+
+test('assets: a scanned label lets any login, an employee login too, report a problem without seeing costs', () => {
+  const { db, sup, tech, jish, awjam, branch } = setup();
+  db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) VALUES ('TEST employee', 'test.emp.scan', 'x', 'EMPLOYEE', 0)").run();
+  const emp = db.prepare("SELECT * FROM users WHERE email='test.emp.scan'").get();
+  const fridge = A.saveAsset(db, sup, null, { name: 'Fridge 3', kind: 'EQUIPMENT', category: 'FRIDGE', brand: 'True', model: 'T-49', location_type: 'BRANCH',
+    branch_id: branch('Jish'), purchase_date: '2025-01-10', warranty_until: S.addDays(D, 100), notes: 'TEST bought with the shop fit-out' });
+
+  // the simple page: what it is and where, nothing about money, supplier, purchase, warranty or history
+  const v = A.scanView(db, emp, fridge.id);
+  assert.equal(v.code, fridge.code);
+  assert.equal(v.branch_name, 'Jish');
+  assert.equal(v.can_report, true);
+  for (const k of ['cost_h', 'work_h', 'parts_h', 'supplier_name', 'purchase_date', 'warranty_until', 'notes', 'history', 'jobs_list', 'books']) assert.equal(v[k], undefined, k);
+  assert.throws(() => A.getAsset(db, emp, fridge.id));   // the full page stays closed to an employee
+
+  // the report is made where the register keeps it, reaches the supervisor and, when it has stopped, puts it out of order
+  assert.throws(() => A.reportProblem(db, emp, fridge.id, { title: ' ' }), /Describe the problem/);
+  const r = A.reportProblem(db, emp, fridge.id, { title: 'Not cooling', description: 'Since this morning', asset_down: '1' });
+  const job = db.prepare('SELECT * FROM maint_jobs WHERE id=?').get(r.id);
+  assert.equal(job.location_type, 'BRANCH');
+  assert.equal(job.branch_id, branch('Jish'));
+  assert.equal(job.asset_id, fridge.id);
+  assert.equal(job.requested_by, emp.id);
+  assert.equal(job.category, 'HARDWARE');
+  assert.equal(job.kind, 'REQUEST');
+  assert.equal(A.getAsset(db, sup, fridge.id).status, 'OUT_OF_ORDER');
+  const toSup = db.prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC').get(sup.id);
+  assert.match(toSup.title, /New maintenance request/);
+  assert.equal(toSup.link, `#/maintenance/${r.id}`);
+
+  // scanning again shows it is already reported, to anyone, the branch it is at and another branch too
+  assert.deepEqual(A.scanView(db, emp, fridge.id).requests.map((x) => [x.number, x.mine]), [[r.number, true]]);
+  assert.equal(A.scanView(db, jish, fridge.id).requests[0].mine, false);
+  assert.equal(A.scanView(db, awjam, fridge.id).requests.length, 1);
+  assert.equal(M.listJobs(db, jish, {}).some((j) => j.id === r.id), true, 'the branch follows it with its other requests');
+
+  // done: the employee is told, and the notification opens the equipment page they can see (not the job page)
+  M.updateJob(db, sup, r.id, { tech_id: tech.id });
+  M.startJob(db, tech, r.id);
+  M.finishJob(db, tech, r.id, { work_note: 'New fan motor' });
+  M.closeJob(db, sup, r.id, {});
+  const toEmp = db.prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC').get(emp.id);
+  assert.match(toEmp.title, /done/);
+  assert.equal(toEmp.link, `#/assets/${fridge.id}`);
+  const after = A.scanView(db, emp, fridge.id);
+  assert.equal(after.status, 'IN_SERVICE');
+  assert.deepEqual(after.requests.map((x) => x.status), ['CLOSED'], 'their own report stays in view for a month');
+  assert.equal(A.scanView(db, jish, fridge.id).requests.length, 0, 'closed reports of others are not listed');
+
+  // a retired one takes no reports
+  A.changeStatus(db, sup, fridge.id, { status: 'RETIRED', note: 'TEST scrapped' });
+  assert.equal(A.scanView(db, emp, fridge.id).can_report, false);
+  assert.throws(() => A.reportProblem(db, emp, fridge.id, { title: 'Still broken' }), /retired/);
 });
