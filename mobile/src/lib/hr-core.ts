@@ -145,7 +145,11 @@ export function hrRoute(href: string, role: string | undefined): NativeRoute | n
   if ((m = path.match(/^#\/hr\/letters\/(\d+)$/))) return { pathname: '/me/letter/[id]', params: { id: m[1] } };
   if (path === '#/hr/payslip' && query.run) return { pathname: '/me/payslips', params: { run: query.run, ...(query.staff ? { staff: query.staff } : {}) } };
   if (path === '#/me/leave' && query.staff) return { pathname: '/me/leave', params: { staff: query.staff } };
+  if ((m = path.match(/^#\/hr\/reviews\/(\d+)$/))) return { pathname: '/hr/review/[id]', params: { id: m[1] } };
+  if ((m = path.match(/^#\/(?:hr|me)\/warnings\/(\d+)$/))) return { pathname: '/hr/warning/[id]', params: { id: m[1] } };
+  if (path === '#/hr/reviews') return { pathname: '/hr/reviews' };
   if (path === '#/hr') return { pathname: '/office', params: { view: 'hr' } };
+  if (path === '#/hr/swaps') return { pathname: '/me/swaps' };
   if (path === '#/hr/board') return { pathname: '/hr/board', params: query };
   if (path === '#/hr/requests') return { pathname: '/hr/requests', params: query };
   if (path === '#/hr/people') return { pathname: '/hr/people', params: query };

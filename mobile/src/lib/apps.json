@@ -532,6 +532,7 @@
     "me/clock",
     "me/attendance",
     "me/leave",
+    "me/swaps",
     "me/payslips",
     "me/requests"
    ]
@@ -545,7 +546,9 @@
     "hr",
     "hr/board",
     "hr/requests",
+    "hr/swaps",
     "hr/people",
+    "hr/reviews",
     "hr/attendance",
     "hr/leave-setup",
     "hr/payroll",
