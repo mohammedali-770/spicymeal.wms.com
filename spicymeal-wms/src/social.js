@@ -62,7 +62,7 @@ function connections(db, user, base = null) {
   const k = NET.keys(), w = require('./whatsapp').internal.env(), s = settings(db), AI = require('./ai');
   return {
     is_admin: user.role === ADM, settings: s, ai_ready: AI.usable(db, 'social'),
-    keys: { INSTAGRAM_APP_ID: !!k.ig_id, INSTAGRAM_APP_SECRET: !!k.ig_secret, INSTAGRAM_VERIFY_TOKEN: !!k.ig_verify, GOOGLE_BUSINESS_CLIENT_ID: !!k.gg_id, GOOGLE_BUSINESS_CLIENT_SECRET: !!k.gg_secret,
+    keys: { INSTAGRAM_APP_ID: !!k.ig_id, INSTAGRAM_APP_SECRET: !!k.ig_secret, INSTAGRAM_LOGIN_CONFIG_ID: !!k.ig_config, INSTAGRAM_VERIFY_TOKEN: !!k.ig_verify, GOOGLE_BUSINESS_CLIENT_ID: !!k.gg_id, GOOGLE_BUSINESS_CLIENT_SECRET: !!k.gg_secret,
       WHATSAPP_TOKEN: !!w.token, WHATSAPP_PHONE_NUMBER_ID: !!w.phone_id, WHATSAPP_APP_SECRET: !!w.app_secret, WHATSAPP_VERIFY_TOKEN: !!w.verify_token },
     accounts: db.prepare(`SELECT a.id, a.platform, a.name, a.active, a.expires_at, a.last_ok_at, a.last_error, a.connected_at, u.name connected_by
       FROM social_accounts a LEFT JOIN users u ON u.id=a.connected_by WHERE a.active=1 ORDER BY a.platform, a.id`).all(),
@@ -298,7 +298,7 @@ async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOp
   if (t0.platform === 'WHATSAPP') {
     const x = await wa.internal.post(fetchImpl, we, t0.channel_ref, { messaging_product: 'whatsapp', recipient_type: 'individual', to: t0.customer_ref, type: 'text', text: { body, preview_url: true } });
     r = { ok: x.ok, unknown: !x.ok && x.retry, error: x.err }; ext = x.wamid;
-  } else if (t0.platform === 'GOOGLE') { r = await NET.gg.reply(fetchImpl, token, t0.external_id, body); ext = 'reply'; } else if (isPrivate) { r = await NET.ig.privateReply(fetchImpl, token, t0.external_id, body); ext = r.body.message_id; } else if (t0.kind === 'DM') { r = await NET.ig.sendDm(fetchImpl, token, t0.customer_ref, body); ext = r.body.message_id; } else { r = await NET.ig.replyComment(fetchImpl, token, t0.external_id, body); ext = r.body.id; }
+  } else if (t0.platform === 'GOOGLE') { r = await NET.gg.reply(fetchImpl, token, t0.external_id, body); ext = 'reply'; } else if (isPrivate) { r = await NET.ig.privateReply(fetchImpl, token, acc.external_id, t0.external_id, body); ext = r.body.message_id; } else if (t0.kind === 'DM') { r = await NET.ig.sendDm(fetchImpl, token, acc.external_id, t0.customer_ref, body); ext = r.body.message_id; } else { r = await NET.ig.replyComment(fetchImpl, token, t0.external_id, body); ext = r.body.id; }
   const error = r.ok ? null : r.unknown ? 'Could not confirm that it was sent. Check on the platform before sending it again.' : r.error;
   db.tx(() => {
     if (r.ok) {
@@ -392,7 +392,7 @@ function receiveInstagram(db, raw, signature, env = process.env) {
     const a = db.prepare("SELECT * FROM social_accounts WHERE platform='INSTAGRAM' AND active=1 AND external_id=?").get(String(en?.id ?? ''));
     if (!a) continue;
     for (const ch of Array.isArray(en.changes) ? en.changes.slice(0, 100) : []) {
-      const c = ch?.value;
+      const v = ch?.value, c = v && { ...v, id: v.comment_id || v.id }; // Unified login names it comment_id
       if (ch?.field !== 'comments' || !c?.id || typeof c.text !== 'string') continue;
       const m = igMsg(a, { ...c, timestamp: c.timestamp || en.time });
       if (c.parent_id) {
@@ -419,10 +419,11 @@ function receiveInstagram(db, raw, signature, env = process.env) {
   }
   return out;
 }
+const ended = (r) => (r.code === 190 ? RECONNECT : r.error); // 190: Meta no longer accepts this access
 async function syncInstagram(db, a, token, fetchImpl) {
   let added = 0;
-  const md = await NET.ig.media(fetchImpl, token);
-  if (!md.ok) return { error: md.error, added };
+  const md = await NET.ig.media(fetchImpl, token, a.external_id);
+  if (!md.ok) return { error: ended(md), added };
   for (const media of md.body.data || []) for (const c of media.comments?.data || []) {
     if (!c?.id) continue;
     const own = igMsg(a, c);
@@ -431,8 +432,8 @@ async function syncInstagram(db, a, token, fetchImpl) {
     // a comment that came by webhook has no post yet
     db.prepare("UPDATE social_threads SET post_url=?, post_text=? WHERE platform='INSTAGRAM' AND kind='COMMENT' AND external_id=? AND post_url IS NULL").run(cut(media.permalink, 500), cut(media.caption, 500), String(c.id));
   }
-  const ch = await NET.ig.chats(fetchImpl, token);
-  if (!ch.ok) return { error: ch.error, added };
+  const ch = await NET.ig.chats(fetchImpl, token, a.external_id);
+  if (!ch.ok) return { error: ended(ch), added };
   for (const cv of ch.body.data || []) {
     const msgs = (cv.messages?.data || []).filter((m) => m?.id && m.from?.id).sort((x, y) => Date.parse(x.created_time) - Date.parse(y.created_time));
     let who = null;

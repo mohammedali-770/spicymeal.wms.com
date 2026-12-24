@@ -2,8 +2,10 @@
 // The Customer Inbox's connections to Instagram and Google Business Profile: signing in, keeping the access alive, and every
 // call to their servers. Nothing here decides what to answer; see social.js (people) and socialai.js (Claude).
 //
-// - The app's own ids and secrets are server settings: INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_VERIFY_TOKEN,
-//   GOOGLE_BUSINESS_CLIENT_ID, GOOGLE_BUSINESS_CLIENT_SECRET.
+// - The app's own ids and secrets are server settings: INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (the Meta app's own id and
+//   secret), INSTAGRAM_LOGIN_CONFIG_ID, INSTAGRAM_VERIFY_TOKEN, GOOGLE_BUSINESS_CLIENT_ID, GOOGLE_BUSINESS_CLIENT_SECRET.
+// - Instagram uses Meta's "Unified login", the only one new Meta apps can use: the permissions are in the login configuration at
+//   Meta, and every call names the Instagram account, because /me is a system user there.
 // - The access each platform gives after the sign-in is stored encrypted. The key is SOCIAL_TOKEN_KEY (64 hex characters)
 //   or, when that is not set, derived from CRON_SECRET. Tokens never go to the browser and are never logged.
 const crypto = require('node:crypto');
@@ -11,8 +13,7 @@ const S = require('./services');
 const { AppError, bad, now } = S;
 const LWA = require('./lwauth');
 
-const IG = 'https://graph.instagram.com', IGV = 'v25.0';
-const IG_SCOPES = ['instagram_business_basic', 'instagram_business_manage_comments', 'instagram_business_manage_messages'];
+const IG = 'https://graph.facebook.com/v27.0';
 const GG = 'https://mybusiness.googleapis.com/v4';
 const GG_SCOPE = 'https://www.googleapis.com/auth/business.manage';
 const PENDING_MS = 10 * 60e3;
@@ -20,7 +21,7 @@ const LABEL = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Business Profile' };
 
 function keys(e = process.env) {
   const v = (k) => String(e[k] || '').trim();
-  return { ig_id: v('INSTAGRAM_APP_ID'), ig_secret: v('INSTAGRAM_APP_SECRET'), ig_verify: v('INSTAGRAM_VERIFY_TOKEN'),
+  return { ig_id: v('INSTAGRAM_APP_ID'), ig_secret: v('INSTAGRAM_APP_SECRET'), ig_config: v('INSTAGRAM_LOGIN_CONFIG_ID'), ig_verify: v('INSTAGRAM_VERIFY_TOKEN'),
     gg_id: v('GOOGLE_BUSINESS_CLIENT_ID'), gg_secret: v('GOOGLE_BUSINESS_CLIENT_SECRET') };
 }
 
@@ -50,8 +51,9 @@ async function call(fetchImpl, url, { method = 'GET', token = null, json, form, 
   try { res = await fetchImpl(url, { method, headers, body, signal: AbortSignal.timeout(timeout) }); } catch { return { ok: false, unknown: true, status: 0, body: {}, error: 'The platform did not answer' }; }
   const b = await res.json().catch(() => ({}));
   const said = typeof b.error === 'object' ? b.error?.message : b.error_message || b.error_description || b.error;
-  return { ok: res.ok && !b.error, unknown: res.status >= 500, status: res.status, body: b, error: res.ok && !b.error ? null : String(said || `HTTP ${res.status}`).slice(0, 300) };
+  return { ok: res.ok && !b.error, code: b.error?.code, unknown: res.status >= 500, status: res.status, body: b, error: res.ok && !b.error ? null : String(said || `HTTP ${res.status}`).slice(0, 300) };
 }
+const enc = encodeURIComponent;
 const q = (o) => new URLSearchParams(o).toString();
 
 /* ---------- signing in ---------- */
@@ -65,12 +67,12 @@ function platformOf(p) {
 /** The platform's sign-in address for the administrator's browser. */
 function start(db, user, p, redirectUri, e = process.env) {
   const P = platformOf(p), k = keys(e);
-  if (P === 'INSTAGRAM' ? !(k.ig_id && k.ig_secret) : !(k.gg_id && k.gg_secret)) throw new AppError(409, `The keys of ${LABEL[P]} are not on the server yet`);
+  if (P === 'INSTAGRAM' ? !(k.ig_id && k.ig_secret && k.ig_config) : !(k.gg_id && k.gg_secret)) throw new AppError(409, `The keys of ${LABEL[P]} are not on the server yet`);
   const state = crypto.randomBytes(32).toString('hex');
   db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
     .run(stateKey(P), JSON.stringify({ state: hash(state), user_id: user.id, redirect: redirectUri, until: Date.now() + PENDING_MS }));
   return { url: P === 'INSTAGRAM'
-    ? `https://www.instagram.com/oauth/authorize?${q({ client_id: k.ig_id, redirect_uri: redirectUri, response_type: 'code', scope: IG_SCOPES.join(','), state })}`
+    ? `https://www.facebook.com/dialog/oauth?${q({ client_id: k.ig_id, config_id: k.ig_config, redirect_uri: redirectUri, response_type: 'code', override_default_response_type: 'true', prompt: 'login', state })}`
     : `https://accounts.google.com/o/oauth2/v2/auth?${q({ client_id: k.gg_id, redirect_uri: redirectUri, response_type: 'code', scope: GG_SCOPE, access_type: 'offline', prompt: 'consent', state })}` };
 }
 /** The browser came back. The one-time state proves that an administrator pressed Connect. { ok, reason, user_id, platform } */
@@ -97,17 +99,21 @@ function saveAccount(db, P, a, userId) {
 const inSecs = (s, dflt) => new Date(Date.now() + (Number(s) > 0 ? Number(s) : dflt) * 1000).toISOString();
 
 async function finishInstagram(db, code, pend, k, fetchImpl, e) {
-  const t = await call(fetchImpl, 'https://api.instagram.com/oauth/access_token', { method: 'POST', form: { client_id: k.ig_id, client_secret: k.ig_secret, grant_type: 'authorization_code', redirect_uri: pend.redirect, code } });
-  const short = t.body.access_token || t.body.data?.[0]?.access_token;
-  if (!t.ok || !short) return { ok: false, reason: 'token' };
-  const l = await call(fetchImpl, `${IG}/access_token?${q({ grant_type: 'ig_exchange_token', client_secret: k.ig_secret, access_token: short })}`);
-  if (!l.ok || !l.body.access_token) return { ok: false, reason: 'token' };
-  const me = await call(fetchImpl, `${IG}/${IGV}/me?fields=user_id,username`, { token: l.body.access_token });
-  if (!me.ok || !(me.body.user_id || me.body.id)) return { ok: false, reason: 'account' };
-  saveAccount(db, 'INSTAGRAM', { external_id: String(me.body.user_id || me.body.id), name: me.body.username, token_enc: seal(db, l.body.access_token, e), expires_at: inSecs(l.body.expires_in, 60 * 86400) }, pend.user_id);
-  // new comments and messages are also pushed to the server; the regular check finds them without this too
-  const sub = await call(fetchImpl, `${IG}/${IGV}/me/subscribed_apps?${q({ subscribed_fields: 'comments,messages' })}`, { method: 'POST', token: l.body.access_token });
-  return { ok: true, pushed: sub.ok };
+  const t = await call(fetchImpl, `${IG}/oauth/access_token?${q({ client_id: k.ig_id, client_secret: k.ig_secret, redirect_uri: pend.redirect, code })}`);
+  const token = t.body.access_token;
+  if (!t.ok || !token) return { ok: false, reason: 'token' };
+  const list = await call(fetchImpl, `${IG}/me/assigned_instagram_accounts?${q({ fields: 'id,username', limit: '25' })}`, { token });
+  const accounts = (Array.isArray(list.body.data) ? list.body.data : []).filter((x) => x?.id);
+  if (!list.ok || !accounts.length) return { ok: false, reason: 'account' };
+  let pushed = true;
+  for (const x of accounts) {
+    // the access has no end date unless the login configuration at Meta gives it one
+    saveAccount(db, 'INSTAGRAM', { external_id: String(x.id), name: x.username, token_enc: seal(db, token, e), expires_at: Number(t.body.expires_in) > 0 ? inSecs(t.body.expires_in) : null }, pend.user_id);
+    // new comments and messages are also pushed to the server; the regular check finds them without this too
+    const sub = await call(fetchImpl, `${IG}/${enc(x.id)}/subscribed_apps?${q({ subscribed_fields: 'comments,messages' })}`, { method: 'POST', token });
+    pushed = pushed && sub.ok;
+  }
+  return { ok: true, pushed };
 }
 async function finishGoogle(db, code, pend, k, fetchImpl, e) {
   const t = await call(fetchImpl, 'https://oauth2.googleapis.com/token', { method: 'POST', form: { client_id: k.gg_id, client_secret: k.gg_secret, grant_type: 'authorization_code', redirect_uri: pend.redirect, code } });
@@ -151,12 +157,7 @@ async function tokenOf(db, a, { fetchImpl = globalThis.fetch, env: e = process.e
     const r = await call(fetchImpl, 'https://oauth2.googleapis.com/token', { method: 'POST', form: { client_id: k.gg_id, client_secret: k.gg_secret, grant_type: 'refresh_token', refresh_token: refresh } });
     return r.ok && r.body.access_token ? store(r.body.access_token, r.body.expires_in, 3600) : null;
   }
-  if (!tok || left <= 0) return null;
-  if (left < 10 * 864e5) { // Instagram's access lasts 60 days and can be renewed before it ends
-    const r = await call(fetchImpl, `${IG}/refresh_access_token?${q({ grant_type: 'ig_refresh_token', access_token: tok })}`);
-    if (r.ok && r.body.access_token) return store(r.body.access_token, r.body.expires_in, 60 * 86400);
-  }
-  return tok;
+  return tok && (!a.expires_at || left > 0) ? tok : null; // Instagram: no renewal, only a new sign-in
 }
 async function disconnect(db, id, { fetchImpl = globalThis.fetch, env: e = process.env } = {}) {
   const a = db.prepare('SELECT * FROM social_accounts WHERE id=?').get(S.id(id, 'account'));
@@ -168,16 +169,15 @@ async function disconnect(db, id, { fetchImpl = globalThis.fetch, env: e = proce
 }
 
 /* ---------- reading and answering ---------- */
-const enc = encodeURIComponent;
 const ig = {
-  media: (f, token) => call(f, `${IG}/${IGV}/me/media?${q({ limit: '25', fields: 'id,caption,permalink,comments_count,comments.limit(50){id,text,timestamp,username,from,hidden,replies.limit(25){id,text,timestamp,username,from}}' })}`, { token }),
-  comment: (f, token, id) => call(f, `${IG}/${IGV}/${enc(id)}?fields=id,text,timestamp,username,from,media{id,caption,permalink}`, { token }),
-  chats: (f, token) => call(f, `${IG}/${IGV}/me/conversations?${q({ platform: 'instagram', limit: '20', fields: 'id,updated_time,messages.limit(20){id,created_time,from,to,message}' })}`, { token }),
-  person: (f, token, id) => call(f, `${IG}/${IGV}/${enc(id)}?fields=name,username`, { token }),
-  sendDm: (f, token, to, text) => call(f, `${IG}/${IGV}/me/messages`, { method: 'POST', token, json: { recipient: { id: to }, message: { text } } }),
-  privateReply: (f, token, commentId, text) => call(f, `${IG}/${IGV}/me/messages`, { method: 'POST', token, json: { recipient: { comment_id: commentId }, message: { text } } }),
-  replyComment: (f, token, id, text) => call(f, `${IG}/${IGV}/${enc(id)}/replies`, { method: 'POST', token, json: { message: text } }),
-  hide: (f, token, id, on) => call(f, `${IG}/${IGV}/${enc(id)}?hide=${on ? 'true' : 'false'}`, { method: 'POST', token }),
+  media: (f, token, us) => call(f, `${IG}/${enc(us)}/media?${q({ limit: '25', fields: 'id,caption,permalink,comments_count,comments.limit(50){id,text,timestamp,username,from,hidden,replies.limit(25){id,text,timestamp,username,from}}' })}`, { token }),
+  comment: (f, token, id) => call(f, `${IG}/${enc(id)}?fields=id,text,timestamp,username,from,media{id,caption,permalink}`, { token }),
+  chats: (f, token, us) => call(f, `${IG}/${enc(us)}/conversations?${q({ platform: 'instagram', limit: '20', fields: 'id,updated_time,messages.limit(20){id,created_time,from,to,message}' })}`, { token }),
+  person: (f, token, id) => call(f, `${IG}/${enc(id)}?fields=name,username`, { token }),
+  sendDm: (f, token, us, to, text) => call(f, `${IG}/${enc(us)}/messages`, { method: 'POST', token, json: { recipient: { id: to }, message: { text } } }),
+  privateReply: (f, token, us, commentId, text) => call(f, `${IG}/${enc(us)}/messages`, { method: 'POST', token, json: { recipient: { comment_id: commentId }, message: { text } } }),
+  replyComment: (f, token, id, text) => call(f, `${IG}/${enc(id)}/replies`, { method: 'POST', token, json: { message: text } }),
+  hide: (f, token, id, on) => call(f, `${IG}/${enc(id)}?hide=${on ? 'true' : 'false'}`, { method: 'POST', token }),
 };
 const RESOURCE = /^accounts\/[\w-]+\/locations\/[\w-]+(\/reviews\/[\w-]+)?$/;
 const gg = {
