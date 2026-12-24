@@ -5,7 +5,7 @@ H("inbox", "*", {
   what: ["Your conversations. A request stays open until it is marked done; a message just tells or asks.","محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط."],
   steps: [
     ["Press **New request** or **New message**. On a computer, the **+** beside the bell also starts a request.","اضغط **طلب جديد** أو **رسالة جديدة**. على الكمبيوتر، زر **+** بجانب الجرس يبدأ طلبًا أيضًا."],
-    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **محفوظ جانبًا**.",".ib-bar .seg"],
+    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **مؤرشف**.",".ib-bar .seg"],
     ["Type in **Search** and press Enter; **Show all** clears it.","اكتب في **بحث** واضغط Enter؛ و**عرض الكل** يلغي البحث.",".ib-search"],
     ["Badges show **Urgent**, **Due today** or **Late**, and who has a request: **With you** or **Anyone can take it**.","الشارات تبيّن **عاجل** أو **مستحق اليوم** أو **متأخر**، ومع من الطلب: **لديك** أو **يمكن لأي شخص استلامه**."],
     ["Tap a line to open it; a number on it means new replies.","اضغط على السطر لفتحه؛ والرقم عليه يعني وجود ردود جديدة."]
@@ -40,7 +40,7 @@ H("inbox/:id", "*", {
     ["**Mark done** closes it (optional note); **Pass on** hands it to another person or team.","**تم الإنجاز** يغلقه (مع ملاحظة اختيارية)؛ و**تحويل** يسلّمه إلى شخص أو فريق آخر."],
     ["**Cancel request** is for the one who asked; **Open again** reopens a closed request.","**إلغاء الطلب** متاح لصاحب الطلب؛ و**إعادة فتح** يعيد فتح طلب مغلق."],
     ["In a message, **Add people** brings others in; they see everything written so far.","في الرسالة، **إضافة أشخاص** يُدخل آخرين؛ ويرون كل ما كُتب من قبل.","[data-act=\"add\"]"],
-    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**ضعه جانبًا** يخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
+    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**أرشفة** تخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
     ["**Open the page this is about** opens the linked screen.","**فتح الصفحة المعنية** يفتح الشاشة المرتبطة."]
   ],
   tips: [
@@ -143,7 +143,7 @@ H("losses", "ACCOUNTANT CFO ADMIN", {
   ],
   tips: [
     ["Lines without a cost price count as zero; the accountant can set them under **Item Costs**.","البنود التي ليس لها سعر تكلفة تُحسب صفرًا؛ ويمكن للمحاسب تحديدها في **تكاليف الأصناف**."],
-    ["Only the warehouse and factory managers record write-offs and returns.","مدير المستودع ومدير المصنع فقط يسجّلان الإتلاف والمرتجعات."]
+    ["Only the warehouse and factory managers record write-offs and returns.","مدير المستودع ومدير المصنع فقط يسجّلان الشطب والمرتجعات."]
   ],
 });
 H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
@@ -180,11 +180,11 @@ H("yield-check", "FACTORY ACCOUNTANT CFO ADMIN", {
     ["Choose **From** and **To** and tap **Show**. The last 30 days are shown at first.","اختر **من** و**إلى** واضغط **عرض**. تظهر آخر 30 يومًا في البداية.","#yf"],
     ["The badge beside it says how many batches used more than 5% over the recipe.","تبيّن الشارة بجانبها عدد الدفعات التي استهلكت أكثر من الوصفة بنسبة تزيد على 5%."],
     ["**Raw material: used against recipe** totals each raw item: used, expected, difference and %.","**المواد الخام: المستخدم مقابل الوصفة** يجمع لكل مادة: المستخدم، والمتوقع، والفرق، والنسبة."],
-    ["**Batches** lists each batch with what it produced, what it used against the recipe, **Yield by weight** and the **Check** result.","**الدفعات** تعرض كل دفعة مع ما أنتجته، وما استهلكته مقابل الوصفة، و**الإنتاجية بالوزن**، ونتيجة **التدقيق**."],
+    ["**Batches** lists each batch with what it produced, what it used against the recipe, **Yield by weight** and the **Check** result.","**الدفعات** تعرض كل دفعة مع ما أنتجته، وما استهلكته مقابل الوصفة، و**المردود بالوزن**، ونتيجة **التدقيق**."],
     ["Tap **Print / PDF** to print.","اضغط **طباعة / PDF** للطباعة.","[data-print]"]
   ],
   tips: [
-    ["Yield by weight = kg produced ÷ kg of raw material, when both were entered.","الإنتاجية بالوزن = الكيلوغرامات المنتجة ÷ كيلوغرامات المواد الخام، عند إدخال الوزنين."],
+    ["Yield by weight = kg produced ÷ kg of raw material, when both were entered.","المردود بالوزن = الكيلوغرامات المنتجة ÷ كيلوغرامات المواد الخام، عند إدخال الوزنين."],
     ["Batches of products without a recipe show **No recipe** and cannot be checked.","دفعات المنتجات التي بلا وصفة يظهر عليها **بدون وصفة** ولا يمكن فحصها."]
   ],
 });
@@ -214,7 +214,7 @@ H("_intro", "CFO", {
     ["Look at **Dashboard** and **Branch Scorecard** for the overall picture.","راجع **لوحة المتابعة** و**تقييم الفروع** لرؤية الصورة العامة."],
     ["Set the monthly figures in **Budgets** and compare spending with them.","حدّد أرقام الشهر في **الميزانيات** وقارن الصرف بها."],
     ["After each month, close the bank month in **Reconciliation**.","بعد كل شهر، أغلق شهر البنك من **المطابقة**."],
-    ["The books keep themselves: open the **Books Dashboard**, **Balance Sheet** or **Profit & Loss** at any time; post the journals accounts send you and record the VAT return.","الدفاتر تُحدَّث تلقائيًا: افتح **لوحة الدفاتر** أو **الميزانية العمومية** أو **الأرباح والخسائر** في أي وقت؛ ورحّل القيود التي يرسلها المحاسب وسجّل إقرار الضريبة."]
+    ["The books keep themselves: open the **Books Dashboard**, **Balance Sheet** or **Profit & Loss** at any time; post the journals accounts send you and record the VAT return.","الدفاتر تُحدَّث تلقائيًا: افتح **لوحة الدفاتر** أو **قائمة المركز المالي** أو **الأرباح والخسائر** في أي وقت؛ ورحّل القيود التي يرسلها المحاسب وسجّل إقرار الضريبة."]
   ],
   tips: [
     ["Payments above the limit also need the administrator to approve them before you can mark them as paid.","الدفعات التي تتجاوز الحد تحتاج اعتماد مدير النظام قبل أن تحددها كمدفوعة."]
@@ -343,7 +343,7 @@ H("requests/:id", "CFO", {
   ],
 });
 H("yield", "ACCOUNTANT CFO", {
-  title: ["Factory Yield","إنتاجية المصنع"],
+  title: ["Factory Yield","مردود المصنع"],
   what: ["How much the factory produced from the raw items it used, and at what cost.","كم أنتج المصنع من المواد الخام التي استخدمها، وبأي تكلفة."],
   steps: [
     ["Choose **From** and **To**, then press **Show**.","اختر **من** و**إلى**، ثم اضغط **عرض**.","#yf"],
@@ -383,7 +383,7 @@ H("budgets", "CFO", {
   ],
   tips: [
     ["A budget stays the same in the following months until you change it.","تبقى الميزانية كما هي في الأشهر التالية حتى تغيّرها."],
-    ["Spent means priced deliveries received and maintenance jobs finished, before VAT. On order is what approved purchase orders still have to deliver.","المصروف هو الاستلامات المسعّرة وأعمال الصيانة المنتهية قبل الضريبة. وقيد الطلب هو ما لم يُسلَّم بعد من أوامر الشراء الموافق عليها."]
+    ["Spent means priced deliveries received and maintenance jobs finished, before VAT. On order is what approved purchase orders still have to deliver.","المصروف هو الاستلامات المسعّرة وأوامر عمل الصيانة المنتهية قبل الضريبة. وقيد الطلب هو ما لم يُسلَّم بعد من أوامر الشراء الموافق عليها."]
   ],
 });
 H("statement-check", "ACCOUNTANT CFO", {
@@ -431,7 +431,7 @@ H("settings", "CFO", {
   what: ["See the company details, our bank accounts and the suppliers. Only the accountant can change them.","اطّلع على بيانات الشركة وحساباتنا البنكية والموردين. المحاسب وحده يغيّرها."],
   steps: [
     ["Read the company name, VAT rate and company bank accounts.","اقرأ اسم الشركة ونسبة الضريبة والحسابات البنكية للشركة."],
-    ["Look through the suppliers and their payment terms and bank details.","راجع الموردين وشروط الدفع والبيانات البنكية لكل منهم."],
+    ["Look through the suppliers and their payment terms and bank details.","راجع الموردين ومدة السداد والبيانات البنكية لكل منهم."],
     ["Ask the accountant to correct anything wrong before you pay.","اطلب من المحاسب تصحيح أي خطأ قبل الدفع."]
   ],
   tips: [],
@@ -621,7 +621,7 @@ H("expense-categories", "ACCOUNTANT CFO", {
 });
 H("bank", "ACCOUNTANT CFO", {
   title: ["Bank Statement","كشف الحساب البنكي"],
-  what: ["The lines from our bank statements; match each one to a payment or set it aside.","حركات كشوف البنك؛ طابق كل حركة مع دفعة أو نحّها جانبًا."],
+  what: ["The lines from our bank statements; match each one to a payment or set it aside.","حركات كشوف البنك؛ طابق كل حركة مع دفعة أو استبعدها."],
   steps: [
     ["Press **Import a statement** to load the bank file.","اضغط **استيراد كشف** لتحميل ملف البنك."],
     ["Or press **Type in one line** to add one line by hand.","أو اضغط **إدخال حركة يدويًا** لإضافة حركة واحدة.","#bladd"],
@@ -680,7 +680,7 @@ H("bank/reconciliation", "CFO", {
   steps: [
     ["Choose the bank account and the **Month**.","اختر الحساب البنكي و**الشهر**.","#rf"],
     ["Read the tiles and the lists: **On the statement, still to match** and **Recorded as paid, not on a statement**.","اقرأ البطاقات والقوائم: **في الكشف وبانتظار المطابقة** و**مسجل كمدفوع وغير موجود في كشف**."],
-    ["When every line is matched or set aside, press **Close the month**.","عندما تُطابق كل الحركات أو تُنحّى جانبًا، اضغط **إغلاق الشهر**.","#close"],
+    ["When every line is matched or set aside, press **Close the month**.","عندما تُطابق كل الحركات أو تُستبعد، اضغط **إقفال الشهر**.","#close"],
     ["To change a closed month, press **Reopen the month** and write the reason.","لتغيير شهر مُغلق، اضغط **إعادة فتح الشهر** واكتب السبب.","#reopen"],
     ["See the months closed before, and press **Excel** or **Print / PDF**.","اطّلع على الأشهر المُغلقة سابقًا، واضغط **إكسل** أو **طباعة / PDF**."]
   ],
@@ -702,16 +702,16 @@ H("bank/accounts", "CFO", {
 });
 H("bank/lines/:id", "CFO", {
   title: ["Bank line","حركة بنكية"],
-  what: ["Match one bank statement line to the payments it covers, set it aside, or void it.","طابق حركة بنكية مع المدفوعات التي تغطيها، أو نحّها جانبًا، أو ألغِها."],
+  what: ["Match one bank statement line to the payments it covers, set it aside, or void it.","طابق حركة بنكية مع المدفوعات التي تغطيها، أو استبعدها، أو أبطلها."],
   steps: [
     ["Look at the suggested matches and press **Match** on the right one.","راجع المطابقات المقترحة واضغط **مطابقة** على الصحيحة.","#sug"],
     ["For a payment request (approved), press **Match**: it is marked paid with the bank line date and reference, and its invoices show as paid.","لطلب دفع (معتمد)، اضغط **مطابقة**: يُسجّل مدفوعًا بتاريخ الحركة البنكية ومرجعها، وتظهر فواتيره مدفوعة."],
     ["For money in from a customer, press **Match** on the invoice: the money received is recorded and pays that invoice first, then the oldest.","للمبلغ الوارد من عميل، اضغط **مطابقة** على الفاتورة: يُسجّل المبلغ المستلم ويسدد تلك الفاتورة أولًا ثم الأقدم."],
     ["For a due payment, enter the amount; the payment is recorded on the bank line date.","للدفعة المستحقة، أدخل المبلغ؛ وتُسجّل الدفعة بتاريخ الحركة البنكية."],
     ["If it is not suggested, search for it, then press **Back to suggestions**.","إذا لم تظهر في المقترحات، ابحث عنها، ثم اضغط **العودة إلى الاقتراحات**.","#sf"],
-    ["Press **Set it aside** or **Set the rest aside** with what it was for; **Bring back for matching** undoes it.","اضغط **ضعه جانبًا** أو **تنحية الباقي جانبًا** مع ذكر الغرض؛ و**إعادة للمطابقة** تتراجع عنها.","#aside"],
+    ["Press **Set it aside** or **Set the rest aside** with what it was for; **Bring back for matching** undoes it.","اضغط **استبعاده** أو **استبعاد الباقي** مع ذكر الغرض؛ و**إعادة للمطابقة** تتراجع عنها.","#aside"],
     ["Press **Undo the match** with a reason; only the link is removed and the payment stays.","اضغط **إلغاء المطابقة** مع السبب؛ يُزال الربط فقط وتبقى الدفعة."],
-    ["Press **Void this line** if it should not be here; only possible with no matches.","اضغط **إلغاء هذه الحركة** إذا لم يكن مكانها هنا؛ ويمكن ذلك فقط دون مطابقات.","#void"]
+    ["Press **Void this line** if it should not be here; only possible with no matches.","اضغط **إبطال هذه الحركة** إذا لم يكن مكانها هنا؛ ويمكن ذلك فقط دون مطابقات.","#void"]
   ],
   tips: [
     ["A payment request is matched only to a line of exactly its total, with nothing else matched on the line. A request waiting for the administrator cannot be matched.","يُطابق طلب الدفع فقط مع حركة تساوي إجماليه تمامًا ولا شيء آخر مطابق عليها. ولا يُطابق طلب بانتظار اعتماد مدير النظام."],
@@ -773,6 +773,26 @@ H("pay-alerts", "ACCOUNTANT CFO ADMIN", {
     ["From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.","من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة."]
   ],
 });
+H("suppliers-import", "CFO", {
+  title: ["Upload Suppliers","رفع الموردين"],
+  what: ["Only the accountant uploads suppliers. You can see the result in **Company & Suppliers**.","المحاسب وحده يرفع الموردين. يمكنك رؤية النتيجة في **الشركة والموردون**."],
+  steps: [
+    ["Open **Company & Suppliers** to see every supplier and their bank details.","افتح **الشركة والموردون** لرؤية كل الموردين وبياناتهم البنكية."]
+  ],
+  tips: [],
+});
+H("opening-balances", "CFO", {
+  title: ["Supplier Opening Balances","أرصدة الموردين الافتتاحية"],
+  what: ["The invoices you still owed when the books started, and how much of them is paid. Accounts keep this list.","الفواتير التي كانت مستحقة عليكم عند بدء الدفاتر، وما دُفع منها. تحتفظ الحسابات بهذه القائمة."],
+  steps: [
+    ["Read the tiles: owed at the start, paid since, and still to pay.","اقرأ البطاقات: المستحق عند البداية، والمدفوع منذ ذلك، والمتبقي."],
+    ["Open **Total per supplier** for the balance of each supplier.","افتح **الإجمالي لكل مورد** لرؤية رصيد كل مورد."],
+    ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
+  ],
+  tips: [
+    ["These invoices are paid only through a payment request that you approve.","لا تُدفع هذه الفواتير إلا من طلب دفع توافق عليه."]
+  ],
+});
 H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
   title: ["Supplier Accounts","حسابات الموردين"],
   what: ["Every supplier with what we owe them, invoices still to check or to request, and what was paid this year.","كل مورد مع المستحق علينا له، والفواتير المتبقية للتدقيق أو للطلب، والمدفوع هذا العام."],
@@ -800,10 +820,10 @@ H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
   ],
 });
 H("maintenance/:id", "CFO", {
-  title: ["Maintenance job","عمل الصيانة"],
-  what: ["See the details, cost and bill status of a maintenance job. This screen is view-only for you.","اطّلع على تفاصيل عمل الصيانة وتكلفته وحالة فاتورته. هذه الشاشة للعرض فقط بالنسبة لك."],
+  title: ["Maintenance job","أمر عمل الصيانة"],
+  what: ["See the details, cost and bill status of a maintenance job. This screen is view-only for you.","اطّلع على تفاصيل أمر عمل الصيانة وتكلفته وحالة فاتورته. هذه الشاشة للعرض فقط بالنسبة لك."],
   steps: [
-    ["Read the status, **Where**, **Technician**, **Contractor** and **Work done:**.","اقرأ الحالة و**أين** و**الفني** و**المقاول** و**العمل المنجز:**."],
+    ["Read the status, **Where**, **Technician**, **Contractor** and **Work done:**.","اقرأ الحالة و**المكان** و**الفني** و**المقاول** و**العمل المنجز:**."],
     ["When a cost has been entered, the **Cost** box shows the amount excl. VAT, the contractor invoice number and the bill status.","عند إدخال التكلفة، يعرض مربع **التكلفة** المبلغ بدون الضريبة ورقم فاتورة المقاول وحالة الفاتورة.","#cf"],
     ["**Checked by accounts** shows who checked the bill and when; **Payment request** links to the request that pays it.","يبيّن **دققتها الحسابات** من دقق الفاتورة ومتى، ويفتح **طلب دفع** الطلب الذي يدفعها."],
     ["Read **Notes** and **History** to follow every step of the job.","اقرأ **ملاحظات** و**السجل** لتتابع كل خطوة في العمل.",".hist"],
@@ -813,14 +833,42 @@ H("maintenance/:id", "CFO", {
     ["Costs are entered by the maintenance supervisor or the accountant, and bills are checked by the accountant.","يُدخل التكلفة مشرف الصيانة أو المحاسب، ويدقق المحاسب الفواتير."]
   ],
 });
+H("assets/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
+  what: ["One asset as maintenance and the books both see it: what it was bought for, its depreciation and book value, and everything maintenance has spent on it.","أصل واحد كما تراه الصيانة والدفاتر معًا: سعر شرائه وإهلاكه وقيمته الدفترية، وكل ما صرفته الصيانة عليه."],
+  steps: [
+    ["**In the books (Fixed Assets)** shows its record: **Bought for**, **Depreciated so far**, **Book value** and **Each month**. Tap it to open the fixed asset.","يعرض **في الدفاتر (الأصول الثابتة)** سجله: **سعر الشراء** و**المُهلَك حتى الآن** و**القيمة الدفترية** و**كل شهر**. اضغطه لفتح الأصل الثابت."],
+    ["Below it, **Cost of owning it so far** adds maintenance to the purchase price, and **Maintenance as a share of the cost** shows when repairs cost more than they are worth.","وتحته تجمع **تكلفة امتلاكه حتى الآن** الصيانة مع سعر الشراء، وتبيّن **الصيانة كنسبة من التكلفة** متى تصبح الإصلاحات أغلى من قيمتها."],
+    ["**Maintenance spent by year** and **Jobs** show where the maintenance money went.","يبيّن **ما صُرف على الصيانة حسب السنة** و**الأعمال** أين ذهب مال الصيانة."]
+  ],
+  tips: [
+    ["If it says **Not in Fixed Assets**, accounts can add it under **Fixed Assets** and choose this record as its **Maintenance record**.","إذا ظهر **غير مسجلة في الأصول الثابتة** يمكن للحسابات إضافته في **الأصول الثابتة** واختيار هذا السجل **سجلًا للصيانة**."],
+    ["A warning appears when maintenance retired it but the books still depreciate it: record it as **Sold or written off** under Fixed Assets.","يظهر تنبيه عندما تستبعده الصيانة بينما ما زالت الدفاتر تحسب إهلاكه: سجّله **بيع أو شطب** في الأصول الثابتة."]
+  ],
+});
+H("asset-register", "ACCOUNTANT CFO ADMIN", {
+  title: ["Asset Register","سجل الأصول"],
+  what: ["Every vehicle and piece of equipment with where it is, its state, what it was bought for, its depreciation and book value, and what maintenance has spent on it.","كل مركبة ومعدة مع مكانها وحالتها وسعر شرائها وإهلاكها وقيمتها الدفترية وما صرفته الصيانة عليها."],
+  steps: [
+    ["The tiles give the totals: **Book value**, **Bought for**, **Depreciated so far** and **Maintenance spent** (SAR).","تعرض المربعات الإجماليات: **القيمة الدفترية** و**سعر الشراء** و**المُهلَك حتى الآن** و**ما صُرف على الصيانة** (ريال).",".tiles"],
+    ["**In use** lists what is not retired, **To look at** what needs checking, and **Retired** what maintenance no longer uses.","يعرض **مستخدم** ما لم يُستبعد، و**للمراجعة** ما يحتاج تدقيقًا، و**مستبعدة** ما لم تعد الصيانة تستخدمه.",".seg"],
+    ["Under **To look at**, fix each flag: **Not in Fixed Assets** (add it under Fixed Assets if it should be depreciated), **Retired, still in the books** (record it as sold or written off), **Sold in the books, still in use** (ask maintenance).","في **للمراجعة** عالج كل تنبيه: **غير مسجلة في الأصول الثابتة** (أضفها في الأصول الثابتة إن كانت تُهلك)، و**مستبعدة لكنها ما زالت في الدفاتر** (سجّلها بيعًا أو شطبًا)، و**مباعة في الدفاتر لكنها ما زالت مستخدمة** (اسأل الصيانة)."],
+    ["**Cost of owning it so far** is the purchase price plus maintenance. Tap a row to see the asset with its jobs and depreciation.","**تكلفة امتلاكه حتى الآن** هي سعر الشراء مع الصيانة. اضغط على أي سطر لرؤية الأصل بأعماله وإهلاكه."],
+    ["**Excel** downloads the register and the fixed assets that have no maintenance record.","يُنزّل **إكسل** السجل والأصول الثابتة التي ليس لها سجل صيانة."]
+  ],
+  tips: [
+    ["**In Fixed Assets with no maintenance record**: furniture and fit-out need none. For equipment and vehicles, choose their maintenance record under Fixed Assets so their repairs show here.","**في الأصول الثابتة بدون سجل صيانة**: الأثاث والتجهيزات لا تحتاج سجلًا. أما المعدات والمركبات فاختر سجل صيانتها في الأصول الثابتة لتظهر إصلاحاتها هنا."],
+    ["Small equipment that is charged as an expense, not depreciated, will always show **Not in Fixed Assets**. That is fine.","المعدات الصغيرة التي تُحمَّل مصروفًا ولا تُهلك ستظهر دائمًا **غير مسجلة في الأصول الثابتة**، ولا بأس بذلك."]
+  ],
+});
 H("maint-costs", "CFO ACCOUNTANT", {
   title: ["Maintenance Costs","تكاليف الصيانة"],
-  what: ["What finished maintenance jobs cost in a period, excluding VAT.","تكلفة أعمال الصيانة المنجزة خلال فترة، بدون الضريبة."],
+  what: ["What finished maintenance jobs cost in a period, excluding VAT.","تكلفة أوامر عمل الصيانة المنجزة خلال فترة، بدون الضريبة."],
   steps: [
     ["Pick **From** and **To** dates and tap **Show**; the screen opens on the current month.","اختر تاريخي **من** و**إلى** ثم اضغط **عرض**، وتفتح الشاشة على الشهر الحالي.","#mcf"],
-    ["Read **Total**, **Contractors**, **Own technicians** and **Jobs finished**.","اقرأ **الإجمالي** و**المقاولون** و**الفنيون الداخليون** و**الأعمال المنجزة**.",".summary"],
+    ["Read **Total**, **Contractors**, **Own technicians** and **Jobs finished**.","اقرأ **الإجمالي** و**المقاولون** و**الفنيون الداخليون** و**أوامر العمل المنجزة**.",".summary"],
     ["Compare spending **By type**, **By place**, **By contractor** and **By vehicle / equipment**.","قارن الإنفاق **حسب النوع** و**حسب المكان** و**حسب المقاول** و**حسب المركبة / المعدة**."],
-    ["Tap a row under **Jobs** to see that job.","اضغط على أي سطر تحت **الأعمال** لعرض ذلك العمل."],
+    ["Tap a row under **Jobs** to see that job.","اضغط على أي سطر تحت **أوامر العمل** لعرض أمر العمل."],
     ["Tap **Excel** or **Print / PDF** to share the report.","اضغط **إكسل** أو **طباعة / PDF** لمشاركة التقرير.","[data-xlsx]"]
   ],
   tips: [
@@ -830,9 +878,9 @@ H("maint-costs", "CFO ACCOUNTANT", {
 });
 H("maint-bills", "CFO", {
   title: ["Maintenance Bills","فواتير الصيانة"],
-  what: ["See contractor bills from maintenance jobs and where each one stands. The accountant checks them and puts them in payment requests.","اطّلع على فواتير المقاولين من أعمال الصيانة وحالة كل منها. يدققها المحاسب ويضيفها إلى طلبات الدفع."],
+  what: ["See contractor bills from maintenance jobs and where each one stands. The accountant checks them and puts them in payment requests.","اطّلع على فواتير المقاولين من أوامر عمل الصيانة وحالة كل منها. يدققها المحاسب ويضيفها إلى طلبات الدفع."],
   steps: [
-    ["Use the tabs **Needs checking**, **Checked**, **In payment request**, **Paid** and **All**.","استخدم التبويبات **تحتاج تدقيق** و**مُدققة** و**في طلب دفع** و**مدفوعة** و**الكل**.",".seg"],
+    ["Use the tabs **Needs checking**, **Checked**, **In payment request**, **Paid** and **All**.","استخدم التبويبات **تحتاج تدقيقًا** و**مُدققة** و**في طلب دفع** و**مدفوعة** و**الكل**.",".seg"],
     ["Each row shows the job, contractor, work, place, **Invoice no.**, status and amount excl. VAT.","يعرض كل سطر العمل والمقاول ونوع العمل والمكان و**رقم الفاتورة** والحالة والمبلغ بدون الضريبة."],
     ["Tap the payment request number under a status to open that request.","اضغط رقم طلب الدفع تحت الحالة لفتح ذلك الطلب."],
     ["Tap a row to see the job; it is view-only for you.","اضغط على السطر لعرض العمل، وهو للعرض فقط بالنسبة لك."],
@@ -856,7 +904,7 @@ H("books", "ACCOUNTANT CFO ADMIN", {
   ],
 });
 H("balance-sheet", "ACCOUNTANT CFO ADMIN", {
-  title: ["Balance Sheet","الميزانية العمومية"],
+  title: ["Balance Sheet","قائمة المركز المالي"],
   what: ["What the company owns, what it owes and the owners’ equity on any date.","ما تملكه الشركة وما عليها وحقوق الملاك في أي تاريخ."],
   steps: [
     ["Choose the date in **On**; add a second date in **Compare with** to see two columns side by side.","اختر التاريخ في **في تاريخ**؛ وأضف تاريخًا ثانيًا في **مقارنة مع** لرؤية عمودين جنبًا إلى جنب."],
@@ -1027,6 +1075,43 @@ H("receivables", "CFO ADMIN", {
     ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."]
   ],
 });
+H("direct-sales", "ACCOUNTANT CFO ADMIN", {
+  title: ["Direct Sales","المبيعات المباشرة"],
+  what: ["Goods the warehouse or factory sells straight to a customer, from the sale to its invoice.","بضاعة يبيعها المستودع أو المصنع إلى العميل مباشرة، من البيع حتى فاتورته."],
+  steps: [
+    ["**Not invoiced yet** shows sales that need the CFO to approve a price, or accounts to issue the invoice.","**لم تصدر فاتورتها** تعرض المبيعات التي تحتاج موافقة المدير المالي على السعر، أو إصدار الحسابات للفاتورة.",".seg"],
+    ["Press a sale to open it.","اضغط على البيع لفتحه."]
+  ],
+  tips: [
+    ["Only a warehouse or factory manager records a sale. Accounts add new customers in **Customers**.","مدير المستودع أو المصنع فقط يسجّل البيع. وتضيف الحسابات العملاء الجدد في **العملاء**."]
+  ],
+});
+H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["One sale","بيع واحد"],
+  what: ["What is sold, the price against the list price and the cost, and what the customer already owes.","ما يُباع، والسعر مقارنة بسعر القائمة والتكلفة، وما على العميل حاليًا."],
+  steps: [
+    ["The CFO presses **Approve price** or **Reject price** when a price is not the list price.","يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة."],
+    ["Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
+    ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
+  ],
+  tips: [
+    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
+  ],
+});
+H("selling-prices", "CFO", {
+  title: ["Selling Prices","أسعار البيع"],
+  what: ["The price list for goods sold from the warehouse or factory, before VAT.","قائمة أسعار البضاعة المبيعة من المستودع أو المصنع، قبل الضريبة."],
+  steps: [
+    ["Choose the day the new prices start: today or later.","اختر يوم بدء الأسعار الجديدة: اليوم أو بعده.","#speff"],
+    ["Type the **New price** next to each item. **Margin** compares the price with the cost price.","اكتب **السعر الجديد** بجانب كل صنف. يقارن **هامش الربح** السعر بسعر التكلفة."],
+    ["Press **Save new prices**.","اضغط **حفظ الأسعار الجديدة**.","#spsave"]
+  ],
+  tips: [
+    ["Any other price, higher or lower, comes to you for approval.","أي سعر آخر، أعلى أو أقل، يصل إليك للموافقة."],
+    ["Sales already recorded keep the price they were recorded with.","تحتفظ المبيعات المسجلة بالسعر الذي سُجّلت به."]
+  ],
+});
 H("customers/:id", "ACCOUNTANT CFO ADMIN", {
   title: ["Statement of account","كشف حساب العميل"],
   what: ["A customer’s invoices, credit notes and payments with the running balance — ready to print and send.","فواتير العميل وإشعارات الدائن والمدفوعات مع الرصيد المتراكم — جاهز للطباعة والإرسال."],
@@ -1060,7 +1145,8 @@ H("fixed-assets/:id", "ACCOUNTANT CFO ADMIN", {
   what: ["One asset: what it cost, how much is depreciated, its book value and the full depreciation plan.","أصل واحد: تكلفته، وما أُهلك منه، وقيمته الدفترية، وخطة الإهلاك كاملة."],
   steps: [
     ["Grey months are still to come; **Booked** months are in the books.","الأشهر الرمادية لم تأتِ بعد؛ والأشهر المكتوب عليها **مُقيَّد** موجودة في الدفاتر."],
-    ["Accounts can **Change** it or record it as **Sold or written off**; the gain or loss is booked by itself.","يمكن للمحاسب **تعديله** أو تسجيله **بيع أو شطب**؛ ويُقيَّد الربح أو الخسارة تلقائيًا."]
+    ["Accounts can **Change** it or record it as **Sold or written off**; the gain or loss is booked by itself.","يمكن للمحاسب **تعديله** أو تسجيله **بيع أو شطب**؛ ويُقيَّد الربح أو الخسارة تلقائيًا."],
+    ["For equipment and vehicles, the **Maintenance record** opens the asset with its repairs and status; see all of them in the **Asset Register**.","للمعدات والمركبات يفتح **سجل الصيانة** الأصل بإصلاحاته وحالته؛ وتراها كلها في **سجل الأصول**."]
   ],
   tips: [],
 });
@@ -1120,21 +1206,23 @@ H("cash", "ACCOUNTANT CFO ADMIN", {
   title: ["Cash Collection","تحصيل النقدية"],
   what: ["The branches' till cash on its way to the bank: still at the branches, held by the cash collector, and deposited.","نقدية صناديق الفروع في طريقها إلى البنك: ما زالت في الفروع، أو لدى محصّل النقدية، أو أُودعت."],
   steps: [
-    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.","تعرض **نقدية ما زالت في الفروع** إغلاقات الصناديق التي لم تُحصَّل نقديتها، الأقدم أولًا."],
+    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.","تعرض **نقدية ما زالت في الفروع** إغلاقات أجهزة البيع التي لم تُحصَّل نقديتها، الأقدم أولًا."],
     ["**Cash received** shows each count against what the cashiers reported; a shortage is marked in red with the collector's note.","تعرض **النقدية المستلمة** كل عدّ مقابل ما أبلغ عنه الكاشيرية، ويظهر النقص بالأحمر مع ملاحظة المحصّل."],
     ["When a deposit shows on the bank statement, book it from **Bank Lines to Book** to the account **Cash deposited, not yet on the bank statement**.","عندما يظهر الإيداع في كشف البنك، قيّده من **حركات البنك للقيد** على حساب **نقدية مودعة لم تظهر في كشف البنك بعد**."]
   ],
   tips: [
-    ["The books follow once the CFO switches on booking of till sales.","تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات الصناديق."]
+    ["The books follow once the CFO switches on booking of till sales.","تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات أجهزة البيع."]
   ],
 });
 H("lazywait", "CFO ADMIN", {
-  title: ["Till Sales (LazyWait)","مبيعات الصناديق (LazyWait)"],
+  title: ["Till Sales (LazyWait)","مبيعات نقاط البيع (LazyWait)"],
   what: ["The branches' sales from LazyWait: by branch, how they were paid, where the orders came from, delivery, and each till closing.","مبيعات الفروع من LazyWait: حسب الفرع، وطريقة الدفع، ومصدر الطلبات، والتوصيل، وكل إغلاق صندوق."],
   steps: [
     ["**Branch report**: choose **From**, **To** and a branch, then **Show**. Tiles show gross sales, cash, Geidea, Locate and delivery.","**تقرير الفروع**: اختر **من** و**إلى** والفرع، ثم **عرض**. تعرض البطاقات إجمالي المبيعات والنقد وجيديا ولوكيت والتوصيل."],
-    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.","تعرض **إغلاقات الصناديق** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
-    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.","**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."]
+    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.","تعرض **إغلاقات أجهزة البيع** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
+    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.","**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."],
+    ["**Card machines** compares the bank's settlement report and Hala's statement with the card sales the cashiers entered. Press **Bring in a file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.","يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك وكشف هلا مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."],
+    ["**App payments**: bring in Moyasar's two files for each transfer (the list of payments and the invoice) under **Bring in Moyasar’s files**. It shows the fees, what each branch gets, and what to check. **Against the app’s orders** finds orders marked as paid that Moyasar has not paid out, and payments without an order.","**مدفوعات التطبيق**: استورد ملفي ميسر لكل حوالة (قائمة المدفوعات والفاتورة) من **استيراد ملفات ميسر**. يعرض الرسوم ونصيب كل فرع وما يحتاج مراجعة. ويكشف **مقابل طلبات التطبيق** الطلبات المسجلة مدفوعة ولم يحوّلها ميسر، والمدفوعات التي لا طلب لها."]
   ],
   tips: [
     ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.","كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]

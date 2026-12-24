@@ -74,6 +74,7 @@ function branchScorecard(db, user, { from, to } = {}) {
       SUM(EXISTS (SELECT 1 FROM receiving_items ri WHERE ri.receiving_id=rc.id AND ri.received_quantity<>ri.accepted_quantity)) AS with_diff
     FROM receivings rc JOIN orders o ON o.id=rc.order_id WHERE o.order_date BETWEEN ? AND ? GROUP BY rc.branch_id`, f, t);
   const waste = map(`SELECT branch_id, SUM(quantity) AS qty, SUM(quantity * COALESCE(unit_cost_h,0)) AS h FROM branch_waste WHERE waste_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
+  for (const g of require('./branchstock').wasteReport(db, { ...user, role: CFO }, { from: f, to: t }).by_branch) if (waste.has(g.key)) waste.get(g.key).h = g.value_h; // valued as in the waste report and the books
   const counts = map(`SELECT branch_id, COUNT(*) AS n, MAX(count_date) AS last FROM branch_counts WHERE count_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const maint = map(`SELECT branch_id, COUNT(*) AS n FROM maint_jobs WHERE location_type='BRANCH' AND ${RIYADH('requested_at')} BETWEEN ? AND ? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY branch_id`, f, t);

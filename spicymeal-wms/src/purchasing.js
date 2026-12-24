@@ -273,7 +273,7 @@ function poMatch(db, receiptId) {
 }
 
 // ───────────────────────── reorder suggestions ─────────────────────────
-// Usage = what left stock for branches and production over the last 28 days. An item is suggested when
+// Usage = what left stock for branches, customers and production over the last 28 days. An item is suggested when
 // stock + what is already on order lasts no longer than the delivery time plus a safety margin (or is at/below
 // its reorder level). The suggested quantity brings it up to delivery time + the days of stock to keep.
 const SAFETY_DAYS = 3;
@@ -284,7 +284,8 @@ function reorderSuggestions(db, user) {
   const since = new Date(Date.now() - 28 * 864e5).toISOString();
   const stock = S.stockMap(db, wh);
   const used = new Map(db.prepare(`SELECT item_id, -SUM(direction*quantity) n FROM inventory_transactions
-    WHERE warehouse_id=? AND created_at>=? AND transaction_type IN ('BRANCH_ORDER_ACCEPTED','BRANCH_ORDER_REVISION','PRODUCTION_INPUT') GROUP BY item_id`).all(wh, since).map((r) => [r.item_id, r.n]));
+    WHERE warehouse_id=? AND created_at>=? AND (transaction_type IN ('BRANCH_ORDER_ACCEPTED','BRANCH_ORDER_REVISION','PRODUCTION_INPUT')
+      OR reference_type IN ('DIRECT_SALE','DIRECT_SALE_RETURN','DIRECT_SALE_CANCEL')) GROUP BY item_id`).all(wh, since).map((r) => [r.item_id, r.n]));
   const onOrder = new Map(db.prepare(`SELECT pi.item_id, SUM(MAX(pi.quantity - ${receivedSql}, 0)) n FROM purchase_order_items pi JOIN purchase_orders po ON po.id=pi.po_id
     WHERE po.warehouse_id=? AND po.status IN (${S.IN(ON_ORDER)}) GROUP BY pi.item_id`).all(wh, ...ON_ORDER).map((r) => [r.item_id, r.n]));
   const h = hints(db, user);
@@ -373,7 +374,7 @@ function listAdjustments(db, user, { from, to, kind } = {}, { all = false } = {}
   if (user.role === MGR) { where.push('a.warehouse_id=?'); p.push(whOf(user)); }
   else if (![ADM, ACC, CFO].includes(user.role)) throw new AppError(403, 'You do not have access to this');
   if (kind) { where.push('a.kind=?'); p.push(String(kind)); }
-  return db.prepare(`SELECT a.id, a.kind, a.adj_date, a.quantity, a.reason, a.note, a.unit_cost_h, i.item_code, i.item_name, i.item_name_ar, i.unit,
+  return db.prepare(`SELECT a.id, a.kind, a.adj_date, a.quantity, a.reason, a.note, a.unit_cost_h, a.item_id, i.item_code, i.item_name, i.item_name_ar, i.unit,
       s.supplier_name, b.branch_name, w.code AS source_code, w.name AS source_name, u.name AS created_by_name
     FROM stock_adjustments a JOIN items i ON i.id=a.item_id JOIN warehouses w ON w.id=a.warehouse_id JOIN users u ON u.id=a.created_by
     LEFT JOIN suppliers s ON s.id=a.supplier_id LEFT JOIN branches b ON b.id=a.branch_id
@@ -386,6 +387,9 @@ function lossesReport(db, user, { from, to } = {}) {
   const f = from ? S.reqDate(from, 'from') : t.slice(0, 8) + '01';
   if (f > t) throw bad('"From" date must be on or before "To" date');
   const rows = listAdjustments(db, user, { from: f, to: t }, { all: true });
+  // at the cost the books use, so this report and the profit and loss agree when a cost price was entered or changed later
+  const cost = require('./ledger').internal.bookCost(db);
+  for (const r of rows) r.unit_cost_h = cost(r.item_id, r.adj_date);
   const off = rows.filter((r) => r.kind === 'WRITE_OFF');
   const group = (key, label) => {
     const m = new Map();

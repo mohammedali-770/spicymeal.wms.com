@@ -5,7 +5,7 @@ import type { NativeRoute } from './orders-core';
 
 export const SC_JOB: Record<string, string> = { CASHIER: 'Cashiers', SUPPORT: 'Support services', AGENT: 'Call center' };
 export const SC_JOB1: Record<string, string> = { CASHIER: 'Cashier', SUPPORT: 'Support services', AGENT: 'Call center agent' };
-export const SC_KIND: Record<string, string> = { D: 'Day', N: 'Evening', DN: 'Full day', SB: 'Standby', SP: 'As support' };
+export const SC_KIND: Record<string, string> = { D: 'Day##shift', N: 'Evening', DN: 'Full day', SB: 'Standby', SP: 'As support' };
 export const SC_FOR: Record<string, string> = { BRANCH: 'Branches', CALLCENTER: 'Call center' };
 export const SC_DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const SC_DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
