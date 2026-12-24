@@ -1284,19 +1284,18 @@ H("locate", "ACCOUNTANT CFO ADMIN", {
     ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
   ],
 });
-H("lw-watch", "CFO ADMIN", {
-  title: ["Tills & Licences (LazyWait)","أجهزة البيع والتراخيص (LazyWait)"],
-  what: ["A daily look at the LazyWait tills, e-invoices and licences. It lists what needs attention and tells you once about each new thing.","نظرة يومية على أجهزة البيع والفواتير الإلكترونية والتراخيص في LazyWait. تعرض ما يحتاج انتباهًا وتُشعرك مرة واحدة بكل أمر جديد."],
+H("till-watch", "CFO ADMIN", {
+  title: ["Tills & Licences","أجهزة البيع والتراخيص"],
+  what: ["A daily look at the tills, the e-invoices they send to ZATCA, and the licences. It lists what needs attention and tells you once about each new thing.","نظرة يومية على أجهزة البيع والفواتير الإلكترونية التي ترسلها إلى هيئة الزكاة والتراخيص. تعرض ما يحتاج انتباهًا وتُشعرك مرة واحدة بكل أمر جديد."],
   steps: [
-    ["**To look at** lists what is wrong now: a branch where no till was signed in to, a till that went quiet, e-invoices that were rejected, a licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: فرع لم يُسجَّل الدخول إلى أي جهاز بيع فيه، جهاز متوقف، فواتير إلكترونية مرفوضة، ترخيص يوشك على الانتهاء. ويختفي السطر تلقائيًا عند معالجته."],
-    ["**Tills** shows every till by branch with its last sign-in and app version.","يعرض تبويب **أجهزة البيع** كل جهاز حسب الفرع مع آخر تسجيل دخول وإصدار التطبيق."],
-    ["**E-invoices** shows how many invoices LazyWait sent to ZATCA in the last seven days, branch by branch, and the ones that were rejected or failed.","يعرض تبويب **الفواتير الإلكترونية** عدد الفواتير التي أرسلها LazyWait إلى هيئة الزكاة في آخر سبعة أيام لكل فرع، والمرفوضة أو الفاشلة منها."],
-    ["**Licences**: the administrator presses **Add a licence** and types its name and last day as LazyWait shows it. The ERP warns 30 days before and again 7 days before.","**التراخيص**: يضغط مدير النظام **إضافة ترخيص** ويكتب اسمه وآخر يوم له كما يظهر في LazyWait. وينبّه النظام قبل 30 يومًا ثم قبل 7 أيام.","#lww-add"],
-    ["LazyWait is read by itself once a day after 06:00. **Read now** reads it straight away.","يُقرأ LazyWait تلقائيًا مرة يوميًا بعد الساعة 06:00. وزر **اقرأ الآن** يقرؤه فورًا.","#lww-read"]
+    ["**To look at** lists what is wrong now: a till that sold lately and has stopped reaching the ERP, a branch where every till has, e-invoices ZATCA did not accept or that waited more than 24 hours, a licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: جهاز بيع كان يبيع ثم توقف عن الاتصال بالنظام، فرع توقفت كل أجهزته، فواتير إلكترونية لم تقبلها هيئة الزكاة أو تنتظر منذ أكثر من 24 ساعة، ترخيص يوشك أن ينتهي. يختفي السطر تلقائيًا بعد معالجته."],
+    ["**Tills** shows every till by branch with the last time it reached the ERP, its last sale and whether it is set up for e-invoices.","يعرض تبويب **أجهزة البيع** كل جهاز حسب الفرع مع آخر اتصال له بالنظام وآخر عملية بيع وهل هو مُعدّ للفواتير الإلكترونية."],
+    ["**E-invoices** shows, branch by branch, how many invoices the tills sent to ZATCA in the last seven days, and lists the ones that need somebody with what ZATCA said.","يعرض تبويب **الفواتير الإلكترونية** لكل فرع عدد الفواتير التي أرسلتها أجهزة البيع إلى هيئة الزكاة في آخر سبعة أيام، ويسرد الفواتير التي تحتاج متابعة مع ردّ هيئة الزكاة."],
+    ["**Licences**: the administrator presses **Add a licence** and types the name of the licence or subscription and its last day. The ERP warns 30 days before and again 7 days before.","**التراخيص**: يضغط مدير النظام **إضافة ترخيص** ويكتب اسم الترخيص أو الاشتراك وآخر يوم له. وينبّه النظام قبل 30 يومًا ثم قبل 7 أيام.","#tw-add"]
   ],
   tips: [
-    ["If another system reports your e-invoices to ZATCA, the administrator ticks that under **E-invoices**, so LazyWait sending none is not flagged.","إذا كان نظام آخر يرسل فواتيركم الإلكترونية إلى هيئة الزكاة، يفعّل مدير النظام ذلك الخيار في تبويب **الفواتير الإلكترونية** حتى لا يُنبَّه إلى عدم إرسال LazyWait لها."],
-    ["Nothing here changes anything in LazyWait: the ERP only reads.","لا شيء هنا يغيّر أي شيء في LazyWait: النظام يقرأ فقط."]
+    ["To send an e-invoice again, open **Branch POS**, then the **ZATCA** tab, and press **Send again** on the invoice.","لإعادة إرسال فاتورة إلكترونية، افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **أرسل مرة أخرى** على الفاتورة."],
+    ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
   ],
 });
 H("customers", "MARKETING ADMIN CFO", {

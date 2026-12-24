@@ -53,7 +53,6 @@ const DC = require('./dtcollect');
 const LM = require('./lwmcp');
 const LY = require('./lwsync');
 const LD = require('./lwdays');
-const LWW = require('./lwwatch');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
 const SIA = require('./sialerts');
@@ -78,6 +77,7 @@ const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
+const TW = require('./tillwatch');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -598,15 +598,6 @@ route('PUT', '/api/vat/period', [CFO], ({ db, user, body }) => VT.setPeriodKind(
 // Till sales and till closings from LazyWait: the CFO and the administrator only (role checks are repeated inside sales.js)
 const TILLS = [CFO, ADM];
 route('GET', '/api/lazywait', TILLS, ({ db, user, query }) => SL.overview(db, user, query));
-// Tills & Licences (lwwatch.js): LazyWait's tills and e-invoices, read once a day, and the licences the administrator lists.
-// The administrator and the CFO read it; only the administrator changes the licence list and the e-invoice setting.
-const lwwOpts = (db) => ({ connected: LM.configured(process.env, db) });
-route('GET', '/api/lw-watch', TILLS, ({ db, user }) => LWW.overview(db, user, lwwOpts(db)));
-route('POST', '/api/lw-watch/read', TILLS, ({ db, user }) => LWW.readNow(db, user, LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null, lwwOpts(db)));
-route('PUT', '/api/lw-watch/settings', [ADM], ({ db, user, body }) => LWW.saveSettings(db, user, body, lwwOpts(db)));
-route('POST', '/api/lw-watch/licences', [ADM], ({ db, user, body }) => LWW.saveLicence(db, user, null, body, lwwOpts(db)));
-route('PUT', '/api/lw-watch/licences/:id', [ADM], ({ db, user, params, body }) => LWW.saveLicence(db, user, params.id, body, lwwOpts(db)));
-route('DELETE', '/api/lw-watch/licences/:id', [ADM], ({ db, user, params }) => LWW.removeLicence(db, user, params.id, lwwOpts(db)));
 route('GET', '/api/lazywait/items', TILLS, ({ db, user, query }) => SL.items(db, user, query));
 route('GET', '/api/lazywait/report', TILLS, ({ db, user, query }) => SL.report(db, user, query));
 route('PUT', '/api/lazywait/groups', TILLS, ({ db, user, body }) => SL.saveGroups(db, user, body));
@@ -667,6 +658,12 @@ route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, u
 route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
 route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
 route('GET', '/api/pos/report', POS_SEE, ({ db, user, query }) => POSR.daily(db, user, query));
+// Tills & Licences (tillwatch.js): the ERP's own tills, the e-invoices they send to ZATCA, and the licences the administrator
+// lists with the day each one ends. The administrator and the CFO read it; only the administrator changes the licence list.
+route('GET', '/api/till-watch', TILLS, ({ db, user }) => TW.overview(db, user));
+route('POST', '/api/till-watch/licences', [ADM], ({ db, user, body }) => TW.saveLicence(db, user, null, body));
+route('PUT', '/api/till-watch/licences/:id', [ADM], ({ db, user, params, body }) => TW.saveLicence(db, user, params.id, body));
+route('DELETE', '/api/till-watch/licences/:id', [ADM], ({ db, user, params }) => TW.removeLicence(db, user, params.id));
 route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
 route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
@@ -1278,8 +1275,8 @@ function createServer({ dbFile, timers = true }) {
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
-    // Tills & Licences: the licence countdown and the things to look at, from what the last LazyWait reading kept
-    try { LWW.evaluate(db, { connected: LM.configured(process.env, db) }); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
+    // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
+    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
@@ -1311,12 +1308,7 @@ function createServer({ dbFile, timers = true }) {
       if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
         try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; console.error('Till sales reading failed:', e.code || e.message); }
       }
-      // Tills & Licences: the tills and the e-invoice counts, once a day after 06:00 Riyadh (a few short questions)
-      let watched = null;
-      if (!took && !rebuilt && !filled && LWW.due(db)) {
-        try { watched = await LWW.read(db, LM.fromEnv(process.env, db), { connected: true }); if (watched) changes += 1; } catch (e) { watched = true; console.error('Tills and licences reading failed:', e.code || e.message); }
-      }
-      try { if (!rebuilt && !filled && !watched && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }

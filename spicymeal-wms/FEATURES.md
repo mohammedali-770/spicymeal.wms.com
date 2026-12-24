@@ -584,27 +584,27 @@ Marketing → Menu Screens.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
-## Tills & Licences (LazyWait), CFO and administrator
+## Tills & Licences, CFO and administrator
 
-- **A daily look at LazyWait itself**, so that what needs attention is seen before it stops a branch. Once a day after 06:00
-  Riyadh the ERP reads the tills (name, till letter, last sign-in, app version) and the e-invoice counts of the last seven
-  days, read only. **Read now** on the screen reads straight away.
-- **To look at** lists what is wrong now, urgent first: a branch where no till was signed in to for 2 days (unless the ERP
-  has a sale from it after that sign-in), a till in use that nobody signed in to for 3 days, e-invoices that ZATCA rejected
-  or that failed, a branch that sent no e-invoices while others did, LazyWait sending none at all, a licence ending within
-  30 days, and LazyWait not answering for 2 days. A line goes away by itself once it is no longer true; while LazyWait
-  cannot be read, the tills' and e-invoices' lines are left as they are instead of being closed on old data.
-- **Told once.** The administrator and the CFO get one notification for each new line, and again when a licence warning
-  becomes urgent (7 days left).
-- **Tills** by branch with state (in use, quiet, spare after 30 days) and an "Old version" mark when the app is two months
-  or more behind the newest till. **E-invoices** per branch, with the rejected and failed invoices (LazyWait does not pass
-  ZATCA's reason on).
-- **Licences are typed by the administrator**: LazyWait does not give the day a licence ends. Name, last day and a note;
-  the countdown runs every hour and needs no LazyWait, so it still warns when LazyWait itself cannot be reached. A licence
-  taken off the list stays in the database.
-- **E-invoices reported by another system:** the administrator ticks this under E-invoices, and LazyWait sending none is
-  then not listed (rejected and failed ones still are).
-- Nothing here writes to LazyWait, and no customer or cashier data is read or kept.
+- **A daily look at the ERP's own tills**, so that what needs attention is seen before it stops a branch. Everything on it
+  is the ERP's own data: the tills of Branch POS, the e-invoices they send to ZATCA, and a licence list the administrator
+  types. Nothing is read from another system for it.
+- **To look at** lists what is wrong now, urgent first: a branch where every till that sold in the last 30 days has not
+  reached the ERP for 2 days, a single such till that has not for 3 days, e-invoices ZATCA rejected or that failed after
+  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), and a licence ending within 30 days
+  (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
+  that have not sold lately are never listed.
+- **Told once.** The administrator and the CFO get one notification for each new line, and again when a warning becomes
+  urgent. The check runs every hour and after every change to the licence list.
+- **Tills** by branch: last time the till reached the ERP, last real sale, whether it is set up for e-invoices, and its
+  state (in use, quiet, not in use, no iPad linked, training). Tills are added, linked and switched off in Branch POS.
+- **E-invoices** per branch for the last seven days (reported, with warnings, waiting, waiting over 24 hours, rejected,
+  failed), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
+  on the ZATCA tab.
+- **Licences and subscriptions are typed by the administrator**: name, last day and a note on what stops when it ends. A
+  licence taken off the list stays in the database. Every change is in the audit log.
+- Tables: `sys_licences`, `sys_watch_issues`. Other screens can read the open lines with `openIssues()` in
+  `src/tillwatch.js`.
 
 ## Branch POS (test system), administrator, CFO and accountants
 
