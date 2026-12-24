@@ -166,6 +166,13 @@ test('opening invoices: the same debt cannot also come from an opening journal o
   assert.throws(() => F.updateSupplierInvoice(db, acc, r, { invoice_no: 'I1' }), /Supplier Opening Balances/);
   F.updateSupplierInvoice(db, acc, r, { invoice_no: 'D5' });
   assert.match(load([inv('TEST A', 'D-5', '10')], false).rows[0].error, /already in the system/i);
+  // a cancelled delivery counts nowhere: its number is free, and one without a number is not pointed out
+  const X = require('../src/corrections'), cancelled = rec(null);
+  assert.equal(SPL.listOpening(db, acc).maybe_twice[0]?.deliveries, 1);
+  X.cancelDelivery(db, acc, cancelled, { reason: 'TEST' });
+  X.cancelDelivery(db, acc, r, { reason: 'TEST' });
+  assert.equal(SPL.listOpening(db, acc).maybe_twice.length, 0);
+  assert.equal(load([inv('TEST A', 'D-5', '10')], false).rows[0].error ?? null, null);
 });
 
 test('opening invoices: nothing changes once the month is closed', () => {

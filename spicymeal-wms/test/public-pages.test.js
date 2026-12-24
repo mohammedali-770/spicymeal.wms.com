@@ -27,7 +27,8 @@ test('the privacy and support pages open without signing in, in both languages',
 
 test('the privacy page names every use of location and the customer and supplier details staff handle', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/privacy.html'), 'utf8');
-  for (const words of ['Use where I am', 'استخدم موقعي', 'Customers’ names, phone numbers', 'أسماء العملاء وأرقام جوالاتهم', 'message a supplier on WhatsApp', 'نراسل موردًا عبر واتساب']) {
+  for (const words of ['Use where I am', 'استخدم موقعي', 'Customers’ names, phone numbers', 'أسماء العملاء وأرقام جوالاتهم', 'message a supplier on WhatsApp', 'نراسل موردًا عبر واتساب',
+    'the AI system Claude may read what you wrote', 'فقد يقرأ نظام الذكاء الاصطناعي Claude ما كتبته', 'Instagram, Google Maps and WhatsApp', 'إنستغرام وخرائط جوجل وواتساب']) {
     assert.ok(html.includes(words), words);
   }
 });

@@ -65,8 +65,11 @@ test('promo codes: checked like the app, added, changed, switched off; a taken o
     [{ code: 'TEN', type: 'fixed', value: 0 }, /more than 0/],
     [{ code: 'TEN', type: 'fixed', value: 5, usage_limit: '0' }, /whole number/],
     [{ code: 'TEN', type: 'gift', value: 5 }, /percentage or a fixed/],
+    [{ code: 'TEN', type: 'fixed', value: '1.234' }, /at most 2 decimals/],
   ];
   for (const [body, msg] of bad) await assert.rejects(K.addCoupon(db, admin, body, app.s), (e) => e.status === 400 && msg.test(e.message), JSON.stringify(body));
+  const odd = await K.addCoupon(db, admin, { code: 'ODD', type: 'percentage', value: '8.2', min_order_amount: '19.99' }, app.s);
+  assert.equal(odd.value, 8.2); assert.equal(odd.min_order_amount, 19.99); // 8.2 * 100 is not a whole number in floating point
   const c = await K.addCoupon(db, admin, { code: 'riyadh15', type: 'percentage', value: '15', max_discount_amount: '30', usage_limit: '100', ends_at: '2026-12-31T23:59' }, app.s);
   assert.equal(c.code, 'RIYADH15');
   assert.equal(c.min_order_amount, 0);
@@ -79,5 +82,5 @@ test('promo codes: checked like the app, added, changed, switched off; a taken o
   await assert.rejects(K.editCoupon(db, admin, id(1), { code: 'NEW10', type: 'fixed', value: 10 }, app.s), (e) => e.status === 409 && /cannot be renamed/.test(e.message));
   await K.setCouponOn(db, admin, id(1), { active: false }, app.s);
   assert.equal(app.t.coupons[0].is_active, false);
-  assert.deepEqual(audit(db), ['sma.coupon_add', 'sma.coupon_edit', 'sma.coupon_off']);
+  assert.deepEqual(audit(db), ['sma.coupon_add', 'sma.coupon_add', 'sma.coupon_edit', 'sma.coupon_off']);
 });

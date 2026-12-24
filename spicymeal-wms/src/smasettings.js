@@ -105,8 +105,9 @@ function generalFields(body) {
   for (const k of ['phone', 'whatsapp', 'email']) {
     if (out[`support_${k}_enabled`] && !out[`support_${k}`]) throw new SmaError(400, `Enter the support ${k === 'whatsapp' ? 'WhatsApp number' : k} before showing it`);
   }
-  const vat = Number(b.vat_percentage);
-  if (!Number.isFinite(vat) || vat < 0 || vat > 100 || Math.round(vat * 100) !== vat * 100) throw new SmaError(400, 'Enter VAT as a percentage from 0 to 100');
+  const vatText = String(b.vat_percentage ?? '').trim(), vat = Number(vatText);
+  // the typed text decides the decimals: in floating point 8.2 * 100 is 819.9999999999999
+  if (!/^\d+(\.\d{1,2})?$/.test(vatText) || vat > 100) throw new SmaError(400, 'Enter VAT as a percentage from 0 to 100');
   out.vat_percentage = vat;
   return out;
 }

@@ -23,8 +23,10 @@ const text = (v, max, what, required = true) => {
   return s || null;
 };
 const price = (v) => {
-  const n = Number(String(v ?? '').trim());
-  if (String(v ?? '').trim() === '' || !Number.isFinite(n) || n < 0 || n > 100000 || Math.round(n * 100) !== n * 100) throw new SmaError(400, 'Enter a price in SAR (0 or more, at most 2 decimals)');
+  // Read the typed text, not n * 100: in floating point 19.99 * 100 is 1998.9999999999998.
+  const s = String(v ?? '').trim();
+  const n = Number(s);
+  if (!/^\d+(\.\d{1,2})?$/.test(s) || n > 100000) throw new SmaError(400, 'Enter a price in SAR (0 or more, at most 2 decimals)');
   return n;
 };
 const calories = (v) => {
