@@ -93,7 +93,8 @@ async function save(db, user, kind, body, s = A.fromEnv(), c = SC.fromEnv()) {
   const cfg = Object.fromEntries(Object.entries(K.pub).map(([f, check]) => [f, check(b[f])]));
   const secrets = {};
   for (const f of K.secrets) {
-    const v = String(b[f] ?? '').trim();
+    const raw = String(b[f] ?? '');
+    const v = f === 'password' ? raw : raw.trim(); // a password is saved exactly as typed
     if (!v) continue;
     if (v.length > 1000) throw new SmaError(400, 'That secret is too long');
     secrets[f] = v;
