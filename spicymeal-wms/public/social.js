@@ -206,6 +206,8 @@ async function SocialConnections(main, _p, query) {
         ${c.ai_ready ? '' : '<div class="note warn"><span>AI is switched off, so nothing is written yet.</span> <a href="#/ai">Open AI Settings</a></div>'}
         ${[['OFF', 'Switched off', 'People answer everything.'], ['DRAFT', 'Trial: the AI writes, a person sends', 'The answer waits in the Customer Inbox until Marketing checks it and presses Send.'], ['AUTO', 'Automatic', 'The AI answers simple questions and thanks by itself. Complaints, low ratings, refunds, order problems, photos and anything it is not sure of go to a person.']]
           .map(([v, l, d]) => `<label class="so-mode"><input type="radio" name="mode" value="${v}" ${s.ai_mode === v ? 'checked' : ''}><span><b>${l}</b><span class="muted small">${d}</span></span></label>`).join('')}
+        <label class="switch"><input type="checkbox" name="lookups" data-nodirty ${s.ai_lookups ? 'checked' : ''}><span></span><b>On WhatsApp, let the AI look up the customer’s own order and loyalty points</b></label>
+        <div class="muted small">It reads the Spicy Meal app by the number the customer writes from, and only reads. The AI is given the order’s number, state and branch and the points, never a name, a phone number or an address.${c.app_ready ? '' : ' <b>The Spicy Meal app is not connected to the server yet, so nothing is looked up.</b>'}</div>
         <div class="muted small">What customers write is sent to Claude (Anthropic) to prepare the answer, without their name or number. The privacy page says so.</div>
         <div class="row"><button class="btn primary">Save</button></div></div></form></div>
     ${facts}
@@ -225,7 +227,7 @@ async function SocialConnections(main, _p, query) {
     e.preventDefault();
     const mode = fa.elements.mode.value;
     if (mode === 'AUTO' && s.ai_mode !== 'AUTO' && !(await modal({ title: 'Let the AI answer customers by itself?', body: 'Its answers go out at once, without a person reading them first. You can switch back to the trial at any time.', ok: 'Switch to automatic' }))) return;
-    busy($('button.primary', fa), async () => { await save({ ai_mode: mode }); toast('Saved'); router(); });
+    busy($('button.primary', fa), async () => { await save({ ai_mode: mode, ai_lookups: fa.elements.lookups.checked }); toast('Saved'); router(); });
   };
   main.addEventListener('click', async (e) => {
     const on = e.target.closest('[data-connect]'), off = e.target.closest('[data-off]');

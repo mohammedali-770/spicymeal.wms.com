@@ -375,6 +375,13 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
   (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
   "Other notes" box stays for short facts. The AI answers only from these, the branches, the menu and the running offers.
+- **AI look-ups (WhatsApp only).** A switch for the administrator under Connections, off until switched on. When a customer
+  asks on WhatsApp where their own order is or how many loyalty points they have, the ERP reads the Spicy Meal app by the
+  number the customer writes from: the orders of the last 48 hours (number, state, pickup or delivery, branch, time) and the
+  points. It only reads. Claude is given that result and nothing else about the customer: no name, phone number, address,
+  items or amount. Never on Instagram or Google, where the number is not proven. If two app accounts share the number, the
+  app cannot be read, or the order is cancelled or looks late, a person answers. Needs the Spicy Meal app connection on the
+  server (`SMA_SUPABASE_URL`, `SMA_SERVICE_ROLE_KEY`).
 - **AI results.** For the last 7, 28 or 90 days: conversations the AI looked at, the share it answered alone, the share handed to
   a person and why, in the trial the share of its answers sent as written, changed first or not used, the time to the AI's and
   to a person's answer, the AI cost of these conversations and the month's AI use against the cap; the same per platform and

@@ -31,7 +31,7 @@ const maskPhone = (p) => (p ? `+${String(p).slice(0, 5)}•••${String(p).sli
 
 /* ---------- settings ---------- */
 const KEY = 'social.settings';
-const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '' };
+const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '', ai_lookups: false };
 function settings(db) {
   try { return { ...DEFAULTS, ...JSON.parse(db.prepare('SELECT value FROM app_meta WHERE key=?').get(KEY)?.value || '{}') }; } catch { return { ...DEFAULTS }; }
 }
@@ -43,7 +43,8 @@ function aiMode(db) {
 function saveSettings(db, user, b = {}) {
   must(user);
   const s = settings(db), next = { ...s };
-  if (b.wa_on != null || b.ai_mode != null) admOnly(user);
+  if (b.wa_on != null || b.ai_mode != null || b.ai_lookups != null) admOnly(user);
+  if (b.ai_lookups != null) next.ai_lookups = b.ai_lookups === true;
   if (b.wa_on != null) next.wa_on = b.wa_on === true;
   if (b.ai_mode != null) { if (!['OFF', 'DRAFT', 'AUTO'].includes(b.ai_mode)) throw bad('Choose what the AI may do'); next.ai_mode = b.ai_mode; }
   if (b.ai_facts != null) { next.ai_facts = String(b.ai_facts).replace(/\r\n?/g, '\n').trim(); if (next.ai_facts.length > 6000) throw bad('The facts are too long (at most 6000 characters)'); }
@@ -52,6 +53,7 @@ function saveSettings(db, user, b = {}) {
   if (next.wa_on !== s.wa_on) said.push(`WhatsApp customer chats ${next.wa_on ? 'on' : 'off'}`);
   if (next.ai_mode !== s.ai_mode) said.push(`AI answers: ${s.ai_mode} → ${next.ai_mode}`);
   if (next.ai_facts !== s.ai_facts) said.push('facts for the AI changed');
+  if (next.ai_lookups !== s.ai_lookups) said.push(`AI look-ups of orders and points on WhatsApp ${next.ai_lookups ? 'on' : 'off'}`);
   if (said.length) audit(db, user, 'SOCIAL_SETTINGS', 'social', null, `Customer Inbox: ${said.join('; ')}`);
   return connections(db, user);
 }
@@ -61,7 +63,7 @@ function connections(db, user, base = null) {
   must(user);
   const k = NET.keys(), w = require('./whatsapp').internal.env(), s = settings(db), AI = require('./ai');
   return {
-    is_admin: user.role === ADM, settings: s, ai_ready: AI.usable(db, 'social'),
+    is_admin: user.role === ADM, settings: s, ai_ready: AI.usable(db, 'social'), app_ready: require('./smaclient').configured(),
     keys: { INSTAGRAM_APP_ID: !!k.ig_id, INSTAGRAM_APP_SECRET: !!k.ig_secret, INSTAGRAM_LOGIN_CONFIG_ID: !!k.ig_config, INSTAGRAM_VERIFY_TOKEN: !!k.ig_verify, GOOGLE_BUSINESS_CLIENT_ID: !!k.gg_id, GOOGLE_BUSINESS_CLIENT_SECRET: !!k.gg_secret,
       WHATSAPP_TOKEN: !!w.token, WHATSAPP_PHONE_NUMBER_ID: !!w.phone_id, WHATSAPP_APP_SECRET: !!w.app_secret, WHATSAPP_VERIFY_TOKEN: !!w.verify_token },
     accounts: db.prepare(`SELECT a.id, a.platform, a.name, a.active, a.expires_at, a.last_ok_at, a.last_error, a.connected_at, u.name connected_by

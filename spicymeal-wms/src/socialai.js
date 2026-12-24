@@ -12,6 +12,7 @@ const S = require('./services');
 const AI = require('./ai');
 const IGM = require('./instagram');
 const K = require('./socialknow');
+const LOOK = require('./sociallookup');
 const now = S.now;
 
 const AUTO_TOPICS = ['OFFER', 'NEW_BRANCH', 'MENU', 'QUESTION', 'PRAISE'];
@@ -48,10 +49,14 @@ Writing the reply:
 
 "topic" is the subject; DELIVERY, QUALITY, SLOW, PHONE and STAFF are complaints. "branch" is the branch the customer names, written exactly as the first name in BRANCHES, or an empty string.
 "reason" says why a person must answer; use "NOT_NEEDED" with the other actions.`;
-const SCHEMA = {
+const LOOK_RULE = `
+- "lookup": only when the customer asks about the state of THEIR OWN order ("where is my order?") or THEIR OWN loyalty points. We then read their record in our system by the number they write from and ask you again. Do not use it for a complaint or for anything else.`;
+const RECORD_RULE = `
+Below is CUSTOMER RECORD: what our system holds for the number this customer writes from. Answer the question about their order or points from it, in plain words, and do not promise a time. If the record does not hold the answer, or the order is cancelled or looks late or wrong, choose "person".`;
+const schema = (lookup) => ({
   type: 'object', additionalProperties: false, required: ['action', 'reply', 'topic', 'branch', 'reason'],
-  properties: { action: { type: 'string', enum: ['reply', 'person', 'none'] }, reply: { type: 'string' }, topic: { type: 'string', enum: IGM.TOPICS }, branch: { type: 'string' }, reason: { type: 'string', enum: [...REASONS, 'NOT_NEEDED'] } },
-};
+  properties: { action: { type: 'string', enum: lookup ? ['reply', 'person', 'none', 'lookup'] : ['reply', 'person', 'none'] }, reply: { type: 'string' }, topic: { type: 'string', enum: IGM.TOPICS }, branch: { type: 'string' }, reason: { type: 'string', enum: [...REASONS, 'NOT_NEEDED'] } },
+});
 // long numbers a customer typed (a phone, an order, a card) are not needed to answer
 const scrub = (s) => String(s || '').replace(/[+٠-٩0-9][٠-٩0-9 \-]{6,}[٠-٩0-9]/g, '[number]').slice(0, 1500);
 function conversation(db, t) {
@@ -71,28 +76,36 @@ function grounded(answer, source) {
 }
 
 /* ---------- one conversation ---------- */
-async function answer(db, t, { env = process.env, user = null } = {}) {
+async function answer(db, t, { env = process.env, user = null, lookClient = null } = {}) {
   const { rows, text } = conversation(db, t);
   const lastOut = rows.map((m) => m.direction).lastIndexOf('OUT');
   if (rows.slice(lastOut + 1).some((m) => m.direction === 'IN' && m.file_kind && m.file_kind !== 'stars')) return { action: 'person', reason: 'FILE', reply: null, topic: null, branch_id: null };
-  const known = facts(db);
-  const r = await AI.ask(db, { feature: 'social', user, effort: 'low', maxTokens: 3000, schema: SCHEMA,
+  const known = facts(db), SOC = require('./social');
+  const canLook = LOOK.usable(t, SOC.settings(db).ai_lookups, env);
+  const ask = (rules, extra, look) => AI.ask(db, { feature: 'social', user, effort: 'low', maxTokens: 3000, schema: schema(look),
     // the facts are the same for every conversation, so Claude keeps them ready between calls
-    system: [{ type: 'text', text: `${RULES}\n\nFACTS\n${known}`, cache_control: { type: 'ephemeral' } }],
-    prompt: `It is now ${riyadhNow()} in Saudi Arabia.\n${text}` }, env);
+    system: [{ type: 'text', text: `${rules}\n\nFACTS\n${known}`, cache_control: { type: 'ephemeral' } }],
+    prompt: `It is now ${riyadhNow()} in Saudi Arabia.\n${text}${extra}` }, env);
+  let r = await ask(canLook ? RULES + LOOK_RULE : RULES, '', canLook), record = '';
+  if (canLook && r.data.action === 'lookup') {
+    // the customer's own order or points: read from the app, then Claude writes the answer from what was found
+    try { record = await LOOK.find(t.customer_ref, { env, client: lookClient }); } catch { return { action: 'person', reason: 'ORDER', reply: null, topic: null, branch_id: null }; }
+    r = await ask(RULES + RECORD_RULE, `\n\nCUSTOMER RECORD\n${record}`, false);
+  }
   const d = r.data, reply = String(d.reply || '').trim().slice(0, 1500) || null;
   const topic = IGM.TOPICS.includes(d.topic) ? d.topic : null;
   const branch = d.branch ? db.prepare('SELECT id FROM branches WHERE active=1 AND branch_name=?').get(String(d.branch))?.id ?? null : null;
-  let action = ['reply', 'person', 'none'].includes(d.action) ? d.action : 'person', reason = REASONS.includes(d.reason) ? d.reason : 'UNSURE';
+  let action = ['reply', 'person', 'none', 'lookup'].includes(d.action) ? d.action : 'person', reason = REASONS.includes(d.reason) ? d.reason : 'UNSURE';
   if (action !== 'person' && (IGM.COMPLAINTS.includes(topic) || (t.rating && t.rating <= 3))) { action = 'person'; reason = 'COMPLAINT'; }
   if (action === 'reply' && !reply) { action = 'person'; reason = 'UNSURE'; }
-  if (reply && !grounded(reply, `${known}\n${text}\n${riyadhNow()}`)) { action = 'person'; reason = action === 'person' && d.action === 'person' ? reason : 'NUMBER'; }
+  if (action === 'lookup') { action = 'person'; reason = 'UNSURE'; }
+  if (reply && !grounded(reply, `${known}\n${text}\n${record}\n${riyadhNow()}`)) { action = 'person'; reason = action === 'person' && d.action === 'person' ? reason : 'NUMBER'; }
   return { action, reason: action === 'person' ? reason : null, reply, topic, branch_id: branch };
 }
 const HANDOVER = { ar: 'شكرًا لتواصلك معنا. سيرد عليك أحد زملائنا في أقرب وقت.', en: 'Thank you for writing to us. One of our colleagues will answer you as soon as possible.' };
 
 /** Works through the conversations waiting for the AI. Each is taken by one server only. */
-async function run(db, { fetchImpl = globalThis.fetch, env = process.env, deadline = Date.now() + 40e3 } = {}) {
+async function run(db, { fetchImpl = globalThis.fetch, env = process.env, deadline = Date.now() + 40e3, lookClient = null } = {}) {
   const SOC = require('./social');
   if (SOC.aiMode(db) === 'OFF') return 0;
   const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -108,7 +121,7 @@ async function run(db, { fetchImpl = globalThis.fetch, env = process.env, deadli
     let a;
     try {
       const since = db.prepare("SELECT COUNT(*) n FROM social_messages WHERE thread_id=? AND by_ai=1 AND status='SENT' AND at>?").get(t.id, ago(864e5)).n;
-      a = mode === 'AUTO' && Number(since) >= MAX_AUTO_A_DAY ? { action: 'person', reason: 'LIMIT', reply: null } : await answer(db, t, { env });
+      a = mode === 'AUTO' && Number(since) >= MAX_AUTO_A_DAY ? { action: 'person', reason: 'LIMIT', reply: null } : await answer(db, t, { env, lookClient });
     } catch {
       // the reason is in the AI usage log; after three tries a person answers
       if (t.ai_tries + 1 < TRIES) db.prepare("UPDATE social_threads SET ai_state='PENDING' WHERE id=? AND ai_state='WORKING' AND ai_at=?").run(t.id, at);

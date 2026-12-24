@@ -4721,6 +4721,9 @@ const AR = {
   'Chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here.': 'محادثات وتعليقات وتقييمات من إنستغرام وخرائط جوجل وواتساب، والرد عليها من هنا.',
   'Connections': 'الحسابات المرتبطة',
   'Facts for the AI': 'معلومات للذكاء الاصطناعي',
+  'On WhatsApp, let the AI look up the customer’s own order and loyalty points': 'في واتساب، اسمح للذكاء الاصطناعي بالاطلاع على طلب العميل نفسه ونقاط ولائه',
+  'It reads the Spicy Meal app by the number the customer writes from, and only reads. The AI is given the order’s number, state and branch and the points, never a name, a phone number or an address.': 'يقرأ من تطبيق سبايسي ميل حسب الرقم الذي يراسل منه العميل، قراءةً فقط. يُعطى الذكاء الاصطناعي رقم الطلب وحالته وفرعه والنقاط، ولا يُعطى أبدًا اسمًا أو رقم جوال أو عنوانًا.',
+  'The Spicy Meal app is not connected to the server yet, so nothing is looked up.': 'تطبيق سبايسي ميل غير مرتبط بالخادم بعد، لذلك لا يتم الاطلاع على شيء.',
   // ── Customer Inbox: AI knowledge and AI results ──
   'AI knowledge': 'معلومات الذكاء الاصطناعي',
   'AI results': 'نتائج الذكاء الاصطناعي',

@@ -434,3 +434,61 @@ test('social results: answered alone, handed over, and what became of the trial 
   assert.equal(r.edits.length + r.missing.length, 0); assert.equal(r.total.total, 6);
   assert.equal(K.results(db, mkt, { days: 'x' }).days, 28);
 });
+
+const LOOK = require('../src/sociallookup');
+const SMA = require('../src/smaclient');
+/** A made-up Spicy Meal app: answers a table's rows and keeps every address asked for. */
+function app(tables) {
+  const asked = [];
+  const fetchImpl = async (url) => { asked.push(decodeURIComponent(url)); const t = /\/rest\/v1\/(\w+)/.exec(url)[1]; return { ok: true, status: 200, headers: { get: () => null }, json: async () => tables[t] || [] }; };
+  return { client: SMA.client({ url: 'https://testref.supabase.co', key: 'test-key', fetchImpl }), asked };
+}
+test('social look-ups: on WhatsApp only, switched on by the administrator, and Claude is given the result only', async () => {
+  const { db, admin, mkt } = setup();
+  const APP_ENV = { ...ENV, SMA_SUPABASE_URL: 'https://testref.supabase.co', SMA_SERVICE_ROLE_KEY: 'test-key' };
+  assert.throws(() => SOC.saveSettings(db, mkt, { ai_lookups: true }), /Only the administrator/);
+  SOC.saveSettings(db, admin, { wa_on: true });
+  aiOn(db, admin, 'AUTO');
+  const v = (id, body) => ({ metadata: { phone_number_id: '111' }, contacts: [{ wa_id: '966500000001', profile: { name: 'TEST Cust' } }], messages: [{ id, from: '966500000001', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body } }] });
+  const placed = ago(40 * MIN);
+  const a = app({ profiles: [{ id: '11111111-2222-3333-4444-555555555555', loyalty_points: 340 }], branches: [{ id: 'b1', name_en: 'TEST Branch', name_ar: 'فرع تجريبي' }],
+    orders: [{ order_number: 'SM-2026-000777', status: 'out_for_delivery', order_type: 'delivery', created_at: placed, branch_id: 'b1' }] });
+  // switched off: Claude is not offered the look-up and nothing is read
+  let calls = claude({ action: 'person', reason: 'ORDER', reply: '' });
+  waHook(db, v('w1', 'TEST where is my order?'));
+  await SA.run(db, { fetchImpl: net({ '/111/messages': { messages: [{ id: 'wo0' }] } }), env: APP_ENV, lookClient: a.client });
+  assert.equal(a.asked.length, 0); assert.ok(!JSON.stringify(calls[0]).includes('lookup')); assert.equal(T(db).ai_state, 'PERSON');
+  // switched on: the look-up, then the answer from the record
+  SOC.saveSettings(db, admin, { ai_lookups: true });
+  SOC.update(db, mkt, T(db).id, { ai_hold: false });
+  calls = claude((req) => (JSON.stringify(req).includes('CUSTOMER RECORD') ? { reply: 'طلبك SM-2026-000777 في الطريق مع المندوب، ورصيدك 340 نقطة' } : { action: 'lookup', reply: '' }));
+  const f = net({ '/111/messages': { messages: [{ id: 'wo1' }] } });
+  await SA.run(db, { fetchImpl: f, env: APP_ENV, lookClient: a.client });
+  assert.equal(calls.length, 2);
+  assert.ok(a.asked[0].includes('phone_number=in.(966500000001,+966500000001,0500000001,500000001,00966500000001)'));
+  assert.ok(a.asked[1].includes('customer_id=eq.11111111-2222-3333-4444-555555555555'));
+  const second = JSON.stringify(calls[1]);
+  assert.ok(second.includes('Order SM-2026-000777: on the way with the driver') && second.includes('Loyalty points now: 340') && second.includes('TEST Branch'));
+  assert.ok(!second.includes('966500000001') && !second.includes('TEST Cust') && !second.includes('11111111-2222'), 'no number, name or account id goes to Claude');
+  assert.ok(!JSON.stringify(calls[1].output_config || calls[1]).includes('"lookup"'), 'the second question cannot ask for another look-up');
+  assert.equal(JSON.parse(f.calls[0].body).text.body, 'طلبك SM-2026-000777 في الطريق مع المندوب، ورصيدك 340 نقطة');
+  assert.equal(T(db).ai_state, 'SENT');
+  // a number that is not in the record is not sent
+  claude((req) => (JSON.stringify(req).includes('CUSTOMER RECORD') ? { reply: 'رصيدك 900 نقطة' } : { action: 'lookup', reply: '' }));
+  db.prepare('UPDATE social_threads SET last_out_at=?, last_at=?').run(ago(MIN), ago(MIN)); db.prepare("UPDATE social_messages SET at=? WHERE direction='OUT'").run(ago(MIN));
+  waHook(db, v('w2', 'TEST my points?'));
+  await SA.run(db, { fetchImpl: net(), env: APP_ENV, lookClient: a.client });
+  assert.equal(T(db).ai_reason, 'NUMBER');
+  // the app cannot be read: a person answers
+  SOC.update(db, mkt, T(db).id, { ai_hold: false });
+  claude({ action: 'lookup', reply: '' });
+  await SA.run(db, { fetchImpl: net(), env: APP_ENV, lookClient: { select: async () => { throw new Error('down'); } } });
+  assert.equal(T(db).ai_state, 'PERSON'); assert.equal(T(db).ai_reason, 'ORDER');
+  // never on Instagram, and never without the app connection
+  const ig = { platform: 'INSTAGRAM', kind: 'DM', customer_ref: '966500000001' }, wa = { platform: 'WHATSAPP', kind: 'DM', customer_ref: '966500000001' };
+  assert.equal(LOOK.usable(ig, true, APP_ENV), false); assert.equal(LOOK.usable(wa, true, ENV), false); assert.equal(LOOK.usable(wa, false, APP_ENV), false); assert.equal(LOOK.usable(wa, true, APP_ENV), true);
+  // two app accounts on one number, or none: nothing is told
+  assert.match(await LOOK.find('966500000001', { client: app({ profiles: [{ id: 'a' }, { id: 'b' }] }).client }), /More than one app account/);
+  assert.match(await LOOK.find('966500000001', { client: app({}).client }), /No Spicy Meal app account/);
+  assert.match(await LOOK.find('966500000001', { client: app({ profiles: [{ id: 'a', loyalty_points: 5 }] }).client }), /Loyalty points now: 5\nNo order in the app in the last 48 hours/);
+});
