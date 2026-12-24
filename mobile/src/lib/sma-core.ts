@@ -119,6 +119,7 @@ export interface SmaHealth {
     systems: { id: string; state: string; critical: boolean }[] } | null;
   alerts: { id: string }[];
   incidents: { id: string; rule_code: string; severity: string; status: string; order_number: string | null }[];
+  deletions?: { id: string; requested_at: string; reason: string | null }[];
 }
 export const SMA_HEALTH_STATE: Record<string, string> = { healthy: 'Healthy', idle: 'Nothing waiting', degraded: 'Needs a look', failing: 'Failing', configuration_error: 'Set up wrongly',
   disabled: 'Switched off', not_configured: 'Not set up', not_monitored: 'Not watched', unavailable: 'Cannot tell' };

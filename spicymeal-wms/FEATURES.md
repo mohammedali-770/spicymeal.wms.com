@@ -569,6 +569,12 @@ built in steps.
   incidents, with a link to the order; **I'm on it** acknowledges one through `order_integrity_acknowledge_incident`,
   logged as `sma.incident_ack`) and **Open alerts** (`operations_alerts_list`). A part the app cannot give is shown as
   missing instead of hiding the rest. The phone app shows the same read-only.
+- **Step 6b, account deletions and alert emails (App health):** **Account deletions waiting for a decision** lists the
+  app's deletion requests held for review (`account_deletion_requests` in `manual_review`; only the date and the reason
+  are sent to the browser). **Try again** or **Close without deleting** (a reason is required) go through
+  `resolve_account_deletion_request`, logged as `sma.deletion_retry` / `sma.deletion_fail`. **Alert emails** switches
+  the app's alert emails on or off and sets which alerts, the language, reminder times and recovery emails, through
+  `operations_alert_settings_update` (logged as `sma.alert_email`). The app sends them to every app administrator.
 - **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
   `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm

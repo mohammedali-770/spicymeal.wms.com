@@ -39,3 +39,43 @@ test('health: acknowledging a problem goes through the app and is logged', async
   const log = db.prepare("SELECT action FROM audit_log WHERE entity='sma'").all();
   assert.deepEqual(log.map((l) => l.action), ['sma.incident_ack']);
 });
+
+test('health: account deletions waiting and alert email settings are read; nothing private is sent', async () => {
+  const s = { rpc: async (name) => {
+    if (name === 'operations_alert_settings_get') return { settings: { external_dispatch_enabled: true, dispatch_language: 'ar', dispatch_min_severity: 'warning',
+      recovery_notifications_enabled: false, critical_reminder_minutes: 240, warning_reminder_minutes: 1440, timezone: 'Asia/Riyadh' } };
+    return [];
+  } };
+  const c2 = { select: async (table, q) => {
+    if (table !== 'account_deletion_requests') return [];
+    assert.equal(q.status, 'eq.manual_review');
+    return [{ id: id(6), requested_at: '2026-12-20T10:00:00Z', manual_review_reason: 'blocked_active_order_over_sla', user_id: id(7), identity_verified_at: '2026-12-20T10:01:00Z' },
+      { id: id(8), requested_at: '2026-12-21T10:00:00Z', manual_review_reason: 'staff_account_requires_admin', user_id: null, identity_verified_at: null }];
+  } };
+  const d = await H.health(s, c2);
+  assert.deepEqual(d.deletions, [
+    { id: id(6), requested_at: '2026-12-20T10:00:00Z', reason: 'blocked_active_order_over_sla', can_retry: true },
+    { id: id(8), requested_at: '2026-12-21T10:00:00Z', reason: 'staff_account_requires_admin', can_retry: false }]);
+  assert.deepEqual(d.alert_email, { on: true, language: 'ar', min_severity: 'warning', recovery: false, critical_reminder_minutes: 240, warning_reminder_minutes: 1440 });
+});
+
+test('health: deciding a deletion and saving alert emails go through the app and are logged', async () => {
+  const { db } = openDb(':memory:');
+  const admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+  const calls = [];
+  const s = { rpc: async (name, args) => { calls.push([name, args]); return name === 'operations_alert_settings_update' ? { external_dispatch_enabled: true, dispatch_language: 'en', dispatch_min_severity: 'critical', critical_reminder_minutes: 120, warning_reminder_minutes: 1440 } : { ok: true }; } };
+  await assert.rejects(H.resolveDeletion(db, admin, id(6), { action: 'delete' }, s), (e) => e.status === 400);
+  await assert.rejects(H.resolveDeletion(db, admin, id(6), { action: 'fail', note: '' }, s), (e) => e.status === 400 && /why/.test(e.message));
+  await H.resolveDeletion(db, admin, id(6), { action: 'retry' }, s);
+  await H.resolveDeletion(db, admin, id(6), { action: 'fail', note: 'Customer asked to keep it' }, s);
+  assert.deepEqual(calls.map((c) => c[1].p_action), ['retry', 'fail']);
+  assert.equal(calls[1][1].p_note, 'Customer asked to keep it');
+  await assert.rejects(H.saveAlertEmail(db, admin, { on: true, language: 'fr', min_severity: 'critical', critical_reminder_hours: 2, warning_reminder_hours: 24 }, s), (e) => e.status === 400);
+  await assert.rejects(H.saveAlertEmail(db, admin, { on: true, language: 'en', min_severity: 'critical', critical_reminder_hours: 3, warning_reminder_hours: 24 }, s), (e) => e.status === 400);
+  const out = await H.saveAlertEmail(db, admin, { on: true, language: 'en', min_severity: 'critical', recovery: false, critical_reminder_hours: '2', warning_reminder_hours: '24' }, s);
+  assert.equal(out.on, true);
+  assert.deepEqual(calls[2], ['operations_alert_settings_update', { p_patch: { external_dispatch_enabled: true, dispatch_language: 'en', dispatch_min_severity: 'critical',
+    recovery_notifications_enabled: false, critical_reminder_minutes: 120, warning_reminder_minutes: 1440 } }]);
+  const log = db.prepare("SELECT action FROM audit_log WHERE entity='sma' ORDER BY id").all();
+  assert.deepEqual(log.map((l) => l.action), ['sma.deletion_retry', 'sma.deletion_fail', 'sma.alert_email']);
+});

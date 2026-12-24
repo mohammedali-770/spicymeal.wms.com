@@ -3825,6 +3825,7 @@ const AR: Record<string, string> = {
   'Sign-in codes': 'رموز الدخول',
   'Scheduled jobs': 'المهام المجدولة',
   'Branch and item reopening': 'إعادة فتح الفروع والأصناف',
+  'Deletions waiting': 'حذف حسابات ينتظر',
   'To change staff, open App Staff on the website.': 'لتغيير الموظفين افتح «موظفو التطبيق» في الموقع.',
   'Who can use the customer app\'s console: administrators, accountants, branch and call-centre accounts': 'من يستطيع استخدام لوحة تطبيق العملاء: المدراء والمحاسبون وحسابات الفروع ومركز الاتصال',
   'To change loyalty, open App Loyalty on the website.': 'لتغيير الولاء افتح «ولاء التطبيق» في الموقع.',

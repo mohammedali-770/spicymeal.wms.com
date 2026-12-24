@@ -104,6 +104,8 @@ H("sma-health", "ADMIN", {
   steps: [
     ["Start with **Needs attention**: urgent items first.", "ابدأ بـ**يحتاج انتباهًا**: العاجل أولًا."],
     ["Under **Order problems**, open the order, then press **I'm on it** so others know you are dealing with it. A problem leaves the list by itself once it is fixed.", "في **مشكلات الطلبات** افتح الطلب، ثم اضغط **سأتابعها** ليعرف الآخرون أنك تتابعها. تختفي المشكلة تلقائيًا بعد حلها."],
+    ["Under **Account deletions waiting for a decision**, press **Try again** once the reason is cleared, or **Close without deleting** to keep the account (write why).", "في **طلبات حذف حسابات تنتظر قرارًا** اضغط **حاول مرة أخرى** بعد زوال السبب، أو **إغلاق دون حذف** للإبقاء على الحساب (اكتب السبب)."],
+    ["**Alert emails** switches the app's alert emails on or off and sets which alerts are sent and how often they are repeated.", "**رسائل التنبيه بالبريد** تشغّل رسائل التنبيه أو توقفها وتحدد أي التنبيهات تُرسل وكم مرة تتكرر."],
     ["**Check again** reads everything once more.", "**فحص مرة أخرى** يقرأ كل شيء من جديد."]
   ],
   tips: [SMA_NOTE],

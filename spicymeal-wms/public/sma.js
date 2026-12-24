@@ -1089,6 +1089,19 @@ const smaState = (s) => { const [cls, label] = SMA_STATES[s] || ['b-DRAFT', s]; 
 const smaSeverity = (s) => (s === 'critical' ? '<span class="badge b-REJECTED">Urgent</span>' : '<span class="badge b-SUBMITTED">Warning</span>');
 const smaPart = (p) => (SMA_PARTS[p] ? esc(tr(SMA_PARTS[p])) : `<span data-noi18n>${esc(smaHuman(p))}</span>`);
 
+/** Why the app stopped an account deletion, in plain words. */
+function smaDeletionWhy(reason) {
+  if (reason === 'staff_account_requires_admin') return 'A staff account asked to be deleted. Staff accounts are never deleted this way.';
+  if (reason && /^blocked_.+_over_sla$/.test(reason)) return 'An order or payment was still open after the waiting period.';
+  return 'Deleting failed several times.';
+}
+const SMA_REMIND = [[1, '1 hour'], [2, '2 hours'], [4, '4 hours'], [8, '8 hours'], [12, '12 hours'], [24, '1 day'], [48, '2 days'], [168, '1 week']];
+/** The reminder choices, with the saved value picked. */
+function smaHours(minutes) {
+  const h = Math.round(Number(minutes) / 60);
+  return SMA_REMIND.map(([v, l]) => `<option value="${v}" ${v === h ? 'selected' : ''}>${esc(tr(l))}</option>`).join('');
+}
+
 async function SmaHealth(main) {
   const st = await smaReady(main, 'App Health');
   if (!st) return;
@@ -1125,8 +1138,37 @@ async function SmaHealth(main) {
     + `<div class="card"><div class="card-h"><h2>Open alerts</h2></div>
       ${d.alerts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>Part</th><th>What</th><th>First seen</th><th class="num">Times seen</th></tr></thead><tbody>
         ${d.alerts.map((a) => `<tr><td>${smaSeverity(a.severity)}</td><td>${smaPart(a.subsystem)}</td><td data-noi18n>${esc(smaHuman(a.condition_code))}</td><td data-noi18n>${a.first_seen_at ? smaTime(a.first_seen_at) : ''}</td><td class="num" data-noi18n>${smaN(a.occurrence_count)}</td></tr>`).join('')}</tbody></table></div>`
-        : d.alerts_error ? '' : '<p class="muted" style="padding:8px 12px">No open alerts.</p>'}${missing(d.alerts_error)}</div>`;
+        : d.alerts_error ? '' : '<p class="muted" style="padding:8px 12px">No open alerts.</p>'}${missing(d.alerts_error)}</div>`
+    + `<div class="card"><div class="card-h"><h2>Account deletions waiting for a decision</h2></div>
+      ${d.deletions.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Asked on</th><th>Why it stopped</th><th class="no-print"></th></tr></thead><tbody>
+        ${d.deletions.map((r) => `<tr><td data-noi18n>${smaTime(r.requested_at)}</td><td>${esc(tr(smaDeletionWhy(r.reason)))} <span class="muted" data-noi18n>(${esc(r.reason || '—')})</span></td>
+          <td class="no-print nowrap">${r.can_retry && r.reason !== 'staff_account_requires_admin' ? `<button class="btn sm" data-del-retry="${esc(r.id)}">Try again</button> ` : ''}<button class="btn sm" data-del-fail="${esc(r.id)}">Close without deleting</button></td></tr>`).join('')}</tbody></table></div>`
+        : d.deletions_error ? '' : '<p class="muted" style="padding:8px 12px">No account deletions waiting.</p>'}${missing(d.deletions_error)}
+      <p class="muted" style="padding:8px 12px">While a request waits here the customer cannot place new orders. Try again once the reason is cleared; close it to keep the account.</p></div>`
+    + (d.alert_email ? `<form class="card card-b" id="sma-alert-f"><h2>Alert emails</h2>
+      <p class="muted">${esc(tr('The app emails its alerts to every administrator of the app.'))}</p>
+      ${smaCheck('Send alert emails', 'on', d.alert_email.on)}
+      <div class="form-grid"><label class="f">Which alerts<select class="input" name="min_severity">${[['critical', 'Urgent only'], ['warning', 'Urgent and warnings']].map(([v, l]) => `<option value="${v}" ${d.alert_email.min_severity === v ? 'selected' : ''}>${esc(tr(l))}</option>`).join('')}</select></label>
+        <label class="f">Email language<select class="input" name="language"><option value="en" ${d.alert_email.language === 'en' ? 'selected' : ''} data-noi18n>English</option><option value="ar" ${d.alert_email.language === 'ar' ? 'selected' : ''} data-noi18n>العربية</option></select></label>
+        <label class="f">Remind about urgent alerts every<select class="input" name="critical_reminder_hours">${smaHours(d.alert_email.critical_reminder_minutes)}</select></label>
+        <label class="f">Remind about warnings every<select class="input" name="warning_reminder_hours">${smaHours(d.alert_email.warning_reminder_minutes)}</select></label></div>
+      ${smaCheck('Also email when a problem clears', 'recovery', d.alert_email.recovery)}
+      <div class="row"><button class="btn primary" type="submit">Save alert emails</button></div></form>` : `<div class="card">${missing(d.alert_email_error)}</div>`);
   $('[data-reload]', main).onclick = done;
+  const af = $('#sma-alert-f', main);
+  if (af) af.onsubmit = (e) => { e.preventDefault(); busy($('[type=submit]', af), async () => { await api('PUT', '/api/sma/health/alert-email', smaValues(af)); toast(tr('Saved in the app')); done(); }); };
+  for (const b of $$('[data-del-retry]', main)) {
+    b.onclick = () => dialog({ title: 'Try the deletion again', ok: 'Try again',
+      body: `<p>${esc(tr('The app tries to delete this account again on its next run.'))}</p><label class="f">Note (optional)<input class="input" name="note" maxlength="500" dir="auto"></label>`,
+      onOk: async (fm) => { await api('POST', `/api/sma/health/deletions/${encodeURIComponent(b.dataset.delRetry)}`, { action: 'retry', note: new FormData(fm).get('note') }); return true; } })
+      .then((ok) => { if (ok === true) { toast(tr('Saved in the app')); done(); } });
+  }
+  for (const b of $$('[data-del-fail]', main)) {
+    b.onclick = () => dialog({ title: 'Close without deleting', ok: 'Close without deleting', okClass: 'danger',
+      body: `<p>${esc(tr('The account is kept and the customer can order again. Tell the customer why.'))}</p><label class="f">Why<input class="input" name="note" required minlength="3" maxlength="500" dir="auto"></label>`,
+      onOk: async (fm) => { await api('POST', `/api/sma/health/deletions/${encodeURIComponent(b.dataset.delFail)}`, { action: 'fail', note: new FormData(fm).get('note') }); return true; } })
+      .then((ok) => { if (ok === true) { toast(tr('Saved in the app')); done(); } });
+  }
   for (const b of $$('[data-ack]', main)) {
     b.onclick = () => dialog({ title: "I'm on it", ok: "I'm on it",
       body: `<p>${esc(tr('Marks the problem so others know someone is dealing with it. It stays listed until it is fixed.'))}</p><label class="f">Note (optional)<input class="input" name="note" maxlength="500" dir="auto"></label>`,

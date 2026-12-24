@@ -235,6 +235,7 @@ export function SmaHealthTab() {
       <Stat value={s ? smaN(s.critical_attention_count) : '—'} label={t('Urgent')} />
       <Stat value={smaN(d.incidents.length)} label={t('Order problems')} />
       <Stat value={smaN(d.alerts.length)} label={t('Open alerts')} />
+      <Stat value={smaN(d.deletions?.length ?? 0)} label={t('Deletions waiting')} />
     </Stats>
     {s?.attention.length ? <Card title={t('Needs attention')}>
       {s.attention.map((a, i) => <Line key={i} label={`${part(a.subsystem)} · ${smaCode(a.code)}`} value={`${t(a.severity === 'critical' ? 'Urgent' : 'Warning')} · ${smaN(a.count)}`} />)}

@@ -716,6 +716,8 @@ route('POST', '/api/sma/staff/:id/password', SMA_SEE, ({ db, user, params, body 
 route('DELETE', '/api/sma/staff/:id', SMA_SEE, ({ db, user, params }) => SMS.deleteOps(db, user, params.id));
 route('GET', '/api/sma/health', SMA_SEE, () => SMH.health());
 route('POST', '/api/sma/health/incidents/:id/acknowledge', SMA_SEE, ({ db, user, params, body }) => SMH.acknowledge(db, user, params.id, body));
+route('PUT', '/api/sma/health/alert-email', SMA_SEE, ({ db, user, body }) => SMH.saveAlertEmail(db, user, body));
+route('POST', '/api/sma/health/deletions/:id', SMA_SEE, ({ db, user, params, body }) => SMH.resolveDeletion(db, user, params.id, body));
 route('POST', '/api/sma/branches/:id/delivery-pause', SMA_SEE, ({ db, user, params, body }) => SME.pauseDelivery(db, user, params.id, body));
 route('POST', '/api/sma/branches/:id/delivery-resume', SMA_SEE, ({ db, user, params }) => SME.resumeDelivery(db, user, params.id));
 route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
