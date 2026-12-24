@@ -235,6 +235,7 @@ async function siOrdersDrawer(branch, date, filter = {}, label = '') {
 }
 
 // ───────────────────────── the screen ─────────────────────────
+const SI_MAIL = { branches: 'sales-branches', losses: 'sales-losses' };   // the tabs the ERP can also send by email
 async function SalesIntel(main, _p, q) {
   const tab = SI_TABS.some(([k]) => k === q.tab) ? q.tab : 'overview';
   siState.q = q;
@@ -242,7 +243,7 @@ async function SalesIntel(main, _p, q) {
   siMeta = await GET('/api/si/meta');
   const tabs = `<div class="seg seg-scroll no-print">${SI_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="${siHref(q, { tab: k })}">${l}</a>`).join('')}</div>`;
   const title = SI_TABS.find(([k]) => k === tab)[1];
-  const top = head('Sales Intelligence', 'From LazyWait (read only). Figures per business day; missing data shows as —, never as zero.', '<button class="btn" type="button" data-print>Print / A4</button>') + tabs;
+  const top = head('Sales Intelligence', 'From LazyWait (read only). Figures per business day; missing data shows as —, never as zero.', (SI_MAIL[tab] ? mailButton(SI_MAIL[tab]) : '') + '<button class="btn" type="button" data-print>Print / A4</button>') + tabs;
   if (!siMeta.range?.data_to && tab !== 'quality') {
     main.innerHTML = top + `<div class="empty">No LazyWait orders yet. Bring in the archive or wait for the first sync (see Data quality).</div>`;
     return siWirePage(main, tab);

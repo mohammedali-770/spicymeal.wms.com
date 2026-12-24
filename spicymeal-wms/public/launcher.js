@@ -35,7 +35,7 @@ const APPS = [
   { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
-  { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard and the branch scorecard.', screens: ['dashboard', 'scorecard'] },
+  { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard, the branch scorecard and the reports sent by email.', screens: ['dashboard', 'scorecard', 'report-mail'] },
   { id: 'checklists', name: 'Branch Checklists', icon: 'check', desc: 'Opening, closing and cleaning checklists of each branch, with photos.', screens: ['checklists'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
   { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests'] },

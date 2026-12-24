@@ -109,7 +109,7 @@ const REPORTS = [
         { name: w('Every entry', 'كل التسجيلات'), header: [w('Date', 'التاريخ'), w('Branch', 'الفرع'), w('Code', 'الرمز'), w('Item', 'الصنف'), w('Quantity', 'الكمية'), w('Value SAR', 'القيمة (ريال)'), w('Reason', 'السبب'), w('Note', 'ملاحظة'), w('By', 'بواسطة')],
           rows: r.rows.map((x) => [x.waste_date, x.branch_name, x.item_code, x.item_name, x.quantity, x.unit_cost_h == null ? '' : sar(x.unit_cost_h * x.quantity), REASON[x.reason] ? w(...REASON[x.reason]) : x.reason, x.note || '', x.created_by_name || '']) }] };
     } },
-  { id: 'write-offs', name: ['Write-offs and returns', 'الشطب والمرتجعات'], path: '/api/reports/losses', periods: ALL_DAYS, usual: 'last_week', href: ({ from, to }) => `#/losses?from=${from}&to=${to}`,
+  { id: 'write-offs', name: ['Losses (write-offs and returns)', 'الفاقد (الشطب والمرتجعات)'], path: '/api/reports/losses', periods: ALL_DAYS, usual: 'last_week', href: ({ from, to }) => `#/losses?from=${from}&to=${to}`,
     build(db, user, { from, to }, w) {
       const r = require('./purchasing').lossesReport(db, user, { from, to });
       return { sheets: [{ name: w('Write-offs and returns', 'الشطب والمرتجعات'), header: [w('Date', 'التاريخ'), w('What', 'ماذا'), w('Source', 'المصدر'), w('Code', 'الرمز'), w('Item', 'الصنف'), w('Quantity', 'الكمية'), w('Value SAR', 'القيمة (ريال)'), w('Reason', 'السبب'), w('Note', 'ملاحظة'),

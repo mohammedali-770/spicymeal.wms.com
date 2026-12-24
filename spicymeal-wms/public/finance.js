@@ -678,6 +678,8 @@ async function Periods(main) {
 // ───────────────────────── change log ─────────────────────────
 // What each change log action is called. An action not listed here shows its code in plain words.
 const ACTION_NAME = {
+  REPORT_ADDRESS: 'Email address for reports set', REPORT_MAILBOX: 'Mailbox for scheduled reports chosen', REPORT_SCHEDULE_ADD: 'Scheduled report added', REPORT_SCHEDULE_EDIT: 'Scheduled report changed', REPORT_SCHEDULE_OFF: 'Scheduled report paused',
+  REPORT_SCHEDULE_ON: 'Scheduled report started again', REPORT_SCHEDULE_REMOVE: 'Scheduled report removed', REPORT_SENT_NOW: 'Scheduled report sent to oneself',
   ALLOCATION_RESET: 'Cost-center split reset', ALLOCATION_SET: 'Cost-center split changed', ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed', AMOUNT_ADJUSTED: 'Amount adjusted',
   ASSET_ADDED: 'Fixed asset added', ASSET_CANCELLED: 'Fixed asset cancelled', ASSET_DISPOSED: 'Fixed asset sold or disposed of', ASSET_UPDATED: 'Fixed asset changed',
   BANK_ACCOUNT_ADDED: 'Bank account added', BANK_ACCOUNT_UPDATED: 'Bank account changed', BANK_LINE_ADDED: 'Bank line added', BANK_LINE_BOOKED: 'Bank line booked',

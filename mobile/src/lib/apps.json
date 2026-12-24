@@ -137,6 +137,7 @@
    ["#/chart", "Chart of Accounts", "list"],
    ["#/gl-mappings", "Books Settings", "gear"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/requests", "Payment Requests", "money"],
    ["#/payables", "Payables Calendar", "clock"],
@@ -234,6 +235,7 @@
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
@@ -491,11 +493,8 @@
    "id": "reports",
    "name": "Reports",
    "icon": "grid",
-   "desc": "The company dashboard and the branch scorecard.",
-   "screens": [
-    "dashboard",
-    "scorecard"
-   ]
+   "desc": "The company dashboard, the branch scorecard and the reports sent by email.",
+   "screens": ["dashboard", "scorecard", "report-mail"]
   },
   {
    "id": "checklists",
@@ -788,7 +787,6 @@
   "Team Requests": "طلبات الفريق",
   "Teams": "الفرق",
   "Technicians": "الفنيون",
-  "The company dashboard and the branch scorecard.": "لوحة الشركة وبطاقة أداء الفروع.",
   "The customer ordering app: orders, menu, branches, sales and promotions.": "تطبيق طلبات العملاء: الطلبات والمنيو والفروع والمبيعات والعروض.",
   "The daily business brief and Ask the ERP, written by Claude, and the AI settings.": "ملخص الأعمال اليومي واسأل النظام من Claude، وإعدادات الذكاء الاصطناعي.",
   "The factory plan, batches, recipes and yield.": "خطة المصنع والدفعات والوصفات والمردود.",

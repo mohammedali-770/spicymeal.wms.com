@@ -54,7 +54,7 @@ async function BranchScorecard(main, _p, query) {
   const s = await GET('/api/scorecard?' + qs({ from: query.from || '', to: query.to || '' }));
   const lost = (r) => { const o = []; if (r.lost.waste) o.push(['Waste', r.lost.waste]); if (r.lost.differences) o.push(['Delivery differences', r.lost.differences]); if (r.lost.no_count) o.push(['No stock count', r.lost.no_count]); if (r.lost.checklists) o.push(['Missed checklists', r.lost.checklists]);
     return o.map(([l, n]) => `<span class="lost"><span>${l}</span> <span data-noi18n>−${n}</span></span>`).join(' ') || '<span class="muted">—</span>'; };
-  main.innerHTML = head('Branch Scorecard', `${fmtDate(s.from)} – ${fmtDate(s.to)} · best first`, exportBtns()) + `<div class="stack">
+  main.innerHTML = head('Branch Scorecard', `${fmtDate(s.from)} – ${fmtDate(s.to)} · best first`, mailButton('scorecard') + exportBtns()) + `<div class="stack">
     ${filterForm('scf', `<label class="f">From<input class="input" type="date" name="from" value="${s.from}"></label><label class="f">To<input class="input" type="date" name="to" value="${s.to}" max="${state.me.today}"></label>`)}
     <div class="tiles"><div class="card tile"><div class="v">${s.average ?? '—'}</div><div class="l">Average score</div></div>
       <div class="card tile money-t"><div class="v">${sar(s.totals.value_h)}</div><div class="l">Received by branches (SAR)</div></div>

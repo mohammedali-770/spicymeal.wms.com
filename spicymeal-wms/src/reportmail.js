@@ -108,7 +108,7 @@ function clean(db, user, body) {
 const whenText = (s) => (s.every === 'DAY' ? 'every day' : s.every === 'WEEK' ? `every ${DAYS_EN[s.weekday]}` : `on day ${s.month_day} of each month`) + ` at ${String(s.hour).padStart(2, '0')}:00`;
 function load(db, user, id) {
   const s = db.prepare('SELECT * FROM report_schedules WHERE id=? AND removed_at IS NULL').get(Number(id) || 0);
-  if (!s || !mine(user).some((r) => r.id === s.report)) throw notFound('Schedule not found');
+  if (!s || !mine(user).some((r) => r.id === s.report)) throw notFound('Scheduled report not found');
   return s;
 }
 

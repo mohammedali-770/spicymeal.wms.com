@@ -255,7 +255,7 @@ async function BranchUsage(main, query) {
 async function BranchStockReport(main, params, query) {
   const tab = ['waste', 'usage', 'transfers'].includes(query.tab) ? query.tab : 'waste';
   const tabs = `<div class="seg" style="margin-bottom:14px">${[['waste', 'Branch waste'], ['usage', 'Branch usage'], ['transfers', 'Transfers']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/branch-stock?tab=${k}">${l}</a>`).join('')}</div>`;
-  const top = head('Branch Stock', 'What branches waste, use and pass to each other');
+  const top = head('Branch Stock', 'What branches waste, use and pass to each other', tab === 'waste' ? mailButton('branch-waste') : '');
   if (tab === 'waste') {
     const f = { from: query.from || state.me.today.slice(0, 8) + '01', to: query.to || state.me.today };
     const r = await GET('/api/reports/branch-waste?' + qs(f));
