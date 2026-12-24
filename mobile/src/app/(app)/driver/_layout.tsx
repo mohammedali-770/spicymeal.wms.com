@@ -20,7 +20,7 @@ export default function DriverTabs() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: t('Today'), tabBarBadge: pending.length || undefined, tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'car' : 'car-outline'} color={c as string} size={24} /> }} />
-      <Tabs.Screen name="tasks" options={{ title: t('My Tasks'), tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'checkbox' : 'checkbox-outline'} color={c as string} size={24} /> }} />
+      <Tabs.Screen name="tasks" options={{ title: t('My Tasks'), href: isHidden(user, '#/tasks') ? null : undefined, tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'checkbox' : 'checkbox-outline'} color={c as string} size={24} /> }} />
       <Tabs.Screen name="clock" options={{ title: t('Clock'), href: user?.staff_id && !isHidden(user, '#/me/clock') ? undefined : null, tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'time' : 'time-outline'} color={c as string} size={24} /> }} />
       <Tabs.Screen name="apps" options={{ title: trApp(lang, 'Applications'), tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'apps' : 'apps-outline'} color={c as string} size={24} /> }} />
       <Tabs.Screen name="account" options={{ title: t('Account'), tabBarIcon: ({ color: c, focused }) => <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} color={c as string} size={24} /> }} />

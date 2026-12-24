@@ -3,7 +3,8 @@
 import type { ComponentProps } from 'react';
 import type { Ionicons } from '@expo/vector-icons';
 import data from './apps.json';
-import { appChoices as choices, appList as list, hiddenLink as hidden, navFor as nav, type AppDef, type Screen, type UserLike } from './apps-core';
+import { appChoices as choices, appList as list, navFor as nav, type AppDef, type Screen, type UserLike } from './apps-core';
+import { hiddenRoutes, linkClosed } from './hidden-core';
 
 export type { App, Screen } from './apps-core';
 
@@ -12,7 +13,8 @@ const APPS = data.apps as unknown as AppDef[];
 export const navFor = (me: UserLike) => nav(NAV, me);
 export const appList = (me: UserLike) => list(NAV, APPS, me);
 export const appChoices = () => choices(NAV, APPS);
-export const isHidden = (me: UserLike | null | undefined, href: string) => !!me && hidden(NAV, APPS, me, href);
+export const isHidden = (me: UserLike | null | undefined, href: string) => !!me && linkClosed(NAV, APPS, me, href);
+export const screenHidden = (me: UserLike | null | undefined, path: string) => !!me && hiddenRoutes(NAV, APPS, me).has(path);
 
 // Links are opened from many places that know only the role, so the person signed in is kept here (session.tsx sets it).
 let person: UserLike | null = null;

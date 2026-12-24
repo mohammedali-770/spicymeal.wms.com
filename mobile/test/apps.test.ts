@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appChoices, appList, hiddenLink, navFor, type AppDef, type Screen } from '../src/lib/apps-core.ts';
+import { hiddenRoutes, linkClosed } from '../src/lib/hidden-core.ts';
 // @ts-expect-error a plain JavaScript script
 import { format, readWebsite, websiteGrNav, websiteHrNav } from '../scripts/gen-apps.mjs';
 import { grNav, hrNav } from '../src/lib/apps-core.ts';
@@ -80,4 +81,21 @@ test('the administrator sees who uses each application, and cannot hide My Day o
   assert.deepEqual([all.get('day')!.locked, all.get('admin')!.locked, all.get('pos')!.locked], [true, true, false]);
   assert.deepEqual(all.get('spicy')!.roles, []);
   assert.ok(all.get('production')!.roles.includes('WAREHOUSE_MANAGER') && all.get('customers')!.roles.includes('MARKETING'));
+});
+
+test('a hidden application closes its screens in the app, whatever leads to them', () => {
+  const routes = (me: object) => hiddenRoutes(data.nav, data.apps, me as never);
+  const closed = (me: object, href: string) => linkClosed(data.nav, data.apps, me as never, href);
+  const staff = { staff_id: 1, team_size: 0 };
+  assert.ok(routes({ role: 'BRANCH', ...staff, hidden_apps: ['me'] }).has('/home/clock'));
+  const driver = { role: 'DRIVER', ...staff, hidden_apps: ['orders', 'me'] };
+  assert.ok(routes(driver).has('/driver/tasks') && routes(driver).has('/driver/clock') && !routes(driver).has('/driver'));
+  // "Open my overview" is an application of its own for these two
+  assert.ok(closed({ role: 'MARKETING', hidden_apps: ['customers'] }, '#/home') && closed({ role: 'GR_OFFICER', hidden_apps: ['gr'] }, '#/home'));
+  assert.ok(!closed({ role: 'CFO', hidden_apps: ['pos', 'gr'] }, '#/home'));
+  assert.ok(routes({ role: 'BRANCH', hidden_apps: ['pos'] }).has('/pos'));
+  assert.equal(routes({ role: 'ADMIN', hidden_apps: ['pos', 'me'] }).size, 0);
+  // never the first screen of the app, or the way back from the message would lead to the message
+  const every = data.apps.map((a) => a.id).filter((id) => !['day', 'admin'].includes(id));
+  for (const role of Object.keys(data.nav)) { const off = routes({ role, ...staff, hidden_apps: every }); for (const p of role === 'EMPLOYEE' ? ['/home/clock'] : ['/driver', '/home', '/missing']) assert.ok(!off.has(p), `${role} ${p}`); }
 });
