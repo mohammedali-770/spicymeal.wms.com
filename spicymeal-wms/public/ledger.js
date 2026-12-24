@@ -35,11 +35,11 @@ const wireRefresh = (main) => { const b = $('#bk-refresh', main); if (b) b.oncli
 function sourceLink(e) {
   if (e.journal_id) return `#/journals/${e.journal_id}`;
   const [k, a] = String(e.source || '').split(':');
-  return ({ SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
+  return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
     CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
     GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' })[k] || '';
 }
-const SOURCE_LABEL = { SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
+const SOURCE_LABEL = { SOI: 'Supplier opening balance', SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
   BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROP: 'Recurring payment', ROPX: 'Payment reversed',
   BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid' };
 const sourceLabel = (e) => (e.journal_id || e.kind !== 'AUTO' ? GL_KIND_LABEL[e.kind] : SOURCE_LABEL[String(e.source || '').split(':')[0]] || 'Automatic');
@@ -390,12 +390,12 @@ async function BankBook(main) {
   const can = canBook();
   const other = (a) => a.grp !== 'CASH' || !String(a.sys_key || '').startsWith('BANK:');
   main.innerHTML = head('Bank Lines to Book', 'Bank lines that are not a recurring payment: bank charges, money received, transfers, supplier payments', can ? '<button class="btn" id="rule-new">New rule</button>' : '') + `<div class="stack">
-    <div class="card"><div class="card-h"><h2><span>Waiting</span> · <span data-noi18n>${r.lines.length}</span></h2></div>${r.lines.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Bank</th><th>Description</th><th class="num">In (SAR)</th><th class="num">Out (SAR)</th><th>Book to</th></tr></thead><tbody>
+    <div class="card"><div class="card-h"><h2><span>${say('Waiting', 'بانتظار القيد')}</span> · <span data-noi18n>${r.lines.length}</span></h2></div>${r.lines.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Bank</th><th>Description</th><th class="num">In (SAR)</th><th class="num">Out (SAR)</th><th>Book to</th></tr></thead><tbody>
       ${r.lines.map((l) => `<tr><td class="nowrap" data-noi18n>${fmtDate(l.txn_date)}</td><td data-noi18n>${esc(l.account_name)}</td><td><span data-noi18n>${esc(l.description)}</span>${l.reference ? `<div class="muted code" data-noi18n>${esc(l.reference)}</div>` : ''}</td>
         <td class="num">${l.direction === 'CREDIT' ? amt(l.amount_h) : ''}</td><td class="num">${l.direction === 'DEBIT' ? amt(l.amount_h) : ''}</td>
         <td>${can ? `<div class="row" style="flex-wrap:nowrap"><select class="input" data-line="${l.id}" data-noi18n style="min-width:220px"><option value="">${esc(tr('Choose…'))}</option>
           <optgroup label="${esc(tr('An account'))}">${o.accounts.filter((a) => a.active && other(a)).map((a) => opt(`A${a.id}`, accLabel(a), '')).join('')}</optgroup>
-          ${l.direction === 'DEBIT' && r.requests.length ? `<optgroup label="${esc(tr('A paid payment request'))}">${r.requests.map((p) => opt(`R${p.id}`, `${p.number} · ${p.pay_supplier_name || ''} · ${sar(p.total_h)}`, '')).join('')}</optgroup>` : ''}
+          ${l.direction === 'DEBIT' && r.requests.some((p) => p.total_h === l.amount_h) ? `<optgroup label="${esc(tr('A paid payment request'))}">${r.requests.filter((p) => p.total_h === l.amount_h).map((p) => opt(`R${p.id}`, `${p.number} · ${p.pay_supplier_name || ''} · ${sar(p.total_h)}`, '')).join('')}</optgroup>` : ''}
           <option value="I">${esc(tr('Leave out of the books…'))}</option></select><button class="btn sm primary" data-book="${l.id}">Book</button></div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Every bank line is in the books.</div>'}</div>
     <div class="card"><div class="card-h"><h2>Rules</h2></div><div class="card-b muted">A rule books every new bank line whose description contains its words, by itself (lines in closed months are left for you).</div>
       ${r.rules.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Description contains</th><th>Direction</th><th>Book to</th><th></th></tr></thead><tbody>
@@ -404,7 +404,7 @@ async function BankBook(main) {
       ${r.booked.map((b) => `<tr><td class="nowrap" data-noi18n>${fmtDate(b.txn_date)}</td><td data-noi18n>${esc(b.description)}</td><td class="num">${amt(b.direction === 'DEBIT' ? -b.amount_h : b.amount_h)}</td>
         <td>${b.kind === 'ACCOUNT' ? `<span data-noi18n>${esc(accLabel({ code: b.acc_code, name_en: b.name_en, name_ar: b.name_ar }))}</span>` : b.kind === 'REQUEST' ? `<a href="#/requests/${b.pr_id}" data-noi18n>${esc(b.pr_number)}</a>` : `<span>Left out</span>: <span data-noi18n>${esc(b.note || '')}</span>`}</td>
         <td data-noi18n>${b.rule_id ? esc(tr('Rule')) : esc(b.by_name || '')}</td><td>${can ? `<button class="btn sm" data-unbook="${b.line_id}">Undo</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing booked yet.</div>'}</div>
-    <div class="muted"><span>Lines matched to recurring payments on the Bank Statement screen are already in the books and do not show here.</span></div></div>`;
+    <div class="muted"><span>Lines matched to recurring payments on the Bank Statement screen are already in the books and do not show here.</span> <span>A payment request is offered only for a line of exactly the same amount.</span></div></div>`;
   const ruleForm = (x) => formModal({ title: x ? 'Change rule' : 'New rule', fields: [{ name: 'contains', label: 'Description contains', value: x?.contains, required: true },
     { name: 'direction', label: 'Direction', value: x?.direction || 'ANY', options: [['ANY', 'Both'], ['DEBIT', 'Money out'], ['CREDIT', 'Money in']] },
     { name: 'account_id', label: 'Book to', value: x?.account_id, options: o.accounts.filter((a) => a.active && other(a)).map((a) => [String(a.id), accLabel(a)]) },

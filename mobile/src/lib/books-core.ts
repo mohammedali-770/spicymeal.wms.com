@@ -12,7 +12,7 @@ export const GRP_LABEL: Record<string, string> = {
 export const GL_KIND_LABEL: Record<string, string> = { AUTO: 'Automatic', MANUAL: 'Manual journal', OPENING: 'Opening balance' };
 export const SOURCE_LABEL: Record<string, string> = {
   SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
-  BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROP: 'Recurring payment', ROPX: 'Payment reversed',
+  SOI: 'Supplier opening balance', BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROP: 'Recurring payment', ROPX: 'Payment reversed',
   BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid',
 };
 // the profit and loss, top to bottom: sections and the subtotals between them
@@ -66,7 +66,7 @@ export const sourceLabel = (e: { journal_id: number | null; kind: string; source
 export function sourceLink(e: { journal_id: number | null; source: string | null }): string {
   if (e.journal_id) return `#/journals/${e.journal_id}`;
   const [k, a] = String(e.source ?? '').split(':');
-  return ({ SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
+  return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
     CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
     GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' } as Record<string, string>)[k] ?? '';
 }
@@ -169,6 +169,7 @@ export function checkPhrase(c: Check, month: string): [string, Record<string, st
   const P: Record<string, [string, string]> = {
     journals: ['{n} journal(s) waiting for the CFO', 'No journals waiting for the CFO'],
     petty: ['{n} petty cash record(s) waiting for accounts', 'No petty cash waiting'],
+    gov_fees: ['{n} government fee(s) waiting to be posted to the books', 'No government fees waiting to be posted'],
     bank: ['{n} bank line(s) not yet in the books', 'Every bank line is in the books'],
     clearing: ['Payments recorded without a known bank account', 'Every payment is tied to a bank or cash account'],
     unpriced: ['{n} delivery(ies) in {month} without prices (booked at cost price until priced)', 'Every delivery in {month} has prices'],
@@ -219,7 +220,7 @@ export interface Vat {
 export const PC_KIND: Record<string, string> = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
 export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for accounts', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
 export const PC_TITLE: Record<string, string> = { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' };
-export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number }
+export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number; last_count?: string | null }
 export interface PcMove {
   id: number; code: string; box_id: number; box_name: string; kind: string; move_date: string; amount_h: number; vat_h: number | null; book_h: number | null; status: string; description: string | null;
   category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by_name: string | null; photos: number;
@@ -266,7 +267,9 @@ export interface Company { company_name?: string; company_name_ar?: string; addr
 export interface CustInvoice extends CustInvoiceRow {
   lines: CustLine[]; notes: string | null; branch_name: string | null; credit_of: number | null; credit_of_number: string | null; cancel_reason: string | null;
   receipts: { id: number; number: string; receipt_date: string; status: string; amount_h: number }[]; credits: { id: number; number: string; invoice_date: string; total_h: number; status: string }[];
-  company: Company; customer: Customer; can: { cancel: boolean; credit: boolean };
+  company: Company; customer: Customer; can: { cancel: boolean; credit: boolean; return_goods?: boolean };
+  // goods sold straight from the warehouse or factory: the sale behind this invoice
+  sale?: { id: number; number: string; source_code: string; source_name: string; lines: { item_id: number; item_code: string; item_name: string; quantity: number; returned: number; unit_price_h: number }[] } | null;
 }
 export interface CustReceipt { id: number; number: string; receipt_date: string; customer_id: number; customer_name: string; amount_h: number; allocated_h: number; status: string; reference: string | null; account_code: string; account_en: string; account_ar: string | null }
 export interface AgingRow { customer_id: number; customer_name: string; total_h: number; unapplied_h: number; current: number; d30: number; d60: number; d90: number; older: number }

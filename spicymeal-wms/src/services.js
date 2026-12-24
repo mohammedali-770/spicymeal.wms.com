@@ -1098,11 +1098,13 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
     // The same invoice number from the same supplier is usually the same delivery entered twice.
     let dupReason = null;
     const dups = inv ? db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE supplier_id=? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 10').all(s.id, inv) : [];
+    const old = inv ? require('./supplierload').openingWith(db, s.id, inv) : null; // or it is on the list of what was owed when the books started
+    if (old) dups.push({ opening: true, invoice_no: old.invoice_no, received_date: old.invoice_date });
     if (dups.length) {
       dupReason = override_reason ? String(override_reason).trim().slice(0, 300) || null : null;
       if (!dupReason) {
         throw new AppError(409, 'This invoice number is already recorded for this supplier', {
-          duplicate: true, duplicates: dups.map((d) => ({ what: `Receipt #${d.id} · ${sname}`, detail: `${d.invoice_no} · ${d.received_date}` })) });
+          duplicate: true, duplicates: dups.map((d) => ({ what: d.opening ? `Supplier Opening Balances · ${sname}` : `Receipt #${d.id} · ${sname}`, detail: `${d.invoice_no} · ${d.received_date}` })) });
       }
     }
     const rid = Number(db.prepare('INSERT INTO supplier_receipts (supplier_id, received_date, received_by, created_at, notes, warehouse_id, invoice_no) VALUES (?,?,?,?,?,?,?)')
@@ -1502,7 +1504,7 @@ function driverProfile(db, user, driverId, range = {}) {
 }
 
 module.exports = {
-  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
+  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,

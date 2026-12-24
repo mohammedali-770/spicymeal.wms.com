@@ -122,7 +122,7 @@ export function TodayScreen() {
           </Pressable>
         ) : null}
 
-        <Card title={t('Calendar')} right={<Pressable onPress={() => router.navigate('/calendar')} hitSlop={8}><T size="sm" weight="600" color={color.accent}>{t('Open')}</T></Pressable>}>
+        <Card title={t('Calendar')} right={<Pressable onPress={() => router.navigate('/calendar')} hitSlop={8}><T size="sm" weight="600" color={color.accent}>{t('Open##link')}</T></Pressable>}>
           {cal.isLoading ? <T muted>…</T> : !items.length ? <T muted>{t('Nothing on your calendar today.')}</T> : items.slice(0, 6).map((i, k) => (
             <Pressable key={`${i.id ?? 'r' + i.request_id}-${k}`} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]} accessibilityRole="button"
               onPress={() => (i.request_id ? router.push({ pathname: '/inbox/[id]', params: { id: String(i.request_id) } }) : router.push({ pathname: '/calendar/[id]', params: { id: String(i.id) } }))}>

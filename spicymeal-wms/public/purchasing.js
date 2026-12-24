@@ -4,7 +4,7 @@
 const PO_STATE = { DRAFT: ['Draft', 'DRAFT'], PENDING_APPROVAL: ['Waiting for approval', 'SUBMITTED'], APPROVED: ['Approved', 'ACCEPTED'],
   PARTIALLY_RECEIVED: ['Partly delivered', 'DISPATCHED'], RECEIVED: ['Delivered', 'RECEIVED'], CLOSED: ['Closed', 'RECEIVED'], REJECTED: ['Rejected', 'REJECTED'], CANCELLED: ['Cancelled', 'REJECTED'] };
 const poBadge = (s) => `<span class="badge b-${PO_STATE[s][1]}">${PO_STATE[s][0]}</span>`;
-const KIND_LABEL = { WRITE_OFF: 'Written off', SUPPLIER_RETURN: 'Returned to supplier', BRANCH_RETURN: 'Returned from branch' };
+const KIND_LABEL = { WRITE_OFF: 'Written off', SUPPLIER_RETURN: 'Returned to supplier', BRANCH_RETURN: 'Returned from branch', DIRECT_SALE: 'Sold to a customer', DIRECT_SALE_RETURN: 'Returned by a customer', DIRECT_SALE_CANCEL: 'Customer sale cancelled' };
 const REASON_LABEL = { EXPIRED: 'Expired', DAMAGED: 'Damaged', LOST: 'Lost or missing', QUALITY: 'Quality problem', OTHER: 'Other', WRONG_ITEM: 'Wrong item',
   OVER_DELIVERY: 'Delivered too much', NOT_NEEDED: 'Not needed' };
 const ADJ_REASONS = { WRITE_OFF: ['EXPIRED', 'DAMAGED', 'LOST', 'QUALITY', 'OTHER'], SUPPLIER_RETURN: ['DAMAGED', 'WRONG_ITEM', 'QUALITY', 'OVER_DELIVERY', 'OTHER'], BRANCH_RETURN: ['NOT_NEEDED', 'WRONG_ITEM', 'DAMAGED', 'OTHER'] };

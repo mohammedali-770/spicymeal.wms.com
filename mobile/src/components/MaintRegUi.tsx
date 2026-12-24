@@ -112,7 +112,7 @@ export function ScanButton({ small }: { small?: boolean }) {
           </View>
           <T size="sm" muted>{t('Point the camera at the label, or type the asset code, plate or serial.')}</T>
           <Field label={t('Asset code')} value={code} onChangeText={setCode} autoCapitalize="characters" onSubmitEditing={() => { void find(code); }} returnKeyType="search" />
-          <Button label={t('Open')} disabled={!code.trim()} onPress={() => { void find(code); }} />
+          <Button label={t('Open##link')} disabled={!code.trim()} onPress={() => { void find(code); }} />
         </View>
       </Modal>
     </>

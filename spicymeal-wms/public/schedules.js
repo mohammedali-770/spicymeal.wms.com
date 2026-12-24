@@ -3,7 +3,7 @@
 // owner's file, seen by person or by branch, changed one day at a time with a change log, and printed.
 const SC_JOB = { CASHIER: 'Cashiers', SUPPORT: 'Support services', AGENT: 'Call center' };
 const SC_JOB1 = { CASHIER: 'Cashier', SUPPORT: 'Support services', AGENT: 'Call center agent' };
-const SC_KIND = { D: 'Day', N: 'Evening', DN: 'Full day', SB: 'Standby', SP: 'As support' };
+const SC_KIND = { D: say('Day', 'نهاري'), N: 'Evening', DN: 'Full day', SB: 'Standby', SP: 'As support' };
 const SC_FOR = { BRANCH: 'Branches', CALLCENTER: 'Call center' };
 const SC_DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SC_DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -420,6 +420,8 @@ async function SchedulePrint(main, { id }, query) {
   const hidden = new Set(d.people.filter((p) => p.hide_off).map((p) => p.staff_id));
   const draw = () => {
     const ar = o.lang === 'ar', P = (x) => (ar ? (look(x) ?? x) : x), E = esc;
+    // the page can be printed in the other language than the screen's
+    const kindName = (k) => (k === 'D' ? (ar ? 'نهاري' : 'Day') : P(SC_KIND[k]));
     const jobs = o.job === 'all' ? d.jobs : [o.job], hideNos = d.people.filter((p) => hidden.has(p.staff_id)).map((p) => p.staff_no);
     const nameOf = (p) => (!ar && p.name_en ? p.name_en : p.name);
     const note = (x) => (o.notes && x.note && !hideNos.some((n) => x.note.includes(n)) ? `<div class="sp-n">${E(x.note)}</div>` : '');
@@ -431,7 +433,7 @@ async function SchedulePrint(main, { id }, query) {
       for (const j of jobs) for (const p of d.people.filter((x) => x.job === j)) {
         const hide = hidden.has(p.staff_id), worked = d.days.filter((day) => by.has(`${j}|${p.staff_id}|${day}`)).length;
         html += `<section class="sp-page">${top(`${E(nameOf(p))} <span class="sp-no">${E(p.staff_no)}</span>`, E(P(SC_JOB1[j])))}
-          ${weeks.map((w) => `<table class="sp-cal"><thead>${dayHead(w)}</thead><tbody><tr>${w.map((day) => { const l = by.get(`${j}|${p.staff_id}|${day}`); return `<td>${l ? l.map((x) => `<div class="sp-k sp-${x.kind}"><b>${E(P(SC_KIND[x.kind]))}</b>${x.place_label ? `<div>${E(x.place_label)}</div>` : ''}${time(x)}${note(x)}</div>`).join('') : hide ? '' : `<div class="sp-off">${E(P('Day off'))}</div>`}</td>`; }).join('')}</tr></tbody></table>`).join('')}
+          ${weeks.map((w) => `<table class="sp-cal"><thead>${dayHead(w)}</thead><tbody><tr>${w.map((day) => { const l = by.get(`${j}|${p.staff_id}|${day}`); return `<td>${l ? l.map((x) => `<div class="sp-k sp-${x.kind}"><b>${E(kindName(x.kind))}</b>${x.place_label ? `<div>${E(x.place_label)}</div>` : ''}${time(x)}${note(x)}</div>`).join('') : hide ? '' : `<div class="sp-off">${E(P('Day off'))}</div>`}</td>`; }).join('')}</tr></tbody></table>`).join('')}
           <div class="sp-f">${E(P('Working days'))}: ${worked}${hide ? '' : ` · ${E(P('Days off'))}: ${d.days.length - worked}`}</div></section>`;
       }
     } else if (o.layout === 'place') {
@@ -450,7 +452,7 @@ async function SchedulePrint(main, { id }, query) {
         const people = d.people.filter((x) => x.job === j);
         html += weeks.map((w, i) => `<section class="sp-page">${top(E(P(SC_JOB[j])), `${scDM(w[0])} – ${scDM(w[w.length - 1])}`)}
           <table class="sp-cal sp-br"><thead><tr><th></th>${w.map((day) => `<th>${E(P(SC_DOW[scDow(day)]))}<br>${scDM(day)}</th>`).join('')}</tr></thead><tbody>
-          ${people.map((p) => `<tr><th>${E(nameOf(p))}<div class="sp-no">${E(p.staff_no)}</div></th>${w.map((day) => { const l = by.get(`${j}|${p.staff_id}|${day}`); return `<td>${l ? l.map((x) => `<div class="sp-k sp-${x.kind}"><b>${E(P(SC_KIND[x.kind]))}</b>${x.place_label ? ` ${E(x.place_label)}` : ''}${time(x)}</div>`).join('') : hidden.has(p.staff_id) ? '' : `<span class="sp-off">${E(P('Off'))}</span>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></section>`).join('');
+          ${people.map((p) => `<tr><th>${E(nameOf(p))}<div class="sp-no">${E(p.staff_no)}</div></th>${w.map((day) => { const l = by.get(`${j}|${p.staff_id}|${day}`); return `<td>${l ? l.map((x) => `<div class="sp-k sp-${x.kind}"><b>${E(kindName(x.kind))}</b>${x.place_label ? ` ${E(x.place_label)}` : ''}${time(x)}</div>`).join('') : hidden.has(p.staff_id) ? '' : `<span class="sp-off">${E(P('Off'))}</span>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></section>`).join('');
       }
     }
     $('#scsheet', main).innerHTML = `<div class="sc-sheet" data-noi18n dir="${ar ? 'rtl' : 'ltr'}" lang="${o.lang}">${html || `<div class="empty">${E(P('Nothing to print.'))}</div>`}</div>`;

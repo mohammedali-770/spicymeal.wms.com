@@ -212,7 +212,7 @@ export default function HrPerson() {
                   {d.alert === 'EXPIRED' ? <Badge label={t('Expired')} tone="bad" /> : d.alert === 'SOON' ? <Badge label={t('Soon')} tone="warn" /> : null}
                 </View>
                 <View style={[os.row, { flexWrap: 'wrap' }]}>
-                  {d.has_file ? <Button small kind="plain" icon="document-outline" label={t('Open')} onPress={() => { openAttachment(`/api/hr/documents/${d.id}`, `${d.label}-${d.id}`, '').catch(fail); }} /> : null}
+                  {d.has_file ? <Button small kind="plain" icon="document-outline" label={t('Open##link')} onPress={() => { openAttachment(`/api/hr/documents/${d.id}`, `${d.label}-${d.id}`, '').catch(fail); }} /> : null}
                   {hrm && d.status === 'PENDING' ? (
                     <>
                       <Button small kind="plain" label={t('Refuse')} onPress={() => decideDoc(d.id, 'refuse')} />

@@ -14,7 +14,7 @@ H('_intro', 'ADMIN', {
   ],
   tips: [
     ['Only the administrator can open the Staff screens.', 'شاشات الموظفين لا يفتحها إلا مدير النظام.'],
-    ['Nothing with history is deleted: users and items are switched off, branches closed, staff marked as left and schedules put away.', 'لا يُحذف شيء له سجل: يُوقف المستخدم والصنف، ويُغلق الفرع، ويُسجَّل الموظف كمغادر، ويُحفظ الجدول جانبًا.'],
+    ['Nothing with history is deleted: users and items are switched off, branches closed, staff marked as left and schedules put away.', 'لا يُحذف شيء له سجل: يُوقف المستخدم والصنف، ويُغلق الفرع، ويُسجَّل الموظف كمغادر، ويُؤرشف الجدول.'],
   ],
 });
 
@@ -107,7 +107,7 @@ H('staff', 'ADMIN', {
   what: ['Everyone who works for the company: number, name, job, department and workplace. Only the administrator can open it.', 'كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. لا يفتحها إلا مدير النظام.'],
   steps: [
     ['Use the tabs at the top to reach **Facts check**, **Workplaces**, **Rules**, **Schedules**, **Import** and **Import history**.', 'استخدم الأزرار العلوية للوصول إلى **فحص البيانات** و**أماكن العمل** و**القواعد** و**الجداول** و**استيراد** و**سجل الاستيراد**.'],
-    ['Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.', 'صفِّ القائمة حسب **بحث** و**العمل** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**.'],
+    ['Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.', 'صفِّ القائمة حسب **بحث** و**الوظيفة** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**.'],
     ['Press a person\'s row to open their page.', 'اضغط على صف الشخص لفتح صفحته.'],
     ['Press **Add a person** to type in someone new.', 'اضغط **إضافة موظف** لإدخال شخص جديد يدويًا.', 'a[href="#/staff/new"]'],
     ['Press **Excel** or **Print / PDF** to take the list out.', 'اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.', '[data-xlsx]'],
@@ -124,7 +124,7 @@ H('staff/new', 'ADMIN', {
   what: ['Type in one new person by hand. Enter only what you know; anything left empty stays empty.', 'أدخل شخصًا جديدًا يدويًا. أدخل ما تعرفه فقط؛ وما يُترك فارغًا يبقى فارغًا.'],
   steps: [
     ['Enter the **Staff number** and **Name**; both are required.', 'أدخل **رقم الموظف** و**الاسم**؛ وكلاهما مطلوب.', '#stf'],
-    ['Add **Name in English (optional)**, **Job** and **Department** if you know them; the boxes suggest values already used.', 'أضف **الاسم بالإنجليزية (اختياري)** و**العمل** و**القسم** إن كنت تعرفها؛ وتقترح المربعات قيمًا مستخدمة من قبل.'],
+    ['Add **Name in English (optional)**, **Job** and **Department** if you know them; the boxes suggest values already used.', 'أضف **الاسم بالإنجليزية (اختياري)** و**الوظيفة** و**القسم** إن كنت تعرفها؛ وتقترح المربعات قيمًا مستخدمة من قبل.'],
     ['In **Works at**, choose the branch, or choose **Not a branch** and type the **Other workplace (head office, call center…)**.', 'في **يعمل في** اختر الفرع، أو اختر **ليس فرعًا** واكتب **مكان عمل آخر (الإدارة، مركز الاتصال…)**.', '#stbr'],
     ['Add a **Note (optional)** and press **Save**; the person\'s page opens.', 'أضف **ملاحظة (اختياري)** واضغط **حفظ**؛ فتُفتح صفحة الشخص.'],
     ['Press **Cancel** to go back without saving.', 'اضغط **إلغاء** للرجوع دون حفظ.'],
@@ -139,7 +139,7 @@ H('staff/:id/edit', 'ADMIN', {
   title: ['Edit person', 'تعديل بيانات الموظف'],
   what: ['Change one person\'s number, name, job, department, workplace or note.', 'غيّر رقم الشخص أو اسمه أو عمله أو قسمه أو مكان عمله أو الملاحظة.'],
   steps: [
-    ['Change what you need in **Staff number**, **Name**, **Name in English (optional)**, **Job** or **Department**.', 'غيّر ما تحتاجه في **رقم الموظف** أو **الاسم** أو **الاسم بالإنجليزية (اختياري)** أو **العمل** أو **القسم**.', '#stf'],
+    ['Change what you need in **Staff number**, **Name**, **Name in English (optional)**, **Job** or **Department**.', 'غيّر ما تحتاجه في **رقم الموظف** أو **الاسم** أو **الاسم بالإنجليزية (اختياري)** أو **الوظيفة** أو **القسم**.', '#stf'],
     ['In **Works at**, choose the branch, or choose **Not a branch** and type the **Other workplace (head office, call center…)**.', 'في **يعمل في** اختر الفرع، أو اختر **ليس فرعًا** واكتب **مكان عمل آخر (الإدارة، مركز الاتصال…)**.', '#stbr'],
     ['Press **Save**; the person\'s page opens and the change is listed in its **History**.', 'اضغط **حفظ**؛ فتُفتح صفحة الشخص ويظهر التغيير في **السجل**.'],
     ['Press **Cancel** to go back without saving.', 'اضغط **إلغاء** للرجوع دون حفظ.'],
@@ -157,7 +157,7 @@ H('staff/:id', 'ADMIN', {
     ['Press **Edit** to change the person\'s details.', 'اضغط **تعديل** لتغيير بيانات الشخص.'],
     ['When someone leaves, press **Mark as left**, enter the **Last day** and an optional reason, and confirm.', 'عند مغادرة شخص اضغط **تسجيل المغادرة**، وأدخل **آخر يوم عمل** وسببًا إن أردت، ثم أكّد.', '#left'],
     ['If they come back, press **Working again** and write the **Reason**.', 'إذا عاد، اضغط **عاد إلى العمل** واكتب **السبب**.', '#back'],
-    ['In **Scheduling facts**, press **Edit facts** to record jobs, shifts, day off and branches.', 'في **بيانات الجدولة** اضغط **تعديل البيانات** لتسجيل الأعمال والفترات ويوم الإجازة والفروع.'],
+    ['In **Scheduling facts**, press **Edit facts** to record jobs, shifts, day off and branches.', 'في **بيانات الجدولة** اضغط **تعديل البيانات** لتسجيل الأعمال والورديات ويوم الإجازة والفروع.'],
     ['Under **Schedules**, press a schedule to see this person\'s days in it.', 'في **الجداول** اضغط على جدول لرؤية أيام هذا الشخص فيه.'],
     ['**History** shows every change: when, by whom and what changed.', 'يعرض **السجل** كل تغيير: متى، ومن قام به، وما الذي تغيّر.'],
     ['Press **Staff list** to go back.', 'اضغط **قائمة الموظفين** للرجوع.'],
@@ -176,7 +176,7 @@ H('staff/import', 'ADMIN', {
     ['Check **New people**, **Will change**, **No change** and **Not imported**, and the lists below.', 'راجع **أشخاص جدد** و**سيتغيّر** و**بلا تغيير** و**لم يُستورد**، والقوائم تحتها.', '#stprev'],
     ['If **Where do these workplaces belong?** appears, choose the branch for each name, or **Not a branch (keep the name)**. The choice is remembered.', 'إذا ظهر **إلى أين تنتمي أماكن العمل هذه؟** فاختر الفرع لكل اسم، أو **ليس فرعًا (احتفظ بالاسم)**. ويُحفظ الاختيار.'],
     ['Press **Import** and confirm; the staff list opens.', 'اضغط **استيراد** وأكّد؛ فتُفتح قائمة الموظفين.', '#stgo'],
-    ['For days off, shifts and other scheduling facts, press **Import staffing facts**.', 'لأيام الإجازة والفترات وبقية بيانات الجدولة، اضغط **استيراد بيانات التوظيف**.', 'a[href="#/staff/facts-import"]'],
+    ['For days off, shifts and other scheduling facts, press **Import staffing facts**.', 'لأيام الإجازة والورديات وبقية بيانات الجدولة، اضغط **استيراد بيانات التوظيف**.', 'a[href="#/staff/facts-import"]'],
   ],
   tips: [
     ['Each row needs a number and a name; **Not imported** says why a row was left out.', 'يحتاج كل صف رقمًا واسمًا؛ وتوضح قائمة **لم يُستورد** سبب استبعاد أي صف.'],
@@ -219,7 +219,7 @@ H('staff/places', 'ADMIN', {
   title: ['Workplaces', 'أماكن العمل'],
   what: ['What the schedule needs to know about each branch and other workplace.', 'ما يحتاج الجدول معرفته عن كل فرع ومكان عمل آخر.'],
   steps: [
-    ['Read each row: **People** working there now, **Shifts**, **Own shift times** and **Support priority**.', 'راجع كل صف: عدد **الأشخاص** العاملين فيه الآن، و**الفترات**، و**أوقات فترات خاصة**، و**أولوية الدعم**.'],
+    ['Read each row: **People** working there now, **Shifts**, **Own shift times** and **Support priority**.', 'راجع كل صف: عدد **الأشخاص** العاملين فيه الآن، و**الورديات**، و**أوقات ورديات خاصة**، و**أولوية الدعم**.'],
     ['See whether **Opening hours**, **People needed** and **Busy days** are **Recorded** or **Not recorded**.', 'تحقّق هل **ساعات العمل** و**العدد المطلوب** و**أيام الازدحام** في حالة **تم التسجيل** أو **غير مسجَّل**.'],
     ['Press a row to open the workplace and fill in its facts.', 'اضغط على صف لفتح مكان العمل وإدخال بياناته.'],
     ['Press **Excel** or **Print / PDF** to take the list out.', 'اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.', '[data-xlsx]'],
@@ -233,10 +233,10 @@ H('staff/place', 'ADMIN', {
   title: ['Workplace', 'مكان العمل'],
   what: ['Record the facts a schedule needs about one branch or workplace.', 'سجّل البيانات التي يحتاجها الجدول عن فرع أو مكان عمل واحد.'],
   steps: [
-    ['Choose **Shifts** (**Day and evening** or **Evening only**) and the **Support services priority (1 = gets support first)**.', 'اختر **الفترات** (**نهاري ومسائي** أو **مسائي فقط**) و**أولوية خدمات الدعم (1 = يحصل على الدعم أولًا)**.', '#spf'],
-    ['Enter shift times only if this place has its own; empty times use the Rules page.', 'أدخل أوقات الفترات فقط إذا كانت لهذا المكان أوقات خاصة؛ فالأوقات الفارغة تأخذ أوقات صفحة القواعد.'],
+    ['Choose **Shifts** (**Day and evening** or **Evening only**) and the **Support services priority (1 = gets support first)**.', 'اختر **الورديات** (**نهاري ومسائي** أو **مسائي فقط**) و**أولوية خدمات الدعم (1 = يحصل على الدعم أولًا)**.', '#spf'],
+    ['Enter shift times only if this place has its own; empty times use the Rules page.', 'أدخل أوقات الورديات فقط إذا كانت لهذا المكان أوقات خاصة؛ فالأوقات الفارغة تأخذ أوقات صفحة القواعد.'],
     ['In **Opening hours**, enter **Opens** and **Closes** for each day, tick **Closed all day** where needed, and set the **Busy rank (1 = busiest)**.', 'في **ساعات العمل** أدخل **يفتح** و**يغلق** لكل يوم، وضع علامة على **مغلق طوال اليوم** عند الحاجة، وحدّد **ترتيب الازدحام (1 = الأكثر ازدحامًا)**.'],
-    ['In **People needed on each shift**, enter how many of each job are needed on the day and evening shift.', 'في **العدد المطلوب في كل فترة** أدخل عدد المطلوبين من كل عمل في الفترة النهارية والمسائية.'],
+    ['In **People needed on each shift**, enter how many of each job are needed on the day and evening shift.', 'في **العدد المطلوب في كل وردية** أدخل عدد المطلوبين من كل عمل في الوردية النهارية والمسائية.'],
     ['Add a **Note** and press **Save** to return to Workplaces; **Cancel** goes back without saving.', 'أضف **ملاحظة** واضغط **حفظ** للرجوع إلى أماكن العمل؛ و**إلغاء** يرجع دون حفظ.'],
   ],
   tips: [
@@ -252,8 +252,8 @@ H('staff/rules', 'ADMIN', {
     ['Press **Add a question** to note something that needs a decision.', 'اضغط **إضافة سؤال** لتسجيل أمر يحتاج قرارًا.', '#qadd'],
     ['Under **Waiting for the owner**, press **Record the decision** and write what was decided.', 'في **بانتظار المالك** اضغط **تسجيل القرار** واكتب ما تقرر.'],
     ['Open **Decided** to see past decisions; press **Reopen** to put a question back on the list.', 'افتح **تم البتّ فيها** لرؤية القرارات السابقة، واضغط **إعادة فتح** لإرجاع سؤال إلى القائمة.'],
-    ['Fill in the rules, such as **Days off per week**, **Most days in a row** and **Two shifts in one day**.', 'املأ القواعد، مثل **أيام الإجازة في الأسبوع** و**أقصى عدد أيام متتالية** و**فترتان في يوم واحد**.', '#srf'],
-    ['Tick **No days off on**, enter the **Usual shift times**, and fill in the text boxes, such as **Ramadan and holidays**.', 'حدّد **لا إجازات في**، وأدخل **أوقات الفترات المعتادة**، واملأ مربعات النص، مثل **رمضان والعطلات**.'],
+    ['Fill in the rules, such as **Days off per week**, **Most days in a row** and **Two shifts in one day**.', 'املأ القواعد، مثل **أيام الإجازة في الأسبوع** و**أقصى عدد أيام متتالية** و**ورديتان في يوم واحد**.', '#srf'],
+    ['Tick **No days off on**, enter the **Usual shift times**, and fill in the text boxes, such as **Ramadan and holidays**.', 'حدّد **لا إجازات في**، وأدخل **أوقات الورديات المعتادة**، واملأ مربعات النص، مثل **رمضان والعطلات**.'],
     ['Press **Save the rules**.', 'اضغط **حفظ القواعد**.'],
   ],
   tips: [
@@ -285,7 +285,7 @@ H('staff/:id/facts', 'ADMIN', {
   steps: [
     ['Choose **Scheduling** (**On the schedule**, **Not on branch schedules** or **On leave**) and add a **Status note (optional)**.', 'اختر **الجدولة** (**ضمن الجدول** أو **خارج جداول الفروع** أو **في إجازة**) وأضف **ملاحظة الحالة (اختياري)**.', '#sff'],
     ['Enter **Daily hours**, **Day off** and **Covers others\' days off?**.', 'أدخل **ساعات العمل اليومية** و**يوم الإجازة** و**هل يغطي أيام إجازة غيره؟**.'],
-    ['Tick **Jobs they can do**, **Shifts allowed** and **Days they cannot work**.', 'حدّد **الأعمال التي يستطيع أداءها** و**الفترات المسموحة** و**أيام لا يستطيع العمل فيها**.'],
+    ['Tick **Jobs they can do**, **Shifts allowed** and **Days they cannot work**.', 'حدّد **الأعمال التي يستطيع أداءها** و**الورديات المسموحة** و**أيام لا يستطيع العمل فيها**.'],
     ['Choose up to five preferred branches in order, and tick the **Branches they can cover**.', 'اختر حتى خمسة فروع مفضلة بالترتيب، وحدّد **الفروع التي يمكنه تغطيتها**.'],
     ['Write a **Scheduling note**, tick **These facts are confirmed** once checked, and press **Save**.', 'اكتب **ملاحظة الجدولة**، وضع علامة على **هذه البيانات مؤكَّدة** بعد التحقق، ثم اضغط **حفظ**.'],
     ['Press **Cancel** to go back to the person without saving.', 'اضغط **إلغاء** للرجوع إلى صفحة الشخص دون حفظ.'],
@@ -302,13 +302,13 @@ H('staff/schedules', 'ADMIN', {
   steps: [
     ['Press **Load a schedule file** to bring in a new plan.', 'اضغط **تحميل ملف جدول** لإدخال خطة جديدة.', 'a[href="#/staff/schedules/import"]'],
     ['Press **Build the next schedule** to have a draft made for the next period.', 'اضغط **إنشاء الجدول التالي** ليُعَدّ لك مسودة للفترة التالية.', 'a[href="#/staff/schedules/build"]'],
-    ['Read each line: who it is for (branches or call center), **Days**, **Version**, **People**, **Shifts**, **Status** and **Last change**.', 'راجع كل سطر: لمن الجدول (الفروع أو مركز الاتصال)، و**أيام** و**الإصدار** و**الأشخاص** و**الفترات** و**الحالة** و**آخر تغيير**.'],
+    ['Read each line: who it is for (branches or call center), **Days**, **Version**, **People**, **Shifts**, **Status** and **Last change**.', 'راجع كل سطر: لمن الجدول (الفروع أو مركز الاتصال)، و**أيام** و**الإصدار** و**الأشخاص** و**الورديات** و**الحالة** و**آخر تغيير**.'],
     ['Press a schedule\'s name to open it.', 'اضغط على اسم الجدول لفتحه.'],
   ],
   tips: [
-    ['A schedule that is **In use** can be changed; one that is **Put away** is kept as it was and cannot be changed.', 'الجدول الذي حالته **مستخدم** يمكن تغييره؛ أما **محفوظ جانبًا** فيبقى كما كان ولا يمكن تغييره.'],
+    ['A schedule that is **In use** can be changed; one that is **Put away** is kept as it was and cannot be changed.', 'الجدول الذي حالته **مستخدم** يمكن تغييره؛ أما **مؤرشف** فيبقى كما كان ولا يمكن تغييره.'],
     ['A **Draft** is not in use until you open it and press **Start using it**.', 'الجدول الذي حالته **مسودة** لا يُستخدم حتى تفتحه وتضغط **ابدأ استخدامه**.'],
-    ['Schedules are never deleted, only put away. The system never changes a schedule in use by itself.', 'لا تُحذف الجداول أبدًا، بل تُحفظ جانبًا. والنظام لا يغيّر الجدول المستخدم من تلقاء نفسه.'],
+    ['Schedules are never deleted, only put away. The system never changes a schedule in use by itself.', 'لا تُحذف الجداول أبدًا، بل تُؤرشف. والنظام لا يغيّر الجدول المستخدم من تلقاء نفسه.'],
   ],
 });
 
@@ -324,7 +324,7 @@ H('staff/schedules/import', 'ADMIN', {
   ],
   tips: [
     ['Everyone in the file must already be in the staff list.', 'يجب أن يكون كل من في الملف موجودًا في قائمة الموظفين.'],
-    ['Only one schedule of each kind can be in use for the same days: put the old one away first.', 'لا يُستخدم إلا جدول واحد من كل نوع للأيام نفسها: احفظ القديم جانبًا أولًا.'],
+    ['Only one schedule of each kind can be in use for the same days: put the old one away first.', 'لا يُستخدم إلا جدول واحد من كل نوع للأيام نفسها: أرشف القديم أولًا.'],
   ],
 });
 
@@ -335,7 +335,7 @@ H('staff/schedules/build', 'ADMIN', {
     ['Choose **Cashiers and support services** or **Call center** at the top.', 'اختر **الكاشير وخدمات الدعم** أو **مركز الاتصال** في الأعلى.'],
     ['In **Start from** pick the schedule to carry on from (usually the one in use), or **Nothing earlier: only the facts and the rules**.', 'في **البدء من** اختر الجدول الذي يُكمَل منه (عادةً الجدول المستخدم)، أو **لا شيء سابق: البيانات والقواعد فقط**.', '#sbbase'],
     ['Check the **First day** and the **Weeks**, and write a **Name of the draft** if you want one.', 'راجع **اليوم الأول** و**أسابيع**، واكتب **اسم المسودة** إن أردت.', '#sbstart'],
-    ['Call center: write the **Agents on the day shift each day** and tick the agents. Branches: tick the standby days.', 'مركز الاتصال: اكتب **موظفو الفترة النهارية كل يوم** وحدّد الموظفين. الفروع: حدّد أيام الاحتياط.'],
+    ['Call center: write the **Agents on the day shift each day** and tick the agents. Branches: tick the standby days.', 'مركز الاتصال: اكتب **موظفو الوردية النهارية كل يوم** وحدّد الموظفين. الفروع: حدّد أيام الاحتياط.'],
     ['Read **The rules it follows**. If one is wrong, press **Change the rules** first.', 'راجع **القواعد التي يتبعها**. إذا كانت إحداها خاطئة فاضغط **تغيير القواعد** أولًا.'],
     ['Press **Check the draft**. Nothing is saved yet.', 'اضغط **مراجعة المسودة**. لا يُحفظ شيء بعد.', '#sbcheck'],
     ['Read the tiles and the lists below them. If **This must be put right before the draft can be made** appears, put it right and check again.', 'راجع البطاقات والقوائم تحتها. إذا ظهر **يجب تصحيح هذا قبل إعداد المسودة** فصحّحه ثم راجع مرة أخرى.'],
@@ -354,18 +354,18 @@ H('staff/schedules/:id', 'ADMIN', {
   steps: [
     ['Pick a view (**By person**, **By branch**, **One person**, **To look at**, **Change log**), the job and the **Week**.', 'اختر عرضًا (**حسب الشخص**، **حسب الفرع**، **شخص واحد**، **للمراجعة**، **سجل التغييرات**)، والعمل و**الأسبوع**.'],
     ['While it is in use or a draft, press a day, a name or **Change** to edit that day.', 'ما دام الجدول مستخدمًا أو مسودة، اضغط على يوم أو اسم أو **تغيير** لتعديل ذلك اليوم.'],
-    ['Choose the shift or **Day off**, **Branch**, **From**, **To**, **Note**, any second shift and why, then **Save**.', 'اختر الفترة أو **يوم الإجازة**، و**الفرع** و**من** و**إلى** و**ملاحظة** وأي فترة ثانية والسبب، ثم **حفظ**.'],
+    ['Choose the shift or **Day off**, **Branch**, **From**, **To**, **Note**, any second shift and why, then **Save**.', 'اختر الوردية أو **يوم الإجازة**، و**الفرع** و**من** و**إلى** و**ملاحظة** وأي وردية ثانية والسبب، ثم **حفظ**.'],
     ['**Add a person** adds someone with every day off.', 'زر **إضافة موظف** يضيف شخصًا تبدأ كل أيامه إجازة.', '#scadd'],
-    ['**To look at** shows missing cashiers, nights without support and shifts after someone left; **Branches that need support** sets their order.', 'يعرض **للمراجعة** نقص الكاشير، والليالي بلا مساندة، والفترات بعد مغادرة أحدهم؛ وزر **الفروع التي تحتاج مساندة** يحدد ترتيبها.'],
+    ['**To look at** shows missing cashiers, nights without support and shifts after someone left; **Branches that need support** sets their order.', 'يعرض **للمراجعة** نقص الكاشير، والليالي بلا مساندة، والورديات بعد مغادرة أحدهم؛ وزر **الفروع التي تحتاج مساندة** يحدد ترتيبها.'],
     ['In **Change log**, **Put back** restores a day as a new change.', 'في **سجل التغييرات** يعيد زر **إرجاع** اليوم كما كان، كتغيير جديد.'],
     ['For a draft from the builder, **How it was built** shows what it found. When the draft is right, press **Start using it** and confirm.', 'في المسودة التي أعدّها منشئ الجداول يعرض **كيف أُعدّ** ما وجده. عندما تصبح المسودة صحيحة اضغط **ابدأ استخدامه** وأكّد.', '#scstart'],
-    ['Use **Print**, **Name** to rename, **Put it away** when finished, or **Bring back into use**.', 'استخدم **طباعة**، و**الاسم** لتغيير الاسم، و**ضعه جانبًا** عند الانتهاء، أو **إعادة للاستخدام**.', '#scarch'],
+    ['Use **Print**, **Name** to rename, **Put it away** when finished, or **Bring back into use**.', 'استخدم **طباعة**، و**الاسم** لتغيير الاسم، و**أرشفة** عند الانتهاء، أو **إعادة للاستخدام**.', '#scarch'],
   ],
   tips: [
     ['Each change raises the version; warnings after saving are only pointers.', 'كل تغيير يرفع رقم الإصدار، والتنبيهات بعد الحفظ مجرد إشارات.'],
-    ['**Take off this schedule** works only for someone with no shifts or history in it.', 'زر **إزالة من هذا الجدول** يعمل فقط لمن ليس له فترات أو سجل فيه.'],
-    ['A put-away schedule cannot be changed; nothing is deleted.', 'الجدول المحفوظ جانبًا لا يمكن تغييره، ولا يُحذف شيء.'],
-    ['Only one schedule for the same days can be in use. Put the old one away before you start using a draft for the same days.', 'لا يُستخدم إلا جدول واحد للأيام نفسها. احفظ القديم جانبًا قبل أن تبدأ استخدام مسودة للأيام نفسها.'],
+    ['**Take off this schedule** works only for someone with no shifts or history in it.', 'زر **إزالة من هذا الجدول** يعمل فقط لمن ليس له ورديات أو سجل فيه.'],
+    ['A put-away schedule cannot be changed; nothing is deleted.', 'الجدول المؤرشف لا يمكن تغييره، ولا يُحذف شيء.'],
+    ['Only one schedule for the same days can be in use. Put the old one away before you start using a draft for the same days.', 'لا يُستخدم إلا جدول واحد للأيام نفسها. أرشف القديم قبل أن تبدأ استخدام مسودة للأيام نفسها.'],
   ],
 });
 
