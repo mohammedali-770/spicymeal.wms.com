@@ -2336,9 +2336,9 @@ const LATE_COLUMNS = {
     'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
   supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)',
     'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],   // entered by mistake: kept, but counted nowhere
-  production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],
+  production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until

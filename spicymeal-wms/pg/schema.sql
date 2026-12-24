@@ -2716,12 +2716,12 @@ ALTER TABLE supplier_receipts ADD COLUMN IF NOT EXISTS po_id BIGINT REFERENCES p
 ALTER TABLE supplier_receipts ADD COLUMN IF NOT EXISTS cancelled_at TEXT;
 ALTER TABLE supplier_receipts ADD COLUMN IF NOT EXISTS cancelled_by BIGINT REFERENCES users(id);
 ALTER TABLE supplier_receipts ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
-ALTER TABLE production_batches ADD COLUMN IF NOT EXISTS cancelled_at TEXT;
-ALTER TABLE production_batches ADD COLUMN IF NOT EXISTS cancelled_by BIGINT REFERENCES users(id);
-ALTER TABLE production_batches ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
 ALTER TABLE supplier_receipt_items ADD COLUMN IF NOT EXISTS unit_cost_h BIGINT;
 ALTER TABLE supplier_receipt_items ADD COLUMN IF NOT EXISTS weight_g BIGINT;
 ALTER TABLE production_lines ADD COLUMN IF NOT EXISTS weight_g BIGINT;
+ALTER TABLE production_batches ADD COLUMN IF NOT EXISTS cancelled_at TEXT;
+ALTER TABLE production_batches ADD COLUMN IF NOT EXISTS cancelled_by BIGINT REFERENCES users(id);
+ALTER TABLE production_batches ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
 ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS paid_from TEXT;
 ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS needs_owner BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS owner_approved_by BIGINT REFERENCES users(id);
