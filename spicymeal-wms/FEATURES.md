@@ -510,6 +510,25 @@ Marketing → Menu Screens.
   "Start the player again" starts the player inside the app, not the TV. A screen that is switched off takes no
   requests. Routes: `GET /api/menu-screens/screens/:id/remote`, `POST …/commands`, `GET …/shot`, and the TV's answer
   `POST /api/tv/commands/:id`.
+- **Campaigns** (`src/msplan.js`, tables `ms_campaigns`, `ms_campaign_targets`; tab **Campaigns**). A campaign plays
+  one playlist on the screens it reaches (every screen, chosen groups, chosen single screens) between its first and
+  last day, on its days of the week, all day or between two times. It plays ahead of a screen's own time slots and
+  usual playlist. Of two campaigns at the same moment the higher priority plays (low, normal, high), and of two alike
+  the one made last. The list shows each campaign as running, waiting, ended or switched off, with where and when; a
+  campaign can be switched off and on without opening it. The minute job marks a campaign as ended the day after its
+  last day, so the TVs stop keeping its files. At most 60 campaigns that have not ended. The Screens tab says why a
+  screen plays what it plays now (the campaign's name, a time slot, or the default playlist).
+- **Groups of screens** (tables `ms_groups`, `ms_group_screens`; tab **Groups**). A named set of screens ("Riyadh",
+  "Drive-through screens"), to aim a campaign at and to tick many screens at once wherever screens are chosen. A screen
+  can be in several groups; at most 50 groups. A group that is the only place a campaign plays cannot be deleted before
+  the campaign is changed.
+- **The default playlist.** One playlist can be made the default (**Use as default** on the Playlists tab): a screen
+  with no usual playlist plays it when no campaign and no time slot applies, so a new screen is never empty.
+- **Closed hours** (`src/mstime.js`). Between two times, every day (past midnight too, for example 01:00 to 06:00), a
+  screen shows black: nothing plays, the files stay on the TV and the TV keeps reporting. Set on one screen (Edit) or
+  on many at once (**Closed hours** on the Screens tab). In its closed hours a silent screen counts as **Closed hours**,
+  not offline, and no offline alert is sent; a screen that is still silent 20 minutes after its hours end is told then.
+  The TV stays switched on: the screen is black, not off.
 - **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
   plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's

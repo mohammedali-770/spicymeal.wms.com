@@ -10,7 +10,7 @@ import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { MS_ROTATE, STATE_LABEL, msMB, msSync, msWhy, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlaylist } from '@/lib/msc-core';
+import { MS_ROTATE, STATE_LABEL, msMB, msNow, msSync, msWhy, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlaylist } from '@/lib/msc-core';
 import { checkPick, pickMenuFiles, readPick, uploadMenuFile } from '@/lib/msc-upload';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -74,6 +74,7 @@ export function MscScreens() {
     {d.screens.length ? null : <Note tone="info">{t('Start by adding the screens: choose the branches, and each branch gets a login for screen 1 and screen 2. Then upload the menu pictures, make a playlist, and give it to the screens.')}</Note>}
     {d.screens.length ? d.screens.map((x) => {
       const [label, tone] = STATE_LABEL[screenState(x)];
+      const now = msNow(x);
       return (
         <Card key={x.id} title={`${x.branch_name} · ${t('Screen')} ${x.slot}`} right={<Badge label={t(label)} tone={tone} />} style={x.active ? undefined : { opacity: 0.6 }} bodyStyle={{ gap: 4 }}>
           {x.name || x.rotate ? <T size="xs" muted>{[x.name, x.rotate ? t(MS_ROTATE[String(x.rotate)]) : ''].filter(Boolean).join(' · ')}</T> : null}
@@ -81,11 +82,12 @@ export function MscScreens() {
           <View style={os.line}>
             <T size="sm" muted style={{ flex: 1 }}>{t('Plays now')}</T>
             <View style={{ alignItems: 'flex-end' }}>
-              <T size="sm" weight="600">{x.now_playlist_name ?? t('Nothing')}</T>
-              {x.now_from_slot ? <T size="xs" muted>{t('From a time slot')}</T> : null}
+              <T size="sm" weight="600">{now.name ?? t(now.say ?? 'Nothing')}</T>
+              {now.why ? <T size="xs" muted>{now.whyName ? `${t(now.why)}: ${now.whyName}` : t(now.why)}</T> : null}
             </View>
           </View>
-          <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Usual playlist')}</T><T size="sm">{`${x.playlist_name ?? '—'}${x.slots ? ` · ${t('Time slots')}: ${x.slots}` : ''}`}</T></View>
+          <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Usual playlist')}</T><T size="sm">{`${x.playlist_name ?? '—'}${x.slots ? ` · ${t('Time slots')}: ${x.slots}` : ''}${x.campaigns ? ` · ${t('Campaigns')}: ${x.campaigns}` : ''}`}</T></View>
+          {x.closed_from && x.closed_to ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Closed hours')}</T><T size="sm">{`${x.closed_from} – ${x.closed_to}`}</T></View> : null}
           {screenState(x) === 'offline' && x.last_seen_at ? <T size="xs" color={color.warn}>{`${t('Last seen')} ${fmtDateTime(x.last_seen_at)}`}</T> : null}
           {msSync(x) ? <T size="xs" muted>{t(msSync(x)!)}</T> : null}
           {msWhy(x).map((w) => <T key={w} size="xs" color={color.warn}>{t(w)}</T>)}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { STATE_LABEL, base64Parts, base64Size, loginsText, moveItem, msDays, msMB, msSync, msWhy, mscRoute, pickScreens, screenState, splitDataUrl, titleOf } from '../src/lib/msc-core.ts';
+import { STATE_LABEL, base64Parts, base64Size, loginsText, moveItem, msDays, msMB, msNow, msSync, msWhy, mscRoute, pickScreens, screenState, splitDataUrl, titleOf } from '../src/lib/msc-core.ts';
 
 test('menu screens: website links open the native screen for the administrator and marketing only', () => {
   assert.deepEqual(mscRoute('#/menu-screens?tab=files', 'MARKETING'), { pathname: '/msc', params: { tab: 'files' } });
@@ -22,7 +22,7 @@ test('menu screens: words, sizes and a screen’s state', () => {
   // the server's own word wins (it knows about a linked TV); every state has a label
   assert.equal(screenState({ active: 1, online: true, last_seen_at: 'x', state: 'warning' }), 'warning');
   assert.equal(screenState({ active: 1, online: false, last_seen_at: null, state: 'waiting' }), 'waiting');
-  for (const k of ['off', 'never', 'waiting', 'online', 'warning', 'offline'] as const) assert.ok(STATE_LABEL[k][0]);
+  for (const k of ['off', 'never', 'waiting', 'online', 'warning', 'offline', 'closed'] as const) assert.ok(STATE_LABEL[k][0]);
   assert.deepEqual(msWhy({ warnings: ['PENDING', 'PROBLEM', 'STORAGE'], tv: { problem: 'DAMAGED' } }), ['A change has not reached the TV yet', 'A file arrived damaged', 'The TV is almost full']);
   assert.deepEqual(msWhy({ warnings: ['PROBLEM'], tv: { problem: 'SOMETHING_NEW' } }), ['The TV reported a problem with a file']);
   assert.deepEqual(msWhy({}), []);
@@ -50,4 +50,16 @@ test('menu screens: a file is cut into whole base64 parts of the server’s size
   assert.equal(Buffer.from(parts[0], 'base64').length, 3 * 1024 * 1024);
   assert.equal(Buffer.from(parts[1], 'base64').length, 10);
   assert.deepEqual(splitDataUrl('data:image/jpg;base64,QUJD'), { mime: 'image/jpeg', b64: 'QUJD' });
+});
+
+test('menu screens: what a screen plays now, and why', () => {
+  assert.deepEqual(msNow({ now_playlist_name: 'Menu', closed_now: true }), { name: null, say: 'Closed hours (black screen)', why: null, whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: null }), { name: null, say: 'Nothing', why: null, whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: 'Ramadan list', now_from: 'campaign', now_campaign_name: 'Ramadan' }), { name: 'Ramadan list', say: null, why: 'Campaign', whyName: 'Ramadan' });
+  assert.deepEqual(msNow({ now_playlist_name: 'Breakfast', now_from: 'slot' }), { name: 'Breakfast', say: null, why: 'From a time slot', whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: 'Menu', now_from: 'default' }), { name: 'Menu', say: null, why: 'The default playlist', whyName: null });
+  assert.deepEqual(msNow({ now_playlist_name: 'Menu', now_from: 'usual' }), { name: 'Menu', say: null, why: null, whyName: null });
+  // a server from before campaigns only says whether a time slot plays
+  assert.equal(msNow({ now_playlist_name: 'Breakfast', now_from_slot: true }).why, 'From a time slot');
+  assert.equal(msNow({ now_playlist_name: 'Menu', now_from_slot: false }).why, null);
 });

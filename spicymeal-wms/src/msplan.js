@@ -94,6 +94,9 @@ function plan(db, user) {
       everywhere: c.everywhere ? 1 : 0, group_ids, screen_ids, screens: reach.size, days: c.days, start_time: c.start_time, end_time: c.end_time,
       from_day: c.from_day, to_day: c.to_day, active: c.active ? 1 : 0, state: stateOfCampaign(c, at) };
   });
+  // what plays now first, then what is still to come, then what was switched off, and the ended ones last
+  const order = { running: 0, waiting: 1, off: 2, ended: 3 };
+  campaigns.sort((a, b) => order[a.state] - order[b.state] || b.priority - a.priority || b.id - a.id);
   return { groups, campaigns, now: at };
 }
 
