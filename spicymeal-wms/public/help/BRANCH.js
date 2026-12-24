@@ -251,7 +251,9 @@ H("maintenance", "BRANCH WAREHOUSE_MANAGER DRIVER", {
     ["Tap **Open** for jobs not closed yet, or **All** to include closed, rejected and cancelled ones.","اضغط **مفتوح** لرؤية الأعمال التي لم تُغلق بعد، أو **الكل** لرؤية المغلقة والمرفوضة والملغاة أيضًا.",".seg"],
     ["Follow the **Status** of each job: New, Assigned, In progress, Done — to check, then Closed.","تابع **الحالة** لكل عمل: جديد، ثم مُسند، ثم قيد التنفيذ، ثم منجز — للتدقيق، ثم مغلق."],
     ["**Due** is the date the supervisor set (**Overdue** in red means it is late); **Who** is the technician or contractor.","**الاستحقاق** هو التاريخ الذي حدده المشرف (و**متأخر** بالأحمر يعني أنه تأخر)، و**من** هو الفني أو المقاول."],
-    ["Tap a row to open the job, read its notes or add one.","اضغط على أي سطر لفتح العمل وقراءة ملاحظاته أو إضافة ملاحظة."]
+    ["Tap a row to open the job, read its notes or add one.","اضغط على أي سطر لفتح العمل وقراءة ملاحظاته أو إضافة ملاحظة."],
+    ["Tap **Equipment** to see your vehicles and equipment and whether each one works. Tap one to open its page.","اضغط **معدات** لرؤية مركباتك ومعداتك وهل تعمل كل منها. اضغط أيًّا منها لفتح صفحتها."],
+    ["Tap **Scan label** and point the camera at the QR label on a machine to open it (or type its code).","اضغط **مسح الملصق** ووجّه الكاميرا إلى ملصق QR على الجهاز لفتحه (أو اكتب رمزه).","#ascan"]
   ],
   tips: [
     ["The bell tells you when your request is done or rejected.","يخبرك الجرس عند تنفيذ طلبك أو رفضه."],
@@ -266,6 +268,7 @@ H("maintenance/new", "BRANCH WAREHOUSE_MANAGER DRIVER", {
     ["Write a **Short description**. In **Details (optional)** say where exactly, since when, and what you already tried.","اكتب **وصف مختصر**. وفي **التفاصيل (اختياري)** اذكر المكان بالضبط ومنذ متى وما الذي جربته.","[name=\"title\"]"],
     ["Choose the **Priority**; use **Urgent — stops work** only when work really cannot go on.","اختر **الأولوية**، واستخدم **عاجل — يوقف العمل** فقط عندما يتوقف العمل فعلًا.","[name=\"priority\"]"],
     ["If it is about a vehicle or equipment, pick it in the list. Drivers must pick the **Vehicle** (their own is already selected).","إذا كانت المشكلة في مركبة أو معدة فاخترها من القائمة. على السائق اختيار **مركبة** (ومركبته مختارة مسبقًا).","[name=\"asset_id\"]"],
+    ["If it no longer works at all, tick **It has stopped working**: it is marked out of order until it is repaired.","إذا لم تعد تعمل إطلاقًا فحدّد **توقفت عن العمل**: تُسجَّل معطلة حتى تُصلح.","#downf"],
     ["Tap **Send request**. The job opens so you can follow it.","اضغط **إرسال الطلب**، فيُفتح العمل لتتابعه.",".actionbar button"]
   ],
   tips: [
@@ -286,6 +289,18 @@ H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   tips: [
     ["If the supervisor rejects the job, the reason is shown at the top.","إذا رفض المشرف العمل يظهر السبب في الأعلى."],
     ["Notes cannot be added to rejected or cancelled jobs.","لا يمكن إضافة ملاحظات إلى عمل مرفوض أو ملغى."]
+  ],
+});
+H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER TECHNICIAN", {
+  title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
+  what: ["One of your vehicles or pieces of equipment: whether it works, its warranty, its jobs and where it has been. A QR label on it opens this page.","مركبة أو معدة من مركباتك أو معداتك: هل تعمل، وضمانها، وأعمالها، وأين كانت. ملصق QR عليها يفتح هذه الصفحة."],
+  steps: [
+    ["Check the status next to the name: **Working**, **Out of order**, **Under repair** or **Retired**.","راجع الحالة بجانب الاسم: **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**."],
+    ["Tap **Report a problem** to send a repair request for it. It is already chosen for you.","اضغط **الإبلاغ عن مشكلة** لإرسال طلب إصلاح لها، وهي مختارة لك مسبقًا."],
+    ["**Jobs** lists the repairs on it; tap one to follow it.","تعرض **الأعمال** الإصلاحات عليها؛ اضغط أيًّا منها لمتابعته."]
+  ],
+  tips: [
+    ["You see only the equipment at your own place (drivers: the vehicles). Costs are not shown here.","ترى فقط المعدات في موقعك (والسائق المركبات). ولا تظهر التكاليف هنا."]
   ],
 });
 H("hr/requests", "*", {

@@ -114,7 +114,7 @@ H("maintenance/new", "MAINT_SUPERVISOR", {
     ["Pick the type under **What kind of problem?**, then write a **Short description** and any details.","اختر النوع من **ما نوع المشكلة؟** ثم اكتب **وصف مختصر** وأي تفاصيل.",".cat-grid"],
     ["Set the **Priority** and, if the job is about one, the vehicle or equipment.","حدّد **الأولوية**، والمركبة أو المعدة إن كان العمل يخصها.","[name=\"priority\"]"],
     ["Choose the **Type**: **Request** or **Mandatory (supervisor)**.","اختر **النوع**: **الطلب** أو **إلزامي (المشرف)**.","[name=\"kind\"]"],
-    ["Choose **Where** the work is; for a branch, also pick the **Branch**.","اختر **المكان** يكون العمل، وإن كان في فرع فاختر **الفرع** أيضًا.","[name=\"location_type\"]"],
+    ["Choose **Where** the work is; for a branch, also pick the **Branch**.","اختر **المكان** الذي فيه العمل، وإن كان في فرع فاختر **الفرع** أيضًا.","[name=\"location_type\"]"],
     ["Optionally pick a **Technician** or type an **Outside contractor**, and set a **Due date**.","اختر إن شئت **الفني** أو اكتب اسم **مقاول خارجي**، وحدّد **تاريخ الاستحقاق**.","[name=\"tech_id\"]"],
     ["Tap **Create job**. With a technician or contractor it starts as Assigned, otherwise as New.","اضغط **إنشاء أمر عمل**. إذا أسندته إلى فني أو مقاول يبدأ بحالة مُسند، وإلا بحالة جديد.",".actionbar button"]
   ],
@@ -145,6 +145,7 @@ H("home", "MAINT_SUPERVISOR", {
     ["Work through **Needs attention**; tap a row to open a job, or **All jobs** for the full list.","راجع **يحتاج انتباهًا** واضغط على أي سطر لفتح العمل، أو **كل أوامر العمل** للقائمة الكاملة."],
     ["**Documents to renew** lists expired and expiring licenses; **Register** opens Licenses & Documents.","تعرض **وثائق للتجديد** التراخيص المنتهية والتي تقترب من الانتهاء، ويفتح **السجل** شاشة التراخيص والوثائق."],
     ["**Mandatory work — next 30 days** lists scheduled work; tap a row to open its job, or **Schedules**.","تعرض **الأعمال الإلزامية — الـ30 يومًا القادمة** الأعمال المجدولة، اضغط على السطر لفتح أمر العمل، أو **الجداول**."],
+    ["**Not working** lists vehicles and equipment out of order or under repair; **Warranties ending** lists warranties ending within 30 days. Tap a row to open the asset.","تعرض **لا تعمل** المركبات والمعدات المعطلة أو قيد الإصلاح، وتعرض **ضمانات تنتهي قريبًا** الضمانات التي تنتهي خلال 30 يومًا. اضغط على السطر لفتح الأصل."],
     ["Use the buttons under **Open jobs by type** to see open jobs of one type.","استخدم الأزرار تحت **أوامر العمل المفتوحة حسب النوع** لعرض الأعمال المفتوحة من نوع واحد."],
     ["Tap **New job** to open a job yourself.","اضغط **أمر عمل جديد** لفتح عمل بنفسك.","a[href=\"#/maintenance/new\"]"]
   ],
@@ -201,16 +202,49 @@ H("documents", "MAINT_SUPERVISOR", {
 });
 H("assets", "MAINT_SUPERVISOR", {
   title: ["Vehicles & Equipment","المركبات والمعدات"],
-  what: ["The vehicles and equipment that get maintained. They are picked when a problem is reported and on schedules and documents.","المركبات والمعدات التي تخضع للصيانة. يتم اختيارها عند الإبلاغ عن مشكلة وفي الجداول والوثائق."],
+  what: ["The register of everything maintenance looks after: where each vehicle or piece of equipment is, whether it works, its warranty and what it has cost.","سجل كل ما تعتني به الصيانة: مكان كل مركبة أو معدة، وهل تعمل، وضمانها، وما كلّفته."],
   steps: [
-    ["Tap **Add** and choose the **Type** (vehicle or equipment), the **Name** and the **Plate / serial no.**","اضغط **إضافة** واختر **النوع** (مركبة أو معدات) و**الاسم** و**رقم اللوحة / التسلسلي**.","#aadd"],
-    ["Set **Kept at** (and the branch if it is kept at a branch); for a vehicle, choose its **Driver (vehicles)**, then **Save**.","حدّد **موجود في** (والفرع إن كانت في فرع)، وللمركبة اختر **السائق (للمركبات)**، ثم اضغط **حفظ**."],
-    ["The **Jobs** number opens all jobs for that item; **Cost SAR** is its total maintenance cost.","رقم **أوامر العمل** يفتح كل أعمالها، و**التكلفة (ريال)** هي إجمالي تكلفة صيانتها."],
-    ["Tap **Edit** to change details, or set **Status** to **Inactive** when it is no longer used.","اضغط **تعديل** لتغيير البيانات، أو اجعل **الحالة** **غير نشط** عندما لا تعود مستخدمة.","[data-edit]"]
+    ["Tap **Add**. Choose **Vehicle or equipment** and the **Type** (fryer, oven, freezer, van…), then fill in the **Name**, **Brand**, **Model** and **Plate / serial no.**","اضغط **إضافة**. اختر **مركبة أو معدة** و**النوع** (قلاية، فرن، فريزر، فان…)، ثم املأ **الاسم** و**العلامة التجارية** و**الطراز** و**رقم اللوحة / التسلسلي**.","#aadd"],
+    ["Leave the **Asset code** empty: the system gives the next one (EQ-0001 for equipment, VH-0001 for vehicles).","اترك **رمز الأصل** فارغًا: يعطي النظام الرمز التالي (EQ-0001 للمعدات و VH-0001 للمركبات)."],
+    ["Set **Kept at** (and the branch if it is at a branch), the **Driver (vehicles)** for a van, and **Bought on**, **Bought from** and **Warranty until** if you know them. Then **Save**: its own page opens.","حدّد **موجود في** (والفرع إن كانت في فرع)، و**السائق (للمركبات)** للفان، و**تاريخ الشراء** و**اشتُريت من** و**الضمان حتى** إن كنت تعرفها. ثم **حفظ**: تُفتح صفحتها."],
+    ["Use **Find** and the **Type**, **Where** and **Status** lists to narrow the list. **Status** starts on **Not retired**.","استخدم **بحث** وقوائم **النوع** و**أين** و**الحالة** لتضييق القائمة. تبدأ **الحالة** على **غير المستبعدة**.","#af"],
+    ["The tiles count what is **Working**, **Out of order** and **Under repair**, and warranties ending in 30 days. Tap one to list them.","تعدّ المربعات ما **تعمل** و**معطلة** و**قيد الإصلاح**، والضمانات التي تنتهي خلال 30 يومًا. اضغط أيًّا منها لعرضها.",".tiles"],
+    ["Tick some rows and tap **Print labels**, or tap it with nothing ticked to print a label for every row shown.","حدّد بعض الأسطر واضغط **طباعة الملصقات**، أو اضغطه دون تحديد لطباعة ملصق لكل سطر ظاهر.","#alabels"],
+    ["Tap **Scan label** to scan a QR label with the camera (or type the asset code) and open that asset.","اضغط **مسح الملصق** لمسح ملصق QR بالكاميرا (أو كتابة رمز الأصل) وفتح ذلك الأصل.","#ascan"],
+    ["Tap a row to open the asset. **Excel** downloads the list as shown.","اضغط على أي سطر لفتح الأصل. ويُنزّل **إكسل** القائمة كما تظهر."]
   ],
   tips: [
-    ["The driver set on a vehicle sees its maintenance jobs under Maintenance.","السائق المحدد للمركبة يرى أعمال صيانتها في شاشة الصيانة."],
-    ["Inactive items are not offered when someone reports a problem.","العناصر غير النشطة لا تظهر عند الإبلاغ عن مشكلة."]
+    ["Add the equipment once with its brand, serial and warranty: a repair company will ask for them.","أضف المعدة مرة واحدة بعلامتها ورقمها التسلسلي وضمانها، فشركة الإصلاح ستسألك عنها."],
+    ["Retired items are not offered when someone reports a problem, and their history stays.","العناصر المستبعدة لا تظهر عند الإبلاغ عن مشكلة، ويبقى سجلها محفوظًا."],
+    ["**Cost SAR** is everything maintenance has spent on it: contractor bills, own costs and parts from stock.","**التكلفة (ريال)** هي كل ما صرفته الصيانة عليها: فواتير المقاولين والتكاليف الداخلية والقطع من المخزون."]
+  ],
+});
+H("assets/:id", "MAINT_SUPERVISOR", {
+  title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
+  what: ["Everything about one asset: its details, status, warranty, jobs, schedules, documents, what it has cost and where it has been.","كل شيء عن أصل واحد: بياناته وحالته وضمانه وأعماله وجداوله ووثائقه وما كلّفه وأين كان."],
+  steps: [
+    ["Tap **Move** when it goes to another branch, the warehouse, the factory or head office. Choose **Move to**, add a note if you like, and it is kept in the **History**.","اضغط **نقل** عندما تنتقل إلى فرع آخر أو المستودع أو المصنع أو المكتب الرئيسي. اختر **نقل إلى** وأضف ملاحظة إن شئت، ويُحفظ ذلك في **السجل**.","#amove"],
+    ["Tap **Change status** to set **Working**, **Out of order**, **Under repair** or **Retired**. Retiring needs a reason (sold, scrapped, stolen…).","اضغط **تغيير الحالة** لتحديد **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**. يحتاج الاستبعاد إلى سبب (بيعت، أُتلفت، سُرقت…).","#astatus"],
+    ["Tap **Edit** to change its details, driver or warranty.","اضغط **تعديل** لتغيير بياناته أو سائقه أو ضمانه.","#aedit"],
+    ["Tap **Report a problem** to open a job with this asset already chosen, or **Print label** for its QR label.","اضغط **الإبلاغ عن مشكلة** لفتح عمل وهذا الأصل مختار مسبقًا، أو **طباعة الملصق** لملصق QR الخاص به."],
+    ["The tiles and **Maintenance spent by year** show what it has cost. **Jobs** lists every job on it; tap one to open it.","تعرض المربعات و**ما صُرف على الصيانة حسب السنة** ما كلّفه. وتعرض **الأعمال** كل عمل عليه؛ اضغط أيًّا منها لفتحه."]
+  ],
+  tips: [
+    ["Jobs change the status by themselves: a problem reported as **It has stopped working** makes it **Out of order**, starting the work makes it **Under repair**, and closing the last open job makes it **Working** again.","الأعمال تغيّر الحالة تلقائيًا: البلاغ المرسل مع **توقفت عن العمل** يجعلها **معطلة**، وبدء العمل يجعلها **قيد الإصلاح**، وإغلاق آخر عمل مفتوح يعيدها **تعمل**."],
+    ["If a report is rejected or cancelled before any work began, it goes back to **Working**.","إذا رُفض البلاغ أو أُلغي قبل بدء أي عمل، تعود إلى **تعمل**."],
+    ["The **History** can never be changed or deleted.","لا يمكن تعديل **السجل** أو حذفه أبدًا."]
+  ],
+});
+H("asset-labels", "MAINT_SUPERVISOR", {
+  title: ["Asset labels","ملصقات الأصول"],
+  what: ["A sheet of QR labels to stick on vehicles and equipment. Scanning one with any phone camera opens that asset's page.","ورقة ملصقات QR لتلصقها على المركبات والمعدات. مسح أي ملصق بكاميرا أي جوال يفتح صفحة ذلك الأصل."],
+  steps: [
+    ["Tap **Print**, cut the labels out and stick each one where it can be seen and stays dry.","اضغط **طباعة**، وقصّ الملصقات، والصق كلًّا منها في مكان ظاهر لا يبتل.","[data-print]"],
+    ["Each label shows the asset code, name and place, so it can be read without a phone too.","يعرض كل ملصق رمز الأصل واسمه ومكانه، فيمكن قراءته دون جوال أيضًا."]
+  ],
+  tips: [
+    ["Print the labels from the live system address, not a test one: the label opens the address it was printed from.","اطبع الملصقات من عنوان النظام الفعلي لا من نسخة تجريبية، لأن الملصق يفتح العنوان الذي طُبع منه."],
+    ["A label stays right after a move: the page always shows where the asset is now.","يبقى الملصق صحيحًا بعد النقل، فالصفحة تعرض دائمًا مكان الأصل الحالي."]
   ],
 });
 H("technicians", "MAINT_SUPERVISOR", {

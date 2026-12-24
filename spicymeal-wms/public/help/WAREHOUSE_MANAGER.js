@@ -414,6 +414,42 @@ H("adjust", "FACTORY WAREHOUSE_MANAGER", {
     ["The date cannot be in the future or in a month closed by accounts. Entries cannot be edited later.","لا يمكن أن يكون التاريخ في المستقبل أو في شهر أقفلته الحسابات. ولا يمكن تعديل القيود لاحقًا."]
   ],
 });
+H("direct-sales", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["Direct Sales","المبيعات المباشرة"],
+  what: ["Goods you sell from your stock straight to a customer. You record what is sold; accounts issue the invoice.","بضاعة تبيعها من مخزونك إلى العميل مباشرة. أنت تسجّل ما يُباع، والحسابات تصدر الفاتورة."],
+  steps: [
+    ["Press **New sale** and record the customer, items and quantities.","اضغط **بيع جديد** وسجّل العميل والأصناف والكميات.","a[href=\"#/direct-sales/new\"]"],
+    ["**Not invoiced yet** shows sales that still need the CFO or accounts. Open one to see what it waits for.","**لم تصدر فاتورتها** تعرض المبيعات التي تنتظر المدير المالي أو الحسابات. افتح أي بيع لترى ما ينتظره.",".seg"],
+    ["When the sale is invoiced you get a message. Hand over the goods then, not before.","عندما تصدر الفاتورة تصلك رسالة. سلّم البضاعة عندها وليس قبلها."]
+  ],
+  tips: [
+    ["The stock goes down when the invoice is issued, not when you record the sale.","ينقص المخزون عند إصدار الفاتورة، وليس عند تسجيل البيع."],
+    ["A sale without an invoice can be withdrawn with a reason.","يمكن سحب البيع الذي لم تصدر فاتورته مع ذكر السبب."]
+  ],
+});
+H("direct-sales/new", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["New sale","بيع جديد"],
+  what: ["Record what a customer buys from your stock.","سجّل ما يشتريه العميل من مخزونك."],
+  steps: [
+    ["Choose the **Customer**. If the customer is not in the list, ask accounts to add them.","اختر **العميل**. إذا لم يكن في القائمة فاطلب من الحسابات إضافته.","#ds-cust"],
+    ["Pick each item and enter the **Quantity**. The list price is used by itself.","اختر كل صنف وأدخل **الكمية**. يُستخدم سعر القائمة تلقائيًا.","#ds-lines"],
+    ["Agreed another price? Type it and say why. The CFO approves the sale first.","اتفقت على سعر آخر؟ اكتبه واذكر السبب. يوافق المدير المالي على البيع أولًا."],
+    ["Press **Record sale**.","اضغط **تسجيل البيع**.","#ds-save"]
+  ],
+  tips: [
+    ["You can sell what is in stock less what other waiting sales already need.","يمكنك بيع الموجود في المخزون ناقص ما تحتاجه المبيعات الأخرى المنتظرة."]
+  ],
+});
+H("direct-sales/:id", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["One sale","بيع واحد"],
+  what: ["What was sold, at what price, and what the sale waits for.","ما بيع وبأي سعر، وما الذي ينتظره البيع."],
+  steps: [
+    ["Read the note at the top: it says whether the goods can be handed over.","اقرأ الملاحظة في الأعلى: تخبرك هل يمكن تسليم البضاعة."],
+    ["Press **Withdraw sale** if the customer changed their mind before the invoice.","اضغط **سحب البيع** إذا غيّر العميل رأيه قبل صدور الفاتورة."],
+    ["For a stopped sale, **Record again** opens a new sale with the same items.","للبيع المتوقف، يفتح **تسجيل من جديد** بيعًا جديدًا بالأصناف نفسها."]
+  ],
+  tips: [],
+});
 H("losses", "FACTORY WAREHOUSE_MANAGER", {
   title: ["Losses","الفاقد"],
   what: ["Stock written off from your warehouse or factory, valued at cost, with returns shown for comparison.","المخزون المُتلف في مستودعك أو مصنعك بسعر التكلفة، مع المرتجعات للمقارنة."],
@@ -611,7 +647,9 @@ H("maintenance", "BRANCH WAREHOUSE_MANAGER DRIVER", {
     ["Tap **Open** for jobs not closed yet, or **All** to include closed, rejected and cancelled ones.","اضغط **مفتوح** لرؤية الأعمال التي لم تُغلق بعد، أو **الكل** لرؤية المغلقة والمرفوضة والملغاة أيضًا.",".seg"],
     ["Follow the **Status** of each job: New, Assigned, In progress, Done — to check, then Closed.","تابع **الحالة** لكل عمل: جديد، ثم مُسند، ثم قيد التنفيذ، ثم منجز — للتدقيق، ثم مغلق."],
     ["**Due** is the date the supervisor set (**Overdue** in red means it is late); **Who** is the technician or contractor.","**الاستحقاق** هو التاريخ الذي حدده المشرف (و**متأخر** بالأحمر يعني أنه تأخر)، و**من** هو الفني أو المقاول."],
-    ["Tap a row to open the job, read its notes or add one.","اضغط على أي سطر لفتح العمل وقراءة ملاحظاته أو إضافة ملاحظة."]
+    ["Tap a row to open the job, read its notes or add one.","اضغط على أي سطر لفتح العمل وقراءة ملاحظاته أو إضافة ملاحظة."],
+    ["Tap **Equipment** to see your vehicles and equipment and whether each one works. Tap one to open its page.","اضغط **معدات** لرؤية مركباتك ومعداتك وهل تعمل كل منها. اضغط أيًّا منها لفتح صفحتها."],
+    ["Tap **Scan label** and point the camera at the QR label on a machine to open it (or type its code).","اضغط **مسح الملصق** ووجّه الكاميرا إلى ملصق QR على الجهاز لفتحه (أو اكتب رمزه).","#ascan"]
   ],
   tips: [
     ["The bell tells you when your request is done or rejected.","يخبرك الجرس عند تنفيذ طلبك أو رفضه."],
@@ -626,6 +664,7 @@ H("maintenance/new", "BRANCH WAREHOUSE_MANAGER DRIVER", {
     ["Write a **Short description**. In **Details (optional)** say where exactly, since when, and what you already tried.","اكتب **وصف مختصر**. وفي **التفاصيل (اختياري)** اذكر المكان بالضبط ومنذ متى وما الذي جربته.","[name=\"title\"]"],
     ["Choose the **Priority**; use **Urgent — stops work** only when work really cannot go on.","اختر **الأولوية**، واستخدم **عاجل — يوقف العمل** فقط عندما يتوقف العمل فعلًا.","[name=\"priority\"]"],
     ["If it is about a vehicle or equipment, pick it in the list. Drivers must pick the **Vehicle** (their own is already selected).","إذا كانت المشكلة في مركبة أو معدة فاخترها من القائمة. على السائق اختيار **مركبة** (ومركبته مختارة مسبقًا).","[name=\"asset_id\"]"],
+    ["If it no longer works at all, tick **It has stopped working**: it is marked out of order until it is repaired.","إذا لم تعد تعمل إطلاقًا فحدّد **توقفت عن العمل**: تُسجَّل معطلة حتى تُصلح.","#downf"],
     ["Tap **Send request**. The job opens so you can follow it.","اضغط **إرسال الطلب**، فيُفتح العمل لتتابعه.",".actionbar button"]
   ],
   tips: [
@@ -646,6 +685,18 @@ H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   tips: [
     ["If the supervisor rejects the job, the reason is shown at the top.","إذا رفض المشرف العمل يظهر السبب في الأعلى."],
     ["Notes cannot be added to rejected or cancelled jobs.","لا يمكن إضافة ملاحظات إلى عمل مرفوض أو ملغى."]
+  ],
+});
+H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER TECHNICIAN", {
+  title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
+  what: ["One of your vehicles or pieces of equipment: whether it works, its warranty, its jobs and where it has been. A QR label on it opens this page.","مركبة أو معدة من مركباتك أو معداتك: هل تعمل، وضمانها، وأعمالها، وأين كانت. ملصق QR عليها يفتح هذه الصفحة."],
+  steps: [
+    ["Check the status next to the name: **Working**, **Out of order**, **Under repair** or **Retired**.","راجع الحالة بجانب الاسم: **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**."],
+    ["Tap **Report a problem** to send a repair request for it. It is already chosen for you.","اضغط **الإبلاغ عن مشكلة** لإرسال طلب إصلاح لها، وهي مختارة لك مسبقًا."],
+    ["**Jobs** lists the repairs on it; tap one to follow it.","تعرض **الأعمال** الإصلاحات عليها؛ اضغط أيًّا منها لمتابعته."]
+  ],
+  tips: [
+    ["You see only the equipment at your own place (drivers: the vehicles). Costs are not shown here.","ترى فقط المعدات في موقعك (والسائق المركبات). ولا تظهر التكاليف هنا."]
   ],
 });
 H("hr/requests", "*", {

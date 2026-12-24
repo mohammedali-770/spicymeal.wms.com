@@ -101,9 +101,9 @@ export default function VatScreen() {
                       : v.net_h > 0 ? <T size="xs" weight="600" color={v.due_date < today ? color.bad : color.ink2}>{`${t('Due by')} ${fmtDate(v.due_date)}`}</T> : null}
                     <View style={[os.row, { flexWrap: 'wrap' }]}>
                       <Button small kind="plain" icon="open-outline" label={t('Open##link')} onPress={() => { setFrom(v.period_from); setTo(v.period_to); }} />
-                      {cfo && v.status === 'FILED' && !v.paid_date && v.net_h > 0 ? <Button small icon="cash-outline" label={t('Paid')} onPress={() => setSheet({
-                        title: t('VAT paid'), ok: t('Save'), done: 'Saved',
-                        fields: [{ name: 'date', label: t('Paid on'), kind: 'date', required: true, value: today }, { name: 'account_id', label: t('From'), kind: 'choose', required: true, options: cash }, { name: 'reference', label: t('SADAD or bank reference') }],
+                      {cfo && v.status === 'FILED' && !v.paid_date && v.net_h !== 0 ? <Button small icon="cash-outline" label={t(v.net_h > 0 ? 'Paid' : 'Refund received')} onPress={() => setSheet({
+                        title: t(v.net_h > 0 ? 'VAT paid' : 'VAT refund received'), ok: t('Save'), done: 'Saved',
+                        fields: [{ name: 'date', label: t(v.net_h > 0 ? 'Paid on' : 'Received on'), kind: 'date', required: true, value: today }, { name: 'account_id', label: t(v.net_h > 0 ? 'From' : 'Into'), kind: 'choose', required: true, options: cash }, { name: 'reference', label: t('SADAD or bank reference') }],
                         save: async (x) => { await api('POST', `/api/vat/returns/${v.id}/pay`, x); },
                       })} /> : null}
                       {cfo && v.status === 'FILED' && !v.paid_date ? <Button small kind="plain" icon="close-outline" label={t('Cancel')} onPress={() => ask('Cancel this return?', 'Reason (required)')(`/api/vat/returns/${v.id}/cancel`, 'Return cancelled', 'Cancel return')} /> : null}

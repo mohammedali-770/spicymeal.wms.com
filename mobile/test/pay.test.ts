@@ -33,6 +33,11 @@ test('VAT on a new request is rounded the way the server rounds it', () => {
   assert.deepEqual(requestTotal([10000, 2333], 1500, true), { sub: 12333, vat: 1850, total: 14183 });
   assert.deepEqual(requestTotal([10000], 1500, false), { sub: 10000, vat: 0, total: 10000 });
   assert.deepEqual(requestTotal([], 1500, true), { sub: 0, vat: 0, total: 0 });
+  // invoices owed from before the books started already include VAT
+  assert.deepEqual(requestTotal([10000], 1500, true, 0, 115000), { sub: 125000, vat: 1500, total: 126500 });
+  assert.deepEqual(requestTotal([], 1500, true, 0, 115000), { sub: 115000, vat: 0, total: 115000 });
+  // goods returned come off before VAT; equipment has its VAT already
+  assert.deepEqual(requestTotal([100000], 1500, true, 40000, 11500), { sub: 71500, vat: 9000, total: 80500 });
 });
 
 test('overdue only while it is still to be paid', () => {
@@ -56,6 +61,8 @@ test('website links open the native payment screens for the right people', () =>
   assert.deepEqual(payRoute('#/requests/12', 'ADMIN'), { pathname: '/pay/request/[id]', params: { id: '12' } });
   assert.deepEqual(payRoute('#/requests/new?supplier_id=4', 'ACCOUNTANT'), { pathname: '/pay/new', params: { supplier_id: '4' } });
   assert.equal(payRoute('#/requests/new', 'CFO'), null);
+  assert.deepEqual(payRoute('#/opening-balances', 'CFO'), { pathname: '/pay/opening' });
+  assert.equal(payRoute('#/opening-balances', 'ADMIN'), null);
   assert.deepEqual(payRoute('#/supplier-accounts/7', 'CFO'), { pathname: '/pay/supplier/[id]', params: { id: '7' } });
   assert.deepEqual(payRoute('#/supplier-accounts', 'ADMIN'), { pathname: '/pay/suppliers', params: {} });
   assert.deepEqual(payRoute('#/payables', 'ACCOUNTANT'), { pathname: '/pay/payables' });
