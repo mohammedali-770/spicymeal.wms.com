@@ -375,6 +375,7 @@ function updateSupplierInvoice(db, user, receiptId, { invoice_no, lines }) {
       // the same supplier's invoice number on two receipts would let it be paid twice
       const dup = inv && inv !== r.invoice_no ? db.prepare('SELECT id FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND id<>? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 1').get(r.supplier_id, r.id, inv.trim()) : null;
       if (dup) throw conflict(`Invoice ${inv} is already on receipt #${dup.id} from this supplier`);
+      if (inv && inv !== r.invoice_no && require('./supplierload').openingWith(db, r.supplier_id, inv)) throw conflict(`Invoice ${inv} is already in Supplier Opening Balances for this supplier`);
       if (inv !== r.invoice_no) { db.prepare('UPDATE supplier_receipts SET invoice_no=? WHERE id=?').run(inv, r.id); changes.push(`invoice ${r.invoice_no || '—'}→${inv || '—'}`); }
     }
     if (Array.isArray(lines)) {
@@ -534,14 +535,21 @@ function payableReceipts(db, user, { supplier_id }) {
     ORDER BY r.received_date, r.id`).all(sid).map((r) => ({ ...r, ready: !!(r.matched_at && r.invoice_no && !r.unpriced), same_number: uses(r.invoice_no, 'INVOICE', r.id) }));
 }
 
-function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, asset_ids, returns, add_vat = true, due_date, notes }) {
+// invoices still owed from before the books started (amounts with VAT, ready to request)
+function payableOpening(db, user, { supplier_id }) {
+  readOnly(user);
+  return require('./supplierload').payableOpening(db, id(supplier_id, 'supplier'));
+}
+
+function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, opening_ids, asset_ids, returns, add_vat = true, due_date, notes }) {
   accOnly(user);
   const M = require('./maintenance');
   const sid = id(supplier_id, 'supplier');
   const ids = [...new Set((Array.isArray(receipt_ids) ? receipt_ids : []).map((x) => id(x, 'receipt')))];
   const jids = [...new Set((Array.isArray(job_ids) ? job_ids : []).map((x) => id(x, 'job')))];
+  const oids = [...new Set((Array.isArray(opening_ids) ? opening_ids : []).map((x) => id(x, 'invoice')))];
   const aids = Array.isArray(asset_ids) ? asset_ids : [];
-  if (!ids.length && !jids.length && !aids.length) throw bad('Select at least one invoice');
+  if (!ids.length && !jids.length && !oids.length && !aids.length) throw bad('Select at least one invoice');
   if (due_date) reqDate(due_date, 'due date');
   return db.tx(() => {
     const sup = db.prepare('SELECT * FROM suppliers WHERE id=?').get(sid);
@@ -565,7 +573,12 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, ass
     const back = OW.chooseReturns(db, sid, returns, subtotal);
     for (const x of back) subtotal -= x.amount_h;
     const rate = add_vat ? getCompany(db).vat_rate_bp : 0;
-    const vat = Math.round((subtotal * rate) / 10000);
+    const vat = Math.round((subtotal * rate) / 10000); // before the opening invoices are added: their amounts already include VAT
+    const availOpen = new Map(oids.length ? payableOpening(db, user, { supplier_id: sid }).map((o) => [o.id, o]) : []);
+    for (const oid of oids) {
+      if (!availOpen.has(oid)) throw conflict('An invoice from Supplier Opening Balances is no longer available for this supplier (already requested or removed)');
+      subtotal += availOpen.get(oid).amount_h;
+    }
     // equipment comes after the VAT: its amounts already include it
     const assets = OW.chooseAssets(db, sid, aids);
     for (const a of assets) subtotal += a.amount_h;
@@ -579,11 +592,13 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, ass
     for (const rid of ids) ins.run(prId, rid, avail.get(rid).total_h);
     const insJ = db.prepare('INSERT INTO payment_request_jobs (request_id, job_id, amount_h) VALUES (?,?,?)');
     for (const jid of jids) insJ.run(prId, jid, availJobs.get(jid).cost_h);
+    const insO = db.prepare('INSERT INTO payment_request_opening (request_id, opening_id, amount_h) VALUES (?,?,?)');
+    for (const oid of oids) insO.run(prId, oid, availOpen.get(oid).amount_h);
     const insR = db.prepare('INSERT INTO payment_request_returns (request_id, adjustment_id, amount_h) VALUES (?,?,?)');
     for (const x of back) insR.run(prId, x.id, x.amount_h);
     const insA = db.prepare('INSERT INTO payment_request_assets (request_id, asset_id, amount_h) VALUES (?,?,?)');
     for (const a of assets) insA.run(prId, a.id, a.amount_h);
-    audit(db, user, 'PAYMENT_REQUESTED', 'payment_request', prId, `${number} sent to CFO: ${sup.supplier_name}, ${ids.length + jids.length + assets.length} invoice(s)${back.length ? `, less goods returned SAR ${(back.reduce((s, x) => s + x.amount_h, 0) / 100).toFixed(2)}` : ''}, SAR ${((subtotal + vat) / 100).toFixed(2)}`);
+    audit(db, user, 'PAYMENT_REQUESTED', 'payment_request', prId, `${number} sent to CFO: ${sup.supplier_name}, ${ids.length + jids.length + oids.length + assets.length} invoice(s)${back.length ? `, less goods returned SAR ${(back.reduce((s, x) => s + x.amount_h, 0) / 100).toFixed(2)}` : ''}, SAR ${((subtotal + vat) / 100).toFixed(2)}`);
     tellPr(db, user, roleUsers(db, CFO), 'REQUEST', `${user.name} asks for your approval: payment request ${number}`, 'Open it to approve or return it.', prId);
     return getPaymentRequest(db, user, prId);
   });
@@ -594,6 +609,7 @@ function listPaymentRequests(db, user, { status } = {}) {
   const st = status ? String(status).split(',') : null;
   return db.prepare(`SELECT pr.id, pr.number, pr.status, pr.subtotal_h, pr.vat_h, pr.total_h, pr.due_date, pr.created_at, pr.approved_at, pr.paid_date, pr.payment_ref, pr.paid_from, pr.needs_owner, pr.owner_approved_at,
       s.supplier_name, u.name AS created_by_name, (SELECT COUNT(*) FROM payment_request_receipts x WHERE x.request_id=pr.id) + (SELECT COUNT(*) FROM payment_request_jobs x WHERE x.request_id=pr.id)
+        + (SELECT COUNT(*) FROM payment_request_opening x WHERE x.request_id=pr.id)
         + (SELECT COUNT(*) FROM payment_request_assets x WHERE x.request_id=pr.id) AS invoices
     FROM payment_requests pr JOIN suppliers s ON s.id=pr.supplier_id JOIN users u ON u.id=pr.created_by
     ${st ? `WHERE pr.status IN (${IN(st)})` : ''} ORDER BY pr.id DESC LIMIT 300`).all(...(st || []));
@@ -623,6 +639,8 @@ function getPaymentRequest(db, user, prId) {
     WHERE x.request_id=? ORDER BY j.done_at, j.id`).all(pr.id);
   const cats = new Map(require('./maintenance').CATEGORIES);
   for (const j of pr.jobs) j.category_label = cats.get(j.category) || j.category;
+  pr.opening = db.prepare(`SELECT o.id, o.invoice_no, o.invoice_date, x.amount_h FROM payment_request_opening x JOIN supplier_opening_invoices o ON o.id=x.opening_id
+    WHERE x.request_id=? ORDER BY o.invoice_date, o.id`).all(pr.id);
   pr.returns = OW.requestReturns(db, pr.id);
   pr.assets = OW.requestAssets(db, pr.id);
   // an invoice number that is also recorded somewhere else for this supplier, so it is not paid twice
@@ -711,6 +729,7 @@ function markPaid(db, user, prId, { paid_date, payment_ref, paid_from }) {
   if (!from) throw bad('Choose the bank account the payment was made from');
   const cur = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (cur && waitingOwner(cur)) throw conflict('This payment is above the limit and is waiting for the administrator to approve it');
+  if (cur) require('./supplierload').checkPaidDate(db, cur.id, d);
   // Paid to the bank details saved on the request (see createPaymentRequest), named in the history.
   const to = cur && cur.pay_supplier_name !== null ? ` to ${[cur.pay_bank_name, cur.pay_iban && `IBAN ${ibanEnd(cur.pay_iban)}`].filter(Boolean).join(' ') || 'no bank details on the request'}` : '';
   return transition(db, user, prId, ['APPROVED'], 'PAID', { paid_by: user.id, paid_at: now(), paid_date: d, payment_ref: ref, paid_from: from }, 'PAYMENT_PAID', `paid on ${d} from ${from}${to} (ref ${ref})`,
@@ -723,6 +742,7 @@ function markPaidFromBank(db, user, prId, { paid_date, payment_ref, paid_from, l
   cfoOnly(user); // paying is the CFO's step, from the bank statement too
   const cur = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (cur && waitingOwner(cur)) throw conflict('This payment is above the limit and is waiting for the administrator to approve it');
+  if (cur) require('./supplierload').checkPaidDate(db, cur.id, paid_date);
   return transition(db, user, prId, ['APPROVED'], 'PAID', { paid_by: user.id, paid_at: now(), paid_date, payment_ref, paid_from }, 'PAYMENT_PAID',
     `paid on ${paid_date} from ${paid_from} (ref ${payment_ref}) — matched to bank line ${line_code}`,
     (p) => tellPr(db, user, [p.created_by, p.approved_by].filter((u) => u && u !== user.id), 'REQUEST_DONE', `Payment request ${p.number} was paid`, 'Matched to the bank statement.', p.id));
@@ -766,6 +786,6 @@ module.exports = {
   valueAcceptedReport, branchesSummary, branchStatement, stockValue,
   listSupplierInvoices, getSupplierInvoice, updateSupplierInvoice, setInvoiceMatched,
   factoryYield, listPeriods, lockPeriod, unlockPeriod, listAudit,
-  payableReceipts, payableJobs, createPaymentRequest, listPaymentRequests, getPaymentRequest,
+  payableReceipts, payableJobs, payableOpening, createPaymentRequest, listPaymentRequests, getPaymentRequest,
   approveRequest, ownerApprove, ownerLimit, rejectRequest, markPaid, markPaidFromBank, waitingOwner, cancelRequest, financeHome, receiptTotalsSql, ACTIVE_PR, canRead,
 };

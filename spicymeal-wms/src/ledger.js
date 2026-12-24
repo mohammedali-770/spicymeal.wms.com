@@ -444,13 +444,15 @@ function buildBranches(ctx) {
 function buildPayables(ctx) {
   const { db } = ctx;
   // payment requests: the VAT on them from the day they are made, the payment on the day it is paid
+  // (invoices owed since before the books started carry no VAT here: their amounts are not part of what the VAT is on)
   // (equipment in a request had its VAT booked with the asset, so it is not part of what this VAT is on)
   for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name,
+      COALESCE((SELECT SUM(x.amount_h) FROM payment_request_opening x WHERE x.request_id=payment_requests.id), 0) AS opening_h,
       COALESCE((SELECT SUM(x.amount_h) FROM payment_request_assets x WHERE x.request_id=payment_requests.id), 0) AS asset_h FROM payment_requests`).all()) {
     const live = ['SUBMITTED', 'APPROVED', 'PAID'].includes(p.status);
     if (live && p.vat_h) {
       ctx.add({ source: `PRV:${p.id}`, date: riyadhDay(p.created_at), ref: p.number, memo: `VAT on payment request ${p.number} — ${p.pay_supplier_name || ''}`,
-        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h - p.asset_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
+        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h - p.opening_h - p.asset_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
     }
     if (p.status === 'PAID') {
       const bank = ctx.prBank.get(p.id) || paidFromAccount(db, ctx, p.paid_from);
@@ -564,7 +566,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -687,6 +689,7 @@ function createJournal(db, user, body) {
   if (!memo) throw bad('Say what the journal is for');
   const lines = readJournalLines(db, body.lines);
   return db.tx(() => {
+    if (kind === 'OPENING') require('./supplierload').checkOpeningJournal(db, lines);
     const number = nextJournalNumber(db, kind === 'OPENING' ? 'OB' : 'JV');
     const total = lines.reduce((s, l) => s + Math.max(0, l.amount_h), 0);
     const jId = Number(db.prepare(`INSERT INTO gl_journals (number, kind, entry_date, memo, lines, status, total_h, created_by, created_at) VALUES (?,?,?,?,?,'PENDING',?,?,?)`)
@@ -706,6 +709,7 @@ function decideJournal(db, user, jId, { approve, note }, own = false) {
     if (approve) {
       S.assertOpen(db, j.entry_date);
       const lines = readJournalLines(db, JSON.parse(j.lines).map((l) => ({ ...l, debit: l.amount_h > 0 ? sar(l.amount_h) : '', credit: l.amount_h < 0 ? sar(-l.amount_h) : '' })));
+      if (j.kind === 'OPENING') require('./supplierload').checkOpeningJournal(db, lines);
       db.prepare("UPDATE gl_journals SET status='POSTED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), str(note, 300), j.id);
       postJournal(db, j, lines);
       audit(db, user, 'JOURNAL_POSTED', 'gl_journal', j.id, `${j.number} posted${own ? '' : ' by the CFO'}`);
