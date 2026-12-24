@@ -175,7 +175,7 @@ async function HelpManual(main) {
   const order = ['panel', ...navFor(state.me).map(([h]) => h.slice(2)), ...Object.keys(table)];
   const seen = new Set(), list = [];
   for (const pat of order) {
-    if (seen.has(pat) || !table[pat]) continue;
+    if (seen.has(pat) || !table[pat] || hiddenPath(state.me, pat, table[pat], table)) continue;
     seen.add(pat);
     const e = helpFor(pat);
     if (!e || list.some((x) => x.e === e || (hl(x.e.title) === hl(e.title) && hl(x.e.what) === hl(e.what)))) continue;

@@ -98,6 +98,35 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 
 Without these the Spicy Meal App screens stay view only.
 
+## AI (Claude)
+
+The AI features (Daily Brief, reading receipts, email helper, Ask the ERP) call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
+Console, mark it sensitive) in Vercel, then switch AI on in **AI Settings**. Without the key, or while AI is off, nothing
+is sent and nothing is spent. The monthly cap in AI Settings stops calls once it is reached. The brief is written by
+the hourly job.
+
+## Customer Inbox (Instagram, Google Maps reviews, WhatsApp)
+
+Off until the keys are set and the administrator connects the accounts under **Customer Inbox, Connections**, which also
+shows the exact addresses to enter at Meta and Google.
+
+| Name | Value |
+|---|---|
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | the Meta app's own App ID and App secret, from App settings, Basic (sensitive). Not the separate Instagram app ID |
+| `INSTAGRAM_LOGIN_CONFIG_ID` | the number of the login configuration (Use cases, Instagram, API setup with Unified login). Not a secret |
+| `INSTAGRAM_VERIFY_TOKEN` | a password you choose; the same one goes in the Meta webhook form |
+| `GOOGLE_BUSINESS_CLIENT_ID`, `GOOGLE_BUSINESS_CLIENT_SECRET` | an OAuth web client in Google Cloud (sensitive), after Google approves access to the Business Profile APIs |
+| `SOCIAL_TOKEN_KEY` | optional, 64 hex characters: a separate key for the saved sign-ins. Without it the key comes from `CRON_SECRET`, so changing that means connecting again |
+
+- WhatsApp uses the four `WHATSAPP_*` keys above. Only one system can receive a number's messages: disconnect any other
+  system first. In Meta, set the webhook to `/api/whatsapp/webhook` and subscribe to `messages`.
+- Instagram needs a professional account inside the business portfolio that owns the Meta app. New Meta apps only offer "Unified login":
+  its configuration needs `instagram_basic`, `instagram_manage_messages` and `instagram_manage_comments`, the Instagram account as asset and
+  a system-user token that never expires. Add the sign-in address there, and the webhook with the fields `messages` and `comments`.
+  "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
+- Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
+- Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
+
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
@@ -106,5 +135,7 @@ works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on i
 goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
 an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
 `SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.
+Till Sales (`src/lwdays.js`) takes every second (odd) minute while it has a day to read: yesterday from 05:30 Riyadh, then the days
+back to the first of the month (`LW_DAYS_FROM`, YYYY-MM-DD, starts it earlier).
 While a delivery drivers history rebuild is running (asked for on its Collection tab), every second minute reads one of its days
 instead of the orders sync.

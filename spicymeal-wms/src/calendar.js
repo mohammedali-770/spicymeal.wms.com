@@ -9,6 +9,7 @@ const { AppError, id, bad, notFound, now } = S;
 const N = require('./notify');
 const { clip, riyadh } = N.internal;
 const IB = require('./inbox');
+const DT = require('./daytags');
 
 const DT_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const VIS = ['PRIVATE', 'PEOPLE', 'EVERYONE'], REPEAT = ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'], RESP = ['YES', 'NO', 'MAYBE'];
@@ -68,7 +69,7 @@ function view(db, user, e, start, invites) {
   const dur = ms(e.ends_at) - ms(e.starts_at), mine = e.owner_id === user.id;
   const me = invites.find((x) => x.user_id === user.id);
   return { id: e.id, title: e.title, start, end: fromMs(ms(start) + dur), all_day: !!e.all_day, location: e.location, color: e.color, visibility: e.visibility, repeat: e.repeat,
-    owner_id: e.owner_id, owner_name: e.owner_name, mine, can_edit: canEdit(user, e), my_response: me ? me.response : null, invited: invites.length };
+    owner_id: e.owner_id, owner_name: e.owner_name, mine, can_edit: canEdit(user, e), my_response: me ? me.response : null, invited: invites.length, day_tag: e.day_tag || null };
 }
 
 function listRange(db, user, q = {}) {
@@ -96,20 +97,41 @@ function listRange(db, user, q = {}) {
     for (const r of reqs) items.push({ request_id: r.id, title: r.subject, start: r.due_date + 'T00:00', end: r.due_date + 'T23:59', all_day: true, color: 'request', done: r.status !== 'OPEN', mine: r.created_by === user.id, late: r.status === 'OPEN' && r.due_date < S.today() });
   }
   items.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (b.all_day ? 1 : 0) - (a.all_day ? 1 : 0)));
-  return { from, to, who, items, today: riyadh().slice(0, 10), now: riyadh(), people: IB.people(db, user).people.map((p) => ({ id: p.id, name: p.name, job: p.job })) };
+  return { from, to, who, items, today: riyadh().slice(0, 10), now: riyadh(), people: IB.people(db, user).people.map((p) => ({ id: p.id, name: p.name, job: p.job })), tagging: tagging(db, user) };
 }
+
+// who may tag a day for sales, and the branches a tag can be for
+const tagging = (db, user) => (DT.maySet(user) ? { can: true, kinds: DT.KINDS, branches: DT.branches(db) } : { can: false });
 
 function getEvent(db, user, eid) {
   const e = loadEvent(db, user, eid);
   const invites = db.prepare('SELECT i.user_id, i.response, i.responded_at, u.name FROM cal_invites i JOIN users u ON u.id=i.user_id WHERE i.event_id=? ORDER BY u.name COLLATE NOCASE').all(e.id);
   const mine = invites.find((x) => x.user_id === user.id);
-  return { event: { ...e, all_day: !!e.all_day, owner_name: db.prepare('SELECT name FROM users WHERE id=?').get(e.owner_id)?.name, can_edit: canEdit(user, e), my_response: mine ? mine.response : null },
+  const tb = e.day_tag && e.tag_branch ? db.prepare('SELECT name_en, name_ar FROM lw_branches WHERE lw_id=?').get(e.tag_branch) : null;
+  return { event: { ...e, all_day: !!e.all_day, owner_name: db.prepare('SELECT name FROM users WHERE id=?').get(e.owner_id)?.name, can_edit: canEdit(user, e), my_response: mine ? mine.response : null,
+    tag_branch_en: tb ? tb.name_en : null, tag_branch_ar: tb ? tb.name_ar : null }, tagging: tagging(db, user),
     invites: e.owner_id === user.id || e.visibility !== 'EVERYONE' || invites.length <= 200 ? invites : [], colors: COLORS, remind: REMIND };
 }
 
-function clean(db, user, b) {
+// A sales day tag (src/daytags.js): only the administrator and marketing set or change one; anyone else's edit keeps what is there.
+function cleanTag(db, user, b, old) {
+  if (b.day_tag === undefined && old) return { day_tag: old.day_tag || null, tag_branch: old.day_tag ? old.tag_branch || null : null };
+  if (b.day_tag == null || b.day_tag === '') {
+    if (old && old.day_tag && !DT.maySet(user)) throw new AppError(403, 'Only the administrator or marketing can change a sales day tag');
+    return { day_tag: null, tag_branch: null };
+  }
+  if (!DT.maySet(user)) throw new AppError(403, 'Only the administrator or marketing can tag a day for sales');
+  if (!DT.KINDS.includes(b.day_tag)) throw bad('Choose the kind of day');
+  const br = b.tag_branch == null || b.tag_branch === '' ? null : String(b.tag_branch);
+  // a branch that has since left the list stays on a tag that already names it
+  if (br && !(old && String(old.tag_branch || '') === br) && !DT.branches(db).some((x) => String(x.lw_id) === br)) throw bad('Choose a branch from the list');
+  return { day_tag: b.day_tag, tag_branch: br };
+}
+
+function clean(db, user, b, old = null) {
   const title = text(b.title, 'Title', 150, true).replace(/\s+/g, ' ');
-  const allDay = b.all_day === true || b.all_day === 1 || b.all_day === '1';
+  const tag = cleanTag(db, user, b, old);
+  const allDay = !!tag.day_tag || b.all_day === true || b.all_day === 1 || b.all_day === '1';   // a tagged day is a whole day
   let starts = String(b.starts_at ?? ''), ends = String(b.ends_at ?? '');
   if (allDay) {
     const d1 = starts.slice(0, 10), d2 = (ends || starts).slice(0, 10);
@@ -121,8 +143,8 @@ function clean(db, user, b) {
     if (!isDT(ends)) throw bad('Choose when it ends');
   }
   if (ends < starts) throw bad('The end is before the start');
-  if (ms(ends) - ms(starts) > 31 * 864e5) throw bad('An entry can last at most 31 days');
-  const visibility = VIS.includes(b.visibility) ? b.visibility : 'PRIVATE';
+  if (tag.day_tag ? ms(ends) - ms(starts) > DT.MAX_DAYS * 864e5 : ms(ends) - ms(starts) > 31 * 864e5) throw bad(tag.day_tag ? `A tagged entry can last at most ${DT.MAX_DAYS} days` : 'An entry can last at most 31 days');
+  const visibility = tag.day_tag ? 'EVERYONE' : VIS.includes(b.visibility) ? b.visibility : 'PRIVATE';   // a tagged day is for everyone
   const repeat = REPEAT.includes(b.repeat) ? b.repeat : 'NONE';
   const until = repeat === 'NONE' || !b.repeat_until ? null : String(b.repeat_until);
   if (until && (!isDate(until) || until < starts.slice(0, 10))) throw bad('Repeat until: choose a day after the start');
@@ -132,15 +154,15 @@ function clean(db, user, b) {
   const color = COLORS.includes(b.color) ? b.color : null;
   let invite = { ids: [], label: null };
   if (visibility === 'PEOPLE') { invite = IB.internal.resolve(db, b.share || [], user); invite.ids = invite.ids.filter((x) => x !== user.id); if (!invite.ids.length) throw bad('Choose who to share it with'); }
-  return { title, all_day: allDay ? 1 : 0, starts_at: starts, ends_at: ends, location: text(b.location, 'Place', 150), notes: text(b.notes, 'Notes', 2000), visibility, repeat, repeat_until: until, remind_minutes: remind, color, invite };
+  return { title, all_day: allDay ? 1 : 0, starts_at: starts, ends_at: ends, location: text(b.location, 'Place', 150), notes: text(b.notes, 'Notes', 2000), visibility, repeat, repeat_until: until, remind_minutes: remind, color, invite, ...tag };
 }
 const when = (e) => (e.all_day ? (e.starts_at.slice(0, 10) === e.ends_at.slice(0, 10) ? e.starts_at.slice(0, 10) : `${e.starts_at.slice(0, 10)} – ${e.ends_at.slice(0, 10)}`) : `${e.starts_at.slice(0, 10)} ${e.starts_at.slice(11)}`);
 
 function createEvent(db, user, b) {
   return db.tx(() => {
     const c = clean(db, user, b), t = now();
-    const eid = Number(db.prepare(`INSERT INTO cal_events (title, all_day, starts_at, ends_at, location, notes, visibility, share_label, repeat, repeat_until, remind_minutes, color, owner_id, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(c.title, c.all_day, c.starts_at, c.ends_at, c.location, c.notes, c.visibility, c.invite.label ? clip(c.invite.label, 300) : null, c.repeat, c.repeat_until, c.remind_minutes, c.color, user.id, t, t).lastInsertRowid);
+    const eid = Number(db.prepare(`INSERT INTO cal_events (title, all_day, starts_at, ends_at, location, notes, visibility, share_label, repeat, repeat_until, remind_minutes, color, owner_id, created_at, updated_at, day_tag, tag_branch)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(c.title, c.all_day, c.starts_at, c.ends_at, c.location, c.notes, c.visibility, c.invite.label ? clip(c.invite.label, 300) : null, c.repeat, c.repeat_until, c.remind_minutes, c.color, user.id, t, t, c.day_tag, c.tag_branch).lastInsertRowid);
     const ins = db.prepare("INSERT INTO cal_invites (event_id, user_id, response) VALUES (?,?,'INVITED')");
     for (const u of c.invite.ids) ins.run(eid, u);
     N.notify(db, c.invite.ids, { kind: 'EVENT_INVITE', title: `${user.name} invited you: ${c.title}`, body: `${when(c)}${c.location ? ' · ' + c.location : ''}`, link: `#/calendar?day=${c.starts_at.slice(0, 10)}&open=${eid}`, event_id: eid }, user);
@@ -152,10 +174,10 @@ function updateEvent(db, user, eid, b) {
   return db.tx(() => {
     const e = loadEvent(db, user, eid);
     if (!canEdit(user, e)) throw new AppError(403, 'Only the person who made it can change it');
-    const c = clean(db, { ...user, id: e.owner_id }, b);
+    const c = clean(db, { ...user, id: e.owner_id }, b, e);
     const moved = c.starts_at !== e.starts_at || c.ends_at !== e.ends_at || c.repeat !== e.repeat || (c.location || null) !== (e.location || null);
-    db.prepare(`UPDATE cal_events SET title=?, all_day=?, starts_at=?, ends_at=?, location=?, notes=?, visibility=?, share_label=?, repeat=?, repeat_until=?, remind_minutes=?, color=?, updated_at=? WHERE id=?`)
-      .run(c.title, c.all_day, c.starts_at, c.ends_at, c.location, c.notes, c.visibility, c.invite.label ? clip(c.invite.label, 300) : null, c.repeat, c.repeat_until, c.remind_minutes, c.color, now(), e.id);
+    db.prepare(`UPDATE cal_events SET title=?, all_day=?, starts_at=?, ends_at=?, location=?, notes=?, visibility=?, share_label=?, repeat=?, repeat_until=?, remind_minutes=?, color=?, day_tag=?, tag_branch=?, updated_at=? WHERE id=?`)
+      .run(c.title, c.all_day, c.starts_at, c.ends_at, c.location, c.notes, c.visibility, c.invite.label ? clip(c.invite.label, 300) : null, c.repeat, c.repeat_until, c.remind_minutes, c.color, c.day_tag, c.tag_branch, now(), e.id);
     const before = db.prepare('SELECT user_id FROM cal_invites WHERE event_id=?').all(e.id).map((r) => r.user_id);
     const keep = new Set(c.invite.ids);
     for (const u of before) if (!keep.has(u)) db.prepare('DELETE FROM cal_invites WHERE event_id=? AND user_id=?').run(e.id, u);

@@ -47,7 +47,7 @@ async function AdminUsers(main) {
   $('#usearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
   $('#uadd', main).onclick = async () => {
     let made;
-    const v = await formModal({ title: 'Add user', ok: 'Create user', note: '<p class="muted">A temporary password is created for you to hand over.</p>', fields: [
+    const v = await formModal({ title: 'Add user', ok: 'Create user', note: '<p class="muted">A temporary password is created for you to hand over.</p><p class="muted">For a named head-office person, choose the role closest to their main job; anything else they need is given on the <a href="#/permissions">Permissions Tree</a>.</p>', fields: [
       { name: 'name', label: 'Name', required: true }, { name: 'username', label: 'Username', required: true, placeholder: 'e.g. ali', attrs: 'autocapitalize="none"' },
       { name: 'role', label: 'Role', options: ADMIN_ROLES, value: 'BRANCH' },
       { name: 'branch_id', label: 'Branch (for a branch user)', options: [['', '—'], ...branches.filter((b) => b.active).map((b) => [b.id, b.branch_name])] },
@@ -117,6 +117,7 @@ async function AdminItems(main, params, query) {
     { name: 'barcode', label: 'Barcode on the carton (optional)', value: it?.barcode, placeholder: 'Scan or type it', attrs: 'dir="ltr" autocomplete="off"' },
     { name: 'orderable', label: 'Branches can order it', options: YES_NO, value: it ? String(it.orderable) : '1' },
     ...(it ? [{ name: 'active', label: 'In use', options: YES_NO, value: String(it.active) }] : [])];
+  const saved = (msg, bad) => { state.items = null; toast(bad ? `${msg}. The picture could not be saved: ${bad}` : msg, !!bad); router(); };
   const clean = (v) => { if (v.new_category && v.new_category.trim()) v.category = v.new_category.trim(); delete v.new_category; return v; };
   main.innerHTML = head('Items', 'What the warehouse and the factory stock and supply', '<button class="btn primary" id="iadd">Add item</button>') + `<div class="stack">
     <div class="card"><div class="card-h no-print"><div class="seg">${srcs.map((s) => `<a class="${s.id === src ? 'on' : ''}" href="#/items?source=${s.id}">${esc(srcLabel(s.code, s.name))}</a>`).join('')}</div>
@@ -129,16 +130,18 @@ async function AdminItems(main, params, query) {
     <div class="card-b muted">An item’s code cannot be changed, and items are never deleted: switch one off instead so its history stays. Cost prices are set by accounts under Item Costs.</div></div></div>`;
   $('#isearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
   $('#iadd', main).onclick = async () => {
-    const v = await formModal({ title: `Add item — ${srcLabel(srcs.find((s) => s.id === src).code, '')}`, ok: 'Add item', fields: fields(null),
-      save: (v) => api('POST', '/api/admin/items', { ...clean({ ...v }), warehouse_id: src }) });
-    if (!v) return;
-    state.items = null; toast('Item added'); router();
+    const pic = itemPicField(null); let made, picErr = null;
+    const v = await formModal({ title: `Add item — ${srcLabel(srcs.find((s) => s.id === src).code, '')}`, ok: 'Add item', fields: fields(null), note: pic.html, onOpen: pic.wire,
+      save: async (v) => { made = await api('POST', '/api/admin/items', { ...clean({ ...v }), warehouse_id: src }); picErr = await pic.save(made.id).then(() => null, (e) => e.message); } }); // the item is in: a picture that fails is said, not retried as a second item
+    if (v) saved('Item added', picErr);
   };
   main.addEventListener('click', async (e) => {
     const ed = e.target.dataset.edit; if (!ed) return;
     const it = rows.find((x) => x.id === Number(ed));
-    const v = await formModal({ title: `Edit ${it.item_code}`, fields: fields(it), save: (v) => api('PUT', '/api/admin/items/' + it.id, clean({ ...v })) });
-    if (v) { state.items = null; toast('Saved'); router(); }
+    const pic = itemPicField(it);
+    const v = await formModal({ title: `Edit ${it.item_code}`, fields: fields(it), note: pic.html, onOpen: pic.wire,
+      save: async (v) => { await api('PUT', '/api/admin/items/' + it.id, clean({ ...v })); await pic.save(it.id); } });
+    if (v) saved('Saved');
   });
 }
 
@@ -150,7 +153,7 @@ const LW_BACK = { ok: 'LazyWait is connected', state: 'That sign-in link was alr
 function lwConnectionCard(c) {
   const on = c.connected;
   return `<div class="card card-b stack" id="lwc" style="max-width:520px;margin-bottom:16px">
-    <div><h3 style="margin:0 0 4px">LazyWait connection</h3><div class="muted">Sales Intelligence, Delivery Drivers and Customer insights read the restaurant orders from LazyWait. The WMS can only read: it asks LazyWait for read-only access and never changes anything there.</div></div>
+    <div><h3 style="margin:0 0 4px">LazyWait connection</h3><div class="muted">Till Sales, Sales Intelligence, Delivery Drivers and Customer insights read the restaurant sales from LazyWait. The WMS can only read: it asks LazyWait for read-only access and never changes anything there.</div></div>
     ${on ? `<div class="note"><span>${c.via === 'key' ? 'Connected with a fixed key on the server' : 'Connected'}</span>${c.connected_at ? ` <span data-noi18n>· ${esc(fmtTime(c.connected_at))}${c.connected_by ? ' · ' + esc(c.connected_by) : ''}</span>` : ''}</div>`
       : '<div class="note warn"><span>Not connected. Nothing new arrives from LazyWait until you connect it.</span></div>'}
     ${c.last_error ? `<div class="note warn" data-noi18n>${esc(c.last_error)}</div>` : ''}

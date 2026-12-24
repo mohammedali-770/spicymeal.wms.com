@@ -5,7 +5,7 @@ H("inbox", "*", {
   what: ["Your conversations. A request stays open until it is marked done; a message just tells or asks.","محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط."],
   steps: [
     ["Press **New request** or **New message**. On a computer, the **+** beside the bell also starts a request.","اضغط **طلب جديد** أو **رسالة جديدة**. على الكمبيوتر، زر **+** بجانب الجرس يبدأ طلبًا أيضًا."],
-    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **محفوظ جانبًا**.",".ib-bar .seg"],
+    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **مؤرشف**.",".ib-bar .seg"],
     ["Type in **Search** and press Enter; **Show all** clears it.","اكتب في **بحث** واضغط Enter؛ و**عرض الكل** يلغي البحث.",".ib-search"],
     ["Badges show **Urgent**, **Due today** or **Late**, and who has a request: **With you** or **Anyone can take it**.","الشارات تبيّن **عاجل** أو **مستحق اليوم** أو **متأخر**، ومع من الطلب: **لديك** أو **يمكن لأي شخص استلامه**."],
     ["Tap a line to open it; a number on it means new replies.","اضغط على السطر لفتحه؛ والرقم عليه يعني وجود ردود جديدة."]
@@ -40,7 +40,7 @@ H("inbox/:id", "*", {
     ["**Mark done** closes it (optional note); **Pass on** hands it to another person or team.","**تم الإنجاز** يغلقه (مع ملاحظة اختيارية)؛ و**تحويل** يسلّمه إلى شخص أو فريق آخر."],
     ["**Cancel request** is for the one who asked; **Open again** reopens a closed request.","**إلغاء الطلب** متاح لصاحب الطلب؛ و**إعادة فتح** يعيد فتح طلب مغلق."],
     ["In a message, **Add people** brings others in; they see everything written so far.","في الرسالة، **إضافة أشخاص** يُدخل آخرين؛ ويرون كل ما كُتب من قبل.","[data-act=\"add\"]"],
-    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**ضعه جانبًا** يخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
+    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**أرشفة** تخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
     ["**Open the page this is about** opens the linked screen.","**فتح الصفحة المعنية** يفتح الشاشة المرتبطة."]
   ],
   tips: [
@@ -60,7 +60,8 @@ H("calendar", "*", {
     ["In an entry: answer **Going**, **Maybe** or **Not going** if invited; **Change** or **Remove** your own; **Message** writes to its maker.","في الإدخال: أجب **سأحضر** أو **ربما** أو **لن أحضر** إن دُعيت؛ و**تغيير** أو **إزالة** لإدخالك؛ و**رسالة** تكتب لمن أنشأه."]
   ],
   tips: [
-    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."]
+    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."],
+    ["The administrator and marketing can give an entry a **Sales day tag** (salary day, a holiday, a match, an offer). The day is then marked beside its sales, in sales alerts and in the Offer check.","يمكن للمدير والتسويق إعطاء الإدخال **علامة يوم المبيعات** (يوم الرواتب، عطلة، مباراة، عرض). فيُشار إلى اليوم بجانب مبيعاته وفي تنبيهات المبيعات وفي نتيجة العروض."]
   ],
 });
 H("notifications", "*", {
@@ -152,9 +153,11 @@ H("item-suppliers", "FACTORY WAREHOUSE_MANAGER ADMIN", {
   steps: [
     ["Press **Add supplier** on an item and enter the name, WhatsApp number and contact person.","اضغط **إضافة مورد** عند الصنف وأدخل الاسم ورقم الواتساب والشخص المسؤول."],
     ["To fill many at once, press **Download Excel**, fill it in and use **Upload Excel**.","لتعبئة أصناف كثيرة دفعة واحدة اضغط **تنزيل Excel** وعبّئه ثم استخدم **رفع Excel**.","#isdown"],
-    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"]
+    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"],
+    ["**Supplier scores** shows how each supplier delivered over the last 180 days. Press **Details** to see the orders behind a score.","**تقييم الموردين** يعرض أداء كل مورد في التوريد خلال آخر 180 يومًا. اضغط **التفاصيل** لمعرفة الأوامر التي بُني عليها التقييم.",".seg"]
   ],
   tips: [
+    ["The score is worked out from your purchase orders, deliveries and returns. Nobody types it. It also shows beside the supplier when you ask for a quotation and compare prices.","يُحسب التقييم من أوامر الشراء والتوريدات والمرتجعات، ولا يكتبه أحد. ويظهر أيضًا بجانب المورد عند طلب عرض سعر ومقارنة الأسعار."],
     ["The first supplier of an item is used for **Suggested orders**.","المورد الأول للصنف هو المستخدم في **طلبات مقترحة**."],
     ["An uploaded file only adds suppliers; it never removes any.","الملف المرفوع يضيف الموردين فقط ولا يحذف أحدًا."]
   ],
@@ -199,7 +202,7 @@ H("losses", "ACCOUNTANT CFO ADMIN", {
   ],
   tips: [
     ["Lines without a cost price count as zero; the accountant can set them under **Item Costs**.","البنود التي ليس لها سعر تكلفة تُحسب صفرًا؛ ويمكن للمحاسب تحديدها في **تكاليف الأصناف**."],
-    ["Only the warehouse and factory managers record write-offs and returns.","مدير المستودع ومدير المصنع فقط يسجّلان الإتلاف والمرتجعات."]
+    ["Only the warehouse and factory managers record write-offs and returns.","مدير المستودع ومدير المصنع فقط يسجّلان الشطب والمرتجعات."]
   ],
 });
 H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
@@ -236,11 +239,11 @@ H("yield-check", "FACTORY ACCOUNTANT CFO ADMIN", {
     ["Choose **From** and **To** and tap **Show**. The last 30 days are shown at first.","اختر **من** و**إلى** واضغط **عرض**. تظهر آخر 30 يومًا في البداية.","#yf"],
     ["The badge beside it says how many batches used more than 5% over the recipe.","تبيّن الشارة بجانبها عدد الدفعات التي استهلكت أكثر من الوصفة بنسبة تزيد على 5%."],
     ["**Raw material: used against recipe** totals each raw item: used, expected, difference and %.","**المواد الخام: المستخدم مقابل الوصفة** يجمع لكل مادة: المستخدم، والمتوقع، والفرق، والنسبة."],
-    ["**Batches** lists each batch with what it produced, what it used against the recipe, **Yield by weight** and the **Check** result.","**الدفعات** تعرض كل دفعة مع ما أنتجته، وما استهلكته مقابل الوصفة، و**الإنتاجية بالوزن**، ونتيجة **التدقيق**."],
+    ["**Batches** lists each batch with what it produced, what it used against the recipe, **Yield by weight** and the **Check** result.","**الدفعات** تعرض كل دفعة مع ما أنتجته، وما استهلكته مقابل الوصفة، و**المردود بالوزن**، ونتيجة **التدقيق**."],
     ["Tap **Print / PDF** to print.","اضغط **طباعة / PDF** للطباعة.","[data-print]"]
   ],
   tips: [
-    ["Yield by weight = kg produced ÷ kg of raw material, when both were entered.","الإنتاجية بالوزن = الكيلوغرامات المنتجة ÷ كيلوغرامات المواد الخام، عند إدخال الوزنين."],
+    ["Yield by weight = kg produced ÷ kg of raw material, when both were entered.","المردود بالوزن = الكيلوغرامات المنتجة ÷ كيلوغرامات المواد الخام، عند إدخال الوزنين."],
     ["Batches of products without a recipe show **No recipe** and cannot be checked.","دفعات المنتجات التي بلا وصفة يظهر عليها **بدون وصفة** ولا يمكن فحصها."]
   ],
 });
@@ -480,7 +483,7 @@ H("bank/lines/:id", "ADMIN", {
   what: ["See one bank statement line and what it is matched to.","اطّلع على حركة بنكية وما طُوبقت معه."],
   steps: [
     ["Read the date, the amount, the reference and the description.","اقرأ التاريخ والمبلغ والمرجع والوصف."],
-    ["See the payments it is matched to, or why it was set aside.","اطّلع على المدفوعات المطابقة لها، أو سبب تنحيتها جانبًا."],
+    ["See the payments it is matched to, or why it was set aside.","اطّلع على المدفوعات المطابقة لها، أو سبب استبعادها."],
     ["Ask the accountant or the CFO if something needs to change.","اطلب من المحاسب أو المدير المالي إذا احتاج شيء للتغيير."]
   ],
   tips: [],
@@ -549,6 +552,7 @@ H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
     ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
   ],
   tips: [
+    ["**Score** is how the supplier delivered over the last 180 days: on time, in full, at the agreed price, and without returns. Open the supplier and press **Supplier score** to see what is behind it.","**التقييم** يبيّن أداء المورد في التوريد خلال آخر 180 يومًا: في الموعد، وبكامل الكمية، وبالسعر المتفق عليه، ودون مرتجعات. افتح المورد واضغط **تقييم المورد** لمعرفة تفاصيله."],
     ["“We owe” comes from the books and includes VAT. Invoice amounts before a payment request are without VAT.","«المستحق علينا» من الدفاتر ويشمل الضريبة. مبالغ الفواتير قبل طلب الدفع بدون ضريبة."]
   ],
 });
@@ -565,6 +569,34 @@ H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
     ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
   ],
 });
+H("assets/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
+  what: ["One asset as maintenance and the books both see it: what it was bought for, its depreciation and book value, and everything maintenance has spent on it.","أصل واحد كما تراه الصيانة والدفاتر معًا: سعر شرائه وإهلاكه وقيمته الدفترية، وكل ما صرفته الصيانة عليه."],
+  steps: [
+    ["**In the books (Fixed Assets)** shows its record: **Bought for**, **Depreciated so far**, **Book value** and **Each month**. Tap it to open the fixed asset.","يعرض **في الدفاتر (الأصول الثابتة)** سجله: **سعر الشراء** و**المُهلَك حتى الآن** و**القيمة الدفترية** و**كل شهر**. اضغطه لفتح الأصل الثابت."],
+    ["Below it, **Cost of owning it so far** adds maintenance to the purchase price, and **Maintenance as a share of the cost** shows when repairs cost more than they are worth.","وتحته تجمع **تكلفة امتلاكه حتى الآن** الصيانة مع سعر الشراء، وتبيّن **الصيانة كنسبة من التكلفة** متى تصبح الإصلاحات أغلى من قيمتها."],
+    ["**Maintenance spent by year** and **Jobs** show where the maintenance money went.","يبيّن **ما صُرف على الصيانة حسب السنة** و**الأعمال** أين ذهب مال الصيانة."]
+  ],
+  tips: [
+    ["If it says **Not in Fixed Assets**, accounts can add it under **Fixed Assets** and choose this record as its **Maintenance record**.","إذا ظهر **غير مسجلة في الأصول الثابتة** يمكن للحسابات إضافته في **الأصول الثابتة** واختيار هذا السجل **سجلًا للصيانة**."],
+    ["A warning appears when maintenance retired it but the books still depreciate it: record it as **Sold or written off** under Fixed Assets.","يظهر تنبيه عندما تستبعده الصيانة بينما ما زالت الدفاتر تحسب إهلاكه: سجّله **بيع أو شطب** في الأصول الثابتة."]
+  ],
+});
+H("asset-register", "ACCOUNTANT CFO ADMIN", {
+  title: ["Asset Register","سجل الأصول"],
+  what: ["Every vehicle and piece of equipment with where it is, its state, what it was bought for, its depreciation and book value, and what maintenance has spent on it.","كل مركبة ومعدة مع مكانها وحالتها وسعر شرائها وإهلاكها وقيمتها الدفترية وما صرفته الصيانة عليها."],
+  steps: [
+    ["The tiles give the totals: **Book value**, **Bought for**, **Depreciated so far** and **Maintenance spent** (SAR).","تعرض المربعات الإجماليات: **القيمة الدفترية** و**سعر الشراء** و**المُهلَك حتى الآن** و**ما صُرف على الصيانة** (ريال).",".tiles"],
+    ["**In use** lists what is not retired, **To look at** what needs checking, and **Retired** what maintenance no longer uses.","يعرض **مستخدم** ما لم يُستبعد، و**للمراجعة** ما يحتاج تدقيقًا، و**مستبعدة** ما لم تعد الصيانة تستخدمه.",".seg"],
+    ["Under **To look at**, fix each flag: **Not in Fixed Assets** (add it under Fixed Assets if it should be depreciated), **Retired, still in the books** (record it as sold or written off), **Sold in the books, still in use** (ask maintenance).","في **للمراجعة** عالج كل تنبيه: **غير مسجلة في الأصول الثابتة** (أضفها في الأصول الثابتة إن كانت تُهلك)، و**مستبعدة لكنها ما زالت في الدفاتر** (سجّلها بيعًا أو شطبًا)، و**مباعة في الدفاتر لكنها ما زالت مستخدمة** (اسأل الصيانة)."],
+    ["**Cost of owning it so far** is the purchase price plus maintenance. Tap a row to see the asset with its jobs and depreciation.","**تكلفة امتلاكه حتى الآن** هي سعر الشراء مع الصيانة. اضغط على أي سطر لرؤية الأصل بأعماله وإهلاكه."],
+    ["**Excel** downloads the register and the fixed assets that have no maintenance record.","يُنزّل **إكسل** السجل والأصول الثابتة التي ليس لها سجل صيانة."]
+  ],
+  tips: [
+    ["**In Fixed Assets with no maintenance record**: furniture and fit-out need none. For equipment and vehicles, choose their maintenance record under Fixed Assets so their repairs show here.","**في الأصول الثابتة بدون سجل صيانة**: الأثاث والتجهيزات لا تحتاج سجلًا. أما المعدات والمركبات فاختر سجل صيانتها في الأصول الثابتة لتظهر إصلاحاتها هنا."],
+    ["Small equipment that is charged as an expense, not depreciated, will always show **Not in Fixed Assets**. That is fine.","المعدات الصغيرة التي تُحمَّل مصروفًا ولا تُهلك ستظهر دائمًا **غير مسجلة في الأصول الثابتة**، ولا بأس بذلك."]
+  ],
+});
 H("_intro", "ADMIN", {
   title: ["Administrator — how your day works","مدير النظام — كيف يسير يومك"],
   what: ["You approve what is above your limits, follow the business, and keep users, branches, items, staff and settings up to date.","توافق على ما يتجاوز حدودك، وتتابع سير العمل، وتحدّث المستخدمين والفروع والأصناف والموظفين والإعدادات."],
@@ -579,7 +611,7 @@ H("_intro", "ADMIN", {
   ],
   tips: [
     ["Only the administrator can open the Staff screens.","شاشات الموظفين لا يفتحها إلا مدير النظام."],
-    ["Nothing with history is deleted: users and items are switched off, branches closed, staff marked as left and schedules put away.","لا يُحذف شيء له سجل: يُوقف المستخدم والصنف، ويُغلق الفرع، ويُسجَّل الموظف كمغادر، ويُحفظ الجدول جانبًا."]
+    ["Nothing with history is deleted: users and items are switched off, branches closed, staff marked as left and schedules put away.","لا يُحذف شيء له سجل: يُوقف المستخدم والصنف، ويُغلق الفرع، ويُسجَّل الموظف كمغادر، ويُؤرشف الجدول."]
   ],
 });
 H("home", "ADMIN", {
@@ -614,6 +646,20 @@ H("users", "ADMIN", {
     ["The role and branch cannot be changed later. Drivers are added by the warehouse manager, technicians by the maintenance supervisor.","لا يمكن تغيير الدور أو الفرع لاحقًا. يضيف مدير المستودع السائقين، ويضيف مشرف الصيانة الفنيين."]
   ],
 });
+H("applications", "ADMIN", {
+  title: ["Applications","التطبيقات"],
+  what: ["Which applications the others see. Hide one that is still being built, and show it when it is ready.","التطبيقات التي يراها الآخرون. أخفِ تطبيقًا ما زال قيد البناء، وأظهره عندما يجهز."],
+  steps: [
+    ["Find the application. **Who uses it** lists the roles that have it in their menu.","ابحث عن التطبيق. يعرض **من يستخدمه** الأدوار التي يظهر في قائمتها."],
+    ["Switch **Show it** off to hide it from everyone but administrators. It is saved at once.","أوقف **إظهاره** لإخفائه عن الجميع عدا مديري النظام. يُحفظ فورًا."],
+    ["Switch it on again when it is ready.","شغّله من جديد عندما يجهز."]
+  ],
+  tips: [
+    ["You still see a hidden application, marked **Hidden** on the first screen.","تبقى أنت ترى التطبيق المخفي، وعليه علامة **مخفي** في الشاشة الأولى."],
+    ["Hiding changes what people see, not what their role is allowed to do. Nothing is deleted.","الإخفاء يغيّر ما يراه الناس لا ما تسمح به أدوارهم. ولا يُحذف شيء."],
+    ["Hiding **Branch POS** also takes the POS till off the branch’s first screen in the phone app.","إخفاء **نقاط البيع في الفروع** يزيل أيضًا جهاز البيع من الشاشة الأولى للفرع في تطبيق الجوال."]
+  ],
+});
 H("branches", "ADMIN", {
   title: ["Branches","الفروع"],
   what: ["The list of branches. Each branch has its own login for ordering and receiving.","قائمة الفروع. لكل فرع حساب دخول خاص به للطلب والاستلام."],
@@ -637,6 +683,7 @@ H("items", "ADMIN", {
     ["Type a code or name in the search box.","اكتب رمزًا أو اسمًا في مربع البحث.","#isearch"],
     ["Press **Add item**, fill in **Code**, **English name**, **Arabic name**, **Category** (or **…or a new category**), **Unit**, the barcode and **Branches can order it**, then press **Add item**.","اضغط **إضافة صنف**، واملأ **الرمز** و**الاسم بالإنجليزية** و**الاسم بالعربية** و**الفئة** (أو **…أو فئة جديدة**) و**الوحدة** والباركود و**يمكن للفروع طلبه**، ثم اضغط **إضافة صنف**.","#iadd"],
     ["The new item goes to the list you have open (warehouse or factory).","يُضاف الصنف الجديد إلى القائمة المفتوحة أمامك (المستودع أو المصنع)."],
+    ["To give an item a picture, press **Choose picture** while adding or editing it, then save. Branches and pickers see it beside the name and tap it to see it large.","لإضافة صورة للصنف، اضغط **اختر صورة** أثناء إضافته أو تعديله ثم احفظ. تظهر للفروع وللتجهيز بجانب الاسم، وبالضغط عليها تظهر كبيرة."],
     ["Press **Edit** to change an item; set **In use** to No to switch it off.","اضغط **تعديل** لتغيير صنف؛ واجعل **مستخدم** «لا» لإيقافه."]
   ],
   tips: [
@@ -666,7 +713,7 @@ H("staff", "ADMIN", {
   what: ["Everyone who works for the company: number, name, job, department and workplace. Only the administrator can open it.","كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. لا يفتحها إلا مدير النظام."],
   steps: [
     ["Use the tabs at the top to reach **Facts check**, **Workplaces**, **Rules**, **Schedules**, **Import** and **Import history**.","استخدم الأزرار العلوية للوصول إلى **فحص البيانات** و**أماكن العمل** و**القواعد** و**الجداول** و**استيراد** و**سجل الاستيراد**."],
-    ["Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.","صفِّ القائمة حسب **بحث** و**العمل** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**."],
+    ["Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.","صفِّ القائمة حسب **بحث** و**الوظيفة** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**."],
     ["Press a person's row to open their page.","اضغط على صف الشخص لفتح صفحته."],
     ["Press **Add a person** to type in someone new.","اضغط **إضافة موظف** لإدخال شخص جديد يدويًا.","a[href=\"#/staff/new\"]"],
     ["Press **Excel** or **Print / PDF** to take the list out.","اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.","[data-xlsx]"],
@@ -682,7 +729,7 @@ H("staff/new", "ADMIN", {
   what: ["Type in one new person by hand. Enter only what you know; anything left empty stays empty.","أدخل شخصًا جديدًا يدويًا. أدخل ما تعرفه فقط؛ وما يُترك فارغًا يبقى فارغًا."],
   steps: [
     ["Enter the **Staff number** and **Name**; both are required.","أدخل **رقم الموظف** و**الاسم**؛ وكلاهما مطلوب.","#stf"],
-    ["Add **Name in English (optional)**, **Job** and **Department** if you know them; the boxes suggest values already used.","أضف **الاسم بالإنجليزية (اختياري)** و**العمل** و**القسم** إن كنت تعرفها؛ وتقترح المربعات قيمًا مستخدمة من قبل."],
+    ["Add **Name in English (optional)**, **Job** and **Department** if you know them; the boxes suggest values already used.","أضف **الاسم بالإنجليزية (اختياري)** و**الوظيفة** و**القسم** إن كنت تعرفها؛ وتقترح المربعات قيمًا مستخدمة من قبل."],
     ["In **Works at**, choose the branch, or choose **Not a branch** and type the **Other workplace (head office, call center…)**.","في **يعمل في** اختر الفرع، أو اختر **ليس فرعًا** واكتب **مكان عمل آخر (الإدارة، مركز الاتصال…)**.","#stbr"],
     ["Add a **Note (optional)** and press **Save**; the person's page opens.","أضف **ملاحظة (اختياري)** واضغط **حفظ**؛ فتُفتح صفحة الشخص."],
     ["Press **Cancel** to go back without saving.","اضغط **إلغاء** للرجوع دون حفظ."]
@@ -696,7 +743,7 @@ H("staff/:id/edit", "ADMIN", {
   title: ["Edit person","تعديل بيانات الموظف"],
   what: ["Change one person's number, name, job, department, workplace or note.","غيّر رقم الشخص أو اسمه أو عمله أو قسمه أو مكان عمله أو الملاحظة."],
   steps: [
-    ["Change what you need in **Staff number**, **Name**, **Name in English (optional)**, **Job** or **Department**.","غيّر ما تحتاجه في **رقم الموظف** أو **الاسم** أو **الاسم بالإنجليزية (اختياري)** أو **العمل** أو **القسم**.","#stf"],
+    ["Change what you need in **Staff number**, **Name**, **Name in English (optional)**, **Job** or **Department**.","غيّر ما تحتاجه في **رقم الموظف** أو **الاسم** أو **الاسم بالإنجليزية (اختياري)** أو **الوظيفة** أو **القسم**.","#stf"],
     ["In **Works at**, choose the branch, or choose **Not a branch** and type the **Other workplace (head office, call center…)**.","في **يعمل في** اختر الفرع، أو اختر **ليس فرعًا** واكتب **مكان عمل آخر (الإدارة، مركز الاتصال…)**.","#stbr"],
     ["Press **Save**; the person's page opens and the change is listed in its **History**.","اضغط **حفظ**؛ فتُفتح صفحة الشخص ويظهر التغيير في **السجل**."],
     ["Press **Cancel** to go back without saving.","اضغط **إلغاء** للرجوع دون حفظ."]
@@ -713,7 +760,7 @@ H("staff/:id", "ADMIN", {
     ["Press **Edit** to change the person's details.","اضغط **تعديل** لتغيير بيانات الشخص."],
     ["When someone leaves, press **Mark as left**, enter the **Last day** and an optional reason, and confirm.","عند مغادرة شخص اضغط **تسجيل المغادرة**، وأدخل **آخر يوم عمل** وسببًا إن أردت، ثم أكّد.","#left"],
     ["If they come back, press **Working again** and write the **Reason**.","إذا عاد، اضغط **عاد إلى العمل** واكتب **السبب**.","#back"],
-    ["In **Scheduling facts**, press **Edit facts** to record jobs, shifts, day off and branches.","في **بيانات الجدولة** اضغط **تعديل البيانات** لتسجيل الأعمال والفترات ويوم الإجازة والفروع."],
+    ["In **Scheduling facts**, press **Edit facts** to record jobs, shifts, day off and branches.","في **بيانات الجدولة** اضغط **تعديل البيانات** لتسجيل الأعمال والورديات ويوم الإجازة والفروع."],
     ["Under **Schedules**, press a schedule to see this person's days in it.","في **الجداول** اضغط على جدول لرؤية أيام هذا الشخص فيه."],
     ["**History** shows every change: when, by whom and what changed.","يعرض **السجل** كل تغيير: متى، ومن قام به، وما الذي تغيّر."],
     ["Press **Staff list** to go back.","اضغط **قائمة الموظفين** للرجوع."]
@@ -731,7 +778,7 @@ H("staff/import", "ADMIN", {
     ["Check **New people**, **Will change**, **No change** and **Not imported**, and the lists below.","راجع **أشخاص جدد** و**سيتغيّر** و**بلا تغيير** و**لم يُستورد**، والقوائم تحتها.","#stprev"],
     ["If **Where do these workplaces belong?** appears, choose the branch for each name, or **Not a branch (keep the name)**. The choice is remembered.","إذا ظهر **إلى أين تنتمي أماكن العمل هذه؟** فاختر الفرع لكل اسم، أو **ليس فرعًا (احتفظ بالاسم)**. ويُحفظ الاختيار."],
     ["Press **Import** and confirm; the staff list opens.","اضغط **استيراد** وأكّد؛ فتُفتح قائمة الموظفين.","#stgo"],
-    ["For days off, shifts and other scheduling facts, press **Import staffing facts**.","لأيام الإجازة والفترات وبقية بيانات الجدولة، اضغط **استيراد بيانات التوظيف**.","a[href=\"#/staff/facts-import\"]"]
+    ["For days off, shifts and other scheduling facts, press **Import staffing facts**.","لأيام الإجازة والورديات وبقية بيانات الجدولة، اضغط **استيراد بيانات التوظيف**.","a[href=\"#/staff/facts-import\"]"]
   ],
   tips: [
     ["Each row needs a number and a name; **Not imported** says why a row was left out.","يحتاج كل صف رقمًا واسمًا؛ وتوضح قائمة **لم يُستورد** سبب استبعاد أي صف."],
@@ -771,7 +818,7 @@ H("staff/places", "ADMIN", {
   title: ["Workplaces","أماكن العمل"],
   what: ["What the schedule needs to know about each branch and other workplace.","ما يحتاج الجدول معرفته عن كل فرع ومكان عمل آخر."],
   steps: [
-    ["Read each row: **People** working there now, **Shifts**, **Own shift times** and **Support priority**.","راجع كل صف: عدد **الأشخاص** العاملين فيه الآن، و**الفترات**، و**أوقات فترات خاصة**، و**أولوية الدعم**."],
+    ["Read each row: **People** working there now, **Shifts**, **Own shift times** and **Support priority**.","راجع كل صف: عدد **الأشخاص** العاملين فيه الآن، و**الورديات**، و**أوقات ورديات خاصة**، و**أولوية الدعم**."],
     ["See whether **Opening hours**, **People needed** and **Busy days** are **Recorded** or **Not recorded**.","تحقّق هل **ساعات العمل** و**العدد المطلوب** و**أيام الازدحام** في حالة **تم التسجيل** أو **غير مسجَّل**."],
     ["Press a row to open the workplace and fill in its facts.","اضغط على صف لفتح مكان العمل وإدخال بياناته."],
     ["Press **Excel** or **Print / PDF** to take the list out.","اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.","[data-xlsx]"]
@@ -784,10 +831,10 @@ H("staff/place", "ADMIN", {
   title: ["Workplace","مكان العمل"],
   what: ["Record the facts a schedule needs about one branch or workplace.","سجّل البيانات التي يحتاجها الجدول عن فرع أو مكان عمل واحد."],
   steps: [
-    ["Choose **Shifts** (**Day and evening** or **Evening only**) and the **Support services priority (1 = gets support first)**.","اختر **الفترات** (**نهاري ومسائي** أو **مسائي فقط**) و**أولوية خدمات الدعم (1 = يحصل على الدعم أولًا)**.","#spf"],
-    ["Enter shift times only if this place has its own; empty times use the Rules page.","أدخل أوقات الفترات فقط إذا كانت لهذا المكان أوقات خاصة؛ فالأوقات الفارغة تأخذ أوقات صفحة القواعد."],
+    ["Choose **Shifts** (**Day and evening** or **Evening only**) and the **Support services priority (1 = gets support first)**.","اختر **الورديات** (**نهاري ومسائي** أو **مسائي فقط**) و**أولوية خدمات الدعم (1 = يحصل على الدعم أولًا)**.","#spf"],
+    ["Enter shift times only if this place has its own; empty times use the Rules page.","أدخل أوقات الورديات فقط إذا كانت لهذا المكان أوقات خاصة؛ فالأوقات الفارغة تأخذ أوقات صفحة القواعد."],
     ["In **Opening hours**, enter **Opens** and **Closes** for each day, tick **Closed all day** where needed, and set the **Busy rank (1 = busiest)**.","في **ساعات العمل** أدخل **يفتح** و**يغلق** لكل يوم، وضع علامة على **مغلق طوال اليوم** عند الحاجة، وحدّد **ترتيب الازدحام (1 = الأكثر ازدحامًا)**."],
-    ["In **People needed on each shift**, enter how many of each job are needed on the day and evening shift.","في **العدد المطلوب في كل فترة** أدخل عدد المطلوبين من كل عمل في الفترة النهارية والمسائية."],
+    ["In **People needed on each shift**, enter how many of each job are needed on the day and evening shift.","في **العدد المطلوب في كل وردية** أدخل عدد المطلوبين من كل عمل في الوردية النهارية والمسائية."],
     ["Add a **Note** and press **Save** to return to Workplaces; **Cancel** goes back without saving.","أضف **ملاحظة** واضغط **حفظ** للرجوع إلى أماكن العمل؛ و**إلغاء** يرجع دون حفظ."]
   ],
   tips: [
@@ -802,8 +849,8 @@ H("staff/rules", "ADMIN", {
     ["Press **Add a question** to note something that needs a decision.","اضغط **إضافة سؤال** لتسجيل أمر يحتاج قرارًا.","#qadd"],
     ["Under **Waiting for the owner**, press **Record the decision** and write what was decided.","في **بانتظار المالك** اضغط **تسجيل القرار** واكتب ما تقرر."],
     ["Open **Decided** to see past decisions; press **Reopen** to put a question back on the list.","افتح **تم البتّ فيها** لرؤية القرارات السابقة، واضغط **إعادة فتح** لإرجاع سؤال إلى القائمة."],
-    ["Fill in the rules, such as **Days off per week**, **Most days in a row** and **Two shifts in one day**.","املأ القواعد، مثل **أيام الإجازة في الأسبوع** و**أقصى عدد أيام متتالية** و**فترتان في يوم واحد**.","#srf"],
-    ["Tick **No days off on**, enter the **Usual shift times**, and fill in the text boxes, such as **Ramadan and holidays**.","حدّد **لا إجازات في**، وأدخل **أوقات الفترات المعتادة**، واملأ مربعات النص، مثل **رمضان والعطلات**."],
+    ["Fill in the rules, such as **Days off per week**, **Most days in a row** and **Two shifts in one day**.","املأ القواعد، مثل **أيام الإجازة في الأسبوع** و**أقصى عدد أيام متتالية** و**ورديتان في يوم واحد**.","#srf"],
+    ["Tick **No days off on**, enter the **Usual shift times**, and fill in the text boxes, such as **Ramadan and holidays**.","حدّد **لا إجازات في**، وأدخل **أوقات الورديات المعتادة**، واملأ مربعات النص، مثل **رمضان والعطلات**."],
     ["Press **Save the rules**.","اضغط **حفظ القواعد**."]
   ],
   tips: [
@@ -833,7 +880,7 @@ H("staff/:id/facts", "ADMIN", {
   steps: [
     ["Choose **Scheduling** (**On the schedule**, **Not on branch schedules** or **On leave**) and add a **Status note (optional)**.","اختر **الجدولة** (**ضمن الجدول** أو **خارج جداول الفروع** أو **في إجازة**) وأضف **ملاحظة الحالة (اختياري)**.","#sff"],
     ["Enter **Daily hours**, **Day off** and **Covers others' days off?**.","أدخل **ساعات العمل اليومية** و**يوم الإجازة** و**هل يغطي أيام إجازة غيره؟**."],
-    ["Tick **Jobs they can do**, **Shifts allowed** and **Days they cannot work**.","حدّد **الأعمال التي يستطيع أداءها** و**الفترات المسموحة** و**أيام لا يستطيع العمل فيها**."],
+    ["Tick **Jobs they can do**, **Shifts allowed** and **Days they cannot work**.","حدّد **الأعمال التي يستطيع أداءها** و**الورديات المسموحة** و**أيام لا يستطيع العمل فيها**."],
     ["Choose up to five preferred branches in order, and tick the **Branches they can cover**.","اختر حتى خمسة فروع مفضلة بالترتيب، وحدّد **الفروع التي يمكنه تغطيتها**."],
     ["Write a **Scheduling note**, tick **These facts are confirmed** once checked, and press **Save**.","اكتب **ملاحظة الجدولة**، وضع علامة على **هذه البيانات مؤكَّدة** بعد التحقق، ثم اضغط **حفظ**."],
     ["Press **Cancel** to go back to the person without saving.","اضغط **إلغاء** للرجوع إلى صفحة الشخص دون حفظ."]
@@ -849,13 +896,13 @@ H("staff/schedules", "ADMIN", {
   steps: [
     ["Press **Load a schedule file** to bring in a new plan.","اضغط **تحميل ملف جدول** لإدخال خطة جديدة.","a[href=\"#/staff/schedules/import\"]"],
     ["Press **Build the next schedule** to have a draft made for the next period.","اضغط **إنشاء الجدول التالي** ليُعَدّ لك مسودة للفترة التالية.","a[href=\"#/staff/schedules/build\"]"],
-    ["Read each line: who it is for (branches or call center), **Days**, **Version**, **People**, **Shifts**, **Status** and **Last change**.","راجع كل سطر: لمن الجدول (الفروع أو مركز الاتصال)، و**أيام** و**الإصدار** و**الأشخاص** و**الفترات** و**الحالة** و**آخر تغيير**."],
+    ["Read each line: who it is for (branches or call center), **Days**, **Version**, **People**, **Shifts**, **Status** and **Last change**.","راجع كل سطر: لمن الجدول (الفروع أو مركز الاتصال)، و**أيام** و**الإصدار** و**الأشخاص** و**الورديات** و**الحالة** و**آخر تغيير**."],
     ["Press a schedule's name to open it.","اضغط على اسم الجدول لفتحه."]
   ],
   tips: [
-    ["A schedule that is **In use** can be changed; one that is **Put away** is kept as it was and cannot be changed.","الجدول الذي حالته **مستخدم** يمكن تغييره؛ أما **محفوظ جانبًا** فيبقى كما كان ولا يمكن تغييره."],
+    ["A schedule that is **In use** can be changed; one that is **Put away** is kept as it was and cannot be changed.","الجدول الذي حالته **مستخدم** يمكن تغييره؛ أما **مؤرشف** فيبقى كما كان ولا يمكن تغييره."],
     ["A **Draft** is not in use until you open it and press **Start using it**.","الجدول الذي حالته **مسودة** لا يُستخدم حتى تفتحه وتضغط **ابدأ استخدامه**."],
-    ["Schedules are never deleted, only put away. The system never changes a schedule in use by itself.","لا تُحذف الجداول أبدًا، بل تُحفظ جانبًا. والنظام لا يغيّر الجدول المستخدم من تلقاء نفسه."]
+    ["Schedules are never deleted, only put away. The system never changes a schedule in use by itself.","لا تُحذف الجداول أبدًا، بل تُؤرشف. والنظام لا يغيّر الجدول المستخدم من تلقاء نفسه."]
   ],
 });
 H("staff/schedules/import", "ADMIN", {
@@ -870,7 +917,7 @@ H("staff/schedules/import", "ADMIN", {
   ],
   tips: [
     ["Everyone in the file must already be in the staff list.","يجب أن يكون كل من في الملف موجودًا في قائمة الموظفين."],
-    ["Only one schedule of each kind can be in use for the same days: put the old one away first.","لا يُستخدم إلا جدول واحد من كل نوع للأيام نفسها: احفظ القديم جانبًا أولًا."]
+    ["Only one schedule of each kind can be in use for the same days: put the old one away first.","لا يُستخدم إلا جدول واحد من كل نوع للأيام نفسها: أرشف القديم أولًا."]
   ],
 });
 H("staff/schedules/build", "ADMIN", {
@@ -880,7 +927,7 @@ H("staff/schedules/build", "ADMIN", {
     ["Choose **Cashiers and support services** or **Call center** at the top.","اختر **الكاشير وخدمات الدعم** أو **مركز الاتصال** في الأعلى."],
     ["In **Start from** pick the schedule to carry on from (usually the one in use), or **Nothing earlier: only the facts and the rules**.","في **البدء من** اختر الجدول الذي يُكمَل منه (عادةً الجدول المستخدم)، أو **لا شيء سابق: البيانات والقواعد فقط**.","#sbbase"],
     ["Check the **First day** and the **Weeks**, and write a **Name of the draft** if you want one.","راجع **اليوم الأول** و**أسابيع**، واكتب **اسم المسودة** إن أردت.","#sbstart"],
-    ["Call center: write the **Agents on the day shift each day** and tick the agents. Branches: tick the standby days.","مركز الاتصال: اكتب **موظفو الفترة النهارية كل يوم** وحدّد الموظفين. الفروع: حدّد أيام الاحتياط."],
+    ["Call center: write the **Agents on the day shift each day** and tick the agents. Branches: tick the standby days.","مركز الاتصال: اكتب **موظفو الوردية النهارية كل يوم** وحدّد الموظفين. الفروع: حدّد أيام الاحتياط."],
     ["Read **The rules it follows**. If one is wrong, press **Change the rules** first.","راجع **القواعد التي يتبعها**. إذا كانت إحداها خاطئة فاضغط **تغيير القواعد** أولًا."],
     ["Press **Check the draft**. Nothing is saved yet.","اضغط **مراجعة المسودة**. لا يُحفظ شيء بعد.","#sbcheck"],
     ["Read the tiles and the lists below them. If **This must be put right before the draft can be made** appears, put it right and check again.","راجع البطاقات والقوائم تحتها. إذا ظهر **يجب تصحيح هذا قبل إعداد المسودة** فصحّحه ثم راجع مرة أخرى."],
@@ -898,18 +945,18 @@ H("staff/schedules/:id", "ADMIN", {
   steps: [
     ["Pick a view (**By person**, **By branch**, **One person**, **To look at**, **Change log**), the job and the **Week**.","اختر عرضًا (**حسب الشخص**، **حسب الفرع**، **شخص واحد**، **للمراجعة**، **سجل التغييرات**)، والعمل و**الأسبوع**."],
     ["While it is in use or a draft, press a day, a name or **Change** to edit that day.","ما دام الجدول مستخدمًا أو مسودة، اضغط على يوم أو اسم أو **تغيير** لتعديل ذلك اليوم."],
-    ["Choose the shift or **Day off**, **Branch**, **From**, **To**, **Note**, any second shift and why, then **Save**.","اختر الفترة أو **يوم الإجازة**، و**الفرع** و**من** و**إلى** و**ملاحظة** وأي فترة ثانية والسبب، ثم **حفظ**."],
+    ["Choose the shift or **Day off**, **Branch**, **From**, **To**, **Note**, any second shift and why, then **Save**.","اختر الوردية أو **يوم الإجازة**، و**الفرع** و**من** و**إلى** و**ملاحظة** وأي وردية ثانية والسبب، ثم **حفظ**."],
     ["**Add a person** adds someone with every day off.","زر **إضافة موظف** يضيف شخصًا تبدأ كل أيامه إجازة.","#scadd"],
-    ["**To look at** shows missing cashiers, nights without support and shifts after someone left; **Branches that need support** sets their order.","يعرض **للمراجعة** نقص الكاشير، والليالي بلا مساندة، والفترات بعد مغادرة أحدهم؛ وزر **الفروع التي تحتاج مساندة** يحدد ترتيبها."],
+    ["**To look at** shows missing cashiers, nights without support and shifts after someone left; **Branches that need support** sets their order.","يعرض **للمراجعة** نقص الكاشير، والليالي بلا مساندة، والورديات بعد مغادرة أحدهم؛ وزر **الفروع التي تحتاج مساندة** يحدد ترتيبها."],
     ["In **Change log**, **Put back** restores a day as a new change.","في **سجل التغييرات** يعيد زر **إرجاع** اليوم كما كان، كتغيير جديد."],
     ["For a draft from the builder, **How it was built** shows what it found. When the draft is right, press **Start using it** and confirm.","في المسودة التي أعدّها منشئ الجداول يعرض **كيف أُعدّ** ما وجده. عندما تصبح المسودة صحيحة اضغط **ابدأ استخدامه** وأكّد.","#scstart"],
-    ["Use **Print**, **Name** to rename, **Put it away** when finished, or **Bring back into use**.","استخدم **طباعة**، و**الاسم** لتغيير الاسم، و**ضعه جانبًا** عند الانتهاء، أو **إعادة للاستخدام**.","#scarch"]
+    ["Use **Print**, **Name** to rename, **Put it away** when finished, or **Bring back into use**.","استخدم **طباعة**، و**الاسم** لتغيير الاسم، و**أرشفة** عند الانتهاء، أو **إعادة للاستخدام**.","#scarch"]
   ],
   tips: [
     ["Each change raises the version; warnings after saving are only pointers.","كل تغيير يرفع رقم الإصدار، والتنبيهات بعد الحفظ مجرد إشارات."],
-    ["**Take off this schedule** works only for someone with no shifts or history in it.","زر **إزالة من هذا الجدول** يعمل فقط لمن ليس له فترات أو سجل فيه."],
-    ["A put-away schedule cannot be changed; nothing is deleted.","الجدول المحفوظ جانبًا لا يمكن تغييره، ولا يُحذف شيء."],
-    ["Only one schedule for the same days can be in use. Put the old one away before you start using a draft for the same days.","لا يُستخدم إلا جدول واحد للأيام نفسها. احفظ القديم جانبًا قبل أن تبدأ استخدام مسودة للأيام نفسها."]
+    ["**Take off this schedule** works only for someone with no shifts or history in it.","زر **إزالة من هذا الجدول** يعمل فقط لمن ليس له ورديات أو سجل فيه."],
+    ["A put-away schedule cannot be changed; nothing is deleted.","الجدول المؤرشف لا يمكن تغييره، ولا يُحذف شيء."],
+    ["Only one schedule for the same days can be in use. Put the old one away before you start using a draft for the same days.","لا يُستخدم إلا جدول واحد للأيام نفسها. أرشف القديم قبل أن تبدأ استخدام مسودة للأيام نفسها."]
   ],
 });
 H("staff/schedules/:id/print", "ADMIN", {
@@ -944,7 +991,7 @@ H("books", "ACCOUNTANT CFO ADMIN", {
   ],
 });
 H("balance-sheet", "ACCOUNTANT CFO ADMIN", {
-  title: ["Balance Sheet","الميزانية العمومية"],
+  title: ["Balance Sheet","قائمة المركز المالي"],
   what: ["What the company owns, what it owes and the owners’ equity on any date.","ما تملكه الشركة وما عليها وحقوق الملاك في أي تاريخ."],
   steps: [
     ["Choose the date in **On**; add a second date in **Compare with** to see two columns side by side.","اختر التاريخ في **في تاريخ**؛ وأضف تاريخًا ثانيًا في **مقارنة مع** لرؤية عمودين جنبًا إلى جنب."],
@@ -1099,6 +1146,39 @@ H("receivables", "CFO ADMIN", {
     ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."]
   ],
 });
+H("direct-sales", "ACCOUNTANT CFO ADMIN", {
+  title: ["Direct Sales","المبيعات المباشرة"],
+  what: ["Goods the warehouse or factory sells straight to a customer, from the sale to its invoice.","بضاعة يبيعها المستودع أو المصنع إلى العميل مباشرة، من البيع حتى فاتورته."],
+  steps: [
+    ["**Not invoiced yet** shows sales that need the CFO to approve a price, or accounts to issue the invoice.","**لم تصدر فاتورتها** تعرض المبيعات التي تحتاج موافقة المدير المالي على السعر، أو إصدار الحسابات للفاتورة.",".seg"],
+    ["Press a sale to open it.","اضغط على البيع لفتحه."]
+  ],
+  tips: [
+    ["Only a warehouse or factory manager records a sale. Accounts add new customers in **Customers**.","مدير المستودع أو المصنع فقط يسجّل البيع. وتضيف الحسابات العملاء الجدد في **العملاء**."]
+  ],
+});
+H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
+  title: ["One sale","بيع واحد"],
+  what: ["What is sold, the price against the list price and the cost, and what the customer already owes.","ما يُباع، والسعر مقارنة بسعر القائمة والتكلفة، وما على العميل حاليًا."],
+  steps: [
+    ["The CFO presses **Approve price** or **Reject price** when a price is not the list price.","يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة."],
+    ["Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
+    ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
+  ],
+  tips: [
+    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
+  ],
+});
+H("selling-prices", "ACCOUNTANT ADMIN", {
+  title: ["Selling Prices","أسعار البيع"],
+  what: ["The price list the CFO sets for goods sold from the warehouse or factory, before VAT.","قائمة الأسعار التي يحددها المدير المالي للبضاعة المبيعة من المستودع أو المصنع، قبل الضريبة."],
+  steps: [
+    ["Filter by warehouse or factory, or search for an item.","صفِّ حسب المستودع أو المصنع، أو ابحث عن صنف.","#spf"],
+    ["**History** shows every price an item had and who set it.","يعرض **السجل** كل أسعار الصنف ومن حددها."]
+  ],
+  tips: [],
+});
 H("customers/:id", "ACCOUNTANT CFO ADMIN", {
   title: ["Statement of account","كشف حساب العميل"],
   what: ["A customer’s invoices, credit notes and payments with the running balance — ready to print and send.","فواتير العميل وإشعارات الدائن والمدفوعات مع الرصيد المتراكم — جاهز للطباعة والإرسال."],
@@ -1132,7 +1212,8 @@ H("fixed-assets/:id", "ACCOUNTANT CFO ADMIN", {
   what: ["One asset: what it cost, how much is depreciated, its book value and the full depreciation plan.","أصل واحد: تكلفته، وما أُهلك منه، وقيمته الدفترية، وخطة الإهلاك كاملة."],
   steps: [
     ["Grey months are still to come; **Booked** months are in the books.","الأشهر الرمادية لم تأتِ بعد؛ والأشهر المكتوب عليها **مُقيَّد** موجودة في الدفاتر."],
-    ["Accounts can **Change** it or record it as **Sold or written off**; the gain or loss is booked by itself.","يمكن للمحاسب **تعديله** أو تسجيله **بيع أو شطب**؛ ويُقيَّد الربح أو الخسارة تلقائيًا."]
+    ["Accounts can **Change** it or record it as **Sold or written off**; the gain or loss is booked by itself.","يمكن للمحاسب **تعديله** أو تسجيله **بيع أو شطب**؛ ويُقيَّد الربح أو الخسارة تلقائيًا."],
+    ["For equipment and vehicles, the **Maintenance record** opens the asset with its repairs and status; see all of them in the **Asset Register**.","للمعدات والمركبات يفتح **سجل الصيانة** الأصل بإصلاحاته وحالته؛ وتراها كلها في **سجل الأصول**."]
   ],
   tips: [],
 });
@@ -1171,24 +1252,54 @@ H("cash", "ACCOUNTANT CFO ADMIN", {
   title: ["Cash Collection","تحصيل النقدية"],
   what: ["The branches' till cash on its way to the bank: still at the branches, held by the cash collector, and deposited.","نقدية صناديق الفروع في طريقها إلى البنك: ما زالت في الفروع، أو لدى محصّل النقدية، أو أُودعت."],
   steps: [
-    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.","تعرض **نقدية ما زالت في الفروع** إغلاقات الصناديق التي لم تُحصَّل نقديتها، الأقدم أولًا."],
+    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.","تعرض **نقدية ما زالت في الفروع** إغلاقات أجهزة البيع التي لم تُحصَّل نقديتها، الأقدم أولًا."],
     ["**Cash received** shows each count against what the cashiers reported; a shortage is marked in red with the collector's note.","تعرض **النقدية المستلمة** كل عدّ مقابل ما أبلغ عنه الكاشيرية، ويظهر النقص بالأحمر مع ملاحظة المحصّل."],
     ["When a deposit shows on the bank statement, book it from **Bank Lines to Book** to the account **Cash deposited, not yet on the bank statement**.","عندما يظهر الإيداع في كشف البنك، قيّده من **حركات البنك للقيد** على حساب **نقدية مودعة لم تظهر في كشف البنك بعد**."]
   ],
   tips: [
-    ["The books follow once the CFO switches on booking of till sales.","تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات الصناديق."]
+    ["The books follow once the CFO switches on booking of till sales.","تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات أجهزة البيع."]
   ],
 });
 H("lazywait", "CFO ADMIN", {
-  title: ["Till Sales (LazyWait)","مبيعات الصناديق (LazyWait)"],
+  title: ["Till Sales (LazyWait)","مبيعات نقاط البيع (LazyWait)"],
   what: ["The branches' sales from LazyWait: by branch, how they were paid, where the orders came from, delivery, and each till closing.","مبيعات الفروع من LazyWait: حسب الفرع، وطريقة الدفع، ومصدر الطلبات، والتوصيل، وكل إغلاق صندوق."],
   steps: [
     ["**Branch report**: choose **From**, **To** and a branch, then **Show**. Tiles show gross sales, cash, Geidea, Locate and delivery.","**تقرير الفروع**: اختر **من** و**إلى** والفرع، ثم **عرض**. تعرض البطاقات إجمالي المبيعات والنقد وجيديا ولوكيت والتوصيل."],
-    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.","تعرض **إغلاقات الصناديق** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
-    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.","**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."]
+    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.","تعرض **إغلاقات أجهزة البيع** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
+    ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.","**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."],
+    ["**Card machines** compares the bank's settlement report and Hala's statement with the card sales the cashiers entered. Press **Bring in a file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.","يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك وكشف هلا مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."],
+    ["**App payments**: bring in Moyasar's two files for each transfer (the list of payments and the invoice) under **Bring in Moyasar’s files**. It shows the fees, what each branch gets, and what to check. **Against the app’s orders** finds orders marked as paid that Moyasar has not paid out, and payments without an order.","**مدفوعات التطبيق**: استورد ملفي ميسر لكل حوالة (قائمة المدفوعات والفاتورة) من **استيراد ملفات ميسر**. يعرض الرسوم ونصيب كل فرع وما يحتاج مراجعة. ويكشف **مقابل طلبات التطبيق** الطلبات المسجلة مدفوعة ولم يحوّلها ميسر، والمدفوعات التي لا طلب لها."]
   ],
   tips: [
     ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.","كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]
+  ],
+});
+H("money-received", "ACCOUNTANT CFO ADMIN", {
+  title: ["Money Received","الأموال المستلمة"],
+  what: ["For one month and each way customers pay: what was sold, the fees, what should arrive and what reached the bank.","لشهر واحد ولكل طريقة دفع: ما بيع، والرسوم، وما يجب أن يصل، وما وصل إلى البنك."],
+  steps: [
+    ["Bring in the files first: the card machine reports and Moyasar's files in Till Sales, Locate's invoices, and the bank statement.","استورد الملفات أولًا: تقارير أجهزة الشبكة وملفات ميسر من مبيعات الصناديق، وفواتير لوكيت، وكشف البنك."],
+    ["Choose the **Month** and press **Show**. **Still to arrive** is what has not been seen at the bank; the lines under each name say where it is.","اختر **الشهر** واضغط **عرض**. **لم يصل بعد** هو ما لم يظهر في البنك، والأسطر تحت كل اسم توضح أين هو."],
+    ["Under **Bank lines and whose money they are**, press **Say whose it is**. Give words that are always in that provider's lines, and the next ones are placed by themselves.","في **حركات البنك ولمن هي** اضغط **حدّد لمن هو**. اكتب كلمات تظهر دائمًا في حركات ذلك المزوّد، وستُحدد الحركات التالية تلقائيًا."],
+    ["The CFO or the administrator sets the bank's fee on ANB card machines with **Set the fee**.","يحدد المدير المالي أو مدير النظام رسوم البنك على أجهزة شبكة البنك العربي الوطني من **تحديد الرسوم**."]
+  ],
+  tips: [
+    ["Hala keeps the money until someone transfers it: **Still in our Hala account on** shows what is waiting there.","تحتفظ هلا بالمبالغ إلى أن يحوّلها أحد: يعرض **ما زال في حسابنا لدى هلا بتاريخ** ما ينتظر هناك."],
+    ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
+  ],
+});
+H("locate", "ACCOUNTANT CFO ADMIN", {
+  title: ["Locate Invoices","فواتير لوكيت"],
+  what: ["What the Locate app charges each branch every month, as a share of sales, and where it charged more than it should.","ما يحسبه تطبيق لوكيت على كل فرع كل شهر كنسبة من المبيعات، وأين حسب أكثر مما يجب."],
+  steps: [
+    ["Press **Add invoices** and choose the PDFs from Locate, all branches at once. Check the branch of each, then **Save invoices**.","اضغط **إضافة فواتير** واختر ملفات PDF من لوكيت لكل الفروع معًا. تأكد من فرع كل فاتورة ثم اضغط **حفظ الفواتير**."],
+    ["Read the **Share of sales** column: everything Locate charged, against the orders before VAT.","اقرأ عمود **النسبة من المبيعات**: كل ما حسبه لوكيت مقارنة بالطلبات قبل الضريبة."],
+    ["Open an invoice to see what is **Overcharged** and what **To ask Locate**. After asking, press **Follow up**.","افتح الفاتورة لترى ما هو **محسوب بالزيادة** و**أسئلة للوكيت**. بعد السؤال اضغط **متابعة**."],
+    ["The CFO or the administrator saves the agreed percentages under **The deal with Locate**.","يحفظ المدير المالي أو مدير النظام النسب المتفق عليها تحت **الاتفاق مع لوكيت**."]
+  ],
+  tips: [
+    ["Without a saved deal, a rate is compared with the invoice before and with the other branches.","بدون اتفاق محفوظ تُقارن النسبة بالفاتورة السابقة وبالفروع الأخرى."],
+    ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
   ],
 });
 H("customers", "MARKETING ADMIN CFO", {
@@ -1203,6 +1314,23 @@ H("customers", "MARKETING ADMIN CFO", {
   ],
   tips: [
     ["Numbers are masked. Only the administrator and marketing can show one, and every time is logged.","الأرقام مخفية جزئيًا. فقط المدير والتسويق يمكنهم إظهار رقم، وكل مرة تُسجَّل."]
+  ],
+});
+H("social", "MARKETING ADMIN", {
+  title: ["Customer Inbox","رسائل العملاء"],
+  what: ["Customers' chats, comments and reviews from Instagram, Google Maps and WhatsApp in one list. The AI prepares the simple answers, and a person answers the rest.","محادثات العملاء وتعليقاتهم وتقييماتهم من إنستغرام وخرائط جوجل وواتساب في قائمة واحدة. يُعد الذكاء الاصطناعي الردود البسيطة، ويرد الموظف على الباقي."],
+  steps: [
+    ["Open **Waiting**: the conversations that have no answer yet.","افتح **قيد الانتظار**: المحادثات التي لم يُرد عليها بعد."],
+    ["Start with **Needs a person**: complaints, low ratings, refunds, order problems, and anything the AI was not sure of. The reason is written above the reply box.","ابدأ بـ **يحتاج إلى موظف**: الشكاوى والتقييمات المنخفضة واسترجاع المبالغ ومشاكل الطلبات وكل ما لم يتأكد منه الذكاء الاصطناعي. السبب مكتوب فوق مربع الرد."],
+    ["**AI answers**: the AI wrote the answer. Read it, change it if needed, then press **Send**.","**ردود جاهزة**: كتب الذكاء الاصطناعي الرد. اقرأه وعدّله إن لزم ثم اضغط **إرسال**."],
+    ["Choose the **Subject** and the **Branch** of a complaint, so it is counted under **Marketing**, **All complaints**.","اختر **الموضوع** و**الفرع** للشكوى حتى تُحسب في **التسويق** ضمن **كل الشكاوى**."],
+    ["Answer a complaint in a comment with **Reply privately**. A comment can get one private reply, within 7 days.","رُدّ على الشكوى المكتوبة في تعليق بـ **رد خاص للعميل**. لكل تعليق رد خاص واحد خلال 7 أيام."],
+    ["Press **Close** when nothing more is needed. If the customer writes again, the conversation comes back by itself.","اضغط **إغلاق** عندما لا يلزم شيء آخر. إذا كتب العميل مجددًا عادت المحادثة وحدها."],
+    ["**Facts for the AI**: write what customers often ask about. The AI answers only from what is written there, the menu, the branches and the offers.","**معلومات للذكاء الاصطناعي**: اكتب ما يسأل عنه العملاء كثيرًا. لا يجيب الذكاء الاصطناعي إلا مما كُتب هناك ومن القائمة والفروع والعروض."]
+  ],
+  tips: [
+    ["In a chat, Instagram and WhatsApp allow a reply only within 24 hours of the customer's last message.","في المحادثات الخاصة لا يسمح إنستغرام وواتساب بالرد إلا خلال 24 ساعة من آخر رسالة للعميل."],
+    ["Everyone can read a reply to a comment or a review. Never write a customer's number or order there.","الرد على التعليق أو التقييم يقرؤه الجميع. لا تكتب فيه رقم العميل أو تفاصيل طلبه."]
   ],
 });
 H("instagram", "MARKETING ADMIN", {
@@ -1233,7 +1361,7 @@ H("sma", "ADMIN", {
     ["Sales include VAT and leave out cancelled orders.","المبيعات تشمل الضريبة ولا تحسب الطلبات الملغاة."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-orders", "ADMIN", {
@@ -1241,36 +1369,60 @@ H("sma-orders", "ADMIN", {
   what: ["Every order placed in the customer app, newest first, 50 to a page.","كل طلب في تطبيق العملاء، الأحدث أولًا، 50 في كل صفحة."],
   steps: [
     ["Search by order number, customer name or phone, or filter by status, branch, type and day.","ابحث برقم الطلب أو اسم العميل أو الجوال، أو صفِّ حسب الحالة والفرع والنوع واليوم."],
-    ["Press an order to see its items, payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."]
+    ["Press an order to see its items, payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."],
+    ["The list refreshes by itself when an order is placed or changes. **Card payments that need attention** appears on top only when a card payment needs someone.","تتحدث القائمة تلقائيًا عند وصول طلب أو تغيّره. تظهر **مدفوعات بطاقات تحتاج إلى متابعة** في الأعلى فقط عندما تحتاج دفعة بطاقة إلى متابعة."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
     ["Customer names and phones are private. Do not copy them out of the system.","أسماء العملاء وأرقامهم خاصة. لا تنسخها خارج النظام."]
   ],
 });
 H("sma-menu", "ADMIN", {
   title: ["App Menu","منيو التطبيق"],
-  what: ["The app's categories, items, sizes and prices as customers see them.","أقسام التطبيق وأصنافه وأحجامه وأسعاره كما يراها العملاء."],
+  what: ["The app's categories, items, sizes, add-ons and prices as customers see them, and where you change them.","فئات التطبيق وأصنافه وأحجامه وإضافاته وأسعاره كما يراها العملاء، ومكان تغييرها."],
   steps: [
-    ["Search for an item by its English or Arabic name.","ابحث عن صنف باسمه الإنجليزي أو العربي."]
+    ["Search for an item by its English or Arabic name.","ابحث عن صنف باسمه الإنجليزي أو العربي."],
+    ["**Add category** or **Add item** to add; **Edit** on a row to change names, price, picture, add-ons, or untick **Shown in the app** to hide it.","**إضافة فئة** أو **إضافة صنف** للإضافة؛ **تعديل** على أي سطر لتغيير الأسماء أو السعر أو الصورة أو الإضافات، أو ألغِ تحديد **ظاهر في التطبيق** لإخفائه."],
+    ["Use ↑ and ↓ to change the order customers see. **Add size** gives an item more than one price.","استخدم ↑ و↓ لتغيير الترتيب الذي يراه العملاء. **إضافة حجم** يعطي الصنف أكثر من سعر."],
+    ["Add-on groups are at the bottom: set the least and most a customer chooses, then tick the group in each item's **Edit**.","مجموعات الإضافات في الأسفل: حدّد أقل وأكبر عدد يختاره العميل، ثم حدّد المجموعة في **تعديل** كل صنف."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Changes reach the customer app at once. Hide an item instead of deleting it if it will come back.","التغييرات تصل إلى تطبيق العملاء فورًا. أخفِ الصنف بدل حذفه إن كان سيعود."]
+  ],
+});
+H("sma-pos", "ADMIN", {
+  title: ["App POS Link","ربط التطبيق بالكاشير"],
+  what: ["How app orders reach the LazyWait tills: the connection, the POS menu, and which app branch, item and add-on is which in the POS.","كيف تصل طلبات التطبيق إلى كاشير LazyWait: الاتصال، وقائمة الكاشير، وأي فرع وصنف وإضافة في التطبيق يقابل أيها في الكاشير."],
+  steps: [
+    ["**Edit** in **Connection** sets the POS address, client ID and keys, and turns the link on or off. A key left empty keeps the one already set.","**تعديل** في **الاتصال** يضبط عنوان الكاشير ومعرّف العميل والمفاتيح، ويفعّل الربط أو يوقفه. المفتاح المتروك فارغًا يبقى كما هو."],
+    ["**Get the POS menu** brings the POS names for matching and changes nothing in the app.","**جلب قائمة الكاشير** يجلب أسماء الكاشير للمطابقة ولا يغيّر شيئًا في التطبيق."],
+    ["Pick **Branches**, **Items** or another tab, then **Match** each row to its POS record. A suggestion is shown by name; check it before you save.","اختر **الفروع** أو **الأصناف** أو تبويبًا آخر، ثم **مطابقة** كل سطر بسجله في الكاشير. يظهر اقتراح حسب الاسم؛ تحقق منه قبل الحفظ."],
+    ["**Copy into the app menu** replaces the app's names, prices and order with the POS ones, adds what is new and hides what the POS no longer has.","**نسخ إلى قائمة التطبيق** يستبدل أسماء التطبيق وأسعاره وترتيبه بما في الكاشير، ويضيف الجديد ويخفي ما لم يعد في الكاشير."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["An app order is sent to the POS only when its branch and every item in it are matched.","يُرسل طلب التطبيق إلى الكاشير فقط إذا كان فرعه وكل أصنافه مطابقة."]
   ],
 });
 H("sma-branches", "ADMIN", {
   title: ["App Branches","فروع التطبيق"],
   what: ["Each branch in the app: shown or hidden, pickup and delivery, a delivery pause, the fee, minimum order and delivery time.","كل فرع في التطبيق: ظاهر أو مخفي، الاستلام والتوصيل، إيقاف التوصيل المؤقت، الرسوم والحد الأدنى للطلب ومدة التوصيل."],
   steps: [
-
+    ["Press a branch's name to open it: change its details and press **Save**, or set its **Opening hours**.","اضغط اسم الفرع لفتحه: غيّر تفاصيله واضغط **حفظ**، أو اضبط **ساعات العمل**."],
+    ["**Delivery areas** are the neighbourhoods customers choose: add, rename, reorder or delete them.","**مناطق التوصيل** هي الأحياء التي يختارها العملاء: أضفها أو أعد تسميتها أو رتّبها أو احذفها."],
+    ["**Delivery zone**: draw the area at geojson.io, save the GeoJSON file, then **Upload a zone file**. **Download the zone** gives the current one to edit.","**نطاق التوصيل**: ارسم المنطقة في geojson.io واحفظ ملف GeoJSON، ثم **ارفع ملف نطاق**. **نزّل النطاق** يعطيك النطاق الحالي لتعديله."],
+    ["**Requests to close delivery** at the top come from the branches: press **Close delivery** (you can change how long) or **Decline** with a reason.","**طلبات إيقاف التوصيل** في الأعلى تأتي من الفروع: اضغط **أوقف التوصيل** (ويمكنك تغيير المدة) أو **ارفض** مع ذكر السبب."],
+    ["A branch's **Reference sheet** holds what its cashiers look up: notes, links, phone numbers and passwords. **Show** reveals a password for 30 seconds and is recorded.","**ورقة المعلومات** في صفحة الفرع فيها ما يرجع إليه الكاشيرون: ملاحظات وروابط وأرقام هواتف وكلمات مرور. **عرض** يُظهر كلمة المرور 30 ثانية ويُسجَّل."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Without a zone the app refuses delivery orders from that branch. A branch with orders cannot be deleted: hide it instead.","بدون نطاق يرفض التطبيق طلبات التوصيل من ذلك الفرع. والفرع الذي له طلبات لا يُحذف: أخفِه بدلًا من ذلك."]
   ],
 });
 H("sma-reports", "ADMIN", {
   title: ["App Sales Report","تقرير مبيعات التطبيق"],
-  what: ["The app's sales between two days: totals, VAT, discounts, and the split by branch, type, payment and day.","مبيعات التطبيق بين يومين: الإجمالي والضريبة والخصومات، والتوزيع حسب الفرع والنوع والدفع واليوم."],
+  what: ["The app's sales between two days: totals, VAT, discounts, the split by branch, type, payment and day, and the best-selling items.","مبيعات التطبيق بين يومين: الإجمالي والضريبة والخصومات، والتوزيع حسب الفرع والنوع والدفع واليوم، والأصناف الأكثر مبيعًا."],
   steps: [
     ["Choose **From** and **To** (at most 92 days) and press **Show**. **Print** gives a paper copy.","اختر **من** و**إلى** (92 يومًا كحد أقصى) واضغط **عرض**. **طباعة** تعطيك نسخة ورقية."]
   ],
@@ -1282,10 +1434,112 @@ H("sma-coupons", "ADMIN", {
   title: ["App Promo Codes","رموز الخصم في التطبيق"],
   what: ["The codes customers can enter at checkout, their limits, dates and how often each was used.","الرموز التي يدخلها العملاء عند الدفع، وحدودها وتواريخها وعدد مرات استخدام كل رمز."],
   steps: [
-
+    ["**Add a promo code**: a percentage or a fixed amount, a minimum order, the most it takes off, how many times it can be used, and its dates.","**إضافة رمز خصم**: نسبة أو مبلغ ثابت، وحد أدنى للطلب، وأقصى خصم، وعدد مرات الاستخدام، وتواريخه."],
+    ["**Switch off** stops a code at once. **Now** shows whether it works today: live, not started, ended or used up.","**إيقاف** يوقف الرمز فورًا. **الآن** يبيّن هل يعمل اليوم: يعمل، لم يبدأ، انتهى أو استُنفد."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["A code used in an order cannot be renamed or deleted. Every change is written to the change log.","الرمز المستخدم في طلب لا يمكن تغيير اسمه أو حذفه. كل تغيير يُسجَّل في سجل التغييرات."]
+  ],
+});
+H("sma-push", "ADMIN", {
+  title: ["App Notifications","إشعارات التطبيق"],
+  what: ["Offers sent to customers' phones, how many phones have offers switched on, and what was sent lately.","العروض المرسلة إلى جوالات العملاء، وعدد الجوالات المفعّل فيها العروض، وما أُرسل مؤخرًا."],
+  steps: [
+    ["Write the title and message in English and Arabic, then press **Check and send**.","اكتب العنوان والرسالة بالإنجليزية والعربية، ثم اضغط **تحقق وأرسل**."],
+    ["Read the number of phones it reaches and both texts, then press **Send now**.","اقرأ عدد الجوالات التي يصل إليها والنصين، ثم اضغط **أرسل الآن**."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["An offer cannot be taken back. Only phones with offers switched on get it; order updates are sent by the app itself.","لا يمكن استرجاع العرض. يصل فقط إلى الجوالات المفعّل فيها العروض؛ تحديثات الطلبات يرسلها التطبيق نفسه."]
+  ],
+});
+H("sma-loyalty", "ADMIN", {
+  title: ["App Loyalty","ولاء التطبيق"],
+  what: ["The points customers earn on app orders and spend at checkout: the rules, double points campaigns, and each customer's balance and history.","النقاط التي يكسبها العملاء من طلبات التطبيق ويستخدمونها عند الدفع: القواعد، وحملات مضاعفة النقاط، ورصيد كل عميل وسجله."],
+  steps: [
+    ["Change the rules (points per riyal, value of a point, points needed, pickup only, expiry), then press **Save the rules**.","غيّر القواعد (النقاط لكل ريال، وقيمة النقطة، والنقاط المطلوبة، والاستلام فقط، وانتهاء الصلاحية)، ثم اضغط **حفظ القواعد**."],
+    ["**Add a campaign** gives more points for a while: on the whole menu, one category or one item, in one branch or all.","**إضافة حملة** تمنح نقاطًا أكثر لفترة: على القائمة كاملة أو فئة واحدة أو صنف واحد، في فرع واحد أو كل الفروع."],
+    ["Find a customer by name or phone. **History** shows their points; **Correct points** adds or takes points with a reason.","ابحث عن العميل بالاسم أو الجوال. **السجل** يعرض نقاطه، و**تصحيح النقاط** يضيف نقاطًا أو يخصمها مع ذكر السبب."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Turning on expiry resets every customer's points to zero on each reset date: tell customers first. Every change is written to the change log.","تفعيل انتهاء الصلاحية يصفّر نقاط كل عميل في كل تاريخ تصفير: أبلغ العملاء أولًا. كل تغيير يُسجَّل في سجل التغييرات."]
+  ],
+});
+H("sma-staff", "ADMIN", {
+  title: ["App Staff","موظفو التطبيق"],
+  what: ["Who can use the customer app's console: administrators, accountants and branch accounts.","من يستطيع استخدام لوحة تطبيق العملاء: المسؤولون والمحاسبون وحسابات الفروع."],
+  steps: [
+    ["To make someone an administrator or accountant, find their app account under **Give someone an office role**, press **Change role** and write a reason.","لجعل شخص مديرًا أو محاسبًا، ابحث عن حسابه في التطبيق تحت **امنح شخصًا دورًا إداريًا**، واضغط **تغيير الدور** واكتب السبب."],
+    ["A new administrator or accountant sets up an authenticator app. After checking with them, press **Confirm authenticator**: only then does their role work.","يُعدّ المدير أو المحاسب الجديد تطبيق مصادقة. بعد التحقق منه اضغط **تأكيد تطبيق المصادقة**: عندها فقط يبدأ دوره بالعمل."],
+    ["**Add an account** creates a branch account. **Make one** gives a strong password: copy it and hand it over. **New password** and **Delete** manage these accounts.","**أضف حسابًا** ينشئ حساب فرع. **أنشئ واحدة** تعطي كلمة مرور قوية: انسخها وسلّمها. **كلمة المرور الجديدة** و**احذف** لإدارة هذه الحسابات."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["The ERP account's own role cannot be changed here. Passwords are never kept in the ERP's change log.","لا يمكن تغيير دور حساب النظام نفسه هنا. ولا تُحفظ كلمات المرور في سجل تغييرات النظام."]
+  ],
+});
+H("sma-settings", "ADMIN", {
+  title: ["App Settings","إعدادات التطبيق"],
+  what: ["The customer app's general settings: how customers pay, the support contacts shown in the app, order limits per customer, and VAT.","إعدادات تطبيق العملاء العامة: طرق الدفع، وأرقام الدعم الظاهرة في التطبيق، وحدود الطلبات لكل عميل، والضريبة."],
+  steps: [
+    ["Under **How customers pay**, tick card and cash, choose which is picked first, then **Save how customers pay**. Card can be switched on only when the card payment connection (Moyasar) is switched on.","في **طرق الدفع** حدّد البطاقة والنقد واختر المختار أولًا، ثم **حفظ طرق الدفع**. لا يمكن تشغيل البطاقة إلا إذا كان ربط الدفع بالبطاقة (ميسر) مفعّلًا."],
+    ["Fill in the support phone, WhatsApp and email, and tick **Show it in the app** for each one customers should see.","عبّئ هاتف الدعم وواتساب والبريد، وحدّد **إظهاره في التطبيق** لكل ما يجب أن يراه العملاء."],
+    ["Set the order limits and VAT, then **Save the settings**. A VAT change asks you to confirm first.","اضبط حدود الطلبات والضريبة، ثم **حفظ الإعدادات**. تغيير الضريبة يطلب التأكيد أولًا."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-legal", "ADMIN", {
+  title: ["App Legal Pages","صفحات التطبيق القانونية"],
+  what: ["The privacy policy, terms and other policies customers read in the app: English and Arabic title and text, version, effective date, shown or hidden, and whether customers must accept it.","سياسة الخصوصية والشروط والسياسات الأخرى التي يقرؤها العملاء في التطبيق: العنوان والنص بالإنجليزية والعربية، والإصدار، وتاريخ السريان، والإظهار أو الإخفاء، وهل يجب على العملاء قبولها."],
+  steps: [
+    ["Open a page, change the text in both languages, raise the **Version** and set the **Effective date**.","افتح الصفحة، وعدّل النص باللغتين، وارفع **الإصدار** وحدّد **تاريخ السريان**."],
+    ["Press **Save in the app** and confirm. A shown page changes for every customer at once.","اضغط **حفظ في التطبيق** وأكّد. الصفحة الظاهرة تتغير لكل العملاء فورًا."],
+    ["The app keeps no earlier text, but the ERP does: under **Earlier versions**, put an old text back in the form and save it again.","لا يحتفظ التطبيق بالنص السابق، لكن النظام يحتفظ به: من **الإصدارات السابقة** أعد نصًا قديمًا إلى النموذج ثم احفظه."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-messages", "ADMIN", {
+  title: ["App Messages","رسائل التطبيق"],
+  what: ["How the customer app sends sign-in codes on WhatsApp (Meta) and its emails (mail server), each with a test send. SMS is not used.","كيف يرسل تطبيق العملاء رموز الدخول عبر واتساب (ميتا) ورسائله بالبريد (خادم البريد)، مع إرسال تجريبي لكل منهما. لا تُستخدم الرسائل النصية."],
+  steps: [
+    ["Fill in the WhatsApp details from Meta and paste the tokens. Tokens and the mail password are never shown again; leave a box empty to keep the saved one.","عبّئ بيانات واتساب من ميتا والصق الرموز. لا تُعرض الرموز وكلمة مرور البريد مرة أخرى؛ اترك الخانة فارغة للإبقاء على المحفوظ."],
+    ["Press **Send a test code** or **Send a test email** to check it works.","اضغط **إرسال رمز تجريبي** أو **إرسال بريد تجريبي** للتأكد من أنه يعمل."],
+    ["Switching WhatsApp, WhatsApp sign-in or email on or off changes the app at once, so it asks you to confirm.","تشغيل واتساب أو الدخول عبر واتساب أو البريد أو إيقافها يغيّر التطبيق فورًا، لذا يطلب التأكيد."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-payment", "ADMIN", {
+  title: ["App Card Payment","الدفع بالبطاقة في التطبيق"],
+  what: ["The customer app's card payment connection (Moyasar): test or live, the keys, the payment page time limit, and a connection test. Whether customers may pay by card is switched in App Settings.","ربط الدفع بالبطاقة في تطبيق العملاء (ميسر): تجريبي أو مباشر، والمفاتيح، ومهلة صفحة الدفع، واختبار الربط. السماح للعملاء بالدفع بالبطاقة يُضبط من إعدادات التطبيق."],
+  steps: [
+    ["Paste the keys and webhook token from the Moyasar dashboard. Secret keys are never shown again; leave a box empty to keep the saved one.","الصق المفاتيح ورمز الويب هوك من لوحة ميسر. لا تُعرض المفاتيح السرية مرة أخرى؛ اترك الخانة فارغة للإبقاء على المحفوظ."],
+    ["Start in **Test** mode, tick **Connection switched on**, save, then press **Test the connection**.","ابدأ بالوضع **تجريبي**، وحدّد **الربط مفعّل**، واحفظ، ثم اضغط **اختبار الربط**."],
+    ["Switching to **Live** takes real payments and asks you to confirm first.","التحويل إلى **مباشر** يأخذ دفعات حقيقية ويطلب التأكيد أولًا."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
+H("sma-health", "ADMIN", {
+  title: ["App Health","صحة التطبيق"],
+  what: ["Is the customer app working? The app's own health check, what needs attention, order problems and open alerts, on one screen.","هل يعمل تطبيق العملاء؟ فحص التطبيق نفسه، وما يحتاج انتباهًا، ومشكلات الطلبات، والتنبيهات المفتوحة، في شاشة واحدة."],
+  steps: [
+    ["Start with **Needs attention**: urgent items first.","ابدأ بـ**يحتاج انتباهًا**: العاجل أولًا."],
+    ["Under **Order problems**, open the order, then press **I'm on it** so others know you are dealing with it. A problem leaves the list by itself once it is fixed.","في **مشكلات الطلبات** افتح الطلب، ثم اضغط **سأتابعها** ليعرف الآخرون أنك تتابعها. تختفي المشكلة تلقائيًا بعد حلها."],
+    ["Under **Account deletions waiting for a decision**, press **Try again** once the reason is cleared, or **Close without deleting** to keep the account (write why).","في **طلبات حذف حسابات تنتظر قرارًا** اضغط **حاول مرة أخرى** بعد زوال السبب، أو **إغلاق دون حذف** للإبقاء على الحساب (اكتب السبب)."],
+    ["**Alert emails** switches the app's alert emails on or off and sets which alerts are sent and how often they are repeated.","**رسائل التنبيه بالبريد** تشغّل رسائل التنبيه أو توقفها وتحدد أي التنبيهات تُرسل وكم مرة تتكرر."],
+    ["**Check again** reads everything once more.","**فحص مرة أخرى** يقرأ كل شيء من جديد."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-comps", "ADMIN", {
@@ -1295,17 +1549,19 @@ H("sma-comps", "ADMIN", {
 
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
 H("sma-banners", "ADMIN", {
   title: ["App Banners","بانرات التطبيق"],
   what: ["The pictures at the top of the app's home screen, in the order customers see them.","الصور أعلى الشاشة الرئيسية في التطبيق، بالترتيب الذي يراه العملاء."],
   steps: [
-
+    ["**Add a banner**: choose a picture, an optional title in both languages, the dates it shows, and what a tap opens.","**إضافة بانر**: اختر صورة وعنوانًا اختياريًا باللغتين، والتواريخ التي يظهر فيها، وما يفتحه الضغط عليه."],
+    ["Use ↑ and ↓ to change the order. **Switch off** hides a banner without deleting it.","استخدم ↑ و↓ لتغيير الترتيب. **إيقاف** يخفي البانر دون حذفه."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Changes reach the customer app at once.","التغييرات تصل إلى تطبيق العملاء فورًا."]
   ],
 });
 H("gr", "ADMIN", {
@@ -1367,7 +1623,7 @@ H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
   steps: [
     ["Decide the requests that are still waiting for the month.","اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر."],
     ["Press **Close month**. Attendance, fixes and leave for that month then stay as they are.","اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي."],
-    ["A mistake? **Reopen month** works until accounts have the payroll.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات."]
+    ["A mistake? **Reopen month** works until the payroll is with the CFO.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى المدير المالي."]
   ],
   tips: [],
 });

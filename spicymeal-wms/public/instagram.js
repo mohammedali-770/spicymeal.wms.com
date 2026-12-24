@@ -80,7 +80,7 @@ async function igPlan(main, top, q) {
   const r = await GET(`/api/instagram/posts?from=${encodeURIComponent(q.from || '')}&to=${encodeURIComponent(q.to || '')}`);
   const rows = r.posts.map((x) => `<tr><td data-noi18n>${fmtDate(x.plan_day)}</td><td>${esc(IG_KIND[x.kind])}</td><td>${esc(IG_THEME[x.theme])}</td>
     <td><b data-noi18n>${esc(x.title)}</b>${x.caption_ar ? `<div class="muted" dir="rtl" data-noi18n style="white-space:pre-wrap">${esc(x.caption_ar)}</div>` : ''}${x.visual_brief ? `<div class="muted"><span>Shoot</span>: <span data-noi18n>${esc(x.visual_brief)}</span></div>` : ''}</td>
-    <td><span class="badge ${IG_PBADGE[x.status]}">${esc(IG_PSTATUS[x.status])}</span>${x.post_url ? `<div><a href="${esc(x.post_url)}" target="_blank" rel="noopener">Open</a></div>` : ''}</td>
+    <td><span class="badge ${IG_PBADGE[x.status]}">${esc(IG_PSTATUS[x.status])}</span>${x.post_url ? `<div><a href="${esc(x.post_url)}" target="_blank" rel="noopener">${say('Open', 'فتح')}</a></div>` : ''}</td>
     <td class="num" data-noi18n>${x.status === 'POSTED' ? `${igNum(x.likes)} ♥ · ${igNum(x.comments)} 💬${x.views ? ` · ${igNum(x.views)} ▶` : ''}` : ''}</td>
     <td class="no-print">${x.caption_ar ? `<button class="btn" data-copy="${x.id}">Copy caption</button> ` : ''}<button class="btn" data-edit="${x.id}">Edit</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
@@ -240,6 +240,7 @@ async function mkOffers(main, top, q) {
       ${c.last_day ? '' : '<div class="note warn">No LazyWait sales in the ERP yet. Connect LazyWait in Settings first.</div>'}
       ${c.during_complete ? '' : `<div class="note warn"><span>The offer is not over, or its days are not in the ERP yet. Sales are in up to</span> <b data-noi18n>${c.last_day ? fmtDate(c.last_day) : '—'}</b>. <span>${c.days_in ? 'The figures use the offer days so far, against as many days before it.' : 'No offer day is in yet.'}</span></div>`}
       <div class="muted"><span>Before</span>: ${per('before')} · <span>During</span>: ${per('during')} · <span>After</span>: ${per('after')}${c.after_ready ? '' : ' <span>(not in yet)</span>'}</div>
+      ${c.day_tags?.length ? `<div class="muted"><span>Sales day tags in these dates</span>: ${c.day_tags.map((t) => `<span>${DAY_TAG[t.kind] || 'Other'}</span>${t.name && t.name.trim().toLowerCase() !== (DAY_TAG[t.kind] || '').toLowerCase() ? ` <span data-noi18n>(${esc(t.name)})</span>` : ''} <span data-noi18n>${fmtDate(t.from)}${t.to !== t.from ? ` – ${fmtDate(t.to)}` : ''}</span>${t.branch ? ` <span data-noi18n>${esc(t.name_en || t.branch)}</span>` : ''} (${t.periods.map((k) => `<span>${{ before: 'Before', during: 'During', after: 'After' }[k]}</span>`).join(', ')})`).join(' · ')}</div>` : ''}
       <div class="tiles">
         <div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.sales_change)}</div><div class="l">Sales change, offer branches</div></div>
         <div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.orders_change)}</div><div class="l">Orders change, offer branches</div></div>

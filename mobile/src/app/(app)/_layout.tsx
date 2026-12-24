@@ -1,6 +1,7 @@
-import { Redirect, Stack, useSegments } from 'expo-router';
+import { Redirect, Stack, usePathname, useSegments } from 'expo-router';
 import { View } from 'react-native';
 import { BrandIntro } from '@/components/BrandIntro';
+import { screenHidden } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
 
@@ -8,12 +9,15 @@ import { color } from '@/lib/theme';
 export default function AppLayout() {
   const { user } = useSession();
   const segments = useSegments();
+  const path = usePathname();
   const onPasswordScreen = segments[segments.length - 1] === 'change-password';
   if (user?.must_change_password && !onPasswordScreen) return <Redirect href="/change-password" />;
   // Opens in the First Taste look, then fades into the Spicy Meal ERP screens.
   return (
     <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />
+      {/* The screen of an application the administrator has hidden, however it was reached. */}
+      {screenHidden(user, path) ? <Redirect href={{ pathname: '/missing', params: { hidden: '1' } }} /> : null}
       <BrandIntro />
     </View>
   );

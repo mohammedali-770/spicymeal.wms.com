@@ -18,7 +18,7 @@
   <main class="pub">
   <section id="ar" lang="ar" dir="rtl">
     <h1>سياسة الخصوصية لتطبيق الطعم الأول</h1>
-    <p class="muted">آخر تحديث: 23 ديسمبر 2026</p>
+    <p class="muted">آخر تحديث: 24 ديسمبر 2026</p>
     <p>تطبيق «الطعم الأول» (First Taste Co) هو تطبيق موظفي شركة الطعم الأول التجارية في المملكة العربية السعودية. لا يدخل إليه إلا من يعمل مع الشركة، والشركة هي التي تنشئ الحسابات ولا يمكن إنشاؤها من التطبيق.</p>
     <div class="card">
       <div class="card-h"><h2>ما يستخدمه التطبيق ولماذا</h2></div>
@@ -34,7 +34,9 @@
           <dt>الرسائل والطلبات ومواعيد التقويم</dt><dd>لمشاركتها مع الزملاء الذين تختارهم.</dd>
           <dt>بريد العمل، إذا ربطت صندوق بريد</dt><dd>لعرض بريدك وإرساله من داخل التطبيق. تبقى الرسائل لدى مزود البريد ولا تُنسخ إلى قاعدة بياناتنا، وتُحفظ كلمة مرور البريد مشفّرة.</dd>
           <dt>سجلات الطلبات والتوصيل والمخزون والمشتريات والنقدية والصيانة</dt><dd>لتشغيل الفروع والمستودع والتوصيل، مع اسم من أدخل كل سجل.</dd>
+          <dt>الرسائل الصوتية عن أعطال الصيانة</dt><dd>تُسجَّل فقط عندما تضغط «سجّل رسالة صوتية» في بلاغ صيانة، ليسمع مشرف الصيانة والفني المشكلة. تُحفظ مع البلاغ كملف صوتي ولا تُحوَّل إلى نص.</dd>
           <dt>أسماء العملاء وأرقام جوالاتهم وطلباتهم، وبيانات التواصل مع الموردين</dt><dd>لخدمة العملاء وتنفيذ طلباتهم وطلب الأسعار من الموردين. لا يفتحها إلا الموظفون الذين يحتاجونها لعملهم.</dd>
+          <dt>رسائل العملاء وتعليقاتهم وتقييماتهم على إنستغرام وخرائط جوجل وواتساب، مع اسم الحساب أو رقم الجوال</dt><dd>للرد على العملاء ومعالجة شكاواهم. لا يفتحها إلا التسويق ومدير النظام.</dd>
         </dl>
       </div>
     </div>
@@ -43,6 +45,7 @@
       <div class="card-b">
         <ul>
           <li><b>الكاميرا:</b> صورة الحضور، ومسح الباركود، وتصوير الطلبات وأعمال الصيانة والمستندات.</li>
+          <li><b>الميكروفون:</b> فقط أثناء تسجيل رسالة صوتية في بلاغ صيانة، ولا يُستخدم في الخلفية أبدًا.</li>
           <li><b>الصور:</b> الصور التي تختار إرفاقها فقط، مثلًا بطلب للموارد البشرية أو إيصال أو توصيلة أو بريد إلكتروني.</li>
           <li><b>الموقع:</b> لحظة تسجيل الحضور أو الانصراف، أو عندما تحدد الموارد البشرية موقع مكان عمل، ولا يُقرأ في الخلفية أبدًا.</li>
           <li><b>الشبكة المحلية:</b> للوصول إلى طابعات الإيصالات والمطبخ في الفروع فقط.</li>
@@ -58,9 +61,19 @@
         <p>لا نشارك البيانات إلا مع:</p>
         <ul>
           <li>الشركتين اللتين تستضيفان نظامنا، Vercel و Supabase. وتُخزَّن البيانات في فرانكفورت بألمانيا؛</li>
-          <li>شركة Meta، عندما تفعّل إشعارات واتساب لنفسك، أو عندما نراسل موردًا عبر واتساب؛</li>
+          <li>شركة Meta، عندما تفعّل إشعارات واتساب لنفسك، أو عندما نراسل موردًا عبر واتساب، أو عندما نرد على عميل راسلنا في إنستغرام أو واتساب؛</li>
+          <li>شركة Google، عندما نرد على تقييم في خرائط جوجل؛</li>
+          <li>شركة Anthropic، المطوّرة لنظام الذكاء الاصطناعي Claude، عندما يساعد في إعداد الرد على رسائل العملاء. انظر «رسائل العملاء والذكاء الاصطناعي» أدناه؛</li>
           <li>البنك والجهات الحكومية، عند دفع راتبك أو عندما يتطلب النظام في المملكة ذلك.</li>
         </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>رسائل العملاء والذكاء الاصطناعي</h2></div>
+      <div class="card-b">
+        <p>إذا راسلتنا كعميل في إنستغرام أو واتساب، أو كتبت لنا تعليقًا أو تقييمًا، فقد يقرأ نظام الذكاء الاصطناعي Claude ما كتبته ليُعد الرد. وقد يُرسل الرد مباشرة، أو يراجعه موظف أولًا. وتُحال الشكاوى وطلبات استرجاع المبالغ ومشاكل الطلبات إلى موظف.</p>
+        <p>نرسل إلى Claude نص المحادثة فقط، دون إرفاق اسمك أو رقم جوالك، ونحذف أرقام الجوالات المكتوبة في النص. لا نرسل إليه الصور أو الرسائل الصوتية. نرجو ألا تكتب معلومات حساسة مثل أرقام البطاقات أو الهوية.</p>
+        <p>يمكنك دائمًا أن تطلب التحدث إلى موظف، وذلك بكتابته في المحادثة أو بالاتصال بنا.</p>
       </div>
     </div>
     <div class="card">
@@ -80,7 +93,7 @@
   </section>
   <section id="en" lang="en" dir="ltr">
     <h1>First Taste Co app: privacy policy</h1>
-    <p class="muted">Last updated: 23 December 2026</p>
+    <p class="muted">Last updated: 24 December 2026</p>
     <p>First Taste Co is the staff app of First Taste Trading Company (Saudi Arabia). Only people who work with the company can sign in. The company creates the accounts; they cannot be created in the app.</p>
     <div class="card">
       <div class="card-h"><h2>What the app uses and why</h2></div>
@@ -96,7 +109,9 @@
           <dt>Messages, requests and calendar entries</dt><dd>To share them with the colleagues you choose.</dd>
           <dt>Work email, if you connect a mailbox</dt><dd>To show and send your email inside the app. Messages stay with the mail provider and are not copied into our database. The mailbox password is stored encrypted.</dd>
           <dt>Orders, deliveries, stock, purchasing, cash and maintenance records</dt><dd>To run the branches, the warehouse and deliveries, with the name of the person who made each entry.</dd>
+          <dt>Voice notes about maintenance problems</dt><dd>Recorded only when you tap “Record a voice note” on a maintenance report, so the maintenance supervisor and technician can hear the problem. Kept with the report as a sound file; never turned into text.</dd>
           <dt>Customers’ names, phone numbers and orders, and suppliers’ contact details</dt><dd>To serve customers, handle their orders and ask suppliers for prices. Only the staff who need them for their work can open them.</dd>
+          <dt>Customers’ messages, comments and reviews on Instagram, Google Maps and WhatsApp, with the account name or phone number</dt><dd>To answer customers and deal with their complaints. Only marketing and the administrator can open them.</dd>
         </dl>
       </div>
     </div>
@@ -105,6 +120,7 @@
       <div class="card-b">
         <ul>
           <li><b>Camera:</b> the clocking selfie, scanning barcodes, and photos for orders, maintenance or documents.</li>
+          <li><b>Microphone:</b> only while you record a voice note on a maintenance report, never in the background.</li>
           <li><b>Photos:</b> only the pictures you choose to attach, for example to an HR request, a receipt, a delivery or an email.</li>
           <li><b>Location:</b> only at the moment you clock in or out, or when HR sets a workplace on the map, never in the background.</li>
           <li><b>Local network:</b> only to reach branch receipt and kitchen printers.</li>
@@ -120,9 +136,19 @@
         <p>We share data only with:</p>
         <ul>
           <li>the companies that host our system for us, Vercel and Supabase. The data is stored in Frankfurt, Germany;</li>
-          <li>Meta, when you switch on WhatsApp notices for yourself, or when we message a supplier on WhatsApp;</li>
+          <li>Meta, when you switch on WhatsApp notices for yourself, or when we message a supplier on WhatsApp, or when we answer a customer who wrote to us on Instagram or WhatsApp;</li>
+          <li>Google, when we answer a review on Google Maps;</li>
+          <li>Anthropic, the maker of the AI system Claude, when it helps prepare answers to customers’ messages. See “Customers’ messages and AI” below;</li>
           <li>your bank and government bodies, when paying you or when Saudi law requires it.</li>
         </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Customers’ messages and AI</h2></div>
+      <div class="card-b">
+        <p>If you write to us as a customer on Instagram or WhatsApp, or leave us a comment or a review, the AI system Claude may read what you wrote to prepare the answer. The answer may go out directly, or a member of staff may check it first. Complaints, refund requests and problems with an order go to a person.</p>
+        <p>We send Claude only the text of the conversation, without attaching your name or phone number, and phone numbers written in the text are removed. Photos and voice messages are not sent to it. Please do not write sensitive details such as card or ID numbers.</p>
+        <p>You can always ask for a person, by writing so in the chat or by calling us.</p>
       </div>
     </div>
     <div class="card">

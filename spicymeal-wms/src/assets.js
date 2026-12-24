@@ -329,13 +329,40 @@ function labels(db, user, { ids, base } = {}) {
 }
 
 /** A scanned label or a typed asset code → the asset (within what the user may see). */
-function findByCode(db, user, code) {
+// anyPlace: the website opens the simple page (scanView) for a label from any place. The phone app opens the full
+// page, which checks the place, so without it the place is checked here, as before.
+function findByCode(db, user, code, anyPlace = false) {
   const c = String(code || '').trim();
   const m = c.match(/#\/assets\/(\d+)/);
   const a = m ? db.prepare('SELECT id FROM maint_assets WHERE id=?').get(Number(m[1])) : db.prepare('SELECT id FROM maint_assets WHERE code=? OR tag=?').get(c.toUpperCase(), c);
   if (!a) throw notFound('No vehicle or equipment has that code');
-  loadAsset(db, user, a.id);
+  if (!anyPlace) loadAsset(db, user, a.id);
   return { id: a.id };
 }
 
-module.exports = { TYPES, STATUSES, ensure, nextCode, listAssets, getAsset, saveAsset, moveAsset, changeStatus, jobEvent, register, warranties, labels, findByCode, warrantyState };
+// What a label shows to everyone below the supervisor, accounts and the administrator: a branch, a driver, the
+// warehouse or factory manager, an employee's own login and the other office roles. Only what is needed to say
+// "this needs maintenance": no costs, supplier, purchase or warranty details, and no history.
+// The label proves the person is next to it, so it opens whatever place the register keeps it at.
+function scanView(db, user, assetId) {
+  if (user.role === 'SCREEN') throw new AppError(403, 'Not available on a menu screen');
+  const a = db.prepare(`SELECT a.id, a.code, a.name, a.kind, a.category, a.tag, a.brand, a.model, a.status, a.active, a.location_type, b.branch_name
+    FROM maint_assets a LEFT JOIN branches b ON b.id=a.branch_id WHERE a.id=?`).get(id(assetId, 'asset'));
+  if (!a) throw notFound('Vehicle / equipment not found');
+  const since = addDays(today(), -30);
+  const requests = db.prepare(`SELECT j.id, j.number, j.title, j.status, j.requested_at, j.done_at, j.requested_by FROM maint_jobs j
+    WHERE j.asset_id=? AND (j.status IN ${OPEN_JOB} OR (j.requested_by=? AND j.requested_at >= ?)) ORDER BY j.id DESC LIMIT 20`).all(a.id, user.id, since)
+    .map(({ requested_by, ...j }) => ({ ...j, mine: requested_by === user.id }));
+  return { id: a.id, code: a.code, name: a.name, kind: a.kind, type_label: TYPE.get(a.category) || null, tag: a.tag, brand: a.brand, model: a.model,
+    status: a.status, location_type: a.location_type, branch_name: a.branch_name,
+    can_report: a.status !== 'RETIRED' && !!a.active, requests };
+}
+
+function reportProblem(db, user, assetId, body = {}) {
+  if (user.role === 'SCREEN') throw new AppError(403, 'Not available on a menu screen');
+  const a = db.prepare('SELECT * FROM maint_assets WHERE id=?').get(id(assetId, 'asset'));
+  if (!a) throw notFound('Vehicle / equipment not found');
+  return M().reportScanned(db, user, a, body);
+}
+
+module.exports = { TYPES, STATUSES, ensure, nextCode, listAssets, getAsset, saveAsset, moveAsset, changeStatus, jobEvent, register, warranties, labels, findByCode, scanView, reportProblem, warrantyState };

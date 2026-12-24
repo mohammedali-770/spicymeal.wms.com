@@ -32,6 +32,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   overview tiles), today's calendar and the unread notifications, which open the conversation, entry or screen.
   Other roles get a link to their website overview. Data: `/api/notifications`, `/api/calendar`, `/api/hr/me/today`,
   `/api/branch/home`, `/api/manager/home`.
+- **Applications (administrator):** which applications the others see, as on the website. A hidden application leaves
+  everyone else's Applications tab and search, and a link to it says it is not available yet. Hiding Branch POS also
+  removes the branch's POS till tile. The list comes with `/api/me`, read again when the app returns after a minute.
 - **Maintenance:** branch, warehouse manager and driver see their requests (Open / All) and report a problem
   (kind, description, priority, vehicle or equipment; drivers must pick their vehicle). The technician gets My Jobs
   (in progress, to do, done). The supervisor gets the overview tiles, needs attention, documents to renew and mandatory
@@ -167,6 +170,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (`/books/settings`: financial year, "Paid from" accounts, category accounts, cost center branches), Bank Lines to Book
   with rules (`/books/bank-book`) and the Books Check before closing a month (`/books/check`), whose points the app words
   itself so they read in Arabic too.
+- **Money Received (accounts, the CFO and the administrator):** the website's month page (`/money-received`): a card for
+  each way customers pay, from the tills to the bank, the bank lines whose money still has to be said, the transfers sent,
+  the words that place a line and ANB's fee. Same API as the website (`/api/money-received`); links open it through
+  `moneyInRoute` in `src/lib/moneyin-core.ts`.
 - **Results and balances (Finance part 3):** Branch Results (`/books/branch-results`: each branch's costs from the books,
   sales, result, food cost), the Profit Plan (`/books/profit-plan`: budget against actual by account and month for a year,
   company or branch; the CFO sets an account's twelve monthly budgets), Supplier & Customer Balances with each one's
@@ -208,11 +215,17 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (␣ ⎵). A day opens that branch's orders (`/si/day`), a driver opens their days (`/si/driver`), and an alert opens
   its facts and follow-up (`/si/alert`). The administrator can change a branch's business-day cut-off and read LazyWait
   again from Data quality.
+- **AI (Claude)** (`/ai`, `lib/ai-core.ts`): the Daily Brief (`/ai`, CFO and administrator: the day and the language in
+  the link, "Write it now" for the administrator), Ask the ERP (`/ai/ask`, CFO and administrator: the conversation stays on
+  the phone until the app closes or "New conversation"; Claude can only read) and AI Settings (`/ai/settings`, administrator
+  only: the switches, model, monthly cap, this month's cost and the last calls; the API key is a server setting, never typed here).
 - **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
   `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
   release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
   files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+- **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
+  the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
 - **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
   Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted

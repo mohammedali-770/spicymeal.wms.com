@@ -88,8 +88,8 @@ const decorate = (j, t = today()) => {
 };
 // Costs and contractor bills are for the supervisor, accounts, CFO and administrator only. Branches, drivers,
 // managers and technicians get the job without them (applied to what leaves getJob / listJobs).
-const BILL_FIELDS = ['parts_h', 'cost_h', 'invoice_no', 'matched_at', 'matched_by', 'matched_by_name', 'request_number', 'request_status', 'request_id', 'bill_state'];
-const BILL_ACTIONS = ['MAINT_COST', 'MAINT_BILL_CHECKED', 'MAINT_BILL_UNCHECKED'];
+const BILL_FIELDS = ['paid_how', 'receipts', 'receipts_h', 'parts_h', 'cost_h', 'invoice_no', 'matched_at', 'matched_by', 'matched_by_name', 'request_number', 'request_status', 'request_id', 'bill_state'];
+const BILL_ACTIONS = ['MAINT_PAID_HOW', 'MAINT_COST', 'MAINT_BILL_CHECKED', 'MAINT_BILL_UNCHECKED'];
 const seesBills = (u) => [SUP, ACC, CFO, 'ADMIN'].includes(u.role);
 const hideBills = (j, user) => { if (!seesBills(user)) { for (const f of BILL_FIELDS) delete j[f]; for (const p of j.parts || []) delete p.unit_cost_h; } return j; };
 
@@ -176,8 +176,27 @@ const note = (db, user, jobId, text) => db.prepare('INSERT INTO maint_job_notes 
 // Job notifications carry the job number and its short title (what the requester typed) — never a cost.
 const N = () => require('./notify');
 const sups = (db) => N().roleUsers(db, SUP);
-function tellJob(db, user, to, kind, title, body, jobId) { N().notify(db, to, { kind, title, body, link: `#/maintenance/${jobId}` }, user); }
+// Roles that open maintenance jobs on the website. Anyone else (an employee who reported a problem by scanning an
+// equipment label) is sent to the equipment's own page instead, where their report and its progress show.
+const JOB_PAGE_ROLES = new Set(['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', SUP, TECH, ACC, CFO, 'ADMIN']);
+function tellJob(db, user, to, kind, title, body, jobId) {
+  const ids = [...new Set(to.filter(Boolean).map(Number))];
+  if (!ids.length) return;
+  const roles = new Map(db.prepare(`SELECT id, role FROM users WHERE id IN (${IN(ids)})`).all(...ids).map((u) => [u.id, u.role]));
+  const own = ids.filter((u) => JOB_PAGE_ROLES.has(roles.get(u)));
+  const others = ids.filter((u) => !JOB_PAGE_ROLES.has(roles.get(u)));
+  if (own.length) N().notify(db, own, { kind, title, body, link: `#/maintenance/${jobId}` }, user);
+  if (others.length) {
+    const a = db.prepare('SELECT asset_id FROM maint_jobs WHERE id=?').get(jobId)?.asset_id;
+    N().notify(db, others, { kind, title, body, link: a ? `#/assets/${a}` : null }, user);
+  }
+}
 // A contractor bill is ready for accounts once the work is finished and the cost and invoice number are in.
+/** The place a job's cost is booked at (branch or warehouse). */
+const bookLoc = (j) => (j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {});
+const RECEIPT_SELECT = `SELECT m.id, m.code, m.move_date, m.description, m.receipt_no, m.amount_h, m.vat_h, m.amount_h - m.vat_h AS net_h, m.maint_job_id, b.name AS box_name
+  FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id LEFT JOIN gl_accounts a ON a.id=m.account_id WHERE m.kind='EXPENSE' AND m.status='POSTED' AND (a.id IS NULL OR a.type<>'ASSET')`;
+const jobReceipts = (db, jid) => db.prepare(`${RECEIPT_SELECT} AND m.maint_job_id=? ORDER BY m.move_date, m.id`).all(jid);
 const billRow = (db, jid) => db.prepare('SELECT id, number, status, contractor_id, cost_h, invoice_no, matched_at FROM maint_jobs WHERE id=?').get(jid);
 const billReady = (r) => !!(r && r.contractor_id && r.cost_h != null && r.invoice_no && ['DONE', 'CLOSED'].includes(r.status) && !r.matched_at);
 function tellBillReady(db, user, jid, wasReady) {
@@ -199,6 +218,43 @@ function insertJob(db, user, f) {
   return jid;
 }
 
+// A voice note can stand in for the typed description, for staff who cannot type it (they speak, the supervisor
+// listens). Recorded in the browser: WebM or Ogg (Chrome, Android, Firefox) or MP4 (iPhone), at most 2 minutes.
+const VOICE_MAX_BYTES = 2_000_000;
+const VOICE_TITLE = 'Voice note';
+function readVoice(v) {
+  if (!v) return null;
+  const buf = Buffer.from(String(v).replace(/^data:[^,]*,/, ''), 'base64');
+  if (!buf.length) return null;
+  if (buf.length > VOICE_MAX_BYTES) throw new AppError(413, 'The voice note is too long: keep it under 2 minutes');
+  const at = (i, hex) => buf.length > i + hex.length / 2 && buf.subarray(i, i + hex.length / 2).equals(Buffer.from(hex, 'hex'));
+  if (at(0, '1a45dfa3')) return { buf, mime: 'audio/webm', ext: 'webm' };
+  if (at(0, '4f676753')) return { buf, mime: 'audio/ogg', ext: 'ogg' };
+  if (at(4, '66747970')) return { buf, mime: 'audio/mp4', ext: 'm4a' };
+  throw bad('That is not a voice note');
+}
+function saveVoice(db, jid, voice, seconds) {
+  if (!voice) return;
+  const name = `voice-${jid}-${require('node:crypto').randomBytes(8).toString('hex')}.${voice.ext}`;
+  require('./filestore').putFile(db, name, voice.buf);
+  const s = Math.round(Number(seconds));
+  db.prepare('UPDATE maint_jobs SET voice_file=?, voice_mime=?, voice_seconds=? WHERE id=?').run(name, voice.mime, s > 0 && s < 600 ? s : null, jid);
+}
+// the problem in words, or "Voice note" when it was only spoken
+function titleOf(body, voice) {
+  const t = str(body.title, 150);
+  if (t) return t;
+  if (voice) return VOICE_TITLE;
+  throw bad('Describe the problem in a few words, or record a voice note');
+}
+function getVoice(db, user, jobId) {
+  const j = loadJob(db, user, jobId);
+  if (!j.voice_file) throw notFound('No voice note on this job');
+  const f = require('./filestore').readFile(db, j.voice_file);
+  if (!f) throw notFound('The voice note is missing');
+  return { ...f, mime: j.voice_mime || 'audio/webm' };
+}
+
 function createJob(db, user, body) {
   scope(user);
   if (user.role === TECH) throw new AppError(403, 'Technicians cannot open jobs — ask the supervisor');
@@ -206,8 +262,8 @@ function createJob(db, user, body) {
   const category = String(body.category || '');
   if (!CAT.has(category)) throw bad('Choose a category');
   const priority = PRIORITIES.includes(body.priority) ? body.priority : 'NORMAL';
-  const title = str(body.title, 150);
-  if (!title) throw bad('Describe the problem in a few words');
+  const voice = readVoice(body.voice);
+  const title = titleOf(body, voice);
   const kind = isSup(user) && body.kind === 'MANDATORY' ? 'MANDATORY' : 'REQUEST';
   return db.tx(() => {
     const loc = resolveLocation(db, user, body);
@@ -216,11 +272,32 @@ function createJob(db, user, body) {
     if (isSup(user)) { f.tech_id = techId(db, body.tech_id); f.contractor_id = contractorId(db, user, body); }
     if (body.document_id && isSup(user)) f.document_id = id(body.document_id, 'document');
     const jid = insertJob(db, user, f);
+    saveVoice(db, jid, voice, body.voice_seconds);
     const number = db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(jid).number;
     if (body.asset_down && f.asset_id) A.jobEvent(db, user, { id: jid, number, asset_id: f.asset_id }, 'DOWN');   // reported as stopped working
     if (kind === 'REQUEST' && !isSup(user)) tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name}`, jid);
     if (f.tech_id) tellJob(db, user, [f.tech_id], 'REQUEST', `Job assigned to you: ${number}: ${title}`, null, jid);
     return getJob(db, user, jid);
+  });
+}
+
+// A problem reported from an equipment label (QR) by anyone who signs in, an employee's own login included: the
+// label proves they stand next to it, so the request is made where the register keeps it. The supervisor gets it
+// like any other request.
+function reportScanned(db, user, asset, body) {
+  if (asset.status === 'RETIRED' || !asset.active) throw bad('This has been retired and is no longer looked after');
+  const voice = readVoice(body.voice);
+  const title = titleOf(body, voice);
+  return db.tx(() => {
+    const f = { kind: 'REQUEST', category: asset.kind === 'VEHICLE' ? 'VEHICLE' : 'HARDWARE', priority: body.asset_down ? 'HIGH' : 'NORMAL', title,
+      description: str(body.description, 2000), location_type: asset.location_type, branch_id: asset.location_type === 'BRANCH' ? asset.branch_id : null,
+      asset_id: asset.id, requested_by: user.id, due_date: null, tech_id: null, contractor_id: null };
+    const jid = insertJob(db, user, f);
+    saveVoice(db, jid, voice, body.voice_seconds);
+    const number = db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(jid).number;
+    if (body.asset_down) A.jobEvent(db, user, { id: jid, number, asset_id: asset.id }, 'DOWN');
+    tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name} (scanned the label of ${asset.code || asset.name})`, jid);
+    return { id: jid, number };
   });
 }
 
@@ -265,6 +342,8 @@ function getJob(db, user, jobId) {
   if (j.document_id) j.document = db.prepare('SELECT id, doc_type, title, reference_no, expires_on FROM maint_documents WHERE id=?').get(j.document_id);
   j.parts = jobParts(db, j.id);
   j.parts_h = j.parts.reduce((a, p) => a + p.quantity * (p.unit_cost_h || 0), 0);
+  j.receipts = jobReceipts(db, j.id);
+  j.receipts_h = j.receipts.reduce((a, r) => a + r.net_h, 0);
   const sup = isSup(user);
   const mineTech = user.role === TECH && j.tech_id === user.id;
   const locked = !!billLock(j);
@@ -279,6 +358,7 @@ function getJob(db, user, jobId) {
     note: !['REJECTED', 'CANCELLED'].includes(j.status) && ![ACC, CFO].includes(user.role),
     parts: sup && ['ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(j.status),
     cost: (sup || user.role === ACC) && !['REJECTED', 'CANCELLED'].includes(j.status) && !locked,
+    paid: user.role === ACC && !j.contractor_id && j.cost_h != null && !['REJECTED', 'CANCELLED'].includes(j.status),
     check: user.role === ACC && !!j.contractor_id && j.cost_h != null && ['DONE', 'CLOSED'].includes(j.status) && !j.request_status,
   };
   return hideBills(j, user);
@@ -312,6 +392,7 @@ function updateJob(db, user, jobId, body) {
       const c = contractorId(db, user, body);
       if (c !== j.contractor_id) {
         if (j.request_status || j.matched_at) throw conflict('The contractor bill is already checked / requested — cannot change the contractor');
+        if (c && jobReceipts(db, j.id).length) throw conflict('Petty cash receipts are linked to this job. Ask accounts to remove them first.');
         set.contractor_id = c; changes.push(`contractor → ${c ? db.prepare('SELECT supplier_name n FROM suppliers WHERE id=?').get(c).n : 'none'}`);
       }
     }
@@ -421,6 +502,34 @@ function setJobCost(db, user, jobId, { cost, invoice_no }) {
     db.prepare('UPDATE maint_jobs SET cost_h=?, invoice_no=? WHERE id=?').run(c, inv, j.id);
     tellBillReady(db, user, j.id, was);
     audit(db, user, 'MAINT_COST', 'maint_job', j.id, `${j.number} cost ${j.cost_h == null ? '—' : (j.cost_h / 100).toFixed(2)}→${c == null ? '—' : (c / 100).toFixed(2)}${inv ? ` (invoice ${inv})` : ''}`);
+    return getJob(db, user, j.id);
+  });
+}
+
+/** Petty cash spending accounts can link to a job of our own staff: what is linked already, and what no job has yet. */
+function paidChoices(db, user, jobId) {
+  if (user.role !== ACC) throw new AppError(403, 'Only accounts can say how a job was paid');
+  const j = getJob(db, user, jobId);
+  return db.prepare(`${RECEIPT_SELECT} AND (m.maint_job_id=? OR m.maint_job_id IS NULL) ORDER BY CASE WHEN m.maint_job_id IS NULL THEN 1 ELSE 0 END, m.move_date DESC, m.id DESC LIMIT 200`).all(j.id);
+}
+/** How the cost of a job with no contractor was paid: OWED (not yet, or from the bank), PETTY (petty cash receipts) or NONE (no money was paid). */
+function setJobPaid(db, user, jobId, { how, move_ids }) {
+  if (user.role !== ACC) throw new AppError(403, 'Only accounts can say how a job was paid');
+  if (!['OWED', 'PETTY', 'NONE'].includes(how)) throw bad('Choose how it was paid');
+  return db.tx(() => {
+    const j = getJob(db, user, jobId);
+    if (j.contractor_id) throw conflict('A contractor bill is paid through a payment request');
+    if (!j.can.paid) throw conflict('Enter the cost first');
+    const ids = how === 'PETTY' ? [...new Set((Array.isArray(move_ids) ? move_ids : []).map((x) => id(x, 'receipt')))] : [];
+    if (how === 'PETTY' && !ids.length) throw bad('Choose the petty cash receipts that paid for this job');
+    const rows = ids.map((x) => db.prepare(`${RECEIPT_SELECT} AND m.id=?`).get(x));
+    if (rows.some((r) => !r)) throw bad('Petty cash receipt not found');
+    const taken = rows.find((r) => r.maint_job_id && r.maint_job_id !== j.id);
+    if (taken) throw conflict(`Receipt ${taken.code} already pays for another job`);
+    db.prepare('UPDATE pc_moves SET maint_job_id=NULL WHERE maint_job_id=?').run(j.id);
+    for (const x of ids) db.prepare('UPDATE pc_moves SET maint_job_id=? WHERE id=?').run(j.id, x);
+    db.prepare('UPDATE maint_jobs SET paid_how=? WHERE id=?').run(how === 'OWED' ? null : how, j.id);
+    audit(db, user, 'MAINT_PAID_HOW', 'maint_job', j.id, `${j.number} ${how === 'PETTY' ? `paid from petty cash: ${rows.map((r) => r.code).join(', ')}` : how === 'NONE' ? 'no money was paid for this cost' : 'still to be paid, or paid from the bank'}`);
     return getJob(db, user, j.id);
   });
 }
@@ -782,7 +891,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, reportScanned, getVoice, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
   listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

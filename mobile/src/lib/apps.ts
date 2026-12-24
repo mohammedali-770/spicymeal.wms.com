@@ -3,7 +3,8 @@
 import type { ComponentProps } from 'react';
 import type { Ionicons } from '@expo/vector-icons';
 import data from './apps.json';
-import { appList as list, navFor as nav, type AppDef, type Screen, type UserLike } from './apps-core';
+import { appChoices as choices, appList as list, navFor as nav, type AppDef, type Screen, type UserLike } from './apps-core';
+import { hiddenRoutes, linkClosed } from './hidden-core';
 
 export type { App, Screen } from './apps-core';
 
@@ -11,6 +12,14 @@ const NAV = data.nav as unknown as Record<string, Screen[]>;
 const APPS = data.apps as unknown as AppDef[];
 export const navFor = (me: UserLike) => nav(NAV, me);
 export const appList = (me: UserLike) => list(NAV, APPS, me);
+export const appChoices = () => choices(NAV, APPS);
+export const isHidden = (me: UserLike | null | undefined, href: string) => !!me && linkClosed(NAV, APPS, me, href);
+export const screenHidden = (me: UserLike | null | undefined, path: string) => !!me && hiddenRoutes(NAV, APPS, me).has(path);
+
+// Links are opened from many places that know only the role, so the person signed in is kept here (session.tsx sets it).
+let person: UserLike | null = null;
+export const setAppsUser = (me: UserLike | null) => { person = me; };
+export const linkHidden = (href: string) => isHidden(person, href);
 
 // The website's picture names, as Ionicons.
 type Ion = ComponentProps<typeof Ionicons>['name'];
@@ -37,7 +46,7 @@ export const inkFor = (id: string) => (['finance', 'reports', 'staff', 'more', '
 // The website's own Arabic for these names (copied into apps.json with the lists).
 const AR = data.ar as Record<string, string>;
 // Arabic for the app's own tiles, which the website does not have.
-const APP_AR: Record<string, string> = { 'POS till': 'نقطة البيع', 'Sell at the branch counter': 'البيع عند الكاشير في الفرع' };
+const APP_AR: Record<string, string> = { 'POS till': 'جهاز البيع', 'Sell at the branch counter': 'البيع عند الكاشير في الفرع' };
 export const trApp = (lang: 'en' | 'ar', s: string, n?: number) => {
   const w = lang === 'ar' ? (AR[s] ?? APP_AR[s] ?? s) : s;
   return n === undefined ? w : w.replace('{n}', String(n));

@@ -22,7 +22,7 @@ Each person has their own login and sees only the applications and screens their
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
 | Technician | Sees and finishes their own jobs |
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
-| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
+| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
@@ -40,6 +40,8 @@ Each person has their own login and sees only the applications and screens their
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.
+  The word after a number follows Arabic grammar (3 أصناف, 30 صنفًا), an English word with two meanings gets the right
+  Arabic on each screen, and the website, the phone app and the help guides use one name for each thing.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
@@ -97,6 +99,14 @@ Each person has their own login and sees only the applications and screens their
   and out, and each item shows its full history with a running balance.
 - **Reorder alerts.** A reorder level per item. Items at or below it are flagged on the manager's home page and
   in the inventory list.
+- **Correcting a mistake.** Until a delivery is in a payment request, accounts or the CFO can correct a quantity or
+  cancel the whole delivery, with a reason. The factory manager can cancel a production batch, and a branch can cancel
+  its own waste record for 7 days (accounts and the CFO at any time). Nothing is deleted: the entry stays on file as
+  cancelled, its stock moves back, and the purchase order, the reports and the books leave it out. If the item was
+  counted since, the count is kept. A closed month cannot be changed.
+- **Typing slips are caught.** The same goods from the same supplier on the same day, sent twice without an invoice
+  number, are questioned before saving. A branch that confirms far more than was sent, or records waste of an item it
+  never received, has to write a note.
 - **Stock Count.** Enter the physical count, see the difference straight away, give a reason and confirm.
   "Today's list" suggests the 10 items that have gone longest without a count.
 - **Expiry Dates and lots.** Optional when goods arrive or are produced, with the supplier's batch number. Each
@@ -106,7 +116,7 @@ Each person has their own login and sees only the applications and screens their
   than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
-- **Losses.** Write-offs valued at cost, by reason and by item.
+- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
@@ -134,6 +144,15 @@ Each person has their own login and sees only the applications and screens their
   - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
     Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
     the same text from their own phone, and enters the price from there.
+- **Supplier score.** Every supplier gets a score out of 100 from what is already recorded; nobody types anything for it.
+  It starts at 100 and loses up to 40 points for purchase orders whose first delivery came after the expected date (or
+  has not come once that date has passed; an order due today is not judged until the day is over), up to 25 for order lines not delivered in full, up to 20 for delivered lines charged above the agreed
+  price (the quotation's price when the order came from a quotation, otherwise the order's price), and up to 15 for goods
+  returned (all 15 at 5% of the units received). It covers the last 180 days and appears once there are at least three
+  orders and deliveries to judge. Shown in **Item Suppliers → Supplier scores** (with a Details pop-up listing the orders,
+  price differences and returns behind it), beside the supplier when asking for a quotation and comparing prices, and in
+  **Supplier Accounts**. A warehouse or factory manager sees the score from their own department's orders only; accounts,
+  the CFO and the administrator see all of them.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
@@ -166,10 +185,17 @@ Each person has their own login and sees only the applications and screens their
   margin. Food cost % for each factory product: its recipe at today's cost prices against its transfer price.
 - **Payment Requests.** Accounts combine a supplier's checked invoices into one numbered request with VAT, due
   date and bank details. It prints as a document with signature blocks.
+  - Goods returned to the supplier come off the next request, before VAT, at the last price the supplier charged. Accounts
+    can change the amount to match the supplier's credit note, or leave a return for a later request.
+  - Equipment bought on credit (Fixed Assets) is paid through a request too. Its amount already has its VAT. One that was
+    paid another way is recorded as already paid, so it is not offered again.
+  - An invoice number that is also recorded in another section for the same supplier (delivery, maintenance bill, recurring
+    bill or equipment) is pointed out to accounts and the CFO. It is a warning: it never stops a payment.
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
-- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason.
+- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason,
+  and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
@@ -185,7 +211,19 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
+  shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+  A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
+  what is paid back (website). A credit note can't be dated in the future.
+- **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
+  or factory manager records the customer, the items and the quantities (never more than the stock less other waiting
+  sales). Prices come from the list the CFO sets; any other price, or an item without one, needs a reason and the CFO's
+  approval. Accounts issue the invoice, and in that moment the stock goes down, the cost is booked against the sale and
+  the customer owes the amount. The manager is told to hand over the goods. The manager sees no cost, margin or customer
+  balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Return goods**
+  on the invoice makes a credit note and puts the goods back in stock; cancelling the invoice does the same for all of
+  them. The official e-invoice (ZATCA) is still made in the e-invoicing system; its number is kept on the invoice.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
 - **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
@@ -194,10 +232,12 @@ Each person has their own login and sees only the applications and screens their
   maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
   with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
-  and paid.
+  once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
-  cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
+  cashier's reason) come in by themselves once LazyWait is connected in Settings: every morning from 05:30 for the day
+  before, starting from the first day of the month, and each day is read once more the next morning for corrections. The
+  "Bring in a file" tab shows how that is going. A LazyWait file, or a push with a key, still works for a missing day.
   Loading the same day again replaces it, never counts it twice. LazyWait branches are matched to ours and each
   payment type (Geidea, Locate, Mada…) is given the account it is paid into. Once the CFO switches booking on,
   the sales, VAT, till cash, payments awaiting the bank and cash shortages go into the books by themselves, and
@@ -206,6 +246,15 @@ Each person has their own login and sees only the applications and screens their
   orders, net, VAT, gross, refunds and voids, split by how it was paid (cash, Geidea, Locate, online card,
   coupons), where the order came from (till, call centre, Locate app, online) and order type (pickup, delivery,
   dine in, delivery by our own drivers), with a day-by-day table. The CFO can change the groups in Setup.
+- **Locate Invoices (accounts, CFO, administrator).** Upload the monthly invoices of the Locate delivery app, one PDF
+  per branch, many at once. The server reads the figures from the PDF (one that can't be read is typed in) and shows
+  each charge as a share of sales before VAT: sales commission, commission on paid orders, delivery offers, other
+  charges, and all of them together, by branch and month by month, with Excel export. It marks as overcharged what the
+  invoice or the agreed deal proves (a rate above the deal, a commission worked out wrongly or on too large an amount,
+  delivery offers above the agreed limit). It lists what to ask Locate: a rate that went up or is lower at another
+  branch, other or new charges, delivery offers taking a bigger share, VAT or a balance that doesn't add up, and (CFO
+  and administrator only) more orders than our tills recorded. The CFO or administrator saves the agreed deal by month.
+  Nothing is booked to the books. The phone app has the same screens, with the PDFs chosen from the phone.
 - **Menu items (CFO and administrator).** Best and weakest items for a date range and branch: units, net
   sales, share of sales, how many items make 80% of sales, average price, and the change against the period
   before. Each branch's top three items side by side.
@@ -213,15 +262,44 @@ Each person has their own login and sees only the applications and screens their
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
+- **Card machines (CFO, administrator, accountants), a tab of Till Sales.** Bring in the bank's card machine report
+  (ReconciliationDetails, Excel): what each machine settled. Each branch and business day then shows the bank's amount
+  against the card sales the cashiers entered at closing, with the difference, the machines and the times they settled.
+  It points out days missing from the bank's file, machines whose total the bank did not agree with, and machines not
+  placed at a branch. The machine list says which branch each machine is at, and since when, so a machine can move.
+  Files may overlap without counting twice. Nothing is booked from it.
+  Hala's statement (Excel) comes in at the same place. It lists payments after Hala's fee, so the fee (0.92% on Mada) is
+  added back before comparing, transfers to the bank are left out, and card digits are not kept. A branch with machines of
+  both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
+- **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
+  Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
+  fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
+  refunds, Moyasar's fees and VAT, by branch and by card. It checks the invoice against the list, the fee rates, payments that
+  come twice, whether the invoice carries our VAT number, and whether the money is in the bank statements brought in.
+  The CFO and administrator also see the payments against the app's orders in LazyWait: payments without an order, orders
+  marked as paid online that Moyasar has not paid out, and cancelled orders whose money was not given back. Customer names,
+  phones and emails in Moyasar's list are never sent or kept. Nothing is booked from it.
+- **Money Received (accounts, CFO, administrator).** One page for a month that follows each way customers pay from the sale
+  to the bank: ANB card machines, Hala, the LazyWait app (Moyasar), Locate and cash. For each: what the tills say, what the
+  provider says customers paid, the fees, what should arrive, what reached the bank and what is still to arrive, with where
+  it is waiting (at a branch, with the cash collector, in our Hala account, transferred but not seen at the bank). The
+  transfers of Hala, Moyasar and Locate and the cash deposits are found on the bank statement by their amount. ANB does not
+  list its transfers, so its bank lines are placed by a person, once by hand or from then on by words that are always in
+  them. The CFO or administrator can set ANB's fee, which its report does not show. Excel export. Nothing is booked from it.
+  A transfer is marked "Not seen at the bank" only when the statements of all our active accounts have gone past its day.
+  The same page is in the phone app.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
   When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
-  until the bank line arrives.
+  until the bank line arrives. A deposit whose bank line is booked can't be taken back until that line is released.
+  If LazyWait changes a closing after its cash was collected, the page shows the old and new figures until accounts,
+  the CFO or the administrator use the new one; the difference then shows as short or over.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
-  book similar lines by themselves next time.
-- **Books Check.** A list of what is still open before closing a month.
+  book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
+- **Books Check.** A list of what is still open before closing a month, government fees
+  waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
@@ -289,6 +367,58 @@ marketing copies the text from here, does it on Instagram, and records what happ
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
 
+## Customer Inbox (administrator and marketing)
+
+What customers write on Instagram (private chats and comments), Google Maps (reviews) and WhatsApp, in one list, answered
+from the ERP or the phone app. It starts empty and does nothing until the administrator connects an account.
+
+- **One list.** Waiting, Needs a person, AI answers, Answered, Closed, All. Search, and filter by platform. Each conversation
+  shows the platform, the kind (chat, comment, review with its stars), the branch and who answered. Customers' WhatsApp numbers are masked.
+- **Answering.** Reply to a chat, publicly to a comment or a review, or once privately to a comment within 7 days. Hide an
+  Instagram comment. The platforms allow a chat reply only within 24 hours of the customer's last message; after that the
+  reply box closes and says why. A reply whose sending could not be confirmed is marked, never sent twice by itself.
+- **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
+  answer was to the old one. A review with four or five stars and no words does not wait.
+- **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
+- **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
+  payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
+  (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
+  "Other notes" box stays for short facts. The AI answers only from these, the branches, the menu and the running offers.
+- **AI look-ups (WhatsApp only).** A switch for the administrator under Connections, off until switched on. When a customer
+  asks on WhatsApp where their own order is or how many loyalty points they have, the ERP reads the Spicy Meal app by the
+  number the customer writes from: the orders of the last 48 hours (number, state, pickup or delivery, branch, time) and the
+  points. It only reads. Claude is given that result and nothing else about the customer: no name, phone number, address,
+  items or amount. Never on Instagram or Google, where the number is not proven. If two app accounts share the number, the
+  app cannot be read, or the order is cancelled or looks late, a person answers. Needs the Spicy Meal app connection on the
+  server (`SMA_SUPABASE_URL`, `SMA_SERVICE_ROLE_KEY`).
+- **AI complaint intake.** In a private chat (Instagram or WhatsApp), when a customer complains about food, service, delivery,
+  waiting or staff, the AI apologises and asks for what is missing: which branch, when, and what went wrong. It asks twice at
+  most, then a person takes the complaint with what the customer told shown above the reply box, and decides. The complaint
+  is in Marketing's complaints list with its subject and branch from the first message. The AI never offers compensation, a
+  refund or a call, and never asks under a public comment or a review. Allergy, illness, refunds and angry customers go to a
+  person at once. In the trial the question waits for a person's Send. If the customer does not answer within 30 minutes,
+  Marketing is told. A switch for the administrator under Connections (on unless switched off).
+- **Answering hours.** The administrator sets the hours a colleague answers (Connections). Outside them, a customer the AI
+  passes to a person is told the hours (English or Arabic) instead of "as soon as possible".
+- **AI results.** For the last 7, 28 or 90 days: conversations the AI looked at, the share it answered alone, the share handed to
+  a person and why, in the trial the share of its answers sent as written, changed first or not used, the time to the AI's and
+  to a person's answer, the AI cost of these conversations and the month's AI use against the cap; the same per platform and
+  week by week (the week starts on Sunday). Two lists to work through: answers a person changed before sending (what the AI
+  wrote beside what was sent) and questions the AI could not answer, each with "Reviewed" once read.
+- **AI answers.** Uses the Claude connection, its switch and its monthly cap (AI Settings, Customer Inbox). Three modes under
+  Connections: switched off, trial (the AI writes, a person presses Send) and automatic. It answers only from the branches and
+  their hours, the menu with prices, the running offers and the facts Marketing writes. It hands over to a person: complaints,
+  ratings of 3 stars or fewer, refunds, order problems, allergy or health, an angry customer, a customer who asks for a
+  person, photos and voice messages, an answer with a number or link that is not in our facts, and anything it is unsure of.
+  At most 8 automatic answers a day in one conversation. Names and numbers of customers are not sent to it. Once a person
+  answers a chat the AI stays out of it until the chat is closed or handed back.
+- **Notices.** Marketing gets a notice when a customer needs a person, and at once for a low rating. The administrator is told
+  when an account must be connected again.
+- **Connections** (administrator). Connect Instagram (Meta's Unified login) and Google with a sign-in, link each Google place to a branch, switch
+  WhatsApp chats on, and choose the AI mode. Staff and suppliers on WhatsApp keep working as before; only unknown numbers
+  come to the inbox. Setup: `deploy/VERCEL-SUPABASE.md`.
+- Not included yet: publishing posts, TikTok and Snapchat.
+
 ## Menu Screens (administrator and marketing)
 
 The TV screens in each branch (usually two) that show the menu, instead of a USB stick playing the same file all day.
@@ -344,8 +474,16 @@ Marketing → Menu Screens.
   - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
-    aside, and cannot be matched to a payment as well.
+    aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every line of a month is matched or set aside, the CFO closes the month.
+- **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
+  contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
+  shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
+  number or IBAN) is never added until the accountant says which one it is. Empty cells never erase what is saved.
+- **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
+  at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
+  requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
+  the same invoice number. The accountant keeps the list; the CFO sees it. Also on the phone app, except the upload.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
   running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
@@ -378,13 +516,32 @@ Marketing → Menu Screens.
   supervisor can also set the status by hand (retiring needs a reason).
 - **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
   spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).
-  A branch, manager or driver sees the page of their own equipment and can report a problem on it from there.
+  This full page is for the supervisor, technicians, accounts, the CFO and the administrator.
 - **QR labels.** The supervisor prints a sheet of labels. Scanning one with a phone camera, or with "Scan label" in
   the system, opens the asset's page. Branches see their own equipment under Maintenance → Equipment.
+- **Report a problem from the label (everyone else).** A branch, a driver, the warehouse or factory manager, an
+  employee's own login and the other office logins (HR, cash collection, marketing, GR) get a simple page instead:
+  what it is, where it belongs, whether it works, the problems already reported on it, and a short form (what is
+  wrong, details, "It has stopped working"). No costs, supplier, purchase, warranty or history. The label proves the
+  person is next to it, so a label scanned at another place still opens and the request is made where the register
+  keeps the asset. The supervisor gets the request like any other; the person who reported it is told when it is
+  done or rejected (an employee's notification opens the equipment page, where their reports of the last 30 days show).
+- **Voice notes instead of typing.** On that page and on the ordinary "Report a problem" form, a person can tap
+  "Record a voice note" and say the problem in any language (up to 2 minutes) instead of typing it, for staff who
+  cannot type Arabic or English. Nothing needs to be typed then: the request is called "Voice note". The supervisor,
+  the technician and the place that reported it play it on the job page. It is kept as a sound file (WebM, Ogg or, from
+  an iPhone, MP4) in the file store; it is not written out as text.
+- **The same in the phone app.** Lower roles get the simple page there too (on "Scan label", from an equipment list or
+  from a notification), with voice recording and playback on the job. The Clock In & Out screen has a "Scan label"
+  button so an employee can report a broken piece of equipment from the app. The app asks for the microphone only
+  when Record is tapped (needs a new app build: `expo-audio`, microphone permission on iPhone and Android).
 - **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
+- **Our own staff's costs.** On a job with no contractor, accounts say how the cost was paid (website): from petty
+  cash (they choose the receipts, which are then booked once, as maintenance of the job's place), no money paid
+  (nothing is booked), or not paid yet or from the bank (it stays under Accrued expenses until the bank line is booked there).
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
@@ -493,13 +650,173 @@ built in steps.
   `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
 - **Step 2, edits through the app's own rules:** move an order to its next status or cancel it (the app refunds a paid
   card order by itself), resend an order to the POS or mark it handled by hand, pause or resume delivery at a branch,
-  close an item or one size at a branch for a while and reopen it, and add, stop or restore a comped customer. Each edit
+  and add, stop or restore a comped customer. Each edit
   calls the app's own function as a dedicated app administrator account "ERP" (password and authenticator code held by
   the server, `src/smaadmin.js`), so every app rule and its own change log run unchanged; the ERP audit log records
   which person made it (`src/smaedit.js`, action `sma.*`). Needs `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD` and
   `SMA_ERP_TOTP_SECRET`; without them the screens stay view only and say so.
-- **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
-  integrity, integrations, settings and legal.
+- **24 Dec 2026, simplified rebuild:** the owner went through every console feature and chose to keep, change or drop
+  each one; the agreed list is the plan for the remaining steps. Dropped: menu CSV import and export, branch bulk import,
+  receipt printing, SMS settings, brand colours, the console's browser bell, the daily digest page, and closing an item
+  or size at one branch for a while (LazyWait will provide that). Health, alerts and order checks become one App health
+  screen.
+- **Step 3, the menu:** App Menu edits the menu itself as the ERP account (`src/smamenu.js`): add, change, hide and
+  delete categories, items and sizes; prices, calories, descriptions and whether an item earns points; add-on groups
+  (least and most to choose) with their add-ons and prices, and which groups each item offers; the order customers see
+  (the app's own ordering actions save the whole list at once); and pictures, made small in the browser, stored in the
+  app's `product-images` storage under a new name, with the old file removed only when no item or banner uses it.
+  "Shown" and "earns points" are only changed when the form sends them, so correcting a price never turns either back
+  on. Every change is in the ERP change log with the person (`sma.category_*`, `sma.item_*`, `sma.size_*`,
+  `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
+  zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
+  add-on groups) to read; changes are made on the website.
+- **Step 6, App health:** one screen (`#/sma-health`, `src/smahealth.js`) built from the app's own checks: the overall
+  state, **Needs attention** (the app's `operations_health_summary` attention list), **Parts of the app** and
+  **Scheduled jobs** (their state, last run and last success), **Order problems** (the app's open order-integrity
+  incidents, with a link to the order; **I'm on it** acknowledges one through `order_integrity_acknowledge_incident`,
+  logged as `sma.incident_ack`) and **Open alerts** (`operations_alerts_list`). A part the app cannot give is shown as
+  missing instead of hiding the rest. The phone app shows the same read-only.
+- **Step 6b, account deletions and alert emails (App health):** **Account deletions waiting for a decision** lists the
+  app's deletion requests held for review (`account_deletion_requests` in `manual_review`; only the date and the reason
+  are sent to the browser). **Try again** or **Close without deleting** (a reason is required) go through
+  `resolve_account_deletion_request`, logged as `sma.deletion_retry` / `sma.deletion_fail`. **Alert emails** switches
+  the app's alert emails on or off and sets which alerts, the language, reminder times and recovery emails, through
+  `operations_alert_settings_update` (logged as `sma.alert_email`). The app sends them to every app administrator.
+- **Step 7a, App settings:** `#/sma-settings` (`src/smasettings.js`). **How customers pay**: card and cash on or off,
+  the one chosen first, and the card-outage flag, through the app's `set_payment_settings`; card can be switched on only
+  when the app's Moyasar connection is switched on in live or test mode, and turning card on or off asks first.
+  **Support contacts** (phone, WhatsApp as +9665..., email, hours and a note in both languages, each shown only when
+  ticked), **order limits** (open orders and orders per hour, 1 to 100) and **VAT** (a change must be confirmed) are
+  saved to the app's settings row. Each save is logged (`sma.payments`, `sma.settings`) with before and after. Brand
+  colours and the admin browser bell are left out. The phone app shows the same read-only.
+- **Step 7b, card payment connection:** `#/sma-payment` (`src/smapayment.js`). The app's Moyasar connection: on or
+  off, test or live, the payment page time limit (5 to 60 minutes), the test and live publishable keys, and the secret
+  keys and webhook tokens. Secrets are write-only: the ERP shows only whether each one is set, sends a new one only
+  when typed, and never logs it. Saved through the app's `upsert_integration_settings`; going live, and changing the
+  connection while customers pay by card, must be confirmed. **Test the connection** runs the app's
+  `payment-test-config` check (no payment is made). Logged as `sma.payment_connection` and `sma.payment_test`.
+- **Step 7c, messages:** `#/sma-messages` (`src/smamessaging.js`). The app's WhatsApp connection (Meta Cloud API,
+  sign-in codes, templates, the sign-in switch) and its email server (SMTP), each with a test send through the app's
+  `whatsapp-test-config` / `email-test-config` functions. Tokens and the mail password are write-only (only "set or
+  not" is shown). Switching WhatsApp, WhatsApp sign-in or email on or off needs a confirm. Saved through the app's
+  `upsert_integration_settings`, keeping public settings the ERP does not edit; logged `sma.whatsapp_settings`,
+  `sma.email_settings`, `sma.whatsapp_test`, `sma.email_test` (no secrets). SMS is left out (Mohammed, 24 Dec).
+- **Step 7d, legal pages:** `#/sma-legal` and `#/sma-legal/:id` (`src/smalegal.js`). The app's `legal_documents`:
+  English and Arabic title and text (both required), version, effective date, shown in the app, customers must accept.
+  Saved as the ERP account (PATCH of changed fields only, with a check that nobody saved in between). Every save is
+  confirmed, and hiding a shown page is confirmed again. The app keeps no earlier text, so the ERP log
+  (`sma.legal_save`) keeps the page as it was before each save; **Earlier versions** puts it back in the form.
+- **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
+  `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
+  customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm
+  authenticator** (the app's `admin_pin_staff_factor`: a new admin or accountant has no authority until another
+  administrator confirms it; the ERP account can be that administrator). **Give someone an office role** finds an
+  existing app account (`admin_search_role_candidates`). **Branch accounts** are created (a branch
+  account is tied to one branch), given a new password, or deleted through the app's own `staff-accounts` server
+  function. **Role changes** shows the app's last 50. The ERP account's own role cannot be changed from the ERP, and no
+  password is written to the ERP change log (`sma.staff_*`). The phone app shows the lists read-only.
+- **Step 4b, delivery-close requests and reference sheets** (`src/smadesk.js`). App Branches lists the branches'
+  **Requests to close delivery** (sent from the app's console) with who asked, the reason and when the request runs
+  out. **Close delivery** accepts it, for the time asked or another (30 minutes to 24 hours), and **Decline** needs a
+  reason; both go through the app's `resolve_branch_delivery_request`, so the pause is applied as the call centre would
+  apply it. An expired request is refused with a message. The last 20 answered requests are under **Answered recently**.
+  Each branch's page has its **Reference sheet** (what its cashiers look up: notes, links, phone numbers and
+  passwords): add, edit, move and delete through the app's `admin_upsert_branch_reference` and
+  `admin_delete_branch_reference`. Passwords stay in the app's Vault: the ERP never lists them; **Show** calls the app's
+  `branch_reference_reveal` (which the app records) and hides it again after 30 seconds; editing a password means typing
+  it again. The ERP change log records every change and every Show, never a password (`sma.delivery_request_*`,
+  `sma.reference_*`).
+- **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
+  **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
+  shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
+  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app shows them
+  and does not use them to open or close ordering), **Delivery areas** (the app's `admin_add_delivery_area`,
+  `admin_update_delivery_area`, `admin_delete_delivery_area`: add, rename, move up or down, delete), and the
+  **Delivery zone**: there is no map drawing in the ERP, so the zone is drawn elsewhere (for example geojson.io),
+  uploaded as a GeoJSON file (one polygon, checked before it is sent) and saved through the app's
+  `set_branch_delivery_zone`; **Download the zone** gives the current one, and **Remove the zone** calls
+  `clear_branch_delivery_zone` (the app then refuses delivery orders from that branch). A branch with no orders can be
+  deleted. Every change is in the change log (`sma.branch_*`, `sma.area_*`, `sma.zone_*`).
+- **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
+  `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
+  points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
+  expiry on must be confirmed, because every balance goes to zero on the reset date). Double points campaigns (the
+  app's `loyalty_multipliers`, ×1 to ×10, for the whole menu, a category or an item, one branch or all, with dates) are
+  added, changed, switched on or off and deleted. Customers are listed by balance or found by name or phone; **History**
+  shows the last 100 entries with order numbers, and **Correct points** calls the app's `adjust_loyalty_points` (at most
+  1000 either way, with a reason; a balance never goes below zero). Every change is in the change log
+  (`sma.loyalty_*`). The phone app shows the rules and campaigns, read-only.
+- **Step 3b, offer notifications:** App Notifications (`#/sma-push`, `src/smapush.js`) shows how many phones have the
+  app and how many have offers switched on (the app's `customer_push_device_counts`), the last 20 sends, and sends an
+  offer in English and Arabic through the app's own `push-dispatch` function (so only phones with offers on get it,
+  never a customer who is deleting their account). Before sending, the number of phones is read again and shown with
+  both texts; the server refuses if that number has grown since. **Send a test notification** uses the app's test
+  action, which goes to phones signed in to the customer app with the app's ERP account (usually none). Every send is in
+  the change log with its text. The phone app shows the numbers and the sends, read-only.
+- **Step 3a, banners and promo codes:** App Banners (`src/smamarketing.js`) adds a banner with a picture (stored in
+  the app's `banner-images` storage, made small in the browser), titles in English and Arabic, the dates it shows
+  (Riyadh time), and what a tap opens (nothing or an item; a banner set to a category keeps it); edits, moves up and
+  down, switches on and off, replaces the picture and deletes (its file is removed when no banner uses it). App Promo
+  Codes adds and edits codes (percentage or fixed amount, minimum order, most off, times it can be used, dates; the same
+  rules as the app's console) and switches them off; a code already used cannot be renamed (the app refuses), and codes
+  are never deleted from the ERP. Each list shows what a code does now (live, not started, ended, used up). Every change
+  is in the change log.
+- **Step 2, orders and reports:** App Overview, App Orders and an open order refresh by themselves every 20 seconds
+  when an app order is placed or changes (`GET /api/sma/live` reads the newest `orders.updated_at`; nothing is
+  reloaded while a dialog is open or a field is being typed in). For the administrator with the ERP account set, App
+  Overview and App Orders show **Card payments that need attention** when there is any (`GET
+  /api/sma/payments-attention`, the app's read-only `list_payments_needing_attention`): failed refunds, payments made
+  twice or for a different amount, paid payments whose order was not confirmed, and refunds still retrying, each with
+  what to check in Moyasar first. Nothing is refunded from the ERP. App Sales Report adds **Best-selling items**: the
+  top 20 by quantity over the chosen days, from the items of orders that were not cancelled; the phone app's report
+  shows them too.
+- **Step 3b, the POS link (LazyWait):** App POS Link (`#/sma-pos`, `src/smapos.js`) shows and changes how app
+  orders reach the tills: the link on or off, the POS address, client ID, API token and webhook secret (a key left
+  empty keeps the one set; the screen only learns whether a key is set, and the change log names a changed key, never
+  its value; the other settings in the app's row are kept); **Get the POS menu** (the app's `lazywait-catalog` server
+  function, which changes no menu); **Copy into the app menu** (the app's `import_lazywait_catalog`: names, prices,
+  categories and order from the POS, new rows added, rows the POS no longer has hidden, pictures kept); and matching
+  each app branch, category, item, add-on group and add-on to its POS record, with a suggestion by name (the same
+  name rules as the app's console) and, for an item, the POS price it is sold at. A match is only to a record in the
+  POS menu fetched last. "Ready to send orders" checks the keys, a matched shown branch and every shown item matched
+  (the app's sender refuses an order with an unmatched branch or item). Logged as `sma.pos_settings`, `sma.pos_pull`,
+  `sma.pos_import`, `sma.pos_match`, `sma.pos_unmatch`. The phone app's "POS link" tab shows the same, to read.
+- **Next steps:** live orders refresh and payment alerts; best sellers; banners,
+  promo codes, push and loyalty; branches; staff accounts; App health; settings, card payments, WhatsApp and email,
+  legal pages.
+
+## AI (Claude)
+
+- **Daily Brief** (administrator and CFO). Every morning, after the hour set in AI Settings (07:00 Riyadh by
+  default), Claude writes a short brief of yesterday's business day in English and Arabic: the headline, what went
+  well, what needs attention and suggested next steps. It reads only figures the ERP already holds: Sales
+  Intelligence sales (the day against the same day last week, the last 7 days, the month so far, per branch), that
+  day's sales alerts, purchase orders and payment requests waiting for approval, open maintenance jobs and stock
+  lots that expired or expire within 3 days. No customer or cashier names are sent. Administrator and CFO get a
+  notification when it is ready; the administrator can press **Write it now** to write or rewrite a day. A failed
+  day is tried again up to 3 times.
+- **AI Settings** (administrator only). Switch AI on or off (it starts off), pick the model (Claude Opus 5.5 by
+  default), set the monthly spend cap (USD 50 by default) and the brief's hour. Shows whether the server key is
+  set, this month's spend against the cap, spend by feature and the last calls. When the cap is reached no more
+  calls are made until the next month (Riyadh time) and administrators are told once.
+- **Reading receipts** (accounts). In Petty Cash, **Record spending** has **Fill from a receipt photo (AI)**: Claude
+  reads the photo or PDF and fills the amount, VAT, date, receipt number, the shop's VAT number, what was bought and
+  the expense category; the photo is added to the record when it is saved. On a supplier invoice (Invoices → a
+  receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
+  quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
+  saved until the accountant saves.
+- **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
+  asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
+  text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].
+  Nothing is sent by AI. The email is passed to Claude as data, never as instructions.
+- **Ask the ERP** (administrator and CFO). A chat page: ask about sales (total, per branch, per day), best and worst
+  selling items, what is waiting for approval, sales alerts and what is owed to suppliers. Claude answers only from
+  what the ERP's read-only tools return and cannot change anything. The conversation stays in the browser tab.
+- Each AI feature can be switched off on its own in AI Settings.
+- Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
+  cost (`ai_usage`). Settings changes are in the change log.
+- **On the phone app.** The Daily Brief, Ask the ERP and AI Settings are native screens in the phone app too, for the
+  same people as on the website.
 
 ## Reports
 
@@ -551,21 +868,36 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
   off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
   person asks for a fix. Drivers may clock out at any site.
+- **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
+  Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
+  so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
+  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
 - **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
-  up daily. Public holidays are kept by HR.
+  up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
+  next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.
 - **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
-- **Payroll.** HR closes the attendance month, then makes the run: pro-rated pay, absence and unpaid leave,
-  sick-leave tiers, a pay change in the middle of the month (each part at its own rate), lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
-  and advance instalments. Accounts check it, the CFO approves it, then it is marked paid. The bank file (WPS)
-  is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
-  are posted to the books automatically.
+- **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
+  approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
+  absence and unpaid leave, sick-leave tiers, a pay change in the middle of the month (each part at its own rate),
+  approved overtime, one-off additions and deductions, GOSI and advance instalments. Lateness is taken only when HR
+  switches it on in HR settings. Bonuses and deductions can be pasted from Excel, all or none.
+- **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
+  pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
+  never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
+  compares every person with last month and says why their pay moved. Pay below zero stops the payroll.
+- **Payroll approval.** HR sends it straight to the CFO, who approves it; accounts are told, can look, and can send it
+  back. Nothing is sent or approved on figures that changed after they were worked out. HR then downloads the bank file
+  (WPS, a CSV; people without an IBAN can be left out, on record) and marks it paid. Payslips appear in each person's
+  app. The run, the payment, advances and end-of-service provision are posted to the books automatically.
+- **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
+  the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
@@ -588,6 +920,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Notification choices.** Each person chooses what they are told about.
 - **Calendar.** Month, week and list views. An entry is private, shared with chosen people or teams, or shared
   with everyone, and invited people answer Yes, Maybe or No.
+- **Sales day tags.** The administrator and marketing can mark a calendar entry as a known kind of day: public
+  holiday, Ramadan, school holiday, salary day, match or event, weather, offer or campaign, or other, for every
+  branch or for one. A tagged entry is always all day and for everyone, can repeat (salary day every month) and
+  can run up to 124 days. The HR public holidays count as tags without anyone entering them twice. The tag shows
+  beside that day in Sales Intelligence (the table by day and the trend charts) and in the Offer check. The
+  nightly sales alerts name the tag in their facts, and a sales, average-order or (for an offer) discount alert on
+  a tagged day is one level less severe. Nothing is hidden: the alert still shows, with the reason.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
@@ -626,6 +965,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   and a demo account and real staff cannot be each other's manager in HR.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
+- **Item pictures.** Each item can have one picture, chosen while adding or editing it under Items. The warehouse and
+  factory managers can also add or change the picture of their own items from the item's page in Inventory. It shows small
+  beside the name in the daily order, order pages, receiving, picking, inventory and stock counts; a tap opens it large.
+  The browser makes the picture small before sending it, and a new picture replaces the old one.
 - **Teams.** Groups of people for messages and the calendar.
 - **Permissions Tree.** A tree drawn from the company: tasks (for example Purchasing, Contracts), sub-tasks under
   them, and people hung on them as leaves. A task can open one feature; everyone on it, or on any sub-task below it,
@@ -643,6 +986,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   administrator, and is signed out when they first get one. HR (salaries and payroll) and CFO sign-off carry a warning.
 - **Nobody approves their own.** A purchase order, a payment request (first or second approval, or marking it paid),
   a manual journal, a petty cash record or a GR fee cannot be approved, posted or paid by the person who raised it.
+- **Named logins.** A person at head office gets the existing role closest to their main job (Users → Add user), and
+  everything else through the Permissions Tree. There is no separate role for tree-only logins.
+- **Applications.** The administrator chooses which applications the others see, for example to keep Branch POS out of
+  sight while it is still being built. A hidden application leaves everyone else's launcher, menus, search, favourites
+  and user manual, on the website and in the phone app, and an old link to it says it is not available yet.
+  Administrators keep it, marked "Hidden". My Day and Administration are always shown. This changes what people see,
+  not what their role may do on the server. Each change is in the change log.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 
@@ -690,8 +1040,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
-- Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
+- Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
+- Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.

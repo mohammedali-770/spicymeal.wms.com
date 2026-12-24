@@ -1,6 +1,8 @@
 'use strict';
 // Business rules for SpicyMeal ERP. HTTP-agnostic: every function takes (db, user, input).
 
+const { putFile, readFile, removeFile } = require('./filestore');
+
 class AppError extends Error {
   constructor(status, message, data) { super(message); this.status = status; if (data) this.data = data; } // data: extra fields for the screen
 }
@@ -128,7 +130,7 @@ function itemsById(db) {
 }
 
 function listItems(db, { warehouse_id, orderableOnly = false } = {}) {
-  return db.prepare(`SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, orderable, reorder_level FROM items
+  return db.prepare(`SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, orderable, reorder_level, photo FROM items
     WHERE active=1 ${warehouse_id ? 'AND warehouse_id=?' : ''} ${orderableOnly ? 'AND orderable=1' : ''}
     ORDER BY warehouse_id, sort_order, item_code`).all(...(warehouse_id ? [warehouse_id] : []));
 }
@@ -142,6 +144,50 @@ function setItemUnit(db, user, itemId, { unit }) {
   db.prepare('UPDATE items SET unit=? WHERE id=?').run(u, itemId);
   if (before.unit !== u) audit(db, user, 'ITEM_UNIT', 'item', itemId, `${before.item_code} unit ${before.unit} → ${u}`);
   return { ok: true, unit: u };
+}
+
+// The item's picture, shown beside its name so branches and pickers know it by sight. One per item: a new one replaces the old.
+// The administrator sets it for every item, a warehouse or factory manager for their own.
+const MAX_ITEM_PHOTO = 1.5e6;
+function ownItemRow(db, user, itemId) {
+  return requireOwnItem(user, db.prepare('SELECT id, item_code, warehouse_id, photo FROM items WHERE id=?').get(id(itemId, 'item')));
+}
+function setItemPhoto(db, user, itemId, body) {
+  const it = ownItemRow(db, user, itemId);
+  const data = body && body.photo;
+  if (typeof data !== 'string' || !data) throw bad('Choose a picture');
+  const buf = Buffer.from(data.replace(/^data:[^,]*,/, ''), 'base64');
+  const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng = buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (!isJpeg && !isPng) throw bad('The picture must be a JPEG or PNG file');
+  if (buf.length > MAX_ITEM_PHOTO) throw new AppError(413, 'The picture is too large (at most 1.5 MB)');
+  const name = `item-${it.id}-${require('node:crypto').randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
+  return db.tx(() => {
+    const old = db.prepare('SELECT photo FROM items WHERE id=?').get(it.id).photo;
+    putFile(db, name, buf);
+    db.prepare('UPDATE items SET photo=? WHERE id=?').run(name, it.id);
+    audit(db, user, 'ITEM_PHOTO', 'item', it.id, `Item ${it.item_code}: picture ${old ? 'replaced' : 'added'}`);
+    if (old) removeFile(db, old);
+    return { ok: true, photo: name };
+  });
+}
+function removeItemPhoto(db, user, itemId) {
+  return db.tx(() => {
+    const it = ownItemRow(db, user, itemId);
+    if (!it.photo) throw notFound('This item has no picture');
+    db.prepare('UPDATE items SET photo=NULL WHERE id=?').run(it.id);
+    audit(db, user, 'ITEM_PHOTO', 'item', it.id, `Item ${it.item_code}: picture removed`);
+    removeFile(db, it.photo);
+    return { ok: true };
+  });
+}
+// Anyone who sees items may see their pictures. The address carries the picture's name (?v=…), which changes with
+// every new picture, so a phone keeps each one and does not ask for it again.
+function getItemPhoto(db, itemId) {
+  const it = db.prepare('SELECT photo FROM items WHERE id=?').get(id(itemId, 'item'));
+  const f = it?.photo && readFile(db, it.photo);
+  if (!f) throw notFound('This item has no picture');
+  return { ...f, mime: it.photo.endsWith('.png') ? 'image/png' : 'image/jpeg', keep: true };
 }
 
 // Reorder level: when stock falls to this number or below, the item needs to be ordered. null = no alert.
@@ -175,7 +221,7 @@ function inventory(db, user) {
 }
 
 function itemLedger(db, user, itemId) {
-  const item = requireOwnItem(user, db.prepare('SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, reorder_level FROM items WHERE id=?').get(id(itemId)));
+  const item = requireOwnItem(user, db.prepare('SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, reorder_level, photo FROM items WHERE id=?').get(id(itemId)));
   const rows = db.prepare(`
     SELECT t.id, t.created_at, t.transaction_type, t.quantity, t.direction, t.reference_type, t.reference_id, t.note,
            b.branch_name, u.name AS created_by_name,
@@ -209,7 +255,7 @@ function orderHeader(db, orderId) {
 
 function orderLines(db, orderId) {
   return db.prepare(`
-    SELECT oi.item_id, i.item_code, i.item_name, i.item_name_ar, i.category, i.unit, i.reorder_level,
+    SELECT oi.item_id, i.item_code, i.item_name, i.item_name_ar, i.category, i.unit, i.reorder_level, i.photo,
            oi.requested_quantity, oi.accepted_quantity,
            ri.received_quantity
     FROM order_items oi JOIN items i ON i.id=oi.item_id
@@ -347,6 +393,21 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
     const ins = db.prepare('INSERT INTO order_items (order_id, item_id, requested_quantity) VALUES (?,?,?)');
     for (const [itemId, q] of clean) ins.run(o.id, itemId, q);
     if (submit && o.status === 'DRAFT') db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+    return getOrder(db, user, o.id);
+  });
+}
+
+// An order nobody decided on by the end of its day keeps the branch from sending a new one. Once the day has passed the
+// branch can take it back; it then counts like any order the department did not accept.
+function cancelLateOrder(db, user, orderId) {
+  return db.tx(() => {
+    const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id(orderId, 'order'));
+    if (!o || o.branch_id !== user.branch_id) throw notFound('Order not found');
+    if (o.status !== 'SUBMITTED') throw conflict(`This order is already ${o.status.toLowerCase()} and can no longer be changed`);
+    if (o.order_date >= today()) throw conflict('The day of this order has not passed yet: change the order instead');
+    // no closed-month check: an undecided order moved no stock, and leaving it open would stop the branch from ordering
+    db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=? WHERE id=?").run('Not decided in time: cancelled by the branch', user.id, now(), o.id);
+    audit(db, user, 'ORDER_CANCELLED', 'order', o.id, `Order #${o.id} for ${o.order_date} was never decided: cancelled by the branch`);
     return getOrder(db, user, o.id);
   });
 }
@@ -559,8 +620,7 @@ function rejectOrder(db, user, orderId, { reason }) {
   if (!r) throw bad('A reason is required to reject an order');
   return db.tx(() => {
     const o = ownOrder(db, user, orderId, 'status, order_date, branch_id');
-    if (o.status !== 'SUBMITTED') throw conflict('Only submitted orders can be rejected');
-    assertOpen(db, o.order_date);
+    if (o.status !== 'SUBMITTED') throw conflict('Only submitted orders can be rejected');   // also in a closed month: nothing has moved yet
     db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=? WHERE id=?").run(r.slice(0, 500), user.id, now(), orderId);
     audit(db, user, 'ORDER_REJECTED', 'order', orderId, `Rejected order #${orderId}: ${r.slice(0, 200)}`);
     tellOrderBranch(db, user, o.branch_id, orderId, `Your order #${orderId} for ${o.order_date} was rejected`, r.slice(0, 300));
@@ -729,7 +789,7 @@ function sectionRows(db, date, wh) {
     LEFT JOIN drivers d ON d.id=s.driver_id
     WHERE o.order_date=? AND ${LIVE_ORDER} ${wh ? 'AND o.warehouse_id=?' : ''}
     ORDER BY b.branch_name, w.id DESC, s.section`).all(...(wh ? [date, wh] : [date]));
-  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, oi.accepted_quantity AS quantity
+  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.photo, oi.accepted_quantity AS quantity
     FROM order_items oi JOIN items i ON i.id=oi.item_id WHERE oi.order_id=? AND i.category=? AND oi.accepted_quantity>0 ORDER BY i.sort_order`);
   for (const r of rows) {
     r.lines = lineStmt.all(r.order_id, r.section);
@@ -939,13 +999,19 @@ function confirmReceiving(db, user, orderId, { lines, notes }) {
     // difference from a closed month on the first open day (ledger.js), so the closed month itself does not change.
     const expected = db.prepare('SELECT item_id, accepted_quantity FROM order_items WHERE order_id=? AND accepted_quantity>0').all(orderId);
     for (const e of expected) if (!input.has(e.item_id)) throw bad('Enter a received quantity for every item');
+    const names = itemsById(db);
+    // far more than was sent is nearly always a slip of the finger; a note says it is meant
+    const more = expected.find((e) => input.get(e.item_id) > e.accepted_quantity * 1.5);
+    if (more && !String(notes || '').trim()) {
+      throw bad(`${names.get(more.item_id).item_name}: ${more.accepted_quantity} was sent, but you entered ${input.get(more.item_id)}. Check the number. If it is right, write a note.`);
+    }
     const r = db.prepare('INSERT INTO receivings (order_id, branch_id, received_by, received_at, notes) VALUES (?,?,?,?,?)')
       .run(orderId, o.branch_id, user.id, now(), notes ? String(notes).slice(0, 500) : null);
     const rid = Number(r.lastInsertRowid);
     const ins = db.prepare('INSERT INTO receiving_items (receiving_id, item_id, accepted_quantity, received_quantity) VALUES (?,?,?,?)');
     for (const e of expected) ins.run(rid, e.item_id, e.accepted_quantity, input.get(e.item_id));
     db.prepare("UPDATE orders SET status='RECEIVED' WHERE id=?").run(orderId);
-    const items = itemsById(db);
+    const items = names;
     const diffs = expected.filter((e) => input.get(e.item_id) !== e.accepted_quantity)
       .map((e) => ({ item: items.get(e.item_id).item_code, sent: e.accepted_quantity, received: input.get(e.item_id) }));
     audit(db, user, 'BRANCH_RECEIVED', 'order', orderId, `Branch confirmed receiving of order #${orderId}${diffs.length ? ' — differences: ' + diffs.map((d) => `${d.item} ${d.sent}→${d.received}`).join(', ') : ''}`, diffs.length ? diffs : undefined);
@@ -975,7 +1041,9 @@ function addLot(db, { itemId, wh, sourceType, sourceId, date, expiry, quantity, 
 function lotsOnHand(db, wh, { awaiting = false } = {}) {
   const stock = stockMap(db, wh), extra = awaiting ? awaitingDispatch(db, wh) : new Map();
   const lots = db.prepare(`SELECT l.id, l.item_id, l.expiry_date, l.lot_date, l.quantity, l.source_type, l.source_id, l.supplier_lot, i.item_code, i.item_name, i.item_name_ar, i.unit
-    FROM stock_lots l JOIN items i ON i.id=l.item_id WHERE l.warehouse_id=? ORDER BY l.item_id, l.expiry_date DESC, l.id DESC`).all(wh);
+    FROM stock_lots l JOIN items i ON i.id=l.item_id WHERE l.warehouse_id=?
+      AND NOT EXISTS (SELECT 1 FROM supplier_receipts r WHERE l.source_type='SUPPLIER_RECEIPT' AND r.id=l.source_id AND r.cancelled_at IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM production_batches b WHERE l.source_type='PRODUCTION' AND b.id=l.source_id AND b.cancelled_at IS NOT NULL) ORDER BY l.item_id, l.expiry_date DESC, l.id DESC`).all(wh);
   const left = new Map(), out = [];
   for (const l of lots) {
     if (!left.has(l.item_id)) left.set(l.item_id, Math.max(0, (stock.get(l.item_id) || 0) + (extra.get(l.item_id) || 0)));
@@ -1059,6 +1127,15 @@ function listSuppliers(db) {
   return db.prepare('SELECT id, supplier_name FROM suppliers WHERE active=1 ORDER BY supplier_name').all();
 }
 
+// Without an invoice number: other deliveries without one, of the same day, from the same supplier, with exactly the same items and quantities
+// (a different price or expiry date means another delivery).
+function sameDelivery(db, supplierId, wh, date, { clean, prices, expiry }) {
+  const lines = db.prepare(`SELECT ri.item_id, ri.quantity, ri.unit_cost_h, (SELECT MAX(l.expiry_date) FROM stock_lots l WHERE l.source_type='SUPPLIER_RECEIPT' AND l.source_id=ri.receipt_id AND l.item_id=ri.item_id) AS expiry
+    FROM supplier_receipt_items ri WHERE ri.receipt_id=?`);
+  const alike = (a, b) => a == null || b == null || a === b;
+  return db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND invoice_no IS NULL AND supplier_id=? AND warehouse_id=? AND received_date=? ORDER BY id LIMIT 50').all(supplierId, wh, date)
+    .filter((r) => { const l = lines.all(r.id); return l.length === clean.size && l.every((x) => clean.get(x.item_id) === x.quantity && alike(prices.get(x.item_id), x.unit_cost_h) && alike(expiry.get(x.item_id), x.expiry)); }).slice(0, 10);
+}
 // supplier_id (receiving against a purchase order) is used as it is; otherwise the supplier is found or added by name.
 // override_reason: why an invoice number already recorded for this supplier is recorded again.
 function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, notes, invoice_no, override_reason }) {
@@ -1103,12 +1180,14 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
     const inv = invoice_no ? String(invoice_no).trim().slice(0, 60) || null : null;
     // The same invoice number from the same supplier is usually the same delivery entered twice.
     let dupReason = null;
-    const dups = inv ? db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE supplier_id=? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 10').all(s.id, inv) : [];
+    const dups = inv ? db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 10').all(s.id, inv) : sameDelivery(db, s.id, whOf(user), date, { clean, prices, expiry });
+    const old = inv ? require('./supplierload').openingWith(db, s.id, inv) : null; // or it is on the list of what was owed when the books started
+    if (old) dups.push({ opening: true, invoice_no: old.invoice_no, received_date: old.invoice_date });
     if (dups.length) {
       dupReason = override_reason ? String(override_reason).trim().slice(0, 300) || null : null;
       if (!dupReason) {
-        throw new AppError(409, 'This invoice number is already recorded for this supplier', {
-          duplicate: true, duplicates: dups.map((d) => ({ what: `Receipt #${d.id} · ${sname}`, detail: `${d.invoice_no} · ${d.received_date}` })) });
+        throw new AppError(409, inv ? 'This invoice number is already recorded for this supplier' : 'The same goods from this supplier are already recorded for this day', {
+          duplicate: true, duplicates: dups.map((d) => ({ what: d.opening ? `Supplier Opening Balances · ${sname}` : `Receipt #${d.id} · ${sname}`, detail: `${d.invoice_no || '—'} · ${d.received_date}` })) });
       }
     }
     const rid = Number(db.prepare('INSERT INTO supplier_receipts (supplier_id, received_date, received_by, created_at, notes, warehouse_id, invoice_no) VALUES (?,?,?,?,?,?,?)')
@@ -1124,7 +1203,7 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
       if (expiry.has(itemId)) addLot(db, { itemId, wh: whOf(user), sourceType: 'SUPPLIER_RECEIPT', sourceId: rid, date, expiry: expiry.get(itemId), quantity: q, supplierLot: supplierLots.get(itemId) });
     }
     audit(db, user, 'SUPPLIER_RECEIPT', 'supplier_receipt', rid, `Received from ${sname}${inv ? ` (invoice ${inv})` : ''}: ${clean.size} item(s)${total ? `, SAR ${(total / 100).toFixed(2)}` : ''}`);
-    if (dupReason) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'supplier_receipt', rid, `Receipt #${rid}: invoice ${inv} from ${sname} was already recorded (receipt ${dups.map((d) => '#' + d.id).join(', ')}) — recorded again because: ${dupReason}`);
+    if (dupReason) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'supplier_receipt', rid, `Receipt #${rid}: ${inv ? `invoice ${inv}` : 'the same goods on the same day'} from ${sname} was already recorded (receipt ${dups.map((d) => '#' + d.id).join(', ')}) — recorded again because: ${dupReason}`);
     return { id: rid, lines: clean.size };
   });
 }
@@ -1132,7 +1211,7 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
 function listReceipts(db, user, { from, to } = {}) {
   const f = from ? reqDate(from, 'from') : '0000-01-01';
   const t = to ? reqDate(to, 'to') : '9999-12-31';
-  const rows = db.prepare(`SELECT r.id, r.received_date, r.created_at, r.notes, r.invoice_no, s.supplier_name, u.name AS received_by_name
+  const rows = db.prepare(`SELECT r.id, r.received_date, r.created_at, r.notes, r.invoice_no, r.cancelled_at, r.cancel_reason, s.supplier_name, u.name AS received_by_name
     FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id JOIN users u ON u.id=r.received_by
     WHERE r.warehouse_id=? AND r.received_date BETWEEN ? AND ? ORDER BY r.received_date DESC, r.id DESC LIMIT 200`).all(whOf(user), f, t);
   const lines = db.prepare(`SELECT i.item_code, i.item_name, ri.quantity, ri.unit_cost_h FROM supplier_receipt_items ri JOIN items i ON i.id=ri.item_id
@@ -1237,7 +1316,7 @@ function recordProduction(db, user, { date, notes, inputs = [], outputs }) {
 }
 
 function listProduction(db, user) {
-  const rows = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, u.name AS created_by_name
+  const rows = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, p.cancelled_at, p.cancel_reason, u.name AS created_by_name
     FROM production_batches p JOIN users u ON u.id=p.created_by WHERE p.warehouse_id=? ORDER BY p.production_date DESC, p.id DESC LIMIT 100`).all(whOf(user));
   const lines = db.prepare(`SELECT i.item_code, i.item_name, l.direction, l.quantity, l.weight_g FROM production_lines l JOIN items i ON i.id=l.item_id
     WHERE l.batch_id=? ORDER BY l.direction, i.sort_order`);
@@ -1509,12 +1588,12 @@ function driverProfile(db, user, driverId, range = {}) {
 
 module.exports = {
   notOwn,
-  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
+  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
-  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, inventory, itemLedger,
+  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,
-  confirmReceiving, listSuppliers, supplierReceipt, listReceipts, confirmStockCount, listStockCounts,
+  confirmReceiving, cancelLateOrder, awaitingDispatch, listSuppliers, supplierReceipt, listReceipts, confirmStockCount, listStockCounts,
   acceptedReport, branchHome, managerHome,
 };

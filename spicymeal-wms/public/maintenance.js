@@ -6,6 +6,57 @@ const M_STATE = { OPEN: ['New', 'b-SUBMITTED'], ASSIGNED: ['Assigned', 'b-ACCEPT
 const mBadge = (s) => `<span class="badge ${M_STATE[s]?.[1] || ''}">${M_STATE[s]?.[0] || esc(s)}</span>`;
 const P_CLASS = { URGENT: 'b-DIFF', HIGH: 'b-REORDER', NORMAL: '', LOW: 'b-DRAFT' };
 const pBadge = (p) => (p === 'NORMAL' ? '' : `<span class="badge ${P_CLASS[p] || ''}">${esc(p[0] + p.slice(1).toLowerCase())}</span>`);
+
+// ───────────── voice note: say the problem instead of typing it (staff who cannot type Arabic or English) ─────────────
+const VOICE_MAX_S = 120;
+const voiceOk = () => !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** Draws the Record button into `box`. Returns get(): null, or { voice (data URL), voice_seconds } once recorded. */
+function voiceRecorder(box) {
+  if (!voiceOk()) { box.innerHTML = '<div class="muted">This phone or browser cannot record a voice note. Type the problem instead.</div>'; return () => null; }
+  let rec = null, chunks = [], started = 0, timer = null, result = null, url = null;
+  const draw = () => {
+    box.innerHTML = rec ? `<div class="row" style="gap:10px;align-items:center"><button type="button" class="btn primary" data-v="stop">Stop</button><span class="badge b-DIFF">● <span data-noi18n data-v="t">0:00</span></span><span class="muted">Recording… speak now</span></div>`
+      : result ? `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><audio controls src="${url}" style="max-width:100%"></audio><span class="muted" data-noi18n>${mmss(result.voice_seconds)}</span><button type="button" class="btn" data-v="del">Delete and record again</button></div>`
+        : `<button type="button" class="btn lg" data-v="rec">${icon('mic')}<span>Record a voice note</span></button> <span class="muted">Up to 2 minutes, in any language</span>`;
+  };
+  const stop = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+  box.addEventListener('click', async (e) => {
+    const v = e.target.closest('[data-v]')?.dataset.v;
+    if (v === 'rec') {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast('Allow the microphone to record a voice note', true); return; }
+      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported?.(t));
+      rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+      chunks = []; started = Date.now();
+      rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+      rec.onstop = () => {
+        clearInterval(timer); stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
+        const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+        rec = null;
+        const fr = new FileReader();
+        fr.onload = () => { result = { voice: fr.result, voice_seconds: secs }; url = URL.createObjectURL(blob); draw(); };
+        fr.readAsDataURL(blob);
+      };
+      rec.start(1000);
+      timer = setInterval(() => { const s = (Date.now() - started) / 1000; const t = box.querySelector('[data-v="t"]'); if (t) t.textContent = mmss(s); if (s >= VOICE_MAX_S) stop(); }, 250);
+      draw();
+    } else if (v === 'stop') stop();
+    else if (v === 'del') { result = null; if (url) URL.revokeObjectURL(url); url = null; draw(); }
+  });
+  draw();
+  return () => (rec ? (toast('Stop the recording first', true), false) : result);
+}
+/** A job's voice note, played on its page (loaded as a file, so it plays on iPhone too). */
+async function playVoice(box, jobId) {
+  box.innerHTML = '<span class="muted">Loading…</span>';
+  try {
+    const r = await fetch(`/api/maint/jobs/${jobId}/voice`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error();
+    box.innerHTML = `<audio controls src="${URL.createObjectURL(await r.blob())}" style="max-width:100%"></audio>`;
+  } catch { box.innerHTML = '<span class="muted">The voice note could not be loaded.</span>'; }
+}
 const kindTag = (k) => (k === 'MANDATORY' ? '<span class="badge b-ASSIGNED">Mandatory</span>' : '');
 const DOC_STATE = { VALID: ['Valid', 'b-RECEIVED'], EXPIRING: ['Expiring soon', 'b-REORDER'], EXPIRED: ['Expired', 'b-DIFF'], INACTIVE: ['Inactive', 'b-DRAFT'] };
 const docBadge = (s) => `<span class="badge ${DOC_STATE[s]?.[1] || ''}">${DOC_STATE[s]?.[0] || esc(s)}</span>`;
@@ -23,14 +74,14 @@ const whereCell = (j) => `${esc(j.location_name || LOC_LABEL[j.location_type])}$
 function jobRow(j, opts = {}) {
   return `<tr class="click" data-href="#/maintenance/${j.id}">
     <td><b>${esc(j.number)}</b><div class="muted">${fmtDate(dayOf(j.requested_at))}</div></td>
-    <td><div class="iname">${CAT_ICON[j.category] || ''} ${esc(j.title)}</div><div class="muted">${esc(j.category_label)} ${kindTag(j.kind)}</div></td>
+    <td><div class="iname">${CAT_ICON[j.category] || ''} ${esc(j.title)}${j.voice_file ? ' <span title="Voice note">🎤</span>' : ''}</div><div class="muted">${esc(j.category_label)} ${kindTag(j.kind)}</div></td>
     ${opts.noWhere ? '' : `<td>${whereCell(j)}</td>`}
     <td>${mBadge(j.status)} ${pBadge(j.priority)}</td>
     <td class="${j.overdue ? 'neg' : ''}">${j.due_date ? fmtDate(j.due_date) : '—'}${j.overdue ? '<div><b>Overdue</b></div>' : ''}</td>
     <td>${esc(j.tech_name || j.contractor_name || '—')}${j.tech_name && j.contractor_name ? `<div class="muted">${esc(j.contractor_name)}</div>` : ''}</td>
     ${opts.cost ? `<td class="num">${j.cost_h == null && !j.parts_h ? '—' : sar(j.total_h ?? j.cost_h)}</td>` : ''}</tr>`;
 }
-const jobHead = (opts = {}) => `<thead><tr><th>Job</th><th>Problem</th>${opts.noWhere ? '' : '<th>Where</th>'}<th>Status</th><th>Due</th><th>Who</th>${opts.cost ? '<th class="num">Cost SAR</th>' : ''}</tr></thead>`;
+const jobHead = (opts = {}) => `<thead><tr><th>${say('Job', 'أمر العمل')}</th><th>Problem</th>${opts.noWhere ? '' : '<th>Where</th>'}<th>Status</th><th>Due</th><th>Who</th>${opts.cost ? '<th class="num">Cost SAR</th>' : ''}</tr></thead>`;
 
 // ───────────────────────── requesters (branch / managers / drivers) ─────────────────────────
 async function MaintRequests(main, _p, query) {
@@ -58,7 +109,8 @@ async function MaintNew(main, _p, query = {}) {
       <div class="card card-b"><div class="k-label">What kind of problem?</div>
         <div class="cat-grid">${m.categories.map((c) => `<label class="cat"><input type="radio" name="category" value="${c.code}" required ${drv && c.code === 'VEHICLE' ? 'checked' : ''}><span>${CAT_ICON[c.code] || ''}</span><b>${esc(c.label)}</b></label>`).join('')}</div></div>
       <div class="card card-b form-grid">
-        <label class="f full">Short description<input class="input" name="title" maxlength="150" required placeholder="e.g. Freezer door light not working"></label>
+        ${sup ? '' : '<div class="full"><div class="k-label">Say what is wrong</div><div id="mvoice"></div></div>'}
+        <label class="f full">${sup ? 'Short description' : 'Or type a short description'}<input class="input" name="title" maxlength="150" ${sup ? 'required' : ''} placeholder="e.g. Freezer door light not working"></label>
         <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Where exactly, since when, anything already tried"></textarea></label>
         <label class="f">Priority<select class="input" name="priority">${m.priorities.map((p) => opt(p, p === 'URGENT' ? 'Urgent — stops work' : p[0] + p.slice(1).toLowerCase(), 'NORMAL')).join('')}</select></label>
         ${assets.length || drv ? `<label class="f">${drv ? 'Vehicle' : 'Vehicle / equipment (optional)'}<select class="input" name="asset_id" ${drv ? 'required' : ''}>${opt('', drv ? 'Select vehicle ▾' : '—', '')}${assets.map((a) => opt(a.id, `${assetLabel(a)}${a.driver_name ? ` · ${a.driver_name}` : ''}${sup && a.branch_name ? ` · ${a.branch_name}` : ''}`, pre)).join('')}</select></label>
@@ -80,10 +132,14 @@ async function MaintNew(main, _p, query = {}) {
     const sync = () => { $('#brf', main).hidden = f.location_type.value !== 'BRANCH'; };
     f.location_type.onchange = sync; sync();
   }
+  const voice = sup ? () => null : voiceRecorder($('#mvoice', main));
   main.addEventListener('input', () => { state.dirty = true; });
   f.onsubmit = (e) => {
     e.preventDefault();
-    const body = Object.fromEntries(new FormData(f));
+    const v = voice();
+    if (v === false) return;
+    if (!v && !f.title.value.trim()) { toast('Record a voice note or type the problem', true); return; }
+    const body = { ...Object.fromEntries(new FormData(f)), ...(v || {}) };
     busy(e.submitter, async () => {
       const j = await api('POST', '/api/maint/jobs', body);
       state.dirty = false; toast(`${j.number} sent`); location.hash = '#/maintenance/' + j.id;
@@ -122,6 +178,7 @@ async function MaintJob(main, { id }) {
       ${j.closed_at ? info(j.status === 'CLOSED' ? 'Closed' : 'Ended', `${fmtTime(j.closed_at)}<div class="muted">${esc(j.closed_by_name || '')}</div>`) : ''}
       ${j.document ? info('Document', `${esc(j.document.title)}<div class="muted">${esc(j.document.doc_type)} · expires ${fmtDate(j.document.expires_on)}</div>`) : ''}
     </div>
+    ${j.voice_file ? `<div class="card card-b"><div class="k">Voice note${j.voice_seconds ? ` <span class="muted" data-noi18n>${mmss(j.voice_seconds)}</span>` : ''}</div><div id="jvoice"></div></div>` : ''}
     ${j.description ? `<div class="card card-b"><div class="k">Details</div><div class="pre">${esc(j.description)}</div></div>` : ''}
     ${j.work_note ? `<div class="note ok"><b>Work done:</b> ${esc(j.work_note)}</div>` : ''}
     ${j.can.edit ? `<form class="card" id="ef"><div class="card-h"><h2>Assign &amp; plan</h2></div><div class="card-b form-grid">
@@ -140,7 +197,11 @@ async function MaintJob(main, { id }) {
     </div><div class="card-b row">${j.can.cost ? '<button class="btn primary">Save cost</button>' : ''}
       ${j.can.check && !j.matched_at ? '<button type="button" class="btn" data-a="check">Mark bill as checked</button>' : ''}
       ${j.can.check && j.matched_at ? `<button type="button" class="btn" data-a="uncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=${j.contractor_id}">Add to payment request</a>` : ''}
-      ${j.contractor_id ? '<span class="muted">Contractor bills go to accounts for checking and payment.</span>' : '<span class="muted">Own technician cost (parts, materials).</span>'}</div></form>` : ''}
+      ${j.contractor_id ? '<span class="muted">Contractor bills go to accounts for checking and payment.</span>' : '<span class="muted">Own technician cost (parts, materials). Accounts say how it was paid.</span>'}</div></form>` : ''}
+    ${!j.contractor_id && j.cost_h != null && ['ACCOUNTANT', 'CFO', 'ADMIN'].includes(role) ? `<div class="card"><div class="card-h"><h2>How this cost was paid</h2>${j.can.paid ? '<button type="button" class="btn sm" data-a="paid">Change</button>' : ''}</div><div class="card-b stack">
+      <div>${j.paid_how === 'NONE' ? 'No money was paid, so nothing is booked for it.' : j.receipts.length ? 'Paid from petty cash with these receipts.' : 'Not said yet. The books show it as still owed, under Accrued expenses. If it was paid from the bank, book that bank line to Accrued expenses.'}</div>
+      ${j.receipts.length ? `<div class="tbl-wrap"><table class="t compact"><tbody>${j.receipts.map((r) => `<tr><td class="nowrap" data-noi18n>${fmtDate(r.move_date)}</td><td data-noi18n><span class="code">${esc(r.code)}</span> ${esc(r.description || '')}</td><td class="num" data-noi18n>${sar(r.net_h)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${j.receipts.length && j.receipts_h !== j.cost_h ? `<div class="note warn"><span>The receipts add up to</span> <b data-noi18n>${sar(j.receipts_h)}</b> <span>before VAT, and the cost entered is</span> <b data-noi18n>${sar(j.cost_h)}</b>. <span>${j.receipts_h < j.cost_h ? 'The rest shows as still owed.' : 'The books use the receipts.'}</span></div>` : ''}</div></div>` : ''}
     ${j.parts.length || j.can.parts ? `<div class="card"><div class="card-h"><h2>Parts from stock</h2>${j.parts_h ? `<span class="muted">${sar(j.parts_h)} at cost</span>` : ''}</div>
       ${j.parts.length ? `<div class="tbl-wrap"><table class="t compact"><thead><tr><th>Item</th><th>From</th><th class="num">Qty</th><th>Date</th>${j.parts_h != null ? '<th class="num">Cost</th>' : ''}</tr></thead><tbody>
         ${j.parts.map((p) => `<tr><td><span class="code">${esc(p.item_code)}</span> ${esc(p.item_name)}</td><td>${esc(p.warehouse_name)}</td><td class="num">${p.quantity} ${esc(p.unit || '')}</td>
@@ -156,6 +217,7 @@ async function MaintJob(main, { id }) {
     <div class="card"><div class="card-h"><h2>History</h2></div><div class="card-b"><ul class="timeline hist">
       ${j.history.map((h) => `<li><div class="muted">${fmtTime(h.at)} · ${esc(h.user_name || 'System')}</div><div>${esc(h.summary.replace(j.number + ' ', '').replace(j.number + ': ', ''))}</div></li>`).join('')}</ul></div></div>
   </div>`;
+  if (j.voice_file) playVoice($('#jvoice', main), j.id);
   const post = (btn, path, body, msg) => busy(btn, async () => { await api('POST', `/api/maint/jobs/${j.id}/${path}`, body); toast(msg); state.dirty = false; await reloadKeeping(); });
   main.addEventListener('click', async (e) => {
     const a = e.target.dataset.a;
@@ -178,6 +240,17 @@ async function MaintJob(main, { id }) {
     if (a === 'reject') { const r = await modal({ title: `Reject ${j.number}?`, input: 'Reason (the requester will see it)', ok: 'Reject', okClass: 'danger' }); if (r) post(b, 'reject', { reason: r }, 'Rejected'); }
     if (a === 'cancel') { if (await modal({ title: `Cancel ${j.number}?`, ok: 'Cancel job', okClass: 'danger', cancel: 'Keep' })) post(b, 'cancel', {}, 'Cancelled'); }
     if (a === 'check') post(b, 'check', { matched: true }, 'Bill checked');
+    if (a === 'paid') {
+      const list = await GET(`/api/maint/jobs/${j.id}/paid`);
+      const v = await dialog({ title: 'How was this cost paid?', ok: 'Save', wide: true, body: `<div class="stack">
+          <label class="f">Paid<select class="input" name="how">${opt('OWED', 'Not paid yet, or paid from the bank', j.receipts.length ? 'PETTY' : j.paid_how || 'OWED')}${opt('PETTY', 'From petty cash', j.receipts.length ? 'PETTY' : j.paid_how || 'OWED')}${opt('NONE', 'No money was paid', j.receipts.length ? 'PETTY' : j.paid_how || 'OWED')}</select></label>
+          <div id="pw-list"><p class="muted">Choose the receipts that paid for this job. They are then booked once, as maintenance of this place.</p>
+          ${list.length ? `<div class="tbl-wrap" style="max-height:40vh;overflow:auto"><table class="t compact"><thead><tr><th></th><th>Date</th><th>Receipt no.</th><th>Box</th><th class="num">Before VAT</th></tr></thead><tbody>${list.map((r) => `<tr><td><input type="checkbox" name="m" value="${r.id}" ${r.maint_job_id ? 'checked' : ''} aria-label="${esc(r.code)}"></td><td class="nowrap" data-noi18n>${fmtDate(r.move_date)}</td><td data-noi18n><span class="code">${esc(r.code)}</span> ${esc(r.description || '')}</td><td data-noi18n>${esc(r.box_name)}</td><td class="num" data-noi18n>${sar(r.net_h)}</td></tr>`).join('')}</tbody></table></div>`
+            : '<div class="empty">No petty cash spending to choose. Record it in Petty Cash first.</div>'}</div></div>`,
+        onOpen: (f) => { const s = f.querySelector('[name=how]'), l = f.querySelector('#pw-list'); const show = () => { l.hidden = s.value !== 'PETTY'; }; s.onchange = show; show(); },
+        onOk: async (f) => { const d = new FormData(f); await api('PUT', `/api/maint/jobs/${j.id}/paid`, { how: d.get('how'), move_ids: d.getAll('m').map(Number) }); return true; } });
+      if (v) { toast('Saved'); state.dirty = false; reloadKeeping(); }
+    }
     if (a === 'uncheck') post(b, 'check', { matched: false }, 'Check removed');
   });
   // saving one box keeps what is typed in the others
@@ -264,7 +337,7 @@ async function Jobs(main, _p, query) {
       ${list.map((j) => jobRow(j, { cost: true })).join('') || '<tr><td colspan="7" class="empty">No jobs.</td></tr>'}</tbody></table></div></div></div>`;
   onFilter(main, 'jf', '#/jobs');
   clickRows(main);
-  wireExport(main, `maintenance-jobs-${state.me.today}`, () => [{ name: 'Jobs', header: ['Job', 'Reported', 'Kind', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Priority', 'Status', 'Due', 'Technician', 'Contractor', 'Done', 'Cost SAR', 'Invoice'],
+  wireExport(main, `maintenance-jobs-${state.me.today}`, () => [{ name: 'Jobs', header: [say('Job', 'أمر العمل'), 'Reported', 'Kind', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Priority', 'Status', 'Due', 'Technician', 'Contractor', 'Done', 'Cost SAR', 'Invoice'],
     rows: list.map((j) => [j.number, dayOf(j.requested_at), j.kind, j.category_label, j.title, j.location_name, j.asset_name || '', j.priority, M_STATE[j.status]?.[0] || j.status, j.due_date || '', j.tech_name || '', j.contractor_name || '', j.done_at ? dayOf(j.done_at) : '', sarNum(j.cost_h), j.invoice_no || '']) }]);
 }
 
@@ -408,7 +481,7 @@ async function MaintCosts(main, _p, query) {
   onFilter(main, 'mcf', '#/maint-costs');
   clickRows(main);
   wireExport(main, `maintenance-costs-${r.from}-to-${r.to}`, () => [
-    { name: 'Jobs', title: `Maintenance costs ${r.from} to ${r.to} (SAR excl. VAT)`, header: ['Job', 'Done', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Technician', 'Contractor', 'Invoice', 'Bill or cost', 'Parts from stock', 'Total'],
+    { name: 'Jobs', title: `Maintenance costs ${r.from} to ${r.to} (SAR excl. VAT)`, header: [say('Job', 'أمر العمل'), 'Done', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Technician', 'Contractor', 'Invoice', 'Bill or cost', 'Parts from stock', 'Total'],
       rows: r.jobs.map((j) => [j.number, j.done_at ? dayOf(j.done_at) : '', j.category_label, j.title, j.location_name, j.asset_name || '', j.tech_name || '', j.contractor_name || '', j.invoice_no || '', sarNum(j.cost_h), sarNum(j.parts_h), sarNum(j.total_h)]),
       footer: [['Total', '', '', '', '', '', '', '', '', sarNum(r.total_h - r.parts_h), sarNum(r.parts_h), sarNum(r.total_h)]] },
     { name: 'By type', header: ['Type', 'Jobs', 'Cost'], rows: r.by_category.map((g) => [g.label, g.jobs, sarNum(g.cost_h)]) },
@@ -425,12 +498,12 @@ async function MaintBills(main, _p, query) {
   main.innerHTML = head('Maintenance Bills', 'Contractor bills from maintenance jobs — check them, then add them to a payment request', exportBtns(false)) + `<div class="stack">
     <div class="seg no-print">${tabs.map(([v, l]) => `<a href="#/maint-bills?status=${v}" class="${v === st ? 'on' : ''}">${l}</a>`).join('')}</div>
     <div class="card"><div class="tbl-wrap"><table class="t">
-      <thead><tr><th>Job</th><th>Contractor</th><th>Work</th><th>Where</th><th>Invoice no.</th><th>Status</th><th class="num">Amount SAR</th></tr></thead><tbody>
+      <thead><tr><th>${say('Job', 'أمر العمل')}</th><th>Contractor</th><th>Work</th><th>Where</th><th>Invoice no.</th><th>Status</th><th class="num">Amount SAR</th></tr></thead><tbody>
       ${list.map((j) => `<tr class="click" data-href="#/maintenance/${j.id}"><td><b>${esc(j.number)}</b><div class="muted">${j.done_at ? 'done ' + fmtDate(dayOf(j.done_at)) : M_STATE[j.status][0]}</div></td>
         <td><b>${esc(j.contractor_name)}</b></td><td>${esc(j.title)}<div class="muted">${esc(j.category_label)}</div></td><td>${whereCell(j)}</td>
         <td>${j.invoice_no ? esc(j.invoice_no) : '<span class="neg">missing</span>'}</td><td>${billBadge(j.bill_state)}${j.request_number ? `<div><a href="#/requests/${j.request_id}">${esc(j.request_number)}</a></div>` : ''}</td>
         <td class="num"><b>${sar(j.cost_h)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No bills here.</td></tr>'}</tbody></table></div></div></div>`;
   clickRows(main);
-  wireExport(main, `maintenance-bills-${state.me.today}`, () => [{ name: 'Bills', header: ['Job', 'Done', 'Contractor', 'Work', 'Type', 'Where', 'Invoice', 'Status', 'Amount', 'Payment request'],
+  wireExport(main, `maintenance-bills-${state.me.today}`, () => [{ name: 'Bills', header: [say('Job', 'أمر العمل'), 'Done', 'Contractor', 'Work', 'Type', 'Where', 'Invoice', 'Status', 'Amount', 'Payment request'],
     rows: list.map((j) => [j.number, j.done_at ? dayOf(j.done_at) : '', j.contractor_name, j.title, j.category_label, j.location_name, j.invoice_no || '', BILL_STATE[j.bill_state]?.[0] || '', sarNum(j.cost_h), j.request_number || '']) }]);
 }

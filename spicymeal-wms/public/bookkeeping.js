@@ -32,13 +32,42 @@ async function PettyCash(main, _p, q) {
     <div class="muted"><span>Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
   const boxOpts = live.map((b) => [String(b.id), b.name]);
   const boxField = { name: 'box_id', label: 'Box', value: q.box_id || live[0]?.id, options: boxOpts };
+  // a box counted on the record's own day: was this before the count? (it then explains a shortage the count found)
+  const whenField = live.some((b) => b.last_count) ? [{ name: 'before_count', label: 'If the box was counted on that day', options: [['0', 'This was after the count'], ['1', 'This was before the count']] }] : [];
+  const recountText = (r) => `${r.code}: ${r.diff_h ? `the count is now ${r.diff_h < 0 ? 'short' : 'extra'} ${sar(Math.abs(r.diff_h))}` : 'the count now matches the books'}`;
   const send = (kind, extra = []) => formModal({ title: { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' }[kind],
     note: kind === 'COUNT' ? '<div class="note">Count the cash in the box and enter what is there. Any difference with the books is booked by itself.</div>' : '',
-    fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra],
-    save: async (v) => { await api('POST', '/api/petty/moves', { ...v, kind }); toast(acc ? 'Posted' : 'Sent to accounts'); router(); } });
+    fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra, ...(kind === 'COUNT' ? [] : whenField)],
+    save: async (v) => { const r = await api('POST', '/api/petty/moves', { ...v, kind }); toast(r.recounted ? recountText(r.recounted) : acc ? 'Posted' : 'Sent to accounts'); router(); } });
   const bind = (id, fn) => { const b = $(id, main); if (b) b.onclick = fn; };
-  bind('#pc-spend', () => send('EXPENSE', [{ name: 'vat', label: 'VAT in it (SAR)', attrs: 'inputmode="decimal"', placeholder: '0.00' }, { name: 'category_id', label: 'Expense category', options: cats },
-    { name: 'description', label: 'What was bought', required: true, full: true }, { name: 'receipt_no', label: 'Receipt number' }, { name: 'supplier_vat_no', label: "Shop's VAT number" }]));
+  // Record spending: with AI on, accounts can fill the form from a receipt photo, and the photo is kept on the record.
+  const spend = async () => {
+    const ai = (await aiAvail()).receipts;
+    let photo = null;
+    const done = formModal({ title: 'Record spending',
+      note: ai ? '<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><button type="button" class="btn" id="pc-ai">Fill from a receipt photo (AI)</button><span class="muted small">Check every field before you save.</span></div><div id="pc-ai-out"></div>' : '',
+      fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: 'Amount paid, with VAT (SAR)', required: true, attrs: 'inputmode="decimal"' },
+        { name: 'vat', label: 'VAT in it (SAR)', attrs: 'inputmode="decimal"', placeholder: '0.00' }, { name: 'category_id', label: 'Expense category', options: cats },
+        { name: 'description', label: 'What was bought', required: true, full: true }, { name: 'receipt_no', label: 'Receipt number' }, { name: 'supplier_vat_no', label: "Shop's VAT number" }],
+      save: async (v) => {
+        const m = await api('POST', '/api/petty/moves', { ...v, kind: 'EXPENSE' });
+        if (photo && m && m.id) await api('POST', `/api/petty/moves/${m.id}/photos`, { data: photo }).catch(() => toast('The receipt photo was not added. Add it from the list.'));
+        toast(acc ? 'Posted' : 'Sent to accounts'); router();
+      } });
+    const b = $('#pc-ai', $$('.modal-bg').pop() || document);
+    if (b) b.onclick = () => busy(b, async () => {
+      const f = await aiPickFile();
+      if (!f) return;
+      const r = await api('POST', '/api/ai/read/petty', { data: f.data });
+      const form = b.closest('form');
+      for (const [k, val] of Object.entries(r.fields)) if (val && form.elements[k]) { form.elements[k].value = val; form.elements[k].classList.add('ai-filled'); }
+      form.dataset.touched = '1';
+      photo = f.photo;
+      $('#pc-ai-out', form).innerHTML = `<div class="note"><span>Filled by AI from the receipt. Check every field before you save.</span>${photo ? ' <span>The photo is added to the record when you save.</span>' : ''}${aiDoubts(r.doubts)}</div>`;
+    });
+    return done;
+  };
+  bind('#pc-spend', spend);
   bind('#pc-count', () => send('COUNT'));
   bind('#pc-top', () => send('TOPUP', [{ name: 'account_id', label: 'From', options: cash }]));
   bind('#pc-ret', () => send('RETURN', [{ name: 'account_id', label: 'Put back into', options: cash }]));
@@ -106,11 +135,15 @@ async function Receivables(main, _p, q) {
         <td class="num">${amt(i.kind === 'CREDIT' ? -i.total_h : i.total_h)}</td><td class="num">${i.open_h ? `<b>${amt(i.open_h)}</b>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No invoices.</div>'}</div>`;
     sheets = () => [{ name: 'Invoices', header: ['Number', 'Kind', 'Date', 'Customer', 'Due', 'E-invoice', 'Before VAT', 'VAT', 'Total', 'Still owed', 'Status'], rows: list.map((i) => [i.number, i.kind === 'CREDIT' ? 'Credit note' : 'Invoice', i.invoice_date, i.customer_name, i.due_date || '', i.einvoice_no || '', sarNum(i.subtotal_h), sarNum(i.vat_h), sarNum(i.total_h), sarNum(i.open_h), i.status]) }];
   } else if (tab === 'receipts') {
-    const list = await GET('/api/ar/receipts');
+    const [list, refunds] = await Promise.all([GET('/api/ar/receipts'), GET('/api/ar/refunds')]);
     body = `<div class="card">${list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Date</th><th>Customer</th><th>Into</th><th class="num">Amount (SAR)</th><th class="num">Not yet set against an invoice</th><th></th></tr></thead><tbody>
       ${list.map((r) => `<tr class="${r.status === 'CANCELLED' ? 'muted' : ''}"><td class="code" data-noi18n>${esc(r.number)}</td><td class="nowrap" data-noi18n>${fmtDate(r.receipt_date)}</td><td data-noi18n>${esc(r.customer_name)}</td><td data-noi18n>${esc(accLabel({ code: r.account_code, name_en: r.account_en, name_ar: r.account_ar }))}${r.reference ? `<div class="muted code">${esc(r.reference)}</div>` : ''}</td>
-        <td class="num"><b>${amt(r.amount_h)}</b>${r.status === 'CANCELLED' ? ' <span class="badge b-DRAFT">Cancelled</span>' : ''}</td><td class="num">${r.status === 'POSTED' && r.amount_h - r.allocated_h ? amt(r.amount_h - r.allocated_h) : ''}</td><td>${isCfo() && r.status === 'POSTED' ? `<button class="btn sm" data-rcancel="${r.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No money received yet.</div>'}</div>`;
-    sheets = () => [{ name: 'Money received', header: ['Number', 'Date', 'Customer', 'Amount SAR', 'Reference', 'Status'], rows: list.map((r) => [r.number, r.receipt_date, r.customer_name, sarNum(r.amount_h), r.reference || '', r.status]) }];
+        <td class="num"><b>${amt(r.amount_h)}</b>${r.status === 'CANCELLED' ? ' <span class="badge b-DRAFT">Cancelled</span>' : ''}</td><td class="num">${r.status === 'POSTED' && r.amount_h - r.allocated_h - r.refunded_h ? amt(r.amount_h - r.allocated_h - r.refunded_h) : ''}${r.refunded_h ? `<div class="muted"><span>Money paid back</span> <span data-noi18n>${sar(r.refunded_h)}</span></div>` : ''}</td><td>${isCfo() && r.status === 'POSTED' ? `<button class="btn sm" data-rcancel="${r.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No money received yet.</div>'}</div>
+      ${refunds.length ? `<div class="card"><div class="card-h"><h2>Money paid back</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Date</th><th>Customer</th><th>Paid from</th><th>Why</th><th class="num">Amount (SAR)</th><th></th></tr></thead><tbody>
+      ${refunds.map((f) => `<tr class="${f.status === 'CANCELLED' ? 'muted' : ''}"><td class="code" data-noi18n>${esc(f.number)}</td><td class="nowrap" data-noi18n>${fmtDate(f.refund_date)}</td><td data-noi18n>${esc(f.customer_name)}</td><td data-noi18n>${esc(accLabel({ code: f.account_code, name_en: f.account_en, name_ar: f.account_ar }))}${f.reference ? `<div class="muted code">${esc(f.reference)}</div>` : ''}</td><td data-noi18n>${esc(f.reason)}</td>
+        <td class="num"><b>${amt(f.amount_h)}</b>${f.status === 'CANCELLED' ? ' <span class="badge b-DRAFT">Cancelled</span>' : ''}</td><td>${isCfo() && f.status === 'POSTED' ? `<button class="btn sm" data-fcancel="${f.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+    sheets = () => [{ name: 'Money received', header: ['Number', 'Date', 'Customer', 'Amount SAR', 'Reference', 'Status'], rows: list.map((r) => [r.number, r.receipt_date, r.customer_name, sarNum(r.amount_h), r.reference || '', r.status]) },
+      ...(refunds.length ? [{ name: 'Money paid back', header: ['Number', 'Date', 'Customer', 'Amount SAR', 'Why', 'Status'], rows: refunds.map((f) => [f.number, f.refund_date, f.customer_name, sarNum(f.amount_h), f.reason, f.status]) }] : [])];
   } else {
     const ag = await GET('/api/ar/aging?' + qs({ date: q.date || '' }));
     const B = [['current', 'Not due yet'], ['d30', '1–30 days late'], ['d60', '31–60 days'], ['d90', '61–90 days'], ['older', 'Over 90 days']];
@@ -131,20 +164,24 @@ async function Receivables(main, _p, q) {
   main.addEventListener('click', async (e) => {
     const ce = e.target.closest('[data-cedit]'), rc = e.target.closest('[data-rcancel]');
     if (ce) return custForm(customers.find((c) => String(c.id) === ce.dataset.cedit));
+    const fc = e.target.closest('[data-fcancel]');
+    if (fc) { const why = await modal({ title: 'Cancel this refund?', input: 'Reason (required)', ok: 'Cancel refund', okClass: 'danger' }); if (why) busy(fc, async () => { await api('POST', `/api/ar/refunds/${fc.dataset.fcancel}/cancel`, { reason: why }); toast('Cancelled'); router(); }); }
     if (rc) { const why = await modal({ title: 'Cancel this receipt?', input: 'Reason (required)', ok: 'Cancel receipt', okClass: 'danger' }); if (why) busy(rc, async () => { await api('POST', `/api/ar/receipts/${rc.dataset.rcancel}/cancel`, { reason: why }); toast('Cancelled'); router(); }); }
   });
 }
 async function CustomerStatement(main, { id }, q) {
   const [s, customers] = await Promise.all([GET(`/api/ar/customers/${id}/statement?` + qs({ from: q.from || '', to: q.to || '' })), GET('/api/ar/customers')]);
   const c = s.customer;
-  const KIND = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received' };
-  main.innerHTML = head(`<span data-noi18n>${esc(c.name)}</span>`, 'Statement of account', `${isAcc() ? `<a class="btn primary" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a><button class="btn" id="r-new">Money received</button><button class="btn" id="c-edit">Change</button>` : ''}${exportBtns()}`) + `<div class="stack">
+  const KIND = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received', REFUND: 'Money paid back' };
+  const plain = (k) => k === 'RECEIPT' || k === 'REFUND'; // nothing to open
+  main.innerHTML = head(`<span data-noi18n>${esc(c.name)}</span>`, 'Statement of account', `${isAcc() ? `<a class="btn primary" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a><button class="btn" id="r-new">Money received</button><button class="btn" id="c-edit">Change</button>` : ''}${isCfo() && s.unapplied_h ? '<button class="btn primary" id="c-refund">Pay money back</button>' : ''}${exportBtns()}`) + `<div class="stack">
     ${filterForm('csf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(s.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(s.to)}"></label>`)}
+    ${s.unapplied_h ? `<div class="note no-print"><span>Money received that no invoice needs</span>: <b data-noi18n>${sar(s.unapplied_h)}</b>. <span>It goes to the next invoice by itself, or the CFO pays it back.</span></div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(s.company, 'Statement of account', `<div data-noi18n>${s.from ? `${fmtDate(s.from)} – ` : ''}${fmtDate(s.to)}</div>`)}
       <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(c.name)}</b>${c.vat_number ? `<div data-noi18n>VAT ${esc(c.vat_number)}</div>` : ''}${c.address ? `<div class="muted" data-noi18n>${esc(c.address)}</div>` : ''}</div></div></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Reference</th><th>What</th><th class="num">Charged</th><th class="num">Paid or credited</th><th class="num">Balance</th></tr></thead><tbody>
       <tr class="sub"><td></td><td></td><td>Balance brought forward</td><td></td><td></td><td class="num"><b>${amt(s.opening_h)}</b></td></tr>
-      ${s.moves.map((m) => `<tr class="${m.kind === 'RECEIPT' ? '' : 'click'}" ${m.kind === 'RECEIPT' ? '' : `data-href="#/cust-invoices/${m.id}"`}><td class="nowrap" data-noi18n>${fmtDate(m.date)}</td><td class="code" data-noi18n>${esc(m.ref)}</td><td><span>${KIND[m.kind]}</span>${m.einvoice_no ? ` <span class="muted" data-noi18n>· ${esc(m.einvoice_no)}</span>` : ''}${m.reference ? ` <span class="muted" data-noi18n>· ${esc(m.reference)}</span>` : ''}</td>
+      ${s.moves.map((m) => `<tr class="${plain(m.kind) ? '' : 'click'}" ${plain(m.kind) ? '' : `data-href="#/cust-invoices/${m.id}"`}><td class="nowrap" data-noi18n>${fmtDate(m.date)}</td><td class="code" data-noi18n>${esc(m.ref)}</td><td><span>${KIND[m.kind]}</span>${m.einvoice_no ? ` <span class="muted" data-noi18n>· ${esc(m.einvoice_no)}</span>` : ''}${m.reference ? ` <span class="muted" data-noi18n>· ${esc(m.reference)}</span>` : ''}</td>
         <td class="num">${m.amount_h > 0 ? amt(m.amount_h) : ''}</td><td class="num">${m.amount_h < 0 ? amt(-m.amount_h) : ''}</td><td class="num">${amt(m.balance_h)}</td></tr>`).join('')}
       <tr class="total"><td></td><td></td><td><b>Balance owed</b></td><td></td><td></td><td class="num"><b>${amt(s.closing_h)}</b></td></tr></tbody></table></div></div></div>`;
   onFilter(main, 'csf', `#/customers/${id}`);
@@ -152,6 +189,13 @@ async function CustomerStatement(main, { id }, q) {
   wireExport(main, `statement-${c.name}`, () => [{ name: 'Statement', header: ['Date', 'Reference', 'What', 'Charged', 'Paid or credited', 'Balance'], rows: [['', '', 'Balance brought forward', '', '', sarNum(s.opening_h)], ...s.moves.map((m) => [m.date, m.ref, KIND[m.kind], m.amount_h > 0 ? sarNum(m.amount_h) : '', m.amount_h < 0 ? sarNum(-m.amount_h) : '', sarNum(m.balance_h)])] }]);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#r-new', () => receiptForm(customers, c.id));
+  bind('#c-refund', async () => {
+    const o = await bkOpts();
+    formModal({ title: 'Pay money back', ok: 'Record it', note: `<div class="note"><span>At most</span> <b data-noi18n>${sar(s.unapplied_h)}</b>. <span>Record it when it is paid. If it leaves the bank, choose “Leave out of the books” for its bank line, because it is already booked here.</span></div>`,
+      fields: [{ name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'amount', label: 'Amount (SAR)', required: true, value: sarIn(s.unapplied_h), attrs: 'inputmode="decimal"' },
+        { name: 'account_id', label: 'Paid from', options: o.accounts.filter((a) => a.active && a.grp === 'CASH' && a.sys_key !== 'CLEARING').map((a) => [String(a.id), accLabel(a)]) }, { name: 'reference', label: 'Bank reference' }, { name: 'reason', label: 'Why', required: true, full: true }],
+      save: async (v) => { const f = await api('POST', '/api/ar/refunds', { ...v, customer_id: c.id }); toast(`${f.number} recorded`); router(); } });
+  });
   bind('#c-edit', () => custForm(customers.find((x) => x.id === c.id) || c));
 }
 async function CustInvoiceEditor(main, _p, q) {
@@ -201,8 +245,9 @@ async function CustInvoiceView(main, { id }) {
   const i = await GET(`/api/ar/invoices/${id}`);
   const credit = i.kind === 'CREDIT';
   main.innerHTML = head(`<span data-noi18n>${esc(i.number)}</span>`, `<span>${credit ? 'Credit note' : 'Customer invoice'}</span> · <span data-noi18n>${esc(i.customer_name)}</span>${i.status === 'CANCELLED' ? ' · <span class="badge b-DRAFT">Cancelled</span>' : ''}`,
-    `${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a><button class="btn primary" data-print>Print / PDF</button>`) + `<div class="stack">
+    `${i.can.return_goods ? '<button class="btn" id="ci-ret">Return goods</button>' : ''}${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a><button class="btn primary" data-print>Print / PDF</button>`) + `<div class="stack">
     ${i.status === 'CANCELLED' ? `<div class="note bad"><span>Cancelled</span>: <span data-noi18n>${esc(i.cancel_reason || '')}</span></div>` : ''}
+    ${i.sale ? `<div class="note no-print"><span>Goods sold from stock:</span> <a href="#/direct-sales/${i.sale.id}" data-noi18n>${esc(i.sale.number)}</a> ${srcTag(i.sale.source_code, i.sale.source_name)}</div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(i.company, credit ? 'Credit note' : 'Invoice', `<div class="code" data-noi18n>${esc(i.number)}</div><div data-noi18n>${fmtDate(i.invoice_date)}</div>`)}
       <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(i.customer_name)}</b>${i.customer.vat_number ? `<div data-noi18n>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer.address ? `<div class="muted" data-noi18n>${esc(i.customer.address)}</div>` : ''}</div>
         <div>${credit ? `<div class="k">Against invoice</div><a href="#/cust-invoices/${i.credit_of}" data-noi18n>${esc(i.credit_of_number || '')}</a>` : `<div class="k">Due</div><b data-noi18n>${fmtDate(i.due_date)}</b>`}${i.einvoice_no ? `<div class="k">E-invoice number</div><div><span class="code" data-noi18n>${esc(i.einvoice_no)}</span></div>` : ''}${i.branch_name ? `<div class="k">Branch</div><div data-noi18n>${esc(i.branch_name)}</div>` : ''}</div></div></div>
@@ -220,8 +265,9 @@ async function CustInvoiceView(main, { id }) {
   clickRows(main);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#ci-x', async () => { const why = await modal({ title: 'Cancel this invoice?', input: 'Reason (required)', ok: 'Cancel invoice', okClass: 'danger' }); if (why) busy($('#ci-x', main), async () => { await api('POST', `/api/ar/invoices/${id}/cancel`, { reason: why }); toast('Cancelled'); router(); }); });
-  bind('#ci-cn', () => formModal({ title: 'Credit note', note: `<div class="note"><span>Lowers what is owed on</span> <b data-noi18n>${esc(i.number)}</b> <span>(at most</span> <span data-noi18n>${sar(i.open_h)}</span>).</div>`,
-    fields: [{ name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'description', label: 'Description', required: true, value: 'Returned / discount' }, { name: 'quantity', label: 'Quantity', value: '1' },
+  bind('#ci-ret', () => dsReturnForm(i));
+  bind('#ci-cn', () => formModal({ title: 'Credit note', note: `<div class="note"><span>Lowers what is owed on</span> <b data-noi18n>${esc(i.number)}</b> <span>(at most</span> <span data-noi18n>${sar(i.creditable_h)}</span>).${i.open_h < i.creditable_h ? ' <span>What is already paid goes to the customer’s other open invoices, and the CFO can pay back the rest.</span>' : ''}</div>`,
+    fields: [{ name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'description', label: 'Description', required: true, value: 'Returned / discount' }, { name: 'quantity', label: 'Quantity', value: '1' },
       { name: 'unit_price', label: 'Amount before VAT (SAR)', required: true, attrs: 'inputmode="decimal"' }, { name: 'vat_rate', label: 'VAT %', value: String((i.lines[0]?.vat_rate_bp ?? 1500) / 100) }, { name: 'einvoice_no', label: 'E-invoice number' }, { name: 'reason', label: 'Why', required: true, full: true }],
     save: async (v) => { const cn = await api('POST', `/api/ar/invoices/${id}/credit`, { date: v.date, reason: v.reason, einvoice_no: v.einvoice_no, lines: [{ description: v.description, quantity: v.quantity, unit_price: v.unit_price, vat_rate: v.vat_rate }] }); toast(`${cn.number} saved`); location.hash = `#/cust-invoices/${cn.id}`; } }));
 }
@@ -265,12 +311,14 @@ async function FixedAssets(main, _p, q) {
 async function FixedAssetDetail(main, { id }) {
   const a = await GET(`/api/assets/${id}`);
   main.innerHTML = head(`<span data-noi18n>${esc(a.code)} · ${esc(a.name)}</span>`, `<span class="badge ${FA_STATE[a.status][1]}">${FA_STATE[a.status][0]}</span> · <span>${FA_CAT[a.category]}</span>`,
-    `${a.can.edit ? '<button class="btn" id="fa-edit">Change</button>' : ''}${a.can.dispose ? '<button class="btn" id="fa-out">Sold or written off</button>' : ''}${a.can.cancel ? '<button class="btn danger" id="fa-x">Cancel</button>' : ''}${exportBtns()}`) + `<div class="stack">
+    `${a.owed && isAcc() ? `<a class="btn primary" href="#/requests/new?supplier_id=${a.supplier_id}">Request payment</a><button class="btn" id="fa-paid">Already paid</button>` : ''}${a.can.edit ? '<button class="btn" id="fa-edit">Change</button>' : ''}${a.can.dispose ? '<button class="btn" id="fa-out">Sold or written off</button>' : ''}${a.can.cancel ? '<button class="btn danger" id="fa-x">Cancel</button>' : ''}${exportBtns()}`) + `<div class="stack">
+    ${sameNumber(a.same_number)}
     <div class="tiles"><div class="card tile money-t"><div class="v">${amt(a.cost_h)}</div><div class="l">Cost (SAR)</div></div><div class="card tile money-t"><div class="v">${amt(a.accumulated_h)}</div><div class="l">Depreciated so far (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${amt(a.book_value_h)}</div><div class="l">Book value (SAR)</div></div><div class="card tile money-t"><div class="v">${amt(a.monthly_h)}</div><div class="l">Each month (SAR)</div></div></div>
     <div class="card card-b info-grid"><div><div class="k">Where</div><div data-noi18n>${esc(a.branch_name || tr(FA_LOC[a.location] || ''))}</div></div><div><div class="k">Went into use on</div><div data-noi18n>${fmtDate(a.acquired_date)}</div></div>
       <div><div class="k">Useful life</div><div><span data-noi18n>${a.life_months}</span> <span>months</span></div></div><div><div class="k">Worth at the end</div><div>${amt(a.salvage_h)}</div></div>
       <div><div class="k">How it was paid for</div><div>${FA_FUND[a.funding]}${a.supplier_name ? ` · <span data-noi18n>${esc(a.supplier_name)}</span>` : ''}${a.paid_code ? ` · <span data-noi18n>${esc(accLabel({ code: a.paid_code, name_en: a.paid_en, name_ar: a.paid_ar }))}</span>` : ''}</div></div>
+      ${a.request ? `<div><div class="k">Payment request</div><div><a href="#/requests/${a.request.id}" data-noi18n>${esc(a.request.number)}</a></div></div>` : ''}${a.paid_elsewhere_at ? `<div><div class="k">Paid outside payment requests</div><div data-noi18n>${esc(a.paid_elsewhere_note)}</div></div>` : ''}
       ${a.opening_accum_h ? `<div><div class="k">Depreciation charged before the books started</div><div>${amt(a.opening_accum_h)}</div></div>` : ''}${a.invoice_no ? `<div><div class="k">Invoice number</div><div><span class="code" data-noi18n>${esc(a.invoice_no)}</span></div></div>` : ''}
       ${a.maint_asset_name ? `<div><div class="k">Maintenance record</div><div><a href="#/assets/${a.maint_asset_id}" data-noi18n>${esc(a.maint_asset_name)}</a></div></div>` : ''}${a.disposed_date ? `<div><div class="k">Left the books on</div><div data-noi18n>${fmtDate(a.disposed_date)} · ${sar(a.disposal_proceeds_h || 0)} · ${esc(a.disposal_note || '')}</div></div>` : ''}
       ${a.notes ? `<div><div class="k">Notes</div><div data-noi18n>${esc(a.notes)}</div></div>` : ''}</div>
@@ -279,6 +327,7 @@ async function FixedAssetDetail(main, { id }) {
   wireExport(main, `asset-${a.code}`, () => [{ name: a.code, header: ['Month', 'Depreciation', 'Depreciated so far', 'Book value', 'Booked'], rows: a.schedule.map((s) => [s.month, sarNum(s.amount_h), sarNum(s.accumulated_h), sarNum(s.book_value_h), s.booked ? 'Yes' : '']) }]);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#fa-edit', () => assetForm(a));
+  bind('#fa-paid', async () => { const how = await modal({ title: 'Already paid?', body: 'Use this if the supplier was paid without a payment request. It will not be offered for payment again. The books do not change.', input: 'How and when it was paid (required)', ok: 'Save' }); if (how) busy($('#fa-paid', main), async () => { await api('POST', `/api/assets/${id}/paid-elsewhere`, { note: how }); toast('Saved'); router(); }); });
   bind('#fa-out', async () => {
     const o = await bkOpts();
     formModal({ title: 'Sold or written off', note: '<div class="note">Cost and depreciation leave the books; the gain or loss is booked by itself. Depreciation stops the month before.</div>',
@@ -295,9 +344,10 @@ async function VatReturn(main, _p, q) {
   const f = r.figures, p = r.period;
   const box = (n, l, base, vat) => `<tr><td class="muted" data-noi18n>${n}</td><td>${l}</td><td class="num">${base == null ? '' : amt(base)}</td><td class="num">${vat == null ? '' : amt(vat)}</td></tr>`;
   main.innerHTML = head('VAT Return', `<span data-noi18n>${fmtDate(p.from)} – ${fmtDate(p.to)}</span> · <span>Due by</span> <span data-noi18n>${fmtDate(p.due_date)}</span>`,
-    `${r.can.file ? '<button class="btn primary" id="vat-file">Record as filed</button>' : ''}${isCfo() ? '<button class="btn" id="vat-kind">Monthly or quarterly</button>' : ''}${exportBtns()}`) + `<div class="stack">
+    `${r.can.file && !p.open_months.length ? '<button class="btn primary" id="vat-file">Record as filed</button>' : ''}${isCfo() ? '<button class="btn" id="vat-kind">Monthly or quarterly</button>' : ''}${exportBtns()}`) + `<div class="stack">
     ${filterForm('vtf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(p.from)}" required></label><label class="f">To<input class="input" type="date" name="to" value="${esc(p.to)}" required></label>`)}
     ${salesNote(r.sales_link)}
+    ${!r.filed && p.open_months.length ? `<div class="note warn"><b>Close the months of this period before filing.</b> <span>A change made after filing would otherwise be in no VAT return, or in two. Still open:</span> <b data-noi18n>${p.open_months.join(', ')}</b> <a href="#/periods">Month-End</a></div>` : ''}
     ${r.filed ? `<div class="note"><span>Recorded as filed on</span> <span data-noi18n>${fmtDate(r.filed.filed_date)}${r.filed.reference ? ` · ${esc(r.filed.reference)}` : ''}</span>. <span>The figures below are worked out from the books now.</span></div>` : ''}
     <div class="card doc"><div class="tbl-wrap"><table class="t"><thead><tr><th></th><th></th><th class="num">Amount (SAR)</th><th class="num">VAT (SAR)</th></tr></thead><tbody>
       <tr class="sec"><td colspan="4"><b>Sales</b></td></tr>
@@ -312,7 +362,7 @@ async function VatReturn(main, _p, q) {
     <div class="card"><div class="card-h"><h2>Returns recorded</h2></div>${r.returns.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Period</th><th>Filed</th><th class="num">To pay (SAR)</th><th>Paid</th><th></th></tr></thead><tbody>
       ${r.returns.map((v) => `<tr class="${v.status === 'CANCELLED' ? 'muted' : ''}"><td data-noi18n><a href="#/vat?${qs({ from: v.period_from, to: v.period_to })}">${fmtDate(v.period_from)} – ${fmtDate(v.period_to)}</a></td><td data-noi18n>${fmtDate(v.filed_date)}${v.reference ? ` · ${esc(v.reference)}` : ''}</td><td class="num">${amt(v.net_h)}</td>
         <td>${v.status === 'CANCELLED' ? `<span class="badge b-DRAFT">Cancelled</span> <span data-noi18n>${esc(v.cancel_reason || '')}</span>` : v.paid_date ? `<span data-noi18n>${fmtDate(v.paid_date)} · ${esc(accLabel({ code: v.paid_code, name_en: v.paid_en, name_ar: v.paid_ar }))}</span>` : v.net_h > 0 ? `<span class="${v.due_date < state.me.today ? 'neg' : ''}"><span>Due by</span> <span data-noi18n>${fmtDate(v.due_date)}</span></span>` : ''}</td>
-        <td class="nowrap">${isCfo() && v.status === 'FILED' && !v.paid_date ? `${v.net_h > 0 ? `<button class="btn sm primary" data-pay="${v.id}">Paid</button> ` : ''}<button class="btn sm" data-vx="${v.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No returns recorded yet.</div>'}</div>
+        <td class="nowrap">${isCfo() && v.status === 'FILED' && !v.paid_date ? `${v.net_h ? `<button class="btn sm primary" data-pay="${v.id}"${v.net_h < 0 ? ' data-back="1"' : ''}>${v.net_h > 0 ? 'Paid' : 'Refund received'}</button> ` : ''}<button class="btn sm" data-vx="${v.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No returns recorded yet.</div>'}</div>
     <div class="muted"><span>Worked out from the VAT booked on supplier payment requests, recurring bills, petty cash and customer invoices. The return itself is filed on the ZATCA portal; record it here so the VAT moves to “VAT due” and then to the bank when paid.</span></div></div>`;
   onFilter(main, 'vtf', '#/vat');
   clickRows(main);
@@ -326,7 +376,7 @@ async function VatReturn(main, _p, q) {
   bind('#vat-kind', () => formModal({ title: 'VAT returns are', fields: [{ name: 'kind', label: 'Period', value: p.kind, options: [['QUARTER', 'Quarterly'], ['MONTH', 'Monthly']] }], save: async (v) => { await api('PUT', '/api/vat/period', v); toast('Saved'); location.hash = '#/vat'; router(); } }));
   main.addEventListener('click', async (e) => {
     const pb = e.target.closest('[data-pay]'), vx = e.target.closest('[data-vx]');
-    if (pb) formModal({ title: 'VAT paid', fields: [{ name: 'date', label: 'Paid on', type: 'date', value: state.me.today, required: true }, { name: 'account_id', label: 'From', options: o.accounts.filter((x) => x.active && x.grp === 'CASH' && x.sys_key !== 'CLEARING').map((x) => [String(x.id), accLabel(x)]) }, { name: 'reference', label: 'SADAD or bank reference' }],
+    if (pb) formModal({ title: pb.dataset.back ? 'VAT refund received' : 'VAT paid', fields: [{ name: 'date', label: pb.dataset.back ? 'Received on' : 'Paid on', type: 'date', value: state.me.today, required: true }, { name: 'account_id', label: pb.dataset.back ? 'Into' : 'From', options: o.accounts.filter((x) => x.active && x.grp === 'CASH' && x.sys_key !== 'CLEARING').map((x) => [String(x.id), accLabel(x)]) }, { name: 'reference', label: 'SADAD or bank reference' }],
       save: async (v) => { await api('POST', `/api/vat/returns/${pb.dataset.pay}/pay`, v); toast('Saved'); router(); } });
     if (vx) { const why = await modal({ title: 'Cancel this return?', input: 'Reason (required)', ok: 'Cancel return', okClass: 'danger' }); if (why) busy(vx, async () => { await api('POST', `/api/vat/returns/${vx.dataset.vx}/cancel`, { reason: why }); router(); }); }
   });

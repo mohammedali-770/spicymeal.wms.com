@@ -29,12 +29,39 @@ function bookOf(db, boxId, date, exceptId = 0) {
     .reduce((s, r) => s + (r.kind === 'TOPUP' ? r.amount_h : r.kind === 'COUNT' ? r.amount_h - (r.book_h ?? r.amount_h) : -r.amount_h), 0);
 }
 
+// What a record does to the balance of its box.
+const effect = (m) => (m.kind === 'TOPUP' ? m.amount_h : m.kind === 'COUNT' ? m.amount_h - (m.book_h ?? m.amount_h) : -m.amount_h);
+// The first count that had this record in the box when it was counted: a count of a later day, or one of the same day if
+// the record was there first (or accounts said it was paid before the count).
+function nextCount(db, m) {
+  return db.prepare(`SELECT * FROM pc_moves WHERE box_id=? AND kind='COUNT' AND status='POSTED' AND id<>? AND (move_date>? OR (move_date=? AND (id>? OR ?=1)))
+    ORDER BY move_date, id LIMIT 1`).get(m.box_id, m.id || 0, m.move_date, m.move_date, m.id || Number.MAX_SAFE_INTEGER, m.before_count ? 1 : 0);
+}
+// A record added or cancelled before a count: the cash counted stays, what the books said changes, so the shortage follows.
+function recount(db, user, m, delta) {
+  const c = delta ? nextCount(db, m) : null;
+  if (!c || c.book_h == null) return null;
+  const book = c.book_h + delta;
+  db.prepare('UPDATE pc_moves SET book_h=? WHERE id=?').run(book, c.id);
+  const say = (b) => (c.amount_h === b ? 'no difference' : `${c.amount_h < b ? 'short' : 'extra'} ${sar(Math.abs(c.amount_h - b))}`);
+  audit(db, user, 'PETTY_RECOUNTED', 'pc_move', c.id, `${c.code} count of ${c.move_date}: ${say(c.book_h)} → ${say(book)}, because ${m.code} is dated before it`);
+  return { code: c.code, date: c.move_date, diff_h: c.amount_h - book };
+}
+// Cash that was not in the box cannot have been spent from it.
+function enoughCash(db, m) {
+  const c = nextCount(db, m);
+  const later = c ? c.book_h ?? c.amount_h : balances(db).get(m.box_id) || 0;
+  const had = m.before_count && c?.move_date === m.move_date ? later : Math.min(later, bookOf(db, m.box_id, m.move_date, m.id || 0));
+  if (m.amount_h > had) throw conflict(`The books say the box held only SAR ${sar(Math.max(0, had))}. Check the amount and the date, or record the top-up first.`);
+}
+
 function listBoxes(db, user) {
   seeAll(user);
   const bal = balances(db);
   const pend = new Map(db.prepare("SELECT box_id, COUNT(*) n, SUM(CASE WHEN kind='EXPENSE' THEN amount_h ELSE 0 END) s FROM pc_moves WHERE status='PENDING' GROUP BY box_id").all().map((r) => [r.box_id, r]));
+  const counted = new Map(db.prepare("SELECT box_id, MAX(move_date) d FROM pc_moves WHERE kind='COUNT' AND status='POSTED' GROUP BY box_id").all().map((r) => [r.box_id, r.d]));
   return db.prepare('SELECT b.*, br.branch_name FROM pc_boxes b LEFT JOIN branches br ON br.id=b.branch_id ORDER BY b.active DESC, b.name').all()
-    .map((b) => ({ ...b, balance_h: bal.get(b.id) || 0, pending: pend.get(b.id)?.n || 0, pending_h: pend.get(b.id)?.s || 0,
+    .map((b) => ({ ...b, balance_h: bal.get(b.id) || 0, last_count: counted.get(b.id) || null, pending: pend.get(b.id)?.n || 0, pending_h: pend.get(b.id)?.s || 0,
       low: b.active && b.low_h > 0 && (bal.get(b.id) || 0) < b.low_h, topup_needed_h: Math.max(0, b.float_h - (bal.get(b.id) || 0)) }));
 }
 function saveBox(db, user, boxId, body) {
@@ -111,20 +138,23 @@ function addMove(db, user, body) {
     account = id(body.account_id, 'bank or cash account');
     const a = db.prepare('SELECT grp, active, sys_key FROM gl_accounts WHERE id=?').get(account);
     if (!a || !a.active || a.grp !== 'CASH' || a.sys_key === `PETTY:${box.id}`) throw bad('Choose the bank or cash account the money came from or went back to');
-    if (kind === 'RETURN' && amount > bookOf(db, box.id, date)) throw conflict('The books say the box holds less than that');
   }
   const posted = true;
+  const before = kind !== 'COUNT' && (body.before_count === true || String(body.before_count ?? '') === '1') ? 1 : 0;
   return db.tx(() => {
+    if (kind === 'EXPENSE' || kind === 'RETURN') enoughCash(db, { box_id: box.id, kind, move_date: date, amount_h: amount, before_count: before });
     const code = nextCode(db);
     const book = kind === 'COUNT' && posted ? bookOf(db, box.id, date) : null;
-    const mid = Number(db.prepare(`INSERT INTO pc_moves (code, box_id, kind, move_date, amount_h, vat_h, category_id, account_id, description, receipt_no, supplier_vat_no, book_h, status, created_by, created_at, decided_by, decided_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(code, box.id, kind, date, amount, vat, category, account, description, str(body.receipt_no, 60), str(body.supplier_vat_no, 20), book,
-      posted ? 'POSTED' : 'PENDING', user.id, now(), posted ? user.id : null, posted ? now() : null).lastInsertRowid);
+    const mid = Number(db.prepare(`INSERT INTO pc_moves (code, box_id, kind, move_date, amount_h, vat_h, category_id, account_id, description, receipt_no, supplier_vat_no, book_h, status, created_by, created_at, decided_by, decided_at, before_count)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(code, box.id, kind, date, amount, vat, category, account, description, str(body.receipt_no, 60), str(body.supplier_vat_no, 20), book,
+      posted ? 'POSTED' : 'PENDING', user.id, now(), posted ? user.id : null, posted ? now() : null, before).lastInsertRowid);
     audit(db, user, posted ? 'PETTY_POSTED' : 'PETTY_SENT', 'pc_move', mid, `${code} ${kind.toLowerCase()} SAR ${sar(amount)} — ${box.name}`);
+    const added = db.prepare('SELECT * FROM pc_moves WHERE id=?').get(mid);
+    const recounted = posted ? recount(db, user, added, effect(added)) : null;
     if (!posted) {
       try { require('./notify').notify(db, require('./notify').roleUsers(db, ACC), { kind: 'REQUEST', title: `Petty cash ${code} is waiting for you`, body: 'Open it in Petty cash to post it.', link: '#/petty' }, user); } catch { /* best effort */ }
     }
-    return db.prepare(`${MOVE_SELECT} WHERE m.id=?`).get(mid);
+    return { ...db.prepare(`${MOVE_SELECT} WHERE m.id=?`).get(mid), recounted };
   });
 }
 function decideMove(db, user, moveId, { approve, note }) {
@@ -136,9 +166,11 @@ function decideMove(db, user, moveId, { approve, note }) {
     if (approve) S.notOwn(user, m.created_by);
     if (approve) {
       S.assertOpen(db, m.move_date);
+      if (m.kind === 'EXPENSE' || m.kind === 'RETURN') enoughCash(db, m);
       const book = m.kind === 'COUNT' ? bookOf(db, m.box_id, m.move_date, m.id) : null;
       db.prepare("UPDATE pc_moves SET status='POSTED', book_h=?, decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(book, user.id, now(), str(note, 200), m.id);
       audit(db, user, 'PETTY_POSTED', 'pc_move', m.id, `${m.code} posted`);
+      recount(db, user, m, effect({ ...m, book_h: book }));
     } else {
       const why = str(note, 200);
       if (!why) throw bad('Say why it is returned');
@@ -161,7 +193,8 @@ function cancelMove(db, user, moveId, { reason }) {
     else if (user.role !== ACC) throw new AppError(403, 'You cannot cancel this');
     db.prepare("UPDATE pc_moves SET status='CANCELLED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), why, m.id);
     audit(db, user, 'PETTY_CANCELLED', 'pc_move', m.id, `${m.code} cancelled: ${why}`);
-    return { ok: true };
+    const recounted = m.status === 'POSTED' ? recount(db, user, m, -effect(m)) : null;
+    return { ok: true, recounted };
   });
 }
 
@@ -208,14 +241,17 @@ function getPhoto(db, user, photoId) {
 
 function glEntries(ctx) {
   const { db } = ctx;
+  const { bookLoc } = require('./maintenance');
+  const job = db.prepare('SELECT location_type, branch_id FROM maint_jobs WHERE id=?');
   for (const m of db.prepare("SELECT m.*, b.name AS box_name, b.branch_id FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id WHERE m.status='POSTED'").all()) {
     const box = ctx.acc(`PETTY:${m.box_id}`), b = m.branch_id;
     let lines;
     if (m.kind === 'TOPUP') lines = [{ a: box, v: m.amount_h }, { a: m.account_id, v: -m.amount_h }];
     else if (m.kind === 'RETURN') lines = [{ a: m.account_id, v: m.amount_h }, { a: box, v: -m.amount_h }];
     else if (m.kind === 'EXPENSE') {
-      const exp = m.account_id || ctx.expAccount(m.category_id);
-      lines = [{ a: exp, v: m.amount_h - m.vat_h, b }, { a: box, v: -m.amount_h }];
+      // a receipt that paid for a maintenance job is that job's cost, at the job's place
+      const exp = m.maint_job_id ? ctx.acc('MAINTENANCE') : m.account_id || ctx.expAccount(m.category_id);
+      lines = [{ a: exp, v: m.amount_h - m.vat_h, ...(m.maint_job_id ? bookLoc(job.get(m.maint_job_id)) : { b }) }, { a: box, v: -m.amount_h }];
       if (m.vat_h) lines.push({ a: ctx.acc('VAT_INPUT'), v: m.vat_h, vb: 'PURCHASES', base: m.amount_h - m.vat_h });
     } else {
       const diff = m.amount_h - (m.book_h ?? m.amount_h);

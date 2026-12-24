@@ -379,6 +379,30 @@ CREATE TABLE IF NOT EXISTS payment_request_jobs (
   amount_h INTEGER NOT NULL,
   UNIQUE (request_id, job_id)
 );
+-- What was still owed to suppliers on the day the books started, invoice by invoice (amounts with VAT). app_meta 'ap.opening_date' is that day.
+CREATE TABLE IF NOT EXISTS supplier_opening_invoices (
+  id INTEGER PRIMARY KEY,
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  invoice_no TEXT NOT NULL,
+  invoice_date TEXT NOT NULL,
+  due_date TEXT,
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT,
+  removed_by INTEGER REFERENCES users(id),
+  removed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_soi_invoice ON supplier_opening_invoices(supplier_id, invoice_no) WHERE removed_at IS NULL;
+CREATE TABLE IF NOT EXISTS payment_request_opening (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  opening_id INTEGER NOT NULL REFERENCES supplier_opening_invoices(id),
+  amount_h INTEGER NOT NULL,
+  UNIQUE (request_id, opening_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pro_opening ON payment_request_opening(opening_id);
 -- Purchasing (v7): orders to suppliers, and stock that leaves or returns outside normal orders
 CREATE TABLE IF NOT EXISTS purchase_orders (
   id INTEGER PRIMARY KEY,
@@ -524,6 +548,13 @@ CREATE TABLE IF NOT EXISTS branch_waste (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_bwaste ON branch_waste(branch_id, waste_date);
+-- waste entered by mistake: the record is never changed, this takes it out of every report and the books
+CREATE TABLE IF NOT EXISTS branch_waste_cancelled (
+  waste_id INTEGER PRIMARY KEY REFERENCES branch_waste(id),
+  reason TEXT NOT NULL,
+  cancelled_by INTEGER NOT NULL REFERENCES users(id),
+  cancelled_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS branch_transfers (
   id INTEGER PRIMARY KEY,
   from_branch_id INTEGER NOT NULL REFERENCES branches(id),
@@ -1423,6 +1454,34 @@ CREATE TABLE IF NOT EXISTS cust_allocations (
   amount_h INTEGER NOT NULL CHECK (amount_h > 0),
   UNIQUE (receipt_id, invoice_id)
 );
+-- Money paid back to a customer who has paid more than is owed (for example after a credit note on a paid invoice).
+CREATE TABLE IF NOT EXISTS cust_refunds (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- RF-YYYY-NNNN
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  refund_date TEXT NOT NULL,
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  account_id INTEGER NOT NULL REFERENCES gl_accounts(id),
+  reference TEXT,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('POSTED','CANCELLED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  cancelled_by INTEGER REFERENCES users(id),
+  cancelled_at TEXT,
+  cancel_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_crf_cust ON cust_refunds(customer_id);
+CREATE TRIGGER IF NOT EXISTS crf_no_delete BEFORE DELETE ON cust_refunds BEGIN SELECT RAISE(ABORT, 'refunds are never deleted'); END;
+-- Which money received a refund gives back.
+CREATE TABLE IF NOT EXISTS cust_refund_lines (
+  id INTEGER PRIMARY KEY,
+  refund_id INTEGER NOT NULL REFERENCES cust_refunds(id),
+  receipt_id INTEGER NOT NULL REFERENCES cust_receipts(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (refund_id, receipt_id)
+);
+CREATE INDEX IF NOT EXISTS ix_crfl_receipt ON cust_refund_lines(receipt_id);
 -- Equipment and vehicles the company owns: cost, life, depreciation every month, sale or write-off.
 CREATE TABLE IF NOT EXISTS fa_assets (
   id INTEGER PRIMARY KEY,
@@ -1453,6 +1512,23 @@ CREATE TABLE IF NOT EXISTS fa_assets (
   updated_at TEXT NOT NULL
 );
 CREATE TRIGGER IF NOT EXISTS fa_no_delete BEFORE DELETE ON fa_assets BEGIN SELECT RAISE(ABORT, 'assets are never deleted'); END;
+-- goods returned to the supplier that a request takes off (amount before VAT), and equipment bought on credit that it pays (amount with VAT)
+CREATE TABLE IF NOT EXISTS payment_request_returns (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  adjustment_id INTEGER NOT NULL REFERENCES stock_adjustments(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (request_id, adjustment_id)
+);
+CREATE INDEX IF NOT EXISTS ix_prr_adjustment ON payment_request_returns(adjustment_id);
+CREATE TABLE IF NOT EXISTS payment_request_assets (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  asset_id INTEGER NOT NULL REFERENCES fa_assets(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (request_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pra_asset ON payment_request_assets(asset_id);
 -- VAT returns filed with ZATCA: the figures as filed, and the payment.
 CREATE TABLE IF NOT EXISTS vat_returns (
   id INTEGER PRIMARY KEY,
@@ -1515,6 +1591,64 @@ CREATE TABLE IF NOT EXISTS transfer_prices (
 CREATE INDEX IF NOT EXISTS ix_tprice_item ON transfer_prices(item_id, effective_from);
 CREATE TRIGGER IF NOT EXISTS tprice_no_update BEFORE UPDATE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never changed: add a new one'); END;
 CREATE TRIGGER IF NOT EXISTS tprice_no_delete BEFORE DELETE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never deleted'); END;
+-- The price a customer pays for an item bought straight from the warehouse or factory, before VAT, from a date (set by the CFO).
+CREATE TABLE IF NOT EXISTS selling_prices (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  price_h INTEGER NOT NULL CHECK (price_h > 0),
+  effective_from TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sprice_item ON selling_prices(item_id, effective_from);
+CREATE TRIGGER IF NOT EXISTS sprice_no_update BEFORE UPDATE ON selling_prices BEGIN SELECT RAISE(ABORT, 'selling prices are never changed: add a new one'); END;
+CREATE TRIGGER IF NOT EXISTS sprice_no_delete BEFORE DELETE ON selling_prices BEGIN SELECT RAISE(ABORT, 'selling prices are never deleted'); END;
+-- Goods sold straight from the warehouse or factory to a customer. Stock leaves when accounts issue the invoice.
+CREATE TABLE IF NOT EXISTS direct_sales (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- DS-YYYY-NNNN
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  status TEXT NOT NULL CHECK (status IN ('PRICE_APPROVAL','READY','INVOICED','REJECTED','CANCELLED')),
+  sale_date TEXT NOT NULL,
+  note TEXT,
+  price_reason TEXT,                           -- why a price differs from the list price
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id),     -- the CFO on the price, or who stopped the sale
+  decided_at TEXT,
+  decision_note TEXT,
+  invoice_id INTEGER UNIQUE REFERENCES cust_invoices(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dsale_status ON direct_sales(status);
+CREATE TRIGGER IF NOT EXISTS dsale_no_delete BEFORE DELETE ON direct_sales BEGIN SELECT RAISE(ABORT, 'sales are never deleted'); END;
+CREATE TABLE IF NOT EXISTS direct_sale_lines (
+  id INTEGER PRIMARY KEY,
+  sale_id INTEGER NOT NULL REFERENCES direct_sales(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  list_price_h INTEGER,                        -- the list price that day; empty when the item had none
+  unit_price_h INTEGER NOT NULL CHECK (unit_price_h > 0),
+  unit_cost_h INTEGER,                         -- cost price on the invoice date, filled in with the invoice
+  UNIQUE (sale_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_dsline_item ON direct_sale_lines(item_id);
+CREATE TRIGGER IF NOT EXISTS dsline_no_delete BEFORE DELETE ON direct_sale_lines BEGIN SELECT RAISE(ABORT, 'sale lines are never deleted'); END;
+-- Goods a customer gave back, each with the credit note it came in on.
+CREATE TABLE IF NOT EXISTS direct_sale_returns (
+  id INTEGER PRIMARY KEY,
+  sale_id INTEGER NOT NULL REFERENCES direct_sales(id),
+  credit_id INTEGER NOT NULL REFERENCES cust_invoices(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_dsret_sale ON direct_sale_returns(sale_id, item_id);
+CREATE INDEX IF NOT EXISTS ix_dsret_credit ON direct_sale_returns(credit_id);
+CREATE TRIGGER IF NOT EXISTS dsret_no_update BEFORE UPDATE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS dsret_no_delete BEFORE DELETE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never deleted'); END;
 -- Every saved recipe is kept as a version; a batch is checked against the version in force when it was recorded.
 CREATE TABLE IF NOT EXISTS recipe_versions (
   id INTEGER PRIMARY KEY,
@@ -1613,6 +1747,70 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- The branches' card machines: the bank's report of what each machine settled (cardmachines.js), and which branch each machine is at.
+CREATE TABLE IF NOT EXISTS card_imports (
+  id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- whose machines the file is about: 'ANB' (settlements) or 'HALA' (payments)
+  file_name TEXT, first_at TEXT, last_at TEXT,
+  settlement_count INTEGER NOT NULL, added_count INTEGER NOT NULL, changed_count INTEGER NOT NULL,
+  imported_by INTEGER REFERENCES users(id),
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_settlements (
+  id INTEGER PRIMARY KEY,
+  terminal_no TEXT NOT NULL,                   -- the machine's number at the bank
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- 'HALA': the row is one night or day of payments, summed
+  settled_at TEXT NOT NULL,                    -- Riyadh time, as the bank gives it
+  stan TEXT NOT NULL DEFAULT '',               -- the bank's trace number of the settlement
+  business_date TEXT NOT NULL,                 -- 04:00 to 04:00, as LazyWait counts days
+  m_sales_n INTEGER NOT NULL, m_sales_h INTEGER NOT NULL, m_refund_n INTEGER NOT NULL, m_refund_h INTEGER NOT NULL, m_net_h INTEGER NOT NULL,   -- the machine's totals
+  b_sales_n INTEGER NOT NULL, b_sales_h INTEGER NOT NULL, b_refund_n INTEGER NOT NULL, b_refund_h INTEGER NOT NULL, b_net_h INTEGER NOT NULL,   -- the bank's totals
+  agreed INTEGER NOT NULL,                     -- 0: the machine and the bank did not have the same total
+  import_id INTEGER REFERENCES card_imports(id),
+  UNIQUE (terminal_no, settled_at, stan)
+);
+CREATE INDEX IF NOT EXISTS ix_cset_day ON card_settlements(business_date);
+CREATE TABLE IF NOT EXISTS card_machine_places (
+  terminal_no TEXT NOT NULL,
+  since TEXT NOT NULL DEFAULT '',              -- the first business day at this place; empty = from the beginning
+  lw_branch TEXT REFERENCES lw_branches(lw_id),   -- empty = the machine is not in use
+  set_by INTEGER REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (terminal_no, since)
+);
+-- The LazyWait app's online payments: Moyasar (the payment gateway) sends the money in transfers, each with a list of its payments and
+-- a fee invoice (moyasar.js). Customer names, phones and emails in Moyasar's list are never stored.
+CREATE TABLE IF NOT EXISTS moy_transfers (
+  id INTEGER PRIMARY KEY,
+  settlement_ref TEXT NOT NULL,                -- Moyasar's settlement reference (2026122107102258)
+  transfer_id TEXT,                            -- Moyasar's id of the transfer: in the file name and on the invoice
+  settled_on TEXT NOT NULL,                    -- the day in the settlement reference
+  first_at TEXT NOT NULL, last_at TEXT NOT NULL,   -- first and last payment, Riyadh time
+  file_name TEXT,
+  invoice_no TEXT, invoice_date TEXT, invoice_net_h INTEGER, invoice_vat_h INTEGER, invoice_total_h INTEGER,
+  invoice_buyer_vat INTEGER,                   -- 1: the invoice carries our VAT number
+  invoice_file TEXT, invoice_stored TEXT,      -- the PDF, in the file store
+  status TEXT NOT NULL DEFAULT 'SAVED' CHECK (status IN ('SAVED','CANCELLED')),
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  cancelled_by INTEGER REFERENCES users(id), cancelled_at TEXT, cancel_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_moy_ref ON moy_transfers(settlement_ref) WHERE status='SAVED';
+CREATE TABLE IF NOT EXISTS moy_payments (
+  transfer_id INTEGER NOT NULL REFERENCES moy_transfers(id),
+  seq INTEGER NOT NULL,
+  payment_id TEXT NOT NULL,                    -- Moyasar's id; a refund carries the id of its payment
+  type TEXT NOT NULL,                          -- pay, refund, vat_correction
+  paid_at TEXT NOT NULL,                       -- Riyadh time, to the minute
+  scheme TEXT, wallet TEXT,                    -- mada, visa, mastercard; Card, Apple Pay
+  amount_h INTEGER NOT NULL,                   -- what the customer paid (a refund is below zero)
+  basket_h INTEGER,                            -- the order's own total, as LazyWait gave it to Moyasar
+  service_h INTEGER NOT NULL,                  -- taken out before the transfer and not Moyasar's fee: the service amount added to the order
+  fee_h INTEGER NOT NULL, fee_vat_h INTEGER NOT NULL,   -- Moyasar's fee and the VAT on it
+  net_h INTEGER NOT NULL,                      -- what is transferred to us
+  lw_branch TEXT, branch_label TEXT,           -- the branch's id in LazyWait and its name in the file
+  PRIMARY KEY (transfer_id, seq)
+);
+CREATE INDEX IF NOT EXISTS ix_moyp_at ON moy_payments(paid_at);
+CREATE INDEX IF NOT EXISTS ix_moyp_id ON moy_payments(payment_id);
 -- The WMS's own sign-in to LazyWait (OAuth, read-only scope), made once by the administrator in Settings. One row ('main').
 -- Access and refresh tokens are kept encrypted (AES-256-GCM, key from LW_TOKEN_KEY or derived from CRON_SECRET), never in clear.
 -- pending_* holds one sign-in in progress (a hash of its state, the encrypted PKCE verifier) for ten minutes.
@@ -1652,6 +1850,29 @@ CREATE TABLE IF NOT EXISTS cash_deposits (
   note TEXT,
   made_by INTEGER NOT NULL REFERENCES users(id),
   made_at TEXT NOT NULL
+);
+-- Money Received (moneyin.js): what each provider transferred to our bank, and which bank lines are which provider's money.
+CREATE TABLE IF NOT EXISTS card_payouts (
+  id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL,                      -- 'HALA': its statement lists the transfers someone made from the balance it holds for us
+  paid_at TEXT NOT NULL,                       -- Riyadh time
+  ref TEXT NOT NULL DEFAULT '',
+  amount_h INTEGER NOT NULL,
+  import_id INTEGER REFERENCES card_imports(id),
+  UNIQUE (provider, paid_at, ref, amount_h)
+);
+CREATE TABLE IF NOT EXISTS mr_rules (
+  id INTEGER PRIMARY KEY,
+  words TEXT NOT NULL,                         -- a bank line whose text has these words is this channel's
+  direction TEXT NOT NULL CHECK (direction IN ('CREDIT','DEBIT')),   -- DEBIT: a fee the bank takes out in a line of its own
+  channel TEXT NOT NULL CHECK (channel IN ('ANB','HALA','MOYASAR','LOCATE','CASH','NONE')),   -- NONE: not sales money
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  removed_by INTEGER REFERENCES users(id), removed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mr_lines (
+  line_id INTEGER PRIMARY KEY REFERENCES bank_lines(id),   -- a line placed by hand; it goes before the rules
+  channel TEXT NOT NULL CHECK (channel IN ('ANB','HALA','MOYASAR','LOCATE','CASH','NONE')),
+  set_by INTEGER NOT NULL REFERENCES users(id), set_at TEXT NOT NULL
 );
 -- An accountant's look at a till closing: fine, or sent to HR (a cashier who is careless with the till). HR records what it did.
 CREATE TABLE IF NOT EXISTS lw_closing_reviews (
@@ -2073,6 +2294,34 @@ CREATE TABLE IF NOT EXISTS pos_refund_payments (
 CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+-- Claude (AI): every call to the Claude API, with its tokens and cost in millionths of a dollar (src/ai.js)
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  feature TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id),
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_micro INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('OK','ERROR')),
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_at ON ai_usage(at);
+-- The daily business brief written by Claude, one per business day (src/aibrief.js)
+CREATE TABLE IF NOT EXISTS ai_briefs (
+  biz_date TEXT PRIMARY KEY,
+  status TEXT NOT NULL CHECK (status IN ('RUNNING','DONE','FAILED')),
+  tries INTEGER NOT NULL DEFAULT 0,
+  content TEXT,
+  facts TEXT,
+  model TEXT,
+  cost_micro INTEGER,
+  error TEXT,
+  by_user INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 -- Menu screens (src/menuscreens.js): the TV screens in each branch that show the menu. Marketing uploads pictures and
 -- videos, puts them in playlists and chooses what each screen plays and when. Each screen signs in with its own SCREEN login.
 -- A file is kept in parts of at most 3 MB (file_store rows on Postgres), so every part fits in one request on Vercel.
@@ -2135,7 +2384,7 @@ CREATE TABLE IF NOT EXISTS ms_slots (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./govschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2342,14 +2591,24 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
+  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
+  maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
+  card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
+  card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
+  // a complaint in a private chat: how often the AI asked for its details, and what the customer told (JSON: when, what)
+  social_threads: ['intake_asks INTEGER NOT NULL DEFAULT 0', 'intake_note TEXT'],
+  social_messages: ['handover INTEGER NOT NULL DEFAULT 0'],   // 1 = only tells the customer that a person will answer; not an answer
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
-  items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional
+  items: ['reorder_level INTEGER', 'barcode TEXT', 'photo TEXT'],   // barcode printed on the supplier's carton, optional · photo: the name of its picture in the file store
   suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER',
     'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
-  supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)'],
+  supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)',
+    'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],   // entered by mistake: kept, but counted nowhere
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],
+  production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
@@ -2373,9 +2632,13 @@ const LATE_COLUMNS = {
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
+  // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
+  fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
+  cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {

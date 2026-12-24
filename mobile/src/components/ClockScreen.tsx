@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openScreen } from '@/components/Launcher';
+import { ScanButton } from '@/components/MaintRegUi';
 import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { hmm, inNowWith, messagePhrase, newDeviceKey, punchBody, shiftLine, statusOf, validDeviceKey, type MyToday, type PunchResult } from '@/lib/clock-core';
@@ -195,6 +196,12 @@ export function ClockScreen() {
             <Ionicons name={lang === 'ar' ? 'chevron-back' : 'chevron-forward'} size={18} color={color.ink4} />
           </Pressable>
         ))}
+      </View>
+
+      {/* something broken at work: scan the label on it and report it (by voice or in words) */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' }}>
+        <ScanButton small />
+        <T size="sm" muted style={{ flex: 1 }}>{t('Equipment not working? Scan the label on it to report it.')}</T>
       </View>
 
       <SelfieCamera open={step === 'camera'} kind={kind} onCancel={() => { setStep('idle'); setWhere(null); }} onPhoto={punch} />

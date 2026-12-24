@@ -5,7 +5,7 @@ H("inbox", "*", {
   what: ["Your conversations. A request stays open until it is marked done; a message just tells or asks.","محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط."],
   steps: [
     ["Press **New request** or **New message**. On a computer, the **+** beside the bell also starts a request.","اضغط **طلب جديد** أو **رسالة جديدة**. على الكمبيوتر، زر **+** بجانب الجرس يبدأ طلبًا أيضًا."],
-    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **محفوظ جانبًا**.",".ib-bar .seg"],
+    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **مؤرشف**.",".ib-bar .seg"],
     ["Type in **Search** and press Enter; **Show all** clears it.","اكتب في **بحث** واضغط Enter؛ و**عرض الكل** يلغي البحث.",".ib-search"],
     ["Badges show **Urgent**, **Due today** or **Late**, and who has a request: **With you** or **Anyone can take it**.","الشارات تبيّن **عاجل** أو **مستحق اليوم** أو **متأخر**، ومع من الطلب: **لديك** أو **يمكن لأي شخص استلامه**."],
     ["Tap a line to open it; a number on it means new replies.","اضغط على السطر لفتحه؛ والرقم عليه يعني وجود ردود جديدة."]
@@ -40,7 +40,7 @@ H("inbox/:id", "*", {
     ["**Mark done** closes it (optional note); **Pass on** hands it to another person or team.","**تم الإنجاز** يغلقه (مع ملاحظة اختيارية)؛ و**تحويل** يسلّمه إلى شخص أو فريق آخر."],
     ["**Cancel request** is for the one who asked; **Open again** reopens a closed request.","**إلغاء الطلب** متاح لصاحب الطلب؛ و**إعادة فتح** يعيد فتح طلب مغلق."],
     ["In a message, **Add people** brings others in; they see everything written so far.","في الرسالة، **إضافة أشخاص** يُدخل آخرين؛ ويرون كل ما كُتب من قبل.","[data-act=\"add\"]"],
-    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**ضعه جانبًا** يخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
+    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**أرشفة** تخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
     ["**Open the page this is about** opens the linked screen.","**فتح الصفحة المعنية** يفتح الشاشة المرتبطة."]
   ],
   tips: [
@@ -60,7 +60,8 @@ H("calendar", "*", {
     ["In an entry: answer **Going**, **Maybe** or **Not going** if invited; **Change** or **Remove** your own; **Message** writes to its maker.","في الإدخال: أجب **سأحضر** أو **ربما** أو **لن أحضر** إن دُعيت؛ و**تغيير** أو **إزالة** لإدخالك؛ و**رسالة** تكتب لمن أنشأه."]
   ],
   tips: [
-    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."]
+    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."],
+    ["The administrator and marketing can give an entry a **Sales day tag** (salary day, a holiday, a match, an offer). The day is then marked beside its sales, in sales alerts and in the Offer check.","يمكن للمدير والتسويق إعطاء الإدخال **علامة يوم المبيعات** (يوم الرواتب، عطلة، مباراة، عرض). فيُشار إلى اليوم بجانب مبيعاته وفي تنبيهات المبيعات وفي نتيجة العروض."]
   ],
 });
 H("notifications", "*", {
@@ -93,14 +94,28 @@ H("account", "*", {
     ["After a change you are signed out on your other devices.","بعد التغيير يُسجَّل خروجك من أجهزتك الأخرى."]
   ],
 });
+H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLECTOR MARKETING GR_OFFICER", {
+  title: ["Report a problem with equipment","الإبلاغ عن مشكلة في معدة"],
+  what: ["Scanning the QR label on a vehicle or piece of equipment opens this page. It shows what it is, where it belongs, whether it works and whether a problem is already reported, and lets you ask maintenance to fix it.","مسح ملصق QR على مركبة أو معدة يفتح هذه الصفحة. تعرض ما هي، وأين مكانها، وهل تعمل، وهل سبق الإبلاغ عن مشكلة فيها، وتتيح لك طلب إصلاحها من الصيانة."],
+  steps: [
+    ["Check the status next to the name: **Working**, **Out of order**, **Under repair** or **Retired**.","راجع الحالة بجانب الاسم: **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**."],
+    ["Look at **Already reported** first. If your problem is there, maintenance already knows.","انظر أولًا في **تم الإبلاغ عنها**. إذا كانت مشكلتك موجودة فالصيانة تعرف بها."],
+    ["Under **Report a problem**, tap **Record a voice note** and say what is wrong, in any language, then tap **Stop**. Or type it instead.","في **الإبلاغ عن مشكلة** اضغط **سجّل رسالة صوتية** وقل ما المشكلة بأي لغة، ثم اضغط **إيقاف**. أو اكتبها بدلًا من ذلك.","#svoice"],
+    ["Tick **It has stopped working** if it no longer works, and tap **Send report**.","حدّد **توقفت عن العمل** إذا لم تعد تعمل، ثم اضغط **إرسال البلاغ**.","#srf"]
+  ],
+  tips: [
+    ["Your report goes to the maintenance supervisor, at the place the equipment belongs to. You get a notification when it is done or rejected; scan the label again to see its progress.","يصل بلاغك إلى مشرف الصيانة، باسم الموقع الذي تتبع له المعدة. يصلك إشعار عند إنجازه أو رفضه، وامسح الملصق مرة أخرى لترى تقدّمه."],
+    ["Costs and purchase details are not shown here.","لا تظهر هنا التكاليف وبيانات الشراء."]
+  ],
+});
 H("_intro", "HR_MANAGER", {
   title: ["HR manager — how your work goes","مدير الموارد البشرية — كيف يسير عملك"],
   what: ["You keep the employee files, decide requests, look after attendance and leave, and make the monthly payroll.","تحفظ ملفات الموظفين، وتقرر الطلبات، وتتابع الحضور والإجازات، وتعد مسير الرواتب الشهري."],
   steps: [
     ["Each morning open **HR Overview**: who is in, who is late, and the requests waiting for you.","كل صباح افتح **نظرة عامة على الموارد البشرية**: من حضر ومن تأخر والطلبات التي تنتظرك."],
     ["Decide the **Requests**, and approve new phones in **Clock-in Phones**. A new phone cannot clock in before that.","اتخذ قرار **الطلبات**، ووافق على الهواتف الجديدة في **جوالات تسجيل الحضور**. الهاتف الجديد لا يسجل الحضور قبل ذلك."],
-    ["When the month ends, press **Close month** in **Attendance Months**, then make the payroll in **Payroll**.","عند نهاية الشهر اضغط **إقفال الشهر** في **أشهر الحضور**، ثم أعد المسير في **الرواتب**."],
-    ["Accounts check the payroll and the CFO approves it. After that nothing in it can change.","تراجع الحسابات المسير ويعتمده المدير المالي. بعد ذلك لا يتغير فيه شيء."]
+    ["When the month ends, open **Payroll** and follow the steps. One button closes the attendance and works out everyone's pay.","عند نهاية الشهر افتح **الرواتب** واتبع الخطوات. زر واحد يقفل الحضور ويحسب رواتب الجميع."],
+    ["You send the payroll to the CFO, who approves it. After that nothing in it can change.","ترسل المسير إلى المدير المالي فيعتمده. بعد ذلك لا يتغير فيه شيء."]
   ],
   tips: [
     ["Every time someone opens a person's pay it is written down.","كل مرة يفتح فيها أحد راتب موظف تُسجَّل."],
@@ -159,20 +174,22 @@ H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
   steps: [
     ["Decide the requests that are still waiting for the month.","اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر."],
     ["Press **Close month**. Attendance, fixes and leave for that month then stay as they are.","اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي."],
-    ["A mistake? **Reopen month** works until accounts have the payroll.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات."]
+    ["A mistake? **Reopen month** works until the payroll is with the CFO.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى المدير المالي."]
   ],
   tips: [],
 });
-H("hr/payroll", "HR_MANAGER ACCOUNTANT CFO", {
+H("hr/payroll", "HR_MANAGER", {
   title: ["Payroll","الرواتب"],
-  what: ["One payroll a month: HR makes it, accounts check it, the CFO approves it.","مسير واحد كل شهر: تعده الموارد البشرية وتراجعه الحسابات ويعتمده المدير المالي."],
+  what: ["One payroll a month, made by one person. The page always shows the next step.","مسير واحد كل شهر يعده شخص واحد. تعرض الصفحة دائمًا الخطوة التالية."],
   steps: [
-    ["Press **New payroll** after the month is closed. Everyone with pay in their file is included.","اضغط **مسير رواتب جديد** بعد إقفال الشهر. يُضاف كل من له راتب في ملفه."],
-    ["Read **To look at** first: people without clock-ins, without an IBAN, or with a pay change in the month.","اقرأ **للمراجعة** أولًا: من بلا بصمات أو بلا آيبان أو تغيّر راتبه خلال الشهر."],
-    ["Add bonuses and deductions with **Add bonus or deduction**, always with a reason.","أضف المكافآت والخصومات من **إضافة مكافأة أو خصم** مع ذكر السبب دائمًا."],
-    ["After the CFO approves it, download the **Bank file (WPS)**, then press **Mark paid** when the bank has paid.","بعد اعتماد المدير المالي نزّل **ملف البنك (حماية الأجور)**، ثم اضغط **تسجيل الصرف** بعد صرف البنك."]
+    ["Decide the requests still waiting, and put right what the page lists: no pay, no IBAN, a mistyped IBAN, never clocked in.","اتخذ قرار الطلبات المنتظرة، وصحّح ما تعرضه الصفحة: بلا راتب، بلا آيبان، آيبان خاطئ، بلا حضور."],
+    ["Press **Close attendance and make the payroll**. Everyone with pay in their file is included.","اضغط **إقفال الحضور وإعداد المسير**. يُضاف كل من له راتب في ملفه."],
+    ["Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.","أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب."],
+    ["Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.","اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد."],
+    ["You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.","تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك."]
   ],
   tips: [
+    ["If something changes after the payroll is made, the page says so. Press **Work out again**.","إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**."],
     ["After approval nothing changes; a correction goes into the next month as an addition or a deduction.","بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم."]
   ],
 });

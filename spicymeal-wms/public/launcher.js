@@ -13,7 +13,8 @@
 
    Which screens a person has is decided by their role in app.js (NAV) and enforced by the server.
    APPS below only sorts those screens into applications: a person sees an application when it holds
-   at least one screen of theirs, and nothing is shown that their role cannot open. */
+   at least one screen of theirs, and nothing is shown that their role cannot open. The administrator
+   can also hide a whole application from everyone else (Administration → Applications). */
 
 const deck = { last: null, ink: null, portal: null };
 const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,26 +22,79 @@ const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Every screen belongs to one application. `sections` only where an application is long. */
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email and calendar.', screens: ['home', 'inbox', 'mail', 'calendar'] },
+  { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
   { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'picking', 'drivers', 'tasks'] },
-  { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },
+  { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'direct-sales', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },
   { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check'] },
   { id: 'production', name: 'Production', icon: 'cut', desc: 'The factory plan, batches, recipes and yield.', screens: ['plan', 'production', 'recipes', 'yield', 'yield-check'] },
   { id: 'finance', name: 'Finance & Accounting', icon: 'report', desc: 'Statements, journals, VAT and month-end.', sections: [
     ['Statements', ['books', 'balance-sheet', 'profit-loss', 'cash-flow', 'trial-balance', 'branch-results', 'profit-plan', 'parties', 'gl-journal']],
-    ['Bookkeeping', ['journals', 'petty', 'receivables', 'fixed-assets', 'vat', 'lazywait', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
+    ['Bookkeeping', ['journals', 'petty', 'receivables', 'selling-prices', 'fixed-assets', 'vat', 'lazywait', 'locate', 'money-received', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
-  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
+  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
   { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard and the branch scorecard.', screens: ['dashboard', 'scorecard'] },
+  { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
   { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/payslips', 'me/requests'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff'] },
-  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners'] },
-  { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'permissions', 'whatsapp', 'branches', 'items', 'settings', 'audit'] },
+  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-pos', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-staff', 'sma-health', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-legal'] },
+  { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'permissions', 'whatsapp', 'applications', 'branches', 'items', 'settings', 'audit'] },
 ];
+
+// ── applications the administrator has hidden (state.me.hidden_apps, from src/appvis.js) ──
+const appKeys = (a) => (a.sections || [[null, a.screens]]).flatMap(([, l]) => l);
+/** The application of a screen; a screen that is in none goes by its own address. */
+const appIdOf = (href) => APPS.find((a) => appKeys(a).includes(href.slice(2)))?.id || href.slice(2);
+const isAppHidden = (me, href) => (me.hidden_apps || []).includes(appIdOf(href));
+/** Administrators keep every application, so they can go on working on a hidden one. */
+const appHidden = (me, href) => me.role !== 'ADMIN' && isAppHidden(me, href);
+/** Is this address (typed, a favourite, a link in a message) a screen of a hidden application, or a page inside
+    one? Only the person's own menu entries count: a record they reach from another application still opens. */
+function hiddenPath(me, path, page, table) {
+  if (me.role === 'ADMIN' || !(me.hidden_apps || []).length) return false;
+  const nav = navAll(me).map((n) => n[0]), own = nav.filter((h) => appHidden(me, h));
+  if (own.some((h) => table[h.slice(2)] === page)) return true;
+  const best = nav.filter((h) => `#/${path}`.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
+  // a customer's statement belongs to Customer Invoices, not to Customers & Campaigns
+  return !!best && own.includes(best) && !/^customers\/\d+$/.test(path);
+}
+
+/** Administration → Applications: which applications the others see. */
+async function AdminApps(main) {
+  const people = Object.keys(NAV).filter((r) => r !== 'ADMIN' && r !== 'SCREEN');
+  const uses = new Map(); // application → the roles that have at least one of its screens
+  for (const role of people) for (const warehouse_code of role === 'WAREHOUSE_MANAGER' ? ['WH', 'FAC'] : [null]) {
+    for (const [h] of navAll({ role, warehouse_code, staff_id: 1, team_size: 0 })) { const id = appIdOf(h); if (!uses.has(id)) uses.set(id, new Set()); uses.get(id).add(role); }
+  }
+  uses.get('pos')?.add('BRANCH'); // the till itself, in the phone app only
+  const loose = new Map(['ADMIN', ...people].flatMap((r) => NAV[r]).filter(([h]) => appIdOf(h) === h.slice(2) && !APPS.some((a) => a.id === appIdOf(h))).map(([h, l, i]) => [h.slice(2), { id: h.slice(2), name: l, icon: i, desc: '' }]));
+  const rows = [...APPS, ...loose.values()], locked = (id) => ['day', 'admin'].includes(id);
+  const off = (id) => (state.me.hidden_apps || []).includes(id);
+  const roles = (id) => [...(uses.get(id) || [])].map((r) => `<span>${esc(ROLE_LABEL[r])}</span>`).join('<span data-noi18n>, </span>');
+  const status = (id) => (off(id) ? '<span class="badge b-SUBMITTED">Hidden</span>' : '<span class="badge b-RECEIVED">Shown</span>');
+  main.innerHTML = head('Applications', 'Choose what the others see. A hidden application leaves their menus and search; administrators still see it.') + `<div class="stack">
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Application</th><th>Show it</th><th>Status</th><th>Who uses it</th></tr></thead><tbody>
+    ${rows.map((a) => `<tr data-app="${esc(a.id)}"><td><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="gem sm${toneOf(a.id)}" aria-hidden="true">${icon(a.icon)}</span><div><b>${esc(a.name)}</b>${a.desc ? `<div class="muted small">${esc(a.desc)}</div>` : ''}</div></div></td>
+      <td>${locked(a.id) || !uses.has(a.id) ? '' : `<label class="switch"><input type="checkbox" data-nodirty data-show="${esc(a.id)}" aria-label="${esc(tr(a.name))}" ${off(a.id) ? '' : 'checked'}><span></span></label>`}</td>
+      <td data-st>${locked(a.id) ? '<span class="badge">Always shown</span>' : uses.has(a.id) ? status(a.id) : '<span class="muted">—</span>'}</td>
+      <td style="min-width:260px">${roles(a.id) || '<span class="muted">Only administrators</span>'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="card-b muted">This changes what people see, not what their role is allowed to do. Nothing is deleted, and showing an application again brings it back as it was.</div></div></div>`;
+  main.addEventListener('change', (e) => {
+    const box = e.target, id = box.dataset.show;
+    if (!id) return;
+    const shown = box.checked;
+    busy(box, async () => {
+      try { state.me.hidden_apps = (await api('PUT', `/api/admin/apps/${id}`, { shown })).hidden; } catch (x) { box.checked = !shown; throw x; }
+      $('[data-st]', box.closest('tr')).innerHTML = status(id);
+      toast(shown ? 'Everyone who uses it sees it again' : 'Hidden from everyone but administrators');
+    });
+  });
+}
 
 /** The applications of the person signed in, each with only the screens of their role, in the order
     written above. A screen that is in no application lands in "More", so nothing can go missing. An
@@ -64,7 +118,7 @@ function appList(me) {
   return out;
 }
 /** The tone of each application: a class of the jewel (.gem) and of the tile. Crimson when not named. */
-const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory' };
+const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
 const toneOf = (id) => (TONE[id] ? ` t-${TONE[id]}` : '');
 const appOf = (me, href) => appList(me).find((a) => a.screens.some((n) => n[0] === href));
 /** The little red counts that ride on a link: messages waiting, items to reorder. */
@@ -86,7 +140,7 @@ async function Launcher(main) {
       <span class="app-bg" aria-hidden="true"><i class="app-aura"></i><i class="app-mark">${icon(a.icon)}</i><i class="app-shine"></i></span>
       <span class="gem app-ic${toneOf(a.id)}" aria-hidden="true">${icon(a.icon)}</span>
       <span class="app-t"><b class="app-n">${esc(a.name)}</b><span class="app-d">${esc(a.desc)}</span></span>
-      ${a.screens.map((n) => navCount(n[0])).join('')}<span class="app-f"><span class="app-c">${a.single ? '' : `${a.screens.length} screens`}</span><span class="app-go" aria-hidden="true">${icon('chevR')}</span></span></a>`;
+      ${a.screens.map((n) => navCount(n[0])).join('')}<span class="app-f">${a.screens.every((n) => isAppHidden(me, n[0])) ? '<span class="badge b-SUBMITTED" title="Only administrators see it">Hidden</span>' : `<span class="app-c">${a.single ? '' : `${a.screens.length} screens`}</span>`}<span class="app-go" aria-hidden="true">${icon('chevR')}</span></span></a>`;
   const chip = ([h, l, ic], fav) => `<a class="lx-chip${fav ? ' fav' : ''}" href="${h}" data-key="${esc(h.slice(2))}">${icon(fav ? 'star' : ic)}<span>${esc(l)}</span></a>`;
   main.innerHTML = `<div class="lx${quiet || deckCalm() ? '' : ' lx-in'}">
       <header class="lx-hero">

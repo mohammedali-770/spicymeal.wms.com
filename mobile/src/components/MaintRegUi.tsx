@@ -85,7 +85,7 @@ export function ScanButton({ small }: { small?: boolean }) {
     if (busy.current || !c.trim()) return;
     busy.current = true;
     try {
-      const r = await api<{ id: number }>('GET', `/api/maint/assets/find?code=${encodeURIComponent(c.trim())}`);
+      const r = await api<{ id: number }>('GET', `/api/maint/assets/find?any=1&code=${encodeURIComponent(c.trim())}`);
       setOpen(false); setCode('');
       router.push({ pathname: '/maint/asset/[id]', params: { id: String(r.id) } });
     } catch (e) { Alert.alert(t((e as Error).message)); } finally { setTimeout(() => { busy.current = false; }, 1200); }
@@ -112,7 +112,7 @@ export function ScanButton({ small }: { small?: boolean }) {
           </View>
           <T size="sm" muted>{t('Point the camera at the label, or type the asset code, plate or serial.')}</T>
           <Field label={t('Asset code')} value={code} onChangeText={setCode} autoCapitalize="characters" onSubmitEditing={() => { void find(code); }} returnKeyType="search" />
-          <Button label={t('Open')} disabled={!code.trim()} onPress={() => { void find(code); }} />
+          <Button label={t('Open##link')} disabled={!code.trim()} onPress={() => { void find(code); }} />
         </View>
       </Modal>
     </>

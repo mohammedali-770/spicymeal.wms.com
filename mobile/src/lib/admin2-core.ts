@@ -10,6 +10,7 @@ export function admin2Route(href: string, role: string | undefined): NativeRoute
   if (role === 'ADMIN') {
     if (path === '#/teams') return { pathname: '/admin/teams', params: {} };
     if (path === '#/whatsapp') return { pathname: '/admin/whatsapp', params: {} };
+    if (path === '#/applications') return { pathname: '/admin/applications', params: {} };
   }
   if (role === 'ACCOUNTANT' || role === 'CFO') {
     if (path === '#/audit') return { pathname: '/office/audit', params: Object.fromEntries(Object.entries(params).filter(([k]) => ['from', 'to', 'action', 'user_id', 'q'].includes(k))) };
@@ -51,6 +52,8 @@ export const ACTION_NAME: Record<string, string> = {
   ALLOCATION_SET: 'Cost-center split changed',
   ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed',
   AMOUNT_ADJUSTED: 'Amount adjusted',
+  APP_HIDDEN: 'Application hidden',
+  APP_SHOWN: 'Application shown',
   ASSET_ADDED: 'Fixed asset added',
   ASSET_CANCELLED: 'Fixed asset cancelled',
   ASSET_DISPOSED: 'Fixed asset sold or disposed of',
@@ -92,7 +95,7 @@ export const ACTION_NAME: Record<string, string> = {
   CUSTOMER_INVOICE: 'Customer invoice issued',
   CUSTOMER_INVOICE_CANCELLED: 'Customer invoice cancelled',
   CUSTOMER_RECEIPT: 'Money received from a customer',
-  CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled',
+  CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled',
   CUSTOMER_UPDATED: 'Customer changed',
   DOCUMENT_ADDED: 'Document attached',
   DOCUMENT_REMOVED: 'Document removed',
@@ -130,7 +133,7 @@ export const ACTION_NAME: Record<string, string> = {
   MAINT_BILL_UNCHECKED: 'Maintenance bill check undone',
   MAINT_CANCELLED: 'Maintenance job cancelled',
   MAINT_CLOSED: 'Maintenance job closed',
-  MAINT_COST: 'Maintenance cost entered',
+  MAINT_COST: 'Maintenance cost entered', MAINT_PAID_HOW: 'How a maintenance cost was paid', PETTY_RECOUNTED: 'Petty cash count worked out again', CASH_CLOSING_CHANGED: 'Changed till closing accepted',
   MAINT_DOC_ADDED: 'Maintenance document added',
   MAINT_DOC_RENEWED: 'Maintenance document renewed',
   MAINT_DOC_UPDATED: 'Maintenance document changed',
@@ -178,7 +181,7 @@ export const ACTION_NAME: Record<string, string> = {
   REORDER_LEVEL: 'Reorder level changed',
   SETTINGS_CHANGED: 'Settings changed',
   STOCK_COUNT: 'Stock count',
-  SUPPLIER_ADDED: 'Supplier added',
+  SUPPLIER_ADDED: 'Supplier added', SUPPLIERS_IMPORTED: 'Suppliers uploaded from a file', OPENING_DATE: 'Opening balance date set', OPENING_IMPORTED: 'Opening balances uploaded', OPENING_ADDED: 'Opening invoice added', OPENING_CHANGED: 'Opening invoice changed', OPENING_REMOVED: 'Opening invoice removed',
   SUPPLIER_RECEIPT: 'Delivery received',
   SUPPLIER_RETURN: 'Return to supplier',
   SUPPLIER_UPDATED: 'Supplier changed',

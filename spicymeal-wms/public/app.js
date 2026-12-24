@@ -81,6 +81,7 @@ async function busy(btn, fn) {
 
 const ICON = {
   tree: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   order: '<path d="M9 4h6v3H9zM6 5h2m8 0h2v16H6V5"/><path d="M9 12h6M9 16h4"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -134,52 +135,52 @@ async function items(source = '') {
   return state.items[source];
 }
 async function sources() { if (!state.sources) state.sources = await GET('/api/sources'); return state.sources; }
-const isFactoryMgr = () => { const me = state.me?.real || state.me; return me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC'; };
+const isFactoryMgr = (me = state.me) => { me = me?.real || me; return me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC'; };
 const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.warehouse_code, me.warehouse_name)} Manager` : ROLE_LABEL[me.role]);
 
 const NAV = {
   BRANCH: [['#/home', 'Overview', 'home'], ['#/order', 'Daily Order', 'order'], ['#/receiving', 'Receiving', 'check'], ['#/orders', 'My Orders', 'list'], ['#/stock', 'Stock & Waste', 'box'], ['#/maintenance', 'Maintenance', 'tool']],
-  WAREHOUSE_MANAGER: [['#/home', 'Overview', 'home'], ['#/orders', 'Daily Orders', 'order'], ['#/picking', 'Drivers & Picking', 'truck'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/supplier', 'Supplier Receiving', 'inbox'], ['#/inventory', 'Inventory', 'box'], ['#/count', 'Stock Count', 'count'], ['#/expiry', 'Expiry Dates', 'clock'], ['#/adjust', 'Write-offs & Returns', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/report', 'Accepted Report', 'report'], ['#/maintenance', 'Maintenance', 'tool']],
-  ACCOUNTANT: [['#/home', 'Overview', 'home'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Closings (LazyWait)', 'money'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-bills', 'Maintenance Bills', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
-  CFO: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-costs', 'Maintenance Costs', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
+  WAREHOUSE_MANAGER: [['#/home', 'Overview', 'home'], ['#/orders', 'Daily Orders', 'order'], ['#/picking', 'Drivers & Picking', 'truck'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/supplier', 'Supplier Receiving', 'inbox'], ['#/inventory', 'Inventory', 'box'], ['#/count', 'Stock Count', 'count'], ['#/expiry', 'Expiry Dates', 'clock'], ['#/adjust', 'Write-offs & Returns', 'tag'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/report', 'Accepted Report', 'report'], ['#/maintenance', 'Maintenance', 'tool']],
+  ACCOUNTANT: [['#/home', 'Overview', 'home'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Closings (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-bills', 'Maintenance Bills', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
+  CFO: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-costs', 'Maintenance Costs', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
   DRIVER: [['#/home', 'Today', 'truck'], ['#/tasks', 'My Tasks', 'check'], ['#/maintenance', 'Maintenance', 'tool']],
   MAINT_SUPERVISOR: [['#/home', 'Overview', 'home'], ['#/jobs', 'Jobs', 'tool'], ['#/schedules', 'Schedules', 'cal'], ['#/documents', 'Licenses & Documents', 'file'], ['#/assets', 'Vehicles & Equipment', 'car'], ['#/technicians', 'Technicians', 'user'], ['#/maint-costs', 'Costs', 'money']],
   TECHNICIAN: [['#/home', 'My Jobs', 'tool']],
   HR_MANAGER: [['#/home', 'Overview', 'home']],
   EMPLOYEE: [['#/home', 'Clock In & Out', 'clock']],
   CASH_COLLECTOR: [['#/home', 'Cash Collection', 'money']],
-  MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/menu-screens', 'Menu Screens', 'tv']],
+  MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/menu-screens', 'Menu Screens', 'tv']],
   GR_OFFICER: [['#/home', 'Overview', 'home']],
-  ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
-    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe']],
+  ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
+    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-pos', 'App POS Link', 'send'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe'], ['#/sma-push', 'App Notifications', 'bell'], ['#/sma-loyalty', 'App Loyalty', 'star'], ['#/sma-staff', 'App Staff', 'users'], ['#/sma-health', 'App Health', 'check'], ['#/sma-settings', 'App Settings', 'gear'], ['#/sma-payment', 'App Card Payment', 'money'], ['#/sma-messages', 'App Messages', 'chat'], ['#/sma-legal', 'App Legal Pages', 'file']],
 };
 
 const ROUTES = {
-  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
-  WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, quotes: Quotes, 'quotes/new': QuoteNew, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, adjust: StockAdjustments, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
+  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
+  WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, quotes: Quotes, 'quotes/new': QuoteNew, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, adjust: StockAdjustments, 'direct-sales': DirectSales, 'direct-sales/new': DirectSaleNew, 'direct-sales/:id': DirectSaleView, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   ACCOUNTANT: null, CFO: null,
-  DRIVER: { home: DriverToday, tasks: DriverTasks, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
+  DRIVER: { home: DriverToday, tasks: DriverTasks, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   MAINT_SUPERVISOR: { home: SupHome, jobs: Jobs, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, schedules: Schedules, documents: Documents, assets: Assets, 'assets/:id': AssetDetail, 'asset-labels': AssetLabels, technicians: Technicians, 'maint-costs': MaintCosts, account: Account },
   TECHNICIAN: { home: TechHome, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
   HR_MANAGER: { home: HrHome, account: Account },
   EMPLOYEE: { home: MeClock, account: Account },
   CASH_COLLECTOR: { home: CashCollect, account: Account },
-  MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, 'menu-screens': MenuScreens, account: Account },
+  MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, 'social/connections': SocialConnections, 'social/knowledge': SocialKnowledge, 'social/results': SocialResults, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens, account: Account },
   GR_OFFICER: { account: Account }, // its screens come from grRoutes (gov.js)
   ADMIN: { 'staff/schedules': StaffSchedules, 'staff/schedules/import': ScheduleImport, 'staff/schedules/build': ScheduleBuild, 'staff/schedules/:id/print': SchedulePrint, 'staff/schedules/:id': ScheduleView, staff: Staff, 'staff/new': StaffForm, 'staff/import': StaffImport, 'staff/imports': StaffImports, 'staff/check': StaffCheck, 'staff/places': StaffPlaces, 'staff/place': StaffPlace, 'staff/rules': StaffRules, 'staff/facts-import': StaffFactsImport, 'staff/:id/facts': StaffFacts, 'staff/:id/edit': StaffForm, 'staff/:id': StaffDetail, recurring: Recurring, 'recurring/new': RecurringForm, 'recurring/:id': RecurringDetail, 'recurring/:id/edit': RecurringForm, 'due-payments': DuePayments, 'due-payments/:id': DuePaymentDetail, 'change-requests': ChangeRequests, bank: BankLines, 'bank/import': BankImport, 'bank/imports': BankImports, 'bank/imports/:id': BankImports, 'bank/reconciliation': BankReconcile, 'bank/accounts': BankAccounts, 'bank/lines/:id': BankLine, 'pay-dashboard': PayDashboard, 'pay-reports': PayReports, 'pay-calendar': PayCalendar, 'pay-alerts': PayAlerts, 'cost-centers': CostCenters, 'cost-centers/import': CostCenterImport, 'cost-centers/imports': CostCenterImports, 'cost-centers/imports/:id': CostCenterImports, 'expense-categories': ExpenseCategories, home: AdminHome, dashboard: OwnerDashboard, scorecard: BranchScorecard, requests: Requests, 'requests/:id': RequestDetail, po: PurchaseOrders, 'po/:id': PODetail, quotes: Quotes, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, losses: LossesReport, 'branch-stock': BranchStockReport, recipes: Recipes, 'yield-check': YieldCheck, users: AdminUsers, branches: AdminBranches, items: AdminItems, settings: AdminSettings, account: Account },
 };
 
 const FIN_ROUTES = { home: FinanceHome, report: Report, 'orders/:id': OrderDetail, summary: BranchSummary, statement: Statement, 'stock-value': StockValue, costs: ItemCosts, 'food-cost': FoodCost,
-  invoices: Invoices, 'invoices/:id': InvoiceDetail, 'supplier-accounts': SupplierAccounts, 'supplier-accounts/:id': SupplierAccount, requests: Requests, 'requests/new': NewRequest, 'requests/:id': RequestDetail, yield: Yield, scorecard: BranchScorecard, payables: Payables, budgets: Budgets, recurring: Recurring, 'recurring/new': RecurringForm, 'recurring/:id': RecurringDetail, 'recurring/:id/edit': RecurringForm, 'due-payments': DuePayments, 'due-payments/:id': DuePaymentDetail, 'change-requests': ChangeRequests, bank: BankLines, 'bank/import': BankImport, 'bank/imports': BankImports, 'bank/imports/:id': BankImports, 'bank/reconciliation': BankReconcile, 'bank/accounts': BankAccounts, 'bank/lines/:id': BankLine, 'pay-dashboard': PayDashboard, 'pay-reports': PayReports, 'pay-calendar': PayCalendar, 'pay-alerts': PayAlerts, 'cost-centers': CostCenters, 'cost-centers/import': CostCenterImport, 'cost-centers/imports': CostCenterImports, 'cost-centers/imports/:id': CostCenterImports, 'expense-categories': ExpenseCategories, 'statement-check': StatementCheck, periods: Periods, audit: AuditLog, settings: Settings,
+  invoices: Invoices, 'invoices/:id': InvoiceDetail, 'supplier-accounts': SupplierAccounts, 'supplier-accounts/:id': SupplierAccount, 'opening-balances': OpeningBalances, 'suppliers-import': SuppliersImport, requests: Requests, 'requests/new': NewRequest, 'requests/:id': RequestDetail, yield: Yield, scorecard: BranchScorecard, payables: Payables, budgets: Budgets, recurring: Recurring, 'recurring/new': RecurringForm, 'recurring/:id': RecurringDetail, 'recurring/:id/edit': RecurringForm, 'due-payments': DuePayments, 'due-payments/:id': DuePaymentDetail, 'change-requests': ChangeRequests, bank: BankLines, 'bank/import': BankImport, 'bank/imports': BankImports, 'bank/imports/:id': BankImports, 'bank/reconciliation': BankReconcile, 'bank/accounts': BankAccounts, 'bank/lines/:id': BankLine, 'pay-dashboard': PayDashboard, 'pay-reports': PayReports, 'pay-calendar': PayCalendar, 'pay-alerts': PayAlerts, 'cost-centers': CostCenters, 'cost-centers/import': CostCenterImport, 'cost-centers/imports': CostCenterImports, 'cost-centers/imports/:id': CostCenterImports, 'expense-categories': ExpenseCategories, 'statement-check': StatementCheck, periods: Periods, audit: AuditLog, settings: Settings,
   po: PurchaseOrders, 'po/:id': PODetail, losses: LossesReport, 'branch-stock': BranchStockReport, recipes: Recipes, 'yield-check': YieldCheck, 'maint-bills': MaintBills, 'maint-costs': MaintCosts, 'maintenance/:id': MaintJob, 'asset-register': AssetRegister, 'assets/:id': AssetDetail, account: Account };
 // The books (ledger.js, bookkeeping.js). Accounts and the CFO keep them; the administrator can read them.
 const BOOK_ROUTES = { books: BooksHome, 'balance-sheet': BalanceSheet, 'profit-loss': ProfitLoss, 'cash-flow': CashFlow, 'trial-balance': TrialBalance, 'gl-account': AccountLedger, 'gl-journal': GeneralJournal, 'gl-entry/:id': GLEntry,
   journals: ManualJournals, 'journals/new': JournalEditor, 'journals/:id': JournalDetail, chart: ChartOfAccounts, 'gl-mappings': BooksSettings, 'bank-book': BankBook, 'books-check': BooksCheck,
-  petty: PettyCash, receivables: Receivables, 'customers/:id': CustomerStatement, 'cust-invoices/new': CustInvoiceEditor, 'cust-invoices/:id': CustInvoiceView, 'fixed-assets': FixedAssets, 'fixed-assets/:id': FixedAssetDetail,
+  petty: PettyCash, receivables: Receivables, 'direct-sales': DirectSales, 'direct-sales/:id': DirectSaleView, 'selling-prices': SellingPrices, 'customers/:id': CustomerStatement, 'cust-invoices/new': CustInvoiceEditor, 'cust-invoices/:id': CustInvoiceView, 'fixed-assets': FixedAssets, 'fixed-assets/:id': FixedAssetDetail,
   vat: VatReturn, 'profit-plan': ProfitPlan, 'branch-results': BranchResults, parties: Parties, party: PartyLedger };
 Object.assign(FIN_ROUTES, BOOK_ROUTES);
 // detail screens of the books light up the menu entry they belong to
-const BOOK_PARENT = { 'cust-invoices': '#/receivables', customers: '#/receivables', 'gl-entry': '#/gl-journal', 'gl-account': '#/trial-balance', party: '#/parties' };
+const BOOK_PARENT = { 'suppliers-import': '#/settings', 'cust-invoices': '#/receivables', customers: '#/receivables', 'gl-entry': '#/gl-journal', 'gl-account': '#/trial-balance', party: '#/parties' };
 { const { 'journals/new': _j, 'cust-invoices/new': _c, 'gl-mappings': _m, 'bank-book': _b, ...read } = BOOK_ROUTES; Object.assign(ROUTES.ADMIN, read); }
 Object.assign(ROUTES.ADMIN, { 'supplier-accounts': SupplierAccounts, 'supplier-accounts/:id': SupplierAccount, 'asset-register': AssetRegister, 'assets/:id': AssetDetail });
 ROUTES.ACCOUNTANT = FIN_ROUTES;
@@ -189,23 +190,34 @@ ROUTES.CFO = { ...FIN_ROUTES, dashboard: OwnerDashboard };
 ROUTES.CFO.lazywait = TillSales;
 // Customer insights and WhatsApp campaign levels: the administrator, marketing and (numbers masked) the CFO
 for (const r of ['CFO', 'ADMIN']) Object.assign(ROUTES[r], { customers: Customers, 'customers/campaign/:id': CustomerCampaign });
-Object.assign(ROUTES.ADMIN, { instagram: Instagram, 'menu-screens': MenuScreens });
+Object.assign(ROUTES.ADMIN, { instagram: Instagram, 'social/connections': SocialConnections, 'social/knowledge': SocialKnowledge, 'social/results': SocialResults, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens });
 ROUTES.ADMIN.lazywait = TillSales;
 ROUTES.CFO['delivery-drivers'] = DeliveryDrivers;
 ROUTES.ADMIN['delivery-drivers'] = DeliveryDrivers;
 ROUTES.CFO['sales-intel'] = SalesIntel;
 ROUTES.ADMIN['sales-intel'] = SalesIntel;
 // The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
-Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-branches': SmaBranches, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners });
+Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty, 'sma-staff': SmaStaff, 'sma-health': SmaHealth, 'sma-settings': SmaSettings, 'sma-payment': SmaPayment, 'sma-messages': SmaMessaging, 'sma-legal': SmaLegal, 'sma-legal/:id': SmaLegalPage });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
+// Money Received (moneyin.js): each way customers pay, from the sale to the bank
+for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r]['money-received'] = MoneyReceived;
+// Locate invoices (locate.js): accounts, the CFO and the administrator
+for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) Object.assign(ROUTES[r], { locate: LocateInvoices, 'locate/add': LocateAdd, 'locate/:id': LocateInvoice });
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 // Branch POS (test system): the office side of the iPad tills. The accountants see it; the administrator and the CFO also manage the tills.
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
-const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, permissions: PermTree, whatsapp: AdminWhatsApp } : {}) };
+const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual, 'assets/:id': AssetScan };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, permissions: PermTree, whatsapp: AdminWhatsApp, applications: AdminApps } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
-NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/permissions', 'Permissions Tree', 'tree'], ['#/whatsapp', 'WhatsApp', 'phone']);
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/permissions', 'Permissions Tree', 'tree'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
+// Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
+for (const r of ['ADMIN', 'CFO']) {
+  ROUTES[r].brief = DailyBrief; ROUTES[r].ask = AskErp;
+  NAV[r].splice(NAV[r].findIndex((n) => n[0] === '#/dashboard') + 1, 0, ['#/brief', 'Daily Brief', 'star'], ['#/ask', 'Ask the ERP', 'star']);
+}
+ROUTES.ADMIN.ai = AdminAI;
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */
@@ -234,9 +246,11 @@ async function router(quiet) {
   const seq = ++live.seq;
   const v = await changeMark();
   if (seq !== live.seq) return;
+  if (hiddenPath(state.me, path, page, table)) { toast('This application is not available yet.', true); location.hash = '#/panel'; return; }
   if (quiet) { // refresh in place: the new screen is built hidden and swapped in, so nothing flickers or jumps
-    if (await swapInPlace(page, params, query, seq, true)) live.shown = v;
-    return;
+    const ok = await swapInPlace(page, params, query, seq, true);
+    if (ok) live.shown = v;
+    return ok;
   }
   // one item beside its list (wide screens), see peekShow below
   if (peek.full === path) peek.full = null;
@@ -319,7 +333,7 @@ const PEEK_PAIRS = [
   ['jobs', /^maintenance\/\d+$/], ['maintenance', /^maintenance\/\d+$/], ['maint-bills', /^maintenance\/\d+$/],
   ['recurring', /^recurring\/\d+$/], ['due-payments', /^due-payments\/\d+$/], ['bank', /^bank\/lines\/\d+$/],
   ['staff', /^staff\/\d+$/], ['drivers', /^drivers\/\d+$/], ['inventory', /^inventory\/[^/]+$/], ['journals', /^journals\/\d+$/],
-  ['gl-journal', /^gl-entry\/\d+$/], ['receivables', /^(cust-invoices|customers)\/\d+$/], ['fixed-assets', /^fixed-assets\/\d+$/],
+  ['gl-journal', /^gl-entry\/\d+$/], ['direct-sales', /^direct-sales\/\d+$/], ['receivables', /^(cust-invoices|customers)\/\d+$/], ['fixed-assets', /^fixed-assets\/\d+$/],
   ['assets', /^assets\/\d+$/], ['asset-register', /^assets\/\d+$/],
   ['inbox', /^inbox\/\d+$/], ['recipes', /^recipes\/\d+$/],
 ];
@@ -474,8 +488,29 @@ function glideStart(path, update) {
    Every screen also shows when it was loaded, with a Refresh button. */
 const LIVE_SCREENS = new Set(['panel', 'home', 'orders', 'picking', 'receiving', 'requests', 'jobs', 'tasks', 'change-requests']);
 const live = { seq: 0, shown: null, sending: 0, touched: Date.now() };
+// The Spicy Meal App's orders change outside the ERP: its order screens follow the app's own mark (see smaFollow in sma.js)
+const SMA_LIVE = /^sma(-orders(\/[^/]+)?)?$/;
+const smaLive = { path: null, mark: null, hold: false };
+async function smaMark() {
+  try { const r = await fetch('/api/sma/live', { credentials: 'same-origin' }); return r.ok ? (await r.json()).v : null; } catch { return null; }
+}
+/** Called by a Spicy Meal App order screen once it is drawn: remembers what it shows. */
+async function smaFollow() { if (smaLive.hold) return; const path = parseHash().path; const v = await smaMark(); if (!smaLive.hold && parseHash().path === path) { smaLive.path = path; smaLive.mark = v; } }
+async function smaLiveCheck() {
+  const path = parseHash().path;
+  if (!state.me || document.hidden || !SMA_LIVE.test(path) || smaLive.path !== path) return;
+  const v = await smaMark();
+  if (!v || parseHash().path !== path) return;
+  if (!smaLive.mark) { smaLive.mark = v; return; } // the first ask failed when the screen was drawn: follow from now on
+  if (v === smaLive.mark || !canAutoRefresh()) return;
+  // move the mark only once the new screen is really shown; a redraw given up keeps the old one, so the next tick tries again
+  smaLive.hold = true;
+  let ok = false;
+  try { ok = await router(true); } finally { smaLive.hold = false; }
+  if (ok && parseHash().path === path) smaLive.mark = v;
+}
 async function changeMark() {
-  try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; return r.ok ? (await r.json()).v : null; } catch { return null; }
+  try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; if (!r.ok) return null; const j = await r.json(); if (state.me && j.hidden_apps) state.me.hidden_apps = j.hidden_apps; return j.v; } catch { return null; }
 }
 function formTouched(root) {
   for (const el of root.querySelectorAll('input:not([data-nodirty]), select, textarea')) {
@@ -489,7 +524,8 @@ function formTouched(root) {
 function canAutoRefresh() {
   const main = $('#main-old') || $('#main');
   if (!state.me || state.me.must_change_password || state.me.needs_authenticator || !main || document.hidden) return false;
-  if (!LIVE_SCREENS.has(parseHash().path) || state.dirty || live.sending) return false;
+  const path = parseHash().path;
+  if (!(LIVE_SCREENS.has(path) || SMA_LIVE.test(path)) || state.dirty || live.sending) return false;
   if ($('.modal-bg') || $('.scan-back')) return false;
   const a = document.activeElement;
   if (a && (/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return false;
@@ -522,15 +558,18 @@ function stampUpdated(main) {
 }
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) window.addEventListener(ev, () => { live.touched = Date.now(); }, { passive: true, capture: true });
 setInterval(liveCheck, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) liveCheck(); });
+setInterval(smaLiveCheck, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); smaLiveCheck(); } });
 
 // (the initials on the account button come from initials() in comms.js)
 
-/** The menu of the person signed in (the factory manager's differs from the warehouse manager's). */
-function navFor(me) {
+/** The menu of the person signed in, without the applications the administrator has hidden (launcher.js). */
+const navFor = (me) => navAll(me).filter((n) => !appHidden(me, n[0]));
+/** Every screen of the person's role (the factory manager's differ from the warehouse manager's). */
+function navAll(me) {
   me = me.real || me; // on a screen given by the permissions tree, the menu stays the person's own
   let nav = NAV[me.role];
-  if (isFactoryMgr()) {
+  if (isFactoryMgr(me)) {
     nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));
     nav.splice(4, 0, ['#/plan', 'Production Plan', 'cal'], ['#/production', 'Production', 'cut'], ['#/recipes', 'Recipes', 'list'], ['#/yield-check', 'Yield Check', 'report']);
   } else if (me.role === 'WAREHOUSE_MANAGER') {
@@ -949,7 +988,7 @@ function renderOffline(retry) {
 }
 
 const head = (title, sub = '', actions = '') => `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row no-print">${actions}</div></div>`;
-const itemCell = (l) => `<div class="iname">${esc(l.item_name)}</div><div class="ar">${esc(l.item_name_ar || '')}</div>`;
+const itemCell = (l) => withPic(l, `<div class="iname">${esc(l.item_name)}</div><div class="ar">${esc(l.item_name_ar || '')}</div>`, '');
 
 // ───────────────────────── shared: order detail ─────────────────────────
 function lifecycle(o) {
@@ -957,7 +996,7 @@ function lifecycle(o) {
     ...(o.delivered_at ? [['Delivered (driver)', o.delivered_at]] : []), ['Received', o.received_at]];
   if (o.status === 'REJECTED') return `<div class="note bad"><b>Rejected</b> ${fmtTime(o.accepted_at)} — ${esc(o.reject_reason)}${o.accepted_by_name ? `<div>Rejected by <b data-noi18n>${esc(o.accepted_by_name)}</b>. <span>The department that rejected the order is responsible for it.</span></div>` : ''}</div>`;
   return `<div class="summary">${steps.map(([k, t]) => `<div><div class="k">${esc(k)}</div><div style="font-weight:600;color:${t ? 'var(--ink)' : 'var(--ink-3)'}">${t ? fmtTime(t) : 'Pending'}</div></div>`).join('')}
-    ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)} · stop ${o.sequence}</div></div>` : ''}</div>`;
+    ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)}${o.sequence ? ` · stop ${o.sequence}` : ''}</div></div>` : ''}</div>`;
 }
 
 // Which car carries each section of an order, and where it is.
@@ -977,6 +1016,13 @@ async function OrderDetail(main, { id }) {
     `<a class="btn" href="${back}" ${isFin() ? 'data-back' : ''}>Back</a>${role === 'BRANCH' && o.status === 'DISPATCHED' ? `<a class="btn primary" href="#/receive/${o.id}">Confirm receiving</a>` : ''}${role === 'BRANCH' && ['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `<a class="btn primary" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue editing' : 'Edit order'}</a>` : ''}`)
     + `<div class="stack"><div class="card card-b">${lifecycle(o)}</div>${carsCard(o)}<div id="lines"></div></div>`;
   if (editable) return ManagerReview(main, o);
+  if (role === 'BRANCH' && o.status === 'SUBMITTED' && o.order_date < state.me.today) {
+    $('.stack', main).insertAdjacentHTML('afterbegin', '<div class="note warn row"><div class="grow"><b>Nobody accepted or rejected this order in time.</b> <span>Cancel it to send a new order.</span></div><button class="btn" id="olate">Cancel this order</button></div>');
+    $('#olate', main).onclick = async (e) => {
+      if (!await modal({ title: 'Cancel this order?', body: '<p>Nothing from this order will be sent.</p>', ok: 'Cancel the order', okClass: 'danger', cancel: 'Keep' })) return;
+      await busy(e.target, async () => { await api('POST', `/api/branch/orders/${o.id}/cancel-late`, {}); toast('Order cancelled'); router(); });
+    };
+  }
 
   if (o.discrepancies) {
     $('.stack', main).insertAdjacentHTML('afterbegin', `<div class="note bad"><b>${o.discrepancies} receiving difference${o.discrepancies > 1 ? 's' : ''}</b> — ${role === 'BRANCH' ? 'reported to the warehouse.' : 'the branch received a different quantity than was sent. Accepted quantities and stock are unchanged.'}${o.receiving_notes ? ` Branch note: “${esc(o.receiving_notes)}”` : ''}</div>`);
@@ -1163,7 +1209,7 @@ async function DayOrderEditor(main, params, query) {
     const info = await GET('/api/branch/day-order-dates');
     free = info.free_dates;
     if (!free.length) {
-      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div>';
+      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
       return;
     }
     date = free.includes(query.date) ? query.date : info.suggested_date;
@@ -1183,9 +1229,9 @@ async function DayOrderEditor(main, params, query) {
     ? `<label class="f">Order date<select class="input" id="odate" style="min-width:220px">${free.map((d) => `<option value="${d}" ${d === date ? 'selected' : ''}>${dayName(d)} · ${fmtDate(d)}</option>`).join('')}</select></label>`
     : `<div class="summary"><div><div class="k">Order date</div><div class="v">${dayName(date)} · ${fmtDate(date)}</div></div></div>`;
   const partHead = (p) => `<div class="cat src-head"><span>${srcTag(p.source.code, p.source.name)} ${esc(srcLabel(p.source.code, p.source.name))} items</span>
-    ${p.order ? badge(p.order.status) : ''}<span class="muted">${p.editable ? (p.order?.status === 'SUBMITTED' ? 'Sent — you can still change it' : `Goes to the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager`) : esc(p.reason || '')}</span></div>`;
+    ${p.order ? badge(p.order.status) : ''}<span class="muted">${p.editable ? (p.order?.status === 'SUBMITTED' ? 'Sent — you can still change it' : `Goes to the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager`) : esc(p.reason || '')}</span>${p.open_elsewhere && p.open_elsewhere.order_date < state.me.today ? ` <a class="btn sm" href="#/orders/${p.open_elsewhere.id}">Open that order</a>` : ''}</div>`;
   const row = (i, p) => `<div class="irow" data-id="${i.id}" data-src="${p.source.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
-    <div><div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div></div>
+    ${withPic(i, `<div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div>`)}
     ${p.editable ? `<div class="stepper"><button type="button" data-d="-1" aria-label="Less">−</button>
     <input class="qty" inputmode="numeric" pattern="[0-9]*" value="${q.get(i.id) || ''}" placeholder="0" aria-label="${esc(i.item_name)} quantity">
     <button type="button" data-d="1" aria-label="More">+</button></div>` : `<b class="num">${n0(q.get(i.id) || 0)}</b>`}</div>`;
@@ -1458,7 +1504,7 @@ async function Picking(main, _p, query) {
     ${st.parts.map(part).join('')}</div>`;
   const loadList = (pk) => `<details class="card-b" open><summary><b>${srcTag(pk.source_code, pk.source_name)} Load at the ${esc(srcLabel(pk.source_code, pk.source_name).toLowerCase())}</b>
       <span class="muted">${pk.sections.map(esc).join(' · ')}</span>${pk.loaded ? ' <span class="badge b-DISPATCHED">Loaded</span>' : ''}</summary><table class="t" style="margin-top:6px"><tbody>
-      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${esc(i.item_name)}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
+      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${withPic(i, esc(i.item_name), '')}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
   const used = p.drivers.filter((d) => d.stops.length);
   const sectionRow = (x) => {
     const one = x.driver_ids.length === 1 && !x.unassigned ? x.driver_ids[0] : null;
@@ -1578,7 +1624,7 @@ async function SupplierReceiving(main) {
     <div class="actionbar"><div class="grow" id="rsum"></div><button class="btn primary lg" id="rsave">Confirm receipt</button></div>
     <div class="card"><div class="card-h"><h2>Recent receipts</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th class="num">Amount SAR</th><th>By</th></tr></thead><tbody>
-      ${recent.map((r) => { const priced = r.lines.every((l) => l.unit_cost_h != null); return `<tr><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.supplier_name)}</b>${r.invoice_no ? `<div>Invoice ${esc(r.invoice_no)}</div>` : ''}${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}</td>
+      ${recent.map((r) => { const priced = r.lines.every((l) => l.unit_cost_h != null); return `<tr class="${r.cancelled_at ? 'dim' : ''}"><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.supplier_name)}</b>${r.cancelled_at ? ` <span class="badge b-REJECTED">Cancelled</span><div data-noi18n>${esc(r.cancel_reason || '')}</div>` : ''}${r.invoice_no ? `<div>Invoice ${esc(r.invoice_no)}</div>` : ''}${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}</td>
         <td>${r.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b>${l.unit_cost_h != null ? ` <span class="muted">× ${(l.unit_cost_h / 100).toFixed(2)}</span>` : ''}</div>`).join('')}</td>
         <td class="num">${priced ? (r.lines.reduce((a, l) => a + l.quantity * l.unit_cost_h, 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) : '<span class="muted">—</span>'}</td><td class="muted">${esc(r.received_by_name)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No receipts yet.</td></tr>'}
       </tbody></table></div></div></div>`;
@@ -1629,6 +1675,12 @@ async function SupplierReceiving(main) {
   read();
 }
 
+async function cancelBatch(btn) {
+  const reason = await modal({ title: 'Cancel this production batch?', body: '<p>What was produced comes out of stock and what was used goes back in. This cannot be undone: record the batch again if it was real.</p>', ok: 'Cancel the batch', okClass: 'danger', cancel: 'Keep', input: 'Why is it cancelled?' });
+  if (!reason) return;
+  await busy(btn, async () => { await api('POST', `/api/production/${btn.dataset.pcancel}/cancel`, { reason }); toast('Batch cancelled — stock updated'); router(); });
+}
+
 async function Production(main) {
   if (!isFactoryMgr()) { location.replace('#/home'); return; }
   const [list, recent, rec] = await Promise.all([items(), GET('/api/production'), GET('/api/factory/recipes')]);
@@ -1651,10 +1703,11 @@ async function Production(main) {
     <div class="actionbar"><div class="grow" id="psum"></div><button class="btn primary lg" id="psave">Confirm production</button></div>
     <div class="card"><div class="card-h"><h2>Recent production</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>#</th><th>Used</th><th>Produced</th><th>Note</th><th>By</th><th></th></tr></thead><tbody>
-      ${recent.map((b) => `<tr><td>${fmtDate(b.production_date)}</td><td>${b.id}</td>
+      ${recent.map((b) => `<tr class="${b.cancelled_at ? 'dim' : ''}"><td>${fmtDate(b.production_date)}</td><td>${b.id}</td>
         <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_name)} <b class="neg">−${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('') || '—'}</td>
         <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_name)} <b class="pos">+${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
-        <td class="muted">${esc(b.notes || '')}</td><td class="muted">${esc(b.created_by_name)}</td><td><a class="btn sm" href="#/labels/${b.id}">Labels</a></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No production recorded yet.</td></tr>'}
+        <td class="muted">${esc(b.notes || '')}${b.cancelled_at ? `<div><span class="badge b-REJECTED">Cancelled</span> <span data-noi18n>${esc(b.cancel_reason || '')}</span></div>` : ''}</td><td class="muted">${esc(b.created_by_name)}</td>
+        <td>${b.cancelled_at ? '' : `<a class="btn sm" href="#/labels/${b.id}">Labels</a> <button class="btn sm" data-pcancel="${b.id}">Cancel</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No production recorded yet.</td></tr>'}
       </tbody></table></div></div></div>`;
   const addLine = (where, preset) => {
     const tr = document.createElement('tr');
@@ -1704,6 +1757,7 @@ async function Production(main) {
   main.addEventListener('click', (e) => {
     if (e.target.matches('.rm')) { e.target.closest('tr').remove(); read(); }
     if (e.target.dataset.add) { $('.it', addLine(e.target.dataset.add)).focus(); read(); }
+    if (e.target.dataset.pcancel) cancelBatch(e.target);
   });
   main.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('#out .qty')) { e.preventDefault(); $('.it', addLine('out')).focus(); } });
   $('#psave', main).onclick = async (e) => {
@@ -1767,7 +1821,7 @@ async function ItemLedger(main, { id }) {
       : t.reference_type === 'PRODUCTION' ? `<a href="#/production">Production #${t.reference_id}</a>`
         : KIND_LABEL[t.reference_type] ? esc(t.note || '') : `Count #${t.reference_id}`;
   main.innerHTML = head(`${esc(l.item.item_name)} <span class="code" style="font-size:15px">${esc(l.item.item_code)}</span>`, `<span class="ar">${esc(l.item.item_name_ar || '')}</span> · ${esc(l.item.category)}`, `<a class="btn" href="#/inventory">Back to inventory</a><a class="btn primary" href="#/quotes/new?item=${l.item.id}">Ask for a quotation</a>`) + `
-    <div class="stack"><div class="card card-b summary"><div><div class="k">Current stock</div><div class="v" style="font-size:28px">${n0(l.stock)}</div></div>
+    <div class="stack"><div class="card card-b summary"><div class="row nowrap" style="align-items:center;gap:12px">${itemPic(l.item)}<button class="btn no-print" id="ipic">${l.item.photo ? 'Change picture' : 'Add picture'}</button></div><div><div class="k">Current stock</div><div class="v" style="font-size:28px">${n0(l.stock)}</div></div>
       <div><div class="k">Transactions</div><div class="v">${l.transactions.length}</div></div>
       <div class="grow"></div>
       <div class="row no-print" style="align-items:flex-end"><label class="f">Unit<input class="input" id="unit" list="units" value="${esc(l.item.unit)}" maxlength="30" style="width:140px"></label>
@@ -1782,6 +1836,7 @@ async function ItemLedger(main, { id }) {
         <td class="num pos">${t.direction > 0 ? '+' + t.quantity : ''}</td><td class="num neg">${t.direction < 0 ? '−' + t.quantity : ''}</td>
         <td class="num"><b>${n0(t.balance)}</b></td><td class="muted">${esc(t.created_by_name)}</td><td class="muted">${esc(t.note || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No movements yet.</td></tr>'}
       </tbody></table></div></div></div>`;
+  $('#ipic', main).onclick = async () => { if (await editItemPicture(l.item)) router(); };
   $('#save-rl', main).onclick = (e) => busy(e.target, async () => {
     const r = await api('PUT', `/api/items/${l.item.id}/reorder`, { reorder_level: $('#rlevel', main).value.trim() });
     toast(r.reorder_level === null ? 'Reorder alert removed' : `Alert when stock ≤ ${r.reorder_level}`); router();

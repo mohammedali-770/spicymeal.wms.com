@@ -10,8 +10,8 @@ import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
 import { SearchBox, Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
-import { SMA_DELIVERY_REASONS, SMA_ITEM_REASONS, SMA_MINUTES, SMA_PAY, SMA_STATUS, SMA_TONE, SMA_TYPE, menuItems, smaBranch, smaN, smaName, smaPaid, smaSar, smaTime,
-  type SmaBranch, type SmaClosed, type SmaGroup, type SmaMenu, type SmaOrders, type SmaOverview } from '@/lib/sma-core';
+import { SMA_DELIVERY_REASONS, SMA_MINUTES, SMA_PAY, SMA_STATUS, SMA_TONE, SMA_TYPE, menuItems, smaBranch, smaN, smaName, smaPaid, smaSar, smaTime,
+  type SmaBranch, type SmaGroup, type SmaMenu, type SmaOrders, type SmaOverview } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
@@ -162,37 +162,16 @@ export function SmaOrdersTab({ q, go }: { q: Record<string, string>; go: Go }) {
   </>;
 }
 
-export function SmaMenuTab({ branch, can, go }: { branch: string; can: boolean; go: Go }) {
+export function SmaMenuTab() {
   const { t, lang } = useSession();
-  const done = useSmaDone();
   const [words, setWords] = useState('');
-  const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  const [busy, setBusy] = useState('');
-  const r = useQuery({ queryKey: ['sma', 'menu', branch], queryFn: () => api<SmaMenu>('GET', `/api/sma/menu?branch=${encodeURIComponent(branch)}`) });
+  const r = useQuery({ queryKey: ['sma', 'menu'], queryFn: () => api<SmaMenu>('GET', '/api/sma/menu') });
   if (r.isPending) return <Loading />;
   if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
-  const d = r.data, at = !!d.branch, edit = at && can;
-  const target = (x: { variant?: string; product?: string }) => ({ branch_id: d.branch, ...(x.variant ? { variant_id: x.variant } : { product_id: x.product }) });
-  const close = (name: string, x: { variant?: string; product?: string }) => setSheet({
-    title: `${t('Close for a while')}: ${name}`, ok: t('Close'), danger: true, done: 'Closed in the app', intro: t('It opens again by itself when the time is up.'),
-    fields: pauseFields(t, SMA_ITEM_REASONS),
-    save: async (v) => { await api('POST', '/api/sma/menu/close', { ...target(x), minutes: Number(v.minutes), reason: v.reason, note: v.note?.trim() || undefined }); },
-  });
-  const reopen = (key: string, x: { variant?: string; product?: string }) => {
-    setBusy(key);
-    api('POST', '/api/sma/menu/reopen', target(x)).then(() => done('Reopened in the app'), (e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(''));
-  };
-  const Closed = ({ c }: { c: SmaClosed | null }) => (c ? <Badge label={c.untimed || !c.until ? t('Closed') : `${t('Closed until')} ${smaTime(c.until).slice(11)}`} tone="bad" /> : null);
-  const Act = ({ c, name, x, k }: { c: SmaClosed | null; name: string; x: { variant?: string; product?: string }; k: string }) => (!edit ? null
-    : c ? <Button small kind="plain" label={t('Reopen')} busy={busy === k} onPress={() => reopen(k, x)} />
-      : <Button small kind="plain" label={t('Close for a while')} onPress={() => close(name, x)} />);
+  const d = r.data, groupName = (gid: string) => { const g = d.groups.find((x) => x.id === gid); return g ? smaName(g, lang) : ''; };
   const cats = d.categories.map((c) => ({ c, items: menuItems(d.products, c.id, words) })).filter((x) => x.items.length);
   return <>
-    <Choose label={t('Branch')} value={branch} none={t('All branches (the menu itself)')} onChange={(v) => go({ branch: v })}
-      options={d.branches.map((b) => ({ value: b.id, label: smaName(b, lang) }))} />
-    <Note tone="info">{at ? t('Showing what is closed at this branch now. A closed item or size cannot be ordered there until it opens again by itself, or you reopen it.')
-      : t('Choose a branch to see and change what is closed there now.')}</Note>
-    {at && !can ? <NoEdit /> : null}
+    <Note tone="info">{t('To change the menu, open App Menu on the website.')}</Note>
     <SearchBox value={words} onChange={setWords} placeholder={t('Search')} />
     {cats.length ? cats.map(({ c, items }) => (
       <Card key={c.id} title={smaName(c, lang)} right={c.is_active ? undefined : <Badge label={t('Hidden')} tone="plain" />}>
@@ -206,21 +185,15 @@ export function SmaMenuTab({ branch, can, go }: { branch: string; can: boolean; 
               {p.is_active ? null : <Badge label={t('Hidden')} tone="plain" />}
               {p.earns_loyalty_points ? <Badge label={t('Earns points')} tone="info" dot={false} /> : null}
               {p.calories != null ? <T size="xs" muted>{t('{n} calories', { n: p.calories })}</T> : null}
-              <Closed c={p.closed} />
-              <Act c={p.closed} name={smaName(p, lang)} x={{ product: p.id }} k={`p${p.id}`} />
             </View>
             {p.variants.map((v) => (
-              <View key={v.id} style={[os.line, { paddingStart: space.md, gap: 6 }]}>
-                <T size="sm" style={{ flex: 1 }}>{smaName(v, lang)} · {smaSar(v.price)}{v.is_active ? '' : ` (${t('Hidden')})`}</T>
-                <Closed c={v.closed} />
-                <Act c={v.closed} name={smaName(v, lang)} x={{ variant: v.id }} k={`v${v.id}`} />
-              </View>
+              <T key={v.id} size="sm" style={{ paddingStart: space.md }}>{smaName(v, lang)} · {smaSar(v.price)}{v.is_active ? '' : ` (${t('Hidden')})`}</T>
             ))}
+            {p.group_ids.length ? <T size="xs" muted>{t('Add-ons')}: {p.group_ids.map(groupName).filter(Boolean).join(', ')}</T> : null}
           </View>
         ))}
       </Card>
     )) : <Empty icon="restaurant-outline" text={t('No items match.')} />}
-    <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(m) => { setSheet(null); done(m); }} />
   </>;
 }
 

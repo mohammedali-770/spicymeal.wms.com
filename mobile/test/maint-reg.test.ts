@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assetCounts, assetMatch, every, labelsHtml, maintRoute, places, placeWord, registerRows, scheduleValues, shareOfCost, withActive, type Asset, type Register,
+  assetCounts, assetMatch, canReport, every, fullAssetPage, labelsHtml, maintRoute, mmss, openReports, places, placeWord, registerRows, scheduleValues, shareOfCost, withActive, type Asset, type Register,
+  type ScanView,
 } from '../src/lib/maint-reg-core.ts';
+import { canSend } from '../src/lib/maint-core.ts';
 
 const asset = (x: Partial<Asset>): Asset => ({
   id: 1, code: 'EQ-0001', name: 'Fryer 2', kind: 'EQUIPMENT', category: 'KITCHEN', type_label: 'Kitchen', brand: 'Pitco', model: 'SG14', tag: 'SN-77',
@@ -75,4 +77,24 @@ test('QR label sheet escapes names', () => {
   const h = labelsHtml([{ id: 1, code: 'EQ-1', name: 'Fryer <2>', tag: null, place: 'Jish', url: 'x', qr: 'data:image/svg+xml;base64,AA' }], 'Maintenance');
   assert.match(h, /Fryer &lt;2&gt;/);
   assert.match(h, /src="data:image\/svg\+xml;base64,AA"/);
+});
+
+test('a scanned label: the full page for maintenance, accounts and the administrator, a report form for everyone else', () => {
+  for (const r of ['MAINT_SUPERVISOR', 'TECHNICIAN', 'ACCOUNTANT', 'CFO', 'ADMIN']) assert.equal(fullAssetPage(r), true, r);
+  for (const r of ['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'EMPLOYEE', 'HR_MANAGER', 'CASH_COLLECTOR', 'MARKETING', 'GR_OFFICER', undefined]) assert.equal(fullAssetPage(r), false, String(r));
+  // an employee's notification about their report opens the same screen, which shows them the simple page
+  assert.deepEqual(maintRoute('#/assets/12', 'EMPLOYEE'), { pathname: '/maint/asset/[id]', params: { id: '12' } });
+  const v = { requests: [{ status: 'OPEN' }, { status: 'IN_PROGRESS' }, { status: 'CLOSED' }, { status: 'REJECTED' }] } as unknown as ScanView;
+  assert.deepEqual(openReports(v).map((r) => r.status), ['OPEN', 'IN_PROGRESS']);
+});
+
+test('a voice note can stand in for the typed problem', () => {
+  assert.equal(canReport('  ', false), false);
+  assert.equal(canReport('', true), true);
+  assert.equal(canReport('Not cooling', false), true);
+  const v = { category: 'HARDWARE', title: '', asset_id: '' };
+  assert.equal(canSend(v, 'BRANCH'), false);
+  assert.equal(canSend(v, 'BRANCH', true), true);
+  assert.equal(canSend({ ...v, category: '' }, 'BRANCH', true), false, 'the kind of problem is still needed on the request form');
+  assert.deepEqual([0, 9, 75, 120].map(mmss), ['0:00', '0:09', '1:15', '2:00']);
 });

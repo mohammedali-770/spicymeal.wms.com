@@ -5,7 +5,7 @@ H("inbox", "*", {
   what: ["Your conversations. A request stays open until it is marked done; a message just tells or asks.","محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط."],
   steps: [
     ["Press **New request** or **New message**. On a computer, the **+** beside the bell also starts a request.","اضغط **طلب جديد** أو **رسالة جديدة**. على الكمبيوتر، زر **+** بجانب الجرس يبدأ طلبًا أيضًا."],
-    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **محفوظ جانبًا**.",".ib-bar .seg"],
+    ["Pick a tab: **For me to do**, **Asked by me**, **All**, **Messages**, **Finished** or **Put away**.","اختر تبويبًا: **مطلوب مني**، **طلبتُها**، **الكل**، **الرسائل**، **منتهي**، **مؤرشف**.",".ib-bar .seg"],
     ["Type in **Search** and press Enter; **Show all** clears it.","اكتب في **بحث** واضغط Enter؛ و**عرض الكل** يلغي البحث.",".ib-search"],
     ["Badges show **Urgent**, **Due today** or **Late**, and who has a request: **With you** or **Anyone can take it**.","الشارات تبيّن **عاجل** أو **مستحق اليوم** أو **متأخر**، ومع من الطلب: **لديك** أو **يمكن لأي شخص استلامه**."],
     ["Tap a line to open it; a number on it means new replies.","اضغط على السطر لفتحه؛ والرقم عليه يعني وجود ردود جديدة."]
@@ -40,7 +40,7 @@ H("inbox/:id", "*", {
     ["**Mark done** closes it (optional note); **Pass on** hands it to another person or team.","**تم الإنجاز** يغلقه (مع ملاحظة اختيارية)؛ و**تحويل** يسلّمه إلى شخص أو فريق آخر."],
     ["**Cancel request** is for the one who asked; **Open again** reopens a closed request.","**إلغاء الطلب** متاح لصاحب الطلب؛ و**إعادة فتح** يعيد فتح طلب مغلق."],
     ["In a message, **Add people** brings others in; they see everything written so far.","في الرسالة، **إضافة أشخاص** يُدخل آخرين؛ ويرون كل ما كُتب من قبل.","[data-act=\"add\"]"],
-    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**ضعه جانبًا** يخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
+    ["**Put it away** hides it until someone writes again; **Bring back** returns it.","**أرشفة** تخفيها حتى يكتب أحد مجددًا؛ و**إعادة** يرجعها.","#ib-arch"],
     ["**Open the page this is about** opens the linked screen.","**فتح الصفحة المعنية** يفتح الشاشة المرتبطة."]
   ],
   tips: [
@@ -60,7 +60,8 @@ H("calendar", "*", {
     ["In an entry: answer **Going**, **Maybe** or **Not going** if invited; **Change** or **Remove** your own; **Message** writes to its maker.","في الإدخال: أجب **سأحضر** أو **ربما** أو **لن أحضر** إن دُعيت؛ و**تغيير** أو **إزالة** لإدخالك؛ و**رسالة** تكتب لمن أنشأه."]
   ],
   tips: [
-    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."]
+    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."],
+    ["The administrator and marketing can give an entry a **Sales day tag** (salary day, a holiday, a match, an offer). The day is then marked beside its sales, in sales alerts and in the Offer check.","يمكن للمدير والتسويق إعطاء الإدخال **علامة يوم المبيعات** (يوم الرواتب، عطلة، مباراة، عرض). فيُشار إلى اليوم بجانب مبيعاته وفي تنبيهات المبيعات وفي نتيجة العروض."]
   ],
 });
 H("notifications", "*", {
@@ -119,7 +120,7 @@ H("_intro", "WAREHOUSE_MANAGER", {
     ["In **Drivers & Picking**, put each section in a car (frozen and chicken in one, dry and drinks in another), for warehouse and factory orders alike, then print the sheets.","في **السائقون والتجهيز** ضع كل قسم في سيارة (المجمدات والدجاج في واحدة، والجافة والمشروبات في أخرى)، لطلبات المستودع والمصنع معًا، ثم اطبع الأوراق."],
     ["Order from suppliers in **Purchase Orders**.","اطلب من الموردين في **أوامر الشراء**."],
     ["Record arriving goods with **Receive delivery**, or in **Supplier Receiving**.","سجّل البضائع الواصلة من **استلام التوريد** أو في **استلام الموردين**."],
-    ["Daily, use **Stock Count**, **Expiry Dates** and **Write-offs & Returns**.","يوميًا استخدم **جرد المخزون** و**تواريخ الانتهاء** و**الإتلاف والمرتجعات**."],
+    ["Daily, use **Stock Count**, **Expiry Dates** and **Write-offs & Returns**.","يوميًا استخدم **جرد المخزون** و**تواريخ الانتهاء** و**الشطب والمرتجعات**."],
     ["Give drivers tasks and follow their results in **Drivers**.","أعطِ السائقين مهامًا وتابع نتائجهم في **السائقون**."],
     ["Each week, review **Losses**, **Branch Stock** and **Accepted Report**.","كل أسبوع راجع **الفاقد** و**مخزون الفروع** و**تقرير المقبول**."]
   ],
@@ -138,7 +139,7 @@ H("_intro", "FACTORY", {
     ["After each batch, record it in **Production** and print its **Labels**.","بعد كل دفعة سجّلها في **الإنتاج** واطبع **الملصقات** الخاصة بها."],
     ["In **Daily Orders**, review and accept the branch orders.","في **الطلبات اليومية** راجع طلبات الفروع واقبلها."],
     ["The warehouse manager chooses the cars. In **Drivers & Picking**, see what each car takes from the factory and **Mark loaded** when it leaves.","مدير المستودع يختار السيارات. في **السائقون والتجهيز** شاهد ما تأخذه كل سيارة من المصنع واضغط **تسجيل التحميل** عند مغادرتها."],
-    ["Daily, use **Stock Count**, **Expiry Dates** and **Write-offs & Returns**.","يوميًا استخدم **جرد المخزون** و**تواريخ الانتهاء** و**الإتلاف والمرتجعات**."],
+    ["Daily, use **Stock Count**, **Expiry Dates** and **Write-offs & Returns**.","يوميًا استخدم **جرد المخزون** و**تواريخ الانتهاء** و**الشطب والمرتجعات**."],
     ["Each week, check **Yield Check** and keep **Recipes** up to date.","كل أسبوع راجع **فحص الإنتاجية** وحدّث **الوصفات**."]
   ],
   tips: [
@@ -196,10 +197,10 @@ H("picking", "WAREHOUSE_MANAGER", {
   steps: [
     ["Choose the day in the date box.","اختر اليوم من خانة التاريخ.","#pdate"],
     ["In **Sections → cars**, choose a car for each section; it puts that section of every branch in that car (saved at once). Or tap **Apply usual cars**.","في **الأقسام ← السيارات** اختر سيارة لكل قسم؛ فيوضع هذا القسم لكل الفروع في تلك السيارة (يُحفظ فورًا). أو اضغط **تطبيق السيارات المعتادة**.","#defaults"],
-    ["Under **Needs a car**, or in a car’s card, move one branch’s section to another car, or change the stop number.","في **تحتاج سيارة** أو في بطاقة السيارة انقل قسم فرع واحد إلى سيارة أخرى، أو غيّر رقم التوقف.",".board"],
+    ["Under **Needs a car**, or in a car’s card, move one branch’s section to another car, or change the stop number.","في **تحتاج سيارة** أو في بطاقة السيارة انقل قسم فرع واحد إلى سيارة أخرى، أو غيّر رقم المحطة.",".board"],
     ["Each car’s card shows what to load at the warehouse and at the factory, then one stop per branch. Tap **Print sheet** or **Print all**.","تعرض بطاقة كل سيارة ما يُحمّل من المستودع ومن المصنع، ثم توقفًا واحدًا لكل فرع. اضغط **طباعة الورقة** أو **طباعة الكل**.","#print-all"],
     ["When the car is loaded, tap **Mark loaded**. An order is on its way once all its sections are loaded; the branch can then receive.","عند انتهاء التحميل اضغط **تسجيل التحميل**. يصبح الطلب في الطريق عندما تُحمّل كل أقسامه؛ وبعدها يستطيع الفرع الاستلام."],
-    ["In **Usual cars & routes**, set each section’s usual car, each branch’s usual driver and **Stop #**, or add a driver.","في **السيارات والمسارات المعتادة** حدّد السيارة المعتادة لكل قسم، والسائق المعتاد و**رقم التوقف** لكل فرع، أو أضف سائقًا."]
+    ["In **Usual cars & routes**, set each section’s usual car, each branch’s usual driver and **Stop #**, or add a driver.","في **السيارات والمسارات المعتادة** حدّد السيارة المعتادة لكل قسم، والسائق المعتاد و**رقم المحطة** لكل فرع، أو أضف سائقًا."]
   ],
   tips: [
     ["A section with no usual car goes with the branch’s usual driver.","القسم الذي ليس له سيارة معتادة يذهب مع سائق الفرع المعتاد."],
@@ -211,7 +212,7 @@ H("drivers", "WAREHOUSE_MANAGER", {
   what: ["How each driver is doing: deliveries, receiving differences and tasks. You also add new drivers here.","أداء كل سائق: التوصيلات وفروقات الاستلام والمهام. ومن هنا تضيف سائقًا جديدًا."],
   steps: [
     ["Choose **From** and **To**, then tap **Update**. The last 30 days are shown at first.","اختر **من** و**إلى** ثم اضغط **تحديث**. تظهر آخر 30 يومًا في البداية.","#df"],
-    ["Read each row: stops, delivered, **Orders with differences**, **Units short**, **Tasks done**, open and overdue tasks, and **Avg task time**.","اقرأ كل سطر: التوقفات، والمُوصل، و**طلبات بها فروقات**، و**الوحدات الناقصة**، و**المهام المنجزة**، والمهام المفتوحة والمتأخرة، و**متوسط وقت المهمة**."],
+    ["Read each row: stops, delivered, **Orders with differences**, **Units short**, **Tasks done**, open and overdue tasks, and **Avg task time**.","اقرأ كل سطر: المحطات، والمُوصل، و**طلبات بها فروقات**، و**الوحدات الناقصة**، و**المهام المنجزة**، والمهام المفتوحة والمتأخرة، و**متوسط وقت المهمة**."],
     ["Tap a driver to open his page, give him a task or change his details.","اضغط على السائق لفتح صفحته، أو إعطائه مهمة، أو تعديل بياناته."],
     ["To add a driver, fill in **Name** and **Phone**, and if he needs a login, a **Login username** and **Password**; then tap **Add driver**.","لإضافة سائق اكتب **الاسم** و**الجوال**، وإن احتاج دخولًا للنظام فاكتب **اسم المستخدم للدخول** و**كلمة المرور**، ثم اضغط **إضافة سائق**.","#nd"]
   ],
@@ -224,7 +225,7 @@ H("drivers/:id", "WAREHOUSE_MANAGER", {
   title: ["Driver page","صفحة السائق"],
   what: ["One driver’s results for the last 30 days, his tasks and his deliveries.","نتائج سائق واحد لآخر 30 يومًا، ومهامه، وتوصيلاته."],
   steps: [
-    ["Read the tiles: stops delivered, receiving differences, units short and tasks.","اقرأ المربعات: التوقفات المُوصلة، وفروقات الاستلام، والوحدات الناقصة، والمهام."],
+    ["Read the tiles: stops delivered, receiving differences, units short and tasks.","اقرأ المربعات: المحطات المُوصَّلة، وفروقات الاستلام، والوحدات الناقصة، والمهام."],
     ["Under **Give a task**, type the **Task**, add **Details (optional)** and a **Due date**, then tap **Assign task**.","في **إعطاء مهمة** اكتب **المهمة**، وأضف **التفاصيل (اختياري)** و**تاريخ الاستحقاق**، ثم اضغط **إسناد مهمة**.","#nt"],
     ["The driver sees it in **My Tasks**; when he marks it done, his note shows in **Tasks**.","يراها السائق في **مهامي**، وعندما ينجزها تظهر ملاحظته في **المهام**."],
     ["Tap **Cancel** beside an open task to cancel it.","اضغط **إلغاء** بجانب مهمة مفتوحة لإلغائها."],
@@ -312,9 +313,11 @@ H("item-suppliers", "FACTORY WAREHOUSE_MANAGER ADMIN", {
   steps: [
     ["Press **Add supplier** on an item and enter the name, WhatsApp number and contact person.","اضغط **إضافة مورد** عند الصنف وأدخل الاسم ورقم الواتساب والشخص المسؤول."],
     ["To fill many at once, press **Download Excel**, fill it in and use **Upload Excel**.","لتعبئة أصناف كثيرة دفعة واحدة اضغط **تنزيل Excel** وعبّئه ثم استخدم **رفع Excel**.","#isdown"],
-    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"]
+    ["**Supplier numbers** lists every supplier with their number.","**أرقام الموردين** تعرض كل مورد ورقمه.",".seg"],
+    ["**Supplier scores** shows how each supplier delivered over the last 180 days. Press **Details** to see the orders behind a score.","**تقييم الموردين** يعرض أداء كل مورد في التوريد خلال آخر 180 يومًا. اضغط **التفاصيل** لمعرفة الأوامر التي بُني عليها التقييم.",".seg"]
   ],
   tips: [
+    ["The score is worked out from your purchase orders, deliveries and returns. Nobody types it. It also shows beside the supplier when you ask for a quotation and compare prices.","يُحسب التقييم من أوامر الشراء والتوريدات والمرتجعات، ولا يكتبه أحد. ويظهر أيضًا بجانب المورد عند طلب عرض سعر ومقارنة الأسعار."],
     ["The first supplier of an item is used for **Suggested orders**.","المورد الأول للصنف هو المستخدم في **طلبات مقترحة**."],
     ["An uploaded file only adds suppliers; it never removes any.","الملف المرفوع يضيف الموردين فقط ولا يحذف أحدًا."]
   ],
@@ -399,20 +402,56 @@ H("po/:id", "FACTORY WAREHOUSE_MANAGER", {
   ],
 });
 H("adjust", "FACTORY WAREHOUSE_MANAGER", {
-  title: ["Write-offs & Returns","الإتلاف والمرتجعات"],
+  title: ["Write-offs & Returns","الشطب والمرتجعات"],
   what: ["Record stock that leaves or comes back outside normal orders.","سجّل المخزون الذي يخرج أو يعود خارج الطلبات العادية."],
   steps: [
-    ["Choose the tab: **Write off**, **Return to supplier** or **Return from branch**.","اختر التبويب: **إتلاف** أو **إرجاع للمورد** أو **مرتجع من فرع**.",".seg"],
+    ["Choose the tab: **Write off**, **Return to supplier** or **Return from branch**.","اختر التبويب: **شطب** أو **إرجاع للمورد** أو **مرتجع من فرع**.",".seg"],
     ["Set the **Date** and the **Reason**; for a return, also choose the **Supplier** or the **Branch**.","حدّد **التاريخ** و**السبب**؛ وفي المرتجعات اختر أيضًا **المورد** أو **الفرع**.","#areason"],
     ["Write a **Note** on what happened (required when the reason is **Other**).","اكتب **ملاحظة** عمّا حدث (مطلوبة إذا كان السبب **أخرى**).","#anote"],
     ["Pick each item and enter the **Quantity**; **+ Add line** adds more.","اختر كل صنف وأدخل **الكمية**؛ و**+ إضافة بند** يضيف المزيد.","#aadd"],
     ["Tap **Confirm**, check the list and confirm.","اضغط **تأكيد**، وراجع القائمة، ثم أكّد.","#asave"],
-    ["**Last 30 days** below shows what was recorded.","**آخر 30 يوم** في الأسفل تعرض ما سُجّل."]
+    ["**Last 30 days** below shows what was recorded.","**آخر 30 يومًا** في الأسفل تعرض ما سُجّل."]
   ],
   tips: [
-    ["Write-offs and supplier returns take stock out; returns from a branch put it back. Write-offs show in **Losses**.","الإتلاف والإرجاع للمورد يُخرجان المخزون، والمرتجع من فرع يعيده. ويظهر الإتلاف في **الفاقد**."],
+    ["Write-offs and supplier returns take stock out; returns from a branch put it back. Write-offs show in **Losses**.","الشطب والإرجاع للمورد يُخرجان المخزون، والمرتجع من فرع يعيده. ويظهر الشطب في **الفاقد**."],
     ["The date cannot be in the future or in a month closed by accounts. Entries cannot be edited later.","لا يمكن أن يكون التاريخ في المستقبل أو في شهر أقفلته الحسابات. ولا يمكن تعديل القيود لاحقًا."]
   ],
+});
+H("direct-sales", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["Direct Sales","المبيعات المباشرة"],
+  what: ["Goods you sell from your stock straight to a customer. You record what is sold; accounts issue the invoice.","بضاعة تبيعها من مخزونك إلى العميل مباشرة. أنت تسجّل ما يُباع، والحسابات تصدر الفاتورة."],
+  steps: [
+    ["Press **New sale** and record the customer, items and quantities.","اضغط **بيع جديد** وسجّل العميل والأصناف والكميات.","a[href=\"#/direct-sales/new\"]"],
+    ["**Not invoiced yet** shows sales that still need the CFO or accounts. Open one to see what it waits for.","**لم تصدر فاتورتها** تعرض المبيعات التي تنتظر المدير المالي أو الحسابات. افتح أي بيع لترى ما ينتظره.",".seg"],
+    ["When the sale is invoiced you get a message. Hand over the goods then, not before.","عندما تصدر الفاتورة تصلك رسالة. سلّم البضاعة عندها وليس قبلها."]
+  ],
+  tips: [
+    ["The stock goes down when the invoice is issued, not when you record the sale.","ينقص المخزون عند إصدار الفاتورة، وليس عند تسجيل البيع."],
+    ["A sale without an invoice can be withdrawn with a reason.","يمكن سحب البيع الذي لم تصدر فاتورته مع ذكر السبب."]
+  ],
+});
+H("direct-sales/new", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["New sale","بيع جديد"],
+  what: ["Record what a customer buys from your stock.","سجّل ما يشتريه العميل من مخزونك."],
+  steps: [
+    ["Choose the **Customer**. If the customer is not in the list, ask accounts to add them.","اختر **العميل**. إذا لم يكن في القائمة فاطلب من الحسابات إضافته.","#ds-cust"],
+    ["Pick each item and enter the **Quantity**. The list price is used by itself.","اختر كل صنف وأدخل **الكمية**. يُستخدم سعر القائمة تلقائيًا.","#ds-lines"],
+    ["Agreed another price? Type it and say why. The CFO approves the sale first.","اتفقت على سعر آخر؟ اكتبه واذكر السبب. يوافق المدير المالي على البيع أولًا."],
+    ["Press **Record sale**.","اضغط **تسجيل البيع**.","#ds-save"]
+  ],
+  tips: [
+    ["You can sell what is in stock less what other waiting sales already need.","يمكنك بيع الموجود في المخزون ناقص ما تحتاجه المبيعات الأخرى المنتظرة."]
+  ],
+});
+H("direct-sales/:id", "FACTORY WAREHOUSE_MANAGER", {
+  title: ["One sale","بيع واحد"],
+  what: ["What was sold, at what price, and what the sale waits for.","ما بيع وبأي سعر، وما الذي ينتظره البيع."],
+  steps: [
+    ["Read the note at the top: it says whether the goods can be handed over.","اقرأ الملاحظة في الأعلى: تخبرك هل يمكن تسليم البضاعة."],
+    ["Press **Withdraw sale** if the customer changed their mind before the invoice.","اضغط **سحب البيع** إذا غيّر العميل رأيه قبل صدور الفاتورة."],
+    ["For a stopped sale, **Record again** opens a new sale with the same items.","للبيع المتوقف، يفتح **تسجيل من جديد** بيعًا جديدًا بالأصناف نفسها."]
+  ],
+  tips: [],
 });
 H("losses", "FACTORY WAREHOUSE_MANAGER", {
   title: ["Losses","الفاقد"],
@@ -421,12 +460,12 @@ H("losses", "FACTORY WAREHOUSE_MANAGER", {
     ["Choose **From** and **To**, then tap **Show**. This month is shown at first.","اختر **من** و**إلى** ثم اضغط **عرض**. يظهر الشهر الحالي في البداية.","#lf"],
     ["The tiles show the value and units written off, and the value returned to suppliers and from branches.","تعرض المربعات قيمة ووحدات المُتلف، وقيمة المرتجعات للموردين ومن الفروع."],
     ["**By reason** and **By item** show where the losses come from.","**حسب السبب** و**حسب الصنف** يوضحان مصدر الفاقد."],
-    ["**Every entry** lists each write-off and return with who recorded it.","**كل القيود** تعرض كل إتلاف ومرتجع ومن سجّله."],
+    ["**Every entry** lists each write-off and return with who recorded it.","**كل القيود** تعرض كل شطب ومرتجع ومن سجّله."],
     ["Tap **Excel** to download the list, or **Print / PDF**.","اضغط **إكسل** لتنزيل القائمة، أو **طباعة / PDF**.","[data-xlsx]"]
   ],
   tips: [
     ["Lines without a cost price count as zero; the accountant sets costs under **Item Costs**.","البنود التي ليس لها سعر تكلفة تُحسب صفرًا؛ ويحدد المحاسب التكاليف في **تكاليف الأصناف**."],
-    ["To record a loss, use **Write-offs & Returns**.","لتسجيل فاقد استخدم **الإتلاف والمرتجعات**."]
+    ["To record a loss, use **Write-offs & Returns**.","لتسجيل فاقد استخدم **الشطب والمرتجعات**."]
   ],
 });
 H("expiry", "FACTORY WAREHOUSE_MANAGER", {
@@ -435,7 +474,7 @@ H("expiry", "FACTORY WAREHOUSE_MANAGER", {
   steps: [
     ["Choose **Next 7 days**, **Next 14 days** or **Next 30 days**.","اختر **الأيام 7 القادمة** أو **الأيام 14 القادمة** أو **الأيام 30 القادمة**.",".seg"],
     ["Expired stock is marked **Expired** and highlighted; the rest shows the time left.","المخزون المنتهي عليه **منتهية** ومظلل، والباقي يظهر معه الوقت المتبقي."],
-    ["To remove spoiled stock, tap **Write off stock** and record it.","لإزالة المخزون التالف اضغط **إتلاف مخزون** وسجّله."]
+    ["To remove spoiled stock, tap **Write off stock** and record it.","لإزالة المخزون التالف اضغط **شطب مخزون** وسجّله."]
   ],
   tips: [
     ["Quantities are estimated: the system assumes the oldest stock leaves first.","الكميات تقديرية: يفترض النظام أن المخزون الأقدم يخرج أولًا."],
@@ -470,7 +509,7 @@ H("production", "FACTORY", {
     ["In **Recent production**, tap **Labels** to print a batch’s labels.","في **الإنتاج الأخير** اضغط **الملصقات** لطباعة ملصقات الدفعة."]
   ],
   tips: [
-    ["Enter kg on both sides to get the yield by weight in **Yield Check**.","أدخل الوزن في الجهتين لتحصل على الإنتاجية بالوزن في **فحص الإنتاجية**."],
+    ["Enter kg on both sides to get the yield by weight in **Yield Check**.","أدخل الوزن في الجهتين لتحصل على المردود بالوزن في **فحص الإنتاجية**."],
     ["The expiry date is printed on the batch labels.","يُطبع تاريخ الانتهاء على ملصقات الدفعة."]
   ],
 });
@@ -523,11 +562,11 @@ H("yield-check", "FACTORY ACCOUNTANT CFO ADMIN", {
     ["Choose **From** and **To** and tap **Show**. The last 30 days are shown at first.","اختر **من** و**إلى** واضغط **عرض**. تظهر آخر 30 يومًا في البداية.","#yf"],
     ["The badge beside it says how many batches used more than 5% over the recipe.","تبيّن الشارة بجانبها عدد الدفعات التي استهلكت أكثر من الوصفة بنسبة تزيد على 5%."],
     ["**Raw material: used against recipe** totals each raw item: used, expected, difference and %.","**المواد الخام: المستخدم مقابل الوصفة** يجمع لكل مادة: المستخدم، والمتوقع، والفرق، والنسبة."],
-    ["**Batches** lists each batch with what it produced, what it used against the recipe, **Yield by weight** and the **Check** result.","**الدفعات** تعرض كل دفعة مع ما أنتجته، وما استهلكته مقابل الوصفة، و**الإنتاجية بالوزن**، ونتيجة **التدقيق**."],
+    ["**Batches** lists each batch with what it produced, what it used against the recipe, **Yield by weight** and the **Check** result.","**الدفعات** تعرض كل دفعة مع ما أنتجته، وما استهلكته مقابل الوصفة، و**المردود بالوزن**، ونتيجة **التدقيق**."],
     ["Tap **Print / PDF** to print.","اضغط **طباعة / PDF** للطباعة.","[data-print]"]
   ],
   tips: [
-    ["Yield by weight = kg produced ÷ kg of raw material, when both were entered.","الإنتاجية بالوزن = الكيلوغرامات المنتجة ÷ كيلوغرامات المواد الخام، عند إدخال الوزنين."],
+    ["Yield by weight = kg produced ÷ kg of raw material, when both were entered.","المردود بالوزن = الكيلوغرامات المنتجة ÷ كيلوغرامات المواد الخام، عند إدخال الوزنين."],
     ["Batches of products without a recipe show **No recipe** and cannot be checked.","دفعات المنتجات التي بلا وصفة يظهر عليها **بدون وصفة** ولا يمكن فحصها."]
   ],
 });
@@ -611,7 +650,9 @@ H("maintenance", "BRANCH WAREHOUSE_MANAGER DRIVER", {
     ["Tap **Open** for jobs not closed yet, or **All** to include closed, rejected and cancelled ones.","اضغط **مفتوح** لرؤية الأعمال التي لم تُغلق بعد، أو **الكل** لرؤية المغلقة والمرفوضة والملغاة أيضًا.",".seg"],
     ["Follow the **Status** of each job: New, Assigned, In progress, Done — to check, then Closed.","تابع **الحالة** لكل عمل: جديد، ثم مُسند، ثم قيد التنفيذ، ثم منجز — للتدقيق، ثم مغلق."],
     ["**Due** is the date the supervisor set (**Overdue** in red means it is late); **Who** is the technician or contractor.","**الاستحقاق** هو التاريخ الذي حدده المشرف (و**متأخر** بالأحمر يعني أنه تأخر)، و**من** هو الفني أو المقاول."],
-    ["Tap a row to open the job, read its notes or add one.","اضغط على أي سطر لفتح العمل وقراءة ملاحظاته أو إضافة ملاحظة."]
+    ["Tap a row to open the job, read its notes or add one.","اضغط على أي سطر لفتح العمل وقراءة ملاحظاته أو إضافة ملاحظة."],
+    ["Tap **Equipment** to see your vehicles and equipment and whether each one works. Tap one to open its page.","اضغط **معدات** لرؤية مركباتك ومعداتك وهل تعمل كل منها. اضغط أيًّا منها لفتح صفحتها."],
+    ["Tap **Scan label** and point the camera at the QR label on a machine to open it (or type its code).","اضغط **مسح الملصق** ووجّه الكاميرا إلى ملصق QR على الجهاز لفتحه (أو اكتب رمزه).","#ascan"]
   ],
   tips: [
     ["The bell tells you when your request is done or rejected.","يخبرك الجرس عند تنفيذ طلبك أو رفضه."],
@@ -623,9 +664,11 @@ H("maintenance/new", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   what: ["Send a repair request to the maintenance supervisor.","أرسل طلب إصلاح إلى مشرف الصيانة."],
   steps: [
     ["Under **What kind of problem?** tap the type, for example lights, plumbing or vehicles.","من **ما نوع المشكلة؟** اختر النوع، مثل الإضاءة أو السباكة أو المركبات.",".cat-grid"],
-    ["Write a **Short description**. In **Details (optional)** say where exactly, since when, and what you already tried.","اكتب **وصف مختصر**. وفي **التفاصيل (اختياري)** اذكر المكان بالضبط ومنذ متى وما الذي جربته.","[name=\"title\"]"],
+    ["Tap **Record a voice note** and say what is wrong, in any language, then tap **Stop** (up to 2 minutes). You can play it back, or delete it and record again.","اضغط **سجّل رسالة صوتية** وقل ما المشكلة بأي لغة، ثم اضغط **إيقاف** (حتى دقيقتين). يمكنك سماعها، أو حذفها والتسجيل مرة أخرى.","#mvoice"],
+    ["Or write a **short description** instead. In **Details (optional)** say where exactly, since when, and what you already tried.","أو اكتب **وصفًا مختصرًا** بدلًا منها. وفي **التفاصيل (اختياري)** اذكر المكان بالضبط ومنذ متى وما الذي جربته.","[name=\"title\"]"],
     ["Choose the **Priority**; use **Urgent — stops work** only when work really cannot go on.","اختر **الأولوية**، واستخدم **عاجل — يوقف العمل** فقط عندما يتوقف العمل فعلًا.","[name=\"priority\"]"],
     ["If it is about a vehicle or equipment, pick it in the list. Drivers must pick the **Vehicle** (their own is already selected).","إذا كانت المشكلة في مركبة أو معدة فاخترها من القائمة. على السائق اختيار **مركبة** (ومركبته مختارة مسبقًا).","[name=\"asset_id\"]"],
+    ["If it no longer works at all, tick **It has stopped working**: it is marked out of order until it is repaired.","إذا لم تعد تعمل إطلاقًا فحدّد **توقفت عن العمل**: تُسجَّل معطلة حتى تُصلح.","#downf"],
     ["Tap **Send request**. The job opens so you can follow it.","اضغط **إرسال الطلب**، فيُفتح العمل لتتابعه.",".actionbar button"]
   ],
   tips: [
@@ -634,18 +677,32 @@ H("maintenance/new", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   ],
 });
 H("maintenance/:id", "BRANCH WAREHOUSE_MANAGER DRIVER", {
-  title: ["Maintenance job","عمل الصيانة"],
+  title: ["Maintenance job","أمر عمل الصيانة"],
   what: ["Follow one repair request: its status, who is working on it, and what was done.","تابع طلب إصلاح واحد: حالته، ومن يعمل عليه، وما الذي تم."],
   steps: [
     ["The bar at the top shows the next step, for example **Waiting for the maintenance supervisor.**","يبيّن الشريط في الأعلى الخطوة التالية، مثل **بانتظار مشرف الصيانة.**"],
-    ["See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.","اطّلع على **أين** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل."],
+    ["See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.","اطّلع على **المكان** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل."],
     ["Type in **Add a note or update** and tap **Add note** to tell the supervisor or technician something.","اكتب في **أضف ملاحظة أو تحديثًا** ثم اضغط **إضافة ملاحظة** لإبلاغ المشرف أو الفني بأي شيء.","#nf"],
-    ["If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.","إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء العمل**.","[data-a=\"cancel\"]"],
+    ["If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.","إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء أمر العمل**.","[data-a=\"cancel\"]"],
     ["See every change, with its time and who made it, under **History**.","تجد كل تغيير مع وقته ومن قام به في **السجل**.",".hist"]
   ],
   tips: [
     ["If the supervisor rejects the job, the reason is shown at the top.","إذا رفض المشرف العمل يظهر السبب في الأعلى."],
     ["Notes cannot be added to rejected or cancelled jobs.","لا يمكن إضافة ملاحظات إلى عمل مرفوض أو ملغى."]
+  ],
+});
+H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLECTOR MARKETING GR_OFFICER", {
+  title: ["Report a problem with equipment","الإبلاغ عن مشكلة في معدة"],
+  what: ["Scanning the QR label on a vehicle or piece of equipment opens this page. It shows what it is, where it belongs, whether it works and whether a problem is already reported, and lets you ask maintenance to fix it.","مسح ملصق QR على مركبة أو معدة يفتح هذه الصفحة. تعرض ما هي، وأين مكانها، وهل تعمل، وهل سبق الإبلاغ عن مشكلة فيها، وتتيح لك طلب إصلاحها من الصيانة."],
+  steps: [
+    ["Check the status next to the name: **Working**, **Out of order**, **Under repair** or **Retired**.","راجع الحالة بجانب الاسم: **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**."],
+    ["Look at **Already reported** first. If your problem is there, maintenance already knows.","انظر أولًا في **تم الإبلاغ عنها**. إذا كانت مشكلتك موجودة فالصيانة تعرف بها."],
+    ["Under **Report a problem**, tap **Record a voice note** and say what is wrong, in any language, then tap **Stop**. Or type it instead.","في **الإبلاغ عن مشكلة** اضغط **سجّل رسالة صوتية** وقل ما المشكلة بأي لغة، ثم اضغط **إيقاف**. أو اكتبها بدلًا من ذلك.","#svoice"],
+    ["Tick **It has stopped working** if it no longer works, and tap **Send report**.","حدّد **توقفت عن العمل** إذا لم تعد تعمل، ثم اضغط **إرسال البلاغ**.","#srf"]
+  ],
+  tips: [
+    ["Your report goes to the maintenance supervisor, at the place the equipment belongs to. You get a notification when it is done or rejected; scan the label again to see its progress.","يصل بلاغك إلى مشرف الصيانة، باسم الموقع الذي تتبع له المعدة. يصلك إشعار عند إنجازه أو رفضه، وامسح الملصق مرة أخرى لترى تقدّمه."],
+    ["Costs and purchase details are not shown here.","لا تظهر هنا التكاليف وبيانات الشراء."]
   ],
 });
 H("hr/requests", "*", {

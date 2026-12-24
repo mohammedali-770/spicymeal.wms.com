@@ -12,6 +12,7 @@
 
 const S = require('./lwstore');
 const { AppError } = require('./services');
+const DT = require('./daytags');
 
 const bad = (m) => new AppError(400, m);
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -153,6 +154,14 @@ function series(db, p, from, to, gran, lwBranch = null) {
   });
 }
 
+// Sales day tags (src/daytags.js) on a series by day: each tagged day carries its tags, for the branches chosen.
+function withDayTags(db, p, rows) {
+  if (!rows.length || rows.some((r) => r.from !== r.to)) return rows;
+  const m = DT.byDay(db, rows[0].from, rows[rows.length - 1].to, p.branches || null);
+  for (const r of rows) if (m.has(r.from)) r.tags = m.get(r.from);
+  return rows;
+}
+
 // ───────────────────────── sections ─────────────────────────
 function branchRanking(db, p) {
   const cur = db.prepare(`SELECT lw_branch, ${SUM_COLS} FROM si_daily WHERE biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY lw_branch`).all(p.from, p.to, ...bArgs(p));
@@ -185,14 +194,14 @@ function channelShare(db, p) {
 
 function overview(db, q, nowMs) {
   const p = period(db, q, nowMs);
-  return { period: pub(p), kpis: withCompare(db, p), trend: series(db, p, p.from, p.to, p.days > 120 ? 'week' : 'day'),
+  return { period: pub(p), kpis: withCompare(db, p), trend: withDayTags(db, p, series(db, p, p.from, p.to, p.days > 120 ? 'week' : 'day')),
     trend_prev: p.cmp ? series(db, p, p.cmp.from, p.cmp.to, p.days > 120 ? 'week' : 'day') : null,
     ranking: branchRanking(db, p), channels: channelMix(db, p, p.from, p.to) };
 }
 
 function sales(db, q, nowMs) {
   const p = period(db, q, nowMs);
-  const rows = series(db, p, p.from, p.to, p.gran);
+  const rows = withDayTags(db, p, series(db, p, p.from, p.to, p.gran));
   rows.forEach((r, i) => { r.growth = i && rows[i - 1].net_h ? (r.net_h - rows[i - 1].net_h) / Math.abs(rows[i - 1].net_h) : null; r.growth_partial = r.partial || (i > 0 && rows[i - 1].partial); });
   // the last 14 complete months against the same month a year before (ignores the period, follows the branches)
   const L = p.range.last_complete_biz_date;
@@ -227,7 +236,7 @@ function branchesSection(db, q, nowMs) {
   const focus = q.focus || (p.branches && p.branches.length === 1 ? p.branches[0] : null);
   if (focus) {
     if (!p.all_branches.some((b) => b.lw_id === focus)) throw bad('Unknown branch');
-    out.focus = { lw_branch: focus, kpis: withCompare(db, p, focus), trend: series(db, p, p.from, p.to, p.days > 120 ? 'week' : 'day', focus),
+    out.focus = { lw_branch: focus, kpis: withCompare(db, p, focus), trend: withDayTags(db, { branches: [focus] }, series(db, p, p.from, p.to, p.days > 120 ? 'week' : 'day', focus)),
       channels: channelMix(db, p, p.from, p.to, focus), products: topItems(db, p.from, p.to, [focus], 10).rows,
       drivers: db.prepare(`SELECT driver_name, count(*) n, sum(total_h) v FROM lw_orders WHERE lw_branch = ? AND status = 'PAID' AND order_type_class = 'Driver-named'
                            AND biz_date BETWEEN ? AND ? GROUP BY driver_name ORDER BY n DESC LIMIT 10`).all(focus, p.from, p.to),
@@ -282,9 +291,9 @@ function discounts(db, q, nowMs) {
     .map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15) }));
   // staff user names: this module is CFO and Admin only (decision 2, 19 Dec 2026). The figures are not evidence of misuse.
   const byUser = db.prepare(`SELECT cashier, lw_branch, count(*) paid, sum(discount_p > 0) discounted, ${PH('sum(discount_p)')} disc_ex_h FROM lw_orders
-                             WHERE status='PAID' AND cashier IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch HAVING discounted > 0 ORDER BY disc_ex_h DESC`).all(p.from, p.to, ...bArgs(p))
+                             WHERE status='PAID' AND cashier IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch HAVING sum(discount_p > 0) > 0 ORDER BY disc_ex_h DESC`).all(p.from, p.to, ...bArgs(p))
     .map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15), pct_discounted: div(r.discounted, r.paid) }));
-  return { period: pub(p), kpis: withCompare(db, p), trend: series(db, p, p.from, p.to, p.gran), trend_prev: p.cmp ? series(db, p, p.cmp.from, p.cmp.to, p.gran) : null,
+  return { period: pub(p), kpis: withCompare(db, p), trend: withDayTags(db, p, series(db, p, p.from, p.to, p.gran)), trend_prev: p.cmp ? series(db, p, p.cmp.from, p.cmp.to, p.gran) : null,
     by_branch: byBranch, by_channel: byChannel, by_user: byUser };
 }
 
@@ -361,7 +370,7 @@ function orders(db, q, nowMs) {
   for (const r of o2p) { const k = r.t === 'Driver-named' ? 'drv' : 'ccp'; ((meds[r.lw_branch] ||= { drv: [], ccp: [] })[k]).push(r.o2p_min); }
   const byBranch = branchRanking(db, p).map((r) => ({ lw_branch: r.lw_branch, paid_n: r.paid_n, cancel_n: r.cancel_n, cancel_rate: r.cancel_rate, cancel_h: r.cancel_h,
     refund_records: r.refund_records, zero_n: r.zero_n, o2p_driver_med: med(meds[r.lw_branch]?.drv || []), o2p_ccpick_med: med(meds[r.lw_branch]?.ccp || []) }));
-  return { period: pub(p), kpis: withCompare(db, p), trend: series(db, p, p.from, p.to, p.gran), hours: hourGrid(db, p, p.from, p.to), by_branch: byBranch };
+  return { period: pub(p), kpis: withCompare(db, p), trend: withDayTags(db, p, series(db, p, p.from, p.to, p.gran)), hours: hourGrid(db, p, p.from, p.to), by_branch: byBranch };
 }
 
 function payments(db, q, nowMs) {
@@ -422,4 +431,4 @@ function meta(db, nowMs = Date.now()) {
 }
 
 module.exports = { meta, period, dataRange, branches, kpi, totals, series, bucketList, weekStart, overview, sales, branchesSection, products, discounts,
-  delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH, SUM_COLS, quality };
+  delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH, SUM_COLS, quality, topItems };
