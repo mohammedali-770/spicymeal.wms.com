@@ -291,7 +291,7 @@ function discounts(db, q, nowMs) {
     .map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15) }));
   // staff user names: this module is CFO and Admin only (decision 2, 19 Dec 2026). The figures are not evidence of misuse.
   const byUser = db.prepare(`SELECT cashier, lw_branch, count(*) paid, sum(discount_p > 0) discounted, ${PH('sum(discount_p)')} disc_ex_h FROM lw_orders
-                             WHERE status='PAID' AND cashier IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch HAVING discounted > 0 ORDER BY disc_ex_h DESC`).all(p.from, p.to, ...bArgs(p))
+                             WHERE status='PAID' AND cashier IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch HAVING sum(discount_p > 0) > 0 ORDER BY disc_ex_h DESC`).all(p.from, p.to, ...bArgs(p))
     .map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15), pct_discounted: div(r.discounted, r.paid) }));
   return { period: pub(p), kpis: withCompare(db, p), trend: withDayTags(db, p, series(db, p, p.from, p.to, p.gran)), trend_prev: p.cmp ? series(db, p, p.cmp.from, p.cmp.to, p.gran) : null,
     by_branch: byBranch, by_channel: byChannel, by_user: byUser };
