@@ -121,12 +121,41 @@ H('hr/payroll', 'HR_MANAGER', {
   steps: [
     ['Decide the requests still waiting, and put right what the page lists: no pay, no IBAN, a mistyped IBAN, never clocked in.', 'اتخذ قرار الطلبات المنتظرة، وصحّح ما تعرضه الصفحة: بلا راتب، بلا آيبان، آيبان خاطئ، بلا حضور.'],
     ['Press **Close attendance and make the payroll**. Everyone with pay in their file is included.', 'اضغط **إقفال الحضور وإعداد المسير**. يُضاف كل من له راتب في ملفه.'],
+    ['Under **Lateness**, choose for each late person whether it is taken from their pay (**Deduct** or **Don\'t deduct**, or for everyone at once). Until you choose, the starting choice in HR Settings applies.', 'تحت **التأخير** اختر لكل متأخر هل يُخصم من راتبه (**خصم** أو **لا تخصم**، أو للجميع دفعة واحدة). إلى أن تختار، يسري الخيار الافتراضي في إعدادات الموارد البشرية.'],
     ['Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.', 'أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب.'],
     ['Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.', 'اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد.'],
     ['You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.', 'تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك.'],
   ],
-  tips: [['If something changes after the payroll is made, the page says so. Press **Work out again**.', 'إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**.'],
+  tips: [['Before the first real payroll, press **Try the bank file first**: a file with two or three people and SAR 1 each, in the real layout, for the bank to check. It is not a payroll and must not go to Mudad.', 'قبل أول مسير رواتب حقيقي اضغط **جرّب ملف البنك أولًا**: ملف بموظفَين أو ثلاثة وريال واحد لكل منهم بالتنسيق الحقيقي ليتحقق منه البنك. ليس مسير رواتب ولا يُرفع إلى مُدد.'],
+    ['**Upload pay from Excel** loads salaries, ID numbers and IBANs for many people at once, after a check screen.', '**رفع الرواتب من Excel** يحمّل الرواتب وأرقام الهوية والآيبان لعدة موظفين دفعة واحدة بعد شاشة مراجعة.'],
+    ['If something changes after the payroll is made, the page says so. Press **Work out again**.', 'إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**.'],
     ['After approval nothing changes; a correction goes into the next month as an addition or a deduction.', 'بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم.']],
+});
+
+H('hr/pay-upload', 'HR_MANAGER', {
+  title: ['Upload pay from Excel', 'رفع الرواتب من Excel'],
+  what: ['Salaries, allowances, ID numbers and bank accounts for many people at once, from one Excel file, checked row by row before anything is saved.', 'الرواتب والبدلات وأرقام الهوية والحسابات البنكية لعدة موظفين دفعة واحدة من ملف Excel واحد، تُراجع صفًا صفًا قبل حفظ أي شيء.'],
+  steps: [
+    ['Press **Download Excel form**. It lists everyone working now with their pay and bank details as saved today.', 'اضغط **تنزيل نموذج Excel**. فيه كل من يعمل حاليًا مع رواتبهم وبياناتهم البنكية كما هي محفوظة اليوم.', '#hpform'],
+    ['Fill in what changed. Leave a cell empty to keep what is saved. Set **New pay starts from** to the first day the new pay counts.', 'املأ ما تغيّر. اترك الخلية فارغة للإبقاء على المحفوظ. حدد **يبدأ الراتب الجديد من** بأول يوم يسري فيه الراتب الجديد.', '#hpfrom'],
+    ['Upload the file and read each row: **Will change** shows the old and new values, **Has a problem** says why the row is left out.', 'ارفع الملف واقرأ كل صف: **سيتغير** يعرض القيم القديمة والجديدة، و**فيه مشكلة** يذكر سبب استبعاد الصف.'],
+    ['Press **Save the changes**. The rows with a problem are not saved; correct them and upload again.', 'اضغط **حفظ التغييرات**. الصفوف التي فيها مشكلة لا تُحفظ؛ صحّحها وارفع الملف مرة أخرى.'],
+  ],
+  tips: [
+    ['A mistyped IBAN, an ID number of the wrong shape, a person who has left, or a pay change for a month whose payroll is approved are refused.', 'يُرفض الآيبان المكتوب خطأ، ورقم الهوية بصيغة غير صحيحة، والموظف الذي غادر، وتغيير الراتب لشهر اعتُمد مسيره.'],
+    ['Every download of the form is written down as a look at pay, like opening a file.', 'كل تنزيل للنموذج يُسجَّل كاطلاع على الرواتب، مثل فتح الملف.'],
+  ],
+});
+
+H('hr/sites', 'HR_MANAGER ADMIN', {
+  title: ['Workplaces on the map', 'أماكن العمل على الخريطة'],
+  what: ['The pin of each branch and workplace. People can clock in only within the distance of their workplace\'s pin.', 'موقع كل فرع ومكان عمل. لا يسجل الموظفون حضورهم إلا ضمن المسافة المحددة من موقع مكان عملهم.'],
+  steps: [
+    ['Stand at the workplace and press **Use where I am**, or paste a Google Maps link (or "latitude, longitude") into the latitude box.', 'قف في مكان العمل واضغط **استخدم موقعي**، أو الصق رابط خرائط Google (أو «خط العرض، خط الطول») في خانة خط العرض.'],
+    ['To check many places at once, press **Download Excel form**, fill in the Google Maps link of each place, and **Upload proposed places**. They appear above the list as proposals, with the distance from the saved pin.', 'للتحقق من عدة أماكن دفعة واحدة اضغط **تنزيل نموذج Excel**، واملأ رابط خرائط Google لكل مكان، ثم **رفع الأماكن المقترحة**. تظهر فوق القائمة كمقترحات مع المسافة عن الموقع المحفوظ.', '#hsform'],
+    ['Open **Map** on each proposed row and check it is the right place, then press **Save** on that row. Nothing is saved by itself.', 'افتح **الخريطة** في كل صف مقترح وتحقق أنه المكان الصحيح، ثم اضغط **حفظ** في ذلك الصف. لا يُحفظ شيء من تلقاء نفسه.'],
+  ],
+  tips: [['A wrong pin stops the whole branch from clocking in. When in doubt, go to the place and use **Use where I am**.', 'الموقع الخاطئ يمنع الفرع كله من تسجيل الحضور. عند الشك اذهب إلى المكان واستخدم **استخدم موقعي**.']],
 });
 
 H('hr/payroll', 'ACCOUNTANT CFO', {
@@ -184,6 +213,37 @@ H('me/leave', '*', {
     ['Your manager decides first, then HR. The bell tells you the answer.', 'يقرر مديرك أولًا ثم الموارد البشرية، ويخبرك الجرس بالقرار.'],
   ],
   tips: [['Approved leave shows in the schedule: you get no shifts on those days.', 'تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام.']],
+});
+
+H('me/swaps', '*', {
+  title: ['Shift Swaps', 'تبديل الورديات'],
+  what: ['Swap a coming shift with a colleague who has the same job on your schedule. Managers approve swaps here too.', 'بدّل وردية قادمة مع زميل له الوظيفة نفسها في جدولك. ويوافق المديرون على التبديلات من هنا أيضًا.'],
+  steps: [
+    ['Press **Ask for a swap**, choose your day, then the colleague. The list shows what each colleague has on that day.', 'اضغط **طلب تبديل**، واختر يومك ثم الزميل. تعرض القائمة ما لدى كل زميل في ذلك اليوم.'],
+    ['If you want, choose **a day you give in return**: you both exchange that day too.', 'إن شئت اختر **يومًا تعطيه في المقابل**: تتبادلان ذلك اليوم أيضًا.'],
+    ['Your colleague presses **Agree** or **Refuse** on this page. The bell tells you the answer.', 'يضغط زميلك **موافق** أو **رفض** في هذه الصفحة، ويخبرك الجرس بالرد.'],
+    ['Then a manager approves: the direct manager of one of you, HR or the administrator. Only then the schedule changes, and both of you are told.', 'ثم يوافق المدير: المدير المباشر لأحدكما أو الموارد البشرية أو مدير النظام. عندها فقط يتغير الجدول ويُبلَّغ كلاكما.'],
+    ['**Cancel request** takes it back, as long as it is not decided.', '**إلغاء الطلب** يسحبه ما دام لم يُبتّ فيه.'],
+  ],
+  tips: [
+    ['A swap is for tomorrow up to 30 days ahead. You can swap a shift for a shift, or a shift for a day off.', 'التبديل يكون من الغد حتى 30 يومًا قادمة. يمكنك تبديل وردية بوردية، أو وردية بيوم إجازة.'],
+    ['A swap that would put someone to work during approved leave is refused. If the schedule changes before the approval, send a new request.', 'يُرفض التبديل الذي يجعل شخصًا يعمل أثناء إجازة معتمدة. وإذا تغيّر الجدول قبل الموافقة فأرسل طلبًا جديدًا.'],
+    ['Every approved swap is written in the schedule\'s change log.', 'كل تبديل معتمد يُكتب في سجل تغييرات الجدول.'],
+  ],
+});
+
+H('hr/swaps', '*', {
+  title: ['Shift Swaps', 'تبديل الورديات'],
+  what: ['The shift swaps waiting for your approval. Two colleagues agreed to exchange a coming day; the schedule changes only when you approve.', 'تبديلات الورديات التي تنتظر موافقتك. اتفق زميلان على تبادل يوم قادم، ولا يتغير الجدول إلا بموافقتك.'],
+  steps: [
+    ['Each line shows the day, the two people, what each has now and what each gets.', 'يعرض كل سطر اليوم والشخصين، وما لدى كل منهما الآن وما سيحصل عليه.'],
+    ['Press **Approve**: the schedule changes at once and both people are told.', 'اضغط **موافقة**: يتغير الجدول فورًا ويُبلَّغ الطرفان.'],
+    ['Press **Refuse** and write the reason: the schedule stays as it is.', 'اضغط **رفض** واكتب السبب: يبقى الجدول كما هو.'],
+  ],
+  tips: [
+    ['If the schedule changed since the request, the approval is refused: refuse the request and ask them to send a new one.', 'إذا تغيّر الجدول منذ الطلب تُرفض الموافقة: ارفض الطلب واطلب منهما إرسال طلب جديد.'],
+    ['Every approved swap is written in the schedule\'s change log.', 'كل تبديل معتمد يُكتب في سجل تغييرات الجدول.'],
+  ],
 });
 
 H('me/payslips', '*', {

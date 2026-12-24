@@ -227,6 +227,33 @@ H("receive/:id", "BRANCH", {
     ["Every item needs a whole number; enter 0 for an item that did not arrive.","كل صنف يحتاج رقمًا صحيحًا؛ أدخل 0 للصنف الذي لم يصل."]
   ],
 });
+H("checklists", "BRANCH", {
+  title: ["Checklists","قوائم التحقق"],
+  what: ["The checklists your branch fills today, such as opening, closing and cleaning.","قوائم التحقق التي يعبئها فرعك اليوم، مثل الفتح والإغلاق والنظافة."],
+  steps: [
+    ["Under **Today** press **Fill** beside a checklist, or **Continue** if it was started.","تحت **اليوم** اضغط **تعبئة** بجانب القائمة، أو **متابعة** إن كانت قد بدأت."],
+    ["Answer every line, then press **Finish checklist**.","أجب عن كل بند، ثم اضغط **إنهاء القائمة**."],
+    ["**Last 14 days** shows how many checklists were due each day and how many were finished.","**آخر 14 يومًا** يعرض عدد القوائم المستحقة كل يوم وعدد ما انتهى منها."]
+  ],
+  tips: [
+    ["A checklist counts for the day only once it is finished. The day ends at 4:00 in the morning.","تُحسب القائمة لليوم فقط بعد إنهائها. ينتهي اليوم الساعة 4:00 صباحًا."],
+    ["Missed checklists lower your branch’s score.","القوائم الفائتة تخفض درجة فرعك."]
+  ],
+});
+H("checklists/fill/:id", "BRANCH", {
+  title: ["Fill a checklist","تعبئة قائمة تحقق"],
+  what: ["One checklist, answered line by line.","قائمة واحدة، يُجاب عنها بندًا بندًا."],
+  steps: [
+    ["On each line press **OK**, **Problem** or **Not applicable**.","في كل بند اضغط **سليم** أو **مشكلة** أو **لا ينطبق**."],
+    ["On a line that asks for a number, type what you measured and press **Save**. A value outside the allowed range is saved as a problem.","في البند الذي يطلب رقمًا، اكتب ما قسته واضغط **حفظ**. القيمة خارج الحد المسموح تُحفظ كمشكلة."],
+    ["For a problem, write what is wrong. Choose **Open a maintenance request** if something needs repair.","عند وجود مشكلة، اكتب ما الخطأ. اختر **فتح طلب صيانة** إذا كان هناك ما يحتاج إصلاحًا."],
+    ["Press **Add photo** on a line marked **Photo needed**. Up to 3 photos on a line.","اضغط **إضافة صورة** في البند الموسوم **الصورة مطلوبة**. حتى 3 صور للبند."],
+    ["Press **Finish checklist** when every line is answered.","اضغط **إنهاء القائمة** عندما يُجاب عن كل البنود."]
+  ],
+  tips: [
+    ["A finished checklist cannot be changed.","القائمة المنتهية لا يمكن تعديلها."]
+  ],
+});
 H("stock", "BRANCH", {
   title: ["Stock & Waste","المخزون والهدر"],
   what: ["Count your branch’s stock, record waste, move stock between branches, and see what was used.","اجرد مخزون فرعك، وسجّل الهدر، وانقل المخزون بين الفروع، واعرف ما استُهلك."],
@@ -412,6 +439,35 @@ H("me/leave", "*", {
   ],
   tips: [
     ["Approved leave shows in the schedule: you get no shifts on those days.","تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام."]
+  ],
+});
+H("me/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["Swap a coming shift with a colleague who has the same job on your schedule. Managers approve swaps here too.","بدّل وردية قادمة مع زميل له الوظيفة نفسها في جدولك. ويوافق المديرون على التبديلات من هنا أيضًا."],
+  steps: [
+    ["Press **Ask for a swap**, choose your day, then the colleague. The list shows what each colleague has on that day.","اضغط **طلب تبديل**، واختر يومك ثم الزميل. تعرض القائمة ما لدى كل زميل في ذلك اليوم."],
+    ["If you want, choose **a day you give in return**: you both exchange that day too.","إن شئت اختر **يومًا تعطيه في المقابل**: تتبادلان ذلك اليوم أيضًا."],
+    ["Your colleague presses **Agree** or **Refuse** on this page. The bell tells you the answer.","يضغط زميلك **موافق** أو **رفض** في هذه الصفحة، ويخبرك الجرس بالرد."],
+    ["Then a manager approves: the direct manager of one of you, HR or the administrator. Only then the schedule changes, and both of you are told.","ثم يوافق المدير: المدير المباشر لأحدكما أو الموارد البشرية أو مدير النظام. عندها فقط يتغير الجدول ويُبلَّغ كلاكما."],
+    ["**Cancel request** takes it back, as long as it is not decided.","**إلغاء الطلب** يسحبه ما دام لم يُبتّ فيه."]
+  ],
+  tips: [
+    ["A swap is for tomorrow up to 30 days ahead. You can swap a shift for a shift, or a shift for a day off.","التبديل يكون من الغد حتى 30 يومًا قادمة. يمكنك تبديل وردية بوردية، أو وردية بيوم إجازة."],
+    ["A swap that would put someone to work during approved leave is refused. If the schedule changes before the approval, send a new request.","يُرفض التبديل الذي يجعل شخصًا يعمل أثناء إجازة معتمدة. وإذا تغيّر الجدول قبل الموافقة فأرسل طلبًا جديدًا."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
+  ],
+});
+H("hr/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["The shift swaps waiting for your approval. Two colleagues agreed to exchange a coming day; the schedule changes only when you approve.","تبديلات الورديات التي تنتظر موافقتك. اتفق زميلان على تبادل يوم قادم، ولا يتغير الجدول إلا بموافقتك."],
+  steps: [
+    ["Each line shows the day, the two people, what each has now and what each gets.","يعرض كل سطر اليوم والشخصين، وما لدى كل منهما الآن وما سيحصل عليه."],
+    ["Press **Approve**: the schedule changes at once and both people are told.","اضغط **موافقة**: يتغير الجدول فورًا ويُبلَّغ الطرفان."],
+    ["Press **Refuse** and write the reason: the schedule stays as it is.","اضغط **رفض** واكتب السبب: يبقى الجدول كما هو."]
+  ],
+  tips: [
+    ["If the schedule changed since the request, the approval is refused: refuse the request and ask them to send a new one.","إذا تغيّر الجدول منذ الطلب تُرفض الموافقة: ارفض الطلب واطلب منهما إرسال طلب جديد."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
   ],
 });
 H("me/payslips", "*", {

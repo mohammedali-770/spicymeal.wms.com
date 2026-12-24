@@ -269,6 +269,15 @@ CREATE TABLE IF NOT EXISTS hr_payrun_items (
   removed_at TEXT,
   removed_by INTEGER REFERENCES users(id)
 );
+-- Lateness in a run: whether HR takes it from this person's pay. No row: the HR setting decides.
+CREATE TABLE IF NOT EXISTS hr_payrun_late (
+  run_id INTEGER NOT NULL REFERENCES hr_payruns(id),
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  deduct INTEGER NOT NULL CHECK (deduct IN (0,1)),
+  set_by INTEGER NOT NULL REFERENCES users(id),
+  set_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, staff_id)
+);
 -- Salary advances: paid out once, repaid by monthly deduction. A paused month is recorded.
 CREATE TABLE IF NOT EXISTS hr_advances (
   id INTEGER PRIMARY KEY,
