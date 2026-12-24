@@ -665,6 +665,7 @@ H("items", "ADMIN", {
     ["Type a code or name in the search box.","اكتب رمزًا أو اسمًا في مربع البحث.","#isearch"],
     ["Press **Add item**, fill in **Code**, **English name**, **Arabic name**, **Category** (or **…or a new category**), **Unit**, the barcode and **Branches can order it**, then press **Add item**.","اضغط **إضافة صنف**، واملأ **الرمز** و**الاسم بالإنجليزية** و**الاسم بالعربية** و**الفئة** (أو **…أو فئة جديدة**) و**الوحدة** والباركود و**يمكن للفروع طلبه**، ثم اضغط **إضافة صنف**.","#iadd"],
     ["The new item goes to the list you have open (warehouse or factory).","يُضاف الصنف الجديد إلى القائمة المفتوحة أمامك (المستودع أو المصنع)."],
+    ["To give an item a picture, press **Choose picture** while adding or editing it, then save. Branches and pickers see it beside the name and tap it to see it large.","لإضافة صورة للصنف، اضغط **اختر صورة** أثناء إضافته أو تعديله ثم احفظ. تظهر للفروع وللتجهيز بجانب الاسم، وبالضغط عليها تظهر كبيرة."],
     ["Press **Edit** to change an item; set **In use** to No to switch it off.","اضغط **تعديل** لتغيير صنف؛ واجعل **مستخدم** «لا» لإيقافه."]
   ],
   tips: [
@@ -1253,6 +1254,20 @@ H("lazywait", "CFO ADMIN", {
   ],
   tips: [
     ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.","كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]
+  ],
+});
+H("money-received", "ACCOUNTANT CFO ADMIN", {
+  title: ["Money Received","الأموال المستلمة"],
+  what: ["For one month and each way customers pay: what was sold, the fees, what should arrive and what reached the bank.","لشهر واحد ولكل طريقة دفع: ما بيع، والرسوم، وما يجب أن يصل، وما وصل إلى البنك."],
+  steps: [
+    ["Bring in the files first: the card machine reports and Moyasar's files in Till Sales, Locate's invoices, and the bank statement.","استورد الملفات أولًا: تقارير أجهزة الشبكة وملفات ميسر من مبيعات الصناديق، وفواتير لوكيت، وكشف البنك."],
+    ["Choose the **Month** and press **Show**. **Still to arrive** is what has not been seen at the bank; the lines under each name say where it is.","اختر **الشهر** واضغط **عرض**. **لم يصل بعد** هو ما لم يظهر في البنك، والأسطر تحت كل اسم توضح أين هو."],
+    ["Under **Bank lines and whose money they are**, press **Say whose it is**. Give words that are always in that provider's lines, and the next ones are placed by themselves.","في **حركات البنك ولمن هي** اضغط **حدّد لمن هو**. اكتب كلمات تظهر دائمًا في حركات ذلك المزوّد، وستُحدد الحركات التالية تلقائيًا."],
+    ["The CFO or the administrator sets the bank's fee on ANB card machines with **Set the fee**.","يحدد المدير المالي أو مدير النظام رسوم البنك على أجهزة شبكة البنك العربي الوطني من **تحديد الرسوم**."]
+  ],
+  tips: [
+    ["Hala keeps the money until someone transfers it: **Still in our Hala account on** shows what is waiting there.","تحتفظ هلا بالمبالغ إلى أن يحوّلها أحد: يعرض **ما زال في حسابنا لدى هلا بتاريخ** ما ينتظر هناك."],
+    ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
   ],
 });
 H("locate", "ACCOUNTANT CFO ADMIN", {
