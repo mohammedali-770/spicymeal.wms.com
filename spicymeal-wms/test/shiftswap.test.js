@@ -156,3 +156,46 @@ test('shift swap: with no manager login, HR and the administrators are asked', (
   assert.throws(() => SW.decide(x.db, x.uboss, w.id, { approve: true }), (e) => e.status === 403);
   assert.equal(SW.decide(x.db, x.admin, w.id, { approve: true }).status, 'APPROVED');
 });
+
+test('shift swap: when the day given in return comes first, the swap is over on that day', () => {
+  const x = setup();
+  // A asks for day 5 and gives day 3 in return: the earlier of the two days is day 3
+  const w = SW.ask(x.db, x.ua, { day: day(5), day2: day(3), with_staff_id: x.b });
+  SW.answer(x.db, x.ub, w.id, { accept: true });
+  assert.deepEqual(SW.mine(x.db, x.uboss).to_approve.map((s) => s.id), [w.id]);
+  const before = [x.rows(x.a, day(3)), x.rows(x.b, day(3)), x.rows(x.a, day(5)), x.rows(x.b, day(5))];
+  // the day given in return has come, the asked day is still ahead
+  x.db.prepare('UPDATE shift_swaps SET day2=? WHERE id=?').run(D, w.id);
+  assert.throws(() => SW.decide(x.db, x.uboss, w.id, { approve: true }), /day of this swap has come/);
+  assert.throws(() => SW.decide(x.db, x.hr, w.id, { approve: false, note: 'TEST late' }), /day of this swap has come/);
+  assert.deepEqual([x.rows(x.a, day(3)), x.rows(x.b, day(3)), x.rows(x.a, day(5)), x.rows(x.b, day(5))], before, 'the schedule is not touched');
+  assert.deepEqual(SW.mine(x.db, x.uboss).to_approve, [], 'it left the approval list');
+  const seen = SW.mine(x.db, x.ua).swaps.find((s) => s.id === w.id);
+  assert.deepEqual([seen.status, seen.can.cancel], ['EXPIRED', false]);
+  // the same before the colleague answered
+  const x2 = setup();
+  const w2 = SW.ask(x2.db, x2.ua, { day: day(5), day2: day(3), with_staff_id: x2.b });
+  x2.db.prepare('UPDATE shift_swaps SET day2=? WHERE id=?').run(D, w2.id);
+  assert.throws(() => SW.answer(x2.db, x2.ub, w2.id, { accept: true }), /day of this swap has come/);
+  assert.equal(SW.mine(x2.db, x2.ub).to_answer, 0);
+});
+
+test('shift swap: an expired swap that nobody answered holds no day', () => {
+  const x = setup();
+  // A asked for day 3 with day 5 in return; nobody answered and day 3 came
+  const w = SW.ask(x.db, x.ua, { day: day(3), day2: day(5), with_staff_id: x.b });
+  assert.equal(SW.mine(x.db, x.ua).my_days.find((d) => d.day === day(5)).busy, true);
+  assert.throws(() => SW.ask(x.db, x.ua, { day: day(5), with_staff_id: x.b }), /already a swap waiting/);
+  x.db.prepare('UPDATE shift_swaps SET day=? WHERE id=?').run(D, w.id);
+  assert.equal(SW.mine(x.db, x.ua).swaps.find((s) => s.id === w.id).status, 'EXPIRED');
+  assert.equal(SW.mine(x.db, x.ua).my_days.find((d) => d.day === day(5)).busy, false, 'day 5 is free again');
+  assert.equal(SW.mine(x.db, x.ub).my_days.find((d) => d.day === day(5)).busy, false);
+  const again = SW.ask(x.db, x.ua, { day: day(5), with_staff_id: x.b });
+  assert.equal(again.status, 'ASKED');
+  // the same for one the colleague had agreed to and no manager decided in time
+  const y = setup();
+  const w2 = SW.ask(y.db, y.ua, { day: day(3), day2: day(5), with_staff_id: y.b });
+  SW.answer(y.db, y.ub, w2.id, { accept: true });
+  y.db.prepare('UPDATE shift_swaps SET day=? WHERE id=?').run(D, w2.id);
+  assert.equal(SW.ask(y.db, y.ub, { day: day(5), with_staff_id: y.a }).status, 'ASKED');
+});

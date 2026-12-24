@@ -40,8 +40,13 @@ function dayIn(v, field) {
   return d;
 }
 const person = (db, sid) => { const r = staffRow(db, sid); return r ? { staff_id: r.id, staff_no: r.staff_no, name: r.name } : null; };
+// A swap is over once the earlier of its days has come: it can no longer be answered or approved, and it holds no day.
+const firstDay = (w) => (w.day2 && w.day2 < w.day ? w.day2 : w.day);
+const COMING = '(day>? AND (day2 IS NULL OR day2>?))';   // both of its days are still ahead (bind today twice)
+/** A swap still waiting that holds this day for this person. An expired one holds nothing. */
 function openOn(db, sid, day, notId = 0) {
-  return db.prepare(`SELECT id FROM shift_swaps WHERE status IN ('ASKED','ACCEPTED') AND id<>? AND (staff_id=? OR with_staff_id=?) AND (day=? OR day2=?)`).get(notId, sid, sid, day, day);
+  const t = S.today();
+  return db.prepare(`SELECT id FROM shift_swaps WHERE status IN ('ASKED','ACCEPTED') AND id<>? AND (staff_id=? OR with_staff_id=?) AND (day=? OR day2=?) AND ${COMING}`).get(notId, sid, sid, day, day, t, t);
 }
 /** Would this exchange put someone to work on a day of approved leave? */
 function leaveClash(db, s, job, a, b, days) {
@@ -70,7 +75,7 @@ function view(db, user, w, me) {
   const t = S.today();
   const snap = J(w.snapshot, {});
   const days = [w.day, ...(w.day2 ? [w.day2] : [])].map((d) => ({ day: d, mine: snap[d]?.a || { off: true, shifts: [] }, theirs: snap[d]?.b || { off: true, shifts: [] } }));
-  const open = OPEN.includes(w.status), expired = open && w.day <= t;
+  const open = OPEN.includes(w.status), expired = open && firstDay(w) <= t;
   return {
     id: w.id, status: expired ? 'EXPIRED' : w.status, schedule_name: w.schedule_name, job: w.job, job_label: JOB_SAY[w.job] || w.job,
     asker: { staff_id: w.staff_id, staff_no: w.a_no, name: w.a_name }, other: { staff_id: w.with_staff_id, staff_no: w.b_no, name: w.b_name },
@@ -97,7 +102,7 @@ function mine(db, user) {
     }
   }
   const mineRows = me ? db.prepare(`${SELECT} WHERE w.staff_id=? OR w.with_staff_id=? ORDER BY w.id DESC LIMIT 60`).all(me, me).map((x) => view(db, user, x, me)) : [];
-  const waiting = db.prepare(`${SELECT} WHERE w.status='ACCEPTED' AND w.day>? ORDER BY w.day, w.id`).all(w.today).filter((x) => canDecide(db, user, x)).map((x) => view(db, user, x, me));
+  const waiting = db.prepare(`${SELECT} WHERE w.status='ACCEPTED' AND w.day>? AND (w.day2 IS NULL OR w.day2>?) ORDER BY w.day, w.id`).all(w.today, w.today).filter((x) => canDecide(db, user, x)).map((x) => view(db, user, x, me));
   const decided = (mayApproveAll(user) || (me && H.internal.teamOf(db, me).length))
     ? db.prepare(`${SELECT} WHERE w.status IN ('APPROVED','REJECTED') AND w.decided_by=? ORDER BY w.decided_at DESC LIMIT 20`).all(user.id).map((x) => view(db, user, x, me)) : [];
   return { today: w.today, window_days: WINDOW, linked: !!me, my_days: days, swaps: mineRows, to_approve: waiting, decided,
@@ -167,7 +172,7 @@ function unchanged(db, w, s) {
   const snap = J(w.snapshot, {});
   return Object.keys(snap).every((d) => flat(dayRows(db, s, w.job, w.staff_id, d)) === snap[d].fa && flat(dayRows(db, s, w.job, w.with_staff_id, d)) === snap[d].fb);
 }
-const live = (w) => { if (w.day <= S.today()) throw conflict('The day of this swap has come: it can no longer be changed'); };
+const live = (w) => { if (firstDay(w) <= S.today()) throw conflict('The day of this swap has come: it can no longer be changed'); };
 
 /** The colleague says yes or no. A yes sends it to the managers; the schedule does not change yet. */
 function answer(db, user, wid, body = {}) {

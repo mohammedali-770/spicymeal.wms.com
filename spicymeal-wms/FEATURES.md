@@ -950,6 +950,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   already waiting for that person and day, when it would put someone to work on approved leave, and at approval when
   the schedule changed since the request. Each step tells the people concerned through the bell. Page: Me, Shift Swaps
   (website and phone app).
+  A swap is over on the earlier of its two days, whether that is the day asked for or the day given in return: from then
+  on nobody can answer or approve it, it reads "Swap expired", and it no longer holds its other day.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.
