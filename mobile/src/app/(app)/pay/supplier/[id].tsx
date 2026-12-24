@@ -14,7 +14,7 @@ import { api } from '@/lib/api';
 import { INV_STATE } from '@/lib/buy-core';
 import { fmtDate } from '@/lib/format';
 import { sar } from '@/lib/me-core';
-import { ibanSpaced, openingState, prState, RC_STATUS, type SupplierAccount } from '@/lib/pay-core';
+import { ibanSpaced, openingState, prState, RC_STATUS, termsText, type SupplierAccount } from '@/lib/pay-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -38,7 +38,7 @@ export default function SupplierAcc() {
   );
   // a wrong range (From after To) is refused by the server: keep the dates on screen so they can be put right
   if (r.isError) return <Screen>{top}<View style={os.wrap}>{from || to ? dates : null}<Failed error={r.error} retry={() => { void r.refetch(); }} /></View></Screen>;
-  const a = r.data, s = a.supplier, m = a.summary;
+  const a = r.data, s = a.supplier, m = a.summary, terms = termsText(s);
   const open = a.invoices.filter((x) => x.state !== 'PAID'), paidInv = a.invoices.filter((x) => x.state === 'PAID');
   const inv = (x: SupplierAccount['invoices'][number]) => {
     const [w, tone] = INV_STATE[x.state as keyof typeof INV_STATE] ?? [x.state, 'plain'];
@@ -63,7 +63,7 @@ export default function SupplierAcc() {
         </Stats>
         <Card bodyStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
           <Info k={t('Contact')}>{[s.contact_name, s.phone, s.email].filter(Boolean).join(' · ')}</Info>
-          <Info k={t('Payment terms (days)')}>{s.payment_terms_days != null ? String(s.payment_terms_days) : null}</Info>
+          <Info k={t('Payment terms')}>{terms ? t(...terms) : null}</Info>
           <Info k={t('Bank')}>{[s.bank_name, s.iban ? ibanSpaced(s.iban) : ''].filter(Boolean).join('\n')}</Info>
           <Info k={t('VAT number')}>{s.vat_number}</Info>
         </Card>
