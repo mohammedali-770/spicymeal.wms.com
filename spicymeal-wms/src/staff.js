@@ -8,7 +8,7 @@ const { AppError, audit, id, reqDate, bad, notFound, conflict, now, today } = S;
 
 const admOnly = (u) => { if (u.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this'); };
 // HR makes the schedules too: it reads the staff list and keeps the scheduling facts. Adding, changing and importing people stays with the administrator.
-const schedOnly = (u) => { if (u.role !== 'ADMIN' && u.role !== 'HR_MANAGER') throw new AppError(403, 'Only HR or the administrator can do this'); };
+const schedOnly = (u) => { if (u.role !== 'ADMIN' && u.role !== 'HR_MANAGER') throw new AppError(403, 'Only the administrator or HR can do this'); };
 const lastId = (r) => Number(r.lastInsertRowid);
 const text = (v, field, max, required = false) => {
   if (v !== undefined && v !== null && typeof v !== 'string' && typeof v !== 'number') throw bad(`Invalid ${field}`);

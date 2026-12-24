@@ -92,7 +92,6 @@ for (const [k, v] of Object.entries({
   'Everyone who works for the company. HR reads this list for the schedules.': 'كل من يعمل في الشركة. تقرأ الموارد البشرية هذه القائمة لإعداد الجداول.',
   'Everyone who works for the company. The administrator adds and changes people; HR keeps the scheduling facts.': 'كل من يعمل في الشركة. يضيف مدير النظام الموظفين ويعدّلهم؛ وتحفظ الموارد البشرية معطيات الجدولة.',
   'Staff List': 'قائمة الموظفين',
-  'Only HR or the administrator can do this': 'لا يفعل هذا إلا الموارد البشرية أو مدير النظام',
   // ── The same phrases as the phone app ──
   'With the manager': 'لدى المدير',
   'With HR': 'لدى الموارد البشرية',
@@ -678,7 +677,7 @@ for (const [k, v] of Object.entries({
   'Give both the usual start and end, or neither': 'أدخل بداية الدوام المعتادة ونهايتها معًا، أو اتركهما',
   'Only HR or the administrator can change a file': 'تعديل الملف للموارد البشرية أو مدير النظام فقط',
   'Only HR can change bank details': 'تعديل البيانات البنكية للموارد البشرية فقط',
-  'Only HR or the administrator can do this': 'هذا للموارد البشرية أو مدير النظام فقط',
+  'Only the administrator or HR can do this': 'هذا للموارد البشرية أو مدير النظام فقط',
   'The basic salary must be more than zero': 'يجب أن يكون الراتب الأساسي أكبر من صفر',
   'Choose an active login': 'اختر حسابًا فعالًا',
   'A branch login is shared by the branch; give the person their own login instead': 'حساب الفرع مشترك بين موظفيه؛ أعطِ الموظف حسابًا خاصًا به',
