@@ -333,6 +333,7 @@ H('fixed-assets/:id', 'ACCOUNTANT CFO ADMIN', {
   steps: [
     ['Grey months are still to come; **Booked** months are in the books.', 'الأشهر الرمادية لم تأتِ بعد؛ والأشهر المكتوب عليها **مُقيَّد** موجودة في الدفاتر.'],
     ['Accounts can **Change** it or record it as **Sold or written off**; the gain or loss is booked by itself.', 'يمكن للمحاسب **تعديله** أو تسجيله **بيع أو شطب**؛ ويُقيَّد الربح أو الخسارة تلقائيًا.'],
+    ['For equipment and vehicles, the **Maintenance record** opens the asset with its repairs and status; see all of them in the **Asset Register**.', 'للمعدات والمركبات يفتح **سجل الصيانة** الأصل بإصلاحاته وحالته؛ وتراها كلها في **سجل الأصول**.'],
   ],
   tips: [],
 });
