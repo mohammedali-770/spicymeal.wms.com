@@ -330,7 +330,8 @@ async function mkLinks(main, top, q) {
     ${one ? `<div class="card"><div class="card-h">${sel ? `<h2 data-noi18n dir="auto">${esc(r.links.find((l) => l.id === sel).name)}</h2>` : '<h2>The link page</h2>'}<span class="muted">Visits per day, last 30 days</span></div><div class="card-b" id="lk-days"></div></div>` : ''}</div>`;
   if (one) vizColumns($('#lk-days', main), { label: 'Visits per day, last 30 days', fmt: igNum, cats: one.days.map((d) => ({ label: fmtDate(d.day), short: d.day.slice(8), notes: [['From the QR code', igNum(d.scans)]] })), bars: [{ name: 'Visits', values: one.days.map((d) => d.visits) }] });
   const edit = async (x) => {
-    const ans = await dialog({ title: x ? 'Edit link' : 'Add a link', wide: true, body: lkForm(x || {}, r), onOpen: (f) => { const p = f.querySelector('[data-page]'), e = f.elements; e.on_page.addEventListener('change', () => { p.hidden = !e.on_page.checked; }); e.info?.addEventListener('change', () => { if (e.info.value) e.target.value = e.info.value; }); },
+    const ans = await dialog({ title: x ? 'Edit link' : 'Add a link', wide: true, body: lkForm(x || {}, r), onOpen: (f) => { const p = f.querySelector('[data-page]'), e = f.elements; e.on_page.addEventListener('change', () => { p.hidden = !e.on_page.checked; }); if (!e.info) return; const own = (v) => r.pages.some((p) => p.path === v);
+        e.info.addEventListener('change', () => { if (e.info.value || own(e.target.value)) e.target.value = e.info.value; }); e.target.addEventListener('input', () => { e.info.value = own(e.target.value) ? e.target.value : ''; }); },
       onOk: (f) => api(x ? 'PUT' : 'POST', x ? `/api/marketing/links/${x.id}` : '/api/marketing/links', lkBody(f)) });
     if (!ans) return;
     toast('Saved'); const to = `#/instagram?tab=links&link=${ans.id}`; if (location.hash === to) router(); else location.hash = to;

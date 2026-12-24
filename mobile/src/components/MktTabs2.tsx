@@ -111,7 +111,7 @@ export function MktOffers({ offer, go }: { offer: string; go: Go }) {
         {k.links?.length ? <T size="xs" muted>{t('Visits to this offer’s links on its days')}</T> : null}
         {(k.links ?? []).map((l) => (
           <Pressable key={l.id} accessibilityRole="link" onPress={() => go({ tab: 'links', link: String(l.id) })}>
-            <Line label={l.name} value={`${igNum(l.visits)}${l.scans ? ` · ${t('From the QR code')}: ${igNum(l.scans)}` : ''}`} />
+            <Line label={`${l.name} ›`} value={`${igNum(l.visits)}${l.scans ? ` · ${t('From the QR code')}: ${igNum(l.scans)}` : ''}`} />
           </Pressable>
         ))}
         {k.all_branches ? <T size="xs" muted>{t('Every branch had this offer, so there is nothing to compare it with. A season or holiday can look like an offer effect.')}</T> : null}

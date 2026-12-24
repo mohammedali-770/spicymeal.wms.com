@@ -85,7 +85,7 @@ export function MktLinks({ link, go }: { link: string; go: Go }) {
         <Line label={t('Visits, 7 days')} value={igNum(l.week.visits)} />
         <Line label={t('Visits, 30 days')} value={igNum(l.month.visits)} />
         <Line label={t('QR visits, 30 days')} value={igNum(l.month.scans)} />
-        <View style={[os.row, { marginTop: 4 }]}>
+        <View style={[os.row, { marginTop: 4, flexWrap: 'wrap' }]}>
           <Button small icon="share-outline" label={t('Share the link')} onPress={() => shareText(url)} />
           <Button small kind="plain" icon="qr-code-outline" label={t(qr === l.id ? 'Hide the QR code' : 'QR code')} onPress={() => setQr(qr === l.id ? 0 : l.id)} />
           <Button small kind="plain" icon="bar-chart-outline" label={t(open ? 'Hide the days' : 'Day by day')} onPress={() => go({ link: open ? '' : String(l.id) })} />
@@ -107,7 +107,7 @@ export function MktLinks({ link, go }: { link: string; go: Go }) {
     <Card title={t('The link page')} bodyStyle={{ gap: 4 }}>
       <T size="sm" weight="500">{`${base}/links`}</T>
       <T size="xs" muted>{t('One public page with the links you chose to show on it, for the Instagram profile.')}</T>
-      <View style={[os.row, { marginTop: 4 }]}>
+      <View style={[os.row, { marginTop: 4, flexWrap: 'wrap' }]}>
         <Button small icon="share-outline" label={t('Share the link')} onPress={() => shareText(`${base}/links`)} />
         <Button small kind="plain" icon="open-outline" label={t('Open the link page')} onPress={() => { void Linking.openURL(`${base}/links`); }} />
         <Button small kind="plain" icon="bar-chart-outline" label={t(link === 'page' ? 'Hide the days' : 'Day by day')} onPress={() => go({ link: link === 'page' ? '' : 'page' })} />

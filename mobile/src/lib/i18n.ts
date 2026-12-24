@@ -4998,7 +4998,7 @@ const AR: Record<string, string> = {
   'Visits to this offer’s links on its days': 'زيارات روابط هذا العرض في أيامه',
   'The link is not saved.': 'لم يُحفظ الرابط.',
   'Or one of our information pages': 'أو إحدى صفحات المعلومات لدينا',
-  'It stops working on a date': 'يتوقف في تاريخ محدد',
+  'Works until a date': 'يعمل حتى تاريخ',
   'The link is switched on': 'الرابط مفعّل',
   'Phone orders': 'طلبات الهاتف',
   // Menu Screens (native)

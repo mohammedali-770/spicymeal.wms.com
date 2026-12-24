@@ -59,7 +59,7 @@ export default function LinkForm() {
               options={r.data.pages.map((p) => ({ value: p.path, label: lang === 'ar' ? p.title_ar : p.title_en }))} onChange={(v) => { if (v || r.data.pages.some((p) => p.path === f.target)) set('target')(v); }} /> : null}
             {x ? <View style={{ gap: 2 }}><T size="sm" muted>{t('Short name')}</T><T weight="600">{x.code}</T></View>
               : <Field label={t('Short name (empty = made for you)')} value={f.code} onChangeText={set('code')} maxLength={30} autoCapitalize="none" autoCorrect={false} />}
-            <Toggle on={!!f.last_day} label={t('It stops working on a date')} onChange={(v) => set('last_day')(v ? f.last_day || riyadhToday() : '')} />
+            <Toggle on={!!f.last_day} label={t('Works until a date')} onChange={(v) => set('last_day')(v ? f.last_day || riyadhToday() : '')} />
             {f.last_day ? <View style={{ gap: 4 }}>
               <T size="sm" weight="500" color={color.ink2}>{`${t('Works until')} · ${fmtDate(f.last_day)}`}</T>
               <DateTimeField mode="date" value={f.last_day} onChange={set('last_day')} label={t('Works until')} />
