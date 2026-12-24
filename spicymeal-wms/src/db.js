@@ -1434,6 +1434,34 @@ CREATE TABLE IF NOT EXISTS cust_allocations (
   amount_h INTEGER NOT NULL CHECK (amount_h > 0),
   UNIQUE (receipt_id, invoice_id)
 );
+-- Money paid back to a customer who has paid more than is owed (for example after a credit note on a paid invoice).
+CREATE TABLE IF NOT EXISTS cust_refunds (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- RF-YYYY-NNNN
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  refund_date TEXT NOT NULL,
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  account_id INTEGER NOT NULL REFERENCES gl_accounts(id),
+  reference TEXT,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('POSTED','CANCELLED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  cancelled_by INTEGER REFERENCES users(id),
+  cancelled_at TEXT,
+  cancel_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_crf_cust ON cust_refunds(customer_id);
+CREATE TRIGGER IF NOT EXISTS crf_no_delete BEFORE DELETE ON cust_refunds BEGIN SELECT RAISE(ABORT, 'refunds are never deleted'); END;
+-- Which money received a refund gives back.
+CREATE TABLE IF NOT EXISTS cust_refund_lines (
+  id INTEGER PRIMARY KEY,
+  refund_id INTEGER NOT NULL REFERENCES cust_refunds(id),
+  receipt_id INTEGER NOT NULL REFERENCES cust_receipts(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (refund_id, receipt_id)
+);
+CREATE INDEX IF NOT EXISTS ix_crfl_receipt ON cust_refund_lines(receipt_id);
 -- Equipment and vehicles the company owns: cost, life, depreciation every month, sale or write-off.
 CREATE TABLE IF NOT EXISTS fa_assets (
   id INTEGER PRIMARY KEY,
