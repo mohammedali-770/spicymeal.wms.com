@@ -106,7 +106,7 @@ Each person has their own login and sees only the applications and screens their
   than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
-- **Losses.** Write-offs valued at cost, by reason and by item.
+- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
@@ -166,10 +166,17 @@ Each person has their own login and sees only the applications and screens their
   margin. Food cost % for each factory product: its recipe at today's cost prices against its transfer price.
 - **Payment Requests.** Accounts combine a supplier's checked invoices into one numbered request with VAT, due
   date and bank details. It prints as a document with signature blocks.
+  - Goods returned to the supplier come off the next request, before VAT, at the last price the supplier charged. Accounts
+    can change the amount to match the supplier's credit note, or leave a return for a later request.
+  - Equipment bought on credit (Fixed Assets) is paid through a request too. Its amount already has its VAT. One that was
+    paid another way is recorded as already paid, so it is not offered again.
+  - An invoice number that is also recorded in another section for the same supplier (delivery, maintenance bill, recurring
+    bill or equipment) is pointed out to accounts and the CFO. It is a warning: it never stops a payment.
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
-- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason.
+- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason,
+  and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
@@ -185,6 +192,8 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
+  shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
@@ -194,7 +203,7 @@ Each person has their own login and sees only the applications and screens their
   maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
   with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
-  and paid.
+  once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
   cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
@@ -235,10 +244,13 @@ Each person has their own login and sees only the applications and screens their
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
   When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
-  until the bank line arrives.
+  until the bank line arrives. A deposit whose bank line is booked can't be taken back until that line is released.
+  If LazyWait changes a closing after its cash was collected, the page shows the old and new figures until accounts,
+  the CFO or the administrator use the new one; the difference then shows as short or over.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
   book similar lines by themselves next time.
-- **Books Check.** A list of what is still open before closing a month.
+- **Books Check.** A list of what is still open before closing a month, government fees
+  waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
@@ -361,8 +373,16 @@ Marketing → Menu Screens.
   - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
-    aside, and cannot be matched to a payment as well.
+    aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every line of a month is matched or set aside, the CFO closes the month.
+- **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
+  contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
+  shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
+  number or IBAN) is never added until the accountant says which one it is. Empty cells never erase what is saved.
+- **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
+  at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
+  requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
+  the same invoice number. The accountant keeps the list; the CFO sees it. Also on the phone app, except the upload.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
   running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
@@ -402,6 +422,9 @@ Marketing → Menu Screens.
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
+- **Our own staff's costs.** On a job with no contractor, accounts say how the cost was paid (website): from petty
+  cash (they choose the receipts, which are then booked once, as maintenance of the job's place), no money paid
+  (nothing is booked), or not paid yet or from the bank (it stays under Accrued expenses until the bank line is booked there).
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
@@ -604,7 +627,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
 - **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
-  up daily. Public holidays are kept by HR.
+  up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
+  next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.

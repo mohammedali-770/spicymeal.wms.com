@@ -43,7 +43,8 @@ export default function PettyScreen() {
     title: t(PC_TITLE[kind]), ok: t('Save'), done: 'Posted', intro: kind === 'COUNT' ? t('Count the cash in the box and enter what is there. Any difference with the books is booked by itself.') : undefined,
     fields: [{ name: 'box_id', label: t('Box'), kind: 'choose', required: true, value: box || String(live[0]?.id ?? ''), options: live.map((x) => ({ value: String(x.id), label: x.name })) },
       { name: 'date', label: t('Date'), kind: 'date', required: true, value: today },
-      { name: 'amount', label: t(kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)'), kind: 'decimal', required: true }, ...extra],
+      { name: 'amount', label: t(kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)'), kind: 'decimal', required: true }, ...extra,
+      ...(kind !== 'COUNT' && live.some((x) => x.last_count) ? [{ name: 'before_count', label: t('If the box was counted on that day'), kind: 'choose' as const, value: '0', options: [{ value: '0', label: t('This was after the count') }, { value: '1', label: t('This was before the count') }] }] : [])],
     save: async (v) => { await api('POST', '/api/petty/moves', { ...v, kind }); },
   });
   const boxForm = (x: PcBox | null) => setSheet({

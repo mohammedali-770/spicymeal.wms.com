@@ -235,6 +235,7 @@ test('books: VAT return from the books — filed by the CFO, then paid', () => {
   assert.equal(v.figures.input_h, 1500);
   assert.equal(v.figures.net_h, 13500);
   assert.throws(() => VT.fileReturn(db, acc, { from: prev.from, to: prev.to }), /Only the CFO/);
+  for (let m = prev.from.slice(0, 7); m <= prev.to.slice(0, 7); m = GL.internal.nextMonth(m)) F.lockPeriod(db, acc, { month: m }); // a period is filed once its months are closed
   const r = VT.fileReturn(db, cfo, { from: prev.from, to: prev.to, reference: 'TEST-ZATCA-1' });
   assert.throws(() => VT.fileReturn(db, cfo, { from: prev.from, to: prev.to }), /already recorded/);
   assert.equal(bal('VAT_OUTPUT'), 0);
