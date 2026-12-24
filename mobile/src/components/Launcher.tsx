@@ -21,7 +21,7 @@ const NATIVE: Record<string, Record<string, Href>> = {
   DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   EMPLOYEE: { '#/home': '/home/clock' },
   ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar',
-    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
+    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/swaps': '/me/swaps', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
   // My Day covers the branch's and the warehouse manager's overview; other roles' overviews still open the website.
   BRANCH: { '#/home': '/home', [POS_HREF]: '/pos', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   WAREHOUSE_MANAGER: { '#/home': '/home', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },

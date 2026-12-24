@@ -54,6 +54,7 @@ export default function ScorecardScreen() {
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Deliveries with a difference')}</T><T size="sm" color={x.deliveries_with_diff ? color.bad : undefined}>{`${x.deliveries_with_diff} / ${x.deliveries}`}</T></View>
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Stock counts')}</T><T size="sm" color={x.counts ? undefined : color.bad}>{String(x.counts)}</T></View>
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Stock use vs expected')}</T><T size="sm" color={x.lost.stock_use ? color.bad : undefined}>{x.use_pct == null ? '—' : `${signed(x.use_pct)}%`}</T></View>
+                {d.checklist_points ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Checklists finished')}</T><T size="sm" color={(x.checklists_done ?? 0) < (x.checklists_due ?? 0) ? color.bad : undefined}>{`${x.checklists_done ?? 0} / ${x.checklists_due ?? 0}`}</T></View> : null}
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Rejected orders')}</T><T size="sm">{x.rejected ? String(x.rejected) : '—'}</T></View>
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Maintenance requests')}</T><T size="sm">{x.maintenance ? String(x.maintenance) : '—'}</T></View>
               </Card>
@@ -71,6 +72,7 @@ export default function ScorecardScreen() {
           ) : null}
           <T size="xs" muted>{t('How the score works: every branch starts at 100. It loses up to 30 points for waste above {p}% of what it received, up to 30 for deliveries where it reported a difference, and 20 if it did not count its stock at least once every 30 days. Rejected orders do not lower the branch score: they are the responsibility of the department that rejected them.', { p: d.waste_free_pct })
             + (d.use_points ? ' ' + t('A branch also loses up to {n} points when it used more than {p}% above what its sales and the menu recipes explain, between its stock counts at the start and at the end of the period. This is judged only when at least 90% of the portions sold have a recipe.', { n: d.use_points, p: d.use_free_pct ?? 0 }) : '')}</T>
+          {d.checklist_points ? <T size="xs" muted>{t('A branch also loses up to {n} points for checklists it did not finish.', { n: d.checklist_points })}</T> : null}
         </> : null}
       </ScrollView>
     </Screen>

@@ -58,7 +58,7 @@ function ownerDashboard(db, user) {
 
 // ───────────────────────── branch scorecard ─────────────────────────
 // Every branch starts at 100 and loses points for waste above 2% of what it received, deliveries
-// it reported differences on, and not counting its stock. A rejected order is the responsibility of the department that
+// it reported differences on, not counting its stock, and (once the office has written checklists) checklists it missed. A rejected order is the responsibility of the department that
 // rejected it (Ahmed, 2026-12-22): it costs the branch nothing and is listed under the warehouse or factory instead.
 const WASTE_FREE_PCT = 2;
 const BST = require('./branchstock');
@@ -79,13 +79,15 @@ function branchScorecard(db, user, { from, to } = {}) {
   const counts = map(`SELECT branch_id, COUNT(*) AS n, MAX(count_date) AS last FROM branch_counts WHERE count_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const maint = map(`SELECT branch_id, COUNT(*) AS n FROM maint_jobs WHERE location_type='BRANCH' AND ${RIYADH('requested_at')} BETWEEN ? AND ? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY branch_id`, f, t);
+  const lists = require('./checklists').scorePart(db, f, t);   // checklists due and finished; nothing while the office has written none
   const rows = db.prepare('SELECT id, branch_code, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all().map((b) => {
     const v = value.get(b.id) || {}, rc = recv.get(b.id) || {}, w = waste.get(b.id) || {}, c = counts.get(b.id) || {};
     const r = { branch_id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
       orders: (v.wh_orders || 0) + (v.fac_orders || 0), value_h: v.total_value_h || 0,
       deliveries: rc.deliveries || 0, deliveries_with_diff: rc.with_diff || 0,
       waste_qty: w.qty || 0, waste_h: w.h || 0, counts: c.n || 0, last_count: c.last || null,
-      rejected: rejected.get(b.id)?.n || 0, maintenance: maint.get(b.id)?.n || 0 };
+      rejected: rejected.get(b.id)?.n || 0, maintenance: maint.get(b.id)?.n || 0,
+      checklists_due: lists.get(b.id)?.expected || 0, checklists_done: lists.get(b.id)?.done || 0 };
     r.waste_pct = r.value_h ? Math.round((r.waste_h / r.value_h) * 1000) / 10 : null;
     r.active = r.orders > 0 || r.deliveries > 0 || r.waste_qty > 0 || r.counts > 0;
     const use = BST.useScore(db, b.id, f, t);     // stock used against what the sales explain (null: no two counts to compare)
@@ -96,9 +98,10 @@ function branchScorecard(db, user, { from, to } = {}) {
       differences: r.deliveries ? Math.round((r.deliveries_with_diff / r.deliveries) * 30) : 0,
       no_count: r.counts >= Math.ceil(days / 30) ? 0 : 20,
       stock_use: use ? use.lost : 0,
+      checklists: lists.get(b.id)?.lost || 0,
     };
     r.lost = lost;
-    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.stock_use) : null;
+    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.stock_use - lost.checklists) : null;
     return r;
   });
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.value_h - a.value_h);
@@ -108,7 +111,7 @@ function branchScorecard(db, user, { from, to } = {}) {
   const by = db.prepare(`SELECT u.name, COUNT(*) AS n FROM orders o JOIN users u ON u.id=o.accepted_by WHERE o.status='REJECTED' AND o.warehouse_id=? AND o.order_date BETWEEN ? AND ?
     GROUP BY u.id, u.name ORDER BY n DESC, u.name`);
   for (const d of departments) d.rejected_by = by.all(d.id, f, t);
-  return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, use_free_pct: BST.USE_FREE_PCT, use_points: rows.some((r) => r.use_pct != null) ? BST.USE_POINTS : 0, branches: rows, departments,
+  return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, use_free_pct: BST.USE_FREE_PCT, checklist_points: lists.size ? require('./checklists').SCORE_POINTS : 0, use_points: rows.some((r) => r.use_pct != null) ? BST.USE_POINTS : 0, branches: rows, departments,
     average: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     totals: { value_h: rows.reduce((a, r) => a + r.value_h, 0), waste_h: rows.reduce((a, r) => a + r.waste_h, 0) } };
 }
