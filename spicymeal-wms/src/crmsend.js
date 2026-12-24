@@ -44,7 +44,7 @@ const used = (db, at = new Date()) => Number(db.prepare("SELECT COUNT(*) n FROM 
 
 function info(db, user, env = process.env) {
   const s = settings(db), miss = missing(db, env);
-  return { on: s.on, daily: s.daily, from: s.from, to: s.to, ready: s.on && !miss.length, missing: miss, used: used(db), can_change: user.role === ADM };
+  return { on: s.on, daily: s.daily, from: s.from, to: s.to, ready: s.on && !miss.length, missing: miss, used: used(db), in_line: Number(db.prepare("SELECT COUNT(*) n FROM crm_sends WHERE status='QUEUED'").get().n), can_change: user.role === ADM };
 }
 function saveSettings(db, user, b = {}, env = process.env) {
   must(user, [ADM], 'the administrator');
@@ -75,10 +75,13 @@ function saveMessage(db, user, { id, template, lang, text } = {}) {
   must(user, NUMBERS, 'the administrator or marketing');
   const c = campOf(db, id), vars = JSON.parse(c.file_vars || '[]');
   if (c.status !== 'active') throw new AppError(409, 'This campaign is stopped or replaced');
-  if (db.prepare("SELECT 1 FROM crm_level_sends WHERE campaign_id=? AND state IN ('sending','paused')").get(c.id)) throw new AppError(409, 'A level is being sent. Change the message after it has ended.');
+  // a paused level may need another template (Meta refused this one); its people keep the words filled in for them, so the language stays
+  const live = db.prepare("SELECT state, lang FROM crm_level_sends WHERE campaign_id=? AND state IN ('sending','paused')").get(c.id);
+  if (live?.state === 'sending') throw new AppError(409, 'A level is being sent. Pause it first, or change the message after it has ended.');
   const name = String(template || '').trim();
   if (!/^[a-z0-9_]{1,512}$/.test(name)) throw bad('Template name: small letters, numbers and _ only (as written in Meta)');
   if (!LANGS.includes(lang)) throw bad('Choose the language of the template');
+  if (live && (live.lang === 'ar') !== (lang === 'ar')) throw new AppError(409, 'Keep the language of the paused level: its words are already filled in');
   const col = lang === 'ar' ? 'template_ar' : 'template_en';
   const words = text == null ? null : String(text).replace(/\r\n?/g, '\n').trim();
   if (words != null) {
@@ -159,7 +162,8 @@ function control(db, user, { id, level, action } = {}) {
   if (!x) throw new AppError(404, 'Level not found');
   if (!['pause', 'continue', 'stop'].includes(action)) throw bad('Choose pause, continue or stop');
   if (x.state === 'done' || (action === 'pause' && x.state !== 'sending') || (action === 'continue' && x.state !== 'paused')) throw new AppError(409, 'This level has moved on. Open it again.');
-  const name = CM.codeName(c, x.level);
+  const name = CM.codeName(c, x.level), m = messageOf(db, c.id);
+  if (action === 'continue' && !m?.tested_at) throw new AppError(409, 'Send yourself a test of the message first');
   db.tx(() => {
     if (action === 'stop') {
       const unsent = "SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND status='QUEUED'";
@@ -169,6 +173,8 @@ function control(db, user, { id, level, action } = {}) {
       db.prepare("UPDATE crm_level_sends SET state='sending', pause_reason=NULL WHERE campaign_id=? AND level=?").run(c.id, x.level);
     } else {
       db.prepare('UPDATE crm_level_sends SET state=?, pause_reason=NULL WHERE campaign_id=? AND level=?').run(action === 'pause' ? 'paused' : 'sending', c.id, x.level);
+      // what was tested last is what goes on
+      if (action === 'continue') db.prepare('UPDATE crm_level_sends SET template=?, lang=? WHERE campaign_id=? AND level=?').run(m.template, m.lang, c.id, x.level);
       audit(db, user, 'UPDATE', 'crm_level', c.id, `${name}: sending ${action === 'pause' ? 'paused' : 'continued'}`);
     }
   });
@@ -198,6 +204,7 @@ function tell(db, x, title, text) {
 const labelOf = (db, x) => { const c = db.prepare('SELECT code FROM crm_campaigns WHERE id=?').get(x.campaign_id); return require('./crmcampaigns').codeName(c, x.level); };
 function pause(db, campaign_id, level, reason) {
   if (!db.prepare("UPDATE crm_level_sends SET state='paused', pause_reason=? WHERE campaign_id=? AND level=? AND state='sending'").run(reason, campaign_id, level).changes) return;
+  if (reason === 'template') db.prepare('UPDATE crm_messages SET tested_at=NULL WHERE campaign_id=?').run(campaign_id);   // a new test shows that Meta takes it again
   const x = db.prepare('SELECT * FROM crm_level_sends WHERE campaign_id=? AND level=?').get(campaign_id, level);
   tell(db, x, `Sending ${labelOf(db, x)} was paused`, 'WhatsApp refused the messages. Open the campaign to see why.');
 }
@@ -214,7 +221,7 @@ function finish(db) {
       const got = db.prepare("SELECT 1 FROM crm_sends WHERE campaign_id=? AND level=? AND status<>'SKIPPED' LIMIT 1").get(x.campaign_id, x.level);
       if (!got) return undo(db, x);
       if (!db.prepare("UPDATE crm_level_sends SET state='done', finished_at=? WHERE campaign_id=? AND level=? AND state='sending'").run(nowIso(), x.campaign_id, x.level).changes) return;
-      const c = db.prepare("SELECT SUM(CASE WHEN status='SENT' THEN 1 ELSE 0 END) sent, SUM(CASE WHEN status='FAILED' THEN 1 ELSE 0 END) failed FROM crm_sends WHERE campaign_id=? AND level=?").get(x.campaign_id, x.level);
+      const c = db.prepare("SELECT SUM(CASE WHEN status='SENT' THEN 1 ELSE 0 END) sent, SUM(CASE WHEN status IN ('FAILED','SKIPPED') THEN 1 ELSE 0 END) failed FROM crm_sends WHERE campaign_id=? AND level=?").get(x.campaign_id, x.level);
       db.prepare("UPDATE crm_levels SET status='sent', sent_by=?, sent_noted_at=? WHERE campaign_id=? AND level=? AND status='sending'").run(x.started_by, nowIso(), x.campaign_id, x.level);
       tell(db, x, `${labelOf(db, x)} is sent`, `Sent: ${Number(c.sent || 0)}. Not sent: ${Number(c.failed || 0)}.`);
       n++;

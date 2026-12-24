@@ -43,9 +43,9 @@ export interface CrmOverview { as_of: string | null; note?: string; stages: { st
   tags: { customers: number; high_spender?: number; frequent?: number; loyal?: number }; coverage: { percent: number | null }; shared_numbers: number; opted_out: number; revenue_note: string }
 export interface CrmResult { contacted: { returned: number; size: number; gross: number; net: number; orders: number }; rate1: number | null; available: boolean; rate2: number | null;
   lift: number; low: number; high: number; verdict: 'more' | 'fewer' | string; window: { from: string; to: string }; note?: string | null }
-export interface CrmSending { on: boolean; daily: number; from: string; to: string; ready: boolean; missing: string[]; used: number; can_change: boolean }
+export interface CrmSending { on: boolean; daily: number; from: string; to: string; ready: boolean; missing: string[]; used: number; in_line: number; can_change: boolean }
 export interface CrmSend { state: 'sending' | 'paused' | 'done'; pause_reason: string | null; waiting: number; sent: number; delivered: number; read: number; replied: number; failed: number; skipped: number; reasons: { reason: string; n: number }[] }
-export interface CrmLevel { send?: CrmSend | null; level: number; status: string; drawn: number; file_rows: number | null; send_day: string | null; released_at?: string | null; code_name?: string;
+export interface CrmLevel { send?: CrmSend | null; sending?: string | null; level: number; status: string; drawn: number; file_rows: number | null; send_day: string | null; released_at?: string | null; code_name?: string;
   result: CrmResult | null; lw_counters?: { delivered: number; failed: number; read: number } | null; lw_campaign_name?: string | null;
   dropped?: { ordered_since: number; opted_out: number; already_released: number; shared: number } | null; decision?: string | null }
 export interface CrmCampaignRow { id: number; code: string; version: number; name: string; freeze_day: string; status: string; size: number; levels: CrmLevel[] }
@@ -70,23 +70,30 @@ export function crmSar(n: number | null | undefined): string {
 export const crmPct = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toFixed(1)}%`);
 
 /** What a campaign is doing now, in the list. */
-export function campaignNow(c: { status: string; levels: { level: number; status: string }[] }): [string, Record<string, string | number>?] {
+export function campaignNow(c: { status: string; levels: { level: number; status: string; sending?: string | null }[] }): [string, Record<string, string | number>?] {
   if (c.status === 'replaced') return ['Replaced by a newer version'];
   if (c.status !== 'active') return ['Stopped'];
   const nx = c.levels.find((l) => ['next', 'file_ready', 'sending', 'sent', 'measured'].includes(l.status));
-  return nx ? ['Level {n}: {s}', { n: nx.level, s: CRM_LEVEL[nx.status] ?? nx.status }] : ['All levels done'];
+  return nx ? ['Level {n}: {s}', { n: nx.level, s: nx.sending === 'paused' ? 'Sending paused' : CRM_LEVEL[nx.status] ?? nx.status }] : ['All levels done'];
 }
 /** The buttons a level offers this person. */
 export type LevelAction = 'stop' | 'pause' | 'continue' | 'file' | 'again' | 'send' | 'sent' | 'measure' | 'decide';
 export function levelActions(l: { status: string; released_at?: string | null; send?: { state: string } | null }, canNumbers: boolean, erp = false): LevelAction[] {
   const a: LevelAction[] = [];
   if (canNumbers && l.send && l.send.state !== 'done') a.push('stop', l.send.state === 'paused' ? 'continue' : 'pause');
-  if (canNumbers && erp && !l.send && (l.status === 'next' || l.status === 'file_ready')) a.push('send');
   if (canNumbers && !l.send && (l.status === 'next' || l.released_at)) a.push(l.released_at ? 'again' : 'file');
   if (canNumbers && l.status === 'file_ready') a.push('sent');
+  if (canNumbers && erp && !l.send && (l.status === 'next' || l.status === 'file_ready')) a.push('send');
   if (l.status === 'sent' || l.status === 'measured') a.push('measure');
   if (canNumbers && l.status === 'measured') a.push('decide');
   return a;
+}
+/** The day a level went out: not before its first message really left. */
+export const sentDay = (l: Pick<CrmLevel, 'send_day' | 'send'>) => (l.send_day && (!l.send || l.send.state === 'done' || l.send.sent + l.send.failed > 0) ? l.send_day : null);
+/** Server refusals that end in a detail (": …"): the sentence is translated, the detail stays as it is. */
+export function crmSay(t: (s: string) => string, msg: string): string {
+  const m = /^(WhatsApp is not ready for campaigns yet\. Missing on the server|The message needs exactly these places to fill|The test did not go out\. WhatsApp answered): (.+)$/s.exec(msg);
+  return m ? `${t(m[1])}: ${m[2]}` : t(msg);
 }
 export const liftText = (r: CrmResult) => `${r.lift >= 0 ? '+' : ''}${r.lift.toFixed(1)} (${r.low.toFixed(1)} … ${r.high.toFixed(1)})`;
 export const verdictText = (v: string) => (v === 'more' ? 'Clearly more came back' : v === 'fewer' ? 'Fewer came back' : 'Unclear');

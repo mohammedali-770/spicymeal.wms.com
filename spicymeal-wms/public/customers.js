@@ -30,7 +30,7 @@ async function Customers(main, p, q) {
   const top = (sub) => head('Customers & Campaigns', sub) + tabs;
   if (tab === 'campaigns') return crmCampaigns(main, top('WhatsApp campaigns, each cut into levels. One level at a time: send it, then see who came back after 14 days.'));
   if (tab === 'find') return crmFind(main, top('Look up one customer by their mobile number. The number stays masked.'), q);
-  if (tab === 'optouts') return crmOptOuts(main, top('Customers who asked to stop messages. An opt-out is permanent: the number never goes in a file again.'));
+  if (tab === 'optouts') return crmOptOuts(main, top('Customers who asked to stop messages. An opt-out is permanent: the number never gets a campaign again.'));
   if (tab === 'health') return crmHealth(main, top('Is the LazyWait data complete? Campaign lists and results only use days where every branch matches LazyWait’s own totals.'));
   return crmOverview(main, top('One profile per customer mobile number, built from LazyWait orders. Revenue is before VAT and after discounts. It is not profit.'));
 }
@@ -59,12 +59,12 @@ async function crmCampaigns(main, top) {
   const rows = o.campaigns.map((c) => {
     const nx = c.levels.find((l) => ['next', 'file_ready', 'sending', 'sent', 'measured'].includes(l.status));
     return `<tr><td><a href="#/customers/campaign/${c.id}" data-noi18n>${esc(c.code)} v${c.version}</a></td><td>${esc(c.name)}</td><td class="num" data-noi18n>${crmNum(c.size)}</td>
-      <td data-noi18n>${fmtDate(c.freeze_day)}</td><td>${esc(c.status === 'active' ? (nx ? `Level ${nx.level}: ${CRM_LEVEL[nx.status]}` : 'All levels done') : c.status === 'replaced' ? 'Replaced by a newer version' : 'Stopped')}</td></tr>`;
+      <td data-noi18n>${fmtDate(c.freeze_day)}</td><td>${esc(c.status === 'active' ? (nx ? `Level ${nx.level}: ${nx.sending === 'paused' ? 'Sending paused' : CRM_LEVEL[nx.status]}` : 'All levels done') : c.status === 'replaced' ? 'Replaced by a newer version' : 'Stopped')}</td></tr>`;
   }).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="muted"><span>Complete data through</span> <span data-noi18n>${o.complete_through ? fmtDate(o.complete_through) : '—'}</span></div>
     ${can ? `<form class="card card-b no-print" id="crm-new"><h2>Build a campaign</h2><div class="form-grid">
-      <label class="f">Ready-made campaign<select class="input" name="preset" style="min-width:340px">${o.presets.map((p) => opt(p.key, `${p.key} · ${p.name}`)).join('')}</select></label>
+      <label class="f">Ready-made campaign<select class="input" name="preset" style="min-width:min(340px,100%)">${o.presets.map((p) => opt(p.key, `${p.key} · ${p.name}`)).join('')}</select></label>
       </div><div class="muted">Build Campaign 4 first: Campaigns 1, 2 and 3 leave out its customers. The list is frozen on the newest complete day and split at random into levels. Building again makes a new version; the old one is kept.</div>
       <div class="row"><div class="grow"></div><button class="btn primary">Build</button></div></form>` : ''}
     ${crmSendingCard(o.sending)}
@@ -81,13 +81,14 @@ async function crmCampaigns(main, top) {
 const crmSendingCard = (s) => `<div class="card card-b stack"><div class="row"><h2>Sending from the ERP</h2><span class="badge ${s.on ? 'b-DONE' : ''}">${s.on ? 'Switched on' : 'Switched off'}</span><div class="grow"></div>${s.can_change ? '<button class="btn no-print" id="crm-sending">Change sending</button>' : ''}</div>
   <div class="muted">${s.on ? 'Each level goes out on the company’s WhatsApp when a person presses Send.' : 'While this is off, each level goes out as a file sent from LazyWait.'}</div>
   ${s.on ? `<div class="muted"><span>Sent in the last 24 hours</span>: <span data-noi18n>${crmNum(s.used)} / ${crmNum(s.daily)}</span> · <span>Sending hours</span>: <span data-noi18n>${esc(s.from)} – ${esc(s.to)}</span></div>` : ''}
-  ${s.missing.length && (s.on || s.can_change) ? `<div class="note warn"><span>WhatsApp is not ready for campaigns yet. Missing on the server</span>: <span data-noi18n>${esc(s.missing.join(', '))}</span></div>` : ''}</div>`;
+  ${s.missing.length && (s.on || s.can_change) ? `<div class="note warn"><span>WhatsApp is not ready for campaigns yet. Missing on the server</span>: <span data-noi18n>${esc(s.missing.join(', '))}</span></div>` : ''}
+  ${!s.ready && s.in_line ? `<div class="note warn"><span>Messages waiting in line until sending works again</span>: <span data-noi18n>${crmNum(s.in_line)}</span></div>` : ''}</div>`;
 
 async function crmChangeSending(s) {
   const hours = (cur) => crmHours.map((h) => opt(h, h, cur)).join('');
   const ans = await dialog({ title: 'Sending from the ERP', ok: 'Save', body: `<div class="stack">
     <label class="switch"><input type="checkbox" name="on" ${s.on ? 'checked' : ''}><span></span><b>Send campaigns from the ERP</b></label>
-    ${s.on ? '' : '<label class="row"><input type="checkbox" name="agreed"><span class="grow">The customers on these lists agreed to receive offers from us on WhatsApp</span></label>'}
+    ${s.on ? '' : '<label class="chk"><input type="checkbox" name="agreed"> <span>The customers on these lists agreed to receive offers from us on WhatsApp</span></label>'}
     <label class="f">Most messages in 24 hours<input class="input" type="number" name="daily" min="1" max="100000" step="1" value="${s.daily}" required></label>
     <div class="form-grid"><label class="f">Send from<select class="input" name="from" data-noi18n>${hours(s.from)}</select></label><label class="f">Send until<select class="input" name="to" data-noi18n>${hours(s.to)}</select></label></div>
     <div class="muted">WhatsApp has its own limit for each number: 250 customers in 24 hours for a new one, more after a while. Keep this limit at or under it.</div></div>`,
@@ -96,10 +97,12 @@ async function crmChangeSending(s) {
 }
 
 /** How a level sent from the ERP is going, and why some people did not get it. */
-function crmProgress(x) {
+function crmProgress(x, l, s) {
   const part = (l, n) => `<span>${l}</span> <span data-noi18n>${crmNum(n)}</span>`;
   const main = [x.waiting ? part('in line', x.waiting) : '', part('sent', x.sent), part('delivered', x.delivered), part('read', x.read), part('answered', x.replied), x.failed + x.skipped ? part('not sent', x.failed + x.skipped) : ''].filter(Boolean).join(' · ');
-  return `<div>${main}</div>${x.reasons.map((r) => `<div class="muted"><span>${esc(CRM_WHY[r.reason] || CRM_WHY.other)}</span>: <span data-noi18n>${crmNum(r.n)}</span></div>`).join('')}
+  const wait = x.state !== 'sending' || !x.waiting ? '' : !s.ready ? '<div class="note warn">Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.</div>'
+    : !x.sent && !x.failed ? `<div class="muted"><span>Goes out from</span> <span data-noi18n>${fmtDate(l.send_day)} · ${esc(s.from)}</span></div>` : '';
+  return `<div>${main}</div>${wait}${x.reasons.map((r) => `<div class="muted"><span>${esc(CRM_WHY[r.reason] || CRM_WHY.other)}</span>: <span data-noi18n>${crmNum(r.n)}</span></div>`).join('')}
     ${x.state === 'paused' && x.pause_reason ? `<div class="note warn">${esc(CRM_FIX[x.pause_reason] || CRM_WHY.other)}</div>` : ''}`;
 }
 
@@ -118,6 +121,8 @@ async function CustomerCampaign(main, p) {
   const can = c.can_numbers;
   const needsDay = c.file_vars.includes('valid_until');
   const erp = c.sending.ready && c.status === 'active', m = c.message;
+  const going = c.levels.some((l) => l.send?.state === 'sending');   // its message cannot change now
+  const out = (l) => l.send_day && (!l.send || l.send.state === 'done' || l.send.sent + l.send.failed > 0);
   const lv = (l) => {
     const r = l.result;
     const res = r ? `<div><b data-noi18n>${crmNum(r.contacted.returned)} / ${crmNum(r.contacted.size)}</b> <span>came back</span> (<span data-noi18n>${crmPct(r.rate1)}</span>)${r.available ? ` · <span>not messaged</span>: <span data-noi18n>${crmPct(r.rate2)}</span> · <span>difference</span> <span data-noi18n>${r.lift >= 0 ? '+' : ''}${r.lift.toFixed(1)} (${r.low.toFixed(1)} … ${r.high.toFixed(1)})</span> · <b>${r.verdict === 'more' ? 'Clearly more came back' : r.verdict === 'fewer' ? 'Fewer came back' : 'Unclear'}</b>` : ''}
@@ -128,15 +133,16 @@ async function CustomerCampaign(main, p) {
     if (can && l.send && l.send.state !== 'done') act.push(`<button class="btn danger" data-act="stop" data-level="${l.level}">Stop sending</button>`, l.send.state === 'paused' ? `<button class="btn primary" data-act="continue" data-level="${l.level}">Continue sending</button>` : `<button class="btn" data-act="pause" data-level="${l.level}">Pause sending</button>`);
     if (can && !l.send && (l.status === 'next' || l.released_at)) act.push(`<button class="btn ${l.released_at || erp ? '' : 'primary'}" data-file="${l.level}">${l.released_at ? 'Download again' : 'Get the file'}</button>`);
     if (can && l.status === 'file_ready') act.push(`<button class="btn" data-sent="${l.level}">Mark as sent</button>`);
-    if (can && erp && !l.send && ['next', 'file_ready'].includes(l.status)) act.push(`<button class="btn primary" data-send="${l.level}">Send</button>`);
+    if (can && erp && m?.tested_at && !l.send && ['next', 'file_ready'].includes(l.status)) act.push(`<button class="btn primary" data-send="${l.level}">Send</button>`);
     if (['sent', 'measured'].includes(l.status)) act.push(`<button class="btn" data-measure="${l.level}">Measure</button>`);
     if (can && ['measured'].includes(l.status)) act.push(`<button class="btn" data-decide="${l.level}">Decide</button>`);
     return `<tr><td data-noi18n>${esc(l.code_name)}</td><td><span class="badge">${esc(l.send?.state === 'paused' ? 'Sending paused' : CRM_LEVEL[l.status] || l.status)}</span></td><td class="num" data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</td>
-      <td data-noi18n>${l.send_day ? fmtDate(l.send_day) : '—'}</td><td>${res}${l.send ? crmProgress(l.send) : ''}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print"><div class="row">${act.join('')}</div></td></tr>`;
+      <td data-noi18n>${out(l) ? fmtDate(l.send_day) : '—'}</td><td>${res}${l.send ? crmProgress(l.send, l, c.sending) : ''}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print"><div class="row">${act.join('')}</div></td></tr>`;
   };
   main.innerHTML = head(`<span data-noi18n>${esc(c.code)} v${c.version}</span> · ${esc(c.name)}`, `<span>Data to</span> <span data-noi18n>${fmtDate(c.freeze_day)}</span> · <span>${esc(CRM_CAMP[c.status] || c.status)}</span>`, '<a class="btn" href="#/customers?tab=campaigns">Back</a>') + `<div class="stack">
     <div class="card card-b"><div><b>Offer</b>: ${esc(c.offer || '—')}${c.discount_code ? ` · <span>code</span> <span data-noi18n>${esc(c.discount_code)}</span> <span class="muted">(create it in LazyWait before the level is sent)</span>` : ''}${can && c.status === 'active' && c.file_vars.includes('code') ? ' <button class="btn sm no-print" id="crm-code">Change the code</button>' : ''}</div>
-      ${erp || m ? `<div class="row"><div><b>WhatsApp template</b>: ${m ? `<span data-noi18n>${esc(m.template)}</span> · <span>${CRM_LANG[m.lang]}</span> · ${m.tested_at ? `<span>Tested</span> <span data-noi18n>${fmtTime(m.tested_at)}</span>` : '<span>Not tested yet</span>'}` : 'Not chosen yet'}</div>${can && c.status === 'active' ? `<button class="btn sm no-print" id="crm-tpl">${m ? 'Change the template' : 'Choose the template'}</button>${m && erp ? '<button class="btn sm no-print" id="crm-test">Send me a test</button>' : ''}` : ''}</div>` : ''}
+      ${erp || m ? `<div class="row"><div><b>WhatsApp template</b>: ${m ? `<span data-noi18n>${esc(m.template)}</span> · <span>${CRM_LANG[m.lang]}</span> · ${m.tested_at ? `<span>Tested</span> <span data-noi18n>${fmtTime(m.tested_at)}</span>` : '<span>Not tested yet</span>'}` : 'Not chosen yet'}</div>${can && c.status === 'active' && !going ? `<button class="btn sm ${erp && !m ? 'primary ' : ''}no-print" id="crm-tpl">${m ? 'Change the template' : 'Choose the template'}</button>${m && erp ? `<button class="btn sm ${m.tested_at ? '' : 'primary '}no-print" id="crm-test">Send me a test</button>` : ''}` : ''}</div>` : ''}
+      ${can && erp && !m?.tested_at ? '<div class="muted">Choose the template and send yourself a test. Then a level can be sent.</div>' : ''}
       <div class="muted">${erp ? 'When you send a file from LazyWait instead, name' : 'Name'} each send in LazyWait with the level’s code (for example <span data-noi18n>SM-${esc(c.code)}-L01</span>) so the system finds its send time and delivery counts by itself.</div>
       ${c.template_ar ? `<div class="form-grid"><div><div class="muted">Arabic message</div><pre class="code" dir="rtl" style="white-space:pre-wrap">${esc(c.template_ar)}</pre></div><div><div class="muted">English message</div><pre class="code" style="white-space:pre-wrap">${esc(c.template_en || '')}</pre></div></div>` : ''}</div>
     ${crmNoCause}
@@ -169,7 +175,7 @@ async function CustomerCampaign(main, p) {
       ${m ? `<pre class="code" dir="auto" style="white-space:pre-wrap" data-noi18n>${esc((m.lang === 'ar' ? c.template_ar : c.template_en) || m.template)}</pre>` : ''}
       <div class="muted"><span>Sending hours</span>: <span data-noi18n>${esc(c.sending.from)} – ${esc(c.sending.to)}</span> · <span>Most messages in 24 hours</span>: <span data-noi18n>${crmNum(c.sending.daily)}</span></div></div>`,
       onOk: () => api('POST', `/api/crm/campaigns/${c.id}/levels/${l.level}/send`) });
-    if (ans) { toast('The level is being sent'); router(); }
+    if (ans) { toast('The level is in line to be sent'); router(); }
   })));
   main.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const action = b.dataset.act;

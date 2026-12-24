@@ -141,12 +141,21 @@ test('refusals: a wrong template pauses the level, a busy WhatsApp is tried agai
   assert.deepEqual([s.state, s.pause_reason, s.waiting, s.failed], ['paused', 'template', 6, 0]);
   await CS.minute(x.db, { fetchImpl: m.fetchImpl, env, at: later(1) });
   assert.equal(level(x).send.sent, 0, 'paused: nothing goes out');
-  CS.control(x.db, x.mkt, { id: x.id, level: 1, action: 'continue' });
+  assert.equal(CM.list(x.db, x.mkt).campaigns[0].levels[0].sending, 'paused', 'the list of campaigns says so too');
+  // what the screen asks for: another template (same language), a test of it, then continue
+  const go = () => CS.control(x.db, x.mkt, { id: x.id, level: 1, action: 'continue' });
+  assert.throws(go, /Send yourself a test/, 'WhatsApp refused the template: tested again first');
+  assert.throws(() => CS.saveMessage(x.db, x.mkt, { id: x.id, template: 'c1_new', lang: 'en' }), /Keep the language/);
+  CS.saveMessage(x.db, x.mkt, { id: x.id, template: 'c1_new', lang: 'ar' });
+  await CS.sendTest(x.db, x.mkt, { id: x.id }, { fetchImpl: m.fetchImpl, env });
+  go();
+  assert.throws(() => CS.saveMessage(x.db, x.mkt, { id: x.id, template: 'c1_ar', lang: 'ar' }), /Pause it first/);
   const p = (i) => phone(i).slice(1), lost = new Error('timeout'), offline = Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } });
   const mixed = meta((to) => ({ [p(0)]: { code: 131026 }, [p(1)]: { code: 130429, status: 429 }, [p(2)]: lost, [p(3)]: { code: 131050 }, [p(4)]: offline })[to]);
   await CS.minute(x.db, { fetchImpl: mixed.fetchImpl, env, at: later(2) });
   s = level(x).send;
   assert.deepEqual([s.sent, s.waiting, s.failed], [1, 2, 3]);
+  assert.equal(mixed.got[0].body.template.name, 'c1_new', 'the new template is the one that goes out');
   assert.deepEqual(s.reasons.map((r) => r.reason).sort(), ['no_whatsapp', 'stopped', 'unsure']);
   assert.ok(x.db.prepare('SELECT opted_out_at FROM crm_phones WHERE phone_hash=?').get(x.hash[3]).opted_out_at, 'switched offers off in WhatsApp: opted out');
   await CS.minute(x.db, { fetchImpl: m.fetchImpl, env, at: later(20) });

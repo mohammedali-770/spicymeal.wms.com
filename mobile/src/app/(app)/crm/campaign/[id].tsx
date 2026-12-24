@@ -10,7 +10,7 @@ import { CrmProgress } from '@/components/CrmSending';
 import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
-import { CRM_DECISION, CRM_DECISION_SHORT, CRM_LANG, CRM_LEVEL, CRM_LEVEL_TONE, crmNum, crmPct, crmSar, levelActions, liftText, verdictText,
+import { CRM_DECISION, CRM_DECISION_SHORT, CRM_LANG, CRM_LEVEL, CRM_LEVEL_TONE, crmNum, crmPct, crmSar, crmSay, levelActions, liftText, sentDay, verdictText,
   type CrmCampaign, type CrmLevel } from '@/lib/crm-core';
 import { downloadLevelFile } from '@/lib/crm-file';
 import { fmtDate, fmtDateTime } from '@/lib/format';
@@ -67,7 +67,8 @@ export default function Campaign() {
   const erp = !!c?.sending.ready && c.status === 'active';
   const choose = () => {
     if (!c) return;
-    const lang = c.message?.lang ?? 'ar', now = (lang === 'ar' ? c.template_ar : c.template_en) ?? '';
+    const lang = c.message?.lang ?? 'ar';
+    const words: Record<string, string> = { ar: c.template_ar ?? '', en: c.template_en ?? '', en_US: c.template_en ?? '' };
     const fills: Record<string, string> = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
     setSheet({
       title: t('WhatsApp template'), ok: t('Save'), done: 'Saved',
@@ -75,17 +76,17 @@ export default function Campaign() {
         c.file_vars.length ? `${t('Filled in for each customer')}: ${c.file_vars.map((v, i) => `{{${i + 1}}} ${t(fills[v] ?? v)}`).join(' · ')}` : ''].filter(Boolean).join('\n\n'),
       fields: [{ name: 'template', label: t('Template name in Meta'), required: true, value: c.message?.template ?? '' },
         { name: 'lang', label: t('Template language'), kind: 'choose', required: true, value: lang, options: Object.entries(CRM_LANG).map(([value, l]) => ({ value, label: t(l) })) },
-        { name: 'text', label: t('Message'), kind: 'long', max: 1024, required: true, value: now }],
-      // another language with untouched words: the words the ERP has for that language stay
-      save: async (v) => { await api('PUT', `/api/crm/campaigns/${c.id}/message`, { template: v.template.trim(), lang: v.lang, text: v.lang !== lang && v.text === now ? undefined : v.text }); await reload(); },
+        { name: 'text', label: t('Message'), kind: 'long', max: 1024, required: true, value: words[lang] }],
+      change: (name, value, v): Record<string, string> => { if (name !== 'lang') return {}; words[v.lang] = v.text ?? ''; return { text: words[value] ?? '' }; },
+      save: async (v) => { await api('PUT', `/api/crm/campaigns/${c.id}/message`, { template: v.template.trim(), lang: v.lang, text: v.text }).catch((e: Error) => { throw new Error(crmSay(t, e.message)); }); await reload(); },
     });
   };
   const act = (key: string, path: string, body: unknown, done: string) => {
     setBusy(key);
-    api('POST', path, body).then(async () => { await reload(); Alert.alert(t(done)); }, (e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(''));
+    api('POST', path, body).then(async () => { await reload(); Alert.alert(t(done)); }, (e: Error) => Alert.alert(t('Not saved'), crmSay(t, e.message))).finally(() => setBusy(''));
   };
   const send = (l: CrmLevel) => setSheet({
-    title: `${t('Send')} ${l.code_name ?? ''}`, ok: t('Send'), done: 'The level is being sent', fields: [],
+    title: `${t('Send')} ${l.code_name ?? ''}`, ok: t('Send'), done: 'The level is in line to be sent', fields: [],
     intro: [`${t('People in this level')}: ${crmNum(l.file_rows ?? l.drawn)}`,
       t('They are checked again first: people who ordered since the list was frozen, opted out, are in another campaign or are shared numbers are left out. The others get the message on WhatsApp.'),
       (c?.message?.lang === 'ar' ? c?.template_ar : c?.template_en) ?? '',
@@ -114,10 +115,11 @@ export default function Campaign() {
             {erp || c.message ? <>
               <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('WhatsApp template')}</T><T size="sm" weight="600" style={{ flex: 2, textAlign: 'right' }}>{c.message ? `${c.message.template} · ${t(CRM_LANG[c.message.lang] ?? c.message.lang)}` : t('Not chosen yet')}</T></View>
               {c.message ? <T size="xs" muted>{c.message.tested_at ? `${t('Tested')} ${fmtDateTime(c.message.tested_at)}` : t('Not tested yet')}</T> : null}
-              {c.can_numbers && c.status === 'active' ? <View style={[os.row, { flexWrap: 'wrap', gap: space.sm }]}>
-                <Button small kind="plain" label={t(c.message ? 'Change the template' : 'Choose the template')} icon="create-outline" onPress={choose} />
-                {c.message && erp ? <Button small kind="plain" label={t('Send me a test')} icon="phone-portrait-outline" busy={busy === 'test'} onPress={() => act('test', `/api/crm/campaigns/${c.id}/test`, {}, 'Test sent to your phone')} /> : null}
+              {c.can_numbers && c.status === 'active' && !c.levels.some((l) => l.send?.state === 'sending') ? <View style={[os.row, { flexWrap: 'wrap', gap: space.sm }]}>
+                <Button small kind={erp && !c.message ? 'primary' : 'plain'} label={t(c.message ? 'Change the template' : 'Choose the template')} icon="create-outline" onPress={choose} />
+                {c.message && erp ? <Button small kind={c.message.tested_at ? 'plain' : 'primary'} label={t('Send me a test')} icon="phone-portrait-outline" busy={busy === 'test'} onPress={() => act('test', `/api/crm/campaigns/${c.id}/test`, {}, 'Test sent to your phone')} /> : null}
               </View> : null}
+              {c.can_numbers && erp && !c.message?.tested_at ? <T size="xs" muted>{t('Choose the template and send yourself a test. Then a level can be sent.')}</T> : null}
             </> : null}
             <T size="xs" muted>{t(erp ? 'When you send a file from LazyWait instead, name each send in LazyWait with the level’s code (for example {c}) so the system finds its send time and delivery counts by itself.' : 'Name each send in LazyWait with the level’s code (for example {c}) so the system finds its send time and delivery counts by itself.', { c: `SM-${c.code}-L01` })}</T>
           </Card>
@@ -126,11 +128,11 @@ export default function Campaign() {
           <Note tone="info">{t('Without a comparison group, a result shows who came back, not what the message caused.')}</Note>
           {c.levels.map((l) => {
             const res = l.result;
-            const acts = levelActions(l, c.can_numbers, erp);
+            const acts = levelActions(l, c.can_numbers, erp && !!c.message?.tested_at);
             return (
-              <Card key={l.level} title={l.code_name ?? `${t('Level')} ${l.level}`} right={<Badge label={t(l.send?.state === 'paused' ? 'Sending paused' : CRM_LEVEL[l.status] ?? l.status)} tone={CRM_LEVEL_TONE[l.status] ?? 'plain'} />} bodyStyle={{ gap: 4 }}>
+              <Card key={l.level} title={l.code_name ?? `${t('Level')} ${l.level}`} right={<Badge label={t(l.send?.state === 'paused' ? 'Sending paused' : CRM_LEVEL[l.status] ?? l.status)} tone={l.send?.state === 'paused' ? 'warn' : CRM_LEVEL_TONE[l.status] ?? 'plain'} />} bodyStyle={{ gap: 4 }}>
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('People')}</T><T size="sm" weight="500">{crmNum(l.file_rows ?? l.drawn)}</T></View>
-                <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Sent')}</T><T size="sm">{day(l.send_day)}</T></View>
+                <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Sent')}</T><T size="sm">{day(sentDay(l))}</T></View>
                 {res ? <View style={{ gap: 2, marginTop: 4 }}>
                   <T size="sm" weight="600">{`${crmNum(res.contacted.returned)} / ${crmNum(res.contacted.size)} ${t('came back')} (${crmPct(res.rate1)})`}</T>
                   {res.available ? <>
@@ -140,7 +142,7 @@ export default function Campaign() {
                   <T size="xs" muted>{`${t('Spend incl. VAT')} ${crmSar(res.contacted.gross)} · ${t('revenue before VAT')} ${crmSar(res.contacted.net)} · ${t('orders')} ${crmNum(res.contacted.orders)} · ${day(res.window.from)} – ${day(res.window.to)}`}</T>
                   {res.note ? <T size="xs" muted>{t(res.note)}</T> : null}
                 </View> : null}
-                {l.send ? <CrmProgress x={l.send} /> : null}
+                {l.send ? <CrmProgress x={l.send} day={l.send_day} s={c.sending} /> : null}
                 {l.lw_counters ? <T size="xs" muted>{`${t('LazyWait')}: ${l.lw_campaign_name || ''} · ${t('delivered')} ${crmNum(l.lw_counters.delivered)} · ${t('failed')} ${crmNum(l.lw_counters.failed)} · ${t('read')} ${crmNum(l.lw_counters.read)}`}</T> : null}
                 {l.dropped ? <T size="xs" muted>{`${t('Left out at release')}: ${crmNum(l.dropped.ordered_since)} ${t('ordered since')}, ${crmNum(l.dropped.opted_out)} ${t('opted out')}, ${crmNum(l.dropped.already_released)} ${t('already in another campaign')}, ${crmNum(l.dropped.shared)} ${t('shared numbers')}`}</T> : null}
                 {l.decision ? <T size="xs" muted>{`${t('Decision')}: ${t(CRM_DECISION_SHORT[l.decision] ?? l.decision)}`}</T> : null}

@@ -332,7 +332,7 @@ function decide(db, user, { id, level, decision } = {}) {
 function list(db, user) {
   must(user, SEE, 'the administrator, marketing or the CFO');
   const camps = db.prepare('SELECT id, code, version, name, rule_key, freeze_day, status, offer, discount_code, created_at FROM crm_campaigns ORDER BY status=\'active\' DESC, code, version DESC').all();
-  const lv = db.prepare('SELECT level, status, drawn, file_rows, send_day, result FROM crm_levels WHERE campaign_id=? ORDER BY level');
+  const lv = db.prepare('SELECT l.level, l.status, l.drawn, l.file_rows, l.send_day, l.result, s.state sending FROM crm_levels l LEFT JOIN crm_level_sends s ON s.campaign_id=l.campaign_id AND s.level=l.level WHERE l.campaign_id=? ORDER BY l.level');
   return {
     campaigns: camps.map((c) => {
       const levels = lv.all(c.id).map((l) => ({ ...l, result: l.result ? JSON.parse(l.result) : null }));
