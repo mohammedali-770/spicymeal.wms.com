@@ -645,6 +645,20 @@ H("users", "ADMIN", {
     ["The role and branch cannot be changed later. Drivers are added by the warehouse manager, technicians by the maintenance supervisor.","لا يمكن تغيير الدور أو الفرع لاحقًا. يضيف مدير المستودع السائقين، ويضيف مشرف الصيانة الفنيين."]
   ],
 });
+H("applications", "ADMIN", {
+  title: ["Applications","التطبيقات"],
+  what: ["Which applications the others see. Hide one that is still being built, and show it when it is ready.","التطبيقات التي يراها الآخرون. أخفِ تطبيقًا ما زال قيد البناء، وأظهره عندما يجهز."],
+  steps: [
+    ["Find the application. **Who uses it** lists the roles that have it in their menu.","ابحث عن التطبيق. يعرض **من يستخدمه** الأدوار التي يظهر في قائمتها."],
+    ["Switch **Show it** off to hide it from everyone but administrators. It is saved at once.","أوقف **إظهاره** لإخفائه عن الجميع عدا مديري النظام. يُحفظ فورًا."],
+    ["Switch it on again when it is ready.","شغّله من جديد عندما يجهز."]
+  ],
+  tips: [
+    ["You still see a hidden application, marked **Hidden** on the first screen.","تبقى أنت ترى التطبيق المخفي، وعليه علامة **مخفي** في الشاشة الأولى."],
+    ["Hiding changes what people see, not what their role is allowed to do. Nothing is deleted.","الإخفاء يغيّر ما يراه الناس لا ما تسمح به أدوارهم. ولا يُحذف شيء."],
+    ["Hiding **Branch POS** also takes the POS till off the branch’s first screen in the phone app.","إخفاء **نقاط البيع في الفروع** يزيل أيضًا جهاز البيع من الشاشة الأولى للفرع في تطبيق الجوال."]
+  ],
+});
 H("branches", "ADMIN", {
   title: ["Branches","الفروع"],
   what: ["The list of branches. Each branch has its own login for ordering and receiving.","قائمة الفروع. لكل فرع حساب دخول خاص به للطلب والاستلام."],

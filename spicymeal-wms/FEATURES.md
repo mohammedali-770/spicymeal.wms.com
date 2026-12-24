@@ -959,6 +959,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   beside the name in the daily order, order pages, receiving, picking, inventory and stock counts; a tap opens it large.
   The browser makes the picture small before sending it, and a new picture replaces the old one.
 - **Teams.** Groups of people for messages and the calendar.
+- **Applications.** The administrator chooses which applications the others see, for example to keep Branch POS out of
+  sight while it is still being built. A hidden application leaves everyone else's launcher, menus, search, favourites
+  and user manual, on the website and in the phone app, and an old link to it says it is not available yet.
+  Administrators keep it, marked "Hidden". My Day and Administration are always shown. This changes what people see,
+  not what their role may do on the server. Each change is in the change log.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 

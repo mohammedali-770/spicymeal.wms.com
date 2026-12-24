@@ -677,7 +677,7 @@ const ACTION_NAME = {
   BANK_ACCOUNT_ADDED: 'Bank account added', BANK_ACCOUNT_UPDATED: 'Bank account changed', BANK_LINE_ADDED: 'Bank line added', BANK_LINE_BOOKED: 'Bank line booked',
   BANK_LINE_BROUGHT_BACK: 'Bank line brought back', BANK_LINE_MATCHED: 'Bank line matched', BANK_LINE_SET_ASIDE: 'Bank line set aside', BANK_LINE_UNBOOKED: 'Bank line booking undone',
   BANK_LINE_VOIDED: 'Bank line voided', BANK_MATCH_UNDONE: 'Bank match undone', BANK_MONTH_CLOSED: 'Bank month closed', BANK_MONTH_REOPENED: 'Bank month reopened',
-  BANK_RULE: 'Bank rule changed', BANK_STATEMENT_IMPORTED: 'Bank statement imported', BRANCH_ADDED: 'Branch added', BRANCH_CHANGED: 'Branch changed', BRANCH_COUNT: 'Branch stock count',
+  APP_HIDDEN: 'Application hidden', APP_SHOWN: 'Application shown', BANK_RULE: 'Bank rule changed', BANK_STATEMENT_IMPORTED: 'Bank statement imported', BRANCH_ADDED: 'Branch added', BRANCH_CHANGED: 'Branch changed', BRANCH_COUNT: 'Branch stock count',
   BRANCH_RECEIVED: 'Order received by the branch', BRANCH_RETURN: 'Return from a branch', BRANCH_TRANSFER: 'Transfer between branches', BRANCH_WASTE: 'Branch waste', BUDGET_SET: 'Budget set',
   CATEGORY_ADDED: 'Expense category added', CATEGORY_CHANGED: 'Expense category changed', CHANGE_APPROVED: 'Change approved', CHANGE_REJECTED: 'Change rejected',
   CHANGE_REQUESTED: 'Change requested', CHANGE_WITHDRAWN: 'Change request withdrawn', COMPANY_UPDATED: 'Company details changed', COST_CENTERS_IMPORTED: 'Cost centers imported',
