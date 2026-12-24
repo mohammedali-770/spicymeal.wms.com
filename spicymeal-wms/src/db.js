@@ -1094,6 +1094,32 @@ CREATE TABLE IF NOT EXISTS schedule_changes (
   details TEXT
 );
 CREATE INDEX IF NOT EXISTS schedule_changes_s ON schedule_changes(schedule_id, version);
+-- Shift swaps: one person asks another of the same schedule and job to exchange what they have on a day (and, if they
+-- like, on a second day in return). The other person says yes or no; then a manager approves, and only then the
+-- schedule changes. "snapshot" keeps what each had when it was asked, so a swap is refused if the schedule moved since.
+CREATE TABLE IF NOT EXISTS shift_swaps (
+  id INTEGER PRIMARY KEY,
+  schedule_id INTEGER NOT NULL REFERENCES schedules(id),
+  job TEXT NOT NULL,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  with_staff_id INTEGER NOT NULL REFERENCES staff(id),
+  day TEXT NOT NULL,
+  day2 TEXT,
+  snapshot TEXT NOT NULL,
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'ASKED' CHECK (status IN ('ASKED','ACCEPTED','APPROVED','REFUSED','REJECTED','CANCELLED')),
+  answer_note TEXT,
+  answered_at TEXT,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decide_note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (staff_id <> with_staff_id)
+);
+CREATE INDEX IF NOT EXISTS ix_shift_swaps_staff ON shift_swaps(staff_id, status);
+CREATE INDEX IF NOT EXISTS ix_shift_swaps_with ON shift_swaps(with_staff_id, status);
 -- Messages and requests between people. Only the members of a conversation can read it.
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY,
