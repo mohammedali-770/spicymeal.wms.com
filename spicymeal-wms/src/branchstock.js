@@ -254,6 +254,7 @@ const MAX_PHOTO_BYTES = 1_500_000, MAX_PHOTOS = 3;
 function photoOwner(db, kind, refId) {
   if (kind === 'RECEIVING') { const o = db.prepare('SELECT branch_id, status FROM orders WHERE id=?').get(refId); return o && { branch_id: o.branch_id, ok: o.status === 'RECEIVED' }; }
   if (kind === 'WASTE') { const w = db.prepare('SELECT branch_id FROM branch_waste WHERE id=?').get(refId); return w && { branch_id: w.branch_id, ok: true }; }
+  if (kind === 'RETURN') { const r = db.prepare('SELECT branch_id FROM branch_returns WHERE id=?').get(refId); return r && { branch_id: r.branch_id, ok: true }; }
   return null;
 }
 

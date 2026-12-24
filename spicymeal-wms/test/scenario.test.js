@@ -3396,7 +3396,10 @@ test('notifications: every approval reaches the right people, and finance ones n
   assert.deepEqual(to(n), ['awjam']);
   assert.match(n[0].body, /quantities were changed/);
   S.acceptOrder(db, mgr, o2.id, { lines: [{ item_id: FF, accepted_quantity: 3 }] });
-  assert.deepEqual(to(fresh()), [], 'only the first answer is announced');
+  n = fresh();
+  assert.deepEqual(to(n), ['awjam'], 'every later change to an accepted order is announced too (Ahmed, 24 Dec 2026)');
+  assert.match(n[0].title, /was changed$/);
+  assert.match(n[0].body, /4→3/);
 });
 
 test('A new recurring payment added by accounts waits for the CFO before any due payment is created', () => {

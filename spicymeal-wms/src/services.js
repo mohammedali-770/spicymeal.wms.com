@@ -288,6 +288,10 @@ function getOrder(db, user, orderId) {
   }), { requested: 0, accepted: 0, received: 0 });
   const discrepancies = o.status === 'RECEIVED'
     ? lines.filter((l) => (l.accepted_quantity ?? 0) !== (l.received_quantity ?? 0)).length : 0;
+  if (discrepancies) { // why an item arrived short, once the manager has said it (asked: it still needs a reason)
+    const why = require('./shortages').forOrder(db, o.id);
+    lines.forEach((l) => { const w = why.get(l.item_id); if (w) Object.assign(l, { short_asked: w.reason ? 0 : 1, short_reason: w.reason, short_note: w.note }); });
+  }
   return { ...o, lines, totals, discrepancies };
 }
 
@@ -295,7 +299,7 @@ function getOrder(db, user, orderId) {
 function branchOrderForDate(db, user, date, source) {
   reqDate(date);
   const wh = sourceId(db, source);
-  const o = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, date, wh);
+  const o = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=? AND urgent=0').get(user.branch_id, date, wh);
   if (!o) return { id: null, order_date: date, warehouse_id: wh, status: null, lines: [] };
   return getOrder(db, user, o.id);
 }
@@ -328,7 +332,7 @@ const orderingClosed = (db, date) => { const d = orderDeadline(db, date); return
 const deadDraft = (db, o) => o.status === 'DRAFT' && (o.order_date < today() || orderingClosed(db, o.order_date));
 
 function openOrderFor(db, branchId, wh) {
-  return db.prepare(`SELECT id, order_date, status FROM orders WHERE branch_id=? AND warehouse_id=? AND status IN ('DRAFT','SUBMITTED')
+  return db.prepare(`SELECT id, order_date, status FROM orders WHERE branch_id=? AND warehouse_id=? AND urgent=0 AND status IN ('DRAFT','SUBMITTED')
     ORDER BY order_date`).all(branchId, wh).find((o) => !deadDraft(db, o));
 }
 
@@ -363,7 +367,7 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
     } else {
       reqDate(date);
       const wh = sourceId(db, source);
-      o = db.prepare('SELECT * FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, date, wh);
+      o = db.prepare('SELECT * FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=? AND urgent=0').get(user.branch_id, date, wh);
       if (o && !OPEN.includes(o.status)) throw conflict(`There is already an order for ${date} (${o.status.toLowerCase()}) — choose another date`);
       if (!o) {
         const open = openOrderFor(db, user.branch_id, wh);
@@ -395,8 +399,47 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
     db.prepare('DELETE FROM order_items WHERE order_id=?').run(o.id);
     const ins = db.prepare('INSERT INTO order_items (order_id, item_id, requested_quantity) VALUES (?,?,?)');
     for (const [itemId, q] of clean) ins.run(o.id, itemId, q);
-    if (submit && o.status === 'DRAFT') db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+    if (submit && o.status === 'DRAFT') {
+      db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+      require('./orderalerts').newOrder(db, user, o.id);
+    }
     return getOrder(db, user, o.id);
+  });
+}
+
+// A second order on the same day, when something ran out: sent at once, with the reason, even after the ordering time.
+// One urgent order a day per branch (factory and warehouse items together, split by source like the day's order).
+// The manager accepts or rejects it like any order.
+function saveUrgentOrder(db, user, { date, reason, lines }) {
+  reqDate(date);
+  const why = String(reason || '').trim();
+  if (!why) throw bad('Write why this order cannot wait for tomorrow');
+  const items = itemsById(db);
+  const bySrc = new Map();
+  for (const l of arr(lines)) {
+    const q = qty(l.quantity);
+    if (q <= 0) continue;
+    const it = items.get(id(l.item_id, 'item'));
+    if (!it || !it.active || !it.orderable) throw bad('Unknown or inactive item');
+    if (!bySrc.has(it.warehouse_id)) bySrc.set(it.warehouse_id, new Map());
+    bySrc.get(it.warehouse_id).set(it.id, q);
+  }
+  if (!bySrc.size) throw bad('Enter at least one quantity');
+  return db.tx(() => {
+    assertOpen(db, date);
+    const had = db.prepare("SELECT id FROM orders WHERE branch_id=? AND order_date=? AND urgent=1 AND status<>'REJECTED'").get(user.branch_id, date);
+    if (had) throw conflict(`You already sent an urgent order for ${date}. Only one urgent order a day is allowed`);
+    const ids = [];
+    for (const [wh, clean] of bySrc) {
+      const oid = Number(db.prepare("INSERT INTO orders (branch_id, warehouse_id, order_date, status, created_by, created_at, submitted_at, urgent, urgent_reason) VALUES (?,?,?,'SUBMITTED',?,?,?,1,?)")
+        .run(user.branch_id, wh, date, user.id, now(), now(), why.slice(0, 300)).lastInsertRowid);
+      const ins = db.prepare('INSERT INTO order_items (order_id, item_id, requested_quantity) VALUES (?,?,?)');
+      for (const [itemId, q] of clean) ins.run(oid, itemId, q);
+      audit(db, user, 'URGENT_ORDER', 'order', oid, `Urgent order #${oid} for ${date}: ${why.slice(0, 200)}`);
+      require('./orderalerts').newOrder(db, user, oid);
+      ids.push(oid);
+    }
+    return { ids, orders: ids.map((x) => getOrder(db, user, x)) };
   });
 }
 
@@ -424,7 +467,7 @@ function branchDayOrder(db, user, date) {
   reqDate(date);
   const closed = orderingClosed(db, date);
   const parts = listSources(db).map((src) => {
-    const row = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, date, src.id);
+    const row = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=? AND urgent=0').get(user.branch_id, date, src.id);
     const order = row ? getOrder(db, user, row.id) : null;
     let editable = !closed && date >= today(), reason = closed ? 'Ordering for this day is closed' : null;
     if (order && !(OPEN.includes(order.status) && !order.too_late)) { editable = false; reason = order.too_late ? 'Too late to send' : `Already ${order.status.toLowerCase()}`; }
@@ -446,7 +489,7 @@ function dayOrderDates(db, user) {
   for (let i = 0; i <= 7; i++) {
     const d = addDays(t, i);
     if (orderingClosed(db, d)) continue;
-    const there = db.prepare('SELECT id, order_date, status FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o));
+    const there = db.prepare('SELECT id, order_date, status FROM orders WHERE branch_id=? AND order_date=? AND urgent=0').all(user.branch_id, d).filter((o) => !deadDraft(db, o));
     if (!there.length && busy.length < srcs.length) free.push(d);
   }
   return { free_dates: free, suggested_date: free[0] || null, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])) };
@@ -510,7 +553,7 @@ function listOrders(db, user, { date, from, to, branch_id, status, diff, source 
   }
   if (user.role !== 'BRANCH') where.push("o.status <> 'DRAFT'");
   const rows = db.prepare(`SELECT * FROM (
-    SELECT o.id, o.order_date, o.status, o.submitted_at, o.accepted_at, o.branch_id, b.branch_name, b.branch_code,
+    SELECT o.id, o.order_date, o.status, o.submitted_at, o.accepted_at, o.branch_id, b.branch_name, b.branch_code, o.urgent, o.urgent_reason,
            o.warehouse_id, w.name AS source_name, w.code AS source_code,
            (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT DISTINCT d.name FROM order_sections s JOIN drivers d ON d.id=s.driver_id WHERE s.order_id=o.id ORDER BY d.name)) AS driver_name,
            COUNT(oi.id) AS line_count,
@@ -521,7 +564,7 @@ function listOrders(db, user, { date, from, to, branch_id, status, diff, source 
     FROM orders o JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
     LEFT JOIN order_items oi ON oi.order_id=o.id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-    GROUP BY o.id, b.id, w.id) x ${diff === '1' ? 'WHERE discrepancies > 0' : ''} ORDER BY order_date DESC, branch_code, warehouse_id`).all(...p);
+    GROUP BY o.id, b.id, w.id) x ${diff === '1' ? 'WHERE discrepancies > 0' : ''} ORDER BY order_date DESC, branch_code, urgent, warehouse_id`).all(...p);
   if (user.role === 'BRANCH') rows.forEach((r) => { if (!COMMITTED.includes(r.status)) r.accepted_total = null; r.too_late = deadDraft(db, r) ? 1 : 0; });
   return rows;
 }
@@ -600,7 +643,10 @@ function acceptOrder(db, user, orderId, { lines, version }) {
       .map((x) => ({ item: codeOf(x.e.item_id), requested: x.e.requested_quantity, from: first ? null : x.oldQ, to: x.newQ }));
     if (first) audit(db, user, 'ORDER_ACCEPTED', 'order', orderId, `Accepted order #${orderId}${rejected ? ' after rejecting it' : ''}${diffs.length ? ` (${diffs.length} line(s) changed from requested)` : ''}`, diffs.length ? diffs : undefined);
     if (first) tellOrderBranch(db, user, o.branch_id, orderId, `Your order #${orderId} for ${o.order_date} was accepted`, diffs.length ? 'Some quantities were changed — open it to see them.' : null);
-    else if (changes) audit(db, user, 'ORDER_REVISED', 'order', orderId, `Changed accepted quantities on order #${orderId}: ` + diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', '), diffs);
+    else if (changes) {
+      audit(db, user, 'ORDER_REVISED', 'order', orderId, `Changed accepted quantities on order #${orderId}: ` + diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', '), diffs);
+      tellOrderBranch(db, user, o.branch_id, orderId, `Your order #${orderId} for ${o.order_date} was changed`, diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', '));
+    }
     const out = getOrder(db, user, orderId);
     out.changes = changes;
     out.negative_stock = out.lines.filter((l) => l.stock < 0).map((l) => ({ item_code: l.item_code, item_name: l.item_name, stock: l.stock }));
@@ -614,7 +660,7 @@ function acceptOrder(db, user, orderId, { lines, version }) {
 // Tell the people of a branch what happened to their order.
 function tellOrderBranch(db, user, branchId, orderId, title, body) {
   const N = require('./notify');
-  N.notify(db, N.roleUsers(db, 'BRANCH', { branch_id: branchId }), { kind: 'REQUEST_UPDATE', title, body, link: `#/orders/${orderId}` }, user);
+  N.notify(db, N.roleUsers(db, 'BRANCH', { branch_id: branchId }), { kind: 'REQUEST_UPDATE', title, body, link: orderId ? `#/orders/${orderId}` : '#/stock?tab=returns' }, user || undefined);
 }
 
 function rejectOrder(db, user, orderId, { reason }) {
@@ -745,7 +791,11 @@ function refreshOrderStatus(db, user, orderId) {
   if (allDelivered && !o.delivered_at) db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(last('delivered_at'), user.id, orderId);
   if (o.status === 'RECEIVED' || o.status === 'DISPATCHED') return;
   const status = rows.every((r) => r.loaded_at) ? 'DISPATCHED' : rows.every((r) => r.driver_id) ? 'ASSIGNED' : 'ACCEPTED';
-  if (status === 'DISPATCHED') db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+  if (status === 'DISPATCHED') {
+    db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+    const o2 = db.prepare('SELECT branch_id, order_date FROM orders WHERE id=?').get(orderId);
+    tellOrderBranch(db, user, o2.branch_id, orderId, `Your order #${orderId} for ${o2.order_date} is on its way`, 'Confirm what you receive when the car arrives.');
+  }
   else if (status !== o.status) db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, orderId);
 }
 
@@ -1018,6 +1068,8 @@ function confirmReceiving(db, user, orderId, { lines, notes }) {
     const diffs = expected.filter((e) => input.get(e.item_id) !== e.accepted_quantity)
       .map((e) => ({ item: items.get(e.item_id).item_code, sent: e.accepted_quantity, received: input.get(e.item_id) }));
     audit(db, user, 'BRANCH_RECEIVED', 'order', orderId, `Branch confirmed receiving of order #${orderId}${diffs.length ? ' — differences: ' + diffs.map((d) => `${d.item} ${d.sent}→${d.received}`).join(', ') : ''}`, diffs.length ? diffs : undefined);
+    require('./shortages').report(db, user, o, expected.filter((e) => input.get(e.item_id) < e.accepted_quantity)
+      .map((e) => ({ item_id: e.item_id, sent: e.accepted_quantity, received: input.get(e.item_id) })));
     // Rule 4: no inventory transaction on branch receiving.
     return getOrder(db, user, orderId);
   });
@@ -1354,7 +1406,7 @@ function acceptedReport(db, user, { branch_id, from, to, source }) {
 function branchHome(db, user) {
   const d = today();
   const todayOrders = listSources(db).map((src) => {
-    const o = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, d, src.id);
+    const o = db.prepare('SELECT id FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=? AND urgent=0').get(user.branch_id, d, src.id);
     return { source: src, order: o ? getOrder(db, user, o.id) : null };
   });
   const lastAccepted = db.prepare(`SELECT id FROM orders WHERE branch_id=? AND status IN (${IN(COMMITTED)}) ORDER BY order_date DESC LIMIT 1`).get(user.branch_id, ...COMMITTED);
@@ -1410,6 +1462,8 @@ function managerHome(db, user) {
       expiring: expiringStock(db, user).length,
       receiving_differences: count(`SELECT COUNT(DISTINCT r.order_id) n FROM receivings r JOIN receiving_items ri ON ri.receiving_id=r.id
         JOIN orders o ON o.id=r.order_id WHERE o.warehouse_id=? AND ri.received_quantity<>ri.accepted_quantity AND o.order_date >= date(?, '-14 days')`, wh, d),
+      short_unexplained: require('./shortages').waitingCount(db, wh),
+      returns_waiting: require('./branchreturns').waitingCount(db, wh),
       branches_not_submitted: count("SELECT COUNT(*) n FROM branches b WHERE b.active=1 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.branch_id=b.id AND o.warehouse_id=? AND o.order_date=? AND o.status<>'DRAFT')", wh, d),
     },
     alerts, discrepancies,
@@ -1593,7 +1647,7 @@ module.exports = {
   money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
-  getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
+  getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder, saveUrgentOrder, tellOrderBranch,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,
   confirmReceiving, cancelLateOrder, awaitingDispatch, listSuppliers, supplierReceipt, listReceipts, confirmStockCount, listStockCounts,

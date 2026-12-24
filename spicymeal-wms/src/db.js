@@ -79,8 +79,13 @@ CREATE TABLE IF NOT EXISTS orders (
   dispatched_by INTEGER REFERENCES users(id),
   delivered_at TEXT,
   delivered_by INTEGER REFERENCES users(id),
-  UNIQUE (branch_id, order_date, warehouse_id)
+  urgent INTEGER NOT NULL DEFAULT 0,          -- a second order of the day, sent with a reason after the normal one (src/orderalerts.js)
+  urgent_reason TEXT,
+  reminded_at TEXT,                            -- the manager was reminded that this order still waits for a decision
+  evening_reminded_at TEXT                     -- the branch was reminded in the evening that this delivery is not confirmed
 );
+-- one normal order per branch, day and source; urgent orders are outside this rule (one urgent order a day per branch, checked in code)
+CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_day ON orders(branch_id, order_date, warehouse_id) WHERE urgent=0;
 CREATE INDEX IF NOT EXISTS ix_orders_date ON orders(order_date);
 CREATE INDEX IF NOT EXISTS ix_orders_wh ON orders(warehouse_id);
 CREATE INDEX IF NOT EXISTS ix_orders_status ON orders(status);
@@ -140,6 +145,24 @@ CREATE TABLE IF NOT EXISTS receiving_items (
   accepted_quantity INTEGER NOT NULL,
   received_quantity INTEGER NOT NULL CHECK (received_quantity >= 0)
 );
+-- A branch received less than was sent: one row per short item. The warehouse or factory manager chooses the reason
+-- (src/shortages.js); empty until then. Deliveries received before this table existed have no rows and are not asked about.
+CREATE TABLE IF NOT EXISTS delivery_shortages (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  sent INTEGER NOT NULL,
+  received INTEGER NOT NULL,
+  reported_at TEXT NOT NULL,
+  reason TEXT CHECK (reason IS NULL OR reason IN ('LOADING','DRIVER','DAMAGED','COUNTING')),
+  note TEXT,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  UNIQUE (order_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_delivery_shortages_wh ON delivery_shortages(warehouse_id, reported_at);
 CREATE TABLE IF NOT EXISTS supplier_receipts (
   id INTEGER PRIMARY KEY,
   supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
@@ -575,10 +598,34 @@ CREATE TABLE IF NOT EXISTS branch_transfer_items (
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   UNIQUE (transfer_id, item_id)
 );
+-- Goods a branch sends back to the warehouse or factory (src/branchreturns.js). The branch starts it with the reason and
+-- photos (attachments, kind RETURN); the manager confirms what arrived, which puts it back into stock (stock_adjustments BRANCH_RETURN).
+CREATE TABLE IF NOT EXISTS branch_returns (
+  id INTEGER PRIMARY KEY,
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  status TEXT NOT NULL CHECK (status IN ('SENT','RECEIVED','REFUSED','CANCELLED')),
+  reason TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decide_note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_branch_returns ON branch_returns(warehouse_id, status);
+CREATE TABLE IF NOT EXISTS branch_return_items (
+  id INTEGER PRIMARY KEY,
+  return_id INTEGER NOT NULL REFERENCES branch_returns(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  received_quantity INTEGER CHECK (received_quantity IS NULL OR received_quantity >= 0),
+  UNIQUE (return_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('RECEIVING','WASTE')),
-  ref_id INTEGER NOT NULL,                     -- order id (RECEIVING) or branch_waste id (WASTE)
+  kind TEXT NOT NULL CHECK (kind IN ('RECEIVING','WASTE','RETURN')),
+  ref_id INTEGER NOT NULL,                     -- order id (RECEIVING), branch_waste id (WASTE) or branch_returns id (RETURN)
   file_name TEXT NOT NULL,                     -- inside the uploads folder next to the database
   mime TEXT NOT NULL,
   size INTEGER NOT NULL,
@@ -2646,6 +2693,7 @@ const LATE_COLUMNS = {
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
+  orders: ['urgent INTEGER NOT NULL DEFAULT 0', 'urgent_reason TEXT', 'reminded_at TEXT', 'evening_reminded_at TEXT'],   // see the orders table
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
@@ -2695,6 +2743,28 @@ function migrateUserRoles(db) {
     db.exec('PRAGMA foreign_keys = ON');
   }
   if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Database upgrade (users roles) failed foreign key check');
+}
+
+// A table whose rule changed (the one-order-a-day key of orders, the kinds of attachments) is rebuilt from the current
+// SCHEMA with every row copied; other tables keep pointing at it by name. Nothing is lost: only a constraint changes.
+function rebuildTable(db, name) {
+  const want = SCHEMA.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
+  const cols = db.prepare(`PRAGMA table_info(${name})`).all().map((c) => c.name).filter((c) => new RegExp(`\\n  ${c} `).test(want)).join(', ');
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    transaction(db)(() => {
+      db.exec(`${want.replace(`CREATE TABLE IF NOT EXISTS ${name} (`, `CREATE TABLE ${name}_new (`)}
+        INSERT INTO ${name}_new (${cols}) SELECT ${cols} FROM ${name};
+        DROP TABLE ${name};
+        ALTER TABLE ${name}_new RENAME TO ${name};`);
+    });
+  } finally { db.exec('PRAGMA foreign_keys = ON'); }
+  if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error(`Database upgrade (${name}) failed foreign key check`);
+}
+function relaxOldRules(db) {
+  const sqlOf = (t) => db.prepare("SELECT sql FROM sqlite_master WHERE name=?").get(t)?.sql || '';
+  if (/UNIQUE \(branch_id, order_date, warehouse_id\)/.test(sqlOf('orders'))) rebuildTable(db, 'orders');   // urgent orders: a second order on the same day
+  if (!sqlOf('attachments').includes("'RETURN'")) rebuildTable(db, 'attachments');                            // photos on a return to the warehouse
 }
 
 // v6: the administrator account (users, branches, items and settings are managed in the app).
@@ -2897,6 +2967,8 @@ function openDb(file) {
   if (existing && ensureLateColumns(db)) migrated = true;
   db.exec(SCHEMA);
   ensureLateColumns(db);
+  relaxOldRules(db);
+  db.exec(SCHEMA); // the indexes of a rebuilt table
   db.exec('CREATE INDEX IF NOT EXISTS ix_custrec_bankline ON cust_receipts(bank_line_id)');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_maint_asset_code ON maint_assets(code)');
   require('./lwstore').ensure(db);   // shared LazyWait orders store (Sales Intelligence, Delivery drivers, Customer insights)

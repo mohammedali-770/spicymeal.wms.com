@@ -11,6 +11,7 @@ const fmtDate = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}
 const dayOf = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 10) : '');
 const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const STATUS_LABEL = { DRAFT: 'Draft', SUBMITTED: 'Submitted', ACCEPTED: 'Accepted', ASSIGNED: 'Assigned', DISPATCHED: 'Dispatched', RECEIVED: 'Received', REJECTED: 'Rejected' };
+const urgentBadge = (o) => (o?.urgent ? ' <span class="badge b-URGENT">Urgent</span>' : '');
 const badge = (s, diffs = 0) => (!s ? '<span class="badge">Not started</span>'
   : s === 'RECEIVED' && diffs > 0 ? `<span class="badge b-DIFF">Received · ${diffs} difference${diffs > 1 ? 's' : ''}</span>`
     : `<span class="badge b-${esc(s)}">${esc(STATUS_LABEL[s] || s)}</span>`);
@@ -139,7 +140,7 @@ const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.ware
 
 const NAV = {
   BRANCH: [['#/home', 'Overview', 'home'], ['#/order', 'Daily Order', 'order'], ['#/receiving', 'Receiving', 'check'], ['#/orders', 'My Orders', 'list'], ['#/stock', 'Stock & Waste', 'box'], ['#/maintenance', 'Maintenance', 'tool']],
-  WAREHOUSE_MANAGER: [['#/home', 'Overview', 'home'], ['#/orders', 'Daily Orders', 'order'], ['#/picking', 'Drivers & Picking', 'truck'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/supplier', 'Supplier Receiving', 'inbox'], ['#/inventory', 'Inventory', 'box'], ['#/count', 'Stock Count', 'count'], ['#/expiry', 'Expiry Dates', 'clock'], ['#/adjust', 'Write-offs & Returns', 'tag'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/report', 'Accepted Report', 'report'], ['#/maintenance', 'Maintenance', 'tool']],
+  WAREHOUSE_MANAGER: [['#/home', 'Overview', 'home'], ['#/orders', 'Daily Orders', 'order'], ['#/picking', 'Drivers & Picking', 'truck'], ['#/short-deliveries', 'Short Deliveries', 'cut'], ['#/returns', 'Branch Returns', 'inbox'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/supplier', 'Supplier Receiving', 'inbox'], ['#/inventory', 'Inventory', 'box'], ['#/count', 'Stock Count', 'count'], ['#/expiry', 'Expiry Dates', 'clock'], ['#/adjust', 'Write-offs & Returns', 'tag'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/report', 'Accepted Report', 'report'], ['#/maintenance', 'Maintenance', 'tool']],
   ACCOUNTANT: [['#/home', 'Overview', 'home'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Closings (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-bills', 'Maintenance Bills', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
   CFO: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/till-watch', 'Tills & Licences', 'tool'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-costs', 'Maintenance Costs', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
   DRIVER: [['#/home', 'Today', 'truck'], ['#/tasks', 'My Tasks', 'check'], ['#/maintenance', 'Maintenance', 'tool']],
@@ -155,8 +156,8 @@ const NAV = {
 };
 
 const ROUTES = {
-  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
-  WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, quotes: Quotes, 'quotes/new': QuoteNew, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, adjust: StockAdjustments, 'direct-sales': DirectSales, 'direct-sales/new': DirectSaleNew, 'direct-sales/:id': DirectSaleView, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
+  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/urgent': UrgentOrder, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
+  WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, 'short-deliveries': ShortDeliveries, returns: ManagerReturns, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, quotes: Quotes, 'quotes/new': QuoteNew, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, adjust: StockAdjustments, 'direct-sales': DirectSales, 'direct-sales/new': DirectSaleNew, 'direct-sales/:id': DirectSaleView, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   ACCOUNTANT: null, CFO: null,
   DRIVER: { home: DriverToday, tasks: DriverTasks, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   MAINT_SUPERVISOR: { home: SupHome, jobs: Jobs, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, schedules: Schedules, documents: Documents, assets: Assets, 'assets/:id': AssetDetail, 'asset-labels': AssetLabels, technicians: Technicians, 'maint-costs': MaintCosts, account: Account },
@@ -1010,9 +1011,9 @@ async function OrderDetail(main, { id }) {
   const role = state.me.role;
   const editable = role === 'WAREHOUSE_MANAGER' && (['SUBMITTED', 'ACCEPTED', 'ASSIGNED'].includes(o.status) || o.status === 'REJECTED' && o.order_date >= state.me.today);
   const back = role === 'BRANCH' ? '#/orders' : isFin() ? '#/summary' : `#/orders?date=${o.order_date}`;
-  main.innerHTML = head(`${esc(o.branch_name)} — ${fmtDate(o.order_date)} ${badge(o.status, o.discrepancies)}`, `${srcTag(o.source_code, o.source_name)} Order #${o.id} · ${esc(o.branch_code)}`,
+  main.innerHTML = head(`${esc(o.branch_name)} — ${fmtDate(o.order_date)} ${badge(o.status, o.discrepancies)}${urgentBadge(o)}`, `${srcTag(o.source_code, o.source_name)} Order #${o.id} · ${esc(o.branch_code)}`,
     `<a class="btn" href="${back}" ${isFin() ? 'data-back' : ''}>Back</a>${role === 'BRANCH' && o.status === 'DISPATCHED' ? `<a class="btn primary" href="#/receive/${o.id}">Confirm receiving</a>` : ''}${role === 'BRANCH' && ['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `<a class="btn primary" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue editing' : 'Edit order'}</a>` : ''}`)
-    + `<div class="stack"><div class="card card-b">${lifecycle(o)}</div>${carsCard(o)}<div id="lines"></div></div>`;
+    + `<div class="stack">${o.urgent ? `<div class="note warn"><b>Urgent order.</b> <span>Why it could not wait:</span> <span data-noi18n>${esc(o.urgent_reason || '')}</span></div>` : ''}<div class="card card-b">${lifecycle(o)}</div>${carsCard(o)}<div id="lines"></div></div>`;
   if (editable) return ManagerReview(main, o);
   if (role === 'BRANCH' && o.status === 'SUBMITTED' && o.order_date < state.me.today) {
     $('.stack', main).insertAdjacentHTML('afterbegin', '<div class="note warn row"><div class="grow"><b>Nobody accepted or rejected this order in time.</b> <span>Cancel it to send a new order.</span></div><button class="btn" id="olate">Cancel this order</button></div>');
@@ -1030,13 +1031,16 @@ async function OrderDetail(main, { id }) {
   }
   const showAcc = o.status !== 'DRAFT' && o.status !== 'SUBMITTED' && o.status !== 'REJECTED';
   const showRec = o.status === 'RECEIVED';
+  if (role === 'WAREHOUSE_MANAGER' && o.lines.some((l) => l.short_asked)) {
+    $('.stack', main).insertAdjacentHTML('afterbegin', '<div class="note warn row"><b class="grow">Some items arrived short. Choose the reason for each.</b><a class="btn primary" href="#/short-deliveries">Choose the reasons</a></div>');
+  }
   $('#lines', main).innerHTML = `<div class="card"><div class="card-h"><h3>Items</h3>
     ${o.discrepancies ? `<span class="badge b-REJECTED">${o.discrepancies} receiving difference${o.discrepancies > 1 ? 's' : ''}</span>` : ''}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th class="num">Requested</th>
     ${showAcc ? '<th class="num">Accepted</th>' : ''}${showRec ? '<th class="num">Received</th><th class="num">Difference</th>' : ''}</tr></thead>
     <tbody>${o.lines.map((l) => {
       const diff = showRec ? (l.received_quantity ?? 0) - (l.accepted_quantity ?? 0) : 0;
-      return `<tr class="${diff ? 'flag' : ''} ${showAcc && !l.accepted_quantity ? 'dim' : ''}"><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td>
+      return `<tr class="${diff ? 'flag' : ''} ${showAcc && !l.accepted_quantity ? 'dim' : ''}"><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}${shortWhy(l)}</td>
       <td class="num">${n0(l.requested_quantity)}</td>${showAcc ? `<td class="num"><b>${n0(l.accepted_quantity)}</b></td>` : ''}
       ${showRec ? `<td class="num">${n0(l.received_quantity)}</td><td class="num ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${diff ? (diff > 0 ? '+' : '') + diff : '—'}</td>` : ''}</tr>`;
     }).join('')}</tbody>
@@ -1184,14 +1188,56 @@ async function BranchOrder(main) {
     </div></div>`;
   };
   main.innerHTML = head('Daily Order', `${esc(state.me.branch_name)} · orders you can still change`,
-    '<button class="btn primary lg" id="start">+ Start new order</button>') + `<div class="stack">
+    '<button class="btn lg" id="urgent">Urgent order</button><button class="btn primary lg" id="start">+ Start new order</button>') + `<div class="stack">
     ${days.size ? [...days].map(dayCard).join('')
     : '<div class="card empty" style="padding:48px 16px"><p style="font-size:16px;margin:0 0 14px">No open orders.</p><button class="btn primary lg" id="start2">+ Start new order</button></div>'}
     <div class="note">Order factory and warehouse items together in one list. When you send it, the factory part goes to the factory manager and the warehouse part to the warehouse manager.
       Each part can be changed until its manager accepts it, then it moves to <a href="#/orders">My Orders</a>.</div></div>`;
   const start = () => { location.hash = '#/order/new'; };
   $('#start', main).onclick = start;
+  $('#urgent', main).onclick = () => { location.hash = '#/order/urgent'; };
   if ($('#start2', main)) $('#start2', main).onclick = start;
+}
+
+// A second order on the same day, when something ran out: only when it cannot wait, with the reason. One a day.
+async function UrgentOrder(main) {
+  const srcs = await sources();
+  const lists = await Promise.all(srcs.map((s) => items(s.id)));
+  const all = lists.flat();
+  main.innerHTML = head('Urgent order', `${esc(state.me.branch_name)} · only when something ran out and cannot wait for the next order`, '<a class="btn" href="#/order">Back</a>') + `<div class="stack">
+    <div class="note warn">One urgent order a day. It goes straight to the manager, who accepts or rejects it, even after the ordering time has passed. Write why it cannot wait.</div>
+    <div class="card card-b"><label class="f">Why it cannot wait<textarea class="input" id="ureason" rows="2" required placeholder="e.g. Chicken ran out at 3 pm, Friday night ahead"></textarea></label></div>
+    <div class="card"><div class="card-h no-print"><input class="input grow" id="search" placeholder="Search item or code… / بحث" style="min-width:180px"></div>
+    <div class="order-list">${srcs.map((s, k) => `<div class="part"><div class="cat src-head"><span>${srcTag(s.code, s.name)} ${esc(srcLabel(s.code, s.name))} items</span></div>
+      ${categoriesOf(lists[k]).map((c) => `<div class="grp"><div class="cat"><span>${esc(c)}</span></div>${lists[k].filter((i) => i.category === c).map((i) => `<div class="irow" data-id="${i.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
+        ${withPic(i, `<div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div>`)}
+        <div class="stepper"><button type="button" data-d="-1" aria-label="Less">−</button><input class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="${esc(i.item_name)} quantity"><button type="button" data-d="1" aria-label="More">+</button></div></div>`).join('')}</div>`).join('')}</div>`).join('')}</div></div></div>
+    <div class="actionbar"><div class="grow" id="sum"></div><button class="btn primary lg" id="usend" disabled>Send urgent order</button></div>`;
+  const read = () => {
+    const lines = []; let bad = 0;
+    for (const r of $$('.irow', main)) {
+      const inp = $('.qty', r), s = inp.value.trim(), v = s === '' ? 0 : Number(s), ok = Number.isInteger(v) && v >= 0;
+      inp.classList.toggle('err', !ok); r.classList.toggle('has', ok && v > 0);
+      if (!ok) bad++; else if (v > 0) lines.push({ item_id: Number(r.dataset.id), quantity: v });
+    }
+    $('#sum', main).innerHTML = bad ? '<span class="note bad">Fix invalid quantities (whole numbers only)</span>' : `<b>${lines.length}</b> item${lines.length === 1 ? '' : 's'} · <b>${lines.reduce((a, l) => a + l.quantity, 0)} units</b>`;
+    $('#usend', main).disabled = !!bad || !lines.length;
+    return lines;
+  };
+  main.addEventListener('input', (e) => { if (e.target.matches('.qty')) { state.dirty = true; read(); } if (e.target.id === 'search') { const s = e.target.value.trim().toLowerCase(); for (const r of $$('.irow', main)) r.hidden = s && !r.dataset.s.includes(s); for (const g of $$('.grp', main)) g.hidden = !$$('.irow', g).some((r) => !r.hidden); } });
+  main.addEventListener('click', async (e) => {
+    const d = e.target.dataset.d;
+    if (d) { const inp = $('.qty', e.target.closest('.stepper')); inp.value = Math.max(0, (Number(inp.value) || 0) + Number(d)) || ''; state.dirty = true; read(); return; }
+    if (e.target.id !== 'usend') return;
+    const lines = read(), reason = $('#ureason', main).value.trim();
+    if (!reason) { $('#ureason', main).focus(); return toast('Write why this order cannot wait for tomorrow', true); }
+    const ok = await modal({ title: 'Send this urgent order?', ok: 'Send urgent order', body: `<p>${esc(reason)}</p><table class="t"><tbody>${lines.map((l) => { const it = all.find((x) => x.id === l.item_id); return `<tr><td>${esc(it.item_name)} <span class="ar">${esc(it.item_name_ar || '')}</span></td><td class="num"><b>${l.quantity}</b></td></tr>`; }).join('')}</tbody></table>` });
+    if (!ok) return;
+    await busy(e.target, async () => {
+      await api('POST', '/api/branch/urgent-order', { date: state.me.today, reason, lines });
+      state.dirty = false; toast('Urgent order sent to the manager'); location.hash = '#/orders';
+    });
+  });
 }
 
 // One order for a day, factory and warehouse items in one list: #/order/new[?date=], #/order/day/:date, or #/order/:id (opens its day).
@@ -1339,7 +1385,7 @@ async function BranchOrders(main) {
   const rows = await GET('/api/orders');
   main.innerHTML = head('My Orders', 'Requested, accepted and received quantities') + `<div class="card"><div class="tbl-wrap"><table class="t">
     <thead><tr><th>Date</th><th>From</th><th>Status</th><th class="num">Items</th><th class="num">Requested</th><th class="num">Accepted</th><th class="num">Received</th><th></th></tr></thead>
-    <tbody>${rows.map((r) => `<tr class="click" data-href="#/orders/${r.id}"><td><b>${fmtDate(r.order_date)}</b></td><td>${srcTag(r.source_code, r.source_name)}</td><td>${badge(r.status, r.discrepancies)}</td>
+    <tbody>${rows.map((r) => `<tr class="click" data-href="#/orders/${r.id}"><td><b>${fmtDate(r.order_date)}</b></td><td>${srcTag(r.source_code, r.source_name)}</td><td>${badge(r.status, r.discrepancies)}${urgentBadge(r)}</td>
       <td class="num">${r.line_count}</td><td class="num">${n0(r.requested_total)}</td><td class="num">${n0(r.accepted_total)}</td>
       <td class="num">${r.status === 'RECEIVED' ? n0(r.received_total) : '—'}</td>
       <td>${r.status === 'DISPATCHED' ? `<a class="btn sm primary" href="#/receive/${r.id}">Receive</a>` : ''}</td></tr>`).join('')
@@ -1432,6 +1478,8 @@ async function ManagerHome(main) {
       ${tile(c.waiting_dispatch, 'Waiting for dispatch', '#/picking', true)}
       ${tile(c.waiting_receiving, 'Waiting for branch receiving', '#/orders?status=DISPATCHED')}
       ${tile(c.receiving_differences, 'Received with differences (14 days)', '#/orders?status=RECEIVED&diff=1', true)}
+      ${tile(c.short_unexplained, 'Short items without a reason', '#/short-deliveries', true)}
+      ${tile(c.returns_waiting, 'Returns from branches to confirm', '#/returns', true)}
       ${tile(c.branches_not_submitted, 'Branches not ordered today', `#/orders?date=${h.today}`)}
       ${tile(c.to_reorder, 'Items to reorder', '#/inventory?filter=reorder', true)}
       ${tile(c.expiring, 'Expired or expiring this week', '#/expiry', true)}
@@ -1466,7 +1514,7 @@ async function ManagerOrders(main, _p, query) {
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Branch</th><th>Date</th><th>Status</th><th class="num">Lines</th><th class="num">Requested</th><th class="num">Accepted</th><th class="num">Received</th><th>Driver</th><th></th></tr></thead>
       <tbody>${rows.map((r) => `<tr class="click" data-href="#/orders/${r.id}"><td><b>${esc(r.branch_name)}</b> <span class="code">${esc(r.branch_code)}</span></td>
-        <td>${fmtDate(r.order_date)}</td><td>${badge(r.status, r.discrepancies)}</td><td class="num">${r.line_count}</td><td class="num">${n0(r.requested_total)}</td>
+        <td>${fmtDate(r.order_date)}</td><td>${badge(r.status, r.discrepancies)}${urgentBadge(r)}</td><td class="num">${r.line_count}</td><td class="num">${n0(r.requested_total)}</td>
         <td class="num">${r.accepted_at ? n0(r.accepted_total) : '—'}</td><td class="num">${r.status === 'RECEIVED' ? n0(r.received_total) : '—'}</td>
         <td>${esc(r.driver_name || '')}</td><td>${r.status === 'SUBMITTED' ? '<span class="btn sm primary">Review</span>' : ''}</td></tr>`).join('')
         || '<tr><td colspan="9" class="empty">No orders match these filters.</td></tr>'}</tbody></table></div></div>
