@@ -6267,6 +6267,8 @@ const AR = {
 const CR_VERB = { 'adjust the amount of': 'تعديل مبلغ', 'reverse a payment on': 'عكس دفعة على', cancel: 'إلغاء', 'change the details of': 'تغيير بيانات',
   'switch off': 'إيقاف', 'switch on again': 'إعادة تشغيل', 'change the cost-center split of': 'تغيير توزيع مراكز التكلفة لـ', 'add the new recurring payment': 'إضافة الدفعة المتكررة الجديدة' };
 const CR_VERB_RE = '(adjust the amount of|reverse a payment on|cancel|change the details of|switch off|switch on again|change the cost-center split of|add the new recurring payment)';
+// Lines of the change records (filled by i18n-audit.js). Read whole, before anything splits a line at a dash or a full stop.
+const AUDIT_RULES = [];
 const AR_RULES = [
   [/^Excel shortened the (.+?) \((.+)\): format that column as text and type it again$/, (m) => `اختصر إكسل ${look(m[1]) || look(m[1][0].toUpperCase() + m[1].slice(1)) || m[1]} (${m[2]}): اجعل تنسيق العمود نصًا واكتبه من جديد`],
   [/^The IBAN is not correct: (.+)$/, (m) => `الآيبان غير صحيح: ${m[1]}`],
@@ -6626,6 +6628,7 @@ function look(k) {
   const nums = [];
   const tpl = k.replace(/\d+(?:[.,]\d+)*/g, (m) => { nums.push(m); return '{n}'; });
   if (nums.length && Object.prototype.hasOwnProperty.call(AR, tpl)) { let i = 0; return AR[tpl].replace(/\{n\}/g, () => nums[i++] ?? ''); }
+  for (const [re, fn] of AUDIT_RULES) { const m = k.match(re); if (m) return fn(m); }
   // "A — B" where both halves are known: before the rules, so a rule that cuts at a full stop cannot split B in two
   for (const sep of [' — ', ' · ']) {
     if (!k.includes(sep)) continue;

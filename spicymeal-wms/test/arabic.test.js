@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const PUB = path.join(__dirname, '..', 'public');
 const read = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
 const ctx = vm.createContext({ localStorage: { getItem: () => 'ar' }, document: { documentElement: {}, addEventListener() {} }, window: {}, navigator: {} });
-vm.runInContext(`${read('i18n.js').split('function translateNode(')[0]}\n${read('i18n-people.js').replace("'use strict';", '')}\n;globalThis.__tr = tr; globalThis.__AR = AR;`, ctx);
+vm.runInContext(`${read('i18n.js').split('function translateNode(')[0]}\n${read('i18n-people.js').replace("'use strict';", '')}\n${read('i18n-audit.js').replace("'use strict';", '')}\n;globalThis.__tr = tr; globalThis.__AR = AR;`, ctx);
 const tr = ctx.__tr;
 
 test('arabic: the fixed text of every screen is translated in full', () => {
