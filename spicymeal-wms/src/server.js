@@ -860,6 +860,7 @@ route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
 route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
 route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
 route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
+route('GET', '/api/si/losses', SI_SEE, siQ(SIM.losses));
 route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
 route('GET', '/api/si/delivery/driver', SI_SEE, siQ(SIM.driverDays));
 route('GET', '/api/si/customers', SI_SEE, siQ(SIM.customers));

@@ -6854,6 +6854,28 @@ const AR: Record<string, string> = {
   'Enter the fee as a percentage between 0 and 5, such as 0.92': 'أدخل الرسوم كنسبة بين 0 و5، مثل 0.92',
   'Accounts access only': 'صلاحية الحسابات فقط',
   'Invalid month': 'شهر غير صحيح',
+  // Sales Intelligence: the Losses tab
+  'Paid orders with a total of zero after discounts: given free. Tap an order for the zero-total orders of its branch that day.': 'طلبات مدفوعة أصبح إجماليها صفرًا بعد الخصم، أي قُدّمت مجانًا. اضغط على طلب لعرض الطلبات بقيمة صفر لفرعه في ذلك اليوم.',
+  'Cancelled, refunded and zero-total orders': 'الطلبات الملغاة والمرتجعة والطلبات بقيمة صفر',
+  'Value of these orders (SAR)': 'قيمة هذه الطلبات (ريال)',
+  'Share of all orders': 'الحصة من جميع الطلبات',
+  'Paid orders with a total of zero after discounts: given free. Their value is the menu value including VAT.': 'طلبات مدفوعة أصبح إجماليها صفرًا بعد الخصم، أي قُدّمت مجانًا. قيمتها هي قيمة القائمة شاملة الضريبة.',
+  'Trend: cancelled and refunded value': 'الاتجاه: قيمة الملغى والمرتجع',
+  'Cancelled and refunded value (SAR)': 'قيمة الملغى والمرتجع (ريال)',
+  'Cancelled and refunded value': 'قيمة الملغى والمرتجع',
+  'Zero-total orders: menu value incl. VAT (SAR)': 'الطلبات بقيمة صفر: قيمة القائمة شاملة الضريبة (ريال)',
+  'Share of all orders (comparison)': 'الحصة من جميع الطلبات (المقارنة)',
+  'By till or call-center user': 'حسب مستخدم الكاشير أو مركز الاتصال',
+  'The user on the order, as LazyWait recorded it': 'المستخدم المسجّل على الطلب كما ورد في LazyWait',
+  'Mark': 'علامة',
+  'Stands out': 'لافت للنظر',
+  'Share of the branch’s orders': 'الحصة من طلبات الفرع',
+  'Share of the branch’s cancelled, refunded and zero-total orders': 'الحصة من طلبات الفرع الملغاة والمرتجعة وبقيمة صفر',
+  'User names as recorded in LazyWait. A user is marked when their share of the branch’s cancelled, refunded and zero-total orders is at least twice their share of its orders. A mark is a reason to look, with many possible causes (a shift leader who processes every cancellation, a till that takes the app orders); it is not evidence of misuse.': 'أسماء المستخدمين كما سُجّلت في LazyWait. توضع علامة على المستخدم عندما تكون حصته من طلبات الفرع الملغاة والمرتجعة وبقيمة صفر ضعف حصته من طلبات الفرع على الأقل. العلامة سبب للمراجعة ولها أسباب محتملة كثيرة (مشرف وردية ينفّذ كل الإلغاءات، أو كاشير يستقبل طلبات التطبيقات)؛ وليست دليلًا على سوء استخدام.',
+  'of these orders have no user name yet (it comes with the order detail).': 'من هذه الطلبات بلا اسم مستخدم حتى الآن (يأتي مع تفاصيل الطلب).',
+  'Menu value incl. VAT (SAR)': 'قيمة القائمة شاملة الضريبة (ريال)',
+  'No zero-total orders in this period.': 'لا توجد طلبات بقيمة صفر في هذه الفترة.',
+  'Showing the latest': 'المعروض أحدث',
 };
 
 // Translates one phrase. Unknown phrases (such as a new server message) stay in English rather than vanish.
