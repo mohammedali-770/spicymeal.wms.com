@@ -486,7 +486,15 @@ function buildRecurring(ctx) {
   const RC = require('./recurring');
   const AL = require('./allocation');
   const m = AL.maps(db);
-  const subOf = new Map(db.prepare('SELECT id, subcategory_id FROM recurring_payments').all().map((r) => [r.id, r.subcategory_id]));
+  const defs = new Map(db.prepare('SELECT * FROM recurring_payments').all().map((r) => [r.id, r]));
+  // a cost shared over months: one entry at each month's end, out of prepaid expenses (as depreciation does), once that day has come
+  const release = (key, memo, [from, to], notBefore, lines) => {
+    const months = RC.internal.monthsCovered(from, to), parts = lines.map((l) => AL.distribute(l.v, months.map((x) => x.weight)));
+    months.forEach((x, i) => {
+      const date = x.end < notBefore ? notBefore : x.end, total = parts.reduce((s, p) => s + p[i], 0);
+      if (date <= t && total) ctx.add({ source: `${key}:${x.month}`, date, ref: `Prepaid ${x.month}`, memo: `${memo} — cost of ${x.month}`, lines: [...lines.map((l, k) => ({ ...l, v: parts[k][i] })), { a: ctx.acc('PREPAID'), v: -total }] });
+    });
+  };
   const ccBranch = ccBranchMap(db);
   const t = ctx.today;
   for (const o of db.prepare(`${RC.internal.OCC_SELECT} WHERE o.cancelled=0 OR EXISTS (SELECT 1 FROM occurrence_payments p WHERE p.occurrence_id=o.id)`).all()) {
@@ -495,11 +503,23 @@ function buildRecurring(ctx) {
     const when = o.invoice_date || o.due_date;
     if (!o.cancelled && when <= t && o.payable_h > 0) {
       const a = AL.resolve(o, m);
-      const acc = ctx.expAccount(subOf.get(o.recurring_payment_id) ?? o.category_id);
-      const lines = a.slices.filter((x) => x.expense_h).map((x) => ({ a: acc, v: x.expense_h, cc: x.cost_center_id, b: x.cost_center_id ? ccBranch.get(x.cost_center_id) : null }));
-      lines.push({ a: ctx.acc('AP_BILLS'), v: -o.payable_h, p: party });
-      ctx.add({ source: `RO:${o.id}`, date: when, ref: o.code || `Due payment #${o.id}`, memo: `${o.name} — ${o.period_key}${o.estimated ? ' (estimate until the bill is entered)' : ''}`, lines });
+      const d = defs.get(o.recurring_payment_id), acc = ctx.expAccount(d.subcategory_id ?? o.category_id);
+      const slices = a.slices.filter((x) => x.expense_h), vat = o.vat_claimed_h, net = o.payable_h - vat; // VAT on a recorded tax invoice is claimed, not a cost
+      const share = vat ? AL.distribute(net, slices.map((x) => x.expense_h)) : slices.map((x) => x.expense_h);
+      const lines = slices.map((x, i) => ({ a: acc, v: share[i], cc: x.cost_center_id, b: x.cost_center_id ? ccBranch.get(x.cost_center_id) : null }));
+      const spread = d.spread && o.origin === 'SCHEDULE';
+      ctx.add({ source: `RO:${o.id}`, date: when, ref: o.code || `Due payment #${o.id}`, memo: `${o.name} — ${o.period_key}${o.estimated ? ' (estimate until the bill is entered)' : ''}`,
+        lines: [...(spread ? [{ a: ctx.acc('PREPAID'), v: net }] : lines), ...(vat ? [{ a: ctx.acc('VAT_INPUT'), v: vat, vb: 'PURCHASES', base: net }] : []), { a: ctx.acc('AP_BILLS'), v: -o.payable_h, p: party }] });
+      if (spread) release(`ROS:${o.id}`, o.name, RC.internal.periodCovered(d, o.scheduled_date), when, lines);
     }
+  }
+  // already paid when the books started: what was not used up yet is an opening balance, then becomes a cost month by month
+  for (const d of defs.values()) {
+    if (!d.prepaid_h || d.approval || d.prepaid_from > t) continue;
+    const acc = ctx.expAccount(d.subcategory_id ?? d.category_id), tpl = m.tpl.get(d.id), split = tpl?.length ? tpl : [{ cost_center_id: d.cost_center_id, percent_bp: 10000 }];
+    ctx.add({ source: `RPO:${d.id}`, date: d.prepaid_from, ref: d.code, memo: `Already paid when the books started, up to ${d.prepaid_until} — ${d.name}`, lines: [{ a: ctx.acc('PREPAID'), v: d.prepaid_h }, { a: ctx.acc('OPENING'), v: -d.prepaid_h }] });
+    const parts = AL.distribute(d.prepaid_h, split.map((r) => r.percent_bp));
+    release(`RPS:${d.id}`, d.name, [addDays(d.prepaid_from, 1), d.prepaid_until], d.prepaid_from, split.map((r, i) => ({ a: acc, v: parts[i], cc: r.cost_center_id, b: r.cost_center_id ? ccBranch.get(r.cost_center_id) : null })));
   }
   const banked = new Map(db.prepare(`SELECT m.payment_id, l.account_id FROM bank_matches m JOIN bank_lines l ON l.id=m.line_id WHERE m.undone_at IS NULL`).all().map((r) => [r.payment_id, r.account_id]));
   for (const p of db.prepare(`SELECT p.*, o.code, o.recurring_payment_id, rp.name, rp.supplier_id FROM occurrence_payments p JOIN payment_occurrences o ON o.id=p.occurrence_id
