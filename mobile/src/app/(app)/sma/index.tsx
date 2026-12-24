@@ -1,5 +1,5 @@
 // Spicy Meal App, native (the website's #/sma screens, administrator only): the customer ordering app's console inside the
-// ERP. Orders, the menu (what is closed at a branch), branches (pause delivery), the sales report, promo codes, comped
+// ERP. Orders, the menu, the POS link, branches (pause delivery), the sales report, promo codes, comped
 // customers and banners. Changes are made by the server as the app's ERP account, so the app's own rules apply.
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
 import { Chips, Failed, os } from '@/components/OrdersUi';
 import { SmaBranchesTab, SmaMenuTab, SmaOrdersTab, SmaOverviewTab, useSmaStatus } from '@/components/SmaTabs';
-import { SmaBannersTab, SmaCompsTab, SmaCouponsTab, SmaReportTab } from '@/components/SmaTabs2';
+import { SmaBannersTab, SmaCompsTab, SmaCouponsTab, SmaPosTab, SmaReportTab } from '@/components/SmaTabs2';
 import { Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { SMA_TABS, type SmaTab } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
@@ -17,6 +17,7 @@ const SUB: Record<SmaTab, string> = {
   overview: 'Orders from the customer app for one day (Riyadh time), and the orders open right now',
   orders: 'Orders placed in the customer app, newest first',
   menu: 'Categories, items, sizes and prices as customers see them in the app',
+  pos: 'How app orders reach the LazyWait tills: the connection, the POS menu, and which app item is which POS item',
   branches: 'Each branch in the customer app: open for pickup and delivery, fees and delivery time',
   report: 'Sales from the customer app between two days (Riyadh time, at most 92 days). Cancelled orders are left out of the money.',
   coupons: 'Codes customers can enter at checkout, and how often each was used',
@@ -51,6 +52,7 @@ export default function SpicyMealApp() {
           {tab === 'overview' ? <SmaOverviewTab date={p.date ?? ''} go={go} />
             : tab === 'orders' ? <SmaOrdersTab key={p.q ?? ''} q={p} go={go} />
             : tab === 'menu' ? <SmaMenuTab />
+            : tab === 'pos' ? <SmaPosTab />
             : tab === 'branches' ? <SmaBranchesTab can={can} />
             : tab === 'report' ? <SmaReportTab from={p.from ?? ''} to={p.to ?? ''} go={go} />
             : tab === 'coupons' ? <SmaCouponsTab />

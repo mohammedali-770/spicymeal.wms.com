@@ -1,4 +1,4 @@
-// Spicy Meal App tabs, part two: the sales report, promo codes, comped customers and banners.
+// Spicy Meal App tabs, part two: the POS link, the sales report, promo codes, comped customers and banners.
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
@@ -6,11 +6,11 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Empty, Failed, os } from '@/components/OrdersUi';
 import { GroupList, Line, NoEdit, OnOff, useSmaDone, type Go } from '@/components/SmaTabs';
 import { DateRange, Stat, Stats } from '@/components/StockUi';
-import { Badge, Button, Card, Loading, T } from '@/components/ui';
+import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { SMA_PAY, SMA_TYPE, couponOff, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaReport } from '@/lib/sma-core';
+import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -113,4 +113,38 @@ export function SmaBannersTab() {
         : <Badge label={t('No picture')} tone="plain" />}
     </Card>
   ))}</> : <Empty icon="images-outline" text={t('No banners.')} />;
+}
+
+/** The link to the LazyWait tills, to read: the connection, readiness, and what is still to match. Changes are on the website. */
+export function SmaPosTab() {
+  const { t, lang } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'pos'], queryFn: () => api<SmaPos>('GET', '/api/sma/pos') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data, s = d.settings;
+  const yes = (b: boolean) => <Badge label={t(b ? 'Done' : 'Not yet')} tone={b ? 'ok' : 'bad'} />;
+  return <>
+    <Note tone="info">{t('To change the POS link or match records, open App POS Link on the website.')}</Note>
+    <Card title={t('Connection')} right={<OnOff on={s.enabled} />} bodyStyle={{ gap: 4 }}>
+      <Line label={t('POS address')} value={s.base_url || '—'} />
+      <Line label={t('Client ID')} value={s.client_id || '—'} />
+      <Line label={t('API token')} value={t(s.keys.api_token ? 'Set' : 'Not set')} />
+      <Line label={t('Last fetched')} value={d.last_pull_at ? smaTime(d.last_pull_at) : '—'} />
+    </Card>
+    <Card title={t('Ready to send orders')} bodyStyle={{ gap: 6 }}>
+      {([[d.ready.keys, 'Address, client ID and API token are set'], [d.ready.branch, 'At least one shown branch is matched'], [d.ready.items, 'Every shown item is matched']] as [boolean, string][]).map(([b, l]) => (
+        <View key={l} style={[os.row, { gap: 8, alignItems: 'center' }]}>{yes(b)}<T size="sm" style={{ flex: 1 }}>{t(l)}</T></View>
+      ))}
+    </Card>
+    {SMA_POS_KINDS.map(([k, l]) => {
+      const p = posProgress(d.kinds[k].rows);
+      return <Card key={k} title={t(l)} right={<T size="sm" muted>{`${smaN(p.done)}/${smaN(p.total)}`}</T>} bodyStyle={{ gap: 2 }}>
+        {p.todo.length ? <>
+          <T size="xs" muted>{t('Not matched')}</T>
+          {p.todo.slice(0, 20).map((x) => <T key={x.id} size="sm">{smaName(x, lang)}{x.is_active ? '' : ` (${t('Hidden')})`}</T>)}
+          {p.todo.length > 20 ? <T size="xs" muted>{t('and {n} more', { n: p.todo.length - 20 })}</T> : null}
+        </> : <T size="sm" muted>{t('Everything here is matched.')}</T>}
+      </Card>;
+    })}
+  </>;
 }

@@ -563,7 +563,18 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
-- **Next steps:** POS menu import and item matching; live orders refresh and payment alerts; best sellers; banners,
+- **Step 3b, the POS link (LazyWait):** App POS Link (`#/sma-pos`, `src/smapos.js`) shows and changes how app
+  orders reach the tills: the link on or off, the POS address, client ID, API token and webhook secret (a key left
+  empty keeps the one set; the screen only learns whether a key is set, and the change log names a changed key, never
+  its value; the other settings in the app's row are kept); **Get the POS menu** (the app's `lazywait-catalog` server
+  function, which changes no menu); **Copy into the app menu** (the app's `import_lazywait_catalog`: names, prices,
+  categories and order from the POS, new rows added, rows the POS no longer has hidden, pictures kept); and matching
+  each app branch, category, item, add-on group and add-on to its POS record, with a suggestion by name (the same
+  name rules as the app's console) and, for an item, the POS price it is sold at. A match is only to a record in the
+  POS menu fetched last. "Ready to send orders" checks the keys, a matched shown branch and every shown item matched
+  (the app's sender refuses an order with an unmatched branch or item). Logged as `sma.pos_settings`, `sma.pos_pull`,
+  `sma.pos_import`, `sma.pos_match`, `sma.pos_unmatch`. The phone app's "POS link" tab shows the same, to read.
+- **Next steps:** live orders refresh and payment alerts; best sellers; banners,
   promo codes, push and loyalty; branches; staff accounts; App health; settings, card payments, WhatsApp and email,
   legal pages.
 

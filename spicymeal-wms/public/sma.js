@@ -14,7 +14,7 @@ const smaName = (o) => esc((LANG === 'ar' && o.name_ar) || o.name_en || o.branch
 const smaBranch = (o) => esc((LANG === 'ar' && o.branch_name_ar) || o.branch_name_en || '—');
 const smaTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const smaStatus = (s) => `<span class="badge b-${SMA_BADGE[s] || 'DRAFT'}">${esc(SMA_STATUS[s] || s || '—')}</span>`;
-const smaYes = (b) => (b ? '<span class="badge b-RECEIVED">On</span>' : '<span class="badge b-DRAFT">Off</span>');
+const smaYes = (b) => (b ? `<span class="badge b-RECEIVED" data-noi18n>${LANG === 'ar' ? 'مفعّل' : 'On'}</span>` : '<span class="badge b-DRAFT">Off</span>'); // "On" alone means a date elsewhere
 
 /** Says plainly when the server has not been given the app's address and key yet; returns { connected, can_edit } when connected. */
 async function smaReady(main, title) {
@@ -277,6 +277,95 @@ async function smaSizeForm(v, p, done) {
     onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this size?', `/api/sma/menu/sizes/${v?.id}`, done),
     onOk: async (form) => { const x = smaValues(form); await (v ? api('PUT', `/api/sma/menu/sizes/${v.id}`, x) : api('POST', `/api/sma/menu/items/${p.id}/sizes`, x)); return true; } });
   if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+// ───────────────────────── POS link (LazyWait) ─────────────────────────
+const SMA_POS_KINDS = [['branch', 'Branches'], ['category', 'Categories'], ['product', 'Items'], ['modifier_group', 'Add-on groups'], ['modifier', 'Add-ons']];
+const SMA_POS_LEVEL = { same: ['Same name', 'RECEIVED'], close: ['Close name, check it', 'SUBMITTED'], weak: ['Weak, check it', 'SUBMITTED'] };
+const smaPosName = (x) => esc(x.name_en || x.name_ar || x.name_other || x.id);
+async function SmaPos(main, _p, q) {
+  const st = await smaReady(main, 'App POS Link');
+  if (!st) return;
+  const d = await GET('/api/sma/pos');
+  const build = st.can_edit, s = d.settings;
+  const kind = SMA_POS_KINDS.some(([k]) => k === q.kind) ? q.kind : 'branch', only = q.show !== 'all';
+  const K = d.kinds[kind], rows = K.rows.filter((r) => !only || !r.current);
+  const done = (k) => d.kinds[k].rows.filter((r) => r.current).length;
+  const link = (x) => `#/sma-pos?${qs({ kind: q.kind || '', show: q.show || '', ...x })}`;
+  const ok = (b, l) => `<div class="row" style="gap:6px">${b ? '<span class="badge b-RECEIVED">Done</span>' : '<span class="badge b-REJECTED">Not yet</span>'}<span>${l}</span></div>`;
+  main.innerHTML = head('App POS Link', 'How app orders reach the LazyWait tills: the connection, the POS menu, and which app item is which POS item')
+    + (build ? '' : smaNoEdit)
+    + `<div class="grid2"><div class="card"><div class="card-h"><h2>Connection</h2><div class="grow"></div>${build ? '<button class="btn sm" data-settings>Edit</button>' : ''}</div><div class="card-b"><table class="t"><tbody>
+      <tr><td>Link</td><td>${smaYes(s.enabled)}</td></tr>
+      <tr><td>POS address</td><td dir="ltr" data-noi18n>${esc(s.base_url || '—')}</td></tr>
+      <tr><td>Client ID</td><td dir="ltr" data-noi18n>${esc(s.client_id || '—')}</td></tr>
+      <tr><td>API token</td><td>${s.keys.api_token ? '<span>Set</span>' : '<span class="muted">Not set</span>'}</td></tr>
+      <tr><td>Webhook secret</td><td>${s.keys.webhook_secret ? '<span>Set</span>' : '<span class="muted">Not set</span>'}</td></tr></tbody></table></div></div>
+    <div class="card"><div class="card-h"><h2>Ready to send orders</h2></div><div class="card-b">
+      ${ok(d.ready.keys, tr('Address, client ID and API token are set'))}${ok(d.ready.branch, tr('At least one shown branch is matched'))}${ok(d.ready.items, tr('Every shown item is matched'))}</div></div></div>
+    <div class="card"><div class="card-h"><h2>POS menu</h2><div class="grow"></div>${build ? '<div class="row no-print" style="gap:6px"><button class="btn" data-pull>Get the POS menu</button><button class="btn danger" data-import>Copy into the app menu</button></div>' : ''}</div>
+      <div class="card-b"><p>${d.last_pull_at ? `<span>Last fetched</span> <span data-noi18n>${smaTime(d.last_pull_at)}</span>` : '<span class="muted">Not fetched yet.</span>'}</p>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${[['branch', 'Branches'], ['category', 'Categories'], ['item', 'Items'], ['addon_group', 'Add-on groups'], ['addon', 'Add-ons']].map(([k, l]) => `<span class="lx-chip"><span>${l}</span> <b data-noi18n>${smaN(d.counts[k])}</b></span>`).join('')}</div>
+      <p class="muted">Getting the POS menu changes nothing in the app: it only brings the POS names for matching. Copying it into the app menu takes names and prices from the POS, adds what is new, and hides what the POS no longer has.</p></div></div>
+    <div class="card"><div class="card-h no-print"><div class="seg">${SMA_POS_KINDS.map(([k, l]) => `<a class="${k === kind ? 'on' : ''}" href="${link({ kind: k })}"><span>${l}</span> <span data-noi18n>${done(k)}/${d.kinds[k].rows.length}</span></a>`).join('')}</div>
+      <div class="grow"></div><div class="seg"><a class="${only ? 'on' : ''}" href="${link({ show: '' })}">Not matched</a><a class="${only ? '' : 'on'}" href="${link({ show: 'all' })}">All</a></div></div>
+      ${rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>App name</th><th>In the POS</th>${build ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${rows.map((r) => `<tr><td dir="auto"><b data-noi18n>${smaName(r)}</b>${r.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}</td>
+        <td>${r.current ? `<span data-noi18n dir="auto">${esc(r.current_name || r.current)}</span>${r.current_missing ? ' <span class="badge b-REJECTED">Not in the POS menu fetched last</span>' : ''}`
+          : r.suggestion ? `<span class="muted">Suggested:</span> <span data-noi18n dir="auto">${smaPosName(K.pos.find((x) => x.id === r.suggestion.id) || { id: r.suggestion.id })}</span> <span class="badge b-${SMA_POS_LEVEL[r.suggestion.level][1]}">${esc(tr(SMA_POS_LEVEL[r.suggestion.level][0]))}</span>` : '<span class="muted">Not matched</span>'}</td>
+        ${build ? `<td class="no-print nowrap"><button class="btn sm" data-match="${esc(r.id)}">${r.current ? 'Change' : 'Match'}</button>${r.current ? ` <button class="btn sm ghost" data-unmatch="${esc(r.id)}">Remove match</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+        : `<div class="card-b muted">${only ? 'Everything here is matched.' : 'Nothing here yet.'}</div>`}</div>`;
+  const again = () => SmaPos(main, _p, q);
+  if (!build) return;
+  $('[data-settings]', main).onclick = () => smaPosSettings(s, again);
+  $('[data-pull]', main).onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('POST', '/api/sma/pos/pull');
+    toast(r.status === 'success' ? tr('POS menu fetched') : `${tr('POS menu fetched, but not all of it:')} ${r.errors.map((x) => x.message).join('; ')}`); again();
+  });
+  $('[data-import]', main).onclick = async (e) => {
+    const b = e.currentTarget;
+    if (!await modal({ title: 'Copy the POS menu into the app?', ok: 'Copy into the app menu', okClass: 'danger',
+      body: `<p>${esc(tr('Names, prices, categories and the order of items in the customer app are replaced by the POS ones at once. New POS branches, categories and items are added, and app items the POS no longer has are hidden (not deleted). Pictures you added are kept.'))}</p><p class="muted">${esc(tr('Get the POS menu first, so the copy is up to date.'))}</p>` })) return;
+    await busy(b, async () => {
+      const r = await api('POST', '/api/sma/pos/import');
+      const n = (x) => (x ? `${x.created || 0} ${tr('added')}, ${x.updated || 0} ${tr('updated')}${x.deactivated != null ? `, ${x.deactivated} ${tr('hidden')}` : ''}` : '0');
+      toast(`${tr('The app menu is copied from the POS.')} ${tr('Categories')}: ${n(r.categories)}. ${tr('Items')}: ${n(r.products)}. ${tr('Sizes')}: ${n(r.variants)}.`);
+      again();
+    });
+  };
+  for (const b of $$('[data-match]', main)) b.onclick = () => smaPosMatch(kind, K, K.rows.find((r) => r.id === b.dataset.match), again);
+  for (const b of $$('[data-unmatch]', main)) {
+    b.onclick = () => busy(b, async () => {
+      const r = K.rows.find((x) => x.id === b.dataset.unmatch);
+      if (!await modal({ title: `${tr('Remove the POS match')}: ${(LANG === 'ar' && r.name_ar) || r.name_en}?`, rawTitle: true, ok: 'Remove match', okClass: 'danger', body: `<p>${esc(tr('App orders with it can no longer be sent to the POS until it is matched again.'))}</p>` })) return;
+      await api('POST', '/api/sma/pos/unmatch', { kind, id: r.id }); toast(tr('Match removed')); again();
+    });
+  }
+}
+
+async function smaPosSettings(s, done) {
+  const saved = await dialog({ title: 'POS connection',
+    body: `${smaCheck('Link on (app orders are sent to the POS)', 'enabled', s.enabled)}
+      <div class="form-grid">${smaField('POS address', 'base_url', s.base_url, 'required maxlength="200" dir="ltr" placeholder="https://apiv2-dev.lazywait.com/v1"')}${smaField('Client ID', 'client_id', s.client_id, 'required maxlength="200" dir="ltr"')}
+      ${smaField(`${tr('API token')} (${tr(s.keys.api_token ? 'set: leave empty to keep it' : 'not set')})`, 'api_token', '', 'type="password" autocomplete="off" maxlength="500" dir="ltr"')}
+      ${smaField(`${tr('Webhook secret')} (${tr(s.keys.webhook_secret ? 'set: leave empty to keep it' : 'not set')})`, 'webhook_secret', '', 'type="password" autocomplete="off" maxlength="500" dir="ltr"')}</div>
+      <p class="muted">The keys are kept only in the app's server. Nobody can read them back here.</p>`,
+    onOk: async (form) => { await api('PUT', '/api/sma/pos/settings', { ...smaValues(form), updated_at: s.updated_at }); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+async function smaPosMatch(kind, K, r, done) {
+  const pos = [...K.pos].sort((a, b) => (a.id === r.suggestion?.id ? -1 : b.id === r.suggestion?.id ? 1 : 0));
+  const pick = r.current || r.suggestion?.id || '';
+  const prices = (id) => (K.pos.find((x) => x.id === id)?.prices || []);
+  const priceOpts = (id, cur) => prices(id).map((p) => opt(p.id, `${p.name || tr('Price')}${p.price != null ? ` · ${smaSar(p.price)}` : ''}`, cur)).join('');
+  const saved = await dialog({ title: `${tr('Match to the POS')}: ${(LANG === 'ar' && r.name_ar) || r.name_en}`, rawTitle: true,
+    body: pos.length ? `<label class="f">POS record<select class="input" name="pos_id" data-noi18n>${pos.map((x) => opt(x.id, `${x.name_en || x.name_ar || x.name_other || x.id}${x.name_ar && x.name_en ? ` · ${x.name_ar}` : ''}`, pick)).join('')}</select></label>
+      ${kind === 'product' ? `<label class="f">POS price<select class="input" name="price_id" data-noi18n>${priceOpts(pick, r.price_id)}</select></label><p class="muted">The price the till charges for this item when the order arrives.</p>` : ''}`
+      : `<p>${esc(tr('The POS menu has none of these yet. Get the POS menu first.'))}</p>`,
+    onOpen: (f) => { const sel = $('[name=pos_id]', f), pr = $('[name=price_id]', f); if (sel && pr) sel.onchange = () => { pr.innerHTML = priceOpts(sel.value, ''); }; },
+    onOk: async (form) => { if (!pos.length) return true; const v = Object.fromEntries(new FormData(form)); await api('POST', '/api/sma/pos/match', { kind, id: r.id, ...v }); return 'saved'; } });
+  if (saved === 'saved') { toast(tr('Matched')); done(); }
 }
 
 // ───────────────────────── Branches ─────────────────────────

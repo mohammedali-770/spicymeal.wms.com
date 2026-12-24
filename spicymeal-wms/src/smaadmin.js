@@ -104,7 +104,8 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
     if (r.status === 401) { token = null; r = await send(method, path, { ...opts, bearer: await ready() }); }
     if (!r.ok) {
       // the app's own refusal ("Only admins may ...", "This order is cancelled", ...) is shown as it is: it is meant for staff
-      const msg = typeof r.data?.message === 'string' && r.data.message.length < 300 ? r.data.message : `The Spicy Meal App refused the change (${r.status})`;
+      const said = typeof r.data?.message === 'string' ? r.data.message : r.data?.error; // database actions say "message", the app's server functions "error"
+      const msg = typeof said === 'string' && said.length < 300 ? said : `The Spicy Meal App refused the change (${r.status})`;
       const e = new SmaError(r.status === 403 || r.status === 401 ? 403 : 409, msg);
       e.dbCode = typeof r.data?.code === 'string' ? r.data.code : null; // the database's own code (23503: still used), for a clearer message
       throw e;
@@ -116,6 +117,12 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
   async function rpc(name, args) {
     if (!/^[a-z_]+$/.test(name)) throw new SmaError(400, 'Invalid action');
     return authed('POST', `/rest/v1/rpc/${name}`, { body: args });
+  }
+
+  /** Calls one of the app's server functions (POST /functions/v1/<name>) as the ERP account. */
+  async function fn(name, body) {
+    if (!/^[a-z-]+$/.test(name)) throw new SmaError(400, 'Invalid action');
+    return authed('POST', `/functions/v1/${name}`, { body });
   }
 
   /** Reads or writes one of the app's tables as the ERP account, so the app's own row rules (admin only) still apply.
@@ -143,7 +150,7 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
     const u = String(url || '').split(/[?#]/)[0];
     return u.startsWith(marker) && u.length > marker.length ? u.slice(marker.length) : null;
   }
-  return { rpc, rest, upload, remove, pathOf, totp: () => totp(secret, now()) };
+  return { rpc, fn, rest, upload, remove, pathOf, totp: () => totp(secret, now()) };
 }
 
 let shared = null;

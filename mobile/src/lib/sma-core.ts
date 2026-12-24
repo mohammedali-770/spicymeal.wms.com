@@ -4,10 +4,10 @@
 import type { NativeRoute } from './orders-core';
 
 export const SMA_SEE = ['ADMIN'];
-export type SmaTab = 'overview' | 'orders' | 'menu' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners';
-export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['branches', 'Branches'],
+export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners';
+export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['pos', 'POS link'], ['branches', 'Branches'],
   ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners']];
-const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-branches': 'branches',
+const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches',
   '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners' };
 
 export const SMA_STATUS: Record<string, string> = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
@@ -31,6 +31,16 @@ export function smaRoute(href: string, role: string | undefined): NativeRoute | 
 }
 
 // ── shapes (GET /api/sma/*) ──
+export type SmaPosKind = 'branch' | 'category' | 'product' | 'modifier_group' | 'modifier';
+export const SMA_POS_KINDS: [SmaPosKind, string][] = [['branch', 'Branches'], ['category', 'Categories'], ['product', 'Items'], ['modifier_group', 'Add-on groups'], ['modifier', 'Add-ons']];
+export interface SmaPosRow extends SmaName { id: string; is_active: boolean; current: string | null; current_name: string | null; current_missing: boolean }
+export interface SmaPos { settings: { enabled: boolean; base_url: string; client_id: string; keys: { api_token: boolean; webhook_secret: boolean } };
+  last_pull_at: string | null; ready: { keys: boolean; branch: boolean; items: boolean }; kinds: Record<SmaPosKind, { rows: SmaPosRow[] }> }
+/** How many records of a kind are matched to the POS, and the ones still to match (shown ones first). */
+export function posProgress(rows: SmaPosRow[]): { done: number; total: number; todo: SmaPosRow[] } {
+  const todo = rows.filter((r) => !r.current).sort((a, b) => Number(b.is_active) - Number(a.is_active));
+  return { done: rows.length - todo.length, total: rows.length, todo };
+}
 export interface SmaName { name_en?: string | null; name_ar?: string | null }
 export interface SmaTotals { orders: number; cancelled: number; subtotal: number; delivery_fee: number; discount: number; loyalty_discount: number; comp_discount: number; vat: number; total: number; average: number }
 export interface SmaGroup extends SmaName, SmaTotals { key: string }

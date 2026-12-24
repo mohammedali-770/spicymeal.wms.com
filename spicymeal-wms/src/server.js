@@ -70,6 +70,7 @@ const SMAC = require('./smaclient');
 const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const SMM = require('./smamenu');
+const SMP = require('./smapos');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
 const MS = require('./menuscreens');
@@ -681,6 +682,12 @@ route('DELETE', '/api/sma/menu/addon-groups/:id', SMA_SEE, ({ db, user, params }
 route('POST', '/api/sma/menu/addon-groups/:id/addons', SMA_SEE, ({ db, user, params, body }) => SMM.addAddon(db, user, params.id, body));
 route('PUT', '/api/sma/menu/addons/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editAddon(db, user, params.id, body));
 route('DELETE', '/api/sma/menu/addons/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteAddon(db, user, params.id));
+route('GET', '/api/sma/pos', SMA_SEE, () => SMP.overview());
+route('PUT', '/api/sma/pos/settings', SMA_SEE, ({ db, user, body }) => SMP.saveSettings(db, user, body));
+route('POST', '/api/sma/pos/pull', SMA_SEE, ({ db, user }) => SMP.pull(db, user));
+route('POST', '/api/sma/pos/import', SMA_SEE, ({ db, user }) => SMP.importMenu(db, user));
+route('POST', '/api/sma/pos/match', SMA_SEE, ({ db, user, body }) => SMP.match(db, user, body));
+route('POST', '/api/sma/pos/unmatch', SMA_SEE, ({ db, user, body }) => SMP.unmatch(db, user, body));
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
 const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
