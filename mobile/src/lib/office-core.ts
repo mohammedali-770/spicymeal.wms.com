@@ -14,11 +14,12 @@ export const officeOf = (role: string | undefined): Office =>
   (role === 'ADMIN' ? 'admin' : role === 'ACCOUNTANT' || role === 'CFO' ? 'finance' : role === 'HR_MANAGER' ? 'hr' : null);
 
 // ── administrator (GET /api/admin/home) ──
-export interface AdminHome { po_pending: number; payments_waiting: number; users: number; waiting_password: number; branches: number; items: number; settings: { cutoff_time: string | null; cutoff_days: number } }
+export interface AdminHome { po_pending: number; payments_waiting: number; transfers_waiting?: number; users: number; waiting_password: number; branches: number; items: number; settings: { cutoff_time: string | null; cutoff_days: number } }
 export function adminTiles(h: AdminHome): Tile[] {
   return [
     { key: 'po', value: String(h.po_pending), phrase: 'Purchase orders waiting for your approval', href: '#/po', hot: h.po_pending > 0 },
     { key: 'pay', value: String(h.payments_waiting), phrase: 'Payments waiting for your approval', href: '#/requests?status=APPROVED', hot: h.payments_waiting > 0 },
+    { key: 'tr', value: String(h.transfers_waiting ?? 0), phrase: 'Stock requests waiting for your approval', href: '#/branch-stock?tab=transfers', hot: (h.transfers_waiting ?? 0) > 0 },
     { key: 'users', value: String(h.users), phrase: 'Active users', href: '#/users', hot: false },
     { key: 'pw', value: String(h.waiting_password), phrase: 'Have not chosen a password yet', href: '#/users', hot: h.waiting_password > 0 },
     { key: 'branches', value: String(h.branches), phrase: 'Branches', href: '#/branches', hot: false },

@@ -264,6 +264,7 @@ function adminHome(db) {
     items: n('SELECT COUNT(*) n FROM items WHERE active=1'),
     po_pending: n("SELECT COUNT(*) n FROM purchase_orders WHERE status='PENDING_APPROVAL'"),
     payments_waiting: n("SELECT COUNT(*) n FROM payment_requests WHERE status='APPROVED' AND needs_owner=1 AND owner_approved_at IS NULL"),
+    transfers_waiting: n("SELECT COUNT(*) n FROM stock_requests WHERE status='WAITING'"),
     settings: getSettings(db),
   };
 }

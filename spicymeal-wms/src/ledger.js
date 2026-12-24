@@ -412,10 +412,16 @@ function buildBranches(ctx) {
       lines: [{ a: ctx.acc('WASTE'), v: e.v, b: e.b }, { a: ctx.acc('COGS_FOOD'), v: -e.v, b: e.b }] });
   }
   // stock passed between branches: the cost moves with it
-  for (const t of db.prepare(`SELECT t.id, t.from_branch_id f, t.to_branch_id tb, t.decided_at, i.item_id, i.quantity q FROM branch_transfers t JOIN branch_transfer_items i ON i.transfer_id=t.id
+  for (const t of db.prepare(`SELECT t.id, t.from_branch_id f, t.to_branch_id tb, t.decided_at, i.item_id, COALESCE(i.received_quantity, i.quantity) q FROM branch_transfers t JOIN branch_transfer_items i ON i.transfer_id=t.id
       WHERE t.status='RECEIVED'`).all().reduce((m, r) => { if (!m.has(r.id)) m.set(r.id, { ...r, v: 0, d: riyadhDay(r.decided_at) }); m.get(r.id).v += r.q * cost.at(r.item_id, riyadhDay(r.decided_at)); return m; }, new Map()).values()) {
     ctx.add({ source: `BT:${t.id}`, date: t.d, ref: `Transfer #${t.id}`, memo: `Stock passed from ${bname.get(t.f) || ''} to ${bname.get(t.tb) || ''}`,
       lines: [{ a: ctx.acc('COGS_FOOD'), v: t.v, b: t.tb }, { a: ctx.acc('COGS_FOOD'), v: -t.v, b: t.f }] });
+  }
+  // lost on the way between two branches: a loss of the branch that sent it, on the day it said so
+  for (const t of db.prepare(`SELECT t.id, t.from_branch_id f, t.to_branch_id tb, t.settled_at, i.item_id, i.lost_quantity q FROM branch_transfers t JOIN branch_transfer_items i ON i.transfer_id=t.id
+      WHERE t.status='RECEIVED' AND t.settled_at IS NOT NULL AND i.lost_quantity>0`).all().reduce((m, r) => { if (!m.has(r.id)) m.set(r.id, { ...r, v: 0, d: riyadhDay(r.settled_at) }); m.get(r.id).v += r.q * cost.at(r.item_id, riyadhDay(r.settled_at)); return m; }, new Map()).values()) {
+    ctx.add({ source: `BTL:${t.id}`, date: t.d, ref: `Transfer #${t.id}`, memo: `Stock lost on the way from ${bname.get(t.f) || ''} to ${bname.get(t.tb) || ''}`,
+      lines: [{ a: ctx.acc('TRANSIT_LOSS'), v: t.v, b: t.f }, { a: ctx.acc('COGS_FOOD'), v: -t.v, b: t.f }] });
   }
   // stock on branch shelves: each ended month takes the branch's last count in that month (a month without a count keeps
   // the earlier figure, and is listed in the books check)

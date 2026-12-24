@@ -33,6 +33,7 @@ const P = require('./purchasing');
 const QT = require('./quotes');
 const SPL = require('./supplierload');
 const BS = require('./branchstock');
+const SQ = require('./stockrequests');
 const FA = require('./factory');
 const GL = require('./ledger');
 const GR = require('./glreports');
@@ -391,7 +392,12 @@ route('GET', '/api/branch-stock/waste', BSEE, ({ db, user, query }) => BS.listWa
 route('POST', '/api/branch-stock/waste/:id/cancel', [BR, ACC, CFO], ({ db, user, params, body }) => FIX.cancelWaste(db, user, params.id, body));
 route('POST', '/api/branch-stock/waste', [BR], ({ db, user, body }) => BS.addWaste(db, user, body));
 route('GET', '/api/branch-stock/transfers', BSEE, ({ db, user, query }) => BS.listTransfers(db, user, query));
-route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => BS.createTransfer(db, user, body));
+route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => SQ.askToSend(db, user, body));   // waits for approval, then the branch sends it
+route('GET', '/api/branch-stock/requests', BSEE, ({ db, user }) => SQ.listRequests(db, user));
+route('POST', '/api/branch-stock/requests', [BR], ({ db, user, body }) => SQ.askForStock(db, user, body));
+route('GET', '/api/branch-stock/requests/:id/options', [CFO, ADM], ({ db, user, params }) => SQ.requestOptions(db, user, params.id));
+route('POST', '/api/branch-stock/requests/:id', [BR, CFO, ADM], ({ db, user, params, body }) => SQ.actOnRequest(db, user, params.id, body));
+route('GET', '/api/branch-stock/most', [BR], ({ db, user }) => SQ.mostHere(db, user));
 route('POST', '/api/branch-stock/transfers/:id', [BR], ({ db, user, params, body }) => BS.decideTransfer(db, user, params.id, body));
 route('GET', '/api/branch-stock/usage', BSEE, ({ db, user, query }) => BS.usage(db, user, query));
 route('GET', '/api/reports/branch-waste', [MGR, ACC, CFO, ADM], ({ db, user, query }) => BS.wasteReport(db, user, query));
@@ -1381,6 +1387,7 @@ function createServer({ dbFile, timers = true }) {
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
+    try { SQ.reminders(db); } catch (e) { console.error('Transfer reminders failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);

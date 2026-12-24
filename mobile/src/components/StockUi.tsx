@@ -7,7 +7,7 @@ import { Badge, Card, Note, T } from '@/components/ui';
 import { authSource } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { sar, TRANSFER_STATE, type Group, type Transfer, type Usage } from '@/lib/stock-core';
+import { REQUEST_STATE, sar, TRANSFER_STATE, type Group, type StockRequest, type Transfer, type Usage } from '@/lib/stock-core';
 import { color, font, radius, space, text } from '@/lib/theme';
 
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -109,6 +109,29 @@ export function UsageCard({ u, money }: { u: Usage; money?: boolean }) {
 }
 
 // One transfer between branches, with its lines and state.
+// A stock request between branches: who asked, for whom, what, and where it stands.
+export function RequestCard({ r, children }: { r: StockRequest; children?: React.ReactNode }) {
+  const { t } = useSession();
+  const st = REQUEST_STATE[r.status] ?? [r.status, 'plain'];
+  const who = r.from_name ? r.from_name + ' → ' + r.to_name : `${t('For')} ${r.to_name} · ${t('from any branch')}`;
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <T weight="700" style={{ flex: 1 }}>{who}</T>
+        <Badge tone={st[1]} label={t(st[0])} />
+      </View>
+      <T size="xs" muted>{fmtDateTime(r.created_at) + (r.note ? ' · ' + r.note : '') + (r.decide_note ? ' · ' + r.decide_note : '')}</T>
+      {r.lines.map((l, k) => (
+        <View key={k} style={{ flexDirection: 'row', gap: space.sm }}>
+          <T size="sm" style={{ flex: 1 }}>{l.item_code + ' ' + l.item_name}</T>
+          <T size="sm" weight="700">{l.approved_quantity != null && l.approved_quantity !== l.quantity ? `${l.approved_quantity} / ${l.quantity}` : String(l.quantity)}</T>
+        </View>
+      ))}
+      {children}
+    </Card>
+  );
+}
+
 export function TransferCard({ x, children }: { x: Transfer; children?: React.ReactNode }) {
   const { t } = useSession();
   const st = TRANSFER_STATE[x.status] ?? [x.status, 'plain'];
@@ -119,9 +142,17 @@ export function TransferCard({ x, children }: { x: Transfer; children?: React.Re
         <Badge tone={st[1]} label={t(st[0])} />
       </View>
       <T size="xs" muted>{fmtDateTime(x.created_at) + (x.note ? ' · ' + x.note : '') + (x.decide_note ? ' · ' + x.decide_note : '')}</T>
-      {x.lines.map((l, k) => (
-        <View key={k} style={{ flexDirection: 'row', gap: space.sm }}><T size="sm" style={{ flex: 1 }}>{l.item_code + ' ' + l.item_name}</T><T size="sm" weight="700">{String(l.quantity)}</T></View>
-      ))}
+      {x.lines.map((l, k) => {
+        const part = l.received_quantity != null && l.received_quantity !== l.quantity;
+        const rest = part ? [`${t('arrived')} ${l.received_quantity}`, l.lost_quantity == null ? t('not answered yet') : `${t('came back')} ${l.quantity - l.received_quantity! - l.lost_quantity}, ${t('lost')} ${l.lost_quantity}`].join(', ') : '';
+        return (
+          <View key={k} style={{ gap: 2 }}>
+            <View style={{ flexDirection: 'row', gap: space.sm }}><T size="sm" style={{ flex: 1 }}>{l.item_code + ' ' + l.item_name}</T><T size="sm" weight="700">{String(l.quantity)}</T></View>
+            {part ? <T size="xs" color={l.lost_quantity ? color.bad : color.ink3}>{rest}</T> : null}
+          </View>
+        );
+      })}
+      {x.settle_note ? <T size="xs" muted>{x.settle_note}</T> : null}
       {children}
     </Card>
   );

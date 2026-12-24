@@ -61,6 +61,7 @@ async function FinanceHome(main) {
     <div class="tiles">
       ${cfo ? tile(h.requests_waiting, 'Waiting for your approval', '#/requests?status=SUBMITTED', h.requests_waiting) : ''}
       ${cfo ? tile(h.requests_to_pay, 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay) : ''}
+      ${cfo && h.transfers_waiting ? tile(h.transfers_waiting, 'Stock requests waiting for your approval', '#/branch-stock?tab=transfers', true) : ''}
       ${cfo && h.sales_price_waiting ? tile(h.sales_price_waiting, 'Sales waiting for you to approve the price', '#/direct-sales', true) : ''}
       ${!cfo && h.sales_to_invoice ? tile(h.sales_to_invoice, 'Sales ready for their invoice', '#/direct-sales', true) : ''}
       ${tile(sar(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count)}

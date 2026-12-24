@@ -575,6 +575,33 @@ CREATE TABLE IF NOT EXISTS branch_transfer_items (
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   UNIQUE (transfer_id, item_id)
 );
+-- what comes before a transfer: a branch asks to send stock, or asks for stock without saying from where. The administrator
+-- or the CFO approves it (and chooses the sending branch); the sending branch then sends it, which makes the transfer
+CREATE TABLE IF NOT EXISTS stock_requests (
+  id INTEGER PRIMARY KEY,
+  asked_by_branch INTEGER NOT NULL REFERENCES branches(id),
+  from_branch_id INTEGER REFERENCES branches(id),       -- empty until one is chosen
+  to_branch_id INTEGER NOT NULL REFERENCES branches(id),
+  status TEXT NOT NULL CHECK (status IN ('WAITING','APPROVED','SENT','REFUSED','CANCELLED')),
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decide_note TEXT,
+  transfer_id INTEGER REFERENCES branch_transfers(id),
+  reminded_on TEXT, told_on TEXT,                       -- the day of the last reminder, and the day management was told
+  CHECK (from_branch_id IS NULL OR from_branch_id <> to_branch_id)
+);
+CREATE INDEX IF NOT EXISTS ix_stock_requests ON stock_requests(status);
+CREATE TABLE IF NOT EXISTS stock_request_items (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES stock_requests(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),       -- asked for
+  approved_quantity INTEGER CHECK (approved_quantity >= 0),
+  UNIQUE (request_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('RECEIVING','WASTE')),
@@ -2571,6 +2598,9 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // a transfer received short: what arrived (empty = all of it), and of the rest how much was lost (empty = not said yet); what is left came back
+  branch_transfer_items: ['received_quantity INTEGER', 'lost_quantity INTEGER'],
+  branch_transfers: ['settled_by INTEGER REFERENCES users(id)', 'settled_at TEXT', 'settle_note TEXT', 'reminded_on TEXT', 'told_on TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
