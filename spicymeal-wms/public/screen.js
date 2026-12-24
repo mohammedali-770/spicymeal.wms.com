@@ -98,7 +98,7 @@ async function playsSend() {
     .map(([, { d, p, m, c, u, n, s, a, z }]) => ({ d, p, m, c, u, n, s, a, z }));
   if (!lines.length) return;
   try {
-    const r = await fetch('/api/screen/plays', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: plays.source, plays: lines }) });
+    const r = await fetch('/api/screen/plays', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: plays.source, screen: plays.screen, plays: lines }) });
     if (!r.ok || !(await r.json()).plays_ok) return;
   } catch { return; } // offline: they go with a later one
   if (lines.length < LOG_LINES) plays.sentAt = Date.now();

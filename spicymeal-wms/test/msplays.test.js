@@ -118,7 +118,12 @@ test('Play log: a linked TV sends it with its report, a website player on its ow
   db.prepare('UPDATE ms_screens SET active=1 WHERE id=?').run(made[0].id);
   // the website player
   const user = db.prepare('SELECT u.* FROM users u JOIN ms_screens s ON s.user_id=u.id WHERE s.id=?').get(made[1].id);
-  assert.deepEqual(MSL.fromBrowser(db, user, { source: 'abcdef0123456789', plays: mine }), { plays_ok: true });
+  assert.deepEqual(MSL.fromBrowser(db, user, { source: 'abcdef0123456789', screen: made[1].id, plays: mine }), { plays_ok: true });
+  // a browser that played another screen before still holds that one's totals: they are not taken for this one
+  const before = db.prepare('SELECT COUNT(*) n FROM ms_plays').get().n;
+  assert.deepEqual(MSL.fromBrowser(db, user, { source: 'fedcba9876543210', screen: made[0].id, plays: mine }), { plays_ok: false });
+  assert.deepEqual(MSL.fromBrowser(db, user, { source: 'fedcba9876543210', plays: mine }), { plays_ok: false });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ms_plays').get().n, before);
   assert.throws(() => MSL.fromBrowser(db, user, { source: '<x>', plays: mine }), /Invalid report/);
   assert.throws(() => MSL.fromBrowser(db, mkt, { source: 'abcdef0123456789', plays: mine }), /not a menu screen/);
   assert.equal(MSL.report(db, mkt, {}).total.screens, 2);
