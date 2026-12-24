@@ -20,7 +20,7 @@ function wireExport(main, fileName, sheetsFn) {
   if (p) p.onclick = () => window.print();
 }
 const acctLabel = (a) => [a.bank, a.iban].filter(Boolean).join(' · ');
-const INV_STATE = { INCOMPLETE: ['Needs details', 'b-DRAFT'], TO_CHECK: ['To check', 'b-SUBMITTED'], MATCHED: ['Checked', 'b-ACCEPTED'], IN_REQUEST: ['In payment request', 'b-DISPATCHED'], PAID: ['Paid', 'b-RECEIVED'] };
+const INV_STATE = { INCOMPLETE: ['Needs details', 'b-DRAFT'], TO_CHECK: ['To check', 'b-SUBMITTED'], MATCHED: ['Checked', 'b-ACCEPTED'], IN_REQUEST: ['In payment request', 'b-DISPATCHED'], PAID: ['Paid', 'b-RECEIVED'], CANCELLED: ['Cancelled', 'b-REJECTED'] };
 const invBadge = (s) => `<span class="badge ${INV_STATE[s]?.[1] || ''}">${INV_STATE[s]?.[0] || esc(s)}</span>`;
 const PR_STATE = { SUBMITTED: ['Waiting for CFO', 'b-SUBMITTED'], APPROVED: ['Approved — to pay', 'b-ACCEPTED'], PAID: ['Paid', 'b-RECEIVED'], REJECTED: ['Returned', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-DRAFT'] };
 const prBadge = (s) => `<span class="badge ${PR_STATE[s]?.[1] || ''}">${PR_STATE[s]?.[0] || esc(s)}</span>`;
@@ -61,6 +61,8 @@ async function FinanceHome(main) {
     <div class="tiles">
       ${cfo ? tile(h.requests_waiting, 'Waiting for your approval', '#/requests?status=SUBMITTED', h.requests_waiting) : ''}
       ${cfo ? tile(h.requests_to_pay, 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay) : ''}
+      ${cfo && h.sales_price_waiting ? tile(h.sales_price_waiting, 'Sales waiting for you to approve the price', '#/direct-sales', true) : ''}
+      ${!cfo && h.sales_to_invoice ? tile(h.sales_to_invoice, 'Sales ready for their invoice', '#/direct-sales', true) : ''}
       ${tile(sar(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count)}
       ${tile(sar(h.due_week_h), 'Due in the next 7 days (SAR)', '#/payables')}
       ${h.over_budget ? tile(h.over_budget, 'Budget areas over budget', '#/budgets', true) : ''}
@@ -280,7 +282,7 @@ async function Invoices(main, _p, query) {
   const t = state.me.today;
   const f = { from: query.from || addDays(t, -60), to: query.to || t, supplier_id: query.supplier_id || '', source: query.source || '', status: query.status || '' };
   const r = await GET('/api/finance/invoices?' + qs(f));
-  const stOpts = [['', 'All'], ['INCOMPLETE,TO_CHECK', 'Needs checking'], ['INCOMPLETE', 'Needs details'], ['TO_CHECK', 'To check'], ['MATCHED', 'Checked'], ['IN_REQUEST', 'In payment request'], ['PAID', 'Paid']];
+  const stOpts = [['', 'All'], ['INCOMPLETE,TO_CHECK', 'Needs checking'], ['INCOMPLETE', 'Needs details'], ['TO_CHECK', 'To check'], ['MATCHED', 'Checked'], ['IN_REQUEST', 'In payment request'], ['PAID', 'Paid'], ['CANCELLED', 'Cancelled']];
   main.innerHTML = head('Supplier Invoices', 'Goods received from suppliers — add the invoice number and prices, then check them against the invoice', exportBtns(false)) + `<div class="stack">
     ${filterForm('if', `<label class="f">From<input class="input" type="date" name="from" value="${f.from}"></label><label class="f">To<input class="input" type="date" name="to" value="${f.to}"></label>
       <label class="f">Supplier<select class="input" name="supplier_id">${opt('', 'All', f.supplier_id)}${sups.map((s) => opt(s.id, s.supplier_name, f.supplier_id)).join('')}</select></label>${srcSelect(srcs, f.source, 'All')}
@@ -316,10 +318,14 @@ function poMatchCard(m) {
       <td>${l.issues.length ? l.issues.map((i) => `<div class="neg">${PO_ISSUE[i]}</div>`).join('') : '<span class="muted">OK</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
+// one invoice number recorded in more than one place for the same supplier: a warning, never a block
+const USE_KIND = { INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment', ASSET: 'Equipment' };
+const sameNumber = (list, cls = 'note warn') => (list?.length ? `<div class="${cls}"><b>The same invoice number is also recorded here:</b> ${list.map((u) => `<a href="#/${u.href}"><span>${USE_KIND[u.kind]}</span> <span data-noi18n>${fmtDate(u.date)}</span></a>`).join(' · ')}. <span>Check that it is not paid twice.</span></div>` : '');
 async function InvoiceDetail(main, { id }) {
   const r = await GET('/api/finance/invoices/' + id);
-  const state_ = r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
-  const editable = isAcc() && !r.matched_at && !r.request_status;
+  const state_ = r.cancelled_at ? 'CANCELLED' : r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
+  const editable = isAcc() && !r.matched_at && !r.request_status && !r.cancelled_at;
+  const canFix = (isAcc() || isCfo()) && !r.matched_at && !r.request_status && !r.cancelled_at;
   main.innerHTML = head(`Receipt #${r.id} · ${esc(r.supplier_name)}`, `${fmtDate(r.received_date)} · received by ${esc(r.received_by_name)} · ${srcTag(r.source_code, r.source_name)}`,
     '<a class="btn" href="#/invoices" data-back>Back</a>') + `<div class="stack">
     <div class="card card-b summary"><div><div class="k">Status</div><div class="v">${invBadge(state_)}</div></div>
@@ -327,8 +333,13 @@ async function InvoiceDetail(main, { id }) {
       <div><div class="k">Amount (SAR)</div><div class="v" id="tot">${sar(r.total_h)}</div></div>
       ${r.request_number ? `<div><div class="k">Payment request</div><div class="v"><a href="#/requests/${r.request_id}">${esc(r.request_number)}</a></div></div>` : ''}
       ${r.matched_at ? `<div><div class="k">Checked</div><div class="v" style="font-size:14px">${esc(r.matched_by_name)} · ${fmtTime(r.matched_at)}${r.match_note ? `<div class="muted">${esc(r.match_note)}</div>` : ''}</div></div>` : ''}</div>
+    ${r.cancelled_at ? `<div class="note bad"><b>This delivery was cancelled.</b> <span>Its stock was taken back and it counts in no report.</span> <span data-noi18n>${esc(r.cancelled_by_name || '')} · ${fmtTime(r.cancelled_at)} · ${esc(r.cancel_reason || '')}</span></div>` : ''}
     ${r.notes ? `<div class="note">Receiving note: ${esc(r.notes)}</div>` : ''}
+    ${sameNumber(r.same_number)}
+    ${canFix ? `<div class="card card-b row"><div class="grow"><b>Entered by mistake?</b><div class="muted">Correct a quantity, or cancel the delivery. Stock, the purchase order and the books follow.</div></div>
+      <button class="btn" id="ifix">Correct quantities</button><button class="btn danger" id="icancel">Cancel this delivery</button></div>` : ''}
     ${poMatchCard(r.po_match)}
+    <div id="iai-out"></div>
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Code</th><th>Item</th><th>Unit</th><th class="num">Qty received</th><th class="num">Unit price</th><th class="num">Amount</th><th class="num">Cost price</th></tr></thead>
       <tbody>${r.lines.map((l) => `<tr data-item="${l.item_id}" data-q="${l.quantity}"><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td><td class="muted">${esc(l.unit || '')}</td><td class="num"><b>${l.quantity}</b></td>
@@ -336,10 +347,23 @@ async function InvoiceDetail(main, { id }) {
         <td class="num amt">${l.unit_cost_h == null ? '—' : sar(l.unit_cost_h * l.quantity)}</td>
         <td class="num muted">${sar(l.standard_cost_h)}${l.standard_cost_h != null && l.unit_cost_h != null && Math.abs(l.unit_cost_h - l.standard_cost_h) > l.standard_cost_h * 0.05 ? ' <span class="badge b-REORDER" title="More than 5% from cost price">≠</span>' : ''}</td></tr>`).join('')}</tbody>
       </table></div></div>
-    ${isAcc() ? `<div class="actionbar"><div class="grow" id="isum">${r.request_status ? `In ${esc(r.request_number)} — ${r.request_status === 'PAID' ? 'paid' : 'cancel or reject that request to change it'}` : r.matched_at ? 'Checked. Remove the check to edit.' : 'Enter the invoice number and every unit price, save, then mark as checked.'}</div>
-      ${editable ? '<button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
+    ${isAcc() && !r.cancelled_at ? `<div class="actionbar"><div class="grow" id="isum">${r.request_status ? `In ${esc(r.request_number)} — ${r.request_status === 'PAID' ? 'paid' : 'cancel or reject that request to change it'}` : r.matched_at ? 'Checked. Remove the check to edit.' : 'Enter the invoice number and every unit price, save, then mark as checked.'}</div>
+      ${editable ? '<button class="btn" id="iai" hidden>Read the supplier invoice (AI)</button><button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
       ${r.matched_at && !r.request_status ? '<button class="btn" id="iuncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=' + r.supplier_id + '">Add to payment request</a>' : ''}</div>` : ''}
   </div>`;
+  if (canFix) {
+    $('#ifix', main).onclick = async () => {
+      const done = await formModal({ title: 'Correct quantities', ok: 'Save the correction', note: '<p>Enter what really arrived. If an item never arrived, cancel the delivery and enter it again without it.</p>',
+        fields: [...r.lines.map((l) => ({ name: 'q' + l.item_id, label: `${l.item_code} · ${l.item_name}`, value: l.quantity, attrs: 'inputmode="numeric"' })), { name: 'reason', label: 'Why is it corrected?', full: true, required: true }],
+        save: (v) => api('POST', `/api/finance/invoices/${r.id}/correct`, { reason: v.reason, lines: r.lines.map((l) => ({ item_id: l.item_id, quantity: v['q' + l.item_id] })) }) });
+      if (done) { state.dirty = false; toast('Delivery corrected — stock updated'); router(); }
+    };
+    $('#icancel', main).onclick = async (e) => {
+      const reason = await modal({ title: 'Cancel this delivery?', body: '<p>Its stock is taken back and it leaves the supplier account and the books. This cannot be undone: a real delivery has to be entered again.</p>', ok: 'Cancel the delivery', okClass: 'danger', cancel: 'Keep', input: 'Why is it cancelled?' });
+      if (!reason) return;
+      await busy(e.target, async () => { await api('POST', `/api/finance/invoices/${r.id}/cancel`, { reason }); state.dirty = false; toast('Delivery cancelled — stock updated'); router(); });
+    };
+  }
   if (!editable) {
     const u = $('#iuncheck', main);
     if (u) u.onclick = (e) => busy(e.target, async () => { await api('POST', `/api/finance/invoices/${r.id}/check`, { matched: false }); toast('Check removed'); router(); });
@@ -366,6 +390,32 @@ async function InvoiceDetail(main, { id }) {
     state.dirty = false;
   };
   $('#isave', main).onclick = (e) => busy(e.target, async () => { await save(); toast('Saved'); router(); });
+  // With AI on, Claude reads the supplier's invoice (photo or PDF): the invoice number and each unit price are filled in
+  // for the accountant to check, and differences with what was received are listed. Nothing is saved until Save.
+  const aiBtn = $('#iai', main);
+  aiAvail().then((a) => { if (a.receipts && aiBtn.isConnected) aiBtn.hidden = false; });
+  aiBtn.onclick = () => busy(aiBtn, async () => {
+    const f = await aiPickFile();
+    if (!f) return;
+    const x = await api('POST', `/api/ai/read/invoice/${r.id}`, { data: f.data });
+    if (x.invoice_no) $('#invno', main).value = x.invoice_no;
+    for (const pr of x.prices) {
+      const tr = $(`tbody tr[data-item="${pr.item_id}"]`, main);
+      if (!tr) continue;
+      const inp = $('input.money', tr);
+      if (pr.unit_price !== '') { inp.value = pr.unit_price; inp.classList.add('ai-filled'); }
+    }
+    state.dirty = true; read();
+    const ours = r.lines.reduce((t, l) => t + (parseSar($(`tbody tr[data-item="${l.item_id}"] input.money`, main).value) || 0) * l.quantity, 0) / 100;
+    const notes = [];
+    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${esc(l.item_name)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
+    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${esc(m.item_name)}</span>: <span>not found on the invoice</span></li>`);
+    for (const e of x.extra) notes.push(`<li><span>On the invoice but not received</span>: <span data-noi18n>${esc(e.description)}${e.quantity != null ? ` × ${e.quantity}` : ''}${e.unit_price != null ? ` @ ${e.unit_price.toFixed(2)}` : ''}</span></li>`);
+    if (x.total_before_vat != null && Math.abs(x.total_before_vat - ours) > 0.05) notes.push(`<li><span>Invoice total before VAT</span> <b data-noi18n>${x.total_before_vat.toFixed(2)}</b>, <span>this receipt</span> <b data-noi18n>${ours.toFixed(2)}</b></li>`);
+    $('#iai-out', main).innerHTML = `<div class="note"><b>Filled by AI from the supplier invoice. Check every price before you save.</b>
+      ${x.supplier_name ? `<div class="muted"><span>Supplier on the invoice</span>: <span data-noi18n>${esc(x.supplier_name)}</span>${x.date ? ` · <span data-noi18n>${fmtDate(x.date)}</span>` : ''}</div>` : ''}
+      ${notes.length ? `<ul class="brief-list warn">${notes.join('')}</ul>` : '<div>The invoice matches what was received.</div>'}${aiDoubts(x.doubts)}</div>`;
+  });
   $('#icheck', main).onclick = async (e) => {
     const diff = r.po_match && r.po_match.issues;
     const note = await formModal({ title: 'Mark invoice as checked', ok: 'Mark as checked', note: diff ? '<p class="neg">This invoice differs from the purchase order. Say why it is accepted.</p>' : '<p>Confirm the supplier invoice matches the quantities received and the prices entered.</p>',
@@ -406,7 +456,8 @@ async function NewRequest(main, _p, query) {
     <div id="pbody"></div></div>`;
   $('#psup', main).onchange = (e) => { location.hash = '#/requests/new?' + qs({ supplier_id: e.target.value }); };
   if (!sup) { $('#pbody', main).innerHTML = '<div class="card empty">Select a supplier to see their invoices.</div>'; return; }
-  const [rec, jobs] = await Promise.all([GET('/api/finance/payable?supplier_id=' + sup.id), GET('/api/finance/payable-jobs?supplier_id=' + sup.id)]);
+  const [rec, jobs, more, old] = await Promise.all([GET('/api/finance/payable?supplier_id=' + sup.id), GET('/api/finance/payable-jobs?supplier_id=' + sup.id), GET('/api/finance/payable-more?supplier_id=' + sup.id), GET('/api/finance/payable-opening?supplier_id=' + sup.id)]);
+  const dup = (x) => sameNumber(x.same_number, 'neg');
   const due = sup.payment_terms_days != null ? addDays(state.me.today, sup.payment_terms_days) : '';
   const rate = company.vat_rate_bp / 100;
   $('#pbody', main).innerHTML = `
@@ -414,14 +465,28 @@ async function NewRequest(main, _p, query) {
     <div class="card"><div class="card-h"><h2>Invoices not yet requested</h2><button class="btn sm" id="pall">Select all ready</button></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th></th><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
       <tbody>${rec.map((x) => `<tr><td><input type="checkbox" class="pick" data-kind="r" value="${x.id}" data-amt="${x.total_h || 0}" ${x.ready ? '' : 'disabled'}></td>
-        <td>${fmtDate(x.received_date)} <a class="muted" href="#/invoices/${x.id}">#${x.id}</a></td><td>${esc(x.invoice_no || '—')}</td><td>${srcTag(x.source_code, x.source_name)}</td>
+        <td>${fmtDate(x.received_date)} <a class="muted" href="#/invoices/${x.id}">#${x.id}</a></td><td>${esc(x.invoice_no || '—')}${dup(x)}</td><td>${srcTag(x.source_code, x.source_name)}</td>
         <td>${x.ready ? invBadge('MATCHED') : `<a href="#/invoices/${x.id}">${invBadge(x.invoice_no && !x.unpriced ? 'TO_CHECK' : 'INCOMPLETE')}</a>`}</td><td class="num"><b>${sar(x.total_h)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No open goods invoices for this supplier.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">Only checked invoices can be requested. Open an invoice to add its number and prices.</div></div>
     ${jobs.length ? `<div class="card"><div class="card-h"><h2>Maintenance bills (contractor)</h2></div><div class="tbl-wrap"><table class="t">
-      <thead><tr><th></th><th>Job</th><th>Invoice no.</th><th>Work</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
+      <thead><tr><th></th><th>${say('Job', 'أمر العمل')}</th><th>Invoice no.</th><th>Work</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
       <tbody>${jobs.map((j) => `<tr><td><input type="checkbox" class="pick" data-kind="j" value="${j.id}" data-amt="${j.cost_h || 0}" ${j.ready ? '' : 'disabled'}></td>
-        <td><a href="#/maintenance/${j.id}">${esc(j.number)}</a><div class="muted">${j.done_at ? fmtDate(dayOf(j.done_at)) : ''}</div></td><td>${esc(j.invoice_no || '—')}</td>
+        <td><a href="#/maintenance/${j.id}">${esc(j.number)}</a><div class="muted">${j.done_at ? fmtDate(dayOf(j.done_at)) : ''}</div></td><td>${esc(j.invoice_no || '—')}${dup(j)}</td>
         <td>${esc(j.title)}<div class="muted">${esc(j.location_name)}</div></td><td><a href="#/maintenance/${j.id}">${billBadge(j.bill_state)}</a></td><td class="num"><b>${sar(j.cost_h)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${old.length ? `<div class="card"><div class="card-h"><h2>Owed from before the books started</h2></div><div class="tbl-wrap"><table class="t">
+      <thead><tr><th></th><th>Invoice date</th><th>Invoice no.</th><th>Due date</th><th class="num">Amount with VAT (SAR)</th></tr></thead>
+      <tbody>${old.map((o) => `<tr><td><input type="checkbox" class="pick" data-kind="o" value="${o.id}" data-amt="${o.amount_h}"></td><td>${fmtDate(o.invoice_date)}</td><td data-noi18n>${esc(o.invoice_no)}</td><td>${o.due_date ? fmtDate(o.due_date) : '—'}</td><td class="num"><b>${sar(o.amount_h)}</b></td></tr>`).join('')}</tbody></table></div>
+      <div class="card-b muted">These amounts already include VAT, so no VAT is added to them.</div></div>` : ''}
+    ${more.assets.length ? `<div class="card"><div class="card-h"><h2>Equipment bought on credit</h2></div><div class="tbl-wrap"><table class="t">
+      <thead><tr><th></th><th>Equipment</th><th>Invoice no.</th><th>Bought on</th><th class="num">Amount with VAT (SAR)</th></tr></thead>
+      <tbody>${more.assets.map((a) => `<tr><td><input type="checkbox" class="pick" data-kind="a" value="${a.id}" data-amt="${a.amount_h}" ${a.ready ? '' : 'disabled'}></td>
+        <td><a href="#/fixed-assets/${a.id}" data-noi18n>${esc(a.code)} · ${esc(a.name)}</a></td><td>${a.invoice_no ? esc(a.invoice_no) : '<span class="neg">Add the invoice number first</span>'}${dup(a)}</td><td>${fmtDate(a.acquired_date)}</td><td class="num"><b>${sar(a.amount_h)}</b></td></tr>`).join('')}</tbody></table></div>
+      <div class="card-b muted">If one of these is already paid, open it and press “Already paid” so it is not paid again.</div></div>` : ''}
+    ${more.returns.length ? `<div class="card"><div class="card-h"><h2>Goods returned to this supplier</h2></div><div class="tbl-wrap"><table class="t">
+      <thead><tr><th></th><th>Returned</th><th>Item</th><th class="num">Quantity</th><th class="num">Taken off, before VAT (SAR)</th></tr></thead>
+      <tbody>${more.returns.map((x) => `<tr><td><input type="checkbox" class="ret" value="${x.id}" checked></td><td>${fmtDate(x.adj_date)}</td><td><span class="code">${esc(x.item_code)}</span> ${itemCell(x)}</td><td class="num">${x.quantity}</td>
+        <td class="num"><input class="input num retamt" style="max-width:140px" inputmode="decimal" value="${sarIn(x.amount_h)}" placeholder="0.00"></td></tr>`).join('')}</tbody></table></div>
+      <div class="card-b muted">Change the amount if the supplier’s credit note is different. Untick a return to leave it for a later request.</div></div>` : ''}
     <div class="card card-b filters">
       <label class="f row" style="align-self:end"><input type="checkbox" id="pvat" checked> Add VAT ${rate}%</label>
       <label class="f">Due date<input class="input" type="date" id="pdue" value="${due}"></label>
@@ -429,20 +494,24 @@ async function NewRequest(main, _p, query) {
     <div class="actionbar"><div class="grow" id="ptot"></div><button class="btn primary lg" id="psend" disabled>Send to CFO</button></div>`;
   const calc = () => {
     const picked = $$('.pick:checked', main);
-    const sub = picked.reduce((a, c) => a + Number(c.dataset.amt), 0);
-    const vat = $('#pvat', main).checked ? Math.round((sub * company.vat_rate_bp) / 10000) : 0;
-    $('#ptot', main).innerHTML = `<b>${picked.length}</b> invoice(s) · Subtotal ${sar(sub)} · VAT ${sar(vat)} · <b>Total SAR ${sar(sub + vat)}</b>`;
+    const add = (list) => list.reduce((a, c) => a + Number(c.dataset.amt), 0);
+    const equip = add(picked.filter((c) => ['a', 'o'].includes(c.dataset.kind))); // has its VAT already
+    const returns = picked.some((c) => !['a', 'o'].includes(c.dataset.kind)) ? $$('.ret:checked', main).map((c) => ({ id: Number(c.value), amount: c.closest('tr').querySelector('.retamt').value })) : [];
+    const back = returns.reduce((a, x) => a + Math.round((Number(String(x.amount).replace(/,/g, '')) || 0) * 100), 0);
+    const goods = add(picked) - equip - back;
+    const vat = $('#pvat', main).checked ? Math.round((goods * company.vat_rate_bp) / 10000) : 0, sub = goods + equip;
+    $('#ptot', main).innerHTML = `<b>${picked.length}</b> invoice(s)${back ? ` · <span>Goods returned</span> <span data-noi18n>−${sar(back)}</span>` : ''} · Subtotal ${sar(sub)} · VAT ${sar(vat)} · <b>Total SAR ${sar(sub + vat)}</b>`;
     $('#psend', main).disabled = !picked.length;
-    return { ids: picked.filter((c) => c.dataset.kind === 'r').map((c) => Number(c.value)), jids: picked.filter((c) => c.dataset.kind === 'j').map((c) => Number(c.value)), total: sub + vat };
+    return { ids: picked.filter((c) => c.dataset.kind === 'r').map((c) => Number(c.value)), jids: picked.filter((c) => c.dataset.kind === 'j').map((c) => Number(c.value)), oids: picked.filter((c) => c.dataset.kind === 'o').map((c) => Number(c.value)), aids: picked.filter((c) => c.dataset.kind === 'a').map((c) => Number(c.value)), returns, total: sub + vat };
   };
   main.addEventListener('change', calc);
-  main.addEventListener('input', (e) => { if (e.target.matches('#pnote, #pdue')) state.dirty = true; }); // a note typed and not sent yet
+  main.addEventListener('input', (e) => { if (e.target.matches('#pnote, #pdue, .retamt')) state.dirty = true; if (e.target.matches('.retamt')) calc(); }); // a note typed and not sent yet
   $('#pall', main).onclick = () => { $$('.pick:not(:disabled)', main).forEach((c) => { c.checked = true; }); calc(); };
   $('#psend', main).onclick = async (e) => {
-    const { ids, jids, total } = calc();
-    if (!(await modal({ title: `Send ${ids.length + jids.length} invoice(s) to the CFO?`, body: `${esc(sup.supplier_name)} — <b>SAR ${sar(total)}</b>`, ok: 'Send to CFO' }))) return;
+    const { ids, jids, oids, aids, returns, total } = calc();
+    if (!(await modal({ title: `Send ${ids.length + jids.length + oids.length + aids.length} invoice(s) to the CFO?`, body: `${esc(sup.supplier_name)} — <b>SAR ${sar(total)}</b>`, ok: 'Send to CFO' }))) return;
     await busy(e.target, async () => {
-      const pr = await api('POST', '/api/finance/requests', { supplier_id: sup.id, receipt_ids: ids, job_ids: jids, add_vat: $('#pvat', main).checked, due_date: $('#pdue', main).value || null, notes: $('#pnote', main).value });
+      const pr = await api('POST', '/api/finance/requests', { supplier_id: sup.id, receipt_ids: ids, job_ids: jids, opening_ids: oids, asset_ids: aids, returns, add_vat: $('#pvat', main).checked, due_date: $('#pdue', main).value || null, notes: $('#pnote', main).value });
       state.dirty = false; toast(`${pr.number} sent to the CFO`); location.hash = '#/requests/' + pr.id;
     });
   };
@@ -459,11 +528,14 @@ async function RequestDetail(main, { id }) {
   if (isCfo() && p.status === 'APPROVED' && !wo) acts.push('<button class="btn primary" id="pd">Mark as paid</button>', '<button class="btn danger" id="rj">Return to accounts</button>');
   if (isAcc() && p.status === 'SUBMITTED') acts.push('<button class="btn danger" id="cx">Cancel request</button>');
   const qtyTotal = p.receipts.reduce((a, r) => a + r.lines.reduce((b, l) => b + l.quantity, 0), 0);
-  p.jobs = p.jobs || [];
+  p.jobs = p.jobs || []; p.opening = p.opening || [];
+  const oldSum = [...p.opening, ...p.assets].reduce((a, o) => a + o.amount_h, 0);
+  const backTotal = p.returns.reduce((a, x) => a + x.amount_h, 0), dups = [...p.receipts, ...p.jobs, ...p.assets].filter((x) => x.same_number?.length);
   main.innerHTML = head(esc(p.number), `${esc(s.supplier_name)} · ${prBadge(p.status)}`, '<a class="btn" href="#/requests">All requests</a><button class="btn" data-xlsx>Excel</button><button class="btn" data-print>Print / PDF</button>') + `<div class="stack">
     ${p.status === 'REJECTED' ? `<div class="note bad">Returned by ${esc(p.rejected_by_name)} on ${fmtTime(p.rejected_at)}: ${esc(p.reject_reason)}. The invoices are free to be requested again.</div>` : ''}
     ${wo && !isAdm() ? '<div class="note warn no-print">This payment is above the limit. It is waiting for the administrator’s approval before it can be paid.</div>' : ''}
     ${acts.length ? `<div class="card card-b row no-print"><div class="grow">${isAdm() ? 'This payment is above the limit. The CFO has approved it — it needs your approval before it can be paid.' : isCfo() ? (p.status === 'SUBMITTED' ? 'Review the invoices below, then approve or return.' : 'Approved. After the bank transfer, record the payment reference.') : 'Waiting for the CFO.'}</div>${acts.join('')}</div>` : ''}
+    ${dups.map((x) => `<div class="note warn no-print"><b data-noi18n>${esc(x.invoice_no)}</b> ${sameNumber(x.same_number, '')}</div>`).join('')}
     <div class="card card-b doc">
       ${docHead(c, 'Payment Request', `<div><b>${esc(p.number)}</b></div><div>Date ${fmtDate(dayOf(p.created_at))}</div>${p.due_date ? `<div>Due ${fmtDate(p.due_date)}</div>` : ''}<div>${prBadge(p.status)}</div>`)}
       <div class="grid2 doc-parties">
@@ -477,8 +549,11 @@ async function RequestDetail(main, { id }) {
       <table class="t compact" style="margin-top:14px"><thead><tr><th>Received</th><th>Supplier invoice</th><th>Reference</th><th>For</th><th class="num">Amount SAR</th></tr></thead><tbody>
         ${p.receipts.map((r) => `<tr><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.invoice_no || '—')}</b></td><td>#${r.id} · ${esc(r.received_by_name)}</td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">${sar(r.amount_h)}</td></tr>`).join('')}
         ${p.jobs.map((j) => `<tr><td>${j.done_at ? fmtDate(dayOf(j.done_at)) : '—'}</td><td><b>${esc(j.invoice_no || '—')}</b></td><td>${isAdm() ? esc(j.number) : `<a href="#/maintenance/${j.id}">${esc(j.number)}</a>`} · maintenance</td><td>${esc(j.location_name)}</td><td class="num">${sar(j.amount_h)}</td></tr>`).join('')}
+        ${p.opening.map((o) => `<tr><td>${fmtDate(o.invoice_date)}</td><td><b data-noi18n>${esc(o.invoice_no)}</b></td><td>Owed from before the books started</td><td class="muted">No delivery in the system</td><td class="num">${sar(o.amount_h)}<div class="muted">with VAT</div></td></tr>`).join('')}
+        ${p.assets.map((a) => `<tr><td>${fmtDate(a.acquired_date)}</td><td><b>${esc(a.invoice_no || '—')}</b></td><td data-noi18n>${esc(a.code)} · ${esc(a.name)}</td><td>Equipment, VAT included</td><td class="num">${sar(a.amount_h)}</td></tr>`).join('')}
+        ${p.returns.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td>Goods returned</td><td><span class="code">${esc(x.item_code)}</span> ${itemCell(x)} × <span data-noi18n>${x.quantity}</span></td><td></td><td class="num neg">−${sar(x.amount_h)}</td></tr>`).join('')}
       </tbody></table>
-      ${p.jobs.length ? `<h3 style="margin:18px 0 6px">Maintenance work</h3><table class="t compact"><thead><tr><th>Job</th><th>Work</th><th>Where</th><th>Done</th><th class="num">Amount</th></tr></thead><tbody>
+      ${p.jobs.length ? `<h3 style="margin:18px 0 6px">Maintenance work</h3><table class="t compact"><thead><tr><th>${say('Job', 'أمر العمل')}</th><th>Work</th><th>Where</th><th>Done</th><th class="num">Amount</th></tr></thead><tbody>
         ${p.jobs.map((j) => `<tr><td><b>${esc(j.number)}</b><div class="muted">Invoice ${esc(j.invoice_no || '—')}</div></td><td>${esc(j.title)}<div class="muted">${esc(j.category_label)}${j.work_note ? ` · ${esc(j.work_note)}` : ''}</div></td>
           <td>${esc(j.location_name)}${j.asset_name ? `<div class="muted">${esc(j.asset_name)}${j.asset_tag ? ` · ${esc(j.asset_tag)}` : ''}</div>` : ''}</td><td>${j.done_at ? fmtDate(dayOf(j.done_at)) : '—'}</td><td class="num">${sar(j.amount_h)}</td></tr>`).join('')}
       </tbody></table>` : ''}
@@ -488,8 +563,9 @@ async function RequestDetail(main, { id }) {
         ${r.lines.map((l) => `<tr><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td><td class="muted">${esc(l.unit || '')}</td><td class="num"><b>${l.quantity}</b></td><td class="num">${sar(l.unit_cost_h)}</td><td class="num">${sar(l.amount_h)}</td></tr>`).join('')}
         </tbody></table></div>`).join('')}
       <table class="t doc-total"><tbody>
-        <tr><td>Invoices</td><td class="num">${p.receipts.length + p.jobs.length}</td></tr>${p.receipts.length ? `<tr><td>Units received</td><td class="num">${n0(qtyTotal)}</td></tr>` : ''}
+        <tr><td>Invoices</td><td class="num">${p.receipts.length + p.jobs.length + p.opening.length + p.assets.length}</td></tr>${backTotal ? `<tr><td>Goods returned, taken off</td><td class="num neg">−${sar(backTotal)}</td></tr>` : ''}${p.receipts.length ? `<tr><td>Units received</td><td class="num">${n0(qtyTotal)}</td></tr>` : ''}
         <tr><td>Subtotal</td><td class="num">${sar(p.subtotal_h)}</td></tr>
+        ${oldSum ? `<tr><td>Of which already include VAT</td><td class="num">${sar(oldSum)}</td></tr>` : ''}
         <tr><td>VAT ${p.add_vat ? `${p.vat_rate_bp / 100}%` : '(not added)'}</td><td class="num">${sar(p.vat_h)}</td></tr>
         <tr><th>Total to pay (SAR)</th><th class="num">${sar(p.total_h)}</th></tr></tbody></table>
       ${p.notes ? `<div class="note" style="margin-top:12px">Note: ${esc(p.notes)}</div>` : ''}
@@ -527,7 +603,9 @@ async function RequestDetail(main, { id }) {
     name: p.number, title: `${c.company_name} — Payment request ${p.number} — ${s.supplier_name}${s.iban ? ` — IBAN ${s.iban}` : ''}`,
     header: ['Received', 'Invoice no.', 'Code', 'Item', 'Item (AR)', 'Unit', 'Qty received', 'Unit price', 'Amount'],
     rows: [...p.receipts.flatMap((r) => r.lines.map((l) => [r.received_date, r.invoice_no || '', l.item_code, l.item_name, l.item_name_ar || '', l.unit || '', l.quantity, sarNum(l.unit_cost_h), sarNum(l.amount_h)])),
-      ...p.jobs.map((j) => [j.done_at ? dayOf(j.done_at) : '', j.invoice_no || '', j.number, `Maintenance: ${j.title}`, j.location_name, '', '', '', sarNum(j.amount_h)])],
+      ...p.jobs.map((j) => [j.done_at ? dayOf(j.done_at) : '', j.invoice_no || '', j.number, `Maintenance: ${j.title}`, j.location_name, '', '', '', sarNum(j.amount_h)]),
+      ...p.opening.map((o) => [o.invoice_date, o.invoice_no, '', 'Owed from before the books started (with VAT)', '', '', '', '', sarNum(o.amount_h)]),
+      ...p.assets.map((a) => [a.acquired_date, a.invoice_no || '', a.code, a.name, '', '', '', '', sarNum(a.amount_h)]), ...p.returns.map((x) => [x.adj_date, 'Goods returned', x.item_code, x.item_name, x.item_name_ar || '', x.unit || '', -x.quantity, '', -sarNum(x.amount_h)])],
     footer: [['Subtotal', '', '', '', '', '', qtyTotal, '', sarNum(p.subtotal_h)], ['VAT', '', '', '', '', '', '', '', sarNum(p.vat_h)], ['Total', '', '', '', '', '', '', '', sarNum(p.total_h)],
       ...(p.status === 'PAID' ? [[`Paid ${p.paid_date} from ${p.paid_from || '—'} · ref ${p.payment_ref}`]] : [])],
   }]);
@@ -605,15 +683,16 @@ const ACTION_NAME = {
   CHANGE_REQUESTED: 'Change requested', CHANGE_WITHDRAWN: 'Change request withdrawn', COMPANY_UPDATED: 'Company details changed', COST_CENTERS_IMPORTED: 'Cost centers imported',
   COST_CENTER_CHANGED: 'Cost center changed', COST_CHANGED: 'Item costs changed', CUSTOMER_CREATED: 'Customer added', CUSTOMER_CREDIT: 'Credit note issued',
   CUSTOMER_INVOICE: 'Customer invoice issued', CUSTOMER_INVOICE_CANCELLED: 'Customer invoice cancelled', CUSTOMER_RECEIPT: 'Money received from a customer',
-  CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
+  CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
+  SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',
   GL_MAPPING: 'Books account link changed', GL_SETTING: 'Books setting changed', INVOICE_CHANGED: 'Invoice changed', INVOICE_MATCHED: 'Invoice checked', INVOICE_RECORDED: 'Invoice recorded',
   INVOICE_REMOVED: 'Invoice removed', INVOICE_UNMATCHED: 'Invoice check undone', ITEM_ADDED: 'Item added', ITEM_CHANGED: 'Item changed', ITEM_UNIT: 'Item unit changed',
   JOURNAL_CREATED: 'Journal written', JOURNAL_POSTED: 'Journal posted', JOURNAL_RETURNED: 'Journal returned', JOURNAL_REVERSED: 'Journal reversed', JOURNAL_WITHDRAWN: 'Journal withdrawn',
   MAINT_ASSET_ADDED: 'Maintenance asset added', MAINT_ASSET_UPDATED: 'Maintenance asset changed', MAINT_ASSIGNED: 'Maintenance job assigned', MAINT_BILL_CHECKED: 'Maintenance bill checked',
-  MAINT_BILL_UNCHECKED: 'Maintenance bill check undone', MAINT_CANCELLED: 'Maintenance job cancelled', MAINT_CLOSED: 'Maintenance job closed', MAINT_COST: 'Maintenance cost entered',
+  MAINT_BILL_UNCHECKED: 'Maintenance bill check undone', MAINT_CANCELLED: 'Maintenance job cancelled', MAINT_CLOSED: 'Maintenance job closed', MAINT_PAID_HOW: 'How a maintenance cost was paid', PETTY_RECOUNTED: 'Petty cash count worked out again', CASH_CLOSING_CHANGED: 'Changed till closing accepted', MAINT_COST: 'Maintenance cost entered',
   MAINT_DOC_ADDED: 'Maintenance document added', MAINT_DOC_RENEWED: 'Maintenance document renewed', MAINT_DOC_UPDATED: 'Maintenance document changed', MAINT_DONE: 'Maintenance work done',
   MAINT_REJECTED: 'Maintenance request rejected', MAINT_REQUESTED: 'Maintenance requested', MAINT_SCHEDULED: 'Mandatory maintenance job raised',
   MAINT_SCHEDULE_ADDED: 'Maintenance schedule added', MAINT_SCHEDULE_UPDATED: 'Maintenance schedule changed', MAINT_SENT_BACK: 'Maintenance job sent back',
@@ -626,7 +705,7 @@ const ACTION_NAME = {
   PO_RECEIVED: 'Purchase order received', PO_REJECTED: 'Purchase order rejected', PO_SENT: 'Purchase order sent to the supplier', PRODUCTION: 'Production recorded',
   RECEIPT_PRICED: 'Delivery prices changed', RECIPE_CHANGED: 'Recipe changed', RECURRING_ADDED: 'Recurring payment added', RECURRING_APPROVED: 'Recurring payment approved',
   RECURRING_CHANGED: 'Recurring payment changed', RECURRING_OFF: 'Recurring payment switched off', RECURRING_ON: 'Recurring payment switched on', REORDER_LEVEL: 'Reorder level changed',
-  SETTINGS_CHANGED: 'Settings changed', STOCK_COUNT: 'Stock count', SUPPLIER_ADDED: 'Supplier added', SUPPLIER_RECEIPT: 'Delivery received', SUPPLIER_RETURN: 'Return to supplier',
+  SETTINGS_CHANGED: 'Settings changed', STOCK_COUNT: 'Stock count', SUPPLIER_ADDED: 'Supplier added', SUPPLIERS_IMPORTED: 'Suppliers uploaded from a file', OPENING_DATE: 'Opening balance date set', OPENING_IMPORTED: 'Opening balances uploaded', OPENING_ADDED: 'Opening invoice added', OPENING_CHANGED: 'Opening invoice changed', OPENING_REMOVED: 'Opening invoice removed', SUPPLIER_RECEIPT: 'Delivery received', SUPPLIER_RETURN: 'Return to supplier',
   SUPPLIER_UPDATED: 'Supplier changed', TASK_CANCELLED: 'Driver task cancelled', TASK_CREATED: 'Driver task assigned', TEAM_ADDED: 'Team added', TEAM_CHANGED: 'Team changed',
   TECHNICIAN_ADDED: 'Technician added', TECHNICIAN_UPDATED: 'Technician changed', USER_ADDED: 'User added', USER_CHANGED: 'User changed', USER_PASSWORD_RESET: 'Temporary password issued',
   VAT_CANCELLED: 'VAT return cancelled', VAT_FILED: 'VAT return filed', VAT_PAID: 'VAT paid', VAT_SETTING: 'VAT return period changed', WHATSAPP_SETTINGS: 'WhatsApp settings changed',
@@ -676,7 +755,7 @@ async function Settings(main) {
       <table class="t compact"><thead><tr><th>Bank</th><th>IBAN</th><th></th></tr></thead><tbody id="baccs">
       ${(c.bank_accounts || []).map((a) => bankRow(a, acc)).join('') || (acc ? '' : '<tr><td colspan="3" class="empty">None saved.</td></tr>')}</tbody></table>
       ${acc ? '<button type="button" class="btn sm" id="badd" style="margin-top:8px">+ Add bank account</button>' : ''}</div>${acc ? '<div class="card-b"><button class="btn primary">Save company details</button></div>' : ''}</form>
-    <div class="card"><div class="card-h"><h2>Suppliers</h2>${acc ? '<button class="btn primary sm" id="sadd">Add supplier</button>' : ''}</div><div class="tbl-wrap"><table class="t">
+    <div class="card"><div class="card-h"><h2>Suppliers</h2>${acc ? '<a class="btn sm" href="#/suppliers-import">Upload Excel</a><button class="btn primary sm" id="sadd">Add supplier</button>' : ''}</div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Supplier</th><th>Contact</th><th>VAT / CR</th><th>Bank</th><th class="num">Terms</th><th class="num">Receipts</th><th></th></tr></thead><tbody>
       ${sups.map((s) => `<tr class="${s.active ? '' : 'muted'}"><td><b>${esc(s.supplier_name)}</b>${s.active ? '' : ' (inactive)'}</td><td>${esc(s.contact_name || '')}<div class="muted">${[s.phone, s.email].filter(Boolean).map(esc).join(' · ')}</div></td>
         <td class="muted">${esc(s.vat_number || '—')}<div>${esc(s.cr_number || '')}</div></td><td>${s.iban ? `${esc(s.bank_name || '')}<div class="iban">${esc(s.iban)}</div>` : '<span class="neg">No IBAN</span>'}</td>
@@ -716,8 +795,8 @@ async function Settings(main) {
 
 // ───────────────────────── payables calendar ─────────────────────────
 const PAY_BUCKET = { OVERDUE: 'Overdue', THIS_WEEK: 'Due in the next 7 days', NEXT_WEEK: 'Due the week after', LATER: 'Later', NO_DATE: 'No due date' };
-const PAY_STAGE = { WAITING_CFO: ['Waiting for CFO', 'b-SUBMITTED'], WAITING_OWNER: ['Waiting for administrator', 'b-SUBMITTED'], TO_PAY: ['Approved — to pay', 'b-ACCEPTED'], CHECKED: ['Checked', 'b-ACCEPTED'], TO_CHECK: ['To check', 'b-SUBMITTED'], NEEDS_DETAILS: ['Needs details', 'b-DRAFT'], ESTIMATE: ['Estimate', 'b-DRAFT'], PART_PAID: ['Partly paid', 'b-SUBMITTED'] };
-const PAY_KIND = { REQUEST: 'Payment request', INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment' };
+const PAY_STAGE = { WAITING_CFO: ['Waiting for CFO', 'b-SUBMITTED'], WAITING_OWNER: ['Waiting for administrator', 'b-SUBMITTED'], TO_PAY: ['Approved — to pay', 'b-ACCEPTED'], CHECKED: ['Checked', 'b-ACCEPTED'], TO_CHECK: ['To check', 'b-SUBMITTED'], NEEDS_DETAILS: ['Needs details', 'b-DRAFT'], ESTIMATE: ['Estimate', 'b-DRAFT'], PART_PAID: ['Partly paid', 'b-SUBMITTED'], TO_TAKE_OFF: ['To take off', 'b-RECEIVED'] };
+const PAY_KIND = { REQUEST: 'Payment request', INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment', OPENING: 'Owed from before', ASSET: 'Equipment', RETURN: 'Goods returned' };
 const payStage = (s) => `<span class="badge ${PAY_STAGE[s]?.[1] || ''}">${PAY_STAGE[s]?.[0] || esc(s)}</span>`;
 async function Payables(main) {
   const p = await GET('/api/finance/payables');
@@ -912,7 +991,7 @@ async function SupplierAccounts(main, _p, query) {
         <td class="num">${s.ready_count ? `${sar(s.ready_h)}<div class="muted"><span data-noi18n>${s.ready_count}</span> invoice(s)</div>` : ''}</td><td class="num">${s.waiting_count ? sar(s.waiting_h) : ''}</td>
         <td class="num">${s.paid_year_h ? sar(s.paid_year_h) : ''}</td><td>${s.last_paid ? fmtDate(s.last_paid) : ''}</td><td>${s.last_delivery ? fmtDate(s.last_delivery) : ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Nothing to show.</div>'}</div>
-    <div class="muted">“We owe” is the supplier’s balance in the books, VAT included. Invoice amounts before a payment request are without VAT.</div></div>`;
+    <div class="muted">“We owe” is the supplier’s balance in the books, VAT included. Invoice amounts before a payment request are without VAT, except invoices owed from before the books started.</div></div>`;
   onFilter(main, 'saf', '#/supplier-accounts');
   clickRows(main);
   wireExport(main, `supplier-accounts-${r.today}`, () => [{ name: 'Supplier accounts', header: ['Supplier', 'We owe SAR', 'To check SAR', 'Checked, not in a request SAR', 'In requests SAR', 'Paid this year SAR', 'Last paid', 'Last delivery'],
@@ -943,6 +1022,11 @@ async function SupplierAccount(main, { id }, query) {
     ${filterForm('sacf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(r.from)}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(r.to)}"></label>`)}
     <div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices not paid yet</h3><div class="muted">Every one, whatever its date. Amounts without VAT.</div></div>
       ${open.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(open)}</tbody></table></div>` : '<div class="empty">Nothing waiting.</div>'}</div>
+    ${r.opening.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Owed from before the books started</h3><div class="muted">Amounts with VAT.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Invoice date</th><th>Invoice no.</th><th>Due date</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>
+      ${r.opening.map((o) => `<tr><td>${fmtDate(o.invoice_date)}</td><td class="code" data-noi18n>${esc(o.invoice_no)}</td><td>${o.due_date ? fmtDate(o.due_date) : '—'}</td><td>${openingBadge(o)}</td><td class="num"><b>${sar(o.amount_h)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${r.assets.length || r.returns.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Equipment on credit, and goods returned</h3><div class="muted">Not in a payment request yet. Equipment includes VAT; returns are before VAT and come off the next request.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>What</th><th>Reference</th><th class="num">Amount (SAR)</th></tr></thead><tbody>
+      ${r.assets.map((a) => `<tr class="click" data-href="#/fixed-assets/${a.id}"><td>${fmtDate(a.acquired_date)}</td><td><span>Equipment</span>: <span data-noi18n>${esc(a.name)}</span></td><td class="code" data-noi18n>${esc(a.invoice_no || a.code)}</td><td class="num"><b>${sar(a.amount_h)}</b></td></tr>`).join('')}
+      ${r.returns.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td><span>Goods returned</span>: ${itemCell(x)} × <span data-noi18n>${x.quantity}</span></td><td class="code" data-noi18n>${esc(x.item_code)}</td><td class="num neg">${x.amount_h === null ? '<span>Not priced</span>' : `<b>−${sar(x.amount_h)}</b>`}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Payment requests</h3><div class="muted">Waiting or approved, and those paid in these dates.</div></div>
       ${r.requests.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Request</th><th>Status</th><th>Due</th><th class="num">Total with VAT (SAR)</th><th>Paid on</th><th>Reference</th><th>Bank line</th></tr></thead><tbody>
         ${r.requests.map((p) => `<tr class="click" data-href="#/requests/${p.id}"><td class="code" data-noi18n>${esc(p.number)}</td><td>${prBadge(p.status)}</td><td>${p.due_date ? fmtDate(p.due_date) : ''}${p.due_date && p.due_date < r.today && ['SUBMITTED', 'APPROVED'].includes(p.status) ? '<div class="neg">overdue</div>' : ''}</td>
@@ -964,6 +1048,7 @@ async function SupplierAccount(main, { id }, query) {
     { name: 'Statement', header: ['Date', 'Reference', 'What', 'Charged SAR', 'Paid SAR', 'Balance SAR'], rows: [['', '', 'Balance at the start', '', '', sarNum(r.statement.opening_h)],
       ...r.statement.rows.map((x) => [x.d, x.ref || '', x.memo || '', x.charged_h ? sarNum(x.charged_h) : '', x.paid_h ? sarNum(x.paid_h) : '', sarNum(x.balance_h)]), ['', '', 'Balance at the end', '', '', sarNum(r.statement.closing_h)]] },
     { name: 'Invoices', header: ['Received', 'Invoice no.', 'For', 'Status', 'Request', 'Amount SAR'], rows: r.invoices.map((x) => [x.received_date, x.invoice_no || '', x.source_name, INV_STATE[x.state][0], x.request_number || '', sarNum(x.total_h)]) },
+    ...(r.opening.length ? [{ name: 'Owed from before', header: ['Invoice date', 'Invoice no.', 'Due date', 'Status', 'Request', 'Amount with VAT SAR'], rows: r.opening.map((o) => [o.invoice_date, o.invoice_no, o.due_date || '', openingState(o)[0], o.request_number || '', sarNum(o.amount_h)]) }] : []),
     { name: 'Payment requests', header: ['Request', 'Status', 'Due', 'Total SAR', 'Paid on', 'Reference', 'Bank line'], rows: r.requests.map((p) => [p.number, PR_STATE[p.status]?.[0] || p.status, p.due_date || '', sarNum(p.total_h), p.paid_date || '', p.payment_ref || '', p.bank_line_code || '']) },
   ]);
 }

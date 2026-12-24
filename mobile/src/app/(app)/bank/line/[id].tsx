@@ -159,7 +159,7 @@ export default function BankLineScreen() {
           {l.can_edit && l.aside_at ? <Button small kind="plain" icon="arrow-undo" label={t('Bring back for matching')}
             onPress={() => setSheet({ title: t('Bring this line back for matching?'), intro: t('It will wait to be matched again.'), ok: t('Bring back'), done: 'Brought back', fields: [], save: async () => { await api('POST', `/api/bank/lines/${l.id}/aside`, { restore: true }); } })} /> : null}
           {l.can_void ? <Button small kind="plain" icon="close-circle-outline" label={t('Void this line')}
-            onPress={() => reasonSheet('Void this bank line?', 'Use this only for a line that should not be here at all, such as one typed in by mistake. It stays on record as voided.', 'Void', 'Bank line voided', `/api/bank/lines/${l.id}/void`)} /> : null}
+            onPress={() => reasonSheet('Void this bank line?', 'Use this only for a line that should not be here at all, such as one typed in by mistake. It stays on record as voided.', 'Void##bank line', 'Bank line voided', `/api/bank/lines/${l.id}/void`)} /> : null}
         </View>
         <View style={{ height: space.xl }} />
       </ScrollView>

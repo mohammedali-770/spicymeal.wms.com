@@ -36,7 +36,7 @@ function setSettings(db, admin, body) {
 }
 
 // ───────────────────────── reading ─────────────────────────
-const receivedSql = `COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+const receivedSql = `COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
   WHERE r.po_id=pi.po_id AND ri.item_id=pi.item_id), 0)`;
 
 function listPOs(db, user, { status, supplier_id } = {}) {
@@ -50,7 +50,7 @@ function listPOs(db, user, { status, supplier_id } = {}) {
       w.name AS source_name, w.code AS source_code, u.name AS created_by_name,
       (SELECT COUNT(*) FROM purchase_order_items pi WHERE pi.po_id=po.id) AS lines,
       (SELECT COALESCE(SUM(pi.quantity),0) FROM purchase_order_items pi WHERE pi.po_id=po.id) AS ordered_qty,
-      (SELECT COALESCE(SUM(ri.quantity),0) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id WHERE r.po_id=po.id) AS received_qty
+      (SELECT COALESCE(SUM(ri.quantity),0) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE r.po_id=po.id) AS received_qty
     FROM purchase_orders po JOIN suppliers s ON s.id=po.supplier_id JOIN warehouses w ON w.id=po.warehouse_id JOIN users u ON u.id=po.created_by
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY po.id DESC LIMIT 300`).all(...p);
 }
@@ -66,7 +66,7 @@ function getPO(db, user, poId) {
     FROM purchase_order_items pi JOIN items i ON i.id=pi.item_id WHERE pi.po_id=? ORDER BY i.sort_order`).all(po.id);
   po.receipts = db.prepare(`SELECT r.id, r.received_date, r.invoice_no, u.name AS received_by_name,
       (SELECT SUM(quantity) FROM supplier_receipt_items WHERE receipt_id=r.id) AS units
-    FROM supplier_receipts r JOIN users u ON u.id=r.received_by WHERE r.po_id=? ORDER BY r.id`).all(po.id);
+    FROM supplier_receipts r JOIN users u ON u.id=r.received_by WHERE r.po_id=? AND r.cancelled_at IS NULL ORDER BY r.id`).all(po.id);
   po.approval_limit_h = settings(db).approval_limit_h;
   po.company = Object.fromEntries(db.prepare("SELECT key, value FROM app_meta WHERE key LIKE 'company.%'").all().map((r) => [r.key.slice(8), r.value]));
   return po;
@@ -77,11 +77,11 @@ function hints(db, user) {
   mgrOnly(user);
   const wh = whOf(user);
   const items = db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.category,
-      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
         WHERE ri.item_id=i.id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h,
       (SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id WHERE l.item_id=i.id AND s.active=1 ORDER BY l.position, l.supplier_id LIMIT 1) AS usual_supplier_id,
       (SELECT c.unit_cost_h FROM item_costs c WHERE c.item_id=i.id AND c.effective_from<=? ORDER BY c.effective_from DESC, c.id DESC LIMIT 1) AS cost_h,
-      (SELECT r.supplier_id FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+      (SELECT r.supplier_id FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
         WHERE ri.item_id=i.id ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_supplier_id
     FROM items i WHERE i.warehouse_id=? AND i.active=1 ORDER BY i.sort_order`).all(S.today(), wh);
   return { items, suppliers: db.prepare('SELECT id, supplier_name FROM suppliers WHERE active=1 ORDER BY supplier_name').all(), settings: settings(db) };
@@ -257,7 +257,7 @@ function poMatch(db, receiptId) {
   const po = db.prepare('SELECT id, number, status, total_h FROM purchase_orders WHERE id=?').get(r.po_id);
   const lines = db.prepare(`SELECT ri.item_id, i.item_code, i.item_name, ri.quantity AS received_here, ri.unit_cost_h AS invoice_price_h,
       pi.quantity AS ordered, pi.unit_price_h AS po_price_h,
-      (SELECT COALESCE(SUM(x.quantity),0) FROM supplier_receipt_items x JOIN supplier_receipts xr ON xr.id=x.receipt_id WHERE xr.po_id=? AND x.item_id=ri.item_id) AS received_total
+      (SELECT COALESCE(SUM(x.quantity),0) FROM supplier_receipt_items x JOIN supplier_receipts xr ON xr.id=x.receipt_id AND xr.cancelled_at IS NULL WHERE xr.po_id=? AND x.item_id=ri.item_id) AS received_total
     FROM supplier_receipt_items ri JOIN items i ON i.id=ri.item_id
     LEFT JOIN purchase_order_items pi ON pi.po_id=? AND pi.item_id=ri.item_id WHERE ri.receipt_id=? ORDER BY i.sort_order`).all(po.id, po.id, r.id);
   let extra = 0;
@@ -273,7 +273,7 @@ function poMatch(db, receiptId) {
 }
 
 // ───────────────────────── reorder suggestions ─────────────────────────
-// Usage = what left stock for branches and production over the last 28 days. An item is suggested when
+// Usage = what left stock for branches, customers and production over the last 28 days. An item is suggested when
 // stock + what is already on order lasts no longer than the delivery time plus a safety margin (or is at/below
 // its reorder level). The suggested quantity brings it up to delivery time + the days of stock to keep.
 const SAFETY_DAYS = 3;
@@ -284,7 +284,8 @@ function reorderSuggestions(db, user) {
   const since = new Date(Date.now() - 28 * 864e5).toISOString();
   const stock = S.stockMap(db, wh);
   const used = new Map(db.prepare(`SELECT item_id, -SUM(direction*quantity) n FROM inventory_transactions
-    WHERE warehouse_id=? AND created_at>=? AND transaction_type IN ('BRANCH_ORDER_ACCEPTED','BRANCH_ORDER_REVISION','PRODUCTION_INPUT') GROUP BY item_id`).all(wh, since).map((r) => [r.item_id, r.n]));
+    WHERE warehouse_id=? AND created_at>=? AND (transaction_type IN ('BRANCH_ORDER_ACCEPTED','BRANCH_ORDER_REVISION','PRODUCTION_INPUT')
+      OR reference_type IN ('DIRECT_SALE','DIRECT_SALE_RETURN','DIRECT_SALE_CANCEL')) GROUP BY item_id`).all(wh, since).map((r) => [r.item_id, r.n]));
   const onOrder = new Map(db.prepare(`SELECT pi.item_id, SUM(MAX(pi.quantity - ${receivedSql}, 0)) n FROM purchase_order_items pi JOIN purchase_orders po ON po.id=pi.po_id
     WHERE po.warehouse_id=? AND po.status IN (${S.IN(ON_ORDER)}) GROUP BY pi.item_id`).all(wh, ...ON_ORDER).map((r) => [r.item_id, r.n]));
   const h = hints(db, user);
@@ -373,7 +374,7 @@ function listAdjustments(db, user, { from, to, kind } = {}, { all = false } = {}
   if (user.role === MGR) { where.push('a.warehouse_id=?'); p.push(whOf(user)); }
   else if (![ADM, ACC, CFO].includes(user.role)) throw new AppError(403, 'You do not have access to this');
   if (kind) { where.push('a.kind=?'); p.push(String(kind)); }
-  return db.prepare(`SELECT a.id, a.kind, a.adj_date, a.quantity, a.reason, a.note, a.unit_cost_h, i.item_code, i.item_name, i.item_name_ar, i.unit,
+  return db.prepare(`SELECT a.id, a.kind, a.adj_date, a.quantity, a.reason, a.note, a.unit_cost_h, a.item_id, i.item_code, i.item_name, i.item_name_ar, i.unit,
       s.supplier_name, b.branch_name, w.code AS source_code, w.name AS source_name, u.name AS created_by_name
     FROM stock_adjustments a JOIN items i ON i.id=a.item_id JOIN warehouses w ON w.id=a.warehouse_id JOIN users u ON u.id=a.created_by
     LEFT JOIN suppliers s ON s.id=a.supplier_id LEFT JOIN branches b ON b.id=a.branch_id
@@ -386,6 +387,9 @@ function lossesReport(db, user, { from, to } = {}) {
   const f = from ? S.reqDate(from, 'from') : t.slice(0, 8) + '01';
   if (f > t) throw bad('"From" date must be on or before "To" date');
   const rows = listAdjustments(db, user, { from: f, to: t }, { all: true });
+  // at the cost the books use, so this report and the profit and loss agree when a cost price was entered or changed later
+  const cost = require('./ledger').internal.bookCost(db);
+  for (const r of rows) r.unit_cost_h = cost(r.item_id, r.adj_date);
   const off = rows.filter((r) => r.kind === 'WRITE_OFF');
   const group = (key, label) => {
     const m = new Map();

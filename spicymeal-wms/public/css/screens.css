@@ -621,6 +621,25 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
   .ml-cc-btns { margin: 0; }
 }
 
+/* ── Daily Brief and AI Settings (public/ai.js) ── */
+.brief-headline { font-size: 1.15rem; font-weight: 600; line-height: 1.5; }
+.brief-list { margin: 0; padding-inline-start: 1.2em; display: flex; flex-direction: column; gap: var(--sp-2); line-height: 1.55; }
+.brief-list.good li::marker { color: var(--ok); }
+.brief-list.warn li::marker { color: var(--warn); }
+.meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.ai-filled { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.ml-ai { margin: 8px 0; }
+.ml-aibar summary { cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+.ask-log { max-height: 60vh; min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ask-msg { display: flex; }
+.ask-msg.me { justify-content: flex-end; }
+.ask-b { max-width: min(680px, 85%); padding: 8px 12px; border-radius: 12px; line-height: 1.55; background: var(--panel-2); color: var(--ink); }
+.ask-msg.me .ask-b { background: var(--accent); color: var(--on-accent); }
+.ask-ex { gap: 6px; flex-wrap: wrap; }
+.ask-form { gap: 8px; align-items: end; }
+.ask-form > label { flex: 1; min-width: 0; }
+.ask-form textarea { resize: vertical; width: 100%; }
 /* QR labels for vehicles and equipment (assets.js): a sheet of labels to print, cut out and stick on */
 .asset-labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .asset-label { display: flex; gap: 10px; align-items: center; padding: 10px; background: #fff; color: #000; border: 1px dashed #999; border-radius: 6px; break-inside: avoid; }

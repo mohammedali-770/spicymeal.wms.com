@@ -357,6 +357,7 @@ function getOccurrence(db, user, occId) {
     WHERE a.occurrence_id=? ORDER BY a.id`).all(o.id);
   o.requests = db.prepare(`${CR_SELECT} WHERE q.occurrence_id=? ORDER BY q.id DESC`).all(o.id);
   o.files = filesOf(db, 'occurrence_id', o.id);
+  o.same_number = o.supplier_id ? require('./supplierowed').usesOf(db, o.supplier_id)(o.invoice_no, 'RECURRING', o.id) : [];
   o.invoice_by_name = o.invoice_by ? db.prepare('SELECT name FROM users WHERE id=?').get(o.invoice_by)?.name : null;
   o.can_edit = [ACC, CFO].includes(user.role); o.can_reverse = user.role === CFO; o.can_decide = user.role === CFO; o.can_request = user.role === ACC;
   o.today = today();
@@ -779,7 +780,7 @@ function saveInvoice(db, user, occId, body) {
         WHERE x.id<>? AND x.cancelled=0 AND x.invoice_no_norm=? AND (r.id=? OR (? IS NOT NULL AND r.supplier_id=?) OR (? IS NOT NULL AND r.beneficiary=? COLLATE NOCASE)) LIMIT 10`)
         .all(o.id, numNorm, o.recurring_payment_id, rp.supplier_id, rp.supplier_id, rp.beneficiary, rp.beneficiary)
         .map((x) => ({ what: `${x.code} · ${x.name}`, detail: `${x.invoice_no} · ${x.due_date}` }));
-      if (rp.supplier_id) for (const x of db.prepare('SELECT id, invoice_no, received_date FROM supplier_receipts WHERE supplier_id=? AND invoice_no IS NOT NULL').all(rp.supplier_id)) {
+      if (rp.supplier_id) for (const x of db.prepare('SELECT id, invoice_no, received_date FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND invoice_no IS NOT NULL').all(rp.supplier_id)) {
         if (norm(x.invoice_no) === numNorm) dups.push({ what: `Supplier invoice #${x.id}`, detail: `${x.invoice_no} · ${x.received_date}` });
       }
       override = resolveDuplicate(user, 'This invoice number is already recorded for the same payee', dups.slice(0, 10), body.override_reason);
