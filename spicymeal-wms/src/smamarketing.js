@@ -146,8 +146,8 @@ async function dropBannerPicture(s, url) {
 const money = (v, what, { required = false, max = 100000 } = {}) => {
   const t = String(v ?? '').trim();
   if (!t) { if (required) throw new SmaError(400, `Enter the ${what}`); return null; } // what: discount
-  const n = Number(t);
-  if (!Number.isFinite(n) || n < 0 || n > max || Math.round(n * 100) !== n * 100) throw new SmaError(400, 'Enter an amount in SAR (0 or more, at most 2 decimals)');
+  const n = Number(t); // the typed text decides the decimals: in floating point 8.2 * 100 is 819.9999999999999
+  if (!/^\d+(\.\d{1,2})?$/.test(t) || n > max) throw new SmaError(400, 'Enter an amount in SAR (0 or more, at most 2 decimals)');
   return n;
 };
 function couponFields(body) {

@@ -422,4 +422,4 @@ function meta(db, nowMs = Date.now()) {
 }
 
 module.exports = { meta, period, dataRange, branches, kpi, totals, series, bucketList, weekStart, overview, sales, branchesSection, products, discounts,
-  delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH, SUM_COLS, quality };
+  delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH, SUM_COLS, quality, topItems };

@@ -120,6 +120,7 @@ async function MailPage(main, _p, query) {
           <a class="btn sm" href="${href('reply')}">${icon('chevL')}<span>Reply</span></a>
           <a class="btn sm" href="${href('all')}">${icon('users')}<span>Reply all</span></a>
           <a class="btn sm" href="${href('forward')}">${icon('chevR')}<span>Forward</span></a>`}
+          <button type="button" class="btn sm" data-act="ai" hidden>${icon('star')}<span>Summarise (AI)</span></button>
           <span class="grow"></span>
           <button type="button" class="btn sm" data-act="unread">Mark unread</button>
           <button type="button" class="btn sm ${m.flagged ? 'on' : ''}" data-act="flag" aria-pressed="${m.flagged}">${icon('star')}<span>${m.flagged ? 'Flagged' : 'Flag for follow-up'}</span></button>
@@ -128,6 +129,7 @@ async function MailPage(main, _p, query) {
         </div></div>
       ${m.attachments.length ? `<div class="ml-files">${m.attachments.map((f) => `<a class="chip" href="/api/mail/${a.id}/attachment?${esc(qs({ folder: st.folder, uid, index: f.index }))}" download>${icon('file')}<span data-noi18n>${esc(f.name)}</span> <span class="muted">${mlSize(f.size)}</span></a>`).join('')}</div>` : ''}
       ${remote ? `<div class="note ml-note">Pictures from the internet are not shown, to keep your mailbox private. Pictures sent inside the email are shown.</div>` : ''}
+      <div id="ml-ai"></div>
       <iframe class="ml-body" title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>`;
     const fr = $('.ml-body', pane);
     const base = `<meta charset="utf-8"><style>html,body{margin:0}body{padding:4px 2px 16px;font:14px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1f1a17;overflow-wrap:anywhere}img{max-width:100%;height:auto}pre{white-space:pre-wrap;font:inherit}blockquote{margin:0 0 0 8px;padding-left:10px;border-left:3px solid #e2d8c7;color:#5b524b}a{color:#b0102a}table{max-width:100%}</style>`;
@@ -142,8 +144,18 @@ async function MailPage(main, _p, query) {
       } catch { /* the browser keeps it apart */ }
     };
     $('#ml-back', pane).onclick = () => { st.open = null; $('#ml').classList.remove('reading'); $$('.ml-row', main).forEach((r) => r.classList.remove('on')); };
+    aiAvail().then((x) => { const b = $('[data-act="ai"]', pane); if (x.email && b && !(here.special === 'drafts' || m.draft)) b.hidden = false; });
     pane.onclick = async (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
+      // the email helper: a short summary and what the sender asks for, with a way to draft the reply
+      if (b.dataset.act === 'ai') await busy(b, async () => {
+        const r = await api('POST', `/api/ai/mail/${a.id}/summary`, { folder: st.folder, uid });
+        if (st.open !== uid) return;
+        const URG = { high: ['Urgent', 'b-REJECTED'], normal: null, low: null };
+        $('#ml-ai', pane).innerHTML = `<div class="note ml-ai"><div class="row" style="gap:8px;align-items:center"><b>Summary by AI</b>${URG[r.urgency] ? `<span class="badge ${URG[r.urgency][1]}">${URG[r.urgency][0]}</span>` : ''}</div>
+          <p data-noi18n dir="auto">${esc(r.summary)}</p>${r.asks.length ? `<div class="muted small">What they ask for</div><ul class="brief-list warn" data-noi18n dir="auto">${r.asks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+          <div class="row" style="margin-top:8px"><a class="btn sm primary" href="${href('reply')}&ai=1">Draft a reply with AI</a></div></div>`;
+      });
       if (b.dataset.act === 'unread') await busy(b, async () => { await api('POST', `/api/mail/${a.id}/flags`, { folder: st.folder, uid, seen: false }); toast(tr('Marked unread')); await load(); });
       if (b.dataset.act === 'flag') await busy(b, async () => { await api('POST', `/api/mail/${a.id}/flags`, { folder: st.folder, uid, flagged: !m.flagged }); m.flagged = !m.flagged; b.classList.toggle('on', m.flagged); b.setAttribute('aria-pressed', m.flagged); $('span', b).textContent = tr(m.flagged ? 'Flagged' : 'Flag for follow-up'); load(); });
       if (b.dataset.act === 'delete') {
@@ -271,6 +283,10 @@ async function MailCompose(main, _p, query) {
       <label class="ml-line" data-row="cc" hidden><span class="ml-l">Cc</span><input class="input" name="cc" inputmode="email" data-noi18n></label>
       <label class="ml-line" data-row="bcc" hidden><span class="ml-l">Bcc</span><input class="input" name="bcc" inputmode="email" data-noi18n></label>
       <label class="ml-line"><span class="ml-l">Subject</span><input class="input" name="subject" maxlength="300" data-noi18n></label>
+      <div class="ml-aibar" id="ml-aibar" hidden><details ${query.ai === '1' ? 'open' : ''}><summary>${icon('star')}<span>Write with AI</span></summary><div class="stack" style="margin-top:8px">
+        <label class="f">${mode === 'reply' || mode === 'all' ? 'What should the reply say? (optional)' : 'What should the email say?'}<textarea class="input" id="ml-ai-what" rows="2" maxlength="2000" dir="auto"></textarea></label>
+        <div class="row" style="gap:8px;align-items:end"><label class="f">Language<select class="input" id="ml-ai-lang">${mode ? '<option value="">Same as the email</option>' : ''}<option value="en">English</option><option value="ar">العربية</option></select></label>
+        <button type="button" class="btn" id="ml-ai-go">Draft it</button><span class="muted small">The draft replaces what you typed above the signature. Read it before you send.</span></div></div></details></div>
       ${editorHtml('ml-ed')}
       ${mode === 'forward' && orig.attachments.length ? `<div class="ml-files"><span class="muted small">Attachments of the original email go with it:</span> ${orig.attachments.map((f) => `<span class="chip">${icon('file')}<span data-noi18n>${esc(f.name)}</span></span>`).join('')}</div>` : ''}
       <div class="ml-files" id="ml-att"></div>
@@ -283,6 +299,16 @@ async function MailCompose(main, _p, query) {
   const f = $('#mf', main), area = $('#ml-ed', main);
   f.to.value = to; f.cc.value = cc; f.bcc.value = bcc; f.subject.value = subject;
   area.innerHTML = body;
+  if (mode !== 'draft' && mode !== 'forward') aiAvail().then((x) => { if (x.email && $('#ml-aibar', main)) $('#ml-aibar', main).hidden = false; });
+  $('#ml-ai-go', main).onclick = (e) => busy(e.target, async () => {
+    const r = await api('POST', `/api/ai/mail/${a.id}/draft`, { folder: query.folder, uid: mode ? query.uid : undefined, instruction: $('#ml-ai-what', main).value, lang: $('#ml-ai-lang', main).value });
+    const html = r.body.split(/\n{2,}/).map((p) => `<p dir="auto">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+    // keep the signature and the quoted email; replace what is above them
+    const keep = $('.ml-sig', area) || $('blockquote', area);
+    if (keep) { while (keep.previousSibling) keep.previousSibling.remove(); keep.insertAdjacentHTML('beforebegin', html); } else area.innerHTML = html + area.innerHTML;
+    if (!mode && r.subject && !f.subject.value) f.subject.value = r.subject;
+    state.dirty = true; toast('Draft written. Read it before you send.');
+  });
   if (cc) $('[data-row="cc"]', f).hidden = false;
   if (bcc) $('[data-row="bcc"]', f).hidden = false;
   let draftUid = mode === 'draft' ? Number(query.uid) : null;
