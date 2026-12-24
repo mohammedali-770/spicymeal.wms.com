@@ -135,7 +135,8 @@ Each person has their own login and sees only the applications and screens their
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
 - **Item suppliers.** Each item has its suppliers, with a WhatsApp number and a contact person. The first one is the usual
-  supplier and is used for suggested orders. Filled in by the managers or the administrator, one by one, from past
+  supplier and is used for suggested orders. A supplier with no WhatsApp number is asked on the Saudi mobile (05…) that
+  Accounts saved for it, until a different number is entered; landlines and foreign numbers are not assumed to be on WhatsApp. Filled in by the managers or the administrator, one by one, from past
   deliveries, or from an Excel file.
 - **Quotation requests on WhatsApp.** From a low item, the suggested orders or an empty form, the warehouse or factory
   manager picks items and presses Send; every chosen supplier gets one message with only the items they sell. Nothing goes
