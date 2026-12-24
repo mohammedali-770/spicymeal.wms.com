@@ -80,8 +80,10 @@ H('maintenance/new', 'BRANCH WAREHOUSE_MANAGER DRIVER', {
   steps: [
     ['Under **What kind of problem?** tap the type, for example lights, plumbing or vehicles.',
       'من **ما نوع المشكلة؟** اختر النوع، مثل الإضاءة أو السباكة أو المركبات.', '.cat-grid'],
-    ['Write a **Short description**. In **Details (optional)** say where exactly, since when, and what you already tried.',
-      'اكتب **وصف مختصر**. وفي **التفاصيل (اختياري)** اذكر المكان بالضبط ومنذ متى وما الذي جربته.', '[name="title"]'],
+    ['Tap **Record a voice note** and say what is wrong, in any language, then tap **Stop** (up to 2 minutes). You can play it back, or delete it and record again.',
+      'اضغط **سجّل رسالة صوتية** وقل ما المشكلة بأي لغة، ثم اضغط **إيقاف** (حتى دقيقتين). يمكنك سماعها، أو حذفها والتسجيل مرة أخرى.', '#mvoice'],
+    ['Or write a **short description** instead. In **Details (optional)** say where exactly, since when, and what you already tried.',
+      'أو اكتب **وصفًا مختصرًا** بدلًا منها. وفي **التفاصيل (اختياري)** اذكر المكان بالضبط ومنذ متى وما الذي جربته.', '[name="title"]'],
     ['Choose the **Priority**; use **Urgent — stops work** only when work really cannot go on.',
       'اختر **الأولوية**، واستخدم **عاجل — يوقف العمل** فقط عندما يتوقف العمل فعلًا.', '[name="priority"]'],
     ['If it is about a vehicle or equipment, pick it in the list. Drivers must pick the **Vehicle** (their own is already selected).',
@@ -153,6 +155,8 @@ H('maintenance/:id', 'MAINT_SUPERVISOR', {
   what: ['Plan, follow and close one job, and record its cost.',
     'خطّط لعمل واحد وتابعه وأغلقه، وسجّل تكلفته.'],
   steps: [
+    ['A request sent as a **Voice note** shows a player at the top: play it to hear the problem. Its title is then simply **Voice note**.',
+      'الطلب المرسل **رسالة صوتية** يظهر فيه مشغّل في الأعلى: شغّله لتسمع المشكلة، ويكون عنوانه **رسالة صوتية** فقط.'],
     ['In **Assign & plan** set the **Technician** or contractor, **Due date**, **Priority** and **Category**, then tap **Save**.',
       'في **الإسناد والتخطيط** حدّد **الفني** أو المقاول و**تاريخ الاستحقاق** و**الأولوية** و**الفئة**، ثم اضغط **حفظ**.', '#ef'],
     ['Use **Start work** and **Mark as done** to record the work yourself.',
@@ -179,6 +183,8 @@ H('maintenance/:id', 'TECHNICIAN', {
   steps: [
     ['Read the problem, **Where**, **Due** and **Details** before you go.',
       'اقرأ المشكلة و**المكان** و**الاستحقاق** و**التفاصيل** قبل أن تذهب.'],
+    ['If it was reported as a **Voice note**, play it to hear the problem.',
+      'إذا أُرسل البلاغ **رسالة صوتية** فشغّلها لتسمع المشكلة.'],
     ['Tap **Start work** when you begin; the job moves to In progress.',
       'اضغط **بدء العمل** عندما تبدأ، فينتقل العمل إلى قيد التنفيذ.', '[data-a="start"]'],
     ['Use **Add a note or update** and **Add note** for news, for example parts you are waiting for.',
@@ -453,8 +459,10 @@ H('assets/:id', 'BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLEC
       'راجع الحالة بجانب الاسم: **تعمل** أو **معطلة** أو **قيد الإصلاح** أو **مستبعدة**.'],
     ['Look at **Already reported** first. If your problem is there, maintenance already knows.',
       'انظر أولًا في **تم الإبلاغ عنها**. إذا كانت مشكلتك موجودة فالصيانة تعرف بها.'],
-    ['Under **Report a problem**, write **What is wrong?**, add details if you like, tick **It has stopped working** if it no longer works, and tap **Send report**.',
-      'في **الإبلاغ عن مشكلة** اكتب **ما المشكلة؟** وأضف التفاصيل إن شئت، وحدّد **توقفت عن العمل** إذا لم تعد تعمل، ثم اضغط **إرسال البلاغ**.', '#srf'],
+    ['Under **Report a problem**, tap **Record a voice note** and say what is wrong, in any language, then tap **Stop**. Or type it instead.',
+      'في **الإبلاغ عن مشكلة** اضغط **سجّل رسالة صوتية** وقل ما المشكلة بأي لغة، ثم اضغط **إيقاف**. أو اكتبها بدلًا من ذلك.', '#svoice'],
+    ['Tick **It has stopped working** if it no longer works, and tap **Send report**.',
+      'حدّد **توقفت عن العمل** إذا لم تعد تعمل، ثم اضغط **إرسال البلاغ**.', '#srf'],
   ],
   tips: [
     ['Your report goes to the maintenance supervisor, at the place the equipment belongs to. You get a notification when it is done or rejected; scan the label again to see its progress.',

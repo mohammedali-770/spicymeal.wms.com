@@ -283,3 +283,41 @@ test('assets: a scanned label lets any login, an employee login too, report a pr
   assert.equal(A.scanView(db, emp, fridge.id).can_report, false);
   assert.throws(() => A.reportProblem(db, emp, fridge.id, { title: 'Still broken' }), /retired/);
 });
+
+test('assets: a problem can be told in a voice note instead of typed, and maintenance plays it back', () => {
+  const { db, sup, tech, jish, branch } = setup();
+  db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) VALUES ('TEST employee', 'test.emp.voice', 'x', 'EMPLOYEE', 0)").run();
+  const emp = db.prepare("SELECT * FROM users WHERE email='test.emp.voice'").get();
+  if (!db.isPostgres) db.uploadsDir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'voice-'));
+  const grill = A.saveAsset(db, sup, null, { name: 'Grill 1', kind: 'EQUIPMENT', category: 'GRILL', location_type: 'BRANCH', branch_id: branch('Jish') });
+  const webm = Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(500, 7)]);
+  const voice = 'data:audio/webm;base64,' + webm.toString('base64');
+
+  // nothing typed: the voice note is enough, and the job is called "Voice note"
+  assert.throws(() => A.reportProblem(db, emp, grill.id, {}), /or record a voice note/);
+  assert.throws(() => A.reportProblem(db, emp, grill.id, { voice: Buffer.from('not sound at all').toString('base64') }), /not a voice note/);
+  assert.throws(() => A.reportProblem(db, emp, grill.id, { voice: Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(2_100_000)]).toString('base64') }), /under 2 minutes/);
+  const r = A.reportProblem(db, emp, grill.id, { voice, voice_seconds: '14' });
+  const j = M.getJob(db, sup, r.id);
+  assert.equal(j.title, 'Voice note');
+  assert.equal(j.voice_mime, 'audio/webm');
+  assert.equal(j.voice_seconds, 14);
+
+  // the supervisor, the technician on it and the branch can play it; the bytes are the ones recorded
+  const played = M.getVoice(db, sup, r.id);
+  assert.equal(played.mime, 'audio/webm');
+  const bytes = played.data || require('node:fs').readFileSync(played.file);
+  assert.ok(Buffer.from(bytes).equals(webm));
+  M.updateJob(db, sup, r.id, { tech_id: tech.id });
+  assert.ok(M.getVoice(db, tech, r.id));
+  assert.ok(M.getVoice(db, jish, r.id));
+  assert.throws(() => M.getVoice(db, emp, r.id), (e) => e.status === 403 || e.status === 404);
+
+  // the ordinary request form takes a voice note too (an iPhone records MP4), next to typed words
+  const mp4 = Buffer.concat([Buffer.from('00000018', 'hex'), Buffer.from('ftypM4A '), Buffer.alloc(200)]);
+  const j2 = M.createJob(db, jish, { category: 'HARDWARE', title: 'Grill flame low', asset_id: grill.id, voice: mp4.toString('base64'), voice_seconds: 30 });
+  assert.equal(j2.title, 'Grill flame low');
+  assert.equal(M.getVoice(db, sup, j2.id).mime, 'audio/mp4');
+  const j3 = M.createJob(db, jish, { category: 'HARDWARE', title: 'No voice here' });
+  assert.throws(() => M.getVoice(db, sup, j3.id), /No voice note/);
+});

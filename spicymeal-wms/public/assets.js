@@ -47,7 +47,8 @@ async function AssetScan(main, { id }) {
     ${a.can_report ? `<form class="stack" id="srf"><div class="card card-b form-grid">
       <h2 class="full" style="margin:0">Report a problem</h2>
       ${open.length ? '<div class="note full">This is already reported. Send a new report only if it is a different problem.</div>' : ''}
-      <label class="f full">What is wrong?<input class="input" name="title" maxlength="150" required placeholder="e.g. Not cooling, door does not close"></label>
+      <div class="full"><div class="k-label">Say what is wrong</div><div id="svoice"></div></div>
+      <label class="f full">Or type it<input class="input" name="title" maxlength="150" placeholder="e.g. Not cooling, door does not close"></label>
       <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Since when, anything already tried"></textarea></label>
       <label class="row full" style="gap:6px;font-weight:600"><input type="checkbox" name="asset_down" value="1"> <span>It has stopped working</span></label>
       </div>
@@ -56,10 +57,14 @@ async function AssetScan(main, { id }) {
   </div>`;
   const f = $('#srf', main);
   if (!f) return;
+  const voice = voiceRecorder($('#svoice', main));
   f.addEventListener('input', () => { state.dirty = true; });
   f.onsubmit = (e) => {
     e.preventDefault();
-    const body = Object.fromEntries(new FormData(f));
+    const v = voice();
+    if (v === false) return;
+    if (!v && !f.title.value.trim()) { toast('Record a voice note or type the problem', true); return; }
+    const body = { ...Object.fromEntries(new FormData(f)), ...(v || {}) };
     busy(e.submitter, async () => {
       const j = await api('POST', `/api/maint/assets/${a.id}/report`, body);
       state.dirty = false; toast(`${j.number} sent`); router();

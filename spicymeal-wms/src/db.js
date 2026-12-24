@@ -2573,7 +2573,7 @@ function transaction(db) {
 const LATE_COLUMNS = {
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
-  maint_jobs: ['paid_how TEXT'],   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
+  maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day

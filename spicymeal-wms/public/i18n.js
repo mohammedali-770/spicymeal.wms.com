@@ -227,6 +227,15 @@ const AR = {
   'Only the maintenance supervisor or the GR officer can do this': 'هذا الإجراء لمشرف الصيانة أو موظف العلاقات الحكومية فقط', 'Add the new document to the employee file.': 'أضف الوثيقة الجديدة إلى ملف الموظف.',
   'A GR task is already open for this document': 'توجد مهمة مفتوحة بالفعل لهذه الوثيقة',
   // ── Equipment register and Asset Register ──
+  // voice note on a maintenance request (voiceRecorder in maintenance.js)
+  'Say what is wrong': 'قل ما المشكلة', 'Or type it': 'أو اكتبها', 'Or type a short description': 'أو اكتب وصفًا مختصرًا', 'Record a voice note': 'سجّل رسالة صوتية',
+  'Up to 2 minutes, in any language': 'حتى دقيقتين، بأي لغة', 'Recording… speak now': 'جارٍ التسجيل… تكلّم الآن', 'Delete and record again': 'احذف وسجّل مرة أخرى',
+  'This phone or browser cannot record a voice note. Type the problem instead.': 'لا يمكن لهذا الجوال أو المتصفح تسجيل رسالة صوتية. اكتب المشكلة بدلًا من ذلك.',
+  'Allow the microphone to record a voice note': 'اسمح باستخدام الميكروفون لتسجيل رسالة صوتية', 'Stop the recording first': 'أوقف التسجيل أولًا',
+  'Record a voice note or type the problem': 'سجّل رسالة صوتية أو اكتب المشكلة', 'Voice note': 'رسالة صوتية', 'The voice note could not be loaded.': 'تعذّر تحميل الرسالة الصوتية.',
+  'The voice note is too long: keep it under 2 minutes': 'الرسالة الصوتية طويلة: اجعلها أقل من دقيقتين', 'That is not a voice note': 'هذه ليست رسالة صوتية',
+  'Describe the problem in a few words, or record a voice note': 'صف المشكلة في كلمات قليلة، أو سجّل رسالة صوتية', 'No voice note on this job': 'لا توجد رسالة صوتية في هذا العمل',
+  'The voice note is missing': 'الرسالة الصوتية مفقودة',
   // a scanned label, for everyone below the supervisor (AssetScan)
   'Under repair: maintenance is working on it.': 'قيد الإصلاح: الصيانة تعمل عليها.', 'Already reported': 'تم الإبلاغ عنها', 'Your recent reports': 'بلاغاتك الأخيرة', '(you)': '(أنت)',
   'This is already reported. Send a new report only if it is a different problem.': 'تم الإبلاغ عن هذه المشكلة. أرسل بلاغًا جديدًا فقط إذا كانت مشكلة مختلفة.',
