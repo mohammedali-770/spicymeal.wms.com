@@ -4,14 +4,14 @@
 import type { NativeRoute } from './orders-core';
 
 export const SI_ROLES = ['CFO', 'ADMIN'];
-export type SiTab = 'overview' | 'sales' | 'branches' | 'products' | 'discounts' | 'delivery' | 'customers' | 'orders' | 'payments' | 'alerts' | 'quality';
+export type SiTab = 'overview' | 'sales' | 'branches' | 'products' | 'discounts' | 'losses' | 'delivery' | 'customers' | 'orders' | 'payments' | 'alerts' | 'quality';
 export const SI_TABS: [SiTab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['discounts', 'Discounts'],
-  ['delivery', 'Delivery'], ['customers', 'Customers'], ['orders', 'Orders'], ['payments', 'Payments'], ['alerts', 'Alerts'], ['quality', 'Data quality']];
+  ['losses', 'Losses'], ['delivery', 'Delivery'], ['customers', 'Customers'], ['orders', 'Orders'], ['payments', 'Payments'], ['alerts', 'Alerts'], ['quality', 'Data quality']];
 export const SI_PRESETS: [string, string][] = [['p_last_day', 'Last complete day'], ['p_7', 'Last 7 days'], ['p_30', 'Last 30 days'], ['p_mtd', 'Month to date'],
   ['p_last_month', 'Last month'], ['p_90', 'Last 90 days'], ['p_ytd', 'Year to date'], ['p_12m', 'Last 12 months'], ['p_all', 'All history'], ['p_custom', 'Custom dates']];
 export const SI_CMP: [string, string][] = [['c_prev', 'The period before'], ['c_yoy', 'Same days last year'], ['c_none', 'No comparison']];
 export const SI_GRAN: [string, string][] = [['day', 'By day'], ['week', 'By week'], ['month', 'By month']];
-export const SI_GRAN_TABS: SiTab[] = ['sales', 'discounts', 'orders'];
+export const SI_GRAN_TABS: SiTab[] = ['sales', 'discounts', 'losses', 'orders'];
 export const SI_WD = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];   // the server's weekday 0 = Monday
 export const SI_TRIAGE: [string, string][] = [['open', 'Still open'], ['investigating', 'Investigating'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed']];
 export const SI_SEV_TONE: Record<string, 'bad' | 'warn' | 'ok'> = { High: 'bad', Medium: 'warn', Low: 'ok' };

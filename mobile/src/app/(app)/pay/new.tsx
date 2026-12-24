@@ -14,7 +14,7 @@ import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar 
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { sar } from '@/lib/me-core';
-import { addDays, requestTotal, type Company, type OpeningInvoice, type PayableAsset, type PayableJob, type PayableReceipt, type PayableReturn, type Supplier } from '@/lib/pay-core';
+import { addDays, firstDue, requestTotal, type Company, type OpeningInvoice, type PayableAsset, type PayableJob, type PayableReceipt, type PayableReturn, type Supplier } from '@/lib/pay-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -34,9 +34,17 @@ export default function NewRequest() {
   const [left, setLeft] = useState<Set<number>>(new Set()); // returns kept for a later request
   const [vat, setVat] = useState(true);
   const [due, setDue] = useState('');
+  const [dueTyped, setDueTyped] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setPicked(new Set()); setLeft(new Set()); setDue(sup?.payment_terms_days != null && user?.today ? addDays(user.today, sup.payment_terms_days) : ''); }, [sid, sup?.payment_terms_days, user?.today]);
+  useEffect(() => { setPicked(new Set()); setLeft(new Set()); setDueTyped(false); setDue(sup?.payment_terms_days != null && user?.today ? addDays(user.today, sup.payment_terms_days) : ''); }, [sid, sup?.payment_terms_days, user?.today]);
+  // a supplier paid on a day of the next month: the date comes from the invoices ticked, until someone changes it
+  const byDay = !!sup?.payment_terms_day;
+  useEffect(() => {
+    if (!byDay || dueTyped || !open.data) return;
+    const d = open.data;
+    setDue(firstDue([...d.rec.filter((x) => picked.has(`r${x.id}`)), ...d.jobs.filter((x) => picked.has(`j${x.id}`)), ...d.assets.filter((x) => picked.has(`a${x.id}`)), ...d.old.filter((x) => picked.has(`o${x.id}`))].map((x) => x.due_date)));
+  }, [byDay, dueTyped, open.data, picked]);
   const release = useLeaveGuard((picked.size > 0 || !!note.trim()) && !busy, 'Leave without sending?', 'The payment request is not sent.');
   const amounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -135,7 +143,7 @@ export default function NewRequest() {
                 ) : null}
                 <Card bodyStyle={{ gap: space.sm }}>
                   <Toggle on={vat} onChange={setVat} label={t('Add VAT {n}%', { n: base.data.company.vat_rate_bp / 100 })} />
-                  <View style={os.row}><T size="sm" weight="500" color={color.ink2} style={{ flex: 1 }}>{t('Due date')}</T><DateTimeField mode="date" label={t('Due date')} value={due} onChange={setDue} /></View>
+                  <View style={os.row}><T size="sm" weight="500" color={color.ink2} style={{ flex: 1 }}>{t('Due date')}</T><DateTimeField mode="date" label={t('Due date')} value={due} onChange={(d) => { setDueTyped(true); setDue(d); }} /></View>
                   <Field label={t('Note to CFO')} value={note} onChangeText={setNote} placeholder={t('Optional')} />
                 </Card>
               </>

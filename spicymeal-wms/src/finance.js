@@ -40,7 +40,7 @@ function getCompany(db) {
 const ibanEnd = (iban) => (iban ? `ending ${String(iban).slice(-4)}` : 'none');
 const acctText = (list) => (list.length ? list.map((a) => [a.bank, a.iban && `IBAN ${ibanEnd(a.iban)}`].filter(Boolean).join(' ')).join('; ') : 'none');
 const FIELD_LABEL = { company_name: 'name', company_name_ar: 'Arabic name', supplier_name: 'name', cr_number: 'CR number', vat_number: 'VAT number', vat_rate_bp: 'VAT rate',
-  contact_name: 'contact', phone: 'phone', email: 'email', address: 'address', bank_name: 'bank', iban: 'IBAN', payment_terms_days: 'payment terms', active: 'active' };
+  contact_name: 'contact', phone: 'phone', email: 'email', address: 'address', bank_name: 'bank', iban: 'IBAN', payment_terms_days: 'payment terms', payment_terms_day: 'payment day of the next month', active: 'active' };
 
 function setCompany(db, user, body) {
   accOnly(user);
@@ -78,7 +78,7 @@ function setCompany(db, user, body) {
   return getCompany(db);
 }
 
-const SUPPLIER_FIELDS = ['supplier_name', 'vat_number', 'cr_number', 'contact_name', 'phone', 'email', 'address', 'bank_name', 'iban', 'payment_terms_days'];
+const SUPPLIER_FIELDS = ['supplier_name', 'vat_number', 'cr_number', 'contact_name', 'phone', 'email', 'address', 'bank_name', 'iban', 'payment_terms_days', 'payment_terms_day'];
 
 function listSuppliersFull(db, user) {
   readOnly(user);
@@ -95,6 +95,12 @@ function saveSupplier(db, user, supplierId, body) {
     if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(vals.iban)) throw bad('IBAN looks wrong (e.g. SA0380000000608010167519)');
   }
   if (vals.payment_terms_days !== undefined && vals.payment_terms_days !== null) vals.payment_terms_days = qty(vals.payment_terms_days, 'payment terms');
+  if (vals.payment_terms_day != null) {
+    vals.payment_terms_day = qty(vals.payment_terms_day, 'payment day');
+    if (vals.payment_terms_day < 1 || vals.payment_terms_day > 31) throw bad('The day of the next month is from 1 to 31');
+    if (vals.payment_terms_days != null) throw bad('Choose one: a number of days, or a day of the next month');
+    vals.payment_terms_days = null;
+  } else if (vals.payment_terms_days != null) vals.payment_terms_day = null; // one replaces the other
   if (body.active !== undefined) vals.active = body.active ? 1 : 0;
   return db.tx(() => {
     let sid = supplierId ? id(supplierId) : null;
@@ -564,20 +570,21 @@ function nextRequestNumber(db) {
   return `PR-${y}-${String(n).padStart(4, '0')}`;
 }
 
+const jobDay = (j) => (j.done_at ? new Date(Date.parse(j.done_at) + 3 * 3600e3).toISOString().slice(0, 10) : null); // the day in Riyadh
 function payableJobs(db, user, { supplier_id }) {
   readOnly(user);
-  const sid = id(supplier_id, 'supplier'), uses = OW.usesOf(db, sid);
-  return require('./maintenance').payableJobs(db, sid).map((j) => ({ ...j, same_number: uses(j.invoice_no, 'MAINTENANCE', j.id) }));
+  const sid = id(supplier_id, 'supplier'), uses = OW.usesOf(db, sid), sup = db.prepare('SELECT payment_terms_days, payment_terms_day FROM suppliers WHERE id=?').get(sid);
+  return require('./maintenance').payableJobs(db, sid).map((j) => ({ ...j, due_date: S.dueFrom(jobDay(j), sup), same_number: uses(j.invoice_no, 'MAINTENANCE', j.id) }));
 }
 
 function payableReceipts(db, user, { supplier_id }) {
   readOnly(user);
   const sid = id(supplier_id, 'supplier'), uses = OW.usesOf(db, sid);
-  return db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, w.name AS source_name, w.code AS source_code, ${receiptTotalsSql()}
-    FROM supplier_receipts r JOIN warehouses w ON w.id=r.warehouse_id
+  return db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, w.name AS source_name, w.code AS source_code, s.payment_terms_days, s.payment_terms_day, ${receiptTotalsSql()}
+    FROM supplier_receipts r JOIN warehouses w ON w.id=r.warehouse_id JOIN suppliers s ON s.id=r.supplier_id
     WHERE r.supplier_id=? AND r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id
       WHERE x.receipt_id=r.id AND pr.status IN ${ACTIVE_PR})
-    ORDER BY r.received_date, r.id`).all(sid).map((r) => ({ ...r, ready: !!(r.matched_at && r.invoice_no && !r.unpriced), same_number: uses(r.invoice_no, 'INVOICE', r.id) }));
+    ORDER BY r.received_date, r.id`).all(sid).map((r) => ({ ...r, due_date: S.dueFrom(r.received_date, r), ready: !!(r.matched_at && r.invoice_no && !r.unpriced), same_number: uses(r.invoice_no, 'INVOICE', r.id) }));
 }
 
 // invoices still owed from before the books started (amounts with VAT, ready to request)
@@ -638,7 +645,9 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, ope
     for (const a of assets) subtotal += a.amount_h;
     if (subtotal + vat <= 0) throw bad('The goods returned cover these invoices in full, so there is nothing to pay. Add another invoice.');
     const number = nextRequestNumber(db);
-    const due = due_date || (sup.payment_terms_days != null ? addDays(today(), sup.payment_terms_days) : null);
+    // paid on a day of the next month: the first of these invoices to fall due says when (counted from today it could be a month late)
+    const dates = sup.payment_terms_day ? [...ids.map((x) => avail.get(x).due_date), ...jids.map((x) => S.dueFrom(jobDay(availJobs.get(x)), sup)), ...oids.map((x) => availOpen.get(x).due_date), ...assets.map((a) => S.dueFrom(a.acquired_date, sup))].filter(Boolean).sort() : [];
+    const due = due_date || dates[0] || S.dueFrom(today(), sup);
     // The name and bank details are copied onto the request: the CFO approves and pays exactly these.
     const prId = Number(db.prepare(`INSERT INTO payment_requests (number, supplier_id, status, add_vat, vat_rate_bp, subtotal_h, vat_h, total_h, due_date, notes, created_by, created_at, pay_supplier_name, pay_bank_name, pay_iban)
       VALUES (?,?,'SUBMITTED',?,?,?,?,?,?,?,?,?,?,?,?)`).run(number, sid, add_vat ? 1 : 0, rate, subtotal, vat, subtotal + vat, due, str(notes, 500), user.id, now(), sup.supplier_name, sup.bank_name ?? null, sup.iban ?? null).lastInsertRowid);

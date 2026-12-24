@@ -232,7 +232,7 @@ export const COMPANY_FIELDS: [string, string][] = [['company_name', 'Company nam
 export interface Company { company_name?: string; company_name_ar?: string; cr_number?: string; vat_number?: string; phone?: string; email?: string; address?: string; vat_rate_bp: number; bank_accounts: { bank: string; iban: string | null }[] }
 export interface SupplierRow {
   id: number; supplier_name: string; contact_name: string | null; phone: string | null; email: string | null; vat_number: string | null; cr_number: string | null;
-  bank_name: string | null; iban: string | null; payment_terms_days: number | null; address: string | null; active: number; receipts: number;
+  bank_name: string | null; iban: string | null; payment_terms_days: number | null; payment_terms_day?: number | null; address: string | null; active: number; receipts: number;
 }
 export interface CompanyForm { fields: Record<string, string>; vat: string; banks: { bank: string; iban: string }[] }
 export function companyForm(c: Company): CompanyForm {
@@ -244,7 +244,7 @@ export const companyBody = (f: CompanyForm) => ({ ...f.fields, vat_rate_bp: f.va
 export function supplierBody(v: Record<string, string>, isNew: boolean) {
   const keys = ['supplier_name', 'contact_name', 'phone', 'email', 'vat_number', 'cr_number', 'bank_name', 'iban', 'address'];
   const o: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, (v[k] ?? '').trim()]));
-  o.payment_terms_days = (v.payment_terms_days ?? '').trim() === '' ? null : v.payment_terms_days.trim();
+  for (const k of ['payment_terms_days', 'payment_terms_day']) o[k] = (v[k] ?? '').trim() || null;
   if (!isNew) o.active = v.active === '1';
   return o;
 }

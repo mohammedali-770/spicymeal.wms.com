@@ -3,18 +3,18 @@
    books started. A file is always checked first and shown row by row; nothing is saved until "Load" is pressed. */
 
 const SL_SUP = { // our name for the column → what people call it (the supplier's own name last: other headings contain "name" too)
-  vat_number: ['VAT number', 'VAT', 'VAT no', 'Tax number', 'الرقم الضريبي', 'رقم ضريبة القيمة المضافة'],
+  vat_number: ['VAT number', 'VAT', 'VAT no', 'Tax number', 'الرقم الضريبي', 'الرقم الضريبي للمورد', 'رقم ضريبة القيمة المضافة'],
   cr_number: ['CR number', 'CR', 'CR no', 'Commercial registration', 'السجل التجاري', 'رقم السجل التجاري'],
   phone: ['Mobile', 'Phone', 'Mobile number', 'Phone number', 'Contact number', 'الجوال', 'رقم الجوال', 'الهاتف', 'رقم الهاتف'],
   email: ['Email', 'E-mail', 'البريد الإلكتروني', 'البريد الالكتروني', 'الإيميل'],
   address: ['Address', 'العنوان'],
   iban: ['IBAN', 'IBAN number', 'الآيبان', 'الايبان', 'رقم الآيبان', 'رقم الايبان'],
   bank_name: ['Bank', 'Bank name', 'البنك', 'اسم البنك'],
-  payment_terms_days: ['Payment terms (days)', 'Payment terms', 'Terms', 'Credit days', 'مدة السداد', 'شروط الدفع', 'شروط الدفع (أيام)', 'مدة السداد (أيام)'],
+  payment_terms_days: ['Payment terms (days)', 'Payment terms', 'Terms', 'Credit days', 'مدة السداد', 'شروط الدفع', 'شروط الدفع (أيام)', 'مدة السداد (أيام)', 'السداد'],
   contact_name: ['Contact person', 'Contact', 'Contact name', 'الشخص المسؤول', 'جهة الاتصال', 'اسم المسؤول', 'مسؤول التواصل'],
   supplier_name: ['Supplier', 'Supplier name', 'Name', 'Vendor', 'Vendor name', 'المورد', 'اسم المورد', 'الاسم'],
 };
-const SL_SUP_LABEL = { supplier_name: 'Supplier name', vat_number: 'VAT number', cr_number: 'CR number', contact_name: 'Contact person', phone: 'Mobile', email: 'Email', address: 'Address', bank_name: 'Bank', iban: 'IBAN', payment_terms_days: 'Payment terms (days)' };
+const SL_SUP_LABEL = { supplier_name: 'Supplier name', vat_number: 'VAT number', cr_number: 'CR number', contact_name: 'Contact person', phone: 'Mobile', email: 'Email', address: 'Address', bank_name: 'Bank', iban: 'IBAN', payment_terms_days: 'Payment terms' };
 const SL_INV = {
   vat_number: ['VAT number', 'Tax number', 'الرقم الضريبي'],
   due_date: ['Due date', 'Due', 'Payment due', 'تاريخ الاستحقاق', 'الاستحقاق'],
@@ -81,6 +81,12 @@ const slUpload = (main, fn) => { $('#slfile', main).onchange = (e) => busy(e.tar
 const slFileBtn = '<label class="btn primary" for="slfile">Upload Excel</label><input type="file" id="slfile" accept=".xlsx,.csv" hidden>';
 
 // ───────────────────────── suppliers from Excel ─────────────────────────
+const slTerms = (s) => tr(termsText(s) || (s.payment_terms_days != null ? `${s.payment_terms_days} days` : ''));
+// the payment terms are two values in the system (days, or a day of the next month) but one line here
+const slChanges = (x) => {
+  const isTerms = (c) => c.field.startsWith('payment_terms_'), rest = x.changes.filter((c) => !isTerms(c));
+  return x.changes.some(isTerms) ? [...rest, { field: 'payment_terms_days', from: slTerms(x.before), to: slTerms(x.values) }] : rest;
+};
 async function SuppliersImport(main) {
   const sups = await GET('/api/finance/suppliers');
   main.innerHTML = head('Upload Suppliers', 'Add or update many suppliers at once from an Excel or CSV file', `<a class="btn" href="#/settings">Back</a>${isAcc() ? `<button class="btn" id="slform">Download Excel form</button>${slFileBtn}` : ''}`) + `<div class="stack">
@@ -88,18 +94,19 @@ async function SuppliersImport(main) {
     <div class="card card-b"><h2 style="margin-top:0">How it works</h2><ol style="margin:0;padding-inline-start:20px;line-height:1.9">
       <li>Download the Excel form. It has the suppliers already here, so you can complete them too.</li>
       <li>Fill in one supplier on each row. Only the name is required. Arabic or English headings both work.</li>
+      <li>Payment terms: a number of days, or for example “20 of next month” or “start of next month”.</li>
       <li>Upload it and check each row before anything is saved.</li></ol>
       <div class="muted" style="margin-top:8px">An empty cell never erases what is saved. A supplier the warehouse already added is recognised by name, VAT number, CR number or IBAN, and you decide if it is the same one.</div></div>
     <div id="slbox"></div></div>`;
   if (!isAcc()) return;
   const keys = Object.keys(SL_SUP_LABEL);
-  $('#slform', main).onclick = () => { try { XLSX.download('suppliers', [{ name: 'Suppliers', header: keys.map((k) => tr(SL_SUP_LABEL[k])), rows: sups.filter((s) => s.active).map((s) => keys.map((k) => (s[k] ?? '') === '' ? '' : String(s[k]))) }]); } catch (e) { toast(e.message, true); } };
+  $('#slform', main).onclick = () => { try { XLSX.download('suppliers', [{ name: 'Suppliers', header: keys.map((k) => tr(SL_SUP_LABEL[k])), rows: sups.filter((s) => s.active).map((s) => keys.map((k) => (k === 'payment_terms_days' && s.payment_terms_day ? tr(termsText(s)) : (s[k] ?? '') === '' ? '' : String(s[k])))) }]); } catch (e) { toast(e.message, true); } };
   const val = (k, v) => (v === null || v === undefined || v === '' ? '—' : v);
   slUpload(main, async (f) => slPreview($('#slbox', main), {
     file: await slRead(f, SL_SUP, ['supplier_name'], SL_SUP_LABEL), labels: SL_SUP_LABEL, heads: '<th>Details</th>', other: ['new', 'None of these: add as new'], okText: 'Load suppliers',
     send: (rows, commit) => api('POST', '/api/finance/suppliers-import', { rows, commit }),
-    detail: (x) => `<td>${x.action === 'UPDATE' ? x.changes.map((c) => `<div><span class="muted">${SL_SUP_LABEL[c.field]}</span>: ${slText(val(c.field, c.from))} → <b data-noi18n>${esc(val(c.field, c.to))}</b></div>`).join('')
-      : keys.slice(1).filter((k) => x.values?.[k] !== undefined).map((k) => `<div><span class="muted">${SL_SUP_LABEL[k]}</span>: ${slText(x.values[k])}</div>`).join('')}</td>`,
+    detail: (x) => `<td>${x.action === 'UPDATE' ? slChanges(x).map((c) => `<div><span class="muted">${SL_SUP_LABEL[c.field]}</span>: ${slText(val(c.field, c.from))} → <b data-noi18n>${esc(val(c.field, c.to))}</b></div>`).join('')
+      : keys.slice(1).filter((k) => x.values?.[k] !== undefined).map((k) => `<div><span class="muted">${SL_SUP_LABEL[k]}</span>: ${slText(k === 'payment_terms_days' ? slTerms(x.values) : x.values[k])}</div>`).join('')}</td>`,
     done: (r) => { toast(`${r.counts.ADD} suppliers added, ${r.counts.UPDATE} updated`); location.hash = '#/settings'; },
   }));
 }

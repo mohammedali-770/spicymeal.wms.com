@@ -99,7 +99,12 @@ function rowsOf(body) {
 const counts = (list) => list.reduce((m, r) => { m[r.action] = (m[r.action] || 0) + 1; return m; }, { ADD: 0, UPDATE: 0, SAME: 0, CHOOSE: 0, PROBLEM: 0 });
 
 // ───────────────────────── suppliers from a file ─────────────────────────
-const LABEL = { supplier_name: 'Name', vat_number: 'VAT number', cr_number: 'CR number', contact_name: 'Contact person', phone: 'Phone', email: 'Email', address: 'Address', bank_name: 'Bank', iban: 'IBAN', payment_terms_days: 'Payment terms (days)' };
+const LABEL = { supplier_name: 'Name', vat_number: 'VAT number', cr_number: 'CR number', contact_name: 'Contact person', phone: 'Phone', email: 'Email', address: 'Address', bank_name: 'Bank', iban: 'IBAN', payment_terms_days: 'Payment terms (days)', payment_terms_day: 'Paid on this day of the next month' };
+// "20th of next month", "تاريخ 20 من الشهر الجديد", "بداية الشهر القادم": the day of the month after the delivery
+const NEXT_MONTH = '(?:next month|the next month|(?:ال)?شهر (?:الجديد|القادم|التالي|المقبل))';
+const DAY_OF_NEXT = new RegExp(`^(?:on |the |day |يوم |بتاريخ |تاريخ |في )*(\\d{1,2}) ?(?:st|nd|rd|th)? ?(?:day )?(?:of |from |من |في )?${NEXT_MONTH}$`, 'i');
+const START_OF_NEXT = new RegExp(`^(?:at |on |the |في )*(?:start|beginning|first|بداية|بدايه|أول|اول) (?:day )?(?:of |من |يوم من )?${NEXT_MONTH}$`, 'i');
+const termsDay = (s) => (START_OF_NEXT.test(s) ? 1 : Number((s.match(DAY_OF_NEXT) || [])[1]) || null);
 function ibanOk(s) {
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s) || (s.startsWith('SA') && s.length !== 24)) return false;
   let r = 0;
@@ -108,7 +113,7 @@ function ibanOk(s) {
 }
 function readSupplier(r, saved) { // saved: the IBANs already here; one of those that is wrong must not stop the rest of its row
   const v = {};
-  for (const k of Object.keys(LABEL)) { const s = plain(r[k]).replace(/\s+/g, ' '); if (s) v[k] = s; } // an empty cell says nothing
+  for (const k of Object.keys(LABEL)) { if (k === 'payment_terms_day') continue; const s = plain(r[k]).replace(/\s+/g, ' '); if (s) v[k] = s; } // an empty cell says nothing
   if (!v.supplier_name) throw bad('The supplier name is missing');
   if (v.supplier_name.length > 120) throw bad('The supplier name is too long');
   for (const k of ['vat_number', 'cr_number', 'phone', 'iban']) if (v[k] && shortened(v[k])) throw bad(`Excel shortened the ${LABEL[k]} (${v[k]}): format that column as text and type it again`);
@@ -121,9 +126,12 @@ function readSupplier(r, saved) { // saved: the IBANs already here; one of those
   }
   if (v.payment_terms_days) {
     const m = v.payment_terms_days.match(/^(\d{1,3})(\.0+)?\s*(d|days?|يوم|يوما|يومًا|أيام|ايام)?$/i);
-    if (m) v.payment_terms_days = Number(m[1]);
+    const day = termsDay(v.payment_terms_days);
+    v.payment_terms_day = null; // one or the other
+    if (day && day <= 31) { v.payment_terms_day = day; v.payment_terms_days = null; }
+    else if (m) v.payment_terms_days = Number(m[1]);
     else if (/^(cash|نقد|نقدا|نقدًا|نقدي)$/i.test(v.payment_terms_days)) v.payment_terms_days = 0;
-    else throw bad(`Payment terms must be a number of days: ${v.payment_terms_days.slice(0, 30)}`);
+    else throw bad(`Payment terms must be a number of days, or for example “20 of next month”: ${v.payment_terms_days.slice(0, 30)}`);
   }
   return v;
 }
@@ -155,6 +163,7 @@ function planSuppliers(db, rows) {
       if (taken.has(cur.id)) throw bad(`Row ${taken.get(cur.id)} is already this supplier`);
       taken.set(cur.id, r.row);
       out.supplier_id = cur.id;
+      out.before = { payment_terms_days: cur.payment_terms_days, payment_terms_day: cur.payment_terms_day };
       out.changes = Object.keys(LABEL).filter((k) => v[k] !== undefined && v[k] !== cur[k]).map((k) => ({ field: k, label: LABEL[k], from: cur[k], to: v[k] }));
       if (out.changes.some((c) => ['bank_name', 'iban'].includes(c.field))) {
         const w = waiting.get(cur.id);
@@ -200,12 +209,12 @@ function suggestedDate(db) {
 // paid_h = in paid requests, left_h = still to request. The request shown is the latest live one.
 const REQ = (col) => `(SELECT pr.${col} FROM payment_request_opening x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.opening_id=o.id AND pr.status IN ${LIVE} ORDER BY pr.id DESC LIMIT 1)`;
 const SUM = (st) => `COALESCE((SELECT SUM(x.amount_h) FROM payment_request_opening x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.opening_id=o.id AND pr.status IN ${st}), 0)`;
-const SELECT = `SELECT o.id, o.supplier_id, s.supplier_name, s.payment_terms_days, o.invoice_no, o.invoice_date, o.due_date, o.amount_h, o.created_at, ${REQ('id')} AS request_id, ${REQ('number')} AS request_number, ${REQ('status')} AS request_status,
+const SELECT = `SELECT o.id, o.supplier_id, s.supplier_name, s.payment_terms_days, s.payment_terms_day, o.invoice_no, o.invoice_date, o.due_date, o.amount_h, o.created_at, ${REQ('id')} AS request_id, ${REQ('number')} AS request_number, ${REQ('status')} AS request_status,
     ${SUM(LIVE)} AS requested_h, ${SUM("('PAID')")} AS paid_h
   FROM supplier_opening_invoices o JOIN suppliers s ON s.id=o.supplier_id WHERE o.removed_at IS NULL`;
 // state: PAID (all of it paid) · IN_REQUEST (all of it requested, some still to pay) · PARTLY (part requested, the rest still to request) · MATCHED (nothing requested yet)
-const decorate = (o) => ({ ...o, requested_h: Number(o.requested_h), paid_h: Number(o.paid_h), left_h: o.amount_h - Number(o.requested_h), due_date: o.due_date || (o.payment_terms_days != null ? addDays(o.invoice_date, o.payment_terms_days) : null),
-  due_from_terms: !o.due_date && o.payment_terms_days != null,
+const decorate = (o) => ({ ...o, requested_h: Number(o.requested_h), paid_h: Number(o.paid_h), left_h: o.amount_h - Number(o.requested_h), due_date: o.due_date || S.dueFrom(o.invoice_date, o),
+  due_from_terms: !o.due_date && !!S.dueFrom(o.invoice_date, o),
   state: Number(o.paid_h) >= o.amount_h ? 'PAID' : Number(o.requested_h) >= o.amount_h ? 'IN_REQUEST' : Number(o.requested_h) > 0 ? 'PARTLY' : 'MATCHED' });
 const openInvoices = (db, supplierId) => (supplierId ? db.prepare(`${SELECT} AND o.supplier_id=? ORDER BY o.invoice_date, o.id`).all(id(supplierId, 'supplier'))
   : db.prepare(`${SELECT} ORDER BY s.supplier_name, o.invoice_date, o.id`).all()).map(decorate);

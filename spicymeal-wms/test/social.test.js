@@ -586,3 +586,48 @@ test('social answering hours: outside them the customer is told the hours, in th
   SOC.saveSettings(db, admin, { duty_from: '', duty_to: '' });
   assert.equal(SOC.settings(db).duty_from, '');
 });
+
+const P = require('../src/socialpages');
+const S = require('../src/services');
+test('social pages: marketing writes a public page once, customers read it at /info and the AI reads the same text', async () => {
+  const { db, admin, cfo, mkt } = setup();
+  assert.throws(() => P.list(db, cfo), /administrator or marketing/);
+  assert.throws(() => P.save(db, mkt, 'nope', {}), /not found/);
+  assert.throws(() => P.save(db, mkt, 'order', { published: true }), /Write the text/);
+  assert.deepEqual(P.list(db, mkt).pages.map((p) => p.slug), ['offers', 'hours', 'order', 'menu', 'sources']);
+  // nothing is public until a page is shown
+  assert.equal(P.page(db, 'order').status, 404);
+  assert.equal(P.forAi(db), '');
+  let d = P.save(db, mkt, 'order', { body_ar: 'TEST اطلب من الرابط\n\n- توصيل\n- استلام\nhttps://order.example.test/store', body_en: 'TEST order from the link <b>now</b>', published: false });
+  assert.equal(P.page(db, 'order').status, 404, 'a hidden page cannot be opened');
+  assert.ok(!SA.facts(db).includes('TEST order from the link'));
+  d = P.save(db, mkt, 'order', { ...d.pages[2], published: true });
+  assert.equal(d.pages[2].published, true); assert.equal(d.pages[2].updated_by, 'TEST Marketing');
+  const out = P.page(db, 'order');
+  assert.equal(out.status, 200);
+  assert.match(out.html, /<section id="ar" lang="ar" dir="rtl">\s*<h1>للطلب<\/h1>/);
+  assert.match(out.html, /<ul><li>توصيل<\/li><li>استلام<\/li><\/ul>/);
+  assert.match(out.html, /<a href="https:\/\/order\.example\.test\/store" rel="noopener">/);
+  assert.ok(out.html.includes('TEST order from the link &lt;b&gt;now&lt;/b&gt;'), 'what Marketing types is shown as text, never as HTML');
+  assert.equal(P.page(db, 'menu').status, 404);
+  assert.equal(P.page(db, null).status, 200); assert.match(P.page(db, null).html, /href="\/info\/order#ar"/);
+  // the AI is given the same text, with the link when the server knows its address
+  process.env.PUBLIC_URL = 'https://erp.example.test/';
+  try {
+    const f = SA.facts(db);
+    assert.match(f, /PUBLIC INFORMATION PAGES[^\n]*\nHow to order \(customers can read this page at https:\/\/erp\.example\.test\/info\/order\)\nTEST اطلب من الرابط/);
+    assert.ok(SA.grounded('https://erp.example.test/info/order', f), 'the AI may give the link of a page');
+  } finally { delete process.env.PUBLIC_URL; }
+  // a page can show the list the ERP keeps
+  const today = S.today();
+  db.prepare('INSERT INTO mkt_offers (name, start_day, end_day, created_at) VALUES (?,?,?,?)').run('TEST two for one', today, today, S.now());
+  P.save(db, admin, 'offers', { auto_list: true, published: true });
+  assert.match(P.page(db, 'offers').html, /<li>TEST two for one \(حتى /);
+  assert.match(SA.facts(db), /Offers\n- TEST two for one \(until /);
+  assert.equal(P.save(db, admin, 'sources', { auto_list: true, body_en: 'TEST local farms' }).pages[4].auto_list, false, 'only subjects the ERP keeps a list for');
+  // every change is logged with the text as it was
+  P.save(db, mkt, 'order', { body_en: 'TEST new text', published: true });
+  const last = db.prepare("SELECT summary, details FROM audit_log WHERE action='SOCIAL_PAGE' ORDER BY id DESC").get();
+  assert.match(last.summary, /How to order.*text changed/);
+  assert.equal(JSON.parse(last.details).before.body_en, 'TEST order from the link <b>now</b>');
+});
