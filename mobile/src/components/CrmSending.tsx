@@ -41,14 +41,15 @@ export function CrmSendingCard({ s }: { s: CrmSending }) {
 }
 
 /** How a level sent from the ERP is going, and why some people did not get it. */
-export function CrmProgress({ x, day, s }: { x: CrmSend; day: string | null; s: CrmSending }) {
+export function CrmProgress({ x, s }: { x: CrmSend; s: CrmSending }) {
   const { t } = useSession();
   const parts: [string, number][] = [['in line', x.waiting], ['sent', x.sent], ['delivered', x.delivered], ['read', x.read], ['answered', x.replied], ['not sent', x.failed + x.skipped]];
   return (
     <View style={{ gap: 2, marginTop: 4 }}>
       <T size="sm">{parts.filter(([k, n]) => n || !['in line', 'not sent'].includes(k)).map(([k, n]) => `${t(k)} ${crmNum(n)}`).join(' · ')}</T>
-      {x.state === 'sending' && x.waiting && !s.ready ? <Note tone="warn">{t('Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.')}</Note>
-        : x.state === 'sending' && x.waiting && day && !x.sent && !x.failed ? <T size="xs" muted>{`${t('Goes out from')} ${fmtDate(day)} · ${s.from}`}</T> : null}
+      {x.state === 'done' || !x.waiting ? null : !s.ready ? <Note tone="warn">{t('Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.')}</Note>
+        : x.state === 'paused' ? null : x.next_day ? <T size="xs" muted>{`${t('Goes out from')} ${fmtDate(x.next_day)} · ${s.from}`}</T>
+        : x.full ? <T size="xs" muted>{t('The most messages for 24 hours went out. The rest follow by themselves.')}</T> : null}
       {x.reasons.map((r) => <T key={r.reason} size="xs" muted>{`${t(CRM_WHY[r.reason] ?? CRM_WHY.other)}: ${crmNum(r.n)}`}</T>)}
       {x.state === 'paused' && x.pause_reason ? <Note tone="warn">{t(CRM_FIX[x.pause_reason] ?? CRM_WHY.other)}</Note> : null}
     </View>

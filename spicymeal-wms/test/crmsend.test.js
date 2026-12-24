@@ -141,6 +141,7 @@ test('refusals: a wrong template pauses the level, a busy WhatsApp is tried agai
   assert.deepEqual([s.state, s.pause_reason, s.waiting, s.failed], ['paused', 'template', 6, 0]);
   await CS.minute(x.db, { fetchImpl: m.fetchImpl, env, at: later(1) });
   assert.equal(level(x).send.sent, 0, 'paused: nothing goes out');
+  assert.deepEqual([CS.progress(x.db, x.id, later(12 * 60)).get(1).next_day, CS.progress(x.db, x.id, NOON).get(1).next_day], [C.addDays(TODAY, 1), null], 'after the hours: tomorrow');
   assert.equal(CM.list(x.db, x.mkt).campaigns[0].levels[0].sending, 'paused', 'the list of campaigns says so too');
   // what the screen asks for: another template (same language), a test of it, then continue
   const go = () => CS.control(x.db, x.mkt, { id: x.id, level: 1, action: 'continue' });

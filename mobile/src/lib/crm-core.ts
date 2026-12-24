@@ -44,7 +44,7 @@ export interface CrmOverview { as_of: string | null; note?: string; stages: { st
 export interface CrmResult { contacted: { returned: number; size: number; gross: number; net: number; orders: number }; rate1: number | null; available: boolean; rate2: number | null;
   lift: number; low: number; high: number; verdict: 'more' | 'fewer' | string; window: { from: string; to: string }; note?: string | null }
 export interface CrmSending { on: boolean; daily: number; from: string; to: string; ready: boolean; missing: string[]; used: number; in_line: number; can_change: boolean }
-export interface CrmSend { state: 'sending' | 'paused' | 'done'; pause_reason: string | null; waiting: number; sent: number; delivered: number; read: number; replied: number; failed: number; skipped: number; reasons: { reason: string; n: number }[] }
+export interface CrmSend { state: 'sending' | 'paused' | 'done'; pause_reason: string | null; next_day: string | null; full: boolean; waiting: number; sent: number; delivered: number; read: number; replied: number; failed: number; skipped: number; reasons: { reason: string; n: number }[] }
 export interface CrmLevel { send?: CrmSend | null; sending?: string | null; level: number; status: string; drawn: number; file_rows: number | null; send_day: string | null; released_at?: string | null; code_name?: string;
   result: CrmResult | null; lw_counters?: { delivered: number; failed: number; read: number } | null; lw_campaign_name?: string | null;
   dropped?: { ordered_since: number; opted_out: number; already_released: number; shared: number } | null; decision?: string | null }

@@ -28,7 +28,7 @@ test('crm: only the administrator and marketing get numbers and files', () => {
   assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'paused' } }, true, true), ['stop', 'continue']);
   assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'sending' } }, false, true), []);
   assert.deepEqual(levelActions({ status: 'sent', released_at: 'x', send: { state: 'done' } }, true, true), ['measure']);
-  const send = { state: 'sending' as const, pause_reason: null, waiting: 5, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, skipped: 0, reasons: [] };
+  const send = { state: 'sending' as const, pause_reason: null, next_day: null, full: false, waiting: 5, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, skipped: 0, reasons: [] };
   assert.equal(sentDay({ send_day: '2026-12-25', send }), null);
   assert.equal(sentDay({ send_day: '2026-12-25', send: { ...send, sent: 1 } }), '2026-12-25');
   assert.equal(sentDay({ send_day: '2026-12-25' }), '2026-12-25');

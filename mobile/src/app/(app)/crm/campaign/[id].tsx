@@ -83,8 +83,14 @@ export default function Campaign() {
   };
   const act = (key: string, path: string, body: unknown, done: string) => {
     setBusy(key);
-    api('POST', path, body).then(async () => { await reload(); Alert.alert(t(done)); }, (e: Error) => Alert.alert(t('Not saved'), crmSay(t, e.message))).finally(() => setBusy(''));
+    api('POST', path, body).then(async () => { await reload(); Alert.alert(t(done)); }, (e: Error) => Alert.alert(t(key === 'test' ? 'Not sent' : 'Not saved'), crmSay(t, e.message))).finally(() => setBusy(''));
   };
+  const changeCode = () => setSheet({
+    title: t('Change the code'), ok: t('Save'), done: 'Saved',
+    intro: t('Write the code exactly as it was made in LazyWait. It is printed in the files made from now on; files already downloaded keep the old one.'),
+    fields: [{ name: 'code', label: t('Discount code'), required: true, value: c?.discount_code ?? '' }],
+    save: async (v) => { await api('PUT', `/api/crm/campaigns/${encodeURIComponent(id)}/code`, { discount_code: v.code.trim() }); await reload(); },
+  });
   const send = (l: CrmLevel) => setSheet({
     title: `${t('Send')} ${l.code_name ?? ''}`, ok: t('Send'), done: 'The level is in line to be sent', fields: [],
     intro: [`${t('People in this level')}: ${crmNum(l.file_rows ?? l.drawn)}`,
@@ -112,6 +118,7 @@ export default function Campaign() {
               <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Discount code')}</T><T size="sm" weight="600">{c.discount_code}</T></View>
               <T size="xs" muted>{t('Create it in LazyWait before the level is sent.')}</T>
             </> : null}
+            {c.can_numbers && c.status === 'active' && c.file_vars.includes('code') ? <View style={os.row}><Button small kind="plain" label={t('Change the code')} icon="create-outline" onPress={changeCode} /></View> : null}
             {erp || c.message ? <>
               <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('WhatsApp template')}</T><T size="sm" weight="600" style={{ flex: 2, textAlign: 'right' }}>{c.message ? `${c.message.template} · ${t(CRM_LANG[c.message.lang] ?? c.message.lang)}` : t('Not chosen yet')}</T></View>
               {c.message ? <T size="xs" muted>{c.message.tested_at ? `${t('Tested')} ${fmtDateTime(c.message.tested_at)}` : t('Not tested yet')}</T> : null}
@@ -142,7 +149,7 @@ export default function Campaign() {
                   <T size="xs" muted>{`${t('Spend incl. VAT')} ${crmSar(res.contacted.gross)} · ${t('revenue before VAT')} ${crmSar(res.contacted.net)} · ${t('orders')} ${crmNum(res.contacted.orders)} · ${day(res.window.from)} – ${day(res.window.to)}`}</T>
                   {res.note ? <T size="xs" muted>{t(res.note)}</T> : null}
                 </View> : null}
-                {l.send ? <CrmProgress x={l.send} day={l.send_day} s={c.sending} /> : null}
+                {l.send ? <CrmProgress x={l.send} s={c.sending} /> : null}
                 {l.lw_counters ? <T size="xs" muted>{`${t('LazyWait')}: ${l.lw_campaign_name || ''} · ${t('delivered')} ${crmNum(l.lw_counters.delivered)} · ${t('failed')} ${crmNum(l.lw_counters.failed)} · ${t('read')} ${crmNum(l.lw_counters.read)}`}</T> : null}
                 {l.dropped ? <T size="xs" muted>{`${t('Left out at release')}: ${crmNum(l.dropped.ordered_since)} ${t('ordered since')}, ${crmNum(l.dropped.opted_out)} ${t('opted out')}, ${crmNum(l.dropped.already_released)} ${t('already in another campaign')}, ${crmNum(l.dropped.shared)} ${t('shared numbers')}`}</T> : null}
                 {l.decision ? <T size="xs" muted>{`${t('Decision')}: ${t(CRM_DECISION_SHORT[l.decision] ?? l.decision)}`}</T> : null}
@@ -150,7 +157,7 @@ export default function Campaign() {
                   {acts.map((a) => a === 'file' || a === 'again'
                     ? <Button key={a} small label={t(a === 'again' ? 'Download again' : 'Get the file')} icon="download-outline" kind={a === 'again' || erp ? 'plain' : 'primary'} busy={busy === `file${l.level}`} onPress={() => getFile(l)} />
                     : a === 'send' ? <Button key={a} small label={t('Send')} icon="paper-plane-outline" onPress={() => send(l)} />
-                    : a === 'stop' || a === 'pause' || a === 'continue' ? <Button key={a} small kind={a === 'continue' ? 'primary' : 'plain'} label={t(a === 'stop' ? 'Stop sending' : a === 'pause' ? 'Pause sending' : 'Continue sending')} icon={a === 'stop' ? 'stop-outline' : a === 'pause' ? 'pause-outline' : 'play-outline'} busy={busy === `${a}${l.level}`} onPress={() => control(l, a)} />
+                    : a === 'stop' || a === 'pause' || a === 'continue' ? <Button key={a} small kind={a === 'continue' && c.message?.tested_at ? 'primary' : 'plain'} label={t(a === 'stop' ? 'Stop sending' : a === 'pause' ? 'Pause sending' : 'Continue sending')} icon={a === 'stop' ? 'stop-outline' : a === 'pause' ? 'pause-outline' : 'play-outline'} busy={busy === `${a}${l.level}`} onPress={() => control(l, a)} />
                     : a === 'sent' ? <Button key={a} small kind="plain" label={t('Mark as sent')} icon="paper-plane-outline" onPress={() => markSent(l)} />
                     : a === 'measure' ? <Button key={a} small kind="plain" label={t('Measure')} icon="stats-chart-outline" busy={busy === `measure${l.level}`} onPress={() => measure(l)} />
                     : <Button key={a} small kind="plain" label={t('Decide')} icon="git-branch-outline" onPress={() => decide(l)} />)}

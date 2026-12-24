@@ -64,7 +64,7 @@ async function crmCampaigns(main, top) {
   main.innerHTML = top + `<div class="stack">
     <div class="muted"><span>Complete data through</span> <span data-noi18n>${o.complete_through ? fmtDate(o.complete_through) : '—'}</span></div>
     ${can ? `<form class="card card-b no-print" id="crm-new"><h2>Build a campaign</h2><div class="form-grid">
-      <label class="f">Ready-made campaign<select class="input" name="preset" style="min-width:min(340px,100%)">${o.presets.map((p) => opt(p.key, `${p.key} · ${p.name}`)).join('')}</select></label>
+      <label class="f" style="grid-column:1/-1;max-width:420px">Ready-made campaign<select class="input" name="preset">${o.presets.map((p) => opt(p.key, `${p.key} · ${p.name}`)).join('')}</select></label>
       </div><div class="muted">Build Campaign 4 first: Campaigns 1, 2 and 3 leave out its customers. The list is frozen on the newest complete day and split at random into levels. Building again makes a new version; the old one is kept.</div>
       <div class="row"><div class="grow"></div><button class="btn primary">Build</button></div></form>` : ''}
     ${crmSendingCard(o.sending)}
@@ -97,11 +97,12 @@ async function crmChangeSending(s) {
 }
 
 /** How a level sent from the ERP is going, and why some people did not get it. */
-function crmProgress(x, l, s) {
+function crmProgress(x, s) {
   const part = (l, n) => `<span>${l}</span> <span data-noi18n>${crmNum(n)}</span>`;
   const main = [x.waiting ? part('in line', x.waiting) : '', part('sent', x.sent), part('delivered', x.delivered), part('read', x.read), part('answered', x.replied), x.failed + x.skipped ? part('not sent', x.failed + x.skipped) : ''].filter(Boolean).join(' · ');
-  const wait = x.state !== 'sending' || !x.waiting ? '' : !s.ready ? '<div class="note warn">Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.</div>'
-    : !x.sent && !x.failed ? `<div class="muted"><span>Goes out from</span> <span data-noi18n>${fmtDate(l.send_day)} · ${esc(s.from)}</span></div>` : '';
+  const wait = x.state === 'done' || !x.waiting ? '' : !s.ready ? '<div class="note warn">Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.</div>'
+    : x.state === 'paused' ? '' : x.next_day ? `<div class="muted"><span>Goes out from</span> <span data-noi18n>${fmtDate(x.next_day)} · ${esc(s.from)}</span></div>`
+    : x.full ? '<div class="muted">The most messages for 24 hours went out. The rest follow by themselves.</div>' : '';
   return `<div>${main}</div>${wait}${x.reasons.map((r) => `<div class="muted"><span>${esc(CRM_WHY[r.reason] || CRM_WHY.other)}</span>: <span data-noi18n>${crmNum(r.n)}</span></div>`).join('')}
     ${x.state === 'paused' && x.pause_reason ? `<div class="note warn">${esc(CRM_FIX[x.pause_reason] || CRM_WHY.other)}</div>` : ''}`;
 }
@@ -130,14 +131,14 @@ async function CustomerCampaign(main, p) {
     const counters = l.lw_counters ? `<div class="muted"><span>LazyWait</span>: <span data-noi18n>${esc(l.lw_campaign_name || '')}</span> · <span>delivered</span> <span data-noi18n>${crmNum(l.lw_counters.delivered)}</span> · <span>failed</span> <span data-noi18n>${crmNum(l.lw_counters.failed)}</span> · <span>read</span> <span data-noi18n>${crmNum(l.lw_counters.read)}</span></div>` : '';
     const dropped = l.dropped ? `<div class="muted"><span>Left out at release</span>: <span data-noi18n>${crmNum(l.dropped.ordered_since)}</span> <span>ordered since</span>, <span data-noi18n>${crmNum(l.dropped.opted_out)}</span> <span>opted out</span>, <span data-noi18n>${crmNum(l.dropped.already_released)}</span> <span>already in another campaign</span>, <span data-noi18n>${crmNum(l.dropped.shared)}</span> <span>shared numbers</span></div>` : '';
     const act = [];
-    if (can && l.send && l.send.state !== 'done') act.push(`<button class="btn danger" data-act="stop" data-level="${l.level}">Stop sending</button>`, l.send.state === 'paused' ? `<button class="btn primary" data-act="continue" data-level="${l.level}">Continue sending</button>` : `<button class="btn" data-act="pause" data-level="${l.level}">Pause sending</button>`);
+    if (can && l.send && l.send.state !== 'done') act.push(`<button class="btn danger" data-act="stop" data-level="${l.level}">Stop sending</button>`, l.send.state === 'paused' ? `<button class="btn ${m?.tested_at ? 'primary' : ''}" data-act="continue" data-level="${l.level}">Continue sending</button>` : `<button class="btn" data-act="pause" data-level="${l.level}">Pause sending</button>`);
     if (can && !l.send && (l.status === 'next' || l.released_at)) act.push(`<button class="btn ${l.released_at || erp ? '' : 'primary'}" data-file="${l.level}">${l.released_at ? 'Download again' : 'Get the file'}</button>`);
     if (can && l.status === 'file_ready') act.push(`<button class="btn" data-sent="${l.level}">Mark as sent</button>`);
     if (can && erp && m?.tested_at && !l.send && ['next', 'file_ready'].includes(l.status)) act.push(`<button class="btn primary" data-send="${l.level}">Send</button>`);
     if (['sent', 'measured'].includes(l.status)) act.push(`<button class="btn" data-measure="${l.level}">Measure</button>`);
     if (can && ['measured'].includes(l.status)) act.push(`<button class="btn" data-decide="${l.level}">Decide</button>`);
     return `<tr><td data-noi18n>${esc(l.code_name)}</td><td><span class="badge">${esc(l.send?.state === 'paused' ? 'Sending paused' : CRM_LEVEL[l.status] || l.status)}</span></td><td class="num" data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</td>
-      <td data-noi18n>${out(l) ? fmtDate(l.send_day) : '—'}</td><td>${res}${l.send ? crmProgress(l.send, l, c.sending) : ''}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print"><div class="row">${act.join('')}</div></td></tr>`;
+      <td data-noi18n>${out(l) ? fmtDate(l.send_day) : '—'}</td><td>${res}${l.send ? crmProgress(l.send, c.sending) : ''}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print"><div class="row">${act.join('')}</div></td></tr>`;
   };
   main.innerHTML = head(`<span data-noi18n>${esc(c.code)} v${c.version}</span> · ${esc(c.name)}`, `<span>Data to</span> <span data-noi18n>${fmtDate(c.freeze_day)}</span> · <span>${esc(CRM_CAMP[c.status] || c.status)}</span>`, '<a class="btn" href="#/customers?tab=campaigns">Back</a>') + `<div class="stack">
     <div class="card card-b"><div><b>Offer</b>: ${esc(c.offer || '—')}${c.discount_code ? ` · <span>code</span> <span data-noi18n>${esc(c.discount_code)}</span> <span class="muted">(create it in LazyWait before the level is sent)</span>` : ''}${can && c.status === 'active' && c.file_vars.includes('code') ? ' <button class="btn sm no-print" id="crm-code">Change the code</button>' : ''}</div>
