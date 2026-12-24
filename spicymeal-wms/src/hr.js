@@ -155,6 +155,13 @@ function myStaff(db, user) {
 }
 const loginsOf = (db, sid) => db.prepare('SELECT u.id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.active=1').all(sid).map((r) => r.id);
 const managerOf = (db, sid) => db.prepare('SELECT manager_staff_id FROM hr_profiles WHERE staff_id=?').get(sid)?.manager_staff_id ?? null;
+// A manager sees their team's files and requests, so a demo login (src/inbox.js) never manages, or reports to, a real person.
+// `demo` is the side this person is on, or is about to be on; someone without a login counts as real.
+const isDemo = (db, sid) => (db.prepare('SELECT 1 FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.demo=1').get(sid) ? 1 : 0);
+function assertSameSide(db, sid, demo, manager = managerOf(db, sid)) {
+  const reports = db.prepare('SELECT staff_id FROM hr_profiles WHERE manager_staff_id=?').all(sid).map((r) => r.staff_id);
+  if ([manager, ...reports].some((x) => x && isDemo(db, x) !== demo)) throw bad('A demo account and real staff cannot manage each other. Change the direct manager in HR first.');
+}
 // the people who report to this person (directly)
 const teamOf = (db, sid) => db.prepare("SELECT p.staff_id FROM hr_profiles p JOIN staff s ON s.id=p.staff_id WHERE p.manager_staff_id=? AND s.status='ACTIVE'").all(sid).map((r) => r.staff_id);
 const isManagerOf = (db, user, sid) => { const me = staffOf(db, user); return !!me && managerOf(db, sid) === me; };
@@ -201,6 +208,7 @@ function cleanProfile(db, sid, b, cur) {
     if (!db.prepare("SELECT 1 FROM staff WHERE id=? AND status='ACTIVE'").get(m)) throw bad('Choose a current member of staff as the manager');
     // no circles: the chosen manager must not report (at any level) to this person
     for (let x = m, n = 0; x && n < 50; n++) { x = managerOf(db, x); if (x === sid) throw bad('That would make a circle: the chosen manager reports to this person'); }
+    if (m !== managerOf(db, sid)) assertSameSide(db, sid, isDemo(db, sid), m);
     return m;
   });
   for (const k of ['start_date', 'probation_end', 'contract_start', 'contract_end', 'gosi_date']) set(k, (v) => optDate(v, PROFILE_LABEL[k].toLowerCase()));
@@ -335,11 +343,13 @@ function linkLogin(db, user, sidRaw, body) {
     const other = db.prepare('SELECT staff_id FROM hr_logins WHERE user_id=?').get(uid);
     if (other && other.staff_id !== sid) throw conflict('That login is already linked to another person');
     if (!other && db.prepare('SELECT 1 FROM hr_logins WHERE staff_id=?').get(sid)) throw conflict('This person already has a login. Unlink it first.');
+    assertSameSide(db, sid, u.demo);
     db.prepare('INSERT INTO hr_logins (user_id, staff_id, linked_by, linked_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET staff_id=excluded.staff_id').run(uid, sid, user.id, now());
     audit(db, user, 'HR_LOGIN_LINKED', 'hr_person', sid, `Login ${u.email} linked to ${s.staff_no}`);
     return { user_id: uid };
   }
   if (db.prepare('SELECT 1 FROM hr_logins WHERE staff_id=?').get(sid)) throw conflict('This person already has a login. Unlink it first.');
+  assertSameSide(db, sid, 0);
   let uname = txt(body.username, 'Username', 60);
   if (!uname) { // e + the staff number; a second login after an unlinked one gets -2, -3…
     const base = `e${String(s.staff_no).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
@@ -692,5 +702,5 @@ module.exports = {
   listSites, saveSite, decideDevice, pendingDevices,
   newRequest, listRequests, getRequest, decideRequest, cancelRequest, KIND_LABEL,
   internal: { HR, CFO, ACC, ADM, EMP, isHr, hrOnly, canReadFiles, canReadPay, txt, isDate, optDate, reqDay, isMonth, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, weekday,
-    riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, hrUsers, canSeePerson, assertSee, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
+    riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, assertSameSide, hrUsers, canSeePerson, assertSee, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
 };

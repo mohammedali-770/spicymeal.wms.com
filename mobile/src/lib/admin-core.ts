@@ -20,6 +20,7 @@ export type Reminder = 'd7' | 'd3' | 'd1' | 'd0' | 'overdue';
 export interface AdminUser {
   id: number; name: string; username: string; role: string; active: number; must_change_password: number; branch_id: number | null; branch_name: string | null;
   warehouse_id: number | null; source_name: string | null; source_code: string | null; driver_id: number | null; has_authenticator: number;
+  demo?: number; // an app store reviewer's login: sees and reaches only other demo accounts
 }
 // GET /api/admin/branches
 export interface AdminBranch { id: number; branch_code: string; branch_name: string; active: number; default_driver_name: string | null; usernames: string | null; orders: number }

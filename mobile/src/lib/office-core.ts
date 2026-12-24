@@ -5,7 +5,7 @@ export type Tone = 'ok' | 'bad' | 'warn' | 'info' | 'plain' | 'gold';
 // One tile: a number or an amount, what it counts, and the website screen it opens.
 export interface Tile { key: string; value: string; phrase: string; href: string; hot: boolean; vars?: Record<string, string | number> }
 
-const money = (h: number | null | undefined) => (h == null ? '—' : (h / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const money = (h: number | null | undefined) => (h == null ? '—' : ((Math.round(h) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 export { money as sarText };
 
 // Which overview a role gets on the "Overview" screen.
@@ -71,7 +71,7 @@ export interface HrHome {
   today: string;
   board?: { in: number; late: number; absent: number; not_in_yet: number; leave: number };
   waiting?: { kind: string; n: number }[]; team_waiting?: number; expiring?: number; phones?: number; docs_to_check?: number;
-  headcount?: { active: number; saudization_pct: number } | null; last_run?: { id: number; month: string; status: string; net_h: number } | null;
+  headcount?: { active: number; saudization_pct: number } | null; custody_left?: number; last_run?: { id: number; month: string; status: string; net_h: number } | null;
 }
 export const PAYRUN_ST: Record<string, string> = { DRAFT: 'Draft', CHECKED: 'Checked by accounts', HR: 'With HR', CFO: 'With the CFO', APPROVED: 'Approved', PAID: 'Paid', REFUSED: 'Refused', CANCELLED: 'Cancelled' };
 export function hrTiles(h: HrHome, hrManager: boolean, monthWord: (ym: string) => string): Tile[] {
@@ -91,6 +91,7 @@ export function hrTiles(h: HrHome, hrManager: boolean, monthWord: (ym: string) =
   if (hc) out.push(
     { key: 'active', value: String(hc.active), phrase: 'Working now', href: '#/hr/people', hot: false },
     { key: 'saudi', value: `${hc.saudization_pct}%`, phrase: 'Saudization', href: '#/hr/reports', hot: false });
+  if (h.custody_left) out.push({ key: 'custody', value: String(h.custody_left), phrase: 'Left and still hold custody', href: '#/hr/custody', hot: true });
   if (h.last_run) out.push({ key: 'run', value: monthWord(h.last_run.month), phrase: PAYRUN_ST[h.last_run.status] ?? h.last_run.status, href: `#/hr/payroll/${h.last_run.id}`, hot: false });
   return out;
 }

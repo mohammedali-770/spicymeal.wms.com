@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './api';
 import { cache } from './storage';
 
-export function useCached<T>(key: string, path: string) {
+// `fits` checks saved data still has the shape this version of the app reads; saved data that does not is not shown.
+export function useCached<T>(key: string, path: string, fits?: (d: unknown) => boolean) {
   return useQuery({
     queryKey: [key],
     queryFn: async (): Promise<{ data: T; savedAt: string | null }> => {
@@ -15,7 +16,7 @@ export function useCached<T>(key: string, path: string) {
       } catch (e) {
         if (e instanceof ApiError && e.offline) {
           const c = await cache.get<T>(key);
-          if (c) return { data: c.data, savedAt: c.at };
+          if (c && (!fits || fits(c.data))) return { data: c.data, savedAt: c.at };
         }
         throw e;
       }

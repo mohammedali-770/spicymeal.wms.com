@@ -1,0 +1,14 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "افتح تطبيق First Taste Co ببصمة الوجه بدلًا من كتابة كلمة المرور.",
+    "NSCameraUsageDescription": "يستخدم تطبيق First Taste Co الكاميرا لصورة السيلفي عند تسجيل الحضور أو الانصراف، ولمسح الباركود، ولتصوير الطلبات والمستندات وأعمال الصيانة.",
+    "NSPhotoLibraryUsageDescription": "يتيح لك تطبيق First Taste Co إرفاق الصور التي تختارها، مثل مستند للموارد البشرية أو إيصال أو توصيلة أو صورة في بريد إلكتروني.",
+    "NSLocalNetworkUsageDescription": "يتصل تطبيق First Taste Co بطابعات الإيصالات والمطبخ في الفرع عبر الشبكة المحلية.",
+    "NSBluetoothAlwaysUsageDescription": "قد يطلب البحث عن طابعة الإيصالات إذن البلوتوث. يتصل تطبيق First Taste Co بطابعات الفرع عبر الشبكة.",
+    "NSLocationWhenInUseUsageDescription": "يتأكد تطبيق First Taste Co من وجودك في مكان عملك عند تسجيل الحضور أو الانصراف، ويتيح للموارد البشرية تحديد موقع مكان العمل على الخريطة.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "يتأكد تطبيق First Taste Co من وجودك في مكان عملك عند تسجيل الحضور أو الانصراف، ويتيح للموارد البشرية تحديد موقع مكان العمل على الخريطة. ولا يقرأ موقعك في الخلفية أبدًا.",
+    "NSLocationAlwaysUsageDescription": "يتأكد تطبيق First Taste Co من وجودك في مكان عملك عند تسجيل الحضور أو الانصراف، ويتيح للموارد البشرية تحديد موقع مكان العمل على الخريطة. ولا يقرأ موقعك في الخلفية أبدًا.",
+    "NSMotionUsageDescription": "لا يسجل تطبيق First Taste Co حركتك. قد يستخدم الآيفون الحركة لتحديد موقعك عند تسجيل الحضور أو الانصراف.",
+    "ExpoLocationFullAccuracy": "يحتاج تطبيق First Taste Co إلى موقعك الدقيق للحظة للتأكد من وجودك في مكان عملك."
+  }
+}

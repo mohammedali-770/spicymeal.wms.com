@@ -1,7 +1,7 @@
 // Runs with Node's own test runner: npm test (no phone needed). Covers the parts that decide what the driver sees.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPending, enqueue, flush, type QueuedAction, type Store } from '../src/lib/queue.ts';
+import { applyPending, enqueue, isStopRoute, flush, type QueuedAction, type Store } from '../src/lib/queue.ts';
 import { hasArabic, translate } from '../src/lib/i18n.ts';
 import { fmtDate } from '../src/lib/format.ts';
 
@@ -73,24 +73,32 @@ test('queue: an action saved while sending is kept, not lost', async () => {
   assert.equal(r.left, 1);
 });
 
-test('waiting actions are shown as already done on the saved route', () => {
+test('waiting actions are shown as already done on the saved route (stops by branch, with sections)', () => {
+  const part = (order_id: number, warehouse_id: number, stage: 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED') => ({ order_id, warehouse_id, order_date: '2026-12-19', stage });
   const route = {
-    pickups: [{ warehouse_id: 1, order_date: '2026-12-19', order_ids: [7, 8] }],
+    pickups: [{ warehouse_id: 1, order_date: '2026-12-19' }, { warehouse_id: 2, order_date: '2026-12-19' }],
     stops: [
-      { id: 7, stage: 'TO_LOAD', delivered_at: null, warehouse_id: 1, order_date: '2026-12-19' },
-      { id: 8, stage: 'TO_LOAD', delivered_at: null, warehouse_id: 1, order_date: '2026-12-19' },
-      { id: 9, stage: 'TO_LOAD', delivered_at: null, warehouse_id: 2, order_date: '2026-12-19' },
+      { branch_id: 16, order_date: '2026-12-19', order_ids: [7, 70], stage: 'TO_LOAD' as const, delivered_at: null, parts: [part(7, 1, 'TO_LOAD'), part(70, 2, 'ON_THE_WAY')] },
+      { branch_id: 17, order_date: '2026-12-19', order_ids: [8], stage: 'TO_LOAD' as const, delivered_at: null, parts: [part(8, 1, 'TO_LOAD')] },
+      { branch_id: 18, order_date: '2026-12-19', order_ids: [9], stage: 'TO_LOAD' as const, delivered_at: null, parts: [part(9, 2, 'TO_LOAD')] },
     ],
   };
   const at = '2026-12-19T09:30:00.000Z';
   const r = applyPending(route, [
     { id: '1', method: 'POST', path: '/api/driver/pickup', body: { source: 1, date: '2026-12-19' }, label: '', at },
-    { id: '2', method: 'POST', path: '/api/driver/orders/7/delivered', body: {}, label: '', at },
+    { id: '2', method: 'POST', path: '/api/driver/stops/delivered', body: { branch_id: 16, date: '2026-12-19' }, label: '', at },
   ]);
-  assert.equal(r.pickups.length, 0);
+  assert.deepEqual(r.pickups.map((p) => p.warehouse_id), [2]);
   assert.deepEqual(r.stops.map((s) => s.stage), ['DELIVERED', 'ON_THE_WAY', 'TO_LOAD']);
   assert.equal(r.stops[0].delivered_at, at);
-  assert.equal(route.stops[0].stage, 'TO_LOAD', 'the saved copy itself is not changed');
+  assert.equal(r.stops[1].delivered_at, null);
+  assert.equal(route.stops[0].parts[0].stage, 'TO_LOAD', 'the saved copy itself is not changed');
+});
+
+test('a route saved by an older app (stops without sections) is not shown offline', () => {
+  assert.equal(isStopRoute({ pickups: [], stops: [{ id: 7, lines: [] }] }), false);
+  assert.equal(isStopRoute({ pickups: [], stops: [{ branch_id: 1, parts: [] }] }), true);
+  assert.equal(isStopRoute(null), false);
 });
 
 test('Arabic: phrases, filled-in values, and unknown server messages left in English', () => {

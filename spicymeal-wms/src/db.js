@@ -1593,6 +1593,36 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- The branches' card machines: the bank's report of what each machine settled (cardmachines.js), and which branch each machine is at.
+CREATE TABLE IF NOT EXISTS card_imports (
+  id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- whose machines the file is about: 'ANB' (settlements) or 'HALA' (payments)
+  file_name TEXT, first_at TEXT, last_at TEXT,
+  settlement_count INTEGER NOT NULL, added_count INTEGER NOT NULL, changed_count INTEGER NOT NULL,
+  imported_by INTEGER REFERENCES users(id),
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_settlements (
+  id INTEGER PRIMARY KEY,
+  terminal_no TEXT NOT NULL,                   -- the machine's number at the bank
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- 'HALA': the row is one night or day of payments, summed
+  settled_at TEXT NOT NULL,                    -- Riyadh time, as the bank gives it
+  stan TEXT NOT NULL DEFAULT '',               -- the bank's trace number of the settlement
+  business_date TEXT NOT NULL,                 -- 04:00 to 04:00, as LazyWait counts days
+  m_sales_n INTEGER NOT NULL, m_sales_h INTEGER NOT NULL, m_refund_n INTEGER NOT NULL, m_refund_h INTEGER NOT NULL, m_net_h INTEGER NOT NULL,   -- the machine's totals
+  b_sales_n INTEGER NOT NULL, b_sales_h INTEGER NOT NULL, b_refund_n INTEGER NOT NULL, b_refund_h INTEGER NOT NULL, b_net_h INTEGER NOT NULL,   -- the bank's totals
+  agreed INTEGER NOT NULL,                     -- 0: the machine and the bank did not have the same total
+  import_id INTEGER REFERENCES card_imports(id),
+  UNIQUE (terminal_no, settled_at, stan)
+);
+CREATE INDEX IF NOT EXISTS ix_cset_day ON card_settlements(business_date);
+CREATE TABLE IF NOT EXISTS card_machine_places (
+  terminal_no TEXT NOT NULL,
+  since TEXT NOT NULL DEFAULT '',              -- the first business day at this place; empty = from the beginning
+  lw_branch TEXT REFERENCES lw_branches(lw_id),   -- empty = the machine is not in use
+  set_by INTEGER REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (terminal_no, since)
+);
 -- The WMS's own sign-in to LazyWait (OAuth, read-only scope), made once by the administrator in Settings. One row ('main').
 -- Access and refresh tokens are kept encrypted (AES-256-GCM, key from LW_TOKEN_KEY or derived from CRON_SECRET), never in clear.
 -- pending_* holds one sign-in in progress (a hash of its state, the encrypted PKCE verifier) for ten minutes.
@@ -2362,7 +2392,8 @@ const LATE_COLUMNS = {
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
   users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
-    'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER'],   // administrators' authenticator (src/mfa.js)
+    'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER',   // administrators' authenticator (src/mfa.js)
+    'demo INTEGER NOT NULL DEFAULT 0'],   // a demo login (an app store's reviewer): it and the real staff never see or reach each other
   payment_occurrences: ['alloc_mode TEXT', 'alloc_by INTEGER REFERENCES users(id)', 'alloc_at TEXT', 'invoice_no TEXT', 'invoice_no_norm TEXT', 'invoice_date TEXT', 'invoice_notes TEXT', 'invoice_by INTEGER REFERENCES users(id)', 'invoice_at TEXT',
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])

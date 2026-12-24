@@ -44,6 +44,9 @@ Each person has their own login and sees only the applications and screens their
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
   listing and the phone app's sign-in and Account screens link to them.
+  The privacy page also covers HR setting a workplace on the map, and the customer and supplier details staff handle.
+- **Clear permission messages on iPhone.** When the app asks for the camera, photos, location or printers, the message says
+  exactly what it is for, in Arabic on an Arabic phone and in English otherwise.
 - **Android app ready for Google Play.** The build is uploaded to Google Play from a GitHub release (tag `android-*`) and waits
   there as a draft. The app no longer asks to draw over other apps, and asks for "Nearby devices" only when a till looks for its
   printer.
@@ -210,6 +213,15 @@ Each person has their own login and sees only the applications and screens their
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
+- **Card machines (CFO, administrator, accountants), a tab of Till Sales.** Bring in the bank's card machine report
+  (ReconciliationDetails, Excel): what each machine settled. Each branch and business day then shows the bank's amount
+  against the card sales the cashiers entered at closing, with the difference, the machines and the times they settled.
+  It points out days missing from the bank's file, machines whose total the bank did not agree with, and machines not
+  placed at a branch. The machine list says which branch each machine is at, and since when, so a machine can move.
+  Files may overlap without counting twice. Nothing is booked from it.
+  Hala's statement (Excel) comes in at the same place. It lists payments after Hala's fee, so the fee (0.92% on Mada) is
+  added back before comparing, transfers to the bank are left out, and card digits are not kept. A branch with machines of
+  both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
@@ -648,6 +660,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator. Any role can be
   given here, including HR Manager, except drivers (added by the warehouse manager under Drivers) and employee
   self-service logins (given by HR from the person's file).
+- **Demo accounts.** For an app store reviewer: under Users, open an employee's login and set Demo account to Yes. A demo
+  account sees, messages and invites only other demo accounts, and real staff never see it in their lists. Its requests
+  reach HR's screens but send no notification, and any phone it uses can clock in. Only employee logins can be demo accounts,
+  and a demo account and real staff cannot be each other's manager in HR.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
 - **Teams.** Groups of people for messages and the calendar.

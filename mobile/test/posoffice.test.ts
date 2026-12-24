@@ -8,8 +8,9 @@ test('office POS: website links open the native screens for the office roles onl
     { pathname: '/posoffice/report', params: { from: '2026-12-01', to: '2026-12-07', branch_id: '3' } });
   assert.deepEqual(posOfficeRoute('#/pos?tab=shifts&training=1', 'ADMIN'), { pathname: '/posoffice/shifts', params: { training: '1' } });
   assert.deepEqual(posOfficeRoute('#/pos?tab=nonsense', 'ADMIN'), { pathname: '/posoffice', params: {} });
-  // tills, cashiers, add-ons, discounts and ZATCA still open the website
-  for (const tab of ['tills', 'cashiers', 'addons', 'discounts', 'zatca']) assert.equal(posOfficeRoute(`#/pos?tab=${tab}`, 'ADMIN'), null);
+  for (const tab of ['tills', 'cashiers', 'addons', 'discounts']) assert.deepEqual(posOfficeRoute(`#/pos?tab=${tab}&from=x`, 'ACCOUNTANT'), { pathname: `/posoffice/${tab}`, params: {} });
+  assert.deepEqual(posOfficeRoute('#/pos?tab=zatca&status=REJECTED', 'CFO'), { pathname: '/posoffice/zatca', params: { status: 'REJECTED' } });
+  assert.deepEqual(posOfficeRoute('#/pos?tab=zatca', 'ACCOUNTANT'), { pathname: '/posoffice', params: {} }); // ZATCA is the administrator's and the CFO's
   assert.equal(posOfficeRoute('#/pos', 'BRANCH'), null);
   assert.equal(posOfficeRoute('#app/pos', 'ADMIN'), null); // the till is its own screen
   assert.equal(posOfficeRoute('#/posx', 'ADMIN'), null);

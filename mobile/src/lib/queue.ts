@@ -52,17 +52,31 @@ export async function enqueue(store: Store, a: Omit<QueuedAction, 'id' | 'at'>, 
 }
 
 // What the driver sees while actions wait: the saved route with those actions already applied.
-interface RouteLike { pickups: { warehouse_id: number; order_date: string; order_ids: number[] }[]; stops: { id: number; stage: string; delivered_at: string | null; warehouse_id: number; order_date: string }[] }
+type Stage = 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED';
+interface PartLike { warehouse_id: number; order_id: number; order_date: string; stage: Stage }
+interface RouteLike { pickups: { warehouse_id: number; order_date: string }[]; stops: { branch_id: number; order_date: string; order_ids: number[]; stage: Stage; delivered_at: string | null; parts: PartLike[] }[] }
+// A route saved by an older app (before stops came with their sections) has stops without parts: not shown offline.
+export const isStopRoute = (d: unknown): boolean => {
+  const r = d as { pickups?: unknown; stops?: { parts?: unknown }[] } | null;
+  return !!r && Array.isArray(r.pickups) && Array.isArray(r.stops) && r.stops.every((s) => Array.isArray(s?.parts));
+};
+const stageOf = (parts: PartLike[]): Stage => (parts.some((p) => p.stage === 'TO_LOAD') ? 'TO_LOAD' : parts.every((p) => p.stage === 'DELIVERED') ? 'DELIVERED' : 'ON_THE_WAY');
 export function applyPending<R extends RouteLike>(route: R, pending: QueuedAction[]): R {
-  const r: R = { ...route, pickups: [...route.pickups], stops: route.stops.map((s) => ({ ...s })) };
+  const r: R = { ...route, pickups: [...route.pickups], stops: route.stops.map((s) => ({ ...s, parts: s.parts.map((p) => ({ ...p })) })) };
   for (const a of pending) {
     const load = /^\/api\/driver\/pickup$/.test(a.path) ? (a.body as { source: number; date: string }) : null;
     if (load) {
       r.pickups = r.pickups.filter((p) => !(p.warehouse_id === load.source && p.order_date === load.date));
-      for (const s of r.stops) if (s.stage === 'TO_LOAD' && s.warehouse_id === load.source && s.order_date === load.date) s.stage = 'ON_THE_WAY';
+      for (const s of r.stops) for (const p of s.parts) if (p.stage === 'TO_LOAD' && p.warehouse_id === load.source && p.order_date === load.date) p.stage = 'ON_THE_WAY';
     }
-    const m = /^\/api\/driver\/orders\/(\d+)\/delivered$/.exec(a.path);
-    if (m) for (const s of r.stops) if (s.id === Number(m[1])) { s.stage = 'DELIVERED'; s.delivered_at = a.at; }
+    // delivered: a whole stop (branch and day), or one order (the older way)
+    const stop = /^\/api\/driver\/stops\/delivered$/.test(a.path) ? (a.body as { branch_id: number; date: string }) : null;
+    const one = /^\/api\/driver\/orders\/(\d+)\/delivered$/.exec(a.path);
+    for (const s of r.stops) {
+      const hit = stop ? s.branch_id === stop.branch_id && s.order_date === stop.date : one ? s.order_ids.includes(Number(one[1])) : false;
+      if (hit) { for (const p of s.parts) if (p.stage === 'ON_THE_WAY' && (!one || p.order_id === Number(one[1]))) p.stage = 'DELIVERED'; s.delivered_at = a.at; }
+    }
   }
+  for (const s of r.stops) { s.stage = stageOf(s.parts); if (s.stage !== 'DELIVERED') s.delivered_at = route.stops.find((x) => x.branch_id === s.branch_id && x.order_date === s.order_date)?.delivered_at ?? null; }
   return r;
 }

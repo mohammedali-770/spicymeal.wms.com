@@ -58,6 +58,18 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   closing count, waste with up to 3 photos, transfers to and from other branches, and usage. Links open natively through
   `stockRoute` in `src/lib/stock-core.ts`. Finance inventory reports (stock value, item costs, food cost) come with the
   Finance step.
+- **Government relations** (`/gr`, `lib/gr-core.ts`): the GR officer's overview is the expiry board of every
+  government paper (employee papers from HR, licences and vehicle papers from Maintenance) with tiles for what has
+  expired, open and overdue tasks and fees; the GR officer adds a licence, records a renewal and starts a task from a
+  paper. **GR Tasks** (renewals, visas, exit re-entry with "back by"; edit, waiting for the government, record a fee,
+  done or cancel) and **Government Fees** (accounts post a fee to the books or cancel it). The administrator and HR
+  see the board and tasks; accounts and the CFO see the fees.
+- **Quotation requests** (`/quotes`, `lib/quotes-core.ts`): the warehouse or factory manager asks suppliers for a price
+  on WhatsApp (one message per supplier with the items they sell; opened from low stock, an item's ledger or a
+  suggested order), sends it from their own phone while the company WhatsApp is not connected, enters the supplier's
+  price beside the last price paid and other suppliers' prices, answers the supplier, closes the request, or turns it
+  into a purchase order. **Item Suppliers** sets who sells each item and each supplier's WhatsApp number, fills
+  items from past deliveries, and shares or reads the list as a sheet. The administrator sees all of it.
 - **Purchasing:** Purchase Orders (open, delivered, rejected or cancelled; suggested orders from usage for the
   warehouse or factory manager), a new order or draft (supplier from the list or a new one, expected delivery, items
   with quantity and price, the approval limit, Save draft or Place order), one order (items ordered and delivered,
@@ -239,16 +251,24 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   CFO, the change log (`/office/audit`: period, action, person and words, shared as a list) and Company & Suppliers
   (`/office/company`: company details, bank accounts and suppliers; the CFO only reads). Links open them through
   `admin2Route`.
+- **Cashier custody** (`components/HrCustody.tsx`, `/hr/custody`): the change money each cashier carries. HR, accounts,
+  the CFO and the administrator see who holds it (people who left first) and the cashiers with nothing recorded; HR
+  records custody given and returned and cancels a mistaken record. The person's file and "Advances, letters and
+  documents" show it, and a settlement for someone still holding it warns before paying.
 - **Branch POS, office side** (`lib/posoffice-core.ts`, `components/PosOfficeUi.tsx`, screens in `app/(app)/posoffice/`):
   for the administrator, the CFO and accounts, what the POS iPads sold (`/posoffice`: period, branch, training tills,
   totals and orders), each receipt (`/posoffice/order`: lines, add-ons, payments, voids and refunds), the reports
   (`/posoffice/report`: by business day, payment, order type, cashier, top items and shift cash, shared as one CSV for
-  Excel) and the shifts (`/posoffice/shifts`: cash expected against cash counted). Tills, cashiers, add-ons, discounts
-  and ZATCA still open the website. Links open them through `posOfficeRoute`. The till itself is `/pos`.
+  Excel) and the shifts (`/posoffice/shifts`: cash expected against cash counted). Part 2 (`lib/posoffice2-core.ts`,
+  `components/PosOffice2Ui.tsx`): tills (`/posoffice/tills`: add, linking code shown once, switch off), cashiers
+  (`/posoffice/cashiers`: add, PIN shown once), add-on groups (`/posoffice/addons`, `/posoffice/addon`), discounts
+  (`/posoffice/discounts`, `/posoffice/discount`), both fillable from LazyWait, and ZATCA (`/posoffice/zatca`, administrator
+  and CFO: tax details, each till's link, invoices with send again and the XML to share). Accounts only see. Links open
+  them through `posOfficeRoute`. The till itself is `/pos`.
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
-- Screens not built natively yet open the website inside the app; they are being replaced one application at a time.
+- Every screen is native; the app has no website view (see "Every feature of the website" below).
 
 ## Run it
 
@@ -298,6 +318,8 @@ Microphone and "draw over other apps" are blocked because the app does not use t
 
 Every role gets an **Applications** tab that lists the same applications and screens as the website's launcher
 (`src/lib/apps.json`, copied from the website with `npm run gen:apps`; a test fails when the copy is out of date).
-Screens built into the app open natively (see `NATIVE` in `src/components/Launcher.tsx`). Every other screen opens
-the website inside the app, already signed in: the app asks `POST /api/app/web-link` for a one-minute, one-use link,
-and `GET /api/app/open` turns it into a normal website session. When a screen is rebuilt natively, add it to `NATIVE`.
+Every screen is native: `nativeRoute` in `src/lib/route-core.ts` matches a website link (a menu entry or a
+notification's link) to its app screen, and `test/route.test.ts` fails if any role's screen has none. The app has no
+website view: a link with no screen opens a plain "Not in the app" page. Email bodies and HTML previews still use
+`react-native-webview`, with JavaScript off and outside links opened in the phone's browser. When the website gets a
+new screen, build it natively and add its link to the part's route function.

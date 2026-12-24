@@ -39,9 +39,10 @@ function unseal(db, sealed) {
 }
 
 // ───────────────────────── who can open what ─────────────────────────
+const roleFor = (user) => (user.demo ? '' : user.role); // a mailbox shared with a whole job is never shared with a demo login
 const NO_MAIL = new Set(['DRIVER', 'EMPLOYEE']); // they use the phone app; they can still be given a shared mailbox by name
 const canOpen = (db, user, a) => a && a.active && (a.kind === 'PERSONAL' ? a.owner_user_id === user.id
-  : user.role === 'ADMIN' || !!db.prepare('SELECT 1 FROM mail_access WHERE account_id=? AND (user_id=? OR role=?)').get(a.id, user.id, user.role));
+  : user.role === 'ADMIN' || !!db.prepare('SELECT 1 FROM mail_access WHERE account_id=? AND (user_id=? OR role=?)').get(a.id, user.id, roleFor(user)));
 const canManage = (user, a) => (a.kind === 'PERSONAL' ? a.owner_user_id === user.id : user.role === 'ADMIN');
 function accountFor(db, user, id, { manage = false } = {}) {
   const a = db.prepare('SELECT * FROM mail_accounts WHERE id=?').get(Number(id));
@@ -60,7 +61,7 @@ const publicAccount = (db, a, withAccess) => {
 function myAccounts(db, user) {
   const rows = db.prepare(`SELECT * FROM mail_accounts a WHERE a.active=1 AND (a.owner_user_id=? OR (a.kind='SHARED' AND (? = 'ADMIN'
       OR EXISTS (SELECT 1 FROM mail_access ma WHERE ma.account_id=a.id AND (ma.user_id=? OR ma.role=?)))))
-    ORDER BY CASE WHEN a.kind='PERSONAL' THEN 0 ELSE 1 END, a.label`).all(user.id, user.role, user.id, user.role);
+    ORDER BY CASE WHEN a.kind='PERSONAL' THEN 0 ELSE 1 END, a.label`).all(user.id, user.role, user.id, roleFor(user));
   return { accounts: rows.map((a) => ({ ...publicAccount(db, a, false), can_manage: canManage(user, a) })), can_add_personal: !NO_MAIL.has(user.role), is_admin: user.role === 'ADMIN' };
 }
 /** Every shared mailbox, for the administrator's settings page. */

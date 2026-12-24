@@ -7,11 +7,12 @@ export const POS_OFFICE_ROLES = ['ADMIN', 'CFO', 'ACCOUNTANT'];
 export const POS_MANAGE_ROLES = ['ADMIN', 'CFO'];
 export const POS_ZATCA_ROLES = ['ADMIN', 'CFO'];
 
-// the website's tabs: the first three are native here, the rest still open the website
+// the website's tabs, each a native screen
 export type PosTab = 'sales' | 'report' | 'shifts' | 'tills' | 'cashiers' | 'addons' | 'discounts' | 'zatca';
 export const POS_TABS: [PosTab, string][] = [['sales', 'Sales'], ['report', 'Reports'], ['shifts', 'Till shifts'], ['tills', 'Tills'], ['cashiers', 'Till cashiers'],
   ['addons', 'Add-ons'], ['discounts', 'Discounts'], ['zatca', 'ZATCA e-invoices']];
-const NATIVE_TAB: Partial<Record<PosTab, string>> = { sales: '/posoffice', report: '/posoffice/report', shifts: '/posoffice/shifts' };
+export const TAB_PATH: Record<PosTab, string> = { sales: '/posoffice', report: '/posoffice/report', shifts: '/posoffice/shifts', tills: '/posoffice/tills',
+  cashiers: '/posoffice/cashiers', addons: '/posoffice/addons', discounts: '/posoffice/discounts', zatca: '/posoffice/zatca' };
 export const posTabs = (role: string | undefined) => POS_TABS.filter(([k]) => k !== 'zatca' || POS_ZATCA_ROLES.includes(role ?? ''));
 
 export interface PosFilter { from: string; to: string; branch_id: string; training: string }
@@ -29,9 +30,12 @@ export function posOfficeRoute(href: string, role: string | undefined): NativeRo
   if (path !== '#/pos') return null;
   const params: Record<string, string> = {};
   for (const [k, v] of new URLSearchParams(q)) params[k] = v;
-  const tab = (params.tab || 'sales') as PosTab;
-  const pathname = NATIVE_TAB[tab] ?? (POS_TABS.some(([k]) => k === tab) ? null : '/posoffice');
-  if (!pathname) return null;
+  // an unknown tab, or ZATCA for accounts, shows the sales (as the website does)
+  const asked = (params.tab || 'sales') as PosTab;
+  const tab = TAB_PATH[asked] && (asked !== 'zatca' || POS_ZATCA_ROLES.includes(role ?? '')) ? asked : 'sales';
+  const pathname = TAB_PATH[tab];
+  if (tab === 'zatca') return { pathname, params: params.status ? { status: params.status } : {} };
+  if (!['sales', 'report', 'shifts'].includes(tab)) return { pathname, params: {} };
   return { pathname, params: Object.fromEntries(Object.entries(params).filter(([k, v]) => v && FILTER_KEYS.includes(k as keyof PosFilter))) };
 }
 
