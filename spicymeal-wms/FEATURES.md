@@ -918,6 +918,20 @@ built in steps.
     lists, with Excel export. Today's lists are counted only once finished.
   - Nothing here reads LazyWait. No reminders are sent yet.
 
+## Staff Handbook
+
+- **The company's own rules and ways of working**, in English and Arabic, for everybody who signs in, on the website and in the
+  phone app: nine topics, a search in both languages, and a mark on pages that are new or changed in the last 14 days.
+- **Managers write, the administrator publishes.** The CFO, HR manager, warehouse and factory managers, maintenance supervisor,
+  marketing and government relations officer write pages and changes. The administrator publishes them or sends them back
+  with what should change. Staff keep reading the published text until the new one is published.
+- **Every published text is kept** with who wrote it, who published it and what changed. A manager can start a change from an
+  earlier text. The administrator can take a page out of the handbook and put it back.
+- **Ask the handbook.** Claude answers a question from the published pages only and names the pages it came from; when they do
+  not answer it, it says so. Each person can ask 30 questions a day. It has its own switch in AI Settings, and its cost counts
+  in the monthly cap. **Ask the ERP** reads the same pages.
+- The handbook starts empty: its text is written by the company.
+
 ## Staff Scheduling (administrator and HR)
 
 The administrator keeps the staff list (add, change, mark as left, import). HR reads the list, keeps the scheduling

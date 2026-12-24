@@ -10,6 +10,8 @@ const LANG = getLang();
 
 const AR = {
   // ── Branch checklists (#/checklists) ──
+  'Staff Handbook': 'دليل الموظف',
+  'The company’s rules and ways of working, and answers from them.': 'أنظمة الشركة وطرق العمل، وإجابات منها.',
   'Checklists': 'قوائم التحقق', 'Branch Checklists': 'قوائم تحقق الفروع', 'Checklist': 'قائمة التحقق',
   'Opening, closing and cleaning checklists of each branch, with photos.': 'قوائم الفتح والإغلاق والنظافة لكل فرع، مع الصور.',
   'Opening': 'الفتح', 'Food safety': 'سلامة الغذاء', 'Missed': 'فائتة', 'Not applicable': 'لا ينطبق', 'Fill': 'تعبئة', 'Results': 'النتائج', 'Tick': 'علامة صح',

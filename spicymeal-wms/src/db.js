@@ -1120,6 +1120,38 @@ CREATE TABLE IF NOT EXISTS shift_swaps (
 );
 CREATE INDEX IF NOT EXISTS ix_shift_swaps_staff ON shift_swaps(staff_id, status);
 CREATE INDEX IF NOT EXISTS ix_shift_swaps_with ON shift_swaps(with_staff_id, status);
+-- The staff handbook: a page keeps its topic, its words are in versions. At most one version is published and at most
+-- one is being written (DRAFT, WAITING for the administrator, or RETURNED to the writer). n is given when published.
+CREATE TABLE IF NOT EXISTS handbook_pages (
+  id INTEGER PRIMARY KEY,
+  topic TEXT NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+  archived_by INTEGER REFERENCES users(id),
+  archived_at TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handbook_versions (
+  id INTEGER PRIMARY KEY,
+  page_id INTEGER NOT NULL REFERENCES handbook_pages(id),
+  n INTEGER,
+  topic TEXT NOT NULL,
+  title_en TEXT NOT NULL DEFAULT '',
+  title_ar TEXT NOT NULL DEFAULT '',
+  body_en TEXT NOT NULL DEFAULT '',
+  body_ar TEXT NOT NULL DEFAULT '',
+  note TEXT,
+  status TEXT NOT NULL CHECK (status IN ('DRAFT','WAITING','RETURNED','PUBLISHED','REPLACED')),
+  stamp INTEGER NOT NULL DEFAULT 1,
+  return_reason TEXT,
+  written_by INTEGER NOT NULL REFERENCES users(id),
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_handbook_live ON handbook_versions(page_id) WHERE status = 'PUBLISHED';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_handbook_working ON handbook_versions(page_id) WHERE status IN ('DRAFT','WAITING','RETURNED');
 -- Messages and requests between people. Only the members of a conversation can read it.
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY,

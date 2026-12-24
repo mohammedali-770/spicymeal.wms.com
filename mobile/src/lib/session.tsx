@@ -8,7 +8,7 @@ import { setAppsUser } from './apps';
 import { api, ApiError, setOnSignedOut, setToken, type User } from './api';
 import { translate, type Lang } from './i18n';
 import { enqueue, flush, mine, type QueuedAction } from './queue';
-import { clearAsk } from './ai-core';
+import { clearAllAsk } from './ai-core';
 import { sendBody } from './real-time';
 import { steadyNow } from './steady-clock';
 import { cache, prefs, queueStore, secure } from './storage';
@@ -68,7 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await secure.clearToken();
     await cache.clear();
     await prefs.set('user', '');
-    clearAsk(); // nor their Ask the ERP conversation
+    clearAllAsk(); // nor their conversations with Ask the ERP and Ask the handbook
     qc.clear(); // the next person to sign in on this phone must not see this person's screens
     setPending([]);
     setUser(null);
