@@ -4,7 +4,7 @@
    show what came back. Loaded before app.js; uses its helpers (and finance.js's) at call time. */
 
 const HR_ST = { MANAGER: ['With the manager', 'b-SUBMITTED'], HR: ['With HR', 'b-ASSIGNED'], CFO: ['With the CFO', 'b-ASSIGNED'], APPROVED: ['Approved', 'b-RECEIVED'], REFUSED: ['Refused', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-CANCELLED'],
-  DRAFT: ['Draft', 'b-DRAFT'], CHECKED: ['Checked by accounts', 'b-SUBMITTED'], PAID: ['Paid', 'b-RECEIVED'], PENDING: ['Waiting for HR', 'b-SUBMITTED'], ACTIVE: ['In the file', 'b-RECEIVED'], REPLACED: ['Replaced', 'b-DRAFT'], REMOVED: ['Removed', 'b-CANCELLED'] };
+  DRAFT: ['Draft', 'b-DRAFT'], CHECKED: ['With the CFO', 'b-SUBMITTED'], PAID: ['Paid', 'b-RECEIVED'], PENDING: ['Waiting for HR', 'b-SUBMITTED'], ACTIVE: ['In the file', 'b-RECEIVED'], REPLACED: ['Replaced', 'b-DRAFT'], REMOVED: ['Removed', 'b-CANCELLED'] };
 const hrBadge = (s) => `<span class="badge ${HR_ST[s]?.[1] || ''}">${HR_ST[s]?.[0] || esc(s)}</span>`;
 const DAY_ST = { ON_TIME: ['On time', 'b-RECEIVED'], LATE: ['Late', 'b-SUBMITTED'], LEFT_EARLY: ['Left early', 'b-SUBMITTED'], EXTRA: ['Extra time', 'b-ASSIGNED'], ABSENT: ['Absent', 'b-REJECTED'], MISSING_PUNCH: ['Missing punch', 'b-REJECTED'],
   LEAVE: ['On leave', 'b-ASSIGNED'], HOLIDAY: ['Public holiday', 'b-DRAFT'], DAY_OFF: ['Day off', 'b-DRAFT'], NOT_SCHEDULED: ['Not scheduled', 'b-DRAFT'], IN_NOW: ['In now', 'b-RECEIVED'], NOT_IN_YET: ['Not in yet', 'b-SUBMITTED'],
@@ -46,6 +46,7 @@ async function HrHome(main) {
       ${h.phones ? hrTile(h.phones, 'New phones to approve', '#/hr/phones', true) : ''}
       ${h.docs_to_check ? hrTile(h.docs_to_check, 'Documents to check', '#/hr/people', true) : ''}
       ${hc ? hrTile(hc.active, 'Working now', '#/hr/people') + hrTile(`${hc.saudization_pct}%`, 'Saudization', '#/hr/reports') : ''}
+      ${h.payroll_due ? hrTile(monthName(h.payroll_due), 'Payroll to make', '#/hr/payroll', true) : ''}
       ${h.last_run ? hrTile(monthName(h.last_run.month), HR_ST[h.last_run.status]?.[0] || h.last_run.status, `#/hr/payroll/${h.last_run.id}`) : ''}
     </div>
     ${isHrM() ? `<div class="note"><b>Before go-live:</b> <span>check the leave figures and GOSI rates in</span> <a href="#/hr/settings">HR settings</a>, <span>pin each workplace on the map in</span> <a href="#/hr/sites">Workplaces</a>, <span>and give each employee a login from their file.</span></div>` : ''}</div>`;
@@ -80,7 +81,8 @@ async function HrPersonMonth(main, { id }, query) {
   wireExport(main, `attendance-${r.staff.staff_no}-${r.month}`, () => [{ name: 'Days', header: ['Date', 'Shift', 'From', 'To', 'Time in', 'Time out', 'Worked (min)', 'Late (min)', 'Status'], rows: r.days.map((d) => [d.day, d.shift?.label || '', d.shift?.from || '', d.shift?.to || '', d.in || '', d.out || '', d.worked_min, d.late_min, d.status.map((k) => DAY_ST[k]?.[0] || k).join(', ')]) }]);
   for (const b of $$('[data-day]', main)) b.onclick = async () => {
     const list = await GET('/api/hr/punches?' + qs({ staff_id: r.staff.id, day: b.dataset.day }));
-    await dialog({ title: `Punches ${fmtDate(b.dataset.day)}`, ok: '', cancel: 'Close', wide: true, body: hrTable(['Time', 'In/out', 'How', 'Distance', 'Notes', 'Selfie'], list.map((p) => `<tr${p.void_at ? ' style="opacity:.5;text-decoration:line-through"' : ''}><td data-noi18n>${p.time}</td><td>${p.kind === 'IN' ? 'Clock in' : 'Clock out'}</td><td>${p.source === 'FIX' ? 'Correction' : 'App'}${p.sent_late ? ' · sent late' : ''}</td>
+    const ref = r.staff.photo_at ? `<div class="row" style="gap:12px;align-items:center;margin-bottom:12px"><img src="/api/hr/people/${r.staff.id}/photo?v=${encodeURIComponent(r.staff.photo_at)}" alt="Reference photo" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><span class="muted">Reference photo from the employee file. Compare it with each selfie.</span></div>` : '';
+    await dialog({ title: `Punches ${fmtDate(b.dataset.day)}`, ok: '', cancel: 'Close', wide: true, body: ref + hrTable(['Time', 'In/out', 'How', 'Distance', 'Notes', 'Selfie'], list.map((p) => `<tr${p.void_at ? ' style="opacity:.5;text-decoration:line-through"' : ''}><td data-noi18n>${p.time}</td><td>${p.kind === 'IN' ? 'Clock in' : 'Clock out'}</td><td>${p.source === 'FIX' ? 'Correction' : 'App'}${p.sent_late ? ' · sent late' : ''}</td>
       <td data-noi18n>${p.distance_m != null ? `${p.distance_m} m` : '—'}</td><td>${String(p.flags || '').split(/[ ,]+/).filter(Boolean).map((f) => `<span>${esc(HR_FLAG[f] || f)}</span>`).join(', ')}${p.void_reason ? ` <span data-noi18n>${esc(p.void_reason)}</span>` : ''}</td><td>${p.has_selfie ? `<img src="/api/hr/punches/${p.id}/selfie" alt="Selfie" style="width:64px;height:64px;object-fit:cover;border-radius:8px">` : ''}</td></tr>`)) });
   };
   $('#fixb', main).onclick = async () => {
@@ -183,7 +185,7 @@ async function hrSelfie(video) {
 // ───────────────────────── leave ─────────────────────────
 async function MeLeave(main, _p, query) {
   const r = await GET('/api/hr/leave' + (query.staff ? `?staff_id=${query.staff}` : ''));
-  const bal = (b) => (!b.known ? `<span class="muted">${esc(b.note || '')}</span>` : b.per === 'YEAR' && b.balance !== undefined ? `<b data-noi18n>${b.available}</b> <span class="muted">available</span>${b.pending ? ` · <span data-noi18n>${b.pending}</span> <span class="muted">waiting</span>` : ''}`
+  const bal = (b) => (!b.known ? `<span class="muted">${esc(b.note || '')}</span>` : b.per === 'YEAR' && b.balance !== undefined ? `<b data-noi18n>${b.available}</b> <span class="muted">available</span>${b.pending ? ` · <span data-noi18n>${b.pending}</span> <span class="muted">waiting</span>` : ''}${b.over_carry ? `<div class="muted"><span data-noi18n>${b.over_carry}</span> <span>more are above the carry-over limit: only HR can grant them</span></div>` : ''}`
     : b.limit ? `<b data-noi18n>${b.available}</b> <span class="muted">of</span> <span data-noi18n>${b.limit}</span> <span class="muted">left this service year</span>` : b.max_days ? `<span class="muted">Up to</span> <span data-noi18n>${b.max_days}</span> <span class="muted">days</span>${b.used_before ? ' · <span class="muted">already taken</span>' : ''}` : '<span class="muted">As agreed</span>');
   main.innerHTML = head(query.staff ? `<span data-noi18n>${esc(r.staff.name)}</span>` : 'My leave', '', '<button class="btn primary" id="lv">Ask for leave</button>') + `<div class="stack">
     ${hrCard('What you have', hrTable(['Leave type', 'Balance'], r.balances.map((b) => `<tr><td>${esc(b.type.name)}${b.type.needs_doc ? ' <span class="muted">(document needed)</span>' : ''}</td><td>${bal(b)}</td></tr>`)))}
@@ -230,7 +232,7 @@ async function HrRequest(main, { id }) {
   const d = r.data, lv = r.leave;
   main.innerHTML = head(`<span>${esc(reqName(r))}</span> <span data-noi18n>#${r.id}</span>`, `<span data-noi18n>${esc(r.name)}</span> · ${hrBadge(r.status)}`, `${r.can.cancel ? '<button class="btn" id="rcancel">Cancel request</button>' : ''}${r.can.decide ? '<button class="btn danger" id="rno">Refuse</button><button class="btn primary" id="ryes">Approve</button>' : ''}`) + `<div class="stack">
     <div class="card card-b"><div class="form-grid">${hrKv('What', REQ_WHAT(r))}${hrKv('Reason', r.reason ? `<span data-noi18n>${esc(r.reason)}</span>` : '')}${hrKv('Workplace', esc(r.place || ''))}${hrKv('Asked by', `<span data-noi18n>${esc(r.created_by_name || '')}</span>`)}
-      ${d.doc ? hrKv('Document', `<a href="/api/hr/leave/${r.id}/document" target="_blank" rel="noopener">Open</a>`) : ''}${r.letter ? hrKv('Letter', `<a href="#/hr/letters/${r.letter.id}" data-noi18n>${esc(r.letter.ref_no)}</a>`) : ''}</div></div>
+      ${d.doc ? hrKv('Document', `<a href="/api/hr/leave/${r.id}/document" target="_blank" rel="noopener">${say('Open', 'فتح')}</a>`) : ''}${r.letter ? hrKv('Letter', `<a href="#/hr/letters/${r.letter.id}" data-noi18n>${esc(r.letter.ref_no)}</a>`) : ''}</div></div>
     ${lv ? `<div class="card card-b"><div class="form-grid">${lv.balance?.available !== undefined ? hrKv('Available before', `<span data-noi18n>${lv.balance.available}</span>`) + hrKv('Left after', `<span data-noi18n>${lv.after}</span>`) : ''}${hrKv('Others in the team away', lv.team_away.length ? lv.team_away.map((x) => `<div data-noi18n>${esc(x.name)} · ${fmtDate(x.start_date)}–${fmtDate(x.end_date)}</div>`).join('') : '<span class="muted">Nobody</span>')}</div>${lv.warning ? `<div class="note warn" style="margin-top:10px">${esc(lv.warning)}</div>` : ''}</div>` : ''}
     ${hrCard('Steps', hrTable(['When', 'Who', 'Step', 'Decision', 'Note'], r.steps.map((s) => `<tr><td data-noi18n>${fmtTime(s.at)}</td><td data-noi18n>${esc(s.by_name)}</td><td>${esc({ ASK: 'Asked', MANAGER: 'Manager', HR: 'HR', CFO: 'CFO' }[s.step] || s.step)}</td><td>${esc({ ASKED: 'Asked', APPROVED: 'Approved', REFUSED: 'Refused', CANCELLED: 'Cancelled' }[s.decision] || s.decision)}${s.data?.minutes_ok !== undefined ? ` <span data-noi18n>(${hrMins(s.data.minutes_ok)})</span>` : ''}</td><td data-noi18n>${esc(s.note || '')}</td></tr>`)))}</div>`;
   const yes = $('#ryes', main), no = $('#rno', main), cancel = $('#rcancel', main);
@@ -325,8 +327,10 @@ async function HrPerson(main, { id }) {
     ${hrCard('Logins', hrTable(['Name', 'Username', 'Role', ''], r.logins.map((u) => `<tr><td data-noi18n>${esc(u.name)}</td><td class="code" data-noi18n>${esc(u.username)}</td><td>${esc(ROLE_LABEL[u.role] || u.role)}</td><td>${can.edit ? `<button class="btn sm" data-unlink="${u.id}">Unlink</button>` : ''}</td></tr>`), 'No login yet: this person cannot clock in.'),
       can.edit && s.status === 'ACTIVE' && !r.logins.length ? '<button class="btn" id="plink">Link an existing login</button><button class="btn primary" id="pnew">Make an employee login</button>' : '')}
     ${hrCard('Documents', hrTable(['Document', 'Number', 'Expires', 'Status', 'File', ''], r.documents.map((d) => `<tr><td>${esc(d.label)}</td><td data-noi18n>${esc(d.number || '')}</td><td>${d.expiry_date ? `<span data-noi18n>${fmtDate(d.expiry_date)}</span>${d.alert === 'EXPIRED' ? ' <span class="badge b-REJECTED">Expired</span>' : d.alert === 'SOON' ? ' <span class="badge b-SUBMITTED">Soon</span>' : ''}` : '—'}</td><td>${hrBadge(d.status)}</td>
-      <td>${d.has_file ? `<a href="/api/hr/documents/${d.id}" target="_blank" rel="noopener">Open</a>` : ''}</td><td>${isHrM() && d.status === 'PENDING' ? `<button class="btn sm" data-doc="${d.id}" data-act="accept">Accept</button><button class="btn sm" data-doc="${d.id}" data-act="refuse">Refuse</button>` : isHrM() && d.status === 'ACTIVE' ? `<button class="btn sm" data-doc="${d.id}" data-act="remove">Remove</button>` : ''}</td></tr>`)),
+      <td>${d.has_file ? `<a href="/api/hr/documents/${d.id}" target="_blank" rel="noopener">${say('Open', 'فتح')}</a>` : ''}</td><td>${isHrM() && d.status === 'PENDING' ? `<button class="btn sm" data-doc="${d.id}" data-act="accept">Accept</button><button class="btn sm" data-doc="${d.id}" data-act="refuse">Refuse</button>` : isHrM() && d.status === 'ACTIVE' ? `<button class="btn sm" data-doc="${d.id}" data-act="remove">Remove</button>` : ''}</td></tr>`)),
       isHrM() ? '<button class="btn" id="pdoc">Add a document</button>' : '')}
+    ${r.photo_at !== undefined ? hrCard('Reference photo', `<div class="card-b row" style="gap:16px;align-items:center">${r.photo_at ? `<img src="/api/hr/people/${s.id}/photo?v=${encodeURIComponent(r.photo_at)}" alt="Reference photo" style="width:120px;height:120px;object-fit:cover;border-radius:12px">` : ''}<div class="muted">${r.photo_at ? 'Shown beside each clock-in selfie, so a manager can check the right person clocked in.' : 'No photo yet. Add one so managers can compare it with the clock-in selfies.'}</div></div>`,
+      can.photo ? `<button class="btn" id="pphoto">${r.photo_at ? 'Replace photo' : 'Add photo'}</button>${r.photo_at ? '<button class="btn" id="pphotox">Remove</button>' : ''}` : '') : ''}
     ${custodyCard(r.custody, isHrM() ? s : null)}
     ${r.team.length ? hrCard('Reports to this person', hrTable(['Name'], r.team.map((x) => `<tr class="click" data-href="#/hr/people/${x.id}"><td data-noi18n>${esc(x.name)}</td></tr>`))) : ''}
     ${r.devices?.length ? hrCard('Phones', hrTable(['Phone', 'Status', 'Since'], r.devices.map((d) => `<tr><td>${esc(d.label || 'Phone')}</td><td>${esc({ APPROVED: 'Approved', PENDING: 'Waiting for HR', REFUSED: 'Refused', REPLACED: 'Replaced' }[d.status])}</td><td data-noi18n>${fmtTime(d.decided_at || d.created_at)}</td></tr>`))) : ''}
@@ -344,7 +348,7 @@ async function HrPerson(main, { id }) {
       { name: 'id_number', label: 'ID / Iqama number', value: p.id_number }, { name: 'passport_no', label: 'Passport number', value: p.passport_no }, { name: 'border_no', label: 'Border number', value: p.border_no },
       { name: 'manager_staff_id', label: 'Direct manager', options: [['', '—'], ...people.map((x) => [x.id, `${x.staff_no} · ${x.name}`])], value: p.manager_staff_id || '' },
       { name: 'start_date', label: 'Start date', type: 'date', value: p.start_date }, { name: 'probation_end', label: 'Probation ends', type: 'date', value: p.probation_end },
-      { name: 'contract_type', label: 'Contract type', options: [['', '—'], ['FIXED', 'Fixed term'], ['OPEN', 'Open']], value: p.contract_type || '' }, { name: 'contract_start', label: 'Contract start', type: 'date', value: p.contract_start }, { name: 'contract_end', label: 'Contract end', type: 'date', value: p.contract_end },
+      { name: 'contract_type', label: 'Contract type', options: [['', '—'], ['FIXED', 'Fixed term'], ['OPEN', say('Open', 'غير محدد المدة')]], value: p.contract_type || '' }, { name: 'contract_start', label: 'Contract start', type: 'date', value: p.contract_start }, { name: 'contract_end', label: 'Contract end', type: 'date', value: p.contract_end },
       { name: 'work_start', label: 'Usual start (if not on a schedule)', type: 'time', value: p.work_start }, { name: 'work_end', label: 'Usual end', type: 'time', value: p.work_end }, { name: 'work_days', label: 'Working days (0 = Sunday … 6 = Saturday)', value: p.work_days, placeholder: '0,1,2,3,4,6' },
       { name: 'geo_free', label: 'Can clock in away from the workplace', options: [['0', 'No'], ['1', 'Yes (drivers, sales)']], value: p.geo_free ? '1' : '0' },
       ...(isHrM() ? [{ name: 'bank_name', label: 'Bank', value: p.bank_name }, { name: 'iban', label: 'IBAN', value: p.iban, placeholder: 'SA…' }, { name: 'gosi_no', label: 'GOSI number', value: p.gosi_no }, { name: 'gosi_date', label: 'GOSI registration date', type: 'date', value: p.gosi_date }] : []),
@@ -352,6 +356,13 @@ async function HrPerson(main, { id }) {
     const v = await formModal({ title: 'Edit the file', fields, save: (v) => api('PUT', `/api/hr/people/${s.id}`, v) });
     if (v) { toast('Saved'); router(); }
   });
+  on('#pphoto', async () => {
+    const v = await formModal({ title: r.photo_at ? 'Replace photo' : 'Add photo', ok: 'Save', note: '<div class="muted" style="margin-bottom:10px">A clear photo of the face, like a passport photo. Only HR, the direct manager and the person can see it.</div>',
+      fields: [{ name: 'file', label: 'Photo (JPEG or PNG, at most 1.5 MB)', type: 'file', attrs: 'accept="image/jpeg,image/png" required' }],
+      save: async (v) => api('PUT', `/api/hr/people/${s.id}/photo`, { photo: await readAsData(v.file) }) });
+    if (v) { toast('Saved'); router(); }
+  });
+  on('#pphotox', async () => { if (!(await modal({ title: 'Remove the reference photo?', body: 'Managers will no longer see it beside the clock-in selfies.', ok: 'Remove' }))) return; await api('DELETE', `/api/hr/people/${s.id}/photo`); toast('Removed'); router(); });
   on('#psal', async () => {
     const v = await formModal({ title: 'Change pay', ok: 'Save', note: '<div class="muted" style="margin-bottom:10px">The old pay stays on record. The new pay starts on the date you give.</div>',
       fields: [{ name: 'effective_from', label: 'Starts from', type: 'date', required: true, value: state.me.today.slice(0, 8) + '01' }, { name: 'basic', label: 'Basic (SAR)', required: true, value: sal ? sarIn(sal.basic_h) : '' }, { name: 'housing', label: 'Housing (SAR)', value: sal ? sarIn(sal.housing_h) : '' },
@@ -426,7 +437,7 @@ async function HrLeaveSetup(main) {
   main.innerHTML = head('Leave & Holidays', 'Starts from the Saudi Labor Law. Check each figure with HR before go-live.', isHrM() ? '<button class="btn" id="hadd">Add public holiday</button><button class="btn" id="open">Opening balance</button>' : '') + `<div class="stack">
     ${hrCard('Leave types', hrTable(['Leave type', 'Days', 'After 5 years', 'Counted in', 'Pay', 'Period', 'Document', 'Active', ''], types.map((t) => `<tr><td>${esc(t.name)}${t.name_ar ? ` <span class="muted" data-noi18n>${esc(t.name_ar)}</span>` : ''}</td><td data-noi18n>${t.days || '—'}</td><td data-noi18n>${t.days_after5 ?? '—'}</td><td>${t.counts === 'WORK' ? 'Working days' : 'Calendar days'}</td><td>${PAY[t.pay]}</td><td>${PER[t.per]}</td><td>${t.needs_doc ? 'Yes' : ''}</td><td>${t.active ? 'Yes' : 'No'}</td><td>${isHrM() ? `<button class="btn sm" data-lt="${t.id}">Change</button>` : ''}</td></tr>`)))}
     ${hrCard(`<span>Public holidays</span> <span data-noi18n>${y}</span>`, hrTable(['Date', 'Holiday', ''], hol.holidays.map((h) => `<tr><td data-noi18n>${fmtDate(h.day)}</td><td data-noi18n>${esc(h.name)}</td><td>${isHrM() ? `<button class="btn sm" data-hd="${h.day}">Remove</button>` : ''}</td></tr>`), 'No public holidays entered for this year yet (Eid al-Fitr, Eid al-Adha, Founding Day, National Day).'))}
-    ${hrCard('Annual leave balances', hrTable(['Number', 'Name', 'Since', 'Earned', 'Taken', 'Waiting', 'Available'], bal.rows.map((x) => `<tr class="click" data-href="#/me/leave?staff=${x.id}"><td class="code" data-noi18n>${esc(x.staff_no)}</td><td data-noi18n>${esc(x.name)}</td>${x.annual?.known ? `<td data-noi18n>${fmtDate(x.annual.since)}</td><td data-noi18n>${x.annual.earned + x.annual.opening}</td><td data-noi18n>${x.annual.used}</td><td data-noi18n>${x.annual.pending}</td><td><b data-noi18n>${x.annual.available}</b></td>` : '<td colspan="5" class="muted">No start date in the file</td>'}</tr>`)))}</div>`;
+    ${hrCard('Annual leave balances', hrTable(['Number', 'Name', 'Since', 'Earned', 'Taken', say('Waiting', 'بانتظار الموافقة'), 'Available', 'Above the carry-over limit'], bal.rows.map((x) => `<tr class="click" data-href="#/me/leave?staff=${x.id}"><td class="code" data-noi18n>${esc(x.staff_no)}</td><td data-noi18n>${esc(x.name)}</td>${x.annual?.known ? `<td data-noi18n>${fmtDate(x.annual.since)}</td><td data-noi18n>${x.annual.earned + x.annual.opening}</td><td data-noi18n>${x.annual.used}</td><td data-noi18n>${x.annual.pending}</td><td><b data-noi18n>${x.annual.available}</b></td><td data-noi18n>${x.annual.over_carry || ''}</td>` : '<td colspan="6" class="muted">No start date in the file</td>'}</tr>`)))}</div>`;
   clickRows(main);
   for (const b of $$('[data-lt]', main)) b.onclick = async () => {
     const t = types.find((x) => String(x.id) === b.dataset.lt);
@@ -451,44 +462,115 @@ async function HrLeaveSetup(main) {
 }
 
 // ───────────────────────── payroll ─────────────────────────
-async function HrPayroll(main) {
-  const r = await GET('/api/hr/payroll');
-  main.innerHTML = head('Payroll', 'HR makes it, accounts check it, the CFO approves it.', isHrM() ? '<button class="btn primary" id="pnew">New payroll</button>' : '') + hrCard('Payrolls', hrTable(['Month', 'People', 'Gross (SAR)', 'Net (SAR)', 'GOSI company (SAR)', 'Status', 'Paid'], r.runs.map((x) => `<tr class="click" data-href="#/hr/payroll/${x.id}"><td>${monthName(x.month)}</td><td data-noi18n>${x.people}</td><td class="num" data-noi18n>${sar(x.gross_h)}</td><td class="num" data-noi18n>${sar(x.net_h)}</td><td class="num" data-noi18n>${sar(x.gosi_er_h)}</td><td>${hrBadge(x.status)}</td><td data-noi18n>${x.paid_date ? fmtDate(x.paid_date) : ''}</td></tr>`), 'No payroll yet.'));
+// Where the month's payroll is: one row of steps, the same on the Payroll page and inside a payroll.
+const PAY_STEPS = [['Make it', null], ['Check it and send it', 'DRAFT'], ['The CFO approves', 'CHECKED'], ['Pay it', 'APPROVED']];
+function paySteps(status) {
+  const at = status === 'PAID' ? 4 : Math.max(0, PAY_STEPS.findIndex(([, s]) => s === (status || null)));
+  return `<ol class="paysteps">${PAY_STEPS.map(([w], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}><i data-noi18n>${i < at ? '✓' : i + 1}</i><span>${w}</span></li>`).join('')}</ol>`;
+}
+// The next thing to do, in words, with its button beside it.
+const payNext = (text, buttons = '', tone = '') => `<div class="note ${tone} paynext"><div>${text}</div>${buttons ? `<div class="row">${buttons}</div>` : ''}</div>`;
+// What the system found, one line for each kind; the names open below it.
+function payChecks(checks, month, runId, title = 'To look at') {
+  if (!checks.length) return '<div class="note ok">The system checked everyone and found nothing to look at.</div>';
+  const link = (c, p) => (c.open === 'file' && (hrFiles() || isHrM()) ? `#/hr/people/${p.staff_id}` : c.open === 'attendance' ? `#/hr/attendance/${p.staff_id}?month=${month}` : runId ? `#/hr/payslip?run=${runId}&staff=${p.staff_id}` : `#/hr/people/${p.staff_id}`);
+  return hrCard(title, `<div class="card-b">${checks.map((c) => `<details class="paycheck ${c.level === 'STOP' ? 'stop' : ''}" ${c.level === 'STOP' || c.people.length <= 3 ? 'open' : ''}><summary><span class="badge ${c.level === 'STOP' ? 'b-REJECTED' : 'b-SUBMITTED'}" data-noi18n>${c.people.length}</span> <b>${esc(c.title)}</b></summary>
+    <div class="muted">${esc(c.help)}</div><div class="paypeople">${c.people.map((p) => `<a href="${link(c, p)}" data-noi18n>${esc(p.staff_no)} ${esc(p.name)}${p.note ? ` <span class="muted">${esc(p.note)}</span>` : ''}</a>`).join('')}</div></details>`).join('')}</div>`);
+}
+const lateSay = (l) => (l.on ? `<span>Lateness is taken from pay, after this many free minutes a month:</span> <span data-noi18n>${l.free_min}</span>` : '<span>Lateness is not taken from pay.</span>') + (isHrM() ? ' <a href="#/hr/settings">Change it in HR settings</a>' : '');
+const payDiff = (h) => `<span dir="ltr" data-noi18n>${h > 0 ? '+' : h < 0 ? '−' : ''}${sar(Math.abs(h))}</span>`;
+
+async function HrPayroll(main, _p, query) {
+  const [r, m] = await Promise.all([GET('/api/hr/payroll'), isHrM() ? GET('/api/hr/payroll/month?' + qs({ month: query.month || '' })) : null]);
+  let now = '';
+  if (m) {
+    const n = m.waiting.length, st = m.run?.status;
+    const next = m.run ? payNext(st === 'DRAFT' ? 'It is made. Check it, then send it to the CFO.' : st === 'CHECKED' ? 'It is with the CFO. You get a message when it is approved.' : st === 'APPROVED' ? 'The CFO approved it. Download the bank file, pay it, then mark it paid.' : 'This month is paid. Nothing is left to do.', `<a class="btn primary" href="#/hr/payroll/${m.run.id}">Open this payroll</a>`, st === 'PAID' ? 'ok' : '')
+      : !m.ended ? payNext('This month has not ended. You can make its payroll from the first day of the next month.')
+      : !m.people ? payNext('Nobody has pay in their file yet. Add pay in each person’s file first.', '<a class="btn primary" href="#/hr/people">Open Employees</a>', 'warn')
+      : payNext(n ? `<span data-noi18n>${n}</span> <span>request(s) for this month are still waiting.</span> <span>Decide them first: they change the pay.</span>` : 'Look at the points below, then press the button. It closes the attendance and works out everyone’s pay.', `${n ? '<a class="btn" href="#/hr/requests">Requests waiting</a>' : ''}<button class="btn primary" id="pmake">${m.closed ? 'Make the payroll' : 'Close attendance and make the payroll'}</button>`, n ? 'warn' : '');
+    now = hrCard(`<span>Payroll</span> ${monthName(m.month)}`, `<div class="card-b">${paySteps(st)}${next}
+      ${m.run || !m.people ? '' : `<div class="muted paylate"><span data-noi18n>${m.people}</span> <span>people</span> · <span>Net to pay so far (SAR)</span> <b data-noi18n>${sar(m.net_h)}</b>${m.prev ? ` · ${monthName(m.prev.month)}: <span data-noi18n>${sar(m.prev.net_h)}</span>` : ''}<br>${lateSay(m.late)}</div>`}</div>`,
+      `<label class="paymonth"><span class="muted">Month</span> <select class="input" id="pmonth">${monthOpts(m.month)}</select></label>`) + (m.run || !m.people ? '' : payChecks(m.checks, m.month, null, 'Put right before you make it'));
+  }
+  main.innerHTML = head('Payroll', 'HR makes it and the CFO approves it. Accounts can look at it and send it back.') + `<div class="stack">${now}${hrCard('Payrolls', hrTable(['Month', 'People', 'Gross (SAR)', 'Net (SAR)', 'GOSI company (SAR)', 'Status', 'Paid'], r.runs.map((x) => `<tr class="click" data-href="#/hr/payroll/${x.id}"><td>${monthName(x.month)}</td><td data-noi18n>${x.people}</td><td class="num" data-noi18n>${sar(x.gross_h)}</td><td class="num" data-noi18n>${sar(x.net_h)}</td><td class="num" data-noi18n>${sar(x.gosi_er_h)}</td><td>${hrBadge(x.status)}</td><td data-noi18n>${x.paid_date ? fmtDate(x.paid_date) : ''}</td></tr>`), 'No payroll yet.'))}</div>`;
   clickRows(main);
-  const b = $('#pnew', main);
-  if (b) b.onclick = async () => {
-    const m = prevMonth(state.me.today.slice(0, 7));
-    const v = await formModal({ title: 'New payroll', ok: 'Make payroll', note: '<div class="muted" style="margin-bottom:10px">The month’s attendance must be closed first. Everyone with pay in their file is included.</div>',
-      fields: [{ name: 'month', label: 'Month', options: [...Array(6)].map((_, i) => { let x = state.me.today.slice(0, 7); for (let k = 0; k < i; k++) x = prevMonth(x); return [x, monthName(x)]; }), value: m, required: true }, { name: 'pay_date', label: 'Pay day', type: 'date' }],
-      save: async (v) => { const out = await api('POST', '/api/hr/payroll', v); location.hash = `#/hr/payroll/${out.run.id}`; } });
-    void v;
-  };
+  const pick = $('#pmonth', main), make = $('#pmake', main);
+  if (pick) pick.onchange = () => { location.hash = `#/hr/payroll?month=${pick.value}`; };
+  if (make) make.onclick = (e) => busy(e.target, async () => {
+    const n = m.waiting.length;
+    if (n && !(await modal({ title: 'Make the payroll with requests still waiting?', body: `${n} request(s) are still waiting. If you go on, they do not count in this payroll.`, ok: 'Make it anyway' }))) return;
+    const out = await api('POST', '/api/hr/payroll', { month: m.month, close: true, confirm: n > 0 });
+    toast('Payroll made'); location.hash = `#/hr/payroll/${out.run.id}`;
+  });
+}
+const PAY_WHY = { basic_h: 'Basic', allowances_h: 'Allowances', overtime_h: 'Overtime', additions_h: 'Additions', absence_h: 'Absence & unpaid', late_h: 'Late', sick_h: 'Sick', other_ded_h: 'Other deductions', gosi_emp_h: 'GOSI', advance_h: 'Advance' };
+function payCompare(c, runId, net) {
+  if (!c) return '';
+  const rows = [...c.joined.map((x) => ({ ...x, say: 'New in this payroll' })), ...c.gone.map((x) => ({ ...x, say: 'Not in this payroll' })), ...c.changed];
+  return hrCard(`<span>What changed since</span> ${monthName(c.month)}`, `<div class="card-b muted"><span>Net to pay then</span> <span data-noi18n>${sar(c.net_h)}</span> · <span>now</span> <span data-noi18n>${sar(net)}</span> · <b>${payDiff(net - c.net_h)}</b>. <span>Shown: people who are new or gone, a new salary, or a change of a tenth or more.</span></div>`
+    + hrTable(['Number', 'Name', 'Before (SAR)', 'Now (SAR)', 'Difference (SAR)', 'Why'], rows.map((x) => `<tr class="${x.net_h == null ? '' : 'click'}" ${x.net_h == null ? '' : `data-href="#/hr/payslip?run=${runId}&staff=${x.staff_id}"`}><td class="code" data-noi18n>${esc(x.staff_no)}</td><td data-noi18n>${esc(x.name)}</td><td class="num" data-noi18n>${x.before_h == null ? '' : sar(x.before_h)}</td><td class="num" data-noi18n>${x.net_h == null ? '' : sar(x.net_h)}</td><td class="num">${payDiff((x.net_h || 0) - (x.before_h || 0))}</td>
+      <td>${x.say ? `<span>${x.say}</span>` : x.why.map((w) => `<span class="paywhy"><span>${PAY_WHY[w.k]}</span> ${payDiff(w.h)}</span>`).join('')}</td></tr>`), 'Nobody’s pay changed much.'));
 }
 async function HrPayrun(main, { id }) {
   const r = await GET('/api/hr/payroll/' + id);
-  const x = r.run, t = r.totals, c = r.can;
-  main.innerHTML = head(`<span>Payroll</span> ${monthName(x.month)}`, `${hrBadge(x.status)} · <span data-noi18n>${x.people}</span> <span>people</span>`, `${c.edit ? '<button class="btn" id="precalc">Work out again</button><button class="btn" id="pitem">Add bonus or deduction</button>' : ''}${c.bank_file ? '<button class="btn" id="pbank">Bank file (WPS)</button>' : ''}${c.check ? '<button class="btn primary" id="pcheck">Mark checked</button>' : ''}${c.approve ? '<button class="btn" id="pback">Send back</button><button class="btn primary" id="papprove">Approve</button>' : ''}${c.paid ? '<button class="btn primary" id="ppaid">Mark paid</button>' : ''}${c.cancel ? '<button class="btn danger" id="pcancel">Cancel</button>' : ''}${exportBtns()}`) + `<div class="stack">
-    <div class="tiles">${hrTile(sar(t.gross_h), 'Gross (SAR)', '#')}${hrTile(sar(t.gross_h - t.net_h), 'Deductions (SAR)', '#')}${hrTile(sar(t.net_h), 'Net to pay (SAR)', '#')}${hrTile(sar(t.gosi_emp_h + t.gosi_er_h), 'GOSI to pay (SAR)', '#')}${hrTile(sar(t.overtime_h), 'Overtime (SAR)', '#')}</div>
-    <div class="muted"><span>Made by</span> <span data-noi18n>${esc(x.created_by_name)}</span>${x.checked_by_name ? ` · <span>checked by</span> <span data-noi18n>${esc(x.checked_by_name)}</span>` : ''}${x.approved_by_name ? ` · <span>approved by</span> <span data-noi18n>${esc(x.approved_by_name)}</span>` : ''}${x.paid_date ? ` · <span>paid</span> ${fmtDate(x.paid_date)}` : ''}</div>
-    ${r.notes.length ? `<div class="note warn"><b>To look at</b>${r.notes.map((n) => `<div><span data-noi18n>${esc(n.staff_no)} ${esc(n.name)}:</span> ${n.notes.map((t) => `<span>${esc(t)}</span>`).join('; ')}</div>`).join('')}</div>` : ''}
-    ${hrCard('People', hrTable(['Number', 'Name', 'Days', 'Basic', 'Allowances', 'Overtime', 'Additions', 'Absence & unpaid', 'Late', 'Sick', 'Other ded.', 'GOSI', 'Advance', 'Net', ''], r.lines.map((l) => `<tr><td class="code" data-noi18n>${esc(l.staff_no)}</td><td data-noi18n>${esc(l.name)}</td><td data-noi18n>${l.detail.paid_days}</td>${['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'advance_h'].map((k) => `<td class="num" data-noi18n>${l[k] ? sar(l[k]) : ''}</td>`).join('')}<td class="num"><b data-noi18n>${sar(l.net_h)}</b></td><td><a class="btn sm" href="#/hr/payslip?run=${x.id}&staff=${l.staff_id}">Payslip</a></td></tr>`)))}
+  const x = r.run, t = r.totals, c = r.can, hr = isHrM(), stop = r.checks.some((k) => k.level === 'STOP'), noBank = r.checks.find((k) => k.code === 'NO_BANK');
+  const btn = (bid, w, primary) => `<button class="btn ${primary ? 'primary' : ''}" id="${bid}">${w}</button>`;
+  const back = c.send_back ? btn('pback', hr ? 'Take it back' : 'Send back') : '';
+  const next = x.status === 'DRAFT' ? (!hr ? payNext('HR is still working on this payroll.')
+      : !r.closed ? payNext('The attendance is open. Put it right, then press the button.', `<a class="btn" href="#/hr/attendance?month=${x.month}">Attendance</a>${btn('precalc', 'Close attendance and work out again', 1)}`, 'warn')
+      : r.redo ? payNext('Something changed since this payroll was worked out: attendance, pay, an advance or a setting.', btn('precalc', 'Work out again', 1), 'warn')
+      : stop ? payNext('Put the points marked in red right first.', '', 'bad')
+      : payNext('Look at the points below and at what changed, then send it.', btn('pcheck', 'Send to the CFO', 1)))
+    : x.status === 'CHECKED' ? (r.redo ? payNext('Something changed since this payroll was worked out. HR takes it back and works it out again.', back, 'warn')
+      : c.approve ? payNext('Look at the points below and at what changed, then approve it.', back + btn('papprove', 'Approve', 1)) : payNext('Waiting for the CFO to approve it.', back))
+    : x.status === 'APPROVED' ? payNext('<b>1.</b> <span>Download the bank file.</span> <b>2.</b> <span>Upload it to the bank and to Mudad.</span> <b>3.</b> <span>When the bank has paid, mark it paid.</span>', btn('pbank', 'Download the bank file', 1) + (c.paid ? btn('ppaid', 'Mark paid') : ''))
+    : x.status === 'PAID' ? payNext('This payroll is paid. Nothing is left to do.', btn('pbank', 'Bank file (WPS)'), 'ok') : '';
+  const more = `${c.edit ? `${btn('pitem', 'Add bonus or deduction')}${btn('ppaste', 'Add many from Excel')}${r.closed ? btn('popen', 'Reopen attendance') : ''}` : ''}${c.cancel ? '<button class="btn danger" id="pcancel">Cancel payroll</button>' : ''}${exportBtns()}`;
+  main.innerHTML = head(`<span>Payroll</span> ${monthName(x.month)}`, `${hrBadge(x.status)} · <span data-noi18n>${x.people}</span> <span>people</span>`, more) + `<div class="stack">
+    ${x.status === 'CANCELLED' ? '' : `<div class="card card-b">${paySteps(x.status)}${next}</div>`}
+    <div class="tiles">${hrTile(sar(t.net_h), 'Net to pay (SAR)', '#')}${hrTile(sar(t.gross_h), 'Gross (SAR)', '#')}${hrTile(sar(t.gross_h - t.net_h), 'Deductions (SAR)', '#')}${hrTile(sar(t.gosi_emp_h + t.gosi_er_h), 'GOSI to pay (SAR)', '#')}${hrTile(sar(t.overtime_h), 'Overtime (SAR)', '#')}</div>
+    <div class="muted"><span>Made by</span> <span data-noi18n>${esc(x.created_by_name)}</span>${x.checked_by_name ? ` · <span>sent to the CFO by</span> <span data-noi18n>${esc(x.checked_by_name)}</span>` : ''}${x.approved_by_name ? ` · <span>approved by</span> <span data-noi18n>${esc(x.approved_by_name)}</span>` : ''}${x.paid_date ? ` · <span>paid</span> ${fmtDate(x.paid_date)}` : ''}<br>${lateSay(r.late)}</div>
+    ${x.status === 'CANCELLED' ? '' : payChecks(r.checks, x.month, x.id)}
+    ${payCompare(r.compare, x.id, t.net_h)}
+    ${hrCard('People', hrTable(['Number', 'Name', 'Days', 'Basic', 'Allowances', 'Overtime', 'Additions', 'Absence & unpaid', 'Late', 'Sick', 'Other ded.', 'GOSI', 'Advance', 'Net', ...(r.compare ? ['Before'] : []), ''], r.lines.map((l) => `<tr><td class="code" data-noi18n>${esc(l.staff_no)}</td><td data-noi18n>${esc(l.name)}</td><td data-noi18n>${l.detail.paid_days}</td>${['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'advance_h'].map((k) => `<td class="num" data-noi18n>${l[k] ? sar(l[k]) : ''}</td>`).join('')}<td class="num"><b data-noi18n>${sar(l.net_h)}</b></td>${r.compare ? `<td class="num" data-noi18n>${l.before_h == null ? '' : sar(l.before_h)}</td>` : ''}<td><a class="btn sm" href="#/hr/payslip?run=${x.id}&staff=${l.staff_id}">Payslip</a></td></tr>`)))}
     ${r.items.length ? hrCard('Bonuses and deductions', hrTable(['Person', 'Kind', 'Amount', 'Reason', ''], r.items.map((i) => `<tr><td data-noi18n>${esc(i.staff_no)} ${esc(i.name)}</td><td>${i.kind === 'ADD' ? 'Addition' : 'Deduction'}</td><td class="num" data-noi18n>${sar(i.amount_h)}</td><td data-noi18n>${esc(i.reason)}</td><td>${c.edit ? `<button class="btn sm" data-rm="${i.id}">Remove</button>` : ''}</td></tr>`))) : ''}</div>`;
+  clickRows(main);
   wireExport(main, `payroll-${x.month}`, () => [{ name: 'Payroll', header: ['Number', 'Name', 'Workplace', 'Paid days', 'Basic', 'Allowances', 'Overtime', 'Additions', 'Absence & unpaid', 'Late', 'Sick', 'Other deductions', 'GOSI employee', 'GOSI company', 'Advance', 'Gross', 'Net'], rows: r.lines.map((l) => [l.staff_no, l.name, l.place || '', l.detail.paid_days, ...['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'gosi_er_h', 'advance_h', 'gross_h', 'net_h'].map((k) => sarNum(l[k]))]) }]);
-  const step = (body, msg) => api('POST', `/api/hr/payroll/${x.id}/step`, body).then(() => { toast(msg); router(); });
+  const url = `/api/hr/payroll/${x.id}`;
+  const step = (body, msg) => api('POST', `${url}/step`, body).then(() => { toast(msg); router(); });
   const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = (e) => busy(e.target, fn); };
-  on('#precalc', () => api('POST', `/api/hr/payroll/${x.id}/recalc`).then(() => { toast('Worked out again'); router(); }));
-  on('#pcheck', () => step({ action: 'check' }, 'Checked: sent to the CFO'));
+  on('#precalc', async () => {
+    const w = r.closed ? [] : (await GET('/api/hr/months?month=' + x.month)).waiting;
+    if (w.length && !(await modal({ title: 'Make the payroll with requests still waiting?', body: `${w.length} request(s) are still waiting. If you go on, they do not count in this payroll.`, ok: 'Make it anyway' }))) return;
+    await api('POST', `${url}/recalc`, { close: true, confirm: w.length > 0 }); toast('Worked out again'); router();
+  });
+  on('#pcheck', async () => { if (await modal({ title: `Send payroll ${monthName(x.month)} to the CFO?`, body: `Net SAR ${sar(t.net_h)}. You can take it back until the CFO approves it.`, ok: 'Send to the CFO' })) await step({ action: 'check' }, 'Sent to the CFO'); });
   on('#papprove', async () => { if (await modal({ title: `Approve payroll ${monthName(x.month)}?`, body: `Net SAR ${sar(t.net_h)}. After approval it can no longer change; payslips go to everyone.`, ok: 'Approve' })) await step({ action: 'approve' }, 'Approved'); });
-  on('#pback', async () => { const v = await formModal({ title: 'Send back to HR', ok: 'Send back', fields: [{ name: 'note', label: 'What needs changing', required: true, full: true }], save: (v) => api('POST', `/api/hr/payroll/${x.id}/step`, { action: 'send_back', note: v.note }) }); if (v) router(); });
-  on('#ppaid', async () => { const v = await formModal({ title: 'Mark paid', ok: 'Mark paid', fields: [{ name: 'paid_date', label: 'Date the bank paid', type: 'date', value: state.me.today, required: true }], save: (v) => api('POST', `/api/hr/payroll/${x.id}/step`, { action: 'paid', ...v }) }); if (v) { toast('Marked paid'); router(); } });
-  on('#pcancel', async () => { const v = await formModal({ title: 'Cancel payroll', ok: 'Cancel payroll', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/payroll/${x.id}/step`, { action: 'cancel', ...v }) }); if (v) { location.hash = '#/hr/payroll'; } });
-  on('#pbank', () => hrDownload(`/api/hr/payroll/${x.id}/bank-file`, `wps-${x.month}.csv`));
+  on('#pback', async () => { const v = await formModal({ title: hr ? 'Take it back' : 'Send back to HR', ok: hr ? 'Take it back' : 'Send back', fields: [{ name: 'note', label: 'What needs changing', required: true, full: true }], save: (v) => api('POST', `${url}/step`, { action: 'send_back', note: v.note }) }); if (v) router(); });
+  on('#ppaid', async () => { const v = await formModal({ title: 'Mark paid', ok: 'Mark paid', fields: [{ name: 'paid_date', label: 'Date the bank paid', type: 'date', value: state.me.today, required: true }], save: (v) => api('POST', `${url}/step`, { action: 'paid', ...v }) }); if (v) { toast('Marked paid'); router(); } });
+  on('#pcancel', async () => { const v = await formModal({ title: 'Cancel payroll', ok: 'Cancel payroll', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `${url}/step`, { action: 'cancel', ...v }) }); if (v) { location.hash = '#/hr/payroll'; } });
+  on('#popen', async () => { const v = await formModal({ title: 'Reopen attendance', ok: 'Reopen', note: '<div class="muted" style="margin-bottom:10px">Put the attendance right, then come back here and work the payroll out again.</div>', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', '/api/hr/months/reopen', { month: x.month, reason: v.reason }) }); if (v) { toast('Reopened'); router(); } });
+  on('#pbank', async () => {
+    if (noBank && !(await modal({ title: 'Make the bank file without these people?', body: `<p>They have no IBAN or ID number, so the bank cannot pay them. Pay them another way, or add it in their file first.</p><div data-noi18n>${noBank.people.map((p) => `${esc(p.staff_no)} ${esc(p.name)}`).join('<br>')}</div>`, ok: 'Make it without them' }))) return;
+    await hrDownload(`${url}/bank-file${noBank ? '?without_missing=1' : ''}`, `wps-${x.month}.csv`);
+  });
   on('#pitem', async () => {
     const v = await formModal({ title: 'Add bonus or deduction', fields: [{ name: 'staff_id', label: 'Person', options: r.lines.map((l) => [l.staff_id, `${l.staff_no} · ${l.name}`]), required: true }, { name: 'kind', label: 'Kind', options: [['ADD', 'Addition (bonus…)'], ['DEDUCT', 'Deduction (penalty…)']], required: true },
-      { name: 'amount', label: 'Amount (SAR)', required: true }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/payroll/${x.id}/items`, v) });
+      { name: 'amount', label: 'Amount (SAR)', required: true }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `${url}/items`, v) });
     if (v) { toast('Added'); router(); }
   });
-  for (const b of $$('[data-rm]', main)) b.onclick = (e) => busy(e.target, () => api('DELETE', `/api/hr/payroll/${x.id}/items/${b.dataset.rm}`).then(() => router()));
+  on('#ppaste', async () => {
+    const v = await formModal({ title: 'Add many from Excel', ok: 'Add', note: '<div class="muted" style="margin-bottom:10px">Copy three columns from Excel and paste them here: staff number, amount, reason. Put a minus before the amount for a deduction.</div>',
+      fields: [{ name: 'text', label: 'Lines', type: 'textarea', required: true, full: true }, { name: 'reason', label: 'Reason for lines without one (optional)', full: true }],
+      save: async (v) => {
+        const d = await api('POST', `${url}/items/paste`, { ...v, dry: true });
+        if (!(await modal({ title: 'Add these lines?', body: `<div><span>Lines</span>: <b data-noi18n>${d.rows.length}</b></div><div><span>Additions</span>: <b data-noi18n>${sar(d.add_h)}</b></div><div><span>Deductions</span>: <b data-noi18n>${sar(d.deduct_h)}</b></div>`, ok: 'Add' }))) return false;
+        await api('POST', `${url}/items/paste`, v);
+      } });
+    if (v) { toast('Added'); router(); }
+  });
+  for (const b of $$('[data-rm]', main)) b.onclick = (e) => busy(e.target, () => api('DELETE', `${url}/items/${b.dataset.rm}`).then(() => router()));
 }
 async function HrPayslip(main, _p, query) {
   const r = await GET('/api/hr/payslip?' + qs({ run_id: query.run, staff_id: query.staff || '' }));
@@ -540,7 +622,7 @@ async function HrAdvances(main) {
   main.innerHTML = head('Salary advances', 'Approved advances, paid out and repaid from payroll') + hrCard('Advances', hrTable(['#', 'Person', 'Amount', 'Months', 'Paid out', 'Repaid', 'Left', ''], r.advances.map((a) => `<tr><td data-noi18n>${a.id}</td><td data-noi18n>${esc(a.staff_no)} ${esc(a.name)}</td><td class="num" data-noi18n>${sar(a.amount_h)}</td><td data-noi18n>${a.months}</td><td data-noi18n>${a.paid_date ? fmtDate(a.paid_date) : '<span class="badge b-SUBMITTED">To pay out</span>'}</td><td class="num" data-noi18n>${sar(a.repaid_h)}</td><td class="num" data-noi18n>${sar(a.left_h)}</td>
     <td>${!a.paid_date && ['HR_MANAGER', 'ACCOUNTANT'].includes(state.me.role) ? `<button class="btn sm" data-pay="${a.id}">Paid out</button>` : ''}${a.paid_date && a.left_h > 0 && isHrM() ? `<button class="btn sm" data-pause="${a.id}">Pause a month</button>` : ''}</td></tr>`), 'No advances.'));
   for (const b of $$('[data-pay]', main)) b.onclick = async () => { const v = await formModal({ title: 'Advance paid out', fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }, { name: 'method', label: 'How', options: [['BANK', 'Bank transfer'], ['CASH', 'Cash']] }], save: (v) => api('POST', `/api/hr/advances/${b.dataset.pay}/pay`, v) }); if (v) { toast('Saved'); router(); } };
-  for (const b of $$('[data-pause]', main)) b.onclick = async () => { const v = await formModal({ title: 'Pause repayment for a month', fields: [{ name: 'month', label: 'Month', options: [...Array(3)].map((_, i) => { let x = state.me.today.slice(0, 7); for (let k = 0; k < i; k++) x = x.slice(0, 4) + '-' + String(Number(x.slice(5)) % 12 + 1).padStart(2, '0'); return [x, x]; }) }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/advances/${b.dataset.pause}/pause`, v) }); if (v) { toast('Saved'); router(); } };
+  for (const b of $$('[data-pause]', main)) b.onclick = async () => { const v = await formModal({ title: 'Pause repayment for a month', fields: [{ name: 'month', label: 'Month', options: [-1, 0, 1, 2].map((i) => { const [y, mo] = state.me.today.split('-').map(Number), x = new Date(Date.UTC(y, mo - 1 + i, 1)).toISOString().slice(0, 7); return [x, monthName(x)]; }) }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/advances/${b.dataset.pause}/pause`, v) }); if (v) { toast('Saved'); router(); } };
 }
 async function HrEosb(main) {
   const [r, s] = await Promise.all([GET('/api/hr/eosb'), GET('/api/hr/settlements')]);
@@ -597,7 +679,8 @@ async function HrSettings(main) {
     <div class="card card-b"><h3>Attendance</h3><div class="form-grid">${f('grace_min', 'Late after (minutes)')}${f('early_min', 'Left early when out before the end by (minutes)')}${f('missing_after_h', 'Missing punch when not out this many hours after the shift')}${f('extra_min', 'Extra time after (minutes)')}${f('radius_m', 'Default distance from the pin (m)')}${f('fix_days', 'Fixes can be asked within (days)')}</div></div>
     <div class="card card-b"><h3>Pay</h3><div class="form-grid">${f('day_hours', 'Working hours a day')}${f('ot_rate_pct', 'Overtime rate (% of the hourly wage; 150 = hourly + 50% of basic)')}${f('ot_cap_h', 'Overtime warning above (hours a month)')}
       <label class="f">Deduct lateness<select class="input" name="late_deduct" ${ro ? 'disabled' : ''}>${opt('true', 'Yes', String(s.late_deduct))}${opt('false', 'No', String(s.late_deduct))}</select></label>${f('late_free_min', 'Minutes late a month not deducted')}${f('advance_cfo_over', 'Advances above this need the CFO (SAR)')}${f('advance_max_months', 'Advance repaid over at most (months)')}</div></div>
-    <div class="card card-b"><h3>GOSI</h3><div class="note warn" style="margin-bottom:10px">Check these rates with GOSI before the first payroll: they changed for new Saudi employees from July 2024.</div><div class="form-grid">${f('gosi_saudi_emp_pct', 'Saudi: employee %', 'number', 'step="0.01"')}${f('gosi_saudi_er_pct', 'Saudi: company %', 'number', 'step="0.01"')}${f('gosi_other_emp_pct', 'Non-Saudi: employee %', 'number', 'step="0.01"')}${f('gosi_other_er_pct', 'Non-Saudi: company %', 'number', 'step="0.01"')}${f('gosi_min_wage', 'Lowest wage counted (SAR)')}${f('gosi_max_wage', 'Highest wage counted (SAR)')}</div></div>
+    <div class="card card-b"><h3>Annual leave</h3><div class="form-grid">${f('carry_max_days', 'Unused days carried into the next service year, at most')}</div><div class="muted" style="margin-top:8px">Days above this are not lost. The person can’t ask for them, HR can grant them, and the final settlement pays them.</div></div>
+    <div class="card card-b"><h3>GOSI</h3><div class="note warn" style="margin-bottom:10px">Check these rates with GOSI before the first payroll. Saudis first registered from 3 July 2024 pay more: the system adds the difference by itself, from the GOSI registration date in the file.</div><div class="form-grid">${f('gosi_saudi_emp_pct', 'Saudi: employee %', 'number', 'step="0.01"')}${f('gosi_saudi_er_pct', 'Saudi: company %', 'number', 'step="0.01"')}${f('gosi_other_emp_pct', 'Non-Saudi: employee %', 'number', 'step="0.01"')}${f('gosi_other_er_pct', 'Non-Saudi: company %', 'number', 'step="0.01"')}${f('gosi_min_wage', 'Lowest wage counted (SAR)')}${f('gosi_max_wage', 'Highest wage counted (SAR)')}</div></div>
     <div class="card card-b"><h3>Documents and letters</h3><div class="form-grid">${f('doc_alert_days', 'Warn this many days before expiry (comma-separated)', 'text')}${f('company_name', 'Company name', 'text')}${f('company_name_ar', 'Company name in Arabic', 'text')}${f('letter_signatory', 'Letters signed by', 'text')}</div></div>
     ${ro ? '' : '<div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div>'}</form>`;
   if (!ro) $('#hsf', main).onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); v.late_deduct = v.late_deduct === 'true'; busy(e.submitter, async () => { await api('PUT', '/api/hr/settings', v); toast('Saved'); router(); }); };
@@ -636,7 +719,7 @@ function hrNav(me) {
 /** The screens this person may open. The server still checks every request. */
 function hrRoutes(me) {
   const nav = hrNav(me), hasHr = nav.some((n) => n[0].startsWith('#/hr'));
-  return { ...(me.staff_id ? ME_ROUTES : {}), ...(hasHr ? HR_ROUTES : {}), ...(me.role === 'HR_MANAGER' ? { hr: HrHome } : {}) };
+  return { ...(me.staff_id ? ME_ROUTES : {}), ...(hasHr ? { ...HR_ROUTES, 'me/leave': MeLeave } : {}), ...(me.role === 'HR_MANAGER' ? { hr: HrHome } : {}) };
 }
 /** Which menu entry lights up on an HR screen: the longest entry the address starts with. */
 function hrIsOn(path, href, nav) {

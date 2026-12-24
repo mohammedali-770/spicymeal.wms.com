@@ -98,6 +98,31 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 
 Without these the Spicy Meal App screens stay view only.
 
+## AI (Claude)
+
+The AI features (Daily Brief, reading receipts, email helper, Ask the ERP) call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
+Console, mark it sensitive) in Vercel, then switch AI on in **AI Settings**. Without the key, or while AI is off, nothing
+is sent and nothing is spent. The monthly cap in AI Settings stops calls once it is reached. The brief is written by
+the hourly job.
+
+## Customer Inbox (Instagram, Google Maps reviews, WhatsApp)
+
+Off until the keys are set and the administrator connects the accounts under **Customer Inbox, Connections**, which also
+shows the exact addresses to enter at Meta and Google.
+
+| Name | Value |
+|---|---|
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | from the Meta app, Instagram product (sensitive) |
+| `INSTAGRAM_VERIFY_TOKEN` | a password you choose; the same one goes in the Meta webhook form |
+| `GOOGLE_BUSINESS_CLIENT_ID`, `GOOGLE_BUSINESS_CLIENT_SECRET` | an OAuth web client in Google Cloud (sensitive), after Google approves access to the Business Profile APIs |
+| `SOCIAL_TOKEN_KEY` | optional, 64 hex characters: a separate key for the saved sign-ins. Without it the key comes from `CRON_SECRET`, so changing that means connecting again |
+
+- WhatsApp uses the four `WHATSAPP_*` keys above. Only one system can receive a number's messages: disconnect any other
+  system first. In Meta, set the webhook to `/api/whatsapp/webhook` and subscribe to `messages`.
+- Instagram needs a professional account. The Meta app needs access to messages and comments; subscribe to `messages` and `comments`.
+- Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
+- Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
+
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).

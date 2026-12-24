@@ -43,6 +43,12 @@ export default function CashCollection() {
       catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); }
     } }]);
 
+  const accept = (id: string) => Alert.alert(t('Use the new figure?'), t('The cash received is then compared with what LazyWait says now.'),
+    [{ text: t('Cancel'), style: 'cancel' }, { text: t('Use the new figure'), onPress: async () => {
+      try { await api('POST', `/api/cash/closings/${encodeURIComponent(id)}/accept`); reload(); }
+      catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); }
+    } }]);
+
   return (
     <Screen>
       {top}
@@ -52,6 +58,19 @@ export default function CashCollection() {
           <T muted>{t('Each branch’s till cash: counted against what the cashiers reported, then deposited in the bank')}</T>
           <Tiles tiles={cashTiles(o.totals)} />
           <T size="lg" weight="700">{t('Cash still at the branches')}</T>
+          {o.changed?.length ? (
+            <Card title={t('Changed in LazyWait after collection')}>
+              <T size="sm" muted>{t('The cash of these closings was collected against the old figure. If the new figure is right, use it: the difference then shows as short or over.')}</T>
+              {o.changed.map((c) => (
+                <View key={c.closing_id} style={s.row}>
+                  <T weight="700">{c.branch_name}</T>
+                  <T size="sm">{[fmtDate(c.business_date), c.terminal, c.cashier].filter(Boolean).join(' · ')}</T>
+                  <T size="sm">{`${t('Reported then')} ${sarText(c.was_h)} · ${t('Reported now')} ${sarText(c.now_h)}`}</T>
+                  {o.can.accept ? <Button small kind="plain" label={t('Use the new figure')} onPress={() => accept(c.closing_id)} style={{ alignSelf: 'flex-start' }} /> : null}
+                </View>
+              ))}
+            </Card>
+          ) : null}
           {o.waiting.length ? o.waiting.map((w) => <Receive key={w.lw_branch} w={w} rec={rec} onDone={reload} />)
             : <Card><T muted>{t('Every till closing’s cash has been received.')}</T></Card>}
           {o.held.length ? <Held o={o} rec={rec} onDone={reload} /> : null}

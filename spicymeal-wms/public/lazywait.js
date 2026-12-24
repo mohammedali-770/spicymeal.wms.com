@@ -201,7 +201,7 @@ function lwAutoCard(a) {
       : `<div class="note warn"><span>LazyWait is not connected, so no sales come in by themselves.</span> ${admin ? '<a href="#/settings">Connect LazyWait in Settings</a>' : '<span>The administrator connects it in Settings.</span>'}</div>`}
     ${a.last_day ? `<div><span>Latest day brought in</span>: ${day(a.last_day)}</div>` : a.connected && !a.error ? '<div>The first days are being read now. This can take an hour or two.</div>' : ''}
     ${a.connected && a.reading ? `<div class="muted"><span>Reading now</span>: ${day(a.reading)}</div>` : ''}
-    ${a.missing.map((m) => `<div class="note warn"><span>Some branches could not be read and will be tried again</span>: ${day(m.date)} · <span data-noi18n>${esc(m.branches.join(', '))}</span></div>`).join('')}
+    ${a.missing.map((m) => (m.error ? `<div class="note warn"><span>This day could not be brought in and will be tried again</span>: ${day(m.date)} · <span data-noi18n>${esc(m.error)}</span></div>` : `<div class="note warn"><span>Some branches could not be read and will be tried again</span>: ${day(m.date)} · <span data-noi18n>${esc(m.branches.join(', '))}</span></div>`)).join('')}
     ${a.connected && a.error ? `<div class="note warn"><span>The last try did not work</span> (${day(String(a.error.at).slice(0, 10))}): <span data-noi18n>${esc(a.error.message)}</span></div>` : ''}</div>`;
 }
 

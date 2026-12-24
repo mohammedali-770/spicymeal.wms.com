@@ -313,9 +313,8 @@ function getImport(db, user, impId) {
 
 // ───────────────────────── lines ─────────────────────────
 // matched = due payments matched + a supplier payment request the line pays (always the whole line) + money received from customers
-const MATCHED_SQL = `(COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0)
-    + CASE WHEN EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id AND g.kind='REQUEST') THEN l.amount_h ELSE 0 END
-    + COALESCE((SELECT SUM(r.amount_h) FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED'),0))`;
+const MATCHED_SQL = `(${require('./ledger').TIED_SQL}
+    + CASE WHEN EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id AND g.kind='REQUEST') THEN l.amount_h ELSE 0 END)`;
 const LINE_SELECT = `SELECT l.*, a.name AS account_name, a.bank_name AS account_bank, ${MATCHED_SQL} AS matched_h,
     (SELECT g.kind FROM gl_bank_posts g WHERE g.line_id=l.id) AS booked_kind
   FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id`;
@@ -578,6 +577,7 @@ function undoCustomerMatch(db, user, receiptId, body) {
     const r = db.prepare("SELECT * FROM cust_receipts WHERE id=? AND status='POSTED' AND bank_line_id IS NOT NULL").get(id(receiptId, 'receipt'));
     if (!r) throw notFound('This receipt is not matched to a bank line');
     const l = openLine(db, user, r.bank_line_id);
+    restNotBooked(l);
     const reason = text(body.reason, 'Reason', 300, true);
     const out = require('./receivables').unlinkBankReceipt(db, user, r.id, reason);
     audit(db, user, 'BANK_MATCH_UNDONE', 'bank_line', l.id, `${l.code}: match to ${r.number} undone${out.cancelled ? ' — the receipt made from it is cancelled' : ''}: ${reason}`);
@@ -637,6 +637,8 @@ function openLine(db, user, lineId) {
   mustBeOpen(db, l.account_id, l.txn_date);
   return l;
 }
+// what is left of this line was booked by hand: undoing the match would change that booking without anyone deciding it
+const restNotBooked = (l) => { if (l.booked_kind && l.booked_kind !== 'REQUEST') throw conflict('The rest of this bank line is booked in the books (Bank Lines to Book). Take it back out there first.'); };
 /** body: { payment_id } to link a payment already recorded, or { occurrence_id, amount? } to record the payment from this line. */
 function matchLine(db, user, lineId, body) {
   return db.tx(() => {
@@ -673,6 +675,7 @@ function undoMatch(db, user, matchId, body) {
     if (!m) throw notFound('Match not found');
     if (m.undone_at) throw conflict('This match is already undone');
     const l = openLine(db, user, m.line_id);
+    restNotBooked(l);
     const reason = text(body.reason, 'Reason', 300, true);
     db.prepare('UPDATE bank_matches SET undone_at=?, undone_by=?, undo_reason=? WHERE id=?').run(now(), user.id, reason, m.id);
     audit(db, user, 'BANK_MATCH_UNDONE', 'bank_line', l.id, `${l.code}: match of SAR ${sar(m.amount_h)} undone: ${reason}`);

@@ -8,7 +8,7 @@ export type Tone = 'ok' | 'bad' | 'warn' | 'info' | 'plain' | 'gold' | 'violet' 
 // HR_ST in public/hr.js, with the website's badge colours.
 export const HR_ST: Record<string, [string, Tone]> = {
   MANAGER: ['With the manager', 'info'], HR: ['With HR', 'gold'], CFO: ['With the CFO', 'gold'], APPROVED: ['Approved', 'ok'], REFUSED: ['Refused', 'bad'],
-  CANCELLED: ['Cancelled', 'plain'], DRAFT: ['Draft', 'plain'], CHECKED: ['Checked by accounts', 'info'], PAID: ['Paid', 'ok'], PENDING: ['Waiting for HR', 'info'],
+  CANCELLED: ['Cancelled', 'plain'], DRAFT: ['Draft', 'plain'], CHECKED: ['With the CFO', 'info'], PAID: ['Paid', 'ok'], PENDING: ['Waiting for HR', 'info'],
   ACTIVE: ['In the file', 'ok'], REPLACED: ['Replaced', 'plain'], REMOVED: ['Removed', 'plain'],
 };
 export const hrStatus = (s: string): [string, Tone] => HR_ST[s] ?? [s, 'plain'];
@@ -53,7 +53,7 @@ export interface Attendance {
 export interface Punch { id: number; time: string; kind: 'IN' | 'OUT'; source: string; sent_late?: boolean; distance_m: number | null; flags: string | null; void_at: string | null; void_reason: string | null; has_selfie: boolean }
 export interface LeaveBalance {
   type: { id: number; name: string; needs_doc?: boolean | number };
-  known: boolean; note?: string; per?: string; balance?: number; available?: number; pending?: number; limit?: number; max_days?: number; used_before?: boolean;
+  known: boolean; note?: string; per?: string; balance?: number; available?: number; over_carry?: number; pending?: number; limit?: number; max_days?: number; used_before?: boolean;
 }
 export interface LeaveRequest { id: number; type_name: string | null; start_date: string; end_date: string; days: number; status: string }
 export interface MyLeave { staff: { id: number; name: string }; balances: LeaveBalance[]; requests: LeaveRequest[] }

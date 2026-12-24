@@ -112,6 +112,25 @@ test('till sales: when LazyWait cannot be reached the screen says so, and it is 
   assert.equal(LD.status(db).error, null);
 });
 
+test('till sales: a day that fails as a whole does not block the older days, and is tried again an hour later', async () => {
+  const { db } = openDb(':memory:');
+  const f = fake();
+  let bad = true;
+  const source = { ...f.source, salesSummary: async (from, to, b) => { const r = await f.source.salesSummary(from, to, b); if (bad && from === DAY && r.daily[0]) r.daily[0].net_sales = 'TEST not money'; return r; } };
+  const env7 = { LW_DAYS_FROM: '2026-12-07' };
+  const pass = async (nowMs) => { while (LD.due(db, nowMs, env7)) await LD.tick(db, source, { nowMs, env: env7, sleep: NO_WAIT }).catch(() => {}); };
+  await pass(NOW);
+  await pass(NOW + 16 * 60e3);
+  const got = () => db.prepare('SELECT DISTINCT business_date d FROM lw_days ORDER BY d').all().map((r) => r.d);
+  assert.deepEqual(got(), ['2026-12-07', '2026-12-08', '2026-12-09']);
+  assert.equal(LD.status(db).missing[0].date, DAY);
+  assert.match(LD.status(db).missing[0].error, /not an amount/);
+  bad = false;
+  await pass(NOW + 3600e3);
+  assert.deepEqual(got(), ['2026-12-07', '2026-12-08', '2026-12-09', DAY]);
+  assert.deepEqual(LD.status(db).missing, []);
+});
+
 test('till sales: how the automatic reading is going is for the CFO and the administrator', async () => {
   const { server, db } = createServer({ dbFile: ':memory:', timers: false });
   await new Promise((r) => server.listen(0, r));

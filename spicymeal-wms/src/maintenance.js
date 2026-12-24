@@ -88,8 +88,8 @@ const decorate = (j, t = today()) => {
 };
 // Costs and contractor bills are for the supervisor, accounts, CFO and administrator only. Branches, drivers,
 // managers and technicians get the job without them (applied to what leaves getJob / listJobs).
-const BILL_FIELDS = ['parts_h', 'cost_h', 'invoice_no', 'matched_at', 'matched_by', 'matched_by_name', 'request_number', 'request_status', 'request_id', 'bill_state'];
-const BILL_ACTIONS = ['MAINT_COST', 'MAINT_BILL_CHECKED', 'MAINT_BILL_UNCHECKED'];
+const BILL_FIELDS = ['paid_how', 'receipts', 'receipts_h', 'parts_h', 'cost_h', 'invoice_no', 'matched_at', 'matched_by', 'matched_by_name', 'request_number', 'request_status', 'request_id', 'bill_state'];
+const BILL_ACTIONS = ['MAINT_PAID_HOW', 'MAINT_COST', 'MAINT_BILL_CHECKED', 'MAINT_BILL_UNCHECKED'];
 const seesBills = (u) => [SUP, ACC, CFO, 'ADMIN'].includes(u.role);
 const hideBills = (j, user) => { if (!seesBills(user)) { for (const f of BILL_FIELDS) delete j[f]; for (const p of j.parts || []) delete p.unit_cost_h; } return j; };
 
@@ -178,6 +178,11 @@ const N = () => require('./notify');
 const sups = (db) => N().roleUsers(db, SUP);
 function tellJob(db, user, to, kind, title, body, jobId) { N().notify(db, to, { kind, title, body, link: `#/maintenance/${jobId}` }, user); }
 // A contractor bill is ready for accounts once the work is finished and the cost and invoice number are in.
+/** The place a job's cost is booked at (branch or warehouse). */
+const bookLoc = (j) => (j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {});
+const RECEIPT_SELECT = `SELECT m.id, m.code, m.move_date, m.description, m.receipt_no, m.amount_h, m.vat_h, m.amount_h - m.vat_h AS net_h, m.maint_job_id, b.name AS box_name
+  FROM pc_moves m JOIN pc_boxes b ON b.id=m.box_id LEFT JOIN gl_accounts a ON a.id=m.account_id WHERE m.kind='EXPENSE' AND m.status='POSTED' AND (a.id IS NULL OR a.type<>'ASSET')`;
+const jobReceipts = (db, jid) => db.prepare(`${RECEIPT_SELECT} AND m.maint_job_id=? ORDER BY m.move_date, m.id`).all(jid);
 const billRow = (db, jid) => db.prepare('SELECT id, number, status, contractor_id, cost_h, invoice_no, matched_at FROM maint_jobs WHERE id=?').get(jid);
 const billReady = (r) => !!(r && r.contractor_id && r.cost_h != null && r.invoice_no && ['DONE', 'CLOSED'].includes(r.status) && !r.matched_at);
 function tellBillReady(db, user, jid, wasReady) {
@@ -265,6 +270,8 @@ function getJob(db, user, jobId) {
   if (j.document_id) j.document = db.prepare('SELECT id, doc_type, title, reference_no, expires_on FROM maint_documents WHERE id=?').get(j.document_id);
   j.parts = jobParts(db, j.id);
   j.parts_h = j.parts.reduce((a, p) => a + p.quantity * (p.unit_cost_h || 0), 0);
+  j.receipts = jobReceipts(db, j.id);
+  j.receipts_h = j.receipts.reduce((a, r) => a + r.net_h, 0);
   const sup = isSup(user);
   const mineTech = user.role === TECH && j.tech_id === user.id;
   const locked = !!billLock(j);
@@ -279,6 +286,7 @@ function getJob(db, user, jobId) {
     note: !['REJECTED', 'CANCELLED'].includes(j.status) && ![ACC, CFO].includes(user.role),
     parts: sup && ['ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(j.status),
     cost: (sup || user.role === ACC) && !['REJECTED', 'CANCELLED'].includes(j.status) && !locked,
+    paid: user.role === ACC && !j.contractor_id && j.cost_h != null && !['REJECTED', 'CANCELLED'].includes(j.status),
     check: user.role === ACC && !!j.contractor_id && j.cost_h != null && ['DONE', 'CLOSED'].includes(j.status) && !j.request_status,
   };
   return hideBills(j, user);
@@ -312,6 +320,7 @@ function updateJob(db, user, jobId, body) {
       const c = contractorId(db, user, body);
       if (c !== j.contractor_id) {
         if (j.request_status || j.matched_at) throw conflict('The contractor bill is already checked / requested — cannot change the contractor');
+        if (c && jobReceipts(db, j.id).length) throw conflict('Petty cash receipts are linked to this job. Ask accounts to remove them first.');
         set.contractor_id = c; changes.push(`contractor → ${c ? db.prepare('SELECT supplier_name n FROM suppliers WHERE id=?').get(c).n : 'none'}`);
       }
     }
@@ -421,6 +430,34 @@ function setJobCost(db, user, jobId, { cost, invoice_no }) {
     db.prepare('UPDATE maint_jobs SET cost_h=?, invoice_no=? WHERE id=?').run(c, inv, j.id);
     tellBillReady(db, user, j.id, was);
     audit(db, user, 'MAINT_COST', 'maint_job', j.id, `${j.number} cost ${j.cost_h == null ? '—' : (j.cost_h / 100).toFixed(2)}→${c == null ? '—' : (c / 100).toFixed(2)}${inv ? ` (invoice ${inv})` : ''}`);
+    return getJob(db, user, j.id);
+  });
+}
+
+/** Petty cash spending accounts can link to a job of our own staff: what is linked already, and what no job has yet. */
+function paidChoices(db, user, jobId) {
+  if (user.role !== ACC) throw new AppError(403, 'Only accounts can say how a job was paid');
+  const j = getJob(db, user, jobId);
+  return db.prepare(`${RECEIPT_SELECT} AND (m.maint_job_id=? OR m.maint_job_id IS NULL) ORDER BY CASE WHEN m.maint_job_id IS NULL THEN 1 ELSE 0 END, m.move_date DESC, m.id DESC LIMIT 200`).all(j.id);
+}
+/** How the cost of a job with no contractor was paid: OWED (not yet, or from the bank), PETTY (petty cash receipts) or NONE (no money was paid). */
+function setJobPaid(db, user, jobId, { how, move_ids }) {
+  if (user.role !== ACC) throw new AppError(403, 'Only accounts can say how a job was paid');
+  if (!['OWED', 'PETTY', 'NONE'].includes(how)) throw bad('Choose how it was paid');
+  return db.tx(() => {
+    const j = getJob(db, user, jobId);
+    if (j.contractor_id) throw conflict('A contractor bill is paid through a payment request');
+    if (!j.can.paid) throw conflict('Enter the cost first');
+    const ids = how === 'PETTY' ? [...new Set((Array.isArray(move_ids) ? move_ids : []).map((x) => id(x, 'receipt')))] : [];
+    if (how === 'PETTY' && !ids.length) throw bad('Choose the petty cash receipts that paid for this job');
+    const rows = ids.map((x) => db.prepare(`${RECEIPT_SELECT} AND m.id=?`).get(x));
+    if (rows.some((r) => !r)) throw bad('Petty cash receipt not found');
+    const taken = rows.find((r) => r.maint_job_id && r.maint_job_id !== j.id);
+    if (taken) throw conflict(`Receipt ${taken.code} already pays for another job`);
+    db.prepare('UPDATE pc_moves SET maint_job_id=NULL WHERE maint_job_id=?').run(j.id);
+    for (const x of ids) db.prepare('UPDATE pc_moves SET maint_job_id=? WHERE id=?').run(j.id, x);
+    db.prepare('UPDATE maint_jobs SET paid_how=? WHERE id=?').run(how === 'OWED' ? null : how, j.id);
+    audit(db, user, 'MAINT_PAID_HOW', 'maint_job', j.id, `${j.number} ${how === 'PETTY' ? `paid from petty cash: ${rows.map((r) => r.code).join(', ')}` : how === 'NONE' ? 'no money was paid for this cost' : 'still to be paid, or paid from the bank'}`);
     return getJob(db, user, j.id);
   });
 }
@@ -782,7 +819,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
   listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

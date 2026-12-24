@@ -4,6 +4,7 @@
 // against our own records. All money is integer halalas (1 SAR = 100).
 const S = require('./services');
 const F = require('./finance');
+const OW = require('./supplierowed');
 
 const { AppError, money, audit, id, reqDate, bad, notFound, now, today, addDays } = S;
 const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
@@ -42,7 +43,7 @@ function payables(db, user) {
   }
   for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, r.supplier_id, s.supplier_name, s.payment_terms_days, ${F.receiptTotalsSql()}
       FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id
-      WHERE NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${F.ACTIVE_PR})`).all()) {
+      WHERE r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${F.ACTIVE_PR})`).all()) {
     rows.push({ kind: 'INVOICE', ref: r.invoice_no || `#${r.id}`, href: `invoices/${r.id}`, supplier_id: r.supplier_id, supplier_name: r.supplier_name, date: r.received_date,
       due_date: r.payment_terms_days != null ? addDays(r.received_date, r.payment_terms_days) : null,
       amount_h: r.unpriced || r.total_h == null ? null : withVat(r.total_h, bp), estimated: true,
@@ -55,6 +56,19 @@ function payables(db, user) {
     rows.push({ kind: 'MAINTENANCE', ref: j.number, href: `maintenance/${j.id}`, supplier_id: j.contractor_id, supplier_name: j.supplier_name, date: j.done_date,
       due_date: j.payment_terms_days != null && j.done_date ? addDays(j.done_date, j.payment_terms_days) : null,
       amount_h: withVat(j.cost_h, bp), estimated: true, stage: j.matched_at ? 'CHECKED' : !j.invoice_no ? 'NEEDS_DETAILS' : 'TO_CHECK' });
+  }
+  // still owed from before the books started: the amount is known, VAT included
+  for (const o of require('./supplierload').openInvoices(db).filter((x) => x.state === 'MATCHED')) {
+    rows.push({ kind: 'OPENING', ref: o.invoice_no, href: `supplier-accounts/${o.supplier_id}`, supplier_id: o.supplier_id, supplier_name: o.supplier_name, date: o.invoice_date, due_date: o.due_date, amount_h: o.amount_h, estimated: false, stage: 'CHECKED' });
+  }
+  // equipment bought on credit (its amount has its VAT already), and goods returned, which come off what we pay
+  for (const a of OW.openAssets(db)) {
+    rows.push({ kind: 'ASSET', ref: a.invoice_no || a.code, title: a.name, href: `fixed-assets/${a.id}`, supplier_id: a.supplier_id, supplier_name: a.supplier_name, date: a.acquired_date,
+      due_date: a.payment_terms_days != null ? addDays(a.acquired_date, a.payment_terms_days) : null, amount_h: a.amount_h, estimated: false, stage: a.ready ? 'CHECKED' : 'NEEDS_DETAILS' });
+  }
+  for (const r of OW.openReturns(db)) {
+    rows.push({ kind: 'RETURN', ref: r.item_code, title: r.item_name, href: `supplier-accounts/${r.supplier_id}`, supplier_id: r.supplier_id, supplier_name: r.supplier_name, date: r.adj_date, due_date: null,
+      amount_h: r.amount_h === null ? null : -withVat(r.amount_h, bp), estimated: true, stage: 'TO_TAKE_OFF' });
   }
   // recurring payments (rent, salaries, bills…): everything overdue and what falls due in the next 30 days
   // a variable bill with no estimate and no invoice yet: its amount is not known (null), never shown as 0
@@ -95,8 +109,8 @@ function budgetReport(db, user, { month } = {}) {
   const from = `${m}-01`, to = monthEnd(m);
   const current = m === today().slice(0, 7);
   const bought = (wh) => db.prepare(`SELECT COALESCE(SUM(ri.quantity * ri.unit_cost_h),0) AS h, COALESCE(SUM(ri.unit_cost_h IS NULL),0) AS unpriced
-    FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id WHERE r.warehouse_id=? AND r.received_date BETWEEN ? AND ?`).get(wh, from, to);
-  const onOrder = (wh) => (current ? db.prepare(`SELECT COALESCE(SUM(MAX(pi.quantity - COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+    FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE r.warehouse_id=? AND r.received_date BETWEEN ? AND ?`).get(wh, from, to);
+  const onOrder = (wh) => (current ? db.prepare(`SELECT COALESCE(SUM(MAX(pi.quantity - COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
       WHERE r.po_id=pi.po_id AND ri.item_id=pi.item_id),0), 0) * pi.unit_price_h),0) AS h
     FROM purchase_order_items pi JOIN purchase_orders po ON po.id=pi.po_id WHERE po.warehouse_id=? AND po.status IN ('APPROVED','PARTIALLY_RECEIVED')`).get(wh).h : 0);
   const maint = db.prepare(`SELECT COALESCE(SUM(cost_h),0) AS h FROM maint_jobs WHERE status IN ('DONE','CLOSED') AND cost_h IS NOT NULL AND ${RIYADH('done_at')} BETWEEN ? AND ?`).get(from, to).h;
@@ -151,7 +165,7 @@ function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat =
   if (lines.length > 500) throw bad('Too many lines (500 at most)');
   const bp = includes_vat ? F.getCompany(db).vat_rate_bp : 0;
   const ours = [];
-  for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, ${F.receiptTotalsSql()} FROM supplier_receipts r WHERE r.supplier_id=? AND r.received_date BETWEEN ? AND ?`).all(sid, f, t)) {
+  for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, ${F.receiptTotalsSql()} FROM supplier_receipts r WHERE r.cancelled_at IS NULL AND r.supplier_id=? AND r.received_date BETWEEN ? AND ?`).all(sid, f, t)) {
     ours.push({ kind: 'INVOICE', href: `invoices/${r.id}`, ref: `#${r.id}`, date: r.received_date, invoice_no: r.invoice_no, amount_h: r.unpriced || r.total_h == null ? null : withVat(r.total_h, bp),
       paid: r.request_status === 'PAID', request_number: r.request_number });
   }
@@ -160,6 +174,15 @@ function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat =
       (SELECT pr.number FROM payment_request_jobs x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.job_id=j.id AND pr.status IN ${F.ACTIVE_PR} ORDER BY pr.id DESC LIMIT 1) AS request_number
       FROM maint_jobs j WHERE j.contractor_id=? AND j.cost_h IS NOT NULL AND j.status IN ('DONE','CLOSED') AND ${RIYADH('j.done_at')} BETWEEN ? AND ?`).all(sid, f, t)) {
     ours.push({ kind: 'MAINTENANCE', href: `maintenance/${j.id}`, ref: j.number, date: j.d, invoice_no: j.invoice_no, amount_h: withVat(j.cost_h, bp), paid: j.request_status === 'PAID', request_number: j.request_number });
+  }
+  for (const o of require('./supplierload').openInvoices(db, sid).filter((x) => x.invoice_date >= f && x.invoice_date <= t)) {
+    const vat = F.getCompany(db).vat_rate_bp; // its amount includes VAT; a statement without VAT is compared without it
+    ours.push({ kind: 'OPENING', href: `supplier-accounts/${sid}`, ref: o.invoice_no, date: o.invoice_date, invoice_no: o.invoice_no, amount_h: includes_vat ? o.amount_h : Math.round((o.amount_h * 10000) / (10000 + vat)), paid: o.state === 'PAID', request_number: o.request_number });
+  }
+  for (const a of db.prepare(`SELECT f.id, f.code, f.invoice_no, f.acquired_date, f.cost_h, f.vat_h, f.paid_elsewhere_at FROM fa_assets f
+      WHERE f.supplier_id=? AND f.funding='SUPPLIER' AND f.status<>'CANCELLED' AND f.acquired_date BETWEEN ? AND ?`).all(sid, f, t)) {
+    const pr = OW.assetRequest(db, a.id);
+    ours.push({ kind: 'ASSET', href: `fixed-assets/${a.id}`, ref: a.code, date: a.acquired_date, invoice_no: a.invoice_no, amount_h: a.cost_h + (includes_vat ? a.vat_h : 0), paid: !!a.paid_elsewhere_at || pr?.status === 'PAID', request_number: pr?.number || null });
   }
   const byNo = new Map();
   for (const o of ours) if (o.invoice_no) { const k = norm(o.invoice_no); if (!byNo.has(k)) byNo.set(k, []); byNo.get(k).push(o); }

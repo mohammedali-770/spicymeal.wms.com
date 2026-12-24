@@ -598,7 +598,7 @@ async function MyNotifications(main) {
         <div class="muted small">Your number is only used to send you these notifications. Other people cannot see it; the administrator sees only its first and last digits. Reply to a WhatsApp message to answer the conversation it came from.</div>
         <div class="row"><button class="btn primary">Save</button></div></div></form>
       <div class="card"><div class="card-h"><h3>In the app</h3><button class="btn sm" id="allread">Mark all as read</button></div>
-        <div class="card-b muted small">Everything also shows under the bell ${icon('bell')} at the top. The newest are first.</div>
+        <div class="card-b muted small">Everything also shows under the bell <span style="display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em">${icon('bell')}</span> at the top. The newest are first.</div>
         <div class="nt-list">${n.notifications.map(ntRow).join('') || '<div class="empty">Nothing yet</div>'}</div></div></div>`;
   const f = $('#waf', main);
   f.addEventListener('input', () => { state.dirty = true; });

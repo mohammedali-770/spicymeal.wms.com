@@ -6,8 +6,8 @@ H('_intro', 'HR_MANAGER', {
   steps: [
     ['Each morning open **HR Overview**: who is in, who is late, and the requests waiting for you.', 'كل صباح افتح **نظرة عامة على الموارد البشرية**: من حضر ومن تأخر والطلبات التي تنتظرك.'],
     ['Decide the **Requests**, and approve new phones in **Clock-in Phones**. A new phone cannot clock in before that.', 'اتخذ قرار **الطلبات**، ووافق على الهواتف الجديدة في **جوالات تسجيل الحضور**. الهاتف الجديد لا يسجل الحضور قبل ذلك.'],
-    ['When the month ends, press **Close month** in **Attendance Months**, then make the payroll in **Payroll**.', 'عند نهاية الشهر اضغط **إقفال الشهر** في **أشهر الحضور**، ثم أعد المسير في **الرواتب**.'],
-    ['Accounts check the payroll and the CFO approves it. After that nothing in it can change.', 'تراجع الحسابات المسير ويعتمده المدير المالي. بعد ذلك لا يتغير فيه شيء.'],
+    ['When the month ends, open **Payroll** and follow the steps. One button closes the attendance and works out everyone\'s pay.', 'عند نهاية الشهر افتح **الرواتب** واتبع الخطوات. زر واحد يقفل الحضور ويحسب رواتب الجميع.'],
+    ['You send the payroll to the CFO, who approves it. After that nothing in it can change.', 'ترسل المسير إلى المدير المالي فيعتمده. بعد ذلك لا يتغير فيه شيء.'],
   ],
   tips: [
     ['Every time someone opens a person\'s pay it is written down.', 'كل مرة يفتح فيها أحد راتب موظف تُسجَّل.'],
@@ -64,21 +64,35 @@ H('hr/attendance', 'HR_MANAGER ACCOUNTANT CFO ADMIN', {
   steps: [
     ['Decide the requests that are still waiting for the month.', 'اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر.'],
     ['Press **Close month**. Attendance, fixes and leave for that month then stay as they are.', 'اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي.'],
-    ['A mistake? **Reopen month** works until accounts have the payroll.', 'هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات.'],
+    ['A mistake? **Reopen month** works until the payroll is with the CFO.', 'هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى المدير المالي.'],
   ],
   tips: [],
 });
 
-H('hr/payroll', 'HR_MANAGER ACCOUNTANT CFO', {
+H('hr/payroll', 'HR_MANAGER', {
   title: ['Payroll', 'الرواتب'],
-  what: ['One payroll a month: HR makes it, accounts check it, the CFO approves it.', 'مسير واحد كل شهر: تعده الموارد البشرية وتراجعه الحسابات ويعتمده المدير المالي.'],
+  what: ['One payroll a month, made by one person. The page always shows the next step.', 'مسير واحد كل شهر يعده شخص واحد. تعرض الصفحة دائمًا الخطوة التالية.'],
   steps: [
-    ['Press **New payroll** after the month is closed. Everyone with pay in their file is included.', 'اضغط **مسير رواتب جديد** بعد إقفال الشهر. يُضاف كل من له راتب في ملفه.'],
-    ['Read **To look at** first: people without clock-ins, without an IBAN, or with a pay change in the month.', 'اقرأ **للمراجعة** أولًا: من بلا بصمات أو بلا آيبان أو تغيّر راتبه خلال الشهر.'],
-    ['Add bonuses and deductions with **Add bonus or deduction**, always with a reason.', 'أضف المكافآت والخصومات من **إضافة مكافأة أو خصم** مع ذكر السبب دائمًا.'],
-    ['After the CFO approves it, download the **Bank file (WPS)**, then press **Mark paid** when the bank has paid.', 'بعد اعتماد المدير المالي نزّل **ملف البنك (حماية الأجور)**، ثم اضغط **تسجيل الصرف** بعد صرف البنك.'],
+    ['Decide the requests still waiting, and put right what the page lists: no pay, no IBAN, a mistyped IBAN, never clocked in.', 'اتخذ قرار الطلبات المنتظرة، وصحّح ما تعرضه الصفحة: بلا راتب، بلا آيبان، آيبان خاطئ، بلا حضور.'],
+    ['Press **Close attendance and make the payroll**. Everyone with pay in their file is included.', 'اضغط **إقفال الحضور وإعداد المسير**. يُضاف كل من له راتب في ملفه.'],
+    ['Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.', 'أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب.'],
+    ['Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.', 'اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد.'],
+    ['You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.', 'تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك.'],
   ],
-  tips: [['After approval nothing changes; a correction goes into the next month as an addition or a deduction.', 'بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم.']],
+  tips: [['If something changes after the payroll is made, the page says so. Press **Work out again**.', 'إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**.'],
+    ['After approval nothing changes; a correction goes into the next month as an addition or a deduction.', 'بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم.']],
+});
+
+H('hr/payroll', 'ACCOUNTANT CFO', {
+  title: ['Payroll', 'الرواتب'],
+  what: ['One payroll a month: HR makes it and sends it, the CFO approves it. Accounts can look and send it back.', 'مسير واحد كل شهر: تعده الموارد البشرية وترسله، ويعتمده المدير المالي. وتستطيع الحسابات الاطلاع عليه وإعادته.'],
+  steps: [
+    ['Open the payroll that is **With the CFO**. Read **To look at** first, above all a changed bank account.', 'افتح المسير الذي حالته **لدى المدير المالي**. اقرأ **للمراجعة** أولًا، وخاصة تغيّر الحساب البنكي.'],
+    ['**What changed since** last month lists who is new, who is gone, and whose pay moved, with the reason.', '**ما الذي تغيّر منذ** الشهر الماضي يعرض من انضم ومن خرج ومن تغيّر راتبه مع السبب.'],
+    ['Something wrong? Press **Send back** and say what needs changing.', 'هل يوجد خطأ؟ اضغط **إعادة** واذكر ما يحتاج تعديلًا.'],
+    ['The CFO presses **Approve**. HR then downloads the bank file, and marks it paid when the bank has paid.', 'يضغط المدير المالي **اعتماد**. بعدها تنزّل الموارد البشرية ملف البنك وتسجّل الصرف بعد صرف البنك.'],
+  ],
+  tips: [['The system does not let a payroll be approved when something in it changed after it was worked out.', 'لا يسمح النظام باعتماد مسير تغيّر فيه شيء بعد حسابه.']],
 });
 
 H('_intro', 'EMPLOYEE', {

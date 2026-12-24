@@ -39,7 +39,8 @@ export const TX_LABEL: Record<string, string> = {
   PRODUCTION_INPUT: 'Production — used', PRODUCTION_OUTPUT: 'Production — produced', SUPPLIER_RECEIPT: 'Supplier receipt',
   BRANCH_ORDER_ACCEPTED: 'Branch order accepted', BRANCH_ORDER_REVISION: 'Accepted qty revised', STOCK_ADJUSTMENT: 'Stock count adjustment',
 };
-export const KIND_LABEL: Record<string, string> = { WRITE_OFF: 'Written off', SUPPLIER_RETURN: 'Returned to supplier', BRANCH_RETURN: 'Returned from branch' };
+export const KIND_LABEL: Record<string, string> = { WRITE_OFF: 'Written off', SUPPLIER_RETURN: 'Returned to supplier', BRANCH_RETURN: 'Returned from branch',
+  DIRECT_SALE: 'Sold to a customer', DIRECT_SALE_RETURN: 'Returned by a customer', DIRECT_SALE_CANCEL: 'Customer sale cancelled' };
 export const txLabel = (t: LedgerTx) => KIND_LABEL[t.reference_type] ?? TX_LABEL[t.transaction_type] ?? t.transaction_type;
 // Where a movement came from: an order (opens it), a supplier receipt, production, a write-off's note, or a count.
 export function txRef(t: LedgerTx): { phrase: string; vars?: Record<string, string | number>; order?: number } {

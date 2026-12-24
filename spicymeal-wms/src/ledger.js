@@ -87,10 +87,12 @@ const TEMPLATE = [
   ['4110', 'SALES_FOOD', 'INCOME', 'SALES', 'Restaurant sales', 'مبيعات المطاعم'],
   ['4120', 'SALES_CATERING', 'INCOME', 'SALES', 'Catering and company sales', 'مبيعات التموين والشركات'],
   ['4130', 'LW_SALES_GAP', 'INCOME', 'SALES', 'Till sales not split into price and VAT (to check)', 'مبيعات نقاط البيع غير مفصولة عن الضريبة (للمراجعة)'],
+  ['4140', 'SALES_DIRECT', 'INCOME', 'SALES', 'Sales from the warehouse and factory', 'مبيعات المستودع والمصنع'],
   ['4910', 'OTHER_INCOME', 'INCOME', 'OTHER_INCOME', 'Other income', 'إيرادات أخرى'],
   ['4920', 'ASSET_GAIN', 'INCOME', 'OTHER_INCOME', 'Gain on equipment sold', 'أرباح بيع أصول'],
   ['5110', 'COGS_FOOD', 'COST', 'COGS', 'Food and supplies sent to branches', 'المواد المرسلة للفروع'],
   ['5120', 'BRANCH_STOCK_CHANGE', 'COST', 'COGS', 'Change in stock at branches', 'التغير في مخزون الفروع'],
+  ['5130', 'COGS_DIRECT', 'COST', 'COGS', 'Cost of goods sold to customers', 'تكلفة البضاعة المباعة للعملاء'],
   ['5210', 'WASTE', 'COST', 'COGS', 'Waste and spoilage', 'الهدر والتالف'],
   ['5220', 'COUNT_DIFF', 'COST', 'COGS', 'Stock count differences', 'فروقات الجرد'],
   ['5230', 'TRANSIT_LOSS', 'COST', 'COGS', 'Short deliveries (sent but not received)', 'عجز التوصيل (أُرسل ولم يُستلم)'],
@@ -210,7 +212,7 @@ function costBook(db) {
     const l = byItem.get(r.item_id);
     if (l.length && l[l.length - 1].d === r.effective_from) l[l.length - 1].c = r.unit_cost_h; else l.push({ d: r.effective_from, c: r.unit_cost_h });
   }
-  const lastPrice = new Map(db.prepare(`SELECT ri.item_id, ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+  const lastPrice = new Map(db.prepare(`SELECT ri.item_id, ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
     WHERE ri.unit_cost_h IS NOT NULL ORDER BY r.received_date, ri.id`).all().map((r) => [r.item_id, r.unit_cost_h]));
   const missing = new Set(), fallback = new Set();
   const at = (item, d) => {
@@ -225,6 +227,12 @@ function costBook(db) {
     return 0;
   };
   return { at, byItem, missing, fallback };
+}
+
+// The same cost for reports that value something the books value too (losses, branch waste): null when the item never had one.
+function bookCost(db) {
+  const c = costBook(db);
+  return (item, d) => { const v = c.at(item, d); return c.missing.has(item) ? null : v; };
 }
 
 // ───────────────────────── building the automatic entries ─────────────────────────
@@ -262,7 +270,7 @@ function buildStock(ctx) {
   // supplier deliveries: stock at cost price, the supplier owed the invoice price, the difference is a price difference
   const rec = new Map();
   for (const r of db.prepare(`SELECT r.id, r.received_date d, r.supplier_id, r.warehouse_id, r.invoice_no, s.supplier_name, ri.item_id, ri.quantity, ri.unit_cost_h
-      FROM supplier_receipts r JOIN supplier_receipt_items ri ON ri.receipt_id=r.id JOIN suppliers s ON s.id=r.supplier_id ORDER BY r.id, ri.id`).all()) {
+      FROM supplier_receipts r JOIN supplier_receipt_items ri ON ri.receipt_id=r.id JOIN suppliers s ON s.id=r.supplier_id WHERE r.cancelled_at IS NULL ORDER BY r.id, ri.id`).all()) {
     if (!rec.has(r.id)) rec.set(r.id, { ...r, std: 0, price: 0, unpriced: 0 });
     const x = rec.get(r.id), c = cost.at(r.item_id, r.d);
     x.std += r.quantity * c;
@@ -342,9 +350,12 @@ function buildStock(ctx) {
       lines: [{ a: ctx.acc('MAINTENANCE'), v, ...loc }, { a: inv(r.w), v: -v, w: r.w }] });
   }
 
+  // goods sold to customers straight from the warehouse or factory, and what they gave back
+  require('./directsales').stockEntries(ctx, inv);
+
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();
-  for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id').all()) {
+  for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id WHERE b.cancelled_at IS NULL').all()) {
     if (!pb.has(r.id)) pb.set(r.id, { id: r.id, w: r.w, d: r.d, v: 0 });
     pb.get(r.id).v += r.direction * r.q * cost.at(r.item_id, r.d);
     ctx.moves.push([r.item_id, r.d, r.direction * r.q]);
@@ -381,7 +392,7 @@ const isOpeningReason = (s) => /^\s*(opening|رصيد افتتاحي)/i.test(Str
 function startMonth(db) {
   const set = meta(db, 'gl.start_month');
   if (set && isMonth(set)) return set;
-  const r = db.prepare(`SELECT MIN(d) d FROM (SELECT MIN(received_date) d FROM supplier_receipts UNION ALL SELECT MIN(order_date) FROM orders WHERE status<>'DRAFT'
+  const r = db.prepare(`SELECT MIN(d) d FROM (SELECT MIN(received_date) d FROM supplier_receipts WHERE cancelled_at IS NULL UNION ALL SELECT MIN(order_date) FROM orders WHERE status<>'DRAFT'
     UNION ALL SELECT MIN(count_date) FROM stock_counts UNION ALL SELECT MIN(count_date) FROM branch_counts UNION ALL SELECT MIN(due_date) FROM payment_occurrences)`).get();
   return r?.d ? r.d.slice(0, 7) : today().slice(0, 7);
 }
@@ -391,7 +402,7 @@ function buildBranches(ctx) {
   const bname = new Map(db.prepare('SELECT id, branch_name FROM branches').all().map((r) => [r.id, r.branch_name]));
   // waste at branches: taken out of food cost into waste, per branch per day
   const bw = new Map();
-  for (const r of db.prepare('SELECT branch_id b, waste_date d, item_id, quantity q FROM branch_waste').all()) {
+  for (const r of db.prepare('SELECT branch_id b, waste_date d, item_id, quantity q FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id)').all()) {
     const k = `${r.b}:${r.d}`;
     if (!bw.has(k)) bw.set(k, { b: r.b, d: r.d, v: 0 });
     bw.get(k).v += r.q * cost.at(r.item_id, r.d);
@@ -438,11 +449,15 @@ function buildBranches(ctx) {
 function buildPayables(ctx) {
   const { db } = ctx;
   // payment requests: the VAT on them from the day they are made, the payment on the day it is paid
-  for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name FROM payment_requests`).all()) {
+  // (invoices owed since before the books started carry no VAT here: their amounts are not part of what the VAT is on)
+  // (equipment in a request had its VAT booked with the asset, so it is not part of what this VAT is on)
+  for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name,
+      COALESCE((SELECT SUM(x.amount_h) FROM payment_request_opening x WHERE x.request_id=payment_requests.id), 0) AS opening_h,
+      COALESCE((SELECT SUM(x.amount_h) FROM payment_request_assets x WHERE x.request_id=payment_requests.id), 0) AS asset_h FROM payment_requests`).all()) {
     const live = ['SUBMITTED', 'APPROVED', 'PAID'].includes(p.status);
     if (live && p.vat_h) {
       ctx.add({ source: `PRV:${p.id}`, date: riyadhDay(p.created_at), ref: p.number, memo: `VAT on payment request ${p.number} — ${p.pay_supplier_name || ''}`,
-        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
+        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h - p.opening_h - p.asset_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
     }
     if (p.status === 'PAID') {
       const bank = ctx.prBank.get(p.id) || paidFromAccount(db, ctx, p.paid_from);
@@ -450,14 +465,19 @@ function buildPayables(ctx) {
         lines: [{ a: ctx.acc('AP'), v: p.total_h, p: `S:${p.supplier_id}` }, { a: bank, v: -p.total_h }] });
     }
   }
+  require('./supplierowed').glReturns(ctx);
   // maintenance bills from contractors, once the job is done and costed
-  for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, done_at, closed_at, status FROM maint_jobs
+  for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, paid_how, done_at, closed_at, status,
+      (SELECT COALESCE(SUM(m.amount_h - m.vat_h),0) FROM pc_moves m WHERE m.maint_job_id=maint_jobs.id AND m.status='POSTED') petty_h FROM maint_jobs
       WHERE cost_h IS NOT NULL AND cost_h > 0 AND status IN ('DONE','CLOSED')`).all()) {
     const d = riyadhDay(j.done_at || j.closed_at);
     if (!d) continue;
-    const loc = j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {};
+    const loc = require('./maintenance').bookLoc(j);
+    // our own staff's job: what petty cash receipts paid is booked with them (pettycash.js), and only money really owed is booked here
+    const cost = j.contractor_id ? j.cost_h : j.paid_how === 'NONE' ? 0 : j.cost_h - j.petty_h;
+    if (cost <= 0) continue;
     ctx.add({ source: `MJ:${j.id}`, date: d, ref: j.number, memo: `Maintenance ${j.number}: ${j.title}`,
-      lines: [{ a: ctx.acc('MAINTENANCE'), v: j.cost_h, ...loc }, j.contractor_id ? { a: ctx.acc('AP'), v: -j.cost_h, p: `S:${j.contractor_id}` } : { a: ctx.acc('ACCRUED'), v: -j.cost_h }] });
+      lines: [{ a: ctx.acc('MAINTENANCE'), v: cost, ...loc }, j.contractor_id ? { a: ctx.acc('AP'), v: -cost, p: `S:${j.contractor_id}` } : { a: ctx.acc('ACCRUED'), v: -cost }] });
   }
 }
 
@@ -498,7 +518,7 @@ function buildRecurring(ctx) {
 // bank lines that accounts booked to an account (bank charges, money in, transfers…)
 function buildBankLines(ctx) {
   const { db } = ctx;
-  for (const r of db.prepare(`SELECT g.line_id, g.kind, g.account_id, g.note, l.account_id bank_id, l.txn_date, l.direction, l.amount_h, l.code, l.description
+  for (const r of db.prepare(`SELECT g.line_id, g.kind, g.account_id, g.note, l.account_id bank_id, l.txn_date, l.direction, l.amount_h - ${TIED_SQL} AS amount_h, l.code, l.description
       FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.kind='ACCOUNT' AND l.void_at IS NULL`).all()) {
     const bank = ctx.acc(`BANK:${r.bank_id}`), out = r.direction === 'DEBIT';
     ctx.add({ source: `BL:${r.line_id}`, date: r.txn_date, ref: r.code, memo: `Bank: ${r.description}${r.note ? ` — ${r.note}` : ''}`,
@@ -551,7 +571,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -674,6 +694,7 @@ function createJournal(db, user, body) {
   if (!memo) throw bad('Say what the journal is for');
   const lines = readJournalLines(db, body.lines);
   return db.tx(() => {
+    if (kind === 'OPENING') require('./supplierload').checkOpeningJournal(db, lines);
     const number = nextJournalNumber(db, kind === 'OPENING' ? 'OB' : 'JV');
     const total = lines.reduce((s, l) => s + Math.max(0, l.amount_h), 0);
     const jId = Number(db.prepare(`INSERT INTO gl_journals (number, kind, entry_date, memo, lines, status, total_h, created_by, created_at) VALUES (?,?,?,?,?,'PENDING',?,?,?)`)
@@ -693,6 +714,7 @@ function decideJournal(db, user, jId, { approve, note }, own = false) {
     if (approve) {
       S.assertOpen(db, j.entry_date);
       const lines = readJournalLines(db, JSON.parse(j.lines).map((l) => ({ ...l, debit: l.amount_h > 0 ? sar(l.amount_h) : '', credit: l.amount_h < 0 ? sar(-l.amount_h) : '' })));
+      if (j.kind === 'OPENING') require('./supplierload').checkOpeningJournal(db, lines);
       db.prepare("UPDATE gl_journals SET status='POSTED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), str(note, 300), j.id);
       postJournal(db, j, lines);
       audit(db, user, 'JOURNAL_POSTED', 'gl_journal', j.id, `${j.number} posted${own ? '' : ' by the CFO'}`);
@@ -872,16 +894,18 @@ function setMapping(db, user, body) {
 // ───────────────────────── bank lines into the books ─────────────────────────
 // A bank line not matched to a recurring payment is booked by accounts: to an account (charges, money in, a transfer),
 // as the payment of a payment request (already in the books), or left out with a reason. Rules book lines automatically.
+// A line can be tied in part (money received from a customer, or a due payment): only the part that is left is booked here.
+const TIED_SQL = `(COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0)
+    + COALESCE((SELECT SUM(r.amount_h) FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED'),0))`;
 function unbookedLines(db, user, { account_id, from, to } = {}) {
   readOnly(user);
-  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)',
-    "NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')"], p = [];
+  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)', `l.amount_h > ${TIED_SQL}`], p = [];
   if (account_id) { w.push('l.account_id=?'); p.push(id(account_id, 'bank account')); }
   if (from) { w.push('l.txn_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('l.txn_date<=?'); p.push(reqDate(to, 'to')); }
-  const lines = db.prepare(`SELECT l.id, l.code, l.account_id, a.name AS account_name, l.txn_date, l.description, l.amount_h, l.direction, l.reference, l.aside_reason
+  const lines = db.prepare(`SELECT l.id, l.code, l.account_id, a.name AS account_name, l.txn_date, l.description, l.amount_h - ${TIED_SQL} AS amount_h, l.amount_h AS full_h, l.direction, l.reference, l.aside_reason
     FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id WHERE ${w.join(' AND ')} ORDER BY l.txn_date, l.id LIMIT 1000`).all(...p);
-  const booked = db.prepare(`SELECT g.*, l.code, l.txn_date, l.description, l.amount_h, l.direction, a.code AS acc_code, a.name_en, a.name_ar, pr.number AS pr_number, u.name AS by_name
+  const booked = db.prepare(`SELECT g.*, l.code, l.txn_date, l.description, CASE WHEN g.kind='REQUEST' THEN l.amount_h ELSE l.amount_h - ${TIED_SQL} END AS amount_h, l.direction, a.code AS acc_code, a.name_en, a.name_ar, pr.number AS pr_number, u.name AS by_name
     FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id LEFT JOIN gl_accounts a ON a.id=g.account_id LEFT JOIN payment_requests pr ON pr.id=g.pr_id LEFT JOIN users u ON u.id=g.by_user
     ORDER BY g.at DESC LIMIT 200`).all();
   const rules = db.prepare('SELECT r.*, a.code AS acc_code, a.name_en, a.name_ar FROM gl_bank_rules r JOIN gl_accounts a ON a.id=r.account_id ORDER BY r.id').all();
@@ -895,8 +919,9 @@ function bookLine(db, user, lineId, body, rule = null) {
   return db.tx(() => {
     const l = db.prepare('SELECT * FROM bank_lines WHERE id=?').get(id(lineId, 'bank line'));
     if (!l || l.void_at) throw notFound('Bank line not found');
-    if (db.prepare('SELECT 1 FROM bank_matches WHERE line_id=? AND undone_at IS NULL').get(l.id)) throw conflict('This line is matched to a recurring payment, which is already in the books');
-    if (db.prepare("SELECT 1 FROM cust_receipts WHERE bank_line_id=? AND status='POSTED'").get(l.id)) throw conflict('This line is matched to money received from a customer, which is already in the books');
+    const tied = db.prepare(`SELECT ${TIED_SQL} AS h FROM bank_lines l WHERE l.id=?`).get(l.id).h;
+    if (tied >= l.amount_h) throw conflict(l.direction === 'CREDIT' ? 'This line is matched to money received from a customer, which is already in the books' : 'This line is matched to a recurring payment, which is already in the books');
+    if (tied && kind === 'REQUEST') throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This line is already booked');
     S.assertOpen(db, l.txn_date);
     let accountId = null, prId = null;
@@ -912,6 +937,7 @@ function bookLine(db, user, lineId, body, rule = null) {
       if (!pr) throw bad('Choose a paid payment request');
       if (l.direction !== 'DEBIT') throw bad('A payment to a supplier is money going out');
       if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE pr_id=?').get(prId)) throw conflict(`${pr.number} is already tied to a bank line`);
+      if (l.amount_h !== pr.total_h) throw conflict(`The bank line is SAR ${sar(l.amount_h)} and ${pr.number} is SAR ${sar(pr.total_h)}. The amounts must be the same.`);
     } else if (!note) throw bad('Say why this line stays out of the books');
     db.prepare('INSERT INTO gl_bank_posts (line_id, kind, account_id, pr_id, note, rule_id, by_user, at) VALUES (?,?,?,?,?,?,?,?)').run(l.id, kind, accountId, prId, note, rule, user ? user.id : null, now());
     audit(db, user, 'BANK_LINE_BOOKED', 'bank_line', l.id, `${l.code} booked${kind === 'ACCOUNT' ? ` to account #${accountId}` : kind === 'REQUEST' ? ` as payment request #${prId}` : ' as left out'}${rule ? ` by rule #${rule}` : ''}`);
@@ -950,7 +976,8 @@ function saveRule(db, user, ruleId, body) {
     return { booked: applyRules(db, user) };
   });
 }
-// Books every waiting line a rule fits (lines in closed months are left for accounts).
+// Books every waiting line a rule fits (not what is left of a partly matched line: a person decides on that;
+// lines in closed months are left for accounts).
 function applyRules(db, user = null) {
   const rules = db.prepare('SELECT * FROM gl_bank_rules WHERE active=1 ORDER BY id').all();
   if (!rules.length) return 0;
@@ -970,6 +997,6 @@ module.exports = {
   ensureChart, sync, accountFor, TYPES, GROUPS, TEMPLATE, DEBIT_NORMAL, FA_CATS,
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
-  unbookedLines, bookLine, unbookLine, saveRule, applyRules,
-  internal: { startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
+  TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules,
+  internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

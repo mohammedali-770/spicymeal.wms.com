@@ -10,7 +10,7 @@
 //   pieces    a call stops at its deadline between two branches; what was read is kept in app_meta (lw.days_job) and the next call
 //             goes on from there (a Vercel call has 60 seconds).
 //   failures  when LazyWait cannot be reached at all, the next try is 15 minutes later. A branch that cannot be read is tried on three calls; the other branches are then saved without it, and the day is
-//             read again an hour later. The Till Sales screen shows what is missing.
+//             read again an hour later. So is a day that failed as a whole; the days not read yet always go first. The Till Sales screen shows what is missing.
 
 const S = require('./lwstore');
 const LW = require('./lwsource');
@@ -36,7 +36,7 @@ function lastDay(nowMs) {
   return S.addDays(local.toISOString().slice(0, 10), ready ? -1 : -2);
 }
 
-/** The day to read now, or null. days: { 'YYYY-MM-DD': { at, last, failed } } — last = the last ended day when it was read. */
+/** The day to read now, or null. days: { 'YYYY-MM-DD': { at, last, failed, error } } — last = the last ended day when it was read. */
 function nextDay(db, days, nowMs, env = process.env) {
   const err = readJson(db, 'lw.days_error');
   if (err && nowMs - Date.parse(err.at) < REST_MS) return null;
@@ -46,13 +46,15 @@ function nextDay(db, days, nowMs, env = process.env) {
   if (first && first < from) from = first;
   const oldest = S.addDays(last, -(KEEP_DAYS - 1));
   if (from < oldest) from = oldest;
+  // days not read yet come first, so days that keep failing never hold back the others
+  let again = null;
   for (let d = last; d >= from; d = S.addDays(d, -1)) {
     const r = days[d];
     if (!r) return d;
-    if (r.failed?.length) { if (nowMs - Date.parse(r.at) >= AGAIN_MS) return d; continue; }
+    if (r.failed?.length) { if (!again && nowMs - Date.parse(r.at) >= AGAIN_MS) again = d; continue; }
     if (r.last === d && d < last) return d;   // read on its first morning: once more on the next
   }
-  return null;
+  return again;
 }
 
 /** One branch's business day, in the shape of the file (sales.js). day is null when LazyWait has no sales that day. */
@@ -130,8 +132,8 @@ async function tick(db, source, { nowMs = Date.now(), deadline = Infinity, sleep
     }
     const failed = job.branches.filter((b) => !job.done.includes(b.id));
     if (failed.some((b) => job.tries[b.id] < TRIES)) return { date: job.date, saved: false };   // tried again on the next call
-    if (failed.length === job.branches.length) throw Object.assign(new Error('LazyWait could not be read for any branch'), { code: 'LW_HTTP' });
-    db.tx(() => {
+    if (failed.length === job.branches.length) throw Object.assign(new Error('LazyWait could not be read for any branch'), { code: 'LW_HTTP', oneDay: true });
+    try { db.tx(() => {
       if (job.days.length || job.closings.length) {
         SALES.saveAutomatic(db, { format: SALES.internal.FORMAT, currency: 'SAR', from: job.date, to: job.date, branches: job.branches, days: job.days, closings: job.closings });
       }
@@ -141,12 +143,18 @@ async function tick(db, source, { nowMs = Date.now(), deadline = Infinity, sleep
       setMeta(db, 'lw.days_read', JSON.stringify(days));
       setMeta(db, 'lw.days_job', null);
       setMeta(db, 'lw.days_error', null);
-    });
+    }); } catch (e) { throw Object.assign(e, { oneDay: true }); }
     return { date: job.date, saved: true, days: job.days.length, closings: job.closings.length, failed: failed.map((b) => b.id) };
   } catch (e) {
     // start the day afresh next time; the message is ours or LazyWait's short one, never an answer's content
+    const at = new Date(nowMs).toISOString(), message = String(e.message || 'error').slice(0, 200);
+    if (e.oneDay) {   // this day failed as a whole: note it, so the days not read yet go on and this one is tried again later
+      const read = readJson(db, 'lw.days_read') || {};
+      read[job.date] = { at, last: job.last, failed: job.branches.map((b) => b.name_en || b.id), error: message };
+      setMeta(db, 'lw.days_read', JSON.stringify(read));
+    }
     setMeta(db, 'lw.days_job', null);
-    setMeta(db, 'lw.days_error', JSON.stringify({ at: new Date(nowMs).toISOString(), date: job.date, message: String(e.message || 'error').slice(0, 200) }));
+    setMeta(db, 'lw.days_error', JSON.stringify({ at, date: job.date, message }));
     throw e;
   }
 }
@@ -159,7 +167,7 @@ function status(db) {
   const days = readJson(db, 'lw.days_read') || {}, keys = Object.keys(days).sort();
   const last = keys[keys.length - 1] || null;
   return { last_day: last, last_at: last ? days[last].at : null, reading: readJson(db, 'lw.days_job')?.date || null,
-    missing: keys.filter((d) => days[d].failed?.length).slice(-5).map((d) => ({ date: d, branches: days[d].failed })), error: readJson(db, 'lw.days_error') };
+    missing: keys.filter((d) => days[d].failed?.length).slice(-5).map((d) => ({ date: d, branches: days[d].failed, ...(days[d].error ? { error: days[d].error } : {}) })), error: readJson(db, 'lw.days_error') };
 }
 
 module.exports = { tick, due, status, lastDay, nextDay, readBranch };

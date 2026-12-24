@@ -28,7 +28,7 @@ const AP_CHECKS = {
 };
 const apCheck = (c) => `<div class="note ${c.level === 'WRONG' ? 'bad' : 'warn'}"><b>${AP_CHECKS[c.code][0]}</b>${c.scheme ? ` · ${apScheme(c.scheme)}` : ''}${c.was_bp != null ? ` · ${apPct(c.was_bp)} → ${apPct(c.is_bp)}` : ''}${c.n ? ` · <span data-noi18n>${c.n}</span> <span>payment(s)</span>` : ''}${c.names ? ` · <span data-noi18n>${esc(c.names.join(', '))}</span>` : ''}${c.amount_h ? ` · <span data-noi18n>${sar(c.amount_h)}</span> <span>SAR</span>` : ''}
   <div>${AP_CHECKS[c.code][1]}</div></div>`;
-const apBank = (b) => (!b ? '—' : b.state === 'FOUND' ? `<span class="badge b-DONE">At the bank</span> ${apDay(b.date)}` : b.state === 'NOT_FOUND' ? '<span class="badge b-REJECTED">Not seen at the bank</span>' : '<span class="muted">No bank statement yet</span>');
+const apBank = (b) => (!b ? '—' : b.state === 'FOUND' ? `<span class="badge b-DONE">Arrived at the bank</span> ${apDay(b.date)}` : b.state === 'NOT_FOUND' ? '<span class="badge b-REJECTED">Not seen at the bank</span>' : '<span class="muted">No bank statement yet</span>');
 
 async function AppPayments(main, q, top) {
   if (q.view === 'import') return apImport(main, top);
