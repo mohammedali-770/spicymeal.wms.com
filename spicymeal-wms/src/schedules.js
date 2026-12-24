@@ -1,12 +1,12 @@
 'use strict';
 // Schedules (stage 3 of the staff module): who works where on which day.
 // A schedule is loaded from the owner's own plan file exactly as it is — nothing is worked out,
-// filled in or corrected on the way in. After that the administrator can change one person's day
+// filled in or corrected on the way in. After that HR or the administrator can change one person's day
 // at a time; every change raises the version and is written to the change log with what it was
-// before. Schedules are never deleted, only put away. Administrator only.
+// before. Schedules are never deleted, only put away. HR and the administrator only.
 const S = require('./services');
 const { AppError, audit, id, bad, notFound, conflict, now, reqDate } = S;
-const { admOnly, text, lastId, placeResolver, key } = require('./staff').internal;
+const { schedOnly, text, lastId, placeResolver, key } = require('./staff').internal;
 const { rulesOf } = require('./stafffacts').internal;
 
 const JOBS = { BRANCH: ['CASHIER', 'SUPPORT'], CALLCENTER: ['AGENT'] };
@@ -35,7 +35,7 @@ function parsePlace(db, v) {
 
 // ───────────────────────── reading ─────────────────────────
 function listSchedules(db, user, q = {}) {
-  admOnly(user);
+  schedOnly(user);
   const where = [], p = [];
   if (q.staff) { where.push('s.id IN (SELECT schedule_id FROM schedule_people WHERE staff_id=?)'); p.push(id(q.staff, 'person')); }
   const rows = db.prepare(`SELECT s.*, u.name AS created_by_name,
@@ -114,7 +114,7 @@ function usualTimes(db, d) {
 }
 
 function getSchedule(db, user, sid) {
-  admOnly(user);
+  schedOnly(user);
   const s = sched(db, sid), d = load(db, s);
   const { extra, ...schedule } = s;
   const inIt = new Set(d.people.map((p) => p.staff_id));
@@ -127,7 +127,7 @@ function getSchedule(db, user, sid) {
 }
 
 function listChanges(db, user, sid) {
-  admOnly(user);
+  schedOnly(user);
   const s = sched(db, sid);
   const rows = db.prepare('SELECT c.*, u.name AS by_name FROM schedule_changes c LEFT JOIN users u ON u.id=c.changed_by WHERE c.schedule_id=? ORDER BY c.version DESC, c.id DESC LIMIT 2000').all(s.id)
     .map((r) => ({ ...r, from_file: !!r.from_file, details: J(r.details, null) }));
@@ -242,7 +242,7 @@ function readCallCenterPlan(db, plan, picks) {
 }
 
 function importSchedule(db, user, body) {
-  admOnly(user);
+  schedOnly(user);
   // the file travels as text: it is nested deeper than an ordinary form, and is read here piece by piece
   let plan = body && body.plan;
   if (body && typeof body.plan_text === 'string') { try { plan = JSON.parse(body.plan_text); } catch { throw bad('This file could not be read. It must be a .json schedule file.'); } }
@@ -290,7 +290,7 @@ const active = (s) => { if (s.status !== 'ACTIVE') throw conflict('This schedule
 const sayShifts = (l) => (l.length ? l.map((x) => `${KIND_SAY[x.kind]}${x.place_label ? ' at ' + x.place_label : ''}${x.from && x.to ? ` ${x.from}-${x.to}` : ''}`).join(' + ') : 'Day off');
 
 function saveDay(db, user, sid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const s = sched(db, sid); active(s);
     const job = String(body.job ?? ''), staffId = id(body.staff_id, 'person'), day = reqDate(body.day, 'day');
@@ -342,7 +342,7 @@ function saveDay(db, user, sid, body) {
 }
 
 function addPerson(db, user, sid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const s = sched(db, sid); active(s);
     const job = String(body.job ?? '');
@@ -359,7 +359,7 @@ function addPerson(db, user, sid, body) {
   });
 }
 function removePerson(db, user, sid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const s = sched(db, sid); active(s);
     const job = String(body.job ?? ''), staffId = id(body.staff_id, 'person');
@@ -376,7 +376,7 @@ function removePerson(db, user, sid, body) {
 
 // Name, the branches that should have support every night (in order), and whose days off stay off the printed sheet.
 function saveSettings(db, user, sid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const s = sched(db, sid); active(s);
     const done = [];
@@ -411,7 +411,7 @@ function saveSettings(db, user, sid, body) {
 }
 
 function setArchived(db, user, sid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const s = sched(db, sid), want = body.archived === true || body.archived === 1 ? 'ARCHIVED' : 'ACTIVE';
     if (s.status === want) return { status: want };
@@ -424,7 +424,7 @@ function setArchived(db, user, sid, body) {
 
 // A draft made by the schedule builder is taken into use once it has been checked.
 function startUsing(db, user, sid) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const s = sched(db, sid); active(s);
     if (!s.draft) throw conflict('This schedule is already in use');

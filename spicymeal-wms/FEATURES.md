@@ -893,10 +893,11 @@ built in steps.
   counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
   warehouse or factory that rejected them, with the person's name.
 
-## Staff Scheduling (administrator only)
+## Staff Scheduling (administrator and HR)
 
-No other login sees the staff screens, the data or the staff entries in the change log. No pay information is
-stored.
+The administrator keeps the staff list (add, change, mark as left, import). HR reads the list, keeps the scheduling
+facts, workplaces and rules, and makes and changes the schedules. No other login sees the staff screens, the data or
+the staff entries in the change log. No pay information is stored.
 
 - **Staff list.** Number, name, job, department and workplace, with search, filters, Excel and print.
 - **Import from a file.** A preview shows new people, changes and rows that cannot be imported, before anything
@@ -928,6 +929,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
+- **Workplace pins.** HR pins each branch and workplace on the Workplaces page: standing there ("Use where I am"), by
+  typing the coordinates, or by pasting a Google Maps link. Many places at once: download the Excel form, fill in the
+  Google Maps link (or latitude and longitude) of each place and upload it; the places appear as proposals with a map
+  link and the distance from the saved pin, and HR saves each one after checking it. Nothing is saved by itself.
 - **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
   selfie. A new phone waits for HR to approve it. The time is always the
   real time from the server; changing the phone's clock has no effect. Clocking works offline and is sent when the
@@ -937,7 +942,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
   Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
   so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
-  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
+  person's direct manager and the person. Admin, CFO and Accounts do not. The phone app shows it too, in the employee
+  file (HR adds, replaces or removes it there) and beside the selfies in the punches list.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
@@ -952,8 +958,20 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
   approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
   absence and unpaid leave, sick-leave tiers, a pay change in the middle of the month (each part at its own rate),
-  approved overtime, one-off additions and deductions, GOSI and advance instalments. Lateness is taken only when HR
-  switches it on in HR settings. Bonuses and deductions can be pasted from Excel, all or none.
+  approved overtime, one-off additions and deductions, GOSI and advance instalments. Bonuses and deductions can be
+  pasted from Excel, all or none.
+- **Lateness, chosen per person.** The payroll lists everyone who was late, with the days, minutes and what it would
+  cost them, and HR chooses for each (or for everyone at once) whether it is taken from this month's pay. Until HR
+  chooses, the starting choice in HR Settings applies (off by default). The choices are kept with the payroll and shown
+  to accounts and the CFO; the checks list the late people not yet decided.
+- **Pay from Excel.** HR downloads a form with everyone's pay, ID number, start date, bank and IBAN as saved, fills in
+  what changed and uploads it. A check screen shows each row (will change, no change, has a problem) with old and new
+  values before anything is saved. An empty cell never erases what is saved; a mistyped IBAN, a shared IBAN, a
+  different name, a leaver or a pay change for an approved month are flagged. Changes are saved through the same rules as
+  the file page, in one go; every form download is logged as a look at pay.
+- **Bank file try-out.** Before the first real payroll, HR can make a test bank file with two or three people and SAR 1
+  each, in exactly the real WPS layout, for the bank to check. It is not a payroll, is not in the books, is logged, and
+  must not be uploaded to Mudad.
 - **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
   pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
   never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
