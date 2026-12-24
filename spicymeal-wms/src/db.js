@@ -1621,6 +1621,70 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- The branches' card machines: the bank's report of what each machine settled (cardmachines.js), and which branch each machine is at.
+CREATE TABLE IF NOT EXISTS card_imports (
+  id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- whose machines the file is about: 'ANB' (settlements) or 'HALA' (payments)
+  file_name TEXT, first_at TEXT, last_at TEXT,
+  settlement_count INTEGER NOT NULL, added_count INTEGER NOT NULL, changed_count INTEGER NOT NULL,
+  imported_by INTEGER REFERENCES users(id),
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_settlements (
+  id INTEGER PRIMARY KEY,
+  terminal_no TEXT NOT NULL,                   -- the machine's number at the bank
+  provider TEXT NOT NULL DEFAULT 'ANB',        -- 'HALA': the row is one night or day of payments, summed
+  settled_at TEXT NOT NULL,                    -- Riyadh time, as the bank gives it
+  stan TEXT NOT NULL DEFAULT '',               -- the bank's trace number of the settlement
+  business_date TEXT NOT NULL,                 -- 04:00 to 04:00, as LazyWait counts days
+  m_sales_n INTEGER NOT NULL, m_sales_h INTEGER NOT NULL, m_refund_n INTEGER NOT NULL, m_refund_h INTEGER NOT NULL, m_net_h INTEGER NOT NULL,   -- the machine's totals
+  b_sales_n INTEGER NOT NULL, b_sales_h INTEGER NOT NULL, b_refund_n INTEGER NOT NULL, b_refund_h INTEGER NOT NULL, b_net_h INTEGER NOT NULL,   -- the bank's totals
+  agreed INTEGER NOT NULL,                     -- 0: the machine and the bank did not have the same total
+  import_id INTEGER REFERENCES card_imports(id),
+  UNIQUE (terminal_no, settled_at, stan)
+);
+CREATE INDEX IF NOT EXISTS ix_cset_day ON card_settlements(business_date);
+CREATE TABLE IF NOT EXISTS card_machine_places (
+  terminal_no TEXT NOT NULL,
+  since TEXT NOT NULL DEFAULT '',              -- the first business day at this place; empty = from the beginning
+  lw_branch TEXT REFERENCES lw_branches(lw_id),   -- empty = the machine is not in use
+  set_by INTEGER REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (terminal_no, since)
+);
+-- The LazyWait app's online payments: Moyasar (the payment gateway) sends the money in transfers, each with a list of its payments and
+-- a fee invoice (moyasar.js). Customer names, phones and emails in Moyasar's list are never stored.
+CREATE TABLE IF NOT EXISTS moy_transfers (
+  id INTEGER PRIMARY KEY,
+  settlement_ref TEXT NOT NULL,                -- Moyasar's settlement reference (2026122107102258)
+  transfer_id TEXT,                            -- Moyasar's id of the transfer: in the file name and on the invoice
+  settled_on TEXT NOT NULL,                    -- the day in the settlement reference
+  first_at TEXT NOT NULL, last_at TEXT NOT NULL,   -- first and last payment, Riyadh time
+  file_name TEXT,
+  invoice_no TEXT, invoice_date TEXT, invoice_net_h INTEGER, invoice_vat_h INTEGER, invoice_total_h INTEGER,
+  invoice_buyer_vat INTEGER,                   -- 1: the invoice carries our VAT number
+  invoice_file TEXT, invoice_stored TEXT,      -- the PDF, in the file store
+  status TEXT NOT NULL DEFAULT 'SAVED' CHECK (status IN ('SAVED','CANCELLED')),
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  cancelled_by INTEGER REFERENCES users(id), cancelled_at TEXT, cancel_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_moy_ref ON moy_transfers(settlement_ref) WHERE status='SAVED';
+CREATE TABLE IF NOT EXISTS moy_payments (
+  transfer_id INTEGER NOT NULL REFERENCES moy_transfers(id),
+  seq INTEGER NOT NULL,
+  payment_id TEXT NOT NULL,                    -- Moyasar's id; a refund carries the id of its payment
+  type TEXT NOT NULL,                          -- pay, refund, vat_correction
+  paid_at TEXT NOT NULL,                       -- Riyadh time, to the minute
+  scheme TEXT, wallet TEXT,                    -- mada, visa, mastercard; Card, Apple Pay
+  amount_h INTEGER NOT NULL,                   -- what the customer paid (a refund is below zero)
+  basket_h INTEGER,                            -- the order's own total, as LazyWait gave it to Moyasar
+  service_h INTEGER NOT NULL,                  -- taken out before the transfer and not Moyasar's fee: the service amount added to the order
+  fee_h INTEGER NOT NULL, fee_vat_h INTEGER NOT NULL,   -- Moyasar's fee and the VAT on it
+  net_h INTEGER NOT NULL,                      -- what is transferred to us
+  lw_branch TEXT, branch_label TEXT,           -- the branch's id in LazyWait and its name in the file
+  PRIMARY KEY (transfer_id, seq)
+);
+CREATE INDEX IF NOT EXISTS ix_moyp_at ON moy_payments(paid_at);
+CREATE INDEX IF NOT EXISTS ix_moyp_id ON moy_payments(payment_id);
 -- The WMS's own sign-in to LazyWait (OAuth, read-only scope), made once by the administrator in Settings. One row ('main').
 -- Access and refresh tokens are kept encrypted (AES-256-GCM, key from LW_TOKEN_KEY or derived from CRON_SECRET), never in clear.
 -- pending_* holds one sign-in in progress (a hash of its state, the encrypted PKCE verifier) for ten minutes.

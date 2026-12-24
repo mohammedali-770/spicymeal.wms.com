@@ -106,7 +106,7 @@ Each person has their own login and sees only the applications and screens their
   than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
-- **Losses.** Write-offs valued at cost, by reason and by item.
+- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
@@ -169,7 +169,8 @@ Each person has their own login and sees only the applications and screens their
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
-- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason.
+- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason,
+  and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
@@ -196,7 +197,7 @@ Each person has their own login and sees only the applications and screens their
   maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
   with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
-  and paid.
+  once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
   cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
@@ -215,6 +216,23 @@ Each person has their own login and sees only the applications and screens their
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
+- **Card machines (CFO, administrator, accountants), a tab of Till Sales.** Bring in the bank's card machine report
+  (ReconciliationDetails, Excel): what each machine settled. Each branch and business day then shows the bank's amount
+  against the card sales the cashiers entered at closing, with the difference, the machines and the times they settled.
+  It points out days missing from the bank's file, machines whose total the bank did not agree with, and machines not
+  placed at a branch. The machine list says which branch each machine is at, and since when, so a machine can move.
+  Files may overlap without counting twice. Nothing is booked from it.
+  Hala's statement (Excel) comes in at the same place. It lists payments after Hala's fee, so the fee (0.92% on Mada) is
+  added back before comparing, transfers to the bank are left out, and card digits are not kept. A branch with machines of
+  both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
+- **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
+  Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
+  fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
+  refunds, Moyasar's fees and VAT, by branch and by card. It checks the invoice against the list, the fee rates, payments that
+  come twice, whether the invoice carries our VAT number, and whether the money is in the bank statements brought in.
+  The CFO and administrator also see the payments against the app's orders in LazyWait: payments without an order, orders
+  marked as paid online that Moyasar has not paid out, and cancelled orders whose money was not given back. Customer names,
+  phones and emails in Moyasar's list are never sent or kept. Nothing is booked from it.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
@@ -223,7 +241,8 @@ Each person has their own login and sees only the applications and screens their
   until the bank line arrives.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
   book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
-- **Books Check.** A list of what is still open before closing a month.
+- **Books Check.** A list of what is still open before closing a month, government fees
+  waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
@@ -558,7 +577,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
 - **Leave.** Saudi Labor Law defaults (annual 21 days, 30 after 5 years; sick leave 30 days full, 60 at 75%, then
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
-  up daily. Public holidays are kept by HR.
+  up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
+  next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.

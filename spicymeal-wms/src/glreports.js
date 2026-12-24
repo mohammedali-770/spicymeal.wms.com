@@ -383,6 +383,8 @@ function health(db, user, q = {}) {
   add('journals', !pj, pj ? `${pj} journal(s) waiting for the CFO` : 'No journals waiting for the CFO', { count: pj, link: '#/journals' });
   const pc = db.prepare("SELECT COUNT(*) n FROM pc_moves WHERE status='PENDING'").get().n;
   add('petty', !pc, pc ? `${pc} petty cash record(s) waiting for accounts` : 'No petty cash waiting', { count: pc, link: '#/petty' });
+  const gf = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount_h),0) s FROM gr_fees WHERE status='RECORDED' AND fee_date<=?").get(e);
+  add('gov_fees', !gf.n, gf.n ? `${gf.n} government fee(s) waiting to be posted to the books` : 'No government fees waiting to be posted', { count: gf.n, amount_h: gf.s, link: '#/gr/fees' });
   const bl = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(l.amount_h - ${GL.TIED_SQL}),0) s FROM bank_lines l WHERE l.void_at IS NULL AND l.txn_date<=?
     AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND l.amount_h > ${GL.TIED_SQL}`).get(e);
   add('bank', !bl.n, bl.n ? `${bl.n} bank line(s) not yet in the books` : 'Every bank line is in the books', { count: bl.n, amount_h: bl.s, link: '#/bank-book' });
@@ -405,7 +407,11 @@ function health(db, user, q = {}) {
   // the stock accounts against the Stock Value report, both as of today (the report goes by when things were entered, the books by their dates)
   const sv = require('./finance').stockValue(db, { role: 'ACCOUNTANT' }, { date: t });
   const inv = db.prepare(`SELECT COALESCE(SUM(l.amount_h),0) s FROM gl_lines l JOIN gl_accounts a ON a.id=l.account_id WHERE a.sys_key LIKE 'INV:%' AND l.d<=?`).get(t).s;
-  const diff = inv - sv.total_value_h;
+  // accepted orders for a later day: out of the Stock Value report since they were accepted, in the books on the order's day
+  const book = GL.internal.costBook(db);
+  const ahead = db.prepare(`SELECT oi.item_id, SUM(oi.accepted_quantity) q FROM orders o JOIN order_items oi ON oi.order_id=o.id
+    WHERE o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED') AND o.order_date>? AND oi.accepted_quantity>0 GROUP BY oi.item_id`).all(t).reduce((a, r) => a + r.q * book.at(r.item_id, t), 0);
+  const diff = inv - sv.total_value_h - ahead;
   add('stock_value', Math.abs(diff) < 100, Math.abs(diff) < 100 ? 'Stock in the books agrees with the Stock Value report' : 'Stock in the books differs from the Stock Value report (stock dated back, or items without a cost price)', { amount_h: diff, link: '#/stock-value' });
   const ob = bal('OPENING', t);
   add('opening', !ob, ob ? 'Opening balances are waiting to be moved to capital and retained earnings' : 'Opening balances are cleared', { amount_h: -ob, link: '#/journals', info: true });
