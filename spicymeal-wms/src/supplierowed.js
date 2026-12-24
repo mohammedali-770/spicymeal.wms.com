@@ -16,7 +16,7 @@ const FIN = ['ACCOUNTANT', 'CFO'];
 function openReturns(db, supplierId = null) {
   return db.prepare(`SELECT a.id, a.supplier_id, a.adj_date, a.quantity, a.reason, a.note, i.item_code, i.item_name, i.item_name_ar, i.unit, s.supplier_name,
       COALESCE((SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
-          WHERE r.supplier_id=a.supplier_id AND ri.item_id=a.item_id AND ri.unit_cost_h IS NOT NULL AND r.received_date<=a.adj_date ORDER BY r.received_date DESC, r.id DESC LIMIT 1), a.unit_cost_h) AS price_h
+          WHERE r.cancelled_at IS NULL AND r.supplier_id=a.supplier_id AND ri.item_id=a.item_id AND ri.unit_cost_h IS NOT NULL AND r.received_date<=a.adj_date ORDER BY r.received_date DESC, r.id DESC LIMIT 1), a.unit_cost_h) AS price_h
     FROM stock_adjustments a JOIN items i ON i.id=a.item_id JOIN suppliers s ON s.id=a.supplier_id
     WHERE a.kind='SUPPLIER_RETURN' ${supplierId ? 'AND a.supplier_id=?' : ''}
       AND NOT EXISTS (SELECT 1 FROM payment_request_returns x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.adjustment_id=a.id AND pr.status IN ${LIVE_PR})
@@ -119,7 +119,7 @@ const norm = (s) => String(s || '').toUpperCase().replace(/[\s\-_/.]/g, '').repl
  *  rightly cover two maintenance jobs. */
 function usesOf(db, supplierId) {
   const m = new Map();
-  for (const r of db.prepare(`SELECT 'INVOICE' AS kind, id, received_date AS d, invoice_no FROM supplier_receipts WHERE supplier_id=? AND invoice_no IS NOT NULL
+  for (const r of db.prepare(`SELECT 'INVOICE' AS kind, id, received_date AS d, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND invoice_no IS NOT NULL
       UNION ALL SELECT 'MAINTENANCE', id, substr(COALESCE(done_at, requested_at),1,10), invoice_no FROM maint_jobs WHERE contractor_id=? AND invoice_no IS NOT NULL AND status NOT IN ('CANCELLED','REJECTED')
       UNION ALL SELECT 'RECURRING', o.id, o.due_date, o.invoice_no FROM payment_occurrences o JOIN recurring_payments rp ON rp.id=o.recurring_payment_id WHERE rp.supplier_id=? AND o.invoice_no IS NOT NULL AND o.cancelled=0
       UNION ALL SELECT 'ASSET', id, acquired_date, invoice_no FROM fa_assets WHERE supplier_id=? AND invoice_no IS NOT NULL AND status<>'CANCELLED'`).all(supplierId, supplierId, supplierId, supplierId)) {

@@ -107,6 +107,9 @@ test('one invoice number recorded in two sections is shown to accounts and the C
   assert.equal(F.payableReceipts(x.db, x.acc, { supplier_id: x.sid })[0].same_number.length, 1);
   const pr = F.createPaymentRequest(x.db, x.acc, { supplier_id: x.sid, receipt_ids: [x.r1] });
   assert.equal(F.getPaymentRequest(x.db, x.cfo, pr.id).receipts[0].same_number.length, 1);
+  // the delivery is cancelled (entered by mistake): its number is free again
+  x.db.prepare("UPDATE supplier_receipts SET cancelled_at='2026-01-01T00:00:00Z' WHERE id=?").run(x.r1);
+  assert.equal(RC.getOccurrence(x.db, x.acc, occ.id).same_number.length, 0);
 });
 
 test('a bank line is booked as a payment request only when the amounts are the same', () => {
