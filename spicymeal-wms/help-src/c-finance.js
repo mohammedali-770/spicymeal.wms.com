@@ -463,6 +463,41 @@ H('scorecard', 'ACCOUNTANT CFO ADMIN', {
   ],
   tips: [
     ['Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.', 'يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة.'],
+    ['Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.', 'بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها.'],
+  ],
+});
+
+// ───────────────────────── Branch checklists (office) ─────────────────────────
+H('checklists', 'ACCOUNTANT CFO ADMIN', {
+  title: ['Checklists', 'قوائم التحقق'],
+  what: ['What each branch finished and missed from its daily checklists, and the problems the branches reported.', 'ما أنهاه كل فرع وما فاته من قوائم التحقق اليومية، والمشاكل التي أبلغت بها الفروع.'],
+  steps: [
+    ['Choose **From**, **To** and a **Branch**, then press **Show**.', 'اختر **من** و**إلى** و**الفرع**، ثم اضغط **عرض**.', '#ckf'],
+    ['Read the tiles: **Checklists finished**, **Finished**, **Missed** and **Problems reported**.', 'اقرأ البطاقات: **القوائم المنتهية** و**منتهي** و**فائتة** و**المشاكل المبلّغ عنها**.'],
+    ['In **Problems reported** read what the branch wrote, open its photos, and see the maintenance request it opened.', 'في **المشاكل المبلّغ عنها** اقرأ ما كتبه الفرع، وافتح صوره، وشاهد طلب الصيانة الذي فتحه.'],
+    ['In **Day by day** press **Open** to read one filled checklist line by line.', 'في **يومًا بيوم** اضغط **فتح** لقراءة قائمة معبأة بندًا بندًا.'],
+    ['Press **The lists** at the top to see the lists themselves. The administrator writes and changes them there.', 'اضغط **القوائم** في الأعلى لرؤية القوائم نفسها. مدير النظام يكتبها ويعدّلها هناك.'],
+  ],
+  tips: [
+    ['A checklist counts as finished only when the branch presses **Finish checklist** before 4:00 in the morning.', 'تُحسب القائمة منتهية فقط عندما يضغط الفرع **إنهاء القائمة** قبل الساعة 4:00 صباحًا.'],
+    ['Missed checklists lower the branch’s score on the Branch Scorecard, by up to 15 points.', 'القوائم الفائتة تخفض درجة الفرع في تقييم الفروع، حتى 15 نقطة.'],
+  ],
+});
+H('checklists/list/:id', 'ADMIN', {
+  title: ['Write a checklist', 'كتابة قائمة تحقق'],
+  what: ['The name of a checklist, its days and branches, and the lines the branch answers.', 'اسم القائمة وأيامها وفروعها والبنود التي يجيب عنها الفرع.'],
+  steps: [
+    ['Type the **Name** in English and, if you wish, in Arabic, and choose the **Kind**.', 'اكتب **الاسم** بالإنجليزية، وبالعربية إن أردت، واختر **النوع**.'],
+    ['Tick the days of the week the checklist is due.', 'ضع علامة على أيام الأسبوع التي تُستحق فيها القائمة.'],
+    ['Leave **All branches** ticked, or untick it and choose the branches.', 'اترك **كل الفروع** محددًا، أو ألغِ التحديد واختر الفروع.'],
+    ['Press **+ Add line** for each thing to check. Choose a tick or a measured number; for a number give the lowest or highest value allowed.', 'اضغط **+ إضافة بند** لكل شيء يُتحقق منه. اختر علامة أو رقمًا مقاسًا؛ وللرقم حدّد أدنى أو أعلى قيمة مسموحة.'],
+    ['Tick **Photo needed** on a line the branch must photograph.', 'ضع علامة **الصورة مطلوبة** على البند الذي يجب أن يصوّره الفرع.'],
+    ['Press **Save checklist**.', 'اضغط **حفظ القائمة**.'],
+  ],
+  tips: [
+    ['A new checklist is due from the day it is written. Earlier days are not counted as missed.', 'القائمة الجديدة تُستحق من يوم كتابتها. الأيام السابقة لا تُحسب فائتة.'],
+    ['A line you remove stays on the days that were already filled.', 'البند الذي تزيله يبقى في الأيام التي عُبئت من قبل.'],
+    ['Switch a checklist off instead of deleting it. A switched-off checklist is not counted.', 'أوقف القائمة بدل حذفها. القائمة الموقوفة لا تُحسب.'],
   ],
 });
 

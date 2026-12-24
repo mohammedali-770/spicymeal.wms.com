@@ -511,6 +511,20 @@ route('POST', '/api/finance/requests/:id/reject', [CFO, ADM], ({ db, user, param
 route('POST', '/api/finance/requests/:id/owner-approve', [ADM], ({ db, user, params }) => F.ownerApprove(db, user, params.id));
 route('GET', '/api/dashboard', [ADM, CFO], ({ db, user }) => DB.ownerDashboard(db, user));
 route('GET', '/api/scorecard', [ADM, CFO, ACC], ({ db, user, query }) => DB.branchScorecard(db, user, query));
+// Branch checklists: the office writes the lists and reads the results, the branch fills today's lists.
+const CK = require('./checklists');
+route('GET', '/api/checklists/templates', [ADM, CFO, ACC], ({ db, user }) => CK.listTemplates(db, user));
+route('POST', '/api/checklists/templates', [ADM], ({ db, user, body }) => CK.saveTemplate(db, user, null, body));
+route('PUT', '/api/checklists/templates/:id', [ADM], ({ db, user, params, body }) => CK.saveTemplate(db, user, params.id, body));
+route('GET', '/api/checklists/results', [ADM, CFO, ACC], ({ db, user, query }) => CK.results(db, user, query));
+route('GET', '/api/checklists/runs/:id', [BR, ADM, CFO, ACC], ({ db, user, params }) => CK.runDetail(db, user, params.id));
+route('GET', '/api/checklists/today', [BR], ({ db, user }) => CK.today(db, user));
+route('GET', '/api/checklists/today/:id', [BR], ({ db, user, params }) => CK.getRun(db, user, params.id));
+route('POST', '/api/checklists/today/:id/answer', [BR], ({ db, user, params, body }) => CK.saveAnswer(db, user, params.id, body));
+route('POST', '/api/checklists/today/:id/finish', [BR], ({ db, user, params }) => CK.finish(db, user, params.id));
+route('POST', '/api/checklists/answers/:id/photos', [BR], ({ db, user, params, body }) => CK.addPhoto(db, user, params.id, body), { maxBody: 2.8e6 });
+route('GET', '/api/checklists/photos/:id', [BR, ADM, CFO, ACC], ({ db, user, params }) => CK.getPhoto(db, user, params.id));
+route('DELETE', '/api/checklists/photos/:id', [BR], ({ db, user, params }) => CK.removePhoto(db, user, params.id));
 route('GET', '/api/scan', [BR, MGR, ACC, CFO, ADM, DRV], ({ db, user, query }) => DB.scanLookup(db, user, query));
 route('GET', '/api/admin/payments', [ADM], ({ db }) => PY.paymentSettings(db));
 route('PUT', '/api/admin/payments', [ADM], ({ db, user, body }) => PY.setPaymentSettings(db, user, body));

@@ -2364,6 +2364,75 @@ CREATE TABLE IF NOT EXISTS ms_slots (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
+-- Branch checklists (opening, closing, cleaning, food safety): the office writes the lists, each branch fills its
+-- lists once per business day (a day ends at 04:00 Riyadh). A line is a tick, or a number that must stay in a range
+-- (a fridge temperature); a line can ask for a photo. A line answered "Problem" can open a maintenance request.
+CREATE TABLE IF NOT EXISTS chk_templates (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_ar TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('OPENING','CLOSING','CLEANING','FOOD_SAFETY','OTHER')),
+  days TEXT NOT NULL DEFAULT '0123456',
+  all_branches INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  starts_on TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chk_template_branches (
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  PRIMARY KEY (template_id, branch_id)
+);
+CREATE TABLE IF NOT EXISTS chk_items (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  position INTEGER NOT NULL DEFAULT 0,
+  text_en TEXT NOT NULL,
+  text_ar TEXT,
+  answer TEXT NOT NULL DEFAULT 'CHECK' CHECK (answer IN ('CHECK','NUMBER')),
+  min_value REAL,
+  max_value REAL,
+  needs_photo INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_chk_items_tpl ON chk_items(template_id);
+CREATE TABLE IF NOT EXISTS chk_runs (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  run_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE')),
+  started_by INTEGER REFERENCES users(id),
+  started_at TEXT NOT NULL,
+  done_by INTEGER REFERENCES users(id),
+  done_at TEXT,
+  UNIQUE (template_id, branch_id, run_date)
+);
+CREATE INDEX IF NOT EXISTS ix_chk_runs_day ON chk_runs(run_date, branch_id);
+CREATE TABLE IF NOT EXISTS chk_answers (
+  id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES chk_runs(id),
+  item_id INTEGER NOT NULL REFERENCES chk_items(id),
+  result TEXT NOT NULL CHECK (result IN ('OK','FAIL','NA')),
+  value REAL,
+  note TEXT,
+  maint_job_id INTEGER REFERENCES maint_jobs(id),
+  answered_by INTEGER REFERENCES users(id),
+  answered_at TEXT NOT NULL,
+  UNIQUE (run_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS chk_photos (
+  id INTEGER PRIMARY KEY,
+  answer_id INTEGER NOT NULL REFERENCES chk_answers(id),
+  file_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
