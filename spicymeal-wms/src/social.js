@@ -392,7 +392,7 @@ function receiveInstagram(db, raw, signature, env = process.env) {
     const a = db.prepare("SELECT * FROM social_accounts WHERE platform='INSTAGRAM' AND active=1 AND external_id=?").get(String(en?.id ?? ''));
     if (!a) continue;
     for (const ch of Array.isArray(en.changes) ? en.changes.slice(0, 100) : []) {
-      const c = ch?.value;
+      const v = ch?.value, c = v && { ...v, id: v.comment_id || v.id }; // Unified login names it comment_id
       if (ch?.field !== 'comments' || !c?.id || typeof c.text !== 'string') continue;
       const m = igMsg(a, { ...c, timestamp: c.timestamp || en.time });
       if (c.parent_id) {

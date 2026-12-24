@@ -109,6 +109,16 @@ test('social: when Meta ends the access, the administrator is told once to conne
   assert.equal(Number(told()), 1);
 });
 
+test('social: a comment pushed by Unified login (comment_id) comes in, with its reply', () => {
+  const { db } = setup();
+  const hook = (value) => push(db, { object: 'instagram', entry: [{ id: '900', time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value }] }] });
+  const one = { from: { id: '7', username: 'cust' }, comment_id: 'c9', text: 'TEST open today?', media: { id: 'p' } };
+  assert.equal(hook(one).added, 1); assert.equal(hook(one).added, 0, 'once');
+  assert.equal(hook({ from: { id: '900', username: 'spicymeal' }, comment_id: 'r9', parent_id: 'c9', text: 'TEST yes', media: { id: 'p' } }).added, 1);
+  const t = db.prepare("SELECT id, status FROM social_threads WHERE external_id='c9'").get();
+  assert.equal(t.status, 'ANSWERED');
+});
+
 test('social: Google sign-in lists the places, and says when Google has not approved access', async () => {
   const { db, admin } = setup();
   const go = (f) => NET.finish(db, 'google', { code: 'c', state: new URL(NET.start(db, admin, 'GOOGLE', 'https://x/cb', ENV).url).searchParams.get('state') }, { fetchImpl: f, env: ENV });
