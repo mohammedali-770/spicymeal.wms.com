@@ -360,3 +360,229 @@ test('social AI: numbers and links must be in the facts', () => {
   assert.equal(SA.grounded('https://maps.app/x.', src), true);
   assert.equal(SA.grounded('see https://evil.example', src), false);
 });
+
+const K = require('../src/socialknow');
+test('social knowledge: marketing keeps the answers, the AI reads only the ones switched on, every change is logged', async () => {
+  const { db, admin, cfo, mkt } = setup();
+  assert.throws(() => K.knowledge(db, cfo), /administrator or marketing/);
+  assert.throws(() => K.saveEntry(db, mkt, null, { subject: 'NOPE', question: 'q', answer: 'a' }), /Choose a subject/);
+  assert.throws(() => K.saveEntry(db, mkt, null, { subject: 'DELIVERY', question: 'q', answer: ' ' }), /Write the answer/);
+  let d = K.saveEntry(db, mkt, null, { subject: 'DELIVERY', question: 'TEST do you deliver to Dammam?', answer: 'TEST yes, within 15 km of each branch' });
+  d = K.saveEntry(db, admin, null, { subject: 'JOBS', question: 'TEST how do I apply?', answer: 'TEST send your CV to jobs@example.test', active: false });
+  assert.equal(d.entries.length, 2);
+  const [del, job] = d.entries;
+  assert.match(SA.facts(db), /QUESTIONS AND ANSWERS\nDelivery\nQ: TEST do you deliver to Dammam\?\nA: TEST yes, within 15 km/);
+  assert.ok(!SA.facts(db).includes('jobs@example.test'), 'an entry that is switched off is not given to the AI');
+  assert.ok(SA.grounded('نعم ضمن 15 كم', SA.facts(db)), 'a number from the knowledge may be used in an answer');
+  d = K.saveEntry(db, mkt, del.id, { subject: 'DELIVERY', question: del.question, answer: 'TEST yes, within 20 km' });
+  assert.equal(d.entries[0].updated_by, 'TEST Marketing');
+  const said = db.prepare("SELECT summary details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id").all().map((x) => x.details);
+  assert.equal(said.length, 3); assert.match(said[2], /answer before: TEST yes, within 15 km/);
+  // a long answer is kept whole in the log when it is changed or removed
+  const long = `TEST ${'long answer '.repeat(110)}end-of-answer`;
+  const big = K.saveEntry(db, mkt, null, { subject: 'OTHER', question: 'TEST long?', answer: long }).entries.find((e) => e.question === 'TEST long?');
+  K.saveEntry(db, mkt, big.id, { subject: 'OTHER', question: 'TEST long?', answer: 'TEST short' });
+  assert.equal(JSON.parse(db.prepare("SELECT details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id DESC").get().details).before.answer, long);
+  K.removeEntry(db, mkt, big.id);
+  assert.equal(JSON.parse(db.prepare("SELECT details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id DESC").get().details).removed.answer, 'TEST short');
+  db.prepare("UPDATE social_knowledge SET checked_at='2026-01-01T00:00:00.000Z' WHERE id=?").run(job.id);
+  assert.ok(K.checkEntry(db, mkt, job.id).entries[1].checked_at > '2026-06-01');
+  assert.equal(K.removeEntry(db, mkt, job.id).entries.length, 1);
+  assert.match(db.prepare("SELECT summary details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id DESC").get().details, /removed.*jobs@example\.test/);
+  assert.throws(() => K.removeEntry(db, mkt, job.id), /not found/);
+  // the answer reaches Claude with the facts
+  aiOn(db, admin, 'DRAFT');
+  const calls = claude({ reply: 'نعم' });
+  push(db, dm('m1', 'TEST do you deliver?'));
+  await SA.run(db, { env: ENV });
+  assert.ok(JSON.stringify(calls[0].system).includes('within 20 km'));
+});
+
+test('social results: answered alone, handed over, and what became of the trial answers', async () => {
+  const { db, admin, cfo, mkt } = setup();
+  assert.throws(() => K.results(db, cfo), /administrator or marketing/);
+  assert.equal(K.results(db, mkt).total.total, 0);
+  const out = () => db.prepare('SELECT outcome, reason, draft, final FROM social_ai_log ORDER BY id').all();
+  const send = net({ '/900/messages': { message_id: 'o' } });
+  // trial: sent as written, changed first, and not used
+  aiOn(db, admin, 'DRAFT');
+  claude({ reply: 'أهلًا بك' });
+  for (const [i, from] of ['1', '2', '3'].entries()) push(db, dm(`m${i}`, 'TEST hello', { from }));
+  await SA.run(db, { env: ENV });
+  const [a, b, c] = db.prepare("SELECT * FROM social_threads WHERE ai_state='DRAFT' ORDER BY id").all();
+  await SOC.reply(db, mkt, a.id, { text: ' أهلًا  بك ' }, { fetchImpl: send, env: ENV });
+  await SOC.reply(db, mkt, b.id, { text: 'أهلًا بك، كيف نخدمك؟' }, { fetchImpl: net({ '/900/messages': { message_id: 'o2' } }), env: ENV });
+  SOC.update(db, mkt, c.id, { status: 'CLOSED' });
+  assert.deepEqual(out().map((x) => x.outcome), ['DRAFT_SAME', 'DRAFT_EDITED', 'DRAFT_DROPPED']);
+  assert.equal(out()[1].draft, 'أهلًا بك'); assert.equal(out()[1].final, 'أهلًا بك، كيف نخدمك؟');
+  // automatic: one answered alone, one complaint to a person, one that the AI was not sure of
+  SOC.saveSettings(db, admin, { ai_mode: 'AUTO' });
+  push(db, dm('m4', 'TEST hello', { from: '4' }));
+  await SA.run(db, { fetchImpl: net({ '/900/messages': { message_id: 'o4' } }), env: ENV });
+  claude({ reply: 'نعتذر', topic: 'QUALITY' });
+  push(db, dm('m5', 'TEST bad food', { from: '5' }));
+  await SA.run(db, { fetchImpl: net({ '/900/messages': { message_id: 'o5' } }), env: ENV });
+  claude({ action: 'person', reason: 'UNSURE', reply: '' });
+  push(db, dm('m6', 'TEST do you have a kids menu?', { from: '6' }));
+  await SA.run(db, { fetchImpl: net({ '/900/messages': { message_id: 'o6' } }), env: ENV });
+  assert.deepEqual(out().slice(3).map((x) => [x.outcome, x.reason]), [['AUTO_SENT', null], ['PERSON', 'COMPLAINT'], ['PERSON', 'UNSURE']]);
+  let r = K.results(db, mkt, { days: '7' });
+  assert.equal(r.days, 7);
+  assert.deepEqual(r.total, { alone: 1, person: 2, same: 1, edited: 1, dropped: 1, total: 6 });
+  assert.deepEqual(r.platforms.map((p) => [p.platform, p.total]), [['INSTAGRAM', 6]]);
+  assert.deepEqual(r.reasons.map((x) => [x.reason, x.n]).sort(), [['COMPLAINT', 1], ['UNSURE', 1]]);
+  assert.equal(r.weeks.length, 1); assert.equal(r.weeks[0].total, 6);
+  assert.ok(r.wait.ai != null && r.wait.people != null);
+  assert.ok(r.cost.period_micro > 0 && r.cost.month_micro >= r.cost.period_micro && r.cost.cap_usd > 0);
+  assert.equal(r.edits.length, 1); assert.equal(r.missing.length, 1); assert.match(r.missing[0].preview, /kids menu/);
+  // a person answers the handed-over question: the line still shows what the customer wrote, and the wait counts for the people
+  const six = T(db, "customer_ref='6'");
+  assert.equal(msgs(db, six.id).filter((m) => m.handover).length, 1, 'the "a colleague will answer" message is marked');
+  db.prepare("UPDATE social_messages SET at=? WHERE thread_id=? AND direction='IN'").run(ago(10 * MIN), six.id);
+  await SOC.reply(db, mkt, six.id, { text: 'نعم لدينا وجبة أطفال' }, { fetchImpl: net({ '/900/messages': { message_id: 'o7' } }), env: ENV });
+  r = K.results(db, mkt, { days: '7' });
+  assert.match(r.missing[0].preview, /kids menu/); assert.ok(r.wait.people >= 3, 'the person’s answer is timed from the customer’s message');
+  // read once, then gone from the lists
+  r = K.reviewed(db, mkt, r.edits[0].id, { days: '7' });
+  r = K.reviewed(db, mkt, r.missing[0].id, { days: '7' });
+  assert.equal(r.edits.length + r.missing.length, 0); assert.equal(r.total.total, 6);
+  assert.equal(K.results(db, mkt, { days: 'x' }).days, 28);
+});
+
+const LOOK = require('../src/sociallookup');
+const SMA = require('../src/smaclient');
+/** A made-up Spicy Meal app: answers a table's rows and keeps every address asked for. */
+function app(tables) {
+  const asked = [];
+  const fetchImpl = async (url) => { asked.push(decodeURIComponent(url)); const t = /\/rest\/v1\/(\w+)/.exec(url)[1]; return { ok: true, status: 200, headers: { get: () => null }, json: async () => tables[t] || [] }; };
+  return { client: SMA.client({ url: 'https://testref.supabase.co', key: 'test-key', fetchImpl }), asked };
+}
+test('social look-ups: on WhatsApp only, switched on by the administrator, and Claude is given the result only', async () => {
+  const { db, admin, mkt } = setup();
+  const APP_ENV = { ...ENV, SMA_SUPABASE_URL: 'https://testref.supabase.co', SMA_SERVICE_ROLE_KEY: 'test-key' };
+  assert.throws(() => SOC.saveSettings(db, mkt, { ai_lookups: true }), /Only the administrator/);
+  SOC.saveSettings(db, admin, { wa_on: true });
+  aiOn(db, admin, 'AUTO');
+  const v = (id, body) => ({ metadata: { phone_number_id: '111' }, contacts: [{ wa_id: '966500000001', profile: { name: 'TEST Cust' } }], messages: [{ id, from: '966500000001', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body } }] });
+  const placed = ago(40 * MIN);
+  const a = app({ profiles: [{ id: '11111111-2222-3333-4444-555555555555', loyalty_points: 340 }], branches: [{ id: 'b1', name_en: 'TEST Branch', name_ar: 'فرع تجريبي' }],
+    orders: [{ order_number: 'SM-2026-000777', status: 'out_for_delivery', order_type: 'delivery', created_at: placed, branch_id: 'b1' }] });
+  // switched off: Claude is not offered the look-up and nothing is read
+  let calls = claude({ action: 'person', reason: 'ORDER', reply: '' });
+  waHook(db, v('w1', 'TEST where is my order?'));
+  await SA.run(db, { fetchImpl: net({ '/111/messages': { messages: [{ id: 'wo0' }] } }), env: APP_ENV, lookClient: a.client });
+  assert.equal(a.asked.length, 0); assert.ok(!JSON.stringify(calls[0]).includes('lookup')); assert.equal(T(db).ai_state, 'PERSON');
+  // switched on: the look-up, then the answer from the record
+  SOC.saveSettings(db, admin, { ai_lookups: true });
+  SOC.update(db, mkt, T(db).id, { ai_hold: false });
+  calls = claude((req) => (JSON.stringify(req).includes('CUSTOMER RECORD') ? { reply: 'طلبك SM-2026-000777 في الطريق مع المندوب، ورصيدك 340 نقطة' } : { action: 'lookup', reply: '' }));
+  const f = net({ '/111/messages': { messages: [{ id: 'wo1' }] } });
+  await SA.run(db, { fetchImpl: f, env: APP_ENV, lookClient: a.client });
+  assert.equal(calls.length, 2);
+  assert.ok(a.asked[0].includes('phone_number=in.(966500000001,+966500000001,0500000001,500000001,00966500000001)'));
+  assert.ok(a.asked[1].includes('customer_id=eq.11111111-2222-3333-4444-555555555555'));
+  const second = JSON.stringify(calls[1]);
+  assert.ok(second.includes('Order SM-2026-000777: on the way with the driver') && second.includes('Loyalty points now: 340') && second.includes('TEST Branch'));
+  assert.ok(!second.includes('966500000001') && !second.includes('TEST Cust') && !second.includes('11111111-2222'), 'no number, name or account id goes to Claude');
+  assert.ok(!JSON.stringify(calls[1].output_config || calls[1]).includes('"lookup"'), 'the second question cannot ask for another look-up');
+  assert.equal(JSON.parse(f.calls[0].body).text.body, 'طلبك SM-2026-000777 في الطريق مع المندوب، ورصيدك 340 نقطة');
+  assert.equal(T(db).ai_state, 'SENT');
+  // a number that is not in the record is not sent
+  claude((req) => (JSON.stringify(req).includes('CUSTOMER RECORD') ? { reply: 'رصيدك 900 نقطة' } : { action: 'lookup', reply: '' }));
+  db.prepare('UPDATE social_threads SET last_out_at=?, last_at=?').run(ago(MIN), ago(MIN)); db.prepare("UPDATE social_messages SET at=? WHERE direction='OUT'").run(ago(MIN));
+  waHook(db, v('w2', 'TEST my points?'));
+  await SA.run(db, { fetchImpl: net(), env: APP_ENV, lookClient: a.client });
+  assert.equal(T(db).ai_reason, 'NUMBER');
+  // the app cannot be read: a person answers
+  SOC.update(db, mkt, T(db).id, { ai_hold: false });
+  claude({ action: 'lookup', reply: '' });
+  await SA.run(db, { fetchImpl: net(), env: APP_ENV, lookClient: { select: async () => { throw new Error('down'); } } });
+  assert.equal(T(db).ai_state, 'PERSON'); assert.equal(T(db).ai_reason, 'ORDER');
+  // never on Instagram, and never without the app connection
+  const ig = { platform: 'INSTAGRAM', kind: 'DM', customer_ref: '966500000001' }, wa = { platform: 'WHATSAPP', kind: 'DM', customer_ref: '966500000001' };
+  assert.equal(LOOK.usable(ig, true, APP_ENV), false); assert.equal(LOOK.usable(wa, true, ENV), false); assert.equal(LOOK.usable(wa, false, APP_ENV), false); assert.equal(LOOK.usable(wa, true, APP_ENV), true);
+  // two app accounts on one number, or none: nothing is told
+  assert.match(await LOOK.find('966500000001', { client: app({ profiles: [{ id: 'a' }, { id: 'b' }] }).client }), /More than one app account/);
+  assert.match(await LOOK.find('966500000001', { client: app({}).client }), /No Spicy Meal app account/);
+  assert.match(await LOOK.find('966500000001', { client: app({ profiles: [{ id: 'a', loyalty_points: 5 }] }).client }), /Loyalty points now: 5\nNo order in the app in the last 48 hours/);
+});
+
+test('social complaints: in a private chat the AI asks for the details, twice at most, then a person takes it with what was told', async () => {
+  const { db, admin, mkt } = setup();
+  assert.throws(() => SOC.saveSettings(db, mkt, { ai_intake: false }), /Only the administrator/);
+  SOC.saveSettings(db, admin, { wa_on: true });
+  aiOn(db, admin, 'AUTO');
+  const v = (id, body) => ({ metadata: { phone_number_id: '111' }, contacts: [{ wa_id: '966500000001', profile: { name: 'TEST Cust' } }], messages: [{ id, from: '966500000001', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body } }] });
+  const back = () => { db.prepare('UPDATE social_threads SET last_out_at=?, last_at=?').run(ago(MIN), ago(MIN)); db.prepare("UPDATE social_messages SET at=? WHERE direction='OUT'").run(ago(MIN)); };
+  // the first complaint: the question goes out, the conversation stays open, nobody is called yet
+  let calls = claude({ action: 'ask', topic: 'QUALITY', reply: 'نعتذر منك جدًا. أي فرع، ومتى كان الطلب؟', complaint: { when: '', what: 'الأكل بارد' } });
+  waHook(db, v('c1', 'TEST الأكل وصل بارد'));
+  let f = net({ '/111/messages': { messages: [{ id: 'co1' }] } });
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.ok(JSON.stringify(calls[0]).includes('"ask"') && JSON.stringify(calls[0]).includes('complaint'));
+  assert.equal(JSON.parse(f.calls[0].body).text.body, 'نعتذر منك جدًا. أي فرع، ومتى كان الطلب؟');
+  let t = T(db);
+  assert.equal(t.status, 'OPEN'); assert.equal(t.ai_state, 'ASKED'); assert.equal(t.intake_asks, 1); assert.equal(t.topic, 'QUALITY'); assert.equal(t.notified_at, null);
+  assert.deepEqual(SOC.thread(db, mkt, t.id).thread.intake, { when: null, what: 'الأكل بارد' });
+  assert.ok(db.prepare("SELECT 1 FROM ig_comments WHERE source=? AND topic='QUALITY'").get(`SOCIAL:${t.id}`), 'the complaint is in Marketing’s list from the start');
+  // the customer answers: a person takes it, with what was told and the branch
+  back();
+  claude({ action: 'person', reason: 'COMPLAINT', topic: 'QUALITY', branch: 'TEST Branch', reply: '', complaint: { when: 'أمس الساعة ٩ مساءً', what: 'الأكل بارد والبطاطس ناقصة' } });
+  waHook(db, v('c2', 'TEST فرع تجريبي أمس الساعة ٩'));
+  f = net({ '/111/messages': { messages: [{ id: 'co2' }] } });
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  t = T(db);
+  assert.equal(t.ai_state, 'PERSON'); assert.equal(t.ai_reason, 'COMPLAINT'); assert.equal(t.ai_hold, 1); assert.ok(t.notified_at);
+  assert.deepEqual(SOC.thread(db, mkt, t.id).thread.intake, { when: 'أمس الساعة ٩ مساءً', what: 'الأكل بارد والبطاطس ناقصة' });
+  assert.equal(JSON.parse(f.calls[0].body).text.body, SA.HANDOVER.ar);
+  // closing clears it; after two questions Claude is no longer offered a third
+  SOC.update(db, mkt, t.id, { status: 'CLOSED' });
+  assert.equal(T(db).intake_asks, 0); assert.equal(T(db).intake_note, null);
+  db.prepare('UPDATE social_threads SET intake_asks=2').run();
+  calls = claude({ action: 'ask', topic: 'SLOW', reply: 'نعتذر. أي فرع؟', complaint: { when: '', what: 'تأخير' } });
+  back();
+  waHook(db, v('c3', 'TEST تأخرتوا'));
+  await SA.run(db, { fetchImpl: net({ '/111/messages': { messages: [{ id: 'co3' }] } }), env: ENV });
+  assert.ok(!JSON.stringify(calls[0]).includes('"ask"')); assert.equal(T(db).ai_state, 'PERSON'); assert.equal(T(db).ai_reason, 'COMPLAINT');
+  // a question nobody answered for half an hour: a person is told
+  db.prepare("UPDATE social_threads SET ai_state='ASKED', ai_at=?, notified_at=NULL, ai_hold=0").run(ago(31 * MIN));
+  await SA.run(db, { fetchImpl: net(), env: ENV });
+  assert.equal(T(db).ai_state, 'PERSON'); assert.ok(T(db).notified_at);
+  // in the trial the question waits for a person's Send; switched off, a complaint goes straight to a person
+  SOC.update(db, mkt, T(db).id, { status: 'CLOSED' });
+  SOC.saveSettings(db, admin, { ai_mode: 'DRAFT' });
+  claude({ action: 'ask', topic: 'STAFF', reply: 'نعتذر منك. أي فرع ومتى؟', complaint: { when: '', what: 'موظف غير مهذب' } });
+  back();
+  waHook(db, v('c4', 'TEST الموظف غير مهذب'));
+  f = net();
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(T(db).ai_state, 'DRAFT'); assert.equal(T(db).ai_draft, 'نعتذر منك. أي فرع ومتى؟'); assert.equal(f.calls.length, 0);
+  SOC.update(db, mkt, T(db).id, { status: 'CLOSED' });
+  SOC.saveSettings(db, admin, { ai_intake: false });
+  calls = claude({ action: 'person', reason: 'COMPLAINT', topic: 'STAFF', reply: '' });
+  back();
+  waHook(db, v('c5', 'TEST الموظف غير مهذب'));
+  await SA.run(db, { fetchImpl: net(), env: ENV });
+  assert.ok(!JSON.stringify(calls[0]).includes('"ask"') && !JSON.stringify(calls[0]).includes('"complaint"')); assert.equal(T(db).ai_state, 'PERSON');
+});
+
+test('social answering hours: outside them the customer is told the hours, in their language', () => {
+  const { db, admin } = setup();
+  assert.throws(() => SOC.saveSettings(db, admin, { duty_from: '09:00', duty_to: '' }), /both hours/);
+  assert.throws(() => SOC.saveSettings(db, admin, { duty_from: '9', duty_to: '23:00' }), /09:00 and 23:00/);
+  assert.throws(() => SOC.saveSettings(db, admin, { duty_from: '09:00', duty_to: '09:00' }), /same/);
+  const at = (hhmm) => Date.parse(`2026-12-24T${hhmm}:00+03:00`);
+  assert.equal(SA.onDuty(SOC.settings(db), at('03:00')), true, 'no hours set: always');
+  SOC.saveSettings(db, admin, { duty_from: '09:00', duty_to: '23:30' });
+  const s = SOC.settings(db);
+  assert.equal(SA.onDuty(s, at('09:00')), true); assert.equal(SA.onDuty(s, at('23:29')), true); assert.equal(SA.onDuty(s, at('23:30')), false); assert.equal(SA.onDuty(s, at('08:59')), false);
+  assert.equal(SA.handover(s, 'مرحبا', at('12:00')), SA.HANDOVER.ar);
+  assert.equal(SA.handover(s, 'hello', at('02:00')), 'Thank you for writing to us. Our colleagues answer every day from 9:00 AM to 11:30 PM, and one of them will answer you then.');
+  assert.match(SA.handover(s, 'مرحبا', at('02:00')), /من 9:00 ص إلى 11:30 م/);
+  // hours that pass midnight
+  const night = { duty_from: '16:00', duty_to: '02:00' };
+  assert.equal(SA.onDuty(night, at('01:30')), true); assert.equal(SA.onDuty(night, at('03:00')), false); assert.equal(SA.onDuty(night, at('17:00')), true);
+  assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE action='SOCIAL_SETTINGS' AND summary LIKE '%from 09:00 to 23:30%'").get());
+  SOC.saveSettings(db, admin, { duty_from: '', duty_to: '' });
+  assert.equal(SOC.settings(db).duty_from, '');
+});

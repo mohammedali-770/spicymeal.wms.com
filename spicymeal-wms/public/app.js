@@ -163,7 +163,7 @@ const ROUTES = {
   HR_MANAGER: { home: HrHome, account: Account },
   EMPLOYEE: { home: MeClock, account: Account },
   CASH_COLLECTOR: { home: CashCollect, account: Account },
-  MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, 'social/connections': SocialConnections, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens, account: Account },
+  MARKETING: { home: Customers, customers: Customers, 'customers/campaign/:id': CustomerCampaign, instagram: Instagram, 'social/connections': SocialConnections, 'social/knowledge': SocialKnowledge, 'social/results': SocialResults, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens, account: Account },
   GR_OFFICER: { account: Account }, // its screens come from grRoutes (gov.js)
   ADMIN: { 'staff/schedules': StaffSchedules, 'staff/schedules/import': ScheduleImport, 'staff/schedules/build': ScheduleBuild, 'staff/schedules/:id/print': SchedulePrint, 'staff/schedules/:id': ScheduleView, staff: Staff, 'staff/new': StaffForm, 'staff/import': StaffImport, 'staff/imports': StaffImports, 'staff/check': StaffCheck, 'staff/places': StaffPlaces, 'staff/place': StaffPlace, 'staff/rules': StaffRules, 'staff/facts-import': StaffFactsImport, 'staff/:id/facts': StaffFacts, 'staff/:id/edit': StaffForm, 'staff/:id': StaffDetail, recurring: Recurring, 'recurring/new': RecurringForm, 'recurring/:id': RecurringDetail, 'recurring/:id/edit': RecurringForm, 'due-payments': DuePayments, 'due-payments/:id': DuePaymentDetail, 'change-requests': ChangeRequests, bank: BankLines, 'bank/import': BankImport, 'bank/imports': BankImports, 'bank/imports/:id': BankImports, 'bank/reconciliation': BankReconcile, 'bank/accounts': BankAccounts, 'bank/lines/:id': BankLine, 'pay-dashboard': PayDashboard, 'pay-reports': PayReports, 'pay-calendar': PayCalendar, 'pay-alerts': PayAlerts, 'cost-centers': CostCenters, 'cost-centers/import': CostCenterImport, 'cost-centers/imports': CostCenterImports, 'cost-centers/imports/:id': CostCenterImports, 'expense-categories': ExpenseCategories, home: AdminHome, dashboard: OwnerDashboard, scorecard: BranchScorecard, requests: Requests, 'requests/:id': RequestDetail, po: PurchaseOrders, 'po/:id': PODetail, quotes: Quotes, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, losses: LossesReport, 'branch-stock': BranchStockReport, recipes: Recipes, 'yield-check': YieldCheck, users: AdminUsers, branches: AdminBranches, items: AdminItems, settings: AdminSettings, account: Account },
 };
@@ -188,7 +188,7 @@ ROUTES.CFO = { ...FIN_ROUTES, dashboard: OwnerDashboard };
 ROUTES.CFO.lazywait = TillSales;
 // Customer insights and WhatsApp campaign levels: the administrator, marketing and (numbers masked) the CFO
 for (const r of ['CFO', 'ADMIN']) Object.assign(ROUTES[r], { customers: Customers, 'customers/campaign/:id': CustomerCampaign });
-Object.assign(ROUTES.ADMIN, { instagram: Instagram, 'social/connections': SocialConnections, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens });
+Object.assign(ROUTES.ADMIN, { instagram: Instagram, 'social/connections': SocialConnections, 'social/knowledge': SocialKnowledge, 'social/results': SocialResults, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens });
 ROUTES.ADMIN.lazywait = TillSales;
 ROUTES.CFO['delivery-drivers'] = DeliveryDrivers;
 ROUTES.ADMIN['delivery-drivers'] = DeliveryDrivers;
