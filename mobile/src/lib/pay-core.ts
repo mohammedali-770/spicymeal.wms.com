@@ -26,10 +26,10 @@ export interface PrRow {
   id: number; number: string; status: string; subtotal_h: number; vat_h: number; total_h: number; due_date: string | null; created_at: string; paid_date: string | null;
   payment_ref: string | null; paid_from: string | null; needs_owner: number | boolean; owner_approved_at: string | null; supplier_name: string; created_by_name: string; invoices: number;
 }
-export interface Supplier { id: number; supplier_name: string; active: number | boolean; iban: string | null; bank_name?: string | null; payment_terms_days: number | null; contact_name?: string | null; phone?: string | null; email?: string | null; address?: string | null; cr_number?: string | null; vat_number?: string | null }
+export interface Supplier { id: number; supplier_name: string; active: number | boolean; iban: string | null; bank_name?: string | null; payment_terms_days: number | null; payment_terms_day?: number | null; contact_name?: string | null; phone?: string | null; email?: string | null; address?: string | null; cr_number?: string | null; vat_number?: string | null }
 export interface Company { company_name: string; vat_rate_bp: number; bank_accounts?: { bank: string | null; iban: string | null }[] }
-export interface PayableReceipt { id: number; received_date: string; invoice_no: string | null; source_name: string; source_code: string; total_h: number | null; unpriced: number; ready: boolean }
-export interface PayableJob { id: number; number: string; done_at: string | null; invoice_no: string | null; title: string; location_name: string; bill_state: string; cost_h: number | null; ready: boolean }
+export interface PayableReceipt { id: number; received_date: string; invoice_no: string | null; source_name: string; source_code: string; total_h: number | null; unpriced: number; ready: boolean; due_date?: string | null }
+export interface PayableJob { id: number; number: string; done_at: string | null; invoice_no: string | null; title: string; location_name: string; bill_state: string; cost_h: number | null; ready: boolean; due_date?: string | null }
 // an invoice owed from before the books started: its amount already includes VAT
 export interface OpeningInvoice { id: number; invoice_no: string; invoice_date: string; due_date: string | null; amount_h: number }
 export interface OpeningRow extends OpeningInvoice { supplier_id: number; supplier_name: string; due_from_terms: boolean; state: string; request_id: number | null; request_number: string | null }
@@ -38,7 +38,7 @@ export interface OpeningBalances {
   by_supplier: { supplier_id: number; supplier_name: string; invoices: number; total_h: number; paid_h: number }[]; maybe_twice: { supplier_id: number; supplier_name: string; deliveries: number }[];
 }
 export interface PayableReturn { id: number; adj_date: string; quantity: number; item_code: string; item_name: string; item_name_ar?: string | null; amount_h: number | null }
-export interface PayableAsset { id: number; code: string; name: string; acquired_date: string; invoice_no: string | null; amount_h: number; ready: boolean }
+export interface PayableAsset { id: number; code: string; name: string; acquired_date: string; invoice_no: string | null; amount_h: number; ready: boolean; due_date?: string | null }
 export interface PrLine { item_code: string; item_name: string; item_name_ar?: string | null; unit: string | null; quantity: number; unit_cost_h: number; amount_h: number }
 export interface Pr extends PrRow {
   supplier: Supplier; company: Company; add_vat: number | boolean; vat_rate_bp: number; notes: string | null;
@@ -93,6 +93,11 @@ export function requestTotal(amounts: number[], vatBp: number, addVat: boolean, 
   const vat = addVat ? Math.round((goods * vatBp) / 10000) : 0, sub = goods + equipment;
   return { sub, vat, total: sub + vat };
 }
+// A supplier's payment terms as shown: [words, number], for t(words, { n }).
+export const termsText = (s: { payment_terms_days?: number | null; payment_terms_day?: number | null }): [string, { n: number }] | null =>
+  (s.payment_terms_day ? [s.payment_terms_day === 1 ? 'Start of the next month' : 'Day {n} of the next month', { n: s.payment_terms_day }] : s.payment_terms_days != null ? ['{n} days', { n: s.payment_terms_days }] : null);
+// The due date of a request to a supplier paid on a day of the next month: the first of its invoices to fall due.
+export const firstDue = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? '';
 export const acctLabel = (a: { bank: string | null; iban: string | null }) => [a.bank, a.iban].filter(Boolean).join(' · ');
 export const ibanSpaced = (iban: string) => iban.replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim();
 export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };

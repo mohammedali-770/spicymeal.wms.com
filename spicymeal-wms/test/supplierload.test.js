@@ -184,3 +184,38 @@ test('opening invoices: nothing changes once the month is closed', () => {
   assert.throws(() => SPL.removeOpening(db, acc, SPL.openInvoices(db)[0].id), /closed/);
   assert.equal(SPL.listOpening(db, acc).closed, true);
 });
+
+test('payment terms: a day of the next month, typed or from the file, gives the due dates', () => {
+  const { db, acc, cfo, sup } = setup();
+  assert.deepEqual(['2026-12-03', '2027-01-31', '2026-01-15'].map((d) => S.dueFrom(d, { payment_terms_day: 20 })), ['2027-01-20', '2027-02-20', '2026-02-20']);
+  assert.equal(S.dueFrom('2027-01-31', { payment_terms_day: 31 }), '2027-02-28', 'a short month: its last day');
+  assert.equal(S.dueFrom('2026-12-31', { payment_terms_day: 1 }), '2027-01-01');
+  assert.equal(S.dueFrom('2026-12-03', { payment_terms_days: 0 }), '2026-12-03');
+  assert.equal(S.dueFrom('2026-12-03', {}), null);
+  const texts = { 'تاريخ 20من الشهر الجديد': 20, 'بداية الشهر الجديد': 1, '20 of next month': 20, 'Day 20 of the next month': 20, 'Start of the next month': 1, 'يوم ٢٠ من الشهر التالي': 20, 'the 5th of next month': 5 };
+  const rows = Object.keys(texts).map((terms, i) => ({ supplier_name: `Firm${i} Name${i}${i}${i}`, payment_terms_days: terms }));
+  const r = SPL.importSuppliers(db, acc, { rows: rows.map((x) => ({ ...x, use: 'new' })), commit: true });
+  assert.deepEqual(r.rows.map((x) => [x.action, x.values.payment_terms_day, x.values.payment_terms_days]), Object.values(texts).map((d) => ['ADD', d, null]));
+  assert.equal(SPL.importSuppliers(db, acc, { rows }).counts.SAME, rows.length);
+  for (const t of ['احيانا تاريخ 20واحيانا وقت وصلوا الكشف', '45 of next month', 'when the statement comes']) assert.equal(SPL.importSuppliers(db, acc, { rows: [{ supplier_name: 'Other', payment_terms_days: t }] }).rows[0].action, 'PROBLEM', t);
+  // one replaces the other; both at once is refused; an old phone app that knows only days does not wipe the day
+  const a = sup('TEST A', { payment_terms_day: 20 }), get = () => { const s = db.prepare('SELECT payment_terms_days d, payment_terms_day m FROM suppliers WHERE id=?').get(a); return [s.d, s.m]; };
+  F.saveSupplier(db, acc, a, { payment_terms_days: null });
+  assert.deepEqual(get(), [null, 20]);
+  F.saveSupplier(db, acc, a, { payment_terms_days: '30' });
+  assert.deepEqual(get(), [30, null]);
+  assert.throws(() => F.saveSupplier(db, acc, a, { payment_terms_days: '30', payment_terms_day: '20' }), /Choose one/);
+  assert.throws(() => F.saveSupplier(db, acc, a, { payment_terms_day: '32' }), /1 to 31/);
+  F.saveSupplier(db, acc, a, { payment_terms_day: '20' });
+  assert.deepEqual(get(), [null, 20]);
+  // the calendar, and the request: due by the oldest invoice, whatever the day the request is made
+  const wm = db.prepare("SELECT * FROM users WHERE role='WAREHOUSE_MANAGER'").get(), item = db.prepare('SELECT id FROM items WHERE warehouse_id=1 LIMIT 1').get().id;
+  const rec = (date, no) => { const id = S.supplierReceipt(db, wm, { supplier_id: a, date, invoice_no: no, lines: [{ item_id: item, quantity: 1 }] }).id; F.updateSupplierInvoice(db, acc, id, { lines: [{ item_id: item, unit_price: '10' }] }); F.setInvoiceMatched(db, acc, id, { matched: true }); return id; };
+  const old = rec(OLD, 'P1'), fresh = rec(T, 'P2'), due = S.dueFrom(OLD, { payment_terms_day: 20 });
+  assert.equal(PY.payables(db, acc).rows.find((x) => x.ref === 'P1').due_date, due);
+  assert.equal(F.payableReceipts(db, acc, { supplier_id: a }).find((x) => x.id === old).due_date, due);
+  const pr = F.createPaymentRequest(db, acc, { supplier_id: a, receipt_ids: [old, fresh] });
+  assert.equal(pr.due_date, due);
+  assert.equal(F.getPaymentRequest(db, cfo, pr.id).supplier.payment_terms_day, 20);
+  assert.equal(SA.getSupplierAccount(db, acc, a).supplier.payment_terms_day, 20);
+});
