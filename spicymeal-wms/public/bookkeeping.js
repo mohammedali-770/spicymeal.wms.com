@@ -204,8 +204,9 @@ async function CustInvoiceView(main, { id }) {
   const i = await GET(`/api/ar/invoices/${id}`);
   const credit = i.kind === 'CREDIT';
   main.innerHTML = head(`<span data-noi18n>${esc(i.number)}</span>`, `<span>${credit ? 'Credit note' : 'Customer invoice'}</span> · <span data-noi18n>${esc(i.customer_name)}</span>${i.status === 'CANCELLED' ? ' · <span class="badge b-DRAFT">Cancelled</span>' : ''}`,
-    `${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a><button class="btn primary" data-print>Print / PDF</button>`) + `<div class="stack">
+    `${i.can.return_goods ? '<button class="btn" id="ci-ret">Return goods</button>' : ''}${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a><button class="btn primary" data-print>Print / PDF</button>`) + `<div class="stack">
     ${i.status === 'CANCELLED' ? `<div class="note bad"><span>Cancelled</span>: <span data-noi18n>${esc(i.cancel_reason || '')}</span></div>` : ''}
+    ${i.sale ? `<div class="note no-print"><span>Goods sold from stock:</span> <a href="#/direct-sales/${i.sale.id}" data-noi18n>${esc(i.sale.number)}</a> ${srcTag(i.sale.source_code, i.sale.source_name)}</div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(i.company, credit ? 'Credit note' : 'Invoice', `<div class="code" data-noi18n>${esc(i.number)}</div><div data-noi18n>${fmtDate(i.invoice_date)}</div>`)}
       <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(i.customer_name)}</b>${i.customer.vat_number ? `<div data-noi18n>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer.address ? `<div class="muted" data-noi18n>${esc(i.customer.address)}</div>` : ''}</div>
         <div>${credit ? `<div class="k">Against invoice</div><a href="#/cust-invoices/${i.credit_of}" data-noi18n>${esc(i.credit_of_number || '')}</a>` : `<div class="k">Due</div><b data-noi18n>${fmtDate(i.due_date)}</b>`}${i.einvoice_no ? `<div class="k">E-invoice number</div><div><span class="code" data-noi18n>${esc(i.einvoice_no)}</span></div>` : ''}${i.branch_name ? `<div class="k">Branch</div><div data-noi18n>${esc(i.branch_name)}</div>` : ''}</div></div></div>
@@ -223,6 +224,7 @@ async function CustInvoiceView(main, { id }) {
   clickRows(main);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#ci-x', async () => { const why = await modal({ title: 'Cancel this invoice?', input: 'Reason (required)', ok: 'Cancel invoice', okClass: 'danger' }); if (why) busy($('#ci-x', main), async () => { await api('POST', `/api/ar/invoices/${id}/cancel`, { reason: why }); toast('Cancelled'); router(); }); });
+  bind('#ci-ret', () => dsReturnForm(i));
   bind('#ci-cn', () => formModal({ title: 'Credit note', note: `<div class="note"><span>Lowers what is owed on</span> <b data-noi18n>${esc(i.number)}</b> <span>(at most</span> <span data-noi18n>${sar(i.open_h)}</span>).</div>`,
     fields: [{ name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'description', label: 'Description', required: true, value: 'Returned / discount' }, { name: 'quantity', label: 'Quantity', value: '1' },
       { name: 'unit_price', label: 'Amount before VAT (SAR)', required: true, attrs: 'inputmode="decimal"' }, { name: 'vat_rate', label: 'VAT %', value: String((i.lines[0]?.vat_rate_bp ?? 1500) / 100) }, { name: 'einvoice_no', label: 'E-invoice number' }, { name: 'reason', label: 'Why', required: true, full: true }],

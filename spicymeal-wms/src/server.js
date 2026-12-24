@@ -38,6 +38,7 @@ const GL = require('./ledger');
 const GR = require('./glreports');
 const PC = require('./pettycash');
 const AR = require('./receivables');
+const DS = require('./directsales');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const CO = require('./costing');
@@ -542,6 +543,18 @@ route('GET', '/api/ar/receipts', BOOKS, ({ db, user, query }) => AR.listReceipts
 route('POST', '/api/ar/receipts', [ACC], ({ db, user, body }) => AR.addReceipt(db, user, body));
 route('POST', '/api/ar/receipts/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelReceipt(db, user, params.id, body));
 route('GET', '/api/ar/aging', BOOKS, ({ db, user, query }) => AR.aging(db, user, query));
+// goods sold straight from the warehouse or factory: the manager records, the CFO sets and approves prices, accounts invoice
+const SELLERS = [MGR, ACC, CFO, ADM];
+route('GET', '/api/selling-prices', BOOKS, ({ db, user }) => DS.listPrices(db, user));
+route('POST', '/api/selling-prices', [CFO], ({ db, user, body }) => DS.setPrices(db, user, body));
+route('GET', '/api/selling-prices/:id', BOOKS, ({ db, user, params }) => DS.priceHistory(db, user, params.id));
+route('GET', '/api/direct-sales', SELLERS, ({ db, user, query }) => DS.listSales(db, user, query));
+route('POST', '/api/direct-sales', [MGR], ({ db, user, body }) => DS.createSale(db, user, body));
+route('GET', '/api/direct-sales/options', [MGR], ({ db, user }) => DS.options(db, user));
+route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getSale(db, user, params.id));
+route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
+route('POST', '/api/direct-sales/:id/invoice', [ACC], ({ db, user, params, body }) => DS.invoiceSale(db, user, params.id, body));
 // fixed assets and their monthly depreciation
 route('GET', '/api/assets', BOOKS, ({ db, user, query }) => FX.listAssets(db, user, query));
 route('POST', '/api/assets', [ACC], ({ db, user, body }) => FX.createAsset(db, user, body));
