@@ -192,13 +192,26 @@ async function lwReport(main, q, top) {
   f.onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); location.hash = `#/lazywait?${qs({ tab: 'report', ...v })}`; };
 }
 
+// ───────────────────────── how the sales arrive by themselves ─────────────────────────
+function lwAutoCard(a) {
+  const day = (d) => `<span data-noi18n>${fmtDate(d)}</span>`;
+  const admin = state.me?.role === 'ADMIN';
+  return `<div class="card card-b stack" id="lw-auto"><h3 style="margin:0">Automatic from LazyWait</h3>
+    ${a.connected ? '<div class="muted">Each branch’s sales and till closings come in by themselves the next morning, from 05:30. Today’s sales are not here yet. Use a file only for a day that is missing.</div>'
+      : `<div class="note warn"><span>LazyWait is not connected, so no sales come in by themselves.</span> ${admin ? '<a href="#/settings">Connect LazyWait in Settings</a>' : '<span>The administrator connects it in Settings.</span>'}</div>`}
+    ${a.last_day ? `<div><span>Latest day brought in</span>: ${day(a.last_day)}</div>` : a.connected && !a.error ? '<div>The first days are being read now. This can take an hour or two.</div>' : ''}
+    ${a.connected && a.reading ? `<div class="muted"><span>Reading now</span>: ${day(a.reading)}</div>` : ''}
+    ${a.missing.map((m) => (m.error ? `<div class="note warn"><span>This day could not be brought in and will be tried again</span>: ${day(m.date)} · <span data-noi18n>${esc(m.error)}</span></div>` : `<div class="note warn"><span>Some branches could not be read and will be tried again</span>: ${day(m.date)} · <span data-noi18n>${esc(m.branches.join(', '))}</span></div>`)).join('')}
+    ${a.connected && a.error ? `<div class="note warn"><span>The last try did not work</span> (${day(String(a.error.at).slice(0, 10))}): <span data-noi18n>${esc(a.error.message)}</span></div>` : ''}</div>`;
+}
+
 // ───────────────────────── bringing in a file ─────────────────────────
 async function lwImport(main, top) {
   const st = { data: null, file: null, res: null };
-  const imports = await GET('/api/lazywait/imports');
+  const [imports, auto] = await Promise.all([GET('/api/lazywait/imports'), GET('/api/lazywait/automatic')]);
   const draw = () => {
     const r = st.res, s = r?.summary;
-    main.innerHTML = top + `<div class="stack">
+    main.innerHTML = top + `<div class="stack">${lwAutoCard(auto)}
       <div class="card card-b stack"><h3 style="margin:0"><span data-noi18n>1 · </span><span>Choose the file</span></h3>
         <div class="row nowrap"><label class="btn">${st.file ? 'Choose another file' : 'Choose a file'}<input type="file" id="lwfile" hidden accept=".json,application/json"></label>
           ${st.file ? `<b data-noi18n style="overflow-wrap:anywhere">${esc(st.file)}</b>` : '<span class="muted">No file chosen yet</span>'}</div>

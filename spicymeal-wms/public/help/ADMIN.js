@@ -1255,6 +1255,20 @@ H("lazywait", "CFO ADMIN", {
     ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.","كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]
   ],
 });
+H("locate", "ACCOUNTANT CFO ADMIN", {
+  title: ["Locate Invoices","فواتير لوكيت"],
+  what: ["What the Locate app charges each branch every month, as a share of sales, and where it charged more than it should.","ما يحسبه تطبيق لوكيت على كل فرع كل شهر كنسبة من المبيعات، وأين حسب أكثر مما يجب."],
+  steps: [
+    ["Press **Add invoices** and choose the PDFs from Locate, all branches at once. Check the branch of each, then **Save invoices**.","اضغط **إضافة فواتير** واختر ملفات PDF من لوكيت لكل الفروع معًا. تأكد من فرع كل فاتورة ثم اضغط **حفظ الفواتير**."],
+    ["Read the **Share of sales** column: everything Locate charged, against the orders before VAT.","اقرأ عمود **النسبة من المبيعات**: كل ما حسبه لوكيت مقارنة بالطلبات قبل الضريبة."],
+    ["Open an invoice to see what is **Overcharged** and what **To ask Locate**. After asking, press **Follow up**.","افتح الفاتورة لترى ما هو **محسوب بالزيادة** و**أسئلة للوكيت**. بعد السؤال اضغط **متابعة**."],
+    ["The CFO or the administrator saves the agreed percentages under **The deal with Locate**.","يحفظ المدير المالي أو مدير النظام النسب المتفق عليها تحت **الاتفاق مع لوكيت**."]
+  ],
+  tips: [
+    ["Without a saved deal, a rate is compared with the invoice before and with the other branches.","بدون اتفاق محفوظ تُقارن النسبة بالفاتورة السابقة وبالفروع الأخرى."],
+    ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
+  ],
+});
 H("customers", "MARKETING ADMIN CFO", {
   title: ["Customers & Campaigns","العملاء والحملات"],
   what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
@@ -1267,6 +1281,23 @@ H("customers", "MARKETING ADMIN CFO", {
   ],
   tips: [
     ["Numbers are masked. Only the administrator and marketing can show one, and every time is logged.","الأرقام مخفية جزئيًا. فقط المدير والتسويق يمكنهم إظهار رقم، وكل مرة تُسجَّل."]
+  ],
+});
+H("social", "MARKETING ADMIN", {
+  title: ["Customer Inbox","رسائل العملاء"],
+  what: ["Customers' chats, comments and reviews from Instagram, Google Maps and WhatsApp in one list. The AI prepares the simple answers, and a person answers the rest.","محادثات العملاء وتعليقاتهم وتقييماتهم من إنستغرام وخرائط جوجل وواتساب في قائمة واحدة. يُعد الذكاء الاصطناعي الردود البسيطة، ويرد الموظف على الباقي."],
+  steps: [
+    ["Open **Waiting**: the conversations that have no answer yet.","افتح **قيد الانتظار**: المحادثات التي لم يُرد عليها بعد."],
+    ["Start with **Needs a person**: complaints, low ratings, refunds, order problems, and anything the AI was not sure of. The reason is written above the reply box.","ابدأ بـ **يحتاج إلى موظف**: الشكاوى والتقييمات المنخفضة واسترجاع المبالغ ومشاكل الطلبات وكل ما لم يتأكد منه الذكاء الاصطناعي. السبب مكتوب فوق مربع الرد."],
+    ["**AI answers**: the AI wrote the answer. Read it, change it if needed, then press **Send**.","**ردود جاهزة**: كتب الذكاء الاصطناعي الرد. اقرأه وعدّله إن لزم ثم اضغط **إرسال**."],
+    ["Choose the **Subject** and the **Branch** of a complaint, so it is counted under **Marketing**, **All complaints**.","اختر **الموضوع** و**الفرع** للشكوى حتى تُحسب في **التسويق** ضمن **كل الشكاوى**."],
+    ["Answer a complaint in a comment with **Reply privately**. A comment can get one private reply, within 7 days.","رُدّ على الشكوى المكتوبة في تعليق بـ **رد خاص للعميل**. لكل تعليق رد خاص واحد خلال 7 أيام."],
+    ["Press **Close** when nothing more is needed. If the customer writes again, the conversation comes back by itself.","اضغط **إغلاق** عندما لا يلزم شيء آخر. إذا كتب العميل مجددًا عادت المحادثة وحدها."],
+    ["**Facts for the AI**: write what customers often ask about. The AI answers only from what is written there, the menu, the branches and the offers.","**معلومات للذكاء الاصطناعي**: اكتب ما يسأل عنه العملاء كثيرًا. لا يجيب الذكاء الاصطناعي إلا مما كُتب هناك ومن القائمة والفروع والعروض."]
+  ],
+  tips: [
+    ["In a chat, Instagram and WhatsApp allow a reply only within 24 hours of the customer's last message.","في المحادثات الخاصة لا يسمح إنستغرام وواتساب بالرد إلا خلال 24 ساعة من آخر رسالة للعميل."],
+    ["Everyone can read a reply to a comment or a review. Never write a customer's number or order there.","الرد على التعليق أو التقييم يقرؤه الجميع. لا تكتب فيه رقم العميل أو تفاصيل طلبه."]
   ],
 });
 H("instagram", "MARKETING ADMIN", {
@@ -1435,7 +1466,7 @@ H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
   steps: [
     ["Decide the requests that are still waiting for the month.","اتخذ قرار الطلبات التي ما زالت بانتظار القرار لهذا الشهر."],
     ["Press **Close month**. Attendance, fixes and leave for that month then stay as they are.","اضغط **إقفال الشهر**. يبقى بعدها حضور ذلك الشهر وتصحيحاته وإجازاته كما هي."],
-    ["A mistake? **Reopen month** works until accounts have the payroll.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى الحسابات."]
+    ["A mistake? **Reopen month** works until the payroll is with the CFO.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى المدير المالي."]
   ],
   tips: [],
 });

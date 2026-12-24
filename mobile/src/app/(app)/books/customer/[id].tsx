@@ -57,7 +57,7 @@ export default function CustomerStatementScreen() {
             <Card bodyStyle={{ paddingVertical: 0 }}>
               <View style={{ paddingVertical: space.sm }}><AmtRow label={t('Balance brought forward')} values={[s.opening_h]} bold /></View>
               {s.moves.map((m) => (
-                <Line key={`${m.kind}${m.id}`} onPress={m.kind === 'RECEIPT' ? undefined : () => router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(m.id) } })}
+                <Line key={`${m.kind}${m.id}`} onPress={m.kind === 'RECEIPT' || m.kind === 'REFUND' ? undefined : () => router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(m.id) } })}
                   title={`${t(ST_KIND[m.kind] ?? m.kind)} · ${m.ref}`} sub={[fmtDate(m.date), m.einvoice_no, m.reference].filter(Boolean).join(' · ')}
                   right={<View style={{ alignItems: 'flex-end' }}><T weight="700" color={m.amount_h < 0 ? color.ok : color.ink}>{amt(m.amount_h)}</T><T size="xs" muted>{amt(m.balance_h)}</T></View>} />
               ))}
