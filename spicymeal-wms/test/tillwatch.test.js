@@ -51,6 +51,8 @@ test('tills and licences: a till that sold lately and went quiet is listed, a br
   const o = W.overview(db, who(db, 'CFO'), { nowMs: NOW });
   assert.deepEqual(o.tills.map((t) => `${t.branch_name === b1.branch_name ? 1 : 2}${t.letter}:${t.state}${t.einvoice_ready ? ':ready' : ''}`),
     [...(b1.branch_name < b2.branch_name ? ['1A:in_use:ready', '1B:quiet', '1C:training', '1D:not_linked', '1E:idle', '2A:quiet'] : ['2A:quiet', '1A:in_use:ready', '1B:quiet', '1C:training', '1D:not_linked', '1E:idle'])]);
+  // the till's link to ZATCA comes in Branch POS's own words
+  assert.deepEqual([...new Set(o.tills.map((t) => `${t.zatca_status}:${t.einvoice_ready}`))].sort(), ['NONE:false', 'READY:true']);
   assert.deepEqual(o.counts, { issues: 2, urgent: 1, tills_in_use: 1, tills_quiet: 2, einvoices_bad: 0, licences_soon: 0 });
   assert.equal(o.issues[0].rule, 'BRANCH_DARK');
   assert.equal(o.issues[0].title_en, `No till at ${b2.branch_name} has reached the ERP for 3 days`);

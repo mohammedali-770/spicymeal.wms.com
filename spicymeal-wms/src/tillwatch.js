@@ -37,7 +37,9 @@ const arInvoices = (n) => (n === 1 ? 'فاتورة إلكترونية واحدة
  *         quiet (sold in the last 30 days and has not reached the ERP for 3 days or more) · idle (anything else). */
 function tills(db, nowMs = Date.now()) {
   const sold = new Map(db.prepare('SELECT terminal_id, max(created_at) at FROM pos_orders WHERE training=0 GROUP BY terminal_id').all().map((r) => [r.terminal_id, r.at]));
-  const ready = new Set(db.prepare("SELECT terminal_id FROM pos_zatca_units WHERE status='READY'").all().map((r) => r.terminal_id));
+  // the till's link to ZATCA, in Branch POS's own words (NONE, COMPLIANCE, READY)
+  const unit = new Map();
+  for (const r of db.prepare('SELECT terminal_id, status FROM pos_zatca_units').all()) if (r.status === 'READY' || !unit.has(r.terminal_id)) unit.set(r.terminal_id, r.status);
   const age = (t) => (t ? Math.floor((nowMs - Date.parse(t)) / DAY) : null);
   return db.prepare(`SELECT t.id, t.branch_id, t.name, t.letter, t.training, t.key_hash, t.paired_at, t.last_seen_at, b.branch_name
       FROM pos_terminals t JOIN branches b ON b.id=t.branch_id WHERE t.active=1 ORDER BY b.branch_name, t.letter`).all().map((t) => {
@@ -45,7 +47,7 @@ function tills(db, nowMs = Date.now()) {
     const lately = soldAge != null && soldAge <= IN_USE_DAYS;
     const state = t.training ? 'training' : !t.key_hash ? 'not_linked' : seen != null && seen < QUIET_DAYS ? 'in_use' : lately ? 'quiet' : 'idle';
     return { id: t.id, branch_id: t.branch_id, branch_name: t.branch_name, name: t.name, letter: t.letter, training: !!t.training, linked: !!t.key_hash,
-      last_seen_at: t.last_seen_at, last_sale_at: lastSale, einvoice_ready: ready.has(t.id), state, days_unseen: seen, sold_lately: lately };
+      last_seen_at: t.last_seen_at, last_sale_at: lastSale, zatca_status: unit.get(t.id) || 'NONE', einvoice_ready: unit.get(t.id) === 'READY', state, days_unseen: seen, sold_lately: lately };
   });
 }
 

@@ -621,10 +621,10 @@ Marketing → Menu Screens.
   that have not sold lately are never listed.
 - **Told once.** The administrator and the CFO get one notification for each new line, and again when a warning becomes
   urgent. The check runs every hour and after every change to the licence list.
-- **Tills** by branch: last time the till reached the ERP, last real sale, whether it is set up for e-invoices, and its
+- **Tills** by branch: last time the till reached the ERP, last real sale, its link to ZATCA, and its
   state (in use, quiet, not in use, no iPad linked, training). Tills are added, linked and switched off in Branch POS.
-- **E-invoices** per branch for the last seven days (reported, with warnings, waiting, waiting over 24 hours, rejected,
-  failed), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
+- **E-invoices** per branch for the last seven days (reported, reported with warnings, waiting, waiting over 24 hours,
+  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
   on the ZATCA tab.
 - **Licences and subscriptions are typed by the administrator**: name, last day and a note on what stops when it ends. A
   licence taken off the list stays in the database. Every change is in the audit log.

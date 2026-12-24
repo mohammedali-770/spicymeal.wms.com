@@ -17,7 +17,7 @@ export function tillWatchRoute(href: string, role: string | undefined): NativeRo
 type Tone = 'ok' | 'bad' | 'plain';
 export interface TwIssue { id: number; rule: string; severity: 'HIGH' | 'WARN'; branch_id: number | null; branch_name: string | null; title_en: string; title_ar: string; first_seen: string }
 export interface TwTill { id: number; branch_id: number; branch_name: string; name: string; letter: string; training: boolean; linked: boolean; last_seen_at: string | null; last_sale_at: string | null;
-  einvoice_ready: boolean; state: string; days_unseen: number | null }
+  zatca_status: string; einvoice_ready: boolean; state: string; days_unseen: number | null }
 export interface TwEinvRow { branch_id: number; branch_name: string; total: number; reported: number; warned: number; waiting: number; late: number; rejected: number; failed: number }
 export interface TwStuck { id: number; branch_id: number; branch_name: string; number: string | null; till: string; kind: string; status: string; tries: number | null; received_at: string; why: string | null }
 export interface TwLicence { id: number; name: string; ends_on: string; notes: string | null; days_left: number }
@@ -26,16 +26,18 @@ export interface TwOverview { can: { edit: boolean }; issues: TwIssue[]; tills: 
 
 // the same words and colours as the website
 export const TW_STATE: Record<string, [string, Tone]> = { in_use: ['In use', 'ok'], quiet: ['Quiet', 'bad'], idle: ['Not in use', 'plain'], not_linked: ['No iPad linked', 'plain'], training: ['Training', 'plain'] };
-export const TW_EINV: Record<string, string> = { REJECTED: 'Rejected', FAILED: 'Failed', LATE: 'Waiting over 24 hours' };
+// an invoice's status and a till's link to ZATCA, in Branch POS's own words
+export const TW_EINV: Record<string, string> = { REJECTED: 'Refused', FAILED: 'Not sent', LATE: 'Waiting over 24 hours' };
+export const TW_ZATCA: Record<string, string> = { NONE: 'Not linked', COMPLIANCE: 'Checks running', READY: 'Linked' };
 export const TW_KIND: Record<string, string> = { INVOICE: 'Invoice', CREDIT: 'Credit note' };
 
 /** The line to look at in the reader's language (the server words both, since they name branches and days). */
 export const twTitle = (i: Pick<TwIssue, 'title_en' | 'title_ar'>, lang: string) => (lang === 'ar' ? i.title_ar || i.title_en : i.title_en);
-/** Days left on a licence: the words and the colour. A number is shown as it is. */
-export function twDaysLeft(l: Pick<TwLicence, 'days_left'>): { phrase: string | null; n: number; tone: Tone } {
-  if (l.days_left < 0) return { phrase: 'Ended', n: l.days_left, tone: 'bad' };
-  if (l.days_left === 0) return { phrase: 'Ends today', n: 0, tone: 'bad' };
-  return { phrase: null, n: l.days_left, tone: l.days_left <= 7 ? 'bad' : 'plain' };
+/** A licence's state, in the words of the other licence lists (Maintenance, Government Relations), and how far its last day is. */
+export function twLicState(l: Pick<TwLicence, 'days_left'>): { label: string; tone: Tone; left: [string, number | null] } {
+  const d = l.days_left;
+  const left: [string, number | null] = d < 0 ? ['{n} days ago', -d] : d === 0 ? ['today', null] : ['in {n} days', d];
+  return d < 0 ? { label: 'Expired', tone: 'bad', left } : d <= 30 ? { label: 'Expiring soon', tone: d <= 7 ? 'bad' : 'plain', left } : { label: 'Valid', tone: 'ok', left };
 }
 /** The tills of one branch after another, in the order the server sends them. */
 export function twByBranch(tills: TwTill[]): { branch_id: number; branch_name: string; tills: TwTill[] }[] {
