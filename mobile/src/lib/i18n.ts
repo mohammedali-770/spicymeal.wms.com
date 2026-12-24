@@ -4906,6 +4906,7 @@ const AR: Record<string, string> = {
   'Choose pause, continue or stop': 'اختر إيقافًا مؤقتًا أو متابعة أو إيقافًا',
   'This level has moved on. Open it again.': 'تغيّرت حالة هذا المستوى. افتحه من جديد.',
   'A level of this campaign is being sent. Build it again after that has ended.': 'يوجد مستوى من هذه الحملة قيد الإرسال. أنشئها من جديد بعد انتهائه.',
+  'This is a come-back message. Change it on its own card in Campaigns.': 'هذه رسالة عودة. غيّرها من بطاقتها في الحملات.',
   'This level is sent from the ERP, so it has no file': 'هذا المستوى يُرسل من النظام، فلا ملف له',
   'Another level of this campaign is still being sent': 'ما زال مستوى آخر من هذه الحملة قيد الإرسال',
   'This level is still being sent': 'ما زال هذا المستوى قيد الإرسال',

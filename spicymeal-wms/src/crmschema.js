@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS crm_level_sends (     -- a level sent by the ERP itse
   state TEXT NOT NULL,                           -- sending | paused | done
   pause_reason TEXT,                             -- NULL when a person paused it
   template TEXT NOT NULL, lang TEXT NOT NULL,
+  words_day TEXT,                                -- the last send day the offer's date in the messages was worked out for
   started_by INTEGER REFERENCES users(id), started_at TEXT NOT NULL, finished_at TEXT,
   PRIMARY KEY (campaign_id, level)
 );
@@ -130,7 +131,8 @@ CREATE TABLE IF NOT EXISTS crm_sends (           -- one message to one customer 
   vars TEXT NOT NULL DEFAULT '[]',               -- JSON: the words filled into the template
   status TEXT NOT NULL DEFAULT 'QUEUED',         -- QUEUED | SENDING | SENT | FAILED | SKIPPED
   reason TEXT,                                   -- why it failed or was left out (crmsend.REASONS)
-  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT, claim TEXT,
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT,
+  claim TEXT,                                    -- the run that took it; 'out' from the moment it is handed to WhatsApp
   wamid TEXT, delivery TEXT,                     -- Meta's message id, and sent | delivered | read | failed
   created_at TEXT NOT NULL, sent_at TEXT, replied_at TEXT,
   UNIQUE (campaign_id, level, phone_hash)

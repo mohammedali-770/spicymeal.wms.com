@@ -60,7 +60,7 @@ function save(db, user, { key, template, lang, text, discount_code, days, max_aw
     } else db.prepare('UPDATE crm_auto SET days=?, max_away=?, daily=?, updated_by=?, updated_at=? WHERE key=?').run(next.days, next.max_away, next.daily, user.id, t, key);
     if (P.file_vars.includes('code')) db.prepare('UPDATE crm_campaigns SET discount_code=? WHERE id=?').run(code, id);
     audit(db, user, 'UPDATE', 'crm_auto', id, `Come-back message "${d.name}": ${next.daily} people a day${next.days == null ? '' : `, ${next.days} days after the visit`}, at most ${next.max_away} days away${code ? `, code ${code}` : ''}`);
-    SEND.saveMessage(db, user, { id, template, lang, text });   // throws, saving nothing, when the message is not right
+    SEND.saveMessage(db, user, { id, template, lang, text }, { comeBack: true });   // throws, saving nothing, when the message is not right
   });
   return list(db, user);
 }
@@ -71,7 +71,7 @@ async function test(db, user, { key } = {}, opts = {}) {
   defOf(key);
   const r = rowOf(db, key);
   if (!r) throw new AppError(409, 'Write the message first');
-  await SEND.sendTest(db, user, { id: r.campaign_id }, opts);
+  await SEND.sendTest(db, user, { id: r.campaign_id }, { ...opts, comeBack: true });
   return list(db, user, opts.env);
 }
 
@@ -105,8 +105,8 @@ function clearLine(db, r, before = null) {
   if (!days.length) return;
   db.tx(() => {
     for (const l of days) {
-      db.prepare("DELETE FROM crm_auto_picks WHERE campaign_id=? AND level=? AND phone_hash IN (SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND status='QUEUED')").run(r.campaign_id, l, r.campaign_id, l);
-      db.prepare("DELETE FROM crm_sends WHERE campaign_id=? AND level=? AND status='QUEUED'").run(r.campaign_id, l);
+      db.prepare(`DELETE FROM crm_auto_picks WHERE campaign_id=? AND level=? AND phone_hash IN (SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND ${SEND.internal.NOT_OUT})`).run(r.campaign_id, l, r.campaign_id, l);
+      db.prepare(`DELETE FROM crm_sends WHERE campaign_id=? AND level=? AND ${SEND.internal.NOT_OUT}`).run(r.campaign_id, l);
       db.prepare("UPDATE crm_level_sends SET state='sending', pause_reason=NULL WHERE campaign_id=? AND level=? AND state='paused'").run(r.campaign_id, l);
     }
   });

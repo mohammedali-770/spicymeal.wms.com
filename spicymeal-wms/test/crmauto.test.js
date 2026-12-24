@@ -85,6 +85,12 @@ test('marketing writes and tests it, only the administrator switches it on, and 
   CA.control(x.db, x.admin, { key: 'second_visit', action: 'on' }, { env });
   assert.throws(() => CA.control(x.db, x.admin, { key: 'second_visit', action: 'on' }, { env }), /has changed/);
   assert.throws(() => CA.save(x.db, x.mkt, SECOND), /off first/);
+  // nor by the ways of an ordinary campaign, which do not know these rules
+  const id = x.db.prepare('SELECT campaign_id FROM crm_auto').get().campaign_id, card = /on its own card/;
+  assert.throws(() => CS.saveMessage(x.db, x.mkt, { id, template: 'other', lang: 'ar' }), card);
+  await assert.rejects(CS.sendTest(x.db, x.mkt, { id }, { fetchImpl: m.fetchImpl, env }), card);
+  assert.throws(() => CS.control(x.db, x.mkt, { id, level: 1, action: 'pause' }), card);
+  assert.throws(() => CM.setCode(x.db, x.mkt, { id, discount_code: 'OTHER' }), /stopped or replaced/);
   assert.deepEqual(CM.list(x.db, x.cfo).campaigns, [], 'it is not one of the campaigns');
   assert.equal(CM.list(x.db, x.cfo).come_back.messages.length, 3);
 });
@@ -157,6 +163,19 @@ test('old profiles pick nobody; off takes the people in line out again', async (
   assert.equal(x.db.prepare("SELECT COUNT(*) n FROM crm_level_sends WHERE state<>'done'").get().n, 0);
   await run(x, m, 1);
   assert.equal(m.got.length, 2);
+});
+
+test('off in the middle of a run: only what was handed over goes out, the others are free again', async () => {
+  const x = setup(), m = meta();
+  for (let i = 0; i < 12; i++) order(x, i, -40);
+  complete(x, day(-1));
+  await switchedOn(x, m);
+  const before = m.got.length;
+  let n = 0;
+  await run(x, { ...m, fetchImpl: async (...a) => { if (++n === 1) CA.control(x.db, x.mkt, { key: 'second_visit', action: 'off' }, { env }); return m.fetchImpl(...a); } });
+  assert.equal(m.got.length - before, 1);
+  assert.deepEqual([of(x).state, of(x).sent, of(x).waiting], ['off', 1, 0]);
+  assert.equal(picks(x).filter((p) => !p.held).length, 1);
 });
 
 test('people the limit held back yesterday are picked again with a new last day', async () => {
