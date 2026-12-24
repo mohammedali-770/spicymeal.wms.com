@@ -456,7 +456,7 @@ const SI_MP_COLS = [
   { k: 'unit_cost_h', l: 'Ingredients (SAR)', t: 'sar' },
   { k: 'unit_commission_h', l: 'Commission (SAR)', t: 'sar' },
   { k: 'unit_profit_h', l: 'Profit (SAR)', t: 'sar' },
-  { k: 'cost_share', l: 'Ingredients, % of price', t: 'pct' },
+  { k: 'cost_share', l: 'Ingredients %', t: 'pct' },
   { k: 'profit_h', l: 'Total profit (SAR)', t: 'sar' },
 ];
 const SI_MP_SALES = { k: 'sales_h', l: 'Sales ex VAT (SAR)', t: 'sar' };
@@ -475,7 +475,7 @@ function siMpMap(r) {
 /** Where Locate's commission comes from, in one sentence. */
 function siMpCommission(c) {
   if (c.rate == null) return '';
-  const months = c.month_from === c.month_to ? vizMonth(c.month_to, true).full : `${vizMonth(c.month_from, true).full} – ${vizMonth(c.month_to, true).full}`;
+  const months = !c.month_to ? '' : c.month_from === c.month_to ? vizMonth(c.month_to, true).full : `${vizMonth(c.month_from, true).full} – ${vizMonth(c.month_to, true).full}`;
   return `<span>Locate’s commission is counted on its own orders, at</span> ${siP(c.rate)} <span>of sales before VAT:</span> ${c.from === 'DEAL' ? '<span>the agreed deal, because no invoice is saved yet.</span>' : `<span>what its invoices took in</span> <span data-noi18n>${esc(months)}</span>.`}`;
 }
 async function siMenuProfit(q) {
@@ -493,7 +493,7 @@ async function siMenuProfit(q) {
       ${siTile('Sales with a known profit', siP(r.sales_share), `${siSar(t.sales_h)} <span>of</span> ${siSar(r.all_sales_h)} <span>SAR ex VAT</span>`)}</div>
     ${siCard('Popular against profitable', r.rows.some((x) => x.group) ? siMpMap(r) : `<div class="empty">${some ? 'At least 3 menu items need a recipe and cost prices before they can be compared.' : 'No menu item can be worked out yet. Start with the best sellers in the list below: each needs a recipe, and its stock items a cost price.'}</div>`,
       'Next to each item: its profit per portion (SAR). An item is compared with its own category, or with the whole menu when fewer than 3 items of its category have a result. Popular: at least 70% of the average number of portions. Profitable: at least the average profit per portion, and not a loss.')}
-    ${some ? siCard('Profit by menu item', siTable('si-t-mp', SI_MP_COLS, r.rows, { name: 'menu_profit', csv: [SI_MP_SALES, SI_MP_CAT] }), `<span>Average per portion, before VAT; the totals are for the period. Recipes and cost prices are those of the last day of the period, or the first one entered after it. Not counted: ingredients of add-ons, Locate’s other charges, and other delivery apps’ commission.</span> ${siMpCommission(r.commission)}`) : ''}
+    ${some ? siCard('Profit by menu item', siTable('si-t-mp', SI_MP_COLS, r.rows, { name: 'menu_profit', csv: [SI_MP_SALES, SI_MP_CAT] }), `<span>Average per portion, before VAT; the totals are for the period. Ingredients % is their share of the price. Recipes and cost prices are those of the last day of the period, or the first one entered after it. Not counted: ingredients of add-ons, Locate’s other charges, and other delivery apps’ commission.</span> ${siMpCommission(r.commission)}`) : ''}
     ${r.left.length ? siCard('Menu items without a result', siTable('si-t-mpl', [SI_MP_ITEM,
       { k: 'reason', l: 'Why', t: 'label', v: (x) => SI_MP_LEFT[x.reason], csv: (x) => `${tr(SI_MP_LEFT[x.reason])}${x.uncosted.length ? `: ${x.uncosted.map((i) => i.item_code).join(' ')}` : ''}`,
         f: (x) => `${x.reason === 'NO_RECIPE' ? `<span>No recipe</span> · <a href="${menuRecipeHref(x, x)}">Set recipe</a>` : x.reason === 'NO_COST' ? `<span>${SI_MP_LEFT[x.reason]}</span>: ${x.uncosted.map((i) => `<a href="#/costs?missing=1" data-noi18n dir="auto">${esc((LANG === 'ar' && i.item_name_ar) || i.item_name || i.item_code)}</a>`).join(', ')}` : `<span>${SI_MP_LEFT[x.reason]}</span>`}` },

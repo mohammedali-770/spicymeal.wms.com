@@ -50,14 +50,14 @@ export function SiMenuProfitTab({ f, onPeriod }: SiTabProps) {
         </View>;
       }) : <T muted>{t(some ? 'At least 3 menu items need a recipe and cost prices before they can be compared.' : 'No menu item can be worked out yet. Start with the best sellers in the list below: each needs a recipe, and its stock items a cost price.')}</T>}
     </SiCard>
-    {some ? <SiCard title={t('Profit by menu item')} sub={`${t('Average per portion, before VAT; the totals are for the period. Recipes and cost prices are those of the last day of the period, or the first one entered after it. Not counted: ingredients of add-ons, Locate’s other charges, and other delivery apps’ commission.')} ${commission}`}
+    {some ? <SiCard title={t('Profit by menu item')} sub={`${t('Average per portion, before VAT; the totals are for the period. Ingredients % is their share of the price. Recipes and cost prices are those of the last day of the period, or the first one entered after it. Not counted: ingredients of add-ons, Locate’s other charges, and other delivery apps’ commission.')} ${commission}`}
       right={<SiCsv name="menu_profit" period={P} rows={d.rows} cols={[['Menu item', (x) => mpName(x as MpRow, 'en')], ['Group', (x) => t(MP_GROUPS.find(([g]) => g === x.group)?.[1] ?? '')], ['Portions', (x) => Number(x.portions)],
         ['Price (SAR)', (x) => csvSar(x.unit_price_h)], ['Ingredients (SAR)', (x) => csvSar(x.unit_cost_h)], ['Commission (SAR)', (x) => csvSar(x.unit_commission_h)], ['Profit (SAR)', (x) => csvSar(x.unit_profit_h)],
-        ['Ingredients, % of price', (x) => csvRate(x.cost_share)], ['Total profit (SAR)', (x) => csvSar(x.profit_h)], ['Sales ex VAT (SAR)', (x) => csvSar(x.sales_h)], ['Category', (x) => cat(x as MpRow)]]} />}>
+        ['Ingredients %', (x) => csvRate(x.cost_share)], ['Total profit (SAR)', (x) => csvSar(x.profit_h)], ['Sales ex VAT (SAR)', (x) => csvSar(x.sales_h)], ['Category', (x) => cat(x as MpRow)]]} />}>
       <T size="xs" muted>{t('The figure on the right is the total profit (SAR).')}</T>
       <RowList rows={d.rows} title={nm} main={(x) => money(x.profit_h)}
         figures={(x) => [['', x.group ? t(MP_GROUPS.find(([g]) => g === x.group)?.[1] ?? '') : ''], ['Portions', num(x.portions)], ['Price', money(x.unit_price_h)], ['Ingredients', money(x.unit_cost_h)], ['Commission', money(x.unit_commission_h)],
-          ['Profit per portion', money(x.unit_profit_h)], ['Ingredients, % of price', pct(x.cost_share)], ['Sales', money(x.sales_h)], ['Category', cat(x)]]} />
+          ['Profit per portion', money(x.unit_profit_h)], ['Ingredients %', pct(x.cost_share)], ['Sales', money(x.sales_h)], ['Category', cat(x)]]} />
     </SiCard> : null}
     {d.left.length ? <SiCard title={t('Menu items without a result')} sub={t('Best sellers first. Tap an item to type its recipe or its cost price.')}
       right={<SiCsv name="menu_items_without_profit" period={P} rows={d.left} cols={[['Menu item', (x) => mpName(x as MpLeft, 'en')], ['Why', (x) => t(MP_LEFT[(x as MpLeft).reason])], ['Portions', (x) => Number(x.portions)], ['Sales ex VAT (SAR)', (x) => csvSar(x.sales_h)], ['Category', (x) => cat(x as MpLeft)]]} />}>
