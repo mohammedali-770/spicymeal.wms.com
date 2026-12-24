@@ -4,11 +4,11 @@
 import type { NativeRoute } from './orders-core';
 
 export const SMA_SEE = ['ADMIN'];
-export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty' | 'staff' | 'health' | 'settings';
+export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty' | 'staff' | 'health' | 'settings' | 'payment';
 export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['pos', 'POS link'], ['branches', 'Branches'],
-  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty'], ['staff', 'Staff'], ['health', 'Health'], ['settings', 'Settings']];
+  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty'], ['staff', 'Staff'], ['health', 'Health'], ['settings', 'Settings'], ['payment', 'Card payment']];
 const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches',
-  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty', '#/sma-staff': 'staff', '#/sma-health': 'health', '#/sma-settings': 'settings' };
+  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty', '#/sma-staff': 'staff', '#/sma-health': 'health', '#/sma-settings': 'settings', '#/sma-payment': 'payment' };
 
 export const SMA_STATUS: Record<string, string> = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
 export const SMA_TONE: Record<string, 'info' | 'warn' | 'ok' | 'bad'> = { received: 'info', preparing: 'warn', ready: 'warn', out_for_delivery: 'info', delivered: 'ok', cancelled: 'bad' };
@@ -114,6 +114,9 @@ export interface SmaStaff {
   branches: { id: string; name_en: string; name_ar: string }[];
 }
 export const SMA_ROLE: Record<string, string> = { admin: 'Administrator', accountant: 'Accountant', customer: 'Customer (no staff role)', branch_staff: 'Branch account', call_center: 'Call centre account' };
+export interface SmaPayment {
+  enabled: boolean; mode: 'test' | 'live'; card_payment_on: boolean; invoice_expiry_minutes: number; secrets_set: Record<string, boolean>;
+}
 export interface SmaSettings {
   settings: { online_payment_enabled: boolean; cash_payment_enabled: boolean; default_payment_method: string | null; payment_outage_mode_enabled: boolean;
     support_phone: string | null; support_whatsapp: string | null; support_email: string | null;

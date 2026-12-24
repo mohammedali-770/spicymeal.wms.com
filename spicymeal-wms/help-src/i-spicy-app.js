@@ -108,6 +108,16 @@ H("sma-settings", "ADMIN", {
   ],
   tips: [SMA_NOTE],
 });
+H("sma-payment", "ADMIN", {
+  title: ["App Card Payment", "الدفع بالبطاقة في التطبيق"],
+  what: ["The customer app's card payment connection (Moyasar): test or live, the keys, the payment page time limit, and a connection test. Whether customers may pay by card is switched in App Settings.", "ربط الدفع بالبطاقة في تطبيق العملاء (ميسر): تجريبي أو مباشر، والمفاتيح، ومهلة صفحة الدفع، واختبار الربط. السماح للعملاء بالدفع بالبطاقة يُضبط من إعدادات التطبيق."],
+  steps: [
+    ["Paste the keys and webhook token from the Moyasar dashboard. Secret keys are never shown again; leave a box empty to keep the saved one.", "الصق المفاتيح ورمز الويب هوك من لوحة ميسر. لا تُعرض المفاتيح السرية مرة أخرى؛ اترك الخانة فارغة للإبقاء على المحفوظ."],
+    ["Start in **Test** mode, tick **Connection switched on**, save, then press **Test the connection**.", "ابدأ بالوضع **تجريبي**، وحدّد **الربط مفعّل**، واحفظ، ثم اضغط **اختبار الربط**."],
+    ["Switching to **Live** takes real payments and asks you to confirm first.", "التحويل إلى **مباشر** يأخذ دفعات حقيقية ويطلب التأكيد أولًا."]
+  ],
+  tips: [SMA_NOTE],
+});
 H("sma-health", "ADMIN", {
   title: ["App Health", "صحة التطبيق"],
   what: ["Is the customer app working? The app's own health check, what needs attention, order problems and open alerts, on one screen.", "هل يعمل تطبيق العملاء؟ فحص التطبيق نفسه، وما يحتاج انتباهًا، ومشكلات الطلبات، والتنبيهات المفتوحة، في شاشة واحدة."],

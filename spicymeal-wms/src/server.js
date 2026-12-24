@@ -79,6 +79,7 @@ const SMD = require('./smadesk');
 const SMS = require('./smastaff');
 const SMH = require('./smahealth');
 const SMT = require('./smasettings');
+const SMY = require('./smapayment');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
 const MS = require('./menuscreens');
@@ -723,6 +724,10 @@ route('POST', '/api/sma/health/deletions/:id', SMA_SEE, ({ db, user, params, bod
 route('GET', '/api/sma/settings', SMA_SEE, () => SMT.overview());
 route('PUT', '/api/sma/settings/payments', SMA_SEE, ({ db, user, body }) => SMT.savePayments(db, user, body));
 route('PUT', '/api/sma/settings', SMA_SEE, ({ db, user, body }) => SMT.saveGeneral(db, user, body));
+// Card payment connection (src/smapayment.js): Moyasar keys, mode and the connection test.
+route('GET', '/api/sma/payment', SMA_SEE, () => SMY.overview());
+route('PUT', '/api/sma/payment', SMA_SEE, ({ db, user, body }) => SMY.save(db, user, body));
+route('POST', '/api/sma/payment/test', SMA_SEE, ({ db, user }) => SMY.testConnection(db, user));
 route('POST', '/api/sma/branches/:id/delivery-pause', SMA_SEE, ({ db, user, params, body }) => SME.pauseDelivery(db, user, params.id, body));
 route('POST', '/api/sma/branches/:id/delivery-resume', SMA_SEE, ({ db, user, params }) => SME.resumeDelivery(db, user, params.id));
 route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));

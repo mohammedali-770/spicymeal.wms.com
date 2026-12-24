@@ -582,6 +582,12 @@ built in steps.
   ticked), **order limits** (open orders and orders per hour, 1 to 100) and **VAT** (a change must be confirmed) are
   saved to the app's settings row. Each save is logged (`sma.payments`, `sma.settings`) with before and after. Brand
   colours and the admin browser bell are left out. The phone app shows the same read-only.
+- **Step 7b, card payment connection:** `#/sma-payment` (`src/smapayment.js`). The app's Moyasar connection: on or
+  off, test or live, the payment page time limit (5 to 60 minutes), the test and live publishable keys, and the secret
+  keys and webhook tokens. Secrets are write-only: the ERP shows only whether each one is set, sends a new one only
+  when typed, and never logs it. Saved through the app's `upsert_integration_settings`; going live, and changing the
+  connection while customers pay by card, must be confirmed. **Test the connection** runs the app's
+  `payment-test-config` check (no payment is made). Logged as `sma.payment_connection` and `sma.payment_test`.
 - **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
   `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm

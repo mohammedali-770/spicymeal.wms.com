@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
 import { Chips, Failed, os } from '@/components/OrdersUi';
 import { SmaBranchesTab, SmaMenuTab, SmaOrdersTab, SmaOverviewTab, useSmaStatus } from '@/components/SmaTabs';
-import { SmaBannersTab, SmaCompsTab, SmaCouponsTab, SmaLoyaltyTab, SmaPosTab, SmaPushTab, SmaReportTab, SmaStaffTab, SmaHealthTab, SmaSettingsTab } from '@/components/SmaTabs2';
+import { SmaBannersTab, SmaCompsTab, SmaCouponsTab, SmaLoyaltyTab, SmaPosTab, SmaPushTab, SmaReportTab, SmaStaffTab, SmaHealthTab, SmaSettingsTab, SmaPaymentTab } from '@/components/SmaTabs2';
 import { Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { SMA_TABS, type SmaTab } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
@@ -25,6 +25,7 @@ const SUB: Record<SmaTab, string> = {
   banners: 'The pictures at the top of the app’s home screen, in the order customers see them',
   push: 'Offers sent to customers’ phones',
   loyalty: 'Points customers earn on app orders and spend at checkout',
+  payment: 'The customer app\'s card payment connection (Moyasar): keys, test or live, and a connection test',
   settings: 'How customers pay, the support contacts in the app, order limits and VAT',
   health: 'Is the customer app working? Each part of it, what needs attention, and order problems',
   staff: 'Who can use the customer app\'s console: administrators, accountants and branch accounts',
@@ -66,7 +67,8 @@ export default function SpicyMealApp() {
             : tab === 'loyalty' ? <SmaLoyaltyTab />
             : tab === 'staff' ? <SmaStaffTab />
             : tab === 'health' ? <SmaHealthTab />
-            : tab === 'settings' ? <SmaSettingsTab /> : <SmaBannersTab />}
+            : tab === 'settings' ? <SmaSettingsTab />
+            : tab === 'payment' ? <SmaPaymentTab /> : <SmaBannersTab />}
         </>}
       </ScrollView>
     </Screen>

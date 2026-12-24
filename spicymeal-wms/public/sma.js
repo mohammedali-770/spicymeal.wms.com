@@ -1238,3 +1238,54 @@ async function SmaSettings(main) {
     });
   };
 }
+
+// ───────────────────────── App card payment connection
+async function SmaPayment(main) {
+  const st = await smaReady(main, 'App Card Payment');
+  if (!st) return;
+  if (!st.can_edit) { main.innerHTML = head('App Card Payment') + smaNoEdit; return; }
+  const d = await GET('/api/sma/payment');
+  const done = () => SmaPayment(main);
+  const secret = (k, label) => `<label class="f">${label}<input class="input" name="${k}" type="password" autocomplete="new-password" dir="ltr" maxlength="500" placeholder="${esc(tr(d.secrets_set[k] ? 'Saved. Leave empty to keep it' : 'Not set. Paste it here'))}"></label>`;
+  const stt = d.status;
+  main.innerHTML = head('App Card Payment', 'The customer app\'s card payment connection (Moyasar): keys, test or live, and a connection test', `<button class="btn" data-test>${icon('check')}<span>Test the connection</span></button>`)
+    + `<div class="tiles">
+      <div class="card tile"><div class="v">${esc(tr(d.enabled ? 'Switched on' : 'Switched off'))}</div><div class="l">Connection</div></div>
+      <div class="card tile"><div class="v">${esc(tr(d.mode === 'live' ? 'Live' : 'Test'))}</div><div class="l">Mode</div></div>
+      <div class="card tile"><div class="v">${esc(tr(d.card_payment_on ? 'Switched on' : 'Switched off'))}</div><div class="l">Customers pay by card</div><div class="muted"><a href="#/sma-settings">${esc(tr('Change in App Settings'))}</a></div></div>
+      <div class="card tile"><div class="v">${stt ? esc(tr(stt.config_ok === false ? 'Needs a look' : 'Ready')) : '—'}</div><div class="l">App check</div>${stt && stt.config_reason ? `<div class="muted" data-noi18n>${esc(stt.config_reason)}</div>` : ''}</div></div>
+    ${d.status_error ? `<p class="muted"><span>The app did not give this part</span>: <span data-noi18n>${esc(d.status_error)}</span></p>` : ''}
+    <form class="card card-b" id="sma-payc-f"><h2>Connection</h2>
+      ${smaCheck('Connection switched on', 'enabled', d.enabled)}
+      <div class="form-grid"><label class="f">Mode<select class="input" name="mode"><option value="test" ${d.mode === 'test' ? 'selected' : ''}>${esc(tr('Test'))}</option><option value="live" ${d.mode === 'live' ? 'selected' : ''}>${esc(tr('Live (real payments)'))}</option></select></label>
+        ${smaField('Payment page time limit (minutes, 5 to 60)', 'invoice_expiry_minutes', d.invoice_expiry_minutes, 'required type="number" min="5" max="60" inputmode="numeric"')}</div>
+      <h2>Test keys</h2>
+      <div class="form-grid">${smaField('Test publishable key (pk_test_…)', 'moyasar_test_publishable_key', d.moyasar_test_publishable_key, 'dir="ltr" maxlength="220"')}
+        ${secret('moyasar_test_secret_key', 'Test secret key (sk_test_…)')}${secret('moyasar_test_webhook_secret_token', 'Test webhook token')}</div>
+      <h2>Live keys</h2>
+      <div class="form-grid">${smaField('Live publishable key (pk_live_…)', 'moyasar_live_publishable_key', d.moyasar_live_publishable_key, 'dir="ltr" maxlength="220"')}
+        ${secret('moyasar_live_secret_key', 'Live secret key (sk_live_…)')}${secret('moyasar_live_webhook_secret_token', 'Live webhook token')}</div>
+      <p class="muted">${esc(tr('Secret keys and tokens are never shown again once saved. Leave a box empty to keep the one already set.'))}</p>
+      <div class="row"><button class="btn primary" type="submit">Save the connection</button></div></form>`;
+  $('[data-test]', main).onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('POST', '/api/sma/payment/test', {});
+    toast(`${tr(r.ok ? 'The connection works' : 'The connection test failed')}${r.message ? `: ${r.message}` : ''}`, !r.ok);
+  });
+  const f = $('#sma-payc-f', main);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('[type=submit]', f), async () => {
+      const v = smaValues(f);
+      v.updated_at = d.updated_at;
+      if (v.mode === 'live' && d.mode !== 'live') {
+        if (!await modal({ title: tr('Switch to live?'), body: `<p>${esc(tr('Live mode takes real payments from customers\' cards.'))}</p>`, ok: 'Switch to live', okClass: 'danger' })) return;
+        v.confirm_live = true;
+      }
+      if (d.card_payment_on && (v.mode !== d.mode || v.enabled !== d.enabled)) {
+        if (!await modal({ title: tr('Customers are paying by card now'), body: `<p>${esc(tr('Changing the connection now affects customers paying at this moment.'))}</p>`, ok: 'Change it', okClass: 'danger' })) return;
+        v.confirm_card_on = true;
+      }
+      await api('PUT', '/api/sma/payment', v); toast(tr('Saved in the app')); done();
+    });
+  };
+}

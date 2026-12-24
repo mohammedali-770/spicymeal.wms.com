@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, type SmaPayment, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -254,14 +254,14 @@ export function SmaSettingsTab() {
   if (r.isPending) return <Loading />;
   if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
   const s = r.data.settings;
-  const on = (v: boolean) => t(v ? 'On' : 'Off');
+  const on = (v: boolean) => t(v ? 'Switched on' : 'Switched off');
   const shown = (v: string | null, e: boolean) => (v ? `${v}${e ? '' : ` · ${t('Hidden')}`}` : '—');
   return <>
     <Card title={t('How customers pay')}>
       <Line label={t('Card payment (Moyasar)')} value={on(s.online_payment_enabled)} />
       <Line label={t('Cash payment')} value={on(s.cash_payment_enabled)} />
       <Line label={t('Chosen first at checkout')} value={s.default_payment_method === 'online' ? t('Card') : s.default_payment_method === 'cash' ? t('Cash') : '—'} />
-      {s.payment_outage_mode_enabled ? <Line label={t('Card payment outage')} value={t('On')} /> : null}
+      {s.payment_outage_mode_enabled ? <Line label={t('Card payment outage')} value={t('Switched on')} /> : null}
     </Card>
     <Card title={t('Support contacts')}>
       <Line label={t('Support phone')} value={shown(s.support_phone, s.support_phone_enabled)} />
@@ -274,5 +274,26 @@ export function SmaSettingsTab() {
       <Line label={t('VAT')} value={`${s.vat_percentage}%`} />
     </Card>
     <T size="xs" muted>{t('To change these, open App Settings on the website.')}</T>
+  </>;
+}
+
+export function SmaPaymentTab() {
+  const { t } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'payment'], queryFn: () => api<SmaPayment>('GET', '/api/sma/payment') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data;
+  const set = (k: string) => t(d.secrets_set[k] ? 'Set' : 'Not set');
+  return <>
+    <Card title={t('Connection')}>
+      <Line label={t('Connection')} value={t(d.enabled ? 'Switched on' : 'Switched off')} />
+      <Line label={t('Mode')} value={t(d.mode === 'live' ? 'Live (real payments)' : 'Test')} />
+      <Line label={t('Customers pay by card')} value={t(d.card_payment_on ? 'Switched on' : 'Switched off')} />
+    </Card>
+    <Card title={t('Secret keys')}>
+      <Line label={t('Test secret key')} value={set('moyasar_test_secret_key')} />
+      <Line label={t('Live secret key')} value={set('moyasar_live_secret_key')} />
+    </Card>
+    <T size="xs" muted>{t('To change the connection, open App Card Payment on the website.')}</T>
   </>;
 }

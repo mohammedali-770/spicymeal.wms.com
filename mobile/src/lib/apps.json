@@ -282,7 +282,8 @@
    ["#/sma-loyalty", "App Loyalty", "star"],
    ["#/sma-staff", "App Staff", "users"],
    ["#/sma-health", "App Health", "check"],
-   ["#/sma-settings", "App Settings", "gear"]
+   ["#/sma-settings", "App Settings", "gear"],
+   ["#/sma-payment", "App Card Payment", "money"]
   ]
  },
  "apps": [
@@ -532,7 +533,8 @@
     "sma-loyalty",
     "sma-staff",
     "sma-health",
-    "sma-settings"
+    "sma-settings",
+    "sma-payment"
    ]
   },
   {
@@ -559,6 +561,7 @@
   "All Branches": "كل الفروع",
   "App Banners": "بانرات التطبيق",
   "App Branches": "فروع التطبيق",
+  "App Card Payment": "الدفع بالبطاقة في التطبيق",
   "App Health": "صحة التطبيق",
   "App Loyalty": "ولاء التطبيق",
   "App Menu": "منيو التطبيق",
