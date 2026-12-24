@@ -311,7 +311,15 @@ async function listMedia(db, user, store = MSS.fromEnv()) {
 async function dropFiles(db, m, store) {
   if (m.store === STORED) {
     if (!store) throw noStore();
-    await store.remove(Array.from({ length: Math.min(m.parts, m.parts_done + 1) }, (_, n) => objectName(m.file_key, n)));
+    // marked as removed before the storage is asked: while its files are going, nothing can put it into a playlist.
+    // A storage that fails gives the file back as it was, so the delete can be tried again.
+    db.prepare("UPDATE ms_media SET status='REMOVED' WHERE id=?").run(m.id);
+    try {
+      await store.remove(Array.from({ length: Math.min(m.parts, m.parts_done + 1) }, (_, n) => objectName(m.file_key, n)));
+    } catch (e) {
+      db.prepare("UPDATE ms_media SET status=? WHERE id=? AND status='REMOVED'").run(m.status, m.id);
+      throw e;
+    }
   } else {
     for (let n = 0; n < m.parts_done; n += 1) removeFile(db, partName(m.file_key, n));
   }
