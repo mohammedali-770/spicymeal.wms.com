@@ -103,6 +103,7 @@ H("_intro", "TECHNICIAN", {
     ["Open a job and read the problem, the place and the notes.","افتح العمل واقرأ المشكلة والمكان والملاحظات."],
     ["Tap **Start work** when you begin.","اضغط **بدء العمل** عندما تبدأ."],
     ["Add a note if you need parts or something is stopping you.","أضف ملاحظة إذا احتجت قطع غيار أو كان هناك ما يعيقك."],
+    ["Add photos or a video of the finished repair under **Photos and video**, so the supervisor can check it.","أضف صورًا أو فيديو للإصلاح بعد انتهائه في **الصور والفيديو** ليدققه المشرف."],
     ["When you finish, tap **Mark as done** and write what you did.","عند الانتهاء اضغط **تحديد كمنجز** واكتب ما قمت به."],
     ["A job the supervisor sends back returns to **In progress**, with the reason in its notes.","العمل الذي يرجعه المشرف يعود إلى **قيد التنفيذ**، ويكون السبب في ملاحظاته."]
   ],

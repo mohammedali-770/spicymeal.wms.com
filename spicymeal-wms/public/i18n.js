@@ -243,6 +243,20 @@ const AR = {
   'Only the maintenance supervisor or the GR officer can do this': 'هذا الإجراء لمشرف الصيانة أو موظف العلاقات الحكومية فقط', 'Add the new document to the employee file.': 'أضف الوثيقة الجديدة إلى ملف الموظف.',
   'A GR task is already open for this document': 'توجد مهمة مفتوحة بالفعل لهذه الوثيقة',
   // ── Equipment register and Asset Register ──
+  // photos and videos on a maintenance request (mediaPicker in maintenance.js, src/maintmedia.js)
+  'Photos and video (optional)': 'صور وفيديو (اختياري)', 'Photos and video': 'الصور والفيديو', 'Add photos': 'إضافة صور', 'Add a video': 'إضافة فيديو', 'Sending': 'جارٍ الإرسال',
+  'Up to 8 photos and 3 videos. Keep a video under half a minute.': 'حتى 8 صور و3 مقاطع فيديو. اجعل الفيديو أقل من نصف دقيقة.',
+  'Play the video': 'تشغيل الفيديو', 'Remove this video?': 'حذف هذا الفيديو؟', 'Remove this photo?': 'حذف هذه الصورة؟', 'Save the video': 'حفظ الفيديو',
+  'This browser cannot play the video.': 'لا يمكن لهذا المتصفح تشغيل الفيديو.', 'The video could not be loaded': 'تعذّر تحميل الفيديو',
+  'This kind of video cannot be sent. Record it with the phone camera.': 'لا يمكن إرسال هذا النوع من الفيديو. صوّره بكاميرا الجوال.',
+  'The video is too large (at most 60 MB). Record a shorter one: half a minute is enough.': 'الفيديو كبير جدًا (الحد 60 ميجابايت). صوّر مقطعًا أقصر: نصف دقيقة تكفي.',
+  'The photo is too large (at most 8 MB)': 'الصورة كبيرة جدًا (الحد 8 ميجابايت)', 'Only photos and videos can be added': 'يمكن إضافة الصور والفيديو فقط',
+  'A job can have at most 3 videos': 'يمكن إضافة 3 مقاطع فيديو كحد أقصى للعمل', 'A job can have at most 8 photos': 'يمكن إضافة 8 صور كحد أقصى للعمل',
+  'Photos and videos cannot be added to this job': 'لا يمكن إضافة صور أو فيديو إلى هذا العمل', 'That file is not a video': 'هذا الملف ليس فيديو',
+  'Only the person who added it or the maintenance supervisor can remove it': 'يمكن لمن أضافه أو لمشرف الصيانة فقط حذفه',
+  'The request was sent, but a photo or video did not arrive. Add it again on the job.': 'أُرسل الطلب، لكن صورة أو فيديو لم يصل. أضفه من جديد في صفحة العمل.',
+  'The report was sent, but a photo or video did not arrive.': 'أُرسل البلاغ، لكن صورة أو فيديو لم يصل.',
+  'photo added': 'أُضيفت صورة', 'video added': 'أُضيف فيديو', 'photo removed': 'حُذفت صورة', 'video removed': 'حُذف فيديو',
   // voice note on a maintenance request (voiceRecorder in maintenance.js)
   'Say what is wrong': 'قل ما المشكلة', 'Or type it': 'أو اكتبها', 'Or type a short description': 'أو اكتب وصفًا مختصرًا', 'Record a voice note': 'سجّل رسالة صوتية',
   'Up to 2 minutes, in any language': 'حتى دقيقتين، بأي لغة', 'Recording… speak now': 'جارٍ التسجيل… تكلّم الآن', 'Delete and record again': 'احذف وسجّل مرة أخرى',

@@ -353,6 +353,21 @@ CREATE TABLE IF NOT EXISTS maint_job_notes (
   at TEXT NOT NULL,
   note TEXT NOT NULL
 );
+-- Photos and videos of the problem or the repair (src/maintmedia.js), kept in parts of at most 3 MB in the file store.
+CREATE TABLE IF NOT EXISTS maint_media (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES maint_jobs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('IMAGE','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size > 0),
+  parts INTEGER NOT NULL CHECK (parts > 0),
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  file_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_maint_media_job ON maint_media(job_id);
 -- Where a vehicle or piece of equipment has been and what state it was in: added, moved, status changed. Never changed or deleted.
 CREATE TABLE IF NOT EXISTS maint_asset_log (
   id INTEGER PRIMARY KEY,

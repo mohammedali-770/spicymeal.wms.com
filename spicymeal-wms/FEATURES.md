@@ -498,6 +498,10 @@ Marketing → Menu Screens.
 ## Maintenance
 
 - **Report a problem.** Branches, managers and drivers report a problem and follow it until it is done.
+- **Photos and videos.** Whoever reports a problem can add up to 8 photos and 3 videos (60 MB each, about half a
+  minute) with the report, from the form or from the page a scanned label opens. The branch, the technician and the
+  supervisor can add more on the job until it is closed, for example of the finished repair. Everyone who can open the
+  job sees them; the person who added one, or the supervisor, can remove it, and the job's history keeps a line of it.
 - **Jobs.** The supervisor assigns a technician or an outside contractor, sets a priority and due date, and
   closes the job after checking the work. Technicians see only their own jobs.
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
@@ -1027,5 +1031,4 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
-- Photos on maintenance requests.
 - Payment reminders by e-mail or SMS. Reminders appear inside the system only.
