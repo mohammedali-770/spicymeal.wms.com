@@ -42,6 +42,7 @@ const DS = require('./directsales');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const CO = require('./costing');
+const FIX = require('./corrections');
 const HRC = require('./hr');
 const HT = require('./hrtime');
 const HP = require('./hrpay');
@@ -51,6 +52,7 @@ const DT = require('./drivertrack');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
 const LY = require('./lwsync');
+const LD = require('./lwdays');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
 const SIA = require('./sialerts');
@@ -78,6 +80,7 @@ const AIM = require('./aimail');
 const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const GOV = require('./gov');
+const LOC = require('./locate');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -259,6 +262,7 @@ function branchDate(d) {
   if (typeof d !== 'string' || d < t || d > max.toISOString().slice(0, 10)) throw new S.AppError(400, 'Orders can be placed for today or up to 7 days ahead');
   return d;
 }
+route('POST', '/api/branch/orders/:id/cancel-late', [BR], ({ db, user, params }) => S.cancelLateOrder(db, user, params.id));
 route('POST', '/api/branch/orders/:id/receive', [BR], ({ db, user, params, body }) => S.confirmReceiving(db, user, params.id, body));
 
 // Administrator: users, branches, items and settings
@@ -356,6 +360,7 @@ route('GET', '/api/branch-stock/counts', BSEE, ({ db, user, query }) => BS.listC
 route('GET', '/api/branch-stock/counts/:id', BSEE, ({ db, user, params }) => BS.getCount(db, user, params.id));
 route('POST', '/api/branch-stock/counts', [BR], ({ db, user, body }) => BS.saveCount(db, user, body));
 route('GET', '/api/branch-stock/waste', BSEE, ({ db, user, query }) => BS.listWaste(db, user, query));
+route('POST', '/api/branch-stock/waste/:id/cancel', [BR, ACC, CFO], ({ db, user, params, body }) => FIX.cancelWaste(db, user, params.id, body));
 route('POST', '/api/branch-stock/waste', [BR], ({ db, user, body }) => BS.addWaste(db, user, body));
 route('GET', '/api/branch-stock/transfers', BSEE, ({ db, user, query }) => BS.listTransfers(db, user, query));
 route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => BS.createTransfer(db, user, body));
@@ -404,6 +409,7 @@ route('PUT', '/api/items/:id/unit', [MGR], ({ db, user, params, body }) => S.set
 route('GET', '/api/inventory/:id', [MGR], ({ db, user, params }) => S.itemLedger(db, user, params.id));
 route('GET', '/api/stock-counts', [MGR], ({ db, user }) => S.listStockCounts(db, user));
 route('GET', '/api/production', [MGR], ({ db, user }) => S.listProduction(db, user));
+route('POST', '/api/production/:id/cancel', [MGR], ({ db, user, params, body }) => FIX.cancelProduction(db, user, params.id, body));
 route('POST', '/api/production', [MGR], ({ db, user, body }) => S.recordProduction(db, user, body));
 route('POST', '/api/stock-counts', [MGR], ({ db, user, body }) => S.confirmStockCount(db, user, body));
 
@@ -450,6 +456,8 @@ route('GET', '/api/finance/stock-value', FIN, ({ db, user, query }) => F.stockVa
 route('GET', '/api/finance/invoices', FIN, ({ db, user, query }) => F.listSupplierInvoices(db, user, query));
 route('GET', '/api/finance/invoices/:id', FIN, ({ db, user, params }) => F.getSupplierInvoice(db, user, params.id));
 route('PUT', '/api/finance/invoices/:id', [ACC], ({ db, user, params, body }) => F.updateSupplierInvoice(db, user, params.id, body));
+route('POST', '/api/finance/invoices/:id/correct', [ACC, CFO], ({ db, user, params, body }) => FIX.correctDelivery(db, user, params.id, body));
+route('POST', '/api/finance/invoices/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => FIX.cancelDelivery(db, user, params.id, body));
 route('POST', '/api/finance/invoices/:id/check', [ACC], ({ db, user, params, body }) => F.setInvoiceMatched(db, user, params.id, body));
 route('GET', '/api/finance/yield', FIN, ({ db, user, query }) => F.factoryYield(db, user, query));
 route('GET', '/api/finance/periods', FIN, ({ db, user }) => F.listPeriods(db, user));
@@ -547,6 +555,9 @@ route('POST', '/api/ar/invoices/:id/cancel', [CFO], ({ db, user, params, body })
 route('GET', '/api/ar/receipts', BOOKS, ({ db, user, query }) => AR.listReceipts(db, user, query));
 route('POST', '/api/ar/receipts', [ACC], ({ db, user, body }) => AR.addReceipt(db, user, body));
 route('POST', '/api/ar/receipts/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelReceipt(db, user, params.id, body));
+route('GET', '/api/ar/refunds', BOOKS, ({ db, user, query }) => AR.listRefunds(db, user, query));
+route('POST', '/api/ar/refunds', [CFO], ({ db, user, body }) => AR.addRefund(db, user, body));
+route('POST', '/api/ar/refunds/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelRefund(db, user, params.id, body));
 route('GET', '/api/ar/aging', BOOKS, ({ db, user, query }) => AR.aging(db, user, query));
 // goods sold straight from the warehouse or factory: the manager records, the CFO sets and approves prices, accounts invoice
 const SELLERS = [MGR, ACC, CFO, ADM];
@@ -597,10 +608,22 @@ route('GET', '/api/app-payments/:id/invoice', [CFO, ADM, ACC], ({ db, user, para
 route('POST', '/api/app-payments/:id/cancel', TILLS, ({ db, user, params, body }) => MOY.cancel(db, user, params.id, body));
 route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
 route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
+route('GET', '/api/lazywait/automatic', TILLS, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
 route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
 route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
 route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
 route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(db, user));
+// Locate invoices: what the Locate delivery app charges each branch, checked against the agreed deal (roles are checked again in locate.js)
+const LOCATE = [ACC, CFO, ADM];
+route('GET', '/api/locate', LOCATE, ({ db, user, query }) => LOC.overview(db, user, query));
+route('POST', '/api/locate/read', LOCATE, ({ db, user, body }) => LOC.readPdf(db, user, body), { maxBody: 4.4e6 });
+route('POST', '/api/locate/deals', [CFO, ADM], ({ db, user, body }) => LOC.saveDeal(db, user, body));
+route('POST', '/api/locate/deals/:id/withdraw', [CFO, ADM], ({ db, user, params }) => LOC.withdrawDeal(db, user, params.id));
+route('POST', '/api/locate/invoices', LOCATE, ({ db, user, body }) => LOC.create(db, user, body), { maxBody: 4.4e6 });
+route('GET', '/api/locate/invoices/:id', LOCATE, ({ db, user, params }) => LOC.get(db, user, params.id));
+route('GET', '/api/locate/invoices/:id/file', LOCATE, ({ db, user, params }) => LOC.getFile(db, user, params.id));
+route('PUT', '/api/locate/invoices/:id/followup', LOCATE, ({ db, user, params, body }) => LOC.followUp(db, user, params.id, body));
+route('POST', '/api/locate/invoices/:id/cancel', [CFO, ADM], ({ db, user, params, body }) => LOC.cancel(db, user, params.id, body));
 // the automatic daily push: no sign-in, a key made on the settings screen instead
 // cash collection: the branches' till cash to the bank (the cash collector; accountants see it)
 const CASHC = 'CASH_COLLECTOR';
@@ -992,6 +1015,9 @@ route('GET', '/api/hr/board', EVERYONE, ({ db, user, query }) => HT.board(db, us
 route('GET', '/api/hr/reports/attendance', EVERYONE, ({ db, user, query }) => HP.attendanceReport(db, user, query));
 route('GET', '/api/hr/people', EVERYONE, ({ db, user, query }) => HRC.listEmployees(db, user, query));
 route('GET', '/api/hr/people/:id', EVERYONE, ({ db, user, params }) => HRC.getEmployee(db, user, params.id));
+route('GET', '/api/hr/people/:id/photo', EVERYONE, ({ db, user, params }) => HRC.getPhoto(db, user, params.id));
+route('PUT', '/api/hr/people/:id/photo', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.setPhoto(db, user, params.id, body), { maxBody: 3 * 1024 * 1024 });
+route('DELETE', '/api/hr/people/:id/photo', ['HR_MANAGER'], ({ db, user, params }) => HRC.removePhoto(db, user, params.id));
 route('PUT', '/api/hr/people/:id', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.saveProfile(db, user, params.id, body));
 route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.addSalary(db, user, params.id, body));
 route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
@@ -1210,7 +1236,12 @@ function createServer({ dbFile, timers = true }) {
       if (!took && new Date().getUTCMinutes() % 2 === 0) {
         try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
       }
-      try { if (!rebuilt && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
+      let filled = null;
+      if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
+        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; console.error('Till sales reading failed:', e.code || e.message); }
+      }
+      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }

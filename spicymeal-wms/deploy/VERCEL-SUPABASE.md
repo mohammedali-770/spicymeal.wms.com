@@ -113,5 +113,7 @@ works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on i
 goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
 an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
 `SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.
+Till Sales (`src/lwdays.js`) takes every second (odd) minute while it has a day to read: yesterday from 05:30 Riyadh, then the days
+back to the first of the month (`LW_DAYS_FROM`, YYYY-MM-DD, starts it earlier).
 While a delivery drivers history rebuild is running (asked for on its Collection tab), every second minute reads one of its days
 instead of the orders sync.
