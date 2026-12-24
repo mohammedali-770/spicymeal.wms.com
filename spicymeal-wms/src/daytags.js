@@ -25,9 +25,11 @@ function between(db, from, to) {
     if (seen.has(k)) return;
     seen.add(k); out.push({ day, kind, name, branch: branch || null, source });
   };
-  // real staff's entries only: a demo login's calendar never reaches the sales figures
+  // real staff's entries only: a demo login's calendar never reaches the sales figures.
+  // "Repeats until" is the last day an occurrence may START: one that starts on it can still run into the days asked for,
+  // so the entries are taken as far back as a tagged entry can run, and occurrences() keeps only the ones that overlap.
   const rows = db.prepare(`SELECT e.* FROM cal_events e JOIN users u ON u.id=e.owner_id
-    WHERE e.day_tag IS NOT NULL AND u.demo=0 AND e.starts_at<=? AND (e.repeat<>'NONE' OR e.ends_at>=?) AND (e.repeat='NONE' OR e.repeat_until IS NULL OR e.repeat_until>=?)`).all(`${to}T23:59`, `${from}T00:00`, from);
+    WHERE e.day_tag IS NOT NULL AND u.demo=0 AND e.starts_at<=? AND (e.repeat<>'NONE' OR e.ends_at>=?) AND (e.repeat='NONE' OR e.repeat_until IS NULL OR e.repeat_until>=?)`).all(`${to}T23:59`, `${from}T00:00`, addDays(from, -MAX_DAYS));
   for (const e of rows) {
     if (!KINDS.includes(e.day_tag)) continue;
     const span = Math.round((Date.parse(`${e.ends_at.slice(0, 10)}T00:00:00Z`) - Date.parse(`${e.starts_at.slice(0, 10)}T00:00:00Z`)) / 864e5);

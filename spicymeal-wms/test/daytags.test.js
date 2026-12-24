@@ -95,6 +95,17 @@ test('the tagged days: repeats, several days, one branch, the HR public holidays
   assert.equal(DT.say([{ kind: 'SALARY', name: 'Salary day' }, { kind: 'OFFER', name: 'TEST box' }]), 'Salary day; Offer or campaign (TEST box)');
 });
 
+test('a repeating tag of several days: its last occurrence is whole, whichever days are asked for', () => {
+  const c = setup();
+  // 1 to 3 of each month, repeating until 1 December: the last occurrence starts on 1 December and runs to the 3rd
+  tag(c, c.admin, { title: 'TEST offer days', day_tag: 'OFFER', starts_at: '2026-11-01', ends_at: '2026-11-03', repeat: 'MONTHLY', repeat_until: '2026-12-01' });
+  const days = (from, to) => DT.between(c.db, from, to).map((t) => t.day);
+  assert.deepEqual(days('2026-12-01', '2026-12-03'), ['2026-12-01', '2026-12-02', '2026-12-03']);
+  assert.deepEqual(days('2026-12-02', '2026-12-03'), ['2026-12-02', '2026-12-03'], 'asked from the second day, the same occurrence is still there');
+  assert.deepEqual(days('2026-12-03', '2026-12-10'), ['2026-12-03']);
+  assert.deepEqual(days('2026-12-04', '2027-01-31'), [], 'nothing after the last occurrence: January does not repeat');
+});
+
 test('sales by day carries the tags; the night alert of a tagged day says so and is one level less severe', () => {
   const c = setup({ sales: true });
   const before = A.evaluate(c.db, D).find((a) => a.rule === 'net_sales');
