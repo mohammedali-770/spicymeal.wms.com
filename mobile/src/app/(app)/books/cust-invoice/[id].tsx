@@ -51,7 +51,7 @@ export default function CustInvoiceScreen() {
                 },
               })} /> : null}
               {i.can.credit ? <Button small kind="plain" icon="return-down-back-outline" label={t('Credit note')} onPress={() => setSheet({
-                title: t('Credit note'), ok: t('Save'), done: 'Saved', intro: `${t('Lowers what is owed on')} ${i.number} (${t('at most')} ${sar(i.open_h)}).`,
+                title: t('Credit note'), ok: t('Save'), done: 'Saved', intro: `${t('Lowers what is owed on')} ${i.number} (${t('at most')} ${sar(i.creditable_h ?? i.open_h)}).`,
                 fields: [{ name: 'date', label: t('Date'), kind: 'date', required: true, value: today }, { name: 'description', label: t('Description'), required: true, value: t('Returned / discount') },
                   { name: 'quantity', label: t('Quantity'), kind: 'decimal', value: '1' }, { name: 'unit_price', label: t('Amount before VAT (SAR)'), kind: 'decimal', required: true },
                   { name: 'vat_rate', label: t('VAT %'), kind: 'decimal', value: String((i.lines[0]?.vat_rate_bp ?? 1500) / 100) }, { name: 'einvoice_no', label: t('E-invoice number') }, { name: 'reason', label: t('Why'), kind: 'long', required: true }],

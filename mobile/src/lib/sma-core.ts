@@ -117,9 +117,15 @@ export const SMA_ROLE: Record<string, string> = { admin: 'Administrator', accoun
 export interface SmaHealth {
   summary: { overall_state: string; critical_attention_count: number; warning_attention_count: number; attention: { code: string; subsystem: string; severity: string; count: number }[];
     systems: { id: string; state: string; critical: boolean }[] } | null;
+  summary_error?: string | null;
   alerts: { id: string }[];
+  alerts_error?: string | null;
   incidents: { id: string; rule_code: string; severity: string; status: string; order_number: string | null }[];
+<<<<<<< HEAD
   deletions?: { id: string; requested_at: string; reason: string | null }[];
+=======
+  incidents_error?: string | null;
+>>>>>>> claude/sma-health
 }
 export const SMA_HEALTH_STATE: Record<string, string> = { healthy: 'Healthy', idle: 'Nothing waiting', degraded: 'Needs a look', failing: 'Failing', configuration_error: 'Set up wrongly',
   disabled: 'Switched off', not_configured: 'Not set up', not_monitored: 'Not watched', unavailable: 'Cannot tell' };

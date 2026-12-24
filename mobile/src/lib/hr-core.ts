@@ -86,7 +86,7 @@ export interface PayLine {
 export interface Payrun {
   run: { id: number; month: string; status: string; people: number; pay_date: string | null; paid_date: string | null; created_by_name: string; checked_by_name: string | null; approved_by_name: string | null };
   lines: PayLine[]; items: { id: number; staff_no: string; name: string; kind: 'ADD' | 'DEDUCT'; amount_h: number; reason: string }[];
-  totals: Record<string, number>; notes: { staff_no: string; name: string; notes: string[] }[];
+  totals: Record<string, number>; notes: { staff_no: string; name: string; notes: string[] }[]; redo?: boolean;
   can: { edit: boolean; check: boolean; approve: boolean; paid: boolean; cancel: boolean; send_back: boolean; bank_file: boolean };
 }
 export interface PayrunRow { id: number; month: string; people: number; gross_h: number; net_h: number; gosi_er_h: number; status: string; paid_date: string | null }
