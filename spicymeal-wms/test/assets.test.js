@@ -93,6 +93,9 @@ test('assets: a reported breakdown puts it out of order; starting the job puts i
   assert.equal(A.listAssets(db, awjam).length, 0);
   assert.equal(A.findByCode(db, jish, 'eq-0001').id, fryer.id);
   assert.equal(A.findByCode(db, jish, `https://erp.example.com/#/assets/${fryer.id}`).id, fryer.id);
+  // on the website a label scanned at another branch still opens its simple page (the register may be behind on a
+  // move); the phone app, which opens the full page, is still told it is not at their place
+  assert.equal(A.findByCode(db, awjam, 'EQ-0001', true).id, fryer.id);
   assert.throws(() => A.findByCode(db, awjam, 'EQ-0001'), /not at your place/);
 });
 
@@ -226,4 +229,97 @@ test('assets: the register totals add up after one is sold, and a retired asset 
   const t = A.register(db, acc).totals;
   assert.equal(t.cost_h, 1200000);
   assert.equal(t.cost_h - t.accumulated_h, t.book_value_h);
+});
+
+test('assets: a scanned label lets any login, an employee login too, report a problem without seeing costs', () => {
+  const { db, sup, tech, jish, awjam, branch } = setup();
+  db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) VALUES ('TEST employee', 'test.emp.scan', 'x', 'EMPLOYEE', 0)").run();
+  const emp = db.prepare("SELECT * FROM users WHERE email='test.emp.scan'").get();
+  const fridge = A.saveAsset(db, sup, null, { name: 'Fridge 3', kind: 'EQUIPMENT', category: 'FRIDGE', brand: 'True', model: 'T-49', location_type: 'BRANCH',
+    branch_id: branch('Jish'), purchase_date: '2025-01-10', warranty_until: S.addDays(D, 100), notes: 'TEST bought with the shop fit-out' });
+
+  // the simple page: what it is and where, nothing about money, supplier, purchase, warranty or history
+  const v = A.scanView(db, emp, fridge.id);
+  assert.equal(v.code, fridge.code);
+  assert.equal(v.branch_name, 'Jish');
+  assert.equal(v.can_report, true);
+  for (const k of ['cost_h', 'work_h', 'parts_h', 'supplier_name', 'purchase_date', 'warranty_until', 'notes', 'history', 'jobs_list', 'books']) assert.equal(v[k], undefined, k);
+  assert.throws(() => A.getAsset(db, emp, fridge.id));   // the full page stays closed to an employee
+
+  // the report is made where the register keeps it, reaches the supervisor and, when it has stopped, puts it out of order
+  assert.throws(() => A.reportProblem(db, emp, fridge.id, { title: ' ' }), /Describe the problem/);
+  const r = A.reportProblem(db, emp, fridge.id, { title: 'Not cooling', description: 'Since this morning', asset_down: '1' });
+  const job = db.prepare('SELECT * FROM maint_jobs WHERE id=?').get(r.id);
+  assert.equal(job.location_type, 'BRANCH');
+  assert.equal(job.branch_id, branch('Jish'));
+  assert.equal(job.asset_id, fridge.id);
+  assert.equal(job.requested_by, emp.id);
+  assert.equal(job.category, 'HARDWARE');
+  assert.equal(job.kind, 'REQUEST');
+  assert.equal(A.getAsset(db, sup, fridge.id).status, 'OUT_OF_ORDER');
+  const toSup = db.prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC').get(sup.id);
+  assert.match(toSup.title, /New maintenance request/);
+  assert.equal(toSup.link, `#/maintenance/${r.id}`);
+
+  // scanning again shows it is already reported, to anyone, the branch it is at and another branch too
+  assert.deepEqual(A.scanView(db, emp, fridge.id).requests.map((x) => [x.number, x.mine]), [[r.number, true]]);
+  assert.equal(A.scanView(db, jish, fridge.id).requests[0].mine, false);
+  assert.equal(A.scanView(db, awjam, fridge.id).requests.length, 1);
+  assert.equal(M.listJobs(db, jish, {}).some((j) => j.id === r.id), true, 'the branch follows it with its other requests');
+
+  // done: the employee is told, and the notification opens the equipment page they can see (not the job page)
+  M.updateJob(db, sup, r.id, { tech_id: tech.id });
+  M.startJob(db, tech, r.id);
+  M.finishJob(db, tech, r.id, { work_note: 'New fan motor' });
+  M.closeJob(db, sup, r.id, {});
+  const toEmp = db.prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC').get(emp.id);
+  assert.match(toEmp.title, /done/);
+  assert.equal(toEmp.link, `#/assets/${fridge.id}`);
+  const after = A.scanView(db, emp, fridge.id);
+  assert.equal(after.status, 'IN_SERVICE');
+  assert.deepEqual(after.requests.map((x) => x.status), ['CLOSED'], 'their own report stays in view for a month');
+  assert.equal(A.scanView(db, jish, fridge.id).requests.length, 0, 'closed reports of others are not listed');
+
+  // a retired one takes no reports
+  A.changeStatus(db, sup, fridge.id, { status: 'RETIRED', note: 'TEST scrapped' });
+  assert.equal(A.scanView(db, emp, fridge.id).can_report, false);
+  assert.throws(() => A.reportProblem(db, emp, fridge.id, { title: 'Still broken' }), /retired/);
+});
+
+test('assets: a problem can be told in a voice note instead of typed, and maintenance plays it back', () => {
+  const { db, sup, tech, jish, branch } = setup();
+  db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) VALUES ('TEST employee', 'test.emp.voice', 'x', 'EMPLOYEE', 0)").run();
+  const emp = db.prepare("SELECT * FROM users WHERE email='test.emp.voice'").get();
+  if (!db.isPostgres) db.uploadsDir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'voice-'));
+  const grill = A.saveAsset(db, sup, null, { name: 'Grill 1', kind: 'EQUIPMENT', category: 'GRILL', location_type: 'BRANCH', branch_id: branch('Jish') });
+  const webm = Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(500, 7)]);
+  const voice = 'data:audio/webm;base64,' + webm.toString('base64');
+
+  // nothing typed: the voice note is enough, and the job is called "Voice note"
+  assert.throws(() => A.reportProblem(db, emp, grill.id, {}), /or record a voice note/);
+  assert.throws(() => A.reportProblem(db, emp, grill.id, { voice: Buffer.from('not sound at all').toString('base64') }), /not a voice note/);
+  assert.throws(() => A.reportProblem(db, emp, grill.id, { voice: Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(2_100_000)]).toString('base64') }), /under 2 minutes/);
+  const r = A.reportProblem(db, emp, grill.id, { voice, voice_seconds: '14' });
+  const j = M.getJob(db, sup, r.id);
+  assert.equal(j.title, 'Voice note');
+  assert.equal(j.voice_mime, 'audio/webm');
+  assert.equal(j.voice_seconds, 14);
+
+  // the supervisor, the technician on it and the branch can play it; the bytes are the ones recorded
+  const played = M.getVoice(db, sup, r.id);
+  assert.equal(played.mime, 'audio/webm');
+  const bytes = played.data || require('node:fs').readFileSync(played.file);
+  assert.ok(Buffer.from(bytes).equals(webm));
+  M.updateJob(db, sup, r.id, { tech_id: tech.id });
+  assert.ok(M.getVoice(db, tech, r.id));
+  assert.ok(M.getVoice(db, jish, r.id));
+  assert.throws(() => M.getVoice(db, emp, r.id), (e) => e.status === 403 || e.status === 404);
+
+  // the ordinary request form takes a voice note too (an iPhone records MP4), next to typed words
+  const mp4 = Buffer.concat([Buffer.from('00000018', 'hex'), Buffer.from('ftypM4A '), Buffer.alloc(200)]);
+  const j2 = M.createJob(db, jish, { category: 'HARDWARE', title: 'Grill flame low', asset_id: grill.id, voice: mp4.toString('base64'), voice_seconds: 30 });
+  assert.equal(j2.title, 'Grill flame low');
+  assert.equal(M.getVoice(db, sup, j2.id).mime, 'audio/mp4');
+  const j3 = M.createJob(db, jish, { category: 'HARDWARE', title: 'No voice here' });
+  assert.throws(() => M.getVoice(db, sup, j3.id), /No voice note/);
 });

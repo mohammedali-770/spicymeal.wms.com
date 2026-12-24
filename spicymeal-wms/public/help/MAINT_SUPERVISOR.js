@@ -126,6 +126,7 @@ H("maintenance/:id", "MAINT_SUPERVISOR", {
   title: ["Maintenance job","أمر عمل الصيانة"],
   what: ["Plan, follow and close one job, and record its cost.","خطّط لعمل واحد وتابعه وأغلقه، وسجّل تكلفته."],
   steps: [
+    ["A request sent as a **Voice note** shows a player at the top: play it to hear the problem. Its title is then simply **Voice note**.","الطلب المرسل **رسالة صوتية** يظهر فيه مشغّل في الأعلى: شغّله لتسمع المشكلة، ويكون عنوانه **رسالة صوتية** فقط."],
     ["In **Assign & plan** set the **Technician** or contractor, **Due date**, **Priority** and **Category**, then tap **Save**.","في **الإسناد والتخطيط** حدّد **الفني** أو المقاول و**تاريخ الاستحقاق** و**الأولوية** و**الفئة**، ثم اضغط **حفظ**.","#ef"],
     ["Use **Start work** and **Mark as done** to record the work yourself.","استخدم **بدء العمل** و**تحديد كمنجز** لتسجيل العمل بنفسك.","[data-a=\"finish\"]"],
     ["When the job is Done, check it and tap **Check & close** (a renewal job asks for the new expiry date), or **Send back**.","عندما يصبح العمل منجزًا دقّقه واضغط **التدقيق والإغلاق** (ويطلب عمل التجديد تاريخ الانتهاء الجديد)، أو **إرجاع**.","[data-a=\"close\"]"],

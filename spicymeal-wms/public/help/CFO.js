@@ -803,6 +803,7 @@ H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
     ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
   ],
   tips: [
+    ["**Score** is how the supplier delivered over the last 180 days: on time, in full, at the agreed price, and without returns. Open the supplier and press **Supplier score** to see what is behind it.","**التقييم** يبيّن أداء المورد في التوريد خلال آخر 180 يومًا: في الموعد، وبكامل الكمية، وبالسعر المتفق عليه، ودون مرتجعات. افتح المورد واضغط **تقييم المورد** لمعرفة تفاصيله."],
     ["“We owe” comes from the books and includes VAT. Invoice amounts before a payment request are without VAT.","«المستحق علينا» من الدفاتر ويشمل الضريبة. مبالغ الفواتير قبل طلب الدفع بدون ضريبة."]
   ],
 });

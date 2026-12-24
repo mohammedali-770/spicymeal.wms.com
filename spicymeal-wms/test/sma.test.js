@@ -22,6 +22,7 @@ function fakeApp(tables, { status = 200 } = {}) {
     for (const [k, v] of u.searchParams) {
       if (k === 'id' && v.startsWith('eq.')) rows = rows.filter((r) => r.id === v.slice(3));
       if (k === 'order_id' && v.startsWith('eq.')) rows = rows.filter((r) => r.order_id === v.slice(3));
+      if (k === 'order_id' && v.startsWith('in.(')) { const s = v.slice(4, -1).split(','); rows = rows.filter((r) => s.includes(r.order_id)); }
       if (k === 'status' && v.startsWith('in.(')) { const s = v.slice(4, -1).split(','); rows = rows.filter((r) => s.includes(r.status)); }
     }
     const offset = Number(u.searchParams.get('offset') || 0), limit = Number(u.searchParams.get('limit') || 1000);
@@ -104,6 +105,21 @@ test('report: at most 92 days, start before end, money summed per day', async ()
   const r = await SMA.report({ from: '2026-12-01', to: '2026-12-20' }, c);
   assert.equal(r.totals.total, 200);
   assert.deepEqual(r.by_day.map((g) => g.key), ['2026-12-19', '2026-12-20'], '22:00 UTC on the 18th is the 19th in Riyadh');
+});
+
+test('report: best-selling items by quantity, cancelled orders left out, an item counted once per order', async () => {
+  const line = (o, pid, name, quantity, line_total) => ({ order_id: id(o), product_id: pid && id(pid), name_en: name, name_ar: name, quantity, line_total });
+  const { c } = fakeApp({ orders: [order(1), order(2), order(3, { status: 'cancelled' })], order_items: [
+    line(1, 50, 'Burger', 2, 40), line(1, 50, 'Burger', 1, 25), line(2, 50, 'Burger', 1, 20), line(2, 51, 'Fries', 5, 50),
+    line(2, null, 'Old item', 1, 9), line(3, 51, 'Fries', 99, 990)] });
+  const r = await SMA.report({ from: '2026-12-01', to: '2026-12-20' }, c);
+  assert.deepEqual(r.best_sellers.map((b) => [b.name_en, b.quantity, b.orders, b.total]), [['Fries', 5, 1, 50], ['Burger', 4, 2, 85], ['Old item', 1, 1, 9]]);
+});
+
+test('live mark: changes when the newest changed order changes', async () => {
+  const { c } = fakeApp({ orders: [{ id: id(1), updated_at: '2026-12-24T08:00:00Z' }] });
+  assert.equal((await SMA.liveMark(c)).v, `2026-12-24T08:00:00Z|${id(1)}`);
+  assert.equal((await SMA.liveMark(fakeApp({}).c)).v, 'none');
 });
 
 test('menu: sizes are listed under their item', async () => {

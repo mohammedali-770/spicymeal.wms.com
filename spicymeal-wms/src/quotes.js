@@ -33,7 +33,7 @@ function listItemSuppliers(db, user) {
   for (const l of links) by.get(l.item_id)?.suppliers.push({ supplier_id: l.supplier_id, supplier_name: l.supplier_name, whatsapp: l.whatsapp, contact_name: l.contact_name });
   const suppliers = db.prepare(`SELECT s.id, s.supplier_name, s.contact_name, s.whatsapp, s.phone, (SELECT COUNT(*) FROM item_suppliers l WHERE l.supplier_id=s.id) AS items
     FROM suppliers s WHERE s.active=1 ORDER BY s.supplier_name`).all();
-  return { items, suppliers };
+  return { items, suppliers, scores: require('./supplierscore').scoreMap(db, user) };
 }
 
 // Finds the supplier by name, or adds it, and keeps the number and contact person when they are given.
@@ -243,9 +243,12 @@ function getQuote(db, user, quoteId) {
   // what other suppliers quoted for the same item in the last 90 days, cheapest first
   const since = new Date(Date.now() - 90 * 864e5).toISOString();
   for (const l of q.lines) {
-    l.others = db.prepare(`SELECT q.id, q.quoted_at, s.supplier_name, x.unit_price_h FROM quote_request_items x JOIN quote_requests q ON q.id=x.quote_id JOIN suppliers s ON s.id=q.supplier_id
+    l.others = db.prepare(`SELECT q.id, q.quoted_at, q.supplier_id, s.supplier_name, x.unit_price_h FROM quote_request_items x JOIN quote_requests q ON q.id=x.quote_id JOIN suppliers s ON s.id=q.supplier_id
       WHERE x.item_id=? AND x.unit_price_h IS NOT NULL AND q.supplier_id<>? AND q.quoted_at>=? ORDER BY x.unit_price_h, q.id DESC LIMIT 3`).all(l.item_id, q.supplier_id, since);
   }
+  const scores = require('./supplierscore').scoreMap(db, user);   // a mark beside each supplier whose deliveries can be judged
+  q.score = scores[q.supplier_id] ?? null;
+  for (const l of q.lines) for (const o of l.others) o.score = scores[o.supplier_id] ?? null;
   q.messages = db.prepare(`SELECT m.id, m.direction, m.status, m.delivery, m.phone, m.body, m.last_error, m.media_mime, m.media_name, m.file_name, m.media_error, m.created_at, m.sent_at, u.name AS user_name
     FROM quote_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.quote_id=? ORDER BY m.id`).all(q.id).map(({ file_name, ...m }) => ({ ...m, has_file: !!file_name,
     link: m.direction === 'OUT' && ['BY_HAND', 'FAILED'].includes(m.status) ? `https://wa.me/${m.phone}?text=${encodeURIComponent(m.body)}` : null }));

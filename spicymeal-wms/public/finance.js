@@ -985,17 +985,17 @@ async function SupplierAccounts(main, _p, query) {
       <div class="card tile money-t"><div class="v">${sar(t.paid_year_h)}</div><div class="l">Paid this year (SAR)</div></div></div>
     ${filterForm('saf', `<label class="f">Search<input class="input" name="search" value="${esc(query.search || '')}" maxlength="80" placeholder="Supplier name"></label>
       <label class="f">Show<select class="input" name="show">${opt('', 'Suppliers with activity', show)}${opt('ALL', 'All suppliers', show)}</select></label>`)}
-    <div class="card">${r.rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Supplier</th><th class="num">We owe (SAR)</th><th class="num">To check (SAR)</th><th class="num">Checked, not in a request (SAR)</th><th class="num">In requests (SAR)</th><th class="num">Paid this year (SAR)</th><th>Last paid</th><th>Last delivery</th></tr></thead><tbody>
+    <div class="card">${r.rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Supplier</th><th class="num">Score</th><th class="num">We owe (SAR)</th><th class="num">To check (SAR)</th><th class="num">Checked, not in a request (SAR)</th><th class="num">In requests (SAR)</th><th class="num">Paid this year (SAR)</th><th>Last paid</th><th>Last delivery</th></tr></thead><tbody>
       ${r.rows.map((s) => `<tr class="click ${s.active ? '' : 'muted'}" data-href="#/supplier-accounts/${s.id}"><td><b data-noi18n>${esc(s.supplier_name)}</b>${s.active ? '' : ' <span class="badge b-DRAFT">Inactive</span>'}${s.has_iban ? '' : '<div class="muted">No IBAN saved</div>'}</td>
-        <td class="num"><b>${sar(s.owed_h)}</b></td><td class="num">${s.to_check_count ? `${sar(s.to_check_h)}<div class="muted"><span data-noi18n>${s.to_check_count}</span> invoice(s)</div>` : ''}</td>
+        <td class="num">${supScore(s.score)}</td><td class="num"><b>${sar(s.owed_h)}</b></td><td class="num">${s.to_check_count ? `${sar(s.to_check_h)}<div class="muted"><span data-noi18n>${s.to_check_count}</span> invoice(s)</div>` : ''}</td>
         <td class="num">${s.ready_count ? `${sar(s.ready_h)}<div class="muted"><span data-noi18n>${s.ready_count}</span> invoice(s)</div>` : ''}</td><td class="num">${s.waiting_count ? sar(s.waiting_h) : ''}</td>
         <td class="num">${s.paid_year_h ? sar(s.paid_year_h) : ''}</td><td>${s.last_paid ? fmtDate(s.last_paid) : ''}</td><td>${s.last_delivery ? fmtDate(s.last_delivery) : ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Nothing to show.</div>'}</div>
-    <div class="muted">“We owe” is the supplier’s balance in the books, VAT included. Invoice amounts before a payment request are without VAT, except invoices owed from before the books started.</div></div>`;
+    <div class="muted">“We owe” is the supplier’s balance in the books, VAT included. Invoice amounts before a payment request are without VAT, except invoices owed from before the books started. <span>The score is how the supplier delivered over the last ${r.score_days} days; open the supplier and press Supplier score to see what is behind it.</span></div></div>`;
   onFilter(main, 'saf', '#/supplier-accounts');
   clickRows(main);
-  wireExport(main, `supplier-accounts-${r.today}`, () => [{ name: 'Supplier accounts', header: ['Supplier', 'We owe SAR', 'To check SAR', 'Checked, not in a request SAR', 'In requests SAR', 'Paid this year SAR', 'Last paid', 'Last delivery'],
-    rows: r.rows.map((s) => [s.supplier_name, sarNum(s.owed_h), sarNum(s.to_check_h), sarNum(s.ready_h), sarNum(s.waiting_h), sarNum(s.paid_year_h), s.last_paid || '', s.last_delivery || '']) }]);
+  wireExport(main, `supplier-accounts-${r.today}`, () => [{ name: 'Supplier accounts', header: ['Supplier', 'Score', 'We owe SAR', 'To check SAR', 'Checked, not in a request SAR', 'In requests SAR', 'Paid this year SAR', 'Last paid', 'Last delivery'],
+    rows: r.rows.map((s) => [s.supplier_name, s.score ?? '', sarNum(s.owed_h), sarNum(s.to_check_h), sarNum(s.ready_h), sarNum(s.waiting_h), sarNum(s.paid_year_h), s.last_paid || '', s.last_delivery || '']) }]);
 }
 
 async function SupplierAccount(main, { id }, query) {
@@ -1005,7 +1005,7 @@ async function SupplierAccount(main, { id }, query) {
   const kv = (k, v) => `<div><div class="k">${k}</div><div>${v || '<span class="muted">—</span>'}</div></div>`;
   const invRows = (list) => list.map((x) => `<tr class="click" data-href="#/invoices/${x.id}"><td>${fmtDate(x.received_date)}</td><td class="code" data-noi18n>${esc(x.invoice_no || '—')}</td><td data-noi18n>${esc(x.source_name)}</td>
     <td><span class="badge ${INV_STATE[x.state][1]}">${INV_STATE[x.state][0]}</span>${x.request_number ? `<div class="muted" data-noi18n>${esc(x.request_number)}</div>` : ''}</td><td class="num"><b>${sar(x.total_h)}</b>${x.unpriced ? '<div class="muted">some prices missing</div>' : ''}</td></tr>`).join('');
-  main.innerHTML = head(`<span data-noi18n>${esc(s.supplier_name)}</span>`, 'Supplier account', '<a class="btn" href="#/supplier-accounts">All suppliers</a>' + exportBtns()) + `<div class="stack">
+  main.innerHTML = head(`<span data-noi18n>${esc(s.supplier_name)}</span>`, 'Supplier account', '<a class="btn" href="#/supplier-accounts">All suppliers</a><button class="btn" id="sascore">Supplier score</button>' + exportBtns()) + `<div class="stack">
     <div class="tiles">
       <div class="card tile money-t ${m.owed_h > 0 ? 'hot' : ''}"><div class="v">${sar(m.owed_h)}</div><div class="l">We owe them now (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${sar(m.to_check_h)}</div><div class="l">Invoices to check (SAR)</div></div>
@@ -1043,6 +1043,7 @@ async function SupplierAccount(main, { id }, query) {
         <tr class="total"><td></td><td></td><td><b>Balance at the end</b></td><td></td><td></td><td class="num"><b>${sar(r.statement.closing_h)}</b></td></tr></tbody></table></div></div>
     ${paidInv.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices paid</h3><div class="muted">Received in these dates.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(paidInv)}</tbody></table></div></div>` : ''}</div>`;
   onFilter(main, 'sacf', `#/supplier-accounts/${s.id}`);
+  $('#sascore', main).onclick = () => supplierScoreDialog(s.id);
   clickRows(main);
   wireExport(main, `supplier-${s.supplier_name}-${r.to}`, () => [
     { name: 'Statement', header: ['Date', 'Reference', 'What', 'Charged SAR', 'Paid SAR', 'Balance SAR'], rows: [['', '', 'Balance at the start', '', '', sarNum(r.statement.opening_h)],

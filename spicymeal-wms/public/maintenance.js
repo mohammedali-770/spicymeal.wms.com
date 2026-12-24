@@ -6,6 +6,57 @@ const M_STATE = { OPEN: ['New', 'b-SUBMITTED'], ASSIGNED: ['Assigned', 'b-ACCEPT
 const mBadge = (s) => `<span class="badge ${M_STATE[s]?.[1] || ''}">${M_STATE[s]?.[0] || esc(s)}</span>`;
 const P_CLASS = { URGENT: 'b-DIFF', HIGH: 'b-REORDER', NORMAL: '', LOW: 'b-DRAFT' };
 const pBadge = (p) => (p === 'NORMAL' ? '' : `<span class="badge ${P_CLASS[p] || ''}">${esc(p[0] + p.slice(1).toLowerCase())}</span>`);
+
+// ───────────── voice note: say the problem instead of typing it (staff who cannot type Arabic or English) ─────────────
+const VOICE_MAX_S = 120;
+const voiceOk = () => !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** Draws the Record button into `box`. Returns get(): null, or { voice (data URL), voice_seconds } once recorded. */
+function voiceRecorder(box) {
+  if (!voiceOk()) { box.innerHTML = '<div class="muted">This phone or browser cannot record a voice note. Type the problem instead.</div>'; return () => null; }
+  let rec = null, chunks = [], started = 0, timer = null, result = null, url = null;
+  const draw = () => {
+    box.innerHTML = rec ? `<div class="row" style="gap:10px;align-items:center"><button type="button" class="btn primary" data-v="stop">Stop</button><span class="badge b-DIFF">● <span data-noi18n data-v="t">0:00</span></span><span class="muted">Recording… speak now</span></div>`
+      : result ? `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><audio controls src="${url}" style="max-width:100%"></audio><span class="muted" data-noi18n>${mmss(result.voice_seconds)}</span><button type="button" class="btn" data-v="del">Delete and record again</button></div>`
+        : `<button type="button" class="btn lg" data-v="rec">${icon('mic')}<span>Record a voice note</span></button> <span class="muted">Up to 2 minutes, in any language</span>`;
+  };
+  const stop = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+  box.addEventListener('click', async (e) => {
+    const v = e.target.closest('[data-v]')?.dataset.v;
+    if (v === 'rec') {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast('Allow the microphone to record a voice note', true); return; }
+      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported?.(t));
+      rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+      chunks = []; started = Date.now();
+      rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+      rec.onstop = () => {
+        clearInterval(timer); stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
+        const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+        rec = null;
+        const fr = new FileReader();
+        fr.onload = () => { result = { voice: fr.result, voice_seconds: secs }; url = URL.createObjectURL(blob); draw(); };
+        fr.readAsDataURL(blob);
+      };
+      rec.start(1000);
+      timer = setInterval(() => { const s = (Date.now() - started) / 1000; const t = box.querySelector('[data-v="t"]'); if (t) t.textContent = mmss(s); if (s >= VOICE_MAX_S) stop(); }, 250);
+      draw();
+    } else if (v === 'stop') stop();
+    else if (v === 'del') { result = null; if (url) URL.revokeObjectURL(url); url = null; draw(); }
+  });
+  draw();
+  return () => (rec ? (toast('Stop the recording first', true), false) : result);
+}
+/** A job's voice note, played on its page (loaded as a file, so it plays on iPhone too). */
+async function playVoice(box, jobId) {
+  box.innerHTML = '<span class="muted">Loading…</span>';
+  try {
+    const r = await fetch(`/api/maint/jobs/${jobId}/voice`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error();
+    box.innerHTML = `<audio controls src="${URL.createObjectURL(await r.blob())}" style="max-width:100%"></audio>`;
+  } catch { box.innerHTML = '<span class="muted">The voice note could not be loaded.</span>'; }
+}
 const kindTag = (k) => (k === 'MANDATORY' ? '<span class="badge b-ASSIGNED">Mandatory</span>' : '');
 const DOC_STATE = { VALID: ['Valid', 'b-RECEIVED'], EXPIRING: ['Expiring soon', 'b-REORDER'], EXPIRED: ['Expired', 'b-DIFF'], INACTIVE: ['Inactive', 'b-DRAFT'] };
 const docBadge = (s) => `<span class="badge ${DOC_STATE[s]?.[1] || ''}">${DOC_STATE[s]?.[0] || esc(s)}</span>`;
@@ -23,7 +74,7 @@ const whereCell = (j) => `${esc(j.location_name || LOC_LABEL[j.location_type])}$
 function jobRow(j, opts = {}) {
   return `<tr class="click" data-href="#/maintenance/${j.id}">
     <td><b>${esc(j.number)}</b><div class="muted">${fmtDate(dayOf(j.requested_at))}</div></td>
-    <td><div class="iname">${CAT_ICON[j.category] || ''} ${esc(j.title)}</div><div class="muted">${esc(j.category_label)} ${kindTag(j.kind)}</div></td>
+    <td><div class="iname">${CAT_ICON[j.category] || ''} ${esc(j.title)}${j.voice_file ? ' <span title="Voice note">🎤</span>' : ''}</div><div class="muted">${esc(j.category_label)} ${kindTag(j.kind)}</div></td>
     ${opts.noWhere ? '' : `<td>${whereCell(j)}</td>`}
     <td>${mBadge(j.status)} ${pBadge(j.priority)}</td>
     <td class="${j.overdue ? 'neg' : ''}">${j.due_date ? fmtDate(j.due_date) : '—'}${j.overdue ? '<div><b>Overdue</b></div>' : ''}</td>
@@ -58,7 +109,8 @@ async function MaintNew(main, _p, query = {}) {
       <div class="card card-b"><div class="k-label">What kind of problem?</div>
         <div class="cat-grid">${m.categories.map((c) => `<label class="cat"><input type="radio" name="category" value="${c.code}" required ${drv && c.code === 'VEHICLE' ? 'checked' : ''}><span>${CAT_ICON[c.code] || ''}</span><b>${esc(c.label)}</b></label>`).join('')}</div></div>
       <div class="card card-b form-grid">
-        <label class="f full">Short description<input class="input" name="title" maxlength="150" required placeholder="e.g. Freezer door light not working"></label>
+        ${sup ? '' : '<div class="full"><div class="k-label">Say what is wrong</div><div id="mvoice"></div></div>'}
+        <label class="f full">${sup ? 'Short description' : 'Or type a short description'}<input class="input" name="title" maxlength="150" ${sup ? 'required' : ''} placeholder="e.g. Freezer door light not working"></label>
         <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Where exactly, since when, anything already tried"></textarea></label>
         <label class="f">Priority<select class="input" name="priority">${m.priorities.map((p) => opt(p, p === 'URGENT' ? 'Urgent — stops work' : p[0] + p.slice(1).toLowerCase(), 'NORMAL')).join('')}</select></label>
         ${assets.length || drv ? `<label class="f">${drv ? 'Vehicle' : 'Vehicle / equipment (optional)'}<select class="input" name="asset_id" ${drv ? 'required' : ''}>${opt('', drv ? 'Select vehicle ▾' : '—', '')}${assets.map((a) => opt(a.id, `${assetLabel(a)}${a.driver_name ? ` · ${a.driver_name}` : ''}${sup && a.branch_name ? ` · ${a.branch_name}` : ''}`, pre)).join('')}</select></label>
@@ -80,10 +132,14 @@ async function MaintNew(main, _p, query = {}) {
     const sync = () => { $('#brf', main).hidden = f.location_type.value !== 'BRANCH'; };
     f.location_type.onchange = sync; sync();
   }
+  const voice = sup ? () => null : voiceRecorder($('#mvoice', main));
   main.addEventListener('input', () => { state.dirty = true; });
   f.onsubmit = (e) => {
     e.preventDefault();
-    const body = Object.fromEntries(new FormData(f));
+    const v = voice();
+    if (v === false) return;
+    if (!v && !f.title.value.trim()) { toast('Record a voice note or type the problem', true); return; }
+    const body = { ...Object.fromEntries(new FormData(f)), ...(v || {}) };
     busy(e.submitter, async () => {
       const j = await api('POST', '/api/maint/jobs', body);
       state.dirty = false; toast(`${j.number} sent`); location.hash = '#/maintenance/' + j.id;
@@ -122,6 +178,7 @@ async function MaintJob(main, { id }) {
       ${j.closed_at ? info(j.status === 'CLOSED' ? 'Closed' : 'Ended', `${fmtTime(j.closed_at)}<div class="muted">${esc(j.closed_by_name || '')}</div>`) : ''}
       ${j.document ? info('Document', `${esc(j.document.title)}<div class="muted">${esc(j.document.doc_type)} · expires ${fmtDate(j.document.expires_on)}</div>`) : ''}
     </div>
+    ${j.voice_file ? `<div class="card card-b"><div class="k">Voice note${j.voice_seconds ? ` <span class="muted" data-noi18n>${mmss(j.voice_seconds)}</span>` : ''}</div><div id="jvoice"></div></div>` : ''}
     ${j.description ? `<div class="card card-b"><div class="k">Details</div><div class="pre">${esc(j.description)}</div></div>` : ''}
     ${j.work_note ? `<div class="note ok"><b>Work done:</b> ${esc(j.work_note)}</div>` : ''}
     ${j.can.edit ? `<form class="card" id="ef"><div class="card-h"><h2>Assign &amp; plan</h2></div><div class="card-b form-grid">
@@ -160,6 +217,7 @@ async function MaintJob(main, { id }) {
     <div class="card"><div class="card-h"><h2>History</h2></div><div class="card-b"><ul class="timeline hist">
       ${j.history.map((h) => `<li><div class="muted">${fmtTime(h.at)} · ${esc(h.user_name || 'System')}</div><div>${esc(h.summary.replace(j.number + ' ', '').replace(j.number + ': ', ''))}</div></li>`).join('')}</ul></div></div>
   </div>`;
+  if (j.voice_file) playVoice($('#jvoice', main), j.id);
   const post = (btn, path, body, msg) => busy(btn, async () => { await api('POST', `/api/maint/jobs/${j.id}/${path}`, body); toast(msg); state.dirty = false; await reloadKeeping(); });
   main.addEventListener('click', async (e) => {
     const a = e.target.dataset.a;

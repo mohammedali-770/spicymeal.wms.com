@@ -84,7 +84,6 @@ test('each change checks its request first, calls the app\'s own action, and is 
   await assert.rejects(E.setOrderStatus(db, admin, id(1), { status: 'teleported' }, s), (e) => e.status === 400);
   await assert.rejects(E.pauseDelivery(db, admin, id(2), { minutes: 7, reason: 'weather' }, s), (e) => e.status === 400);
   await assert.rejects(E.pauseDelivery(db, admin, id(2), { minutes: 60, reason: 'bored' }, s), (e) => e.status === 400);
-  await assert.rejects(E.closeItem(db, admin, { branch_id: id(2), product_id: id(3), minutes: 60, reason: 'other', note: 'x'.repeat(301) }, s), (e) => e.status === 400);
   await assert.rejects(E.posHandled(db, admin, id(1), { note: '  ' }, s), (e) => e.status === 400);
   await assert.rejects(E.setComp(db, admin, { phone: 'abc' }, s), (e) => e.status === 400);
   assert.equal(calls.length, 0, 'nothing reached the app');
@@ -94,21 +93,17 @@ test('each change checks its request first, calls the app\'s own action, and is 
   await E.posHandled(db, admin, id(1), { note: 'Entered at the till' }, s);
   await E.pauseDelivery(db, admin, id(2), { minutes: '60', reason: 'no_driver' }, s);
   await E.resumeDelivery(db, admin, id(2), s);
-  await E.closeItem(db, admin, { branch_id: id(2), product_id: id(3), minutes: 30, reason: 'out_of_stock' }, s);
-  await E.closeItem(db, admin, { branch_id: id(2), variant_id: id(4), minutes: 30, reason: 'other', note: 'Large cups' }, s);
-  await E.reopenItem(db, admin, { branch_id: id(2), product_id: id(3) }, s);
-  await E.reopenItem(db, admin, { branch_id: id(2), variant_id: id(4) }, s);
   await E.setComp(db, admin, { phone: '+966 500 000 099', note: 'Family' }, s);
   await E.setComp(db, admin, { profile_id: id(5), active: false }, s);
   assert.deepEqual(seen.map(([n]) => n), ['admin_set_order_status', 'requeue_lazywait_order', 'admin_mark_pos_handled_manually', 'set_branch_delivery_pause',
-    'clear_branch_delivery_pause', 'set_product_snooze', 'set_variant_snooze', 'clear_product_snooze', 'clear_variant_snooze', 'admin_set_comp_member', 'admin_set_comp_member']);
+    'clear_branch_delivery_pause', 'admin_set_comp_member', 'admin_set_comp_member']);
   assert.deepEqual(seen[0][1], { p_order_id: id(1), p_status: 'cancelled' });
   assert.deepEqual(seen[3][1], { p_branch_id: id(2), p_minutes: 60, p_reason_code: 'no_driver', p_note: null });
-  assert.deepEqual(seen[9][1], { p_active: true, p_reason: 'Family', p_phone: '+966500000099' });
-  assert.deepEqual(seen[10][1], { p_active: false, p_reason: null, p_user_id: id(5) });
+  assert.deepEqual(seen[5][1], { p_active: true, p_reason: 'Family', p_phone: '+966500000099' });
+  assert.deepEqual(seen[6][1], { p_active: false, p_reason: null, p_user_id: id(5) });
 
   const log = db.prepare("SELECT action, user_id, details FROM audit_log WHERE entity='sma' ORDER BY id").all();
-  assert.equal(log.length, 11);
+  assert.equal(log.length, 7);
   assert.ok(log.every((r) => r.user_id === admin.id), 'each entry names the ERP person who asked');
   assert.equal(log[0].action, 'sma.order_status');
   assert.equal(JSON.parse(log[0].details).order_id, id(1));
