@@ -1005,6 +1005,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Show me.** Scrolls to the button or box a step talks about and makes it glow.
 - **Ask someone about this screen.** Starts a request with a link to the screen.
 - **User manual.** Every screen of your role with its steps, a search box and Print. Useful for training.
+- **Onboarding guides.** One guide per login in English and Arabic, plus a trainer guide, in
+  [`docs/onboarding/`](docs/onboarding/README.md). They are written from the same help text, to send to new staff.
+
 
 ## Administration
 
