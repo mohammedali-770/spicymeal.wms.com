@@ -101,7 +101,7 @@ function crmProgress(x, s) {
   const part = (l, n) => `<span>${l}</span> <span data-noi18n>${crmNum(n)}</span>`;
   const main = [x.waiting ? part('in line', x.waiting) : '', part('sent', x.sent), part('delivered', x.delivered), part('read', x.read), part('answered', x.replied), x.failed + x.skipped ? part('not sent', x.failed + x.skipped) : ''].filter(Boolean).join(' · ');
   const wait = x.state === 'done' || !x.waiting ? '' : !s.ready ? '<div class="note warn">Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.</div>'
-    : x.state === 'paused' ? '' : x.next_day ? `<div class="muted"><span>Goes out from</span> <span data-noi18n>${fmtDate(x.next_day)} · ${esc(s.from)}</span></div>`
+    : x.state === 'paused' ? '' : x.next_day ? `<div class="muted"><span>Next messages from</span> <span data-noi18n>${fmtDate(x.next_day)} · ${esc(s.from)}</span></div>`
     : x.full ? '<div class="muted">The most messages for 24 hours went out. The rest follow by themselves.</div>' : '';
   return `<div>${main}</div>${wait}${x.reasons.map((r) => `<div class="muted"><span>${esc(CRM_WHY[r.reason] || CRM_WHY.other)}</span>: <span data-noi18n>${crmNum(r.n)}</span></div>`).join('')}
     ${x.state === 'paused' && x.pause_reason ? `<div class="note warn">${esc(CRM_FIX[x.pause_reason] || CRM_WHY.other)}</div>` : ''}`;

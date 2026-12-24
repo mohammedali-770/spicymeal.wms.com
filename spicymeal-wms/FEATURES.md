@@ -331,7 +331,8 @@ Each person has their own login and sees only the applications and screens their
   or the administrator presses **Send** on a level: the people are checked again as for the file, and the messages go out
   minute by minute inside the hours and the limit, each person once. A level can be paused, continued or stopped; people not reached
   when it is stopped can be in another campaign later. When WhatsApp refuses everybody (template, payment, number blocked or key), the level
-  pauses by itself and the screen says what to do. An answer that never came counts as not sent and is not tried again, so nobody gets it twice.
+  pauses by itself and the screen says what to do. After a refused template the campaign can get another one (same language), which is tested again
+  before the level continues. An answer that never came counts as not sent and is not tried again, so nobody gets it twice.
 - **What happened to each send.** In line, sent, delivered, read, answered and not sent, with the reasons (no WhatsApp on the number, held
   back by WhatsApp, offers switched off, and so on). Counts only; the CFO sees the same. A customer who writes only "stop" (Arabic or English), or
   switches offers off in WhatsApp, is opted out for good. Code `src/crmsend.js`; tables `crm_messages`, `crm_level_sends`, `crm_sends`.

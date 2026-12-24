@@ -487,7 +487,7 @@ for (const [k, v] of Object.entries({
   'This campaign fills nothing in, so the message cannot hold {{1}}': 'هذه الحملة لا تملأ أي خانة، فلا يمكن أن تحتوي الرسالة على {{1}}',
   'This level has already gone out': 'هذا المستوى أُرسل مسبقًا',
   'Choose the template and send yourself a test. Then a level can be sent.': 'اختر القالب وأرسل لنفسك تجربة. بعدها يمكن إرسال مستوى.',
-  'Goes out from': 'يخرج ابتداءً من',
+  'Next messages from': 'الرسائل التالية من',
   'The most messages for 24 hours went out. The rest follow by themselves.': 'خرج أقصى عدد من رسائل 24 ساعة. يخرج الباقي تلقائيًا بعد ذلك.',
   'Nothing goes out now: sending from the ERP is switched off or not ready. The people in line wait.': 'لا يخرج شيء الآن: الإرسال من النظام متوقف أو غير جاهز. من في الانتظار ينتظرون.',
   'Messages waiting in line until sending works again': 'رسائل تنتظر حتى يعود الإرسال',
