@@ -31,7 +31,8 @@ const maskPhone = (p) => (p ? `+${String(p).slice(0, 5)}•••${String(p).sli
 
 /* ---------- settings ---------- */
 const KEY = 'social.settings';
-const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '', ai_lookups: false };
+const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '', ai_lookups: false, ai_intake: true, duty_from: '', duty_to: '' };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 function settings(db) {
   try { return { ...DEFAULTS, ...JSON.parse(db.prepare('SELECT value FROM app_meta WHERE key=?').get(KEY)?.value || '{}') }; } catch { return { ...DEFAULTS }; }
 }
@@ -43,7 +44,14 @@ function aiMode(db) {
 function saveSettings(db, user, b = {}) {
   must(user);
   const s = settings(db), next = { ...s };
-  if (b.wa_on != null || b.ai_mode != null || b.ai_lookups != null) admOnly(user);
+  if (b.wa_on != null || b.ai_mode != null || b.ai_lookups != null || b.ai_intake != null || b.duty_from != null || b.duty_to != null) admOnly(user);
+  if (b.ai_intake != null) next.ai_intake = b.ai_intake === true;
+  if (b.duty_from != null || b.duty_to != null) {
+    next.duty_from = String(b.duty_from ?? s.duty_from).trim(); next.duty_to = String(b.duty_to ?? s.duty_to).trim();
+    if (!next.duty_from !== !next.duty_to) throw bad('Give both hours, from and to, or leave both empty');
+    if (next.duty_from && !(HHMM.test(next.duty_from) && HHMM.test(next.duty_to))) throw bad('Write the hours as 09:00 and 23:00');
+    if (next.duty_from && next.duty_from === next.duty_to) throw bad('The two hours cannot be the same');
+  }
   if (b.ai_lookups != null) next.ai_lookups = b.ai_lookups === true;
   if (b.wa_on != null) next.wa_on = b.wa_on === true;
   if (b.ai_mode != null) { if (!['OFF', 'DRAFT', 'AUTO'].includes(b.ai_mode)) throw bad('Choose what the AI may do'); next.ai_mode = b.ai_mode; }
@@ -54,6 +62,8 @@ function saveSettings(db, user, b = {}) {
   if (next.ai_mode !== s.ai_mode) said.push(`AI answers: ${s.ai_mode} → ${next.ai_mode}`);
   if (next.ai_facts !== s.ai_facts) said.push('facts for the AI changed');
   if (next.ai_lookups !== s.ai_lookups) said.push(`AI look-ups of orders and points on WhatsApp ${next.ai_lookups ? 'on' : 'off'}`);
+  if (next.ai_intake !== s.ai_intake) said.push(`AI asks for the details of a complaint ${next.ai_intake ? 'on' : 'off'}`);
+  if (next.duty_from !== s.duty_from || next.duty_to !== s.duty_to) said.push(next.duty_from ? `a colleague answers from ${next.duty_from} to ${next.duty_to}` : 'answering hours removed');
   if (said.length) audit(db, user, 'SOCIAL_SETTINGS', 'social', null, `Customer Inbox: ${said.join('; ')}`);
   return connections(db, user);
 }
@@ -181,6 +191,11 @@ function tellPeople(db, id) {
     body: t.branch_name || null, link: `#/social/${t.id}` });
 }
 
+/** What the customer told the AI about a complaint: { when, what } or null. */
+function intakeOf(t) {
+  try { const n = JSON.parse(t.intake_note || 'null'); return n && (n.when || n.what) ? { when: n.when || null, what: n.what || null } : null; } catch { return null; }
+}
+
 /** Marketing's complaints list and weekly check read ig_comments: a conversation with a subject has one row there, kept in step. */
 function linkTopic(db, id) {
   const t = db.prepare('SELECT * FROM social_threads WHERE id=?').get(id);
@@ -240,7 +255,7 @@ function thread(db, user, id) {
   const place = t.place_id ? db.prepare('SELECT title FROM social_places WHERE id=?').get(t.place_id)?.title : null;
   return { thread: { id: t.id, platform: t.platform, kind: t.kind, customer_name: t.customer_name || (t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null), phone: t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null,
     post_url: t.post_url, post_text: t.post_text, place, rating: t.rating, topic: t.topic, branch_id: t.branch_id, status: t.status, hidden: !!t.hidden, last_at: t.last_at,
-    ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold }, messages, answer: answerable(db, t), ai_mode: aiMode(db), topics: IGM.TOPICS,
+    ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold, intake: intakeOf(t) }, messages, answer: answerable(db, t), ai_mode: aiMode(db), topics: IGM.TOPICS,
   branches: db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all() };
 }
 function update(db, user, id, b = {}) {
@@ -254,7 +269,7 @@ function update(db, user, id, b = {}) {
     const done = f.status === 'CLOSED' && t.status !== 'CLOSED';
     db.prepare('UPDATE social_threads SET status=?, topic=?, branch_id=?, ai_hold=? WHERE id=?').run(f.status, f.topic, f.branch_id, done ? 0 : f.ai_hold, t.id);
     if (done) require('./socialknow').logDropped(db, t);
-    if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0 WHERE id=?').run(user.id, now(), t.id);
+    if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0, intake_asks=0, intake_note=NULL WHERE id=?').run(user.id, now(), t.id);
     // handed back to the AI while the customer is still waiting: it looks at the conversation again
     if (t.ai_hold && !f.ai_hold && f.status === 'OPEN' && aiMode(db) !== 'OFF') db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE id=?").run(t.id);
     linkTopic(db, t.id);

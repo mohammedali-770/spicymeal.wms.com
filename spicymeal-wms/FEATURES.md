@@ -382,6 +382,15 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   items or amount. Never on Instagram or Google, where the number is not proven. If two app accounts share the number, the
   app cannot be read, or the order is cancelled or looks late, a person answers. Needs the Spicy Meal app connection on the
   server (`SMA_SUPABASE_URL`, `SMA_SERVICE_ROLE_KEY`).
+- **AI complaint intake.** In a private chat (Instagram or WhatsApp), when a customer complains about food, service, delivery,
+  waiting or staff, the AI apologises and asks for what is missing: which branch, when, and what went wrong. It asks twice at
+  most, then a person takes the complaint with what the customer told shown above the reply box, and decides. The complaint
+  is in Marketing's complaints list with its subject and branch from the first message. The AI never offers compensation, a
+  refund or a call, and never asks under a public comment or a review. Allergy, illness, refunds and angry customers go to a
+  person at once. In the trial the question waits for a person's Send. If the customer does not answer within 30 minutes,
+  Marketing is told. A switch for the administrator under Connections (on unless switched off).
+- **Answering hours.** The administrator sets the hours a colleague answers (Connections). Outside them, a customer the AI
+  passes to a person is told the hours (English or Arabic) instead of "as soon as possible".
 - **AI results.** For the last 7, 28 or 90 days: conversations the AI looked at, the share it answered alone, the share handed to
   a person and why, in the trial the share of its answers sent as written, changed first or not used, the time to the AI's and
   to a person's answer, the AI cost of these conversations and the month's AI use against the cap; the same per platform and
