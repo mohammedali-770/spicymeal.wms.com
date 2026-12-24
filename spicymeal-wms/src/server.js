@@ -33,6 +33,9 @@ const P = require('./purchasing');
 const QT = require('./quotes');
 const SPL = require('./supplierload');
 const BS = require('./branchstock');
+const SHO = require('./shortages');
+const BRT = require('./branchreturns');
+const OA = require('./orderalerts');
 const FA = require('./factory');
 const GL = require('./ledger');
 const GR = require('./glreports');
@@ -286,7 +289,12 @@ function branchDate(d) {
   return d;
 }
 route('POST', '/api/branch/orders/:id/cancel-late', [BR], ({ db, user, params }) => S.cancelLateOrder(db, user, params.id));
+// an urgent second order of the day, with a reason (one a day)
+route('POST', '/api/branch/urgent-order', [BR], ({ db, user, body }) => S.saveUrgentOrder(db, user, { ...body, date: branchDate(body.date) }));
 route('POST', '/api/branch/orders/:id/receive', [BR], ({ db, user, params, body }) => S.confirmReceiving(db, user, params.id, body));
+// Short deliveries: the manager who sent the goods says why each item arrived short
+route('GET', '/api/short-deliveries', [MGR], ({ db, user }) => SHO.list(db, user));
+route('PUT', '/api/short-deliveries/:id', [MGR], ({ db, user, params, body }) => SHO.explain(db, user, params.id, body));
 
 // Administrator: users, branches, items and settings
 route('GET', '/api/admin/home', [ADM], ({ db }) => AD.adminHome(db));
@@ -393,6 +401,12 @@ route('POST', '/api/branch-stock/waste', [BR], ({ db, user, body }) => BS.addWas
 route('GET', '/api/branch-stock/transfers', BSEE, ({ db, user, query }) => BS.listTransfers(db, user, query));
 route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => BS.createTransfer(db, user, body));
 route('POST', '/api/branch-stock/transfers/:id', [BR], ({ db, user, params, body }) => BS.decideTransfer(db, user, params.id, body));
+// returns to the warehouse or factory: the branch starts them, the manager confirms what arrived
+route('GET', '/api/branch-stock/returns', BSEE, ({ db, user, query }) => BRT.list(db, user, query));
+route('POST', '/api/branch-stock/returns', [BR], ({ db, user, body }) => BRT.create(db, user, body));
+route('POST', '/api/branch-stock/returns/:id', [MGR], ({ db, user, params, body }) => BRT.decide(db, user, params.id, body));
+// which branches counted their stock this month
+route('GET', '/api/branch-stock/count-board', [MGR, ACC, CFO, ADM], ({ db, query }) => OA.countBoard(db, query.month));
 route('GET', '/api/branch-stock/usage', BSEE, ({ db, user, query }) => BS.usage(db, user, query));
 route('GET', '/api/reports/branch-waste', [MGR, ACC, CFO, ADM], ({ db, user, query }) => BS.wasteReport(db, user, query));
 route('GET', '/api/branch-list', BSEE, ({ db }) => S.listBranches(db));
@@ -1381,6 +1395,8 @@ function createServer({ dbFile, timers = true }) {
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
+    try { OA.run(db); } catch (e) { console.error('Order reminders failed:', e.message); }
+    try { SHO.remind(db); } catch (e) { console.error('Short delivery reminders failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);

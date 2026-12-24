@@ -156,6 +156,7 @@ H("home", "FACTORY WAREHOUSE_MANAGER", {
     ["**Branches not ordered today** shows which branches have not ordered yet.","**فروع لم تطلب اليوم** يبيّن الفروع التي لم تطلب بعد."],
     ["**Stock alerts** lists items that are out, at their reorder level, or requested beyond stock; tap a row for the item’s history.","**تنبيهات المخزون** تعرض الأصناف النافدة، أو التي بلغت حد إعادة الطلب، أو المطلوب منها أكثر من المخزون؛ اضغط على السطر لرؤية حركة الصنف."],
     ["**Set reorder levels** opens Inventory.","**تحديد حدود إعادة الطلب** يفتح المخزون."],
+    ["**Short items without a reason** and **Returns from branches to confirm** open the Short Deliveries and Branch Returns pages.","**نواقص بلا سبب** و**مرتجعات من الفروع بانتظار التأكيد** يفتحان صفحتي النواقص في التوصيل ومرتجعات الفروع."],
     ["**Receiving differences** shows what branches received in a different quantity in the last 14 days; tap a row to open the order.","**فروقات الاستلام** تعرض ما استلمته الفروع بكمية مختلفة خلال آخر 14 يومًا؛ اضغط على السطر لفتح الطلب."]
   ],
   tips: [
@@ -175,7 +176,31 @@ H("orders", "FACTORY WAREHOUSE_MANAGER", {
   tips: [
     ["Accepting takes the quantities out of stock; you are warned if stock would go below zero.","القبول يخصم الكميات من المخزون، ويظهر لك تنبيه إذا كان المخزون سينزل تحت الصفر."],
     ["Accepted quantities can be changed until the order is dispatched.","يمكن تعديل الكميات المقبولة حتى يتم إرسال الطلب."],
-    ["Rejecting needs a reason, which the branch sees.","الرفض يحتاج سببًا يراه الفرع."]
+    ["Rejecting needs a reason, which the branch sees.","الرفض يحتاج سببًا يراه الفرع."],
+    ["The bell tells you at once when a branch sends an order, and again if it is still waiting after 2 hours. An **Urgent** order is a second order for the same day, with the branch’s reason; accept or reject it like any other.","يخبرك الجرس فور إرسال فرع لطلب، ومرة أخرى إذا بقي بانتظارك بعد ساعتين. الطلب **العاجل** طلب ثانٍ لليوم نفسه مع سبب الفرع؛ اقبله أو ارفضه كأي طلب."]
+  ],
+});
+H("short-deliveries", "WAREHOUSE_MANAGER", {
+  title: ["Short Deliveries","النواقص في التوصيل"],
+  what: ["Items a branch received less of than you sent. Each one needs a reason, so that losses can be followed.","أصناف استلم الفرع منها أقل مما أرسلت. كل صنف يحتاج سببًا حتى تُتابَع الخسائر."],
+  steps: [
+    ["For each item, choose the **Reason**: **Loading mistake**, **Driver**, **Damaged** or **Counting mistake**, add a **Note** if useful, and press **Save the reasons**.","لكل صنف اختر **السبب**: **خطأ في التحميل** أو **السائق** أو **تالف** أو **خطأ في العدّ**، وأضف **ملاحظة** إن لزم، واضغط **حفظ الأسباب**.",".card"],
+    ["Press **Open the order** to see the receiving and its photos.","اضغط **فتح الطلب** لرؤية الاستلام وصوره."],
+    ["The table below shows the reasons of the last 90 days; **Change** corrects one.","يعرض الجدول أدناه أسباب آخر 90 يومًا، و**تغيير** يصحح أحدها."]
+  ],
+  tips: [
+    ["The bell tells you when a branch confirms a short delivery, and reminds you each morning while items are still without a reason.","يخبرك الجرس عندما يؤكد فرع استلامًا ناقصًا، ويذكّرك كل صباح ما دامت هناك أصناف بلا سبب."]
+  ],
+});
+H("returns", "WAREHOUSE_MANAGER", {
+  title: ["Branch Returns","مرتجعات الفروع"],
+  what: ["Goods a branch sends back to you with a reason and photos. Confirm what arrives, and it goes back into stock.","بضاعة يعيدها فرع إليك مع السبب والصور. أكد ما يصل فيعود إلى المخزون."],
+  steps: [
+    ["When the goods arrive, press **Arrived**, correct the quantities if less came, and **Confirm**.","عند وصول البضاعة اضغط **وصل**، وصحح الكميات إن وصل أقل، ثم **تأكيد**.",".card"],
+    ["Press **Refuse** with a reason if the goods did not come or cannot be taken back; nothing goes into stock.","اضغط **رفض** مع السبب إذا لم تصل البضاعة أو لا يمكن قبولها؛ لا يدخل شيء إلى المخزون."]
+  ],
+  tips: [
+    ["What you confirm is recorded as a stock adjustment of kind **Branch return**, and the branch is told.","ما تؤكده يُسجَّل تسوية مخزون من نوع **مرتجع فرع**، ويُبلَّغ الفرع."]
   ],
 });
 H("picking", "FACTORY", {
@@ -492,6 +517,7 @@ H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
     ["On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.","في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي."]
   ],
   tips: [
+    ["**Returns** lists what branches sent back and what arrived. **Monthly counts** shows, for a month, which branches counted their stock and which did not; the warehouse manager and the administrator are told on the 1st.","**المرتجعات** تعرض ما أعادته الفروع وما وصل. **الجرد الشهري** يبيّن لشهر معيّن أي الفروع جردت مخزونها وأيها لم تجرد؛ ويُبلَّغ مدير المستودع والمسؤول في اليوم الأول."],
     ["Usage needs two saved counts and covers only items counted both times. A negative figure usually means a wrong count or receipt.","الاستهلاك يحتاج جردين محفوظين ويشمل فقط الأصناف المجرودة في المرتين. والرقم السالب يعني غالبًا خطأ في الجرد أو الاستلام."],
     ["Values are at cost.","القيم بسعر التكلفة."]
   ],

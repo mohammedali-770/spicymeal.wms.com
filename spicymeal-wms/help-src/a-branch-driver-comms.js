@@ -215,6 +215,7 @@ H('order', 'BRANCH', {
     ['When you send, the factory part goes to the factory manager and the warehouse part to the warehouse manager. Each part is locked once its manager accepts it.', 'عند الإرسال يذهب جزء المصنع إلى مدير المصنع وجزء المستودع إلى مدير المستودع. ويُقفل كل جزء بعد أن يقبله مديره.'],
   ],
   tips: [
+    ['**Urgent order** is for something that ran out and cannot wait for the next order: one a day, with the reason. It goes straight to the manager, even after the ordering time.', '**طلب عاجل** لشيء نفد ولا يمكن انتظار الطلب التالي: واحد في اليوم مع السبب، ويصل مباشرة إلى المدير حتى بعد وقت الطلب.'],
     ['Each source can have one part waiting for approval at a time.', 'لكل مصدر جزء واحد فقط بانتظار الموافقة في نفس الوقت.'],
     ['The warehouse sends frozen, dry, drinks, packaging and cleaning items; the factory sends chicken, meat, sauces and vegetables.', 'المستودع يرسل المجمدات والجافة والمشروبات والتغليف والتنظيف؛ والمصنع يرسل الدجاج واللحوم والصوصات والخضار.'],
   ],
@@ -273,6 +274,7 @@ H('orders', 'BRANCH', {
     ['Tap any line to open the order details.', 'اضغط أي سطر لفتح تفاصيل الطلب.'],
   ],
   tips: [
+    ['The bell tells you when your order is accepted, when its quantities are changed afterwards, and when the car leaves. If you have not confirmed receiving by the evening, it reminds you.', 'يخبرك الجرس عند قبول طلبك، وعند تغيير كمياته لاحقًا، وعند خروج السيارة. وإذا لم تؤكد الاستلام حتى المساء يذكّرك.'],
     ['The bell tells you when your order is accepted or rejected.', 'يخبرك الجرس عند قبول طلبك أو رفضه.'],
     ['This screen refreshes itself when something changes.', 'تتحدّث هذه الشاشة تلقائيًا عند حدوث أي تغيير.'],
   ],
@@ -378,14 +380,16 @@ H('stock', 'BRANCH', {
     'اجرد مخزون فرعك، وسجّل الهدر، وانقل المخزون بين الفروع، واعرف ما استُهلك.',
   ],
   steps: [
-    ['Choose a tab: **Stock count**, **Waste**, **Transfers** or **Usage**.', 'اختر تبويبًا: **جرد المخزون**، **الهدر**، **التحويلات**، **الاستهلاك**.', '.seg'],
+    ['Choose a tab: **Stock count**, **Waste**, **Transfers**, **Returns** or **Usage**.', 'اختر تبويبًا: **جرد المخزون**، **الهدر**، **التحويلات**، **المرتجعات**، **الاستهلاك**.', '.seg'],
     ['**Stock count**: at closing time, enter only the items you counted and press **Save today’s count**.', '**جرد المخزون**: عند الإغلاق أدخل الأصناف التي جردتها فقط واضغط **حفظ جرد اليوم**.', '#csave'],
     ['**Waste**: fill in the item, **Quantity**, **Reason**, **Date** and an optional **Note** or photo; press **Save waste**.', '**الهدر**: أدخل الصنف و**الكمية** و**السبب** و**التاريخ** و**ملاحظة** أو صورة اختيارية؛ ثم اضغط **حفظ الهدر**.', '#wf'],
     ['**Transfers**: for stock **Coming to you**, press **Received** or **Refuse**.', '**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** أو **رفض**.'],
     ['To send stock, choose **To branch**, add lines with **+ Add line**, press **Send transfer**; **Cancel** works while it is on its way.', 'لإرسال مخزون اختر **إلى الفرع**، وأضف البنود بـ **+ إضافة بند**، واضغط **إرسال التحويل**؛ ويمكن **إلغاء** التحويل ما دام في الطريق.', '#tsend'],
+    ['**Returns**: to send goods back to the warehouse or the factory, choose the **Reason**, add a photo, add the lines and press **Send return**. Give the goods to the driver; the manager confirms what arrives.', '**المرتجعات**: لإعادة بضاعة إلى المستودع أو المصنع اختر **السبب** وأضف صورة والبنود واضغط **إرسال المرتجع**. سلّم البضاعة للسائق ويؤكد المدير ما يصل.'],
     ['**Usage** shows what the branch used between its last two counts.', '**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين.'],
   ],
   tips: [
+    ['Count the stock once a month. The bell reminds you in the last 3 days of the month, and on the 1st the warehouse manager sees which branches did not count.', 'اجرد المخزون مرة في الشهر. يذكّرك الجرس في آخر 3 أيام من الشهر، وفي اليوم الأول يرى مدير المستودع الفروع التي لم تجرد.'],
     ['The bell tells you when another branch sends you a transfer, and when yours is received, refused or cancelled.', 'يخبرك الجرس عندما يرسل إليك فرع آخر تحويلًا، وعندما يُستلم تحويلك أو يُرفض أو يُلغى.'],
     ['Saving a count again on the same day replaces it. Usage needs at least two counts.', 'حفظ الجرد مرة أخرى في اليوم نفسه يستبدله. والاستهلاك يحتاج جردين على الأقل.'],
     ['Waste can be dated up to 7 days back; the reason **Other** needs a note. Refusing a transfer needs a reason.', 'يمكن تسجيل الهدر بتاريخ حتى 7 أيام سابقة؛ والسبب **أخرى** يحتاج ملاحظة. ورفض التحويل يحتاج سببًا.'],

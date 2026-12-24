@@ -98,11 +98,11 @@ async function editItemPicture(it) {
 }
 
 // ───────────────────────── branch: stock & waste ─────────────────────────
-const stockTabs = (tab) => `<div class="seg" style="margin-bottom:14px">${[['count', 'Stock count'], ['waste', 'Waste'], ['transfers', 'Transfers'], ['usage', 'Usage']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/stock?tab=${k}">${l}</a>`).join('')}</div>`;
+const stockTabs = (tab) => `<div class="seg" style="margin-bottom:14px">${[['count', 'Stock count'], ['waste', 'Waste'], ['transfers', 'Transfers'], ['returns', 'Returns'], ['usage', 'Usage']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/stock?tab=${k}">${l}</a>`).join('')}</div>`;
 
 async function BranchStock(main, params, query) {
-  const tab = ['count', 'waste', 'transfers', 'usage'].includes(query.tab) ? query.tab : 'count';
-  return { count: BranchCount, waste: BranchWaste, transfers: BranchTransfers, usage: BranchUsage }[tab](main, query);
+  const tab = ['count', 'waste', 'transfers', 'returns', 'usage'].includes(query.tab) ? query.tab : 'count';
+  return { count: BranchCount, waste: BranchWaste, transfers: BranchTransfers, returns: BranchReturns, usage: BranchUsage }[tab](main, query);
 }
 
 async function bothSources() { const srcs = await sources(); return (await Promise.all(srcs.map((s) => items(s.id)))).flat(); }
@@ -253,8 +253,8 @@ async function BranchUsage(main, query) {
 
 // ───────────────────────── head office: branch stock reports ─────────────────────────
 async function BranchStockReport(main, params, query) {
-  const tab = ['waste', 'usage', 'transfers'].includes(query.tab) ? query.tab : 'waste';
-  const tabs = `<div class="seg" style="margin-bottom:14px">${[['waste', 'Branch waste'], ['usage', 'Branch usage'], ['transfers', 'Transfers']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/branch-stock?tab=${k}">${l}</a>`).join('')}</div>`;
+  const tab = ['waste', 'usage', 'transfers', 'returns', 'counts'].includes(query.tab) ? query.tab : 'waste';
+  const tabs = `<div class="seg" style="margin-bottom:14px">${[['waste', 'Branch waste'], ['usage', 'Branch usage'], ['transfers', 'Transfers'], ['returns', 'Returns'], ['counts', 'Monthly counts']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/branch-stock?tab=${k}">${l}</a>`).join('')}</div>`;
   const top = head('Branch Stock', 'What branches waste, use and pass to each other');
   if (tab === 'waste') {
     const f = { from: query.from || state.me.today.slice(0, 8) + '01', to: query.to || state.me.today };
@@ -281,6 +281,8 @@ async function BranchStockReport(main, params, query) {
     $('#uf', main).onsubmit = (e) => { e.preventDefault(); location.hash = '#/branch-stock?' + qs({ tab: 'usage', ...Object.fromEntries(new FormData(e.target)) }); };
     return;
   }
+  if (tab === 'returns') { main.innerHTML = top + tabs + returnsTable(await GET('/api/branch-stock/returns'), false); return; }
+  if (tab === 'counts') return CountBoard(main, top + tabs, query);
   const rows = await GET('/api/branch-stock/transfers');
   main.innerHTML = top + tabs + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>From → To</th><th>Items</th><th>Status</th></tr></thead><tbody>
     ${rows.map((t) => `<tr><td>${fmtTime(t.created_at)}</td><td><b>${esc(t.from_name)} → ${esc(t.to_name)}</b>${t.note ? `<div class="muted">${esc(t.note)}</div>` : ''}</td>
@@ -300,4 +302,97 @@ async function ExpiryList(main, params, query) {
       <td class="num"><b>${n0(r.quantity)}</b></td><td class="muted">${fmtDate(r.lot_date)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nothing is expiring in this period.</td></tr>'}
     </tbody></table></div>
     <div class="card-b muted">Quantities are an estimate: the system assumes the stock that expires first leaves first. Lot D = a supplier delivery number, P = a production batch number. The picking sheet says which lots to pick from, and the bell warns 3 days before a lot expires. Enter an expiry date when receiving goods or recording production to see items here.</div></div></div>`;
+}
+
+// ───────────────────────── returns to the warehouse or factory ─────────────────────────
+// The branch starts a return with the reason and photos; the manager of the source confirms what arrived (it goes back
+// into stock) or refuses it.
+const RETURN_REASON = { NOT_NEEDED: 'Not needed', WRONG_ITEM: 'Wrong item', DAMAGED: 'Damaged', OTHER: 'Other' };
+const RETURN_STATE = { SENT: ['On its way', 'SUBMITTED'], RECEIVED: ['Received', 'RECEIVED'], REFUSED: ['Refused', 'REJECTED'], CANCELLED: ['Cancelled', 'CANCELLED'] };
+const rtBadge = (s) => `<span class="badge b-${RETURN_STATE[s][1]}">${RETURN_STATE[s][0]}</span>`;
+const returnLines = (r) => r.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b>${r.status === 'RECEIVED' && l.received_quantity !== l.quantity ? ` <span class="neg">(${l.received_quantity ?? 0} arrived)</span>` : ''}</div>`).join('');
+function returnsTable(rows, forBranch) {
+  return `<div class="card"><div class="card-h"><h2>Returns</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th>${forBranch ? '' : '<th>Branch</th>'}<th>To</th><th>Items</th><th>Reason</th><th>Photos</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${fmtTime(r.created_at)}</td>${forBranch ? '' : `<td data-noi18n>${esc(r.branch_name)}</td>`}<td>${srcTag(r.source_code, r.source_name)}</td><td>${returnLines(r)}</td>
+      <td>${RETURN_REASON[r.reason] || esc(r.reason)}${r.note ? `<div class="muted" data-noi18n>${esc(r.note)}</div>` : ''}</td><td>${photoStrip(r.photo_ids)}</td>
+      <td>${rtBadge(r.status)}${r.decide_note ? `<div class="muted" data-noi18n>${esc(r.decide_note)}</div>` : ''}${r.decided_by_name ? `<div class="muted" data-noi18n>${esc(r.decided_by_name)}</div>` : ''}</td></tr>`).join('') || `<tr><td colspan="${forBranch ? 6 : 7}" class="empty">No returns yet.</td></tr>`}
+    </tbody></table></div></div>`;
+}
+
+async function BranchReturns(main) {
+  const [list, rows] = await Promise.all([bothSources(), GET('/api/branch-stock/returns')]);
+  const pick = photoPicker('Add photo');
+  main.innerHTML = head('Stock & Waste', 'Count what is in the branch, record waste, and move stock between branches') + stockTabs('returns') + `<div class="stack">
+    <div class="note">Send goods back to the warehouse or the factory: say why, add a photo, and give them to the driver. The manager confirms what arrives.</div>
+    <div class="card"><div class="card-h"><h2>Return goods</h2></div>${itemPicker(list)}
+      <div class="card-b filters"><label class="f">Reason<select class="input" id="rreason">${Object.entries(RETURN_REASON).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <label class="f grow">Note<input class="input" id="rnote" placeholder="What is wrong with it, or who is carrying it"></label>${pick.html}</div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th style="width:60%">Item</th><th class="num">Quantity</th><th></th></tr></thead><tbody id="rl"></tbody></table></div>
+      <div class="card-b row"><button class="btn" id="radd">+ Add line</button><span class="grow"></span><button class="btn primary" id="rsend">Send return</button></div></div>
+    ${returnsTable(rows, true)}</div>`;
+  pick.wire(main);
+  const addLine = () => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td><input class="input it" list="items-dl" placeholder="Type code or name…" style="width:100%"></td><td class="num"><input class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0"></td><td><button type="button" class="btn sm ghost rm">Remove</button></td>';
+    $('#rl', main).appendChild(tr); return tr;
+  };
+  addLine();
+  $('#radd', main).onclick = () => $('.it', addLine()).focus();
+  main.addEventListener('click', (e) => { if (e.target.matches('.rm')) e.target.closest('tr').remove(); });
+  $('#rsend', main).onclick = (e) => busy(e.target, async () => {
+    const lines = [];
+    for (const tr of $$('#rl tr', main)) {
+      const v = $('.it', tr).value.trim(), q = $('.qty', tr).value.trim();
+      if (!v && !q) continue;
+      const it = findItem(list, v);
+      if (!it || !(Number.isInteger(Number(q)) && Number(q) > 0)) throw new Error('Complete or remove incomplete lines');
+      lines.push({ item_id: it.id, quantity: Number(q) });
+    }
+    if (!await modal({ title: 'Send this return?', body: '<p>Give the goods to the driver. The manager confirms what arrives.</p>', ok: 'Send return' })) return;
+    const r = await api('POST', '/api/branch-stock/returns', { reason: $('#rreason', main).value, note: $('#rnote', main).value, lines });
+    for (const id of r.ids) await uploadPhotos('RETURN', id, pick.get());
+    toast('Return sent — the manager confirms it when it arrives'); router();
+  });
+}
+
+// Manager: confirm what came back from a branch, or refuse it.
+async function ManagerReturns(main) {
+  const rows = await GET('/api/branch-stock/returns');
+  const waiting = rows.filter((r) => r.status === 'SENT');
+  main.innerHTML = head('Branch Returns', 'Goods branches send back to you. Confirm what arrives: it goes back into stock.') + `<div class="stack">
+    ${waiting.length ? `<div class="card"><div class="card-h"><h2>On the way to you</h2></div><div class="tbl-wrap"><table class="t"><tbody>
+      ${waiting.map((r) => `<tr><td><b data-noi18n>${esc(r.branch_name)}</b><div class="muted">${fmtTime(r.created_at)} · ${RETURN_REASON[r.reason] || esc(r.reason)}${r.note ? ` · <span data-noi18n>${esc(r.note)}</span>` : ''}</div></td><td>${returnLines(r)}</td><td>${photoStrip(r.photo_ids)}</td>
+        <td style="white-space:nowrap"><button class="btn primary sm" data-rt="${r.id}" data-a="receive">Arrived</button> <button class="btn sm" data-rt="${r.id}" data-a="refuse">Refuse</button></td></tr>`).join('')}</tbody></table></div></div>` : '<div class="card empty">No return is on its way to you.</div>'}
+    ${returnsTable(rows.filter((r) => r.status !== 'SENT'), false)}</div>`;
+  main.addEventListener('click', async (e) => {
+    const a = e.target.dataset.a, r = rows.find((x) => String(x.id) === e.target.dataset.rt);
+    if (!r) return;
+    if (a === 'refuse') {
+      const note = await modal({ title: 'Refuse this return?', body: '<p>Nothing goes back into stock. The branch sees the reason.</p>', input: 'Reason', ok: 'Refuse' });
+      if (note === false) return;
+      if (!note) return toast('A reason is required', true);
+      return busy(e.target, async () => { await api('POST', `/api/branch-stock/returns/${r.id}`, { action: 'refuse', note }); toast('Return refused'); router(); });
+    }
+    const ok = await dialog({ title: `Return from ${r.branch_name}`, rawTitle: true, ok: 'Confirm', body: `<p>Enter what arrived. It goes back into stock.</p><table class="t"><tbody>${r.lines.map((l) => `<tr><td>${esc(l.item_name)} <span class="code">${esc(l.item_code)}</span></td><td class="num muted">${l.quantity}</td><td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" value="${l.quantity}" aria-label="Arrived ${esc(l.item_name)}"></td></tr>`).join('')}</tbody></table>
+      <label class="f" style="margin-top:10px">Note (optional)<input class="input" name="note" maxlength="300" placeholder="e.g. One bag missing"></label>`,
+      onOk: async (f) => {
+        const received = r.lines.map((l) => ({ item_id: l.item_id, quantity: f.elements[`q${l.item_id}`].value.trim() || 0 }));
+        if (received.some((x) => !Number.isInteger(Number(x.quantity)) || Number(x.quantity) < 0)) throw new Error('Whole numbers only');
+        return api('POST', `/api/branch-stock/returns/${r.id}`, { action: 'receive', received, note: f.elements.note.value });
+      } });
+    if (ok) { toast(ok.units ? `Return received — ${ok.units} units back into stock` : 'Return received — nothing arrived'); router(); }
+  });
+}
+
+// Head office: which branches counted their stock in a month (branches count once a month).
+async function CountBoard(main, top, query) {
+  const b = await GET('/api/branch-stock/count-board' + (query.month ? '?month=' + query.month : ''));
+  main.innerHTML = top + `<div class="stack">
+    <form class="card card-b filters no-print" id="cf"><label class="f">Month<input class="input" type="month" name="month" value="${b.month}"></label><button class="btn primary">Show</button>
+      <span class="grow"></span><b>${b.counted} counted</b> · <b class="${b.missing ? 'neg' : ''}">${b.missing} did not count</b></form>
+    <div class="note">Every branch counts its stock once a month. Branches are reminded in the last 3 days of the month; on the 1st, the warehouse manager and the administrator are told who did not count.</div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Counted</th><th>Last count this month</th><th class="num">Items counted</th><th>By</th></tr></thead><tbody>
+    ${b.branches.map((r) => `<tr class="${r.count_id ? '' : 'flag'}"><td data-noi18n><b>${esc(r.branch_name)}</b></td><td>${r.count_id ? '<span class="badge b-RECEIVED">Counted</span>' : '<span class="badge b-REJECTED">Not counted</span>'}</td>
+      <td>${r.count_date ? fmtDate(r.count_date) : '—'}</td><td class="num">${r.count_id ? n0(r.items) : '—'}</td><td class="muted" data-noi18n>${esc(r.created_by_name || '')}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+  $('#cf', main).onsubmit = (e) => { e.preventDefault(); location.hash = '#/branch-stock?' + qs({ tab: 'counts', ...Object.fromEntries(new FormData(e.target)) }); };
 }
