@@ -75,7 +75,7 @@ const SETTING_DEFAULTS = {
   fix_days: 3,                   // a fix can be asked for within this many days
   ot_cap_h: 20,                  // overtime hours a month before a warning
   ot_rate_pct: 150,              // hourly wage + 50% of the basic hourly wage
-  late_deduct: true,             // lateness is taken from pay
+  late_deduct: false,            // lateness is not taken from pay unless HR switches it on
   late_free_min: 60,             // minutes of lateness a month that are not deducted
   day_hours: 8,                  // working hours a day, for the hourly wage
   doc_alert_days: [60, 30, 7],

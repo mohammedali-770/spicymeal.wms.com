@@ -695,11 +695,21 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.
 - **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
-- **Payroll.** HR closes the attendance month, then makes the run: pro-rated pay, absence and unpaid leave,
-  sick-leave tiers, a pay change in the middle of the month (each part at its own rate), lateness beyond the free minutes, approved overtime, one-off additions and deductions, GOSI
-  and advance instalments. Accounts check it, the CFO approves it, then it is marked paid. The bank file (WPS)
-  is a CSV. Payslips appear in each person's app. The run, the payment, advances and end-of-service provision
-  are posted to the books automatically.
+- **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
+  approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
+  absence and unpaid leave, sick-leave tiers, a pay change in the middle of the month (each part at its own rate),
+  approved overtime, one-off additions and deductions, GOSI and advance instalments. Lateness is taken only when HR
+  switches it on in HR settings. Bonuses and deductions can be pasted from Excel, all or none.
+- **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
+  pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
+  never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
+  compares every person with last month and says why their pay moved. Pay below zero stops the payroll.
+- **Payroll approval.** HR sends it straight to the CFO, who approves it; accounts are told, can look, and can send it
+  back. Nothing is sent or approved on figures that changed after they were worked out. HR then downloads the bank file
+  (WPS, a CSV; people without an IBAN can be left out, on record) and marks it paid. Payslips appear in each person's
+  app. The run, the payment, advances and end-of-service provision are posted to the books automatically.
+- **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
+  the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,

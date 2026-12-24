@@ -1084,12 +1084,14 @@ route('GET', '/api/hr/reports/leave', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user
 const PAYR = ['HR_MANAGER', ACC, CFO];
 route('GET', '/api/hr/payroll', PAYR, ({ db, user }) => HP.listPayruns(db, user));
 route('POST', '/api/hr/payroll', ['HR_MANAGER'], ({ db, user, body }) => HP.createRun(db, user, body));
+route('GET', '/api/hr/payroll/month', PAYR, ({ db, user, query }) => HP.payMonth(db, user, query));
 route('GET', '/api/hr/payroll/:id', PAYR, ({ db, user, params }) => HP.getPayrun(db, user, params.id));
-route('POST', '/api/hr/payroll/:id/recalc', ['HR_MANAGER'], ({ db, user, params }) => HP.recalcRun(db, user, params.id));
+route('POST', '/api/hr/payroll/:id/recalc', ['HR_MANAGER'], ({ db, user, params, body }) => HP.recalcRun(db, user, params.id, body));
 route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItem(db, user, params.id, body));
+route('POST', '/api/hr/payroll/:id/items/paste', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItems(db, user, params.id, body));
 route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
 route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
-route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params }) => HP.bankFile(db, user, params.id));
+route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params, query }) => HP.bankFile(db, user, params.id, query));
 route('GET', '/api/hr/reports/payroll', PAYR, ({ db, user, query }) => HP.payrollCost(db, user, query));
 route('GET', '/api/hr/advances', PAYR, ({ db, user }) => HP.listAdvances(db, user));
 route('POST', '/api/hr/advances/:id/pay', ['HR_MANAGER', ACC], ({ db, user, params, body }) => HP.payAdvance(db, user, params.id, body));

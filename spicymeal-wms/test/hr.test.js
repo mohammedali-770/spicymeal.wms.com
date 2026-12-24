@@ -228,8 +228,9 @@ test('payroll: attendance and leave, overtime, GOSI, advance, approval steps, ba
   assert.equal(sl.gosi_emp_h, Math.round(750000 * 0.0975), 'Saudi share on basic + housing');
   // a one-off bonus, then accounts check and the CFO approves
   P.addItem(c.db, c.hr, run.run.id, { staff_id: saudiSid, kind: 'ADD', amount: '200', reason: 'TEST bonus' });
-  assert.throws(() => P.stepRun(c.db, c.cfo, run.run.id, { action: 'approve' }), /check the payroll before/);
-  P.stepRun(c.db, c.acc, run.run.id, { action: 'check' });
+  assert.throws(() => P.stepRun(c.db, c.cfo, run.run.id, { action: 'approve' }), /sends the payroll to the CFO before/);
+  assert.throws(() => P.stepRun(c.db, c.acc, run.run.id, { action: 'check' }), (e) => e.status === 403);
+  P.stepRun(c.db, c.hr, run.run.id, { action: 'check' });
   const ok = P.stepRun(c.db, c.cfo, run.run.id, { action: 'approve' });
   assert.equal(ok.run.status, 'APPROVED');
   assert.throws(() => P.addItem(c.db, c.hr, run.run.id, { staff_id: saudiSid, kind: 'ADD', amount: '1', reason: 'x' }), /draft/);
@@ -417,6 +418,152 @@ test('website: a request opens as a page of facts, not as a file (its own data f
     assert.equal(r.status, 200);
     assert.equal((await r.json()).data.minutes, 60);
   } finally { server.close(); }
+});
+
+// ───────────────────────── payroll made easy for one person ─────────────────────────
+const IBANS = ['SA0380000000608010167519', 'SA4420000001234567891234']; // made-up accounts with right check digits
+const paid = (c, no, basic, extra = {}) => { const sid = c.person(no); H.saveProfile(c.db, c.hr, sid, { start_date: '2022-01-01', id_number: '2123456789', iban: IBANS[0], gosi_no: 'G', ...extra }); if (basic) H.addSalary(c.db, c.hr, sid, { effective_from: '2022-01-01', basic, reason: 'TEST' }); return sid; };
+const before = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7); };
+const whole = (c, m) => { const r = P.createRun(c.db, c.hr, { month: m, close: true }).run.id; P.stepRun(c.db, c.hr, r, { action: 'check' }); P.stepRun(c.db, c.cfo, r, { action: 'approve' }); return r; };
+const codes = (r) => r.checks.map((x) => x.code);
+
+test('payroll: what is wrong is shown before it is made, and one step closes the month and makes it', () => {
+  const c = setup(), m = lastMonth();
+  const ok = paid(c, 'T1', '4000'), none = paid(c, 'T2', null), noBank = paid(c, 'T3', '3000', { iban: '', id_number: '' });
+  const typo = paid(c, 'T4', '3000', { iban: 'SA0380000000608010167520' }), saudi = paid(c, 'T5', '5000', { saudi: true, id_number: '1123456789' });
+  paid(c, 'T6', null, { start_date: S.addDays(D, 1) }); // joins later: not this month's problem
+  const v = P.payMonth(c.db, c.hr);
+  assert.deepEqual([v.month, v.run, v.closed, v.people], [m, null, false, 4]);
+  const of = (code) => v.checks.find((x) => x.code === code)?.people.map((p) => p.staff_id);
+  assert.deepEqual(of('NO_PAY'), [none]);
+  assert.deepEqual(of('NO_BANK'), [noBank]);
+  assert.deepEqual(of('BAD_IBAN'), [typo]);
+  assert.deepEqual(of('SAME_IBAN'), [ok, saudi]);
+  assert.deepEqual(of('GOSI_DATE'), [saudi]);
+  assert.equal(c.db.prepare('SELECT COUNT(*) n FROM hr_payruns').get().n, 0, 'looking saves nothing');
+  assert.throws(() => P.payMonth(c.db, c.admin), (e) => e.status === 403, 'the administrator never sees pay');
+  // a request still waiting is said, not skipped
+  const ot = T.planOvertime(c.db, c.hr, { staff_id: ok, day: `${m}-05`, minutes: 60, reason: 'TEST' });
+  assert.throws(() => P.createRun(c.db, c.hr, { month: m, close: true }), /still waiting/);
+  assert.equal(T.monthClosed(c.db, m), false);
+  const r = P.createRun(c.db, c.hr, { month: m, close: true, confirm: true });
+  assert.equal(T.monthClosed(c.db, m), true);
+  assert.equal(r.net_h ?? r.run.net_h, v.net_h, 'the same figures as shown before');
+  assert.equal(P.payMonth(c.db, c.hr).run.id, r.run.id);
+  void ot;
+});
+
+test('payroll: figures that changed are never sent or approved', () => {
+  const c = setup(), m = lastMonth(), sid = paid(c, 'T1', '4000');
+  const id = P.createRun(c.db, c.hr, { month: m, close: true }).run.id;
+  H.addSalary(c.db, c.hr, sid, { effective_from: `${m}-01`, basic: '5000', reason: 'TEST raise' });
+  assert.equal(P.getPayrun(c.db, c.hr, id).redo, true);
+  assert.throws(() => P.stepRun(c.db, c.hr, id, { action: 'check' }), /works it out again/);
+  P.recalcRun(c.db, c.hr, id);
+  P.stepRun(c.db, c.hr, id, { action: 'check' });
+  assert.throws(() => T.reopenMonth(c.db, c.hr, { month: m, reason: 'TEST' }), /with the CFO/);
+  H.addSalary(c.db, c.hr, sid, { effective_from: `${m}-01`, basic: '9000', reason: 'TEST behind the CFO’s back' });
+  assert.equal(P.getPayrun(c.db, c.cfo, id).can.approve, false);
+  assert.throws(() => P.stepRun(c.db, c.cfo, id, { action: 'approve' }), /works it out again/);
+  // accounts can still send it back; attendance is opened, closed and worked out in one step
+  P.stepRun(c.db, c.acc, id, { action: 'send_back', note: 'TEST' });
+  T.reopenMonth(c.db, c.hr, { month: m, reason: 'TEST' });
+  assert.throws(() => P.stepRun(c.db, c.hr, id, { action: 'check' }), /opened again/);
+  P.recalcRun(c.db, c.hr, id, { close: true });
+  P.stepRun(c.db, c.hr, id, { action: 'check' });
+  assert.equal(P.stepRun(c.db, c.cfo, id, { action: 'approve' }).run.status, 'APPROVED');
+  assert.ok(c.db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE '%approved: download the bank file%'").get(c.hr.id), 'HR hears that it can be paid');
+});
+
+test('payroll: compared with last month, and a changed bank account is shown', () => {
+  const c = setup(), m = lastMonth(), m0 = before(m);
+  const same = paid(c, 'T1', '4000'), raise = paid(c, 'T2', '3000', { iban: IBANS[1] }), gone = paid(c, 'T3', '3000', { iban: '' });
+  whole(c, m0);
+  H.addSalary(c.db, c.hr, raise, { effective_from: `${m}-01`, basic: '3100', reason: 'TEST' });
+  ST.markLeft(c.db, c.admin, gone, { left_on: `${m0}-28` });
+  const fresh = paid(c, 'T4', null, { iban: '', start_date: `${m}-01` });
+  H.addSalary(c.db, c.hr, fresh, { effective_from: `${m}-01`, basic: '2000', reason: 'TEST' });
+  H.saveProfile(c.db, c.hr, same, { iban: 'SA4420000001234567891234' });
+  const r = P.createRun(c.db, c.hr, { month: m, close: true }), k = r.compare;
+  assert.deepEqual([k.month, k.joined.map((x) => x.staff_id), k.gone.map((x) => x.staff_id)], [m0, [fresh], [gone]]);
+  assert.deepEqual(k.changed.map((x) => [x.staff_id, x.before_h, x.net_h, x.why]), [[raise, 300000, 310000, [{ k: 'basic_h', h: 10000 }]]], 'a new salary shows even when small');
+  assert.deepEqual(r.checks.find((x) => x.code === 'BANK_CHANGED').people.map((p) => p.staff_id), [same]);
+  // the account of the approved payroll is remembered: a change after it shows as well
+  P.stepRun(c.db, c.hr, r.run.id, { action: 'check' });
+  assert.ok(!codes(P.stepRun(c.db, c.cfo, r.run.id, { action: 'approve' })).includes('BANK_CHANGED'));
+  H.saveProfile(c.db, c.hr, same, { iban: IBANS[0] });
+  assert.match(P.getPayrun(c.db, c.cfo, r.run.id).checks.find((x) => x.code === 'BANK_CHANGED').title, /after the CFO approved/);
+  // one person without an account does not hold up the others
+  assert.throws(() => P.bankFile(c.db, c.hr, r.run.id), /missing for: T4/);
+  const file = P.bankFile(c.db, c.hr, r.run.id, { without_missing: '1' }).text;
+  assert.ok(file.includes('T1,') && !file.includes('T4,'));
+});
+
+test('payroll: an advance never takes more than the pay left, and pay below zero stops the payroll', () => {
+  const c = setup(), m = lastMonth(), sid = paid(c, 'T1', '3000');
+  const adv = (h, months) => c.db.prepare("INSERT INTO hr_advances (staff_id, amount_h, months, first_month, paid_date, created_at) VALUES (?,?,?,?,?,?)").run(sid, h, months, m, `${m}-01`, S.now());
+  adv(200000, 1);
+  const run = P.createRun(c.db, c.hr, { month: m, close: true }).run.id;
+  const r = P.addItem(c.db, c.hr, run, { staff_id: sid, kind: 'DEDUCT', amount: '1500', reason: 'TEST' });
+  assert.deepEqual([r.lines[0].advance_h, r.lines[0].net_h, r.lines[0].detail.advance_cut_h], [150000, 0, 50000]);
+  assert.ok(codes(r).includes('ADVANCE_CUT') && codes(r).includes('OVER_HALF'));
+  const bad = P.addItem(c.db, c.hr, run, { staff_id: sid, kind: 'DEDUCT', amount: '2000', reason: 'TEST more' });
+  assert.equal(bad.can.check, false);
+  assert.throws(() => P.stepRun(c.db, c.hr, run, { action: 'check' }), /more than the pay: T1/);
+  P.removeItem(c.db, c.hr, run, bad.items[1].id);
+  P.stepRun(c.db, c.hr, run, { action: 'check' }); P.stepRun(c.db, c.cfo, run, { action: 'approve' });
+  assert.equal(P.listAdvances(c.db, c.hr).advances[0].left_h, 50000, 'the rest is still owed');
+  assert.equal(P.computeLine(c.db, sid, D.slice(0, 7), null).advance_h, 50000, 'and taken in the next month');
+});
+
+test('payroll: a settlement made before the payroll took an instalment is made again', () => {
+  const c = setup(), m = lastMonth(), sid = paid(c, 'T1', '3000');
+  c.db.prepare("INSERT INTO hr_advances (staff_id, amount_h, months, first_month, paid_date, created_at) VALUES (?,?,?,?,?,?)").run(sid, 100000, 2, m, `${m}-01`, S.now());
+  const x = P.createSettlement(c.db, c.hr, sid, { last_day: D, reason: 'ENDED' });
+  assert.equal(x.advances_h, 100000);
+  whole(c, m);
+  assert.throws(() => P.stepSettlement(c.db, c.cfo, x.id, { action: 'approve' }), /has changed/);
+});
+
+test('payroll: many bonuses and deductions pasted from Excel, all or none', () => {
+  const c = setup(), m = lastMonth(); paid(c, 'T1', '3000'); paid(c, 'T2', '3000');
+  const id = P.createRun(c.db, c.hr, { month: m, close: true }).run.id, go = (text, more = {}) => P.addItems(c.db, c.hr, id, { text, ...more });
+  const text = 'Number\tAmount\tReason\nT1\t1,200.50\tTEST bonus\nt2\t-٥٠\t\n';
+  assert.throws(() => go(text), /Line 3: needs a reason/);
+  assert.throws(() => go('T1\t100\tTEST\nT9\t5\tTEST'), /T9 is not in this payroll/);
+  assert.throws(() => go('T1,1,200'), /needs a reason/, 'a thousands comma is not read as a column');
+  assert.throws(() => P.addItems(c.db, c.cfo, id, { text }), (e) => e.status === 403);
+  const dry = go(text, { reason: 'TEST uniform', dry: true });
+  assert.deepEqual([dry.rows.length, dry.add_h, dry.deduct_h], [2, 120050, 5000]);
+  assert.equal(P.getPayrun(c.db, c.hr, id).items.length, 0);
+  assert.deepEqual(go(text, { reason: 'TEST uniform' }).lines.map((l) => l.net_h), [420050, 295000]);
+  assert.throws(() => go(text, { reason: 'TEST uniform' }), /already has this amount/, 'pasting twice adds nothing');
+});
+
+test('payroll: GOSI for Saudis first registered from 3 July 2024 rises each July; lateness and demo logins', () => {
+  const c = setup(), st = H.settings(c.db), g = (registered, month) => P.internal.gosiOf(st, true, { basic_h: 1000000, housing_h: 0 }, { registered, month });
+  assert.deepEqual([g('2020-01-01', '2026-12').emp_h, g(null, '2026-12').emp_h], [97500, 97500]);
+  assert.deepEqual(['2025-06', '2025-07', '2026-06', '2026-12', '2027-07', '2028-07', '2031-01'].map((x) => g('2024-07-03', x).emp_h), [97500, 102500, 102500, 107500, 112500, 117500, 117500]);
+  assert.equal(g('2025-01-01', '2026-12').er_h, 127500);
+  assert.equal(P.internal.gosiOf(st, false, { basic_h: 1000000, housing_h: 0 }, { registered: '2025-01-01', month: '2026-12' }).emp_h, 0);
+  assert.equal(st.late_deduct, false, 'lateness is not taken from pay unless HR switches it on');
+  const sid = paid(c, 'T1', '3000'), u = login(c, sid);
+  c.db.prepare('UPDATE users SET demo=1 WHERE id=?').run(u.id);
+  assert.equal(P.payMonth(c.db, c.hr).people, 0, 'an app store reviewer is never paid');
+});
+
+test('payroll: making and opening it reads the database a fixed number of times, however many people', () => {
+  const count = (people) => {
+    const c = setup(), m = lastMonth();
+    for (let i = 0; i < people; i++) paid(c, `T${i}`, '3000');
+    let n = 0; const prep = c.db.prepare.bind(c.db);
+    c.db.prepare = (q) => { n++; return prep(q); };
+    P.payMonth(c.db, c.hr); const a = n; n = 0;
+    P.createRun(c.db, c.hr, { month: m, close: true }); const b = n;
+    delete c.db.prepare;
+    return [a, b];
+  };
+  assert.deepEqual(count(2), count(30));
 });
 
 test('reference photo: only HR sets it; seen only by HR, the direct manager and the person, like the clock-in selfies', () => {
