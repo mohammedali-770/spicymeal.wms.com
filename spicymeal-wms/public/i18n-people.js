@@ -1006,6 +1006,8 @@ AR_RULES.unshift(
   [/^The message needs exactly these places to fill: (.+)$/, (m) => `تحتاج الرسالة إلى هذه الخانات بالضبط: ${m[1]}`],
   [/^The test did not go out\. WhatsApp answered: (.+)$/, (m) => `لم تُرسل التجربة. رد واتساب: ${m[1]}`],
   [/^Sending (SM-\S+) was paused$/, (m) => `توقف إرسال ${m[1]} مؤقتًا`],
+  [/^(SM-\S+): the offer has a new last day$/, (m) => `${m[1]}: تغيّر آخر يوم للعرض`],
+  [/^The messages went out later than planned, so those still waiting now say the offer is valid until (\d{4}-\d{2}-\d{2})\. Check the last day of the code in LazyWait\.$/, (m) => `تأخر إرسال الرسائل عن الموعد، فأصبحت الرسائل التي لم تُرسل بعد تذكر أن العرض صالح حتى ${m[1]}. تأكد من آخر يوم للكود في LazyWait.`],
   [/^(SM-\S+) is sent$/, (m) => `أُرسل ${m[1]}`],
   [/^Send (SM-\S+)$/, (m) => `إرسال ${m[1]}`],
   [/^Sent: (\d+)\. Not sent: (\d+)\.$/, (m) => `أُرسلت: ${m[1]}. لم تُرسل: ${m[2]}.`],
