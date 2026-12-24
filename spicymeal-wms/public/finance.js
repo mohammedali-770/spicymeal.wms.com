@@ -447,6 +447,9 @@ async function Requests(main, _p, query) {
     rows: list.map((p) => [p.number, p.supplier_name, PR_STATE[p.status]?.[0] || p.status, p.invoices, sarNum(p.subtotal_h), sarNum(p.vat_h), sarNum(p.total_h), p.due_date || '', dayOf(p.created_at), p.paid_date || '', p.paid_from || '', p.payment_ref || '']) }]);
 }
 
+// how a supplier paid on a day of the next month is written
+const termsText = (s) => (s.payment_terms_day ? (s.payment_terms_day === 1 ? 'Start of the next month' : `Day ${s.payment_terms_day} of the next month`) : '');
+
 async function NewRequest(main, _p, query) {
   const [sups, company] = await Promise.all([GET('/api/finance/suppliers'), GET('/api/finance/company')]);
   const sid = query.supplier_id || '';
@@ -458,28 +461,28 @@ async function NewRequest(main, _p, query) {
   if (!sup) { $('#pbody', main).innerHTML = '<div class="card empty">Select a supplier to see their invoices.</div>'; return; }
   const [rec, jobs, more, old] = await Promise.all([GET('/api/finance/payable?supplier_id=' + sup.id), GET('/api/finance/payable-jobs?supplier_id=' + sup.id), GET('/api/finance/payable-more?supplier_id=' + sup.id), GET('/api/finance/payable-opening?supplier_id=' + sup.id)]);
   const dup = (x) => sameNumber(x.same_number, 'neg');
-  const due = sup.payment_terms_days != null ? addDays(state.me.today, sup.payment_terms_days) : '';
+  const due = sup.payment_terms_days != null ? addDays(state.me.today, sup.payment_terms_days) : ''; // paid on a day of the next month: filled from the invoices ticked, in calc()
   const rate = company.vat_rate_bp / 100;
   $('#pbody', main).innerHTML = `
     ${!sup.iban ? `<div class="note warn">No IBAN saved for ${esc(sup.supplier_name)}. <a href="#/settings">Add bank details</a> so the CFO can pay.</div>` : ''}
     <div class="card"><div class="card-h"><h2>Invoices not yet requested</h2><button class="btn sm" id="pall">Select all ready</button></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th></th><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
-      <tbody>${rec.map((x) => `<tr><td><input type="checkbox" class="pick" data-kind="r" value="${x.id}" data-amt="${x.total_h || 0}" ${x.ready ? '' : 'disabled'}></td>
+      <tbody>${rec.map((x) => `<tr><td><input type="checkbox" class="pick" data-kind="r" data-due="${x.due_date || ''}" value="${x.id}" data-amt="${x.total_h || 0}" ${x.ready ? '' : 'disabled'}></td>
         <td>${fmtDate(x.received_date)} <a class="muted" href="#/invoices/${x.id}">#${x.id}</a></td><td>${esc(x.invoice_no || '—')}${dup(x)}</td><td>${srcTag(x.source_code, x.source_name)}</td>
         <td>${x.ready ? invBadge('MATCHED') : `<a href="#/invoices/${x.id}">${invBadge(x.invoice_no && !x.unpriced ? 'TO_CHECK' : 'INCOMPLETE')}</a>`}</td><td class="num"><b>${sar(x.total_h)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No open goods invoices for this supplier.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">Only checked invoices can be requested. Open an invoice to add its number and prices.</div></div>
     ${jobs.length ? `<div class="card"><div class="card-h"><h2>Maintenance bills (contractor)</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th></th><th>${say('Job', 'أمر العمل')}</th><th>Invoice no.</th><th>Work</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
-      <tbody>${jobs.map((j) => `<tr><td><input type="checkbox" class="pick" data-kind="j" value="${j.id}" data-amt="${j.cost_h || 0}" ${j.ready ? '' : 'disabled'}></td>
+      <tbody>${jobs.map((j) => `<tr><td><input type="checkbox" class="pick" data-kind="j" data-due="${j.due_date || ''}" value="${j.id}" data-amt="${j.cost_h || 0}" ${j.ready ? '' : 'disabled'}></td>
         <td><a href="#/maintenance/${j.id}">${esc(j.number)}</a><div class="muted">${j.done_at ? fmtDate(dayOf(j.done_at)) : ''}</div></td><td>${esc(j.invoice_no || '—')}${dup(j)}</td>
         <td>${esc(j.title)}<div class="muted">${esc(j.location_name)}</div></td><td><a href="#/maintenance/${j.id}">${billBadge(j.bill_state)}</a></td><td class="num"><b>${sar(j.cost_h)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${old.length ? `<div class="card"><div class="card-h"><h2>Owed from before the books started</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th></th><th>Invoice date</th><th>Invoice no.</th><th>Due date</th><th class="num">Amount with VAT (SAR)</th></tr></thead>
-      <tbody>${old.map((o) => `<tr><td><input type="checkbox" class="pick" data-kind="o" value="${o.id}" data-amt="${o.amount_h}"></td><td>${fmtDate(o.invoice_date)}</td><td data-noi18n>${esc(o.invoice_no)}</td><td>${o.due_date ? fmtDate(o.due_date) : '—'}</td><td class="num"><b>${sar(o.amount_h)}</b></td></tr>`).join('')}</tbody></table></div>
+      <tbody>${old.map((o) => `<tr><td><input type="checkbox" class="pick" data-kind="o" data-due="${o.due_date || ''}" value="${o.id}" data-amt="${o.amount_h}"></td><td>${fmtDate(o.invoice_date)}</td><td data-noi18n>${esc(o.invoice_no)}</td><td>${o.due_date ? fmtDate(o.due_date) : '—'}</td><td class="num"><b>${sar(o.amount_h)}</b></td></tr>`).join('')}</tbody></table></div>
       <div class="card-b muted">These amounts already include VAT, so no VAT is added to them.</div></div>` : ''}
     ${more.assets.length ? `<div class="card"><div class="card-h"><h2>Equipment bought on credit</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th></th><th>Equipment</th><th>Invoice no.</th><th>Bought on</th><th class="num">Amount with VAT (SAR)</th></tr></thead>
-      <tbody>${more.assets.map((a) => `<tr><td><input type="checkbox" class="pick" data-kind="a" value="${a.id}" data-amt="${a.amount_h}" ${a.ready ? '' : 'disabled'}></td>
+      <tbody>${more.assets.map((a) => `<tr><td><input type="checkbox" class="pick" data-kind="a" data-due="${a.due_date || ''}" value="${a.id}" data-amt="${a.amount_h}" ${a.ready ? '' : 'disabled'}></td>
         <td><a href="#/fixed-assets/${a.id}" data-noi18n>${esc(a.code)} · ${esc(a.name)}</a></td><td>${a.invoice_no ? esc(a.invoice_no) : '<span class="neg">Add the invoice number first</span>'}${dup(a)}</td><td>${fmtDate(a.acquired_date)}</td><td class="num"><b>${sar(a.amount_h)}</b></td></tr>`).join('')}</tbody></table></div>
       <div class="card-b muted">If one of these is already paid, open it and press “Already paid” so it is not paid again.</div></div>` : ''}
     ${more.returns.length ? `<div class="card"><div class="card-h"><h2>Goods returned to this supplier</h2></div><div class="tbl-wrap"><table class="t">
@@ -492,8 +495,11 @@ async function NewRequest(main, _p, query) {
       <label class="f">Due date<input class="input" type="date" id="pdue" value="${due}"></label>
       <label class="f grow">Note to CFO<input class="input" id="pnote" placeholder="Optional"></label></div>
     <div class="actionbar"><div class="grow" id="ptot"></div><button class="btn primary lg" id="psend" disabled>Send to CFO</button></div>`;
+  let dueTyped = false;
+  $('#pdue', main).addEventListener('input', () => { dueTyped = true; });
   const calc = () => {
     const picked = $$('.pick:checked', main);
+    if (sup.payment_terms_day && !dueTyped) $('#pdue', main).value = picked.map((c) => c.dataset.due).filter(Boolean).sort()[0] || '';
     const add = (list) => list.reduce((a, c) => a + Number(c.dataset.amt), 0);
     const equip = add(picked.filter((c) => ['a', 'o'].includes(c.dataset.kind))); // has its VAT already
     const returns = picked.some((c) => !['a', 'o'].includes(c.dataset.kind)) ? $$('.ret:checked', main).map((c) => ({ id: Number(c.value), amount: c.closest('tr').querySelector('.retamt').value })) : [];
@@ -545,7 +551,7 @@ async function RequestDetail(main, { id }) {
           <div class="muted">${s.cr_number ? `CR ${esc(s.cr_number)}` : ''} ${s.vat_number ? `· VAT ${esc(s.vat_number)}` : ''}</div></div>
         <div><div class="k">Bank details</div>
           ${s.iban ? `<div>${esc(s.bank_name || '')}</div><div class="iban">${esc(s.iban.replace(/(.{4})/g, '$1 ').trim())}</div>` : '<div class="neg">No IBAN on file</div>'}
-          ${s.payment_terms_days != null ? `<div class="muted">Terms: ${s.payment_terms_days} days</div>` : ''}</div></div>
+          ${s.payment_terms_days != null ? `<div class="muted">Terms: ${s.payment_terms_days} days</div>` : s.payment_terms_day ? `<div class="muted">${termsText(s)}</div>` : ''}</div></div>
       <table class="t compact" style="margin-top:14px"><thead><tr><th>Received</th><th>Supplier invoice</th><th>Reference</th><th>For</th><th class="num">Amount SAR</th></tr></thead><tbody>
         ${p.receipts.map((r) => `<tr><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.invoice_no || '—')}</b></td><td>#${r.id} · ${esc(r.received_by_name)}</td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">${sar(r.amount_h)}</td></tr>`).join('')}
         ${p.jobs.map((j) => `<tr><td>${j.done_at ? fmtDate(dayOf(j.done_at)) : '—'}</td><td><b>${esc(j.invoice_no || '—')}</b></td><td>${isAdm() ? esc(j.number) : `<a href="#/maintenance/${j.id}">${esc(j.number)}</a>`} · maintenance</td><td>${esc(j.location_name)}</td><td class="num">${sar(j.amount_h)}</td></tr>`).join('')}
@@ -759,7 +765,7 @@ async function Settings(main) {
       <thead><tr><th>Supplier</th><th>Contact</th><th>VAT / CR</th><th>Bank</th><th class="num">Terms</th><th class="num">Receipts</th><th></th></tr></thead><tbody>
       ${sups.map((s) => `<tr class="${s.active ? '' : 'muted'}"><td><b>${esc(s.supplier_name)}</b>${s.active ? '' : ' (inactive)'}</td><td>${esc(s.contact_name || '')}<div class="muted">${[s.phone, s.email].filter(Boolean).map(esc).join(' · ')}</div></td>
         <td class="muted">${esc(s.vat_number || '—')}<div>${esc(s.cr_number || '')}</div></td><td>${s.iban ? `${esc(s.bank_name || '')}<div class="iban">${esc(s.iban)}</div>` : '<span class="neg">No IBAN</span>'}</td>
-        <td class="num">${s.payment_terms_days != null ? `${s.payment_terms_days} d` : '—'}</td><td class="num">${s.receipts}</td>
+        <td class="num">${s.payment_terms_days != null ? `${s.payment_terms_days} d` : termsText(s) || '—'}</td><td class="num">${s.receipts}</td>
         <td>${acc ? `<button class="btn sm" data-edit="${s.id}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No suppliers yet — they are added when goods are received.</td></tr>'}
       </tbody></table></div></div></div>`;
   if (!acc) return;
@@ -776,13 +782,14 @@ async function Settings(main) {
       { name: 'supplier_name', label: 'Name', value: s?.supplier_name, required: true, full: true },
       { name: 'contact_name', label: 'Contact person', value: s?.contact_name }, { name: 'phone', label: 'Phone', value: s?.phone },
       { name: 'email', label: 'Email', value: s?.email, type: 'email' }, { name: 'payment_terms_days', label: 'Payment terms (days)', value: s?.payment_terms_days, type: 'number', attrs: 'min="0" step="1"' },
+      { name: 'payment_terms_day', label: 'Or paid on this day of the next month (1 to 31)', value: s?.payment_terms_day, type: 'number', attrs: 'min="1" max="31" step="1"' },
       { name: 'vat_number', label: 'VAT number', value: s?.vat_number }, { name: 'cr_number', label: 'CR number', value: s?.cr_number },
       { name: 'bank_name', label: 'Bank', value: s?.bank_name }, { name: 'iban', label: 'IBAN', value: s?.iban, placeholder: 'SA…' },
       { name: 'address', label: 'Address', value: s?.address, full: true },
       ...(s ? [{ name: 'active', label: 'Status', value: s.active ? '1' : '', options: [['1', 'Active'], ['', 'Inactive']] }] : []),
     ], save: (v) => {
       const body = { ...v };
-      if (body.payment_terms_days === '') body.payment_terms_days = null;
+      for (const k of ['payment_terms_days', 'payment_terms_day']) if (body[k] === '') body[k] = null;
       if (s) body.active = !!body.active;
       return api(s ? 'PUT' : 'POST', '/api/finance/suppliers' + (s ? '/' + s.id : ''), body);
     } });
@@ -1015,7 +1022,7 @@ async function SupplierAccount(main, { id }, query) {
       <div class="card tile money-t"><div class="v">${sar(m.paid_in_range_h)}</div><div class="l">Paid in these dates (SAR)</div></div></div>
     <div class="card card-b"><div class="form-grid">
       ${kv('Contact', [s.contact_name, s.phone, s.email].filter(Boolean).map((x) => `<span data-noi18n>${esc(x)}</span>`).join(' · '))}
-      ${kv('Payment terms (days)', s.payment_terms_days != null ? `<span data-noi18n>${s.payment_terms_days}</span>` : '')}
+      ${kv('Payment terms', s.payment_terms_days != null ? `${s.payment_terms_days} days` : termsText(s))}
       ${kv('Bank', [s.bank_name, s.iban].filter(Boolean).map((x) => `<span data-noi18n>${esc(x)}</span>`).join(' · '))}
       ${kv('VAT number', s.vat_number ? `<span data-noi18n>${esc(s.vat_number)}</span>` : '')}</div>
       <div class="muted no-print" style="margin-top:8px">Supplier details are changed in <a href="#/settings">Company &amp; Suppliers</a>.</div></div>

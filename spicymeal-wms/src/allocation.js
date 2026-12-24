@@ -207,4 +207,4 @@ function approveSplit(db, user, rp, det, asker) {
   writeTemplate(db, user, rp.id, rows, `${rp.code} ${rp.name}${asker ? ` (asked by ${asker})` : ''}`);
 }
 
-module.exports = { distribute, maps, resolve, ofOccurrence, setOccurrence, resetOccurrence, templateOf, setTemplate, approveSplit };
+module.exports = { distribute, maps, resolve, ofOccurrence, setOccurrence, resetOccurrence, templateOf, setTemplate, approveSplit, writeTemplate };
