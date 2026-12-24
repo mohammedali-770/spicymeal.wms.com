@@ -55,9 +55,9 @@ function readOnly(db, admin, viewed, fn) {
   const undo = {}; let out, lines = [];
   try {
     db.tx(() => {
-      const last = db.prepare('SELECT COALESCE(MAX(id), 0) n FROM audit_log').get().n;
-      out = fn();
-      lines = db.prepare('SELECT * FROM audit_log WHERE id>? ORDER BY id').all(last);
+      // only the lines this read wrote: other servers write to the same log at the same moment
+      const mine = S.hearAudit(() => { out = fn(); }), one = db.prepare('SELECT * FROM audit_log WHERE id=?');
+      lines = mine.map((n) => one.get(n)).filter(Boolean);
       throw undo;
     });
   } catch (e) { if (e !== undo) throw e; }

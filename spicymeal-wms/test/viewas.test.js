@@ -111,5 +111,8 @@ test('view as: what a screen writes while it opens is taken back; its change log
   assert.equal(db.prepare('SELECT name FROM users WHERE id=?').get(cfo.id).name, name);
   const l = db.prepare("SELECT * FROM audit_log WHERE action='TEST_READ'").all();
   assert.deepEqual([l.length, l[0].user_id, l[0].summary, l[0].details], [1, admin.id, `TEST exported the books · while viewing as ${name}`, '{"n":1}']);
+  // a line another server's request commits meanwhile (even by the viewed person) is not this read's: it is not copied
+  VA.readOnly(db, admin, cfo, () => db.prepare("INSERT INTO audit_log (at, user_id, action, entity, summary) VALUES ('2026-12-24T10:00:00.000Z', ?, 'TEST_OTHER', 'user', 'TEST from another server')").run(cfo.id));
+  assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='TEST_OTHER'").get().n, 0);
   assert.throws(() => VA.readOnly(db, admin, cfo, () => { throw new S.AppError(404, 'TEST'); }), /TEST/);
 });
