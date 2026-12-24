@@ -102,6 +102,19 @@ CREATE TABLE IF NOT EXISTS social_knowledge (
   updated_by INTEGER REFERENCES users(id),
   updated_at TEXT NOT NULL
 );
+-- The public information pages, /info/<slug> (src/socialpages.js): one per subject customers ask about most. The AI reads the same text.
+CREATE TABLE IF NOT EXISTS social_pages (
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,                       -- offers, hours, order, menu, sources
+  title_ar TEXT NOT NULL,
+  title_en TEXT NOT NULL,
+  body_ar TEXT NOT NULL DEFAULT '',
+  body_en TEXT NOT NULL DEFAULT '',
+  published INTEGER NOT NULL DEFAULT 0,            -- 1 = anyone can open it
+  auto_list INTEGER NOT NULL DEFAULT 0,            -- 1 = also shows the list the ERP keeps (offers, branch hours, menu)
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL
+);
 -- What became of each conversation the AI looked at (the AI results screen).
 CREATE TABLE IF NOT EXISTS social_ai_log (
   id INTEGER PRIMARY KEY,

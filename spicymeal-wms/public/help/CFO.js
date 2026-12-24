@@ -1260,6 +1260,20 @@ H("locate", "ACCOUNTANT CFO ADMIN", {
     ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
   ],
 });
+H("till-watch", "CFO ADMIN", {
+  title: ["Tills & Licences","أجهزة البيع والتراخيص"],
+  what: ["A daily look at the tills, the e-invoices they send to ZATCA, and the licences. It lists what needs attention and tells you once about each new thing.","نظرة يومية على أجهزة البيع والفواتير الإلكترونية التي ترسلها إلى هيئة الزكاة والتراخيص. تعرض ما يحتاج انتباهًا وتُشعرك مرة واحدة بكل أمر جديد."],
+  steps: [
+    ["**To look at** lists what is wrong now: a till that sold lately and has stopped reaching the ERP, a branch where every till has, e-invoices ZATCA did not accept or that waited more than 24 hours, a licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: جهاز بيع كان يبيع ثم توقف عن الاتصال بالنظام، فرع توقفت كل أجهزته، فواتير إلكترونية لم تقبلها هيئة الزكاة أو تنتظر منذ أكثر من 24 ساعة، ترخيص يوشك أن ينتهي. يختفي السطر تلقائيًا بعد معالجته."],
+    ["**Tills** shows every till by branch with the last time it reached the ERP, its last sale and whether it is linked to ZATCA.","يعرض تبويب **أجهزة البيع** كل جهاز حسب الفرع مع آخر اتصال له بالنظام وآخر عملية بيع وهل هو مربوط بهيئة الزكاة."],
+    ["**E-invoices** shows, branch by branch, how many invoices the tills sent to ZATCA in the last seven days, and lists the ones that need somebody with ZATCA’s answer.","يعرض تبويب **الفواتير الإلكترونية** لكل فرع عدد الفواتير التي أرسلتها أجهزة البيع إلى هيئة الزكاة في آخر سبعة أيام، ويسرد الفواتير التي تحتاج متابعة مع ردّ هيئة الزكاة."],
+    ["**Licences**: the administrator presses **Add a licence** and types the name of the licence or subscription and the day it expires. The ERP warns 30 days before and again 7 days before.","**التراخيص**: يضغط مدير النظام **إضافة ترخيص** ويكتب اسم الترخيص أو الاشتراك وتاريخ انتهائه. وينبّه النظام قبل 30 يومًا ثم قبل 7 أيام.","#tw-add"]
+  ],
+  tips: [
+    ["To send an e-invoice again, open **Branch POS**, then the **ZATCA** tab, and press **Send again** on the invoice.","لإعادة إرسال فاتورة إلكترونية، افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **إرسال مرة أخرى** على الفاتورة."],
+    ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
+  ],
+});
 H("customers", "MARKETING ADMIN CFO", {
   title: ["Customers & Campaigns","العملاء والحملات"],
   what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
