@@ -14,7 +14,7 @@ import { api } from '@/lib/api';
 import { INV_STATE } from '@/lib/buy-core';
 import { fmtDate } from '@/lib/format';
 import { sar } from '@/lib/me-core';
-import { ibanSpaced, prState, RC_STATUS, type SupplierAccount } from '@/lib/pay-core';
+import { ibanSpaced, openingState, prState, RC_STATUS, type SupplierAccount } from '@/lib/pay-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -73,6 +73,19 @@ export default function SupplierAcc() {
           <T size="xs" muted>{t('Every one, whatever its date. Amounts without VAT.')}</T>
           {open.length ? open.map(inv) : <T muted>{t('Nothing waiting.')}</T>}
         </Card>
+
+        {a.opening?.length ? (
+          <Card title={t('Owed from before the books started')}>
+            <T size="xs" muted>{t('Amounts with VAT.')}</T>
+            {a.opening.map((o) => {
+              const [w, tone] = openingState(o.state);
+              return (
+                <Line key={o.id} title={o.invoice_no} sub={`${fmtDate(o.invoice_date)}${o.due_date ? ` · ${t('Due')} ${fmtDate(o.due_date)}` : ''}${o.request_number ? ` · ${o.request_number}` : ''}`}
+                  right={<><T weight="700">{sar(o.amount_h)}</T><Badge label={t(w)} tone={tone} /></>} />
+              );
+            })}
+          </Card>
+        ) : null}
 
         <Card title={t('Payment requests')}>
           <T size="xs" muted>{t('Waiting or approved, and those paid in these dates.')}</T>

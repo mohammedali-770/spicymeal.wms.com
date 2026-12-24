@@ -285,7 +285,7 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
               </View>
               {till.isPractice(o) ? <Badge tone="warn" label={t('Practice')} /> : null}
               {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
-                : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting')} /> : <Badge tone="ok" label={t('Sent')} />}
+                : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting##to send')} /> : <Badge tone="ok" label={t('Sent')} />}
               {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
               {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
               {!refundProblem(o, now) && till.isPractice(o) === till.training ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}
@@ -306,7 +306,7 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
         <Card title={t('Void receipt {n}?', { n: till.receiptNo(voiding) })} edge={color.accent}>
           <Field label={t('Why?')} required value={reason} onChangeText={setReason} maxLength={300} />
           <View style={ui.row}>
-            <Button kind="plain" label={t('Cancel')} onPress={() => setVoiding(null)} style={ui.grow} />
+            <Button kind="plain" label={t('Cancel##go back')} onPress={() => setVoiding(null)} style={ui.grow} />
             <Button label={t('Void')} busy={busy} disabled={!reason.trim() || busy} style={ui.grow}
               onPress={() => { setBusy(true); void till.voidOrder(voiding, reason.trim()).then(() => setVoiding(null)).catch((e: Error) => Alert.alert(t('Not voided'), t(e.message))).finally(() => setBusy(false)); }} />
           </View>

@@ -87,7 +87,7 @@ const SETTING_DEFAULTS = {
   gosi_max_wage: 45000,          // SAR, contributable wage ceiling
   advance_cfo_over: 5000,        // SAR: advances above this need the CFO as well
   advance_max_months: 12,
-  carry_max_days: 30,            // unused annual leave carried into the next service year
+  carry_max_days: 30,            // unused annual leave a person can carry into the next service year; days above it stay due, but only HR can grant them
   company_name: 'First Taste Company',
   company_name_ar: 'شركة الطعم الأول',
   letter_signatory: '',

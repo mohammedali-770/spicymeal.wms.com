@@ -12,6 +12,7 @@
 const ALLOWED = Object.freeze(['list_branches', 'list_orders', 'get_order', 'get_channel_sales', 'get_delivery_kpis',
   'get_driver_roster_summary', 'get_driver_rating_summary',
   'get_sales_summary', 'search_menu_items',     // Sales Intelligence: the day check and the menu
+  'get_payment_mix', 'get_top_items', 'get_daily_closing_report',   // Till Sales: a branch's day and its till closings (lwdays.js)
   'list_discounts']);                            // the branch POS: LazyWait's discounts, to fill the till's discount list
 
 class RefusedTool extends Error {
@@ -33,6 +34,9 @@ function readOnly(transport) {
     channelSales: (from, to, branchId) => call('get_channel_sales', { from, to, ...(branchId ? { branch_id: branchId } : {}) }),
     deliveryKpis: (from, to, branchId) => call('get_delivery_kpis', { from, to, ...(branchId ? { branch_id: branchId } : {}) }),
     salesSummary: (from, to, branchId) => call('get_sales_summary', { from, to, ...(branchId ? { branch_id: branchId } : {}) }),
+    paymentMix: (from, to, branchId) => call('get_payment_mix', { from, to, ...(branchId ? { branch_id: branchId } : {}) }),
+    topItems: (from, to, branchId, limit = 20) => call('get_top_items', { from, to, limit, ...(branchId ? { branch_id: branchId } : {}) }),
+    closingReport: (date, branchId) => call('get_daily_closing_report', { date, ...(branchId ? { branch_id: branchId } : {}) }),
     searchMenu: (args = {}) => call('search_menu_items', { limit: 100, ...args }),
     listDiscounts: (args = {}) => call('list_discounts', { limit: 100, ...args }),
   });

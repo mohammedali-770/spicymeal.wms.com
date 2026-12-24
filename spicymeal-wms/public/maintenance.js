@@ -30,7 +30,7 @@ function jobRow(j, opts = {}) {
     <td>${esc(j.tech_name || j.contractor_name || '—')}${j.tech_name && j.contractor_name ? `<div class="muted">${esc(j.contractor_name)}</div>` : ''}</td>
     ${opts.cost ? `<td class="num">${j.cost_h == null && !j.parts_h ? '—' : sar(j.total_h ?? j.cost_h)}</td>` : ''}</tr>`;
 }
-const jobHead = (opts = {}) => `<thead><tr><th>Job</th><th>Problem</th>${opts.noWhere ? '' : '<th>Where</th>'}<th>Status</th><th>Due</th><th>Who</th>${opts.cost ? '<th class="num">Cost SAR</th>' : ''}</tr></thead>`;
+const jobHead = (opts = {}) => `<thead><tr><th>${say('Job', 'أمر العمل')}</th><th>Problem</th>${opts.noWhere ? '' : '<th>Where</th>'}<th>Status</th><th>Due</th><th>Who</th>${opts.cost ? '<th class="num">Cost SAR</th>' : ''}</tr></thead>`;
 
 // ───────────────────────── requesters (branch / managers / drivers) ─────────────────────────
 async function MaintRequests(main, _p, query) {
@@ -140,7 +140,11 @@ async function MaintJob(main, { id }) {
     </div><div class="card-b row">${j.can.cost ? '<button class="btn primary">Save cost</button>' : ''}
       ${j.can.check && !j.matched_at ? '<button type="button" class="btn" data-a="check">Mark bill as checked</button>' : ''}
       ${j.can.check && j.matched_at ? `<button type="button" class="btn" data-a="uncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=${j.contractor_id}">Add to payment request</a>` : ''}
-      ${j.contractor_id ? '<span class="muted">Contractor bills go to accounts for checking and payment.</span>' : '<span class="muted">Own technician cost (parts, materials).</span>'}</div></form>` : ''}
+      ${j.contractor_id ? '<span class="muted">Contractor bills go to accounts for checking and payment.</span>' : '<span class="muted">Own technician cost (parts, materials). Accounts say how it was paid.</span>'}</div></form>` : ''}
+    ${!j.contractor_id && j.cost_h != null && ['ACCOUNTANT', 'CFO', 'ADMIN'].includes(role) ? `<div class="card"><div class="card-h"><h2>How this cost was paid</h2>${j.can.paid ? '<button type="button" class="btn sm" data-a="paid">Change</button>' : ''}</div><div class="card-b stack">
+      <div>${j.paid_how === 'NONE' ? 'No money was paid, so nothing is booked for it.' : j.receipts.length ? 'Paid from petty cash with these receipts.' : 'Not said yet. The books show it as still owed, under Accrued expenses. If it was paid from the bank, book that bank line to Accrued expenses.'}</div>
+      ${j.receipts.length ? `<div class="tbl-wrap"><table class="t compact"><tbody>${j.receipts.map((r) => `<tr><td class="nowrap" data-noi18n>${fmtDate(r.move_date)}</td><td data-noi18n><span class="code">${esc(r.code)}</span> ${esc(r.description || '')}</td><td class="num" data-noi18n>${sar(r.net_h)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${j.receipts.length && j.receipts_h !== j.cost_h ? `<div class="note warn"><span>The receipts add up to</span> <b data-noi18n>${sar(j.receipts_h)}</b> <span>before VAT, and the cost entered is</span> <b data-noi18n>${sar(j.cost_h)}</b>. <span>${j.receipts_h < j.cost_h ? 'The rest shows as still owed.' : 'The books use the receipts.'}</span></div>` : ''}</div></div>` : ''}
     ${j.parts.length || j.can.parts ? `<div class="card"><div class="card-h"><h2>Parts from stock</h2>${j.parts_h ? `<span class="muted">${sar(j.parts_h)} at cost</span>` : ''}</div>
       ${j.parts.length ? `<div class="tbl-wrap"><table class="t compact"><thead><tr><th>Item</th><th>From</th><th class="num">Qty</th><th>Date</th>${j.parts_h != null ? '<th class="num">Cost</th>' : ''}</tr></thead><tbody>
         ${j.parts.map((p) => `<tr><td><span class="code">${esc(p.item_code)}</span> ${esc(p.item_name)}</td><td>${esc(p.warehouse_name)}</td><td class="num">${p.quantity} ${esc(p.unit || '')}</td>
@@ -178,6 +182,17 @@ async function MaintJob(main, { id }) {
     if (a === 'reject') { const r = await modal({ title: `Reject ${j.number}?`, input: 'Reason (the requester will see it)', ok: 'Reject', okClass: 'danger' }); if (r) post(b, 'reject', { reason: r }, 'Rejected'); }
     if (a === 'cancel') { if (await modal({ title: `Cancel ${j.number}?`, ok: 'Cancel job', okClass: 'danger', cancel: 'Keep' })) post(b, 'cancel', {}, 'Cancelled'); }
     if (a === 'check') post(b, 'check', { matched: true }, 'Bill checked');
+    if (a === 'paid') {
+      const list = await GET(`/api/maint/jobs/${j.id}/paid`);
+      const v = await dialog({ title: 'How was this cost paid?', ok: 'Save', wide: true, body: `<div class="stack">
+          <label class="f">Paid<select class="input" name="how">${opt('OWED', 'Not paid yet, or paid from the bank', j.receipts.length ? 'PETTY' : j.paid_how || 'OWED')}${opt('PETTY', 'From petty cash', j.receipts.length ? 'PETTY' : j.paid_how || 'OWED')}${opt('NONE', 'No money was paid', j.receipts.length ? 'PETTY' : j.paid_how || 'OWED')}</select></label>
+          <div id="pw-list"><p class="muted">Choose the receipts that paid for this job. They are then booked once, as maintenance of this place.</p>
+          ${list.length ? `<div class="tbl-wrap" style="max-height:40vh;overflow:auto"><table class="t compact"><thead><tr><th></th><th>Date</th><th>Receipt no.</th><th>Box</th><th class="num">Before VAT</th></tr></thead><tbody>${list.map((r) => `<tr><td><input type="checkbox" name="m" value="${r.id}" ${r.maint_job_id ? 'checked' : ''} aria-label="${esc(r.code)}"></td><td class="nowrap" data-noi18n>${fmtDate(r.move_date)}</td><td data-noi18n><span class="code">${esc(r.code)}</span> ${esc(r.description || '')}</td><td data-noi18n>${esc(r.box_name)}</td><td class="num" data-noi18n>${sar(r.net_h)}</td></tr>`).join('')}</tbody></table></div>`
+            : '<div class="empty">No petty cash spending to choose. Record it in Petty Cash first.</div>'}</div></div>`,
+        onOpen: (f) => { const s = f.querySelector('[name=how]'), l = f.querySelector('#pw-list'); const show = () => { l.hidden = s.value !== 'PETTY'; }; s.onchange = show; show(); },
+        onOk: async (f) => { const d = new FormData(f); await api('PUT', `/api/maint/jobs/${j.id}/paid`, { how: d.get('how'), move_ids: d.getAll('m').map(Number) }); return true; } });
+      if (v) { toast('Saved'); state.dirty = false; reloadKeeping(); }
+    }
     if (a === 'uncheck') post(b, 'check', { matched: false }, 'Check removed');
   });
   // saving one box keeps what is typed in the others
@@ -264,7 +279,7 @@ async function Jobs(main, _p, query) {
       ${list.map((j) => jobRow(j, { cost: true })).join('') || '<tr><td colspan="7" class="empty">No jobs.</td></tr>'}</tbody></table></div></div></div>`;
   onFilter(main, 'jf', '#/jobs');
   clickRows(main);
-  wireExport(main, `maintenance-jobs-${state.me.today}`, () => [{ name: 'Jobs', header: ['Job', 'Reported', 'Kind', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Priority', 'Status', 'Due', 'Technician', 'Contractor', 'Done', 'Cost SAR', 'Invoice'],
+  wireExport(main, `maintenance-jobs-${state.me.today}`, () => [{ name: 'Jobs', header: [say('Job', 'أمر العمل'), 'Reported', 'Kind', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Priority', 'Status', 'Due', 'Technician', 'Contractor', 'Done', 'Cost SAR', 'Invoice'],
     rows: list.map((j) => [j.number, dayOf(j.requested_at), j.kind, j.category_label, j.title, j.location_name, j.asset_name || '', j.priority, M_STATE[j.status]?.[0] || j.status, j.due_date || '', j.tech_name || '', j.contractor_name || '', j.done_at ? dayOf(j.done_at) : '', sarNum(j.cost_h), j.invoice_no || '']) }]);
 }
 
@@ -408,7 +423,7 @@ async function MaintCosts(main, _p, query) {
   onFilter(main, 'mcf', '#/maint-costs');
   clickRows(main);
   wireExport(main, `maintenance-costs-${r.from}-to-${r.to}`, () => [
-    { name: 'Jobs', title: `Maintenance costs ${r.from} to ${r.to} (SAR excl. VAT)`, header: ['Job', 'Done', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Technician', 'Contractor', 'Invoice', 'Bill or cost', 'Parts from stock', 'Total'],
+    { name: 'Jobs', title: `Maintenance costs ${r.from} to ${r.to} (SAR excl. VAT)`, header: [say('Job', 'أمر العمل'), 'Done', 'Type', 'Problem', 'Where', 'Vehicle / equipment', 'Technician', 'Contractor', 'Invoice', 'Bill or cost', 'Parts from stock', 'Total'],
       rows: r.jobs.map((j) => [j.number, j.done_at ? dayOf(j.done_at) : '', j.category_label, j.title, j.location_name, j.asset_name || '', j.tech_name || '', j.contractor_name || '', j.invoice_no || '', sarNum(j.cost_h), sarNum(j.parts_h), sarNum(j.total_h)]),
       footer: [['Total', '', '', '', '', '', '', '', '', sarNum(r.total_h - r.parts_h), sarNum(r.parts_h), sarNum(r.total_h)]] },
     { name: 'By type', header: ['Type', 'Jobs', 'Cost'], rows: r.by_category.map((g) => [g.label, g.jobs, sarNum(g.cost_h)]) },
@@ -425,12 +440,12 @@ async function MaintBills(main, _p, query) {
   main.innerHTML = head('Maintenance Bills', 'Contractor bills from maintenance jobs — check them, then add them to a payment request', exportBtns(false)) + `<div class="stack">
     <div class="seg no-print">${tabs.map(([v, l]) => `<a href="#/maint-bills?status=${v}" class="${v === st ? 'on' : ''}">${l}</a>`).join('')}</div>
     <div class="card"><div class="tbl-wrap"><table class="t">
-      <thead><tr><th>Job</th><th>Contractor</th><th>Work</th><th>Where</th><th>Invoice no.</th><th>Status</th><th class="num">Amount SAR</th></tr></thead><tbody>
+      <thead><tr><th>${say('Job', 'أمر العمل')}</th><th>Contractor</th><th>Work</th><th>Where</th><th>Invoice no.</th><th>Status</th><th class="num">Amount SAR</th></tr></thead><tbody>
       ${list.map((j) => `<tr class="click" data-href="#/maintenance/${j.id}"><td><b>${esc(j.number)}</b><div class="muted">${j.done_at ? 'done ' + fmtDate(dayOf(j.done_at)) : M_STATE[j.status][0]}</div></td>
         <td><b>${esc(j.contractor_name)}</b></td><td>${esc(j.title)}<div class="muted">${esc(j.category_label)}</div></td><td>${whereCell(j)}</td>
         <td>${j.invoice_no ? esc(j.invoice_no) : '<span class="neg">missing</span>'}</td><td>${billBadge(j.bill_state)}${j.request_number ? `<div><a href="#/requests/${j.request_id}">${esc(j.request_number)}</a></div>` : ''}</td>
         <td class="num"><b>${sar(j.cost_h)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No bills here.</td></tr>'}</tbody></table></div></div></div>`;
   clickRows(main);
-  wireExport(main, `maintenance-bills-${state.me.today}`, () => [{ name: 'Bills', header: ['Job', 'Done', 'Contractor', 'Work', 'Type', 'Where', 'Invoice', 'Status', 'Amount', 'Payment request'],
+  wireExport(main, `maintenance-bills-${state.me.today}`, () => [{ name: 'Bills', header: [say('Job', 'أمر العمل'), 'Done', 'Contractor', 'Work', 'Type', 'Where', 'Invoice', 'Status', 'Amount', 'Payment request'],
     rows: list.map((j) => [j.number, j.done_at ? dayOf(j.done_at) : '', j.contractor_name, j.title, j.category_label, j.location_name, j.invoice_no || '', BILL_STATE[j.bill_state]?.[0] || '', sarNum(j.cost_h), j.request_number || '']) }]);
 }

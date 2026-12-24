@@ -28,33 +28,35 @@ H("cash", "ACCOUNTANT CFO ADMIN", {
   title: ["Cash Collection", "تحصيل النقدية"],
   what: ["The branches' till cash on its way to the bank: still at the branches, held by the cash collector, and deposited.", "نقدية صناديق الفروع في طريقها إلى البنك: ما زالت في الفروع، أو لدى محصّل النقدية، أو أُودعت."],
   steps: [
-    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.", "تعرض **نقدية ما زالت في الفروع** إغلاقات الصناديق التي لم تُحصَّل نقديتها، الأقدم أولًا."],
+    ["**Cash still at the branches** lists till closings whose cash has not been collected, oldest first.", "تعرض **نقدية ما زالت في الفروع** إغلاقات أجهزة البيع التي لم تُحصَّل نقديتها، الأقدم أولًا."],
     ["**Cash received** shows each count against what the cashiers reported; a shortage is marked in red with the collector's note.", "تعرض **النقدية المستلمة** كل عدّ مقابل ما أبلغ عنه الكاشيرية، ويظهر النقص بالأحمر مع ملاحظة المحصّل."],
     ["When a deposit shows on the bank statement, book it from **Bank Lines to Book** to the account **Cash deposited, not yet on the bank statement**.", "عندما يظهر الإيداع في كشف البنك، قيّده من **حركات البنك للقيد** على حساب **نقدية مودعة لم تظهر في كشف البنك بعد**."]
   ],
   tips: [
-    ["The books follow once the CFO switches on booking of till sales.", "تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات الصناديق."]
+    ["The books follow once the CFO switches on booking of till sales.", "تُقيَّد في الدفاتر بعد أن يفعّل المدير المالي قيد مبيعات أجهزة البيع."]
   ],
 });
 H("lazywait", "ACCOUNTANT", {
-  title: ["Till closings", "إغلاقات الصناديق"],
+  title: ["Till closings", "إغلاقات أجهزة البيع"],
   what: ["Each shift closed at a branch till, and each cashier's record. Review every closing: fine, or send it to HR.", "كل وردية أُغلقت على صندوق فرع، وسجل كل كاشير. راجع كل إغلاق: سليم، أو أرسله إلى الموارد البشرية."],
   steps: [
-    ["In **Till closings**, set **Review** to **Not reviewed yet**.", "في **إغلاقات الصناديق**، اجعل **مراجعة** على **لم يُراجَع بعد**."],
+    ["In **Till closings**, set **Review** to **Not reviewed yet**.", "في **إغلاقات أجهزة البيع**، اجعل **مراجعة** على **لم يُراجَع بعد**."],
     ["Press **Fine** for a closing that is in order, or **Send to HR** and say why for one that is not.", "اضغط **سليم** للإغلاق السليم، أو **إرسال إلى الموارد البشرية** واذكر السبب لغير السليم."],
     ["The **Cashiers** tab shows how often each cashier was short or over; **Watch** marks the ones to look at.", "يعرض تبويب **الكاشيرية** عدد مرات النقص أو الزيادة لكل كاشير، وتشير **متابعة** إلى من يحتاج انتباهًا."],
-    ["**Card machines** compares the bank's settlement report and Hala's statement with the card sales the cashiers entered. Press **Bring in a file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.", "يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك وكشف هلا مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."]
+    ["**Card machines** compares the bank's settlement report and Hala's statement with the card sales the cashiers entered. Press **Bring in a file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.", "يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك وكشف هلا مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."],
+    ["**App payments**: bring in Moyasar's two files for each transfer (the list of payments and the invoice) under **Bring in Moyasar’s files**. It shows the fees, what each branch gets, and what to check.", "**مدفوعات التطبيق**: استورد ملفي ميسر لكل حوالة (قائمة المدفوعات والفاتورة) من **استيراد ملفات ميسر**. يعرض الرسوم ونصيب كل فرع وما يحتاج مراجعة."]
   ],
   tips: [],
 });
 H("lazywait", "CFO ADMIN", {
-  title: ["Till Sales (LazyWait)", "مبيعات الصناديق (LazyWait)"],
+  title: ["Till Sales (LazyWait)", "مبيعات نقاط البيع (LazyWait)"],
   what: ["The branches' sales from LazyWait: by branch, how they were paid, where the orders came from, delivery, and each till closing.", "مبيعات الفروع من LazyWait: حسب الفرع، وطريقة الدفع، ومصدر الطلبات، والتوصيل، وكل إغلاق صندوق."],
   steps: [
     ["**Branch report**: choose **From**, **To** and a branch, then **Show**. Tiles show gross sales, cash, Geidea, Locate and delivery.", "**تقرير الفروع**: اختر **من** و**إلى** والفرع، ثم **عرض**. تعرض البطاقات إجمالي المبيعات والنقد وجيديا ولوكيت والتوصيل."],
-    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.", "تعرض **إغلاقات الصناديق** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
+    ["**Till closings** and **Cashiers** show each cashier's counts and shortages; accounts review them.", "تعرض **إغلاقات أجهزة البيع** و**الكاشيرية** عدّ كل كاشير والنقص لديه، ويراجعها المحاسبون."],
     ["**Setup**: match LazyWait branches to ours, choose where each payment type is booked, and group LazyWait's names for the report.", "**الإعداد**: طابق فروع LazyWait مع فروعنا، واختر حساب كل طريقة دفع، وجمّع أسماء LazyWait للتقرير."],
-    ["**Card machines** compares the bank's settlement report and Hala's statement with the card sales the cashiers entered. Press **Bring in a file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.", "يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك وكشف هلا مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."]
+    ["**Card machines** compares the bank's settlement report and Hala's statement with the card sales the cashiers entered. Press **Bring in a file**, then look at the days with a difference. When a machine moves, change it under **Machines and branches**.", "يقارن تبويب **أجهزة الشبكة** تقرير التسوية من البنك وكشف هلا مع مبيعات البطاقات التي أدخلها الكاشيرية. اضغط **استيراد ملف**، ثم راجع الأيام التي فيها فرق. وعند نقل جهاز، غيّره من **الأجهزة والفروع**."],
+    ["**App payments**: bring in Moyasar's two files for each transfer (the list of payments and the invoice) under **Bring in Moyasar’s files**. It shows the fees, what each branch gets, and what to check. **Against the app’s orders** finds orders marked as paid that Moyasar has not paid out, and payments without an order.", "**مدفوعات التطبيق**: استورد ملفي ميسر لكل حوالة (قائمة المدفوعات والفاتورة) من **استيراد ملفات ميسر**. يعرض الرسوم ونصيب كل فرع وما يحتاج مراجعة. ويكشف **مقابل طلبات التطبيق** الطلبات المسجلة مدفوعة ولم يحوّلها ميسر، والمدفوعات التي لا طلب لها."]
   ],
   tips: [
     ["Each morning a file with the day before is made from LazyWait; bring it in under **Bring in a file**.", "كل صباح يُجهَّز ملف بمبيعات اليوم السابق من LazyWait، فاستورده من **استيراد ملف**."]

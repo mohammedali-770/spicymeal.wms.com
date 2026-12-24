@@ -87,10 +87,12 @@ const TEMPLATE = [
   ['4110', 'SALES_FOOD', 'INCOME', 'SALES', 'Restaurant sales', 'مبيعات المطاعم'],
   ['4120', 'SALES_CATERING', 'INCOME', 'SALES', 'Catering and company sales', 'مبيعات التموين والشركات'],
   ['4130', 'LW_SALES_GAP', 'INCOME', 'SALES', 'Till sales not split into price and VAT (to check)', 'مبيعات نقاط البيع غير مفصولة عن الضريبة (للمراجعة)'],
+  ['4140', 'SALES_DIRECT', 'INCOME', 'SALES', 'Sales from the warehouse and factory', 'مبيعات المستودع والمصنع'],
   ['4910', 'OTHER_INCOME', 'INCOME', 'OTHER_INCOME', 'Other income', 'إيرادات أخرى'],
   ['4920', 'ASSET_GAIN', 'INCOME', 'OTHER_INCOME', 'Gain on equipment sold', 'أرباح بيع أصول'],
   ['5110', 'COGS_FOOD', 'COST', 'COGS', 'Food and supplies sent to branches', 'المواد المرسلة للفروع'],
   ['5120', 'BRANCH_STOCK_CHANGE', 'COST', 'COGS', 'Change in stock at branches', 'التغير في مخزون الفروع'],
+  ['5130', 'COGS_DIRECT', 'COST', 'COGS', 'Cost of goods sold to customers', 'تكلفة البضاعة المباعة للعملاء'],
   ['5210', 'WASTE', 'COST', 'COGS', 'Waste and spoilage', 'الهدر والتالف'],
   ['5220', 'COUNT_DIFF', 'COST', 'COGS', 'Stock count differences', 'فروقات الجرد'],
   ['5230', 'TRANSIT_LOSS', 'COST', 'COGS', 'Short deliveries (sent but not received)', 'عجز التوصيل (أُرسل ولم يُستلم)'],
@@ -227,6 +229,12 @@ function costBook(db) {
   return { at, byItem, missing, fallback };
 }
 
+// The same cost for reports that value something the books value too (losses, branch waste): null when the item never had one.
+function bookCost(db) {
+  const c = costBook(db);
+  return (item, d) => { const v = c.at(item, d); return c.missing.has(item) ? null : v; };
+}
+
 // ───────────────────────── building the automatic entries ─────────────────────────
 // Each builder adds entries: { source, date, ref, memo, lines: [{ a, v, b, w, cc, p, vb, base, m }] }
 //   a account id · v amount (debit +) · b branch · w warehouse/factory · cc cost center · p party (S:supplier, C:customer,
@@ -342,6 +350,9 @@ function buildStock(ctx) {
       lines: [{ a: ctx.acc('MAINTENANCE'), v, ...loc }, { a: inv(r.w), v: -v, w: r.w }] });
   }
 
+  // goods sold to customers straight from the warehouse or factory, and what they gave back
+  require('./directsales').stockEntries(ctx, inv);
+
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();
   for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id').all()) {
@@ -438,11 +449,15 @@ function buildBranches(ctx) {
 function buildPayables(ctx) {
   const { db } = ctx;
   // payment requests: the VAT on them from the day they are made, the payment on the day it is paid
-  for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name FROM payment_requests`).all()) {
+  // (invoices owed since before the books started carry no VAT here: their amounts are not part of what the VAT is on)
+  // (equipment in a request had its VAT booked with the asset, so it is not part of what this VAT is on)
+  for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name,
+      COALESCE((SELECT SUM(x.amount_h) FROM payment_request_opening x WHERE x.request_id=payment_requests.id), 0) AS opening_h,
+      COALESCE((SELECT SUM(x.amount_h) FROM payment_request_assets x WHERE x.request_id=payment_requests.id), 0) AS asset_h FROM payment_requests`).all()) {
     const live = ['SUBMITTED', 'APPROVED', 'PAID'].includes(p.status);
     if (live && p.vat_h) {
       ctx.add({ source: `PRV:${p.id}`, date: riyadhDay(p.created_at), ref: p.number, memo: `VAT on payment request ${p.number} — ${p.pay_supplier_name || ''}`,
-        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
+        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h - p.opening_h - p.asset_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
     }
     if (p.status === 'PAID') {
       const bank = ctx.prBank.get(p.id) || paidFromAccount(db, ctx, p.paid_from);
@@ -450,14 +465,19 @@ function buildPayables(ctx) {
         lines: [{ a: ctx.acc('AP'), v: p.total_h, p: `S:${p.supplier_id}` }, { a: bank, v: -p.total_h }] });
     }
   }
+  require('./supplierowed').glReturns(ctx);
   // maintenance bills from contractors, once the job is done and costed
-  for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, done_at, closed_at, status FROM maint_jobs
+  for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, paid_how, done_at, closed_at, status,
+      (SELECT COALESCE(SUM(m.amount_h - m.vat_h),0) FROM pc_moves m WHERE m.maint_job_id=maint_jobs.id AND m.status='POSTED') petty_h FROM maint_jobs
       WHERE cost_h IS NOT NULL AND cost_h > 0 AND status IN ('DONE','CLOSED')`).all()) {
     const d = riyadhDay(j.done_at || j.closed_at);
     if (!d) continue;
-    const loc = j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {};
+    const loc = require('./maintenance').bookLoc(j);
+    // our own staff's job: what petty cash receipts paid is booked with them (pettycash.js), and only money really owed is booked here
+    const cost = j.contractor_id ? j.cost_h : j.paid_how === 'NONE' ? 0 : j.cost_h - j.petty_h;
+    if (cost <= 0) continue;
     ctx.add({ source: `MJ:${j.id}`, date: d, ref: j.number, memo: `Maintenance ${j.number}: ${j.title}`,
-      lines: [{ a: ctx.acc('MAINTENANCE'), v: j.cost_h, ...loc }, j.contractor_id ? { a: ctx.acc('AP'), v: -j.cost_h, p: `S:${j.contractor_id}` } : { a: ctx.acc('ACCRUED'), v: -j.cost_h }] });
+      lines: [{ a: ctx.acc('MAINTENANCE'), v: cost, ...loc }, j.contractor_id ? { a: ctx.acc('AP'), v: -cost, p: `S:${j.contractor_id}` } : { a: ctx.acc('ACCRUED'), v: -cost }] });
   }
 }
 
@@ -551,7 +571,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -674,6 +694,7 @@ function createJournal(db, user, body) {
   if (!memo) throw bad('Say what the journal is for');
   const lines = readJournalLines(db, body.lines);
   return db.tx(() => {
+    if (kind === 'OPENING') require('./supplierload').checkOpeningJournal(db, lines);
     const number = nextJournalNumber(db, kind === 'OPENING' ? 'OB' : 'JV');
     const total = lines.reduce((s, l) => s + Math.max(0, l.amount_h), 0);
     const jId = Number(db.prepare(`INSERT INTO gl_journals (number, kind, entry_date, memo, lines, status, total_h, created_by, created_at) VALUES (?,?,?,?,?,'PENDING',?,?,?)`)
@@ -693,6 +714,7 @@ function decideJournal(db, user, jId, { approve, note }, own = false) {
     if (approve) {
       S.assertOpen(db, j.entry_date);
       const lines = readJournalLines(db, JSON.parse(j.lines).map((l) => ({ ...l, debit: l.amount_h > 0 ? sar(l.amount_h) : '', credit: l.amount_h < 0 ? sar(-l.amount_h) : '' })));
+      if (j.kind === 'OPENING') require('./supplierload').checkOpeningJournal(db, lines);
       db.prepare("UPDATE gl_journals SET status='POSTED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), str(note, 300), j.id);
       postJournal(db, j, lines);
       audit(db, user, 'JOURNAL_POSTED', 'gl_journal', j.id, `${j.number} posted${own ? '' : ' by the CFO'}`);
@@ -912,6 +934,7 @@ function bookLine(db, user, lineId, body, rule = null) {
       if (!pr) throw bad('Choose a paid payment request');
       if (l.direction !== 'DEBIT') throw bad('A payment to a supplier is money going out');
       if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE pr_id=?').get(prId)) throw conflict(`${pr.number} is already tied to a bank line`);
+      if (l.amount_h !== pr.total_h) throw conflict(`The bank line is SAR ${sar(l.amount_h)} and ${pr.number} is SAR ${sar(pr.total_h)}. The amounts must be the same.`);
     } else if (!note) throw bad('Say why this line stays out of the books');
     db.prepare('INSERT INTO gl_bank_posts (line_id, kind, account_id, pr_id, note, rule_id, by_user, at) VALUES (?,?,?,?,?,?,?,?)').run(l.id, kind, accountId, prId, note, rule, user ? user.id : null, now());
     audit(db, user, 'BANK_LINE_BOOKED', 'bank_line', l.id, `${l.code} booked${kind === 'ACCOUNT' ? ` to account #${accountId}` : kind === 'REQUEST' ? ` as payment request #${prId}` : ' as left out'}${rule ? ` by rule #${rule}` : ''}`);
@@ -971,5 +994,5 @@ module.exports = {
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
   unbookedLines, bookLine, unbookLine, saveRule, applyRules,
-  internal: { startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
+  internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

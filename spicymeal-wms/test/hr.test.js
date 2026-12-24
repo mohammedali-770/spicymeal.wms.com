@@ -458,3 +458,30 @@ test('reference photo: only HR sets it; seen only by HR, the direct manager and 
   const hist = H.getEmployee(c.db, c.hr, a).history.map((h) => h.summary);
   for (const w of ['Reference photo added', 'Reference photo replaced', 'Reference photo removed']) assert.ok(hist.includes(w), w);
 });
+
+test('annual leave: only so many unused days go into the next service year; the rest stays due, HR can grant it', () => {
+  const c = setup();
+  const sid = c.person('T760');
+  const start = `${Number(D.slice(0, 4)) - 4}${D.slice(4)}`.replace('-02-29', '-02-28');
+  H.saveProfile(c.db, c.hr, sid, { start_date: start, gender: 'M' });
+  const u = login(c, sid), annual = c.db.prepare("SELECT * FROM hr_leave_types WHERE code='ANNUAL'").get();
+  const near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.2, `${why}: ${a} is not about ${b}`);
+  // four full years at 21 days with nothing taken: 84 days due, of which 30 can be asked for
+  let b = T.balanceOf(c.db, sid, annual, D);
+  near(b.balance, 84, 'all that is due'); near(b.available, 30, 'the limit'); near(b.over_carry, 54, 'set apart');
+  // the day before the new service year the year's own days are still there
+  near(T.balanceOf(c.db, sid, annual, S.addDays(D, -1)).available, 51, 'the last day of the year');
+  const first = S.addDays(D, 1), last = S.addDays(D, 45);
+  const ask = (user) => T.askLeave(c.db, user, { staff_id: sid, type_id: annual.id, start_date: first, end_date: last });
+  assert.throws(() => ask(u), /above the carry-over limit: ask HR/);
+  const r = ask(c.hr);
+  assert.ok(r.days > 31, 'HR can grant them');
+  H.decideRequest(c.db, c.cfo, r.id, { approve: true });   // the only HR person asked, so the CFO approves
+  b = T.balanceOf(c.db, sid, annual, last);
+  near(b.balance, 84 + (45 * 21) / 365 - r.days, 'due after the leave');
+  near(b.available + b.over_carry, b.balance, 'what can be asked for and what is set apart make up the balance');
+  // a higher limit sets less apart
+  H.saveSettings(c.db, c.hr, { carry_max_days: 366 });
+  assert.equal(T.balanceOf(c.db, sid, annual, D).over_carry, 0);
+  assert.equal(T.balanceOf(c.db, sid, annual, last).available, T.balanceOf(c.db, sid, annual, last).balance);
+});

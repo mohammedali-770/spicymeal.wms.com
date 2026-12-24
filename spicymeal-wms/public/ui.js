@@ -39,6 +39,7 @@ function popGone(bg) {
    - The keyboard stays inside the window (Tab / Shift+Tab), and goes back to the button that opened it. */
 
 function dialog({ title, rawTitle = false, body = '', ok = 'Save', okClass = 'primary', cancel = 'Cancel', wide = false, onOk, onOpen, extra = '' }) {
+  if (cancel === 'Cancel' && /^(Cancel|Void)\b/.test(ok)) cancel = say('Cancel', 'تراجع');   // in Arabic both buttons would say إلغاء
   return new Promise((resolve) => {
     const opener = document.activeElement;
     const opened = Date.now();
