@@ -23,7 +23,7 @@ function listItemSuppliers(db, user) {
   canSee(user);
   const mine = user.role === MGR;
   const items = db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.category, i.orderable, w.code AS source_code, w.name AS source_name,
-      (SELECT s.supplier_name FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id JOIN suppliers s ON s.id=r.supplier_id
+      (SELECT s.supplier_name FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL JOIN suppliers s ON s.id=r.supplier_id
         WHERE ri.item_id=i.id ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_bought_from
     FROM items i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.active=1 ${mine ? 'AND i.warehouse_id=?' : ''} ORDER BY i.warehouse_id, i.sort_order`).all(...(mine ? [whOf(user)] : []));
   const links = db.prepare(`SELECT l.item_id, l.supplier_id, l.position, s.supplier_name, s.whatsapp, s.contact_name FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id
@@ -238,7 +238,7 @@ function getQuote(db, user, quoteId) {
     LEFT JOIN purchase_orders po ON po.id=q.po_id WHERE q.id=?`).get(id(quoteId, 'request'));
   if (!q || (user.role === MGR && q.warehouse_id !== whOf(user))) throw notFound('Quotation request not found');
   q.lines = db.prepare(`SELECT x.item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, x.quantity, x.unit_price_h,
-      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id WHERE ri.item_id=x.item_id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h
+      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE ri.item_id=x.item_id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h
     FROM quote_request_items x JOIN items i ON i.id=x.item_id WHERE x.quote_id=? ORDER BY x.id`).all(q.id);
   // what other suppliers quoted for the same item in the last 90 days, cheapest first
   const since = new Date(Date.now() - 90 * 864e5).toISOString();

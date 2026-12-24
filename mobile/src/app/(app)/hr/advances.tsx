@@ -11,7 +11,7 @@ import { Badge, Button, Loading, PageHead, Screen, T, TopBar } from '@/component
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { isHrM, nextMonths, type Advance } from '@/lib/hr-core';
-import { monthName, sar } from '@/lib/me-core';
+import { monthName, sar, prevMonth } from '@/lib/me-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -32,7 +32,7 @@ export default function HrAdvances() {
   const pause = (a: Advance) => setSheet({
     title: t('Pause repayment for a month'), ok: t('Save'), done: 'Saved',
     fields: [
-      { name: 'month', label: t('Month'), kind: 'choose', required: true, options: nextMonths(user?.today ?? '').map((m) => ({ value: m, label: monthName(m, lang) })) },
+      { name: 'month', label: t('Month'), kind: 'choose', required: true, options: [prevMonth((user?.today ?? '').slice(0, 7)), ...nextMonths(user?.today ?? '')].map((m) => ({ value: m, label: monthName(m, lang) })) },
       { name: 'reason', label: t('Reason'), kind: 'long', required: true },
     ],
     save: async (v) => { await api('POST', `/api/hr/advances/${a.id}/pause`, v); },

@@ -96,7 +96,8 @@ export default function CustomersScreen() {
           rec.data?.length ? rec.data.map((r) => (
             <Card key={r.id} title={`${r.number} · ${r.customer_name}`} right={<T weight="700">{amt(r.amount_h)}</T>} bodyStyle={{ gap: 4, opacity: r.status === 'CANCELLED' ? 0.6 : 1 }}>
               <T size="sm" muted>{`${fmtDate(r.receipt_date)} · ${accLabel({ code: r.account_code, name_en: r.account_en, name_ar: r.account_ar }, lang)}${r.reference ? ` · ${r.reference}` : ''}`}</T>
-              {r.status === 'CANCELLED' ? <Badge label={t('Cancelled')} tone="plain" /> : r.amount_h - r.allocated_h ? <T size="sm" muted>{`${t('Not yet set against an invoice')}: ${sar(r.amount_h - r.allocated_h)}`}</T> : null}
+              {r.status === 'CANCELLED' ? <Badge label={t('Cancelled')} tone="plain" /> : r.amount_h - r.allocated_h - (r.refunded_h ?? 0) ? <T size="sm" muted>{`${t('Not yet set against an invoice')}: ${sar(r.amount_h - r.allocated_h - (r.refunded_h ?? 0))}`}</T> : null}
+              {r.refunded_h ? <T size="sm" muted>{`${t('Money paid back')}: ${sar(r.refunded_h)}`}</T> : null}
               {cfo && r.status === 'POSTED' ? <View style={os.row}><Button small kind="plain" icon="close-outline" label={t('Cancel')} onPress={() => setSheet({
                 title: t('Cancel this receipt?'), ok: t('Cancel receipt'), danger: true, done: 'Cancelled', fields: [{ name: 'reason', label: t('Reason (required)'), kind: 'long', required: true }],
                 save: async (v) => { await api('POST', `/api/ar/receipts/${r.id}/cancel`, v); },

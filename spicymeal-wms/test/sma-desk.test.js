@@ -66,6 +66,11 @@ test('reference sheet: passwords are never listed; entries are checked, added, c
   await assert.rejects(D.addReference(db, admin, BR, { kind: 'secret', label_en: 'Wi-Fi', label_ar: 'الواي فاي', value: '' }, s), (e) => e.status === 400 && /password/.test(e.message));
   await D.addReference(db, admin, BR, { kind: 'secret', label_en: 'Wi-Fi', label_ar: 'الواي فاي', value: 'pa55word' }, s);
   assert.equal(t.rpcs.at(-1)[1].p_value, 'pa55word');
+  await assert.rejects(D.addReference(db, admin, BR, { kind: 'secret', label_en: 'Wi-Fi', label_ar: 'الواي فاي', value: '   ' }, s), (e) => e.status === 400 && /password/.test(e.message));
+  await D.addReference(db, admin, BR, { kind: 'secret', label_en: 'Wi-Fi', label_ar: 'الواي فاي', value: ' pa55 ' }, s);
+  assert.equal(t.rpcs.at(-1)[1].p_value, ' pa55 ', 'a password keeps the spaces typed at either end');
+  await D.addReference(db, admin, BR, { kind: 'text', label_en: 'Note', label_ar: 'ملاحظة', value: '  open at 6  ' }, s);
+  assert.equal(t.rpcs.at(-1)[1].p_value, 'open at 6', 'other values are trimmed');
   await D.editReference(db, admin, id(43), { kind: 'secret', label_en: 'Area manager', label_ar: 'مدير المنطقة', value: '+966511111111' }, s);
   assert.equal(t.rpcs.at(-1)[1].p_kind, 'phone', 'the kind of an entry never changes');
   await D.deleteReference(db, admin, id(41), s);
