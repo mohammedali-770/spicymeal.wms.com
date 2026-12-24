@@ -9,6 +9,7 @@ import { useLeaveGuard } from '@/components/LeaveGuard';
 import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Field, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { COMPANY_FIELDS, companyBody, companyForm, supplierBody, type Company, type CompanyForm, type SupplierRow } from '@/lib/admin2-core';
+import { termsText } from '@/lib/pay-core';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -51,6 +52,7 @@ export default function CompanySettings() {
       { name: 'phone', label: t('Phone'), value: s?.phone ?? '', max: 40 },
       { name: 'email', label: t('Email'), value: s?.email ?? '', max: 120 },
       { name: 'payment_terms_days', label: t('Payment terms (days)'), kind: 'number', value: s?.payment_terms_days != null ? String(s.payment_terms_days) : '' },
+      { name: 'payment_terms_day', label: t('Or paid on this day of the next month (1 to 31)'), kind: 'number', value: s?.payment_terms_day ? String(s.payment_terms_day) : '' },
       { name: 'vat_number', label: t('VAT number'), value: s?.vat_number ?? '', max: 40 },
       { name: 'cr_number', label: t('CR number'), value: s?.cr_number ?? '', max: 40 },
       { name: 'bank_name', label: t('Bank'), value: s?.bank_name ?? '', max: 80 },
@@ -104,7 +106,7 @@ export default function CompanySettings() {
                   </View>
                   {s.contact_name || s.phone || s.email ? <T size="sm" muted>{[s.contact_name, s.phone, s.email].filter(Boolean).join(' · ')}</T> : null}
                   <T size="sm" muted>{[s.vat_number ? `${t('VAT number')} ${s.vat_number}` : '', s.cr_number ? `${t('CR number')} ${s.cr_number}` : '',
-                    s.payment_terms_days != null ? `${t('Pays after')} ${s.payment_terms_days} ${t('days')}` : '', `${t('Receipts')} ${s.receipts}`].filter(Boolean).join(' · ')}</T>
+                    s.payment_terms_days != null ? `${t('Pays after')} ${s.payment_terms_days} ${t('days')}` : s.payment_terms_day ? t(...termsText(s)!) : '', `${t('Receipts')} ${s.receipts}`].filter(Boolean).join(' · ')}</T>
                   {s.iban ? <T size="sm">{[s.bank_name, s.iban].filter(Boolean).join(' · ')}</T> : null}
                   {acc ? <View style={os.row}><Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => edit(s)} /></View> : null}
                 </View>

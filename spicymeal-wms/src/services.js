@@ -307,6 +307,15 @@ function branchOrderForDate(db, user, date, source) {
 }
 
 const OPEN = ['DRAFT', 'SUBMITTED']; // branch can still edit
+// When an invoice of day d is due: a day of the month after it (the 31st of a short month is its last day), or a number of days later.
+function dueFrom(d, s) {
+  if (!d || !s) return null;
+  if (s.payment_terms_day) {
+    const [y, m] = d.split('-').map(Number);
+    return new Date(Date.UTC(y, m, Math.min(s.payment_terms_day, new Date(Date.UTC(y, m + 1, 0)).getUTCDate()))).toISOString().slice(0, 10);
+  }
+  return s.payment_terms_days != null ? addDays(d, s.payment_terms_days) : null;
+}
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
 // Order cut-off, set by the administrator. cutoff_time '' = none. Otherwise a branch can send or change an
@@ -1588,7 +1597,7 @@ function driverProfile(db, user, driverId, range = {}) {
 
 module.exports = {
   notOwn,
-  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
+  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
