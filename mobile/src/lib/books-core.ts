@@ -169,6 +169,7 @@ export function checkPhrase(c: Check, month: string): [string, Record<string, st
   const P: Record<string, [string, string]> = {
     journals: ['{n} journal(s) waiting for the CFO', 'No journals waiting for the CFO'],
     petty: ['{n} petty cash record(s) waiting for accounts', 'No petty cash waiting'],
+    gov_fees: ['{n} government fee(s) waiting to be posted to the books', 'No government fees waiting to be posted'],
     bank: ['{n} bank line(s) not yet in the books', 'Every bank line is in the books'],
     clearing: ['Payments recorded without a known bank account', 'Every payment is tied to a bank or cash account'],
     unpriced: ['{n} delivery(ies) in {month} without prices (booked at cost price until priced)', 'Every delivery in {month} has prices'],

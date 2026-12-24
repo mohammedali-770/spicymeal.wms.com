@@ -227,6 +227,12 @@ function costBook(db) {
   return { at, byItem, missing, fallback };
 }
 
+// The same cost for reports that value something the books value too (losses, branch waste): null when the item never had one.
+function bookCost(db) {
+  const c = costBook(db);
+  return (item, d) => { const v = c.at(item, d); return c.missing.has(item) ? null : v; };
+}
+
 // ───────────────────────── building the automatic entries ─────────────────────────
 // Each builder adds entries: { source, date, ref, memo, lines: [{ a, v, b, w, cc, p, vb, base, m }] }
 //   a account id · v amount (debit +) · b branch · w warehouse/factory · cc cost center · p party (S:supplier, C:customer,
@@ -971,5 +977,5 @@ module.exports = {
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
   unbookedLines, bookLine, unbookLine, saveRule, applyRules,
-  internal: { startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
+  internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

@@ -106,7 +106,7 @@ Each person has their own login and sees only the applications and screens their
   than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
-- **Losses.** Write-offs valued at cost, by reason and by item.
+- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
@@ -169,7 +169,8 @@ Each person has their own login and sees only the applications and screens their
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
-- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason.
+- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason,
+  and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
@@ -194,7 +195,7 @@ Each person has their own login and sees only the applications and screens their
   maintenance but still depreciating in the books, equipment sold in the books but still in use, and Fixed Assets
   with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
-  and paid.
+  once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
   cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
@@ -238,7 +239,8 @@ Each person has their own login and sees only the applications and screens their
   until the bank line arrives.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
   book similar lines by themselves next time.
-- **Books Check.** A list of what is still open before closing a month.
+- **Books Check.** A list of what is still open before closing a month, government fees
+  waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
