@@ -18,9 +18,9 @@ const MODELS = {
   'claude-haiku-5-5': { label: 'Claude Haiku 5.5', in: 0.1, out: 0.5 },
 };
 const DEFAULTS = { enabled: false, model: 'claude-opus-5-5', monthly_cap_usd: 50, brief_enabled: true, brief_hour: '07',
-  receipts_enabled: true, email_enabled: true, assistant_enabled: true };
+  receipts_enabled: true, email_enabled: true, assistant_enabled: true, social_enabled: true };
 // Each feature can be switched off on its own on the AI screen.
-const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled' };
+const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled', social: 'social_enabled' };
 const KEY = 'ai.settings';
 
 function settings(db) {
@@ -140,6 +140,12 @@ function available(db, user, env = process.env) {
   return out;
 }
 
+/** AI is on, its key is there and this feature is switched on. */
+function usable(db, feature, env = process.env) {
+  const s = settings(db);
+  return s.enabled && (keySet(env) || clientKey === 'test') && s[FEATURE_KEY[feature]] !== false;
+}
+
 // ───────────────────────── the administrator's AI screen ─────────────────────────
 const admOnly = (u) => { if (u.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this'); };
 function getStatus(db, user, env = process.env) {
@@ -163,7 +169,7 @@ function setSettings(db, user, b, env = process.env) {
     if (!Number.isFinite(v) || v < 0 || v > 1000) throw bad('Monthly cap: a number of dollars from 0 to 1000');
     next.monthly_cap_usd = Math.round(v * 100) / 100;
   }
-  for (const k of ['brief_enabled', 'receipts_enabled', 'email_enabled', 'assistant_enabled']) if (b[k] != null) next[k] = b[k] === true;
+  for (const k of ['brief_enabled', 'receipts_enabled', 'email_enabled', 'assistant_enabled', 'social_enabled']) if (b[k] != null) next[k] = b[k] === true;
   if (b.brief_hour != null) { if (!/^([01]\d|2[0-3])$/.test(String(b.brief_hour))) throw bad('Choose an hour'); next.brief_hour = String(b.brief_hour); }
   db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY, JSON.stringify(next));
   const said = [];
@@ -176,5 +182,5 @@ function setSettings(db, user, b, env = process.env) {
   return getStatus(db, user, env);
 }
 
-module.exports = { ask, readDocument, available, settings, ready, keySet, getStatus, setSettings, setClient, MODELS,
+module.exports = { ask, usable, readDocument, available, settings, ready, keySet, getStatus, setSettings, setClient, MODELS,
   internal: { costMicro, monthSpendMicro, riyadhMonth, monthStartUtc, nextMonth } };

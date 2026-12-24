@@ -648,3 +648,18 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .asset-label .al-name { font-weight: 600; }
 .asset-label .al-place, .asset-label .al-co { font-size: 12px; color: #444; }
 @media print { .asset-labels { grid-template-columns: repeat(3, 1fr); gap: 4mm; } .asset-label { border-color: #bbb; } }
+/* ---------- Customer Inbox (social.js): the email layout with chat bubbles ---------- */
+.so-tags { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 2px; }
+.so-stars { color: var(--p-gold-600, var(--p-gold-400)); letter-spacing: 1px; }
+.so-post { margin-top: 4px; }
+.so-f { flex: 0 1 190px; }
+.so-log { max-height: 52vh; min-height: 120px; padding: 14px 2px; }
+.so-m { display: flex; flex-direction: column; gap: 3px; max-width: min(680px, 85%); }
+.so-m .ask-b { max-width: 100%; overflow-wrap: anywhere; }
+.ask-msg.me .so-m { align-items: flex-end; }
+.so-meta { color: var(--ink-3); font-size: 12px; }
+.so-form { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.so-form textarea { width: 100%; resize: vertical; }
+.so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.so-mode > span { display: flex; flex-direction: column; gap: 2px; }
+.so-mode input { margin-top: 4px; }

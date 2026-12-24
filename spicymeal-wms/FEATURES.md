@@ -22,7 +22,7 @@ Each person has their own login and sees only the applications and screens their
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
 | Technician | Sees and finishes their own jobs |
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
-| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers comments and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
+| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
@@ -348,6 +348,31 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
+
+## Customer Inbox (administrator and marketing)
+
+What customers write on Instagram (private chats and comments), Google Maps (reviews) and WhatsApp, in one list, answered
+from the ERP or the phone app. It starts empty and does nothing until the administrator connects an account.
+
+- **One list.** Waiting, Needs a person, AI answers, Answered, Closed, All. Search, and filter by platform. Each conversation
+  shows the platform, the kind (chat, comment, review with its stars), the branch and who answered. Customers' WhatsApp numbers are masked.
+- **Answering.** Reply to a chat, publicly to a comment or a review, or once privately to a comment within 7 days. Hide an
+  Instagram comment. The platforms allow a chat reply only within 24 hours of the customer's last message; after that the
+  reply box closes and says why. A reply whose sending could not be confirmed is marked, never sent twice by itself.
+- **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
+- **AI answers.** Uses the Claude connection, its switch and its monthly cap (AI Settings, Customer Inbox). Three modes under
+  Connections: switched off, trial (the AI writes, a person presses Send) and automatic. It answers only from the branches and
+  their hours, the menu with prices, the running offers and the facts Marketing writes. It hands over to a person: complaints,
+  ratings of 3 stars or fewer, refunds, order problems, allergy or health, an angry customer, a customer who asks for a
+  person, photos and voice messages, an answer with a number or link that is not in our facts, and anything it is unsure of.
+  At most 8 automatic answers a day in one conversation. Names and numbers of customers are not sent to it. Once a person
+  answers a chat the AI stays out of it until the chat is closed or handed back.
+- **Notices.** Marketing gets a notice when a customer needs a person, and at once for a low rating. The administrator is told
+  when an account must be connected again.
+- **Connections** (administrator). Connect Instagram and Google with a sign-in, link each Google place to a branch, switch
+  WhatsApp chats on, and choose the AI mode. Staff and suppliers on WhatsApp keep working as before; only unknown numbers
+  come to the inbox. Setup: `deploy/VERCEL-SUPABASE.md`.
+- Not included yet: publishing posts, TikTok and Snapchat.
 
 ## Menu Screens (administrator and marketing)
 

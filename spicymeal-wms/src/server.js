@@ -64,6 +64,9 @@ const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
 const MR = require('./mktresults');
+const SOC = require('./social');
+const SOCAI = require('./socialai');
+const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
 const PM = require('./posmenu');
@@ -832,6 +835,37 @@ route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => M
 route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
+// Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
+route('GET', '/api/social', IGR, ({ db, user, query }) => SOC.list(db, user, query));
+route('GET', '/api/social/connections', IGR, ({ db, user, req }) => SOC.connections(db, user, publicBase(req)));
+route('PUT', '/api/social/settings', IGR, ({ db, user, body }) => SOC.saveSettings(db, user, body));
+route('PUT', '/api/social/places/:id', [ADM], ({ db, user, params, body }) => SOC.savePlace(db, user, params.id, body));
+route('POST', '/api/social/connect/:platform', [ADM], ({ db, user, params, req }) => {
+  const out = SOCNET.start(db, user, params.platform, `${publicBase(req)}/api/social/callback/${String(params.platform).toLowerCase()}`);
+  S.audit(db, user, 'SOCIAL_CONNECT', 'social_accounts', null, `Customer Inbox: ${params.platform} sign-in started`);
+  return out;
+});
+route('POST', '/api/social/accounts/:id/disconnect', [ADM], async ({ db, user, params }) => {
+  const a = await SOCNET.disconnect(db, params.id);
+  S.audit(db, user, 'SOCIAL_DISCONNECT', 'social_accounts', a.id, `Customer Inbox: ${a.platform} disconnected`);
+  return { ok: true };
+});
+// the platform sends the browser back here; as with LazyWait above, the one-time state proves the request
+route('GET', '/api/social/callback/:platform', null, async ({ db, params, query }) => {
+  let r;
+  try { r = await SOCNET.finish(db, params.platform, query); } catch { r = { ok: false, reason: 'error' }; }
+  if (r.ok) S.audit(db, db.prepare('SELECT * FROM users WHERE id=?').get(r.user_id), 'SOCIAL_CONNECTED', 'social_accounts', null, `Customer Inbox: ${r.platform} connected`);
+  return { redirect: `/#/social/connections?result=${r.ok ? 'ok' : encodeURIComponent(r.reason)}` };
+});
+route('GET', '/api/social/instagram/webhook', null, ({ query }) => SOC.verifyInstagram(query));
+route('POST', '/api/social/instagram/webhook', null, ({ db, body, req }) => SOC.receiveInstagram(db, body, req.headers['x-hub-signature-256']), { raw: true, maxBody: 512 * 1024 });
+route('GET', '/api/social/messages/:id/file', IGR, ({ db, user, params }) => SOC.file(db, user, params.id));
+route('GET', '/api/social/threads/:id', IGR, ({ db, user, params }) => SOC.thread(db, user, params.id));
+route('PUT', '/api/social/threads/:id', IGR, ({ db, user, params, body }) => SOC.update(db, user, params.id, body));
+route('POST', '/api/social/threads/:id/reply', IGR, ({ db, user, params, body }) => SOC.reply(db, user, params.id, body));
+route('POST', '/api/social/threads/:id/hide', IGR, ({ db, user, params, body }) => SOC.hide(db, user, params.id, body));
+route('POST', '/api/social/threads/:id/draft', IGR, ({ db, user, params }) => SOCAI.draftNow(db, user, params.id));
+
 // Menu screens: the TVs in the branches that show the menu (src/menuscreens.js). Marketing and the administrator manage
 // them; each screen signs in with its own SCREEN login and only reads what it plays.
 route('GET', '/api/menu-screens', IGR, ({ db, user }) => MS.overview(db, user));
@@ -1222,6 +1256,9 @@ function createServer({ dbFile, timers = true }) {
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
+    // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
+    // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
+    const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
@@ -1246,6 +1283,7 @@ function createServer({ dbFile, timers = true }) {
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
     await crmAfterNight();
+    await social;
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
   const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
