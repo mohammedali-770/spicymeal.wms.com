@@ -144,6 +144,15 @@ Each person has their own login and sees only the applications and screens their
   - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
     Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
     the same text from their own phone, and enters the price from there.
+- **Supplier score.** Every supplier gets a score out of 100 from what is already recorded; nobody types anything for it.
+  It starts at 100 and loses up to 40 points for purchase orders whose first delivery came after the expected date (or
+  has not come once that date has passed; an order due today is not judged until the day is over), up to 25 for order lines not delivered in full, up to 20 for delivered lines charged above the agreed
+  price (the quotation's price when the order came from a quotation, otherwise the order's price), and up to 15 for goods
+  returned (all 15 at 5% of the units received). It covers the last 180 days and appears once there are at least three
+  orders and deliveries to judge. Shown in **Item Suppliers → Supplier scores** (with a Details pop-up listing the orders,
+  price differences and returns behind it), beside the supplier when asking for a quotation and comparing prices, and in
+  **Supplier Accounts**. A warehouse or factory manager sees the score from their own department's orders only; accounts,
+  the CFO and the administrator see all of them.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
@@ -371,6 +380,31 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
+- **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
+  payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
+  (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
+  "Other notes" box stays for short facts. The AI answers only from these, the branches, the menu and the running offers.
+- **AI look-ups (WhatsApp only).** A switch for the administrator under Connections, off until switched on. When a customer
+  asks on WhatsApp where their own order is or how many loyalty points they have, the ERP reads the Spicy Meal app by the
+  number the customer writes from: the orders of the last 48 hours (number, state, pickup or delivery, branch, time) and the
+  points. It only reads. Claude is given that result and nothing else about the customer: no name, phone number, address,
+  items or amount. Never on Instagram or Google, where the number is not proven. If two app accounts share the number, the
+  app cannot be read, or the order is cancelled or looks late, a person answers. Needs the Spicy Meal app connection on the
+  server (`SMA_SUPABASE_URL`, `SMA_SERVICE_ROLE_KEY`).
+- **AI complaint intake.** In a private chat (Instagram or WhatsApp), when a customer complains about food, service, delivery,
+  waiting or staff, the AI apologises and asks for what is missing: which branch, when, and what went wrong. It asks twice at
+  most, then a person takes the complaint with what the customer told shown above the reply box, and decides. The complaint
+  is in Marketing's complaints list with its subject and branch from the first message. The AI never offers compensation, a
+  refund or a call, and never asks under a public comment or a review. Allergy, illness, refunds and angry customers go to a
+  person at once. In the trial the question waits for a person's Send. If the customer does not answer within 30 minutes,
+  Marketing is told. A switch for the administrator under Connections (on unless switched off).
+- **Answering hours.** The administrator sets the hours a colleague answers (Connections). Outside them, a customer the AI
+  passes to a person is told the hours (English or Arabic) instead of "as soon as possible".
+- **AI results.** For the last 7, 28 or 90 days: conversations the AI looked at, the share it answered alone, the share handed to
+  a person and why, in the trial the share of its answers sent as written, changed first or not used, the time to the AI's and
+  to a person's answer, the AI cost of these conversations and the month's AI use against the cap; the same per platform and
+  week by week (the week starts on Sunday). Two lists to work through: answers a person changed before sending (what the AI
+  wrote beside what was sent) and questions the AI could not answer, each with "Reviewed" once read.
 - **AI answers.** Uses the Claude connection, its switch and its monthly cap (AI Settings, Customer Inbox). Three modes under
   Connections: switched off, trial (the AI writes, a person presses Send) and automatic. It answers only from the branches and
   their hours, the menu with prices, the running offers and the facts Marketing writes. It hands over to a person: complaints,

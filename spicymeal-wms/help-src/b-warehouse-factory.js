@@ -235,8 +235,10 @@ H('item-suppliers', 'FACTORY WAREHOUSE_MANAGER ADMIN', {
     ['Press **Add supplier** on an item and enter the name, WhatsApp number and contact person.', 'اضغط **إضافة مورد** عند الصنف وأدخل الاسم ورقم الواتساب والشخص المسؤول.'],
     ['To fill many at once, press **Download Excel**, fill it in and use **Upload Excel**.', 'لتعبئة أصناف كثيرة دفعة واحدة اضغط **تنزيل Excel** وعبّئه ثم استخدم **رفع Excel**.', '#isdown'],
     ['**Supplier numbers** lists every supplier with their number.', '**أرقام الموردين** تعرض كل مورد ورقمه.', '.seg'],
+    ['**Supplier scores** shows how each supplier delivered over the last 180 days. Press **Details** to see the orders behind a score.', '**تقييم الموردين** يعرض أداء كل مورد في التوريد خلال آخر 180 يومًا. اضغط **التفاصيل** لمعرفة الأوامر التي بُني عليها التقييم.', '.seg'],
   ],
   tips: [
+    ['The score is worked out from your purchase orders, deliveries and returns. Nobody types it. It also shows beside the supplier when you ask for a quotation and compare prices.', 'يُحسب التقييم من أوامر الشراء والتوريدات والمرتجعات، ولا يكتبه أحد. ويظهر أيضًا بجانب المورد عند طلب عرض سعر ومقارنة الأسعار.'],
     ['The first supplier of an item is used for **Suggested orders**.', 'المورد الأول للصنف هو المستخدم في **طلبات مقترحة**.'],
     ['An uploaded file only adds suppliers; it never removes any.', 'الملف المرفوع يضيف الموردين فقط ولا يحذف أحدًا.'],
   ],
