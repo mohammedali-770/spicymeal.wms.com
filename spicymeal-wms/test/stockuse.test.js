@@ -55,7 +55,7 @@ test('expected stock use: portions sold × the recipe of the size sold, paid and
   const [a, b] = x.items;
   x.recipe('TEST-M1', 'P1', [[0, '0.2'], [1, '1']]);       // regular burger: 0.2 of a + 1 of b
   x.recipe('TEST-M1', 'P2', [[0, '0.3'], [1, '1']]);       // large burger
-  x.recipe('TEST-M2', '', [[0, '0.15']]);                  // fries
+  x.recipe('TEST-M2', 'P3', [[0, '0.15']]);                  // fries
   x.order('TEST-T1', '2026-12-11T10:00:00.000Z', [['TEST-M1', 2, 20], ['TEST-M1', 1, 26.09], ['TEST-M2', 4, 6.09]]);
   x.order('TEST-T1', '2026-12-12T10:00:00.000Z', [['TEST-M1', 1, 25], ['TEST-M3', 3, 1]]);          // 25 is nearest to the large size; tea has no recipe
   x.order('TEST-T1', '2026-12-13T10:00:00.000Z', [['TEST-M1', 5, 20, true], [null, 1, 3]]);          // refunded line; a line the menu does not know
@@ -84,15 +84,15 @@ test('expected stock use: portions sold × the recipe of the size sold, paid and
 test('expected stock use: the recipe in force when the order was made; an order older than the first recipe uses the first', () => {
   const x = setup();
   const [a] = x.items;
-  x.recipe('TEST-M2', '', [[0, '0.1']], '2026-12-12T00:00:00.000Z');
-  x.recipe('TEST-M2', '', [[0, '0.2']], '2026-12-14T00:00:00.000Z');
+  x.recipe('TEST-M2', 'P3', [[0, '0.1']], '2026-12-12T00:00:00.000Z');
+  x.recipe('TEST-M2', 'P3', [[0, '0.2']], '2026-12-14T00:00:00.000Z');
   x.order('TEST-T1', '2026-12-11T10:00:00.000Z', [['TEST-M2', 10, 6.09]]);   // before any recipe: the first one, 0.1
   x.order('TEST-T1', '2026-12-13T10:00:00.000Z', [['TEST-M2', 10, 6.09]]);   // 0.1
   x.order('TEST-T1', '2026-12-15T10:00:00.000Z', [['TEST-M2', 10, 6.09]]);   // 0.2
   const e = MR.expectedUse(x.db, x.b1.id, AFTER, UPTO);
   assert.ok(Math.abs(e.items.get(a.id) - 4) < 1e-9, String(e.items.get(a.id)));
   // a recipe emptied later: sales after that have no recipe
-  x.recipe('TEST-M2', '', [], '2026-12-16T00:00:00.000Z');
+  x.recipe('TEST-M2', 'P3', [], '2026-12-16T00:00:00.000Z');
   x.order('TEST-T1', '2026-12-16T10:00:00.000Z', [['TEST-M2', 5, 6.09]]);
   const e2 = MR.expectedUse(x.db, x.b1.id, AFTER, UPTO);
   assert.ok(Math.abs(e2.items.get(a.id) - 4) < 1e-9);
@@ -116,7 +116,7 @@ test('usage report: what the sales should have taken is set beside what was used
   assert.deepEqual([line(b.id).used, line(b.id).expected, line(b.id).gap, line(b.id).gap_value_h], [10, 10, 0, null]);
   // c: no recipe that was sold takes it: nothing to compare with
   assert.deepEqual([line(c.id).used, line(c.id).expected, line(c.id).gap], [0, null, null]);
-  assert.deepEqual(u.sales, { linked: true, portions: 12, without_recipe: 2, missing: [{ menu_item_id: 'TEST-M3', name: 'TEST Tea', name_ar: null, size: null, size_key: '', portions: 2 }], compared: 2, enough: false });
+  assert.deepEqual(u.sales, { linked: true, portions: 12, without_recipe: 2, missing: [{ menu_item_id: 'TEST-M3', name: 'TEST Tea', name_ar: null, size: null, size_key: 'P4', portions: 2 }], compared: 2, enough: false });
   assert.deepEqual([u.over_value_h, u.under_value_h], [1250, 0]);
 
   const mine = BS.usage(x.db, x.branchUser, {});
@@ -142,7 +142,7 @@ function useCase({ closing = 40, tea = 0 } = {}) {
   x.count(x.b1.id, open, [100]);
   x.count(x.b1.id, close, [closing]);
   x.db.prepare('INSERT INTO item_costs (item_id, unit_cost_h, effective_from, created_by, created_at) VALUES (?,?,?,?,?)').run(x.items[0].id, 10000, '2026-01-01', x.admin.id, '2026-01-01T00:00:00Z');
-  x.recipe('TEST-M2', '', [[0, '1']]);
+  x.recipe('TEST-M2', 'P3', [[0, '1']]);
   x.order('TEST-T1', `${S.addDays(D, -4)}T10:00:00.000Z`, [['TEST-M2', 50, 6.09], ...(tea ? [['TEST-M3', tea, 1]] : [])]);
   return { ...x, D, open, close };
 }
@@ -185,7 +185,7 @@ test('alerts: a branch that used clearly more than its sales explain; not when r
 
 test('sales are taken from the minute one count was saved to the minute the other was, not to midnight', () => {
   const x = setup();
-  x.recipe('TEST-M2', '', [[0, '1']]);
+  x.recipe('TEST-M2', 'P3', [[0, '1']]);
   x.count(x.b1.id, '2026-12-10', [100]); x.count(x.b1.id, '2026-12-17', [80]);           // both saved at 20:00 UTC
   x.order('TEST-T1', '2026-12-10T19:59:00.000Z', [['TEST-M2', 1, 6.09]]);                  // before the first count
   x.order('TEST-T1', '2026-12-10T20:30:00.000Z', [['TEST-M2', 2, 6.09]]);                  // the same evening, after it
@@ -206,7 +206,7 @@ test('alerts: when only single items stand out, the figures are of those items',
   x.db.prepare('INSERT INTO branch_count_items (count_id, item_id, quantity) VALUES (?,?,?)').run(ids[0], x.items[1].id, 100);
   x.db.prepare('INSERT INTO branch_count_items (count_id, item_id, quantity) VALUES (?,?,?)').run(ids[1], x.items[1].id, 100);
   x.db.prepare('UPDATE branch_count_items SET quantity=30 WHERE count_id=? AND item_id=?').run(ids[1], x.items[0].id);  // 70 used, 50 expected
-  x.recipe('TEST-M3', '', [[1, '4']]);
+  x.recipe('TEST-M3', 'P4', [[1, '4']]);
   x.order('TEST-T1', `${S.addDays(D, -3)}T10:00:00.000Z`, [['TEST-M3', 50, 1]]);                                         // 200 expected, 0 used
   const [a] = SA.evaluate(x.db, D).filter((r) => r.rule === 'stock_use');
   assert.match(a.title_en, /1 item\(s\) used well above what the sales explain \(SAR 2,000\)$/);
