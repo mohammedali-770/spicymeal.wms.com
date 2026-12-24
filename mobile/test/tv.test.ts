@@ -125,7 +125,7 @@ function rig(saved: TvSaved | null = null) {
     }
     now = until;
   };
-  return { tv, state, calls, beats, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
+  return { deps, tv, state, calls, beats, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
 }
 const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : v.kind === 'text' ? `text ${v.title}` : `pairing ${v.code}`);
 
@@ -592,4 +592,45 @@ test('tv: an urgent text is large, and a long one is drawn smaller so it fits, a
   }
   assert.equal(wordsLang('مغلق today'), 'ar');
   assert.equal(wordsLang('Closed'), 'en');
+});
+
+test('tv: every request handed over is done, also the ones beside a restart and the ones that come while another is being done', async () => {
+  const r = rig();
+  r.state.storage = true; r.state.linkAfter = 1;
+  await r.tv.start(); await r.settle();
+  await r.run(67e3);
+  // a restart asked for first: the others are done before it, for the ERP hands each over only once
+  r.state.asked.push({ id: 1, kind: 'RESTART' }, { id: 2, kind: 'SHOT' }, { id: 3, kind: 'SYNC' }); r.state.cmdSeq = 1;
+  await r.run(60e3);
+  assert.deepEqual(r.answers.map((a) => [a.id, a.ok]), [[2, true], [3, true], [1, true]]);
+  assert.equal(r.restarts, 1);
+  assert.equal(r.calls.at(-1), 'restart');
+
+  // no file storage: reading the content again asks the ERP, and that answer may hold the next request
+  const q = rig();
+  q.state.linkAfter = 1;
+  await q.tv.start(); await q.settle();
+  await q.run(67e3);
+  q.state.asked.push({ id: 5, kind: 'SYNC' });
+  const feed = q.deps.net.feed;
+  let n = 0;
+  q.deps.net.feed = async (t, x) => { n += 1; if (n === 2) q.state.asked.push({ id: 6, kind: 'SHOT' }); return feed(t, x); };
+  await q.run(60e3);
+  assert.deepEqual(q.answers.map((a) => [a.id, a.ok]), [[5, true], [6, true]]);
+});
+test('tv: reading the content again, or clearing the files, says so when it did not work', async () => {
+  const r = rig();
+  r.state.storage = true; r.state.linkAfter = 1;
+  await r.tv.start(); await r.settle();
+  await r.run(67e3);
+  r.state.fetchFails = true;
+  r.state.asked.push({ id: 1, kind: 'SYNC' }); r.state.cmdSeq = 1;
+  await r.run(60e3);
+  assert.deepEqual(r.answers.at(-1), { id: 1, ok: true }, 'nothing was missing, so nothing had to come');
+  r.state.asked.push({ id: 2, kind: 'CLEAR' }); r.state.cmdSeq = 2;
+  await r.run(60e3);
+  assert.deepEqual(r.answers.at(-1), { id: 2, ok: false, note: 'ERROR' });
+  r.state.fetchFails = false;
+  await r.run(121e3);
+  assert.equal(playing(r.tv.current()) === 'loading', false, 'the files come again at a later look');
 });
