@@ -188,10 +188,24 @@ function playingLabel() {
   const pid = st.pid;
   return pid && st.feed?.playlists[pid] ? st.feed.playlists[pid].name : '';
 }
+// An urgent message does not wait for the files of the content that came with it: what plays now takes it over (or stops
+// showing one that was stopped) at once. One with a picture or a playlist follows when its files are there.
+function hear(f) {
+  st.urgent = f.urgent || null;
+  if (!st.feed) {
+    const u = urgentNow(f);
+    $id('stage').className = f.screen.rotate ? `r${f.screen.rotate}` : '';
+    if (u && !u.playlist) notice(u); else if (st.showing) idle('Loading… · جارٍ التحميل…');
+    return;
+  }
+  if (st.feed.version === f.version || JSON.stringify(st.feed.urgent || null) === JSON.stringify(st.urgent)) return;
+  st.feed = { ...st.feed, urgent: st.urgent };
+  if (duePlaylist() !== st.pid) next();
+}
 async function apply(f, fresh) {
   try { await prepare(f); } catch { return false; } // a file did not arrive: keep playing what we have, try again next minute
   const changed = !st.feed || st.feed.version !== f.version;
-  st.feed = f;
+  st.feed = fresh ? { ...f, urgent: st.urgent } : f; // a newer message may have come while the files did
   $id('stage').className = f.screen.rotate ? `r${f.screen.rotate}` : '';
   if (fresh && !PREVIEW) { try { localStorage.setItem(FEED_KEY, JSON.stringify(f)); } catch { /* full: the TV still plays */ } }
   if (changed) { st.pid = undefined; next(); tidy(f).catch(() => {}); }
@@ -209,9 +223,12 @@ async function ask() {
   }
   if (!r.ok) return;
   // New files can take longer than a minute on a slow line: the screen goes on checking in, but only one set is fetched at a time.
+  let f;
+  try { f = await r.json(); } catch { return; }
+  hear(f);
   if (st.preparing) return;
   st.preparing = true;
-  try { await apply(await r.json(), true); } finally { st.preparing = false; }
+  try { await apply(f, true); } finally { st.preparing = false; }
 }
 
 // ───────────────────────── start ─────────────────────────
