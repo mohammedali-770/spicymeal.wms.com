@@ -43,6 +43,8 @@ LazyWait needs no environment variable: the administrator presses **Connect Lazy
 encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
 Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_URL` (e.g. `https://spicymeal-wms.vercel.app`)
 if LazyWait must send the browser back to an address other than the one the administrator opened.
+`PUBLIC_URL` is also the address the AI gives customers for the public information pages (`/info/...`); without it the AI
+answers from the pages but gives no link.
 
 ## Scheduled jobs
 

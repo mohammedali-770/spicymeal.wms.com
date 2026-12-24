@@ -13,7 +13,7 @@ import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from 
 import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { sar } from '@/lib/me-core';
-import { acctLabel, ibanSpaced, prActions, prState, waitOwner, type Pr } from '@/lib/pay-core';
+import { acctLabel, ibanSpaced, prActions, prState, termsText, waitOwner, type Pr } from '@/lib/pay-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -29,7 +29,7 @@ export default function PayRequest() {
   const top = <TopBar title={r.data?.number ?? t('Payment request')} icon="cash" onBack={back} />;
   if (r.isPending) return <Screen>{top}<Loading /></Screen>;
   if (r.isError) return <Screen>{top}<Failed error={r.error} retry={() => { void r.refetch(); }} /></Screen>;
-  const p = r.data, s = p.supplier, c = p.company, jobs = p.jobs ?? [], assets = p.assets ?? [], old = p.opening ?? [], returns = p.returns ?? [];
+  const p = r.data, s = p.supplier, c = p.company, terms = termsText(s), jobs = p.jobs ?? [], assets = p.assets ?? [], old = p.opening ?? [], returns = p.returns ?? [];
   const can = prActions(p, role), wo = waitOwner(p);
   const [w, tone] = prState(p.status);
   const go = (key: string, path: string, body: Record<string, unknown>, done: string) => {
@@ -95,7 +95,7 @@ export default function PayRequest() {
           <Info k={t('Address')}>{s.address}</Info>
           <Info k={t('VAT number')}>{[s.cr_number ? `CR ${s.cr_number}` : '', s.vat_number ? `VAT ${s.vat_number}` : ''].filter(Boolean).join(' · ')}</Info>
           <Info k={t('Bank details')}>{s.iban ? `${s.bank_name ?? ''}\n${ibanSpaced(s.iban)}` : t('No IBAN on file')}</Info>
-          <Info k={t('Payment terms (days)')}>{s.payment_terms_days != null ? String(s.payment_terms_days) : null}</Info>
+          <Info k={t('Payment terms')}>{terms ? t(...terms) : null}</Info>
         </Card>
 
         <Card title={t('Invoices')}>
