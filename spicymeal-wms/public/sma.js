@@ -399,11 +399,29 @@ async function smaPosMatch(kind, K, r, done) {
 }
 
 // ───────────────────────── Branches ─────────────────────────
+const smaMinutes = (m) => (m % 60 ? `${m} ${tr('minutes')}` : m === 60 ? tr('1 hour') : `${m / 60} ${tr('hours')}`);
+const SMA_REQ_STATUS = { accepted: ['b-RECEIVED', 'Accepted'], declined: ['b-REJECTED', 'Declined'], cancelled: ['b-DRAFT', 'Withdrawn by the branch'], expired: ['b-DRAFT', 'Expired'] };
+/** Branches' requests to close delivery for a while: waiting ones with Close / Decline, and the last answered ones. */
+function smaRequestsCard(rq, branches, canEdit) {
+  const bname = (bid) => { const b = branches.find((x) => x.id === bid); return b ? smaName(b) : ''; };
+  const reason = (k) => tr((SMA_DELIVERY_REASONS.find(([x]) => x === k) || [k, k])[1]);
+  const pending = rq.pending.map((r) => `<tr><td data-noi18n dir="auto"><b>${esc(bname(r.branch_id))}</b></td><td>${esc(smaMinutes(r.requested_minutes))}</td><td>${esc(reason(r.reason_code))}${r.note ? `<div class="muted" data-noi18n dir="auto">${esc(r.note)}</div>` : ''}</td>
+      <td><span data-noi18n dir="auto">${esc(r.requested_by_name)}</span><div class="muted" data-noi18n>${smaTime(r.requested_at)}</div></td>
+      <td>${r.overdue ? '<span class="badge b-DRAFT">Expired</span>' : `<span data-noi18n>${smaTime(r.expires_at)}</span>`}</td>
+      ${canEdit ? `<td class="no-print nowrap"><button class="btn sm danger" data-answer="${esc(r.id)}" data-accept="1">Close delivery</button> <button class="btn sm" data-answer="${esc(r.id)}" data-accept="0">Decline</button></td>` : ''}</tr>`).join('');
+  const answered = rq.answered.map((r) => { const [cls, label] = SMA_REQ_STATUS[r.status] || ['b-DRAFT', r.status]; return `<tr><td data-noi18n dir="auto">${esc(bname(r.branch_id))}</td><td>${esc(smaMinutes(r.applied_minutes || r.requested_minutes))}</td><td>${esc(reason(r.reason_code))}</td>
+      <td><span class="badge ${cls}">${esc(tr(label))}</span>${r.resolution_note ? `<div class="muted" data-noi18n dir="auto">${esc(r.resolution_note)}</div>` : ''}</td><td><span data-noi18n dir="auto">${esc(r.resolved_by_name)}</span><div class="muted" data-noi18n>${r.resolved_at ? smaTime(r.resolved_at) : ''}</div></td></tr>`; }).join('');
+  return `<div class="card"><div class="card-h"><h2>Requests to close delivery</h2>${rq.pending.length ? `<span class="badge b-SUBMITTED" data-noi18n>${rq.pending.length}</span>` : ''}</div>
+    ${pending ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>How long</th><th>Reason</th><th>Asked by</th><th>Answer by</th>${canEdit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>${pending}</tbody></table></div>` : '<p class="muted" style="padding:8px 12px">No branch is waiting for an answer.</p>'}
+    ${answered ? `<details style="padding:8px 12px"><summary>Answered recently</summary><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>How long</th><th>Reason</th><th>Answer</th><th>Answered by</th></tr></thead><tbody>${answered}</tbody></table></div></details>` : ''}</div>`;
+}
+
 async function SmaBranches(main) {
   const st = await smaReady(main, 'App Branches');
   if (!st) return;
-  const rows = await GET('/api/sma/branches');
+  const [rows, rq] = await Promise.all([GET('/api/sma/branches'), GET('/api/sma/delivery-requests').catch(() => null)]);
   main.innerHTML = head('App Branches', 'Each branch in the customer app: open for pickup and delivery, fees and delivery time')
+    + (rq ? smaRequestsCard(rq, rows, st.can_edit) : '')
     + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Shown</th><th>Pickup</th><th>Delivery</th><th class="num">Delivery fee</th><th class="num">Minimum order</th><th class="num">Delivery minutes</th><th>Phone</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
       ${rows.map((b) => `<tr><td data-noi18n dir="auto"><a href="#/sma-branches/${esc(b.id)}"><b>${smaName(b)}</b></a><div class="muted">${esc((LANG === 'ar' && b.address_ar) || b.address_en || '')}</div></td><td>${smaYes(b.is_active)}</td><td>${smaYes(b.pickup_enabled)}</td>
         <td>${smaYes(b.delivery_enabled)}${b.delivery_temporarily_closed ? ` <span class="badge b-REJECTED">Paused</span>${b.delivery_closed_until ? ` <span class="muted"><span>until</span> <span data-noi18n>${smaTime(b.delivery_closed_until)}</span></span>` : ''}` : ''}</td>
@@ -417,6 +435,17 @@ async function SmaBranches(main) {
       const done = await dialog({ title: `${tr('Pause delivery')}: ${name(bid)}`, rawTitle: true, ok: 'Pause delivery', okClass: 'danger', body: `<p>${esc(tr('Customers cannot order delivery from this branch until it opens again. Pickup stays open.'))}</p>${smaPauseFields(SMA_DELIVERY_REASONS)}`,
         onOk: async (f) => { await api('POST', `/api/sma/branches/${encodeURIComponent(bid)}/delivery-pause`, Object.fromEntries(new FormData(f))); return true; } });
       if (done) { toast(tr('Delivery paused in the app')); SmaBranches(main); }
+    };
+  }
+  for (const btn of $$('[data-answer]', main)) {
+    btn.onclick = async () => {
+      const r = rq.pending.find((x) => x.id === btn.dataset.answer), accept = btn.dataset.accept === '1';
+      const minutes = rq.minutes.map((m) => `<option value="${m}" ${m === r.requested_minutes ? 'selected' : ''}>${esc(smaMinutes(m))}</option>`).join('');
+      const done = await dialog({ title: `${tr(accept ? 'Close delivery' : 'Decline the request')}: ${name(r.branch_id)}`, rawTitle: true, ok: accept ? 'Close delivery' : 'Decline', okClass: accept ? 'danger' : 'primary',
+        body: accept ? `<p>${esc(tr('Customers cannot order delivery from this branch until it opens again. Pickup stays open.'))}</p><label class="f">How long<select class="input" name="minutes">${minutes}</select></label><label class="f">Note (optional)<input class="input" name="note" maxlength="500" dir="auto"></label><p class="muted">It opens again by itself when the time is up.</p>`
+          : `<label class="f">Why<input class="input" name="note" maxlength="500" dir="auto" required></label>`,
+        onOk: async (f) => { await api('POST', `/api/sma/delivery-requests/${encodeURIComponent(r.id)}/answer`, { ...Object.fromEntries(new FormData(f)), accept }); return true; } });
+      if (done === true) { toast(tr(accept ? 'Delivery closed in the app' : 'Request declined')); SmaBranches(main); }
     };
   }
   for (const btn of $$('[data-resume]', main)) {
@@ -792,7 +821,7 @@ const SMA_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 async function SmaBranch(main, p) {
   const st = await smaReady(main, 'App Branch');
   if (!st) return;
-  const d = await GET(`/api/sma/branches/${encodeURIComponent(p.id)}`);
+  const [d, refs] = await Promise.all([GET(`/api/sma/branches/${encodeURIComponent(p.id)}`), GET(`/api/sma/branches/${encodeURIComponent(p.id)}/references`).catch(() => null)]);
   const b = d.branch, ed = st.can_edit, dis = ed ? '' : 'disabled', bid = encodeURIComponent(b.id);
   const reload = () => SmaBranch(main, p);
   const f = (label, name, v, extra = '') => smaField(label, name, v, `${extra} ${dis}`);
@@ -824,7 +853,8 @@ async function SmaBranch(main, p) {
       ${d.zone ? `<p><span>A zone is set</span>: <b data-noi18n>${smaN(d.zone.points)}</b> <span>corners</span> · <span>last changed</span> <span data-noi18n>${smaTime(d.zone.updated_at)}</span>${d.zone.name ? ` · <span data-noi18n dir="auto">${esc(d.zone.name)}</span>` : ''}</p>` : '<p><b>No zone is set.</b></p>'}
       <p class="muted">The area on the map this branch delivers to. To change it, draw the area at geojson.io (or any map tool), save it as a GeoJSON file, and upload it here.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap">${d.zone ? '<button class="btn" data-dlzone>Download the zone</button>' : ''}
-        ${ed ? `<label class="btn">${icon('plus')}<span>Upload a zone file</span><input type="file" accept=".geojson,.json,application/geo+json,application/json" data-zonefile hidden></label>${d.zone ? ' <button class="btn danger" data-clrzone>Remove the zone</button>' : ''}` : ''}</div></div>`;
+        ${ed ? `<label class="btn">${icon('plus')}<span>Upload a zone file</span><input type="file" accept=".geojson,.json,application/geo+json,application/json" data-zonefile hidden></label>${d.zone ? ' <button class="btn danger" data-clrzone>Remove the zone</button>' : ''}` : ''}</div></div>`
+    + (refs ? smaRefsCard(refs, ed) : '');
   const form = $('#sma-br-f', main);
   if (!ed) for (const c of $$('input[type=checkbox]', form)) c.disabled = true;
   form.onsubmit = (e) => { e.preventDefault(); busy($('[type=submit]', form), async () => { await api('PUT', `/api/sma/branches/${bid}`, smaValues(form)); toast(tr('Saved in the app')); reload(); }); };
@@ -874,4 +904,63 @@ async function SmaBranch(main, p) {
     if (!await modal({ title: tr('Remove the delivery zone?'), body: `<p>${esc(tr('Without a zone the app refuses every delivery order from this branch. Pickup is not affected.'))}</p>`, ok: 'Remove the zone', okClass: 'danger' })) return;
     await busy(clr, async () => { await api('DELETE', `/api/sma/branches/${bid}/zone`); toast(tr('Saved in the app')); reload(); });
   };
+  if (refs) smaRefsWire(main, refs, bid, reload);
+}
+
+const SMA_REF_KINDS = [['text', 'Note'], ['link', 'Web link'], ['phone', 'Phone number'], ['secret', 'Password']];
+const smaRefKind = (k) => tr((SMA_REF_KINDS.find(([x]) => x === k) || [k, k])[1]);
+/** A branch's reference sheet: what its cashiers look up. Passwords are shown only on "Show". */
+function smaRefsCard(refs, ed) {
+  const val = (r) => {
+    if (r.kind === 'secret') return `<span data-secret="${esc(r.id)}" class="muted" data-noi18n>••••••••</span>${ed ? ` <button class="btn sm" data-reveal="${esc(r.id)}">Show</button>` : ''}`;
+    if (r.kind === 'link') return `<a href="${esc(r.value)}" target="_blank" rel="noopener noreferrer" dir="ltr" data-noi18n>${esc(r.value)}</a>`;
+    if (r.kind === 'phone') return `<a href="tel:${esc(r.value.replace(/[^\d+]/g, ''))}" dir="ltr" data-noi18n>${esc(r.value)}</a>`;
+    return `<span data-noi18n dir="auto" style="white-space:pre-wrap">${esc(r.value)}</span>`;
+  };
+  return `<div class="card"><div class="card-h"><h2>Reference sheet</h2>${ed ? '<button class="btn" data-addref>Add an entry</button>' : ''}</div>
+    <div class="tbl-wrap"><table class="t"><thead><tr>${ed ? '<th>Position</th>' : ''}<th>Name</th><th>Kind</th><th>Value</th>${ed ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+    ${refs.map((r, i) => `<tr>${ed ? `<td class="nowrap"><button class="btn sm" data-refup="${esc(r.id)}" ${i && r.kind !== 'secret' && refs[i - 1].kind !== 'secret' ? '' : 'disabled'} aria-label="${esc(tr('Move up'))}">↑</button> <button class="btn sm" data-refdown="${esc(r.id)}" ${i + 1 < refs.length && r.kind !== 'secret' && refs[i + 1].kind !== 'secret' ? '' : 'disabled'} aria-label="${esc(tr('Move down'))}">↓</button></td>` : ''}
+      <td data-noi18n dir="auto"><b>${esc(LANG === 'ar' ? r.label_ar : r.label_en)}</b><div class="muted">${esc(LANG === 'ar' ? r.label_en : r.label_ar)}</div></td><td>${esc(smaRefKind(r.kind))}</td><td>${val(r)}</td>
+      ${ed ? `<td class="no-print nowrap"><button class="btn sm" data-editref="${esc(r.id)}">Edit</button> <button class="btn sm danger" data-delref="${esc(r.id)}">Delete</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="5" class="muted">No entries yet.</td></tr>`}</tbody></table></div>
+    <p class="muted" style="padding:8px 12px">What this branch's cashiers look up in the app's console: links, phone numbers, notes and passwords. Passwords are kept locked in the app, and every "Show" is recorded with your name.</p><p class="muted" style="padding:0 12px 8px">Passwords keep their place: moving one needs the password typed again.</p></div>`;
+}
+function smaRefsWire(main, refs, bid, reload) {
+  const form = (r) => dialog({ title: r ? 'Edit the entry' : 'Add an entry', ok: 'Save',
+    body: `${r ? `<p class="muted">${esc(smaRefKind(r.kind))}</p>` : `<label class="f">Kind<select class="input" name="kind">${SMA_REF_KINDS.map(([k, l]) => `<option value="${k}">${esc(tr(l))}</option>`).join('')}</select></label>`}
+      ${smaField('Name (English)', 'label_en', r?.label_en, 'required maxlength="120" dir="ltr"')}${smaField('Name (Arabic)', 'label_ar', r?.label_ar, 'required maxlength="120" dir="rtl"')}
+      <label class="f" data-plain>Value<textarea class="input" name="value" rows="3" maxlength="2000" dir="auto">${esc(r?.value || '')}</textarea></label>
+      <label class="f" data-pass hidden>Password<input class="input" type="password" name="password" maxlength="2000" autocomplete="new-password" dir="ltr"></label>
+      ${r?.kind === 'secret' ? '<p class="muted">Type the password again to save any change: the ERP never shows a saved password in a form.</p>' : ''}`,
+    onOpen: (fm) => {
+      const sync = () => { const secret = (r ? r.kind : $('[name=kind]', fm).value) === 'secret'; $('[data-plain]', fm).hidden = secret; $('[data-pass]', fm).hidden = !secret; };
+      if (!r) $('[name=kind]', fm).onchange = sync;
+      sync();
+    },
+    onOk: async (fm) => {
+      const v = Object.fromEntries(new FormData(fm));
+      const kind = r ? r.kind : v.kind;
+      const body = { kind, label_en: v.label_en, label_ar: v.label_ar, value: kind === 'secret' ? v.password : v.value };
+      await (r ? api('PUT', `/api/sma/references/${r.id}`, body) : api('POST', `/api/sma/branches/${bid}/references`, body)); return true;
+    } }).then((ok) => { if (ok === true) { toast(tr('Saved in the app')); reload(); } });
+  const add = $('[data-addref]', main);
+  if (add) add.onclick = () => form(null);
+  for (const x of $$('[data-editref]', main)) x.onclick = () => form(refs.find((r) => r.id === x.dataset.editref));
+  for (const [sel, dir] of [['refup', 'up'], ['refdown', 'down']]) {
+    for (const x of $$(`[data-${sel}]`, main)) x.onclick = () => busy(x, async () => { await api('POST', `/api/sma/references/${x.dataset[sel]}/move`, { dir }); reload(); });
+  }
+  for (const x of $$('[data-delref]', main)) {
+    x.onclick = async () => {
+      if (!await modal({ title: tr('Delete this entry?'), body: `<p>${esc(tr('The branch\'s cashiers can no longer see it.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
+      await busy(x, async () => { await api('DELETE', `/api/sma/references/${x.dataset.delref}`); toast(tr('Deleted in the app')); reload(); });
+    };
+  }
+  for (const x of $$('[data-reveal]', main)) {
+    x.onclick = () => busy(x, async () => {
+      const r = await api('POST', `/api/sma/references/${x.dataset.reveal}/reveal`);
+      const span = $(`[data-secret="${x.dataset.reveal}"]`, main);
+      span.textContent = r.value ?? ''; span.classList.remove('muted'); span.dir = 'ltr';
+      x.remove();
+      setTimeout(() => { if (span.isConnected) { span.textContent = '••••••••'; span.classList.add('muted'); } }, 30000);
+    });
+  }
 }

@@ -11,12 +11,13 @@ const PNG = 'data:image/png;base64,' + Buffer.from('not really a png, but bytes'
 
 /** A fake app with PostgREST-like tables (eq., in., like. filters; order; limit), storage, and the two ordering actions. */
 function fakeApp(seed = {}) {
-  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], branch_delivery_areas: [], rpcs: [], ...structuredClone(seed) };
+  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], branch_delivery_areas: [], branch_delivery_requests: [], branch_reference_entries: [], rpcs: [], ...structuredClone(seed) };
   const files = new Set(), calls = [];
   let next = 100;
   const match = (row, params) => [...params].every(([k, v]) => {
     if (['select', 'order', 'limit', 'offset'].includes(k)) return true;
     if (v.startsWith('eq.')) return String(row[k]) === v.slice(3);
+    if (v.startsWith('neq.')) return String(row[k]) !== v.slice(4);
     if (v.startsWith('in.(')) return v.slice(4, -1).split(',').includes(String(row[k]));
     if (v.startsWith('like.')) { const p = v.slice(5).replace(/\*/g, ''); return String(row[k] || '').includes(p); }
     return true;
@@ -47,6 +48,16 @@ function fakeApp(seed = {}) {
         return reply(200, p);
       }
       if (name === 'admin_update_delivery_area' && args.p_sort_order != null) t.branch_delivery_areas.find((a) => a.id === args.p_area_id).sort_order = args.p_sort_order;
+      if (name === 'resolve_branch_delivery_request') { // the app's rule: only a pending, unexpired request is answered
+        const r = t.branch_delivery_requests.find((x) => x.id === args.p_request_id);
+        if (!r) return reply(400, { code: 'P0002', message: 'Request not found' });
+        if (r.status !== 'pending') return reply(400, { code: '22023', message: 'This request has already been answered' });
+        if (Date.parse(r.expires_at) <= Date.now()) { r.status = 'expired'; return reply(200, { id: r.id, status: 'expired', applied: false }); }
+        Object.assign(r, { status: args.p_accept ? 'accepted' : 'declined', resolution_note: args.p_note, applied_minutes: args.p_accept ? (args.p_minutes ?? r.requested_minutes) : null });
+        return reply(200, args.p_accept ? { id: r.id, status: 'accepted', applied_minutes: r.applied_minutes } : { id: r.id, status: 'declined' });
+      }
+      if (name === 'admin_upsert_branch_reference' && args.p_entry_id && args.p_sort_order != null) t.branch_reference_entries.find((x) => x.id === args.p_entry_id).sort_order = args.p_sort_order;
+      if (name === 'branch_reference_reveal') return reply(200, { id: args.p_entry_id, kind: 'secret', value: 'till-pass-1', audited: true });
       if (name === 'admin_loyalty_stats') return reply(200, { member_count: t.profiles.filter((r) => r.role === 'customer').length, points_total: t.profiles.reduce((n, r) => n + (r.loyalty_points || 0), 0) });
       return reply(200, null);
     }

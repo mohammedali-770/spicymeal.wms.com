@@ -563,6 +563,17 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 4b, delivery-close requests and reference sheets** (`src/smadesk.js`). App Branches lists the branches'
+  **Requests to close delivery** (sent from the app's console) with who asked, the reason and when the request runs
+  out. **Close delivery** accepts it, for the time asked or another (30 minutes to 24 hours), and **Decline** needs a
+  reason; both go through the app's `resolve_branch_delivery_request`, so the pause is applied as the call centre would
+  apply it. An expired request is refused with a message. The last 20 answered requests are under **Answered recently**.
+  Each branch's page has its **Reference sheet** (what its cashiers look up: notes, links, phone numbers and
+  passwords): add, edit, move and delete through the app's `admin_upsert_branch_reference` and
+  `admin_delete_branch_reference`. Passwords stay in the app's Vault: the ERP never lists them; **Show** calls the app's
+  `branch_reference_reveal` (which the app records) and hides it again after 30 seconds; editing a password means typing
+  it again. The ERP change log records every change and every Show, never a password (`sma.delivery_request_*`,
+  `sma.reference_*`).
 - **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
   **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
   shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
