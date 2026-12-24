@@ -12,7 +12,7 @@ const SOC = require('../src/social');
 const SA = require('../src/socialai');
 const WA = require('../src/whatsapp');
 
-const ENV = { INSTAGRAM_APP_ID: 'app', INSTAGRAM_APP_SECRET: 'ig-secret', INSTAGRAM_VERIFY_TOKEN: 'verify-me', GOOGLE_BUSINESS_CLIENT_ID: 'gid', GOOGLE_BUSINESS_CLIENT_SECRET: 'gsecret',
+const ENV = { INSTAGRAM_APP_ID: 'app', INSTAGRAM_APP_SECRET: 'ig-secret', INSTAGRAM_LOGIN_CONFIG_ID: 'cfg', INSTAGRAM_VERIFY_TOKEN: 'verify-me', GOOGLE_BUSINESS_CLIENT_ID: 'gid', GOOGLE_BUSINESS_CLIENT_SECRET: 'gsecret',
   SOCIAL_TOKEN_KEY: 'ab'.repeat(32), WHATSAPP_TOKEN: 'wa-token', WHATSAPP_PHONE_NUMBER_ID: '111', WHATSAPP_APP_SECRET: 'wa-secret', WHATSAPP_VERIFY_TOKEN: 'v', ANTHROPIC_API_KEY: 'test' };
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const MIN = 60e3, HOUR = 3600e3, DAY = 864e5;
@@ -79,16 +79,34 @@ test('social: Instagram sign-in keeps the token encrypted and the state works on
   const { db, admin } = setup();
   assert.throws(() => NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', {}), /not on the server/);
   const u = new URL(NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', ENV).url), state = u.searchParams.get('state');
-  const f = net({ 'oauth/access_token': { access_token: 'short', user_id: 1 }, 'ig_exchange_token': { access_token: 'long-secret', expires_in: 5184000 }, '/me?': { user_id: '901', username: 'test.shop' }, subscribed_apps: { success: true } });
+  assert.equal(u.hostname, 'www.facebook.com'); assert.equal(u.searchParams.get('config_id'), 'cfg');
+  assert.throws(() => NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', { ...ENV, INSTAGRAM_LOGIN_CONFIG_ID: '' }), /not on the server/);
+  const f = net({ 'oauth/access_token': { access_token: 'long-secret' }, assigned_instagram_accounts: { data: [{ id: '901', username: 'test.shop' }, { id: '902', username: 'test.shop2' }] }, subscribed_apps: { success: true } });
   assert.equal((await NET.finish(db, 'instagram', { code: 'c', state: 'wrong' }, { fetchImpl: f, env: ENV })).reason, 'state');
   const r = await NET.finish(db, 'instagram', { code: 'c#_', state }, { fetchImpl: f, env: ENV });
   assert.equal(r.ok, true); assert.equal(Number(r.user_id), Number(admin.id));
   const a = db.prepare("SELECT * FROM social_accounts WHERE external_id='901'").get();
   assert.ok(!a.token_enc.includes('long-secret'));
+  assert.equal(a.expires_at, null, 'the access has no end date');
   assert.equal(await NET.tokenOf(db, a, { fetchImpl: f, env: ENV }), 'long-secret');
+  assert.equal(await NET.tokenOf(db, { ...a, expires_at: ago(MIN) }, { fetchImpl: f, env: ENV }), null, 'an end date that has passed asks for a new sign-in');
+  assert.ok(db.prepare("SELECT 1 FROM social_accounts WHERE external_id='902' AND active=1").get(), 'every account that was shared is kept');
+  assert.deepEqual(f.calls.filter((c) => c.url.includes('subscribed_apps')).map((c) => new URL(c.url).pathname), ['/v27.0/901/subscribed_apps', '/v27.0/902/subscribed_apps']);
   assert.equal((await NET.finish(db, 'instagram', { code: 'c', state }, { fetchImpl: f, env: ENV })).reason, 'state', 'used once');
   await NET.disconnect(db, a.id, { fetchImpl: f, env: ENV });
   assert.equal(db.prepare('SELECT token_enc FROM social_accounts WHERE id=?').get(a.id).token_enc, null);
+});
+
+test('social: when Meta ends the access, the administrator is told once to connect again', async () => {
+  const { db, admin, ig } = setup();
+  const f = net({ '/900/media?': { status: 400, body: { error: { code: 190, message: 'Error validating access token' } } } });
+  const told = () => db.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND title='Instagram must be connected again'").get(admin.id).n;
+  await SOC.minute(db, { fetchImpl: f, env: ENV });
+  assert.match(db.prepare('SELECT last_error FROM social_accounts WHERE id=?').get(ig).last_error, /Connect again/);
+  assert.equal(Number(told()), 1);
+  db.prepare('UPDATE social_accounts SET last_sync_at=NULL WHERE id=?').run(ig);
+  await SOC.minute(db, { fetchImpl: f, env: ENV });
+  assert.equal(Number(told()), 1);
 });
 
 test('social: Google sign-in lists the places, and says when Google has not approved access', async () => {
@@ -122,7 +140,7 @@ test('social: the Instagram webhook checks the signature and stores a message on
 test('social: a person answers a chat; the echo of the answer is not a second message; 24 hours', async () => {
   const { db, mkt } = setup();
   push(db, dm('m1', 'TEST where are you?'));
-  const t = T(db), f = net({ '/me/messages': { message_id: 'out1' } });
+  const t = T(db), f = net({ '/900/messages': { message_id: 'out1' } });
   const r = await SOC.reply(db, mkt, t.id, { text: 'TEST in Riyadh' }, { fetchImpl: f, env: ENV });
   assert.equal(r.thread.status, 'ANSWERED');
   assert.deepEqual(JSON.parse(f.calls[0].body), { recipient: { id: '555' }, message: { text: 'TEST in Riyadh' } });
@@ -138,7 +156,7 @@ test('social: an answer without a clear result is kept as not confirmed and the 
   const { db, mkt } = setup();
   push(db, dm('m1', 'TEST hi'));
   const t = T(db);
-  await assert.rejects(SOC.reply(db, mkt, t.id, { text: 'TEST yes' }, { fetchImpl: net({ '/me/messages': new Error('timeout') }), env: ENV }), /Could not confirm/);
+  await assert.rejects(SOC.reply(db, mkt, t.id, { text: 'TEST yes' }, { fetchImpl: net({ '/900/messages': new Error('timeout') }), env: ENV }), /Could not confirm/);
   assert.equal(T(db).status, 'OPEN');
   const m = msgs(db, t.id).at(-1);
   assert.equal(m.status, 'FAILED');
@@ -155,7 +173,7 @@ test('social: the regular check reads comments with their replies and chats; old
     { id: 'c2', text: 'TEST nice', username: 'cust2', timestamp: ago(2 * HOUR), replies: { data: [{ id: 'r1', text: 'شكرًا', username: 'spicymeal', timestamp: ago(HOUR) }] } },
     { id: 'c3', text: 'TEST old', username: 'cust3', timestamp: ago(30 * DAY) }, { id: 'c4', text: 'ours', username: 'spicymeal', timestamp: ago(HOUR) }] } }] };
   const chats = { data: [{ id: 'cv', messages: { data: [{ id: 'd2', from: { id: '555', username: 'cust' }, to: { data: [{ id: '900' }] }, message: 'TEST two', created_time: ago(5 * MIN) }, { id: 'd1', from: { id: '900', username: 'spicymeal' }, to: { data: [{ id: '555', username: 'cust' }] }, message: 'one', created_time: ago(9 * MIN) }] } }] };
-  const f = net({ '/me/media': media, '/me/conversations': chats, '/reviews?': { reviews: [] } });
+  const f = net({ '/900/media': media, '/900/conversations': chats, '/reviews?': { reviews: [] } });
   await SOC.minute(db, { fetchImpl: f, env: ENV });
   const st = Object.fromEntries(db.prepare('SELECT external_id, status FROM social_threads').all().map((r) => [r.external_id, r.status]));
   assert.deepEqual(st, { c1: 'OPEN', c2: 'ANSWERED', c3: 'CLOSED', '900:555': 'OPEN' });
@@ -171,7 +189,7 @@ test('social: the regular check reads comments with their replies and chats; old
 test('social: comments: public answer, one private reply, hiding, and the complaints list', async () => {
   const { db, mkt, branch } = setup();
   push(db, { entry: [{ id: '900', time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value: { id: 'c1', text: 'TEST cold food', from: { id: '7', username: 'cust' }, media: { id: 'p' } } }] }] });
-  const t = T(db), f = net({ '/replies': { id: 'r1' }, '/me/messages': { message_id: 'pm1' }, 'hide=': { success: true } });
+  const t = T(db), f = net({ '/replies': { id: 'r1' }, '/900/messages': { message_id: 'pm1' }, 'hide=': { success: true } });
   SOC.update(db, mkt, t.id, { topic: 'QUALITY', branch_id: branch.id });
   const row = () => db.prepare('SELECT * FROM ig_comments WHERE source=?').get(`SOCIAL:${t.id}`);
   assert.equal(row().status, 'OPEN'); assert.equal(row().comment_text, 'TEST cold food');
@@ -256,7 +274,7 @@ test('social AI: trial: a draft waits for Send and nothing is sent; no name or n
   assert.equal(t.ai_state, 'DRAFT'); assert.equal(t.ai_draft, 'أهلًا، نعم نفتح اليوم'); assert.equal(t.status, 'OPEN'); assert.equal(f.calls.length, 0);
   const sent = JSON.stringify(calls[0]);
   assert.ok(!sent.includes('SECRETNAME') && !sent.includes('4567') && sent.includes('[number]'));
-  await SOC.reply(db, mkt, t.id, { text: t.ai_draft }, { fetchImpl: net({ '/me/messages': { message_id: 'o' } }), env: ENV });
+  await SOC.reply(db, mkt, t.id, { text: t.ai_draft }, { fetchImpl: net({ '/900/messages': { message_id: 'o' } }), env: ENV });
   assert.equal(T(db).ai_state, null); assert.equal(Number(msgs(db, t.id).at(-1).by_ai), 0);
   await SA.run(db, { env: ENV });
   assert.equal(calls.length, 1);
@@ -266,7 +284,7 @@ test('social AI: automatic: a simple question is answered, a complaint goes to a
   const { db, admin, mkt } = setup();
   aiOn(db, admin, 'AUTO');
   claude({ reply: 'أهلًا بك' });
-  const f = net({ '/me/messages': { message_id: 'o1' } });
+  const f = net({ '/900/messages': { message_id: 'o1' } });
   push(db, dm('m1', 'TEST hello'));
   assert.equal(noted(db, mkt), 0);
   await SA.run(db, { fetchImpl: f, env: ENV });
@@ -274,7 +292,7 @@ test('social AI: automatic: a simple question is answered, a complaint goes to a
   assert.equal(t.status, 'ANSWERED'); assert.equal(t.ai_state, 'SENT'); assert.equal(Number(msgs(db, t.id).at(-1).by_ai), 1); assert.equal(noted(db, mkt), 0);
   // Claude itself says "reply", but the subject is a complaint: the rule wins
   const calls = claude({ reply: 'نعتذر منك', topic: 'QUALITY' });
-  const f2 = net({ '/me/messages': { message_id: 'o2' } });
+  const f2 = net({ '/900/messages': { message_id: 'o2' } });
   push(db, dm('m2', 'TEST the food was bad', { from: '777' }));
   await SA.run(db, { fetchImpl: f2, env: ENV });
   t = T(db);
@@ -293,7 +311,7 @@ test('social AI: a made-up price, a photo, a low rating and a failure all go to 
   const { db, admin, place } = setup();
   aiOn(db, admin, 'AUTO');
   let calls = claude({ reply: 'السعر 987 ريال' });
-  const f = net({ '/me/messages': { message_id: 'x' }, '/reply': {} });
+  const f = net({ '/900/messages': { message_id: 'x' }, '/reply': {} });
   push(db, dm('m1', 'TEST price', { from: '1' }));
   await SA.run(db, { fetchImpl: f, env: ENV });
   assert.equal(T(db).ai_reason, 'NUMBER');
@@ -316,7 +334,7 @@ test('social AI: nothing is sent when a person answered or the customer wrote ag
   aiOn(db, admin, 'AUTO');
   claude(() => { push(db, dm('late', 'TEST and one more thing')); return {}; });
   push(db, dm('m1', 'TEST hi'));
-  const f = net({ '/me/messages': { message_id: 'x' } });
+  const f = net({ '/900/messages': { message_id: 'x' } });
   await SA.run(db, { fetchImpl: f, env: ENV });
   assert.equal(f.calls.length, 0); assert.equal(T(db).ai_state, 'PENDING');
   claude(() => { SOC.saveSettings(db, admin, { ai_mode: 'DRAFT' }); return {}; });

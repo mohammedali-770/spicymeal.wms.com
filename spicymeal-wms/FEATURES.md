@@ -371,7 +371,7 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   answers a chat the AI stays out of it until the chat is closed or handed back.
 - **Notices.** Marketing gets a notice when a customer needs a person, and at once for a low rating. The administrator is told
   when an account must be connected again.
-- **Connections** (administrator). Connect Instagram and Google with a sign-in, link each Google place to a branch, switch
+- **Connections** (administrator). Connect Instagram (Meta's Unified login) and Google with a sign-in, link each Google place to a branch, switch
   WhatsApp chats on, and choose the AI mode. Staff and suppliers on WhatsApp keep working as before; only unknown numbers
   come to the inbox. Setup: `deploy/VERCEL-SUPABASE.md`.
 - Not included yet: publishing posts, TikTok and Snapchat.

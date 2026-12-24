@@ -4685,6 +4685,7 @@ const AR = {
   '4. AI answers': '4. ردود الذكاء الاصطناعي',
   'the app’s number in Meta': 'رقم التطبيق في ميتا',
   'the app’s secret in Meta': 'الرمز السري للتطبيق في ميتا',
+  'the number of the login configuration in Meta': 'رقم إعداد تسجيل الدخول في ميتا',
   'a password you choose for the message address': 'كلمة سر تختارها لعنوان الرسائل',
   'Sign-in address to add in Meta': 'عنوان تسجيل الدخول لإضافته في ميتا',
   'Message address (webhook) to add in Meta': 'عنوان الرسائل (webhook) لإضافته في ميتا',
