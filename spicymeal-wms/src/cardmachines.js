@@ -24,10 +24,12 @@ const only = (u) => { if (!u || !ROLES.includes(u.role)) throw new AppError(403,
 // Where each machine is, as Ahmed listed them on 23 Dec 2026 (LazyWait branch ids). Only offered as a suggestion on the
 // machine list; nothing is compared until someone saves it. 64338518 was listed at Safwa, but up to 17 Dec 2026 its
 // settlements fill the gap in Shebaily's closings to the riyal, so it is suggested there.
+// Hala's two machines are an assumption (Ahmed, 24 Dec 2026: assume what is good): Safwa's closings hold card sales no ANB machine
+// settled, and the busier Hala machine followed Safwa's sales in October. Not proven; change it on the machine list if it is wrong.
 const UNUSED = 'UNUSED';
 const SUGGESTED = {
   '0dDRHGE1hSBZjDvgg1bN': ['64333728', '64335339', '64335871', '64338380'],               // Nasserah
-  FT4jSQkd1Bjs18Mwasdq: ['64334815', '64334887', '64336334', '64338205'],                 // Safwa
+  FT4jSQkd1Bjs18Mwasdq: ['64334815', '64334887', '64336334', '64338205', '16805948', '16805975'],   // Safwa; the last two are Hala's
   vREqCNv7pV9KqEEk1QdK: ['64333452', '64335100', '64335147', '64335340'],                 // Tarout
   DXXGvXgc2E1OGw0JCTfR: ['64334312', '64334396', '64334699', '64334842'],                 // Majedeyah
   FOlfWiFR1ExvST94Ym6t: ['64335215'],                                                     // Qudaih
