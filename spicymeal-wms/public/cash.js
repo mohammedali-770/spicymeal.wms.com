@@ -37,11 +37,18 @@ async function CashCollect(main, _p, q) {
   const deps = o.deposits.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Deposit day</th><th>Bank account</th><th>Slip</th><th class="num">Amount</th><th class="num">Handovers</th><th>By</th>${rec ? '<th></th>' : ''}</tr></thead><tbody>
     ${o.deposits.map((d) => `<tr><td class="nowrap" data-noi18n>${fmtDate(d.deposit_date)}</td><td data-noi18n>${esc(bankLabel({ name: d.bank_name, bank_name: d.bank, last4: d.last4 }))}</td><td data-noi18n>${esc(d.slip_no || '')}</td>
       <td class="num"><b>${amt(d.amount_h)}</b></td><td class="num" data-noi18n>${d.handovers}</td><td data-noi18n>${esc(d.by_name || '')}</td>${rec ? `<td><button class="btn sm ghost" data-undo-d="${d.id}">Take back</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No deposits in this period.</div>';
+  // LazyWait changed a closing after its cash was collected: shown whatever the period, until it is accepted
+  const changed = o.changed?.length ? `<div class="card"><div class="card-h"><h2>Changed in LazyWait after collection</h2></div>
+    <div class="card-b muted">The cash of these closings was collected against the old figure. If the new figure is right, use it: the difference then shows as short or over.</div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Day</th><th>Branch</th><th>Till and cashier</th><th>Received</th><th class="num">Reported then</th><th class="num">Reported now</th><th class="num">Difference</th>${o.can.accept ? '<th></th>' : ''}</tr></thead><tbody>
+      ${o.changed.map((c) => `<tr><td class="nowrap" data-noi18n>${fmtDate(c.business_date)}</td><td data-noi18n>${esc(c.branch_name)}</td><td data-noi18n>${esc([c.terminal, c.cashier].filter(Boolean).join(' · '))}</td><td class="nowrap" data-noi18n>${fmtDate(c.received_on)}</td>
+        <td class="num">${amt(c.was_h)}</td><td class="num">${amt(c.now_h)}</td><td class="num"><b>${amt(c.diff_h)}</b></td>${o.can.accept ? `<td><button class="btn sm" data-accept="${esc(c.closing_id)}">Use the new figure</button></td>` : ''}</tr>`).join('')}</tbody></table></div></div>` : '';
   main.innerHTML = head('Cash Collection', 'Each branch’s till cash: counted against what the cashiers reported, then deposited in the bank', '') + `<div class="stack">
     <div class="tiles"><div class="card tile money-t ${t.waiting_h ? 'hot' : ''}"><div class="v">${sar(t.waiting_h)}</div><div class="l">Cash still at the branches (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${sar(t.held_h)}</div><div class="l">Cash held, not in the bank yet (SAR)</div></div>
       <div class="card tile money-t ${t.short_h ? 'hot' : ''}"><div class="v">${sar(-t.short_h)}</div><div class="l">Short against the closings (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${sar(t.deposited_h)}</div><div class="l">Deposited in this period (SAR)</div></div></div>
+    ${changed}
     <h3 style="margin:12px 0 0">Cash still at the branches</h3>
     ${waiting || '<div class="card"><div class="empty">Every till closing’s cash has been received.</div></div>'}
     ${held}
@@ -70,6 +77,11 @@ async function CashCollect(main, _p, q) {
   }
   $('#cc-f', main).onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); location.hash = `${route}?${qs(v)}`; };
   main.onclick = async (e) => {
+    const ac = e.target.closest('button[data-accept]');
+    if (ac) {
+      if (!await modal({ title: 'Use the new figure?', body: 'The cash received is then compared with what LazyWait says now.', ok: 'Use the new figure' })) return;
+      return busy(ac, async () => { await api('POST', `/api/cash/closings/${encodeURIComponent(ac.dataset.accept)}/accept`); toast('Saved'); router(); });
+    }
     const b = e.target.closest('button[data-undo-h],button[data-undo-d]');
     if (!b) return;
     const h = b.dataset.undoH;

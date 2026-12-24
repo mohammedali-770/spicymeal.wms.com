@@ -14,26 +14,29 @@ import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar 
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { sar } from '@/lib/me-core';
-import { addDays, requestTotal, type Company, type OpeningInvoice, type PayableJob, type PayableReceipt, type Supplier } from '@/lib/pay-core';
+import { addDays, requestTotal, type Company, type OpeningInvoice, type PayableAsset, type PayableJob, type PayableReceipt, type PayableReturn, type Supplier } from '@/lib/pay-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
 export default function NewRequest() {
   const p = useLocalSearchParams<{ supplier_id?: string }>();
-  const { t, user } = useSession();
+  const { t, lang, user } = useSession();
   const [sid, setSid] = useState(p.supplier_id ?? '');
   const base = useQuery({ queryKey: ['pay', 'new-base'], queryFn: async () => ({ sups: await api<Supplier[]>('GET', '/api/finance/suppliers'), company: await api<Company>('GET', '/api/finance/company') }) });
   const sup = base.data?.sups.find((s) => String(s.id) === sid);
   const open = useQuery({
     queryKey: ['pay', 'payable', sid], enabled: !!sup,
-    queryFn: async () => ({ rec: await api<PayableReceipt[]>('GET', `/api/finance/payable?supplier_id=${sid}`), jobs: await api<PayableJob[]>('GET', `/api/finance/payable-jobs?supplier_id=${sid}`), old: await api<OpeningInvoice[]>('GET', `/api/finance/payable-opening?supplier_id=${sid}`) }),
+    queryFn: async () => ({ rec: await api<PayableReceipt[]>('GET', `/api/finance/payable?supplier_id=${sid}`), jobs: await api<PayableJob[]>('GET', `/api/finance/payable-jobs?supplier_id=${sid}`),
+      old: await api<OpeningInvoice[]>('GET', `/api/finance/payable-opening?supplier_id=${sid}`),
+      ...await api<{ returns: PayableReturn[]; assets: PayableAsset[] }>('GET', `/api/finance/payable-more?supplier_id=${sid}`) }),
   });
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [left, setLeft] = useState<Set<number>>(new Set()); // returns kept for a later request
   const [vat, setVat] = useState(true);
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setPicked(new Set()); setDue(sup?.payment_terms_days != null && user?.today ? addDays(user.today, sup.payment_terms_days) : ''); }, [sid, sup?.payment_terms_days, user?.today]);
+  useEffect(() => { setPicked(new Set()); setLeft(new Set()); setDue(sup?.payment_terms_days != null && user?.today ? addDays(user.today, sup.payment_terms_days) : ''); }, [sid, sup?.payment_terms_days, user?.today]);
   const release = useLeaveGuard((picked.size > 0 || !!note.trim()) && !busy, 'Leave without sending?', 'The payment request is not sent.');
   const amounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -42,10 +45,14 @@ export default function NewRequest() {
     for (const o of open.data?.old ?? []) m.set(`o${o.id}`, o.amount_h);
     return m;
   }, [open.data]);
-  const amts = (old: boolean) => [...picked].filter((k) => (k[0] === 'o') === old).map((k) => amounts.get(k) ?? 0);
-  const tot = requestTotal(amts(false), base.data?.company.vat_rate_bp ?? 0, vat, amts(true));
+  // goods returned come off the invoices; a return without a known price is credited on the website, where its amount is typed
+  const goods = [...picked].filter((k) => k[0] !== 'a' && k[0] !== 'o');
+  const returns = goods.length ? (open.data?.returns ?? []).filter((x) => x.amount_h && !left.has(x.id)) : [];
+  const equipment = (open.data?.assets ?? []).filter((a) => picked.has(`a${a.id}`)).reduce((s, a) => s + a.amount_h, 0);
+  const oldSum = [...picked].filter((k) => k[0] === 'o').reduce((s, k) => s + (amounts.get(k) ?? 0), 0);
+  const tot = requestTotal(goods.map((k) => amounts.get(k) ?? 0), base.data?.company.vat_rate_bp ?? 0, vat, returns.reduce((s, x) => s + (x.amount_h ?? 0), 0), equipment + oldSum);
   const flip = (k: string) => setPicked((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const allReady = () => setPicked(new Set([...(open.data?.rec ?? []).filter((x) => x.ready).map((x) => `r${x.id}`), ...(open.data?.jobs ?? []).filter((j) => j.ready).map((j) => `j${j.id}`), ...(open.data?.old ?? []).map((o) => `o${o.id}`)]));
+  const allReady = () => setPicked(new Set([...(open.data?.rec ?? []).filter((x) => x.ready).map((x) => `r${x.id}`), ...(open.data?.jobs ?? []).filter((j) => j.ready).map((j) => `j${j.id}`), ...(open.data?.assets ?? []).filter((a) => a.ready).map((a) => `a${a.id}`), ...(open.data?.old ?? []).map((o) => `o${o.id}`)]));
   const send = () => {
     if (!sup) return;
     Alert.alert(t('Send {n} invoice(s) to the CFO?', { n: picked.size }), `${sup.supplier_name} — SAR ${sar(tot.total)}`, [
@@ -54,7 +61,8 @@ export default function NewRequest() {
         setBusy(true);
         const ids = [...picked];
         api<{ id: number; number: string }>('POST', '/api/finance/requests', {
-          supplier_id: sup.id, receipt_ids: ids.filter((k) => k[0] === 'r').map((k) => Number(k.slice(1))), job_ids: ids.filter((k) => k[0] === 'j').map((k) => Number(k.slice(1))), opening_ids: ids.filter((k) => k[0] === 'o').map((k) => Number(k.slice(1))),
+          supplier_id: sup.id, receipt_ids: ids.filter((k) => k[0] === 'r').map((k) => Number(k.slice(1))), job_ids: ids.filter((k) => k[0] === 'j').map((k) => Number(k.slice(1))),
+          opening_ids: ids.filter((k) => k[0] === 'o').map((k) => Number(k.slice(1))), asset_ids: ids.filter((k) => k[0] === 'a').map((k) => Number(k.slice(1))), returns: returns.map((x) => ({ id: x.id })),
           add_vat: vat, due_date: due || null, notes: note,
         }).then((pr) => { release(); Alert.alert(t('{n} sent to the CFO', { n: pr.number })); router.replace({ pathname: '/pay/request/[id]', params: { id: String(pr.id) } }); })
           .catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(false));
@@ -106,6 +114,23 @@ export default function NewRequest() {
                       <T size="xs" muted>{fmtDate(o.invoice_date)}{o.due_date ? ` · ${t('Due')} ${fmtDate(o.due_date)}` : ''}</T>
                     </>))}
                     <T size="xs" muted style={{ marginTop: space.sm }}>{t('These amounts already include VAT, so no VAT is added to them.')}</T>
+                  </Card>
+                ) : null}
+                {open.data.assets.length ? (
+                  <Card title={t('Equipment bought on credit')}>
+                    {open.data.assets.map((a) => tick(`a${a.id}`, a.ready, <>
+                      <View style={os.row}><T weight="600" style={{ flex: 1 }}>{a.code} · {a.invoice_no || t('Add the invoice number first')}</T><T weight="700">{sar(a.amount_h)}</T></View>
+                      <T size="xs" muted>{a.name} · {fmtDate(a.acquired_date)} · {t('VAT included')}</T>
+                    </>))}
+                  </Card>
+                ) : null}
+                {open.data.returns.length ? (
+                  <Card title={t('Goods returned to this supplier')}>
+                    {open.data.returns.map((x) => (
+                      <Toggle key={x.id} on={!!x.amount_h && !left.has(x.id)} onChange={() => { if (x.amount_h) setLeft((o) => { const n = new Set(o); if (n.has(x.id)) n.delete(x.id); else n.add(x.id); return n; }); }}
+                        label={`${lang === 'ar' && x.item_name_ar ? x.item_name_ar : x.item_name} × ${x.quantity} · ${fmtDate(x.adj_date)} · ${x.amount_h ? `−${sar(x.amount_h)}` : t('Not priced')}`} />
+                    ))}
+                    <T size="xs" muted style={{ marginTop: space.sm }}>{t('Taken off the invoices before VAT. If the supplier credits a different amount, send this request from the website.')}</T>
                   </Card>
                 ) : null}
                 <Card bodyStyle={{ gap: space.sm }}>

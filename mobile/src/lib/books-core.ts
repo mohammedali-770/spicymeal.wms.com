@@ -169,6 +169,7 @@ export function checkPhrase(c: Check, month: string): [string, Record<string, st
   const P: Record<string, [string, string]> = {
     journals: ['{n} journal(s) waiting for the CFO', 'No journals waiting for the CFO'],
     petty: ['{n} petty cash record(s) waiting for accounts', 'No petty cash waiting'],
+    gov_fees: ['{n} government fee(s) waiting to be posted to the books', 'No government fees waiting to be posted'],
     bank: ['{n} bank line(s) not yet in the books', 'Every bank line is in the books'],
     clearing: ['Payments recorded without a known bank account', 'Every payment is tied to a bank or cash account'],
     unpriced: ['{n} delivery(ies) in {month} without prices (booked at cost price until priced)', 'Every delivery in {month} has prices'],
@@ -219,7 +220,7 @@ export interface Vat {
 export const PC_KIND: Record<string, string> = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
 export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for accounts', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
 export const PC_TITLE: Record<string, string> = { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' };
-export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number }
+export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number; last_count?: string | null }
 export interface PcMove {
   id: number; code: string; box_id: number; box_name: string; kind: string; move_date: string; amount_h: number; vat_h: number | null; book_h: number | null; status: string; description: string | null;
   category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by_name: string | null; photos: number;
