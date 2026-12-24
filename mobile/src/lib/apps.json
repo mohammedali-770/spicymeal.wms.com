@@ -538,6 +538,7 @@
     "hr/requests",
     "hr/swaps",
     "hr/people",
+    "hr/reviews",
     "hr/attendance",
     "hr/leave-setup",
     "hr/payroll",

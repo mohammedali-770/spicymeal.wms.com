@@ -5,6 +5,7 @@
 
 const HR_ST = { MANAGER: ['With the manager', 'b-SUBMITTED'], HR: ['With HR', 'b-ASSIGNED'], CFO: ['With the CFO', 'b-ASSIGNED'], APPROVED: ['Approved', 'b-RECEIVED'], REFUSED: ['Refused', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-CANCELLED'],
   DRAFT: ['Draft', 'b-DRAFT'], CHECKED: ['With the CFO', 'b-SUBMITTED'], PAID: ['Paid', 'b-RECEIVED'], PENDING: ['Waiting for HR', 'b-SUBMITTED'], ACTIVE: ['In the file', 'b-RECEIVED'], REPLACED: ['Replaced', 'b-DRAFT'], REMOVED: ['Removed', 'b-CANCELLED'],
+  W_NEW: ['Not opened yet', 'b-SUBMITTED'], W_SEEN: ['Opened, not confirmed', 'b-SUBMITTED'], W_READ: ['Read and confirmed', 'b-RECEIVED'], WITHDRAWN: ['Withdrawn', 'b-CANCELLED'],
   ASKED: ['Waiting for the colleague', 'b-SUBMITTED'], YOUR_ANSWER: ['Waiting for your answer', 'b-SUBMITTED'], ACCEPTED: ['With the manager', 'b-SUBMITTED'], COLLEAGUE_NO: ['Refused by the colleague', 'b-REJECTED'], REJECTED: ['Refused by the manager', 'b-REJECTED'], EXPIRED: ['Swap expired', 'b-REJECTED'] };
 const hrBadge = (s) => `<span class="badge ${HR_ST[s]?.[1] || ''}">${HR_ST[s]?.[0] || esc(s)}</span>`;
 const DAY_ST = { ON_TIME: ['On time', 'b-RECEIVED'], LATE: ['Late', 'b-SUBMITTED'], LEFT_EARLY: ['Left early', 'b-SUBMITTED'], EXTRA: ['Extra time', 'b-ASSIGNED'], ABSENT: ['Absent', 'b-REJECTED'], MISSING_PUNCH: ['Missing punch', 'b-REJECTED'],
@@ -381,7 +382,7 @@ async function HrPerson(main, { id }) {
   const sal = r.salaries?.[0];
   const days = (v) => (v ? v.split(',').map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') : '');
   main.innerHTML = head(`<span data-noi18n>${esc(s.name)}</span>`, `<span class="code" data-noi18n>${esc(s.staff_no)}</span> · ${esc(s.job_title || '')} · ${esc(s.place || '')}${s.status === 'LEFT' ? ' · <span class="badge b-DRAFT">Has left</span>' : ''}`,
-    `<a class="btn" href="#/hr/attendance/${s.id}">Attendance</a><a class="btn" href="#/me/leave?staff=${s.id}">Leave balance</a>${can.edit ? '<button class="btn primary" id="pedit">Edit the file</button>' : ''}`) + `<div class="stack">
+    `<a class="btn" href="#/hr/attendance/${s.id}">Attendance</a><a class="btn" href="#/me/leave?staff=${s.id}">Leave balance</a>${isHrM() && s.id !== state.me.staff_id ? `<a class="btn" href="#/hr/reviews/${s.id}">Reviews and warnings</a>` : ''}${can.edit ? '<button class="btn primary" id="pedit">Edit the file</button>' : ''}`) + `<div class="stack">
     <div class="card card-b"><div class="form-grid">
       ${hrKv('Name in Arabic', p.name_ar ? `<span data-noi18n>${esc(p.name_ar)}</span>` : '')}${hrKv('Nationality', esc(p.nationality || '') + (p.saudi ? ' <span class="badge b-RECEIVED">Saudi</span>' : ''))}${hrKv('Date of birth', p.birth_date ? fmtDate(p.birth_date) : '')}${hrKv('Gender', p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : '')}
       ${hrKv('Mobile', p.mobile ? `<span data-noi18n dir="ltr">${esc(p.mobile)}</span>` : '')}${hrKv('Emergency contact', p.emergency_name ? `<span data-noi18n>${esc(p.emergency_name)} ${esc(p.emergency_phone || '')}</span>` : '')}${hrKv('ID / Iqama number', p.id_number ? `<span data-noi18n>${esc(p.id_number)}</span>` : '')}${hrKv('Passport number', p.passport_no ? `<span data-noi18n>${esc(p.passport_no)}</span>` : '')}
@@ -694,12 +695,13 @@ async function MePayslips(main) {
 
 // ───────────────────────── my advances, letters and documents ─────────────────────────
 async function MeRequests(main) {
-  const [a, l, me] = await Promise.all([GET('/api/hr/me/advances'), GET('/api/hr/me/letters'), GET('/api/hr/people/' + state.me.staff_id)]);
+  const [a, l, me, mw] = await Promise.all([GET('/api/hr/me/advances'), GET('/api/hr/me/letters'), GET('/api/hr/people/' + state.me.staff_id), GET('/api/hr/me/warnings')]);
   main.innerHTML = head('Advances, letters and documents', '', '<button class="btn" id="madv">Ask for an advance</button><button class="btn" id="mlet">Ask for a letter</button><button class="btn" id="mdoc">Upload a renewed document</button>') + `<div class="stack">
     ${hrCard('Advances', hrTable(['Amount (SAR)', 'Months', 'Paid out', 'Still to repay (SAR)'], a.advances.map((x) => `<tr><td class="num" data-noi18n>${sar(x.amount_h)}</td><td data-noi18n>${x.months}</td><td data-noi18n>${x.paid_date ? fmtDate(x.paid_date) : '—'}</td><td class="num" data-noi18n>${sar(x.left_h)}</td></tr>`), 'No advances.'))}
     ${a.requests.length ? hrCard('Advance requests', hrTable(['Asked', 'Amount (SAR)', 'Status'], a.requests.map((x) => `<tr class="click" data-href="#/hr/requests/${x.id}"><td data-noi18n>${fmtTime(x.created_at)}</td><td class="num" data-noi18n>${sar(x.data.amount_h)}</td><td>${hrBadge(x.status)}</td></tr>`))) : ''}
     ${custodyCard(me.custody)}
     ${hrCard('Letters', hrTable(['Letter', 'Reference', 'Issued'], [...l.requests.map((x) => `<tr class="click" data-href="#/hr/requests/${x.id}"><td>${esc({ SALARY: 'Salary certificate', EMPLOYMENT: 'Employment letter', EXPERIENCE: 'Experience letter' }[x.data.kind])}</td><td>${hrBadge(x.status)}</td><td data-noi18n>${fmtTime(x.created_at)}</td></tr>`), ...l.letters.map((x) => `<tr class="click" data-href="#/hr/letters/${x.id}"><td>${esc(x.title)}</td><td class="code" data-noi18n>${esc(x.ref_no)}</td><td data-noi18n>${fmtTime(x.issued_at)}</td></tr>`)], 'No letters yet.'))}
+    ${mw.warnings.length ? hrCard('Written warnings', hrTable(['Written warning', 'Reference', 'Issued', 'Status'], mw.warnings.map((w) => `<tr class="click" data-href="#/me/warnings/${w.id}"><td>${esc(w.level_label)}</td><td class="code" data-noi18n>${esc(w.ref_no)}</td><td data-noi18n>${fmtTime(w.issued_at)}</td><td>${hrBadge(rvWarnSt(w))}</td></tr>`))) : ''}
     ${hrCard('My documents', hrTable(['Document', 'Expires', 'Status'], (me.documents || []).map((d) => `<tr><td>${esc(d.label)}</td><td data-noi18n>${d.expiry_date ? fmtDate(d.expiry_date) : '—'}${d.alert === 'EXPIRED' ? ' <span class="badge b-REJECTED">Expired</span>' : d.alert === 'SOON' ? ' <span class="badge b-SUBMITTED">Soon</span>' : ''}</td><td>${hrBadge(d.status)}</td></tr>`), 'No documents in your file yet.'))}</div>`;
   clickRows(main);
   $('#madv', main).onclick = async () => { const v = await formModal({ title: 'Ask for an advance', ok: 'Send', note: '<div class="muted" style="margin-bottom:10px">It is repaid from your salary each month, starting the month after it is paid.</div>', fields: [{ name: 'amount', label: 'Amount (SAR)', required: true }, { name: 'months', label: 'Repay over (months)', type: 'number', value: 3, required: true, attrs: 'min="1" max="24"' }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', '/api/hr/advances', { ...v, months: Number(v.months) }) }); if (v) { toast('Sent'); router(); } };
@@ -713,6 +715,86 @@ async function HrLetter(main, { id }) {
     <div data-noi18n style="white-space:pre-wrap;line-height:1.8;margin:24px 0;font-size:1.05rem">${esc(l.body)}</div>
     <div data-noi18n style="margin-top:48px">${esc(l.signatory || l.issued_by_name || '')}</div><div class="muted" data-noi18n>${l.lang === 'ar' ? 'الموارد البشرية' : 'Human Resources'}</div></div>`;
   wireExport(main, 'letter', () => []);
+}
+
+// ───────────────────────── reviews and written warnings ─────────────────────────
+// HR and the direct manager write and open them. The person sees only the warning letters addressed to them.
+const rvScore = (v) => `<b data-noi18n>${Number(v).toFixed(1)}</b>`;
+const rvPeriod = (x) => `${fmtDate(x.period_from)} – ${fmtDate(x.period_to)}`;
+const rvWarnSt = (w) => (w.status === 'WITHDRAWN' ? 'WITHDRAWN' : w.read_at ? 'W_READ' : w.seen_at ? 'W_SEEN' : 'W_NEW');
+const rvText = (t) => (t ? `<span data-noi18n>${esc(t).replace(/\n/g, '<br>')}</span>` : '');
+async function HrReviews(main, _p, query) {
+  const r = await GET('/api/hr/reviews');
+  const s = r.summary, q = (query.search || '').toLowerCase();
+  const list = r.people.filter((p) => !q || `${p.staff_no} ${p.name} ${p.name_en || ''}`.toLowerCase().includes(q));
+  main.innerHTML = head('Reviews and warnings', r.hr ? 'Performance reviews and written warnings. Only HR and the direct manager see them.' : 'Performance reviews and written warnings of your team. Only you and HR see them.') + `<div class="stack">
+    <div class="tiles">${hrTile(s.people, 'People', '#/hr/reviews')}${hrTile(s.not_reviewed, 'Not reviewed', '#/hr/reviews', s.not_reviewed)}${hrTile(s.with_warnings, 'With a written warning in the last 12 months', '#/hr/reviews', s.with_warnings)}</div>
+    ${filterForm('rvf', `<label class="f">Search<input class="input" name="search" value="${esc(query.search || '')}" placeholder="Number or name"></label>`)}
+    ${hrCard(`<span>People</span> · <span data-noi18n>${list.length}</span>`, hrTable(['Number', 'Name', 'Job title', 'Workplace', 'Last review', 'Overall score', 'Written warnings in 12 months'], list.map((p) => `<tr class="click" data-href="#/hr/reviews/${p.id}"><td class="code" data-noi18n>${esc(p.staff_no)}</td><td data-noi18n>${esc(p.name)}</td><td>${esc(p.job_title || '')}</td><td>${esc(p.place || '')}</td>
+      <td data-noi18n>${p.last_review ? rvPeriod(p.last_review) : ''}</td><td>${p.last_review ? rvScore(p.last_review.overall) : '<span class="badge b-DRAFT">Not reviewed</span>'}</td><td>${p.warnings_year ? `<span class="badge b-REJECTED" data-noi18n>${p.warnings_year}</span>` : ''}</td></tr>`), 'Nobody to show.'))}</div>`;
+  onFilter(main, 'rvf', '#/hr/reviews');
+  clickRows(main);
+}
+async function HrReviewPerson(main, { id }) {
+  const r = await GET('/api/hr/reviews/person/' + id);
+  const s = r.staff;
+  main.innerHTML = head(`<span data-noi18n>${esc(s.name)}</span>`, `<span class="code" data-noi18n>${esc(s.staff_no)}</span> · ${esc(s.job_title || '')} · ${esc(s.place || '')}${s.status === 'LEFT' ? ' · <span class="badge b-DRAFT">Has left</span>' : ''}`,
+    r.can.write ? '<button class="btn" id="rvw">Issue a written warning</button><button class="btn primary" id="rvn">New review</button>' : '') + `<div class="stack">
+    ${hrCard('Reviews', hrTable(['Period', 'Overall score', 'Written by', 'Written', ''], r.reviews.map((x) => `<tr><td data-noi18n>${rvPeriod(x)}</td><td>${rvScore(x.overall)}</td><td data-noi18n>${esc(x.by_name || '')}</td><td data-noi18n>${fmtTime(x.created_at)}</td>
+      <td><button class="btn sm" data-rv="${x.id}" data-a="open">${say('Open', 'فتح')}</button>${x.can_edit ? `<button class="btn sm" data-rv="${x.id}" data-a="edit">Change</button>` : ''}</td></tr>`), 'No reviews yet.'))}
+    ${hrCard('Written warnings', hrTable(['Reference', 'Written warning', 'Reason', 'Date of the incident', 'Issued by', 'Status'], r.warnings.map((w) => `<tr class="click" data-href="#/hr/warnings/${w.id}"><td class="code" data-noi18n>${esc(w.ref_no)}</td><td>${esc(w.level_label)}</td><td>${esc(w.reason_label)}</td>
+      <td data-noi18n>${fmtDate(w.incident_date)}</td><td data-noi18n>${esc(w.issued_by_name || '')}</td><td>${hrBadge(rvWarnSt(w))}</td></tr>`), 'No written warnings.'))}
+    ${r.views ? hrCard('Who opened these records', hrTable(['When', 'Who', 'What'], r.views.map((v) => `<tr><td data-noi18n>${fmtTime(v.at)}</td><td data-noi18n>${esc(v.by_name)}</td><td>${esc({ FILE: 'This page', REVIEW: 'A review', WARNING: 'A written warning' }[v.what] || v.what)}</td></tr>`), 'Nobody has opened them yet.')) : ''}</div>`;
+  clickRows(main);
+  const reviewForm = async (cur) => {
+    const v = await formModal({ title: cur ? 'Change the review' : 'New review', ok: 'Save', note: '<div class="muted" style="margin-bottom:10px">Score each line from 1 to 5. The person does not see the review.</div>',
+      fields: [{ name: 'period_from', label: 'Period from', type: 'date', value: cur?.period_from || r.default_period.from, required: true, attrs: `max="${r.today}"` },
+        { name: 'period_to', label: 'Period to', type: 'date', value: cur?.period_to || r.default_period.to, required: true, attrs: `max="${r.today}"` },
+        ...r.criteria.map(([k, label]) => ({ name: 's_' + k, label, options: [['', '—'], ...[5, 4, 3, 2, 1].map((n) => [n, `${n} · ${tr(r.score_words[n])}`])], value: cur?.scores[k] ?? '', required: true })),
+        { name: 'strengths', label: 'Strengths', type: 'textarea', value: cur?.strengths, full: true }, { name: 'improve', label: 'To improve', type: 'textarea', value: cur?.improve, full: true },
+        { name: 'goals', label: 'Goals for the next period', type: 'textarea', value: cur?.goals, full: true }],
+      onOpen: (form) => { for (const [k] of r.criteria) form.elements['s_' + k].setAttribute('data-noi18n', ''); },
+      save: (v) => api(cur ? 'PUT' : 'POST', cur ? `/api/hr/reviews/${cur.id}` : '/api/hr/reviews', { staff_id: s.id, period_from: v.period_from, period_to: v.period_to,
+        scores: Object.fromEntries(r.criteria.map(([k]) => [k, Number(v['s_' + k])])), strengths: v.strengths, improve: v.improve, goals: v.goals }) });
+    if (v) { toast('Saved'); router(); }
+  };
+  const rvn = $('#rvn', main), rvw = $('#rvw', main);
+  if (rvn) rvn.onclick = () => reviewForm(null);
+  if (rvw) rvw.onclick = async () => {
+    const v = await formModal({ title: 'Issue a written warning', ok: 'Issue', note: '<div class="muted" style="margin-bottom:10px">The person is told at once and reads the letter here. Only HR can withdraw a written warning.</div>',
+      fields: [{ name: 'level', label: 'Written warning', options: r.levels, value: r.next_level, required: true }, { name: 'reason_kind', label: 'Reason', options: [['', '—'], ...r.reasons], required: true },
+        { name: 'incident_date', label: 'Date of the incident', type: 'date', value: r.today, required: true, attrs: `max="${r.today}"` }, { name: 'lang', label: 'Language', options: [['en', 'English'], ['ar', 'Arabic']] },
+        { name: 'details', label: 'What happened', type: 'textarea', required: true, full: true }, { name: 'expected', label: 'What is expected from now on (optional)', type: 'textarea', full: true }],
+      save: (v) => api('POST', '/api/hr/warnings', { staff_id: s.id, ...v }) });
+    if (v) { toast(say('Issued', 'تم الإصدار')); router(); }
+  };
+  for (const b of $$('[data-rv]', main)) b.onclick = async () => {
+    const x = await GET('/api/hr/reviews/' + b.dataset.rv);
+    if (b.dataset.a === 'edit') return reviewForm(x);
+    const f = x.facts || {};
+    await dialog({ title: say('Review', 'التقييم'), ok: '', cancel: 'Close', wide: true, body: `<div class="stack"><div class="form-grid">${hrKv('Period', `<span data-noi18n>${rvPeriod(x)}</span>`)}${hrKv('Overall score', rvScore(x.overall))}${hrKv('Written by', `<span data-noi18n>${esc(x.by_name || '')}</span>`)}${hrKv('Written', `<span data-noi18n>${fmtTime(x.created_at)}</span>`)}</div>
+      ${hrTable(['What is scored', 'Score (1 to 5)'], x.lines.map((l) => `<tr><td>${esc(l.label)}</td><td><b data-noi18n>${l.score ?? ''}</b> <span class="muted">${esc(l.word || '')}</span></td></tr>`))}
+      <div class="form-grid">${hrKv('Late days in the period', `<span data-noi18n>${f.late_days ?? 0}</span>`)}${hrKv('Absent days in the period', `<span data-noi18n>${f.absent_days ?? 0}</span>`)}${hrKv('Leave days in the period', `<span data-noi18n>${f.leave_days ?? 0}</span>`)}${hrKv('Written warnings in the period', `<span data-noi18n>${f.warnings ?? 0}</span>`)}</div>
+      <div class="form-grid">${hrKv('Strengths', rvText(x.strengths))}${hrKv('To improve', rvText(x.improve))}${hrKv('Goals for the next period', rvText(x.goals))}</div></div>` });
+  };
+}
+async function HrWarning(main, { id }) {
+  const w = await GET('/api/hr/warnings/' + id);
+  main.innerHTML = head(esc(w.level_label), `<span data-noi18n>${esc(w.ref_no)}</span> · ${hrBadge(rvWarnSt(w))}`, `<button class="btn" data-print>Print / PDF</button>${w.can.withdraw ? '<button class="btn danger" id="wwd">Withdraw</button>' : ''}${w.can.read ? '<button class="btn primary" id="wrd">I have read this letter</button>' : ''}`) + `<div class="stack">
+    ${w.can.read ? '<div class="note warn no-print">Read the letter, then press “I have read this letter”. This records that you received it, not that you agree with it.</div>' : ''}
+    ${w.status === 'WITHDRAWN' ? `<div class="note warn"><span>This written warning was withdrawn.</span> <span data-noi18n>${esc(w.withdraw_reason || '')}</span></div>` : ''}
+    <div class="card card-b doc" ${w.lang === 'ar' ? 'dir="rtl"' : ''}>
+      <div class="doc-head"><div class="doc-co"><img src="/logo.png" alt=""><div><b data-noi18n>${esc(w.company)}</b></div></div><div class="doc-title"><div data-noi18n>${esc(w.ref_no)}</div><div data-noi18n>${fmtDate(w.date)}</div></div></div>
+      <div data-noi18n style="white-space:pre-wrap;line-height:1.8;margin:24px 0;font-size:1.05rem">${esc(w.body)}</div>
+      <div data-noi18n style="margin-top:48px">${esc(w.signatory || w.issued_by_name || '')}</div><div class="muted" data-noi18n>${w.lang === 'ar' ? 'الموارد البشرية' : 'Human Resources'}</div></div>
+    ${w.mine ? '' : `<div class="card card-b no-print"><div class="form-grid">${hrKv('Addressed to', `<a href="#/hr/reviews/${w.staff.id}" data-noi18n>${esc(w.staff.staff_no)} · ${esc(w.staff.name)}</a>`)}${hrKv('Issued by', `<span data-noi18n>${esc(w.issued_by_name || '')}</span>`)}${hrKv('Opened by the person', w.seen_at ? `<span data-noi18n>${fmtTime(w.seen_at)}</span>` : '<span class="muted">Not yet</span>')}${hrKv('Read and confirmed', w.read_at ? `<span data-noi18n>${fmtTime(w.read_at)}</span>` : '<span class="muted">Not yet</span>')}</div></div>`}</div>`;
+  wireExport(main, 'warning', () => []);
+  const rd = $('#wrd', main), wd = $('#wwd', main);
+  if (rd) rd.onclick = async () => { await api('POST', `/api/hr/warnings/${w.id}/read`); toast(say('Confirmed', 'تم التأكيد')); router(); };
+  if (wd) wd.onclick = async () => {
+    const v = await formModal({ title: 'Withdraw', ok: 'Withdraw', note: '<div class="muted" style="margin-bottom:10px">The letter stays on file marked as withdrawn, and the person is told.</div>', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/warnings/${w.id}/withdraw`, v) });
+    if (v) { toast('Withdrawn'); router(); }
+  };
 }
 
 // ───────────────────────── advances, end of service, documents, workplaces, phones, reports, settings ─────────────────────────
@@ -882,11 +964,11 @@ async function HrPayUpload(main) {
 // ───────────────────────── where the HR screens hang (used by app.js and launcher.js) ─────────────────────────
 // The menu depends on the person, not only on the role: anyone with a staff file gets "Me", anyone who manages
 // people gets their team, HR gets everything, accounts and the CFO get pay, the administrator gets the files.
-const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/swaps', 'hr/people', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/custody', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
+const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/swaps', 'hr/people', 'hr/reviews', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/custody', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
 const HR_ROUTES = { hr: HrHome, 'hr/board': HrBoard, 'hr/attendance/:id': HrPersonMonth, 'hr/attendance': HrAttendance, 'hr/requests': HrRequests, 'hr/requests/:id': HrRequest,
-  'hr/people': HrPeople, 'hr/people/:id': HrPerson, 'hr/leave-setup': HrLeaveSetup, 'hr/payroll': HrPayroll, 'hr/payroll/:id': HrPayrun, 'hr/pay-upload': HrPayUpload, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter,
+  'hr/people': HrPeople, 'hr/people/:id': HrPerson, 'hr/reviews': HrReviews, 'hr/reviews/:id': HrReviewPerson, 'hr/warnings/:id': HrWarning, 'hr/leave-setup': HrLeaveSetup, 'hr/payroll': HrPayroll, 'hr/payroll/:id': HrPayrun, 'hr/pay-upload': HrPayUpload, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter,
   'hr/advances': HrAdvances, 'hr/custody': HrCustody, 'hr/eosb': HrEosb, 'hr/documents': HrDocs, 'hr/sites': HrSites, 'hr/phones': HrPhones, 'hr/reports': HrReports, 'hr/settings': HrSettings };
-const ME_ROUTES = { 'me/clock': MeClock, 'me/attendance': HrPersonMonth, 'me/leave': MeLeave, 'me/swaps': MeSwaps, 'me/payslips': MePayslips, 'me/requests': MeRequests, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter, 'hr/requests/:id': HrRequest };
+const ME_ROUTES = { 'me/clock': MeClock, 'me/attendance': HrPersonMonth, 'me/leave': MeLeave, 'me/swaps': MeSwaps, 'me/payslips': MePayslips, 'me/requests': MeRequests, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter, 'me/warnings/:id': HrWarning, 'hr/requests/:id': HrRequest };
 function hrNav(me) {
   const out = [];
   if (me.staff_id) {
@@ -894,20 +976,20 @@ function hrNav(me) {
     out.push(['#/me/attendance', 'My Attendance', 'cal'], ['#/me/leave', 'My Leave', 'cal'], ['#/me/swaps', 'Shift Swaps', 'cal'], ['#/me/payslips', 'My Payslips', 'money'], ['#/me/requests', 'My Requests', 'list']);
   }
   if (me.role === 'HR_MANAGER') {
-    out.push(['#/hr/board', 'Today', 'users'], ['#/hr/requests', 'Requests', 'check'], ['#/hr/people', 'Employees', 'user'], ['#/hr/attendance', 'Attendance Months', 'lock'], ['#/hr/leave-setup', 'Leave & Holidays', 'cal'],
+    out.push(['#/hr/board', 'Today', 'users'], ['#/hr/requests', 'Requests', 'check'], ['#/hr/people', 'Employees', 'user'], ['#/hr/reviews', 'Reviews & Warnings', 'check'], ['#/hr/attendance', 'Attendance Months', 'lock'], ['#/hr/leave-setup', 'Leave & Holidays', 'cal'],
       ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
       ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/phones', 'Clock-in Phones', 'user'], ['#/hr/reports', 'HR Reports', 'report'], ['#/hr/settings', 'HR Settings', 'gear']);
     if (!me.staff_id) out.push(['#/hr/swaps', 'Shift Swaps', 'cal']);   // they approve swaps without a staff file of their own
   } else if (['ACCOUNTANT', 'CFO'].includes(me.role)) {
     out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
-    if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users']);
+    if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/reviews', 'Reviews & Warnings', 'check']);
     if (me.team_size > 0 || me.role === 'CFO') out.push(['#/hr/requests', me.role === 'CFO' ? 'Requests' : 'Team Requests', 'check']); // the CFO decides big advances
   } else if (me.role === 'ADMIN') {
     out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
     if (!me.staff_id) out.push(['#/hr/swaps', 'Shift Swaps', 'cal']);   // they approve swaps without a staff file of their own
-    if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
+    if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/reviews', 'Reviews & Warnings', 'check']);
   } else if (me.team_size > 0) {
-    out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/people', 'My Team', 'user']);
+    out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/people', 'My Team', 'user'], ['#/hr/reviews', 'Reviews & Warnings', 'check']);
   }
   return out;
 }
@@ -918,7 +1000,7 @@ function hrRoutes(me) {
 }
 /** Which menu entry lights up on an HR screen: the longest entry the address starts with. */
 function hrIsOn(path, href, nav) {
-  const alias = { 'hr/payslip': isHrM() || hrPay() ? '#/hr/payroll' : '#/me/payslips', 'hr/letters': '#/me/requests' };
+  const alias = { 'hr/payslip': isHrM() || hrPay() ? '#/hr/payroll' : '#/me/payslips', 'hr/letters': '#/me/requests', 'hr/warnings': '#/hr/reviews', 'me/warnings': '#/me/requests' };
   const parent = alias[path.split('/').slice(0, 2).join('/')];
   if (parent && nav.some((n) => n[0] === parent)) return href === parent;
   const best = nav.map((n) => n[0]).filter((h) => (h.startsWith('#/hr') || h.startsWith('#/me')) && ('#/' + path === h || ('#/' + path).startsWith(h + '/')))

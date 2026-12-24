@@ -203,7 +203,8 @@ Each person has their own login and sees only the applications and screens their
   and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
-- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
+- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text. Staff records, performance reviews
+  and written warnings are kept but not shown there.
 
 **The books (general ledger)**
 
@@ -1025,6 +1026,16 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
+- **Reviews and written warnings.** HR and a person's direct manager (nobody else, and never the person about
+  themself) write performance reviews: a period that has ended, six lines scored 1 to 5 (attendance, quality, speed,
+  teamwork, customer service, rules and hygiene), strengths, what to improve and goals. The score is the average, and
+  the late, absent and leave days of the period are taken from the clock and kept with the review. The person does not
+  see their reviews. A written warning (first, second or final; the page suggests the next one from the warnings of the
+  last 12 months) is a letter in English or Arabic with a reference number (HRW-year-number). The person is told at
+  once, reads it under My Requests and confirms reading it; the issuer is told. Only HR withdraws a warning, with a
+  reason; it stays on file and no longer counts. Every opening of a review, a warning or the person's page by anyone
+  but the person is recorded, and HR sees the list. Pages `#/hr/reviews`, `#/hr/reviews/:id`, `#/hr/warnings/:id` (and `#/me/warnings/:id` for the person);
+  tables `hr_reviews`, `hr_warnings`, `hr_record_views`.
 - **Reports.** Headcount, payroll cost, attendance and leave.
 
 ## Messages, requests and the calendar
