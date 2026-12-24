@@ -270,6 +270,15 @@ Each person has their own login and sees only the applications and screens their
   The CFO and administrator also see the payments against the app's orders in LazyWait: payments without an order, orders
   marked as paid online that Moyasar has not paid out, and cancelled orders whose money was not given back. Customer names,
   phones and emails in Moyasar's list are never sent or kept. Nothing is booked from it.
+- **Money Received (accounts, CFO, administrator).** One page for a month that follows each way customers pay from the sale
+  to the bank: ANB card machines, Hala, the LazyWait app (Moyasar), Locate and cash. For each: what the tills say, what the
+  provider says customers paid, the fees, what should arrive, what reached the bank and what is still to arrive, with where
+  it is waiting (at a branch, with the cash collector, in our Hala account, transferred but not seen at the bank). The
+  transfers of Hala, Moyasar and Locate and the cash deposits are found on the bank statement by their amount. ANB does not
+  list its transfers, so its bank lines are placed by a person, once by hand or from then on by words that are always in
+  them. The CFO or administrator can set ANB's fee, which its report does not show. Excel export. Nothing is booked from it.
+  A transfer is marked "Not seen at the bank" only when the statements of all our active accounts have gone past its day.
+  The same page is in the phone app.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
