@@ -138,6 +138,16 @@ test('Urgent message: it ends by itself, and the screens are told only when one 
   U.send(db, mkt, { kind: 'TEXT', body: 'One more', minutes: 15, everywhere: true }, { nowMs: t0 + 16 * MIN });
 });
 
+test('Urgent message: one that still shows stays in the list, however many newer ones have ended', () => {
+  const { db, mkt, branches, screen } = setup();
+  const s = screen(branches[0]);
+  const long = U.send(db, mkt, { kind: 'TEXT', title: 'All day', minutes: 1440, screen_ids: [s.id] });
+  for (let n = 0; n < 61; n += 1) U.stop(db, mkt, U.send(db, mkt, { kind: 'TEXT', title: `Short ${n}`, minutes: 15, screen_ids: [s.id] }).id);
+  const l = U.list(db, mkt);
+  assert.ok(l.showing.some((u) => u.id === long.id));
+  assert.equal(l.ended[0].title, 'Short 60', 'the ended ones are listed newest first');
+});
+
 test('Urgent message: what the players get (a text, a picture as a playlist of one, a playlist), and files in use are kept', async () => {
   const { db, mkt, branches, screen, playlist, row, upload } = setup();
   const pic = await upload('TEST notice', 'image/png', PNG), menu = await upload('TEST menu', 'image/png', PNG);
