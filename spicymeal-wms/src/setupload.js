@@ -138,15 +138,17 @@ function planRecurring(db, rows) {
     if (!c) throw bad(`There is no expense category called "${plain(r.category).slice(0, 60)}"`);
     const payee = text(plain(r.payee), 'Paid to', 200, true), sup = sups.get(key(payee));
     const centers = readCenters(byCode, r.cost_centers), amount_h = readAmount(r.amount), f = readFrequency(r.frequency);
-    const spread = readYes(r.spread), left_h = plain(r.prepaid) && !/^0+(\.0+)?$/.test(plain(r.prepaid)) ? readAmount(r.prepaid) : 0;
+    const spread = readYes(r.spread), vat_included = readYes(r.vat_included) || false, left_h = plain(r.prepaid) && !/^0+(\.0+)?$/.test(plain(r.prepaid)) ? readAmount(r.prepaid) : 0;
     const start_date = readDate(r.start_date, 'next due date');
     if (!start_date) throw bad('The next due date is missing');
-    const b = { name, category_id: c.parent_id || c.id, subcategory_id: c.parent_id ? c.id : null, supplier_id: sup?.id ?? null, beneficiary: sup ? null : payee, supplier_reference: plain(r.reference), payment_type: 'FIXED', ...f,
+    // the file says what is still to pay: a date that passed while it waited to be loaded is created too, never dropped
+    if (start_date < S.addDays(S.today(), -92)) throw bad('The next due date is more than 3 months ago. Write the next date that is not paid yet');
+    const b = { name, backfill: true, category_id: c.parent_id || c.id, subcategory_id: c.parent_id ? c.id : null, supplier_id: sup?.id ?? null, beneficiary: sup ? null : payee, supplier_reference: plain(r.reference), payment_type: 'FIXED', ...f,
       expected_amount: (amount_h / 100).toFixed(2), start_date, end_date: readDate(r.end_date, 'last date'), cost_center_id: centers.length === 1 ? centers[0].cost_center_id : null, payment_method: readMethod(r.method), notes: plain(r.notes),
-      spread: spread ?? RC.internal.longPeriod(f), prepaid_amount: left_h ? (left_h / 100).toFixed(2) : '', prepaid_from: readDate(r.prepaid_from, 'date the books start from'), prepaid_until: readDate(r.prepaid_until, 'date it is paid up to') };
+      vat_included, spread: spread ?? RC.internal.longPeriod(f), prepaid_amount: left_h ? (left_h / 100).toFixed(2) : '', prepaid_from: readDate(r.prepaid_from, 'date the books start from'), prepaid_until: readDate(r.prepaid_until, 'date it is paid up to') };
     const d = RC.internal.readDefinition(db, b, null); // every check the form has
     return { action: 'ADD', body: b, split: centers.length > 1 ? centers : null, centers: centers.map(({ code, name: n, percent_bp }) => ({ code, name: n, percent_bp })),
-      show: { payee, supplier: !!sup, category_en: c.name_en, category_ar: c.name_ar, amount_h, frequency: d.frequency, interval_count: d.interval_count, interval_unit: d.interval_unit, start_date, spread: d.spread, prepaid_h: d.prepaid_h, prepaid_until: d.prepaid_until } };
+      show: { payee, supplier: !!sup, category_en: c.name_en, category_ar: c.name_ar, amount_h, frequency: d.frequency, interval_count: d.interval_count, interval_unit: d.interval_unit, start_date, vat_included: d.vat_included, spread: d.spread, prepaid_h: d.prepaid_h, prepaid_until: d.prepaid_until } };
   });
 }
 function importRecurring(db, user, body) {

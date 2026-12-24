@@ -81,12 +81,13 @@ async function RecurringForm(main, { id }) {
         <label class="f">Last date (optional)<input class="input" type="date" name="end_date" value="${v.end_date || ''}"></label>
         <label class="f">Cost center<select class="input" name="cost_center_id"><option value="">${ccs.length ? 'Not set' : 'No cost centers imported yet'}</option>${ccs.map((c) => `<option value="${c.id}" ${c.id === v.cost_center_id ? 'selected' : ''} data-noi18n>${esc(ccLabel(c))}</option>`).join('')}</select></label>
         <label class="f">Payment method<select class="input" name="payment_method">${o.methods.map((m) => opt(m, RC_METHOD[m], v.payment_method)).join('')}</select></label>
+        <label class="full row" style="gap:8px;align-items:center"><input type="checkbox" name="vat_included" ${v.vat_included ? 'checked' : ''}> <span>The amount includes VAT (it is claimed once the tax invoice is recorded)</span></label>
         <label class="full long row" style="gap:8px;align-items:center"><input type="checkbox" name="spread" ${v.spread ? 'checked' : ''}> <span>Spread the cost over the months it covers (each month’s profit then carries its own share)</span></label>
         <details class="full" ${v.prepaid_h ? 'open' : ''}><summary>Already paid when the books started</summary><div class="form-grid" style="margin-top:10px">
           <label class="f">Already paid, not used yet (SAR)<input class="input" name="prepaid_amount" inputmode="decimal" value="${sarIn(v.prepaid_h)}"></label>
           <label class="f">As at (the day before the books start)<input class="input" type="date" name="prepaid_from" value="${v.prepaid_from || ''}"></label>
           <label class="f">Paid up to<input class="input" type="date" name="prepaid_until" value="${v.prepaid_until || ''}"></label></div>
-          <div class="muted">It enters the books as a prepaid expense, then becomes a cost month by month. Do not also put it in an opening journal.</div></details>
+          <div class="muted">It enters the books as a prepaid expense, then becomes a cost month by month. Do not also put it in an opening journal.</div><div class="muted">If its VAT was already claimed, enter the amount without VAT.</div></details>
         <label class="f full">Description<input class="input" name="description" maxlength="500" value="${esc(v.description || '')}"></label>
         <label class="f full">Notes<textarea class="input" name="notes" rows="2" maxlength="1000">${esc(v.notes || '')}</textarea></label>
         ${asks ? '<label class="f full">Reason for the change (the CFO sees this)<input class="input" name="reason" maxlength="300" required></label>' : ''}
@@ -119,7 +120,7 @@ async function RecurringForm(main, { id }) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(f));
     if (locked) Object.assign(body, { frequency: d.frequency, interval_count: d.interval_count, interval_unit: d.interval_unit, start_date: d.start_date });
-    body.backfill = body.backfill === 'on'; body.spread = body.spread === 'on';
+    body.backfill = body.backfill === 'on'; body.spread = body.spread === 'on'; body.vat_included = body.vat_included === 'on';
     await busy($('button.primary', f), async () => {
       const r = await api(d ? 'PUT' : 'POST', '/api/recurring' + (d ? '/' + d.id : ''), body);
       state.dirty = false; toast(r.request_id ? 'Sent to the CFO for approval' : d && !r.changed ? 'Nothing was changed' : d ? 'Saved' : 'Recurring payment added'); location.hash = `#/recurring/${r.id}`;
@@ -162,6 +163,7 @@ async function RecurringDetail(main, { id }) {
       ${kv('Payment method', RC_METHOD[d.payment_method])}
       ${kv('Account / contract number', d.supplier_reference ? `<span data-noi18n>${esc(d.supplier_reference)}</span>` : '')}
       ${kv('Expected each month (SAR)', sar(d.monthly_h))}
+      ${d.vat_included ? kv('VAT', 'Included in the amount') : ''}
       ${d.spread ? kv('Cost in the books', 'Spread over the months it covers') : ''}
       ${d.prepaid_h ? kv('Already paid when the books started', `<b data-noi18n>SAR ${sar(d.prepaid_h)}</b> <span>up to</span> <span data-noi18n>${fmtDate(d.prepaid_until)}</span>`) : ''}
       ${d.description ? `<div class="full">${kv('Description', esc(d.description))}</div>` : ''}${d.notes ? `<div class="full">${kv('Notes', esc(d.notes))}</div>` : ''}
@@ -314,10 +316,10 @@ const CR_TYPE = { ADJUSTMENT: 'Adjust the amount', PAYMENT_REVERSAL: 'Reverse a 
 const RC_FIELD = { name: 'Payment name', category_id: 'Category', subcategory_id: 'Subcategory', supplier_id: 'Paid to (supplier)', beneficiary: 'Paid to (name)', supplier_reference: 'Account / contract number',
   description: 'Description', payment_type: 'Type', frequency: 'How often', interval_count: 'Every', interval_unit: 'Unit', expected_amount_h: 'Amount (SAR)', start_date: 'First due date', end_date: 'Last date',
   cost_center_id: 'Cost center', payment_method: 'Payment method', notes: 'Notes',
-  spread: 'Spread over its months', prepaid_h: 'Already paid, not used yet (SAR)', prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to' };
+  vat_included: 'Includes VAT', spread: 'Spread over its months', prepaid_h: 'Already paid, not used yet (SAR)', prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to' };
 const crVal = (k, v) => (v == null || v === '' ? '<span class="muted">—</span>' : k === 'expected_amount_h' || k === 'prepaid_h' ? `<span data-noi18n>SAR&nbsp;${sar(v)}</span>` : k === 'payment_type' ? rcType(v)
   : k === 'frequency' ? RC_FREQ[v] || esc(v) : k === 'payment_method' ? RC_METHOD[v] || esc(v) : k === 'interval_unit' ? ({ day: 'Days', week: 'Weeks', month: 'Months' })[v] || esc(v)
-  : k === 'spread' ? (v ? 'Yes' : 'No') : ['start_date', 'end_date', 'prepaid_from', 'prepaid_until'].includes(k) ? fmtDate(v) : typeof v === 'object' ? catName(v.en, v.ar) : `<span data-noi18n>${esc(v)}</span>`);
+  : k === 'spread' || k === 'vat_included' ? (v ? 'Yes' : 'No') : ['start_date', 'end_date', 'prepaid_from', 'prepaid_until'].includes(k) ? fmtDate(v) : typeof v === 'object' ? catName(v.en, v.ar) : `<span data-noi18n>${esc(v)}</span>`);
 const crSplit = (rows) => (rows.length ? `<span data-noi18n>${rows.map((r) => `${esc(r.code)} ${pct(r.percent_bp)}`).join(' · ')}</span>` : '<span>No split (one cost center)</span>');
 const ARROW = '<span class="arr" aria-hidden="true">→</span>';
 const CR_STATUS = { PENDING: ['Waiting for CFO', 'b-SUBMITTED'], APPROVED: ['Approved', 'b-RECEIVED'], REJECTED: ['Rejected', 'b-REJECTED'], WITHDRAWN: ['Withdrawn', 'b-DRAFT'] };
@@ -412,11 +414,13 @@ async function DuePaymentDetail(main, { id }) {
       ${kv(o.allocation.rows.length > 1 ? 'Cost centers' : 'Cost center', o.allocation.rows.length ? `<span data-noi18n>${esc(o.allocation.rows.length > 1 ? o.allocation.rows.map((r) => r.code).join(' · ') : ccLabel(o.allocation.rows[0]))}</span>` : '')}
       ${kv('Payment method', RC_METHOD[o.payment_method])}
       ${o.notes ? `<div class="full">${kv('Notes', esc(o.notes))}</div>` : ''}</div></div>
+    ${o.vat_inside_h && !o.vat_claimed_h ? `<div class="note"><span>VAT inside this amount</span>: <b data-noi18n>SAR ${sar(o.vat_inside_h)}</b>. <span>Record the tax invoice to claim it. Until then the full amount is a cost.</span></div>` : ''}
     ${sameNumber(o.same_number)}
     <div class="card"><div class="card-h"><h2>Invoice</h2>${o.has_invoice && o.can_edit && !o.cancelled && !o.paid_h && !o.adjust_h ? '<button class="btn sm danger no-print" id="invx">Remove the invoice</button>' : ''}</div>
       ${o.has_invoice ? `<div class="card-b doc"><div class="form-grid">
         ${kv('Invoice number', o.invoice_no ? `<b data-noi18n>${esc(o.invoice_no)}</b>` : '')}${kv('Invoice date', o.invoice_date ? fmtDate(o.invoice_date) : '')}
         ${kv('Invoice amount (SAR)', `<b>${sar(o.actual_amount_h)}</b>`)}${kv('Expected was (SAR)', sar(o.expected_amount_h))}
+        ${o.invoice_vat_h ? `${kv('VAT claimed (SAR)', `<b>${sar(o.vat_claimed_h)}</b>`)}${kv('Seller’s VAT number', `<span data-noi18n>${esc(o.invoice_vat_no)}</span>`)}` : ''}
         ${kv('Recorded by', `${esc(o.invoice_by_name || '')}<div class="muted">${fmtTime(o.invoice_at)}</div>`)}
         ${o.invoice_notes ? `<div class="full">${kv('Notes', esc(o.invoice_notes))}</div>` : ''}</div>
         ${o.invoice_dup_reason ? `<div class="note warn" style="margin-top:12px"><b>This invoice number is also used elsewhere.</b> <span>Accepted by the CFO</span>: ${esc(o.invoice_dup_reason)}</div>` : ''}</div>`
@@ -451,6 +455,8 @@ async function DuePaymentDetail(main, { id }) {
     const val = await formModal({ title: o.has_invoice ? 'Change the invoice' : 'Record the invoice', fields: [
       { name: 'amount', label: 'Invoice amount (SAR)', value: sarIn(o.actual_amount_h ?? (o.payment_type === 'FIXED' ? o.expected_amount_h : null)), required: true, attrs: 'inputmode="decimal"' },
       { name: 'invoice_no', label: 'Invoice number', value: o.invoice_no || '', attrs: 'maxlength="60"' }, { name: 'invoice_date', label: 'Invoice date', type: 'date', value: o.invoice_date || '', attrs: `max="${o.today}"` },
+      { name: 'vat_amount', label: 'VAT inside the amount (SAR), only with a tax invoice', value: sarIn(o.invoice_vat_h), attrs: `inputmode="decimal"${o.vat_inside_h ? ` placeholder="${sarIn(o.vat_inside_h)}"` : ''}` },
+      { name: 'seller_vat_no', label: 'Seller’s VAT number', value: o.seller_vat_no || '', attrs: 'inputmode="numeric" maxlength="15"' },
       { name: 'invoice_notes', label: 'Notes', value: o.invoice_notes || '', full: true }],
       save: async (v) => ((await sendDupAware('PUT', `/api/due-payments/${o.id}/invoice`, v)) ? undefined : false) });
     if (val) done('Invoice saved');

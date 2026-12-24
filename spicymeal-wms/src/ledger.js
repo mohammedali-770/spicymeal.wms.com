@@ -504,10 +504,12 @@ function buildRecurring(ctx) {
     if (!o.cancelled && when <= t && o.payable_h > 0) {
       const a = AL.resolve(o, m);
       const d = defs.get(o.recurring_payment_id), acc = ctx.expAccount(d.subcategory_id ?? o.category_id);
-      const lines = a.slices.filter((x) => x.expense_h).map((x) => ({ a: acc, v: x.expense_h, cc: x.cost_center_id, b: x.cost_center_id ? ccBranch.get(x.cost_center_id) : null }));
+      const slices = a.slices.filter((x) => x.expense_h), vat = o.vat_claimed_h, net = o.payable_h - vat; // VAT on a recorded tax invoice is claimed, not a cost
+      const share = vat ? AL.distribute(net, slices.map((x) => x.expense_h)) : slices.map((x) => x.expense_h);
+      const lines = slices.map((x, i) => ({ a: acc, v: share[i], cc: x.cost_center_id, b: x.cost_center_id ? ccBranch.get(x.cost_center_id) : null }));
       const spread = d.spread && o.origin === 'SCHEDULE';
       ctx.add({ source: `RO:${o.id}`, date: when, ref: o.code || `Due payment #${o.id}`, memo: `${o.name} — ${o.period_key}${o.estimated ? ' (estimate until the bill is entered)' : ''}`,
-        lines: [...(spread ? [{ a: ctx.acc('PREPAID'), v: o.payable_h }] : lines), { a: ctx.acc('AP_BILLS'), v: -o.payable_h, p: party }] });
+        lines: [...(spread ? [{ a: ctx.acc('PREPAID'), v: net }] : lines), ...(vat ? [{ a: ctx.acc('VAT_INPUT'), v: vat, vb: 'PURCHASES', base: net }] : []), { a: ctx.acc('AP_BILLS'), v: -o.payable_h, p: party }] });
       if (spread) release(`ROS:${o.id}`, o.name, RC.internal.periodCovered(d, o.scheduled_date), when, lines);
     }
   }

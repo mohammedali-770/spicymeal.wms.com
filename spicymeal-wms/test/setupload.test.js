@@ -111,3 +111,38 @@ test('months covered: a part month counts as its share of days, and the shares a
   assert.deepEqual([m.length, m[0].weight, m[1].weight, m[6].weight], [7, 16 / 31, 1, 15 / 31]);
   assert.deepEqual(periodCovered({ frequency: 'CUSTOM', interval_count: 354, interval_unit: 'day', start_date: '2027-01-24' }, '2027-01-24'), ['2027-01-24', '2028-01-12']);
 });
+
+test('VAT inside a rent: a cost until its tax invoice is recorded, then claimed, also when the rent is spread and split', () => {
+  const { db, acc, cfo, lines, bal } = setup();
+  const start = first(-1), seller = '300000000000003';
+  SUL.importRecurring(db, cfo, { rows: [rent({ name: 'TEST with VAT', amount: '6900', start_date: start, cost_centers: 'B04 50%; ADM 50%', vat_included: 'نعم' })], commit: true });
+  const rp = db.prepare('SELECT * FROM recurring_payments').get();
+  assert.equal(rp.vat_included, 1);
+  const def = { ...rp, expected_amount: '6900', prepaid_amount: '', vat_included: undefined, notes: 'TEST' };
+  RC.updateRecurring(db, cfo, rp.id, def);
+  assert.equal(db.prepare('SELECT vat_included v FROM recurring_payments').get().v, 1, 'a phone app that does not know the field leaves it');
+  const o = db.prepare('SELECT id, due_date FROM payment_occurrences ORDER BY due_date').get();
+  assert.equal(o.due_date, start, 'a date that passed before the file was loaded is still to pay');
+  assert.match(SUL.importRecurring(db, cfo, { rows: [rent({ name: 'TEST old', start_date: first(-5) })] }).rows[0].error, /3 months ago/);
+  assert.equal(RC.getOccurrence(db, acc, o.id).vat_inside_h, 90000);
+  assert.equal(bal('VAT_INPUT'), 0, 'nothing is claimed without a tax invoice');
+  const inv = { amount: '6900', invoice_no: 'TEST-1', invoice_date: start, vat_amount: '900', seller_vat_no: seller };
+  assert.throws(() => RC.saveInvoice(db, acc, o.id, { ...inv, invoice_no: '' }), /number and date/);
+  assert.throws(() => RC.saveInvoice(db, acc, o.id, { ...inv, invoice_date: '' }), /number and date/);
+  assert.throws(() => RC.saveInvoice(db, acc, o.id, { ...inv, seller_vat_no: '123' }), /15 digits/);
+  assert.throws(() => RC.saveInvoice(db, acc, o.id, { ...inv, vat_amount: '1035' }), /more than the VAT rate/);
+  RC.saveInvoice(db, acc, o.id, inv);
+  assert.deepEqual(lines('RO:%').map((l) => [l.k, l.v]), [['PREPAID', 600000], ['VAT_INPUT', 90000], ['AP_BILLS', -690000]]);
+  assert.deepEqual(lines('ROS:%').filter((l) => l.v > 0).slice(0, 2).map((l) => l.v), [50000, 50000], 'each month carries its share without VAT');
+  const f = require('../src/vat').vatReturn(db, cfo, { from: start, to: T }).figures;
+  assert.deepEqual([f.purch_std_base_h, f.purch_std_vat_h], [600000, 90000]);
+  // an older phone app changes only the note; a credit note takes its part of the VAT back; without the invoice the VAT goes again
+  RC.saveInvoice(db, acc, o.id, { amount: '6900', invoice_no: 'TEST-1', invoice_date: start, invoice_notes: 'TEST' });
+  assert.equal(bal('VAT_INPUT'), 90000);
+  assert.equal(RC.getOccurrence(db, acc, o.id).seller_vat_no, seller);
+  RC.saveInvoice(db, acc, o.id, { ...inv, vat_amount: '' });
+  assert.equal(bal('VAT_INPUT'), 0);
+  RC.saveInvoice(db, acc, o.id, inv);
+  db.prepare('INSERT INTO occurrence_adjustments (occurrence_id, amount_h, reason, requested_by, approved_by, approved_at) VALUES (?,?,?,?,?,?)').run(o.id, -69000, 'TEST credit note', acc.id, cfo.id, S.now());
+  assert.equal(bal('VAT_INPUT'), 81000);
+});

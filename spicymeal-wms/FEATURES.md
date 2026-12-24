@@ -460,6 +460,9 @@ Marketing → Menu Screens.
   prepaid expense and each month's profit carries its own share, booked at the month's end. New payments of this kind start
   ticked; payments that were already here stay as they were. What was already paid when the books started is entered on the
   payment, with the date it is paid up to, and becomes a cost the same way.
+- **VAT inside rents and bills.** A recurring payment can be marked as including VAT. The full amount stays a cost until
+  the tax invoice is recorded on the due payment (its number, date, VAT and the seller's VAT number). The VAT then goes to
+  the VAT return as a purchase, and only the amount without VAT is a cost.
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
 - **Invoices and duplicate warnings.** A repeated invoice number or a repeated payment is stopped. Only the CFO

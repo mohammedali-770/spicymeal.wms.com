@@ -14,6 +14,7 @@ const SU_RC = {
   prepaid_until: ['Paid up to', 'مدفوع حتى'],
   prepaid: ['Already paid, not used yet (SAR)', 'مدفوع ولم يُستهلك بعد (ريال)'],
   spread: ['Spread over its months', 'توزيع على أشهره'],
+  vat_included: ['Includes VAT', 'يشمل الضريبة'],
   start_date: ['Next due date', 'First due date', 'تاريخ الاستحقاق القادم', 'تاريخ أول استحقاق'],
   end_date: ['Last date', 'التاريخ الأخير'],
   frequency: ['How often', 'كل كم', 'التكرار'],
@@ -26,7 +27,7 @@ const SU_RC = {
   notes: ['Notes', 'ملاحظات'],
   name: ['Payment name', 'اسم الدفعة'],
 };
-const SU_RC_LABEL = { name: 'Payment name', payee: 'Paid to', category: 'Category', amount: 'Amount (SAR)', frequency: 'How often', start_date: 'Next due date', cost_centers: 'Cost center', spread: 'Spread over its months', prepaid: 'Already paid, not used yet (SAR)',
+const SU_RC_LABEL = { name: 'Payment name', payee: 'Paid to', category: 'Category', amount: 'Amount (SAR)', frequency: 'How often', start_date: 'Next due date', cost_centers: 'Cost center', vat_included: 'Includes VAT', spread: 'Spread over its months', prepaid: 'Already paid, not used yet (SAR)',
   prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to', reference: 'Account / contract number', method: 'Payment method', end_date: 'Last date', notes: 'Notes' };
 const SU_ACT = { ADD: ['New', 'b-RECEIVED'], UPDATE: ['Will change', 'b-SUBMITTED'], SAME: ['Already here', 'b-DRAFT'], PROBLEM: ['Has a problem', 'b-REJECTED'] };
 
@@ -82,7 +83,7 @@ async function RecurringImport(main) {
     heads: '<th>Payment</th><th>Paid to</th><th>Cost center</th><th>How often</th><th>Next due date</th><th class="num">Amount (SAR)</th><th class="num">Already paid, not used yet (SAR)</th>',
     detail: (x) => { const s = x.show; return `<td data-noi18n><b>${esc(x.name || '—')}</b>${x.code ? ` <span class="code">${esc(x.code)}</span>` : ''}</td>${s ? `<td>${slText(s.payee)}<div class="muted">${catName(s.category_en, s.category_ar)}</div></td>
       <td>${x.centers.map((c) => `<div data-noi18n>${esc(ccLabel(c))}${x.centers.length > 1 ? ` <b>${pct(c.percent_bp)}</b>` : ''}</div>`).join('') || '<span class="muted">Not set</span>'}</td>
-      <td>${rcFreq(s)}${s.spread ? '<div class="muted">Cost spread over its months</div>' : ''}</td><td>${fmtDate(s.start_date)}</td><td class="num"><b>${sar(s.amount_h)}</b></td><td class="num">${s.prepaid_h ? `${sar(s.prepaid_h)}<div class="muted"><span>up to</span> <span data-noi18n>${fmtDate(s.prepaid_until)}</span></div>` : '—'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td class="num">—</td><td class="num">—</td>'}`; },
+      <td>${rcFreq(s)}${s.spread ? '<div class="muted">Cost spread over its months</div>' : ''}</td><td>${fmtDate(s.start_date)}</td><td class="num"><b>${sar(s.amount_h)}</b>${s.vat_included ? '<div class="muted">Includes VAT</div>' : ''}</td><td class="num">${s.prepaid_h ? `${sar(s.prepaid_h)}<div class="muted"><span>up to</span> <span data-noi18n>${fmtDate(s.prepaid_until)}</span></div>` : '—'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td class="num">—</td><td class="num">—</td>'}`; },
     ask: async (r) => { if (!r.needs_approval) return {}; const reason = await modal({ title: 'Send these payments to the CFO?', body: 'Each one waits for the CFO’s approval. No due payment is created until then.', ok: 'Send to the CFO', input: 'Reason' }); return reason ? { reason } : null; },
     done: (r) => { toast(r.needs_approval ? 'Sent to the CFO for approval' : `${r.counts.ADD} recurring payments added`); location.hash = r.needs_approval ? '#/recurring?status=approval' : '#/recurring'; } });
 }

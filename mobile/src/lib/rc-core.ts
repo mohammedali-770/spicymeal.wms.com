@@ -20,7 +20,7 @@ export const RC_TABS: [string, string][] = [['active', 'Active'], ['inactive', '
 export const DUE_TABS: [string, string][] = [['OPEN', 'Still to pay'], ['OVERDUE', 'Overdue'], ['PAID', 'Paid'], ['CANCELLED', 'Cancelled'], ['ALL', 'All']];
 export const RC_FIELD: Record<string, string> = {
   name: 'Payment name', category_id: 'Category', subcategory_id: 'Subcategory', supplier_id: 'Paid to (supplier)', beneficiary: 'Paid to (name)', supplier_reference: 'Account / contract number',
-  spread: 'Spread over its months', prepaid_h: 'Already paid, not used yet (SAR)', prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to',
+  vat_included: 'Includes VAT', spread: 'Spread over its months', prepaid_h: 'Already paid, not used yet (SAR)', prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to',
   description: 'Description', payment_type: 'Type', frequency: 'How often', interval_count: 'Every', interval_unit: 'Unit', expected_amount_h: 'Amount (SAR)', start_date: 'First due date', end_date: 'Last date',
   cost_center_id: 'Cost center', payment_method: 'Payment method', notes: 'Notes',
 };
@@ -61,6 +61,7 @@ export interface Rc extends RcRow {
 }
 export interface OccDetail extends Occ {
   invoice_no: string | null; invoice_date: string | null; invoice_notes: string | null; invoice_by_name: string | null; invoice_at: string | null; invoice_dup_reason: string | null; cancel_reason: string | null;
+  invoice_vat_h: number | null; invoice_vat_no: string | null; seller_vat_no: string | null; vat_inside_h: number; vat_claimed_h: number;
   payments: { id: number; paid_date: string; amount_h: number; method: string; reference: string | null; note: string | null; by_name: string; recorded_at: string; reversed_at: string | null; reversed_by_name: string | null; reverse_reason: string | null; dup_reason: string | null; bank_code?: string | null; bank_line_id?: number | null }[];
   adjustments: { amount_h: number; reason: string; requested_by_name: string; approved_by_name: string; approved_at: string }[];
   requests: Cr[]; files: FinFile[]; can_edit: boolean; can_reverse: boolean; can_decide: boolean; can_request: boolean; today: string;
@@ -96,7 +97,7 @@ export function crDetail(q: Cr, t: (p: string, v?: Record<string, string | numbe
 }
 function crVal(k: string, v: unknown, t: (p: string) => string, sar: (h: number) => string, fmtDate: (d: string) => string): string {
   if (v == null || v === '') return '—';
-  if (k === 'spread') return t(v ? 'Yes' : 'No');
+  if (k === 'spread' || k === 'vat_included') return t(v ? 'Yes' : 'No');
   if (k === 'expected_amount_h' || k === 'prepaid_h') return `SAR ${sar(Number(v))}`;
   if (k === 'payment_type') return t(rcType(String(v)));
   if (k === 'frequency') return t(RC_FREQ[String(v)] ?? String(v));

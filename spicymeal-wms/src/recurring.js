@@ -301,7 +301,7 @@ function keepPaidSplits(db, occId = null) {
 const hasHistory = (db, rid) => !!db.prepare(`SELECT 1 FROM payment_occurrences o WHERE o.recurring_payment_id=? AND (o.actual_amount_h IS NOT NULL OR EXISTS (SELECT 1 FROM occurrence_payments p WHERE p.occurrence_id=o.id)) LIMIT 1`).get(rid);
 
 // ───────────────────────── occurrences: reading ─────────────────────────
-const OCC_SELECT = `SELECT o.*, rp.code AS rp_code, rp.name, rp.payment_type, rp.payment_method, rp.frequency, rp.supplier_id, rp.active AS rp_active, rp.cost_center_id, rp.category_id,
+const OCC_SELECT = `SELECT o.*, rp.code AS rp_code, rp.name, rp.payment_type, rp.payment_method, rp.frequency, rp.supplier_id, rp.active AS rp_active, rp.cost_center_id, rp.category_id, rp.vat_included,
     COALESCE(s.supplier_name, rp.beneficiary) AS payee, c.name_en AS category_en, c.name_ar AS category_ar, cc.code AS cc_code, cc.name AS cc_name,
     COALESCE((SELECT SUM(p.amount_h) FROM occurrence_payments p WHERE p.occurrence_id=o.id AND p.reversed_at IS NULL),0) AS paid_h,
     (SELECT MAX(p.paid_date) FROM occurrence_payments p WHERE p.occurrence_id=o.id AND p.reversed_at IS NULL) AS last_paid,
@@ -315,6 +315,8 @@ function decorate(o, t = today()) {
   o.base_h = o.actual_amount_h ?? o.expected_amount_h;   // the invoice amount once recorded, else the expected amount
   o.payable_h = o.base_h + (o.adjust_h || 0);            // plus approved adjustments (credit notes, discounts, penalties)
   o.has_invoice = o.invoice_at != null;
+  // VAT is claimed only from a recorded tax invoice; a credit note afterwards takes its part of the VAT back
+  o.vat_claimed_h = !o.invoice_vat_h || o.cancelled ? 0 : o.adjust_h < 0 ? Math.round((o.invoice_vat_h * Math.max(0, o.payable_h)) / o.base_h) : o.invoice_vat_h;
   o.estimated = o.payment_type === 'VARIABLE' && o.actual_amount_h == null;
   o.outstanding_h = o.cancelled ? 0 : Math.max(0, o.payable_h - o.paid_h);
   // nothing left to pay (an approved credit note brought a real bill to 0) is settled, not overdue; an estimate is never settled
@@ -359,6 +361,11 @@ function getOccurrence(db, user, occId) {
   o.files = filesOf(db, 'occurrence_id', o.id);
   o.same_number = o.supplier_id ? require('./supplierowed').usesOf(db, o.supplier_id)(o.invoice_no, 'RECURRING', o.id) : [];
   o.invoice_by_name = o.invoice_by ? db.prepare('SELECT name FROM users WHERE id=?').get(o.invoice_by)?.name : null;
+  o.vat_rate_bp = vatRate(db);
+  o.vat_inside_h = o.vat_included && !o.cancelled ? vatInside(o.base_h, o.vat_rate_bp) : 0;
+  // the seller's VAT number is the same every time: offered from the supplier's file or this payment's last tax invoice
+  o.seller_vat_no = o.invoice_vat_no || (o.supplier_id && db.prepare('SELECT vat_number v FROM suppliers WHERE id=?').get(o.supplier_id)?.v)
+    || db.prepare('SELECT invoice_vat_no v FROM payment_occurrences WHERE recurring_payment_id=? AND invoice_vat_no IS NOT NULL ORDER BY invoice_date DESC, id DESC LIMIT 1').get(o.recurring_payment_id)?.v || null;
   o.can_edit = [ACC, CFO].includes(user.role); o.can_reverse = user.role === CFO; o.can_decide = user.role === CFO; o.can_request = user.role === ACC;
   o.today = today();
   return o;
@@ -427,6 +434,7 @@ function readDefinition(db, body, cur) {
   // sharing the cost over the months only means something when a bill covers more than one month
   f.spread = (body.spread === undefined ? cur?.spread : yes(body.spread)) && longPeriod(f) ? 1 : 0;
   Object.assign(f, readPrepaid(body, cur));
+  f.vat_included = (body.vat_included === undefined ? cur?.vat_included : yes(body.vat_included)) ? 1 : 0;
   return f;
 }
 const yes = (v) => v === true || v === 1 || v === '1' || v === 'on';
@@ -458,7 +466,7 @@ function monthsCovered(from, to) {
 /** The days one due period pays for: from its date to the day before the next one. */
 const periodCovered = (d, date) => [date, addDays(scheduleBetween({ ...d, end_date: null }, addDays(date, 1), '9999-12-31', 1)[0], -1)];
 const DEF_FIELDS = ['name', 'category_id', 'subcategory_id', 'supplier_id', 'beneficiary', 'supplier_reference', 'description', 'payment_type', 'frequency', 'interval_count', 'interval_unit',
-  'expected_amount_h', 'start_date', 'end_date', 'cost_center_id', 'payment_method', 'notes', 'spread', 'prepaid_h', 'prepaid_from', 'prepaid_until'];
+  'expected_amount_h', 'start_date', 'end_date', 'cost_center_id', 'payment_method', 'notes', 'spread', 'prepaid_h', 'prepaid_from', 'prepaid_until', 'vat_included'];
 const SCHEDULE_FIELDS = ['frequency', 'interval_count', 'interval_unit', 'start_date'];
 
 function listRecurring(db, user, { status = 'active', category_id, search } = {}) {
@@ -788,6 +796,18 @@ function resolveDuplicate(user, message, duplicates, overrideReason) {
 }
 
 // ───────────────────────── invoice of a period ─────────────────────────
+const vatRate = (db) => require('./finance').getCompany(db).vat_rate_bp;
+const vatInside = (gross_h, rate_bp) => Math.round((gross_h * rate_bp) / (10000 + rate_bp));
+// The VAT inside a bill, from its tax invoice. A client that does not know these fields leaves them as they are.
+function readInvoiceVat(db, o, body, amount, number, date) {
+  const vat = body.vat_amount === undefined ? o.invoice_vat_h || 0 : money(body.vat_amount, 'VAT') || 0;
+  if (!vat) return { vat: null, seller: null };
+  const seller = body.seller_vat_no === undefined ? o.invoice_vat_no : text(body.seller_vat_no, 'VAT number', 20);
+  if (!number || !date) throw bad('To claim the VAT, enter the number and date of the tax invoice');
+  if (!/^3\d{13}3$/.test(seller || '')) throw bad('To claim the VAT, enter the seller’s VAT number: 15 digits, starting and ending with 3');
+  if (vat > vatInside(amount, vatRate(db)) + 5) throw bad('The VAT is more than the VAT rate allows inside this amount'); // a few halalas for rounding
+  return { vat, seller };
+}
 function saveInvoice(db, user, occId, body) {
   finOnly(user);
   return db.tx(() => {
@@ -804,6 +824,7 @@ function saveInvoice(db, user, occId, body) {
     const date = body.invoice_date ? reqDate(body.invoice_date, 'invoice date') : null;
     if (date && date > today()) throw bad('The invoice date cannot be in the future');
     if (date && date < addDays(today(), -366 * 5)) throw bad('The invoice date is too far back');
+    const { vat, seller } = readInvoiceVat(db, o, body, amount, number, date);
     const notes = text(body.invoice_notes, 'Notes', 500);
     let override = null;
     if (numNorm && numNorm !== o.invoice_no_norm) {
@@ -818,13 +839,15 @@ function saveInvoice(db, user, occId, body) {
       override = resolveDuplicate(user, 'This invoice number is already recorded for the same payee', dups.slice(0, 10), body.override_reason);
     }
     const first = !o.has_invoice;
-    db.prepare(`UPDATE payment_occurrences SET actual_amount_h=?, invoice_no=?, invoice_no_norm=?, invoice_date=?, invoice_notes=?, invoice_by=?, invoice_at=COALESCE(invoice_at, ?),
+    db.prepare(`UPDATE payment_occurrences SET actual_amount_h=?, invoice_no=?, invoice_no_norm=?, invoice_date=?, invoice_notes=?, invoice_by=?, invoice_at=COALESCE(invoice_at, ?), invoice_vat_h=?, invoice_vat_no=?,
       invoice_dup_reason=COALESCE(?, invoice_dup_reason), invoice_dup_by=COALESCE(?, invoice_dup_by), user_modified=1 WHERE id=?`)
-      .run(amount, number, numNorm, date, notes, user.id, now(), override, override ? user.id : null, o.id);
+      .run(amount, number, numNorm, date, notes, user.id, now(), vat, seller, override, override ? user.id : null, o.id);
     const diff = [];
     if (o.actual_amount_h !== amount) diff.push(`amount ${o.actual_amount_h == null ? `(expected SAR ${sar(o.expected_amount_h)})` : `SAR ${sar(o.actual_amount_h)}`} → SAR ${sar(amount)}`);
     if ((o.invoice_no ?? null) !== number) diff.push(`number ${o.invoice_no ?? '—'} → ${number ?? '—'}`);
     if ((o.invoice_date ?? null) !== date) diff.push(`date ${o.invoice_date ?? '—'} → ${date ?? '—'}`);
+    if ((o.invoice_vat_h ?? null) !== vat) diff.push(`VAT SAR ${sar(o.invoice_vat_h || 0)} → SAR ${sar(vat || 0)}`);
+    if ((o.invoice_vat_no ?? null) !== seller) diff.push(`seller's VAT number ${o.invoice_vat_no ?? '—'} → ${seller ?? '—'}`);
     if (first || diff.length) audit(db, user, first ? 'INVOICE_RECORDED' : 'INVOICE_CHANGED', 'payment_occurrence', o.id, `${o.code} (${o.name}): invoice ${first ? 'recorded' : 'changed'}${diff.length ? ` — ${diff.join('; ')}` : ''}`);
     if (override) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'payment_occurrence', o.id, `${o.code}: duplicate invoice number ${number} overridden: ${override}`);
     return { id: o.id };
@@ -839,7 +862,7 @@ function voidInvoice(db, user, occId, body) {
     if (o.paid_h > 0) throw conflict('Payments are recorded against this invoice. Reverse them before removing it.');
     if (o.adjust_h) throw conflict('This invoice has approved adjustments, so it cannot be removed. Change it instead.');
     const reason = text(body.reason, 'Reason', 300, true);
-    db.prepare('UPDATE payment_occurrences SET actual_amount_h=NULL, invoice_no=NULL, invoice_no_norm=NULL, invoice_date=NULL, invoice_notes=NULL, invoice_by=NULL, invoice_at=NULL, invoice_dup_reason=NULL, invoice_dup_by=NULL WHERE id=?').run(o.id);
+    db.prepare('UPDATE payment_occurrences SET actual_amount_h=NULL, invoice_no=NULL, invoice_no_norm=NULL, invoice_date=NULL, invoice_notes=NULL, invoice_by=NULL, invoice_at=NULL, invoice_dup_reason=NULL, invoice_dup_by=NULL, invoice_vat_h=NULL, invoice_vat_no=NULL WHERE id=?').run(o.id);
     audit(db, user, 'INVOICE_REMOVED', 'payment_occurrence', o.id, `${o.code} (${o.name}): invoice ${o.invoice_no ?? ''} of SAR ${sar(o.actual_amount_h)} removed: ${reason}`);
     return { id: o.id };
   });
