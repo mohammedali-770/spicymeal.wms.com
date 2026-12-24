@@ -15,7 +15,8 @@ H("sma-orders", "ADMIN", {
   what: ["Every order placed in the customer app, newest first, 50 to a page.", "كل طلب في تطبيق العملاء، الأحدث أولًا، 50 في كل صفحة."],
   steps: [
     ["Search by order number, customer name or phone, or filter by status, branch, type and day.", "ابحث برقم الطلب أو اسم العميل أو الجوال، أو صفِّ حسب الحالة والفرع والنوع واليوم."],
-    ["Press an order to see its items, payment, discounts and whether it reached the POS.", "اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."]
+    ["Press an order to see its items, payment, discounts and whether it reached the POS.", "اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."],
+    ["The list refreshes by itself when an order is placed or changes. **Card payments that need attention** appears on top only when a card payment needs someone.", "تتحدث القائمة تلقائيًا عند وصول طلب أو تغيّره. تظهر **مدفوعات بطاقات تحتاج إلى متابعة** في الأعلى فقط عندما تحتاج دفعة بطاقة إلى متابعة."]
   ],
   tips: [SMA_NOTE, ["Customer names and phones are private. Do not copy them out of the system.", "أسماء العملاء وأرقامهم خاصة. لا تنسخها خارج النظام."]],
 });
@@ -48,7 +49,7 @@ H("sma-branches", "ADMIN", {
 });
 H("sma-reports", "ADMIN", {
   title: ["App Sales Report", "تقرير مبيعات التطبيق"],
-  what: ["The app's sales between two days: totals, VAT, discounts, and the split by branch, type, payment and day.", "مبيعات التطبيق بين يومين: الإجمالي والضريبة والخصومات، والتوزيع حسب الفرع والنوع والدفع واليوم."],
+  what: ["The app's sales between two days: totals, VAT, discounts, the split by branch, type, payment and day, and the best-selling items.", "مبيعات التطبيق بين يومين: الإجمالي والضريبة والخصومات، والتوزيع حسب الفرع والنوع والدفع واليوم، والأصناف الأكثر مبيعًا."],
   steps: [["Choose **From** and **To** (at most 92 days) and press **Show**. **Print** gives a paper copy.", "اختر **من** و**إلى** (92 يومًا كحد أقصى) واضغط **عرض**. **طباعة** تعطيك نسخة ورقية."]],
   tips: [["Cancelled orders are counted but left out of the money.", "الطلبات الملغاة تُعدّ لكنها لا تدخل في المبالغ."]],
 });

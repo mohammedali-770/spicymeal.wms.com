@@ -45,7 +45,8 @@ export interface SmaName { name_en?: string | null; name_ar?: string | null }
 export interface SmaTotals { orders: number; cancelled: number; subtotal: number; delivery_fee: number; discount: number; loyalty_discount: number; comp_discount: number; vat: number; total: number; average: number }
 export interface SmaGroup extends SmaName, SmaTotals { key: string }
 export interface SmaOverview { date: string; today: string; totals: SmaTotals; open_now: Record<string, number>; by_branch: SmaGroup[]; by_type: SmaGroup[]; by_payment: SmaGroup[]; hours: { hour: number; orders: number; total: number }[] }
-export interface SmaReport { from: string; to: string; totals: SmaTotals; by_branch: SmaGroup[]; by_type: SmaGroup[]; by_payment: SmaGroup[]; by_day: SmaGroup[] }
+export interface SmaReport { from: string; to: string; totals: SmaTotals; by_branch: SmaGroup[]; by_type: SmaGroup[]; by_payment: SmaGroup[]; by_day: SmaGroup[]; best_sellers?: SmaBestSeller[] }
+export interface SmaBestSeller extends SmaName { key: string; quantity: number; total: number; orders: number }
 export interface SmaBranchName extends SmaName { id: string }
 export interface SmaOrderRow { id: string; order_number: string | null; customer_name: string | null; customer_phone: string | null; branch_name_en: string | null; branch_name_ar: string | null;
   status: string; order_type: string; total: number; payment_status: string; payment_method: string | null; created_at: string; is_comped: boolean; lazywait_sync_state?: string | null; sync_status?: string | null }

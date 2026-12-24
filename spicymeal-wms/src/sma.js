@@ -146,13 +146,37 @@ async function report(q = {}, c = fromEnv()) {
   if ((Date.parse(to) - Date.parse(from)) / 864e5 > 91) throw new SmaError(400, 'Choose at most 92 days');
   const rows = await all(c, 'orders', { select: ORDER_MONEY, and: `(created_at.gte.${dayStart(from)},created_at.lt.${dayStart(addDays(to, 1))})`, order: 'created_at.asc' });
   const days = groupBy(rows, (o) => riyadhDay(o.created_at)).sort((a, b) => (a.key < b.key ? -1 : 1));
+  const top = await bestSellers(c, rows.filter((o) => o.status !== 'cancelled').map((o) => o.id));
   return {
     from, to, totals: sumUp(rows),
     by_branch: groupBy(rows, (o) => o.branch_id, branchName),
     by_type: groupBy(rows, (o) => o.order_type),
     by_payment: groupBy(rows, payKind),
     by_day: days,
+    best_sellers: top,
   };
+}
+
+/** The items sold most in these orders (cancelled ones already left out): quantity and sales with VAT, by item. */
+async function bestSellers(c, orderIds, max = 20) {
+  const by = new Map();
+  for (let i = 0; i < orderIds.length; i += 150) { // a list of ids per request, short enough for the address
+    const items = await all(c, 'order_items', { select: 'order_id,product_id,name_en,name_ar,quantity,line_total', order_id: `in.(${orderIds.slice(i, i + 150).join(',')})`, order: 'id.asc' });
+    for (const it of items) {
+      const key = it.product_id || `name:${it.name_en}`;
+      const g = by.get(key) || { key, name_en: it.name_en, name_ar: it.name_ar, quantity: 0, total: 0, in: new Set() };
+      g.quantity += Number(it.quantity) || 0; g.total = money(g.total + (+it.line_total || 0)); g.in.add(it.order_id);
+      by.set(key, g);
+    }
+  }
+  return [...by.values()].sort((a, b) => b.quantity - a.quantity || b.total - a.total).slice(0, max)
+    .map(({ in: orders, ...g }) => ({ ...g, orders: orders.size }));
+}
+
+/** A mark that changes whenever an app order is placed or changes, so an open orders screen can refresh itself. */
+async function liveMark(c = fromEnv()) {
+  const [last] = await c.select('orders', { select: 'id,updated_at', order: 'updated_at.desc', limit: '1' });
+  return { v: last ? `${last.updated_at}|${last.id}` : 'none' };
 }
 
 async function coupons(c = fromEnv()) {
@@ -171,4 +195,4 @@ async function banners(c = fromEnv()) {
   return c.select('homepage_banners', { select: 'id,title_en,title_ar,image_url,is_active,sort_order,starts_at,ends_at,action_type,action_value,updated_at', order: 'sort_order.asc' });
 }
 
-module.exports = { overview, orders, order, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES };
+module.exports = { overview, orders, order, liveMark, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES };

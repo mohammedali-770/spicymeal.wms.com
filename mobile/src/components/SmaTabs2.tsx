@@ -47,6 +47,9 @@ export function SmaReportTab({ from, to, go }: { from: string; to: string; go: G
     <GroupList title={t('Delivery or pickup')} rows={d.by_type} label={(g) => t(SMA_TYPE[g.key] ?? g.key)} />
     <GroupList title={t('How customers paid')} rows={d.by_payment} label={(g) => t(SMA_PAY[g.key] ?? g.key)} />
     <GroupList title={t('Sales by day')} rows={d.by_day} label={(g) => fmtDate(g.key)} />
+    {d.best_sellers?.length ? <Card title={t('Best-selling items')}>
+      {d.best_sellers.map((b) => <Line key={b.key} label={smaName(b, lang)} value={`${smaN(b.quantity)} · ${smaSar(b.total)}`} />)}
+    </Card> : null}
   </>;
 }
 

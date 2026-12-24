@@ -3769,6 +3769,7 @@ const AR: Record<string, string> = {
   'Branch report': 'تقرير الفروع',
   'Menu items': 'أصناف القائمة',
   'Sales by day': 'المبيعات حسب اليوم',
+  'Best-selling items': 'الأصناف الأكثر مبيعًا',
   'Till closings': 'إغلاقات أجهزة البيع',
   'Cashiers': 'الكاشيرية',
   'Geidea': 'جيديا',

@@ -78,4 +78,14 @@ async function setComp(db, user, body, s = A.fromEnv()) {
   return out ?? { ok: true };
 }
 
-module.exports = { setOrderStatus, retryPos, posHandled, pauseDelivery, resumeDelivery, setComp, NEXT, DELIVERY_REASONS, MINUTES };
+/** Card payments that need a person: refunds that failed or are still being retried, double or mismatched payments to
+ *  refund, and payments taken whose order was never confirmed. The app's own read (admin only); it changes nothing. */
+async function paymentsAttention(s = A.fromEnv()) {
+  const r = (await s.rpc('list_payments_needing_attention', { p_limit: 20 })) || {};
+  const list = (x) => ({ total: Number(x?.total) || 0, items: Array.isArray(x?.items) ? x.items : [] });
+  const out = { failed_refunds: list(r.failed_refunds), retrying_refunds: list(r.retrying_refunds), payments_to_refund: list(r.payments_to_refund), unconfirmed_payments: list(r.unconfirmed_payments) };
+  out.total = Object.values(out).reduce((n, x) => n + x.total, 0);
+  return out;
+}
+
+module.exports = { paymentsAttention, setOrderStatus, retryPos, posHandled, pauseDelivery, resumeDelivery, setComp, NEXT, DELIVERY_REASONS, MINUTES };

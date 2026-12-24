@@ -472,6 +472,20 @@ function glideStart(path, update) {
    Every screen also shows when it was loaded, with a Refresh button. */
 const LIVE_SCREENS = new Set(['panel', 'home', 'orders', 'picking', 'receiving', 'requests', 'jobs', 'tasks', 'change-requests']);
 const live = { seq: 0, shown: null, sending: 0, touched: Date.now() };
+// The Spicy Meal App's orders change outside the ERP: its order screens follow the app's own mark (see smaFollow in sma.js)
+const SMA_LIVE = /^sma(-orders(\/[^/]+)?)?$/;
+const smaLive = { path: null, mark: null };
+async function smaMark() {
+  try { const r = await fetch('/api/sma/live', { credentials: 'same-origin' }); return r.ok ? (await r.json()).v : null; } catch { return null; }
+}
+/** Called by a Spicy Meal App order screen once it is drawn: remembers what it shows. */
+async function smaFollow() { const path = parseHash().path; const v = await smaMark(); if (parseHash().path === path) { smaLive.path = path; smaLive.mark = v; } }
+async function smaLiveCheck() {
+  const path = parseHash().path;
+  if (!state.me || document.hidden || !SMA_LIVE.test(path) || smaLive.path !== path || !smaLive.mark) return;
+  const v = await smaMark();
+  if (v && v !== smaLive.mark && parseHash().path === path && canAutoRefresh()) { smaLive.mark = v; router(true); }
+}
 async function changeMark() {
   try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; return r.ok ? (await r.json()).v : null; } catch { return null; }
 }
@@ -487,7 +501,8 @@ function formTouched(root) {
 function canAutoRefresh() {
   const main = $('#main-old') || $('#main');
   if (!state.me || state.me.must_change_password || state.me.needs_authenticator || !main || document.hidden) return false;
-  if (!LIVE_SCREENS.has(parseHash().path) || state.dirty || live.sending) return false;
+  const path = parseHash().path;
+  if (!(LIVE_SCREENS.has(path) || SMA_LIVE.test(path)) || state.dirty || live.sending) return false;
   if ($('.modal-bg') || $('.scan-back')) return false;
   const a = document.activeElement;
   if (a && (/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return false;
@@ -520,7 +535,8 @@ function stampUpdated(main) {
 }
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) window.addEventListener(ev, () => { live.touched = Date.now(); }, { passive: true, capture: true });
 setInterval(liveCheck, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) liveCheck(); });
+setInterval(smaLiveCheck, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); smaLiveCheck(); } });
 
 // (the initials on the account button come from initials() in comms.js)
 

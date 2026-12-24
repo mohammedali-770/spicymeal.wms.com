@@ -138,3 +138,13 @@ test('the app server function is called as the ERP account, and its own refusal 
   assert.deepEqual(seen, [['/functions/v1/lazywait-catalog', 'Bearer aal2', '{"action":"pull"}']]);
   await assert.rejects(s.fn('../x', {}), (e) => e.status === 400);
 });
+
+test('card payments needing attention: the app action is read and the lists are totalled', async () => {
+  const E = require('../src/smaedit');
+  const calls = [];
+  const s = { async rpc(name, args) { calls.push([name, args]); return { failed_refunds: { total: 2, items: [{ id: 'r1' }] }, retrying_refunds: { total: 0, items: [] }, unconfirmed_payments: { total: 1, items: [{ payment_ref: 'p' }] } }; } };
+  const d = await E.paymentsAttention(s);
+  assert.deepEqual(calls, [['list_payments_needing_attention', { p_limit: 20 }]]);
+  assert.equal(d.total, 3);
+  assert.deepEqual(d.payments_to_refund, { total: 0, items: [] }); // a list the app left out is empty, not missing
+});

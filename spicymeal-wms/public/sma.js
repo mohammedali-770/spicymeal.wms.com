@@ -44,7 +44,8 @@ function smaGroupTable(title, rows, label) {
 
 // ───────────────────────── Sales overview ─────────────────────────
 async function SmaOverview(main, _p, q) {
-  if (!await smaReady(main, 'Spicy Meal App')) return;
+  const st = await smaReady(main, 'Spicy Meal App');
+  if (!st) return;
   const d = await GET('/api/sma/overview?' + qs({ date: q.date || '' }));
   const t = d.totals, open = d.open_now;
   const openTotal = Object.values(open).reduce((a, b) => a + b, 0);
@@ -52,6 +53,7 @@ async function SmaOverview(main, _p, q) {
   main.innerHTML = head('Spicy Meal App', 'Orders from the customer app for one day (Riyadh time), and the orders open right now')
     + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Date<input class="input" type="date" name="date" value="${esc(d.date)}" max="${esc(d.today)}"></label></div>
       <div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    <div data-pay-att></div>
     <div class="tiles">
       <div class="card tile"><div class="v">${smaN(t.orders)}</div><div class="l">Orders</div></div>
       <div class="card tile"><div class="v">${smaSar(t.total)}</div><div class="l">Sales (SAR, with VAT)</div></div>
@@ -68,11 +70,14 @@ async function SmaOverview(main, _p, q) {
         <td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--accent,#b3261e);width:${Math.round((h.orders / peak) * 100)}%"></span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No orders on this day.</td></tr>'}</tbody></table></div></div>`;
   const f = $('#sma-f', main);
   f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma?${qs(Object.fromEntries(new FormData(f)))}`; };
+  smaPayAttention(main, st);
+  smaFollow();
 }
 
 // ───────────────────────── Orders ─────────────────────────
 async function SmaOrders(main, _p, q) {
-  if (!await smaReady(main, 'App Orders')) return;
+  const st = await smaReady(main, 'App Orders');
+  if (!st) return;
   const d = await GET('/api/sma/orders?' + qs({ status: q.status || '', branch: q.branch || '', type: q.type || '', date: q.date || '', q: q.q || '', page: q.page || '' }));
   const pages = Math.max(1, Math.ceil(d.total / d.page_size));
   const link = (page) => `#/sma-orders?${qs({ ...q, page: page || '' })}`;
@@ -84,6 +89,7 @@ async function SmaOrders(main, _p, q) {
       <label class="f">Type<select class="input" name="type"><option value="">All</option>${Object.entries(SMA_TYPE).map(([k, l]) => opt(k, tr(l), q.type)).join('')}</select></label>
       <label class="f">Date<input class="input" type="date" name="date" value="${esc(q.date || '')}"></label>
     </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    <div data-pay-att></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Branch</th><th>Type</th><th>Status</th><th>Payment</th><th class="num">Total (SAR)</th></tr></thead><tbody>
       ${d.orders.map((o) => `<tr class="clickable" data-href="#/sma-orders/${esc(o.id)}"><td><a href="#/sma-orders/${esc(o.id)}" data-noi18n><b>${esc(o.order_number || '—')}</b></a>${o.is_comped ? ' <span class="badge b-DRAFT">Comped</span>' : ''}</td>
         <td class="nowrap" data-noi18n>${smaTime(o.created_at)}</td><td dir="auto" data-noi18n>${esc(o.customer_name || '')}<div class="muted" dir="ltr">${esc(o.customer_phone || '')}</div></td>
@@ -95,6 +101,29 @@ async function SmaOrders(main, _p, q) {
   const f = $('#sma-f', main);
   f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-orders?${qs(Object.fromEntries(new FormData(f)))}`; };
   for (const r of $$('tr[data-href]', main)) r.onclick = (e) => { if (!e.target.closest('a')) location.hash = r.dataset.href; };
+  smaPayAttention(main, st);
+  smaFollow();
+}
+
+const SMA_ATTENTION = [
+  ['failed_refunds', 'Refunds that failed', 'Look the payment up in Moyasar first. Refund it there by hand only if Moyasar shows it not refunded.'],
+  ['payments_to_refund', 'Paid twice or paid a different amount', 'Check it in Moyasar and give back what was paid by mistake.'],
+  ['unconfirmed_payments', 'Paid, but the order was not confirmed', 'The customer paid but has no confirmed order. Check it in Moyasar and contact the customer.'],
+  ['retrying_refunds', 'Refunds still being retried', 'The app tries again by itself. Watch them if they stay here.'],
+];
+/** Card payments that need a person, at the top of the order screens (only when there are any). Needs the ERP account. */
+async function smaPayAttention(main, st) {
+  const box = $('[data-pay-att]', main);
+  if (!box || !st.can_edit) return;
+  let d;
+  try { d = await GET('/api/sma/payments-attention'); } catch (e) { box.innerHTML = `<div class="note warn"><span>${esc(tr('Could not check card payments that need attention:'))} ${esc(tr(e.message))}</span></div>`; return; }
+  if (!d.total) return;
+  const amount = (x) => `${smaSar(x.amount)} ${esc(x.currency || 'SAR')}`;
+  const order = (x) => (x.order_id ? `<a href="#/sma-orders/${esc(x.order_id)}" data-noi18n><b>${esc(x.order_number || '—')}</b></a>` : `<span data-noi18n>${esc(x.order_number || x.payment_ref || '—')}</span>`);
+  box.innerHTML = `<div class="card"><div class="card-h"><h2>Card payments that need attention</h2> <span class="badge b-REJECTED" data-noi18n>${smaN(d.total)}</span></div>
+    ${SMA_ATTENTION.filter(([k]) => d[k].total).map(([k, title, what]) => `<div class="card-b"><div class="k">${esc(tr(title))} <span data-noi18n>(${smaN(d[k].total)})</span></div><p class="muted">${esc(tr(what))}</p>
+      <div class="tbl-wrap"><table class="t"><tbody>${d[k].items.map((x) => `<tr><td>${order(x)}</td><td class="num nowrap" data-noi18n>${amount(x)}</td>
+        <td class="muted" data-noi18n dir="auto">${esc(x.last_error_safe || x.failure_message_safe || x.error || x.kind || '')}</td><td class="nowrap muted" data-noi18n>${smaTime(x.updated_at || x.last_logged_at || x.created_at)}</td></tr>`).join('')}</tbody></table></div></div>`).join('')}</div>`;
 }
 
 async function SmaOrder(main, p) {
@@ -123,6 +152,7 @@ async function SmaOrder(main, p) {
         <td class="num">${smaN(i.quantity)}</td><td class="num">${smaSar(i.unit_price)}</td><td class="num">${smaSar(i.line_total)}</td></tr>`).join('')}</tbody>
       <tfoot>${line('Subtotal', o.subtotal)}${+o.delivery_fee ? line('Delivery fee', o.delivery_fee) : ''}${+o.discount_amount ? line('Discount', -o.discount_amount) : ''}${+o.loyalty_discount_amount ? line('Points discount', -o.loyalty_discount_amount) : ''}${+o.comp_discount_amount ? line('Comped', -o.comp_discount_amount) : ''}${line('VAT', o.vat_amount)}<tr><td colspan="3"><b>Total</b></td><td class="num"><b>${smaSar(o.total)}</b></td></tr></tfoot></table></div></div>`;
   const again = () => SmaOrder(main, p);
+  smaFollow();
   for (const b of $$('[data-to]', main)) {
     b.onclick = () => busy(b, async () => {
       const to = b.dataset.to, paidCard = o.payment_status === 'paid' && o.payment_method !== 'cash';
@@ -415,6 +445,8 @@ async function SmaReports(main, _p, q) {
       <tr><td>Items</td><td class="num">${smaSar(t.subtotal)}</td></tr><tr><td>Delivery fees</td><td class="num">${smaSar(t.delivery_fee)}</td></tr>
       <tr><td>Promo code discounts</td><td class="num">${smaSar(-t.discount)}</td></tr><tr><td>Points discounts</td><td class="num">${smaSar(-t.loyalty_discount)}</td></tr>
       <tr><td>Comped</td><td class="num">${smaSar(-t.comp_discount)}</td></tr><tr><td>VAT</td><td class="num">${smaSar(t.vat)}</td></tr><tr><td><b>Total</b></td><td class="num"><b>${smaSar(t.total)}</b></td></tr></tbody></table></div></div>
+    ${d.best_sellers?.length ? `<div class="card"><div class="card-h"><h2>Best-selling items</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th class="num">#</th><th>Item</th><th class="num">Quantity sold</th><th class="num">In orders</th><th class="num">Sales (SAR, with VAT)</th></tr></thead><tbody>
+      ${d.best_sellers.map((b, i) => `<tr><td class="num">${i + 1}</td><td dir="auto" data-noi18n><b>${smaName(b)}</b></td><td class="num"><b>${smaN(b.quantity)}</b></td><td class="num">${smaN(b.orders)}</td><td class="num">${smaSar(b.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${smaGroupTable('By branch', d.by_branch, smaName)}
     ${smaGroupTable('Delivery or pickup', d.by_type, (g) => esc(SMA_TYPE[g.key] || g.key))}
     ${smaGroupTable('How customers paid', d.by_payment, (g) => esc(SMA_PAY[g.key] || g.key))}

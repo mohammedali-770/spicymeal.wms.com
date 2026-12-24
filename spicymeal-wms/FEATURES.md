@@ -563,6 +563,15 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 2, orders and reports:** App Overview, App Orders and an open order refresh by themselves every 20 seconds
+  when an app order is placed or changes (`GET /api/sma/live` reads the newest `orders.updated_at`; nothing is
+  reloaded while a dialog is open or a field is being typed in). For the administrator with the ERP account set, App
+  Overview and App Orders show **Card payments that need attention** when there is any (`GET
+  /api/sma/payments-attention`, the app's read-only `list_payments_needing_attention`): failed refunds, payments made
+  twice or for a different amount, paid payments whose order was not confirmed, and refunds still retrying, each with
+  what to check in Moyasar first. Nothing is refunded from the ERP. App Sales Report adds **Best-selling items**: the
+  top 20 by quantity over the chosen days, from the items of orders that were not cancelled; the phone app's report
+  shows them too.
 - **Step 3b, the POS link (LazyWait):** App POS Link (`#/sma-pos`, `src/smapos.js`) shows and changes how app
   orders reach the tills: the link on or off, the POS address, client ID, API token and webhook secret (a key left
   empty keeps the one set; the screen only learns whether a key is set, and the change log names a changed key, never
