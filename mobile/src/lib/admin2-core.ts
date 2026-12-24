@@ -92,7 +92,7 @@ export const ACTION_NAME: Record<string, string> = {
   CUSTOMER_INVOICE: 'Customer invoice issued',
   CUSTOMER_INVOICE_CANCELLED: 'Customer invoice cancelled',
   CUSTOMER_RECEIPT: 'Money received from a customer',
-  CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled',
+  CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled',
   CUSTOMER_UPDATED: 'Customer changed',
   DOCUMENT_ADDED: 'Document attached',
   DOCUMENT_REMOVED: 'Document removed',

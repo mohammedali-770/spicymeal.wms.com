@@ -1382,7 +1382,7 @@ test('photos: only the owning branch can add them, and only real images', async 
   const u = (e) => db.prepare('SELECT * FROM users WHERE email=?').get(e);
   const jish = u('jish'), awjam = u('awjam'), acc = u('accounts');
   const FF = db.prepare("SELECT id FROM items WHERE item_code='W0001'").get().id;
-  const w = BS.addWaste(db, jish, { date: S.today(), item_id: FF, quantity: 1, reason: 'DAMAGED' });
+  const w = BS.addWaste(db, jish, { date: S.today(), item_id: FF, quantity: 1, reason: 'DAMAGED', note: 'TEST' });
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]).toString('base64');
   try {
     assert.throws(() => BS.addPhoto(db, jish, { kind: 'WASTE', ref_id: w.id, data: Buffer.from('<script>alert(1)</script>').toString('base64') }), /not a photo/);
@@ -2838,17 +2838,19 @@ test('supplier receipt: the same invoice number from the same supplier again nee
   assert.throws(() => S.supplierReceipt(db, mgr, { ...body, override_reason: '   ' }), /already recorded/);
   assert.equal(S.stockOf(db, FF), 50);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM supplier_receipts').get().n, 1);
-  // another supplier may use the same number; receipts without a number are not compared
+  // another supplier may use the same number; a receipt without a number is compared only with others
+  // without one: the same goods on the same day need a reason too
   S.supplierReceipt(db, mgr, { ...body, supplier_name: 'TEST Other Supplier' });
   S.supplierReceipt(db, mgr, { ...body, invoice_no: '' });
-  S.supplierReceipt(db, mgr, { ...body, invoice_no: '' });
+  assert.throws(() => S.supplierReceipt(db, mgr, { ...body, invoice_no: '' }), /same goods from this supplier/);
+  S.supplierReceipt(db, mgr, { ...body, invoice_no: '', override_reason: 'TEST a second truck' });
   assert.equal(S.stockOf(db, FF), 200);
   // a real second delivery under the same number is saved with the reason, which goes into the change log
   const r2 = S.supplierReceipt(db, mgr, { ...body, override_reason: 'Supplier used the same number for a second delivery' });
   assert.ok(r2.id > r1.id);
   assert.equal(S.stockOf(db, FF), 250);
   const log = F.listAudit(db, acc, { action: 'DUPLICATE_OVERRIDDEN' }).entries;
-  assert.equal(log.length, 1);
+  assert.equal(log.length, 2, 'this one and the second truck above');
   assert.equal(log[0].entity_id, r2.id);
   assert.match(log[0].summary, /TEST-INV-555.*because: Supplier used the same number/);
   // accounts cannot change a receipt's invoice number to one this supplier already has on another receipt

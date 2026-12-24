@@ -150,7 +150,7 @@ const LW_BACK = { ok: 'LazyWait is connected', state: 'That sign-in link was alr
 function lwConnectionCard(c) {
   const on = c.connected;
   return `<div class="card card-b stack" id="lwc" style="max-width:520px;margin-bottom:16px">
-    <div><h3 style="margin:0 0 4px">LazyWait connection</h3><div class="muted">Sales Intelligence, Delivery Drivers and Customer insights read the restaurant orders from LazyWait. The WMS can only read: it asks LazyWait for read-only access and never changes anything there.</div></div>
+    <div><h3 style="margin:0 0 4px">LazyWait connection</h3><div class="muted">Till Sales, Sales Intelligence, Delivery Drivers and Customer insights read the restaurant sales from LazyWait. The WMS can only read: it asks LazyWait for read-only access and never changes anything there.</div></div>
     ${on ? `<div class="note"><span>${c.via === 'key' ? 'Connected with a fixed key on the server' : 'Connected'}</span>${c.connected_at ? ` <span data-noi18n>· ${esc(fmtTime(c.connected_at))}${c.connected_by ? ' · ' + esc(c.connected_by) : ''}</span>` : ''}</div>`
       : '<div class="note warn"><span>Not connected. Nothing new arrives from LazyWait until you connect it.</span></div>'}
     ${c.last_error ? `<div class="note warn" data-noi18n>${esc(c.last_error)}</div>` : ''}

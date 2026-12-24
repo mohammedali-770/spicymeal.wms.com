@@ -208,11 +208,17 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (␣ ⎵). A day opens that branch's orders (`/si/day`), a driver opens their days (`/si/driver`), and an alert opens
   its facts and follow-up (`/si/alert`). The administrator can change a branch's business-day cut-off and read LazyWait
   again from Data quality.
+- **AI (Claude)** (`/ai`, `lib/ai-core.ts`): the Daily Brief (`/ai`, CFO and administrator: the day and the language in
+  the link, "Write it now" for the administrator), Ask the ERP (`/ai/ask`, CFO and administrator: the conversation stays on
+  the phone until the app closes or "New conversation"; Claude can only read) and AI Settings (`/ai/settings`, administrator
+  only: the switches, model, monthly cap, this month's cost and the last calls; the API key is a server setting, never typed here).
 - **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
   `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
   release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
   files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+- **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
+  the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
 - **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
   Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
