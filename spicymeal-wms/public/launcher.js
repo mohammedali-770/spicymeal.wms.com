@@ -21,6 +21,7 @@ const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Every screen belongs to one application. `sections` only where an application is long. */
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email and calendar.', screens: ['home', 'inbox', 'mail', 'calendar'] },
+  { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
   { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'picking', 'drivers', 'tasks'] },
   { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'direct-sales', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },
   { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check'] },
@@ -65,7 +66,7 @@ function appList(me) {
   return out;
 }
 /** The tone of each application: a class of the jewel (.gem) and of the tile. Crimson when not named. */
-const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory' };
+const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
 const toneOf = (id) => (TONE[id] ? ` t-${TONE[id]}` : '');
 const appOf = (me, href) => appList(me).find((a) => a.screens.some((n) => n[0] === href));
 /** The little red counts that ride on a link: messages waiting, items to reorder. */

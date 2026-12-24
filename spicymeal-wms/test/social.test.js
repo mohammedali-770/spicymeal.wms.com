@@ -1,0 +1,328 @@
+'use strict';
+// Customer Inbox: messages in from Instagram, Google and WhatsApp, answers out, and the AI. No real platform and no real Claude
+// call is ever made: both are made up here. Customers and their words are made-up data marked TEST.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { openDb } = require('../src/db');
+const AI = require('../src/ai');
+const IG = require('../src/instagram');
+const NET = require('../src/socialnet');
+const SOC = require('../src/social');
+const SA = require('../src/socialai');
+const WA = require('../src/whatsapp');
+
+const ENV = { INSTAGRAM_APP_ID: 'app', INSTAGRAM_APP_SECRET: 'ig-secret', INSTAGRAM_VERIFY_TOKEN: 'verify-me', GOOGLE_BUSINESS_CLIENT_ID: 'gid', GOOGLE_BUSINESS_CLIENT_SECRET: 'gsecret',
+  SOCIAL_TOKEN_KEY: 'ab'.repeat(32), WHATSAPP_TOKEN: 'wa-token', WHATSAPP_PHONE_NUMBER_ID: '111', WHATSAPP_APP_SECRET: 'wa-secret', WHATSAPP_VERIFY_TOKEN: 'v', ANTHROPIC_API_KEY: 'test' };
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+const MIN = 60e3, HOUR = 3600e3, DAY = 864e5;
+
+function setup() {
+  const { db } = openDb(':memory:');
+  const admin = db.prepare("SELECT * FROM users WHERE role='ADMIN' AND active=1").get();
+  const cfo = db.prepare("SELECT * FROM users WHERE role='CFO' AND active=1").get();
+  db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST Marketing', 'social-test-mkt', 'x', 'MARKETING')").run();
+  const mkt = db.prepare("SELECT * FROM users WHERE email='social-test-mkt'").get();
+  const branch = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY id').get();
+  const acc = (p, ext, name) => db.prepare('INSERT INTO social_accounts (platform, external_id, name, token_enc, refresh_enc, expires_at, active, connected_by, connected_at) VALUES (?,?,?,?,?,?,1,?,?)')
+    .run(p, ext, name, NET.seal(db, `${p}-token`, ENV), NET.seal(db, 'refresh', ENV), new Date(Date.now() + 40 * DAY).toISOString(), admin.id, ago(0)).lastInsertRowid;
+  const ig = Number(acc('INSTAGRAM', '900', 'spicymeal')), gg = Number(acc('GOOGLE', 'accounts/1', 'TEST Google'));
+  const place = Number(db.prepare("INSERT INTO social_places (account_id, external_id, title, branch_id, active) VALUES (?, 'accounts/1/locations/2', 'TEST Place', ?, 1)").run(gg, branch.id).lastInsertRowid);
+  return { db, admin, cfo, mkt, branch, ig, gg, place };
+}
+/** A made-up platform: answers by the part of the address it finds first, and keeps every request. */
+function net(answers = {}) {
+  const calls = [];
+  const f = async (url, o = {}) => {
+    calls.push({ url, method: o.method || 'GET', body: o.body, headers: o.headers });
+    const k = Object.keys(answers).find((x) => url.includes(x));
+    const a = k ? (typeof answers[k] === 'function' ? answers[k](url, o) : answers[k]) : { data: [] };
+    if (a instanceof Error) throw a;
+    return { ok: (a.status || 200) < 400, status: a.status || 200, json: async () => a.body || a };
+  };
+  f.calls = calls;
+  return f;
+}
+const dm = (id, text, { from = '555', at = Date.now(), echo = false, ...more } = {}) => ({ object: 'instagram', entry: [{ id: '900', time: at, messaging: [{ sender: { id: echo ? '900' : from }, recipient: { id: echo ? from : '900' }, timestamp: at, message: { mid: id, text, is_echo: echo || undefined, ...more } }] }] });
+const push = (db, data) => { const raw = Buffer.from(JSON.stringify(data)); return SOC.receiveInstagram(db, raw, 'sha256=' + crypto.createHmac('sha256', ENV.INSTAGRAM_APP_SECRET).update(raw).digest('hex'), ENV); };
+const T = (db, w = '1=1') => db.prepare(`SELECT * FROM social_threads WHERE ${w} ORDER BY id DESC LIMIT 1`).get();
+const msgs = (db, id) => db.prepare('SELECT * FROM social_messages WHERE thread_id=? ORDER BY id').all(id);
+const noted = (db, u) => Number(db.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND link LIKE '#/social/%'").get(u.id).n);
+
+function claude(answer) {
+  const calls = [];
+  const create = async (req) => {
+    calls.push(req);
+    const a = typeof answer === 'function' ? answer(req) : answer;
+    if (a instanceof Error) throw a;
+    return { model: req.model, stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 20 }, content: [{ type: 'text', text: JSON.stringify({ action: 'reply', reply: 'أهلًا بك', topic: 'QUESTION', branch: '', reason: 'NOT_NEEDED', ...a }) }] };
+  };
+  AI.setClient({ messages: { create }, beta: { messages: { create } } });
+  return calls;
+}
+function aiOn(db, admin, mode) { AI.setSettings(db, admin, { enabled: true }, ENV); SOC.saveSettings(db, admin, { ai_mode: mode }); }
+test.afterEach(() => AI.setClient(null));
+
+test('social: only the administrator and marketing; the switches are the administrator’s', () => {
+  const { db, admin, cfo, mkt, place } = setup();
+  assert.throws(() => SOC.list(db, cfo), /administrator or marketing/);
+  assert.throws(() => SOC.connections(db, cfo), /administrator or marketing/);
+  assert.throws(() => SOC.saveSettings(db, mkt, { ai_mode: 'AUTO' }), /Only the administrator/);
+  assert.throws(() => SOC.savePlace(db, mkt, place, {}), /Only the administrator/);
+  assert.equal(SOC.saveSettings(db, mkt, { ai_facts: 'TEST parking behind the branch' }).settings.ai_facts, 'TEST parking behind the branch');
+  assert.equal(SOC.saveSettings(db, admin, { ai_mode: 'AUTO' }).settings.ai_mode, 'AUTO');
+  assert.equal(SOC.aiMode(db), 'OFF', 'the AI does nothing while AI itself is off');
+  assert.ok(!JSON.stringify(SOC.connections(db, admin)).includes('token_enc'));
+});
+
+test('social: Instagram sign-in keeps the token encrypted and the state works once', async () => {
+  const { db, admin } = setup();
+  assert.throws(() => NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', {}), /not on the server/);
+  const u = new URL(NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', ENV).url), state = u.searchParams.get('state');
+  const f = net({ 'oauth/access_token': { access_token: 'short', user_id: 1 }, 'ig_exchange_token': { access_token: 'long-secret', expires_in: 5184000 }, '/me?': { user_id: '901', username: 'test.shop' }, subscribed_apps: { success: true } });
+  assert.equal((await NET.finish(db, 'instagram', { code: 'c', state: 'wrong' }, { fetchImpl: f, env: ENV })).reason, 'state');
+  const r = await NET.finish(db, 'instagram', { code: 'c#_', state }, { fetchImpl: f, env: ENV });
+  assert.equal(r.ok, true); assert.equal(Number(r.user_id), Number(admin.id));
+  const a = db.prepare("SELECT * FROM social_accounts WHERE external_id='901'").get();
+  assert.ok(!a.token_enc.includes('long-secret'));
+  assert.equal(await NET.tokenOf(db, a, { fetchImpl: f, env: ENV }), 'long-secret');
+  assert.equal((await NET.finish(db, 'instagram', { code: 'c', state }, { fetchImpl: f, env: ENV })).reason, 'state', 'used once');
+  await NET.disconnect(db, a.id, { fetchImpl: f, env: ENV });
+  assert.equal(db.prepare('SELECT token_enc FROM social_accounts WHERE id=?').get(a.id).token_enc, null);
+});
+
+test('social: Google sign-in lists the places, and says when Google has not approved access', async () => {
+  const { db, admin } = setup();
+  const go = (f) => NET.finish(db, 'google', { code: 'c', state: new URL(NET.start(db, admin, 'GOOGLE', 'https://x/cb', ENV).url).searchParams.get('state') }, { fetchImpl: f, env: ENV });
+  const token = { access_token: 'a', refresh_token: 'r', expires_in: 3600 };
+  assert.equal((await go(net({ 'oauth2.googleapis.com/token': token, 'v1/accounts?': { status: 429, body: { error: { message: 'quota' } } } }))).reason, 'not_approved');
+  assert.equal((await go(net({ 'oauth2.googleapis.com/token': token, '/locations?': { locations: [{ name: 'locations/77', title: 'TEST New place', storefrontAddress: { addressLines: ['TEST street'], locality: 'Riyadh' } }] }, 'v1/accounts?': { accounts: [{ name: 'accounts/5', accountName: 'TEST' }] } }))).ok, true);
+  assert.equal(db.prepare("SELECT address FROM social_places WHERE external_id='accounts/5/locations/77'").get().address, 'TEST street, Riyadh');
+});
+
+test('social: the Instagram webhook checks the signature and stores a message once', () => {
+  const { db, mkt } = setup();
+  assert.throws(() => SOC.receiveInstagram(db, Buffer.from('{}'), 'sha256=00', ENV), /Not allowed/);
+  assert.deepEqual(SOC.verifyInstagram({ 'hub.mode': 'subscribe', 'hub.verify_token': 'verify-me', 'hub.challenge': '42' }, ENV), { text: '42' });
+  assert.throws(() => SOC.verifyInstagram({ 'hub.mode': 'subscribe', 'hub.verify_token': 'no', 'hub.challenge': '42' }, ENV), /Not allowed/);
+  assert.equal(push(db, dm('m1', 'TEST hello')).added, 1);
+  assert.equal(push(db, dm('m1', 'TEST hello')).added, 0);
+  const t = T(db);
+  assert.equal(t.status, 'OPEN'); assert.equal(noted(db, mkt), 1);
+  push(db, dm('m2', 'TEST again'));
+  assert.equal(noted(db, mkt), 1, 'one notification until it is answered');
+  push(db, dm('m3', 'TEST answered on the phone', { echo: true, at: Date.now() + 5 }));
+  assert.equal(T(db).status, 'ANSWERED');
+  push(db, dm('m2', undefined, { is_deleted: true }));
+  assert.equal(msgs(db, t.id).find((m) => m.external_id === 'm2').body, null);
+  assert.equal(SOC.list(db, mkt, { view: 'all', search: 'hello' }).total, 1);
+  assert.equal(SOC.list(db, mkt, { view: 'all', search: '%' }).total, 0);
+});
+
+test('social: a person answers a chat; the echo of the answer is not a second message; 24 hours', async () => {
+  const { db, mkt } = setup();
+  push(db, dm('m1', 'TEST where are you?'));
+  const t = T(db), f = net({ '/me/messages': { message_id: 'out1' } });
+  const r = await SOC.reply(db, mkt, t.id, { text: 'TEST in Riyadh' }, { fetchImpl: f, env: ENV });
+  assert.equal(r.thread.status, 'ANSWERED');
+  assert.deepEqual(JSON.parse(f.calls[0].body), { recipient: { id: '555' }, message: { text: 'TEST in Riyadh' } });
+  push(db, dm('out1', 'TEST in Riyadh', { echo: true }));
+  assert.equal(msgs(db, t.id).length, 2);
+  await assert.rejects(SOC.reply(db, mkt, t.id, { text: 'ا'.repeat(600) }, { fetchImpl: f, env: ENV }), /too long for Instagram/);
+  db.prepare('UPDATE social_threads SET last_in_at=? WHERE id=?').run(ago(25 * HOUR), t.id);
+  await assert.rejects(SOC.reply(db, mkt, t.id, { text: 'late' }, { fetchImpl: f, env: ENV }), /24 hours/);
+  assert.equal(f.calls.length, 1);
+});
+
+test('social: an answer without a clear result is kept as not confirmed and the chat stays open', async () => {
+  const { db, mkt } = setup();
+  push(db, dm('m1', 'TEST hi'));
+  const t = T(db);
+  await assert.rejects(SOC.reply(db, mkt, t.id, { text: 'TEST yes' }, { fetchImpl: net({ '/me/messages': new Error('timeout') }), env: ENV }), /Could not confirm/);
+  assert.equal(T(db).status, 'OPEN');
+  const m = msgs(db, t.id).at(-1);
+  assert.equal(m.status, 'FAILED');
+  push(db, dm('out9', 'TEST yes', { echo: true, at: Date.now() + 5 })); // it did arrive
+  assert.equal(msgs(db, t.id).length, 2);
+  assert.equal(msgs(db, t.id).at(-1).status, 'SENT');
+  assert.equal(T(db).status, 'ANSWERED');
+});
+
+test('social: the regular check reads comments with their replies and chats; old ones do not ask for an answer', async () => {
+  const { db, mkt, ig } = setup();
+  const media = { data: [{ id: 'p1', caption: 'TEST post', permalink: 'https://www.instagram.com/p/x/', comments: { data: [
+    { id: 'c1', text: 'TEST price?', username: 'cust', timestamp: ago(HOUR), replies: { data: [] } },
+    { id: 'c2', text: 'TEST nice', username: 'cust2', timestamp: ago(2 * HOUR), replies: { data: [{ id: 'r1', text: 'شكرًا', username: 'spicymeal', timestamp: ago(HOUR) }] } },
+    { id: 'c3', text: 'TEST old', username: 'cust3', timestamp: ago(30 * DAY) }, { id: 'c4', text: 'ours', username: 'spicymeal', timestamp: ago(HOUR) }] } }] };
+  const chats = { data: [{ id: 'cv', messages: { data: [{ id: 'd2', from: { id: '555', username: 'cust' }, to: { data: [{ id: '900' }] }, message: 'TEST two', created_time: ago(5 * MIN) }, { id: 'd1', from: { id: '900', username: 'spicymeal' }, to: { data: [{ id: '555', username: 'cust' }] }, message: 'one', created_time: ago(9 * MIN) }] } }] };
+  const f = net({ '/me/media': media, '/me/conversations': chats, '/reviews?': { reviews: [] } });
+  await SOC.minute(db, { fetchImpl: f, env: ENV });
+  const st = Object.fromEntries(db.prepare('SELECT external_id, status FROM social_threads').all().map((r) => [r.external_id, r.status]));
+  assert.deepEqual(st, { c1: 'OPEN', c2: 'ANSWERED', c3: 'CLOSED', '900:555': 'OPEN' });
+  const n = f.calls.length;
+  await SOC.minute(db, { fetchImpl: f, env: ENV });
+  assert.equal(f.calls.length, n, 'read again only after a few minutes');
+  db.prepare('UPDATE social_accounts SET last_sync_at=? WHERE id=?').run(ago(10 * MIN), ig);
+  await SOC.minute(db, { fetchImpl: f, env: ENV });
+  assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM social_messages').get().n), 6, 'nothing twice');
+  assert.equal(SOC.list(db, mkt, { platform: 'INSTAGRAM' }).total, 2);
+});
+
+test('social: comments: public answer, one private reply, hiding, and the complaints list', async () => {
+  const { db, mkt, branch } = setup();
+  push(db, { entry: [{ id: '900', time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value: { id: 'c1', text: 'TEST cold food', from: { id: '7', username: 'cust' }, media: { id: 'p' } } }] }] });
+  const t = T(db), f = net({ '/replies': { id: 'r1' }, '/me/messages': { message_id: 'pm1' }, 'hide=': { success: true } });
+  SOC.update(db, mkt, t.id, { topic: 'QUALITY', branch_id: branch.id });
+  const row = () => db.prepare('SELECT * FROM ig_comments WHERE source=?').get(`SOCIAL:${t.id}`);
+  assert.equal(row().status, 'OPEN'); assert.equal(row().comment_text, 'TEST cold food');
+  assert.throws(() => IG.updateComment(db, mkt, row().id, { status: 'REPLIED' }), /Customer Inbox/);
+  await SOC.reply(db, mkt, t.id, { text: 'TEST write to us', private: true }, { fetchImpl: f, env: ENV });
+  assert.deepEqual(JSON.parse(f.calls[0].body).recipient, { comment_id: 'c1' });
+  assert.equal(row().status, 'DM');
+  await assert.rejects(SOC.reply(db, mkt, t.id, { text: 'again', private: true }, { fetchImpl: f, env: ENV }), /no longer possible/);
+  await SOC.reply(db, mkt, t.id, { text: 'TEST sorry' }, { fetchImpl: f, env: ENV });
+  assert.ok(f.calls[1].url.includes('/c1/replies'));
+  await SOC.hide(db, mkt, t.id, { hidden: true }, { fetchImpl: f, env: ENV });
+  assert.equal(row().status, 'HIDDEN'); assert.equal(T(db).status, 'CLOSED');
+});
+
+test('social: Google reviews: stars only are closed, low ratings are announced, an edited review opens again', async () => {
+  const { db, mkt, place, branch } = setup();
+  const p = () => db.prepare('SELECT * FROM social_places WHERE id=?').get(place), N = 'accounts/1/locations/2/reviews/';
+  const rv = (id, starRating, comment, more) => ({ name: N + id, starRating, comment, reviewer: { displayName: 'TEST Person' }, createTime: ago(HOUR), updateTime: ago(HOUR), ...more });
+  SOC.takeReviews(db, p(), [rv('a', 'FIVE'), rv('b', 'ONE', '(Translated by Google) TEST bad\n\n(Original)\nسيئ')]);
+  assert.equal(T(db, `external_id='${N}a'`).status, 'CLOSED');
+  const b = T(db, `external_id='${N}b'`);
+  assert.equal(b.status, 'OPEN'); assert.equal(Number(b.branch_id), Number(branch.id)); assert.equal(msgs(db, b.id)[0].body, 'سيئ'); assert.equal(noted(db, mkt), 1);
+  const f = net({ '/reply': { comment: 'ok' } });
+  await SOC.reply(db, mkt, b.id, { text: 'نعتذر' }, { fetchImpl: f, env: ENV });
+  assert.equal(f.calls[0].method, 'PUT'); assert.equal(f.calls[0].url, `https://mybusiness.googleapis.com/v4/${N}b/reply`);
+  SOC.takeReviews(db, p(), [rv('b', 'ONE', 'سيئ', { reviewReply: { comment: 'نعتذر', updateTime: ago(0) } })]);
+  assert.equal(msgs(db, b.id).length, 2);
+  SOC.takeReviews(db, p(), [rv('b', 'TWO', 'TEST a bit better', { updateTime: new Date(Date.now() + 10).toISOString(), reviewReply: { comment: 'نعتذر', updateTime: ago(MIN) } })]);
+  assert.equal(T(db, `id=${b.id}`).status, 'OPEN'); assert.equal(Number(T(db, `id=${b.id}`).rating), 2);
+  SOC.takeReviews(db, p(), [rv('c', 'THREE', 'TEST ok', { createTime: ago(90 * DAY), updateTime: ago(90 * DAY) })]);
+  assert.equal(T(db, `external_id='${N}c'`).status, 'CLOSED', 'old');
+});
+
+const waHook = (db, value) => { const raw = Buffer.from(JSON.stringify({ entry: [{ changes: [{ field: 'messages', value }] }] })); return WA.receiveHook(db, raw, 'sha256=' + crypto.createHmac('sha256', 'wa-secret').update(raw).digest('hex'), WA.internal.env(ENV)); };
+test('social: WhatsApp customers reach the inbox only when it is switched on; the number is masked', async () => {
+  const { db, admin, mkt } = setup();
+  const v = (id, more) => ({ metadata: { phone_number_id: '111' }, contacts: [{ wa_id: '966500000001', profile: { name: 'TEST Cust' } }], messages: [{ id, from: '966500000001', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'TEST salam' }, ...more }] });
+  waHook(db, v('w0'));
+  assert.equal(T(db), undefined);
+  SOC.saveSettings(db, admin, { wa_on: true });
+  waHook(db, v('w1')); waHook(db, v('w1')); waHook(db, v('w2', { type: 'image', text: undefined, image: { id: 'media1', mime_type: 'image/jpeg' } })); waHook(db, v('w3', { type: 'reaction', text: undefined }));
+  const t = T(db);
+  assert.equal(msgs(db, t.id).length, 2); assert.equal(t.customer_name, 'TEST Cust');
+  assert.ok(!JSON.stringify([SOC.thread(db, mkt, t.id), SOC.list(db, mkt)]).includes('966500000001'));
+  const f = net({ '/111/messages': { messages: [{ id: 'wo1' }] } });
+  await SOC.reply(db, mkt, t.id, { text: 'TEST hello' }, { fetchImpl: f, env: ENV });
+  assert.equal(JSON.parse(f.calls[0].body).to, '966500000001');
+  waHook(db, { statuses: [{ id: 'wo1', status: 'read' }] });
+  assert.equal(msgs(db, t.id).at(-1).delivery, 'read');
+  waHook(db, v('w4')); await SOC.reply(db, mkt, t.id, { text: 'TEST two' }, { fetchImpl: net({ '/111/messages': { messages: [{ id: 'wo2' }] } }), env: ENV });
+  waHook(db, { statuses: [{ id: 'wo2', status: 'failed', errors: [{ title: 'TEST not delivered' }] }] });
+  assert.equal(T(db).status, 'OPEN');
+});
+
+test('social: a photo is read from the platform only, and only as a photo', async () => {
+  const { db, mkt, cfo } = setup();
+  push(db, dm('m1', undefined, { attachments: [{ type: 'image', payload: { url: 'https://lookaside.fbsbx.com/x' } }] }));
+  const m = msgs(db, T(db).id)[0];
+  const f = (type) => async (url) => ({ ok: true, url, headers: { get: (k) => (k === 'content-type' ? type : null) }, arrayBuffer: async () => new Uint8Array([1, 2]).buffer });
+  assert.equal((await SOC.file(db, mkt, m.id, { fetchImpl: f('image/jpeg'), env: ENV })).mime, 'image/jpeg');
+  await assert.rejects(SOC.file(db, mkt, m.id, { fetchImpl: f('text/html'), env: ENV }), /cannot be opened/);
+  await assert.rejects(SOC.file(db, cfo, m.id, { fetchImpl: f('image/jpeg'), env: ENV }), /administrator or marketing/);
+  db.prepare("UPDATE social_messages SET file_ref='https://127.0.0.1/x' WHERE id=?").run(m.id);
+  await assert.rejects(SOC.file(db, mkt, m.id, { fetchImpl: f('image/jpeg'), env: ENV }), /no longer available/);
+});
+
+test('social AI: trial: a draft waits for Send and nothing is sent; no name or number goes to Claude', async () => {
+  const { db, admin, mkt } = setup();
+  aiOn(db, admin, 'DRAFT');
+  const calls = claude({ reply: 'أهلًا، نعم نفتح اليوم' });
+  push(db, dm('m1', 'TEST open today? call me 0555 123 4567'));
+  db.prepare("UPDATE social_threads SET customer_name='SECRETNAME'").run();
+  const f = net();
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  const t = T(db);
+  assert.equal(t.ai_state, 'DRAFT'); assert.equal(t.ai_draft, 'أهلًا، نعم نفتح اليوم'); assert.equal(t.status, 'OPEN'); assert.equal(f.calls.length, 0);
+  const sent = JSON.stringify(calls[0]);
+  assert.ok(!sent.includes('SECRETNAME') && !sent.includes('4567') && sent.includes('[number]'));
+  await SOC.reply(db, mkt, t.id, { text: t.ai_draft }, { fetchImpl: net({ '/me/messages': { message_id: 'o' } }), env: ENV });
+  assert.equal(T(db).ai_state, null); assert.equal(Number(msgs(db, t.id).at(-1).by_ai), 0);
+  await SA.run(db, { env: ENV });
+  assert.equal(calls.length, 1);
+});
+
+test('social AI: automatic: a simple question is answered, a complaint goes to a person who is told once', async () => {
+  const { db, admin, mkt } = setup();
+  aiOn(db, admin, 'AUTO');
+  claude({ reply: 'أهلًا بك' });
+  const f = net({ '/me/messages': { message_id: 'o1' } });
+  push(db, dm('m1', 'TEST hello'));
+  assert.equal(noted(db, mkt), 0);
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  let t = T(db);
+  assert.equal(t.status, 'ANSWERED'); assert.equal(t.ai_state, 'SENT'); assert.equal(Number(msgs(db, t.id).at(-1).by_ai), 1); assert.equal(noted(db, mkt), 0);
+  // Claude itself says "reply", but the subject is a complaint: the rule wins
+  const calls = claude({ reply: 'نعتذر منك', topic: 'QUALITY' });
+  const f2 = net({ '/me/messages': { message_id: 'o2' } });
+  push(db, dm('m2', 'TEST the food was bad', { from: '777' }));
+  await SA.run(db, { fetchImpl: f2, env: ENV });
+  t = T(db);
+  assert.equal(t.ai_state, 'PERSON'); assert.equal(t.ai_reason, 'COMPLAINT'); assert.equal(t.status, 'OPEN'); assert.equal(Number(t.ai_hold), 1); assert.equal(t.ai_draft, 'نعتذر منك'); assert.equal(noted(db, mkt), 1);
+  assert.equal(JSON.parse(f2.calls[0].body).message.text, SA.HANDOVER.en, 'the customer hears that a person will answer');
+  push(db, dm('o2', SA.HANDOVER.en, { from: '777', echo: true }));
+  assert.equal(T(db).status, 'OPEN');
+  push(db, dm('m3', 'TEST hello?', { from: '777' }));
+  await SA.run(db, { fetchImpl: f2, env: ENV });
+  assert.equal(calls.length, 1, 'the AI stays out of this chat'); assert.equal(f2.calls.length, 1); assert.equal(T(db).ai_state, 'PERSON');
+  SOC.update(db, mkt, t.id, { ai_hold: false });
+  assert.equal(T(db).ai_state, 'PENDING');
+});
+
+test('social AI: a made-up price, a photo, a low rating and a failure all go to a person', async () => {
+  const { db, admin, place } = setup();
+  aiOn(db, admin, 'AUTO');
+  let calls = claude({ reply: 'السعر 987 ريال' });
+  const f = net({ '/me/messages': { message_id: 'x' }, '/reply': {} });
+  push(db, dm('m1', 'TEST price', { from: '1' }));
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(T(db).ai_reason, 'NUMBER');
+  push(db, dm('m2', undefined, { from: '2', attachments: [{ type: 'audio', payload: { url: 'https://lookaside.fbsbx.com/x' } }] }));
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(T(db).ai_reason, 'FILE'); assert.equal(calls.length, 1);
+  calls = claude({ topic: 'PRAISE' });
+  SOC.takeReviews(db, db.prepare('SELECT * FROM social_places WHERE id=?').get(place), [{ name: 'accounts/1/locations/2/reviews/z', starRating: 'TWO', comment: 'TEST', updateTime: ago(MIN) }]);
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(T(db).ai_reason, 'COMPLAINT');
+  assert.ok(!f.calls.some((c) => c.url.includes('/reply')), 'nothing was published on Google');
+  claude(new Error('down'));
+  push(db, dm('m4', 'TEST hi', { from: '4' }));
+  for (let i = 0; i < 3; i++) { await SA.run(db, { fetchImpl: f, env: ENV }); db.prepare("UPDATE social_threads SET ai_at=? WHERE ai_state='PENDING'").run(ago(5 * MIN)); }
+  assert.equal(T(db).ai_state, 'PERSON'); assert.equal(T(db).ai_reason, 'FAILED');
+});
+
+test('social AI: nothing is sent when a person answered or the customer wrote again while Claude was writing', async () => {
+  const { db, admin } = setup();
+  aiOn(db, admin, 'AUTO');
+  claude(() => { push(db, dm('late', 'TEST and one more thing')); return {}; });
+  push(db, dm('m1', 'TEST hi'));
+  const f = net({ '/me/messages': { message_id: 'x' } });
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(f.calls.length, 0); assert.equal(T(db).ai_state, 'PENDING');
+  claude(() => { SOC.saveSettings(db, admin, { ai_mode: 'DRAFT' }); return {}; });
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(f.calls.length, 0, 'switched back to drafts'); assert.equal(T(db).ai_state, 'DRAFT');
+});
+
+test('social AI: numbers and links must be in the facts', () => {
+  const src = 'Burger: 23 SAR, 1,250 cal https://maps.app/x phone 920031495';
+  assert.equal(SA.grounded('السعر ٢٣ ريال', src), true);
+  assert.equal(SA.grounded('23.00 SAR', src), true);
+  assert.equal(SA.grounded('24 SAR', src), false);
+  assert.equal(SA.grounded('https://maps.app/x.', src), true);
+  assert.equal(SA.grounded('see https://evil.example', src), false);
+});
