@@ -2315,6 +2315,7 @@ const AR: Record<string, string> = {
   'Paid up to': 'مدفوع حتى',
   'Month of a bill paid ahead': 'شهر من فاتورة مدفوعة مقدمًا',
   'Paid before the books started': 'مدفوع قبل بدء الدفاتر',
+  'Stock lost between branches': 'مخزون مفقود بين الفروع',
   'Supplier Opening Balances': 'أرصدة الموردين الافتتاحية',
   'Change this invoice': 'تغيير هذه الفاتورة',
   'Add one invoice': 'إضافة فاتورة واحدة',

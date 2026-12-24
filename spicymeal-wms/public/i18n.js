@@ -5581,6 +5581,7 @@ const AR = {
   'Spread over the months it covers': 'موزعة على الأشهر التي تغطيها',
   'Month of a bill paid ahead': 'شهر من فاتورة مدفوعة مقدمًا',
   'Paid before the books started': 'مدفوع قبل بدء الدفاتر',
+  'Stock lost between branches': 'مخزون مفقود بين الفروع',
   'Enter the amount already paid and not used yet, or leave its dates empty': 'أدخل المبلغ المدفوع الذي لم يُستهلك بعد، أو اترك تواريخه فارغة',
   'The date it is paid up to must be after the day before the books start': 'يجب أن يكون تاريخ “مدفوع حتى” بعد اليوم السابق لبدء الدفاتر',
   'The date it is paid up to is out of range': 'تاريخ “مدفوع حتى” خارج النطاق المسموح',
