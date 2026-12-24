@@ -5,6 +5,7 @@
 // Figures are paid orders and gross sales incl. VAT from si_daily / lw_orders; no customer or staff data is read.
 
 const S = require('./services');
+const DT = require('./daytags');
 const { AppError, bad, notFound, now } = S;
 
 const ADM = 'ADMIN', MKT = 'MARKETING';
@@ -130,8 +131,18 @@ function offerCheck(db, user, oid) {
   const others = chosen ? compare(otherTot.b, otherTot.d, sa ? otherTot.a : null, n) : null;
   if (others && !started) { others.orders_change = null; others.sales_change = null; }
   const lift = others && offer.sales_change !== null && others.sales_change !== null ? offer.sales_change - others.sales_change : null;
+  // sales day tags in the three periods (for the offer's branches), as runs of days: a salary day or a holiday inside one period explains part of a change
+  const win = (d) => (d < o.start_day ? 'before' : d <= o.end_day ? 'during' : 'after');
+  const runs = [];
+  for (const t of DT.between(db, before.from, after.to)) {
+    if (t.branch && !inOffer(t.branch)) continue;
+    const r = runs.find((x) => x.kind === t.kind && x.name === t.name && x.branch === t.branch && S.addDays(x.to, 1) === t.day);
+    if (r) { r.to = t.day; if (!r.periods.includes(win(t.day))) r.periods.push(win(t.day)); } else runs.push({ kind: t.kind, name: t.name, branch: t.branch, from: t.day, to: t.day, periods: [win(t.day)] });
+  }
+  const bName = new Map(all.map((b) => [b.lw_id, b]));
+  const dayTags = runs.slice(0, 30).map((r) => ({ ...r, name_en: r.branch ? bName.get(r.branch)?.name_en || null : null, name_ar: r.branch ? bName.get(r.branch)?.name_ar || null : null }));
   return { offer: o, days: planned, days_in: started ? n : 0, last_day: last, before, during: { from: o.start_day, to: until }, after, after_ready: afterReady, during_complete: duringComplete,
-    all_branches: !chosen, total: offer, others, lift, branches: rows };
+    all_branches: !chosen, total: offer, others, lift, branches: rows, day_tags: dayTags };
 }
 
 /* ---------- Phone orders (call centre) ---------- */

@@ -743,6 +743,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Notification choices.** Each person chooses what they are told about.
 - **Calendar.** Month, week and list views. An entry is private, shared with chosen people or teams, or shared
   with everyone, and invited people answer Yes, Maybe or No.
+- **Sales day tags.** The administrator and marketing can mark a calendar entry as a known kind of day: public
+  holiday, Ramadan, school holiday, salary day, match or event, weather, offer or campaign, or other, for every
+  branch or for one. A tagged entry is always all day and for everyone, can repeat (salary day every month) and
+  can run up to 124 days. The HR public holidays count as tags without anyone entering them twice. The tag shows
+  beside that day in Sales Intelligence (the table by day and the trend charts) and in the Offer check. The
+  nightly sales alerts name the tag in their facts, and a sales, average-order or (for an offer) discount alert on
+  a tagged day is one level less severe. Nothing is hidden: the alert still shows, with the reason.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
