@@ -1289,3 +1289,65 @@ async function SmaPayment(main) {
     });
   };
 }
+
+// ───────────────────────── App messages: WhatsApp sign-in codes and the email server
+async function SmaMessaging(main) {
+  const st = await smaReady(main, 'App Messages');
+  if (!st) return;
+  if (!st.can_edit) { main.innerHTML = head('App Messages') + smaNoEdit; return; }
+  const d = await GET('/api/sma/messaging');
+  const done = () => SmaMessaging(main);
+  const secret = (x, k, label) => `<label class="f">${label}<input class="input" name="${k}" type="password" autocomplete="new-password" dir="ltr" maxlength="1000" placeholder="${esc(tr(x.secrets_set[k] ? 'Saved. Leave empty to keep it' : 'Not set. Paste it here'))}"></label>`;
+  const field = (x, k, label, extra = '') => smaField(label, k, x.config[k], `dir="ltr" ${extra}`);
+  const ready = (x) => (x.status_error ? `<p class="muted"><span>The app did not give this part</span>: <span data-noi18n>${esc(x.status_error)}</span></p>`
+    : x.status ? `<p class="muted">${esc(tr(x.status.ready === false || x.status.config_ok === false ? 'The app says this needs a look' : 'The app says this is ready'))}${x.status.reason || x.status.config_reason ? ` <span data-noi18n>(${esc(x.status.reason || x.status.config_reason)})</span>` : ''}</p>` : '');
+  const w = d.whatsapp, m = d.email;
+  main.innerHTML = head('App Messages', 'How the customer app sends sign-in codes on WhatsApp and its emails, with a test send')
+    + `<form class="card card-b" id="sma-wa-f"><h2>WhatsApp sign-in codes</h2>${ready(w)}
+      ${smaCheck('WhatsApp connection switched on', 'enabled', w.enabled)}
+      ${smaCheck('Customers sign in with a WhatsApp code', 'whatsapp_login_enabled', w.config.whatsapp_login_enabled === true)}
+      <div class="form-grid">${field(w, 'phone_number_id', 'Phone number ID', 'inputmode="numeric" maxlength="30"')}${field(w, 'business_account_id', 'Business account ID (optional)', 'inputmode="numeric" maxlength="30"')}
+        ${field(w, 'graph_api_version', 'Graph API version', 'maxlength="10" placeholder="v21.0"')}
+        <label class="f">Code language if the customer has none<select class="input" name="otp_default_language"><option value="en" ${w.config.otp_default_language !== 'ar' ? 'selected' : ''} data-noi18n>English</option><option value="ar" ${w.config.otp_default_language === 'ar' ? 'selected' : ''} data-noi18n>العربية</option></select></label>
+        ${field(w, 'otp_template_name_en', 'Code message template (English)', 'maxlength="100"')}${field(w, 'otp_template_language_en', 'Its language (English)', 'maxlength="10" placeholder="en_US"')}
+        ${field(w, 'otp_template_name_ar', 'Code message template (Arabic)', 'maxlength="100"')}${field(w, 'otp_template_language_ar', 'Its language (Arabic)', 'maxlength="10" placeholder="ar"')}</div>
+      ${smaCheck('The template has a copy-code button', 'otp_template_has_copy_button', w.config.otp_template_has_copy_button === true)}
+      <div class="form-grid">${secret(w, 'access_token', 'Access token')}${secret(w, 'app_secret', 'App secret')}${secret(w, 'webhook_verify_token', 'Webhook verify token')}${secret(w, 'send_sms_hook_secret', 'Sign-in hook secret (v1,whsec_…)')}</div>
+      <div class="row"><button class="btn primary" type="submit">Save WhatsApp</button><button class="btn" type="button" data-test="whatsapp">Send a test code</button></div></form>
+    <form class="card card-b" id="sma-em-f"><h2>Email server</h2>${ready(m)}
+      ${smaCheck('Email switched on', 'enabled', m.enabled)}
+      <div class="form-grid">${field(m, 'host', 'Mail server', 'maxlength="200" placeholder="smtp.example.com"')}${field(m, 'port', 'Port', 'inputmode="numeric" maxlength="5" placeholder="587"')}
+        ${field(m, 'username', 'User name', 'maxlength="200"')}${secret(m, 'password', 'Password')}
+        ${field(m, 'from_email', 'Sender email', 'type="email" maxlength="200"')}${smaField('Sender name', 'from_name', m.config.from_name, 'maxlength="100" dir="auto"')}
+        ${field(m, 'reply_to', 'Reply-to email (optional)', 'type="email" maxlength="200"')}</div>
+      ${smaCheck('Use a secure connection (TLS/SSL)', 'secure', m.config.secure === true)}
+      <div class="row"><button class="btn primary" type="submit">Save email</button><button class="btn" type="button" data-test="email">Send a test email</button></div></form>`;
+  for (const [id, kind, x] of [['#sma-wa-f', 'whatsapp', w], ['#sma-em-f', 'email', m]]) {
+    const f = $(id, main);
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      busy($('[type=submit]', f), async () => {
+        const v = smaValues(f);
+        v.updated_at = x.updated_at;
+        if (v.enabled !== x.enabled || (kind === 'whatsapp' && v.whatsapp_login_enabled !== (x.config.whatsapp_login_enabled === true))) {
+          if (!await modal({ title: tr('Change it in the app now?'), body: `<p>${esc(tr(kind === 'whatsapp' ? 'Switching WhatsApp or WhatsApp sign-in on or off changes how customers sign in, at once.' : 'Switching email on or off changes the emails the app sends, at once.'))}</p>`, ok: 'Change it', okClass: 'danger' })) return;
+          v.confirm_switch = true;
+        }
+        await api('PUT', `/api/sma/messaging/${kind}`, v); toast(tr('Saved in the app')); done();
+      });
+    };
+  }
+  for (const b of $$('[data-test]', main)) {
+    const kind = b.dataset.test;
+    b.onclick = () => dialog({ title: kind === 'whatsapp' ? 'Send a test code' : 'Send a test email', ok: 'Send',
+      body: kind === 'whatsapp'
+        ? `<label class="f">Phone number<input class="input" name="phone" required inputmode="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX"></label>
+           <label class="f">Language<select class="input" name="language"><option value="ar" data-noi18n>العربية</option><option value="en" data-noi18n>English</option></select></label>`
+        : `<label class="f">Send to<input class="input" name="to" type="email" required dir="ltr" maxlength="200"></label>`,
+      onOk: async (fm) => {
+        const r = await api('POST', `/api/sma/messaging/${kind}/test`, Object.fromEntries(new FormData(fm)));
+        toast(`${tr(r.ok ? 'Sent' : 'The test did not go through')}${r.message ? `: ${r.message}` : ''}`, !r.ok);
+        return true;
+      } });
+  }
+}

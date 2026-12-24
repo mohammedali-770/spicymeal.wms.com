@@ -1428,6 +1428,18 @@ H("sma-settings", "ADMIN", {
     ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
+H("sma-messages", "ADMIN", {
+  title: ["App Messages","رسائل التطبيق"],
+  what: ["How the customer app sends sign-in codes on WhatsApp (Meta) and its emails (mail server), each with a test send. SMS is not used.","كيف يرسل تطبيق العملاء رموز الدخول عبر واتساب (ميتا) ورسائله بالبريد (خادم البريد)، مع إرسال تجريبي لكل منهما. لا تُستخدم الرسائل النصية."],
+  steps: [
+    ["Fill in the WhatsApp details from Meta and paste the tokens. Tokens and the mail password are never shown again; leave a box empty to keep the saved one.","عبّئ بيانات واتساب من ميتا والصق الرموز. لا تُعرض الرموز وكلمة مرور البريد مرة أخرى؛ اترك الخانة فارغة للإبقاء على المحفوظ."],
+    ["Press **Send a test code** or **Send a test email** to check it works.","اضغط **إرسال رمز تجريبي** أو **إرسال بريد تجريبي** للتأكد من أنه يعمل."],
+    ["Switching WhatsApp, WhatsApp sign-in or email on or off changes the app at once, so it asks you to confirm.","تشغيل واتساب أو الدخول عبر واتساب أو البريد أو إيقافها يغيّر التطبيق فورًا، لذا يطلب التأكيد."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
 H("sma-payment", "ADMIN", {
   title: ["App Card Payment","الدفع بالبطاقة في التطبيق"],
   what: ["The customer app's card payment connection (Moyasar): test or live, the keys, the payment page time limit, and a connection test. Whether customers may pay by card is switched in App Settings.","ربط الدفع بالبطاقة في تطبيق العملاء (ميسر): تجريبي أو مباشر، والمفاتيح، ومهلة صفحة الدفع، واختبار الربط. السماح للعملاء بالدفع بالبطاقة يُضبط من إعدادات التطبيق."],

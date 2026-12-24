@@ -283,7 +283,8 @@
    ["#/sma-staff", "App Staff", "users"],
    ["#/sma-health", "App Health", "check"],
    ["#/sma-settings", "App Settings", "gear"],
-   ["#/sma-payment", "App Card Payment", "money"]
+   ["#/sma-payment", "App Card Payment", "money"],
+   ["#/sma-messages", "App Messages", "chat"]
   ]
  },
  "apps": [
@@ -534,7 +535,8 @@
     "sma-staff",
     "sma-health",
     "sma-settings",
-    "sma-payment"
+    "sma-payment",
+    "sma-messages"
    ]
   },
   {
@@ -565,6 +567,7 @@
   "App Health": "صحة التطبيق",
   "App Loyalty": "ولاء التطبيق",
   "App Menu": "منيو التطبيق",
+  "App Messages": "رسائل التطبيق",
   "App Notifications": "إشعارات التطبيق",
   "App Orders": "طلبات التطبيق",
   "App Overview": "نظرة عامة على التطبيق",

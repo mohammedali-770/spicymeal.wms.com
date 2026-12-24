@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, type SmaPayment, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, type SmaPayment, type SmaMessaging, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -295,5 +295,26 @@ export function SmaPaymentTab() {
       <Line label={t('Live secret key')} value={set('moyasar_live_secret_key')} />
     </Card>
     <T size="xs" muted>{t('To change the connection, open App Card Payment on the website.')}</T>
+  </>;
+}
+
+export function SmaMessagingTab() {
+  const { t } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'messages'], queryFn: () => api<SmaMessaging>('GET', '/api/sma/messaging') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const { whatsapp: w, email: m } = r.data;
+  return <>
+    <Card title={t('WhatsApp sign-in codes')}>
+      <Line label={t('WhatsApp connection switched on')} value={t(w.enabled ? 'Yes' : 'No')} />
+      <Line label={t('Customers sign in with a WhatsApp code')} value={t(w.config.whatsapp_login_enabled === true ? 'Yes' : 'No')} />
+      <Line label={t('Access token')} value={t(w.secrets_set.access_token ? 'Set' : 'Not set')} />
+    </Card>
+    <Card title={t('Email server')}>
+      <Line label={t('Email switched on')} value={t(m.enabled ? 'Yes' : 'No')} />
+      <Line label={t('Mail server')} value={String(m.config.host || '—')} />
+      <Line label={t('Password')} value={t(m.secrets_set.password ? 'Set' : 'Not set')} />
+    </Card>
+    <T size="xs" muted>{t('To change them or send a test, open App Messages on the website.')}</T>
   </>;
 }

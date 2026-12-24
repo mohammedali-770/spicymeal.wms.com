@@ -588,6 +588,12 @@ built in steps.
   when typed, and never logs it. Saved through the app's `upsert_integration_settings`; going live, and changing the
   connection while customers pay by card, must be confirmed. **Test the connection** runs the app's
   `payment-test-config` check (no payment is made). Logged as `sma.payment_connection` and `sma.payment_test`.
+- **Step 7c, messages:** `#/sma-messages` (`src/smamessaging.js`). The app's WhatsApp connection (Meta Cloud API,
+  sign-in codes, templates, the sign-in switch) and its email server (SMTP), each with a test send through the app's
+  `whatsapp-test-config` / `email-test-config` functions. Tokens and the mail password are write-only (only "set or
+  not" is shown). Switching WhatsApp, WhatsApp sign-in or email on or off needs a confirm. Saved through the app's
+  `upsert_integration_settings`, keeping public settings the ERP does not edit; logged `sma.whatsapp_settings`,
+  `sma.email_settings`, `sma.whatsapp_test`, `sma.email_test` (no secrets). SMS is left out (Mohammed, 24 Dec).
 - **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
   `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm
