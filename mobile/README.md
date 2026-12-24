@@ -167,6 +167,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (`/books/settings`: financial year, "Paid from" accounts, category accounts, cost center branches), Bank Lines to Book
   with rules (`/books/bank-book`) and the Books Check before closing a month (`/books/check`), whose points the app words
   itself so they read in Arabic too.
+- **Money Received (accounts, the CFO and the administrator):** the website's month page (`/money-received`): a card for
+  each way customers pay, from the tills to the bank, the bank lines whose money still has to be said, the transfers sent,
+  the words that place a line and ANB's fee. Same API as the website (`/api/money-received`); links open it through
+  `moneyInRoute` in `src/lib/moneyin-core.ts`.
 - **Results and balances (Finance part 3):** Branch Results (`/books/branch-results`: each branch's costs from the books,
   sales, result, food cost), the Profit Plan (`/books/profit-plan`: budget against actual by account and month for a year,
   company or branch; the CFO sets an account's twelve monthly budgets), Supplier & Customer Balances with each one's

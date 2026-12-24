@@ -773,4 +773,4 @@ function reopenMonth(db, user, body) {
 
 module.exports = { listAccounts, saveAccount, importStatement, listImports, getImport, listLines, getLine, addLine, matchLine, undoMatch, setAside, voidLine,
   matchRequest, undoRequestMatch, matchCustomer, undoCustomerMatch, saveLayout,
-  reconciliation, closeMonth, reopenMonth, toMatchCount, parseAmount, parseDate, guessOrder };
+  reconciliation, closeMonth, reopenMonth, toMatchCount, parseAmount, parseDate, guessOrder, internal: { normText } };
