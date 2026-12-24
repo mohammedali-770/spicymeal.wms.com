@@ -21,7 +21,7 @@ export const catIcon = (c: string) => CAT_ICON[c] ?? 'construct';
 export const LOC_LABEL: Record<string, string> = { BRANCH: 'Branch', WAREHOUSE: 'Warehouse', FACTORY: 'Factory', COMPANY: 'Company / head office' };
 
 export interface JobRow {
-  id: number; number: string; title: string; category: string; category_label: string; kind: 'REQUEST' | 'MANDATORY';
+  id: number; number: string; title: string; category: string; category_label: string; kind: 'REQUEST' | 'MANDATORY'; voice_file?: string | null;
   status: MState; priority: string; requested_at: string; due_date: string | null; overdue?: boolean | number;
   location_type: string; location_name: string | null; asset_name?: string | null; asset_tag?: string | null;
   tech_name?: string | null; contractor_name?: string | null;
@@ -29,7 +29,7 @@ export interface JobRow {
 export interface Note { at: string; user_name: string | null; user_role: string | null; note: string }
 export interface Part { item_code: string; item_name: string; warehouse_name: string; quantity: number; unit: string | null; issue_date: string; issued_by_name: string }
 export interface Job extends JobRow {
-  description: string | null; work_note: string | null; reject_reason: string | null;
+  description: string | null; work_note: string | null; reject_reason: string | null; voice_seconds?: number | null;
   requested_by_name: string; started_at: string | null; done_at: string | null; done_by_name: string | null; closed_at: string | null; closed_by_name: string | null;
   tech_id: number | null; contractor_id: number | null; cost_h?: number | null; invoice_no?: string | null; parts_h?: number | null;
   document: { title: string; doc_type: string; expires_on: string } | null;
@@ -113,8 +113,8 @@ export function assetsFor(m: Meta, role: string | undefined) {
 export const historyLine = (summary: string, number: string) => summary.replace(`${number} `, '').replace(`${number}: `, '');
 
 // Whether the new-job form can be sent.
-export function canSend(v: { category: string; title: string; asset_id: string; location_type?: string; branch_id?: string }, role: string | undefined): boolean {
-  if (!v.category || !v.title.trim()) return false;
+export function canSend(v: { category: string; title: string; asset_id: string; location_type?: string; branch_id?: string }, role: string | undefined, hasVoice = false): boolean {
+  if (!v.category || (!v.title.trim() && !hasVoice)) return false;   // a voice note can stand in for the words
   if (role === 'DRIVER' && !v.asset_id) return false;
   if (role === 'MAINT_SUPERVISOR' && v.location_type === 'BRANCH' && !v.branch_id && !v.asset_id) return false;
   return true;

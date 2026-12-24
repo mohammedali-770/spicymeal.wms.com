@@ -531,6 +531,10 @@ Marketing → Menu Screens.
   cannot type Arabic or English. Nothing needs to be typed then: the request is called "Voice note". The supervisor,
   the technician and the place that reported it play it on the job page. It is kept as a sound file (WebM, Ogg or, from
   an iPhone, MP4) in the file store; it is not written out as text.
+- **The same in the phone app.** Lower roles get the simple page there too (on "Scan label", from an equipment list or
+  from a notification), with voice recording and playback on the job. The Clock In & Out screen has a "Scan label"
+  button so an employee can report a broken piece of equipment from the app. The app asks for the microphone only
+  when Record is tapped (needs a new app build: `expo-audio`, microphone permission on iPhone and Android).
 - **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
