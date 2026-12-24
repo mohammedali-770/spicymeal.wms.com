@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hasArabic } from '../src/lib/i18n.ts';
-import { MSC_TABS, MS_BY, MS_CAMPAIGN_STATE, MS_CMD, MS_CMD_SURE, MS_PRIORITY, MS_URGENT_KIND, MS_URGENT_TIME, STATE_LABEL, base64Parts, base64Size, loginsText, moveItem, msCampaignMissing, msCode, msCommandSays, msDays, msHours, msMB, msOpenCommands, msPlayedOpen, msPlayedWhat, msRoom, msUrgentMissing, msUrgentWords, msNow, msSync, msWhy, mscRoute, pickScreens, screenState, splitDataUrl, titleOf } from '../src/lib/msc-core.ts';
+import { readFileSync } from 'node:fs';
+import { hasArabic, translate } from '../src/lib/i18n.ts';
+import { MSC_TABS, MS_BY, MS_CAMPAIGN_STATE, MS_CMD, MS_CMD_SURE, MS_PRIORITY, MS_URGENT_KIND, MS_URGENT_TIME, STATE_LABEL, base64Parts, base64Size, loginsText, moveItem, msCampaignMissing, msClosedMissing, msCode, msCommandSays, msDays, msHours, msMB, msOpenCommands, msPlayedOpen, msPlayedWhat, msRefusal, msRoom, msUrgentMissing, msUrgentWords, msNow, msSync, msWhy, mscRoute, pickScreens, screenState, splitDataUrl, titleOf } from '../src/lib/msc-core.ts';
 
 test('menu screens: website links open the native screen for the administrator and marketing only', () => {
   assert.deepEqual(mscRoute('#/menu-screens?tab=files', 'MARKETING'), { pathname: '/msc', params: { tab: 'files' } });
@@ -133,4 +134,27 @@ test('menu screens: every word kept in a list has Arabic', () => {
   const words = [...MSC_TABS, ...MS_CMD, ...MS_BY, ...MS_URGENT_KIND].map(([, l]) => l).concat(says, why, Object.values(MS_CMD_SURE), Object.values(MS_PRIORITY), Object.values(MS_URGENT_TIME),
     Object.values(MS_CAMPAIGN_STATE).map(([l]) => l), Object.values(STATE_LABEL).map(([l]) => l), ['Picture##screen', 'Video', 'Text slide', 'Urgent message', 'Campaign##screen', 'A deleted campaign', 'A message']);
   assert.deepEqual(words.filter((w) => !hasArabic(w)), []);
+});
+
+test('menu screens: closed hours need both times or none', () => {
+  assert.equal(msClosedMissing('', ''), null);
+  assert.equal(msClosedMissing('01:00', '06:00'), null);
+  assert.ok(hasArabic(msClosedMissing('01:00', '')!) && msClosedMissing('', '06:00'));
+});
+
+test('menu screens: what the server answers when it refuses has Arabic', () => {
+  const missing: string[] = [];
+  for (const f of ['menuscreens', 'msplan', 'msurgent', 'msremote', 'msplays', 'mstv']) {
+    const code = readFileSync(new URL(`../../spicymeal-wms/src/${f}.js`, import.meta.url), 'utf8');
+    const limits = Object.fromEntries([...code.matchAll(/const (MAX_\w+) = (\d+)/g)].map((m) => [m[1], m[2]]));
+    for (const m of code.matchAll(/(?:bad|conflict|notFound)\((?:'([^']*)'|`([^`]*)`)/g)) {
+      const says = (m[1] ?? m[2]).replace(/\$\{(MAX_\w+)\}/g, (x, k: string) => limits[k] ?? x).replace('${alone.name}', '{name}');
+      if (!hasArabic(says)) missing.push(says);
+    }
+  }
+  // a field that is too long cannot be typed on the phone, a report comes from a TV, and the page asks for a picture only when there is one
+  assert.deepEqual([...new Set(missing)].sort(), ['${field} is too long', 'Invalid report', 'No picture of this screen yet']);
+  const r = msRefusal('The campaign "Ramadan 2027" plays only on this group. Change or delete the campaign first.');
+  assert.match(translate('ar', r.phrase, r.vars), /«Ramadan 2027»/);
+  assert.deepEqual(msRefusal('Screen not found'), { phrase: 'Screen not found', vars: {} });
 });

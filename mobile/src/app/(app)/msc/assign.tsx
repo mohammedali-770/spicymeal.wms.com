@@ -13,7 +13,7 @@ import { Toggle } from '@/components/StockUi';
 import { Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { MS_DAYS } from '@/lib/msc-core';
+import { MS_DAYS, msClosedMissing } from '@/lib/msc-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -40,6 +40,8 @@ export default function Assign() {
   const title = t(closed ? 'Closed hours' : slot ? 'Add a time slot' : 'One playlist for many screens');
   const icon = closed ? 'moon-outline' : slot ? 'time-outline' : 'albums-outline';
   const save = async () => {
+    const missing = closed ? msClosedMissing(closedFrom, closedTo) : null;
+    if (missing) { setErr(missing); return; }
     setBusy(true); setErr('');
     try {
       if (closed) await api('POST', '/api/menu-screens/closed-many', { screen_ids: ids, closed_from: closedFrom, closed_to: closedTo });

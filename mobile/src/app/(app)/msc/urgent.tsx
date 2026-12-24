@@ -60,11 +60,11 @@ export default function Urgent() {
                   style={[s.body, { fontFamily: font(lang), textAlign: lang === 'ar' ? 'right' : 'left' }]} />
               </View>
               <T size="xs" muted>{t('Keep it short: it is read from across the room. For English and Arabic together, write one under the other.')}</T>
-            </> : f.kind === 'MEDIA' ? <>
-              <Choose label={t('Picture##screen')} value={f.media_id} onChange={(media_id) => set({ media_id })} placeholder={t(pics.length ? 'Choose a picture' : 'No pictures yet')} options={pics.map((m) => ({ value: String(m.id), label: m.title }))} />
+            </> : f.kind === 'MEDIA' ? (media.isPending ? <Loading /> : media.isError ? <Failed error={media.error} retry={() => { void media.refetch(); }} /> : <>
+              <Choose required label={t('Picture##screen')} value={f.media_id} onChange={(media_id) => set({ media_id })} placeholder={t(pics.length ? 'Choose a picture' : 'No pictures yet')} options={pics.map((m) => ({ value: String(m.id), label: m.title }))} />
               {f.media_id ? <MsThumb key={f.media_id} m={pics.find((m) => String(m.id) === f.media_id)} w={192} /> : null}
               <T size="xs" muted>{t('Pictures come from the Pictures & videos tab. To show a video, put it in a playlist and choose the playlist.')}</T>
-            </> : <Choose label={t('Playlist')} value={f.playlist_id} onChange={(playlist_id) => set({ playlist_id })} placeholder={lists.length ? undefined : t('No playlists yet')} options={lists.map((x) => ({ value: String(x.id), label: x.name }))} />}
+            </>) : pl.isPending ? <Loading /> : pl.isError ? <Failed error={pl.error} retry={() => { void pl.refetch(); }} /> : <Choose required label={t('Playlist')} value={f.playlist_id} onChange={(playlist_id) => set({ playlist_id })} placeholder={lists.length ? undefined : t('No playlists yet')} options={lists.map((x) => ({ value: String(x.id), label: x.name }))} />}
           </Card>
           <Card title={t('Where it shows')} bodyStyle={{ gap: space.md }}>
             <Toggle on={f.everywhere} label={t('Every screen, also the ones added later')} onChange={(everywhere) => set({ everywhere })} />

@@ -10,7 +10,7 @@ import { Empty, Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { MS_CAMPAIGN_STATE, MS_PRIORITY, msDays, type MsCampaign, type MsGroup } from '@/lib/msc-core';
+import { MS_CAMPAIGN_STATE, MS_PRIORITY, msDays, msRefusal, type MsCampaign, type MsGroup } from '@/lib/msc-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -44,7 +44,7 @@ export function MscCampaigns() {
       const [label, tone] = MS_CAMPAIGN_STATE[c.state] ?? MS_CAMPAIGN_STATE.off;
       return (
         <Card key={c.id} title={c.name} right={<Badge label={t(label)} tone={tone} />} style={c.state === 'ended' || c.state === 'off' ? { opacity: 0.6 } : undefined} bodyStyle={{ gap: 4 }}>
-          <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Playlist')}</T><T size="sm" weight="600">{c.playlist_name}</T></View>
+          <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Playlist')}</T><T size="sm" weight="600" style={{ flexShrink: 1 }}>{c.playlist_name}</T></View>
           <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Where##screen')}</T><T size="sm" style={{ flexShrink: 1 }}>{`${where(c)} (${t('Screens')}: ${c.screens})`}</T></View>
           <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Dates')}</T><T size="sm">{c.from_day || c.to_day ? `${c.from_day ? fmtDate(c.from_day) : '…'} – ${c.to_day ? fmtDate(c.to_day) : '…'}` : t('Always')}</T></View>
           <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Days')}</T><T size="sm" style={{ flexShrink: 1 }}>{`${msDays(c.days).map((d) => t(d)).join(', ')} · ${c.start_time ? `${c.start_time} – ${c.end_time}` : t('All day')}`}</T></View>
@@ -76,7 +76,10 @@ export function MscGroups() {
     : router.push(id ? { pathname: '/msc/group', params: { id: String(id) } } : '/msc/group'));
   const remove = (g: MsGroup) => setSheet({ title: t('Remove group'), ok: t('Remove group'), done: 'Removed', danger: true, fields: [],
     intro: `${g.name}\n${t('The screens stay as they are; only the group is removed. A campaign that plays on this group and elsewhere loses the group.')}`,
-    save: async () => { await api('POST', `/api/menu-screens/groups/${g.id}/remove`); } });
+    save: async () => {
+      try { await api('POST', `/api/menu-screens/groups/${g.id}/remove`); }
+      catch (e) { const r = msRefusal((e as Error).message); throw new Error(t(r.phrase, r.vars)); }
+    } });
   return <>
     <View style={os.row}><View style={{ flex: 1 }} /><Button small label={t('New group')} icon="add" onPress={() => open()} /></View>
     {plan.data.groups.length ? plan.data.groups.map((g) => (

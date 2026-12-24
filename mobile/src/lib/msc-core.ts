@@ -172,6 +172,12 @@ export function msCampaignMissing(c: { name: string; playlist_id: string; days: 
   return null;
 }
 /** What an urgent message needs before it can be sent. */
+export const msClosedMissing = (from: string, to: string): string | null => (!from !== !to ? 'Give both times, or leave both empty to take the closed hours away' : null);
+/** The one refusal with a name in it (a group that a campaign needs), as a phrase with its value. */
+export function msRefusal(msg: string): { phrase: string; vars: Record<string, string> } {
+  const m = /^The campaign "(.+)" plays only on this group\. Change or delete the campaign first\.$/s.exec(msg);
+  return m ? { phrase: 'The campaign "{name}" plays only on this group. Change or delete the campaign first.', vars: { name: m[1] } } : { phrase: msg, vars: {} };
+}
 export function msUrgentMissing(u: { kind: MsUrgentKind; title: string; body: string; media_id: string; playlist_id: string; everywhere: boolean; screen_ids: number[] }): string | null {
   if (u.kind === 'TEXT' && !u.title.trim() && !u.body.trim()) return 'Write the message';
   if (u.kind === 'MEDIA' && !u.media_id) return 'Choose a picture';

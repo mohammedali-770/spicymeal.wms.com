@@ -11,7 +11,7 @@ import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { MS_ROTATE, STATE_LABEL, msCode, msMB, msNow, msSync, msUrgentWords, msWhy, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlan, type MsPlaylist, type MsUrgentList } from '@/lib/msc-core';
+import { MS_ROTATE, STATE_LABEL, msClosedMissing, msCode, msMB, msNow, msSync, msUrgentWords, msWhy, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlan, type MsPlaylist, type MsUrgentList } from '@/lib/msc-core';
 import { checkPick, pickMenuFiles, readPick, uploadMenuFile } from '@/lib/msc-upload';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -77,7 +77,11 @@ export function MscScreens() {
         { name: 'active', label: t('Switched on'), kind: 'choose', required: true, value: x.active ? 'yes' : 'no',
           options: [{ value: 'yes', label: t('Yes') }, { value: 'no', label: t('No (the screen is signed out and cannot sign in)') }] },
       ],
-      save: async (v) => { await api('PUT', `/api/menu-screens/screens/${x.id}`, { name: v.name ?? '', playlist_id: v.playlist_id || null, rotate: Number(v.rotate), active: v.active === 'yes', closed_from: v.closed_from ?? '', closed_to: v.closed_to ?? '' }); },
+      save: async (v) => {
+        const missing = msClosedMissing(v.closed_from ?? '', v.closed_to ?? '');
+        if (missing) throw new Error(missing);
+        await api('PUT', `/api/menu-screens/screens/${x.id}`, { name: v.name ?? '', playlist_id: v.playlist_id || null, rotate: Number(v.rotate), active: v.active === 'yes', closed_from: v.closed_from ?? '', closed_to: v.closed_to ?? '' });
+      },
     });
   };
   const newPassword = (id: number) => setSheet({
@@ -133,7 +137,7 @@ export function MscScreens() {
               {now.why ? <T size="xs" muted>{now.whyName ? `${t(now.why)}: ${now.whyName}` : t(now.why)}</T> : null}
             </View>
           </View>
-          <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Usual playlist')}</T><T size="sm">{`${x.playlist_name ?? '—'}${x.slots ? ` · ${t('Time slots')}: ${x.slots}` : ''}${x.campaigns ? ` · ${t('Campaigns')}: ${x.campaigns}` : ''}`}</T></View>
+          <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Usual playlist')}</T><T size="sm" style={{ flexShrink: 1 }}>{`${x.playlist_name ?? '—'}${x.slots ? ` · ${t('Time slots')}: ${x.slots}` : ''}${x.campaigns ? ` · ${t('Campaigns')}: ${x.campaigns}` : ''}`}</T></View>
           {x.closed_from && x.closed_to ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Closed hours')}</T><T size="sm">{`${x.closed_from} – ${x.closed_to}`}</T></View> : null}
           {screenState(x) === 'offline' && x.last_seen_at ? <T size="xs" color={color.warn}>{`${t('Last seen')} ${fmtDateTime(x.last_seen_at)}`}</T> : null}
           {msSync(x) ? <T size="xs" muted>{t(msSync(x)!)}</T> : null}

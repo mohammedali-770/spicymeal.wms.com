@@ -16,6 +16,7 @@ import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
 const ICON: Record<MsCommandKind, IconName> = { SYNC: 'refresh-outline', SHOT: 'camera-outline', RESTART: 'reload-circle-outline', CLEAR: 'trash-outline' };
+const ASKED = 'Asked. The TV does it within a minute or two.';
 
 export default function TvDetails() {
   const { id = '' } = useLocalSearchParams<{ id?: string }>();
@@ -28,19 +29,24 @@ export default function TvDetails() {
     refetchInterval: (q) => (focused && msOpenCommands(q.state.data) ? 6_000 : false) });
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [busy, setBusy] = useState<MsCommandKind | null>(null);
-  const [shot, setShot] = useState<string | null>(null);
+  const [shot, setShot] = useState<string | null | undefined>(undefined); // undefined while it loads, null when it could not
   const at = r.data?.shot_at;
-  useEffect(() => { if (at) erpPicture(`/api/menu-screens/screens/${id}/shot?v=${encodeURIComponent(at)}`).then(setShot, () => setShot(null)); else setShot(null); }, [id, at]);
+  useEffect(() => {
+    let on = true;
+    setShot(undefined);
+    if (at) erpPicture(`/api/menu-screens/screens/${id}/shot?v=${encodeURIComponent(at)}`).catch(() => null).then((uri) => { if (on) setShot(uri); });
+    return () => { on = false; };
+  }, [id, at]);
   const x = o.data?.screens.find((y) => String(y.id) === id);
   const tv = x?.tv;
   const ask = async (kind: MsCommandKind) => {
     const a = await api<{ again?: boolean }>('POST', `/api/menu-screens/screens/${id}/commands`, { kind });
     await qc.invalidateQueries({ queryKey: ['msc', 'remote', id] });
-    return a.again ? 'This was already asked. The TV has not done it yet.' : 'Asked. The TV does it within a minute or two.';
+    return a.again ? 'This was already asked. The TV has not done it yet.' : ASKED;
   };
   const press = async (kind: MsCommandKind, label: string) => {
     const sure = MS_CMD_SURE[kind];
-    if (sure) { setSheet({ title: t(label), ok: t(label), done: 'Asked. The TV does it within a minute or two.', danger: true, fields: [], intro: t(sure), save: async () => { await ask(kind); } }); return; }
+    if (sure) { setSheet({ title: t(label), ok: t(label), done: ASKED, danger: true, fields: [], intro: t(sure), save: async () => { const said = await ask(kind); return said === ASKED ? undefined : said; } }); return; }
     setBusy(kind);
     try { Alert.alert(t(await ask(kind))); } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setBusy(null); }
   };
@@ -76,7 +82,8 @@ export default function TvDetails() {
             </> : <T size="sm" muted>{t('This screen is switched off. Switch it on to use the remote control.')}</T>}
           </Card>
           {at ? <Card title={t('Picture of the screen##screen')} bodyStyle={{ gap: 4 }}>
-            <View style={s.shot}>{shot ? <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel={t('Picture of the screen##screen')} /> : null}</View>
+            <View style={s.shot}>{shot ? <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel={t('Picture of the screen##screen')} />
+              : shot === undefined ? <Loading /> : <T size="sm" color="#fff">{t('The picture could not be loaded')}</T>}</View>
             <T size="xs" muted>{`${t('Picture taken')} ${time(at)}`}</T>
           </Card> : null}
           <Card title={t('Asked of this TV')} bodyStyle={{ gap: space.sm }}>
@@ -96,12 +103,12 @@ export default function TvDetails() {
           </Card>
         </>}
       </ScrollView>
-      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg, other) => { setSheet(null); Alert.alert(t(other ?? msg)); }} />
     </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  shot: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#111', borderRadius: radius.md, overflow: 'hidden' },
+  shot: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#111', borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   cmd: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingBottom: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.line },
 });
