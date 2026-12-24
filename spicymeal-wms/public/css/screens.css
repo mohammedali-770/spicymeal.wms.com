@@ -663,3 +663,5 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .so-mode > span { display: flex; flex-direction: column; gap: 2px; }
 .so-mode input { margin-top: 4px; }
+/* a rating of 1 to 5 (Marketing → Ratings) */
+.stars { color: var(--gold); white-space: nowrap; }

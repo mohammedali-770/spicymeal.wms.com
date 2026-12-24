@@ -3,7 +3,7 @@
    The plan of posts, comments waiting for a reply, the weekly check and the branches post.
    Nothing is posted or replied to from here: copy the text, do it on Instagram, then record it here. */
 
-const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['phone', 'Phone orders']];
+const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['ratings', 'Ratings'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['phone', 'Phone orders']];
 const IG_KIND = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
 const IG_THEME = { OFFER: 'Offer', QUIZ: 'Question or quiz', PRODUCT: 'Product', BRAND: 'Brand story', BRANCHES: 'Branches', OCCASION: 'Occasion', OTHER: 'Other' };
 const IG_PSTATUS = { PLANNED: 'Planned', READY: 'Ready to post', POSTED: 'Posted on Instagram', SKIPPED: 'Skipped' };
@@ -25,6 +25,7 @@ async function Instagram(main, p, q) {
   if (tab === 'plan') return igPlan(main, top('Three posts a week, at least one of them a Reel. Copy the caption, post it on Instagram, then mark it posted with its link.'), q);
   if (tab === 'comments') return igComments(main, top('Every question and complaint gets an answer within a day. Copy the reply, answer on Instagram, then mark it done. Complaints go to private messages.'), q, false);
   if (tab === 'complaints') return igComments(main, top('One list of complaints from Instagram, Google Maps, delivery apps, calls and WhatsApp, with the branch on each. Record every complaint here, then answer it where it was made.'), q, true);
+  if (tab === 'ratings') return mktRatings(main, top('The day after an order a few customers are asked on WhatsApp how it was. One tap is enough. 3 stars or less opens a complaint with the order on it.'), q);
   if (tab === 'offers') return mkOffers(main, top('Record each offer with its days and branches. The check compares sales during the offer with the same number of days before it, and with the branches that did not have it.'), q);
   if (tab === 'phone') return mkPhone(main, top('Orders taken by the call centre, from LazyWait. LazyWait records no calls yet, so missed calls cannot be counted here.'));
   if (tab === 'week') return igWeek(main, top('Once a week: look through the account, record the followers and what people said, and note anything urgent.'), q);

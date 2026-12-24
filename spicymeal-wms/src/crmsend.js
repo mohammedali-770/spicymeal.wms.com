@@ -202,7 +202,7 @@ function tell(db, x, title, text) {
   N.notify(db, people, { kind: 'REQUEST', title, body: text, link: `#/customers/campaign/${x.campaign_id}` });
 }
 const labelOf = (db, x) => { const c = db.prepare('SELECT code FROM crm_campaigns WHERE id=?').get(x.campaign_id); return require('./crmcampaigns').codeName(c, x.level); };
-const isAuto = (db, id) => db.prepare('SELECT status FROM crm_campaigns WHERE id=?').get(id)?.status === 'auto';   // a come-back message (crmauto.js): each day is a level
+const isAuto = (db, id) => db.prepare('SELECT status FROM crm_campaigns WHERE id=?').get(id)?.status === 'auto';   // a come-back message (crmauto.js) or the rating request (ratings.js): each day is a level
 function pause(db, campaign_id, level, reason) {
   const auto = isAuto(db, campaign_id);
   if (auto) require('./crmauto').paused(db, campaign_id, reason);   // also when that day was already finished: tomorrow would fail as well
@@ -242,7 +242,7 @@ async function minute(db, { fetchImpl = globalThis.fetch, env = process.env, at 
   out.failed += db.prepare("UPDATE crm_sends SET status='FAILED', reason='unsure' WHERE status='SENDING' AND tried_at<?").run(new Date(at.getTime() - 3 * 60e3).toISOString()).changes;
   const s = settings(db), h = riyadhHour(at);
   const open = ready(db, env) && h >= s.from && h < s.to;
-  if (open) require('./crmauto').daily(db, { at });   // come-back messages: today's people join the line
+  if (open) { require('./crmauto').daily(db, { at }); require('./ratings').daily(db, { at }); }   // come-back messages and rating requests: today's people join the line
   if (open && db.prepare("SELECT 1 FROM crm_level_sends WHERE state='sending' LIMIT 1").get()) await batch(db, s, envOf(env), { fetchImpl, at, deadline, out });
   out.finished = finish(db);
   return out;

@@ -67,6 +67,7 @@ const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
 const CP = require('./complaints');
+const RATE = require('./ratings');
 const MR = require('./mktresults');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
@@ -975,6 +976,12 @@ route('PUT', '/api/instagram/branches/:id', IGR, ({ db, user, params, body }) =>
 route('POST', '/api/instagram/branches/plan', IGR, ({ db, user, body }) => IG.planBranchesPost(db, user, body));
 route('GET', '/api/marketing/complaints', IGR, ({ db, user, query }) => IG.complaintsSummary(db, user, query));
 // Complaint follow-up: owner, deadline, compensation and its cost. The administrator and marketing manage; a branch sees its own.
+// one-tap ratings after an order (src/ratings.js); the page the customer opens is /rate/<token>, below
+route('GET', '/api/ratings', IGR, ({ db, user, query }) => RATE.list(db, user, query));
+route('PUT', '/api/ratings/message', IGR, ({ db, user, body, req }) => RATE.save(db, user, body, publicBase(req)));
+route('POST', '/api/ratings/test', IGR, ({ db, user, req }) => RATE.test(db, user, publicBase(req)));
+route('POST', '/api/ratings/switch', IGR, ({ db, user, body }) => RATE.control(db, user, body));
+route('POST', '/api/ratings/:id/number', IGR, ({ db, user, params }) => RATE.number(db, user, crmKeys(), params.id));
 route('GET', '/api/complaints', [BR], ({ db, user }) => CP.mine(db, user));
 route('GET', '/api/complaints/owners', IGR, ({ db, user }) => CP.owners(db, user));
 route('GET', '/api/complaints/report', IGR, ({ db, user, query }) => CP.report(db, user, query));
@@ -1430,6 +1437,7 @@ function createServer({ dbFile, timers = true }) {
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
     // campaign levels a person pressed Send for: the next customers in line
     try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { console.error('Campaign sending failed:', e.code || e.message); }
+    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { console.error('Ratings failed:', e.code || e.message); }
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
     const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
@@ -1510,6 +1518,21 @@ function createServer({ dbFile, timers = true }) {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
+      // the page a customer opens from the WhatsApp message to rate an order: plain forms, no sign-in, no script
+      const rate = /^\/rate\/([A-Za-z0-9_-]{1,40})$/.exec(url.pathname);
+      if (rate) {
+        try {
+          const l = url.searchParams.get('l') === 'en' ? 'en' : url.searchParams.get('l') === 'ar' ? 'ar' : null;
+          if (req.method === 'POST') {
+            const f = new URLSearchParams((await readRaw(req, 1e4)).toString('utf8'));
+            if (RATE.answer(db, rate[1], Object.fromEntries(['stars', 'reason', 'comment', 'send'].filter((k) => f.has(k)).map((k) => [k, f.get(k)])))) changes += 1;
+            res.writeHead(303, { Location: `/rate/${rate[1]}${l ? `?l=${l}` : ''}`, 'Cache-Control': 'no-store' }); return res.end();
+          }
+          if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+          const out = RATE.page(db, rate[1], { l });
+          res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : out.html);
+        } catch (e) { if (!e.status) console.error('Rating page failed:', e.message); if (!res.headersSent) res.writeHead(e.status || 500); return res.end(); }
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
       const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);

@@ -102,7 +102,7 @@ async function crmChangeSending(s) {
 /** The fields of a WhatsApp template: its name and language in Meta, and its words. Each language keeps its own words. */
 function crmTemplate(m, ar, en, vars) {
   const words = { ar: ar || '', en: en || '', en_US: en || '' }, cur = m?.lang || 'ar';
-  const fills = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
+  const fills = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal', branch: 'the name of the branch', rate_link: 'the link to the rating page' };
   return { body: `<p>Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.</p>
       <div class="form-grid"><label class="f">Template name in Meta<input class="input" name="template" autocomplete="off" maxlength="512" value="${esc(m?.template || '')}" required data-noi18n></label>
         <label class="f">Template language<select class="input" name="lang">${Object.entries(CRM_LANG).map(([k, l]) => opt(k, l, cur)).join('')}</select></label></div>

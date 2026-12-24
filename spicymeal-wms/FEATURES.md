@@ -383,6 +383,16 @@ marketing copies the text from here, does it on Instagram, and records what happ
   card shows the last 30 days per branch: still to settle, past the deadline, branch at fault, compensated and
   the cost. That person is told when a complaint is given to them, the day before the deadline, on the day, and once it has
   passed (then the administrators too). Settling, re-opening and compensation are in the change log.
+- **Ratings.** The day after an order the ERP asks some customers, by one WhatsApp message with a link, how it was. The customer taps 1 to 5
+  stars, without signing in; they can tap another star for 30 minutes, choose what went wrong and write a comment. **3 stars or less opens a
+  complaint by itself**, with the order number and the branch: marketing, the administrator and the branch are told, and it is followed up like
+  any other complaint. The customers are picked at random from yesterday's paid orders of every branch (50 a day at first; the same customer
+  again after 30 days at the earliest). Left out: orders of the delivery apps, people who opted out, shared numbers and anyone who just got
+  an offer. Marketing writes the message and sends itself a test, only the administrator switches it on, either can switch it off; it uses the hours,
+  the limit and the stop reasons of campaigns. The tab shows the average by branch for 7, 30 or 90 days, what customers said, and the number of a
+  customer on a press (logged). **Branch Scorecard** shows the average rating; it takes no points by itself. The ERP does not send happy customers to
+  Google Maps, because Google does not allow asking only happy customers for a review. Code `src/ratings.js`; table `crm_ratings`; the customer's page is `/rate/<code>`,
+  at the address of the ERP or of `LINKS_URL`, and works for 14 days.
 - **The branch's own complaints** (branch login, **Complaints**). The branch sees the complaints that name it, without the
   customer's phone: the deadline, the person responsible, the order, what was given and what was done. It writes its own answer, which
   the person responsible is told about, until the complaint is settled. Settled complaints stay for 90 days.

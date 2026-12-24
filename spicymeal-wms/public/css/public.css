@@ -25,3 +25,19 @@
 .pub .card-b a { overflow-wrap: anywhere; }
 .pub-more { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
 .pub-more .btn { min-height: 44px; }
+/* /rate/<link>: a customer rates an order with one tap (src/ratings.js) */
+.rate-stars { display: flex; justify-content: space-between; gap: var(--sp-1); max-width: 380px; margin: 0 0 var(--sp-3); }
+.rate-stars button { flex: 1; min-width: 48px; min-height: 60px; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--ink-4); font-size: 44px; line-height: 1; cursor: pointer; }
+.rate-stars button.on, .rate-stars button:hover, .rate-stars:has(button:hover) button:not(button:hover ~ button) { color: var(--gold); }
+.rate-shown { color: var(--gold); font-size: 44px; line-height: 1; letter-spacing: 4px; }
+.rate-more { margin: 0; border: 0; min-width: 0; }
+.rate-more legend { float: inline-start; width: 100%; margin: 0 0 var(--sp-3); padding: 0; font-size: var(--t-lg); font-weight: 600; }
+.rate-more legend + * { clear: both; }
+.rate-more .btn { min-height: 48px; margin-top: var(--sp-3); }
+.pub .rate-more .btn + p { margin-top: var(--sp-3); }
+.rate-why { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.rate-why label { position: relative; }
+.rate-why input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.rate-why span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-4); border: 1px solid var(--line-2); border-radius: 999px; }
+.rate-why input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-2); font-weight: 600; }
+.rate-why input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }

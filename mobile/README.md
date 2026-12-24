@@ -228,8 +228,8 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   The come-back messages (`components/CrmBack.tsx`) are written, tested, switched on (administrator) and off here as well.
 - **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
   the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
-- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
-  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
+- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`, `components/MktRatings.tsx`): the website's nine
+  tabs (overview, post plan, comments, all complaints, ratings, weekly check, branches post, offer check, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
   from the app. Offers are recorded on `/mkt/offer`.
 - **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
