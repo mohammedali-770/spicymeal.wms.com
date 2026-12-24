@@ -3,15 +3,17 @@ import * as Device from 'expo-device';
 import { useEventListener } from 'expo';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { LinearGradient } from 'expo-linear-gradient';
+import type { ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Note, T, Wordmark } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color as brand, company, font, radius, space, text, TAP } from '@/lib/theme';
 import { TvEngine, screenLabel, showCode, type TvView } from '@/lib/tv-core';
 import { tvFiles } from '@/lib/tv-files';
+import { startAtBoot } from '@/lib/tv-boot';
 import { IS_TV, setTvMode } from '@/lib/tv-mode';
 import { tvNet, tvStore } from '@/lib/tv-net';
 
@@ -23,18 +25,26 @@ import { tvNet, tvStore } from '@/lib/tv-net';
 const { color, grad } = company;
 const CODE_SIZE = 56;      // the code is read from across the room
 const FADE_MS = 400;       // one picture gives way to the next
+const SAMPLE_MS = 6000;    // each sample picture stays this long
+const SAMPLE_LOOKS = ['brand', 'light', 'black'] as const; // three slides that look different, so each change shows
+const RETRY_MS = 5000;     // after a drawing error the screen starts again by itself
 const MENU_HOLD_MS = 1500; // a long press on a tablet opens what the Back button opens on a TV
 const SURE_WAIT_MS = 1500; // a second press right after the first (a held OK button) does not unlink
 
 type Playing = Extract<TvView, { kind: 'playing' }>;
 
+// If drawing the screen ever fails, stay black for a moment and start again: nobody is there to press anything.
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    void activateKeepAwakeAsync('tv').catch(() => {}); // a screen that is starting again must not fall asleep meanwhile
+    const h = setTimeout(() => { void retry(); }, RETRY_MS);
+    return () => clearTimeout(h);
+  }, [retry]);
+  return <View style={s.root}><StatusBar hidden /></View>;
+}
+
 export default function Tv() {
   const { t, lang, setLang } = useSession();
-  // A menu screen never dims or sleeps. (Where the device refuses, the screen still plays.)
-  useEffect(() => {
-    void activateKeepAwakeAsync('tv').catch(() => {});
-    return () => { void deactivateKeepAwake('tv').catch(() => {}); };
-  }, []);
   const engine = useMemo(() => new TvEngine({
     net: tvNet, files: tvFiles, store: tvStore,
     now: () => Date.now(),
@@ -45,18 +55,37 @@ export default function Tv() {
   const view = useSyncExternalStore(engine.subscribe, engine.current, engine.current);
   useEffect(() => { void engine.start(); return () => engine.stop(); }, [engine]);
 
-  // The Back button of the remote (or a long press) shows which screen this is, and the way out.
+  // The Back button of the remote (or a long press) shows which screen this is, and the way out. Pressed again it
+  // closes the app, and on the code screen it closes it at once: Back always ends at the TV's home, as Android TV asks.
   const [menu, setMenu] = useState(false);
+  const [sample, setSample] = useState(false);
   const linked = view.kind !== 'pairing';
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setMenu((m) => (linked ? !m : false)); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sample && !linked) { setSample(false); return true; }
+      if (!linked) return false;
+      if (menu) BackHandler.exitApp(); else setMenu(true);
+      return true;
+    });
     return () => sub.remove();
-  }, [linked]);
-  useEffect(() => { if (!linked) setMenu(false); }, [linked]);
+  }, [linked, menu, sample]);
+  useEffect(() => { if (!linked) setMenu(false); else setSample(false); }, [linked]);
+  // A linked screen never dims or sleeps, and neither does the sample. The code screen stands still, so there the TV
+  // may start its screen saver. (Where the device refuses to stay awake, the screen still plays.)
+  const awake = linked || sample;
+  useEffect(() => {
+    if (!awake) { void deactivateKeepAwake('tv').catch(() => {}); return; } // also ends what the error screen began
+    void activateKeepAwakeAsync('tv').catch(() => {});
+    return () => { void deactivateKeepAwake('tv').catch(() => {}); };
+  }, [awake]);
+  // A linked screen opens by itself when the device starts, where Android allows it. Not before the saved link is read.
+  const settled = !(view.kind === 'idle' && view.why === 'starting');
+  useEffect(() => { if (settled) void startAtBoot(linked); }, [settled, linked]);
 
   const unlink = async () => {
     setMenu(false);
     await engine.leave();
+    void startAtBoot(false);
     if (IS_TV) await engine.start(); // a TV shows a new code
     else await setTvMode(false);     // a phone or tablet goes back to the sign-in
   };
@@ -65,7 +94,9 @@ export default function Tv() {
     <View style={s.root}>
       <StatusBar hidden />
       {view.kind === 'pairing' ? (
-        <Pairing view={view} t={t} lang={lang} onLang={() => setLang(lang === 'ar' ? 'en' : 'ar')} onLeave={() => { void setTvMode(false); }} />
+        sample
+          ? <Pressable style={s.fill} onPress={() => setSample(false)} hasTVPreferredFocus accessibilityRole="button" accessibilityLabel={t('Press Back to return to the code.')}><Sample t={t} lang={lang} /></Pressable>
+          : <Pairing view={view} t={t} lang={lang} onLang={() => setLang(lang === 'ar' ? 'en' : 'ar')} onSample={() => setSample(true)} onLeave={() => { void setTvMode(false); }} />
       ) : (
         <Pressable style={s.fill} onLongPress={() => setMenu(true)} delayLongPress={MENU_HOLD_MS} accessible={false} focusable={false}>
           {view.kind === 'playing' ? <Stage view={view} engine={engine} /> : <Idle view={view} t={t} lang={lang} />}
@@ -94,7 +125,7 @@ function Choice({ label, onPress, lang, danger, first }: { label: string; onPres
 }
 
 // ── not linked yet: the code ──
-function Pairing({ view, t, lang, onLang, onLeave }: { view: Extract<TvView, { kind: 'pairing' }>; t: Tr; lang: 'en' | 'ar'; onLang: () => void; onLeave: () => void }) {
+function Pairing({ view, t, lang, onLang, onSample, onLeave }: { view: Extract<TvView, { kind: 'pairing' }>; t: Tr; lang: 'en' | 'ar'; onLang: () => void; onSample: () => void; onLeave: () => void }) {
   const { width, height } = useWindowDimensions();
   const wide = width > height && width >= 700; // a TV: the brand beside the card
   return (
@@ -120,6 +151,7 @@ function Pairing({ view, t, lang, onLang, onLeave }: { view: Extract<TvView, { k
         {!view.problem ? <T muted size="sm">{t('The code is replaced every 15 minutes.')}</T> : null}
         <View style={s.choices}>
           <Choice first lang={lang === 'ar' ? 'en' : 'ar'} label={lang === 'ar' ? 'English' : 'العربية'} onPress={onLang} />
+          <Choice lang={lang} label={t('Show a sample')} onPress={onSample} />
           {/* a TV has no keyboard to sign in with; a tablet or phone can go back to being a person's device */}
           {IS_TV ? null : <Choice lang={lang} label={t('Sign in instead')} onPress={onLeave} />}
         </View>
@@ -141,6 +173,39 @@ function Idle({ view, t, lang }: { view: Extract<TvView, { kind: 'idle' }>; t: T
       {say ? <Text style={[s.idleSay, { fontFamily: font(lang, '400') }]}>{t(say)}</Text> : null}
       {view.why === 'loading' && view.total > 0 ? <Text style={[s.idleSay, { fontFamily: font('en', '500'), writingDirection: 'ltr' }]}>{`${view.done} / ${view.total}`}</Text> : null}
     </View>
+  );
+}
+
+// ── not linked: a sample, so the TV can be tried (and reviewed) before marketing links it ──
+function Sample({ t, lang }: { t: Tr; lang: 'en' | 'ar' }) {
+  // the slide before stays underneath while the next one fades in over it, as pictures do on a linked screen
+  const [at, setAt] = useState<{ n: number; under: number | null }>({ n: 0, under: null });
+  useEffect(() => {
+    const h = setInterval(() => setAt((x) => ({ n: (x.n + 1) % SAMPLE_LOOKS.length, under: x.n })), SAMPLE_MS);
+    return () => clearInterval(h);
+  }, []);
+  return (
+    <>
+      {at.under === null ? null : <SampleSlide key={`under${at.under}`} n={at.under} still t={t} lang={lang} />}
+      <SampleSlide key={at.n} n={at.n} t={t} lang={lang} />
+    </>
+  );
+}
+function SampleSlide({ n, still, t, lang }: { n: number; still?: boolean; t: Tr; lang: 'en' | 'ar' }) {
+  const shown = useRef(new Animated.Value(still ? 1 : 0)).current;
+  useEffect(() => { if (!still) Animated.timing(shown, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start(); }, [shown, still]);
+  const look = SAMPLE_LOOKS[n];
+  const dark = look !== 'light';
+  return (
+    <Animated.View style={[s.fill, { opacity: shown }]}>
+      <LinearGradient colors={look === 'brand' ? grad.stage.colors : look === 'light' ? [color.goldTint, '#ffffff'] : ['#000', '#000']}
+        locations={look === 'brand' ? grad.stage.locations : [0, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.6, y: 1 }} style={s.sample}>
+        <Wordmark tone={dark ? 'light' : 'dark'} width={260} />
+        <Text style={[s.idleName, { fontFamily: font(lang, '600'), color: dark ? '#fff' : color.ink }]}>{t('Sample {n} of {total}', { n: n + 1, total: SAMPLE_LOOKS.length })}</Text>
+        <Text style={[s.idleSay, { fontFamily: font(lang, '400'), color: dark ? color.gold200 : color.ink }]}>{t('Link this TV to show your own pictures and videos here.')}</Text>
+        <Text style={[s.idleSay, { fontFamily: font(lang, '400'), fontSize: text.md }, !dark && { color: color.ink }]}>{t('Press Back to return to the code.')}</Text>
+      </LinearGradient>
+    </Animated.View>
   );
 }
 
@@ -205,6 +270,7 @@ function Menu({ t, lang, label, playing, version, onClose, onUnlink }: { t: Tr; 
           <Choice first lang={lang} label={t('Keep playing')} onPress={onClose} />
           <Choice danger lang={lang} label={t(sure ? 'Yes, unlink this TV' : 'Unlink this TV')} onPress={unlink} />
         </View>
+        {Platform.OS === 'android' ? <T muted size="sm">{t('Press Back to close the app.')}</T> : null}
       </View>
     </View>
   );
@@ -231,5 +297,6 @@ const s = StyleSheet.create({
   idleMark: { width: 72, height: 72, opacity: 0.9 },
   idleName: { color: '#fff', fontSize: text.xxl, textAlign: 'center' },
   idleSay: { color: 'rgba(255,255,255,0.72)', fontSize: text.lg, textAlign: 'center' },
+  sample: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xxl },
   veil: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
 });
