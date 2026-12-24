@@ -1051,6 +1051,7 @@ route('GET', '/api/menu-screens/media', IGR, ({ db, user }) => MS.listMedia(db, 
 route('POST', '/api/menu-screens/media', IGR, ({ db, user, body }) => MS.startUpload(db, user, body));
 route('POST', '/api/menu-screens/media/:id/parts/:n', IGR, ({ db, user, params, body }) => MS.addPart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
 route('PUT', '/api/menu-screens/media/:id', IGR, ({ db, user, params, body }) => MS.renameMedia(db, user, params.id, body));
+route('POST', '/api/menu-screens/media/:id/swap', IGR, tvFeeds(({ db, user, params, body }) => MS.swapMedia(db, user, params.id, body)));
 route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) => MS.removeMedia(db, user, params.id));
 route('POST', '/api/menu-screens/screens/:id/link', IGR, ({ db, user, params, body }) => TV.linkTv(db, user, params.id, body));
 route('POST', '/api/menu-screens/screens/:id/unlink', IGR, ({ db, user, params }) => TV.unlinkTv(db, user, params.id));
@@ -1409,7 +1410,7 @@ function readBody(req, max = 1e6) {
   });
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // pages anyone may open without signing in; the App Store listing and the phone app link to them
 const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
 function serveStatic(req, res, pathname) {

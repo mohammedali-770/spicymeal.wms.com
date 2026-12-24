@@ -2695,7 +2695,7 @@ function transaction(db) {
 const LATE_COLUMNS = {
   // menu screens: where a file's parts are kept (FILES = src/filestore.js, STORAGE = the Supabase bucket of src/msstore.js)
   // and the SHA-256 of each part (a JSON list), so a TV can tell a part that arrived damaged
-  ms_media: ["store TEXT NOT NULL DEFAULT 'FILES'", 'sums TEXT'],
+  ms_media: ["store TEXT NOT NULL DEFAULT 'FILES'", 'sums TEXT', 'slide TEXT'],
   // menu screens with a linked TV: the name of the screen's content file in the file storage (new at every link, so an
   // unlinked TV's address stops working), the version last written there, and a counter that moves with every change
   // offline_alert_at: when the offline alert of this outage went out (empty again once the screen is back), so it goes out once

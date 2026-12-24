@@ -536,6 +536,12 @@ Marketing → Menu Screens.
   shows; a screen in its closed hours stays black. The Screens tab lists what shows now, with **Stop now**. While a message
   uses a picture or a playlist, that picture cannot be removed and that playlist cannot be switched off. Sending and
   stopping are written to the audit log.
+- **Text slides and PDF pages** (`public/menuslides.js`, column `ms_media.slide`), on the Pictures & videos tab. **New text
+  slide** makes a slide from a title and a text in any language, in four colours, lying or standing, with or without the
+  logo, with a look at the result while typing. **Edit** on a slide changes it in every playlist that has it. A PDF picked
+  under **Upload pictures, videos or a PDF** opens its pages: the ticked ones are added, and a playlist of them too if
+  asked (50 pages at most, no password). Both are drawn as pictures in the office's browser, so every TV shows them, with
+  no internet too. The PDF reader is Mozilla's pdf.js, kept in `public/vendor/pdfjs` and loaded only when a PDF is picked.
 - **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
   plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's

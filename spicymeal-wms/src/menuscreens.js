@@ -396,8 +396,8 @@ async function listMedia(db, user, store = MSS.fromEnv()) {
   for (const m of stale) { try { await dropFiles(db, m, store); } catch { /* the storage is away: tried again the next time the list opens */ } }
   const used = db.prepare('SELECT media_id, COUNT(DISTINCT playlist_id) n FROM ms_playlist_items GROUP BY media_id').all();
   return { part_size: PART, kept_in: store ? STORED : 'FILES', types: Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, { kind: v.kind, max: v.max }])),
-    media: db.prepare("SELECT id, title, kind, mime, size, parts, file_key, status, created_at FROM ms_media WHERE status='READY' ORDER BY id DESC").all()
-      .map((m) => ({ ...m, playlists: Number(used.find((u) => u.media_id === m.id)?.n || 0) })) };
+    media: db.prepare("SELECT id, title, kind, mime, size, parts, file_key, status, created_at, slide FROM ms_media WHERE status='READY' ORDER BY id DESC").all()
+      .map((m) => ({ ...m, slide: slideOf(m), playlists: Number(used.find((u) => u.media_id === m.id)?.n || 0) })) };
 }
 
 // The parts go first and the file is marked as removed after: if the storage does not answer, nothing has changed and
@@ -420,6 +420,19 @@ async function dropFiles(db, m, store) {
   db.prepare("UPDATE ms_media SET status='REMOVED', parts_done=0 WHERE id=?").run(m.id);
 }
 
+// A text slide is a picture drawn in the office's browser, so every TV can show it. The words it was drawn from are kept
+// beside it, so it can be opened and changed again.
+const SLIDE_LOOKS = ['RED', 'DARK', 'LIGHT', 'GOLD'], SLIDE_SHAPES = ['WIDE', 'TALL'];
+const slideOf = (m) => { try { return m.slide ? JSON.parse(m.slide) : null; } catch { return null; } };
+function readSlide(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('The text slide is not complete');
+  const out = { title: text(v.title, 80, 'Title'), body: text(v.body, 600, 'The text'), look: String(v.look || ''), shape: String(v.shape || ''), logo: !!v.logo };
+  if (!out.title && !out.body) throw bad('Write a title or a text');
+  if (!SLIDE_LOOKS.includes(out.look)) throw bad('Choose the colours');
+  if (!SLIDE_SHAPES.includes(out.shape)) throw bad('Choose a shape');
+  return JSON.stringify(out);
+}
+
 // Step 1 of an upload: what the file is. Then its parts are sent one by one, in order (addPart).
 function startUpload(db, user, body, store = MSS.fromEnv()) {
   must(user);
@@ -430,10 +443,12 @@ function startUpload(db, user, body, store = MSS.fromEnv()) {
   if (!Number.isInteger(size) || size <= 0) throw bad('The file is empty');
   if (size > t.max) throw new AppError(413, t.kind === 'VIDEO' ? `A video can be at most ${t.max / 1048576} MB. Make it shorter or smaller first.` : `A picture can be at most ${t.max / 1048576} MB`);
   const title = text(body.title, 120, 'Title') || (t.kind === 'VIDEO' ? 'Video' : 'Picture');
+  if (body.slide && t.kind !== 'IMAGE') throw bad('The text slide is not complete');
+  const slide = body.slide ? readSlide(body.slide) : null;
   const key = crypto.randomBytes(12).toString('hex');
   const parts = Math.ceil(size / PART);
-  const mid = Number(db.prepare('INSERT INTO ms_media (title, kind, mime, size, parts, file_key, store, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-    .run(title, t.kind, mime, size, parts, key, store ? STORED : 'FILES', user.id, now()).lastInsertRowid);
+  const mid = Number(db.prepare('INSERT INTO ms_media (title, kind, mime, size, parts, file_key, store, slide, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(title, t.kind, mime, size, parts, key, store ? STORED : 'FILES', slide, user.id, now()).lastInsertRowid);
   return { id: mid, parts, part_size: PART };
 }
 
@@ -479,6 +494,34 @@ function renameMedia(db, user, mediaId, body) {
   const title = text(body.title, 120, 'Title');
   if (!title) throw bad('Title is required');
   db.prepare('UPDATE ms_media SET title=? WHERE id=?').run(title, m.id);
+  return { ok: true };
+}
+
+// A changed text slide is a new picture: it takes the place of the old one everywhere, and the old file goes.
+async function swapMedia(db, user, mediaId, body, store = MSS.fromEnv()) {
+  must(user);
+  const pic = (v) => db.prepare("SELECT * FROM ms_media WHERE id=? AND status='READY' AND kind='IMAGE'").get(id(v, 'picture'));
+  const old = db.tx(() => {
+    const from = pic(mediaId), to = pic(body.with);
+    if (!from && to?.slide) {
+      // the old one is gone: the same change sent again (the first answer was lost), or someone else was quicker
+      const gone = db.prepare("SELECT slide FROM ms_media WHERE id=? AND status='REMOVED'").get(id(mediaId, 'picture'));
+      if (gone && slideOf(gone)?.now === to.id) return null;
+      if (gone) throw conflict('Someone changed this slide already. Open it again.');
+    }
+    if (!from || !to) throw notFound('The picture was not found');
+    if (from.id === to.id) throw bad('Choose another picture');
+    if (!from.slide || !to.slide) throw bad('Only a text slide can be changed this way');
+    db.prepare('UPDATE ms_playlist_items SET media_id=? WHERE media_id=?').run(to.id, from.id);
+    db.prepare('UPDATE ms_urgent SET media_id=? WHERE media_id=? AND ended_at IS NULL AND ends_at > ?').run(to.id, from.id, now());
+    audit(db, user, 'MS_SLIDE_EDIT', 'ms_media', to.id, `Text slide "${to.title}" changed`);
+    db.prepare('UPDATE ms_media SET slide=? WHERE id=?').run(JSON.stringify({ ...slideOf(from), now: to.id }), from.id); // which picture took its place
+    touchFeeds(db);
+    return from;
+  });
+  if (!old) return { ok: true };
+  // nothing uses the old file any more; if the storage does not answer it stays in the list and can be removed there
+  try { await dropFiles(db, old, store); } catch { /* removed by hand later */ }
   return { ok: true };
 }
 
@@ -569,5 +612,5 @@ function feedBody(db, s, plan = planData(db)) {
 }
 
 module.exports = { overview, mine, addScreens, updateScreen, setPlaylistMany, setClosedMany, newPassword, listSlots, addSlots, removeSlot,
-  listPlaylists, savePlaylist, setDefaultPlaylist, activePlaylist, touchFeeds, screenList, planData, entriesOf, playsAt, validDay, text, listMedia, startUpload, addPart, renameMedia, removeMedia, getPart, feed,
+  listPlaylists, savePlaylist, setDefaultPlaylist, activePlaylist, touchFeeds, screenList, planData, entriesOf, playsAt, validDay, text, listMedia, startUpload, addPart, renameMedia, swapMedia, removeMedia, getPart, feed,
   feedBody, getScreen, must, partName, slotMatches, playlistAt, riyadhNow, PART, objectName, TV_ONLINE_MS };

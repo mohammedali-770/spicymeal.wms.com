@@ -9,7 +9,7 @@ const MS_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', '
 const MS_ROTATE = { 0: 'Not turned', 90: 'Turned right (portrait)', 180: 'Upside down', 270: 'Turned left (portrait)' };
 const MS_URGENT_KIND = { TEXT: 'A text', MEDIA: 'A picture', PLAYLIST: 'A playlist' };
 const MS_URGENT_TIME = { 15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 240: '4 hours', 480: '8 hours', 1440: '24 hours' };
-const msMB = (b) => `${(Number(b || 0) / 1048576).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`;
+const msMB = (b) => `${(b > 0 ? Math.max(0.1, Number(b) / 1048576) : 0).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`;
 // each day is an element of its own, so the Arabic names are found
 const msDays = (d) => (d === '0123456' ? 'Every day' : MS_DAYS.filter(([k]) => String(d).includes(k)).map(([, l]) => `<span>${l}</span>`).join(', '));
 const msScreenName = (s) => `${esc(s.branch_name)} · <span>Screen</span> ${s.slot}${s.name ? ` · ${esc(s.name)}` : ''}`;
@@ -166,7 +166,7 @@ function msScreenPicker(screens, chosen = [], groups = []) {
       <button type="button" class="btn" data-pick="all">All screens</button>
       ${slots.map((n) => `<button type="button" class="btn" data-pick="${n}"><span>Every screen</span> <span data-noi18n>${n}</span></button>`).join('')}
       ${groups.map((g) => `<button type="button" class="btn" data-pick="g" data-ids="${g.screen_ids.join(',')}" data-noi18n>${esc(g.name)}</button>`).join('')}
-      <button type="button" class="btn" data-pick="none">None</button></div>
+      <button type="button" class="btn" data-pick="none">${esc(say('None', 'إلغاء التحديد'))}</button></div>
     <div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px">
       ${on.map((s) => `<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" name="scr" value="${s.id}" data-slot="${s.slot}" ${chosen.includes(s.id) ? 'checked' : ''}> <span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></label>`).join('') || '<div class="muted">No screens yet</div>'}</div></div>`;
 }
@@ -585,10 +585,11 @@ async function msPlaylistEditor(pl, media) {
 // ───────────────────────── pictures and videos ─────────────────────────
 const msReadPart = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('The file could not be read')); r.readAsDataURL(blob); });
 
-async function msUpload(file, info, say) {
+// Sends a file part by part and answers with its number. `more` gives it another name, or the words of a text slide.
+async function msUpload(file, info, say, more = {}) {
   const mime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
   if (!info.types[mime]) throw new Error('Pictures must be JPEG, PNG or WebP; videos must be MP4 or WebM');
-  const start = await api('POST', '/api/menu-screens/media', { title: file.name.replace(/\.[^.]+$/, ''), mime, size: file.size });
+  const start = await api('POST', '/api/menu-screens/media', { title: file.name.replace(/\.[^.]+$/, ''), mime, size: file.size, ...more });
   for (let n = 0; n < start.parts; n += 1) {
     say(n, start.parts);
     const data = await msReadPart(file.slice(n * start.part_size, (n + 1) * start.part_size));
@@ -597,19 +598,21 @@ async function msUpload(file, info, say) {
       try { await api('POST', `/api/menu-screens/media/${start.id}/parts/${n}`, { data }); break; } catch (e) { if (!e.offline || ++tries > 2) throw e; }
     }
   }
+  return start.id;
 }
 
 async function msFiles(main, top) {
   const f = await GET('/api/menu-screens/media');
   const card = (m) => `<div class="card" style="width:230px;overflow:hidden">
-    <div style="aspect-ratio:16/9;background:#111;display:grid;place-items:center;color:#fff">${m.kind === 'IMAGE' ? `<img data-thumb="${m.id}" alt="" style="width:100%;height:100%;object-fit:contain">` : `<button class="btn" data-play="${m.id}">▶ <span>Play</span></button>`}</div>
+    <div style="aspect-ratio:16/9;overflow:hidden;background:#111;display:grid;grid-template-rows:100%;place-items:center;color:#fff">${m.kind === 'IMAGE' ? `<img data-thumb="${m.id}" alt="" style="width:100%;height:100%;object-fit:contain">` : `<button class="btn" data-play="${m.id}">▶ <span>Play</span></button>`}</div>
     <div class="card-b"><b data-noi18n style="word-break:break-word">${esc(m.title)}</b>
-      <div class="muted"><span>${m.kind === 'VIDEO' ? 'Video' : 'Picture'}</span> · <span data-noi18n>${msMB(m.size)}</span> · <span>Playlists using it</span>: <span data-noi18n>${m.playlists}</span></div>
-      <div class="row no-print" style="margin-top:6px"><button class="btn" data-ren="${m.id}">Rename</button><button class="btn" data-rm="${m.id}">Remove</button></div></div></div>`;
+      <div class="muted"><span>${m.kind === 'VIDEO' ? 'Video' : m.slide ? 'Text slide' : 'Picture'}</span> · <span data-noi18n>${msMB(m.size)}</span> · <span>Playlists using it</span>: <span data-noi18n>${m.playlists}</span></div>
+      <div class="row no-print" style="margin-top:6px">${m.slide ? `<button class="btn" data-slide="${m.id}">Edit</button>` : ''}<button class="btn" data-ren="${m.id}">Rename</button><button class="btn" data-rm="${m.id}">Remove</button></div></div></div>`;
   main.innerHTML = top + `<div class="stack">
     <div class="row no-print"><div class="muted" id="ms-up-say"></div><div class="grow"></div>
-      <label class="btn primary" style="cursor:pointer">${'<span>Upload pictures or videos</span>'}<input type="file" id="ms-file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" hidden></label></div>
-    <div class="note">Pictures up to 15 MB (JPEG, PNG or WebP), videos up to 60 MB (MP4 or WebM). Every TV keeps its own copy, so smaller files reach the branches faster.</div>
+      <button class="btn" id="ms-slide">New text slide</button>
+      <label class="btn primary" style="cursor:pointer"><span>Upload pictures, videos or a PDF</span><input type="file" id="ms-file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,application/pdf" hidden></label></div>
+    <div class="note">Pictures up to 15 MB (JPEG, PNG or WebP), videos up to 60 MB (MP4 or WebM). The pages of a PDF become pictures. Every TV keeps its own copy, so smaller files reach the branches faster.</div>
     <div style="display:flex;flex-wrap:wrap;gap:14px">${f.media.map(card).join('') || '<div class="card"><div class="empty">Nothing uploaded yet</div></div>'}</div></div>`;
   const byId = new Map(f.media.map((m) => [m.id, m]));
   main.querySelectorAll('img[data-thumb]').forEach((img) => msFileUrl(byId.get(Number(img.dataset.thumb))).then((u) => { img.src = u; }).catch(() => {}));
@@ -623,16 +626,24 @@ async function msFiles(main, top) {
   $('#ms-file').addEventListener('change', async (e) => {
     const files = [...e.target.files]; e.target.value = '';
     const say = $('#ms-up-say');
-    let ok = 0;
+    let ok = 0, pages = false;
     for (const [i, file] of files.entries()) {
       try {
+        if (mslIsPdf(file)) {
+          say.textContent = `${tr('Reading the PDF')}: ${file.name}`;
+          if (await mslPdf(file, f)) pages = true;
+          continue;
+        }
         await msUpload(file, f, (n, parts) => { say.textContent = `${tr('Uploading')} ${i + 1}/${files.length}: ${file.name}${parts > 1 ? ` (${n + 1}/${parts})` : ''}`; });
         ok += 1;
       } catch (x) { toast(`${file.name}: ${x.message}`, true); }
     }
     say.textContent = '';
-    if (ok) { toast(`${tr('Uploaded')}: ${ok}`); router(); }
+    if (ok) toast(`${tr('Uploaded')}: ${ok}`);
+    if (ok || pages) router();
   });
+  $('#ms-slide').addEventListener('click', (e) => busy(e.currentTarget, () => mslEditor(null, f)));
+  main.querySelectorAll('[data-slide]').forEach((b) => b.addEventListener('click', () => busy(b, () => mslEditor(byId.get(Number(b.dataset.slide)), f))));
   main.querySelectorAll('[data-ren]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const m = byId.get(Number(b.dataset.ren));
     const ans = await dialog({ title: 'Rename', body: `<label class="f">Title<input class="input" name="title" maxlength="120" required value="${esc(m.title)}"></label>`,
