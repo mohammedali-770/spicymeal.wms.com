@@ -3618,6 +3618,7 @@ const AR = {
   'The first days are being read now. This can take an hour or two.': 'تجري الآن قراءة الأيام الأولى. قد يستغرق ذلك ساعة أو ساعتين.',
   'Reading now': 'تجري القراءة الآن',
   'Some branches could not be read and will be tried again': 'تعذّرت قراءة بعض الفروع وستُعاد المحاولة',
+  'This day could not be brought in and will be tried again': 'تعذّر استيراد هذا اليوم وستُعاد المحاولة',
   'The last try did not work': 'لم تنجح المحاولة الأخيرة',
   'Automatic daily push': 'الإرسال اليومي التلقائي',
   'For when the system is reachable on the internet: a scheduled job can send each day’s sales by itself, with this key. Making a new key stops the old one.': 'عندما يكون النظام متاحًا على الإنترنت: يمكن لمهمة مجدولة إرسال مبيعات كل يوم تلقائيًا بهذا المفتاح. إنشاء مفتاح جديد يوقف القديم.',
