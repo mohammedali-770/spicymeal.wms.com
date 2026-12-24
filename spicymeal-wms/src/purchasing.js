@@ -273,7 +273,7 @@ function poMatch(db, receiptId) {
 }
 
 // ───────────────────────── reorder suggestions ─────────────────────────
-// Usage = what left stock for branches and production over the last 28 days. An item is suggested when
+// Usage = what left stock for branches, customers and production over the last 28 days. An item is suggested when
 // stock + what is already on order lasts no longer than the delivery time plus a safety margin (or is at/below
 // its reorder level). The suggested quantity brings it up to delivery time + the days of stock to keep.
 const SAFETY_DAYS = 3;
@@ -284,7 +284,8 @@ function reorderSuggestions(db, user) {
   const since = new Date(Date.now() - 28 * 864e5).toISOString();
   const stock = S.stockMap(db, wh);
   const used = new Map(db.prepare(`SELECT item_id, -SUM(direction*quantity) n FROM inventory_transactions
-    WHERE warehouse_id=? AND created_at>=? AND transaction_type IN ('BRANCH_ORDER_ACCEPTED','BRANCH_ORDER_REVISION','PRODUCTION_INPUT') GROUP BY item_id`).all(wh, since).map((r) => [r.item_id, r.n]));
+    WHERE warehouse_id=? AND created_at>=? AND (transaction_type IN ('BRANCH_ORDER_ACCEPTED','BRANCH_ORDER_REVISION','PRODUCTION_INPUT')
+      OR reference_type IN ('DIRECT_SALE','DIRECT_SALE_RETURN','DIRECT_SALE_CANCEL')) GROUP BY item_id`).all(wh, since).map((r) => [r.item_id, r.n]));
   const onOrder = new Map(db.prepare(`SELECT pi.item_id, SUM(MAX(pi.quantity - ${receivedSql}, 0)) n FROM purchase_order_items pi JOIN purchase_orders po ON po.id=pi.po_id
     WHERE po.warehouse_id=? AND po.status IN (${S.IN(ON_ORDER)}) GROUP BY pi.item_id`).all(wh, ...ON_ORDER).map((r) => [r.item_id, r.n]));
   const h = hints(db, user);

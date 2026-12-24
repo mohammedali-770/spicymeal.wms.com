@@ -1543,6 +1543,64 @@ CREATE TABLE IF NOT EXISTS transfer_prices (
 CREATE INDEX IF NOT EXISTS ix_tprice_item ON transfer_prices(item_id, effective_from);
 CREATE TRIGGER IF NOT EXISTS tprice_no_update BEFORE UPDATE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never changed: add a new one'); END;
 CREATE TRIGGER IF NOT EXISTS tprice_no_delete BEFORE DELETE ON transfer_prices BEGIN SELECT RAISE(ABORT, 'transfer prices are never deleted'); END;
+-- The price a customer pays for an item bought straight from the warehouse or factory, before VAT, from a date (set by the CFO).
+CREATE TABLE IF NOT EXISTS selling_prices (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  price_h INTEGER NOT NULL CHECK (price_h > 0),
+  effective_from TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sprice_item ON selling_prices(item_id, effective_from);
+CREATE TRIGGER IF NOT EXISTS sprice_no_update BEFORE UPDATE ON selling_prices BEGIN SELECT RAISE(ABORT, 'selling prices are never changed: add a new one'); END;
+CREATE TRIGGER IF NOT EXISTS sprice_no_delete BEFORE DELETE ON selling_prices BEGIN SELECT RAISE(ABORT, 'selling prices are never deleted'); END;
+-- Goods sold straight from the warehouse or factory to a customer. Stock leaves when accounts issue the invoice.
+CREATE TABLE IF NOT EXISTS direct_sales (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- DS-YYYY-NNNN
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  status TEXT NOT NULL CHECK (status IN ('PRICE_APPROVAL','READY','INVOICED','REJECTED','CANCELLED')),
+  sale_date TEXT NOT NULL,
+  note TEXT,
+  price_reason TEXT,                           -- why a price differs from the list price
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id),     -- the CFO on the price, or who stopped the sale
+  decided_at TEXT,
+  decision_note TEXT,
+  invoice_id INTEGER UNIQUE REFERENCES cust_invoices(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dsale_status ON direct_sales(status);
+CREATE TRIGGER IF NOT EXISTS dsale_no_delete BEFORE DELETE ON direct_sales BEGIN SELECT RAISE(ABORT, 'sales are never deleted'); END;
+CREATE TABLE IF NOT EXISTS direct_sale_lines (
+  id INTEGER PRIMARY KEY,
+  sale_id INTEGER NOT NULL REFERENCES direct_sales(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  list_price_h INTEGER,                        -- the list price that day; empty when the item had none
+  unit_price_h INTEGER NOT NULL CHECK (unit_price_h > 0),
+  unit_cost_h INTEGER,                         -- cost price on the invoice date, filled in with the invoice
+  UNIQUE (sale_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_dsline_item ON direct_sale_lines(item_id);
+CREATE TRIGGER IF NOT EXISTS dsline_no_delete BEFORE DELETE ON direct_sale_lines BEGIN SELECT RAISE(ABORT, 'sale lines are never deleted'); END;
+-- Goods a customer gave back, each with the credit note it came in on.
+CREATE TABLE IF NOT EXISTS direct_sale_returns (
+  id INTEGER PRIMARY KEY,
+  sale_id INTEGER NOT NULL REFERENCES direct_sales(id),
+  credit_id INTEGER NOT NULL REFERENCES cust_invoices(id),
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_dsret_sale ON direct_sale_returns(sale_id, item_id);
+CREATE INDEX IF NOT EXISTS ix_dsret_credit ON direct_sale_returns(credit_id);
+CREATE TRIGGER IF NOT EXISTS dsret_no_update BEFORE UPDATE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS dsret_no_delete BEFORE DELETE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never deleted'); END;
 -- Every saved recipe is kept as a version; a batch is checked against the version in force when it was recorded.
 CREATE TABLE IF NOT EXISTS recipe_versions (
   id INTEGER PRIMARY KEY,

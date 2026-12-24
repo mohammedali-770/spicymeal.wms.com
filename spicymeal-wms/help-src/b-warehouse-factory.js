@@ -401,6 +401,46 @@ H('adjust', 'FACTORY WAREHOUSE_MANAGER', {
   ],
 });
 
+// ───────────────────────── goods sold straight to a customer ─────────────────────────
+H('direct-sales', 'FACTORY WAREHOUSE_MANAGER', {
+  title: ['Direct Sales', 'المبيعات المباشرة'],
+  what: ['Goods you sell from your stock straight to a customer. You record what is sold; accounts issue the invoice.', 'بضاعة تبيعها من مخزونك إلى العميل مباشرة. أنت تسجّل ما يُباع، والحسابات تصدر الفاتورة.'],
+  steps: [
+    ['Press **New sale** and record the customer, items and quantities.', 'اضغط **بيع جديد** وسجّل العميل والأصناف والكميات.', 'a[href="#/direct-sales/new"]'],
+    ['**Not invoiced yet** shows sales that still need the CFO or accounts. Open one to see what it waits for.', '**لم تصدر فاتورتها** تعرض المبيعات التي تنتظر المدير المالي أو الحسابات. افتح أي بيع لترى ما ينتظره.', '.seg'],
+    ['When the sale is invoiced you get a message. Hand over the goods then, not before.', 'عندما تصدر الفاتورة تصلك رسالة. سلّم البضاعة عندها وليس قبلها.'],
+  ],
+  tips: [
+    ['The stock goes down when the invoice is issued, not when you record the sale.', 'ينقص المخزون عند إصدار الفاتورة، وليس عند تسجيل البيع.'],
+    ['A sale without an invoice can be withdrawn with a reason.', 'يمكن سحب البيع الذي لم تصدر فاتورته مع ذكر السبب.'],
+  ],
+});
+
+H('direct-sales/new', 'FACTORY WAREHOUSE_MANAGER', {
+  title: ['New sale', 'بيع جديد'],
+  what: ['Record what a customer buys from your stock.', 'سجّل ما يشتريه العميل من مخزونك.'],
+  steps: [
+    ['Choose the **Customer**. If the customer is not in the list, ask accounts to add them.', 'اختر **العميل**. إذا لم يكن في القائمة فاطلب من الحسابات إضافته.', '#ds-cust'],
+    ['Pick each item and enter the **Quantity**. The list price is used by itself.', 'اختر كل صنف وأدخل **الكمية**. يُستخدم سعر القائمة تلقائيًا.', '#ds-lines'],
+    ['Agreed another price? Type it and say why. The CFO approves the sale first.', 'اتفقت على سعر آخر؟ اكتبه واذكر السبب. يوافق المدير المالي على البيع أولًا.'],
+    ['Press **Record sale**.', 'اضغط **تسجيل البيع**.', '#ds-save'],
+  ],
+  tips: [
+    ['You can sell what is in stock less what other waiting sales already need.', 'يمكنك بيع الموجود في المخزون ناقص ما تحتاجه المبيعات الأخرى المنتظرة.'],
+  ],
+});
+
+H('direct-sales/:id', 'FACTORY WAREHOUSE_MANAGER', {
+  title: ['One sale', 'بيع واحد'],
+  what: ['What was sold, at what price, and what the sale waits for.', 'ما بيع وبأي سعر، وما الذي ينتظره البيع.'],
+  steps: [
+    ['Read the note at the top: it says whether the goods can be handed over.', 'اقرأ الملاحظة في الأعلى: تخبرك هل يمكن تسليم البضاعة.'],
+    ['Press **Withdraw sale** if the customer changed their mind before the invoice.', 'اضغط **سحب البيع** إذا غيّر العميل رأيه قبل صدور الفاتورة.'],
+    ['For a stopped sale, **Record again** opens a new sale with the same items.', 'للبيع المتوقف، يفتح **تسجيل من جديد** بيعًا جديدًا بالأصناف نفسها.'],
+  ],
+  tips: [],
+});
+
 H('losses', 'FACTORY WAREHOUSE_MANAGER', {
   title: ['Losses', 'الفاقد'],
   what: ['Stock written off from your warehouse or factory, valued at cost, with returns shown for comparison.', 'المخزون المُتلف في مستودعك أو مصنعك بسعر التكلفة، مع المرتجعات للمقارنة.'],

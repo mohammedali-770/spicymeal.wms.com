@@ -203,6 +203,14 @@ Each person has their own login and sees only the applications and screens their
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+- **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
+  or factory manager records the customer, the items and the quantities (never more than the stock less other waiting
+  sales). Prices come from the list the CFO sets; any other price, or an item without one, needs a reason and the CFO's
+  approval. Accounts issue the invoice, and in that moment the stock goes down, the cost is booked against the sale and
+  the customer owes the amount. The manager is told to hand over the goods. The manager sees no cost, margin or customer
+  balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Return goods**
+  on the invoice makes a credit note and puts the goods back in stock; cancelling the invoice does the same for all of
+  them. The official e-invoice (ZATCA) is still made in the e-invoicing system; its number is kept on the invoice.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
 - **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
