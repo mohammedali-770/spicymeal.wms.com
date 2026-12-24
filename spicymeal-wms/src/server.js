@@ -76,6 +76,7 @@ const SMAC = require('./smaclient');
 const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const MFA = require('./mfa');
+const AV = require('./appvis');
 const POSR = require('./posreport');
 const AI = require('./ai');
 const AIB = require('./aibrief');
@@ -295,6 +296,8 @@ route('PUT', '/api/admin/branches/:id', [ADM], ({ db, user, params, body }) => A
 route('GET', '/api/admin/items', [ADM], ({ db }) => AD.listItems(db));
 route('POST', '/api/admin/items', [ADM], ({ db, user, body }) => AD.addItem(db, user, body));
 route('PUT', '/api/admin/items/:id', [ADM], ({ db, user, params, body }) => AD.updateItem(db, user, params.id, body));
+// which applications the others see (what each person may do is still decided by their role)
+route('PUT', '/api/admin/apps/:id', [ADM], ({ db, user, params, body }) => AV.setShown(db, user, params.id, body.shown));
 route('GET', '/api/admin/settings', [ADM], ({ db }) => AD.getSettings(db));
 route('PUT', '/api/admin/settings', [ADM], ({ db, user, body }) => AD.setSettings(db, user, body));
 // LazyWait: the administrator signs the WMS in to LazyWait once (read-only scope); the server renews the access itself (lwauth.js)
@@ -1203,6 +1206,7 @@ function publicUser(db, u) {
     must_change_password: !!u.must_change_password,
     needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
+    hidden_apps: AV.hidden(db), // applications the administrator keeps out of the menus
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
@@ -1270,7 +1274,7 @@ function createServer({ dbFile, timers = true }) {
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
-  route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
+  route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
   // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }

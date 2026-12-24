@@ -133,7 +133,7 @@ async function items(source = '') {
   return state.items[source];
 }
 async function sources() { if (!state.sources) state.sources = await GET('/api/sources'); return state.sources; }
-const isFactoryMgr = () => state.me?.role === 'WAREHOUSE_MANAGER' && state.me.warehouse_code === 'FAC';
+const isFactoryMgr = (me = state.me) => me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC';
 const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.warehouse_code, me.warehouse_name)} Manager` : ROLE_LABEL[me.role]);
 
 const NAV = {
@@ -206,9 +206,9 @@ for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
 const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp } : {}) };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp, applications: AdminApps } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
-NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone']);
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
 // Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
 for (const r of ['ADMIN', 'CFO']) {
   ROUTES[r].brief = DailyBrief; ROUTES[r].ask = AskErp;
@@ -243,6 +243,7 @@ async function router(quiet) {
   const seq = ++live.seq;
   const v = await changeMark();
   if (seq !== live.seq) return;
+  if (hiddenPath(state.me, path, page, table)) { toast('This application is not available yet.', true); location.hash = '#/panel'; return; }
   if (quiet) { // refresh in place: the new screen is built hidden and swapped in, so nothing flickers or jumps
     if (await swapInPlace(page, params, query, seq, true)) live.shown = v;
     return;
@@ -484,7 +485,7 @@ function glideStart(path, update) {
 const LIVE_SCREENS = new Set(['panel', 'home', 'orders', 'picking', 'receiving', 'requests', 'jobs', 'tasks', 'change-requests']);
 const live = { seq: 0, shown: null, sending: 0, touched: Date.now() };
 async function changeMark() {
-  try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; return r.ok ? (await r.json()).v : null; } catch { return null; }
+  try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; if (!r.ok) return null; const j = await r.json(); if (state.me && j.hidden_apps) state.me.hidden_apps = j.hidden_apps; return j.v; } catch { return null; }
 }
 function formTouched(root) {
   for (const el of root.querySelectorAll('input:not([data-nodirty]), select, textarea')) {
@@ -535,10 +536,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) live
 
 // (the initials on the account button come from initials() in comms.js)
 
-/** The menu of the person signed in (the factory manager's differs from the warehouse manager's). */
-function navFor(me) {
+/** The menu of the person signed in, without the applications the administrator has hidden (launcher.js). */
+const navFor = (me) => navAll(me).filter((n) => !appHidden(me, n[0]));
+/** Every screen of the person's role (the factory manager's differ from the warehouse manager's). */
+function navAll(me) {
   let nav = NAV[me.role];
-  if (isFactoryMgr()) {
+  if (isFactoryMgr(me)) {
     nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));
     nav.splice(4, 0, ['#/plan', 'Production Plan', 'cal'], ['#/production', 'Production', 'cut'], ['#/recipes', 'Recipes', 'list'], ['#/yield-check', 'Yield Check', 'report']);
   } else if (me.role === 'WAREHOUSE_MANAGER') {

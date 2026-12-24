@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appList, navFor, type AppDef, type Screen } from '../src/lib/apps-core.ts';
+import { appChoices, appList, hiddenLink, navFor, type AppDef, type Screen } from '../src/lib/apps-core.ts';
 // @ts-expect-error a plain JavaScript script
 import { format, readWebsite, websiteGrNav, websiteHrNav } from '../scripts/gen-apps.mjs';
 import { grNav, hrNav } from '../src/lib/apps-core.ts';
@@ -56,4 +56,28 @@ test('the role decides the applications', () => {
   const branch = appList(data.nav, data.apps, { role: 'BRANCH' } as never);
   assert.ok(branch.some((a) => a.id === 'inventory' && a.single && a.name === 'Stock & Waste'));
   assert.ok(!branch.some((a) => a.id === 'finance'));
+});
+
+test('an application the administrator hides leaves everyone else, and only them', () => {
+  const ids = (me: object) => appList(data.nav, data.apps, me as never).map((a) => a.id);
+  const hidden_apps = ['pos', 'maintenance', 'customers'];
+  for (const role of ['CFO', 'ACCOUNTANT']) {
+    const before = ids({ role }), after = ids({ role, hidden_apps });
+    assert.ok(before.includes('pos') && !after.includes('pos'), role);
+    assert.deepEqual(after.filter((x) => x !== 'more'), before.filter((x) => !hidden_apps.includes(x) && x !== 'more'), role);
+  }
+  assert.ok(!appList(data.nav, data.apps, { role: 'CFO', hidden_apps } as never).some((a) => a.screens.some((n) => n[0] === '#/customers')), 'a screen in no application, too');
+  assert.deepEqual(ids({ role: 'ADMIN', hidden_apps }), ids({ role: 'ADMIN' }));
+  const link = (role: string, href: string) => hiddenLink(data.nav, data.apps, { role, hidden_apps } as never, href);
+  assert.deepEqual([link('CFO', '#/pos?tab=tills'), link('BRANCH', '#app/pos'), link('BRANCH', '#/maintenance/5'), link('CFO', '#/customers')], [true, true, true, true]);
+  // a repair opened from a payment, a customer's statement, other applications, and the administrator
+  assert.deepEqual([link('CFO', '#/requests/5'), link('CFO', '#/customers/7'), link('CFO', '#/dashboard'), link('ADMIN', '#/pos'), link('ADMIN', '#app/pos')], [false, false, false, false, false]);
+});
+
+test('the administrator sees who uses each application, and cannot hide My Day or Administration', () => {
+  const all = new Map(appChoices(data.nav, data.apps).map((a) => [a.id, a]));
+  assert.deepEqual(all.get('pos')!.roles.sort(), ['ACCOUNTANT', 'BRANCH', 'CFO']);
+  assert.deepEqual([all.get('day')!.locked, all.get('admin')!.locked, all.get('pos')!.locked], [true, true, false]);
+  assert.deepEqual(all.get('spicy')!.roles, []);
+  assert.ok(all.get('production')!.roles.includes('WAREHOUSE_MANAGER') && all.get('customers')!.roles.includes('MARKETING'));
 });

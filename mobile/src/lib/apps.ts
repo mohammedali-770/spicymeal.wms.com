@@ -3,7 +3,7 @@
 import type { ComponentProps } from 'react';
 import type { Ionicons } from '@expo/vector-icons';
 import data from './apps.json';
-import { appList as list, navFor as nav, type AppDef, type Screen, type UserLike } from './apps-core';
+import { appChoices as choices, appList as list, hiddenLink as hidden, navFor as nav, type AppDef, type Screen, type UserLike } from './apps-core';
 
 export type { App, Screen } from './apps-core';
 
@@ -11,6 +11,13 @@ const NAV = data.nav as unknown as Record<string, Screen[]>;
 const APPS = data.apps as unknown as AppDef[];
 export const navFor = (me: UserLike) => nav(NAV, me);
 export const appList = (me: UserLike) => list(NAV, APPS, me);
+export const appChoices = () => choices(NAV, APPS);
+export const isHidden = (me: UserLike | null | undefined, href: string) => !!me && hidden(NAV, APPS, me, href);
+
+// Links are opened from many places that know only the role, so the person signed in is kept here (session.tsx sets it).
+let person: UserLike | null = null;
+export const setAppsUser = (me: UserLike | null) => { person = me; };
+export const linkHidden = (href: string) => isHidden(person, href);
 
 // The website's picture names, as Ionicons.
 type Ion = ComponentProps<typeof Ionicons>['name'];

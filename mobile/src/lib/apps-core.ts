@@ -10,7 +10,7 @@ export interface App {
   sections: [string | null, Screen[]][]; screens: Screen[];
 }
 
-export type UserLike = Pick<User, 'role'> & { warehouse_code?: string | null; staff_id?: number | null; team_size?: number };
+export type UserLike = Pick<User, 'role'> & { warehouse_code?: string | null; staff_id?: number | null; team_size?: number; hidden_apps?: string[] };
 
 export function navFor(NAV: Record<string, Screen[]>, me: UserLike): Screen[] {
   let nav = [...(NAV[me.role] ?? [])];
@@ -57,8 +57,38 @@ export function hrNav(me: UserLike): Screen[] {
   return out;
 }
 
+// Applications the administrator has hidden (Administration → Applications). Mirrors public/launcher.js: a screen that
+// is in no application goes by its own address, and administrators keep everything.
+const appKeys = (a: AppDef) => a.sections?.flatMap(([, l]) => l) ?? a.screens ?? [];
+export const appIdOf = (APPS: AppDef[], href: string) => (href === '#app/pos' ? 'pos' : APPS.find((a) => appKeys(a).includes(href.slice(2)))?.id ?? href.slice(2));
+export const appHidden = (APPS: AppDef[], me: UserLike, href: string) => me.role !== 'ADMIN' && (me.hidden_apps ?? []).includes(appIdOf(APPS, href));
+/** Is this link a screen of a hidden application, or a page inside one? Only the person's own menu entries count:
+    a record they reach from another application still opens. */
+export function hiddenLink(NAV: Record<string, Screen[]>, APPS: AppDef[], me: UserLike, href: string): boolean {
+  if (me.role === 'ADMIN' || !me.hidden_apps?.length) return false;
+  const path = href.split('?')[0];
+  if (path === '#app/pos') return appHidden(APPS, me, path);
+  const best = navFor(NAV, me).map((n) => n[0]).filter((h) => path === h || path.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
+  // a customer's statement belongs to Customer Invoices, not to Customers & Campaigns
+  return !!best && appHidden(APPS, me, best) && !/^#\/customers\/\d+$/.test(path);
+}
+
+export interface AppChoice { id: string; name: string; icon: string; desc: string; roles: string[]; locked: boolean }
+/** Every application, with the roles that use it, for the administrator's screen. */
+export function appChoices(NAV: Record<string, Screen[]>, APPS: AppDef[]): AppChoice[] {
+  const uses = new Map<string, Set<string>>();
+  const add = (id: string, role: string) => { if (!uses.has(id)) uses.set(id, new Set()); uses.get(id)!.add(role); };
+  for (const role of Object.keys(NAV).filter((r) => r !== 'ADMIN' && r !== 'SCREEN')) for (const warehouse_code of role === 'WAREHOUSE_MANAGER' ? ['WH', 'FAC'] : [null]) {
+    for (const [h] of navFor(NAV, { role, warehouse_code, staff_id: 1, team_size: 0 } as UserLike)) add(appIdOf(APPS, h), role);
+  }
+  add('pos', 'BRANCH'); // the till itself, in this app only
+  const loose = new Map<string, Pick<AppDef, 'id' | 'name' | 'icon' | 'desc'>>();
+  for (const [h, name, icon] of Object.values(NAV).flat()) { const id = appIdOf(APPS, h); if (!APPS.some((a) => a.id === id)) loose.set(id, { id, name, icon, desc: '' }); }
+  return [...APPS, ...loose.values()].map((a) => ({ id: a.id, name: a.name, icon: a.icon, desc: a.desc, roles: [...(uses.get(a.id) ?? [])], locked: ['day', 'admin'].includes(a.id) }));
+}
+
 export function appList(NAV: Record<string, Screen[]>, APPS: AppDef[], me: UserLike): App[] {
-  const nav = navFor(NAV, me);
+  const nav = navFor(NAV, me).filter((n) => !appHidden(APPS, me, n[0]));
   const byKey = new Map(nav.map((n) => [n[0].slice(2), n]));
   const used = new Set<string>();
   const out: App[] = [];
