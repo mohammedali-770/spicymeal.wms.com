@@ -284,8 +284,9 @@ Each person has their own login and sees only the applications and screens their
   provider says customers paid, the fees, what should arrive, what reached the bank and what is still to arrive, with where
   it is waiting (at a branch, with the cash collector, in our Hala account, transferred but not seen at the bank). The
   transfers of Hala, Moyasar and Locate and the cash deposits are found on the bank statement by their amount. ANB does not
-  list its transfers, so its bank lines are placed by a person, once by hand or from then on by words that are always in
-  them. The CFO or administrator can set ANB's fee, which its report does not show. Excel export. Nothing is booked from it.
+  list its transfers, but it writes every card machine settlement, its fee and the VAT on the fee as lines of its own on
+  the statement ("POS MD_…"), which are placed by themselves; other lines are placed by a person, once by hand or from
+  then on by words that are always in them. The fee is taken from those lines, or the CFO or administrator can set a rate. Excel export. Nothing is booked from it.
   A transfer is marked "Not seen at the bank" only when the statements of all our active accounts have gone past its day.
   The same page is in the phone app.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
@@ -464,7 +465,8 @@ Marketing → Menu Screens.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
-- **Bank Statement.**
+- **Bank Statement.** ANB's Excel export is recognised as it comes (Arabic headings, a merged date column, up to 8,000
+  rows, so a month of the card machine account fits in one file; rows the export repeated are left out as duplicates).
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
   - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
   - Each line shows suggested matches; nothing is matched until someone presses Match.
