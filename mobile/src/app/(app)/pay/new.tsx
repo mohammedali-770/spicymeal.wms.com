@@ -14,7 +14,7 @@ import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar 
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { sar } from '@/lib/me-core';
-import { addDays, requestTotal, type Company, type PayableAsset, type PayableJob, type PayableReceipt, type PayableReturn, type Supplier } from '@/lib/pay-core';
+import { addDays, requestTotal, type Company, type OpeningInvoice, type PayableAsset, type PayableJob, type PayableReceipt, type PayableReturn, type Supplier } from '@/lib/pay-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -27,6 +27,7 @@ export default function NewRequest() {
   const open = useQuery({
     queryKey: ['pay', 'payable', sid], enabled: !!sup,
     queryFn: async () => ({ rec: await api<PayableReceipt[]>('GET', `/api/finance/payable?supplier_id=${sid}`), jobs: await api<PayableJob[]>('GET', `/api/finance/payable-jobs?supplier_id=${sid}`),
+      old: await api<OpeningInvoice[]>('GET', `/api/finance/payable-opening?supplier_id=${sid}`),
       ...await api<{ returns: PayableReturn[]; assets: PayableAsset[] }>('GET', `/api/finance/payable-more?supplier_id=${sid}`) }),
   });
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -41,15 +42,17 @@ export default function NewRequest() {
     const m = new Map<string, number>();
     for (const x of open.data?.rec ?? []) m.set(`r${x.id}`, x.total_h ?? 0);
     for (const j of open.data?.jobs ?? []) m.set(`j${j.id}`, j.cost_h ?? 0);
+    for (const o of open.data?.old ?? []) m.set(`o${o.id}`, o.amount_h);
     return m;
   }, [open.data]);
   // goods returned come off the invoices; a return without a known price is credited on the website, where its amount is typed
-  const goods = [...picked].filter((k) => k[0] !== 'a');
+  const goods = [...picked].filter((k) => k[0] !== 'a' && k[0] !== 'o');
   const returns = goods.length ? (open.data?.returns ?? []).filter((x) => x.amount_h && !left.has(x.id)) : [];
   const equipment = (open.data?.assets ?? []).filter((a) => picked.has(`a${a.id}`)).reduce((s, a) => s + a.amount_h, 0);
-  const tot = requestTotal(goods.map((k) => amounts.get(k) ?? 0), base.data?.company.vat_rate_bp ?? 0, vat, returns.reduce((s, x) => s + (x.amount_h ?? 0), 0), equipment);
+  const oldSum = [...picked].filter((k) => k[0] === 'o').reduce((s, k) => s + (amounts.get(k) ?? 0), 0);
+  const tot = requestTotal(goods.map((k) => amounts.get(k) ?? 0), base.data?.company.vat_rate_bp ?? 0, vat, returns.reduce((s, x) => s + (x.amount_h ?? 0), 0), equipment + oldSum);
   const flip = (k: string) => setPicked((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const allReady = () => setPicked(new Set([...(open.data?.rec ?? []).filter((x) => x.ready).map((x) => `r${x.id}`), ...(open.data?.jobs ?? []).filter((j) => j.ready).map((j) => `j${j.id}`), ...(open.data?.assets ?? []).filter((a) => a.ready).map((a) => `a${a.id}`)]));
+  const allReady = () => setPicked(new Set([...(open.data?.rec ?? []).filter((x) => x.ready).map((x) => `r${x.id}`), ...(open.data?.jobs ?? []).filter((j) => j.ready).map((j) => `j${j.id}`), ...(open.data?.assets ?? []).filter((a) => a.ready).map((a) => `a${a.id}`), ...(open.data?.old ?? []).map((o) => `o${o.id}`)]));
   const send = () => {
     if (!sup) return;
     Alert.alert(t('Send {n} invoice(s) to the CFO?', { n: picked.size }), `${sup.supplier_name} — SAR ${sar(tot.total)}`, [
@@ -59,7 +62,7 @@ export default function NewRequest() {
         const ids = [...picked];
         api<{ id: number; number: string }>('POST', '/api/finance/requests', {
           supplier_id: sup.id, receipt_ids: ids.filter((k) => k[0] === 'r').map((k) => Number(k.slice(1))), job_ids: ids.filter((k) => k[0] === 'j').map((k) => Number(k.slice(1))),
-          asset_ids: ids.filter((k) => k[0] === 'a').map((k) => Number(k.slice(1))), returns: returns.map((x) => ({ id: x.id })),
+          opening_ids: ids.filter((k) => k[0] === 'o').map((k) => Number(k.slice(1))), asset_ids: ids.filter((k) => k[0] === 'a').map((k) => Number(k.slice(1))), returns: returns.map((x) => ({ id: x.id })),
           add_vat: vat, due_date: due || null, notes: note,
         }).then((pr) => { release(); Alert.alert(t('{n} sent to the CFO', { n: pr.number })); router.replace({ pathname: '/pay/request/[id]', params: { id: String(pr.id) } }); })
           .catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(false));
@@ -102,6 +105,15 @@ export default function NewRequest() {
                       <View style={os.row}><T weight="600" style={{ flex: 1 }}>{j.number} · {j.invoice_no || '—'}</T><T weight="700">{sar(j.cost_h)}</T></View>
                       <T size="xs" muted>{j.title} · {j.location_name}{j.done_at ? ` · ${fmtDate(j.done_at.slice(0, 10))}` : ''}</T>
                     </>))}
+                  </Card>
+                ) : null}
+                {open.data.old.length ? (
+                  <Card title={t('Owed from before the books started')}>
+                    {open.data.old.map((o) => tick(`o${o.id}`, true, <>
+                      <View style={os.row}><T weight="600" style={{ flex: 1 }}>{o.invoice_no}</T><T weight="700">{sar(o.amount_h)}</T></View>
+                      <T size="xs" muted>{fmtDate(o.invoice_date)}{o.due_date ? ` · ${t('Due')} ${fmtDate(o.due_date)}` : ''}</T>
+                    </>))}
+                    <T size="xs" muted style={{ marginTop: space.sm }}>{t('These amounts already include VAT, so no VAT is added to them.')}</T>
                   </Card>
                 ) : null}
                 {open.data.assets.length ? (
