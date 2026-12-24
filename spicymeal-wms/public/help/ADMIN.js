@@ -1314,12 +1314,16 @@ H("sma-orders", "ADMIN", {
 });
 H("sma-menu", "ADMIN", {
   title: ["App Menu","منيو التطبيق"],
-  what: ["The app's categories, items, sizes and prices as customers see them.","أقسام التطبيق وأصنافه وأحجامه وأسعاره كما يراها العملاء."],
+  what: ["The app's categories, items, sizes, add-ons and prices as customers see them, and where you change them.","فئات التطبيق وأصنافه وأحجامه وإضافاته وأسعاره كما يراها العملاء، ومكان تغييرها."],
   steps: [
-    ["Search for an item by its English or Arabic name.","ابحث عن صنف باسمه الإنجليزي أو العربي."]
+    ["Search for an item by its English or Arabic name.","ابحث عن صنف باسمه الإنجليزي أو العربي."],
+    ["**Add category** or **Add item** to add; **Edit** on a row to change names, price, picture, add-ons, or untick **Shown in the app** to hide it.","**إضافة فئة** أو **إضافة صنف** للإضافة؛ **تعديل** على أي سطر لتغيير الأسماء أو السعر أو الصورة أو الإضافات، أو ألغِ تحديد **ظاهر في التطبيق** لإخفائه."],
+    ["Use ↑ and ↓ to change the order customers see. **Add size** gives an item more than one price.","استخدم ↑ و↓ لتغيير الترتيب الذي يراه العملاء. **إضافة حجم** يعطي الصنف أكثر من سعر."],
+    ["Add-on groups are at the bottom: set the least and most a customer chooses, then tick the group in each item's **Edit**.","مجموعات الإضافات في الأسفل: حدّد أقل وأكبر عدد يختاره العميل، ثم حدّد المجموعة في **تعديل** كل صنف."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, closing an item or size, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، إغلاق صنف أو حجم، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Changes reach the customer app at once. Hide an item instead of deleting it if it will come back.","التغييرات تصل إلى تطبيق العملاء فورًا. أخفِ الصنف بدل حذفه إن كان سيعود."]
   ],
 });
 H("sma-branches", "ADMIN", {

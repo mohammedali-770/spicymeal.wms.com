@@ -26,7 +26,6 @@ async function smaReady(main, title) {
 }
 
 const SMA_MINUTES = [[30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [360, '6 hours'], [720, '12 hours']];
-const SMA_ITEM_REASONS = [['out_of_stock', 'Out of stock'], ['supplier_delay', 'Supplier delay'], ['equipment_down', 'Equipment down'], ['quality_hold', 'Quality hold'], ['other', 'Other']];
 const SMA_DELIVERY_REASONS = [['no_driver', 'No driver'], ['weather', 'Weather'], ['kitchen_overload', 'Kitchen too busy'], ['area_incident', 'Incident in the area'], ['other', 'Other']];
 const SMA_NEXT = { received: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['out_for_delivery', 'delivered', 'cancelled'], out_for_delivery: ['delivered', 'cancelled'] };
 const smaNoEdit = '<div class="note"><span>Changes are not set up yet: the server needs the app\'s ERP account (SMA_ERP_EMAIL, SMA_ERP_PASSWORD, SMA_ERP_TOTP_SECRET).</span></div>';
@@ -163,63 +162,57 @@ function smaOrderActions(o, st) {
 async function SmaMenu(main, _p, q) {
   const st = await smaReady(main, 'App Menu');
   if (!st) return;
-  const d = await GET('/api/sma/menu?' + qs({ branch: q.branch || '' }));
-  const at = !!d.branch, edit = at && st.can_edit, build = !at && st.can_edit; // a branch: close/reopen there; no branch: change the menu itself
-  const closedTag = (c) => (c ? `<span class="badge b-REJECTED">${c.untimed ? esc('Closed') : `<span>Closed until</span> <span data-noi18n>${smaTime(c.until).slice(12)}</span>`}</span>` : '');
-  const btn = (c, attrs) => (!edit ? '' : c ? `<button class="btn sm" data-reopen ${attrs}>Reopen</button>` : `<button class="btn sm" data-close ${attrs}>Close for a while</button>`);
+  const d = await GET('/api/sma/menu');
+  const build = st.can_edit;
   const arrows = (kind, x, i, n) => `<button type="button" class="btn sm" data-move="up" data-${kind}="${esc(x.id)}" ${i ? '' : 'disabled'} aria-label="Up">↑</button><button type="button" class="btn sm" data-move="down" data-${kind}="${esc(x.id)}" ${i < n - 1 ? '' : 'disabled'} aria-label="Down">↓</button>`;
   const w = String(q.q || '').trim().toLowerCase();
   const hit = (p) => !w || `${p.name_en} ${p.name_ar}`.toLowerCase().includes(w);
-  const cats = d.categories;
-  main.innerHTML = head('App Menu', 'Categories, items, sizes and prices as customers see them in the app', build ? '<button class="btn primary" data-add-cat>Add category</button>' : '')
-    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}"></label>
-      <label class="f">Branch<select class="input" name="branch"><option value="">${esc(tr('All branches (the menu itself)'))}</option>${d.branches.map((b) => opt(b.id, (LANG === 'ar' && b.name_ar) || b.name_en, q.branch)).join('')}</select></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
-    ${at ? `<div class="note"><span>Showing what is closed at this branch now. A closed item or size cannot be ordered there until it opens again by itself, or you reopen it.</span></div>` : st.can_edit ? '<div class="note"><span>Changes here reach the customer app at once. To close an item at one branch for a while, choose the branch.</span></div>' : '<div class="note"><span>Choose a branch to see and change what is closed there now.</span></div>'}
-    ${!st.can_edit ? smaNoEdit : ''}`
+  const cats = d.categories, groupName = (gid) => { const g = d.groups.find((x) => x.id === gid); return g ? smaName(g) : ''; };
+  main.innerHTML = head('App Menu', 'Categories, items, sizes, add-ons and prices as customers see them in the app', build ? '<button class="btn" data-add-group>Add add-on group</button><button class="btn primary" data-add-cat>Add category</button>' : '')
+    + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}"></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
+    ${build ? '<div class="note"><span>Changes here reach the customer app at once.</span></div>' : smaNoEdit}`
     + cats.map((c, ci) => {
       const all = d.products.filter((p) => p.category_id === c.id), items = all.filter(hit);
-      if (!items.length && !(build && !w)) return '';
+      if (!items.length && (w || !build)) return '';
       return `<div class="card"><div class="card-h"><h2 data-noi18n>${smaName(c)}</h2>${c.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}
         ${build ? `<div class="grow"></div><div class="row no-print" style="gap:6px">${w ? '' : arrows('cat', c, ci, cats.length)}<button class="btn sm" data-edit-cat="${esc(c.id)}">Edit</button><button class="btn sm" data-add-item="${esc(c.id)}">Add item</button></div>` : ''}</div>
-        ${items.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th>${at || build ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+        ${items.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th>Add-ons</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th>${build ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
         ${items.map((p) => `<tr><td dir="auto"><b data-noi18n>${smaName(p)}</b>${p.image_url ? ` <a class="muted" href="${esc(p.image_url)}" target="_blank" rel="noopener">Picture</a>` : ''}</td>
-          <td>${p.variants.map((v) => `<div class="row" style="gap:6px;margin:2px 0"><span data-noi18n>${esc((LANG === 'ar' && v.name_ar) || v.name_en)}</span> <span class="muted" data-noi18n>${smaSar(v.price)}</span>${v.is_active ? '' : ' <span class="muted">(off)</span>'} ${closedTag(v.closed)} ${btn(v.closed, `data-variant="${esc(v.id)}" data-name="${esc(v.name_en)}"`)}${build ? `<button class="btn sm ghost no-print" data-edit-size="${esc(v.id)}">Edit</button>` : ''}</div>`).join('') || '<span class="muted">—</span>'}
+          <td>${p.variants.map((v) => `<div class="row" style="gap:6px;margin:2px 0"><span data-noi18n>${esc((LANG === 'ar' && v.name_ar) || v.name_en)}</span> <span class="muted" data-noi18n>${smaSar(v.price)}</span>${v.is_active ? '' : ' <span class="muted">(off)</span>'}${build ? `<button class="btn sm ghost no-print" data-edit-size="${esc(v.id)}">Edit</button>` : ''}</div>`).join('') || '<span class="muted">—</span>'}
             ${build ? `<div class="no-print"><button class="btn sm ghost" data-add-size="${esc(p.id)}">Add size</button></div>` : ''}</td>
-          <td class="num">${smaSar(p.price)}</td><td class="num">${p.calories ?? '—'}</td><td>${smaYes(p.earns_loyalty_points)}</td><td>${smaYes(p.is_active)} ${closedTag(p.closed)}</td>
-          ${at ? `<td class="no-print">${btn(p.closed, `data-product="${esc(p.id)}" data-name="${esc(p.name_en)}"`)}</td>` : ''}
+          <td data-noi18n>${p.group_ids.map(groupName).filter(Boolean).join('<br>') || '<span class="muted">—</span>'}</td>
+          <td class="num">${smaSar(p.price)}</td><td class="num">${p.calories ?? '—'}</td><td>${smaYes(p.earns_loyalty_points)}</td><td>${smaYes(p.is_active)}</td>
           ${build ? `<td class="no-print"><div class="row" style="gap:6px;flex-wrap:nowrap">${w ? '' : arrows('product', p, all.indexOf(p), all.length)}<button class="btn sm" data-edit-item="${esc(p.id)}">Edit</button></div></td>` : ''}</tr>`).join('')}</tbody></table></div>`
         : '<div class="card-b muted">No items in this category yet.</div>'}</div>`;
-    }).join('');
+    }).join('')
+    + `<div class="card"><div class="card-h"><h2>Add-on groups</h2></div>${d.groups.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Group</th><th>Choose</th><th>Add-ons (SAR)</th><th class="num">Items</th>${build ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${d.groups.map((g) => `<tr><td><b data-noi18n>${smaName(g)}</b></td><td>${g.min_select ? `<span>At least</span> ${g.min_select}` : '<span>Optional</span>'}${g.max_select ? `, <span>at most</span> ${g.max_select}` : ''}</td>
+        <td>${g.addons.map((m) => `<div class="row" style="gap:6px;margin:2px 0"><span data-noi18n>${smaName(m)}</span> <span class="muted" data-noi18n>${smaSar(m.price)}</span>${m.is_active ? '' : ' <span class="muted">(off)</span>'}${build ? `<button class="btn sm ghost no-print" data-edit-addon="${esc(m.id)}">Edit</button>` : ''}</div>`).join('') || '<span class="muted">—</span>'}
+          ${build ? `<div class="no-print"><button class="btn sm ghost" data-add-addon="${esc(g.id)}">Add add-on</button></div>` : ''}</td>
+        <td class="num">${g.items}</td>${build ? `<td class="no-print"><button class="btn sm" data-edit-group="${esc(g.id)}">Edit</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="card-b muted">No add-on groups yet.</div>'}</div>`;
   const again = () => SmaMenu(main, _p, q);
   const f = $('#sma-f', main);
   f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-menu?${qs(Object.fromEntries(new FormData(f)))}`; };
-  const target = (b) => ({ branch_id: d.branch, ...(b.dataset.variant ? { variant_id: b.dataset.variant } : { product_id: b.dataset.product }) });
-  for (const b of $$('[data-close]', main)) {
-    b.onclick = async () => {
-      const done = await dialog({ title: `${tr('Close for a while')}: ${b.dataset.name}`, rawTitle: true, ok: 'Close', okClass: 'danger', body: smaPauseFields(SMA_ITEM_REASONS),
-        onOk: async (form) => { await api('POST', '/api/sma/menu/close', { ...target(b), ...Object.fromEntries(new FormData(form)) }); return true; } });
-      if (done) { toast(tr('Closed in the app')); again(); }
-    };
-  }
-  for (const b of $$('[data-reopen]', main)) {
-    b.onclick = () => busy(b, async () => {
-      await api('POST', '/api/sma/menu/reopen', target(b)); toast(tr('Reopened in the app')); again();
-    });
-  }
   if (!build) return;
   for (const b of $$('[data-move]', main)) {
     b.onclick = () => busy(b, async () => {
       await api('POST', '/api/sma/menu/move', { dir: b.dataset.move, ...(b.dataset.cat ? { category_id: b.dataset.cat } : { product_id: b.dataset.product }) }); again();
     });
   }
-  const catOf = (cid) => cats.find((c) => c.id === cid), itemOf = (pid) => d.products.find((p) => p.id === pid);
+  const catOf = (cid) => cats.find((c) => c.id === cid), itemOf = (pid) => d.products.find((p) => p.id === pid), groupOf = (gid) => d.groups.find((g) => g.id === gid);
   $('[data-add-cat]', main).onclick = () => smaCategoryForm(null, again);
+  $('[data-add-group]', main).onclick = () => smaGroupForm(null, again);
   for (const b of $$('[data-edit-cat]', main)) b.onclick = () => smaCategoryForm(catOf(b.dataset.editCat), again);
-  for (const b of $$('[data-add-item]', main)) b.onclick = () => smaItemForm(null, cats, b.dataset.addItem, again);
-  for (const b of $$('[data-edit-item]', main)) b.onclick = () => smaItemForm(itemOf(b.dataset.editItem), cats, null, again);
+  for (const b of $$('[data-add-item]', main)) b.onclick = () => smaItemForm(null, d, b.dataset.addItem, again);
+  for (const b of $$('[data-edit-item]', main)) b.onclick = () => smaItemForm(itemOf(b.dataset.editItem), d, null, again);
   for (const b of $$('[data-add-size]', main)) b.onclick = () => smaSizeForm(null, itemOf(b.dataset.addSize), again);
   for (const b of $$('[data-edit-size]', main)) {
     b.onclick = () => { const p = d.products.find((x) => x.variants.some((v) => v.id === b.dataset.editSize)); smaSizeForm(p.variants.find((v) => v.id === b.dataset.editSize), p, again); };
+  }
+  for (const b of $$('[data-edit-group]', main)) b.onclick = () => smaGroupForm(groupOf(b.dataset.editGroup), again);
+  for (const b of $$('[data-add-addon]', main)) b.onclick = () => smaAddonForm(null, groupOf(b.dataset.addAddon), again);
+  for (const b of $$('[data-edit-addon]', main)) {
+    b.onclick = () => { const g = d.groups.find((x) => x.addons.some((m) => m.id === b.dataset.editAddon)); smaAddonForm(g.addons.find((m) => m.id === b.dataset.editAddon), g, again); };
   }
 }
 const smaField = (label, name, value, extra = '') => `<label class="f">${label}<input class="input" name="${name}" value="${esc(value ?? '')}" ${extra}></label>`;
@@ -227,11 +220,11 @@ const smaCheck = (label, name, on) => `<label class="row" style="gap:6px"><input
 /** The form's values, with each tick box sent as true or false (a form leaves an unticked box out). */
 const smaValues = (form) => { const v = Object.fromEntries(new FormData(form)); for (const c of $$('input[type=checkbox]', form)) v[c.name] = c.checked; return v; };
 /** A "Delete" button in a pop-up's footer: asks first, then deletes and closes. */
-function smaDeleteButton(f, h, ask, url, done) {
+function smaDeleteButton(f, h, ask, url, done, warn = 'It is removed from the customer app at once. To take it off the menu for now, untick "Shown" instead.') {
   const del = $('[data-del]', f);
   if (!del) return;
   del.onclick = async () => {
-    if (!await modal({ title: ask, body: '<p>It is removed from the customer app at once. To take it off the menu for now, untick "Shown" instead.</p>', ok: 'Delete', okClass: 'danger' })) return;
+    if (!await modal({ title: ask, body: `<p>${esc(tr(warn))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
     await busy(del, async () => { await api('DELETE', url); toast(tr('Deleted in the app')); h.close('deleted'); done(); });
   };
 }
@@ -246,7 +239,8 @@ async function smaCategoryForm(c, done) {
   if (saved === true) { toast(tr('Saved in the app')); done(); }
 }
 
-async function smaItemForm(p, cats, categoryId, done) {
+async function smaItemForm(p, d, categoryId, done) {
+  const cats = d.categories, on = new Set(p?.group_ids || []);
   const saved = await dialog({ title: p ? 'Edit item' : 'Add item', wide: true, extra: smaDelExtra(p),
     body: `<div class="form-grid">${smaField('Name (English)', 'name_en', p?.name_en, 'required maxlength="160" dir="ltr"')}${smaField('Name (Arabic)', 'name_ar', p?.name_ar, 'required maxlength="160" dir="rtl"')}
       <label class="f">Category<select class="input" name="category_id">${cats.map((c) => opt(c.id, (LANG === 'ar' && c.name_ar) || c.name_en, p ? p.category_id : categoryId)).join('')}</select></label>
@@ -256,17 +250,20 @@ async function smaItemForm(p, cats, categoryId, done) {
       <div class="row" style="gap:18px;flex-wrap:wrap">${smaCheck('Shown in the app', 'is_active', p ? p.is_active : true)}${smaCheck('Earns loyalty points', 'earns_loyalty_points', p ? p.earns_loyalty_points : true)}</div>
       <label class="f">Picture${p?.image_url ? ` <a class="muted" href="${esc(p.image_url)}" target="_blank" rel="noopener">Open the current picture</a>` : ''}<input class="input" type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label>
       ${p?.image_url ? smaCheck('Remove the picture', 'no_picture', false) : ''}
+      ${d.groups.length ? `<div class="k">Add-on groups offered with this item</div><div class="row" style="gap:6px 18px;flex-wrap:wrap">${[...d.groups].sort((a, b) => ((p?.group_ids || []).indexOf(a.id) + 1 || 999) - ((p?.group_ids || []).indexOf(b.id) + 1 || 999)).map((g) => `<label class="row" style="gap:6px"><input type="checkbox" data-group value="${esc(g.id)}" ${on.has(g.id) ? 'checked' : ''}><span data-noi18n>${smaName(g)}</span></label>`).join('')}</div>` : ''}
       ${p?.variants?.length ? '<p class="muted">This item has sizes: customers pay the price of the size they choose.</p>' : ''}`,
     onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this item?', `/api/sma/menu/items/${p?.id}`, done),
     onOk: async (form) => {
       const v = smaValues(form), file = $('[name=picture]', form).files[0];
       delete v.picture; const drop = v.no_picture; delete v.no_picture;
+      const groups = $$('[data-group]', form).filter((x) => x.checked).map((x) => x.value);
       const picture = file ? await shrinkPhoto(file) : null; // made small in the browser, like branch photos
       const row = await (p ? api('PUT', `/api/sma/menu/items/${p.id}`, v) : api('POST', '/api/sma/menu/items', v));
       try {
+        if (String(groups) !== String(p?.group_ids || [])) await api('PUT', `/api/sma/menu/items/${row.id}/addons`, { group_ids: groups });
         if (picture) await api('POST', `/api/sma/menu/items/${row.id}/picture`, { data: picture });
         else if (drop) await api('DELETE', `/api/sma/menu/items/${row.id}/picture`);
-      } catch (e) { toast(`${tr('The item is saved, but the picture was not changed:')} ${tr(e.message)}`); } // the item is saved: do not offer to save it twice
+      } catch (e) { toast(`${tr('The item is saved, but not all of it:')} ${tr(e.message)}`); } // the item is saved: do not offer to save it twice
       return true;
     } });
   if (saved === true) { toast(tr('Saved in the app')); done(); }
@@ -383,4 +380,24 @@ async function SmaBanners(main) {
       ${rows.map((b) => `<tr><td>${b.image_url && /^https:\/\//.test(b.image_url) ? `<a href="${esc(b.image_url)}" target="_blank" rel="noopener noreferrer">Open picture</a>` : '—'}</td>
         <td dir="auto" data-noi18n>${esc((LANG === 'ar' && b.title_ar) || b.title_en || '—')}</td><td class="nowrap" data-noi18n>${b.starts_at ? smaTime(b.starts_at) : '…'} → ${b.ends_at ? smaTime(b.ends_at) : '…'}</td>
         <td data-noi18n>${esc([b.action_type, b.action_value].filter(Boolean).join(': ') || '—')}</td><td>${smaYes(b.is_active)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No banners.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function smaGroupForm(g, done) {
+  const saved = await dialog({ title: g ? 'Edit add-on group' : 'Add add-on group', extra: smaDelExtra(g),
+    body: `<div class="form-grid">${smaField('Name (English)', 'name_en', g?.name_en, 'required maxlength="120" dir="ltr" placeholder="Extra sauce"')}${smaField('Name (Arabic)', 'name_ar', g?.name_ar, 'required maxlength="120" dir="rtl"')}
+      ${smaField('Least to choose', 'min_select', g ? g.min_select : 0, 'inputmode="numeric"')}${smaField('Most to choose (empty: any number)', 'max_select', g?.max_select, 'inputmode="numeric"')}</div>
+      <p class="muted">Least 0 means the customer may skip it. Least 1 or more means they must choose before ordering.</p>`,
+    onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this add-on group?', `/api/sma/menu/addon-groups/${g?.id}`, done, 'Its add-ons are deleted too, and it is taken off every item.'),
+    onOk: async (form) => { const v = smaValues(form); await (g ? api('PUT', `/api/sma/menu/addon-groups/${g.id}`, v) : api('POST', '/api/sma/menu/addon-groups', v)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+async function smaAddonForm(m, g, done) {
+  const saved = await dialog({ title: `${tr(m ? 'Edit add-on' : 'Add add-on')}: ${(LANG === 'ar' && g.name_ar) || g.name_en}`, rawTitle: true, extra: smaDelExtra(m),
+    body: `<div class="form-grid">${smaField('Name (English)', 'name_en', m?.name_en, 'required maxlength="120" dir="ltr"')}${smaField('Name (Arabic)', 'name_ar', m?.name_ar, 'required maxlength="120" dir="rtl"')}
+      ${smaField('Price (SAR, with VAT)', 'price', m ? m.price : 0, 'required inputmode="decimal"')}</div>
+      ${smaCheck('Shown in the app', 'is_active', m ? m.is_active : true)}`,
+    onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this add-on?', `/api/sma/menu/addons/${m?.id}`, done),
+    onOk: async (form) => { const v = smaValues(form); await (m ? api('PUT', `/api/sma/menu/addons/${m.id}`, v) : api('POST', `/api/sma/menu/addon-groups/${g.id}/addons`, v)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
 }

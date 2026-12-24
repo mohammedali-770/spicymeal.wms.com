@@ -21,9 +21,14 @@ H("sma-orders", "ADMIN", {
 });
 H("sma-menu", "ADMIN", {
   title: ["App Menu", "منيو التطبيق"],
-  what: ["The app's categories, items, sizes and prices as customers see them.", "أقسام التطبيق وأصنافه وأحجامه وأسعاره كما يراها العملاء."],
-  steps: [["Search for an item by its English or Arabic name.", "ابحث عن صنف باسمه الإنجليزي أو العربي."]],
-  tips: [SMA_NOTE],
+  what: ["The app's categories, items, sizes, add-ons and prices as customers see them, and where you change them.", "فئات التطبيق وأصنافه وأحجامه وإضافاته وأسعاره كما يراها العملاء، ومكان تغييرها."],
+  steps: [
+    ["Search for an item by its English or Arabic name.", "ابحث عن صنف باسمه الإنجليزي أو العربي."],
+    ["**Add category** or **Add item** to add; **Edit** on a row to change names, price, picture, add-ons, or untick **Shown in the app** to hide it.", "**إضافة فئة** أو **إضافة صنف** للإضافة؛ **تعديل** على أي سطر لتغيير الأسماء أو السعر أو الصورة أو الإضافات، أو ألغِ تحديد **ظاهر في التطبيق** لإخفائه."],
+    ["Use ↑ and ↓ to change the order customers see. **Add size** gives an item more than one price.", "استخدم ↑ و↓ لتغيير الترتيب الذي يراه العملاء. **إضافة حجم** يعطي الصنف أكثر من سعر."],
+    ["Add-on groups are at the bottom: set the least and most a customer chooses, then tick the group in each item's **Edit**.", "مجموعات الإضافات في الأسفل: حدّد أقل وأكبر عدد يختاره العميل، ثم حدّد المجموعة في **تعديل** كل صنف."]
+  ],
+  tips: [SMA_NOTE, ["Changes reach the customer app at once. Hide an item instead of deleting it if it will come back.", "التغييرات تصل إلى تطبيق العملاء فورًا. أخفِ الصنف بدل حذفه إن كان سيعود."]],
 });
 H("sma-branches", "ADMIN", {
   title: ["App Branches", "فروع التطبيق"],

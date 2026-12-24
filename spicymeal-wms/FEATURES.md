@@ -543,13 +543,28 @@ built in steps.
   `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
 - **Step 2, edits through the app's own rules:** move an order to its next status or cancel it (the app refunds a paid
   card order by itself), resend an order to the POS or mark it handled by hand, pause or resume delivery at a branch,
-  close an item or one size at a branch for a while and reopen it, and add, stop or restore a comped customer. Each edit
+  and add, stop or restore a comped customer. Each edit
   calls the app's own function as a dedicated app administrator account "ERP" (password and authenticator code held by
   the server, `src/smaadmin.js`), so every app rule and its own change log run unchanged; the ERP audit log records
   which person made it (`src/smaedit.js`, action `sma.*`). Needs `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD` and
   `SMA_ERP_TOTP_SECRET`; without them the screens stay view only and say so.
-- **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
-  integrity, integrations, settings and legal.
+- **24 Dec 2026, simplified rebuild:** the owner went through every console feature and chose to keep, change or drop
+  each one; the agreed list is the plan for the remaining steps. Dropped: menu CSV import and export, branch bulk import,
+  receipt printing, SMS settings, brand colours, the console's browser bell, the daily digest page, and closing an item
+  or size at one branch for a while (LazyWait will provide that). Health, alerts and order checks become one App health
+  screen.
+- **Step 3, the menu:** App Menu edits the menu itself as the ERP account (`src/smamenu.js`): add, change, hide and
+  delete categories, items and sizes; prices, calories, descriptions and whether an item earns points; add-on groups
+  (least and most to choose) with their add-ons and prices, and which groups each item offers; the order customers see
+  (the app's own ordering actions save the whole list at once); and pictures, made small in the browser, stored in the
+  app's `product-images` storage under a new name, with the old file removed only when no item or banner uses it.
+  "Shown" and "earns points" are only changed when the form sends them, so correcting a price never turns either back
+  on. Every change is in the ERP change log with the person (`sma.category_*`, `sma.item_*`, `sma.size_*`,
+  `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
+  zero, an item in an open checkout cannot be deleted).
+- **Next steps:** POS menu import and item matching; live orders refresh and payment alerts; best sellers; banners,
+  promo codes, push and loyalty; branches; staff accounts; App health; settings, card payments, WhatsApp and email,
+  legal pages.
 
 ## Reports
 

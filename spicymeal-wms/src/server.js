@@ -660,8 +660,6 @@ route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) =
 route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
 route('POST', '/api/sma/branches/:id/delivery-pause', SMA_SEE, ({ db, user, params, body }) => SME.pauseDelivery(db, user, params.id, body));
 route('POST', '/api/sma/branches/:id/delivery-resume', SMA_SEE, ({ db, user, params }) => SME.resumeDelivery(db, user, params.id));
-route('POST', '/api/sma/menu/close', SMA_SEE, ({ db, user, body }) => SME.closeItem(db, user, body));
-route('POST', '/api/sma/menu/reopen', SMA_SEE, ({ db, user, body }) => SME.reopenItem(db, user, body));
 route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
 // The menu itself (src/smamenu.js): categories, items, sizes, prices, pictures and order, as the ERP account.
 route('POST', '/api/sma/menu/categories', SMA_SEE, ({ db, user, body }) => SMM.addCategory(db, user, body));
@@ -676,6 +674,13 @@ route('POST', '/api/sma/menu/items/:id/sizes', SMA_SEE, ({ db, user, params, bod
 route('PUT', '/api/sma/menu/sizes/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editSize(db, user, params.id, body));
 route('DELETE', '/api/sma/menu/sizes/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteSize(db, user, params.id));
 route('POST', '/api/sma/menu/move', SMA_SEE, ({ db, user, body }) => SMM.move(db, user, body));
+route('PUT', '/api/sma/menu/items/:id/addons', SMA_SEE, ({ db, user, params, body }) => SMM.setItemGroups(db, user, params.id, body));
+route('POST', '/api/sma/menu/addon-groups', SMA_SEE, ({ db, user, body }) => SMM.addGroup(db, user, body));
+route('PUT', '/api/sma/menu/addon-groups/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editGroup(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/addon-groups/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteGroup(db, user, params.id));
+route('POST', '/api/sma/menu/addon-groups/:id/addons', SMA_SEE, ({ db, user, params, body }) => SMM.addAddon(db, user, params.id, body));
+route('PUT', '/api/sma/menu/addons/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editAddon(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/addons/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteAddon(db, user, params.id));
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
 const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
