@@ -554,6 +554,9 @@ route('POST', '/api/ar/invoices/:id/cancel', [CFO], ({ db, user, params, body })
 route('GET', '/api/ar/receipts', BOOKS, ({ db, user, query }) => AR.listReceipts(db, user, query));
 route('POST', '/api/ar/receipts', [ACC], ({ db, user, body }) => AR.addReceipt(db, user, body));
 route('POST', '/api/ar/receipts/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelReceipt(db, user, params.id, body));
+route('GET', '/api/ar/refunds', BOOKS, ({ db, user, query }) => AR.listRefunds(db, user, query));
+route('POST', '/api/ar/refunds', [CFO], ({ db, user, body }) => AR.addRefund(db, user, body));
+route('POST', '/api/ar/refunds/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelRefund(db, user, params.id, body));
 route('GET', '/api/ar/aging', BOOKS, ({ db, user, query }) => AR.aging(db, user, query));
 // goods sold straight from the warehouse or factory: the manager records, the CFO sets and approves prices, accounts invoice
 const SELLERS = [MGR, ACC, CFO, ADM];

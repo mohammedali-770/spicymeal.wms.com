@@ -205,6 +205,8 @@ Each person has their own login and sees only the applications and screens their
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+  A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
+  what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
   or factory manager records the customer, the items and the quantities (never more than the stock less other waiting
   sales). Prices come from the list the CFO sets; any other price, or an item without one, needs a reason and the CFO's
@@ -268,7 +270,7 @@ Each person has their own login and sees only the applications and screens their
   If LazyWait changes a closing after its cash was collected, the page shows the old and new figures until accounts,
   the CFO or the administrator use the new one; the difference then shows as short or over.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
-  book similar lines by themselves next time.
+  book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month, government fees
   waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
