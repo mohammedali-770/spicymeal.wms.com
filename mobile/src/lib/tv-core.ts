@@ -92,6 +92,15 @@ export function problemOf(e: unknown): TvProblem | '' {
   return e.status === 507 ? 'NO_ROOM' : e.status === 422 ? 'DAMAGED' : e.status === 404 ? 'MISSING' : 'DOWNLOAD';
 }
 
+/** A download that failed, from what the file system said about it. A server that answered with a refusal keeps its number
+ *  ("HTTP 404" on Android, "status 404" on an iPhone), so the ERP hears of a missing or refused file; anything else (no
+ *  connection, a time-out, a connection that broke) counts as no internet, and is tried again without a word. */
+export function downloadError(e: unknown): TvError {
+  const said = e instanceof Error ? e.message : String(e ?? '');
+  const m = /\b(?:HTTP|status)\s+([45]\d\d)\b/i.exec(said);
+  return new TvError(m ? Number(m[1]) : 0, 'The file could not be downloaded');
+}
+
 export interface TvNet {
   pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
   pairCheck(key: string): Promise<TvPairCheck>;
