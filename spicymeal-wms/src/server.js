@@ -51,6 +51,7 @@ const DT = require('./drivertrack');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
 const LY = require('./lwsync');
+const LD = require('./lwdays');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
 const SIA = require('./sialerts');
@@ -597,6 +598,7 @@ route('GET', '/api/app-payments/:id/invoice', [CFO, ADM, ACC], ({ db, user, para
 route('POST', '/api/app-payments/:id/cancel', TILLS, ({ db, user, params, body }) => MOY.cancel(db, user, params.id, body));
 route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
 route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
+route('GET', '/api/lazywait/automatic', TILLS, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
 route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
 route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
 route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
@@ -1210,7 +1212,12 @@ function createServer({ dbFile, timers = true }) {
       if (!took && new Date().getUTCMinutes() % 2 === 0) {
         try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
       }
-      try { if (!rebuilt && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
+      let filled = null;
+      if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
+        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; console.error('Till sales reading failed:', e.code || e.message); }
+      }
+      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
