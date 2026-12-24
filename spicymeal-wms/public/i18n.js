@@ -1344,6 +1344,7 @@ const AR = {
   'Stock use above expected': 'استهلاك أعلى من المتوقع',
   'Stock use vs expected': 'الاستهلاك مقارنة بالمتوقع',
   '{n} portions sold, all with a recipe.': '{n} حصة مباعة، وكلها لها وصفة.',
+  'The items of {n} of {n} orders are not read from the till yet, so the expected figures are too low.': 'أصناف {n} من {n} طلب لم تُقرأ من الكاشير بعد، لذلك الأرقام المتوقعة أقل من الصحيح.',
   '{n} of {n} portions sold have no menu recipe, so the expected figures may be too low.': '{n} من {n} حصة مباعة ليس لها وصفة، لذلك قد تكون الأرقام المتوقعة أقل من الصحيح.',
   'No waste recorded in this period.': 'لا يوجد هدر مسجل في هذه الفترة.', 'Up to the count of': 'حتى جرد يوم', 'Select a branch to see what it used between its last two stock counts.': 'اختر فرعًا لرؤية ما استهلكه بين آخر جردين.',
   'Stock that has expired or will soon': 'مخزون انتهت صلاحيته أو ستنتهي قريبًا', 'use or write it off first': 'استخدمه أو اشطبه أولًا', 'Write off stock': 'شطب مخزون',

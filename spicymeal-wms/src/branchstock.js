@@ -222,28 +222,37 @@ function usage(db, user, { branch_id, count_id } = {}) {
 }
 // When a count was taken: the minute it was saved, if that was on its own day or before 4 in the morning after it (a branch
 // still sells after it counted). A count entered or corrected on a later day says nothing about the hour: the end of its day then.
+const countDay = (c) => ({ start: `${S.addDays(c.count_date, -1)}T21:00:00.000Z`, over: `${S.addDays(c.count_date, 1)}T01:00:00.000Z` });   // Riyadh midnight before it, and 04:00 after it
+const hourKnown = (c) => { const d = countDay(c); return c.created_at >= d.start && c.created_at < d.over; };
 function countedAt(c) {
-  const dayStart = `${S.addDays(c.count_date, -1)}T21:00:00.000Z`, dayOver = `${S.addDays(c.count_date, 1)}T01:00:00.000Z`; // Riyadh midnight before it, and 04:00 after it
-  return c.created_at >= dayStart && c.created_at < dayOver ? c.created_at : `${c.count_date}T21:00:00.000Z`;
+  return hourKnown(c) ? c.created_at : `${c.count_date}T21:00:00.000Z`;
+}
+// Waste and returns carry a day, not an hour. One written down in the same hours as the count goes by the minute it was
+// written: what was thrown away after the count is not in the count. Every other one goes by its day.
+function beforeCount(c, day, writtenAt) {
+  const d = countDay(c);
+  if (hourKnown(c) && day >= c.count_date && day <= S.addDays(c.count_date, 1) && writtenAt >= d.start && writtenAt < d.over) return writtenAt <= c.created_at;
+  return day <= c.count_date;
 }
 // What a branch used between two of its counts (open before close), and what its sales should have taken in the same days.
 function between(db, user, b, open, close) {
   const qmap = (cid) => new Map(db.prepare('SELECT item_id, quantity FROM branch_count_items WHERE count_id=?').all(cid).map((r) => [r.item_id, r.quantity]));
   const opening = qmap(open.id), closing = qmap(close.id);
   const sum = (rows) => new Map(rows.map((r) => [r.item_id, r.n]));
-  const after = `${open.count_date}T21:00:00.000Z`, upto = `${close.count_date}T21:00:00.000Z`; // end of those Riyadh days, in UTC
+  const after = countedAt(open), upto = countedAt(close);   // sales, receipts and transfers all count between these two moments
+  const dated = (rows) => { const m = new Map(); for (const r of rows) if (!beforeCount(open, r.day, r.created_at) && beforeCount(close, r.day, r.created_at)) m.set(r.item_id, (m.get(r.item_id) || 0) + r.quantity); return m; };
+  const days = [open.count_date, S.addDays(close.count_date, 1)];
   const received = sum(db.prepare(`SELECT ri.item_id, SUM(ri.received_quantity) n FROM receiving_items ri JOIN receivings r ON r.id=ri.receiving_id
     WHERE r.branch_id=? AND r.received_at > ? AND r.received_at <= ? GROUP BY ri.item_id`).all(b, after, upto));
   const tin = sum(db.prepare(`SELECT ti.item_id, SUM(ti.quantity) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
     WHERE t.to_branch_id=? AND t.status='RECEIVED' AND t.decided_at > ? AND t.decided_at <= ? GROUP BY ti.item_id`).all(b, after, upto));
   const tout = sum(db.prepare(`SELECT ti.item_id, SUM(ti.quantity) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
     WHERE t.from_branch_id=? AND t.status='RECEIVED' AND t.decided_at > ? AND t.decided_at <= ? GROUP BY ti.item_id`).all(b, after, upto));
-  const waste = sum(db.prepare('SELECT item_id, SUM(quantity) n FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND branch_id=? AND waste_date > ? AND waste_date <= ? GROUP BY item_id').all(b, open.count_date, close.count_date));
-  const returned = sum(db.prepare(`SELECT item_id, SUM(quantity) n FROM stock_adjustments WHERE kind='BRANCH_RETURN' AND branch_id=? AND adj_date > ? AND adj_date <= ?
-    GROUP BY item_id`).all(b, open.count_date, close.count_date));
+  const waste = dated(db.prepare('SELECT item_id, quantity, waste_date AS day, created_at FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND branch_id=? AND waste_date BETWEEN ? AND ?').all(b, ...days));
+  const returned = dated(db.prepare("SELECT item_id, quantity, adj_date AS day, created_at FROM stock_adjustments WHERE kind='BRANCH_RETURN' AND branch_id=? AND adj_date BETWEEN ? AND ?").all(b, ...days));
   const items = S.itemsById(db), cost = costAt(db), showCost = user.role !== BR;
   // what the branch's sales should have taken (portions sold × the menu recipes), to set beside what was used
-  const exp = MRC.expectedUse(db, b, countedAt(open), countedAt(close));
+  const exp = MRC.expectedUse(db, b, after, upto);
   const r2 = (n) => Math.round(n * 100) / 100;
   const lines = [];
   for (const [itemId, closeQty] of closing) {
@@ -261,8 +270,8 @@ function between(db, user, b, open, close) {
   lines.sort((x, y) => x.item_code.localeCompare(y.item_code));
   const out = { ready: true, from: open.count_date, to: close.count_date, count_id: close.id, lines,
     not_comparable: [...closing.keys()].filter((k) => !opening.has(k)).length, negative: lines.filter((l) => l.used < 0).length };
-  out.sales = { linked: exp.linked, portions: exp.portions, without_recipe: exp.without_recipe, missing: exp.missing, compared: lines.filter((l) => l.expected !== null).length,
-    enough: exp.linked && exp.portions > 0 && (exp.portions - exp.without_recipe) / exp.portions >= USE_MIN_COVER };  // enough recipes to judge the branch by
+  out.sales = { linked: exp.linked, orders: exp.orders, orders_unread: exp.orders_unread, portions: exp.portions, without_recipe: exp.without_recipe, missing: exp.missing, compared: lines.filter((l) => l.expected !== null).length,
+    enough: exp.linked && coverOf(exp) >= USE_MIN_COVER };  // enough of the sales are explained to judge the branch by
   if (showCost) { out.used_value_h = lines.reduce((a, l) => a + (l.used_value_h || 0), 0); out.waste_value_h = lines.reduce((a, l) => a + (l.waste_value_h || 0), 0);
     out.over_value_h = lines.reduce((a, l) => a + Math.max(0, l.gap_value_h || 0), 0); out.under_value_h = lines.reduce((a, l) => a - Math.min(0, l.gap_value_h || 0), 0); }
   return out;
@@ -313,9 +322,11 @@ function getPhoto(db, user, photoId) {
   return { ...f, mime: a.mime };
 }
 
+// The share of what was sold that the expected figure explains: orders whose items were read × portions that have a recipe.
+const coverOf = (s) => (s.portions > 0 && s.orders > 0 ? ((s.orders - s.orders_unread) / s.orders) * ((s.portions - s.without_recipe) / s.portions) : 0);
 // Used against expected in one figure, for the Branch Scorecard and the alerts (both seen by the office only). It covers the
-// items a sold menu recipe takes that have a cost. It judges only when nearly all portions sold have a recipe: with recipes
-// missing the expected figure is too low and the branch would look worse than it is.
+// items a sold menu recipe takes that have a cost. It judges only when nearly all portions sold have a recipe and nearly all
+// orders have their items: with either missing the expected figure is too low and the branch would look worse than it is.
 const USE_MIN_COVER = 0.9;     // the share of portions sold that must have a recipe
 const USE_FREE_PCT = 10;       // up to this much above expected costs nothing: portions are never exact
 const USE_POINTS = 15;         // the most a branch loses on the scorecard
@@ -323,7 +334,7 @@ function useSummary(u) {
   const lines = u.lines.filter((l) => l.expected != null && l.unit_cost_h != null);
   const expected_h = Math.round(lines.reduce((a, l) => a + l.expected * l.unit_cost_h, 0));
   const gap_h = lines.reduce((a, l) => a + l.gap_value_h, 0);
-  const cover = u.sales.portions ? (u.sales.portions - u.sales.without_recipe) / u.sales.portions : 0;
+  const cover = u.sales.portions ? (u.sales.portions - u.sales.without_recipe) / u.sales.portions : 0;   // of the portions read
   const judged = u.sales.enough && lines.length > 0 && expected_h > 0;
   return { judged, from: u.from, to: u.to, portions: u.sales.portions, cover_pct: Math.floor(cover * 100), expected_h, gap_h, gap_pct: expected_h ? Math.round((gap_h / expected_h) * 1000) / 10 : null, lines };
 }

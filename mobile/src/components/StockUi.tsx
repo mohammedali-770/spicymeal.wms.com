@@ -91,8 +91,9 @@ function UsageSalesNote({ s }: { s: UsageSales }) {
   return (
     <View style={{ gap: 2 }}>
       <T size="xs" muted>{t('Expected from sales = portions sold between the two counts × the menu recipes. Difference = used − expected from sales.')}</T>
+      {s.linked && s.orders_unread ? <T size="xs" color={color.bad}>{t('The items of {n} of {m} orders are not read from the till yet, so the expected figures are too low.', { n: qty(s.orders_unread), m: qty(s.orders ?? 0) })}</T> : null}
       {!s.linked ? <T size="xs" color={color.bad}>{t('No till is linked to this branch, so there are no sales to compare with.')}</T>
-        : !s.portions ? <T size="xs" muted>{t('No sales were found between the two counts.')}</T>
+        : !s.portions ? s.orders_unread ? null : <T size="xs" muted>{t('No sales were found between the two counts.')}</T>
           : !s.without_recipe ? <T size="xs" muted>{t('{n} portions sold, all with a recipe.', { n: qty(s.portions) })}</T>
             : <>
               <T size="xs" color={color.bad}>{t('{n} of {m} portions sold have no menu recipe, so the expected figures may be too low.', { n: qty(s.without_recipe), m: qty(s.portions) })}</T>

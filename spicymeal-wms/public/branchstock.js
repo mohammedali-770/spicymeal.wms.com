@@ -241,10 +241,11 @@ function usageSalesNote(u, money) {
   if (!s) return '';
   const how = '<span>Expected from sales = portions sold between the two counts × the menu recipes. Difference = used − expected from sales. — under Expected from sales means no recipe of what was sold uses the item.</span>';
   if (!s.linked) return `${how} <span class="neg">No till is linked to this branch, so there are no sales to compare with.</span>`;
-  if (!s.portions) return `${how} <span>No sales were found between the two counts.</span>`;
-  if (!s.without_recipe) return `${how} <span>${n0(s.portions)} portions sold, all with a recipe.</span>`;
+  const unread = s.orders_unread ? ` <span class="neg">The items of ${n0(s.orders_unread)} of ${n0(s.orders)} orders are not read from the till yet, so the expected figures are too low.</span>` : '';
+  if (!s.portions) return unread ? how + unread : `${how} <span>No sales were found between the two counts.</span>`;
+  if (!s.without_recipe) return `${how}${unread} <span>${n0(s.portions)} portions sold, all with a recipe.</span>`;
   const top = s.missing.slice(0, 5).map((m) => `<span data-noi18n dir="auto" style="display:inline-block">${esc((LANG === 'ar' && m.name_ar) || m.name || '—')}${m.size ? ` (${esc(m.size)})` : ''}: ${n0(m.portions)}</span>`).join(' · ');
-  return `${how} <span class="neg">${n0(s.without_recipe)} of ${n0(s.portions)} portions sold have no menu recipe, so the expected figures may be too low.</span>
+  return `${how}${unread} <span class="neg">${n0(s.without_recipe)} of ${n0(s.portions)} portions sold have no menu recipe, so the expected figures may be too low.</span>
     <span>Most sold without a recipe:</span> ${top}${money ? ' <a href="#/recipes?tab=menu">Menu recipes</a>' : ''}`;
 }
 const usageGap = (v, f) => (v == null ? '—' : `<span dir="ltr">${v > 0 ? '+' : ''}${f(v)}</span>`); // the sign stays before the number in Arabic too
