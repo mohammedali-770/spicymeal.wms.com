@@ -371,7 +371,7 @@ CREATE TABLE IF NOT EXISTS maint_jobs (
   cost_h BIGINT,                              
   invoice_no TEXT,                             
   matched_at TEXT,
-  matched_by BIGINT REFERENCES users(id), paid_how TEXT,
+  matched_by BIGINT REFERENCES users(id), paid_how TEXT, voice_file TEXT, voice_mime TEXT, voice_seconds BIGINT,
   CHECK (location_type <> 'BRANCH' OR branch_id IS NOT NULL)
 );
 
@@ -3089,6 +3089,9 @@ CREATE TABLE IF NOT EXISTS si_alert_runs (
 ALTER TABLE pc_moves ADD COLUMN IF NOT EXISTS before_count BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE pc_moves ADD COLUMN IF NOT EXISTS maint_job_id BIGINT REFERENCES maint_jobs(id);
 ALTER TABLE maint_jobs ADD COLUMN IF NOT EXISTS paid_how TEXT;
+ALTER TABLE maint_jobs ADD COLUMN IF NOT EXISTS voice_file TEXT;
+ALTER TABLE maint_jobs ADD COLUMN IF NOT EXISTS voice_mime TEXT;
+ALTER TABLE maint_jobs ADD COLUMN IF NOT EXISTS voice_seconds BIGINT;
 ALTER TABLE card_imports ADD COLUMN IF NOT EXISTS balance_h BIGINT;
 ALTER TABLE card_settlements ADD COLUMN IF NOT EXISTS received_h BIGINT;
 ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS intake_asks BIGINT NOT NULL DEFAULT 0;

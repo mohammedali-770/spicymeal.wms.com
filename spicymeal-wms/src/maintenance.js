@@ -176,7 +176,21 @@ const note = (db, user, jobId, text) => db.prepare('INSERT INTO maint_job_notes 
 // Job notifications carry the job number and its short title (what the requester typed) — never a cost.
 const N = () => require('./notify');
 const sups = (db) => N().roleUsers(db, SUP);
-function tellJob(db, user, to, kind, title, body, jobId) { N().notify(db, to, { kind, title, body, link: `#/maintenance/${jobId}` }, user); }
+// Roles that open maintenance jobs on the website. Anyone else (an employee who reported a problem by scanning an
+// equipment label) is sent to the equipment's own page instead, where their report and its progress show.
+const JOB_PAGE_ROLES = new Set(['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', SUP, TECH, ACC, CFO, 'ADMIN']);
+function tellJob(db, user, to, kind, title, body, jobId) {
+  const ids = [...new Set(to.filter(Boolean).map(Number))];
+  if (!ids.length) return;
+  const roles = new Map(db.prepare(`SELECT id, role FROM users WHERE id IN (${IN(ids)})`).all(...ids).map((u) => [u.id, u.role]));
+  const own = ids.filter((u) => JOB_PAGE_ROLES.has(roles.get(u)));
+  const others = ids.filter((u) => !JOB_PAGE_ROLES.has(roles.get(u)));
+  if (own.length) N().notify(db, own, { kind, title, body, link: `#/maintenance/${jobId}` }, user);
+  if (others.length) {
+    const a = db.prepare('SELECT asset_id FROM maint_jobs WHERE id=?').get(jobId)?.asset_id;
+    N().notify(db, others, { kind, title, body, link: a ? `#/assets/${a}` : null }, user);
+  }
+}
 // A contractor bill is ready for accounts once the work is finished and the cost and invoice number are in.
 /** The place a job's cost is booked at (branch or warehouse). */
 const bookLoc = (j) => (j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {});
@@ -204,6 +218,43 @@ function insertJob(db, user, f) {
   return jid;
 }
 
+// A voice note can stand in for the typed description, for staff who cannot type it (they speak, the supervisor
+// listens). Recorded in the browser: WebM or Ogg (Chrome, Android, Firefox) or MP4 (iPhone), at most 2 minutes.
+const VOICE_MAX_BYTES = 2_000_000;
+const VOICE_TITLE = 'Voice note';
+function readVoice(v) {
+  if (!v) return null;
+  const buf = Buffer.from(String(v).replace(/^data:[^,]*,/, ''), 'base64');
+  if (!buf.length) return null;
+  if (buf.length > VOICE_MAX_BYTES) throw new AppError(413, 'The voice note is too long: keep it under 2 minutes');
+  const at = (i, hex) => buf.length > i + hex.length / 2 && buf.subarray(i, i + hex.length / 2).equals(Buffer.from(hex, 'hex'));
+  if (at(0, '1a45dfa3')) return { buf, mime: 'audio/webm', ext: 'webm' };
+  if (at(0, '4f676753')) return { buf, mime: 'audio/ogg', ext: 'ogg' };
+  if (at(4, '66747970')) return { buf, mime: 'audio/mp4', ext: 'm4a' };
+  throw bad('That is not a voice note');
+}
+function saveVoice(db, jid, voice, seconds) {
+  if (!voice) return;
+  const name = `voice-${jid}-${require('node:crypto').randomBytes(8).toString('hex')}.${voice.ext}`;
+  require('./filestore').putFile(db, name, voice.buf);
+  const s = Math.round(Number(seconds));
+  db.prepare('UPDATE maint_jobs SET voice_file=?, voice_mime=?, voice_seconds=? WHERE id=?').run(name, voice.mime, s > 0 && s < 600 ? s : null, jid);
+}
+// the problem in words, or "Voice note" when it was only spoken
+function titleOf(body, voice) {
+  const t = str(body.title, 150);
+  if (t) return t;
+  if (voice) return VOICE_TITLE;
+  throw bad('Describe the problem in a few words, or record a voice note');
+}
+function getVoice(db, user, jobId) {
+  const j = loadJob(db, user, jobId);
+  if (!j.voice_file) throw notFound('No voice note on this job');
+  const f = require('./filestore').readFile(db, j.voice_file);
+  if (!f) throw notFound('The voice note is missing');
+  return { ...f, mime: j.voice_mime || 'audio/webm' };
+}
+
 function createJob(db, user, body) {
   scope(user);
   if (user.role === TECH) throw new AppError(403, 'Technicians cannot open jobs — ask the supervisor');
@@ -211,8 +262,8 @@ function createJob(db, user, body) {
   const category = String(body.category || '');
   if (!CAT.has(category)) throw bad('Choose a category');
   const priority = PRIORITIES.includes(body.priority) ? body.priority : 'NORMAL';
-  const title = str(body.title, 150);
-  if (!title) throw bad('Describe the problem in a few words');
+  const voice = readVoice(body.voice);
+  const title = titleOf(body, voice);
   const kind = isSup(user) && body.kind === 'MANDATORY' ? 'MANDATORY' : 'REQUEST';
   return db.tx(() => {
     const loc = resolveLocation(db, user, body);
@@ -221,11 +272,32 @@ function createJob(db, user, body) {
     if (isSup(user)) { f.tech_id = techId(db, body.tech_id); f.contractor_id = contractorId(db, user, body); }
     if (body.document_id && isSup(user)) f.document_id = id(body.document_id, 'document');
     const jid = insertJob(db, user, f);
+    saveVoice(db, jid, voice, body.voice_seconds);
     const number = db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(jid).number;
     if (body.asset_down && f.asset_id) A.jobEvent(db, user, { id: jid, number, asset_id: f.asset_id }, 'DOWN');   // reported as stopped working
     if (kind === 'REQUEST' && !isSup(user)) tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name}`, jid);
     if (f.tech_id) tellJob(db, user, [f.tech_id], 'REQUEST', `Job assigned to you: ${number}: ${title}`, null, jid);
     return getJob(db, user, jid);
+  });
+}
+
+// A problem reported from an equipment label (QR) by anyone who signs in, an employee's own login included: the
+// label proves they stand next to it, so the request is made where the register keeps it. The supervisor gets it
+// like any other request.
+function reportScanned(db, user, asset, body) {
+  if (asset.status === 'RETIRED' || !asset.active) throw bad('This has been retired and is no longer looked after');
+  const voice = readVoice(body.voice);
+  const title = titleOf(body, voice);
+  return db.tx(() => {
+    const f = { kind: 'REQUEST', category: asset.kind === 'VEHICLE' ? 'VEHICLE' : 'HARDWARE', priority: body.asset_down ? 'HIGH' : 'NORMAL', title,
+      description: str(body.description, 2000), location_type: asset.location_type, branch_id: asset.location_type === 'BRANCH' ? asset.branch_id : null,
+      asset_id: asset.id, requested_by: user.id, due_date: null, tech_id: null, contractor_id: null };
+    const jid = insertJob(db, user, f);
+    saveVoice(db, jid, voice, body.voice_seconds);
+    const number = db.prepare('SELECT number FROM maint_jobs WHERE id=?').get(jid).number;
+    if (body.asset_down) A.jobEvent(db, user, { id: jid, number, asset_id: asset.id }, 'DOWN');
+    tellJob(db, user, sups(db), 'REQUEST', `New maintenance request ${number}: ${title}`, `From ${user.name} (scanned the label of ${asset.code || asset.name})`, jid);
+    return { id: jid, number };
   });
 }
 
@@ -819,7 +891,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, reportScanned, getVoice, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
   listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

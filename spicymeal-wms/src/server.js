@@ -1152,7 +1152,8 @@ const SEE = [SUP, ACC, CFO];
 route('GET', '/api/maint/meta', ANY, ({ db, user }) => M.meta(db, user));
 route('GET', '/api/maint/home', SEE, ({ db, user }) => M.supervisorHome(db, user));
 route('GET', '/api/maint/jobs', ANY, ({ db, user, query }) => M.listJobs(db, user, query));
-route('POST', '/api/maint/jobs', REQ, ({ db, user, body }) => M.createJob(db, user, body));
+route('POST', '/api/maint/jobs', REQ, ({ db, user, body }) => M.createJob(db, user, body), { maxBody: 3e6 });   // with a voice note
+route('GET', '/api/maint/jobs/:id/voice', ANY, ({ db, user, params }) => M.getVoice(db, user, params.id));
 route('GET', '/api/maint/jobs/:id', ANY, ({ db, user, params }) => M.getJob(db, user, params.id));
 route('PUT', '/api/maint/jobs/:id', [SUP], ({ db, user, params, body }) => M.updateJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/note', [BR, MGR, DRV, SUP, TEC], ({ db, user, params, body }) => M.addNote(db, user, params.id, body));
@@ -1179,8 +1180,10 @@ route('POST', '/api/maint/documents/:id/job', [SUP], ({ db, user, params, body }
 // the equipment register (src/assets.js): each place sees its own; the supervisor, accounts, CFO and administrator all
 route('GET', '/api/maint/assets', [...ANY, ADM], ({ db, user }) => AS.listAssets(db, user));
 route('GET', '/api/maint/assets/register', [SUP, ACC, CFO, ADM], ({ db, user }) => AS.register(db, user));
-route('GET', '/api/maint/assets/find', [...ANY, ADM], ({ db, user, query }) => AS.findByCode(db, user, query.code));
+route('GET', '/api/maint/assets/find', [...ANY, ADM], ({ db, user, query }) => AS.findByCode(db, user, query.code, query.any === '1'));
 route('POST', '/api/maint/assets/labels', [SUP], ({ db, user, body }) => AS.labels(db, user, body));
+route('GET', '/api/maint/assets/:id/scan', EVERYONE, ({ db, user, params }) => AS.scanView(db, user, params.id));
+route('POST', '/api/maint/assets/:id/report', EVERYONE, ({ db, user, params, body }) => AS.reportProblem(db, user, params.id, body), { maxBody: 3e6 });
 route('GET', '/api/maint/assets/:id', [...ANY, ADM], ({ db, user, params }) => AS.getAsset(db, user, params.id));
 route('POST', '/api/maint/assets/:id/move', [SUP], ({ db, user, params, body }) => AS.moveAsset(db, user, params.id, body));
 route('POST', '/api/maint/assets/:id/status', [SUP], ({ db, user, params, body }) => AS.changeStatus(db, user, params.id, body));

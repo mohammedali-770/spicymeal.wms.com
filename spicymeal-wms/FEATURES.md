@@ -516,9 +516,21 @@ Marketing → Menu Screens.
   supervisor can also set the status by hand (retiring needs a reason).
 - **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
   spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).
-  A branch, manager or driver sees the page of their own equipment and can report a problem on it from there.
+  This full page is for the supervisor, technicians, accounts, the CFO and the administrator.
 - **QR labels.** The supervisor prints a sheet of labels. Scanning one with a phone camera, or with "Scan label" in
   the system, opens the asset's page. Branches see their own equipment under Maintenance → Equipment.
+- **Report a problem from the label (everyone else).** A branch, a driver, the warehouse or factory manager, an
+  employee's own login and the other office logins (HR, cash collection, marketing, GR) get a simple page instead:
+  what it is, where it belongs, whether it works, the problems already reported on it, and a short form (what is
+  wrong, details, "It has stopped working"). No costs, supplier, purchase, warranty or history. The label proves the
+  person is next to it, so a label scanned at another place still opens and the request is made where the register
+  keeps the asset. The supervisor gets the request like any other; the person who reported it is told when it is
+  done or rejected (an employee's notification opens the equipment page, where their reports of the last 30 days show).
+- **Voice notes instead of typing.** On that page and on the ordinary "Report a problem" form, a person can tap
+  "Record a voice note" and say the problem in any language (up to 2 minutes) instead of typing it, for staff who
+  cannot type Arabic or English. Nothing needs to be typed then: the request is called "Voice note". The supervisor,
+  the technician and the place that reported it play it on the job page. It is kept as a sound file (WebM, Ogg or, from
+  an iPhone, MP4) in the file store; it is not written out as text.
 - **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal

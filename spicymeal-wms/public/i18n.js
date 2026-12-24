@@ -227,6 +227,22 @@ const AR = {
   'Only the maintenance supervisor or the GR officer can do this': 'هذا الإجراء لمشرف الصيانة أو موظف العلاقات الحكومية فقط', 'Add the new document to the employee file.': 'أضف الوثيقة الجديدة إلى ملف الموظف.',
   'A GR task is already open for this document': 'توجد مهمة مفتوحة بالفعل لهذه الوثيقة',
   // ── Equipment register and Asset Register ──
+  // voice note on a maintenance request (voiceRecorder in maintenance.js)
+  'Say what is wrong': 'قل ما المشكلة', 'Or type it': 'أو اكتبها', 'Or type a short description': 'أو اكتب وصفًا مختصرًا', 'Record a voice note': 'سجّل رسالة صوتية',
+  'Up to 2 minutes, in any language': 'حتى دقيقتين، بأي لغة', 'Recording… speak now': 'جارٍ التسجيل… تكلّم الآن', 'Delete and record again': 'احذف وسجّل مرة أخرى',
+  'This phone or browser cannot record a voice note. Type the problem instead.': 'لا يمكن لهذا الجوال أو المتصفح تسجيل رسالة صوتية. اكتب المشكلة بدلًا من ذلك.',
+  'Allow the microphone to record a voice note': 'اسمح باستخدام الميكروفون لتسجيل رسالة صوتية', 'Stop the recording first': 'أوقف التسجيل أولًا',
+  'Record a voice note or type the problem': 'سجّل رسالة صوتية أو اكتب المشكلة', 'Voice note': 'رسالة صوتية', 'The voice note could not be loaded.': 'تعذّر تحميل الرسالة الصوتية.',
+  'The voice note is too long: keep it under 2 minutes': 'الرسالة الصوتية طويلة: اجعلها أقل من دقيقتين', 'That is not a voice note': 'هذه ليست رسالة صوتية',
+  'Describe the problem in a few words, or record a voice note': 'صف المشكلة في كلمات قليلة، أو سجّل رسالة صوتية', 'No voice note on this job': 'لا توجد رسالة صوتية في هذا العمل',
+  'The voice note is missing': 'الرسالة الصوتية مفقودة',
+  // a scanned label, for everyone below the supervisor (AssetScan)
+  'Under repair: maintenance is working on it.': 'قيد الإصلاح: الصيانة تعمل عليها.', 'Already reported': 'تم الإبلاغ عنها', 'Your recent reports': 'بلاغاتك الأخيرة', '(you)': '(أنت)',
+  'This is already reported. Send a new report only if it is a different problem.': 'تم الإبلاغ عن هذه المشكلة. أرسل بلاغًا جديدًا فقط إذا كانت مشكلة مختلفة.',
+  'What is wrong?': 'ما المشكلة؟', 'e.g. Not cooling, door does not close': 'مثال: لا تبرّد، الباب لا يُغلق', 'Since when, anything already tried': 'منذ متى، وهل جُرّب شيء',
+  'Your report goes to the maintenance supervisor. You are told when it is done.': 'يصل بلاغك إلى مشرف الصيانة، ويصلك إشعار عند إنجازه.', 'Send report': 'إرسال البلاغ',
+  'This has been retired and is no longer looked after.': 'هذه مستبعدة ولم تعد الصيانة تتابعها.', 'This has been retired and is no longer looked after': 'هذه مستبعدة ولم تعد الصيانة تتابعها',
+  'Not available on a menu screen': 'غير متاح على شاشة القائمة',
   'Working': 'تعمل', 'Out of order': 'معطلة', 'Under repair': 'قيد الإصلاح', 'Retired': 'مستبعدة', 'Retired: no new jobs': 'مستبعدة: لا أوامر عمل جديدة',
   'Under warranty': 'ضمن الضمان', 'Warranty ending': 'الضمان ينتهي قريبًا', 'Warranty ended': 'انتهى الضمان',
   'Not in Fixed Assets': 'غير مسجلة في الأصول الثابتة', 'Retired, still in the books': 'مستبعدة لكنها ما زالت في الدفاتر', 'Sold in the books, still in use': 'مباعة في الدفاتر لكنها ما زالت مستخدمة',
@@ -5632,6 +5648,7 @@ const AR_RULES = [
   [/^you entered (\d+)(.*)$/, (m) => `أدخلت ${m[1]}${m[2]}`],
   [/^what ONE (.+) takes$/, (m) => `ما تحتاجه الوحدة الواحدة (${look(m[1]) || m[1]})`],
   [/^Invalid weight: (.+) \(kg, up to 3 decimals\)$/, (m) => `وزن غير صحيح: ${m[1]} (كجم، حتى 3 خانات عشرية)`],
+  [/^From (.+) \(scanned the label of (.+)\)$/, (m) => `من ${m[1]} (مسح ملصق ${m[2]})`],
   [/^From (?!now on)(.+)$/, (m) => `من ${look(m[1]) || m[1]}`],
   [/^Used SAR ([\d,.]+)$/, (m) => `الاستهلاك ${m[1]} ريال`],
   [/^Waste SAR ([\d,.]+)$/, (m) => `الهدر ${m[1]} ريال`],
@@ -5757,6 +5774,7 @@ const AR_RULES = [
   [/^(PR-\S+) returned to accounts: (.+)$/s, (m) => `أُعيد ${m[1]} إلى الحسابات: ${m[2]}`],
   [/^(PR-\S+) paid on (\S+) from (.+?)(?: to (.+))? \(ref (.+)\)$/, (m) => `دُفع ${m[1]} في ${m[2]} من ${m[3]}${m[4] ? ` إلى ${m[4]}` : ''} (المرجع ${m[5]})`],
   // the history of a maintenance job (written by src/maintenance.js)
+  [/^(MJ-\d{4}-\d+) sent$/, (m) => `أُرسل ${m[1]}`],
   [/^(?:MJ-\d{4}-\d+:? )?(mandatory job|request): (.+)$/s, (m) => `${m[1] === 'request' ? 'طلب صيانة' : 'أمر عمل إلزامي'}: ${m[2]}`],
   [/^(?:MJ-\d{4}-\d+ )?cost (\S+)→(\S+?)(?: \(invoice (.+)\))?$/, (m) => `التكلفة ${m[1]} ← ${m[2]}${m[3] ? ` (فاتورة ${m[3]})` : ''}`],
   [/^(?:MJ-\d{4}-\d+ )?contractor bill (.+) checked: SAR (\S+)$/, (m) => `دُققت فاتورة المقاول ${m[1]}: ${m[2]} ريال`],
