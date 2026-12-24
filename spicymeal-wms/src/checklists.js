@@ -33,9 +33,11 @@ function loadTemplates(db, { onlyActive = false } = {}) {
   const tpls = db.prepare(`SELECT t.*, u.name AS created_by_name FROM chk_templates t LEFT JOIN users u ON u.id=t.created_by ${onlyActive ? 'WHERE t.active=1' : ''} ORDER BY t.active DESC, t.name, t.id`).all();
   const items = db.prepare('SELECT * FROM chk_items WHERE active=1 ORDER BY template_id, position, id').all();
   const links = db.prepare('SELECT template_id, branch_id FROM chk_template_branches').all();
+  const periods = db.prepare('SELECT template_id, from_day, days, all_branches, branch_ids, active FROM chk_template_periods ORDER BY template_id, from_day').all();
   return tpls.map((t) => ({ ...t, all_branches: !!t.all_branches, active: !!t.active,
     items: items.filter((i) => i.template_id === t.id).map((i) => ({ ...i, needs_photo: !!i.needs_photo, active: undefined })),
-    branch_ids: links.filter((l) => l.template_id === t.id).map((l) => l.branch_id) }));
+    branch_ids: links.filter((l) => l.template_id === t.id).map((l) => l.branch_id),
+    periods: periods.filter((p) => p.template_id === t.id).map((p) => ({ from_day: p.from_day, days: p.days, all_branches: !!p.all_branches, branch_ids: JSON.parse(p.branch_ids), active: !!p.active })) }));
 }
 function listTemplates(db, user) {
   office(user);
@@ -73,8 +75,12 @@ function saveTemplate(db, user, templateId, body) {
     const f = readTemplate(db, body || {});
     let tid = templateId == null ? null : id(templateId, 'checklist');
     const at = now();
+    let before = null;   // the rule as it stood before this save
     if (tid) {
-      if (!db.prepare('SELECT 1 FROM chk_templates WHERE id=?').get(tid)) throw notFound('Checklist not found');
+      const was = db.prepare('SELECT * FROM chk_templates WHERE id=?').get(tid);
+      if (!was) throw notFound('Checklist not found');
+      before = { days: was.days, all_branches: was.all_branches, active: was.active,
+        branch_ids: db.prepare('SELECT branch_id FROM chk_template_branches WHERE template_id=? ORDER BY branch_id').all(tid).map((r) => r.branch_id) };
       db.prepare('UPDATE chk_templates SET name=?, name_ar=?, kind=?, days=?, all_branches=?, active=?, updated_at=? WHERE id=?')
         .run(f.name, f.name_ar, f.kind, f.days, f.all_branches, f.active, at, tid);
     } else {
@@ -83,11 +89,29 @@ function saveTemplate(db, user, templateId, body) {
     }
     db.prepare('DELETE FROM chk_template_branches WHERE template_id=?').run(tid);
     for (const b of f.branchIds) db.prepare('INSERT INTO chk_template_branches (template_id, branch_id) VALUES (?,?)').run(tid, b);
-    // a line that was answered before is kept (switched off), so earlier days still read as they were filled
-    const mine = new Set(db.prepare('SELECT id FROM chk_items WHERE template_id=?').all(tid).map((r) => r.id));
+    // The rule (days, branches, on or off) counts from today: earlier days keep the rule they had.
+    const rule = { days: f.days, all_branches: f.all_branches, branch_ids: JSON.stringify([...f.branchIds].sort((a, b) => a - b)), active: f.active };
+    const day = businessDay(at);
+    const cur = db.prepare('SELECT * FROM chk_template_periods WHERE template_id=? AND from_day<=? ORDER BY from_day DESC LIMIT 1').get(tid, day);
+    if (!cur && templateId != null) {
+      // a checklist from before rules were dated: what it was until now applies from its first day
+      const was = db.prepare('SELECT * FROM chk_templates WHERE id=?').get(tid);
+      if (was.starts_on < day) db.prepare('INSERT INTO chk_template_periods (template_id, from_day, days, all_branches, branch_ids, active, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
+        .run(tid, was.starts_on, before.days, before.all_branches, JSON.stringify(before.branch_ids), before.active, user.id, at);
+    }
+    const same = cur && cur.days === rule.days && !!cur.all_branches === !!rule.all_branches && cur.branch_ids === rule.branch_ids && !!cur.active === !!rule.active;
+    if (cur && cur.from_day === day) db.prepare('UPDATE chk_template_periods SET days=?, all_branches=?, branch_ids=?, active=?, created_by=?, created_at=? WHERE id=?').run(rule.days, rule.all_branches, rule.branch_ids, rule.active, user.id, at, cur.id);
+    else if (!same) db.prepare('INSERT INTO chk_template_periods (template_id, from_day, days, all_branches, branch_ids, active, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(tid, day, rule.days, rule.all_branches, rule.branch_ids, rule.active, user.id, at);
+    // A line that was answered keeps what it asked: a change to it becomes a new line and the old one is switched off, so
+    // finished checklists still read as they were filled. A line nobody answered yet is changed in place.
+    const mine = new Map(db.prepare('SELECT i.*, EXISTS (SELECT 1 FROM chk_answers a WHERE a.item_id=i.id) AS answered FROM chk_items i WHERE i.template_id=?').all(tid).map((r) => [r.id, r]));
     const kept = new Set();
+    const sameLine = (o, it) => o.text_en === it.text_en && (o.text_ar || null) === (it.text_ar || null) && o.answer === it.answer
+      && (o.min_value ?? null) === (it.min_value ?? null) && (o.max_value ?? null) === (it.max_value ?? null) && !!o.needs_photo === !!it.needs_photo;
     f.items.forEach((it, k) => {
-      if (it.id && mine.has(it.id)) {
+      const old = it.id ? mine.get(it.id) : null;
+      if (old && (!Number(old.answered) || sameLine(old, it))) {
         db.prepare('UPDATE chk_items SET position=?, text_en=?, text_ar=?, answer=?, min_value=?, max_value=?, needs_photo=?, active=1 WHERE id=?')
           .run(k, it.text_en, it.text_ar, it.answer, it.min_value, it.max_value, it.needs_photo, it.id);
         kept.add(it.id);
@@ -96,15 +120,22 @@ function saveTemplate(db, user, templateId, body) {
           .run(tid, k, it.text_en, it.text_ar, it.answer, it.min_value, it.max_value, it.needs_photo);
       }
     });
-    for (const old of mine) if (!kept.has(old)) db.prepare('UPDATE chk_items SET active=0 WHERE id=?').run(old);
+    for (const old of mine.keys()) if (!kept.has(old)) db.prepare('UPDATE chk_items SET active=0 WHERE id=?').run(old);
     audit(db, user, templateId == null ? 'CHK_TEMPLATE_ADD' : 'CHK_TEMPLATE_SAVE', 'chk_template', tid, `Checklist "${f.name}" ${templateId == null ? 'added' : 'changed'} (${f.items.length} lines)`);
     return loadTemplates(db).find((t) => t.id === tid);
   });
 }
 
 // ───────────────────────── which list is due where ─────────────────────────
-const appliesTo = (t, branchId) => t.all_branches || t.branch_ids.includes(branchId);
-const dueOn = (t, day) => t.active && t.starts_on <= day && t.days.includes(String(dow(day)));
+// The rule in force on a day: the latest dated rule that starts on or before it. Days before the first rule have none.
+function ruleOn(t, day) {
+  let rule = null;
+  for (const p of t.periods) if (p.from_day <= day) rule = p;
+  if (rule || t.periods.length) return rule;
+  return t.starts_on <= day ? { days: t.days, all_branches: t.all_branches, branch_ids: t.branch_ids, active: t.active } : null;   // a checklist from before rules were dated
+}
+const appliesTo = (t, branchId, day) => { const r = ruleOn(t, day); return !!r && (r.all_branches || r.branch_ids.includes(branchId)); };
+const dueOn = (t, day) => { const r = ruleOn(t, day); return !!r && r.active && r.days.includes(String(dow(day))); };
 
 // ───────────────────────── the branch fills ─────────────────────────
 function runView(db, run, tpl) {
@@ -131,13 +162,13 @@ const getRunRow = (db, tid, branchId, day) => db.prepare('SELECT * FROM chk_runs
 function dueTemplate(db, user, templateId) {
   const branchId = branchOf(user), day = businessDay();
   const tpl = loadTemplates(db).find((t) => t.id === id(templateId, 'checklist'));
-  if (!tpl || !appliesTo(tpl, branchId) || !dueOn(tpl, day)) throw notFound('This checklist is not due in your branch today');
+  if (!tpl || !appliesTo(tpl, branchId, day) || !dueOn(tpl, day)) throw notFound('This checklist is not due in your branch today');
   return { branchId, day, tpl };
 }
 function today(db, user) {
   const branchId = branchOf(user), day = businessDay();
-  const tpls = loadTemplates(db, { onlyActive: true }).filter((t) => appliesTo(t, branchId));
-  const lists = tpls.filter((t) => dueOn(t, day)).map((t) => {
+  const tpls = loadTemplates(db);
+  const lists = tpls.filter((t) => dueOn(t, day) && appliesTo(t, branchId, day)).map((t) => {
     const v = runView(db, getRunRow(db, t.id, branchId, day), t);
     return { template_id: t.id, name: t.name, name_ar: t.name_ar, kind: t.kind, lines: v.items.length, answered: v.answered, problems: v.problems, status: v.status, done_at: v.done_at };
   });
@@ -146,7 +177,7 @@ function today(db, user) {
   const done = new Set(db.prepare("SELECT template_id, run_date FROM chk_runs WHERE branch_id=? AND status='DONE' AND run_date BETWEEN ? AND ?").all(branchId, from, to).map((r) => `${r.template_id}|${r.run_date}`));
   const earlier = [];
   for (let d = to; d >= from; d = addDays(d, -1)) {
-    const due = tpls.filter((t) => dueOn(t, d));
+    const due = tpls.filter((t) => dueOn(t, d) && appliesTo(t, branchId, d));
     if (due.length) earlier.push({ date: d, due: due.length, done: due.filter((t) => done.has(`${t.id}|${d}`)).length });
   }
   return { day, lists, earlier };
@@ -251,17 +282,18 @@ function finish(db, user, templateId) {
 // missed. Today's lists count only once they are finished: the day is not over yet.
 function dueRows(db, f, t, branchId) {
   const day = businessDay();
-  const tpls = loadTemplates(db, { onlyActive: true });
+  const tpls = loadTemplates(db);   // also the lists switched off since: their earlier days still count as they were
   const branches = db.prepare(`SELECT id, branch_code, branch_name FROM branches WHERE active=1 ${branchId ? 'AND id=?' : ''} ORDER BY branch_name`).all(...(branchId ? [branchId] : []));
   const runs = new Map(db.prepare(`SELECT r.*, u.name AS done_by_name, (SELECT COUNT(*) FROM chk_answers a WHERE a.run_id=r.id AND a.result='FAIL') AS problems
     FROM chk_runs r LEFT JOIN users u ON u.id=r.done_by WHERE r.run_date BETWEEN ? AND ?`).all(f, t).map((r) => [`${r.template_id}|${r.branch_id}|${r.run_date}`, r]));
   const rows = [];
   for (let d = t > day ? day : t; d >= f; d = addDays(d, -1)) {
     for (const tp of tpls) {
-      if (!dueOn(tp, d)) continue;
+      const due = dueOn(tp, d);
       for (const b of branches) {
-        if (!appliesTo(tp, b.id)) continue;
         const r = runs.get(`${tp.id}|${b.id}|${d}`);
+        // a finished checklist always shows, also when a change made later the same day took it off that branch or day
+        if (!(due && appliesTo(tp, b.id, d)) && !(r && r.status === 'DONE')) continue;
         const status = r && r.status === 'DONE' ? 'DONE' : d === day ? (r ? 'OPEN' : 'DUE') : 'MISSED';
         rows.push({ date: d, branch_id: b.id, branch_name: b.branch_name, template_id: tp.id, name: tp.name, name_ar: tp.name_ar, kind: tp.kind,
           status, started: !!r, run_id: r ? r.id : null, problems: r ? r.problems : 0, done_at: r ? r.done_at : null, done_by_name: r ? r.done_by_name : null });
@@ -313,7 +345,7 @@ function runDetail(db, user, runId) {
 // For the Branch Scorecard: checklists that were due and finished per branch, and the points lost for the missed ones.
 function scorePart(db, f, t) {
   const out = new Map();
-  if (!db.prepare('SELECT 1 FROM chk_templates WHERE active=1').get()) return out;
+  if (!db.prepare('SELECT 1 FROM chk_templates').get()) return out;
   for (const r of dueRows(db, f, t, null).rows) {
     if (r.status !== 'DONE' && r.status !== 'MISSED') continue;
     const e = out.get(r.branch_id) || { expected: 0, done: 0 };
@@ -325,4 +357,4 @@ function scorePart(db, f, t) {
 }
 
 module.exports = { listTemplates, saveTemplate, today, getRun, saveAnswer, addPhoto, getPhoto, removePhoto, finish, results, runDetail, scorePart,
-  KINDS, SCORE_POINTS, internal: { businessDay, dueOn, appliesTo } };
+  KINDS, SCORE_POINTS, internal: { businessDay, dueOn, appliesTo, ruleOn } };

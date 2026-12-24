@@ -20,6 +20,13 @@ function setup() {
   const [b1, b2] = db.prepare("SELECT * FROM users WHERE role='BRANCH' AND branch_id IS NOT NULL ORDER BY id").all();
   return { db, admin, cfo, b1, b2, day: CK.internal.businessDay() };
 }
+// A list written today is made to have existed since an earlier day (its rule starts then).
+const backdate = (db, tid, from) => {
+  db.prepare('UPDATE chk_templates SET starts_on=? WHERE id=?').run(from, tid);
+  db.prepare('UPDATE chk_template_periods SET from_day=? WHERE template_id=?').run(from, tid);
+};
+const doneRun = (db, tid, u, date) => db.prepare("INSERT INTO chk_runs (template_id, branch_id, run_date, status, started_by, started_at, done_by, done_at) VALUES (?,?,?,'DONE',?,?,?,?)")
+  .run(tid, u.branch_id, date, u.id, '2026-01-01T00:00:00Z', u.id, '2026-01-01T00:00:00Z');
 const LIST = { name: 'TEST Opening', name_ar: 'قائمة تجريبية', kind: 'OPENING', items: [
   { text_en: 'TEST floor is clean', text_ar: 'الأرضية نظيفة' },
   { text_en: 'TEST fridge temperature', answer: 'NUMBER', min_value: 0, max_value: 5, needs_photo: true }] };
@@ -127,7 +134,7 @@ test('checklists: the office sees done and missed lists, and missed lists cost p
   const { db, admin, cfo, b1, b2, day } = setup();
   const t = CK.saveTemplate(db, admin, null, { ...LIST, items: [{ text_en: 'TEST floor is clean' }] });
   // the list has existed for four days: b1 finished three of the earlier days, b2 none; today is not over
-  db.prepare('UPDATE chk_templates SET starts_on=? WHERE id=?').run(addDays(day, -4), t.id);
+  backdate(db, t.id, addDays(day, -4));
   for (const back of [1, 2, 3]) {
     db.prepare("INSERT INTO chk_runs (template_id, branch_id, run_date, status, started_by, started_at, done_by, done_at) VALUES (?,?,?,'DONE',?,?,?,?)")
       .run(t.id, b1.branch_id, addDays(day, -back), b1.id, '2026-01-01T00:00:00Z', b1.id, '2026-01-01T00:00:00Z');
@@ -160,4 +167,73 @@ test('checklists: with no list written, nobody loses a point', () => {
   assert.equal(sc.checklist_points, 0);
   assert.ok(sc.branches.every((b) => b.lost.checklists === 0 && b.checklists_due === 0));
   assert.equal(CK.results(db, admin, {}).has_templates, false);
+});
+
+test('checklists: a change to a line that was answered does not rewrite the finished checklists', () => {
+  const { db, admin, cfo, b1, day } = setup();
+  const t = CK.saveTemplate(db, admin, null, { ...LIST, items: [
+    { text_en: 'TEST fridge temperature', answer: 'NUMBER', min_value: 0, max_value: 5 }, { text_en: 'TEST floor is clean' }] });
+  const [fridge, floor] = t.items;
+  CK.saveAnswer(db, b1, t.id, { item_id: fridge.id, value: 4 });
+  CK.saveAnswer(db, b1, t.id, { item_id: floor.id, result: 'OK' });
+  const run = CK.finish(db, b1, t.id);
+  // the administrator turns the fridge line into a freezer line and only moves the other line
+  const t2 = CK.saveTemplate(db, admin, t.id, { ...LIST, items: [
+    { id: floor.id, text_en: 'TEST floor is clean' }, { id: fridge.id, text_en: 'TEST freezer temperature', answer: 'NUMBER', max_value: -18 }] });
+  assert.equal(t2.items[0].id, floor.id, 'a line that only moved stays the same line');
+  assert.notEqual(t2.items[1].id, fridge.id, 'a changed line that was answered becomes a new line');
+  assert.deepEqual([t2.items[1].text_en, t2.items[1].min_value, t2.items[1].max_value], ['TEST freezer temperature', null, -18]);
+  // the finished checklist still reads as it was filled: the fridge question, its range and an OK answer
+  const was = CK.runDetail(db, cfo, run.run_id);
+  assert.deepEqual(was.items.map((i) => [i.text_en, i.min_value, i.max_value, i.value, i.result]).sort(),
+    [['TEST floor is clean', null, null, null, 'OK'], ['TEST fridge temperature', 0, 5, 4, 'OK']]);
+  // a line nobody answered is changed in place
+  const t3 = CK.saveTemplate(db, admin, t.id, { ...LIST, items: [{ id: floor.id, text_en: 'TEST floor is clean' }, { id: t2.items[1].id, text_en: 'TEST freezer temperature', answer: 'NUMBER', max_value: -20 }] });
+  assert.deepEqual([t3.items[1].id, t3.items[1].max_value], [t2.items[1].id, -20]);
+  // a problem reported on the old line keeps the old question in the office's problems list
+  const p = CK.saveTemplate(db, admin, null, { ...LIST, name: 'TEST second', items: [{ text_en: 'TEST oven is off' }] });
+  CK.saveAnswer(db, b1, p.id, { item_id: p.items[0].id, result: 'FAIL', note: 'TEST left on' });
+  CK.finish(db, b1, p.id);
+  CK.saveTemplate(db, admin, p.id, { ...LIST, name: 'TEST second', items: [{ id: p.items[0].id, text_en: 'TEST grill is off' }] });
+  assert.deepEqual(CK.results(db, cfo, { from: day, to: day }).problems.map((x) => [x.text_en, x.note]), [['TEST oven is off', 'TEST left on']]);
+  assert.deepEqual(CK.listTemplates(db, cfo).templates.find((x) => x.id === p.id).items.map((i) => i.text_en), ['TEST grill is off']);
+});
+
+test('checklists: a change of branches, days or on/off counts from the day it is made, not for earlier days', () => {
+  const { db, admin, cfo, b1, b2, day } = setup();
+  const one = [{ text_en: 'TEST floor is clean' }];
+  // for four days the list was for b1 only, and b1 finished every earlier day
+  const t = CK.saveTemplate(db, admin, null, { ...LIST, items: one, all_branches: false, branch_ids: [b1.branch_id] });
+  backdate(db, t.id, addDays(day, -4));
+  for (const back of [1, 2, 3, 4]) doneRun(db, t.id, b1, addDays(day, -back));
+  const range = { from: addDays(day, -6), to: day };
+  const row = (r, u) => r.branches.find((x) => x.branch_id === u.branch_id);
+  // today b2 is added: b2 did not miss the earlier days and loses no point for them
+  CK.saveTemplate(db, admin, t.id, { ...LIST, items: [{ id: t.items[0].id, ...one[0] }], all_branches: false, branch_ids: [b1.branch_id, b2.branch_id] });
+  let r = CK.results(db, cfo, range);
+  assert.deepEqual([row(r, b2).expected, row(r, b2).missed], [0, 0]);
+  assert.deepEqual([row(r, b1).expected, row(r, b1).done], [4, 4]);
+  assert.equal(r.runs.find((x) => x.branch_id === b2.branch_id && x.date === day).status, 'DUE', 'due for b2 from today');
+  assert.deepEqual(CK.today(db, b2).lists.map((l) => l.name), ['TEST Opening']);
+  assert.deepEqual(CK.today(db, b2).earlier, [], 'nothing was due for b2 before today');
+  const sc = DB.branchScorecard(db, admin, range);
+  assert.equal(sc.branches.find((x) => x.branch_id === b2.branch_id).lost.checklists, 0);
+  // today b1 is taken off: its earlier finished days still show and still count
+  CK.saveTemplate(db, admin, t.id, { ...LIST, items: [{ id: t.items[0].id, ...one[0] }], all_branches: false, branch_ids: [b2.branch_id] });
+  r = CK.results(db, cfo, range);
+  assert.deepEqual([row(r, b1).expected, row(r, b1).done], [4, 4]);
+  assert.deepEqual(CK.today(db, b1).lists, []);
+  assert.equal(CK.today(db, b1).earlier.length, 4);
+  // a weekday taken off today does not hide the earlier days; a weekday added today does not make earlier days missed
+  const weekday = String(new Date(`${day}T00:00:00Z`).getUTCDay());
+  const w = CK.saveTemplate(db, admin, null, { ...LIST, name: 'TEST days', items: one, days: weekday });
+  backdate(db, w.id, addDays(day, -13));
+  CK.saveTemplate(db, admin, w.id, { ...LIST, name: 'TEST days', items: [{ id: w.items[0].id, ...one[0] }], days: '0123456' });
+  const rw = CK.results(db, cfo, { from: addDays(day, -13), to: day, branch_id: b1.branch_id });
+  assert.deepEqual(rw.runs.filter((x) => x.name === 'TEST days').map((x) => [x.date, x.status]), [[day, 'DUE'], [addDays(day, -7), 'MISSED']], 'only the weekday it had then');
+  // switched off today: earlier days stay as they were, and nothing is due from today
+  CK.saveTemplate(db, admin, w.id, { ...LIST, name: 'TEST days', items: [{ id: w.items[0].id, ...one[0] }], days: '0123456', active: false });
+  const ro = CK.results(db, cfo, { from: addDays(day, -13), to: day, branch_id: b1.branch_id });
+  assert.deepEqual(ro.runs.filter((x) => x.name === 'TEST days').map((x) => [x.date, x.status]), [[addDays(day, -7), 'MISSED']]);
+  assert.ok(DB.branchScorecard(db, admin, { from: addDays(day, -13), to: day }).branches.find((x) => x.branch_id === b1.branch_id).checklists_due >= 1);
 });

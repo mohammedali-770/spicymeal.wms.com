@@ -883,7 +883,11 @@ built in steps.
   - **The administrator writes the lists** (website): name in English and Arabic, kind, the days of the week, all
     branches or chosen ones, and the lines. A line is a tick or a measured number with a lowest and highest value
     allowed, and may need a photo. A list is due from the day it is written; a line taken off a list stays on the days
-    already filled; a list is switched off, never deleted.
+    already filled; a list is switched off, never deleted. **A change counts from the day it is made**: a branch or a
+    weekday added today was not missed on earlier days, and a branch, a weekday or a whole list taken off today keeps
+    its earlier days in the results and in the score (table `chk_template_periods`). **A finished checklist is never
+    rewritten**: changing a line that was already answered makes a new line and keeps the old one, with its question
+    and its allowed range, on the days it was answered.
   - **The branch fills today's lists** (branch account, website or phone): OK, Problem or Not applicable on each
     line, or the measured value, which the server judges against the range. A problem takes a note and can open a
     maintenance request in one step (one request per line). Up to 3 photos on a line. "Finish checklist" needs every

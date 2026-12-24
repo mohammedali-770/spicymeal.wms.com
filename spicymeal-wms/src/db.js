@@ -2407,6 +2407,20 @@ CREATE TABLE IF NOT EXISTS chk_template_branches (
   branch_id INTEGER NOT NULL REFERENCES branches(id),
   PRIMARY KEY (template_id, branch_id)
 );
+-- From which business day a checklist's days, branches and on/off state apply. A change counts from the day it is made:
+-- earlier days keep the rule they had, so a branch added today did not miss yesterday.
+CREATE TABLE IF NOT EXISTS chk_template_periods (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  from_day TEXT NOT NULL,
+  days TEXT NOT NULL,
+  all_branches INTEGER NOT NULL DEFAULT 1,
+  branch_ids TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (template_id, from_day)
+);
 CREATE TABLE IF NOT EXISTS chk_items (
   id INTEGER PRIMARY KEY,
   template_id INTEGER NOT NULL REFERENCES chk_templates(id),
