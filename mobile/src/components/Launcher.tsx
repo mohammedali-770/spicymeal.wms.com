@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Screen as ScreenView, T, TopBar, ui } from '@/components/ui';
 import { nativeRoute, POS_HREF } from '@/lib/route-core';
-import { appList, inkFor, ionFor, toneFor, trApp, type App, type Screen } from '@/lib/apps';
+import { appList, inkFor, ionFor, isHidden, linkHidden, toneFor, trApp, type App, type Screen } from '@/lib/apps';
 import { useSession } from '@/lib/session';
 import { color, font, grad, radius, shadow, space, text } from '@/lib/theme';
 
@@ -37,6 +37,7 @@ const NATIVE: Record<string, Record<string, Href>> = {
   GR_OFFICER: { '#/home': '/gr' },
 };
 export const openScreen = (href: string, role?: string) => {
+  if (linkHidden(href)) { router.push({ pathname: '/missing', params: { to: href, hidden: '1' } }); return; }
   const to = nativeRoute(href, role);
   if (to) router.navigate(to as Href);
   else router.push({ pathname: '/missing', params: { to: href } });
@@ -53,9 +54,9 @@ export function Jewel({ id, icon, size = 44 }: { id: string; icon: string; size?
 }
 
 export function Launcher() {
-  const { user, lang } = useSession();
+  const { user, lang, t } = useSession();
   const [q, setQ] = useState('');
-  const apps = useMemo(() => (user ? [...(POS_ROLES.includes(user.role) ? [POS_APP] : []), ...appList(user)] : []), [user]);
+  const apps = useMemo(() => (user ? [...(POS_ROLES.includes(user.role) && !isHidden(user, POS_HREF) ? [POS_APP] : []), ...appList(user)] : []), [user]);
   const tr = (w: string, n?: number) => trApp(lang, w, n);
   const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', hour12: false }));
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -92,7 +93,7 @@ export function Launcher() {
             <T weight="600" size="md" numberOfLines={2}>{tr(a.name)}</T>
             {a.desc ? <T size="xs" muted numberOfLines={2}>{tr(a.desc)}</T> : null}
             <View style={[ui.row, { marginTop: 'auto', paddingTop: space.sm }]}>
-              <T size="xxs" weight="600" color={color.ink3} style={{ flex: 1 }}>{a.single ? '' : tr('{n} screens', a.screens.length)}</T>
+              <T size="xxs" weight="600" color={color.ink3} style={{ flex: 1 }}>{(user?.hidden_apps ?? []).includes(a.id) ? t('Hidden') : a.single ? '' : tr('{n} screens', a.screens.length)}</T>
               <Ionicons name={lang === 'ar' ? 'chevron-back' : 'chevron-forward'} size={16} color={color.accent} />
             </View>
           </Pressable>

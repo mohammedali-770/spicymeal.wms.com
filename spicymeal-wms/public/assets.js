@@ -20,7 +20,56 @@ const nd = (v) => (v == null || v === '' ? '' : `<span data-noi18n>${esc(v)}</sp
 async function scanAsset() {
   const code = await openScanner();
   if (!code) return;
-  try { const r = await GET('/api/maint/assets/find?' + qs({ code })); location.hash = '#/assets/' + r.id; } catch (e) { toast(e.message, true); }
+  try { const r = await GET('/api/maint/assets/find?' + qs({ code, any: 1 })); location.hash = '#/assets/' + r.id; } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── a scanned label, for everyone below the supervisor ─────────────────────────
+// A branch, a driver, the warehouse or factory manager, an employee's own login and the other office logins: what the
+// equipment is, whether it is already reported, and a short form to say it needs maintenance. No costs, supplier,
+// purchase or warranty details: those stay on the full page (AssetDetail) for the supervisor, technicians, accounts,
+// the CFO and the administrator.
+async function AssetScan(main, { id }) {
+  const a = await GET(`/api/maint/assets/${id}/scan`);
+  const info = (k, v) => (v ? `<div><div class="k">${k}</div><div>${v}</div></div>` : '');
+  const open = a.requests.filter((r) => ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(r.status));
+  main.innerHTML = head(`<span data-noi18n>${esc(a.code || '')} · ${esc(a.name)}</span>`,
+    `${aBadge(a.status)} ${a.type_label ? `<span>${esc(a.type_label)}</span>` : `<span>${a.kind === 'VEHICLE' ? 'Vehicle' : 'Equipment'}</span>`}`,
+    `<a class="btn" href="#/home">Back</a>`) + `<div class="stack">
+    ${a.status === 'OUT_OF_ORDER' ? '<div class="note warn">Out of order: reported as not working and waiting for repair.</div>' : ''}
+    ${a.status === 'UNDER_REPAIR' ? '<div class="note">Under repair: maintenance is working on it.</div>' : ''}
+    <div class="card card-b info-grid">
+      ${info('Asset code', `<span class="code">${esc(a.code || '')}</span>`)}${info('Where', placeHtml(a.location_type, a.branch_name))}${info('Plate / serial', nd(a.tag))}
+      ${info('Brand', nd(a.brand))}${info('Model', nd(a.model))}
+    </div>
+    ${a.requests.length ? `<div class="card"><div class="card-h"><h2>${open.length ? 'Already reported' : 'Your recent reports'}</h2></div><div class="tbl-wrap"><table class="t compact"><tbody>
+      ${a.requests.map((r) => `<tr><td><span class="code" data-noi18n>${esc(r.number)}</span> ${nd(r.title)}${r.mine ? ' <span class="muted">(you)</span>' : ''}</td>
+        <td class="muted">${fmtDate(dayOf(r.requested_at))}</td><td>${mBadge(r.status)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${a.can_report ? `<form class="stack" id="srf"><div class="card card-b form-grid">
+      <h2 class="full" style="margin:0">Report a problem</h2>
+      ${open.length ? '<div class="note full">This is already reported. Send a new report only if it is a different problem.</div>' : ''}
+      <div class="full"><div class="k-label">Say what is wrong</div><div id="svoice"></div></div>
+      <label class="f full">Or type it<input class="input" name="title" maxlength="150" placeholder="e.g. Not cooling, door does not close"></label>
+      <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Since when, anything already tried"></textarea></label>
+      <label class="row full" style="gap:6px;font-weight:600"><input type="checkbox" name="asset_down" value="1"> <span>It has stopped working</span></label>
+      </div>
+      <div class="actionbar"><div class="grow muted">Your report goes to the maintenance supervisor. You are told when it is done.</div><button class="btn primary lg">Send report</button></div>
+    </form>` : '<div class="card card-b muted">This has been retired and is no longer looked after.</div>'}
+  </div>`;
+  const f = $('#srf', main);
+  if (!f) return;
+  const voice = voiceRecorder($('#svoice', main));
+  f.addEventListener('input', () => { state.dirty = true; });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = voice();
+    if (v === false) return;
+    if (!v && !f.title.value.trim()) { toast('Record a voice note or type the problem', true); return; }
+    const body = { ...Object.fromEntries(new FormData(f)), ...(v || {}) };
+    busy(e.submitter, async () => {
+      const j = await api('POST', `/api/maint/assets/${a.id}/report`, body);
+      state.dirty = false; toast(`${j.number} sent`); router();
+    });
+  };
 }
 
 // ───────────────────────── supervisor: the register ─────────────────────────

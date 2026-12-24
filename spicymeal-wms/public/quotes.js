@@ -8,6 +8,34 @@ const QT_SEND = { QUEUED: 'Being sent', SENT: 'Sent', FAILED: 'Not sent', SKIPPE
 const qtSendText = (status, delivery) => (status === 'SENT' && { delivered: 'Delivered', read: 'Read' }[delivery]) || QT_SEND[status] || '';
 const waNum = (p) => (p ? `<span class="code" dir="ltr" data-noi18n>+${esc(p)}</span>` : '<span class="neg">No WhatsApp number</span>');
 const noTr = (s) => `<span data-noi18n>${esc(s)}</span>`;
+// A supplier's score (src/supplierscore.js), written as on the Branch Scorecard. Nothing is shown while there is too little to judge.
+const supScore = (n) => (n == null ? '' : `<span class="score ${scoreClass(n)}" data-noi18n title="${esc(tr('Supplier score'))}">${n}</span>`);
+const SUP_LOST = { late: 'Orders late', short: 'Lines not in full', price: 'Lines above the agreed price', returned: 'Goods returned' };
+const supLost = (r) => Object.entries(SUP_LOST).filter(([k]) => r.lost[k]).map(([k, l]) => `<span class="lost"><span>${l}</span> <span data-noi18n>−${r.lost[k]}</span></span>`).join(' ') || '<span class="muted">—</span>';
+const supOf = (bad, all) => (all ? `<span class="${bad ? 'neg' : ''}" data-noi18n>${bad} / ${all}</span>` : '<span class="muted">—</span>');
+
+// What is behind one supplier's score: the orders that were due, prices above the agreed price, and goods returned.
+async function supplierScoreDialog(id) {
+  const d = await GET('/api/supplier-scores/' + id), s = d.supplier;
+  const kv = (k, v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  const none = (n, text) => `<tr><td colspan="${n}" class="empty">${text}</td></tr>`;
+  return dialog({ title: s.supplier_name, rawTitle: true, ok: 'Close', cancel: null, wide: true,
+    onOpen: (f, { close }) => f.addEventListener('click', (e) => { if (e.target.closest('a[href^="#/po/"]')) close(null); }), // a link to a purchase order leaves this pop-up
+    body: `
+    <div class="summary">${s.score == null ? '<div><div class="k">Score</div><div><span class="muted" style="white-space:nowrap">Not enough yet</span></div></div>' : kv('Score', supScore(s.score))}${kv('Orders late', supOf(s.orders_late, s.orders_due))}${kv('Lines not in full', supOf(s.lines_short, s.lines))}
+      ${kv('Lines above the agreed price', supOf(s.lines_over, s.priced_lines))}${kv('Extra cost (SAR)', s.extra_h ? `<span class="neg">${sar(s.extra_h)}</span>` : '<span class="muted">—</span>')}${kv('Goods returned', s.returned_pct == null ? '<span class="muted">—</span>' : `<span class="${s.units_returned ? 'neg' : ''}" data-noi18n>${s.returned_pct}%</span>`)}</div>
+    <div class="muted" style="margin:8px 0 0">${fmtDate(d.from)} – ${fmtDate(d.to)}${d.own_department ? ' · <span>Your department’s orders only</span>' : ''}</div>
+    <h4 style="margin:12px 0 4px">Purchase orders that were due</h4>
+    <div class="tbl-wrap"><table class="t compact"><thead><tr><th>Number</th><th>Expected</th><th>First delivery</th><th class="num">Days late</th><th class="num">Lines not in full</th></tr></thead><tbody>
+      ${d.orders.map((o) => `<tr><td class="code"><a href="#/po/${o.id}" data-noi18n>${esc(o.number)}</a></td><td>${fmtDate(o.expected_date)}</td><td>${o.first_delivery ? fmtDate(o.first_delivery) : '<span class="neg">Nothing delivered yet</span>'}</td>
+        <td class="num ${o.late ? 'neg' : ''}">${o.late ? n0(o.days_late) : '—'}</td><td class="num">${supOf(o.lines_short, o.lines)}</td></tr>`).join('') || none(5, 'No purchase order was due in these dates.')}</tbody></table></div>
+    <h4 style="margin:12px 0 4px">Lines above the agreed price</h4>
+    <div class="tbl-wrap"><table class="t compact"><thead><tr><th>Number</th><th>Item</th><th class="num">Quantity</th><th class="num">Agreed price (SAR)</th><th class="num">Charged (SAR)</th><th class="num">Extra cost (SAR)</th></tr></thead><tbody>
+      ${d.price_differences.map((x) => `<tr><td class="code"><a href="#/po/${x.po_id}" data-noi18n>${esc(x.number)}</a></td><td>${itemCell(x)}</td><td class="num">${n0(x.quantity)}</td><td class="num">${sar(x.agreed_h)}</td><td class="num neg">${sar(x.charged_h)}</td><td class="num neg"><b>${sar(x.extra_h)}</b></td></tr>`).join('') || none(6, 'Every delivered line was at the agreed price or below.')}</tbody></table></div>
+    <h4 style="margin:12px 0 4px">Goods returned</h4>
+    <div class="tbl-wrap"><table class="t compact"><thead><tr><th>Date</th><th>Item</th><th class="num">Quantity</th><th>Reason</th></tr></thead><tbody>
+      ${d.returns.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td>${itemCell(x)}</td><td class="num">${n0(x.quantity)}</td><td><span>${REASON_LABEL[x.reason] || 'Other'}</span>${x.note ? ` · ${noTr(x.note)}` : ''}</td></tr>`).join('') || none(4, 'Nothing was returned.')}</tbody></table></div>` });
+}
 
 // ───────────────────────── the list ─────────────────────────
 async function Quotes(main, _p, query) {
@@ -73,7 +101,7 @@ async function QuoteNew(main, _p, query) {
     if (first && only && sup.has(only)) for (const k of sup.keys()) if (k !== only) off.add(k);
     if (lines.length) first = false;
     const html = [...sup.values()].map((s) => `<label class="chk row" style="gap:10px;align-items:flex-start"><input type="checkbox" data-sup="${s.supplier_id}" ${s.whatsapp && !off.has(s.supplier_id) ? 'checked' : ''} ${s.whatsapp ? '' : 'disabled'}>
-      <span><b data-noi18n>${esc(s.supplier_name)}</b> ${waNum(s.whatsapp)}<br><span class="muted" data-noi18n>${esc(s.items.join(', '))}</span></span></label>`).join('') || '<div class="muted">Add an item to see its suppliers.</div>';
+      <span><b data-noi18n>${esc(s.supplier_name)}</b>${d.scores[s.supplier_id] == null ? '' : ' ' + supScore(d.scores[s.supplier_id])} ${waNum(s.whatsapp)}<br><span class="muted" data-noi18n>${esc(s.items.join(', '))}</span></span></label>`).join('') || '<div class="muted">Add an item to see its suppliers.</div>';
     if (html !== shown) { $('#qsup', main).innerHTML = html; shown = html; }
     const to = [...sup.values()].filter((s) => s.whatsapp && !off.has(s.supplier_id));
     const left = lines.filter((l) => !to.some((s) => l.it.suppliers.some((x) => x.supplier_id === s.supplier_id)));
@@ -131,12 +159,12 @@ async function QuoteDetail(main, { id }) {
     ${m.body ? `<div class="b-text" data-noi18n dir="auto" style="white-space:pre-line">${esc(m.body)}</div>` : ''}
     ${m.media_mime ? (m.has_file ? `<a class="btn sm" href="/api/quotes/files/${m.id}" target="_blank" rel="noopener">${icon('file')}<span>${m.media_name ? noTr(m.media_name) : 'Open the file'}</span></a>` : `<div class="muted small">${m.media_error ? esc(m.media_error) : 'A file is on its way. It shows here within a minute.'}</div>`) : ''}
     <div class="b-foot"><span>${qtSendText(m.status, m.delivery)}</span>${m.direction === 'OUT' && m.status === 'FAILED' && m.last_error ? ` · ${noTr(m.last_error)}` : ''} <time>${fmtTime(m.sent_at || m.created_at)}</time></div></div></div>`;
-  main.innerHTML = head(`${esc(q.number)} ${qtBadge(q.status)}`, `${noTr(q.supplier_name)} · ${srcTag(q.source_code, q.source_name)}`, acts.join('')) + `<div class="stack">
+  main.innerHTML = head(`${esc(q.number)} ${qtBadge(q.status)}`, `${noTr(q.supplier_name)}${q.score == null ? '' : ' ' + supScore(q.score)} · ${srcTag(q.source_code, q.source_name)}`, acts.join('')) + `<div class="stack">
     ${note}${hand ? `<div class="row"><a class="btn primary lg" href="${esc(first.link)}" target="_blank" rel="noopener">${icon('send')}<span>Open WhatsApp</span></a><button class="btn lg" data-a="sent">I sent it</button></div>` : ''}
     <div class="card"><div class="card-h"><h2>Items</h2><span class="muted">${q.contact_name ? noTr(q.contact_name) + ' · ' : ''}${waNum(q.whatsapp)}</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th class="num">Quantity</th><th class="num">Quoted price SAR</th><th class="num">Last paid SAR</th><th>Other suppliers (90 days)</th></tr></thead><tbody>
       ${q.lines.map((l) => `<tr><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td><td class="num">${l.quantity ? n0(l.quantity) : '—'}</td>
         <td class="num ${l.unit_price_h != null && l.last_price_h != null && l.unit_price_h > l.last_price_h ? 'neg' : ''}"><b>${l.unit_price_h == null ? '—' : sar(l.unit_price_h)}</b></td><td class="num">${l.last_price_h == null ? '—' : sar(l.last_price_h)}</td>
-        <td>${l.others.map((o) => `<div><a href="#/quotes/${o.id}" data-noi18n>${esc(o.supplier_name)}</a> <span data-noi18n>${sar(o.unit_price_h)}</span></div>`).join('') || '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>
+        <td>${l.others.map((o) => `<div><a href="#/quotes/${o.id}" data-noi18n>${esc(o.supplier_name)}</a>${o.score == null ? '' : ' ' + supScore(o.score)} <span data-noi18n>${sar(o.unit_price_h)}</span></div>`).join('') || '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>
       ${q.lead_days != null || q.valid_until || q.quote_note ? `<div class="card-b summary">${q.lead_days != null ? `<div><div class="k">Delivery days</div><div class="v">${n0(q.lead_days)}</div></div>` : ''}${q.valid_until ? `<div><div class="k">Price valid until</div><div class="v">${fmtDate(q.valid_until)}</div></div>` : ''}${q.quote_note ? `<div><div class="k">Note</div><div>${noTr(q.quote_note)}</div></div>` : ''}</div>` : ''}</div>
     <div class="card"><div class="card-h"><h2>Messages</h2><span class="muted"><span>Asked by</span> ${noTr(q.created_by_name)}</span></div><div class="card-b"><div class="chat">${q.messages.map(msg).join('')}</div>
       ${mgr && q.can_reply && q.status !== 'CLOSED' ? `<form class="row" id="qreply" style="margin-top:12px"><input class="input grow" name="text" maxlength="1000" placeholder="Answer the supplier on WhatsApp" aria-label="Answer the supplier on WhatsApp"><button class="btn primary">${icon('send')}<span>Send</span></button></form>` : ''}</div></div></div>`;
@@ -196,27 +224,34 @@ async function editItemSuppliers(it, suppliers) {
 }
 
 async function ItemSuppliers(main, _p, query) {
-  const d = await GET('/api/item-suppliers');
-  const tab = query.tab === 'numbers' ? 'numbers' : 'items';
+  const tab = ['numbers', 'scores'].includes(query.tab) ? query.tab : 'items';
+  const [d, sc] = await Promise.all([GET('/api/item-suppliers'), tab === 'scores' ? GET('/api/supplier-scores') : null]);
   const none = d.items.filter((i) => !i.suppliers.length).length, noNum = d.suppliers.filter((s) => s.items && !s.whatsapp).length;
   const history = d.items.filter((i) => !i.suppliers.length && i.last_bought_from).length;
   main.innerHTML = head('Item Suppliers', 'Who sells each item, and the WhatsApp number to ask for a price',
     `<button class="btn" id="isdown">Download Excel</button><label class="btn" for="isfile">Upload Excel</label><input type="file" id="isfile" accept=".xlsx,.csv" hidden>`) + `<div class="stack">
     ${none ? `<div class="note warn row"><span class="grow"><b>${none}</b> <span>items have no supplier yet.</span></span>${history ? `<button class="btn sm" id="ishist">Fill ${history} from past deliveries</button>` : ''}</div>` : ''}
     ${noNum ? `<div class="note warn"><span>Suppliers without a WhatsApp number:</span> <b>${noNum}</b>. <a href="#/item-suppliers?tab=numbers">Add the numbers</a></div>` : ''}
-    <div class="card"><div class="card-h no-print"><div class="seg"><a class="${tab === 'items' ? 'on' : ''}" href="#/item-suppliers">Items</a><a class="${tab === 'numbers' ? 'on' : ''}" href="#/item-suppliers?tab=numbers">Supplier numbers</a></div>
+    <div class="card"><div class="card-h no-print"><div class="seg"><a class="${tab === 'items' ? 'on' : ''}" href="#/item-suppliers">Items</a><a class="${tab === 'numbers' ? 'on' : ''}" href="#/item-suppliers?tab=numbers">Supplier numbers</a><a class="${tab === 'scores' ? 'on' : ''}" href="#/item-suppliers?tab=scores">Supplier scores</a></div>
       <input class="input grow" id="s" placeholder="${tab === 'items' ? 'Search item or supplier…' : 'Search supplier…'}">${tab === 'items' ? '<label class="row" style="gap:6px;font-weight:600"><input type="checkbox" id="only"> <span>Only items without a supplier</span></label>' : ''}</div>
     <div class="tbl-wrap"><table class="t">${tab === 'items' ? `<thead><tr><th>Code</th><th>Item</th><th>Suppliers</th><th></th></tr></thead><tbody>${d.items.map((i) => `<tr data-id="${i.id}" data-none="${i.suppliers.length ? '' : 1}" data-s="${esc([i.item_code, i.item_name, i.item_name_ar, ...i.suppliers.map((s) => s.supplier_name)].join(' ').toLowerCase())}">
         <td class="code">${esc(i.item_code)}${isPoMgr() ? '' : `<div>${srcTag(i.source_code, i.source_name)}</div>`}</td><td>${itemCell(i)}</td>
         <td>${i.suppliers.map((s) => `<div>${noTr(s.supplier_name)} ${waNum(s.whatsapp)}</div>`).join('') || `<span class="muted">${i.last_bought_from ? `<span>Last bought from</span> ${noTr(i.last_bought_from)}` : '—'}</span>`}</td>
         <td class="num"><button class="btn sm" data-edit="${i.id}">${i.suppliers.length ? 'Change' : 'Add supplier'}</button></td></tr>`).join('')}</tbody>`
+    : tab === 'scores' ? `<thead><tr><th>Supplier</th><th class="num">Score</th><th>Points lost</th><th class="num">Orders late</th><th class="num">Lines not in full</th><th class="num">Lines above the agreed price</th><th class="num">Goods returned</th><th></th></tr></thead><tbody>${sc.suppliers.map((r) => `<tr class="${r.score == null ? 'dim' : ''}" data-s="${esc(r.supplier_name.toLowerCase())}"><td><b data-noi18n>${esc(r.supplier_name)}</b></td>
+        <td class="num">${r.score == null ? '<span class="muted" style="white-space:nowrap">Not enough yet</span>' : supScore(r.score)}</td><td>${r.score == null ? '' : supLost(r)}</td>
+        <td class="num">${supOf(r.orders_late, r.orders_due)}</td><td class="num">${supOf(r.lines_short, r.lines)}</td><td class="num">${supOf(r.lines_over, r.priced_lines)}</td>
+        <td class="num ${r.units_returned ? 'neg' : ''}" data-noi18n>${r.returned_pct == null ? '—' : r.returned_pct + '%'}</td>
+        <td class="num"><button class="btn sm" data-score="${r.id}">Details</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">No suppliers yet.</td></tr>'}</tbody>`
     : `<thead><tr><th>Supplier</th><th>WhatsApp number</th><th>Contact person</th><th class="num">Items</th><th></th></tr></thead><tbody>${d.suppliers.map((s) => `<tr data-s="${esc(s.supplier_name.toLowerCase())}"><td><b data-noi18n>${esc(s.supplier_name)}</b></td><td>${waNum(s.whatsapp)}</td><td>${s.contact_name ? noTr(s.contact_name) : '—'}</td><td class="num">${s.items || '—'}</td>
-        <td class="num"><button class="btn sm" data-num="${s.id}">Change</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No suppliers yet.</td></tr>'}</tbody>`}</table></div></div></div>`;
+        <td class="num"><button class="btn sm" data-num="${s.id}">Change</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No suppliers yet.</td></tr>'}</tbody>`}</table></div></div>
+    ${tab === 'scores' ? `<div class="card card-b muted">How the score works: every supplier starts at 100. It loses up to ${sc.rules.max.late} points for purchase orders whose first delivery came after the expected date or has not come, up to ${sc.rules.max.short} for order lines not delivered in full, up to ${sc.rules.max.price} for delivered lines charged above the agreed price, and up to ${sc.rules.max.returned} for goods returned. The agreed price is the quotation’s price when the order came from a quotation. The score covers the last ${sc.rules.days} days and appears once there are at least ${sc.rules.min_base} orders and deliveries to judge.${sc.own_department ? ' <span>You see the score from your own department’s orders.</span>' : ''}</div>` : ''}</div>`;
   const filter = () => { const s = $('#s', main).value.trim().toLowerCase(), only = $('#only', main)?.checked; $$('tbody tr[data-s]', main).forEach((tr) => { tr.hidden = (s && !tr.dataset.s.includes(s)) || (only && !tr.dataset.none); }); };
   $('#s', main).oninput = filter; if ($('#only', main)) $('#only', main).onchange = filter;
   if ($('#ishist', main)) $('#ishist', main).onclick = (e) => busy(e.target, async () => { const r = await api('POST', '/api/item-suppliers/from-history', {}); toast(`${r.added} items now have a supplier`); router(); });
   main.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-edit],[data-num]'); if (!b) return;
+    const b = e.target.closest('[data-edit],[data-num],[data-score]'); if (!b) return;
+    if (b.dataset.score) { await supplierScoreDialog(b.dataset.score); return; }
     if (b.dataset.edit) { if (await editItemSuppliers(d.items.find((i) => i.id === Number(b.dataset.edit)), d.suppliers)) { toast('Saved'); router(); } return; }
     const s = d.suppliers.find((x) => x.id === Number(b.dataset.num));
     const v = await dialog({ title: s.supplier_name, rawTitle: true, ok: 'Save',

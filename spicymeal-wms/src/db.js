@@ -2573,7 +2573,7 @@ function transaction(db) {
 const LATE_COLUMNS = {
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
-  maint_jobs: ['paid_how TEXT'],   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
+  maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
   // a complaint in a private chat: how often the AI asked for its details, and what the customer told (JSON: when, what)
@@ -2617,6 +2617,8 @@ const LATE_COLUMNS = {
   bank_accounts: ['import_layout TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
+  cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {

@@ -414,13 +414,15 @@ const VIS_LABEL = { PRIVATE: ['lock', 'Only me'], PEOPLE: ['users', 'Shared with
 const REPEAT_LABEL = { NONE: 'Does not repeat', DAILY: 'Every day', WEEKLY: 'Every week', MONTHLY: 'Every month', YEARLY: 'Every year' };
 const REMIND_LABEL = [['', 'No reminder'], ['0', 'When it starts'], ['5', '5 minutes before'], ['10', '10 minutes before'], ['15', '15 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['120', '2 hours before'], ['1440', '1 day before']];
 const RESP_LABEL = { YES: 'Going', MAYBE: 'Maybe', NO: 'Not going', INVITED: 'Not answered yet' };
+// a sales day tag on a calendar entry (src/daytags.js): the kinds of day that are noted beside that day's sales
+const DAY_TAG = { HOLIDAY: 'Public holiday', RAMADAN: 'Ramadan', SCHOOL: 'School holiday', SALARY: 'Salary day', EVENT: 'Match or event', WEATHER: 'Weather', OFFER: 'Offer or campaign', OTHER: 'Other' };
 const evColor = (i) => CAL_COLORS[i.color] || (i.mine ? CAL_COLORS.red : CAL_COLORS.blue);
 const evTime = (i) => (i.all_day ? '<span>All day</span>' : `<span data-noi18n>${i.start.slice(11, 16)}${i.end && i.end.slice(0, 10) === i.start.slice(0, 10) ? '–' + i.end.slice(11, 16) : ''}</span>`);
 function evRow(i) {
   if (i.request_id) return `<a class="ev ev-req ${i.done ? 'done' : ''} ${i.late ? 'late' : ''}" href="#/inbox/${i.request_id}" style="--c:${CAL_COLORS.request}"><span class="ev-time">${icon('check')}<span>Request due</span></span><span class="ev-t"><b data-noi18n>${esc(i.title)}</b>${i.done ? '<small>Done</small>' : i.late ? '<small class="bad">Late</small>' : ''}</span></a>`;
   const [vi, vl] = VIS_LABEL[i.visibility] || VIS_LABEL.PRIVATE;
   return `<button type="button" class="ev ${i.my_response === 'NO' ? 'declined' : ''}" data-ev="${i.id}" style="--c:${evColor(i)}"><span class="ev-time">${evTime(i)}</span>
-    <span class="ev-t"><b data-noi18n>${esc(i.title)}</b><small>${i.location ? `<span data-noi18n>${esc(i.location)}</span> · ` : ''}${i.mine ? '' : `<span>by</span> <span data-noi18n>${esc(i.owner_name)}</span> · `}<span class="vis" title="${vl}">${icon(vi)}</span>${i.repeat && i.repeat !== 'NONE' ? ` · <span>${REPEAT_LABEL[i.repeat]}</span>` : ''}${i.my_response ? ` · <span class="resp r-${i.my_response}">${RESP_LABEL[i.my_response] || ''}</span>` : ''}</small></span></button>`;
+    <span class="ev-t"><b data-noi18n>${esc(i.title)}</b><small>${i.location ? `<span data-noi18n>${esc(i.location)}</span> · ` : ''}${i.mine ? '' : `<span>by</span> <span data-noi18n>${esc(i.owner_name)}</span> · `}<span class="vis" title="${vl}">${icon(vi)}</span>${i.repeat && i.repeat !== 'NONE' ? ` · <span>${REPEAT_LABEL[i.repeat]}</span>` : ''}${DAY_TAG[i.day_tag] ? ` · <span>${DAY_TAG[i.day_tag]}</span>` : ''}${i.my_response ? ` · <span class="resp r-${i.my_response}">${RESP_LABEL[i.my_response] || ''}</span>` : ''}</small></span></button>`;
 }
 async function CalendarPage(main, _p, query) {
   const today = riyadhToday();
@@ -433,6 +435,7 @@ async function CalendarPage(main, _p, query) {
   else if (view === 'week') { from = addDays(day, -dowOf(day)); to = addDays(from, 6); }
   else { from = day; to = addDays(day, 30); }
   const d = await GET('/api/calendar?' + qs({ from, to, who }));
+  cm.tagging = d.tagging;
   const link = (o) => '#/calendar?' + qs({ view, day, who, ...o });
   const shift = (n) => {
     if (view === 'month') { const x = new Date(day.slice(0, 8) + '01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); }
@@ -445,7 +448,7 @@ async function CalendarPage(main, _p, query) {
   const byDay = new Map();
   for (const i of d.items) {
     const s = i.start.slice(0, 10), e = (i.end || i.start).slice(0, 10);
-    for (let k = s, n = 0; k <= e && n < 32; k = addDays(k, 1), n++) { if (k < from || k > to) continue; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(i); }
+    for (let k = s, n = 0; k <= e && n < 125; k = addDays(k, 1), n++) { if (k < from || k > to) continue; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(i); }
   }
   main.innerHTML = head('Calendar', 'Your own entries, what others share with you, and requests with a due date.',
     `<button class="btn primary" id="cal-new">${icon('plus')}<span>New entry</span></button>`)
@@ -507,6 +510,7 @@ async function calView(eid) {
     <div class="evv-row">${icon('clock')}<span>${when}${e.repeat !== 'NONE' ? ` · <span>${REPEAT_LABEL[e.repeat]}</span>${e.repeat_until ? ` <span>until</span> <span data-noi18n>${fmtDate(e.repeat_until)}</span>` : ''}` : ''}</span></div>
     ${e.location ? `<div class="evv-row">${icon('home')}<span data-noi18n>${esc(e.location)}</span></div>` : ''}
     <div class="evv-row">${icon(vi)}<span>${vl}</span>${e.share_label ? ` <span class="muted">(<span data-noi18n>${esc(e.share_label)}</span>)</span>` : ''}</div>
+    ${DAY_TAG[e.day_tag] ? `<div class="evv-row">${icon('tag')}<span><span>Sales day tag</span>: <span>${DAY_TAG[e.day_tag]}</span> · ${e.tag_branch ? `<span data-noi18n>${esc((LANG === 'ar' && e.tag_branch_ar) || e.tag_branch_en || e.tag_branch)}</span>` : '<span>Every branch</span>'}</span></div>` : ''}
     <div class="evv-row">${icon('user')}<span><span>Made by</span> <b data-noi18n>${esc(e.owner_name)}</b></span></div>
     ${e.remind_minutes != null ? `<div class="evv-row">${icon('bell')}<span>${(REMIND_LABEL.find(([v]) => v === String(e.remind_minutes)) || [, ''])[1]}</span></div>` : ''}
     ${e.notes ? `<div class="evv-notes">${richText(e.notes)}</div>` : ''}
@@ -539,6 +543,7 @@ async function calForm(existing, dayStr) {
   const t1 = e ? e.ends_at.slice(11, 16) : String(Math.min(23, Number(t0.slice(0, 2)) + 1)).padStart(2, '0') + (t0.slice(0, 2) === '23' ? ':59' : ':00');
   const d1 = e ? e.ends_at.slice(0, 10) : d0;
   const vis = e?.visibility || 'PRIVATE';
+  const tg = (existing ? existing.tagging : cm.tagging) || {};   // who may tag a day for sales: the administrator and marketing
   let pk;
   const body = `<div class="stack ev-form">
     <label class="f">Title<input class="input" name="title" maxlength="150" required value="${esc(e?.title || '')}" placeholder="For example: Monthly stock count"></label>
@@ -548,15 +553,24 @@ async function calForm(existing, dayStr) {
     <label class="f">Where (optional)<input class="input" name="location" maxlength="150" value="${esc(e?.location || '')}"></label>
     <div class="f"><span>Who can see it</span><div class="seg small" id="vis">${Object.entries(VIS_LABEL).map(([k, [ic, l]]) => `<button type="button" class="${k === vis ? 'on' : ''}" data-vis="${k}">${icon(ic)}<span>${k === 'PEOPLE' ? 'Chosen people' : l}</span></button>`).join('')}</div>
       <small class="muted" id="vis-hint"></small><div id="share" class="share"></div></div>
+    ${tg.can ? `<div class="form-grid"><label class="f">Sales day tag<select class="input" name="day_tag">${opt('', 'No tag', e?.day_tag || '')}${tg.kinds.map((k) => opt(k, DAY_TAG[k], e?.day_tag || '')).join('')}</select></label>
+      <label class="f tag-only">Branch<select class="input" name="tag_branch"><option value="">Every branch</option>${e?.tag_branch && !tg.branches.some((b) => String(b.lw_id) === String(e.tag_branch)) ? `<option value="${esc(e.tag_branch)}" selected data-noi18n>${esc((LANG === 'ar' && e.tag_branch_ar) || e.tag_branch_en || e.tag_branch)}</option>` : ''}${tg.branches.map((b) => `<option value="${esc(b.lw_id)}" ${String(b.lw_id) === String(e?.tag_branch || '') ? 'selected' : ''} data-noi18n>${esc((LANG === 'ar' && b.name_ar) || b.name_en || b.lw_id)}</option>`).join('')}</select></label></div>
+      <small class="muted">A tagged day is marked beside that day’s sales, in sales alerts and in the Offer check. It is always all day and for everyone.</small>` : ''}
     <div class="form-grid"><label class="f">Repeats<select class="input" name="repeat">${Object.entries(REPEAT_LABEL).map(([k, l]) => opt(k, l, e?.repeat || 'NONE')).join('')}</select></label>
       <label class="f rep-only">Until (optional)<input class="input" type="date" name="repeat_until" value="${esc(e?.repeat_until || '')}"></label></div>
     <div class="form-grid"><label class="f">Reminder<select class="input" name="remind">${REMIND_LABEL.map(([v, l]) => opt(v, l, e ? (e.remind_minutes == null ? '' : String(e.remind_minutes)) : '30')).join('')}</select></label>
       <div class="f"><span>Colour</span><div class="swatches">${Object.entries(CAL_COLORS).filter(([k]) => k !== 'request').map(([k, c]) => `<label class="sw" style="--c:${c}" title="${k}"><input type="radio" name="color" value="${k}" ${(e?.color || 'red') === k ? 'checked' : ''}><span></span></label>`).join('')}</div></div></div>
     <label class="f">Notes (optional)<textarea class="input" name="notes" rows="3" maxlength="2000">${esc(e?.notes || '')}</textarea></label></div>`;
-  let visNow = vis;
+  let visNow = vis, held = null;   // held: All day and Who can see it as they were before a sales day tag was chosen
   const r = await dialog({ title: e ? 'Change calendar entry' : 'New calendar entry', ok: 'Save', wide: true, body,
     onOpen: (f, h) => {
       const sync = () => {
+        const tagged = !!(tg.can && f.day_tag.value);
+        // a tagged day is all day and for everyone: both controls show it and are locked; taking the tag off gives back what they were
+        if (tagged && !held) { held = { all_day: f.all_day.checked, vis: visNow }; f.all_day.checked = true; visNow = 'EVERYONE'; }
+        else if (!tagged && held) { f.all_day.checked = held.all_day; visNow = held.vis; held = null; }
+        if (tg.can) { f.all_day.disabled = tagged; $$('[data-vis]', f).forEach((x) => { x.disabled = tagged; x.classList.toggle('on', x.dataset.vis === visNow); }); }
+        $$('.tag-only', f).forEach((x) => { x.hidden = !tagged; });
         const ad = f.all_day.checked;
         $$('.t-only', f).forEach((x) => { x.hidden = ad; });
         $$('.rep-only', f).forEach((x) => { x.hidden = f.repeat.value === 'NONE'; });
@@ -575,7 +589,7 @@ async function calForm(existing, dayStr) {
       const ad = f.all_day.checked;
       const b = { title: f.title.value, all_day: ad, starts_at: ad ? f.d0.value : `${f.d0.value}T${f.t0.value || '00:00'}`, ends_at: ad ? f.d1.value : `${f.d1.value}T${f.t1.value || f.t0.value || '00:00'}`,
         location: f.location.value, notes: f.notes.value, visibility: visNow, share: visNow === 'PEOPLE' ? pk.get() : [], repeat: f.repeat.value, repeat_until: f.repeat.value === 'NONE' ? null : f.repeat_until.value || null,
-        remind_minutes: f.remind.value, color: f.color.value };
+        remind_minutes: f.remind.value, color: f.color.value, ...(tg.can ? { day_tag: f.day_tag.value, tag_branch: f.day_tag.value ? f.tag_branch.value : '' } : {}) };
       if (!b.title.trim()) throw new Error(tr('Title is required'));
       return e ? api('PUT', `/api/calendar/${e.id}`, b) : api('POST', '/api/calendar', b);
     } });

@@ -144,6 +144,15 @@ Each person has their own login and sees only the applications and screens their
   - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
     Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
     the same text from their own phone, and enters the price from there.
+- **Supplier score.** Every supplier gets a score out of 100 from what is already recorded; nobody types anything for it.
+  It starts at 100 and loses up to 40 points for purchase orders whose first delivery came after the expected date (or
+  has not come once that date has passed; an order due today is not judged until the day is over), up to 25 for order lines not delivered in full, up to 20 for delivered lines charged above the agreed
+  price (the quotation's price when the order came from a quotation, otherwise the order's price), and up to 15 for goods
+  returned (all 15 at 5% of the units received). It covers the last 180 days and appears once there are at least three
+  orders and deliveries to judge. Shown in **Item Suppliers → Supplier scores** (with a Details pop-up listing the orders,
+  price differences and returns behind it), beside the supplier when asking for a quotation and comparing prices, and in
+  **Supplier Accounts**. A warehouse or factory manager sees the score from their own department's orders only; accounts,
+  the CFO and the administrator see all of them.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
@@ -507,9 +516,25 @@ Marketing → Menu Screens.
   supervisor can also set the status by hand (retiring needs a reason).
 - **Each asset's page.** Where it is, its details, its jobs, schedules, documents, history, and what maintenance has
   spent on it, in total and year by year (costs only for the supervisor, accounts, the CFO and the administrator).
-  A branch, manager or driver sees the page of their own equipment and can report a problem on it from there.
+  This full page is for the supervisor, technicians, accounts, the CFO and the administrator.
 - **QR labels.** The supervisor prints a sheet of labels. Scanning one with a phone camera, or with "Scan label" in
   the system, opens the asset's page. Branches see their own equipment under Maintenance → Equipment.
+- **Report a problem from the label (everyone else).** A branch, a driver, the warehouse or factory manager, an
+  employee's own login and the other office logins (HR, cash collection, marketing, GR) get a simple page instead:
+  what it is, where it belongs, whether it works, the problems already reported on it, and a short form (what is
+  wrong, details, "It has stopped working"). No costs, supplier, purchase, warranty or history. The label proves the
+  person is next to it, so a label scanned at another place still opens and the request is made where the register
+  keeps the asset. The supervisor gets the request like any other; the person who reported it is told when it is
+  done or rejected (an employee's notification opens the equipment page, where their reports of the last 30 days show).
+- **Voice notes instead of typing.** On that page and on the ordinary "Report a problem" form, a person can tap
+  "Record a voice note" and say the problem in any language (up to 2 minutes) instead of typing it, for staff who
+  cannot type Arabic or English. Nothing needs to be typed then: the request is called "Voice note". The supervisor,
+  the technician and the place that reported it play it on the job page. It is kept as a sound file (WebM, Ogg or, from
+  an iPhone, MP4) in the file store; it is not written out as text.
+- **The same in the phone app.** Lower roles get the simple page there too (on "Scan label", from an equipment list or
+  from a notification), with voice recording and playback on the job. The Clock In & Out screen has a "Scan label"
+  button so an employee can report a broken piece of equipment from the app. The app asks for the microphone only
+  when Record is tapped (needs a new app build: `expo-audio`, microphone permission on iPhone and Android).
 - **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
@@ -632,13 +657,140 @@ built in steps.
   `SMA_SERVICE_ROLE_KEY` in the server's environment; until then each screen says the app is not connected.
 - **Step 2, edits through the app's own rules:** move an order to its next status or cancel it (the app refunds a paid
   card order by itself), resend an order to the POS or mark it handled by hand, pause or resume delivery at a branch,
-  close an item or one size at a branch for a while and reopen it, and add, stop or restore a comped customer. Each edit
+  and add, stop or restore a comped customer. Each edit
   calls the app's own function as a dedicated app administrator account "ERP" (password and authenticator code held by
   the server, `src/smaadmin.js`), so every app rule and its own change log run unchanged; the ERP audit log records
   which person made it (`src/smaedit.js`, action `sma.*`). Needs `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD` and
   `SMA_ERP_TOTP_SECRET`; without them the screens stay view only and say so.
-- **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
-  integrity, integrations, settings and legal.
+- **24 Dec 2026, simplified rebuild:** the owner went through every console feature and chose to keep, change or drop
+  each one; the agreed list is the plan for the remaining steps. Dropped: menu CSV import and export, branch bulk import,
+  receipt printing, SMS settings, brand colours, the console's browser bell, the daily digest page, and closing an item
+  or size at one branch for a while (LazyWait will provide that). Health, alerts and order checks become one App health
+  screen.
+- **Step 3, the menu:** App Menu edits the menu itself as the ERP account (`src/smamenu.js`): add, change, hide and
+  delete categories, items and sizes; prices, calories, descriptions and whether an item earns points; add-on groups
+  (least and most to choose) with their add-ons and prices, and which groups each item offers; the order customers see
+  (the app's own ordering actions save the whole list at once); and pictures, made small in the browser, stored in the
+  app's `product-images` storage under a new name, with the old file removed only when no item or banner uses it.
+  "Shown" and "earns points" are only changed when the form sends them, so correcting a price never turns either back
+  on. Every change is in the ERP change log with the person (`sma.category_*`, `sma.item_*`, `sma.size_*`,
+  `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
+  zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
+  add-on groups) to read; changes are made on the website.
+- **Step 6, App health:** one screen (`#/sma-health`, `src/smahealth.js`) built from the app's own checks: the overall
+  state, **Needs attention** (the app's `operations_health_summary` attention list), **Parts of the app** and
+  **Scheduled jobs** (their state, last run and last success), **Order problems** (the app's open order-integrity
+  incidents, with a link to the order; **I'm on it** acknowledges one through `order_integrity_acknowledge_incident`,
+  logged as `sma.incident_ack`) and **Open alerts** (`operations_alerts_list`). A part the app cannot give is shown as
+  missing instead of hiding the rest. The phone app shows the same read-only.
+- **Step 6b, account deletions and alert emails (App health):** **Account deletions waiting for a decision** lists the
+  app's deletion requests held for review (`account_deletion_requests` in `manual_review`; only the date and the reason
+  are sent to the browser). **Try again** or **Close without deleting** (a reason is required) go through
+  `resolve_account_deletion_request`, logged as `sma.deletion_retry` / `sma.deletion_fail`. **Alert emails** switches
+  the app's alert emails on or off and sets which alerts, the language, reminder times and recovery emails, through
+  `operations_alert_settings_update` (logged as `sma.alert_email`). The app sends them to every app administrator.
+- **Step 7a, App settings:** `#/sma-settings` (`src/smasettings.js`). **How customers pay**: card and cash on or off,
+  the one chosen first, and the card-outage flag, through the app's `set_payment_settings`; card can be switched on only
+  when the app's Moyasar connection is switched on in live or test mode, and turning card on or off asks first.
+  **Support contacts** (phone, WhatsApp as +9665..., email, hours and a note in both languages, each shown only when
+  ticked), **order limits** (open orders and orders per hour, 1 to 100) and **VAT** (a change must be confirmed) are
+  saved to the app's settings row. Each save is logged (`sma.payments`, `sma.settings`) with before and after. Brand
+  colours and the admin browser bell are left out. The phone app shows the same read-only.
+- **Step 7b, card payment connection:** `#/sma-payment` (`src/smapayment.js`). The app's Moyasar connection: on or
+  off, test or live, the payment page time limit (5 to 60 minutes), the test and live publishable keys, and the secret
+  keys and webhook tokens. Secrets are write-only: the ERP shows only whether each one is set, sends a new one only
+  when typed, and never logs it. Saved through the app's `upsert_integration_settings`; going live, and changing the
+  connection while customers pay by card, must be confirmed. **Test the connection** runs the app's
+  `payment-test-config` check (no payment is made). Logged as `sma.payment_connection` and `sma.payment_test`.
+- **Step 7c, messages:** `#/sma-messages` (`src/smamessaging.js`). The app's WhatsApp connection (Meta Cloud API,
+  sign-in codes, templates, the sign-in switch) and its email server (SMTP), each with a test send through the app's
+  `whatsapp-test-config` / `email-test-config` functions. Tokens and the mail password are write-only (only "set or
+  not" is shown). Switching WhatsApp, WhatsApp sign-in or email on or off needs a confirm. Saved through the app's
+  `upsert_integration_settings`, keeping public settings the ERP does not edit; logged `sma.whatsapp_settings`,
+  `sma.email_settings`, `sma.whatsapp_test`, `sma.email_test` (no secrets). SMS is left out (Mohammed, 24 Dec).
+- **Step 7d, legal pages:** `#/sma-legal` and `#/sma-legal/:id` (`src/smalegal.js`). The app's `legal_documents`:
+  English and Arabic title and text (both required), version, effective date, shown in the app, customers must accept.
+  Saved as the ERP account (PATCH of changed fields only, with a check that nobody saved in between). Every save is
+  confirmed, and hiding a shown page is confirmed again. The app keeps no earlier text, so the ERP log
+  (`sma.legal_save`) keeps the page as it was before each save; **Earlier versions** puts it back in the form.
+- **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
+  `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
+  customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm
+  authenticator** (the app's `admin_pin_staff_factor`: a new admin or accountant has no authority until another
+  administrator confirms it; the ERP account can be that administrator). **Give someone an office role** finds an
+  existing app account (`admin_search_role_candidates`). **Branch accounts** are created (a branch
+  account is tied to one branch), given a new password, or deleted through the app's own `staff-accounts` server
+  function. **Role changes** shows the app's last 50. The ERP account's own role cannot be changed from the ERP, and no
+  password is written to the ERP change log (`sma.staff_*`). The phone app shows the lists read-only.
+- **Step 4b, delivery-close requests and reference sheets** (`src/smadesk.js`). App Branches lists the branches'
+  **Requests to close delivery** (sent from the app's console) with who asked, the reason and when the request runs
+  out. **Close delivery** accepts it, for the time asked or another (30 minutes to 24 hours), and **Decline** needs a
+  reason; both go through the app's `resolve_branch_delivery_request`, so the pause is applied as the call centre would
+  apply it. An expired request is refused with a message. The last 20 answered requests are under **Answered recently**.
+  Each branch's page has its **Reference sheet** (what its cashiers look up: notes, links, phone numbers and
+  passwords): add, edit, move and delete through the app's `admin_upsert_branch_reference` and
+  `admin_delete_branch_reference`. Passwords stay in the app's Vault: the ERP never lists them; **Show** calls the app's
+  `branch_reference_reveal` (which the app records) and hides it again after 30 seconds; editing a password means typing
+  it again. The ERP change log records every change and every Show, never a password (`sma.delivery_request_*`,
+  `sma.reference_*`).
+- **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
+  **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
+  shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
+  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app shows them
+  and does not use them to open or close ordering), **Delivery areas** (the app's `admin_add_delivery_area`,
+  `admin_update_delivery_area`, `admin_delete_delivery_area`: add, rename, move up or down, delete), and the
+  **Delivery zone**: there is no map drawing in the ERP, so the zone is drawn elsewhere (for example geojson.io),
+  uploaded as a GeoJSON file (one polygon, checked before it is sent) and saved through the app's
+  `set_branch_delivery_zone`; **Download the zone** gives the current one, and **Remove the zone** calls
+  `clear_branch_delivery_zone` (the app then refuses delivery orders from that branch). A branch with no orders can be
+  deleted. Every change is in the change log (`sma.branch_*`, `sma.area_*`, `sma.zone_*`).
+- **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
+  `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
+  points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
+  expiry on must be confirmed, because every balance goes to zero on the reset date). Double points campaigns (the
+  app's `loyalty_multipliers`, ×1 to ×10, for the whole menu, a category or an item, one branch or all, with dates) are
+  added, changed, switched on or off and deleted. Customers are listed by balance or found by name or phone; **History**
+  shows the last 100 entries with order numbers, and **Correct points** calls the app's `adjust_loyalty_points` (at most
+  1000 either way, with a reason; a balance never goes below zero). Every change is in the change log
+  (`sma.loyalty_*`). The phone app shows the rules and campaigns, read-only.
+- **Step 3b, offer notifications:** App Notifications (`#/sma-push`, `src/smapush.js`) shows how many phones have the
+  app and how many have offers switched on (the app's `customer_push_device_counts`), the last 20 sends, and sends an
+  offer in English and Arabic through the app's own `push-dispatch` function (so only phones with offers on get it,
+  never a customer who is deleting their account). Before sending, the number of phones is read again and shown with
+  both texts; the server refuses if that number has grown since. **Send a test notification** uses the app's test
+  action, which goes to phones signed in to the customer app with the app's ERP account (usually none). Every send is in
+  the change log with its text. The phone app shows the numbers and the sends, read-only.
+- **Step 3a, banners and promo codes:** App Banners (`src/smamarketing.js`) adds a banner with a picture (stored in
+  the app's `banner-images` storage, made small in the browser), titles in English and Arabic, the dates it shows
+  (Riyadh time), and what a tap opens (nothing or an item; a banner set to a category keeps it); edits, moves up and
+  down, switches on and off, replaces the picture and deletes (its file is removed when no banner uses it). App Promo
+  Codes adds and edits codes (percentage or fixed amount, minimum order, most off, times it can be used, dates; the same
+  rules as the app's console) and switches them off; a code already used cannot be renamed (the app refuses), and codes
+  are never deleted from the ERP. Each list shows what a code does now (live, not started, ended, used up). Every change
+  is in the change log.
+- **Step 2, orders and reports:** App Overview, App Orders and an open order refresh by themselves every 20 seconds
+  when an app order is placed or changes (`GET /api/sma/live` reads the newest `orders.updated_at`; nothing is
+  reloaded while a dialog is open or a field is being typed in). For the administrator with the ERP account set, App
+  Overview and App Orders show **Card payments that need attention** when there is any (`GET
+  /api/sma/payments-attention`, the app's read-only `list_payments_needing_attention`): failed refunds, payments made
+  twice or for a different amount, paid payments whose order was not confirmed, and refunds still retrying, each with
+  what to check in Moyasar first. Nothing is refunded from the ERP. App Sales Report adds **Best-selling items**: the
+  top 20 by quantity over the chosen days, from the items of orders that were not cancelled; the phone app's report
+  shows them too.
+- **Step 3b, the POS link (LazyWait):** App POS Link (`#/sma-pos`, `src/smapos.js`) shows and changes how app
+  orders reach the tills: the link on or off, the POS address, client ID, API token and webhook secret (a key left
+  empty keeps the one set; the screen only learns whether a key is set, and the change log names a changed key, never
+  its value; the other settings in the app's row are kept); **Get the POS menu** (the app's `lazywait-catalog` server
+  function, which changes no menu); **Copy into the app menu** (the app's `import_lazywait_catalog`: names, prices,
+  categories and order from the POS, new rows added, rows the POS no longer has hidden, pictures kept); and matching
+  each app branch, category, item, add-on group and add-on to its POS record, with a suggestion by name (the same
+  name rules as the app's console) and, for an item, the POS price it is sold at. A match is only to a record in the
+  POS menu fetched last. "Ready to send orders" checks the keys, a matched shown branch and every shown item matched
+  (the app's sender refuses an order with an unmatched branch or item). Logged as `sma.pos_settings`, `sma.pos_pull`,
+  `sma.pos_import`, `sma.pos_match`, `sma.pos_unmatch`. The phone app's "POS link" tab shows the same, to read.
+- **Next steps:** live orders refresh and payment alerts; best sellers; banners,
+  promo codes, push and loyalty; branches; staff accounts; App health; settings, card payments, WhatsApp and email,
+  legal pages.
 
 ## AI (Claude)
 
@@ -775,6 +927,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Notification choices.** Each person chooses what they are told about.
 - **Calendar.** Month, week and list views. An entry is private, shared with chosen people or teams, or shared
   with everyone, and invited people answer Yes, Maybe or No.
+- **Sales day tags.** The administrator and marketing can mark a calendar entry as a known kind of day: public
+  holiday, Ramadan, school holiday, salary day, match or event, weather, offer or campaign, or other, for every
+  branch or for one. A tagged entry is always all day and for everyone, can repeat (salary day every month) and
+  can run up to 124 days. The HR public holidays count as tags without anyone entering them twice. The tag shows
+  beside that day in Sales Intelligence (the table by day and the trend charts) and in the Offer check. The
+  nightly sales alerts name the tag in their facts, and a sales, average-order or (for an offer) discount alert on
+  a tagged day is one level less severe. Nothing is hidden: the alert still shows, with the reason.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
@@ -818,6 +977,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   beside the name in the daily order, order pages, receiving, picking, inventory and stock counts; a tap opens it large.
   The browser makes the picture small before sending it, and a new picture replaces the old one.
 - **Teams.** Groups of people for messages and the calendar.
+- **Applications.** The administrator chooses which applications the others see, for example to keep Branch POS out of
+  sight while it is still being built. A hidden application leaves everyone else's launcher, menus, search, favourites
+  and user manual, on the website and in the phone app, and an old link to it says it is not available yet.
+  Administrators keep it, marked "Hidden". My Day and Administration are always shown. This changes what people see,
+  not what their role may do on the server. Each change is in the change log.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 

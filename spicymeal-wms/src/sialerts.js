@@ -12,6 +12,7 @@ const crypto = require('node:crypto');
 const { addDays } = require('./lwstore');
 const { SUM_COLS, kpi, freeOrders } = require('./simetrics');
 const { AppError } = require('./services');
+const DT = require('./daytags');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS si_alerts (
@@ -387,6 +388,24 @@ function evaluate(db, D, ctx = {}) {
     }
   }
 
+
+  // Sales day tags (src/daytags.js): a day known to be different is said so in the facts, and a sales, average-order or (for an offer)
+  // discount alert of that day is one level less severe. Comparison days that were tagged are named too. Nothing is hidden.
+  if (!ctx.tags || ctx.tagsFrom > base[7] || ctx.tagsTo < D) { ctx.tags = DT.between(db, ctx.from, ctx.to); ctx.tagsFrom = ctx.from; ctx.tagsTo = ctx.to; }
+  const tagsOf = (b, day) => ctx.tags.filter((t) => t.day === day && (!t.branch || t.branch === b));
+  const DOWN = { High: 'Medium', Medium: 'Low' };
+  for (const a of ctx.tags.length ? out : []) {
+    if (!a.lw_branch || a.period.from !== D || a.period.to !== D) continue;
+    const today = tagsOf(a.lw_branch, D), facts = [...(a.facts || [])];
+    const eases = ['net_sales', 'aov'].includes(a.rule) ? today : a.rule === 'discount_rate' ? today.filter((t) => t.kind === 'OFFER') : [];
+    if (today.length) { facts.push(`Tagged day: ${DT.say(today)}.`); a.extra = { ...(a.extra || {}), day_tags: today.map((t) => ({ kind: t.kind, name: t.name, branch: t.branch })) }; }
+    if (eases.length && DOWN[a.severity]) { facts.push(`Severity lowered from ${a.severity} to ${DOWN[a.severity]} because the day is tagged.`); a.severity = DOWN[a.severity]; }
+    if (['net_sales', 'aov', 'discount_rate', 'no_sales'].includes(a.rule)) {
+      const tb = base.filter((d) => tagsOf(a.lw_branch, d).length);
+      if (tb.length) facts.push(`${tb.length} of the 8 comparison days were tagged (${tb.join(', ')}), so the usual level may be off.`);
+    }
+    a.facts = facts;
+  }
   const nm = (a) => bn(a.lw_branch)[0];
   return out.sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || a.category.localeCompare(b.category) || nm(a).localeCompare(nm(b)));
 }

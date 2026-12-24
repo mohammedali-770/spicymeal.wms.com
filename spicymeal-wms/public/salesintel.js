@@ -140,13 +140,17 @@ function siHeat(rows, cols, val, fmt, { max, title = '', rowHead = '' } = {}) {
 const siCard = (title, body, sub = '', actions = '') => `<div class="card si-card"><div class="card-h"><div><h2>${title}</h2>${sub ? `<div class="sub muted">${sub}</div>` : ''}</div>${actions}</div><div class="card-b">${body}</div></div>`;
 const siBucketLabel = (b, gran) => (gran === 'month' ? vizMonth(b.key, true) : gran === 'week' ? { short: siDayS(b.from), full: `${tr('Week of')} ${siDay(b.from)}` } : { short: b.key.slice(8), full: siDay(b.key) });
 /** A trend: the period as columns, the comparison as a line matched by position. */
+// A sales day tag (set in the calendar by the administrator or marketing): the kind of day, and the name it was given when that says more.
+const siTagName = (x) => (x.name && x.name.trim().toLowerCase() !== (DAY_TAG[x.kind] || '').toLowerCase() ? x.name : '');
+const siTagText = (x) => `${tr(DAY_TAG[x.kind] || 'Other')}${siTagName(x) ? ` (${siTagName(x)})` : ''}${x.branch ? ` · ${siBName(x.branch)}` : ''}`;
+const siTagBadge = (x) => ` <span class="badge" title="${esc(tr('Sales day tag'))}"><span>${DAY_TAG[x.kind] || 'Other'}</span>${siTagName(x) ? ` <span data-noi18n>(${esc(siTagName(x))})</span>` : ''}${x.branch ? ` <span data-noi18n>· ${esc(siBName(x.branch))}</span>` : ''}</span>`;
 function siTrend(host, P, cur, prev, { key = 'net_h', name = 'Net sales', label = 'Trend', fmt, money = true, dayHref } = {}) {
   if (!host || !cur.length) return;
   const gran = cur.length > 1 && cur[0].from !== cur[0].to ? (cur[0].key.length === 7 ? 'month' : 'week') : 'day';
   const conv = (v) => (v == null ? null : money ? v / 100 : v);
   vizColumns(host, {
     label, fmt,
-    cats: cur.map((b) => { const t = siBucketLabel(b, gran); return { label: t.full, short: t.short, href: dayHref && gran === 'day' ? dayHref(b.key) : undefined, notes: b.partial ? [['Partial period', tr('Yes')]] : [] }; }),
+    cats: cur.map((b) => { const t = siBucketLabel(b, gran); return { label: t.full, short: t.short, href: dayHref && gran === 'day' ? dayHref(b.key) : undefined, notes: [...(b.partial ? [['Partial period', tr('Yes')]] : []), ...(b.tags || []).map((x) => ['Sales day tag', siTagText(x)])] }; }),
     bars: [{ name, values: cur.map((b) => conv(b[key])) }],
     line: prev ? { name: 'Comparison period', values: cur.map((_, i) => conv(prev[i]?.[key] ?? null)) } : undefined,
   });
@@ -318,7 +322,7 @@ async function siSales(q) {
   ];
   const gl = { day: 'Day', week: 'Week', month: 'Month' }[P.gran];
   const perCols = [
-    { k: 'key', l: gl, t: 'text', f: (b) => `${siS(esc(P.gran === 'month' ? vizMonth(b.key, true).full : P.gran === 'week' ? siRange(b.from, b.to) : siDay(b.key)))}${b.partial ? ' <span class="badge">Partial</span>' : ''}` },
+    { k: 'key', l: gl, t: 'text', f: (b) => `${siS(esc(P.gran === 'month' ? vizMonth(b.key, true).full : P.gran === 'week' ? siRange(b.from, b.to) : siDay(b.key)))}${b.partial ? ' <span class="badge">Partial</span>' : ''}${(b.tags || []).map(siTagBadge).join('')}` },
     { k: 'paid_n', l: 'Paid orders', t: 'n' }, { k: 'gross_h', l: 'Gross sales (SAR)', t: 'sar' }, { k: 'disc_incl_h', l: 'Discounts incl. VAT (SAR)', t: 'sar' },
     { k: 'refunds_h', l: 'Refunds (SAR)', t: 'sar', v: (b) => Math.abs(b.refunds_h) }, { k: 'net_h', l: 'Net sales (SAR)', t: 'sar' }, { k: 'vat_h', l: 'VAT (SAR)', t: 'sar' },
     { k: 'net_ex_vat_h', l: 'Net sales ex VAT (SAR)', t: 'sar' }, { k: 'aov_h', l: 'Average order value (SAR)', t: 'sar' },

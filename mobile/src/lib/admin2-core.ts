@@ -10,6 +10,7 @@ export function admin2Route(href: string, role: string | undefined): NativeRoute
   if (role === 'ADMIN') {
     if (path === '#/teams') return { pathname: '/admin/teams', params: {} };
     if (path === '#/whatsapp') return { pathname: '/admin/whatsapp', params: {} };
+    if (path === '#/applications') return { pathname: '/admin/applications', params: {} };
   }
   if (role === 'ACCOUNTANT' || role === 'CFO') {
     if (path === '#/audit') return { pathname: '/office/audit', params: Object.fromEntries(Object.entries(params).filter(([k]) => ['from', 'to', 'action', 'user_id', 'q'].includes(k))) };
@@ -51,6 +52,8 @@ export const ACTION_NAME: Record<string, string> = {
   ALLOCATION_SET: 'Cost-center split changed',
   ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed',
   AMOUNT_ADJUSTED: 'Amount adjusted',
+  APP_HIDDEN: 'Application hidden',
+  APP_SHOWN: 'Application shown',
   ASSET_ADDED: 'Fixed asset added',
   ASSET_CANCELLED: 'Fixed asset cancelled',
   ASSET_DISPOSED: 'Fixed asset sold or disposed of',
