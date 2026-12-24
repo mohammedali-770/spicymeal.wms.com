@@ -79,6 +79,7 @@ H('calendar', '*', {
   ],
   tips: [
     ['Invited people are told when the time or place changes or the entry is removed.', 'يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال.'],
+    ['The administrator and marketing can give an entry a **Sales day tag** (salary day, a holiday, a match, an offer). The day is then marked beside its sales, in sales alerts and in the Offer check.', 'يمكن للمدير والتسويق إعطاء الإدخال **علامة يوم المبيعات** (يوم الرواتب، عطلة، مباراة، عرض). فيُشار إلى اليوم بجانب مبيعاته وفي تنبيهات المبيعات وفي نتيجة العروض.'],
   ],
 });
 

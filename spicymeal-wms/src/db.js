@@ -2617,6 +2617,8 @@ const LATE_COLUMNS = {
   bank_accounts: ['import_layout TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
+  cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
