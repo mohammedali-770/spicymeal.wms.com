@@ -34,6 +34,7 @@ const APPS = [
   ] },
   { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
+  { id: 'complaints', name: 'Complaints', icon: 'chat', desc: 'What customers complained about in your branch, and what is being done.', screens: ['complaints'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
   { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard and the branch scorecard.', screens: ['dashboard', 'scorecard'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
@@ -118,7 +119,7 @@ function appList(me) {
   return out;
 }
 /** The tone of each application: a class of the jewel (.gem) and of the tile. Crimson when not named. */
-const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
+const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', complaints: 'ruby', reports: 'ivory', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
 const toneOf = (id) => (TONE[id] ? ` t-${TONE[id]}` : '');
 const appOf = (me, href) => appList(me).find((a) => a.screens.some((n) => n[0] === href));
 /** The little red counts that ride on a link: messages waiting, items to reorder. */

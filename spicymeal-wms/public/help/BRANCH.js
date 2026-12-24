@@ -244,6 +244,19 @@ H("stock", "BRANCH", {
     ["Waste can be dated up to 7 days back; the reason **Other** needs a note. Refusing a transfer needs a reason.","يمكن تسجيل الهدر بتاريخ حتى 7 أيام سابقة؛ والسبب **أخرى** يحتاج ملاحظة. ورفض التحويل يحتاج سببًا."]
   ],
 });
+H("complaints", "BRANCH", {
+  title: ["Complaints","الشكاوى"],
+  what: ["What customers complained about in your branch, who is settling each complaint and by when, and what the customer was given.","ما اشتكى منه العملاء في فرعك، ومن يسوّي كل شكوى ومتى، وما قُدِّم للعميل."],
+  steps: [
+    ["Read the tiles: **Complaints to settle** and **Past the deadline**.","اقرأ البطاقات: **شكاوى بانتظار التسوية** و**تجاوزت الموعد النهائي**."],
+    ["Read each complaint. **Follow-up** shows its deadline, the person responsible, the order and what the customer was given.","اقرأ كل شكوى. تعرض **المتابعة** الموعد النهائي والمسؤول والطلب وما قُدِّم للعميل."],
+    ["Press **Write our answer** and write what happened from the branch’s side. The person responsible is told.","اضغط **اكتب جوابنا** واكتب ما حدث من جهة الفرع. يُبلَّغ المسؤول بذلك."]
+  ],
+  tips: [
+    ["You can change your answer until the complaint is settled. A settled complaint stays in the list for 90 days.","يمكنك تعديل جوابك إلى أن تُسوّى الشكوى. تبقى الشكوى بعد تسويتها في القائمة 90 يومًا."],
+    ["Each complaint the branch was at fault for takes 2 points off the branch score, 10 at most.","كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفرع، وبحد أقصى 10 نقاط."]
+  ],
+});
 H("maintenance", "BRANCH WAREHOUSE_MANAGER DRIVER", {
   title: ["Maintenance","الصيانة"],
   what: ["Report anything that needs repair at your place or on your vehicle, and follow it until it is fixed.","أبلغ عن أي شيء يحتاج إلى إصلاح في موقعك أو في مركبتك، وتابعه حتى يُصلح."],
