@@ -5,7 +5,7 @@ const BASE = 'https://erp-test.supabase.co';
 const KEY = 'test-storage-key';
 
 function fakeStorage({ bucket = false } = {}) {
-  const st = { objects: new Map(), bucket, calls: [], down: false, refuse: false };
+  const st = { objects: new Map(), cache: new Map(), bucket, calls: [], down: false, refuse: false };
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const noBucket = () => json(400, { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' });
   st.fetchImpl = async (url, init = {}) => {
@@ -31,7 +31,7 @@ function fakeStorage({ bucket = false } = {}) {
     }
     if ((m = /^\/object\/([^/]+)\/(.+)$/.exec(path))) {
       if (m[1] !== st.bucket) return noBucket();
-      if (init.method === 'POST') { st.objects.set(m[2], Buffer.from(init.body)); return json(200, { Key: `${m[1]}/${m[2]}` }); }
+      if (init.method === 'POST') { st.objects.set(m[2], Buffer.from(init.body)); st.cache.set(m[2], init.headers?.['cache-control']); return json(200, { Key: `${m[1]}/${m[2]}` }); }
       if (init.method === 'GET') return st.objects.has(m[2]) ? new Response(st.objects.get(m[2]), { status: 200 }) : json(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
     }
     return json(404, { message: 'Not found' });

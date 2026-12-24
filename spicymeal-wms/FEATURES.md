@@ -443,7 +443,19 @@ Marketing → Menu Screens.
   `deploy/VERCEL-SUPABASE.md`), the parts go to a private Supabase Storage bucket (`src/msstore.js`) instead of the
   database, and the SHA-256 of every part is recorded so a player can tell a damaged download. Without it, parts stay in
   `file_store` on Postgres as before. Each file remembers where its parts are, so files from before and after both play.
-- **On the TV** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
+- **Linking a TV by a code** (`src/mstv.js`). A TV that runs the First Taste Co app in TV mode is not signed in as a
+  person. It shows a code of 8 digits (valid for 15 minutes); marketing presses **Link a TV** on the screen's row and types
+  it. The TV then gets a key of its own, once, and only the key's hash is kept on the server. One TV per screen: linking
+  another unlinks the first. **Unlink TV** stops the key at once; the TV goes back to showing a code. The row shows the
+  linked TV's model and app version. A linked TV reports every 5 minutes, so it counts as connected until two reports are
+  missed (12 minutes).
+- **How a linked TV gets its content.** With a file storage, what each linked screen plays is also kept there as a small
+  file, with a second file that holds only its version. They are written again after every change (and by the minute
+  job when the storage was away). The TV reads the version every minute straight from the storage and downloads the
+  pictures and videos from there through links that work for 6 hours, so the ERP is called only every 5 minutes per TV.
+  The files get a new name at every link, so an unlinked TV's addresses stop working. Without a file storage the TV
+  reads everything from the ERP (`/api/tv/feed`, `/api/tv/media/...`). A TV can download only the files its own screen plays.
+- **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
   Sound is off. It reloads itself once a night at 04:00 to pick up a newer player.

@@ -97,6 +97,7 @@ const AIR = require('./aireceipt');
 const AIM = require('./aimail');
 const AIA = require('./aiassist');
 const MS = require('./menuscreens');
+const TV = require('./mstv');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
@@ -998,24 +999,38 @@ route('POST', '/api/social/results/:id/reviewed', IGR, ({ db, user, params, quer
 
 // Menu screens: the TVs in the branches that show the menu (src/menuscreens.js). Marketing and the administrator manage
 // them; each screen signs in with its own SCREEN login and only reads what it plays.
+// After a change to what the screens play, the feed files of the linked TVs are written again (src/mstv.js). The change
+// itself is already saved: a file storage that is away only delays the TVs until the minute job writes the files.
+const tvFeeds = (fn) => async (ctx) => { const out = await fn(ctx); await TV.publishFeeds(ctx.db).catch((e) => console.error('Menu screens feed files failed:', e.message)); return out; };
 route('GET', '/api/menu-screens', IGR, ({ db, user }) => MS.overview(db, user));
 route('POST', '/api/menu-screens/screens', IGR, ({ db, user, body }) => MS.addScreens(db, user, body));
-route('PUT', '/api/menu-screens/screens/:id', IGR, ({ db, user, params, body }) => MS.updateScreen(db, user, params.id, body));
+route('PUT', '/api/menu-screens/screens/:id', IGR, tvFeeds(({ db, user, params, body }) => MS.updateScreen(db, user, params.id, body)));
 route('POST', '/api/menu-screens/screens/:id/password', IGR, ({ db, user, params }) => MS.newPassword(db, user, params.id));
 route('GET', '/api/menu-screens/screens/:id/slots', IGR, ({ db, user, params }) => MS.listSlots(db, user, params.id));
-route('POST', '/api/menu-screens/playlist-many', IGR, ({ db, user, body }) => MS.setPlaylistMany(db, user, body));
-route('POST', '/api/menu-screens/slots', IGR, ({ db, user, body }) => MS.addSlots(db, user, body));
-route('POST', '/api/menu-screens/slots/:id/remove', IGR, ({ db, user, params }) => MS.removeSlot(db, user, params.id));
+route('POST', '/api/menu-screens/playlist-many', IGR, tvFeeds(({ db, user, body }) => MS.setPlaylistMany(db, user, body)));
+route('POST', '/api/menu-screens/slots', IGR, tvFeeds(({ db, user, body }) => MS.addSlots(db, user, body)));
+route('POST', '/api/menu-screens/slots/:id/remove', IGR, tvFeeds(({ db, user, params }) => MS.removeSlot(db, user, params.id)));
 route('GET', '/api/menu-screens/playlists', IGR, ({ db, user }) => MS.listPlaylists(db, user));
-route('POST', '/api/menu-screens/playlists', IGR, ({ db, user, body }) => MS.savePlaylist(db, user, null, body));
-route('PUT', '/api/menu-screens/playlists/:id', IGR, ({ db, user, params, body }) => MS.savePlaylist(db, user, params.id, body));
+route('POST', '/api/menu-screens/playlists', IGR, tvFeeds(({ db, user, body }) => MS.savePlaylist(db, user, null, body)));
+route('PUT', '/api/menu-screens/playlists/:id', IGR, tvFeeds(({ db, user, params, body }) => MS.savePlaylist(db, user, params.id, body)));
 route('GET', '/api/menu-screens/media', IGR, ({ db, user }) => MS.listMedia(db, user));
 route('POST', '/api/menu-screens/media', IGR, ({ db, user, body }) => MS.startUpload(db, user, body));
 route('POST', '/api/menu-screens/media/:id/parts/:n', IGR, ({ db, user, params, body }) => MS.addPart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
 route('PUT', '/api/menu-screens/media/:id', IGR, ({ db, user, params, body }) => MS.renameMedia(db, user, params.id, body));
 route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) => MS.removeMedia(db, user, params.id));
+route('POST', '/api/menu-screens/screens/:id/link', IGR, ({ db, user, params, body }) => TV.linkTv(db, user, params.id, body));
+route('POST', '/api/menu-screens/screens/:id/unlink', IGR, ({ db, user, params }) => TV.unlinkTv(db, user, params.id));
 route('GET', '/api/screen/feed', [ADM, MKT, 'SCREEN'], ({ db, user, query }) => MS.feed(db, user, query));
 route('GET', '/api/screen/media/:key/:n', [ADM, MKT, 'SCREEN'], ({ db, user, params }) => MS.getPart(db, user, params.key, params.n));
+// A TV that runs the ERP app (src/mstv.js). It is not signed in as a person: it shows a code, marketing links it, and from
+// then on it sends its own key in the Authorization header (`token` below is that key's hash). The calls it repeats are
+// GETs, so they do not make the open office screens re-check.
+route('POST', '/api/tv/pair/start', null, ({ db, body, req }) => TV.pairStart(db, body, ipHash(db, clientIp(req))));
+route('GET', '/api/tv/pair/check', null, ({ db, token }) => TV.pairCheck(db, token));
+route('GET', '/api/tv/beat', null, ({ db, token, query }) => TV.beat(db, token, query));
+route('GET', '/api/tv/feed', null, ({ db, token, query }) => TV.feed(db, token, query));
+route('GET', '/api/tv/links', null, ({ db, token, query }) => TV.links(db, token, query));
+route('GET', '/api/tv/media/:key/:n', null, ({ db, token, params }) => TV.mediaPart(db, token, params.key, params.n));
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
@@ -1418,6 +1433,8 @@ function createServer({ dbFile, timers = true }) {
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
+    // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
+    try { await TV.publishFeeds(db); } catch (e) { console.error('Menu screens feed files failed:', e.message); }
     await crmAfterNight();
     await social;
   };

@@ -2364,6 +2364,31 @@ CREATE TABLE IF NOT EXISTS ms_slots (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
+-- A TV that runs the ERP app (src/mstv.js). The TV shows a code; marketing types it on the screen's row, and the TV then
+-- gets a key of its own. Only hashes of the code and the keys are kept. One TV per screen: linking another unlinks the first.
+CREATE TABLE IF NOT EXISTS ms_devices (
+  id INTEGER PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'WAITING' CHECK (status IN ('WAITING','LINKED','UNLINKED')),
+  code_hash TEXT,
+  code_expires_at TEXT,
+  poll_hash TEXT,
+  token_hash TEXT,
+  screen_id INTEGER REFERENCES ms_screens(id),
+  model TEXT,
+  os TEXT,
+  app_version TEXT,
+  ip_hash TEXT,
+  linked_by INTEGER REFERENCES users(id),
+  linked_at TEXT,
+  last_seen_at TEXT,
+  last_playing TEXT,
+  feed_version TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ms_devices_code ON ms_devices(code_hash);
+CREATE INDEX IF NOT EXISTS ix_ms_devices_poll ON ms_devices(poll_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ms_devices_token ON ms_devices(token_hash);
+CREATE INDEX IF NOT EXISTS ix_ms_devices_screen ON ms_devices(screen_id, status);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
@@ -2574,6 +2599,9 @@ const LATE_COLUMNS = {
   // menu screens: where a file's parts are kept (FILES = src/filestore.js, STORAGE = the Supabase bucket of src/msstore.js)
   // and the SHA-256 of each part (a JSON list), so a TV can tell a part that arrived damaged
   ms_media: ["store TEXT NOT NULL DEFAULT 'FILES'", 'sums TEXT'],
+  // menu screens with a linked TV: the name of the screen's content file in the file storage (new at every link, so an
+  // unlinked TV's address stops working), the version last written there, and a counter that moves with every change
+  ms_screens: ['feed_key TEXT', 'feed_hash TEXT', 'feed_dirty INTEGER NOT NULL DEFAULT 1'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed

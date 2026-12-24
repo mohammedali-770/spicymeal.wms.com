@@ -54,11 +54,12 @@ function client({ url, key, bucket = BUCKET, fetchImpl = globalThis.fetch, timeo
     throw new AppError(502, `The file storage could not make its bucket${msg ? `: ${msg}` : ''}`);
   }
 
-  /** Keeps a file; one already there under the same name is replaced (a part sent twice is the same part). */
-  async function put(path, buf, type) {
+  /** Keeps a file; one already there under the same name is replaced (a part sent twice is the same part).
+   *  `fresh` is for a file that is written again under the same name: nothing on the way may keep an old copy. */
+  async function put(path, buf, type, { fresh = false } = {}) {
     const p = safe(path);
     for (let turn = 0; ; turn += 1) {
-      const res = await call('POST', `/object/${bucket}/${p}`, { raw: buf, type, headers: { 'x-upsert': 'true', 'cache-control': 'max-age=31536000' } });
+      const res = await call('POST', `/object/${bucket}/${p}`, { raw: buf, type, headers: { 'x-upsert': 'true', 'cache-control': fresh ? 'no-cache' : 'max-age=31536000' } });
       if (res.ok) return;
       const msg = await why(res);
       if (turn === 0 && noBucket(res, msg)) { await ensureBucket(); continue; }

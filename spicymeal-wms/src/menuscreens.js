@@ -3,6 +3,7 @@
 // uploads pictures and videos, puts them in playlists, and chooses what each screen plays and at which times.
 // Each screen signs in once with its own SCREEN login and then only plays (public/screen.html). It keeps the files
 // on the TV, so it goes on playing when the internet is down, and checks for changes every minute.
+// A TV that runs the ERP app is linked by a code instead (src/mstv.js) and plays the same feed.
 // The files are kept in 3 MB parts: in the server's file storage when it has one (src/msstore.js), otherwise with the
 // other uploads (src/filestore.js). Each file remembers where its parts are, so both kinds work side by side.
 const crypto = require('node:crypto');
@@ -28,6 +29,7 @@ const TYPES = {
 const MAX_ITEMS = 100;
 const MAX_SLOTS = 20;
 const ONLINE_MS = 3 * 60e3; // a screen asks every minute; three minutes without a word means it is off or offline
+const TV_ONLINE_MS = 12 * 60e3; // a linked TV reports every five minutes; two missed reports mean it is off or offline
 
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
 const partName = (key, n) => `ms-${key}-${n}`;          // a part kept with the other uploads
@@ -60,6 +62,10 @@ function playlistAt(screen, slots, at) {
   return hit ? hit.playlist_id : screen.playlist_id;
 }
 
+// What a linked TV plays is also kept as a small file in the file storage (src/mstv.js). Every change to what the
+// screens play moves this counter, inside the same save, and the file is written again right after and by the minute job.
+const touchFeeds = (db) => db.prepare('UPDATE ms_screens SET feed_dirty=feed_dirty+1').run();
+
 // ───────────────────────── screens ─────────────────────────
 function screenRows(db) {
   return db.prepare(`SELECT s.*, b.branch_name, b.branch_code, u.email AS username, p.name AS playlist_name
@@ -73,13 +79,17 @@ function overview(db, user) {
   const slots = db.prepare('SELECT * FROM ms_slots ORDER BY id').all();
   const names = new Map(db.prepare('SELECT id, name FROM ms_playlists').all().map((p) => [p.id, p.name]));
   const t = Date.now();
+  const tvs = new Map(db.prepare(`SELECT d.screen_id, d.model, d.os, d.app_version, d.linked_at, d.last_seen_at, u.name AS linked_by_name
+    FROM ms_devices d LEFT JOIN users u ON u.id=d.linked_by WHERE d.status='LINKED'`).all().map((d) => [d.screen_id, d]));
   const screens = screenRows(db).map((s) => {
     const mine = slots.filter((x) => x.screen_id === s.id);
     const pid = playlistAt(s, mine, at);
+    const d = tvs.get(s.id);
     return { id: s.id, branch_id: s.branch_id, branch_name: s.branch_name, slot: s.slot, name: s.name, username: s.username, active: s.active, rotate: s.rotate,
       playlist_id: s.playlist_id, playlist_name: s.playlist_name, slots: mine.length,
       now_playlist_id: pid, now_playlist_name: pid ? names.get(pid) ?? null : null, now_from_slot: !!pid && pid !== s.playlist_id,
-      last_seen_at: s.last_seen_at, last_playing: s.last_playing, online: !!s.last_seen_at && t - Date.parse(s.last_seen_at) < ONLINE_MS };
+      last_seen_at: s.last_seen_at, last_playing: s.last_playing, online: !!s.last_seen_at && t - Date.parse(s.last_seen_at) < (d ? TV_ONLINE_MS : ONLINE_MS),
+      tv: d ? { model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, linked_by_name: d.linked_by_name, last_seen_at: d.last_seen_at } : null };
   });
   const branches = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all();
   const used = db.prepare("SELECT COALESCE(SUM(size),0) n FROM ms_media WHERE status='READY'").get().n;
@@ -144,6 +154,7 @@ function updateScreen(db, user, screenId, body) {
   const active = body.active === undefined ? s.active : body.active ? 1 : 0;
   return db.tx(() => {
     db.prepare('UPDATE ms_screens SET name=?, playlist_id=?, rotate=?, active=? WHERE id=?').run(name, playlistId, rotate, active, s.id);
+    touchFeeds(db);
     if (active !== s.active) {
       db.prepare('UPDATE users SET active=? WHERE id=?').run(active, s.user_id);
       if (!active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(s.user_id);
@@ -161,6 +172,7 @@ function setPlaylistMany(db, user, body) {
   const pid = body.playlist_id ? activePlaylist(db, body.playlist_id).id : null;
   return db.tx(() => {
     for (const sid of ids) { getScreen(db, sid); db.prepare('UPDATE ms_screens SET playlist_id=? WHERE id=?').run(pid, sid); }
+    touchFeeds(db);
     audit(db, user, 'MS_SCREEN_PLAYLIST', 'ms_screens', null, `Usual playlist set on ${ids.length} menu screen(s)`);
     return { changed: ids.length };
   });
@@ -208,6 +220,7 @@ function addSlots(db, user, body) {
       db.prepare('INSERT INTO ms_slots (screen_id, playlist_id, days, start_time, end_time, from_day, to_day, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(sid, p.id, days, start, end, from, to, user.id, now());
     }
+    touchFeeds(db);
     audit(db, user, 'MS_SLOT_ADD', 'ms_slots', null, `Time slot ${start}–${end} with "${p.name}" added to ${ids.length} menu screen(s)`);
     return { added: ids.length };
   });
@@ -217,9 +230,12 @@ function removeSlot(db, user, slotId) {
   must(user);
   const x = db.prepare('SELECT * FROM ms_slots WHERE id=?').get(id(slotId, 'time slot'));
   if (!x) throw notFound('Time slot not found');
-  db.prepare('DELETE FROM ms_slots WHERE id=?').run(x.id);
-  audit(db, user, 'MS_SLOT_REMOVE', 'ms_slots', x.id, `Time slot ${x.start_time}–${x.end_time} removed from menu screen #${x.screen_id}`);
-  return { ok: true };
+  return db.tx(() => {
+    db.prepare('DELETE FROM ms_slots WHERE id=?').run(x.id);
+    touchFeeds(db);
+    audit(db, user, 'MS_SLOT_REMOVE', 'ms_slots', x.id, `Time slot ${x.start_time}–${x.end_time} removed from menu screen #${x.screen_id}`);
+    return { ok: true };
+  });
 }
 
 // ───────────────────────── playlists ─────────────────────────
@@ -272,6 +288,7 @@ function savePlaylist(db, user, pid, body) {
       items.forEach((it, i) => db.prepare('INSERT INTO ms_playlist_items (playlist_id, media_id, position, seconds) VALUES (?,?,?,?)').run(plid, it.media_id, i + 1, it.seconds));
     }
     db.prepare('UPDATE ms_playlists SET updated_at=? WHERE id=?').run(now(), plid);
+    touchFeeds(db);
     audit(db, user, old ? 'MS_PLAYLIST_EDIT' : 'MS_PLAYLIST_ADD', 'ms_playlists', plid, `Menu playlist "${name}" ${old ? 'changed' : 'added'}`);
     return { id: plid };
   });
@@ -406,6 +423,11 @@ function feed(db, user, query = {}) {
     must(user);
     s = getScreen(db, query.screen_id);
   }
+  return { ...feedBody(db, s), server_time: new Date().toISOString() };
+}
+
+// What one screen plays, with a version that moves only when something in it changes.
+function feedBody(db, s) {
   const b = db.prepare('SELECT branch_name FROM branches WHERE id=?').get(s.branch_id);
   const slots = db.prepare('SELECT id, playlist_id, days, start_time, end_time, from_day, to_day FROM ms_slots WHERE screen_id=? ORDER BY id DESC').all(s.id);
   const pids = [...new Set([s.playlist_id, ...slots.map((x) => x.playlist_id)].filter(Boolean))];
@@ -424,9 +446,9 @@ function feed(db, user, query = {}) {
   const body = { screen: { id: s.id, slot: s.slot, name: s.name, branch_name: b?.branch_name, rotate: s.rotate },
     playlist_id: s.playlist_id, slots, playlists, media };
   const version = crypto.createHash('sha1').update(JSON.stringify(body)).digest('hex').slice(0, 16);
-  return { ...body, version, server_time: new Date().toISOString() };
+  return { ...body, version };
 }
 
 module.exports = { overview, addScreens, updateScreen, setPlaylistMany, newPassword, listSlots, addSlots, removeSlot,
   listPlaylists, savePlaylist, listMedia, startUpload, addPart, renameMedia, removeMedia, getPart, feed,
-  slotMatches, playlistAt, riyadhNow, PART, objectName };
+  feedBody, getScreen, must, partName, slotMatches, playlistAt, riyadhNow, PART, objectName, TV_ONLINE_MS };
