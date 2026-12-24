@@ -329,12 +329,15 @@ function labels(db, user, { ids, base } = {}) {
 }
 
 /** A scanned label or a typed asset code → the asset (within what the user may see). */
-function findByCode(db, user, code) {
+// anyPlace: the website opens the simple page (scanView) for a label from any place. The phone app opens the full
+// page, which checks the place, so without it the place is checked here, as before.
+function findByCode(db, user, code, anyPlace = false) {
   const c = String(code || '').trim();
   const m = c.match(/#\/assets\/(\d+)/);
   const a = m ? db.prepare('SELECT id FROM maint_assets WHERE id=?').get(Number(m[1])) : db.prepare('SELECT id FROM maint_assets WHERE code=? OR tag=?').get(c.toUpperCase(), c);
   if (!a) throw notFound('No vehicle or equipment has that code');
-  return { id: a.id };   // every login may open a label's page (scanView); the full page still checks the place
+  if (!anyPlace) loadAsset(db, user, a.id);
+  return { id: a.id };
 }
 
 // What a label shows to everyone below the supervisor, accounts and the administrator: a branch, a driver, the

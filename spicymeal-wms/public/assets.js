@@ -20,7 +20,7 @@ const nd = (v) => (v == null || v === '' ? '' : `<span data-noi18n>${esc(v)}</sp
 async function scanAsset() {
   const code = await openScanner();
   if (!code) return;
-  try { const r = await GET('/api/maint/assets/find?' + qs({ code })); location.hash = '#/assets/' + r.id; } catch (e) { toast(e.message, true); }
+  try { const r = await GET('/api/maint/assets/find?' + qs({ code, any: 1 })); location.hash = '#/assets/' + r.id; } catch (e) { toast(e.message, true); }
 }
 
 // ───────────────────────── a scanned label, for everyone below the supervisor ─────────────────────────

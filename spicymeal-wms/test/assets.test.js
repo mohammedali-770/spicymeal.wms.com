@@ -93,8 +93,10 @@ test('assets: a reported breakdown puts it out of order; starting the job puts i
   assert.equal(A.listAssets(db, awjam).length, 0);
   assert.equal(A.findByCode(db, jish, 'eq-0001').id, fryer.id);
   assert.equal(A.findByCode(db, jish, `https://erp.example.com/#/assets/${fryer.id}`).id, fryer.id);
-  // a label scanned at another branch still opens its simple page (the register may be behind on a move)
-  assert.equal(A.findByCode(db, awjam, 'EQ-0001').id, fryer.id);
+  // on the website a label scanned at another branch still opens its simple page (the register may be behind on a
+  // move); the phone app, which opens the full page, is still told it is not at their place
+  assert.equal(A.findByCode(db, awjam, 'EQ-0001', true).id, fryer.id);
+  assert.throws(() => A.findByCode(db, awjam, 'EQ-0001'), /not at your place/);
 });
 
 test('assets: accounts see cost, depreciation and book value next to maintenance spend, and where the two disagree', () => {

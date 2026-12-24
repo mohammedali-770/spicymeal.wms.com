@@ -1169,7 +1169,7 @@ route('POST', '/api/maint/documents/:id/job', [SUP], ({ db, user, params, body }
 // the equipment register (src/assets.js): each place sees its own; the supervisor, accounts, CFO and administrator all
 route('GET', '/api/maint/assets', [...ANY, ADM], ({ db, user }) => AS.listAssets(db, user));
 route('GET', '/api/maint/assets/register', [SUP, ACC, CFO, ADM], ({ db, user }) => AS.register(db, user));
-route('GET', '/api/maint/assets/find', [...ANY, ADM], ({ db, user, query }) => AS.findByCode(db, user, query.code));
+route('GET', '/api/maint/assets/find', [...ANY, ADM], ({ db, user, query }) => AS.findByCode(db, user, query.code, query.any === '1'));
 route('POST', '/api/maint/assets/labels', [SUP], ({ db, user, body }) => AS.labels(db, user, body));
 route('GET', '/api/maint/assets/:id/scan', EVERYONE, ({ db, user, params }) => AS.scanView(db, user, params.id));
 route('POST', '/api/maint/assets/:id/report', EVERYONE, ({ db, user, params, body }) => AS.reportProblem(db, user, params.id, body), { maxBody: 3e6 });
