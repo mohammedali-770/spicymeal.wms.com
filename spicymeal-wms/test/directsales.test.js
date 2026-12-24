@@ -148,6 +148,24 @@ test('direct sale: returned goods come back with a credit note, and cancelling p
   assert.throws(() => AR.createCredit(db, acc, plain.id, { reason: 'x', returns: [{ item_id: A, quantity: 1 }] }), /Only goods sold/);
 });
 
+test('direct sale: goods returned after the invoice is fully paid are credited, and the CFO pays the money back', () => {
+  const { db, mgr, acc, cfo, A, c, bal } = setup();
+  const sale = DS.createSale(db, mgr, { customer_id: c, lines: [{ item_id: A, quantity: 5 }] });
+  const inv = DS.invoiceSale(db, acc, sale.id, {}).invoice_id;
+  const cash = GL.accountFor(db, 'CASH_HQ');
+  AR.addReceipt(db, acc, { customer_id: c, date: D, amount: '345', account_id: cash });
+  let i = AR.getInvoice(db, acc, inv);
+  assert.deepEqual([i.open_h, i.can.return_goods], [0, true]);
+  assert.throws(() => AR.createCredit(db, acc, inv, { date: S.addDays(D, 1), reason: 'TEST', returns: [{ item_id: A, quantity: 2 }] }), /future/);
+  AR.createCredit(db, acc, inv, { reason: 'TEST damaged', returns: [{ item_id: A, quantity: 2 }] });
+  assert.equal(S.stockOf(db, A), 17, 'the goods are back in stock');
+  assert.deepEqual([bal('AR'), bal('COGS_DIRECT')], [-13800, 12000]);
+  AR.addRefund(db, cfo, { customer_id: c, date: D, amount: '138', account_id: cash, reason: 'TEST' });
+  i = AR.getInvoice(db, acc, inv);
+  assert.deepEqual([bal('AR'), bal('CASH_HQ'), i.open_h], [0, 20700, 0]);
+  booksAgree(db, cfo);
+});
+
 test('direct sale: who may do what, a closed month, and the price list', async () => {
   const { db, mgr, acc, cfo, admin, jish, A, c } = setup();
   assert.throws(() => DS.createSale(db, acc, { customer_id: c, lines: [{ item_id: A, quantity: 1 }] }), /Only the warehouse or factory manager/);

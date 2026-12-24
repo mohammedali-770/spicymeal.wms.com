@@ -1,5 +1,5 @@
 // Payroll, native (the website's HrPayroll): every month's payroll with its totals and status. HR makes a new one once
-// the month's attendance is closed; accounts check it and the CFO approves it.
+// the month's attendance is closed; HR sends it to the CFO, who approves it.
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -37,7 +37,7 @@ export default function HrPayroll() {
     <Screen>
       <TopBar title={t('Payroll')} icon="cash" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <ScrollView contentContainerStyle={os.wrap} refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { void r.refetch(); }} tintColor={color.accent} />}>
-        <PageHead title={t('Payroll')} sub={t('HR makes it, accounts check it, the CFO approves it.')} icon="cash" />
+        <PageHead title={t('Payroll')} sub={t('HR makes it and the CFO approves it. Accounts can look at it and send it back.')} icon="cash" />
         {isHrM(user?.role) ? <Button icon="add" label={t('New payroll')} onPress={add} /> : null}
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : r.data.runs.length ? r.data.runs.map((x) => {
           const [w, tone] = hrStatus(x.status);

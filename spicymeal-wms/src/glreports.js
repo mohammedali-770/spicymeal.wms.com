@@ -385,16 +385,16 @@ function health(db, user, q = {}) {
   add('petty', !pc, pc ? `${pc} petty cash record(s) waiting for accounts` : 'No petty cash waiting', { count: pc, link: '#/petty' });
   const gf = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount_h),0) s FROM gr_fees WHERE status='RECORDED' AND fee_date<=?").get(e);
   add('gov_fees', !gf.n, gf.n ? `${gf.n} government fee(s) waiting to be posted to the books` : 'No government fees waiting to be posted', { count: gf.n, amount_h: gf.s, link: '#/gr/fees' });
-  const bl = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount_h),0) s FROM bank_lines l WHERE l.void_at IS NULL AND l.txn_date<=? AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)`).get(e);
+  const bl = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(l.amount_h - ${GL.TIED_SQL}),0) s FROM bank_lines l WHERE l.void_at IS NULL AND l.txn_date<=?
+    AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND l.amount_h > ${GL.TIED_SQL}`).get(e);
   add('bank', !bl.n, bl.n ? `${bl.n} bank line(s) not yet in the books` : 'Every bank line is in the books', { count: bl.n, amount_h: bl.s, link: '#/bank-book' });
   const clr = bal('CLEARING');
   add('clearing', !clr, clr ? 'Payments recorded without a known bank account' : 'Every payment is tied to a bank or cash account', { amount_h: -clr, link: '#/gl-mappings' });
-  const unpriced = db.prepare(`SELECT COUNT(DISTINCT r.id) n FROM supplier_receipts r JOIN supplier_receipt_items i ON i.receipt_id=r.id WHERE i.unit_cost_h IS NULL AND r.received_date BETWEEN ? AND ?`).get(f, e).n;
+  const unpriced = db.prepare(`SELECT COUNT(DISTINCT r.id) n FROM supplier_receipts r JOIN supplier_receipt_items i ON i.receipt_id=r.id WHERE r.cancelled_at IS NULL AND i.unit_cost_h IS NULL AND r.received_date BETWEEN ? AND ?`).get(f, e).n;
   add('unpriced', !unpriced, unpriced ? `${unpriced} delivery(ies) in ${month} without prices (booked at cost price until priced)` : `Every delivery in ${month} has prices`, { count: unpriced, link: '#/invoices' });
   const nocost = s.notes.items_without_cost + s.notes.items_on_purchase_price;
   add('costs', !nocost, nocost ? `${nocost} item(s) moved without a cost price` : 'Every item that moved has a cost price', { count: nocost, link: '#/costs' });
-  const unchecked = db.prepare('SELECT COUNT(*) n FROM supplier_receipts WHERE received_date BETWEEN ? AND ? AND (invoice_no IS NULL OR matched_at IS NULL)').get(f, e).n;
+  const unchecked = db.prepare('SELECT COUNT(*) n FROM supplier_receipts WHERE cancelled_at IS NULL AND received_date BETWEEN ? AND ? AND (invoice_no IS NULL OR matched_at IS NULL)').get(f, e).n;
   add('invoices', !unchecked, unchecked ? `${unchecked} supplier invoice(s) in ${month} not checked yet` : `Supplier invoices in ${month} are checked`, { count: unchecked, link: '#/invoices' });
   const branchesWithOrders = db.prepare("SELECT DISTINCT branch_id FROM orders WHERE order_date BETWEEN ? AND ? AND status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED')").all(f, e).map((r) => r.branch_id);
   const counted = new Set(db.prepare('SELECT DISTINCT branch_id FROM branch_counts WHERE count_date BETWEEN ? AND ?').all(f, e).map((r) => r.branch_id));

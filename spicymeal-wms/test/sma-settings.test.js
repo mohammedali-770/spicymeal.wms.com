@@ -43,5 +43,8 @@ test('settings: support contacts, limits and VAT are checked, only changes are s
   assert.equal(sent.length, 1, 'nothing changed, nothing sent');
   await T.saveGeneral(db, admin(db), { ...base, vat_percentage: 16, confirm_vat: true }, s);
   assert.deepEqual(sent[1], { vat_percentage: 16 });
-  assert.deepEqual(db.prepare("SELECT action FROM audit_log WHERE entity='sma'").all().map((r) => r.action), ['sma.settings', 'sma.settings']);
+  await assert.rejects(T.saveGeneral(db, admin(db), { ...base, vat_percentage: '15.125', confirm_vat: true }, s), (e) => e.status === 400);
+  await T.saveGeneral(db, admin(db), { ...base, vat_percentage: '8.2', confirm_vat: true }, s); // 8.2 * 100 is not exact in floating point
+  assert.deepEqual(sent[2], { vat_percentage: 8.2 });
+  assert.deepEqual(db.prepare("SELECT action FROM audit_log WHERE entity='sma'").all().map((r) => r.action), ['sma.settings', 'sma.settings', 'sma.settings']);
 });

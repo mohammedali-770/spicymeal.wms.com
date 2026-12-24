@@ -57,6 +57,7 @@
    ["#/asset-register", "Asset Register", "car"],
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Closings (LazyWait)", "money"],
+   ["#/locate", "Locate Invoices", "file"],
    ["#/cash", "Cash Collection", "money"],
    ["#/pos", "Branch POS", "money"],
    ["#/bank-book", "Bank Lines to Book", "check"],
@@ -98,6 +99,8 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/dashboard", "Dashboard", "report"],
+   ["#/brief", "Daily Brief", "star"],
+   ["#/ask", "Ask the ERP", "star"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
    ["#/profit-loss", "Profit & Loss", "report"],
@@ -118,6 +121,7 @@
    ["#/asset-register", "Asset Register", "car"],
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Sales (LazyWait)", "money"],
+   ["#/locate", "Locate Invoices", "file"],
    ["#/sales-intel", "Sales Intelligence", "report"],
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
@@ -204,6 +208,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/instagram", "Marketing", "cal"],
+   ["#/social", "Customer Inbox", "chat"],
    ["#/menu-screens", "Menu Screens", "tv"]
   ],
   "GR_OFFICER": [
@@ -218,6 +223,8 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/dashboard", "Dashboard", "report"],
+   ["#/brief", "Daily Brief", "star"],
+   ["#/ask", "Ask the ERP", "star"],
    ["#/scorecard", "Branch Scorecard", "grid"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
@@ -238,9 +245,11 @@
    ["#/asset-register", "Asset Register", "car"],
    ["#/vat", "VAT Return", "file"],
    ["#/lazywait", "Till Sales (LazyWait)", "money"],
+   ["#/locate", "Locate Invoices", "file"],
    ["#/sales-intel", "Sales Intelligence", "report"],
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/instagram", "Marketing", "cal"],
+   ["#/social", "Customer Inbox", "chat"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/cash", "Cash Collection", "money"],
    ["#/pos", "Branch POS", "money"],
@@ -268,6 +277,7 @@
    ["#/items", "Items", "box"],
    ["#/teams", "Teams", "users"],
    ["#/whatsapp", "WhatsApp", "phone"],
+   ["#/ai", "AI Settings", "star"],
    ["#/settings", "Settings", "gear"],
    ["#/sma", "App Overview", "phone"],
    ["#/sma-orders", "App Orders", "order"],
@@ -299,6 +309,15 @@
     "inbox",
     "mail",
     "calendar"
+   ]
+  },
+  {
+   "id": "social",
+   "name": "Customer Inbox",
+   "icon": "chat",
+   "desc": "Customers’ chats, comments and reviews, answered in one place.",
+   "screens": [
+    "social"
    ]
   },
   {
@@ -393,6 +412,7 @@
       "fixed-assets",
       "vat",
       "lazywait",
+      "locate",
       "cash",
       "bank-book",
       "books-check",
@@ -463,6 +483,13 @@
     "dashboard",
     "scorecard"
    ]
+  },
+  {
+   "id": "ai",
+   "name": "AI",
+   "icon": "star",
+   "desc": "The daily business brief and Ask the ERP, written by Claude, and the AI settings.",
+   "screens": ["brief", "ask", "ai"]
   },
   {
    "id": "me",
@@ -558,6 +585,8 @@
   }
  ],
  "ar": {
+  "AI": "الذكاء الاصطناعي",
+  "AI Settings": "إعدادات الذكاء الاصطناعي",
   "Accepted Quantities": "الكميات المقبولة",
   "Accepted Report": "تقرير المقبول",
   "Administration": "الإدارة",
@@ -580,6 +609,7 @@
   "App Settings": "إعدادات التطبيق",
   "App Staff": "موظفو التطبيق",
   "Applications": "التطبيقات",
+  "Ask the ERP": "اسأل النظام",
   "Asset Register": "سجل الأصول",
   "Attendance Months": "أشهر الحضور",
   "Balance Sheet": "قائمة المركز المالي",
@@ -611,7 +641,10 @@
   "Comped Customers": "عملاء الضيافة",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
+  "Customer Inbox": "رسائل العملاء",
   "Customers": "العملاء",
+  "Customers’ chats, comments and reviews, answered in one place.": "محادثات العملاء وتعليقاتهم وتقييماتهم، والرد عليها من مكان واحد.",
+  "Daily Brief": "الملخص اليومي",
   "Daily Order": "الطلب اليومي",
   "Daily Orders": "الطلبات اليومية",
   "Dashboard": "لوحة المتابعة",
@@ -651,6 +684,7 @@
   "Jobs, schedules, vehicles and equipment.": "أوامر عمل الصيانة والجداول والمركبات والمعدات.",
   "Leave & Holidays": "الإجازات والعطل الرسمية",
   "Licenses & Documents": "التراخيص والوثائق",
+  "Locate Invoices": "فواتير لوكيت",
   "Losses": "الفاقد",
   "Maintenance": "الصيانة",
   "Maintenance Bills": "فواتير الصيانة",
@@ -725,6 +759,7 @@
   "Technicians": "الفنيون",
   "The company dashboard and the branch scorecard.": "لوحة الشركة وبطاقة أداء الفروع.",
   "The customer ordering app: orders, menu, branches, sales and promotions.": "تطبيق طلبات العملاء: الطلبات والمنيو والفروع والمبيعات والعروض.",
+  "The daily business brief and Ask the ERP, written by Claude, and the AI settings.": "ملخص الأعمال اليومي واسأل النظام من Claude، وإعدادات الذكاء الاصطناعي.",
   "The factory plan, batches, recipes and yield.": "خطة المصنع والدفعات والوصفات والمردود.",
   "The staff list and the schedules of each branch.": "قائمة الموظفين وجداول كل فرع.",
   "The test POS on branch iPads: sales, shifts and tills.": "نقاط البيع التجريبية على أجهزة آيباد الفروع: المبيعات والورديات والأجهزة.",
