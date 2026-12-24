@@ -1,4 +1,4 @@
-// Sales Intelligence tabs, part 2: Discounts, Delivery, Customers, Orders and Payments.
+// Sales Intelligence tabs, part 2: Discounts, Losses, Delivery, Customers, Orders and Payments.
 import { router } from 'expo-router';
 import { Failed } from '@/components/OrdersUi';
 import { useSi, type SiTabProps } from '@/components/SiData';
@@ -51,6 +51,57 @@ export function SiDiscountsTab({ f, meta, go, onPeriod }: SiTabProps) {
         figures={(x) => [['Paid orders', num(x.paid as number)], ['Discounted orders', num(x.discounted as number)], ['Share discounted', pct(x.pct_discounted as number)]]} />
     </SiCard>
     <Note tone="info">{t('Discount names are not part of the LazyWait order data the ERP reads, so they are not shown.')}</Note>
+  </>;
+}
+
+// ── Losses: cancelled orders, refund records and zero-total (free) orders ──
+interface Losses { period: SiPeriod; kpis: Kpis; trend: Bucket[]; trend_prev: Bucket[] | null; by_branch: SiRow[]; by_user: SiRow[]; orders_without_user: number; free_orders: SiRow[]; free_total: number }
+export function SiLossesTab({ f, meta, go, onPeriod }: SiTabProps) {
+  const { t, lang } = useSession();
+  const r = useSi<Losses>('losses', siQs(f), onPeriod);
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data, P = d.period, k = d.kpis, c = k.cur, p = k.prev;
+  const B = bn(meta, lang);
+  const n = (x: unknown) => num(x as number), sar = (x: unknown) => money(x as number), share = (x: unknown) => pct(x as number | null);
+  const withValue = (cnt: unknown, val: unknown, prev: unknown) => <>{`${sar(val)} ${t('SAR')} `}{p ? <Delta cur={cnt as number} prev={prev as number} invert /> : null}</>;
+  return <>
+    <Tiles items={[
+      { label: 'Cancelled, refunded and zero-total orders', value: n(c.loss_n), sub: p ? <Delta cur={c.loss_n as number} prev={p.loss_n as number} invert vs={n(p.loss_n)} /> : undefined },
+      { label: 'Value of these orders (SAR)', value: sar(c.loss_h), sub: p ? <Delta cur={c.loss_h as number} prev={p.loss_h as number} invert vs={sar(p.loss_h)} /> : undefined },
+      { label: 'Share of all orders', value: share(c.loss_rate), sub: p ? <Delta cur={c.loss_rate as number} prev={p.loss_rate as number} pp invert vs={share(p.loss_rate)} /> : undefined },
+      { label: 'Cancelled orders', value: n(c.cancel_n), sub: withValue(c.cancel_n, c.cancel_h, p?.cancel_n) },
+      { label: 'Refund records', value: n(c.refund_n), sub: withValue(c.refund_n, c.refund_h, p?.refund_n) },
+      { label: 'Zero-total orders', value: n(c.free_n), sub: withValue(c.free_n, c.free_h, p?.free_n) },
+    ]} />
+    <Note tone="info">{t('Paid orders with a total of zero after discounts: given free. Their value is the menu value including VAT.')}</Note>
+    <SiCard title={t('Trend: cancelled and refunded value')} sub={t('Cancelled and refunded value (SAR)')}><Trend p={P} cur={d.trend} prev={d.trend_prev} keyName="lost_h" name="Cancelled and refunded value" go={go} /></SiCard>
+    <SiCard title={t('By branch')} right={<SiCsv name="losses_by_branch" period={P} rows={d.by_branch}
+      cols={[['Branch', B], ['Paid orders', (x) => Number(x.paid_n)], ['Cancelled', (x) => Number(x.cancel_n)], ['Cancelled value (SAR)', (x) => csvSar(x.cancel_h)], ['Refund records', (x) => Number(x.refund_n)], ['Refunds (SAR)', (x) => csvSar(x.refund_h)],
+        ['Zero-total orders', (x) => Number(x.free_n)], ['Zero-total orders: menu value incl. VAT (SAR)', (x) => csvSar(x.free_h)], ['Share of all orders', (x) => csvRate(x.loss_rate)],
+        ...(P.cmp ? [['Share of all orders (comparison)', (x: SiRow) => csvRate(x.prev_loss_rate)] as Cols[number]] : [])]} />}>
+      <RowList rows={d.by_branch} title={B} main={(x) => sar(x.loss_h)}
+        figures={(x) => [['Paid orders', n(x.paid_n)], ['Cancelled', `${n(x.cancel_n)} (${sar(x.cancel_h)})`], ['Refund records', `${n(x.refund_n)} (${sar(x.refund_h)})`], ['Zero-total orders', `${n(x.free_n)} (${sar(x.free_h)})`],
+          ['Share of all orders', share(x.loss_rate)], ['Comparison', P.cmp ? share(x.prev_loss_rate) : '']]} />
+    </SiCard>
+    <SiCard title={t('By till or call-center user')} sub={t('The user on the order, as LazyWait recorded it')} right={<SiCsv name="losses_by_user" period={P} rows={d.by_user}
+      cols={[['User (as recorded)', (x) => String(x.cashier)], ['Mark', (x) => (x.stands_out ? 'Stands out' : '')], ['Branch', B], ['Orders', (x) => Number(x.orders)], ['Cancelled', (x) => Number(x.cancel_n)], ['Refund records', (x) => Number(x.refund_n)],
+        ['Zero-total orders', (x) => Number(x.free_n)], ['Value of these orders (SAR)', (x) => csvSar(x.loss_h)], ['Share of the branch’s orders', (x) => csvRate(x.order_share)],
+        ['Share of the branch’s cancelled, refunded and zero-total orders', (x) => csvRate(x.loss_share)]]} />}>
+      <Note tone="info">{t('User names as recorded in LazyWait. A user is marked when their share of the branch’s cancelled, refunded and zero-total orders is at least twice their share of its orders. A mark is a reason to look, with many possible causes (a shift leader who processes every cancellation, a till that takes the app orders); it is not evidence of misuse.')}</Note>
+      <RowList rows={d.by_user} empty="No user names read for this period (they come with the order detail)." title={(x) => `${exactName(String(x.cashier))} · ${B(x)}${x.stands_out ? ` · ${t('Stands out')}` : ''}`} main={(x) => sar(x.loss_h)}
+        figures={(x) => [['Orders', n(x.orders)], ['Cancelled', n(x.cancel_n)], ['Refund records', n(x.refund_n)], ['Zero-total orders', n(x.free_n)], ['Share of the branch’s orders', share(x.order_share)],
+          ['Share of the branch’s cancelled, refunded and zero-total orders', share(x.loss_share)]]} />
+      {d.orders_without_user ? <T size="xs" muted>{`${n(d.orders_without_user)} ${t('of these orders have no user name yet (it comes with the order detail).')}`}</T> : null}
+    </SiCard>
+    <SiCard title={t('Zero-total orders')} sub={t('Paid orders with a total of zero after discounts: given free. Tap an order for the zero-total orders of its branch that day.')} right={<SiCsv name="zero_total_orders" period={P} rows={d.free_orders}
+      cols={[['Business day', (o) => String(o.biz_date)], ['Time', (o) => String(o.local_ts ?? '').slice(11, 16)], ['Invoice', (o) => String(o.order_id ?? '')], ['Branch', B], ['Channel', (o) => String(o.channel)],
+        ['Order type (as recorded)', (o) => String(o.order_type_raw ?? '')], ['User (as recorded)', (o) => String(o.cashier ?? '')], ['Menu value incl. VAT (SAR)', (o) => csvSar(o.disc_incl_h)]]} />}>
+      <RowList rows={d.free_orders} empty="No zero-total orders in this period." title={(o) => `${day(String(o.biz_date), lang)} ${String(o.local_ts ?? '').slice(11, 16)} · ${B(o)}`} main={(o) => sar(o.disc_incl_h)}
+        onOpen={(o) => router.push({ pathname: '/si/day', params: { branch: String(o.lw_branch), date: String(o.biz_date), free: '1' } })}
+        figures={(o) => [['Invoice', String(o.order_id ?? '')], ['Channel', t(String(o.channel))], ['Order type (as recorded)', exactName(String(o.order_type_raw ?? ''))], ['User', exactName(String(o.cashier ?? ''))]]} />
+      {d.free_total > d.free_orders.length ? <T size="xs" muted>{`${t('Showing the latest')} ${n(d.free_orders.length)} ${t('of')} ${n(d.free_total)}`}</T> : null}
+    </SiCard>
   </>;
 }
 

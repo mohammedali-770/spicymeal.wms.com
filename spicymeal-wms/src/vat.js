@@ -1,6 +1,6 @@
 'use strict';
 // The VAT return: what VAT was charged on sales and paid on purchases in a period, worked out from the books.
-//   • Purchases: VAT on payment requests (deliveries and maintenance bills), petty cash receipts and equipment bought.
+//   • Purchases: VAT on payment requests (deliveries and maintenance bills), petty cash receipts, equipment bought and the tax invoices of recurring payments.
 //   • Sales: VAT on customer invoices less credit notes. Till sales join when the sales link is switched on.
 //   • VAT booked by hand (journals) on the VAT accounts is shown as adjustments.
 // When the CFO records the return as filed, the VAT accounts are cleared into "VAT due to ZATCA" automatically; recording
