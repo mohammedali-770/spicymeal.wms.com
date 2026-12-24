@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
 import { Chips, Failed, os } from '@/components/OrdersUi';
 import { SmaBranchesTab, SmaMenuTab, SmaOrdersTab, SmaOverviewTab, useSmaStatus } from '@/components/SmaTabs';
-import { SmaBannersTab, SmaCompsTab, SmaCouponsTab, SmaPosTab, SmaPushTab, SmaReportTab } from '@/components/SmaTabs2';
+import { SmaBannersTab, SmaCompsTab, SmaCouponsTab, SmaLoyaltyTab, SmaPosTab, SmaPushTab, SmaReportTab } from '@/components/SmaTabs2';
 import { Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { SMA_TABS, type SmaTab } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
@@ -24,6 +24,7 @@ const SUB: Record<SmaTab, string> = {
   comps: 'Customers whose app orders are free (hospitality)',
   banners: 'The pictures at the top of the app’s home screen, in the order customers see them',
   push: 'Offers sent to customers’ phones',
+  loyalty: 'Points customers earn on app orders and spend at checkout',
 };
 
 export default function SpicyMealApp() {
@@ -58,7 +59,8 @@ export default function SpicyMealApp() {
             : tab === 'report' ? <SmaReportTab from={p.from ?? ''} to={p.to ?? ''} go={go} />
             : tab === 'coupons' ? <SmaCouponsTab />
             : tab === 'comps' ? <SmaCompsTab can={can} />
-            : tab === 'push' ? <SmaPushTab /> : <SmaBannersTab />}
+            : tab === 'push' ? <SmaPushTab />
+            : tab === 'loyalty' ? <SmaLoyaltyTab /> : <SmaBannersTab />}
         </>}
       </ScrollView>
     </Screen>

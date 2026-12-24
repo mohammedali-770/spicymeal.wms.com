@@ -278,7 +278,8 @@
    ["#/sma-coupons", "App Promo Codes", "tag"],
    ["#/sma-comps", "Comped Customers", "star"],
    ["#/sma-banners", "App Banners", "globe"],
-   ["#/sma-push", "App Notifications", "bell"]
+   ["#/sma-push", "App Notifications", "bell"],
+   ["#/sma-loyalty", "App Loyalty", "star"]
   ]
  },
  "apps": [
@@ -524,7 +525,8 @@
     "sma-coupons",
     "sma-comps",
     "sma-banners",
-    "sma-push"
+    "sma-push",
+    "sma-loyalty"
    ]
   },
   {
@@ -551,7 +553,9 @@
   "All Branches": "كل الفروع",
   "App Banners": "بانرات التطبيق",
   "App Branches": "فروع التطبيق",
+  "App Loyalty": "ولاء التطبيق",
   "App Menu": "منيو التطبيق",
+  "App Notifications": "إشعارات التطبيق",
   "App Orders": "طلبات التطبيق",
   "App Overview": "نظرة عامة على التطبيق",
   "App POS Link": "ربط التطبيق بالكاشير",

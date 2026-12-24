@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaPush, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -168,5 +168,33 @@ export function SmaPushTab() {
     {d.recent.length ? <Card title={t('Sent lately')}>
       {d.recent.map((x) => <Line key={x.id} label={`${fmtDate(x.created_at)} · ${(lang === 'ar' && x.title_ar) || x.title_en || t('Test')}`} value={`${smaN(x.sent)} / ${smaN(x.targeted)}`} />)}
     </Card> : <Empty icon="notifications-outline" text={t('Nothing sent yet.')} />}
+  </>;
+}
+
+export function SmaLoyaltyTab() {
+  const { t, lang } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'loyalty'], queryFn: () => api<SmaLoyalty>('GET', '/api/sma/loyalty') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data, s = d.settings;
+  const nm = (x: { name_en: string; name_ar: string }) => (lang === 'ar' && x.name_ar) || x.name_en;
+  return <>
+    <Stats>
+      <Stat value={d.stats ? smaN(d.stats.members) : '—'} label={t('Customers')} />
+      <Stat value={d.stats ? smaN(d.stats.points) : '—'} label={t('Points held')} />
+    </Stats>
+    {s ? <Card title={t('Rules')}>
+      <Line label={t('Loyalty programme')} value={t(s.loyalty_enabled ? 'Switched on' : 'Switched off')} />
+      <Line label={t('Points per riyal spent')} value={smaN(s.points_per_riyal)} />
+      <Line label={t('Value of one point (SAR)')} value={String(s.discount_per_point)} />
+      <Line label={t('Points needed before they can be used')} value={smaN(s.min_points_to_redeem)} />
+      <Line label={t('Pickup orders only')} value={t(s.loyalty_pickup_only ? 'Yes' : 'No')} />
+      <Line label={t('Points expire')} value={s.loyalty_expiry_enabled ? `${t('Next reset')}: ${s.loyalty_expiry_next_run_on ?? '—'}` : t('No')} />
+    </Card> : null}
+    {d.campaigns.length ? <Card title={t('Double points campaigns')}>
+      {d.campaigns.map((x) => <Line key={x.id} label={`${nm(x)} · ${x.product ? nm(x.product) : x.category ? nm(x.category) : t('The whole menu')}${x.branch ? ` · ${nm(x.branch)}` : ''}`}
+        value={`×${smaN(x.multiplier)}${x.is_active ? '' : ` · ${t('Switched off')}`}`} />)}
+    </Card> : <Empty icon="star-outline" text={t('No campaigns.')} />}
+    <T size="xs" muted>{t('To change loyalty, open App Loyalty on the website.')}</T>
   </>;
 }

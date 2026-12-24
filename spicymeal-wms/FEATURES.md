@@ -563,6 +563,15 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
+  `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
+  points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
+  expiry on must be confirmed, because every balance goes to zero on the reset date). Double points campaigns (the
+  app's `loyalty_multipliers`, ×1 to ×10, for the whole menu, a category or an item, one branch or all, with dates) are
+  added, changed, switched on or off and deleted. Customers are listed by balance or found by name or phone; **History**
+  shows the last 100 entries with order numbers, and **Correct points** calls the app's `adjust_loyalty_points` (at most
+  1000 either way, with a reason; a balance never goes below zero). Every change is in the change log
+  (`sma.loyalty_*`). The phone app shows the rules and campaigns, read-only.
 - **Step 3b, offer notifications:** App Notifications (`#/sma-push`, `src/smapush.js`) shows how many phones have the
   app and how many have offers switched on (the app's `customer_push_device_counts`), the last 20 sends, and sends an
   offer in English and Arabic through the app's own `push-dispatch` function (so only phones with offers on get it,

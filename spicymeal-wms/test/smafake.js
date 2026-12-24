@@ -11,11 +11,11 @@ const PNG = 'data:image/png;base64,' + Buffer.from('not really a png, but bytes'
 
 /** A fake app with PostgREST-like tables (eq., in., like. filters; order; limit), storage, and the two ordering actions. */
 function fakeApp(seed = {}) {
-  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], ...structuredClone(seed) };
+  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], ...structuredClone(seed) };
   const files = new Set(), calls = [];
   let next = 100;
   const match = (row, params) => [...params].every(([k, v]) => {
-    if (['select', 'order', 'limit'].includes(k)) return true;
+    if (['select', 'order', 'limit', 'offset'].includes(k)) return true;
     if (v.startsWith('eq.')) return String(row[k]) === v.slice(3);
     if (v.startsWith('in.(')) return v.slice(4, -1).split(',').includes(String(row[k]));
     if (v.startsWith('like.')) { const p = v.slice(5).replace(/\*/g, ''); return String(row[k] || '').includes(p); }
@@ -38,6 +38,14 @@ function fakeApp(seed = {}) {
       const name = u.pathname.split('/').pop(), args = JSON.parse(init.body);
       if (name === 'reorder_categories') args.p_ids.forEach((x, i) => { t.categories.find((c) => c.id === x).sort_order = i + 1; });
       if (name === 'reorder_products') args.p_ids.forEach((x, i) => { t.products.find((p) => p.id === x).sort_order = i + 1; });
+      if (name === 'adjust_loyalty_points') { // the app's rule: a balance never goes below zero, and a ledger row is written
+        const p = t.profiles.find((r) => r.id === args.p_customer_id);
+        if (!p) return reply(400, { message: 'Customer not found' });
+        const old = p.loyalty_points; p.loyalty_points = Math.max(0, old + args.p_delta);
+        t.loyalty_transactions.push({ profile_id: p.id, type: 'adjustment', points: p.loyalty_points - old, balance_after: p.loyalty_points, reason: args.p_reason });
+        return reply(200, p);
+      }
+      if (name === 'admin_loyalty_stats') return reply(200, { member_count: t.profiles.filter((r) => r.role === 'customer').length, points_total: t.profiles.reduce((n, r) => n + (r.loyalty_points || 0), 0) });
       return reply(200, null);
     }
     const table = u.pathname.split('/').pop(), rows = t[table];

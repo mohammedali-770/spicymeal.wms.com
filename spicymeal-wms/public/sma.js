@@ -14,7 +14,7 @@ const smaName = (o) => esc((LANG === 'ar' && o.name_ar) || o.name_en || o.branch
 const smaBranch = (o) => esc((LANG === 'ar' && o.branch_name_ar) || o.branch_name_en || '—');
 const smaTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const smaStatus = (s) => `<span class="badge b-${SMA_BADGE[s] || 'DRAFT'}">${esc(SMA_STATUS[s] || s || '—')}</span>`;
-const smaYes = (b) => (b ? `<span class="badge b-RECEIVED" data-noi18n>${LANG === 'ar' ? 'مفعّل' : 'On'}</span>` : '<span class="badge b-DRAFT">Off</span>'); // "On" alone means a date elsewhere
+const smaYes = (b) => (b ? `<span class="badge b-RECEIVED" data-noi18n>${LANG === 'ar' ? 'مفعّل' : 'On'}</span>` : '<span class="badge b-DRAFT">Switched off</span>'); // "On" alone means a date elsewhere
 
 /** Says plainly when the server has not been given the app's address and key yet; returns { connected, can_edit } when connected. */
 async function smaReady(main, title) {
@@ -463,7 +463,7 @@ const smaWhen = (from, to) => `${from ? smaTime(from) : '…'} → ${to ? smaTim
 /** What a promo code is doing now, in the order the app refuses a code: off, not started, ended, used up. */
 function smaCouponState(c) {
   const now = Date.now();
-  if (!c.is_active) return '<span class="badge b-DRAFT">Off</span>';
+  if (!c.is_active) return '<span class="badge b-DRAFT">Switched off</span>';
   if (c.starts_at && Date.parse(c.starts_at) > now) return '<span class="badge b-SUBMITTED">Not started</span>';
   if (c.ends_at && Date.parse(c.ends_at) < now) return '<span class="badge b-DRAFT">Ended</span>';
   if (c.usage_limit != null && c.usage_count >= c.usage_limit) return '<span class="badge b-REJECTED">Used up</span>';
@@ -658,5 +658,131 @@ async function smaAddonForm(m, g, done) {
       ${smaCheck('Shown in the app', 'is_active', m ? m.is_active : true)}`,
     onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this add-on?', `/api/sma/menu/addons/${m?.id}`, done),
     onOk: async (form) => { const v = smaValues(form); await (m ? api('PUT', `/api/sma/menu/addons/${m.id}`, v) : api('POST', `/api/sma/menu/addon-groups/${g.id}/addons`, v)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+// ───────────── loyalty ─────────────
+const SMA_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const SMA_POINT_KIND = { earn: 'Earned on an order', earn_pending: 'Waiting for the order', redeem: 'Used on an order', adjustment: 'Correction', expire: 'Reset to zero' };
+/** A campaign right now: Off, Not started, Ended or Live. */
+function smaCampaignState(x) {
+  const now = Date.now();
+  if (!x.is_active) return '<span class="badge b-DRAFT">Switched off</span>';
+  if (x.starts_at && Date.parse(x.starts_at) > now) return '<span class="badge b-SUBMITTED">Not started</span>';
+  if (x.ends_at && Date.parse(x.ends_at) < now) return '<span class="badge b-DRAFT">Ended</span>';
+  return '<span class="badge b-RECEIVED">Live</span>';
+}
+const smaNamed = (r) => (r ? `<span data-noi18n dir="auto">${esc(r.name_en)}</span>` : '');
+async function SmaLoyalty(main) {
+  const st = await smaReady(main, 'App Loyalty');
+  if (!st) return;
+  const d = await GET('/api/sma/loyalty');
+  const s = d.settings || {}, ed = st.can_edit, dis = ed ? '' : 'disabled';
+  const rate = +s.discount_per_point || 0;
+  main.innerHTML = head('App Loyalty', 'Points customers earn on app orders and spend at checkout')
+    + (ed ? '' : smaNoEdit)
+    + `<div class="tiles"><div class="card tile"><div class="v">${esc(tr(s.loyalty_enabled ? 'Switched on' : 'Switched off'))}</div><div class="l">Loyalty programme</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${d.stats ? smaN(d.stats.members) : '—'}</div><div class="l">Customers</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${d.stats ? smaN(d.stats.points) : '—'}</div><div class="l">Points held</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${d.stats ? smaSar(d.stats.points * rate) : '—'}</div><div class="l">Points worth (SAR)</div></div></div>
+    <form class="card card-b" id="sma-loy-f"><h2>Rules</h2>
+      ${smaCheck('Loyalty programme switched on', 'loyalty_enabled', s.loyalty_enabled)}
+      <div class="form-grid">${smaField('Points per riyal spent', 'points_per_riyal', s.points_per_riyal, `required inputmode="decimal" ${dis}`)}
+        ${smaField('Value of one point (SAR)', 'discount_per_point', s.discount_per_point, `required inputmode="decimal" ${dis}`)}
+        ${smaField('Points needed before they can be used', 'min_points_to_redeem', s.min_points_to_redeem, `required inputmode="numeric" ${dis}`)}</div>
+      ${smaCheck('Pickup orders only (delivery orders neither earn nor use points)', 'loyalty_pickup_only', s.loyalty_pickup_only)}
+      <h2>Points expiry</h2>
+      ${smaCheck('Points expire', 'loyalty_expiry_enabled', s.loyalty_expiry_enabled)}
+      <div class="form-grid"><label class="f">Reset month<select class="input" name="loyalty_expiry_anchor_month" ${dis}>${SMA_MONTHS.map((m, i) => opt(i + 1, tr(m), s.loyalty_expiry_anchor_month)).join('')}</select></label>
+        ${smaField('Reset day (1 to 28)', 'loyalty_expiry_anchor_day', s.loyalty_expiry_anchor_day, `required inputmode="numeric" ${dis}`)}
+        <label class="f">Reset every (months)<select class="input" name="loyalty_expiry_period_months" ${dis}>${d.periods.map((m) => opt(m, String(m), s.loyalty_expiry_period_months)).join('')}</select></label></div>
+      <p class="muted">${esc(tr('On each reset date every customer\'s points go back to zero.'))} ${s.loyalty_expiry_enabled ? `${esc(tr('Next reset'))}: <b data-noi18n>${esc(s.loyalty_expiry_next_run_on || '—')}</b>` : ''}</p>
+      ${ed ? '<div class="row"><button class="btn primary" type="submit">Save the rules</button></div>' : ''}</form>
+    <div class="card"><div class="card-h"><h2>Double points campaigns</h2>${ed ? '<button class="btn" data-add>Add a campaign</button>' : ''}</div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th class="num">Points ×</th><th>Applies to</th><th>Branch</th><th>Valid</th><th>Now</th>${ed ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${d.campaigns.map((x) => `<tr><td dir="auto" data-noi18n>${esc(x.name_en)}<div class="muted">${esc(x.name_ar)}</div></td><td class="num" data-noi18n>×${smaN(x.multiplier)}</td>
+        <td>${x.product ? `<span>Item</span>: ${smaNamed(x.product)}` : x.category ? `<span>Category</span>: ${smaNamed(x.category)}` : '<span>The whole menu</span>'}</td>
+        <td>${x.branch ? smaNamed(x.branch) : '<span>All branches</span>'}</td><td class="nowrap" data-noi18n>${smaWhen(x.starts_at, x.ends_at)}</td><td>${smaCampaignState(x)}</td>
+        ${ed ? `<td class="no-print nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Edit</button> <button class="btn sm" data-on="${esc(x.id)}" data-to="${x.is_active ? '0' : '1'}">${x.is_active ? 'Switch off' : 'Switch on'}</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="7" class="muted">No campaigns.</td></tr>'}</tbody></table></div></div>
+    <div class="card"><div class="card-h"><h2>Customers' points</h2><input class="input" type="search" data-q placeholder="${esc(tr('Name or phone'))}" style="max-width:240px"></div><div data-people></div></div>`;
+  const done = () => SmaLoyalty(main);
+  const f = $('#sma-loy-f', main);
+  if (!ed) for (const c of $$('input[type=checkbox]', f)) c.disabled = true;
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('[type=submit]', f), async () => {
+      const v = smaValues(f);
+      if (v.loyalty_expiry_enabled && !s.loyalty_expiry_enabled) {
+        if (!await modal({ title: tr('Turn on points expiry?'), body: `<p>${esc(tr('On each reset date every customer\'s points go back to zero. Tell customers before you turn this on.'))}</p>`, ok: 'Turn on expiry', okClass: 'danger' })) return;
+        v.confirm_expiry = true;
+      }
+      if (!v.loyalty_enabled && s.loyalty_enabled && !await modal({ title: tr('Switch the loyalty programme off?'), body: `<p>${esc(tr('Customers stop earning and using points. Their balances are kept.'))}</p>`, ok: 'Switch off', okClass: 'danger' })) return;
+      await api('PUT', '/api/sma/loyalty/settings', v); toast(tr('Saved in the app')); done();
+    });
+  };
+  const add = $('[data-add]', main);
+  if (add) add.onclick = () => smaCampaignForm(null, d, done);
+  for (const b of $$('[data-edit]', main)) b.onclick = () => smaCampaignForm(d.campaigns.find((x) => x.id === b.dataset.edit), d, done);
+  for (const b of $$('[data-on]', main)) {
+    b.onclick = () => busy(b, async () => {
+      const on = b.dataset.to === '1';
+      await api('POST', `/api/sma/loyalty/campaigns/${b.dataset.on}/active`, { active: on }); toast(tr('Saved in the app')); done();
+    });
+  }
+  const box = $('[data-people]', main), q = $('[data-q]', main);
+  let page = 0, timer = null;
+  const load = async () => {
+    const r = await GET(`/api/sma/loyalty/customers?page=${page}&q=${encodeURIComponent(q.value.trim())}`);
+    const pages = Math.max(1, Math.ceil(r.total / r.page_size));
+    box.innerHTML = `<div class="tbl-wrap"><table class="t"><thead><tr><th>Customer</th><th>Phone</th><th class="num">Points</th><th class="num">Worth (SAR)</th><th class="no-print"></th></tr></thead><tbody>
+      ${r.customers.map((p) => `<tr><td dir="auto" data-noi18n>${esc(p.full_name || '—')}</td><td dir="ltr" data-noi18n>${esc(p.phone_number || '')}</td><td class="num" data-noi18n>${smaN(p.loyalty_points)}</td><td class="num" data-noi18n>${smaSar((p.loyalty_points || 0) * rate)}</td>
+        <td class="no-print nowrap"><button class="btn sm" data-hist="${esc(p.id)}">History</button>${ed ? ` <button class="btn sm" data-fix="${esc(p.id)}">Correct points</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No customers found.</td></tr>'}</tbody></table></div>
+      <div class="row" style="justify-content:space-between;padding:8px 12px"><span class="muted" data-noi18n>${smaN(r.total)} · ${page + 1} / ${pages}</span>
+        <span><button class="btn sm" data-prev ${page ? '' : 'disabled'}>Previous page</button> <button class="btn sm" data-next ${page + 1 < pages ? '' : 'disabled'}>Next page</button></span></div>`;
+    $('[data-prev]', box).onclick = () => { page -= 1; load(); };
+    $('[data-next]', box).onclick = () => { page += 1; load(); };
+    for (const b of $$('[data-hist]', box)) b.onclick = () => smaPointsHistory(b.dataset.hist);
+    for (const b of $$('[data-fix]', box)) b.onclick = () => smaCorrectPoints(r.customers.find((p) => p.id === b.dataset.fix), d.max_adjust, load);
+  };
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; load(); }, 350); };
+  await load();
+}
+async function smaPointsHistory(cid) {
+  const h = await GET(`/api/sma/loyalty/customers/${cid}`);
+  await dialog({ title: 'Points history', wide: true, ok: 'Close', cancel: false, onOk: () => true,
+    body: `<p><b dir="auto" data-noi18n>${esc(h.customer.full_name || '—')}</b> <span dir="ltr" data-noi18n>${esc(h.customer.phone_number || '')}</span> · <span>Points now</span>: <b data-noi18n>${smaN(h.customer.loyalty_points)}</b></p>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>What</th><th class="num">Points</th><th class="num">Balance after</th><th>Order</th><th>Reason</th></tr></thead><tbody>
+      ${h.entries.map((x) => `<tr><td class="nowrap" data-noi18n>${smaTime(x.created_at)}</td><td>${esc(tr(SMA_POINT_KIND[x.type] || x.type))}</td><td class="num" data-noi18n>${x.points > 0 ? '+' : ''}${smaN(x.points)}</td>
+        <td class="num" data-noi18n>${x.balance_after != null ? smaN(x.balance_after) : '—'}</td><td class="nowrap" data-noi18n>${esc(x.order_number || '')}</td><td dir="auto" data-noi18n style="min-width:160px">${esc(x.reason || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No points yet.</td></tr>'}</tbody></table></div>
+      <p class="muted">The last 100 entries.</p>` });
+}
+async function smaCorrectPoints(p, max, done) {
+  const saved = await dialog({ title: tr('Correct points'), ok: 'Save',
+    body: `<p><b dir="auto" data-noi18n>${esc(p.full_name || '—')}</b> · <span>Points now</span>: <b data-noi18n>${smaN(p.loyalty_points)}</b></p>
+      ${smaField(`${tr('Points to add (use minus to take away)')} (±${max})`, 'points', '', `required inputmode="numeric" placeholder="+50 / -50" dir="ltr"`)}
+      <label class="f">Reason<input class="input" name="reason" required maxlength="200" dir="auto"></label>
+      <p class="muted">A balance never goes below zero. The customer sees the reason in their points history.</p>`,
+    onOk: async (form) => { await api('POST', `/api/sma/loyalty/customers/${p.id}/adjust`, smaValues(form)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+async function smaCampaignForm(x, d, done) {
+  const menu = await GET('/api/sma/menu');
+  const target = x?.product_id ? 'product' : x?.category_id ? 'category' : 'all';
+  const items = (t) => (t === 'product' ? menu.products : t === 'category' ? menu.categories : []);
+  const choices = (t, cur) => items(t).map((r) => opt(r.id, `${r.name_en} · ${r.name_ar}`, cur)).join('');
+  const saved = await dialog({ title: x ? 'Edit the campaign' : 'Add a campaign', wide: true, extra: smaDelExtra(!!x),
+    body: `<div class="form-grid">${smaField('Name (English)', 'name_en', x?.name_en, 'required maxlength="80" dir="ltr"')}${smaField('Name (Arabic)', 'name_ar', x?.name_ar, 'required maxlength="80" dir="rtl"')}
+      ${smaField('Points × (1 to 10, e.g. 2 for double)', 'multiplier', x?.multiplier ?? 2, 'required inputmode="decimal"')}
+      <label class="f">Branch<select class="input" name="branch_id">${opt('', tr('All branches'), x?.branch_id || '')}${d.branches.map((b) => opt(b.id, `${b.name_en} · ${b.name_ar}`, x?.branch_id)).join('')}</select></label>
+      <label class="f">Applies to<select class="input" name="target">${opt('all', tr('The whole menu'), target)}${opt('category', tr('One category'), target)}${opt('product', tr('One item'), target)}</select></label>
+      <label class="f" data-pick ${target === 'all' ? 'hidden' : ''}>Which one<select class="input" name="target_id">${choices(target, x?.product_id || x?.category_id)}</select></label>
+      ${smaField('Starts (Riyadh time, empty: now)', 'starts_at', smaLocal(x?.starts_at), 'type="datetime-local"')}${smaField('Ends (Riyadh time, empty: never)', 'ends_at', smaLocal(x?.ends_at), 'type="datetime-local"')}</div>
+      <p class="muted">Customers earn this many times the usual points on what the campaign is for. When two campaigns cover the same item, only one counts: an item campaign before a category one, a category one before a branch one, then the higher number.</p>`,
+    onOpen: (f, h) => {
+      const t = $('[name=target]', f), pick = $('[data-pick]', f);
+      t.onchange = () => { pick.hidden = t.value === 'all'; $('[name=target_id]', f).innerHTML = choices(t.value, ''); };
+      smaDeleteButton(f, h, 'Delete this campaign?', `/api/sma/loyalty/campaigns/${x?.id}`, done, 'It stops at once. To keep it on record, switch it off instead.');
+    },
+    onOk: async (form) => { const v = smaValues(form); await (x ? api('PUT', `/api/sma/loyalty/campaigns/${x.id}`, v) : api('POST', '/api/sma/loyalty/campaigns', v)); return true; } });
   if (saved === true) { toast(tr('Saved in the app')); done(); }
 }

@@ -1385,6 +1385,19 @@ H("sma-push", "ADMIN", {
     ["An offer cannot be taken back. Only phones with offers switched on get it; order updates are sent by the app itself.","لا يمكن استرجاع العرض. يصل فقط إلى الجوالات المفعّل فيها العروض؛ تحديثات الطلبات يرسلها التطبيق نفسه."]
   ],
 });
+H("sma-loyalty", "ADMIN", {
+  title: ["App Loyalty","ولاء التطبيق"],
+  what: ["The points customers earn on app orders and spend at checkout: the rules, double points campaigns, and each customer's balance and history.","النقاط التي يكسبها العملاء من طلبات التطبيق ويستخدمونها عند الدفع: القواعد، وحملات مضاعفة النقاط، ورصيد كل عميل وسجله."],
+  steps: [
+    ["Change the rules (points per riyal, value of a point, points needed, pickup only, expiry), then press **Save the rules**.","غيّر القواعد (النقاط لكل ريال، وقيمة النقطة، والنقاط المطلوبة، والاستلام فقط، وانتهاء الصلاحية)، ثم اضغط **حفظ القواعد**."],
+    ["**Add a campaign** gives more points for a while: on the whole menu, one category or one item, in one branch or all.","**إضافة حملة** تمنح نقاطًا أكثر لفترة: على القائمة كاملة أو فئة واحدة أو صنف واحد، في فرع واحد أو كل الفروع."],
+    ["Find a customer by name or phone. **History** shows their points; **Correct points** adds or takes points with a reason.","ابحث عن العميل بالاسم أو الجوال. **السجل** يعرض نقاطه، و**تصحيح النقاط** يضيف نقاطًا أو يخصمها مع ذكر السبب."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Turning on expiry resets every customer's points to zero on each reset date: tell customers first. Every change is written to the change log.","تفعيل انتهاء الصلاحية يصفّر نقاط كل عميل في كل تاريخ تصفير: أبلغ العملاء أولًا. كل تغيير يُسجَّل في سجل التغييرات."]
+  ],
+});
 H("sma-comps", "ADMIN", {
   title: ["Comped Customers","عملاء الضيافة"],
   what: ["Customers whose app orders are free (hospitality).","العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)."],
