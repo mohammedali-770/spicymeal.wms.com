@@ -25,7 +25,7 @@ const SUB: Record<SmaTab, string> = {
   banners: 'The pictures at the top of the app’s home screen, in the order customers see them',
   push: 'Offers sent to customers’ phones',
   loyalty: 'Points customers earn on app orders and spend at checkout',
-  staff: 'Who can use the customer app\'s console: administrators, accountants, branch and call-centre accounts',
+  staff: 'Who can use the customer app\'s console: administrators, accountants and branch accounts',
 };
 
 export default function SpicyMealApp() {
