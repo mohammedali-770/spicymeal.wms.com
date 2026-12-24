@@ -10,7 +10,7 @@
    Missing data is never filled in: a branch without 5 trading days in its 8-week baseline is skipped. */
 const crypto = require('node:crypto');
 const { addDays } = require('./lwstore');
-const { SUM_COLS, kpi } = require('./simetrics');
+const { SUM_COLS, kpi, freeOrders } = require('./simetrics');
 const { AppError } = require('./services');
 
 const SCHEMA = `
@@ -78,11 +78,11 @@ function loadDaily(db, from, to) {
     const pay = k.pay_cash_h + k.pay_card_h + k.pay_online_h + k.pay_coupon_h;
     m.set(`${r.lw_branch}|${r.biz_date}`, { paid: k.paid_n, net: k.net_h / 100, gross: k.gross_h / 100, disc_ex: k.disc_ex_h / 100, discounted: k.discounted_n,
       disc_rate: k.disc_rate, cancel_n: k.cancel_n, cancel_v: k.cancel_h / 100, cancel_rate: k.cancel_rate, aov: k.aov_h == null ? null : k.aov_h / 100,
-      refund_n: k.refund_records, refund_v: k.refunds_h / 100, cash_share: pay ? k.pay_cash_h / pay : null, pay_cash: k.pay_cash_h / 100, pay_card: k.pay_card_h / 100, pay_online: k.pay_online_h / 100 });
+      refund_n: k.refund_records, refund_v: k.refunds_h / 100, zero: k.zero_n, cash_share: pay ? k.pay_cash_h / pay : null, pay_cash: k.pay_cash_h / 100, pay_card: k.pay_card_h / 100, pay_online: k.pay_online_h / 100 });
   }
   return m;
 }
-const ZERO_OK = new Set(['net', 'gross', 'paid', 'cancel_n', 'refund_n', 'disc_ex', 'discounted', 'cancel_v', 'refund_v']);
+const ZERO_OK = new Set(['net', 'gross', 'paid', 'cancel_n', 'refund_n', 'disc_ex', 'discounted', 'cancel_v', 'refund_v', 'zero']);
 
 /** Run the rules for business day D. ctx caches what several days share (the backtest runs 15 days). */
 function evaluate(db, D, ctx = {}) {
@@ -344,6 +344,64 @@ function evaluate(db, D, ctx = {}) {
         recommended: ['Reconcile the closings against their orders and payment methods (Payments).', 'Do not draw conclusions about any person from these figures alone.'] });
     }
   }
+  // 12. free orders (paid with a total of zero): the day against the same weekday of the previous 8 weeks
+  const freeVal = new Map();
+  for (const o of freeOrders(db, D, D)) freeVal.set(o.lw_branch, (freeVal.get(o.lw_branch) || 0) + o.disc_incl_h / 100);
+  for (const b of ids) {
+    if (base.filter((d) => val(b, d, 'paid') > 0).length < 5) continue;
+    const zn = val(b, D, 'zero'), zv = freeVal.get(b) || 0;
+    const r = robust(zn, base.map((d) => val(b, d, 'zero')));
+    if (r && zn >= 3 && zv >= 100 && zn - r.median >= 3 && r.z >= 3) {
+      const [en, ar] = bn(b);
+      add({ rule: 'free_orders', category: 'Losses', lw_branch: b, severity: sev(r.z, zv, 600, 200), period: dayPeriod,
+        title_en: `${en}: ${zn} zero-total orders, menu value SAR ${sar(zv, 0)} (usual ${Math.round(r.median)})`, title_ar: `${ar}: ${zn} طلبات بقيمة صفر، قيمتها في القائمة ${sar(zv, 0)} ريال (المعتاد ${Math.round(r.median)})`,
+        observed: { value: zn, unit: 'zero-total orders' }, expected: { value: r2(r.median), range: [r2(r.p10), r2(r.p90)], n_obs: r.n }, variance: { abs: r2(zn - r.median), pct: null, z: r2(r.z) },
+        facts: [`${zn} paid orders had a total of zero after discounts; their menu value was SAR ${sar(zv)} with VAT.`, `${val(b, D, 'paid')} paid orders at the branch that day.`], evidence: ev(b, { free: 1 }),
+        hypotheses: ['Staff meals or management orders rung up at 100% discount.', 'Customer compensation after complaints.', 'A promotion that makes an order free.'],
+        recommended: ['Open Losses and read the list of zero-total orders for the day.', 'Check which discount each one used and who approved it.'] });
+    }
+  }
+
+  // 13. one user stands out: most of a branch's voided, refunded and free orders of the day are on one user who rang up a much
+  //     smaller share of its orders. The alert never names the user; Losses (CFO and administrator) shows the names.
+  const lu = db.prepare(`SELECT lw_branch, cashier, count(*) n, sum(status='CANCELLED') c, sum(status IN ('REFUND','VOID_REVERSAL')) r, sum(status='PAID' AND total_h = 0) z
+      FROM lw_orders WHERE cashier IS NOT NULL AND status <> 'UNPAID' AND biz_date = ? GROUP BY lw_branch, cashier`).all(D);
+  const luB = new Map();
+  for (const r of lu) (luB.get(r.lw_branch) || luB.set(r.lw_branch, []).get(r.lw_branch)).push({ ...r, loss: r.c + r.r + r.z });
+  for (const [b, users] of luB) {
+    if (bInfo.get(b)?.ignored || users.length < 2) continue;
+    const T = users.reduce((t, u) => t + u.n, 0), L = users.reduce((t, u) => t + u.loss, 0);
+    const u = users.reduce((w, x) => (x.loss > w.loss ? x : w));
+    const lossShare = L ? u.loss / L : 0, orderShare = T ? u.n / T : 0;
+    if (u.loss >= 5 && lossShare >= 0.6 && lossShare >= 2 * orderShare) {
+      const [en, ar] = bn(b);
+      add({ rule: 'loss_user', category: 'Losses', lw_branch: b, severity: u.loss >= 10 && lossShare >= 0.75 ? 'Medium' : 'Low', period: { from: D, to: D, baseline: 'The same user’s share of the branch’s orders that day' },
+        title_en: `${en}: ${u.loss} of ${L} cancelled, refunded and zero-total orders were on one user`, title_ar: `${ar}: ${u.loss} من ${L} طلبات ملغاة ومرتجعة وبقيمة صفر على مستخدم واحد`,
+        observed: { value: r1(lossShare * 100), unit: '% of the branch’s cancelled, refunded and zero-total orders' }, expected: { value: r1(orderShare * 100) }, variance: { abs: r1((lossShare - orderShare) * 100), pct: null, z: null },
+        facts: [`One user had ${u.loss} of the branch’s ${L} cancelled, refunded and zero-total orders (${u.c} cancelled, ${u.r} refunded, ${u.z} zero-total).`, `The same user rang up ${u.n} of the branch’s ${T} orders that day (${r1(orderShare * 100)}%).`, `${users.length} users had orders at the branch that day.`],
+        evidence: ev(b), hypotheses: ['A shift leader or manager who processes every cancellation and refund for the branch.', 'One till that takes the delivery-app or call-center orders, which are cancelled more often.', 'Training or order-entry mistakes.'],
+        recommended: ['Open Losses for the day: it shows the users and the reasons typed at the till.', 'Do not draw conclusions about any person from these figures alone.'] });
+    }
+  }
+
+  // 14. a discount that costs far more than usual, or is new (LazyWait's own daily figures: all branches together, by calendar day)
+  const readDays = db.prepare('SELECT count(*) n FROM lw_loss_days WHERE day BETWEEN ? AND ?').get(addDays(D, -28), addDays(D, -1)).n;
+  if (readDays >= 7 && db.prepare('SELECT 1 x FROM lw_loss_days WHERE day = ?').get(D)) {
+    const prev = new Map(db.prepare('SELECT discount_key, sum(amount_h) h, count(*) days FROM lw_discount_days WHERE day BETWEEN ? AND ? GROUP BY discount_key').all(addDays(D, -28), addDays(D, -1)).map((r) => [r.discount_key, r]));
+    for (const c of db.prepare('SELECT discount_key, name, orders, amount_h FROM lw_discount_days WHERE day = ? AND amount_h >= 20000').all(D)) {
+      const pv = prev.get(c.discount_key), avg = (pv?.h || 0) / readDays / 100, amt = c.amount_h / 100, isNew = !pv;
+      if (!isNew && amt < 3 * avg) continue;
+      const nmD = String(c.name || c.discount_key).trim();
+      add({ rule: 'discount_code', subject: c.discount_key, category: 'Discounts', lw_branch: null, severity: amt >= 1000 ? 'Medium' : 'Low', period: { from: D, to: D, baseline: `The ${readDays} days read in the previous 28 days` },
+        title_en: isNew ? `Discount "${nmD}": SAR ${sar(amt, 0)} on ${D}, not used in the previous 28 days` : `Discount "${nmD}": SAR ${sar(amt, 0)} on ${D} (daily average SAR ${sar(avg, 0)})`,
+        title_ar: isNew ? `الخصم "${nmD}": ${sar(amt, 0)} ريال في ${D}، لم يُستخدم في الـ28 يوماً السابقة` : `الخصم "${nmD}": ${sar(amt, 0)} ريال في ${D} (المتوسط اليومي ${sar(avg, 0)} ريال)`,
+        observed: { value: r2(amt), unit: 'SAR' }, expected: { value: r2(avg), n_obs: readDays }, variance: { abs: r2(amt - avg), pct: avg ? r1((amt / avg - 1) * 100) : null, z: null },
+        facts: [`Used on ${c.orders} orders on ${D}, all branches together (calendar day, as LazyWait adds it up).`, isNew ? 'No use of this discount in the previous 28 days.' : `Used on ${pv.days} of the ${readDays} days read in the previous 28 days.`],
+        evidence: { date: D, discount: c.discount_key }, hypotheses: ['A campaign that started that day.', 'A discount meant for staff or compensation used more widely.', 'A discount set up with the wrong amount.'],
+        recommended: ['Open Losses, “What each discount cost”, for the period.', 'Check the discount’s settings in LazyWait (amount, branches, dates).'] });
+    }
+  }
+
   const nm = (a) => bn(a.lw_branch)[0];
   return out.sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || a.category.localeCompare(b.category) || nm(a).localeCompare(nm(b)));
 }

@@ -549,13 +549,22 @@ Marketing → Menu Screens.
   Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
   If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
-- **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+- **Screens:** Overview, Sales, Branches, Products, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
   and Arabic.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
   resolved, dismissed) stays with the alert from night to night.
+- **Losses** (voids, refunds and free orders): cancelled orders, refund records and zero-total orders (paid with a total of
+  zero after discounts, so given free; valued at the menu value with VAT) per branch and per till or call-center user, with the list of every
+  zero-total order. A user is marked when their share of the branch's cancelled, refunded and zero-total orders is at least twice their
+  share of its orders; the screen says a mark is a reason to look, not evidence of misuse. Each night the sync also reads,
+  day by day, the reasons staff typed for voids and refunds, who processed them and what each discount cost (LazyWait adds
+  these up by calendar day for all branches together; the last three days are read again each night, older days of the
+  last 35 a few a night). A phone number typed into a reason is masked. Three alerts: more zero-total orders than usual at a
+  branch, most of a branch's cancelled, refunded and zero-total orders on one user (the alert does not name the user), and a discount
+  that cost three times its daily average or is new.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
@@ -834,7 +843,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
-- Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
+- Sales Intelligence: discount names per order (LazyWait gives them only as daily totals, shown in Losses), void reasons per branch (LazyWait gives them for all branches together), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.

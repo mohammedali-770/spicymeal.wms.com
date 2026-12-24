@@ -288,6 +288,65 @@ function discounts(db, q, nowMs) {
     by_branch: byBranch, by_channel: byChannel, by_user: byUser };
 }
 
+/** Losses: voided orders, refunds and free orders (paid with a total of zero), by branch and by the user who rang them up,
+ *  with the reasons staff typed and what each discount cost (both as LazyWait adds them up, by calendar day).
+ *  Staff names: this module is CFO and Admin only. A figure that stands out is a reason to look, never a finding about a person. */
+const LOSS = "(status IN ('CANCELLED','REFUND','VOID_REVERSAL') OR (status='PAID' AND total_h = 0))";
+/** Free orders of a period, newest first: paid, total zero. What was given away is the discount with VAT, rounded per order. */
+function freeOrders(db, from, to, where = '', args = []) {
+  return db.prepare(`SELECT order_ref, order_id, lw_branch, biz_date, local_ts, channel, order_type_raw, cashier, ${PH('discount_p')} disc_ex_h FROM lw_orders
+      WHERE status='PAID' AND total_h = 0 AND biz_date BETWEEN ? AND ?${where} ORDER BY local_ts DESC`).all(from, to, ...args).map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15) }));
+}
+function losses(db, q, nowMs) {
+  const p = period(db, q, nowMs);
+  const group = (rows, key) => { const m = new Map(); for (const o of rows) { const k = key(o), t = m.get(k) || m.set(k, { n: 0, h: 0 }).get(k); t.n += 1; t.h += o.disc_incl_h; } return m; };
+  const freeCur = freeOrders(db, p.from, p.to, bWhere(p), bArgs(p));
+  const per = (from, to, free) => {
+    const f = group(free, (o) => o.lw_branch);
+    return db.prepare(`SELECT lw_branch, ${SUM_COLS} FROM si_daily WHERE biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY lw_branch`).all(from, to, ...bArgs(p)).map(kpi)
+      .map((r) => ({ lw_branch: r.lw_branch, paid_n: r.paid_n, gross_h: r.gross_h, cancel_n: r.cancel_n, cancel_h: r.cancel_h, cancel_rate: r.cancel_rate,
+        refund_n: r.refund_records, refund_h: -r.refunds_h, free_n: f.get(r.lw_branch)?.n || 0, free_h: f.get(r.lw_branch)?.h || 0 }))
+      .map((r) => ({ ...r, loss_n: r.cancel_n + r.refund_n + r.free_n, loss_h: r.cancel_h + r.refund_h + r.free_h, loss_rate: div(r.cancel_n + r.refund_n + r.free_n, r.paid_n + r.cancel_n) }));
+  };
+  const sum = (rows) => rows.reduce((t, r) => { for (const k of ['paid_n', 'gross_h', 'cancel_n', 'cancel_h', 'refund_n', 'refund_h', 'free_n', 'free_h', 'loss_n', 'loss_h']) t[k] = (t[k] || 0) + r[k]; return t; },
+    { paid_n: 0, gross_h: 0, cancel_n: 0, cancel_h: 0, refund_n: 0, refund_h: 0, free_n: 0, free_h: 0, loss_n: 0, loss_h: 0 });
+  const tot = (rows) => { const t = sum(rows); return { ...t, cancel_rate: div(t.cancel_n, t.paid_n + t.cancel_n), loss_rate: div(t.loss_n, t.paid_n + t.cancel_n) }; };
+  const cur = per(p.from, p.to, freeCur), prevRows = p.cmp ? per(p.cmp.from, p.cmp.to, freeOrders(db, p.cmp.from, p.cmp.to, bWhere(p), bArgs(p))) : null;
+  const prevBy = prevRows ? new Map(prevRows.map((r) => [r.lw_branch, r])) : null;
+  const byBranch = cur.filter((r) => r.paid_n + r.loss_n > 0).map((r) => ({ ...r, prev_loss_rate: prevBy ? (prevBy.get(r.lw_branch)?.loss_rate ?? null) : null })).sort((a, b) => b.loss_h - a.loss_h);
+  // by the user on the order. A user stands out when their share of the branch's voided, refunded and free orders is at least
+  // twice their share of the branch's orders (and a quarter of them, and five or more): shown with both shares, so the reader sees why.
+  const users = db.prepare(`SELECT cashier, lw_branch, count(*) orders, sum(status='CANCELLED') cancel_n, coalesce(sum(CASE WHEN status='CANCELLED' THEN total_h END),0) cancel_h,
+        sum(status IN ('REFUND','VOID_REVERSAL')) refund_n, coalesce(-sum(CASE WHEN status IN ('REFUND','VOID_REVERSAL') THEN total_h END),0) refund_h
+      FROM lw_orders WHERE cashier IS NOT NULL AND status <> 'UNPAID' AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch`).all(p.from, p.to, ...bArgs(p));
+  const freeU = group(freeCur.filter((o) => o.cashier != null), (o) => `${o.cashier}\u0000${o.lw_branch}`);
+  const bTot = new Map();
+  for (const u of users) { const f = freeU.get(`${u.cashier}\u0000${u.lw_branch}`); u.free_n = f?.n || 0; u.free_h = f?.h || 0;
+    u.loss_n = u.cancel_n + u.refund_n + u.free_n; u.loss_h = u.cancel_h + u.refund_h + u.free_h;
+    const t = bTot.get(u.lw_branch) || bTot.set(u.lw_branch, { orders: 0, loss_n: 0 }).get(u.lw_branch); t.orders += u.orders; t.loss_n += u.loss_n; }
+  for (const u of users) { const t = bTot.get(u.lw_branch); u.order_share = div(u.orders, t.orders); u.loss_share = div(u.loss_n, t.loss_n);
+    u.stands_out = u.loss_n >= 5 && u.loss_share >= 0.25 && u.loss_share >= 2 * u.order_share; }
+  const byUser = users.filter((u) => u.loss_n > 0).sort((a, b) => Number(b.stands_out) - Number(a.stands_out) || b.loss_h - a.loss_h);
+  const noUser = db.prepare(`SELECT count(*) n FROM lw_orders WHERE cashier IS NULL AND ${LOSS} AND biz_date BETWEEN ? AND ?${bWhere(p)}`).get(p.from, p.to, ...bArgs(p)).n;
+  const freeTotal = freeCur.length, freeOrdersShown = freeCur.slice(0, 500);
+  // LazyWait's own daily figures, all branches together, by calendar day
+  const days = db.prepare('SELECT count(*) n, coalesce(sum(void_before_n),0) void_before_n, coalesce(sum(void_before_h),0) void_before_h, coalesce(sum(void_after_n),0) void_after_n, coalesce(sum(void_after_h),0) void_after_h, coalesce(sum(refund_n),0) refund_n, coalesce(sum(refund_h),0) refund_h, coalesce(sum(reasons_more),0) reasons_more, max(read_at) read_at FROM lw_loss_days WHERE day BETWEEN ? AND ?').get(p.from, p.to);
+  const reasons = db.prepare('SELECT kind, reason, sum(n) n, sum(amount_h) amount_h FROM lw_void_reasons WHERE day BETWEEN ? AND ? GROUP BY kind, reason ORDER BY sum(amount_h) DESC, sum(n) DESC LIMIT 300').all(p.from, p.to);
+  const people = db.prepare('SELECT name, sum(n) n, sum(amount_h) amount_h FROM lw_void_people WHERE day BETWEEN ? AND ? GROUP BY name ORDER BY sum(n) DESC, sum(amount_h) DESC LIMIT 200').all(p.from, p.to);
+  const codes = db.prepare('SELECT discount_key, max(name) name, sum(orders) orders, sum(applications) applications, sum(amount_h) amount_h, sum(orders_total_h) orders_total_h, count(*) days FROM lw_discount_days WHERE day BETWEEN ? AND ? GROUP BY discount_key ORDER BY sum(amount_h) DESC').all(p.from, p.to);
+  if (p.cmp) {
+    const prev = new Map(db.prepare('SELECT discount_key, sum(amount_h) amount_h FROM lw_discount_days WHERE day BETWEEN ? AND ? GROUP BY discount_key').all(p.cmp.from, p.cmp.to).map((r) => [r.discount_key, r.amount_h]));
+    const prevDays = db.prepare('SELECT count(*) n FROM lw_loss_days WHERE day BETWEEN ? AND ?').get(p.cmp.from, p.cmp.to).n;
+    for (const c of codes) c.prev_amount_h = prevDays ? (prev.get(c.discount_key) || 0) : null;
+  }
+  const lost = (rows) => rows.map((b) => ({ ...b, lost_h: b.cancel_h - b.refunds_h }));   // voided and refunded value per day (free orders are not in the daily store)
+  return { period: pub(p), kpis: { cur: tot(cur), prev: prevRows ? tot(prevRows) : null }, trend: lost(series(db, p, p.from, p.to, p.gran)), trend_prev: p.cmp ? lost(series(db, p, p.cmp.from, p.cmp.to, p.gran)) : null,
+    by_branch: byBranch, by_user: byUser, orders_without_user: noUser, free_orders: freeOrdersShown, free_total: freeTotal,
+    lazywait: { days_read: days.n, days_total: daysBetween(p.from, p.to), read_at: days.read_at, all_branches_only: !!p.branches,
+      kinds: [{ kind: 'void_before_payment', n: days.void_before_n, amount_h: days.void_before_h }, { kind: 'void_after_payment', n: days.void_after_n, amount_h: days.void_after_h }, { kind: 'refund', n: days.refund_n, amount_h: days.refund_h }],
+      reasons, reasons_more: days.reasons_more, people, codes } };
+}
+
 function delivery(db, q, nowMs) {
   const p = period(db, q, nowMs);
   // drivers by exact name, never merged; PAID only (DASHBOARD_SPEC §7.1 #6); first/last seen over all history (§7.1 #7)
@@ -383,6 +442,7 @@ function dayOrders(db, q) {
   if (q.status) { where.push('status = ?'); args.push(String(q.status)); }
   if (q.channel) { where.push('channel = ?'); args.push(String(q.channel)); }
   if (q.driver !== undefined && q.driver !== '') { where.push('order_type_raw = ?'); args.push(String(q.driver)); }
+  if (q.free) where.push("status = 'PAID' AND total_h = 0");
   const rows = db.prepare(`SELECT order_ref, order_id, order_number, local_ts, status, channel, order_type_raw, total_h, ${PH('discount_p')} disc_ex_h, cashier, o2p_min, origin
                            FROM lw_orders WHERE ${where.join(' AND ')} ORDER BY local_ts LIMIT 2000`).all(...args);
   const pays = db.prepare(`SELECT order_ref, method, amount_h, pay_class FROM lw_order_payments WHERE order_ref IN (SELECT order_ref FROM lw_orders WHERE ${where.join(' AND ')}) ORDER BY order_ref, seq`).all(...args);
@@ -421,5 +481,5 @@ function meta(db, nowMs = Date.now()) {
   return { branches: branches(db), range: dataRange(db, nowMs), last_run: last, reconciliation: reconSummary(db) };
 }
 
-module.exports = { meta, period, dataRange, branches, kpi, totals, series, bucketList, weekStart, overview, sales, branchesSection, products, discounts,
+module.exports = { meta, period, dataRange, branches, kpi, totals, series, bucketList, weekStart, overview, sales, branchesSection, products, discounts, losses, freeOrders,
   delivery, driverDays, customers, orders, payments, dayOrders, reconSummary, hourGrid, NH, PH, SUM_COLS, quality, topItems };

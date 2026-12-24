@@ -47,6 +47,8 @@ function fakeLazyWait() {
         if (args.category_id) return { items: items.filter((i) => i.category_id === args.category_id), has_more: false };
         return { items: items.slice(0, 2), has_more: true };   // first page does not cover the menu
       }
+      if (tool === 'get_cancellation_reasons') return { by_kind: {}, reasons: [], by_person: [], more_reasons: 0 };
+      if (tool === 'get_discount_usage') return { discounts: [], total_discount_amount: 0 };
       throw new Error(`unexpected ${tool}`);
     },
   };
@@ -164,9 +166,12 @@ test('sync scheduler: the hourly pass first, then the backfill, then the night p
   await tick(t + 120e3);                                               // the day check
   assert.ok(db.prepare('SELECT 1 FROM lw_reconcile').get());
   assert.equal(after, 0);
-  await tick(t + 180e3);                                               // the menu and the alerts
+  await tick(t + 180e3);                                               // why orders were voided and what each discount cost (Losses)
+  assert.equal(db.prepare('SELECT count(*) n FROM lw_loss_days').get().n, 12);   // the last three days, then older ones, a few a night
+  assert.equal(after, 0);
+  await tick(t + 240e3);                                               // the menu and the alerts
   assert.equal(after, 1);
-  assert.equal(await tick(t + 240e3), null);                          // nothing more
+  assert.equal(await tick(t + 300e3), null);                          // nothing more
 });
 
 test('sync: a pass stops at its deadline and the next call goes on from where it stopped (Vercel: 60 s a call)', async () => {
