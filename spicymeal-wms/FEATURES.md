@@ -621,7 +621,8 @@ Marketing → Menu Screens.
   and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
-  a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  a check of the last 3 days against LazyWait's own daily totals, a second read of any branch-day that no longer matches them
+  (a refund or void recorded days after the sale), the menu, then the alerts.
   On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
   (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
@@ -684,8 +685,10 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
 - **Selling offline.** The iPad keeps its shifts and orders and sends them in batches. Each has the id the iPad gave it, so
   a batch sent twice is stored once, and a receipt number (till letter + number) is never used twice. Every order is checked:
   lines add up, VAT is 15/115 of the VAT-inclusive total, payments (cash, card, other, split) add up to the total. A wrong
-  order is refused on its own and the rest of the batch is kept. An order can only move from Paid to Voided or Refunded, with
-  a reason; sales are never deleted.
+  order is refused on its own and the rest of the batch is kept. A discount is checked the way the till checks it: never more
+  than its rule gives on the order, the minimum spend reached, valid on the sale's day and open to the branch. An order can
+  only move from Paid to Voided or Refunded, with a reason, and only on the sale's business day (04:00 to 04:00) as the till
+  recorded it; an older sale is undone by the office. Sales are never deleted.
 - **Cashiers.** The administrator or the CFO adds each cashier of a branch; the server makes a 4-digit PIN (never a weak
   one like 1234 or 5555, and never the same as another active cashier of that branch) and shows it once. On the iPad the
   cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every order, void and shift
