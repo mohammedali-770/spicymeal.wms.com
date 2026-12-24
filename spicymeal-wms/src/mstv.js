@@ -132,6 +132,8 @@ async function publishOne(db, store, s) {
     // the feed first, its version last: a TV that sees the new version always finds the feed that goes with it
     await store.put(feedFile(s.feed_key), Buffer.from(JSON.stringify(f)), 'application/json', { fresh: true });
     await store.put(versionFile(s.feed_key), Buffer.from(f.version), 'text/plain', { fresh: true });
+    // the link ended, or another TV took the screen, while the files were going up: nothing may stay at the old address
+    if (db.prepare('SELECT feed_key FROM ms_screens WHERE id=?').get(s.id)?.feed_key !== s.feed_key) { await dropFeed(store, s.feed_key); return false; }
   }
   // only when nothing changed meanwhile: a change made during the upload keeps the screen marked, and the next pass writes it
   db.prepare('UPDATE ms_screens SET feed_hash=? WHERE id=? AND feed_key=?').run(f.version, s.id, s.feed_key);

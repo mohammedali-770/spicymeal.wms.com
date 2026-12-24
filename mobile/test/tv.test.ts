@@ -362,3 +362,37 @@ test('tv: a download the server refused is told to the ERP; a lost connection is
   assert.equal(downloadError(null).offline, true);
   assert.equal(said('Unable to download a file: HTTP 200').offline, true, 'only a refusal counts');
 });
+
+test('tv: a screen turned by marketing shows its one picture the new way up', async () => {
+  const one = (version: string, rotate: number) => feedOf(version, { screen: { id: 1, slot: 1, name: 'Counter', branch_name: 'Alsaif', rotate },
+    playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 8 }] } }, media: { 1: media('aaaaaaaa1') } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: one('v1', 0) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = one('v1', 0);
+  await r.tv.start(); await r.settle();
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.rotate, 0);
+  const turn = r.tv.view.kind === 'playing' ? r.tv.view.turn : 0;
+  await r.run(30e3);
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.turn, turn, 'the same picture is not started over while nothing changes');
+  r.state.serverFeed = one('v2', 90);
+  await r.run(6 * 60e3);
+  assert.equal(r.state.saved?.feed?.version, 'v2');
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.rotate, 90);
+  r.tv.stop();
+});
+
+test('tv: unlinked on the TV and linked again, it fetches its files again before it plays', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  await r.tv.leave();
+  assert.equal(r.disk.size, 0);
+  r.calls.length = 0;
+  r.state.linkAfter = 1;
+  await r.tv.start(); await r.run(10e3);
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('fetch')), ['fetch aaaaaaaa1 1', 'fetch bbbbbbbb2 1']);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.uri, 'file:///tv/aaaaaaaa1');
+  r.tv.stop();
+});
