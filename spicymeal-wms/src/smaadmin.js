@@ -59,14 +59,15 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)) throw new SmaError(503, 'SMA_SUPABASE_URL must be the app\'s https://<ref>.supabase.co address');
   let token = null, until = 0, pending = null;
 
-  async function call(path, body, bearer) {
+  /** One request to the app. `raw` (a Buffer) is sent as it is, with its own Content-Type; otherwise `body` as JSON. */
+  async function send(method, path, { body, raw, type, headers = {}, bearer } = {}) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
     let res, text;
     try {
-      res = await fetchImpl(`${base}${path}`, { method: 'POST', signal: ctl.signal,
-        headers: { apikey, 'Content-Type': 'application/json', Accept: 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
-        body: JSON.stringify(body ?? {}) });
+      res = await fetchImpl(`${base}${path}`, { method, signal: ctl.signal,
+        headers: { apikey, 'Content-Type': raw ? type : 'application/json', Accept: 'application/json', ...headers, ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+        body: method === 'GET' ? undefined : raw || JSON.stringify(body ?? {}) });
       text = await res.text(); // still inside the timeout
     } catch (e) {
       throw new SmaError(502, e?.name === 'AbortError' ? 'The Spicy Meal App did not answer in time' : 'Could not reach the Spicy Meal App');
@@ -75,6 +76,7 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
     return { ok: res.ok, status: res.status, data };
   }
+  const call = (path, body, bearer) => send('POST', path, { body, bearer });
 
   async function signIn() {
     const pw = await call('/auth/v1/token?grant_type=password', { email, password });
@@ -96,19 +98,52 @@ function session({ url, apikey, email, password, secret, fetchImpl = globalThis.
     return token;
   }
 
-  /** Calls one of the app's database actions (POST /rest/v1/rpc/<name>) as the ERP account. */
-  async function rpc(name, args) {
-    if (!/^[a-z_]+$/.test(name)) throw new SmaError(400, 'Invalid action');
-    let r = await call(`/rest/v1/rpc/${name}`, args, await ready());
-    if (r.status === 401) { token = null; r = await call(`/rest/v1/rpc/${name}`, args, await ready()); } // the session ended early: once more
+  /** A request as the ERP account; when the session ended early it signs in once more. The app's refusal is passed on. */
+  async function authed(method, path, opts = {}) {
+    let r = await send(method, path, { ...opts, bearer: await ready() });
+    if (r.status === 401) { token = null; r = await send(method, path, { ...opts, bearer: await ready() }); }
     if (!r.ok) {
       // the app's own refusal ("Only admins may ...", "This order is cancelled", ...) is shown as it is: it is meant for staff
       const msg = typeof r.data?.message === 'string' && r.data.message.length < 300 ? r.data.message : `The Spicy Meal App refused the change (${r.status})`;
-      throw new SmaError(r.status === 403 || r.status === 401 ? 403 : 409, msg);
+      const e = new SmaError(r.status === 403 || r.status === 401 ? 403 : 409, msg);
+      e.dbCode = typeof r.data?.code === 'string' ? r.data.code : null; // the database's own code (23503: still used), for a clearer message
+      throw e;
     }
     return r.data;
   }
-  return { rpc, totp: () => totp(secret, now()) };
+
+  /** Calls one of the app's database actions (POST /rest/v1/rpc/<name>) as the ERP account. */
+  async function rpc(name, args) {
+    if (!/^[a-z_]+$/.test(name)) throw new SmaError(400, 'Invalid action');
+    return authed('POST', `/rest/v1/rpc/${name}`, { body: args });
+  }
+
+  /** Reads or writes one of the app's tables as the ERP account, so the app's own row rules (admin only) still apply.
+   *  `query` is an object of PostgREST parameters, already made safe by the caller. Writes return the changed rows. */
+  async function rest(method, table, { query = {}, body } = {}) {
+    if (!/^[a-z_]+$/.test(table) || !['GET', 'POST', 'PATCH', 'DELETE'].includes(method)) throw new SmaError(400, 'Invalid table');
+    const q = new URLSearchParams(query).toString();
+    return authed(method, `/rest/v1/${table}${q ? `?${q}` : ''}`, { body, headers: method === 'GET' ? {} : { Prefer: 'return=representation' } });
+  }
+
+  /** Stores a file in one of the app's public storage buckets as the ERP account; never replaces a file already there. */
+  async function upload(bucket, path, raw, type) {
+    if (!/^[a-z-]+$/.test(bucket) || !/^[a-z0-9/._-]+$/i.test(path) || path.includes('..')) throw new SmaError(400, 'Invalid file name');
+    await authed('POST', `/storage/v1/object/${bucket}/${path}`, { raw, type, headers: { 'x-upsert': 'false', 'cache-control': '31536000' } });
+    return `${base}/storage/v1/object/public/${bucket}/${path}`;
+  }
+  /** Deletes files from one of the app's storage buckets as the ERP account. */
+  async function remove(bucket, paths) {
+    if (!/^[a-z-]+$/.test(bucket)) throw new SmaError(400, 'Invalid file name');
+    return authed('DELETE', `/storage/v1/object/${bucket}`, { body: { prefixes: paths } });
+  }
+  /** The file's path in this bucket when `url` is one of the app's own public files there; otherwise null. */
+  function pathOf(bucket, url) {
+    const marker = `${base}/storage/v1/object/public/${bucket}/`;
+    const u = String(url || '').split(/[?#]/)[0];
+    return u.startsWith(marker) && u.length > marker.length ? u.slice(marker.length) : null;
+  }
+  return { rpc, rest, upload, remove, pathOf, totp: () => totp(secret, now()) };
 }
 
 let shared = null;

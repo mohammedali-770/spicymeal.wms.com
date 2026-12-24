@@ -164,25 +164,33 @@ async function SmaMenu(main, _p, q) {
   const st = await smaReady(main, 'App Menu');
   if (!st) return;
   const d = await GET('/api/sma/menu?' + qs({ branch: q.branch || '' }));
-  const at = !!d.branch, edit = at && st.can_edit;
+  const at = !!d.branch, edit = at && st.can_edit, build = !at && st.can_edit; // a branch: close/reopen there; no branch: change the menu itself
   const closedTag = (c) => (c ? `<span class="badge b-REJECTED">${c.untimed ? esc('Closed') : `<span>Closed until</span> <span data-noi18n>${smaTime(c.until).slice(12)}</span>`}</span>` : '');
   const btn = (c, attrs) => (!edit ? '' : c ? `<button class="btn sm" data-reopen ${attrs}>Reopen</button>` : `<button class="btn sm" data-close ${attrs}>Close for a while</button>`);
+  const arrows = (kind, x, i, n) => `<button type="button" class="btn sm" data-move="up" data-${kind}="${esc(x.id)}" ${i ? '' : 'disabled'} aria-label="Up">↑</button><button type="button" class="btn sm" data-move="down" data-${kind}="${esc(x.id)}" ${i < n - 1 ? '' : 'disabled'} aria-label="Down">↓</button>`;
   const w = String(q.q || '').trim().toLowerCase();
   const hit = (p) => !w || `${p.name_en} ${p.name_ar}`.toLowerCase().includes(w);
-  main.innerHTML = head('App Menu', 'Categories, items, sizes and prices as customers see them in the app')
+  const cats = d.categories;
+  main.innerHTML = head('App Menu', 'Categories, items, sizes and prices as customers see them in the app', build ? '<button class="btn primary" data-add-cat>Add category</button>' : '')
     + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid"><label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}"></label>
       <label class="f">Branch<select class="input" name="branch"><option value="">${esc(tr('All branches (the menu itself)'))}</option>${d.branches.map((b) => opt(b.id, (LANG === 'ar' && b.name_ar) || b.name_en, q.branch)).join('')}</select></label></div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>
-    ${at ? `<div class="note"><span>Showing what is closed at this branch now. A closed item or size cannot be ordered there until it opens again by itself, or you reopen it.</span></div>` : '<div class="note"><span>Choose a branch to see and change what is closed there now.</span></div>'}
-    ${at && !st.can_edit ? smaNoEdit : ''}`
-    + d.categories.map((c) => {
-      const items = d.products.filter((p) => p.category_id === c.id && hit(p));
-      if (!items.length) return '';
-      return `<div class="card"><div class="card-h"><h2 data-noi18n>${smaName(c)}</h2>${c.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th>${at ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
-        ${items.map((p) => `<tr><td data-noi18n dir="auto"><b>${smaName(p)}</b></td>
-          <td>${p.variants.map((v) => `<div class="row" style="gap:6px;margin:2px 0"><span data-noi18n>${esc((LANG === 'ar' && v.name_ar) || v.name_en)}</span> <span class="muted" data-noi18n>${smaSar(v.price)}</span>${v.is_active ? '' : ' <span class="muted">(off)</span>'} ${closedTag(v.closed)} ${btn(v.closed, `data-variant="${esc(v.id)}" data-name="${esc(v.name_en)}"`)}</div>`).join('') || '<span class="muted">—</span>'}</td>
+    ${at ? `<div class="note"><span>Showing what is closed at this branch now. A closed item or size cannot be ordered there until it opens again by itself, or you reopen it.</span></div>` : st.can_edit ? '<div class="note"><span>Changes here reach the customer app at once. To close an item at one branch for a while, choose the branch.</span></div>' : '<div class="note"><span>Choose a branch to see and change what is closed there now.</span></div>'}
+    ${!st.can_edit ? smaNoEdit : ''}`
+    + cats.map((c, ci) => {
+      const all = d.products.filter((p) => p.category_id === c.id), items = all.filter(hit);
+      if (!items.length && !(build && !w)) return '';
+      return `<div class="card"><div class="card-h"><h2 data-noi18n>${smaName(c)}</h2>${c.is_active ? '' : ' <span class="badge b-DRAFT">Hidden</span>'}
+        ${build ? `<div class="grow"></div><div class="row no-print" style="gap:6px">${w ? '' : arrows('cat', c, ci, cats.length)}<button class="btn sm" data-edit-cat="${esc(c.id)}">Edit</button><button class="btn sm" data-add-item="${esc(c.id)}">Add item</button></div>` : ''}</div>
+        ${items.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Sizes</th><th class="num">Price (SAR)</th><th class="num">Calories</th><th>Earns points</th><th>Shown</th>${at || build ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+        ${items.map((p) => `<tr><td dir="auto"><b data-noi18n>${smaName(p)}</b>${p.image_url ? ` <a class="muted" href="${esc(p.image_url)}" target="_blank" rel="noopener">Picture</a>` : ''}</td>
+          <td>${p.variants.map((v) => `<div class="row" style="gap:6px;margin:2px 0"><span data-noi18n>${esc((LANG === 'ar' && v.name_ar) || v.name_en)}</span> <span class="muted" data-noi18n>${smaSar(v.price)}</span>${v.is_active ? '' : ' <span class="muted">(off)</span>'} ${closedTag(v.closed)} ${btn(v.closed, `data-variant="${esc(v.id)}" data-name="${esc(v.name_en)}"`)}${build ? `<button class="btn sm ghost no-print" data-edit-size="${esc(v.id)}">Edit</button>` : ''}</div>`).join('') || '<span class="muted">—</span>'}
+            ${build ? `<div class="no-print"><button class="btn sm ghost" data-add-size="${esc(p.id)}">Add size</button></div>` : ''}</td>
           <td class="num">${smaSar(p.price)}</td><td class="num">${p.calories ?? '—'}</td><td>${smaYes(p.earns_loyalty_points)}</td><td>${smaYes(p.is_active)} ${closedTag(p.closed)}</td>
-          ${at ? `<td class="no-print">${btn(p.closed, `data-product="${esc(p.id)}" data-name="${esc(p.name_en)}"`)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`;
+          ${at ? `<td class="no-print">${btn(p.closed, `data-product="${esc(p.id)}" data-name="${esc(p.name_en)}"`)}</td>` : ''}
+          ${build ? `<td class="no-print"><div class="row" style="gap:6px;flex-wrap:nowrap">${w ? '' : arrows('product', p, all.indexOf(p), all.length)}<button class="btn sm" data-edit-item="${esc(p.id)}">Edit</button></div></td>` : ''}</tr>`).join('')}</tbody></table></div>`
+        : '<div class="card-b muted">No items in this category yet.</div>'}</div>`;
     }).join('');
+  const again = () => SmaMenu(main, _p, q);
   const f = $('#sma-f', main);
   f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/sma-menu?${qs(Object.fromEntries(new FormData(f)))}`; };
   const target = (b) => ({ branch_id: d.branch, ...(b.dataset.variant ? { variant_id: b.dataset.variant } : { product_id: b.dataset.product }) });
@@ -190,14 +198,88 @@ async function SmaMenu(main, _p, q) {
     b.onclick = async () => {
       const done = await dialog({ title: `${tr('Close for a while')}: ${b.dataset.name}`, rawTitle: true, ok: 'Close', okClass: 'danger', body: smaPauseFields(SMA_ITEM_REASONS),
         onOk: async (form) => { await api('POST', '/api/sma/menu/close', { ...target(b), ...Object.fromEntries(new FormData(form)) }); return true; } });
-      if (done) { toast(tr('Closed in the app')); SmaMenu(main, _p, q); }
+      if (done) { toast(tr('Closed in the app')); again(); }
     };
   }
   for (const b of $$('[data-reopen]', main)) {
     b.onclick = () => busy(b, async () => {
-      await api('POST', '/api/sma/menu/reopen', target(b)); toast(tr('Reopened in the app')); SmaMenu(main, _p, q);
+      await api('POST', '/api/sma/menu/reopen', target(b)); toast(tr('Reopened in the app')); again();
     });
   }
+  if (!build) return;
+  for (const b of $$('[data-move]', main)) {
+    b.onclick = () => busy(b, async () => {
+      await api('POST', '/api/sma/menu/move', { dir: b.dataset.move, ...(b.dataset.cat ? { category_id: b.dataset.cat } : { product_id: b.dataset.product }) }); again();
+    });
+  }
+  const catOf = (cid) => cats.find((c) => c.id === cid), itemOf = (pid) => d.products.find((p) => p.id === pid);
+  $('[data-add-cat]', main).onclick = () => smaCategoryForm(null, again);
+  for (const b of $$('[data-edit-cat]', main)) b.onclick = () => smaCategoryForm(catOf(b.dataset.editCat), again);
+  for (const b of $$('[data-add-item]', main)) b.onclick = () => smaItemForm(null, cats, b.dataset.addItem, again);
+  for (const b of $$('[data-edit-item]', main)) b.onclick = () => smaItemForm(itemOf(b.dataset.editItem), cats, null, again);
+  for (const b of $$('[data-add-size]', main)) b.onclick = () => smaSizeForm(null, itemOf(b.dataset.addSize), again);
+  for (const b of $$('[data-edit-size]', main)) {
+    b.onclick = () => { const p = d.products.find((x) => x.variants.some((v) => v.id === b.dataset.editSize)); smaSizeForm(p.variants.find((v) => v.id === b.dataset.editSize), p, again); };
+  }
+}
+const smaField = (label, name, value, extra = '') => `<label class="f">${label}<input class="input" name="${name}" value="${esc(value ?? '')}" ${extra}></label>`;
+const smaCheck = (label, name, on) => `<label class="row" style="gap:6px"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+/** The form's values, with each tick box sent as true or false (a form leaves an unticked box out). */
+const smaValues = (form) => { const v = Object.fromEntries(new FormData(form)); for (const c of $$('input[type=checkbox]', form)) v[c.name] = c.checked; return v; };
+/** A "Delete" button in a pop-up's footer: asks first, then deletes and closes. */
+function smaDeleteButton(f, h, ask, url, done) {
+  const del = $('[data-del]', f);
+  if (!del) return;
+  del.onclick = async () => {
+    if (!await modal({ title: ask, body: '<p>It is removed from the customer app at once. To take it off the menu for now, untick "Shown" instead.</p>', ok: 'Delete', okClass: 'danger' })) return;
+    await busy(del, async () => { await api('DELETE', url); toast(tr('Deleted in the app')); h.close('deleted'); done(); });
+  };
+}
+const smaDelExtra = (on) => (on ? `<button type="button" class="btn ghost danger" data-del>${icon('x')}<span>Delete</span></button>` : '');
+
+async function smaCategoryForm(c, done) {
+  const saved = await dialog({ title: c ? 'Edit category' : 'Add category', extra: smaDelExtra(c),
+    body: `<div class="form-grid">${smaField('Name (English)', 'name_en', c?.name_en, 'required maxlength="120" dir="ltr"')}${smaField('Name (Arabic)', 'name_ar', c?.name_ar, 'required maxlength="120" dir="rtl"')}</div>
+      ${smaCheck('Shown in the app', 'is_active', c ? c.is_active : true)}`,
+    onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this category?', `/api/sma/menu/categories/${c?.id}`, done),
+    onOk: async (form) => { const v = smaValues(form); await (c ? api('PUT', `/api/sma/menu/categories/${c.id}`, v) : api('POST', '/api/sma/menu/categories', v)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+async function smaItemForm(p, cats, categoryId, done) {
+  const saved = await dialog({ title: p ? 'Edit item' : 'Add item', wide: true, extra: smaDelExtra(p),
+    body: `<div class="form-grid">${smaField('Name (English)', 'name_en', p?.name_en, 'required maxlength="160" dir="ltr"')}${smaField('Name (Arabic)', 'name_ar', p?.name_ar, 'required maxlength="160" dir="rtl"')}
+      <label class="f">Category<select class="input" name="category_id">${cats.map((c) => opt(c.id, (LANG === 'ar' && c.name_ar) || c.name_en, p ? p.category_id : categoryId)).join('')}</select></label>
+      ${smaField('Price (SAR, with VAT)', 'price', p?.price, 'required inputmode="decimal"')}${smaField('Calories', 'calories', p?.calories, 'inputmode="numeric"')}</div>
+      <label class="f">Description (English)<textarea class="input" name="description_en" maxlength="1000" dir="ltr" rows="2">${esc(p?.description_en || '')}</textarea></label>
+      <label class="f">Description (Arabic)<textarea class="input" name="description_ar" maxlength="1000" dir="rtl" rows="2">${esc(p?.description_ar || '')}</textarea></label>
+      <div class="row" style="gap:18px;flex-wrap:wrap">${smaCheck('Shown in the app', 'is_active', p ? p.is_active : true)}${smaCheck('Earns loyalty points', 'earns_loyalty_points', p ? p.earns_loyalty_points : true)}</div>
+      <label class="f">Picture${p?.image_url ? ` <a class="muted" href="${esc(p.image_url)}" target="_blank" rel="noopener">Open the current picture</a>` : ''}<input class="input" type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label>
+      ${p?.image_url ? smaCheck('Remove the picture', 'no_picture', false) : ''}
+      ${p?.variants?.length ? '<p class="muted">This item has sizes: customers pay the price of the size they choose.</p>' : ''}`,
+    onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this item?', `/api/sma/menu/items/${p?.id}`, done),
+    onOk: async (form) => {
+      const v = smaValues(form), file = $('[name=picture]', form).files[0];
+      delete v.picture; const drop = v.no_picture; delete v.no_picture;
+      const picture = file ? await shrinkPhoto(file) : null; // made small in the browser, like branch photos
+      const row = await (p ? api('PUT', `/api/sma/menu/items/${p.id}`, v) : api('POST', '/api/sma/menu/items', v));
+      try {
+        if (picture) await api('POST', `/api/sma/menu/items/${row.id}/picture`, { data: picture });
+        else if (drop) await api('DELETE', `/api/sma/menu/items/${row.id}/picture`);
+      } catch (e) { toast(`${tr('The item is saved, but the picture was not changed:')} ${tr(e.message)}`); } // the item is saved: do not offer to save it twice
+      return true;
+    } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+async function smaSizeForm(v, p, done) {
+  const saved = await dialog({ title: `${tr(v ? 'Edit size' : 'Add size')}: ${(LANG === 'ar' && p.name_ar) || p.name_en}`, rawTitle: true, extra: smaDelExtra(v),
+    body: `<div class="form-grid">${smaField('Name (English)', 'name_en', v?.name_en, 'required maxlength="80" dir="ltr" placeholder="Large"')}${smaField('Name (Arabic)', 'name_ar', v?.name_ar, 'required maxlength="80" dir="rtl"')}
+      ${smaField('Price (SAR, with VAT)', 'price', v?.price, 'required inputmode="decimal"')}${smaField('Calories', 'calories', v?.calories, 'inputmode="numeric"')}</div>
+      ${smaCheck('Shown in the app', 'is_active', v ? v.is_active : true)}`,
+    onOpen: (f, h) => smaDeleteButton(f, h, 'Delete this size?', `/api/sma/menu/sizes/${v?.id}`, done),
+    onOk: async (form) => { const x = smaValues(form); await (v ? api('PUT', `/api/sma/menu/sizes/${v.id}`, x) : api('POST', `/api/sma/menu/items/${p.id}/sizes`, x)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
 }
 
 // ───────────────────────── Branches ─────────────────────────
