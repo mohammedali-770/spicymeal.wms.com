@@ -37,12 +37,12 @@ const docHead = (c, title, right = '') => `<div class="doc-head">
 // Simple form in a pop-up. fields: [{name,label,value,type,options:[[v,l]],required,full,readonly}]
 // save(values): called while the pop-up is still open. If the server says no, its message shows inside the pop-up
 // and nothing typed is lost; the pop-up closes only when saving worked. Resolves the values (null when cancelled).
-function formModal({ title, fields, ok = 'Save', note = '', save }) {
+function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
   const input = (f) => f.options
     ? `<select class="input" name="${f.name}" ${f.required ? 'required' : ''}>${f.options.map(([v, l]) => opt(v, l, f.value)).join('')}</select>`
     : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>`
     : `<input class="input" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" ${f.required ? 'required' : ''} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} ${f.attrs || ''}>`;
-  return dialog({ title, ok, wide: true,
+  return dialog({ title, ok, wide: true, onOpen,
     body: `${note}<div class="form-grid">${fields.map((f) => `<label class="f ${f.full ? 'full' : ''}">${esc(f.label)}${input(f)}</label>`).join('')}</div>`,
     onOk: async (form) => {
       const v = Object.fromEntries(new FormData(form));
@@ -689,7 +689,7 @@ const ACTION_NAME = {
   SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',
   GL_MAPPING: 'Books account link changed', GL_SETTING: 'Books setting changed', INVOICE_CHANGED: 'Invoice changed', INVOICE_MATCHED: 'Invoice checked', INVOICE_RECORDED: 'Invoice recorded',
-  INVOICE_REMOVED: 'Invoice removed', INVOICE_UNMATCHED: 'Invoice check undone', ITEM_ADDED: 'Item added', ITEM_CHANGED: 'Item changed', ITEM_UNIT: 'Item unit changed',
+  INVOICE_REMOVED: 'Invoice removed', INVOICE_UNMATCHED: 'Invoice check undone', ITEM_ADDED: 'Item added', ITEM_CHANGED: 'Item changed', ITEM_UNIT: 'Item unit changed', ITEM_PHOTO: 'Item picture changed',
   JOURNAL_CREATED: 'Journal written', JOURNAL_POSTED: 'Journal posted', JOURNAL_RETURNED: 'Journal returned', JOURNAL_REVERSED: 'Journal reversed', JOURNAL_WITHDRAWN: 'Journal withdrawn',
   MAINT_ASSET_ADDED: 'Maintenance asset added', MAINT_ASSET_UPDATED: 'Maintenance asset changed', MAINT_ASSIGNED: 'Maintenance job assigned', MAINT_BILL_CHECKED: 'Maintenance bill checked',
   MAINT_BILL_UNCHECKED: 'Maintenance bill check undone', MAINT_CANCELLED: 'Maintenance job cancelled', MAINT_CLOSED: 'Maintenance job closed', MAINT_PAID_HOW: 'How a maintenance cost was paid', PETTY_RECOUNTED: 'Petty cash count worked out again', CASH_CLOSING_CHANGED: 'Changed till closing accepted', MAINT_COST: 'Maintenance cost entered',

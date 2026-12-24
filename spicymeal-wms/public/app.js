@@ -952,7 +952,7 @@ function renderOffline(retry) {
 }
 
 const head = (title, sub = '', actions = '') => `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row no-print">${actions}</div></div>`;
-const itemCell = (l) => `<div class="iname">${esc(l.item_name)}</div><div class="ar">${esc(l.item_name_ar || '')}</div>`;
+const itemCell = (l) => withPic(l, `<div class="iname">${esc(l.item_name)}</div><div class="ar">${esc(l.item_name_ar || '')}</div>`, '');
 
 // ───────────────────────── shared: order detail ─────────────────────────
 function lifecycle(o) {
@@ -1195,7 +1195,7 @@ async function DayOrderEditor(main, params, query) {
   const partHead = (p) => `<div class="cat src-head"><span>${srcTag(p.source.code, p.source.name)} ${esc(srcLabel(p.source.code, p.source.name))} items</span>
     ${p.order ? badge(p.order.status) : ''}<span class="muted">${p.editable ? (p.order?.status === 'SUBMITTED' ? 'Sent — you can still change it' : `Goes to the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager`) : esc(p.reason || '')}</span>${p.open_elsewhere && p.open_elsewhere.order_date < state.me.today ? ` <a class="btn sm" href="#/orders/${p.open_elsewhere.id}">Open that order</a>` : ''}</div>`;
   const row = (i, p) => `<div class="irow" data-id="${i.id}" data-src="${p.source.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
-    <div><div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div></div>
+    ${withPic(i, `<div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div>`)}
     ${p.editable ? `<div class="stepper"><button type="button" data-d="-1" aria-label="Less">−</button>
     <input class="qty" inputmode="numeric" pattern="[0-9]*" value="${q.get(i.id) || ''}" placeholder="0" aria-label="${esc(i.item_name)} quantity">
     <button type="button" data-d="1" aria-label="More">+</button></div>` : `<b class="num">${n0(q.get(i.id) || 0)}</b>`}</div>`;
@@ -1468,7 +1468,7 @@ async function Picking(main, _p, query) {
     ${st.parts.map(part).join('')}</div>`;
   const loadList = (pk) => `<details class="card-b" open><summary><b>${srcTag(pk.source_code, pk.source_name)} Load at the ${esc(srcLabel(pk.source_code, pk.source_name).toLowerCase())}</b>
       <span class="muted">${pk.sections.map(esc).join(' · ')}</span>${pk.loaded ? ' <span class="badge b-DISPATCHED">Loaded</span>' : ''}</summary><table class="t" style="margin-top:6px"><tbody>
-      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${esc(i.item_name)}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
+      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${withPic(i, esc(i.item_name), '')}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
   const used = p.drivers.filter((d) => d.stops.length);
   const sectionRow = (x) => {
     const one = x.driver_ids.length === 1 && !x.unassigned ? x.driver_ids[0] : null;
@@ -1785,7 +1785,7 @@ async function ItemLedger(main, { id }) {
       : t.reference_type === 'PRODUCTION' ? `<a href="#/production">Production #${t.reference_id}</a>`
         : KIND_LABEL[t.reference_type] ? esc(t.note || '') : `Count #${t.reference_id}`;
   main.innerHTML = head(`${esc(l.item.item_name)} <span class="code" style="font-size:15px">${esc(l.item.item_code)}</span>`, `<span class="ar">${esc(l.item.item_name_ar || '')}</span> · ${esc(l.item.category)}`, `<a class="btn" href="#/inventory">Back to inventory</a><a class="btn primary" href="#/quotes/new?item=${l.item.id}">Ask for a quotation</a>`) + `
-    <div class="stack"><div class="card card-b summary"><div><div class="k">Current stock</div><div class="v" style="font-size:28px">${n0(l.stock)}</div></div>
+    <div class="stack"><div class="card card-b summary"><div class="row nowrap" style="align-items:center;gap:12px">${itemPic(l.item)}<button class="btn no-print" id="ipic">${l.item.photo ? 'Change picture' : 'Add picture'}</button></div><div><div class="k">Current stock</div><div class="v" style="font-size:28px">${n0(l.stock)}</div></div>
       <div><div class="k">Transactions</div><div class="v">${l.transactions.length}</div></div>
       <div class="grow"></div>
       <div class="row no-print" style="align-items:flex-end"><label class="f">Unit<input class="input" id="unit" list="units" value="${esc(l.item.unit)}" maxlength="30" style="width:140px"></label>
@@ -1800,6 +1800,7 @@ async function ItemLedger(main, { id }) {
         <td class="num pos">${t.direction > 0 ? '+' + t.quantity : ''}</td><td class="num neg">${t.direction < 0 ? '−' + t.quantity : ''}</td>
         <td class="num"><b>${n0(t.balance)}</b></td><td class="muted">${esc(t.created_by_name)}</td><td class="muted">${esc(t.note || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No movements yet.</td></tr>'}
       </tbody></table></div></div></div>`;
+  $('#ipic', main).onclick = async () => { if (await editItemPicture(l.item)) router(); };
   $('#save-rl', main).onclick = (e) => busy(e.target, async () => {
     const r = await api('PUT', `/api/items/${l.item.id}/reorder`, { reorder_level: $('#rlevel', main).value.trim() });
     toast(r.reorder_level === null ? 'Reorder alert removed' : `Alert when stock ≤ ${r.reorder_level}`); router();
