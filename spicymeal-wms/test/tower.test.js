@@ -132,6 +132,29 @@ test('tower: when LazyWait fails, the failure is kept without its answer and the
   assert.equal(CT.live(db, cfo, { nowMs: T0 + 5 * MIN }).error, null);
 });
 
+test('tower: trucks: stops on the road from the first loaded section, late by minutes or by an earlier day, per car', () => {
+  const { db, cfo } = setup();
+  const at = (m) => new Date(T0 - m * MIN).toISOString(), day = '2026-12-24', [b1, b2, b3, b4] = db.prepare('SELECT id FROM branches ORDER BY id LIMIT 4').all().map((b) => b.id);
+  const [d1, d2] = db.prepare('SELECT id, name FROM drivers ORDER BY id LIMIT 2').all();
+  const order = (branch, status, date = day, wh = 1) => db.prepare(`INSERT INTO orders (branch_id, warehouse_id, order_date, status, created_by, created_at) VALUES (?,?,?,?,?,?)`).run(branch, wh, date, status, cfo.id, at(300)).lastInsertRowid;
+  const part = (o, section, driver, loaded, delivered) => db.prepare('INSERT INTO order_sections (order_id, section, driver_id, loaded_at, delivered_at) VALUES (?,?,?,?,?)').run(o, section, driver, loaded == null ? null : at(loaded), delivered == null ? null : at(delivered));
+  const late = order(b1, 'DISPATCHED'); part(late, 'Frozen', d1.id, 160, null); part(late, 'Dry', d2.id, 100, null);   // on the road 160 min: late
+  const fine = order(b2, 'DISPATCHED'); part(fine, 'Frozen', d1.id, 20, null);
+  const toLoad = order(b3, 'ASSIGNED'); part(toLoad, 'Frozen', d1.id, null, null);
+  const yesterday = order(b4, 'ACCEPTED', '2026-12-23'); part(yesterday, 'Dry', null, null, null);                      // from an earlier day, no car: late
+  const done = order(b2, 'RECEIVED', day, 2); part(done, 'Frozen', d2.id, 90, 50);
+  const dropped = order(b3, 'DISPATCHED', day, 2); part(dropped, 'Dry', d2.id, 70, 10);                                           // driver marked delivered, branch not yet
+  order(b1, 'RECEIVED', '2026-12-23');                                                                                     // an earlier day's finished order: not shown
+  const r = CT.trucks(db, cfo, { nowMs: T0 });
+  assert.deepEqual(r.stops.map((o) => [o.order_id, o.stage, o.level, o.minutes]), [[late, 'ON_THE_WAY', 'late', 160], [yesterday, 'NO_CAR', 'late', null], [fine, 'ON_THE_WAY', 'ok', 20], [toLoad, 'TO_LOAD', null, null]]);
+  assert.deepEqual(r.stops[0].cars, [d1.name, d2.name]);
+  assert.deepEqual(r.done.map((o) => [o.order_id, o.stage, o.minutes]), [[dropped, 'DELIVERED', 60], [done, 'RECEIVED', 40]]);
+  assert.deepEqual(r.total, { open: 4, on_road: 2, late: 2, watch: 0, to_load: 2, old: 1, done: 2 });
+  const c1 = r.cars.find((c) => c.driver_name === d1.name), none = r.cars.find((c) => !c.driver_name);
+  assert.deepEqual([c1.to_load, c1.on_road, c1.late, c1.oldest, c1.done, none.late], [1, 2, 1, 160, 0, 1]);
+  assert.throws(() => CT.trucks(db, { role: 'BRANCH' }), /Only the CFO/);
+});
+
 test('tower: notes and time limits; only the CFO and the administrator', async () => {
   const { server: srv, db } = createServer({ dbFile: ':memory:', timers: false });
   const { hashPassword } = require('../src/crypto');
@@ -150,7 +173,9 @@ test('tower: notes and time limits; only the CFO and the administrator', async (
     assert.equal((await call(cfo, 'POST', '/api/tower/orders/none/notes', { action: 'BRANCH' }))[0], 404);
     assert.equal((await call(cfo, 'POST', `/api/tower/orders/${o.order_ref}/notes`, { action: 'BRANCH', note: 'TEST note' }))[0], 200);
     assert.equal((await call(cfo, 'PUT', '/api/tower/settings', { own_watch: 90, own_late: 60, locate_watch: 30, locate_late: 45 }))[0], 400);
-    assert.equal((await call(cfo, 'PUT', '/api/tower/settings', { own_watch: 90, own_late: 100, locate_watch: 30, locate_late: 45 }))[0], 200);
+    assert.equal((await call(cfo, 'PUT', '/api/tower/settings', { own_watch: 90, own_late: 100, locate_watch: 30, locate_late: 45 }))[0], 200);   // truck limits keep their values
+    assert.equal((await call(cfo, 'PUT', '/api/tower/settings', { truck_watch: 200, truck_late: 150 }))[0], 400);
+    assert.deepEqual((await call(cfo, 'GET', '/api/tower/trucks'))[1].settings, { own_watch: 90, own_late: 100, locate_watch: 30, locate_late: 45, truck_watch: 90, truck_late: 150 });
     assert.equal((await call(cfo, 'GET', '/api/tower/results?from=2026-01-01&to=2026-12-01'))[0], 400);
   } finally { srv.close(); }
   const user = db.prepare("SELECT * FROM users WHERE role='CFO'").get();

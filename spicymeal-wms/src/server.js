@@ -827,6 +827,7 @@ route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.qu
 route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
 // Delivery Control Tower: the customer deliveries open now, and how long they took (src/tower.js)
 route('GET', '/api/tower', DRIVERS_SEE, ({ db, user }) => CT.live(db, user, { connected: LM.configured(process.env, db) }));
+route('GET', '/api/tower/trucks', DRIVERS_SEE, ({ db, user }) => CT.trucks(db, user));
 route('GET', '/api/tower/results', DRIVERS_SEE, ({ db, user, query }) => CT.results(db, user, query));
 route('POST', '/api/tower/orders/:ref/notes', DRIVERS_SEE, ({ db, user, params, body }) => CT.addNote(db, user, params.ref, body));
 route('PUT', '/api/tower/settings', DRIVERS_SEE, ({ db, user, body }) => CT.saveSettings(db, user, body));

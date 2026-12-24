@@ -586,6 +586,10 @@ Marketing → Menu Screens.
 - **Branches.** Late, open, the oldest, open orders with our drivers against the drivers registered in LazyWait, and money not collected yet.
 - **Results.** For up to 31 days, per branch and per hour: share on time, usual time, slowest 10%, never closed. Times are right to about
   5 minutes; when LazyWait was not read for a while, the time is left empty rather than guessed.
+- **Trucks tab:** our own cars from the warehouse and the factory to the branches (the orders module, nothing from LazyWait): every stop not
+  delivered yet, late ones first, the cars with what each still has to load and deliver, and the stops delivered today. A stop is on the
+  road from its first loaded section until the driver marks it delivered or the branch confirms receiving; late after 150 minutes on the
+  road (watch 90, both changeable), and always late when the order is from an earlier day.
 - **Privacy:** no customer or cashier name, phone or address is stored.
 
 ## Delivery Drivers (LazyWait), CFO and administrator

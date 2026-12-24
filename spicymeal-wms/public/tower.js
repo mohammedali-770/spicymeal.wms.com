@@ -1,7 +1,7 @@
 'use strict';
 /* SpicyMeal ERP — Delivery Control Tower: the customer deliveries open now across the branches (late ones first), and how long
    deliveries took. For the CFO and the administrator. The server reads LazyWait every 5 minutes (src/tower.js); this page
-   refreshes by itself. Customer deliveries only, not the warehouse trucks (those are in Drivers & Picking). */
+   refreshes by itself. The Trucks tab shows our own cars from the warehouse and the factory to the branches (the orders module). */
 
 const CT_WHO = { OWN: 'Our driver', LOCATE: 'Locate driver' };
 const CT_FROM = { CALL: 'Call centre', APP: 'Our app', TILL: 'Till', LOCATE: 'Locate app' };
@@ -12,9 +12,9 @@ const ctBadge = (l) => (l === 'late' ? '<span class="badge b-REJECTED">Late</spa
 const ctTile = (v, l, hot = '') => `<div class="card tile ${hot ? 'hot' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
 
 async function DeliveryTower(main, _p, q) {
-  const tab = q.tab === 'results' ? 'results' : 'live';
-  const tabs = `<div class="seg no-print">${[['live', 'Now'], ['results', 'Results']].map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/tower?${qs({ tab: k, branch: q.branch || '' })}">${l}</a>`).join('')}</div>`;
-  return tab === 'results' ? ctResults(main, q, tabs) : ctLive(main, q, tabs);
+  const tab = ['results', 'trucks'].includes(q.tab) ? q.tab : 'live';
+  const tabs = `<div class="seg no-print">${[['live', 'Now'], ['trucks', 'Trucks'], ['results', 'Results']].map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/tower?${qs({ tab: k, branch: q.branch || '' })}">${l}</a>`).join('')}</div>`;
+  return tab === 'results' ? ctResults(main, q, tabs) : tab === 'trucks' ? ctTrucks(main, tabs) : ctLive(main, q, tabs);
 }
 
 // ───────────────────────── now ─────────────────────────
@@ -59,11 +59,40 @@ async function ctDid(o) {
   if (v) { toast('Saved'); router(); }
 }
 async function ctSettings(s) {
-  const f = (name, label) => ({ name, label, type: 'number', value: s[name], required: true, attrs: 'min="5" max="240" step="1"' });
+  const f = (name, label) => ({ name, label, type: 'number', value: s[name], required: true, attrs: 'min="5" max="480" step="1"' });
   const v = await formModal({ title: 'Time limits', note: '<p>Minutes since the order was made. The results use the same limits.</p>',
-    fields: [f('own_watch', 'Our driver: watch after (minutes)'), f('own_late', 'Our driver: late after (minutes)'), f('locate_watch', 'Locate: watch after (minutes)'), f('locate_late', 'Locate: late after (minutes)')],
+    fields: [f('own_watch', 'Our driver: watch after (minutes)'), f('own_late', 'Our driver: late after (minutes)'), f('locate_watch', 'Locate: watch after (minutes)'), f('locate_late', 'Locate: late after (minutes)'),
+      f('truck_watch', 'Truck: watch after (minutes on the road)'), f('truck_late', 'Truck: late after (minutes on the road)')],
     save: (x) => api('PUT', '/api/tower/settings', x) });
   if (v) { toast('Saved'); router(); }
+}
+
+// ───────────────────────── trucks: warehouse and factory deliveries to the branches ─────────────────────────
+const CT_TRUCK = { NO_CAR: ['No car yet', 'b-REJECTED'], TO_LOAD: ['To load', 'b-ACCEPTED'], ON_THE_WAY: ['On the way', 'b-DISPATCHED'], DELIVERED: ['Delivered', 'b-DONE'], RECEIVED: ['Received', 'b-DONE'] };
+async function ctTrucks(main, tabs) {
+  const r = await GET('/api/tower/trucks'), s = r.settings, t = r.total;
+  const stage = (o) => `<span class="badge ${CT_TRUCK[o.stage][1]}">${CT_TRUCK[o.stage][0]}</span>`;
+  const cars = (o) => (o.cars.length ? o.cars.map((c) => `<span data-noi18n>${esc(c)}</span>`).join(' · ') : '<span class="muted">—</span>');
+  const parts = (o) => o.parts.map((p) => `<span class="badge ${p.delivered_at ? 'b-DONE' : p.loaded_at ? 'b-DISPATCHED' : ''}">${esc(p.section)}</span>`).join(' ');
+  const when = (o) => (o.since ? `<b>${ctMin(o.minutes)}</b><div class="muted" data-noi18n>${hhmm(o.since)}</div>` : o.old ? `<span class="muted">${fmtDate(o.order_date)}</span>` : '<span class="muted">—</span>');
+  const row = (o) => `<tr class="click ${o.level === 'late' ? 'flag' : ''}" data-href="#/orders/${o.order_id}"><td>${o.level ? ctBadge(o.level) : '<span class="badge">Not loaded</span>'}${o.old ? '<div class="muted">From an earlier day</div>' : ''}</td><td class="num">${when(o)}</td>
+    <td><b>${esc(o.branch_name)}</b><div class="muted">${srcTag(o.source_code, o.source_name)} <span data-noi18n>#${o.order_id}</span></div></td><td>${cars(o)}</td><td>${stage(o)}</td><td>${parts(o)}</td><td class="num" data-noi18n>${o.items}</td></tr>`;
+  main.innerHTML = head('Delivery Control Tower', 'Our trucks from the warehouse and the factory to the branches, today', `<button class="btn" id="ct-ref">Refresh</button><button class="btn" id="ct-set">Time limits</button>`) + tabs + `<div class="stack">
+    <div class="tiles">${ctTile(dtN(t.open), 'Stops still to deliver', t.open ? 'y' : '')}${ctTile(dtN(t.on_road), 'On the road now')}${ctTile(dtN(t.late), 'Late', t.late ? 'y' : '')}${ctTile(dtN(t.to_load), 'Not loaded yet')}${ctTile(dtN(t.done), 'Delivered today')}</div>
+    <div class="card"><div class="card-h"><h2>Stops still to deliver</h2></div>${t.open ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Status</th><th class="num">On the road</th><th>Branch</th><th>Car</th><th>Step</th><th>Sections</th><th class="num">Items</th></tr></thead>
+      <tbody>${r.stops.map(row).join('')}</tbody></table></div>` : '<div class="empty">Nothing on the road. Every order of today was delivered, or none was accepted yet.</div>'}</div>
+    <div class="card"><div class="card-h"><h2>Cars</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Car</th><th class="num">To load</th><th class="num">On the road</th><th class="num">Late</th><th class="num">Oldest</th><th class="num">Delivered today</th></tr></thead>
+      <tbody>${r.cars.map((c) => `<tr class="${c.late ? 'flag' : ''}"><td>${c.driver_name ? `<b data-noi18n>${esc(c.driver_name)}</b>` : '<span class="muted">No car yet</span>'}</td><td class="num">${dtN(c.to_load)}</td><td class="num">${dtN(c.on_road)}</td><td class="num ${c.late ? 'bad' : ''}">${dtN(c.late)}</td><td class="num">${ctMin(c.oldest)}</td><td class="num">${dtN(c.done)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No deliveries today</td></tr>'}</tbody></table></div></div>
+    ${r.done.length ? `<details class="card"><summary class="card-h"><h2>Delivered today</h2><span class="muted" data-noi18n>${r.done.length}</span></summary><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Car</th><th class="num">Loaded</th><th class="num">Took</th><th>Step</th></tr></thead>
+      <tbody>${r.done.map((o) => `<tr class="click" data-href="#/orders/${o.order_id}"><td><b>${esc(o.branch_name)}</b> ${srcTag(o.source_code, o.source_name)}</td><td>${cars(o)}</td><td class="num" data-noi18n>${o.since ? hhmm(o.since) : '—'}</td><td class="num">${ctMin(o.minutes)}</td><td>${stage(o)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    <div class="card card-b muted"><div><b>How to read this</b></div>
+      <div>A stop is on the road from the moment its first section is loaded until the driver marks it delivered or the branch confirms receiving. The warehouse and the factory load the same stop separately.</div>
+      <div><span>Late after:</span> <span data-noi18n>${s.truck_late}</span> <span>min on the road</span> · <span>Watch after:</span> <span data-noi18n>${s.truck_watch}</span> <span>min on the road</span></div>
+      <div>These are starting values: change them under Time limits. An order from an earlier day that was not delivered is always late.</div>
+      <div>The cars, loading and stop order are managed in Drivers &amp; Picking.</div></div></div>`;
+  $('#ct-ref', main).onclick = () => router();
+  $('#ct-set', main).onclick = () => ctSettings(s);
+  main.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href; });
 }
 
 // ───────────────────────── results ─────────────────────────

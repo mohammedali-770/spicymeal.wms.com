@@ -23,7 +23,7 @@ const APP_SHOW_MS = 90 * MIN;     // a prepaid order has no visible end: it leav
 const FLEET_EVERY_MS = 15 * MIN;
 const LOCK_MS = 70e3;             // longer than one call may live on Vercel
 const MAX_PAGES = 60, MAX_SINGLE = 15;
-const DEFAULTS = Object.freeze({ own_watch: 45, own_late: 75, locate_watch: 30, locate_late: 45 });
+const DEFAULTS = Object.freeze({ own_watch: 45, own_late: 75, locate_watch: 30, locate_late: 45, truck_watch: 90, truck_late: 150 });
 const ACTIONS = ['BRANCH', 'DRIVER', 'CUSTOMER', 'LOCATE', 'OTHER'];
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -273,17 +273,60 @@ function addNote(db, user, ref, body = {}) {
 }
 function saveSettings(db, user, body = {}) {
   seeOnly(user);
-  const s = {};
+  const before = settings(db), s = {};
   for (const k of Object.keys(DEFAULTS)) {
-    const v = Number(body[k]);
-    if (!Number.isInteger(v) || v < 5 || v > 240) throw bad('Minutes must be a whole number between 5 and 240');
+    const v = Number(body[k] ?? before[k]);
+    if (!Number.isInteger(v) || v < 5 || v > 480) throw bad('Minutes must be a whole number between 5 and 480');
     s[k] = v;
   }
-  if (s.own_watch >= s.own_late || s.locate_watch >= s.locate_late) throw bad('“Watch” must be shorter than “late”');
-  const before = settings(db);
+  if (s.own_watch >= s.own_late || s.locate_watch >= s.locate_late || s.truck_watch >= s.truck_late) throw bad('“Watch” must be shorter than “late”');
   setMeta(db, 'ct.settings', s);
   S.audit(db, user, 'CT_SETTINGS', 'app_meta', null, 'Delivery control tower: time limits changed', { before, after: s });
   return s;
 }
 
-module.exports = { DEFAULTS, mapOrder, store, due, pass, live, results, addNote, saveSettings, settings, bizDay };
+// ───────────────────────── trucks: the warehouse and factory deliveries to the branches ─────────────────────────
+// Our own cars, from the orders module (order_sections): one stop per order, with its sections, car, loading and delivery times.
+// A stop is "on the road" from the first section loaded until the branch receives the order or the driver marks every section
+// delivered. Limits (truck_watch / truck_late) are minutes on the road; an open order from an earlier day is always late.
+function trucks(db, user, { nowMs = Date.now() } = {}) {
+  seeOnly(user);
+  const s = settings(db), today = R.opDate(nowMs);   // the orders module works in calendar days, Riyadh
+  const rows = db.prepare(`SELECT s.order_id, s.section, s.driver_id, d.name AS driver_name, s.sequence, s.loaded_at, s.delivered_at,
+      o.status, o.order_date, o.dispatched_at, o.delivered_at AS received_at, w.code AS source_code, w.name AS source_name, b.branch_name,
+      (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id=o.id AND oi.accepted_quantity>0) AS items
+    FROM order_sections s JOIN orders o ON o.id=s.order_id JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id
+    LEFT JOIN drivers d ON d.id=s.driver_id
+    WHERE o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED') OR (o.status='RECEIVED' AND o.order_date=?)
+    ORDER BY o.id, s.section`).all(today);
+  const stops = new Map();
+  for (const r of rows) {
+    if (!stops.has(r.order_id)) stops.set(r.order_id, { order_id: r.order_id, order_date: r.order_date, branch_name: r.branch_name, source_code: r.source_code, source_name: r.source_name, status: r.status, received_at: r.received_at, items: Number(r.items), parts: [] });
+    stops.get(r.order_id).parts.push({ section: r.section, driver_id: r.driver_id, driver_name: r.driver_name, sequence: r.sequence, loaded_at: r.loaded_at, delivered_at: r.delivered_at });
+  }
+  const out = [...stops.values()].map((o) => {
+    const loaded = o.parts.map((p) => p.loaded_at).filter(Boolean).sort(), delivered = o.parts.map((p) => p.delivered_at).filter(Boolean).sort();
+    const stage = o.status === 'RECEIVED' ? 'RECEIVED' : o.parts.every((p) => p.delivered_at) ? 'DELIVERED' : loaded.length ? 'ON_THE_WAY' : o.parts.some((p) => p.driver_id) ? 'TO_LOAD' : 'NO_CAR';
+    const end = stage === 'RECEIVED' ? (delivered.length === o.parts.length ? delivered[delivered.length - 1] : o.received_at) : stage === 'DELIVERED' ? delivered[delivered.length - 1] : null;
+    const minutes = stage === 'ON_THE_WAY' ? Math.max(0, Math.floor((nowMs - Date.parse(loaded[0])) / MIN)) : end && loaded.length ? Math.max(0, Math.floor((Date.parse(end) - Date.parse(loaded[0])) / MIN)) : null;
+    const level = o.order_date < today && !['RECEIVED', 'DELIVERED'].includes(stage) ? 'late' : stage !== 'ON_THE_WAY' ? null : minutes >= s.truck_late ? 'late' : minutes >= s.truck_watch ? 'watch' : 'ok';
+    const cars = [...new Set(o.parts.map((p) => p.driver_name).filter(Boolean))].sort();
+    return { ...o, stage, since: loaded[0] || null, minutes, level, cars, old: o.order_date < today };
+  });
+  const open = out.filter((o) => !['RECEIVED', 'DELIVERED'].includes(o.stage)).sort((a, b) => (RANK[a.level] ?? 3) - (RANK[b.level] ?? 3) || (b.minutes ?? -1) - (a.minutes ?? -1) || a.order_date.localeCompare(b.order_date));
+  const done = out.filter((o) => ['RECEIVED', 'DELIVERED'].includes(o.stage)).sort((a, b) => String(b.since).localeCompare(String(a.since)));
+  const byCar = new Map();
+  for (const o of out) for (const name of o.cars.length ? o.cars : [null]) {
+    if (!byCar.has(name)) byCar.set(name, { driver_name: name, to_load: 0, on_road: 0, late: 0, done: 0, oldest: null });
+    const c = byCar.get(name);
+    if (o.stage === 'ON_THE_WAY') { c.on_road++; if (o.level === 'late') c.late++; if (c.oldest === null || o.minutes > c.oldest) c.oldest = o.minutes; }
+    else if (o.stage === 'TO_LOAD' || o.stage === 'NO_CAR') { c.to_load++; if (o.level === 'late') c.late++; }
+    else c.done++;
+  }
+  const cars = [...byCar.values()].sort((a, b) => b.late - a.late || b.on_road - a.on_road || b.to_load - a.to_load || String(a.driver_name).localeCompare(String(b.driver_name)));
+  return { now: iso(nowMs), today, settings: s, stops: open, done, cars,
+    total: { open: open.length, on_road: open.filter((o) => o.stage === 'ON_THE_WAY').length, late: open.filter((o) => o.level === 'late').length, watch: open.filter((o) => o.level === 'watch').length,
+      to_load: open.filter((o) => o.stage !== 'ON_THE_WAY').length, old: open.filter((o) => o.old).length, done: done.length } };
+}
+
+module.exports = { DEFAULTS, mapOrder, store, due, pass, live, results, trucks, addNote, saveSettings, settings, bizDay };
