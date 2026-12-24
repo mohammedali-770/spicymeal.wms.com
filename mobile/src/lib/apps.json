@@ -279,7 +279,8 @@
    ["#/sma-comps", "Comped Customers", "star"],
    ["#/sma-banners", "App Banners", "globe"],
    ["#/sma-push", "App Notifications", "bell"],
-   ["#/sma-loyalty", "App Loyalty", "star"]
+   ["#/sma-loyalty", "App Loyalty", "star"],
+   ["#/sma-staff", "App Staff", "users"]
   ]
  },
  "apps": [
@@ -526,7 +527,8 @@
     "sma-comps",
     "sma-banners",
     "sma-push",
-    "sma-loyalty"
+    "sma-loyalty",
+    "sma-staff"
    ]
   },
   {
@@ -561,6 +563,7 @@
   "App POS Link": "ربط التطبيق بالكاشير",
   "App Promo Codes": "رموز الخصم في التطبيق",
   "App Sales Report": "تقرير مبيعات التطبيق",
+  "App Staff": "موظفو التطبيق",
   "Applications": "التطبيقات",
   "Asset Register": "سجل الأصول",
   "Attendance Months": "أشهر الحضور",

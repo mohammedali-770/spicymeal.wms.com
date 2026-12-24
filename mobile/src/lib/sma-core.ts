@@ -4,11 +4,11 @@
 import type { NativeRoute } from './orders-core';
 
 export const SMA_SEE = ['ADMIN'];
-export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty';
+export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty' | 'staff';
 export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['pos', 'POS link'], ['branches', 'Branches'],
-  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty']];
+  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty'], ['staff', 'Staff']];
 const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches',
-  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty' };
+  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty', '#/sma-staff': 'staff' };
 
 export const SMA_STATUS: Record<string, string> = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
 export const SMA_TONE: Record<string, 'info' | 'warn' | 'ok' | 'bad'> = { received: 'info', preparing: 'warn', ready: 'warn', out_for_delivery: 'info', delivered: 'ok', cancelled: 'bad' };
@@ -107,4 +107,11 @@ export interface SmaLoyalty {
   stats: { members: number; points: number } | null;
   campaigns: { id: string; name_en: string; name_ar: string; multiplier: number; starts_at: string | null; ends_at: string | null; is_active: boolean; branch: SmaNamed; product: SmaNamed; category: SmaNamed }[];
 }
+type SmaPerson = { id: string; full_name: string | null; email: string | null; role: string };
+export interface SmaStaff {
+  office: (SmaPerson & { phone_number: string | null; mfa_confirmed?: boolean; verified_factors?: number; erp: boolean })[];
+  ops: (SmaPerson & { branch_id: string | null })[];
+  branches: { id: string; name_en: string; name_ar: string }[];
+}
+export const SMA_ROLE: Record<string, string> = { admin: 'Administrator', accountant: 'Accountant', customer: 'Customer (no staff role)', branch_staff: 'Branch account', call_center: 'Call centre account' };
 export interface SmaPush { active_devices: number; offers_on: number; recent: { id: string; kind: 'broadcast' | 'test'; created_at: string; targeted: number; sent: number; failed: number; title_en: string | null; title_ar: string | null }[] }

@@ -563,6 +563,15 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
+  `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
+  customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm
+  authenticator** (the app's `admin_pin_staff_factor`: a new admin or accountant has no authority until another
+  administrator confirms it; the ERP account can be that administrator). **Give someone an office role** finds an
+  existing app account (`admin_search_role_candidates`). **Branch and call-centre accounts** are created (a branch
+  account is tied to one branch), given a new password, or deleted through the app's own `staff-accounts` server
+  function. **Role changes** shows the app's last 50. The ERP account's own role cannot be changed from the ERP, and no
+  password is written to the ERP change log (`sma.staff_*`). The phone app shows the lists read-only.
 - **Step 4b, delivery-close requests and reference sheets** (`src/smadesk.js`). App Branches lists the branches'
   **Requests to close delivery** (sent from the app's console) with who asked, the reason and when the request runs
   out. **Close delivery** accepts it, for the time asked or another (30 minutes to 24 hours), and **Decline** needs a

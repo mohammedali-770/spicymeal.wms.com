@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -196,5 +196,27 @@ export function SmaLoyaltyTab() {
         value={`×${smaN(x.multiplier)}${x.is_active ? '' : ` · ${t('Switched off')}`}`} />)}
     </Card> : <Empty icon="star-outline" text={t('No campaigns.')} />}
     <T size="xs" muted>{t('To change loyalty, open App Loyalty on the website.')}</T>
+  </>;
+}
+
+export function SmaStaffTab() {
+  const { t, lang } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'staff'], queryFn: () => api<SmaStaff>('GET', '/api/sma/staff') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data;
+  const who = (p: { full_name: string | null; email: string | null }) => p.full_name || p.email || '—';
+  const branch = (id: string | null) => { const b = d.branches.find((x) => x.id === id); return b ? ((lang === 'ar' && b.name_ar) || b.name_en) : '—'; };
+  return <>
+    <Card title={t('Administrators and accountants')}>
+      {d.office.length ? d.office.map((p) => <Line key={p.id} label={`${who(p)}${p.erp ? ` · ${t('ERP account')}` : ''}`}
+        value={`${t(SMA_ROLE[p.role] ?? p.role)} · ${t(p.mfa_confirmed ? 'Authenticator confirmed' : p.verified_factors ? 'Authenticator not confirmed' : 'No authenticator yet')}`} />)
+        : <T muted>{t('No administrators or accountants.')}</T>}
+    </Card>
+    <Card title={t('Branch and call-centre accounts')}>
+      {d.ops.length ? d.ops.map((a) => <Line key={a.id} label={who(a)} value={a.role === 'branch_staff' ? `${t('Branch account')} · ${branch(a.branch_id)}` : t('Call centre account')} />)
+        : <T muted>{t('No branch or call-centre accounts.')}</T>}
+    </Card>
+    <T size="xs" muted>{t('To change staff, open App Staff on the website.')}</T>
   </>;
 }

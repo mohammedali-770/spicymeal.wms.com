@@ -88,6 +88,16 @@ H("sma-loyalty", "ADMIN", {
   ],
   tips: [SMA_NOTE, ["Turning on expiry resets every customer's points to zero on each reset date: tell customers first. Every change is written to the change log.", "تفعيل انتهاء الصلاحية يصفّر نقاط كل عميل في كل تاريخ تصفير: أبلغ العملاء أولًا. كل تغيير يُسجَّل في سجل التغييرات."]],
 });
+H("sma-staff", "ADMIN", {
+  title: ["App Staff", "موظفو التطبيق"],
+  what: ["Who can use the customer app's console: administrators, accountants, branch accounts and call-centre accounts.", "من يستطيع استخدام لوحة تطبيق العملاء: المدراء والمحاسبون وحسابات الفروع ومركز الاتصال."],
+  steps: [
+    ["To make someone an administrator or accountant, find their app account under **Give someone an office role**, press **Change role** and write a reason.", "لجعل شخص مديرًا أو محاسبًا، ابحث عن حسابه في التطبيق تحت **امنح شخصًا دورًا إداريًا**، واضغط **تغيير الدور** واكتب السبب."],
+    ["A new administrator or accountant sets up an authenticator app. After checking with them, press **Confirm authenticator**: only then does their role work.", "يُعدّ المدير أو المحاسب الجديد تطبيق مصادقة. بعد التحقق منه اضغط **تأكيد تطبيق المصادقة**: عندها فقط يبدأ دوره بالعمل."],
+    ["**Add an account** creates a branch or call-centre account. **Make one** gives a strong password: copy it and hand it over. **New password** and **Delete** manage these accounts.", "**أضف حسابًا** ينشئ حساب فرع أو مركز اتصال. **أنشئ واحدة** تعطي كلمة مرور قوية: انسخها وسلّمها. **كلمة المرور الجديدة** و**احذف** لإدارة هذه الحسابات."]
+  ],
+  tips: [SMA_NOTE, ["The ERP account's own role cannot be changed here. Passwords are never kept in the ERP's change log.", "لا يمكن تغيير دور حساب النظام نفسه هنا. ولا تُحفظ كلمات المرور في سجل تغييرات النظام."]],
+});
 H("sma-comps", "ADMIN", {
   title: ["Comped Customers", "عملاء الضيافة"],
   what: ["Customers whose app orders are free (hospitality).", "العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)."],

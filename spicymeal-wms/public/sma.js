@@ -964,3 +964,99 @@ function smaRefsWire(main, refs, bid, reload) {
     });
   }
 }
+
+// ───────────────────────── Staff ─────────────────────────
+const SMA_ROLES = { admin: 'Administrator', accountant: 'Accountant', customer: 'Customer (no staff role)', branch_staff: 'Branch account', call_center: 'Call centre account' };
+const smaRole = (r) => tr(SMA_ROLES[r] || r);
+const smaWho = (p) => `<span data-noi18n dir="auto"><b>${esc(p.full_name || p.email || p.sign_in_email || p.phone_number || '—')}</b></span><div class="muted" data-noi18n dir="ltr" style="text-align:start">${esc([p.email || p.sign_in_email, p.phone_number].filter(Boolean).join(' · '))}</div>`;
+/** A random password the person can copy and hand over (letters and digits, no look-alikes). */
+function smaMakePassword(n = 16) {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', a = new Uint32Array(n);
+  crypto.getRandomValues(a);
+  return Array.from(a, (x) => abc[x % abc.length]).join('');
+}
+const smaPasswordField = (min) => `<label class="f">Password<span class="row" style="gap:6px"><input class="input grow" name="password" required minlength="${min}" maxlength="200" autocomplete="new-password" dir="ltr" data-noi18n>
+  <button class="btn" type="button" data-makepw>Make one</button></span></label><p class="muted"><span>At least</span> <span data-noi18n>${min}</span> <span>characters. Copy it now and hand it over: it is not shown again.</span></p>`;
+const smaWirePassword = (fm) => { const b = $('[data-makepw]', fm); if (b) b.onclick = () => { $('[name=password]', fm).value = smaMakePassword(); }; };
+
+async function SmaStaff(main) {
+  const st = await smaReady(main, 'App Staff');
+  if (!st) return;
+  if (!st.can_edit) { main.innerHTML = head('App Staff') + smaNoEdit; return; }
+  const d = await GET('/api/sma/staff');
+  const done = () => SmaStaff(main);
+  const bname = (bid) => { const b = d.branches.find((x) => x.id === bid); return b ? smaName(b) : '—'; };
+  const mfa = (p) => (p.mfa_confirmed ? '<span class="badge b-RECEIVED">Authenticator confirmed</span>'
+    : !p.verified_factors ? '<span class="badge b-SUBMITTED">No authenticator yet</span>' : '<span class="badge b-SUBMITTED">Authenticator not confirmed</span>');
+  main.innerHTML = head('App Staff', 'Who can use the customer app\'s console: administrators, accountants, branch and call-centre accounts')
+    + `<div class="card"><div class="card-h"><h2>Administrators and accountants</h2></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Person</th><th>Role</th><th>Authenticator</th><th class="no-print"></th></tr></thead><tbody>
+      ${d.office.map((p) => `<tr><td>${smaWho(p)}</td><td>${esc(smaRole(p.role))}${p.erp ? ' <span class="badge b-DRAFT">ERP account</span>' : ''}</td><td>${mfa(p)}</td>
+        <td class="no-print nowrap">${p.erp ? '' : `${p.mfa_confirmed === false && p.verified_factors === 1 ? `<button class="btn sm primary" data-pin="${esc(p.id)}">Confirm authenticator</button> ` : ''}<button class="btn sm" data-role="${esc(p.id)}">Change role</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No administrators or accountants.</td></tr>'}</tbody></table></div>
+      <p class="muted" style="padding:8px 12px">A new administrator or accountant has no access until they set up an authenticator app and another administrator confirms it here.</p></div>
+    <div class="card card-b"><h2>Give someone an office role</h2>
+      <p class="muted">The person needs an app account first (they sign up in the app). Find them by name, email or phone.</p>
+      <form class="row" style="gap:8px" data-find><input class="input" type="search" name="q" minlength="2" maxlength="100" placeholder="${esc(tr('Name, email or phone'))}" style="max-width:320px" required><button class="btn" type="submit">Find</button></form>
+      <div data-found></div></div>
+    <div class="card"><div class="card-h"><h2>Branch and call-centre accounts</h2><button class="btn" data-addops>Add an account</button></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Person</th><th>Kind</th><th>Branch</th><th class="no-print"></th></tr></thead><tbody>
+      ${d.ops.map((a) => `<tr><td>${smaWho(a)}</td><td>${esc(smaRole(a.role))}</td><td data-noi18n dir="auto">${a.role === 'branch_staff' ? esc(bname(a.branch_id)) : '—'}</td>
+        <td class="no-print nowrap"><button class="btn sm" data-pw="${esc(a.id)}">New password</button> <button class="btn sm danger" data-delops="${esc(a.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No branch or call-centre accounts.</td></tr>'}</tbody></table></div>
+      <p class="muted" style="padding:8px 12px">A branch account sees only its own branch in the app's console. A call-centre account handles every branch's delivery requests.</p></div>
+    <div class="card"><div class="card-h"><h2>Role changes</h2></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>Person</th><th>Change</th><th>Reason</th><th>By</th></tr></thead><tbody>
+      ${d.audit.map((x) => `<tr><td class="nowrap" data-noi18n>${smaTime(x.changed_at)}</td><td data-noi18n dir="auto">${esc(x.target_name || x.target_email || x.target_phone || '—')}</td>
+        <td>${esc(smaRole(x.old_role))} → ${esc(smaRole(x.new_role))}</td><td data-noi18n dir="auto">${esc(x.reason || '')}</td><td data-noi18n dir="auto">${esc(x.changed_by_name || x.changed_by_email || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No role changes yet.</td></tr>'}</tbody></table></div></div>`;
+
+  const roleForm = (p) => dialog({ title: `${tr('Change role')}: ${p.full_name || p.email || p.phone_number || ''}`, rawTitle: true, ok: 'Change role', okClass: 'danger',
+    body: `<label class="f">New role<select class="input" name="role">${['admin', 'accountant', 'customer'].map((r) => `<option value="${r}" ${r === p.role ? 'selected' : ''}>${esc(smaRole(r))}</option>`).join('')}</select></label>
+      <label class="f">Reason (kept in the app's record)<input class="input" name="reason" required minlength="3" maxlength="500" dir="auto"></label>
+      <p class="muted">An administrator can change everything in the app, including payments and other people's access.</p>`,
+    onOk: async (fm) => { await api('POST', `/api/sma/staff/${encodeURIComponent(p.id)}/role`, Object.fromEntries(new FormData(fm))); return true; } })
+    .then((ok) => { if (ok === true) { toast(tr('Saved in the app')); done(); } });
+  for (const b of $$('[data-role]', main)) b.onclick = () => roleForm(d.office.find((p) => p.id === b.dataset.role));
+  for (const b of $$('[data-pin]', main)) {
+    b.onclick = () => {
+      const p = d.office.find((x) => x.id === b.dataset.pin);
+      dialog({ title: `${tr('Confirm authenticator')}: ${p.full_name || p.email || ''}`, rawTitle: true, ok: 'Confirm authenticator',
+        body: `<p>${esc(tr('Confirm only after checking with the person that they set up this authenticator themselves. From then on their role works.'))}</p>
+          <label class="f">Reason (kept in the app's record)<input class="input" name="reason" required minlength="3" maxlength="500" dir="auto"></label>`,
+        onOk: async (fm) => { await api('POST', `/api/sma/staff/${encodeURIComponent(p.id)}/confirm-authenticator`, Object.fromEntries(new FormData(fm))); return true; } })
+        .then((ok) => { if (ok === true) { toast(tr('Saved in the app')); done(); } });
+    };
+  }
+  const find = $('[data-find]', main), found = $('[data-found]', main);
+  find.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('[type=submit]', find), async () => {
+      const rows = await GET(`/api/sma/staff/search?q=${encodeURIComponent(find.q.value.trim())}`);
+      found.innerHTML = rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Person</th><th>Role now</th><th class="no-print"></th></tr></thead><tbody>
+        ${rows.map((p) => `<tr><td>${smaWho(p)}</td><td>${esc(smaRole(p.role))}</td><td class="no-print">${p.erp || p.role === 'branch_staff' || p.role === 'call_center' ? '' : `<button class="btn sm" data-give="${esc(p.id)}">Change role</button>`}</td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="muted">${esc(tr('No account found.'))}</p>`;
+      for (const b of $$('[data-give]', found)) b.onclick = () => roleForm(rows.find((p) => p.id === b.dataset.give));
+    });
+  };
+  $('[data-addops]', main).onclick = () => dialog({ title: 'Add a branch or call-centre account', ok: 'Create the account',
+    body: `<label class="f">Kind<select class="input" name="role"><option value="branch_staff">${esc(smaRole('branch_staff'))}</option><option value="call_center">${esc(smaRole('call_center'))}</option></select></label>
+      <label class="f" data-br>Branch<select class="input" name="branch_id">${d.branches.map((b) => `<option value="${esc(b.id)}">${esc(smaName(b))}</option>`).join('')}</select></label>
+      ${smaField('Name', 'full_name', '', 'maxlength="120" dir="auto"')}${smaField('Email (they sign in with it)', 'email', '', 'type="email" required maxlength="200" dir="ltr"')}
+      ${smaPasswordField(d.min_password)}`,
+    onOpen: (fm) => { smaWirePassword(fm); const sync = () => { $('[data-br]', fm).hidden = fm.role.value !== 'branch_staff'; }; fm.role.onchange = sync; sync(); },
+    onOk: async (fm) => { await api('POST', '/api/sma/staff', Object.fromEntries(new FormData(fm))); return true; } })
+    .then((ok) => { if (ok === true) { toast(tr('Account created in the app')); done(); } });
+  for (const b of $$('[data-pw]', main)) {
+    b.onclick = () => {
+      const a = d.ops.find((x) => x.id === b.dataset.pw);
+      dialog({ title: `${tr('New password')}: ${a.full_name || a.email}`, rawTitle: true, ok: 'Save the password', body: smaPasswordField(d.min_password), onOpen: smaWirePassword,
+        onOk: async (fm) => { await api('POST', `/api/sma/staff/${encodeURIComponent(a.id)}/password`, Object.fromEntries(new FormData(fm))); return true; } })
+        .then((ok) => { if (ok === true) toast(tr('Password changed in the app')); });
+    };
+  }
+  for (const b of $$('[data-delops]', main)) {
+    b.onclick = async () => {
+      const a = d.ops.find((x) => x.id === b.dataset.delops);
+      if (!await modal({ title: `${tr('Delete this account?')}`, body: `<p data-noi18n dir="auto"><b>${esc(a.full_name || a.email)}</b></p><p>${esc(tr('They can no longer sign in to the app\'s console. This cannot be undone.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
+      await busy(b, async () => { await api('DELETE', `/api/sma/staff/${encodeURIComponent(a.id)}`); toast(tr('Deleted in the app')); done(); });
+    };
+  }
+}
