@@ -574,7 +574,7 @@ built in steps.
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm
   authenticator** (the app's `admin_pin_staff_factor`: a new admin or accountant has no authority until another
   administrator confirms it; the ERP account can be that administrator). **Give someone an office role** finds an
-  existing app account (`admin_search_role_candidates`). **Branch and call-centre accounts** are created (a branch
+  existing app account (`admin_search_role_candidates`). **Branch accounts** are created (a branch
   account is tied to one branch), given a new password, or deleted through the app's own `staff-accounts` server
   function. **Role changes** shows the app's last 50. The ERP account's own role cannot be changed from the ERP, and no
   password is written to the ERP change log (`sma.staff_*`). The phone app shows the lists read-only.

@@ -26,7 +26,7 @@ const SUB: Record<SmaTab, string> = {
   push: 'Offers sent to customers’ phones',
   loyalty: 'Points customers earn on app orders and spend at checkout',
   health: 'Is the customer app working? Each part of it, what needs attention, and order problems',
-  staff: 'Who can use the customer app\'s console: administrators, accountants, branch and call-centre accounts',
+  staff: 'Who can use the customer app\'s console: administrators, accountants and branch accounts',
 };
 
 export default function SpicyMealApp() {

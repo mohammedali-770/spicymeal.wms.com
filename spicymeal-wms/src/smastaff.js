@@ -4,7 +4,7 @@
 //  - office roles (admin, accountant) are given to or taken from an EXISTING app account, with a reason, through the
 //    app's admin_set_user_role. A new admin or accountant has no authority until another administrator confirms their
 //    authenticator (admin_pin_staff_factor); the ERP account can be that other administrator.
-//  - branch and call-centre accounts are created, given a new password, or deleted through the app's own
+//  - branch accounts are created, given a new password, or deleted through the app's own
 //    "staff-accounts" server function (the same one the console uses).
 // Everything runs as the app's ERP account (src/smaadmin.js), so the app's checks apply; every change is in the ERP
 // change log. Passwords are never logged or returned.
@@ -16,7 +16,7 @@ const { SmaError } = SC;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OFFICE_ROLES = ['customer', 'accountant', 'admin'];
-const OPS_ROLES = ['branch_staff', 'call_center'];
+const OPS_ROLES = ['branch_staff']; // call-centre accounts are not managed from the ERP (Mohammed, 24 Dec)
 const MIN_PASSWORD = 12; // the app's own minimum (staff-accounts/guards.ts)
 
 const id = (v, what) => { if (!UUID.test(String(v || ''))) throw new SmaError(400, `Choose a valid ${what}`); return String(v).toLowerCase(); }; // what: account, branch
@@ -37,7 +37,7 @@ const password = (v) => {
 const erpEmail = (env = process.env) => String(env.SMA_ERP_EMAIL || '').trim().toLowerCase();
 const isErp = (p, me) => !!me && [p.email, p.sign_in_email].some((e) => String(e || '').toLowerCase() === me);
 
-/** Office staff (admins and accountants), branch and call-centre accounts, the branches, and the last role changes. */
+/** Office staff (admins and accountants), branch accounts, the branches, and the last role changes. */
 async function overview(s = A.fromEnv(), c = SC.fromEnv(), env = process.env) {
   const me = erpEmail(env);
   const [office, ops, audit, branches] = await Promise.all([
@@ -49,7 +49,7 @@ async function overview(s = A.fromEnv(), c = SC.fromEnv(), env = process.env) {
   return {
     office: (office || []).map((p) => ({ id: p.id, full_name: p.full_name, email: p.email, sign_in_email: p.sign_in_email, phone_number: p.phone_number, role: p.role,
       mfa_confirmed: p.mfa_confirmed, verified_factors: p.verified_factors, erp: isErp(p, me) })),
-    ops: (ops?.accounts || []).map((a) => ({ id: a.id, full_name: a.fullName, email: a.email, role: a.role, branch_id: a.branchId })),
+    ops: (ops?.accounts || []).filter((a) => a.role === 'branch_staff').map((a) => ({ id: a.id, full_name: a.fullName, email: a.email, role: a.role, branch_id: a.branchId })),
     audit: audit || [],
     branches,
     min_password: MIN_PASSWORD,
@@ -91,18 +91,18 @@ async function confirmAuthenticator(db, user, userId, body, s = A.fromEnv()) {
   return out ?? { ok: true };
 }
 
-/** Creates a branch or call-centre account. A branch account is tied to one branch. */
+/** Creates a branch account, tied to one branch. */
 async function createOps(db, user, body, s = A.fromEnv()) {
   const email = String(body.email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new SmaError(400, 'Enter a valid email address');
-  const role = String(body.role || '');
-  if (!OPS_ROLES.includes(role)) throw new SmaError(400, 'Choose branch or call centre');
-  const branchId = role === 'branch_staff' ? id(body.branch_id, 'branch') : '';
+  const role = String(body.role || 'branch_staff');
+  if (!OPS_ROLES.includes(role)) throw new SmaError(400, 'Only branch accounts can be added here');
+  const branchId = id(body.branch_id, 'branch');
   const fullName = String(body.full_name || '').trim();
   if (fullName.length > 120) throw new SmaError(400, 'Too long (120 characters at most)');
   const pw = password(body.password);
   const out = await s.fn('staff-accounts', { action: 'create', email, password: pw, fullName, role, branchId, reason: 'Created from the ERP' });
-  log(db, user, 'sma.staff_create', `App ${role === 'branch_staff' ? 'branch' : 'call-centre'} account created: ${email}`, { user_id: out?.id, email, role, branch_id: branchId || null });
+  log(db, user, 'sma.staff_create', `App branch account created: ${email}`, { user_id: out?.id, email, role, branch_id: branchId || null });
   return { id: out?.id, email, role, branch_id: branchId || null };
 }
 

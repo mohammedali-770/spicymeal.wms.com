@@ -1405,11 +1405,11 @@ H("sma-loyalty", "ADMIN", {
 });
 H("sma-staff", "ADMIN", {
   title: ["App Staff","موظفو التطبيق"],
-  what: ["Who can use the customer app's console: administrators, accountants, branch accounts and call-centre accounts.","من يستطيع استخدام لوحة تطبيق العملاء: المدراء والمحاسبون وحسابات الفروع ومركز الاتصال."],
+  what: ["Who can use the customer app's console: administrators, accountants and branch accounts.","من يستطيع استخدام لوحة تطبيق العملاء: المسؤولون والمحاسبون وحسابات الفروع."],
   steps: [
     ["To make someone an administrator or accountant, find their app account under **Give someone an office role**, press **Change role** and write a reason.","لجعل شخص مديرًا أو محاسبًا، ابحث عن حسابه في التطبيق تحت **امنح شخصًا دورًا إداريًا**، واضغط **تغيير الدور** واكتب السبب."],
     ["A new administrator or accountant sets up an authenticator app. After checking with them, press **Confirm authenticator**: only then does their role work.","يُعدّ المدير أو المحاسب الجديد تطبيق مصادقة. بعد التحقق منه اضغط **تأكيد تطبيق المصادقة**: عندها فقط يبدأ دوره بالعمل."],
-    ["**Add an account** creates a branch or call-centre account. **Make one** gives a strong password: copy it and hand it over. **New password** and **Delete** manage these accounts.","**أضف حسابًا** ينشئ حساب فرع أو مركز اتصال. **أنشئ واحدة** تعطي كلمة مرور قوية: انسخها وسلّمها. **كلمة المرور الجديدة** و**احذف** لإدارة هذه الحسابات."]
+    ["**Add an account** creates a branch account. **Make one** gives a strong password: copy it and hand it over. **New password** and **Delete** manage these accounts.","**أضف حسابًا** ينشئ حساب فرع. **أنشئ واحدة** تعطي كلمة مرور قوية: انسخها وسلّمها. **كلمة المرور الجديدة** و**احذف** لإدارة هذه الحسابات."]
   ],
   tips: [
     ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
