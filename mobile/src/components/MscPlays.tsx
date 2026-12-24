@@ -16,6 +16,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { MS_BY, msHours, msPlayedOpen, msPlayedWhat, type MsPlayBy, type MsPlayed, type MsPlays } from '@/lib/msc-core';
 import { useSession } from '@/lib/session';
+import { num } from '@/lib/si-core';
 import { addDays } from '@/lib/stock-core';
 import { color, space } from '@/lib/theme';
 
@@ -34,7 +35,7 @@ function useWhat() {
 function Figures({ r }: { r: MsPlayed }) {
   const { t } = useSession();
   return <>
-    <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Times shown')}</T><T size="sm" weight="600">{String(r.plays)}</T></View>
+    <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Times shown')}</T><T size="sm" weight="600">{num(r.plays)}</T></View>
     <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Time on screen (hours:minutes)')}</T><T size="sm" weight="600">{msHours(r.seconds)}</T></View>
   </>;
 }
@@ -57,7 +58,7 @@ export function MscPlays() {
     </Card>
     {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : <>
       <Stats>
-        <Stat value={String(r.data.total.plays)} label={t('Times shown')} hot />
+        <Stat value={num(r.data.total.plays)} label={t('Times shown')} hot />
         <Stat value={msHours(r.data.total.seconds)} label={t('Time on screen (hours:minutes)')} />
         <Stat value={String(r.data.total.screens)} label={t('Screens that reported')} />
       </Stats>
