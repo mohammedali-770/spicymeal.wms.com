@@ -1070,6 +1070,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator. Any role can be
   given here, including HR Manager, except drivers (added by the warehouse manager under Drivers) and employee
   self-service logins (given by HR from the person's file).
+- **View as another user.** On a user's row the administrator presses View as and sees the ERP with that user's
+  applications and screens, on the website or the phone app, in that one sign-in only. A bar over every screen says whom
+  they view and holds Stop viewing. The server refuses every change until then, and takes back anything a screen writes
+  while it opens (a message marked as read, for example). Email stays closed. Messages, notifications, the calendar and
+  the staff pages stay the administrator's own, so pay and personal files an administrator may not open stay closed. It is
+  not offered for administrators and menu screens. Starting and stopping are written in the change log
+  (`src/viewas.js`, `sessions.view_user_id`).
 - **Demo accounts.** For an app store reviewer: under Users, open an employee's login and set Demo account to Yes. A demo
   account sees, messages and invites only other demo accounts, and real staff never see it in their lists. Its requests
   reach HR's screens but send no notification, and any phone it uses can clock in. Only employee logins can be demo accounts,

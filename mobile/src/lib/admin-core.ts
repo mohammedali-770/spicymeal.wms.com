@@ -53,6 +53,8 @@ export function adminRoute(href: string, role: string | undefined): NativeRoute 
 // A user's status, as words to translate and a badge tone
 export const userStatus = (u: Pick<AdminUser, 'active' | 'must_change_password'>): [string, 'plain' | 'warn' | 'ok'] =>
   (!u.active ? ['Switched off', 'plain'] : u.must_change_password ? ['Has not chosen a password', 'warn'] : ['Active', 'ok']);
+// View as: not for an administrator (sees everything already), a menu screen (has no pages) or someone switched off.
+export const canViewAs = (u: Pick<AdminUser, 'active' | 'role'>) => !!u.active && !['ADMIN', 'SCREEN'].includes(u.role);
 // Search a list by any of the given words (name, username, code…)
 export const matches = (q: string, ...words: (string | null | undefined)[]) => !q.trim() || words.filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase());
 

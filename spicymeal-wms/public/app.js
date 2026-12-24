@@ -107,6 +107,7 @@ const ICON = {
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M22 21c0-3-2-5.2-5-5.8"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -765,6 +766,11 @@ const PAGE_LABEL = { notifications: 'Notifications', account: 'Password', help: 
 /** The frame of every screen: the bar at the top (logo, the open application, where you are, search,
     notifications, help, language, your account) and, under it, the application's screens as tabs.
     There is no side bar. The menus and the tab row themselves are in launcher.js. */
+// View as: the bar over every screen while an administrator looks at the ERP as another user (src/viewas.js).
+const viewBar = (v) => (!v ? '' : `<div class="viewbar" role="region" aria-label="Viewing as another user">${icon('eye')}<div class="viewbar-t"><b><span>Viewing as</span> <span data-noi18n>${esc(v.name)}</span></b><small><span>${v.role === 'WAREHOUSE_MANAGER' ? 'Manager' : esc(ROLE_LABEL[v.role] || v.role)}</span> · <span>Nothing can be changed</span></small></div><button type="button" class="btn sm" id="view-stop">Stop viewing</button></div>`);
+// The whole page is loaded again, so nothing read as one user is left on the screens of the other.
+function switchView(hash) { history.scrollRestoration = 'manual'; history.replaceState(null, '', hash); location.reload(); }
+
 function renderShell(path) {
   const me = state.me;
   const nav = navFor(me);
@@ -775,6 +781,7 @@ function renderShell(path) {
     $('#app').innerHTML = `<div class="shell">
       <button type="button" class="skip" id="skip">Skip to content</button>
       <header class="hud" id="hud">
+        ${viewBar(me.viewing)}
         <a class="hud-logo" href="#/panel" title="All applications" aria-label="All applications"><span class="hud-mark"><img src="/logo.png" alt=""></span><span class="hud-word" data-noi18n>SpicyMeal<small>ERP</small></span></a>
         <button type="button" class="hud-app" id="app-btn" aria-haspopup="menu" aria-expanded="false" title="Change application" hidden></button>
         <nav class="hud-crumb" id="crumb" aria-label="Where you are"></nav>
@@ -791,6 +798,8 @@ function renderShell(path) {
     </div>`;
     const out = async () => { clearInterval(cm.timer); await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; state.items = null; state.sources = null; state.mmeta = null; cm.reorder = null; location.hash = ''; window.fxIntroReset?.(); renderLogin(); };
     $('#logout').onclick = out;
+    document.body.classList.toggle('viewing', !!me.viewing);
+    if (me.viewing) $('#view-stop').onclick = (e) => busy(e.target, async () => { try { await api('POST', '/api/view-as/stop', {}); switchView('#/users'); } catch (err) { toast(err.message, true); } });
     $('#me-btn').onclick = (e) => { e.stopPropagation(); meMenu(); };
     $('#app-btn').onclick = () => appMenu();
     commsShell();
