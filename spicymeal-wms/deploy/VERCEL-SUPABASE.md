@@ -100,6 +100,22 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 
 Without these the Spicy Meal App screens stay view only.
 
+## Menu screens file storage
+
+The pictures and videos of the menu screens can be kept in Supabase Storage instead of the database, so the TVs download
+them straight from Supabase and videos pass through neither Postgres nor the Vercel function. Set, on the server only
+(never in code), for Production:
+
+- `MS_STORAGE_URL`: the ERP project's own address, `https://<ref>.supabase.co` (Supabase → Project Settings → Data API).
+- `MS_STORAGE_KEY`: a secret key of that project (Supabase → Project Settings → API keys → secret key, or the legacy
+  `service_role` key). Mark it sensitive.
+- `MS_STORAGE_BUCKET` (optional): the bucket's name; `menu-screens` when left out.
+
+Then deploy. The server makes the bucket itself, private, the first time a file is uploaded; nothing has to be created in
+Supabase by hand. Without the two settings nothing changes: files stay in the `file_store` table. Files uploaded before
+the settings were added stay where they are and keep playing; new uploads go to the storage. If the settings are
+removed later, files kept in the storage cannot be read until they are back.
+
 ## AI (Claude)
 
 The AI features (Daily Brief, reading receipts, email helper, Ask the ERP) call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
