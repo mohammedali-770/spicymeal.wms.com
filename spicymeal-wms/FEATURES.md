@@ -237,6 +237,15 @@ Each person has their own login and sees only the applications and screens their
   orders, net, VAT, gross, refunds and voids, split by how it was paid (cash, Geidea, Locate, online card,
   coupons), where the order came from (till, call centre, Locate app, online) and order type (pickup, delivery,
   dine in, delivery by our own drivers), with a day-by-day table. The CFO can change the groups in Setup.
+- **Locate Invoices (accounts, CFO, administrator).** Upload the monthly invoices of the Locate delivery app, one PDF
+  per branch, many at once. The server reads the figures from the PDF (one that can't be read is typed in) and shows
+  each charge as a share of sales before VAT: sales commission, commission on paid orders, delivery offers, other
+  charges, and all of them together, by branch and month by month, with Excel export. It marks as overcharged what the
+  invoice or the agreed deal proves (a rate above the deal, a commission worked out wrongly or on too large an amount,
+  delivery offers above the agreed limit). It lists what to ask Locate: a rate that went up or is lower at another
+  branch, other or new charges, delivery offers taking a bigger share, VAT or a balance that doesn't add up, and (CFO
+  and administrator only) more orders than our tills recorded. The CFO or administrator saves the agreed deal by month.
+  Nothing is booked to the books. The phone app has the same screens, with the PDFs chosen from the phone.
 - **Menu items (CFO and administrator).** Best and weakest items for a date range and branch: units, net
   sales, share of sales, how many items make 80% of sales, average price, and the change against the period
   before. Each branch's top three items side by side.
@@ -618,6 +627,8 @@ built in steps.
 - Each AI feature can be switched off on its own in AI Settings.
 - Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
   cost (`ai_usage`). Settings changes are in the change log.
+- **On the phone app.** The Daily Brief, Ask the ERP and AI Settings are native screens in the phone app too, for the
+  same people as on the website.
 
 ## Reports
 

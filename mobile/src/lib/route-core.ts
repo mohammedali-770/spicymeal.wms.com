@@ -18,6 +18,7 @@ import { finStockRoute } from './finstock-core.ts';
 import { prodRoute } from './prod-core.ts';
 import { reportRoute } from './report-core.ts';
 import { siRoute } from './si-core.ts';
+import { aiRoute } from './ai-core.ts';
 import { crmRoute } from './crm-core.ts';
 import { mktRoute } from './mkt-core.ts';
 import { mscRoute } from './msc-core.ts';
@@ -29,6 +30,7 @@ import { admin2Route } from './admin2-core.ts';
 import { grRoute } from './gr-core.ts';
 import { quotesRoute } from './quotes-core.ts';
 import { directSalesRoute } from './directsales-core.ts';
+import { locateRoute } from './locate-core.ts';
 import { posOfficeRoute } from './posoffice-core.ts';
 import { staffRoute } from './staff-core.ts';
 
@@ -70,7 +72,7 @@ const routeOf = (href: string, role?: string): NativeRoute | null => {
     if (open && /^\d+$/.test(open)) return { pathname: '/calendar/[id]', params: { id: open } };
     return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { pathname: '/calendar', params: { day } } : { pathname: '/calendar' };
   }
-  return ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? socialRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? quotesRoute(href, role) ?? directSalesRoute(href, role) ?? grRoute(href, role);
+  return ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? siRoute(href, role) ?? aiRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? socialRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? quotesRoute(href, role) ?? directSalesRoute(href, role) ?? locateRoute(href, role) ?? grRoute(href, role);
 };
 /** The app screen for a website link, or null when the app has none for this person. */
 export function nativeRoute(href: string, role?: string): NativeRoute | null {

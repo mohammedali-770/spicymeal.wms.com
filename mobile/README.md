@@ -208,6 +208,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   (␣ ⎵). A day opens that branch's orders (`/si/day`), a driver opens their days (`/si/driver`), and an alert opens
   its facts and follow-up (`/si/alert`). The administrator can change a branch's business-day cut-off and read LazyWait
   again from Data quality.
+- **AI (Claude)** (`/ai`, `lib/ai-core.ts`): the Daily Brief (`/ai`, CFO and administrator: the day and the language in
+  the link, "Write it now" for the administrator), Ask the ERP (`/ai/ask`, CFO and administrator: the conversation stays on
+  the phone until the app closes or "New conversation"; Claude can only read) and AI Settings (`/ai/settings`, administrator
+  only: the switches, model, monthly cap, this month's cost and the last calls; the API key is a server setting, never typed here).
 - **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
   `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
   release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
