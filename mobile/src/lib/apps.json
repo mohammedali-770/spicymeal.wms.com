@@ -521,6 +521,7 @@
     "hr/board",
     "hr/requests",
     "hr/people",
+    "hr/reviews",
     "hr/attendance",
     "hr/leave-setup",
     "hr/payroll",

@@ -47,6 +47,7 @@ const FIX = require('./corrections');
 const HRC = require('./hr');
 const HT = require('./hrtime');
 const HP = require('./hrpay');
+const HRV = require('./hrreview');
 const HCU = require('./hrcustody');
 const SL = require('./sales');
 const DT = require('./drivertrack');
@@ -1182,6 +1183,17 @@ route('POST', '/api/hr/advances', EVERYONE, ({ db, user, body }) => HP.askAdvanc
 route('GET', '/api/hr/me/letters', EVERYONE, ({ db, user }) => HP.myLetters(db, user));
 route('POST', '/api/hr/letters', EVERYONE, ({ db, user, body }) => HP.askLetter(db, user, body));
 route('GET', '/api/hr/letters/:id', EVERYONE, ({ db, user, params }) => HP.getLetter(db, user, params.id));
+// performance reviews and written warnings: HR and the direct manager; the person opens only the warnings addressed to them
+route('GET', '/api/hr/reviews', EVERYONE, ({ db, user }) => HRV.list(db, user));
+route('GET', '/api/hr/reviews/person/:id', EVERYONE, ({ db, user, params }) => HRV.getPerson(db, user, params.id));
+route('POST', '/api/hr/reviews', EVERYONE, ({ db, user, body }) => HRV.addReview(db, user, body));
+route('GET', '/api/hr/reviews/:id', EVERYONE, ({ db, user, params }) => HRV.getReview(db, user, params.id));
+route('PUT', '/api/hr/reviews/:id', EVERYONE, ({ db, user, params, body }) => HRV.saveReview(db, user, params.id, body));
+route('GET', '/api/hr/me/warnings', EVERYONE, ({ db, user }) => HRV.myWarnings(db, user));
+route('POST', '/api/hr/warnings', EVERYONE, ({ db, user, body }) => HRV.issueWarning(db, user, body));
+route('GET', '/api/hr/warnings/:id', EVERYONE, ({ db, user, params }) => HRV.getWarning(db, user, params.id));
+route('POST', '/api/hr/warnings/:id/read', EVERYONE, ({ db, user, params }) => HRV.confirmRead(db, user, params.id));
+route('POST', '/api/hr/warnings/:id/withdraw', EVERYONE, ({ db, user, params, body }) => HRV.withdrawWarning(db, user, params.id, body));
 // requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
 route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
 route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
