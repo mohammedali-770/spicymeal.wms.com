@@ -510,4 +510,29 @@ function setTriage(db, key, { status, note }, userName, nowIso = new Date().toIS
   return { ok: true };
 }
 
-module.exports = { SCHEMA, ensure, evaluate, run, list, setTriage, robust, keyOf, METHOD };
+/**
+ * The morning notice (Ahmed, 24 Dec 2026): the serious (High) alerts of the day that just ended go to the administrator and the CFO,
+ * in the bell and, for those who switched it on, on WhatsApp with their morning summary. Called every minute; sent once per
+ * business day, from the hour of the morning summary, or as soon as the night's alerts are ready when they are late.
+ * Alerts already marked resolved or dismissed are left out, and a morning without a serious alert sends nothing.
+ */
+const TOLD = 'si.alerts_told';
+function tellMorning(db, at = new Date()) {
+  const N = require('./notify');
+  const local = N.internal.riyadh(at), day = local.slice(0, 10);
+  if (local.slice(11, 16) < require('./whatsapp').settings(db).digest_hour) return 0;
+  const target = addDays(day, -1);
+  // several servers may ask at the same minute: the notice and its mark are written together, by one of them
+  if (db.prepare('SELECT 1 FROM app_meta WHERE key=? AND value>=?').get(TOLD, target)) return 0;
+  if (!db.prepare('SELECT 1 FROM si_alert_runs WHERE target_biz_date=?').get(target)) return 0;   // not ready, or LazyWait is behind
+  return db.tx(() => {
+    if (!db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE app_meta.value<excluded.value').run(TOLD, target).changes) return 0;
+    const serious = list(db, { status: 'active', severity: 'High' }).alerts;
+    if (!serious.length) return 0;
+    const n = serious.length, more = n - 3;
+    return N.notify(db, [...N.roleUsers(db, 'ADMIN'), ...N.roleUsers(db, 'CFO')], { kind: 'DIGEST', title: `Serious sales alerts for ${target}: ${n}`,
+      body: serious.slice(0, 3).map((a) => a.title_en).join(' · ') + (more > 0 ? ` · +${more}` : ''), link: '#/sales-intel?tab=alerts&severity=High' }).length;
+  });
+}
+
+module.exports = { SCHEMA, ensure, evaluate, run, list, tellMorning, setTriage, robust, keyOf, METHOD };

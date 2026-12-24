@@ -209,3 +209,39 @@ test('Settings routes: only the administrator, and the callback needs a valid st
   assert.equal(cb.status, 302);
   assert.equal(cb.headers.Location, '/#/settings?lw=state');
 });
+
+const notes = (db) => db.prepare("SELECT u.role, n.title FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.title LIKE 'LazyWait%' ORDER BY n.id").all().map((r) => ({ ...r }));
+test('the administrator is told at once, and once, when LazyWait ends the sign-in; not when they disconnect it themselves', async () => {
+  const { db } = openDb(':memory:');
+  const lw = fakeLazyWait();
+  const admin = db.prepare("SELECT * FROM users WHERE role='ADMIN'").get();
+  const connect = async () => A.finish(db, lw.approve((await A.start(db, admin, { redirectUri: REDIRECT, env, fetchImpl: lw.fetchImpl })).url), { env, fetchImpl: lw.fetchImpl });
+  await connect();
+  await A.disconnect(db, { env, fetchImpl: lw.fetchImpl });
+  assert.deepEqual(notes(db), []);
+  await connect();
+  lw.s.refresh.clear();
+  db.prepare("UPDATE lw_oauth SET expires_at=? WHERE id='main'").run(new Date(0).toISOString());
+  assert.equal(await A.accessToken(db, { env, fetchImpl: lw.fetchImpl }), null);
+  assert.equal(await A.accessToken(db, { env, fetchImpl: lw.fetchImpl }), null);
+  assert.deepEqual(notes(db), [{ role: 'ADMIN', title: 'LazyWait is disconnected' }]);
+});
+
+test('LazyWait connected but not answering: told once after two failed hourly readings, again only after a good one', () => {
+  const { db } = openDb(':memory:');
+  const run = (status, note = null) => db.prepare("INSERT INTO lw_sync_runs (kind, started_at, status, note) VALUES ('HOURLY', '2026-12-24T10:05:00Z', ?, ?)").run(status, note);
+  const key = { LW_MCP_URL: MCP, LW_MCP_TOKEN: 'TEST' };
+  run('FAILED'); run('FAILED');
+  assert.equal(A.watch(db, {}), false, 'not connected: nothing to watch');
+  db.prepare('DELETE FROM lw_sync_runs').run();
+  run('OK'); run('FAILED');
+  assert.equal(A.watch(db, key), false, 'one failure is not a disconnection');
+  run('FAILED', 'Replaced by a later hourly pass');
+  assert.equal(A.watch(db, key), false, 'a slow reading does not count');
+  run('FAILED');
+  assert.equal(A.watch(db, key), true); assert.equal(A.watch(db, key), false);
+  run('FAILED'); assert.equal(A.watch(db, key), false);
+  run('OK'); assert.equal(A.watch(db, key), false);
+  run('FAILED'); run('FAILED'); assert.equal(A.watch(db, key), true);
+  assert.equal(notes(db).filter((n) => n.title === 'LazyWait is not answering').length, 2);
+});
