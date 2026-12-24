@@ -166,6 +166,12 @@ Each person has their own login and sees only the applications and screens their
   margin. Food cost % for each factory product: its recipe at today's cost prices against its transfer price.
 - **Payment Requests.** Accounts combine a supplier's checked invoices into one numbered request with VAT, due
   date and bank details. It prints as a document with signature blocks.
+  - Goods returned to the supplier come off the next request, before VAT, at the last price the supplier charged. Accounts
+    can change the amount to match the supplier's credit note, or leave a return for a later request.
+  - Equipment bought on credit (Fixed Assets) is paid through a request too. Its amount already has its VAT. One that was
+    paid another way is recorded as already paid, so it is not offered again.
+  - An invoice number that is also recorded in another section for the same supplier (delivery, maintenance bill, recurring
+    bill or equipment) is pointed out to accounts and the CFO. It is a warning: it never stops a payment.
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
@@ -186,6 +192,8 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
+  shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
   A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
   what is paid back (website). A credit note can't be dated in the future.
@@ -238,7 +246,9 @@ Each person has their own login and sees only the applications and screens their
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
   When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
-  until the bank line arrives.
+  until the bank line arrives. A deposit whose bank line is booked can't be taken back until that line is released.
+  If LazyWait changes a closing after its cash was collected, the page shows the old and new figures until accounts,
+  the CFO or the administrator use the new one; the difference then shows as short or over.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
   book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month, government fees
@@ -365,7 +375,7 @@ Marketing → Menu Screens.
   - Money coming in can be matched to customer invoices. Matching records the money received, against the chosen
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
-    aside, and cannot be matched to a payment as well.
+    aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every line of a month is matched or set aside, the CFO closes the month.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
@@ -406,6 +416,9 @@ Marketing → Menu Screens.
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
+- **Our own staff's costs.** On a job with no contractor, accounts say how the cost was paid (website): from petty
+  cash (they choose the receipts, which are then booked once, as maintenance of the job's place), no money paid
+  (nothing is booked), or not paid yet or from the bank (it stays under Accrued expenses until the bank line is booked there).
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,

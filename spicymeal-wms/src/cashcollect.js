@@ -68,11 +68,35 @@ function view(db, user, q = {}) {
   const deposits = db.prepare(`SELECT d.*, a.name AS bank_name, a.bank_name AS bank, a.last4, u.name AS by_name, (SELECT COUNT(*) FROM cash_handovers h WHERE h.deposit_id=d.id) handovers
     FROM cash_deposits d JOIN bank_accounts a ON a.id=d.bank_account_id LEFT JOIN users u ON u.id=d.made_by WHERE d.deposit_date BETWEEN ? AND ? ORDER BY d.deposit_date DESC, d.id DESC`).all(from, to);
   const sum = (list, k) => list.reduce((s, x) => s + (x[k] || 0), 0);
-  return { from, to, waiting: [...waiting.values()].sort((a, b) => (a.oldest < b.oldest ? -1 : 1)), held, handovers: recent, deposits,
+  const changed = changedClosings(db);
+  return { from, to, changed, waiting: [...waiting.values()].sort((a, b) => (a.oldest < b.oldest ? -1 : 1)), held, handovers: recent, deposits,
     banks: db.prepare('SELECT id, name, bank_name, last4 FROM bank_accounts WHERE active=1 ORDER BY name').all(),
     totals: { waiting_h: sum([...waiting.values()], 'cash_h'), held_h: sum(held, 'counted_h'), short_h: sum(recent.filter((h) => h.diff_h < 0), 'diff_h'),
       over_h: sum(recent.filter((h) => h.diff_h > 0), 'diff_h'), deposited_h: sum(deposits, 'amount_h') },
-    can: { record: canDo(user) } };
+    can: { record: canDo(user), accept: canAccept(user) } };
+}
+
+// Till closings whose cash LazyWait changed after it was collected. The handover keeps the figure it was counted against, so
+// the difference stays in the branch's till cash in the books until someone looks at it.
+const canAccept = (u) => [ACC, CFO, ADM].includes(u?.role);
+function changedClosings(db, closingId = null) {
+  return db.prepare(`SELECT c.*, x.handover_id, x.expected_h, h.received_on, l.name_en AS lw_name, b.branch_name FROM cash_handover_closings x JOIN lw_closings c ON c.closing_id=x.closing_id
+    JOIN cash_handovers h ON h.id=x.handover_id JOIN lw_branches l ON l.lw_id=c.lw_branch LEFT JOIN branches b ON b.id=l.branch_id
+    WHERE x.expected_h<>COALESCE(c.cash_counted_h, c.cash_system_h, 0)${closingId ? ' AND c.closing_id=?' : ''} ORDER BY c.business_date, c.id`).all(...(closingId ? [closingId] : []))
+    .map((c) => ({ closing_id: c.closing_id, handover_id: c.handover_id, branch_name: branchName(c), business_date: c.business_date, terminal: c.terminal, cashier: c.closed_by || c.opened_by || '',
+      received_on: c.received_on, was_h: c.expected_h, now_h: closingCash(c), diff_h: closingCash(c) - c.expected_h })).filter((c) => c.diff_h);
+}
+/** The new figure is right: the handover is compared with it, and what is missing or extra shows as short or over. */
+function acceptChange(db, user, closingId) {
+  if (!canAccept(user)) throw new AppError(403, 'Only the accountants, the CFO and the administrator can do this');
+  return db.tx(() => {
+    const c = changedClosings(db, str(closingId, 64))[0];
+    if (!c) throw conflict('This closing has not changed since its cash was collected');
+    db.prepare('UPDATE cash_handover_closings SET expected_h=? WHERE closing_id=?').run(c.now_h, c.closing_id);
+    db.prepare('UPDATE cash_handovers SET expected_h=expected_h+? WHERE id=?').run(c.diff_h, c.handover_id);
+    audit(db, user, 'CASH_CLOSING_CHANGED', 'cash_handover', c.handover_id, `Till closing of ${c.business_date} (${c.branch_name}) changed in LazyWait after its cash was collected: ${sar(c.was_h)} → ${sar(c.now_h)}, now compared with the new figure`);
+    return { ok: true };
+  });
 }
 
 /** The closings of one handover or deposit (for its detail). */
@@ -154,6 +178,19 @@ function deposit(db, user, body = {}) {
     return db.prepare('SELECT * FROM cash_deposits WHERE id=?').get(id);
   });
 }
+// Is this deposit on the bank statement already? Bank lines booked to "Cash deposited, not yet on the bank statement" are deposits
+// the bank has shown. The one with the same amount in the same account is this deposit's, unless another deposit is just like it;
+// and what is left after taking it back can never be less than what the bank has shown.
+function onStatement(db, d) {
+  const booked = db.prepare(`SELECT l.amount_h, l.code FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id
+    WHERE g.kind='ACCOUNT' AND l.void_at IS NULL AND l.direction='CREDIT' AND g.account_id=? AND l.account_id=? ORDER BY l.id`).all(GL.accountFor(db, 'CASH_TRANSIT'), d.bank_account_id);
+  if (!booked.length) return null;
+  const others = db.prepare('SELECT amount_h FROM cash_deposits WHERE bank_account_id=? AND id<>?').all(d.bank_account_id, d.id);
+  const same = booked.filter((l) => l.amount_h === d.amount_h);
+  if (same.length > others.filter((o) => o.amount_h === d.amount_h).length) return same.at(-1);
+  const sum = (list) => list.reduce((s, x) => s + x.amount_h, 0);
+  return sum(booked) > sum(others) ? booked.at(-1) : null;
+}
 function undoDeposit(db, user, id) {
   doOnly(user);
   return db.tx(() => {
@@ -161,6 +198,8 @@ function undoDeposit(db, user, id) {
     if (!d) throw new AppError(404, 'Not found');
     if (S.isLocked(db, d.deposit_date)) throw conflict('That month is closed');
     if (user.role === COLLECTOR && d.made_by !== user.id) throw new AppError(403, 'Only the person who recorded it, the CFO or the administrator can take it back');
+    const line = onStatement(db, d);
+    if (line) throw conflict(`This deposit is already on the bank statement (bank line ${line.code}). Release that line in Bank Lines to Book first.`);
     db.prepare('UPDATE cash_handovers SET deposit_id=NULL WHERE deposit_id=?').run(d.id);
     db.prepare('DELETE FROM cash_deposits WHERE id=?').run(d.id);
     audit(db, user, 'CASH_DEPOSIT_UNDONE', 'cash_deposit', d.id, `Bank deposit of ${sar(d.amount_h)} (slip ${d.slip_no || ''}) taken back`);
@@ -194,4 +233,4 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { view, handoverClosings, receive, undoReceive, deposit, undoDeposit, glEntries, canSee, internal: { closingCash } };
+module.exports = { view, acceptChange, handoverClosings, receive, undoReceive, deposit, undoDeposit, glEntries, canSee, internal: { closingCash } };

@@ -130,7 +130,7 @@ export const ACTION_NAME: Record<string, string> = {
   MAINT_BILL_UNCHECKED: 'Maintenance bill check undone',
   MAINT_CANCELLED: 'Maintenance job cancelled',
   MAINT_CLOSED: 'Maintenance job closed',
-  MAINT_COST: 'Maintenance cost entered',
+  MAINT_COST: 'Maintenance cost entered', MAINT_PAID_HOW: 'How a maintenance cost was paid', PETTY_RECOUNTED: 'Petty cash count worked out again', CASH_CLOSING_CHANGED: 'Changed till closing accepted',
   MAINT_DOC_ADDED: 'Maintenance document added',
   MAINT_DOC_RENEWED: 'Maintenance document renewed',
   MAINT_DOC_UPDATED: 'Maintenance document changed',
