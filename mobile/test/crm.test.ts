@@ -21,6 +21,13 @@ test('crm: only the administrator and marketing get numbers and files', () => {
   assert.deepEqual(levelActions({ status: 'sent', released_at: 'x' }, false), ['measure']);
   assert.deepEqual(levelActions({ status: 'measured', released_at: 'x' }, true), ['again', 'measure', 'decide']);
   assert.deepEqual(levelActions({ status: 'waiting' }, true), []);
+  // sent from the ERP: Send first, the file stays possible; while it goes out only stopping, pausing or going on
+  assert.deepEqual(levelActions({ status: 'next' }, true, true), ['send', 'file']);
+  assert.deepEqual(levelActions({ status: 'next' }, false, true), []);
+  assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'sending' } }, true, true), ['stop', 'pause']);
+  assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'paused' } }, true, true), ['stop', 'continue']);
+  assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'sending' } }, false, true), []);
+  assert.deepEqual(levelActions({ status: 'sent', released_at: 'x', send: { state: 'done' } }, true, true), ['measure']);
 });
 
 test('crm: figures, campaign state and results read like the website', () => {
@@ -30,6 +37,7 @@ test('crm: figures, campaign state and results read like the website', () => {
   assert.equal(crmSar(-3), '-3.00');
   assert.equal(crmPct(12.345), '12.3%');
   assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'done' }, { level: 2, status: 'file_ready' }] }), ['Level {n}: {s}', { n: 2, s: 'File ready' }]);
+  assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'sending' }] }), ['Level {n}: {s}', { n: 1, s: 'Being sent' }]);
   assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'done' }] }), ['All levels done']);
   assert.deepEqual(campaignNow({ status: 'replaced', levels: [] }), ['Replaced by a newer version']);
   assert.equal(liftText({ lift: 2.04, low: -0.5, high: 4.6 } as never), '+2.0 (-0.5 … 4.6)');

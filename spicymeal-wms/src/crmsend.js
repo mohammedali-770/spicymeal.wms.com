@@ -82,7 +82,7 @@ function saveMessage(db, user, { id, template, lang, text } = {}) {
   const col = lang === 'ar' ? 'template_ar' : 'template_en';
   const words = text == null ? null : String(text).replace(/\r\n?/g, '\n').trim();
   if (words != null) {
-    if (!words || words.length > 1024) throw bad('Write the message as it is in Meta (at most 1,024 letters)');
+    if (!words || words.length > 1024) throw bad('Write the message as it is in Meta (at most 1,024 characters)');
     const want = vars.map((_, i) => i + 1);
     if (JSON.stringify(slots(words)) !== JSON.stringify(want)) throw bad(want.length ? `The message needs exactly these places to fill: ${want.map((n) => `{{${n}}}`).join(' ')}` : 'This campaign fills nothing in, so the message cannot hold {{1}}');
   }

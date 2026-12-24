@@ -2,15 +2,22 @@
 /* SpicyMeal ERP — Customer insights and WhatsApp campaign levels.
    Administrator and Marketing: everything, including contact files and showing a full number (logged).
    CFO: the same screens with masked numbers and no files.
-   The system never sends a message: the owner sends each level's file from LazyWait's campaign screen. */
+   A level goes out only when a person presses Send: on the company's own WhatsApp once the administrator switched that on,
+   otherwise as a contact file sent from LazyWait's campaign screen. */
 
 const CRM_TABS = [['overview', 'Overview'], ['campaigns', 'Campaigns'], ['find', 'Find a customer'], ['optouts', 'Opt-outs'], ['health', 'Data health']];
 const CRM_STAGE = { new: 'New', active: 'Active', reactivated: 'Came back', reduced: 'Reduced activity', at_risk: 'At risk', lapsed: 'Lapsed' };
 const CRM_CHANNEL = { pickup: 'Pickup', own_delivery: 'Own delivery', dine_in: 'Dine-in', delivery_app: 'Delivery apps', unknown: 'Unknown' };
-const CRM_LEVEL = { waiting: 'Not its turn yet', next: 'Up next', file_ready: 'File ready', sent: 'Sent', measured: 'Measured', done: 'Done', stopped: 'Stopped' };
+const CRM_LEVEL = { waiting: 'Not its turn yet', next: 'Up next', file_ready: 'File ready', sending: 'Being sent', sent: 'Sent', measured: 'Measured', done: 'Done', stopped: 'Stopped' };
 const CRM_KIND = { sale: 'Sale', zero: 'Free order', refund: 'Refund', unpaid: 'Not paid', void: 'Cancelled' };
 const CRM_CAMP = { active: 'Active', stopped: 'Stopped', replaced: 'Replaced by a newer version' };
 const CRM_PULL = { ARCHIVE: 'Old records file', HOURLY: 'Every hour', NIGHT: 'Every night', BACKFILL: 'Older days', MANUAL: 'Asked for' };
+// why a campaign message did not go out, or did not arrive
+const CRM_WHY = { no_whatsapp: 'No WhatsApp on this number', meta_limit: 'WhatsApp held it back: this customer gets many offers', stopped: 'Switched offers off in WhatsApp', opted_out: 'Opted out before their turn', cancelled: 'Stopped before their turn', unsure: 'No answer from WhatsApp, so it was not sent again', busy: 'WhatsApp was busy',
+  template: 'WhatsApp refused the message template', billing: 'Payment problem in the WhatsApp account', quality: 'Too many customers blocked or reported this number', access: 'WhatsApp refused the company’s number or its key', other: 'Another reason' };
+const CRM_FIX = { template: 'WhatsApp refused the message template. Check in Meta that it is approved, choose it again and send yourself a test. Then continue.', billing: 'WhatsApp needs a payment method. Fix it in the Meta account, then continue.', quality: 'Too many customers blocked or reported this number, so WhatsApp limited it. Wait some days, or stop sending.', access: 'WhatsApp refused the company’s number or its key. The administrator checks the connection, then continue.' };
+const CRM_LANG = { ar: 'Arabic', en: 'English', en_US: 'English (US)' };
+const crmHours = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 const crmNum = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'));
 const crmSar = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const crmPct = (n) => (n === null || n === undefined ? '—' : `${Number(n).toFixed(1)}%`);
@@ -21,7 +28,7 @@ async function Customers(main, p, q) {
   const tab = CRM_TABS.some(([k]) => k === q.tab) ? q.tab : 'overview';
   const tabs = `<div class="seg no-print">${CRM_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/customers?tab=${k}">${l}</a>`).join('')}</div>`;
   const top = (sub) => head('Customers & Campaigns', sub) + tabs;
-  if (tab === 'campaigns') return crmCampaigns(main, top('WhatsApp campaigns, each cut into levels. One level at a time: download its file, send it from LazyWait, and see who came back after 14 days.'));
+  if (tab === 'campaigns') return crmCampaigns(main, top('WhatsApp campaigns, each cut into levels. One level at a time: send it, then see who came back after 14 days.'));
   if (tab === 'find') return crmFind(main, top('Look up one customer by their mobile number. The number stays masked.'), q);
   if (tab === 'optouts') return crmOptOuts(main, top('Customers who asked to stop messages. An opt-out is permanent: the number never goes in a file again.'));
   if (tab === 'health') return crmHealth(main, top('Is the LazyWait data complete? Campaign lists and results only use days where every branch matches LazyWait’s own totals.'));
@@ -50,7 +57,7 @@ async function crmCampaigns(main, top) {
   const o = await GET('/api/crm/campaigns');
   const can = o.can_numbers;
   const rows = o.campaigns.map((c) => {
-    const nx = c.levels.find((l) => ['next', 'file_ready', 'sent', 'measured'].includes(l.status));
+    const nx = c.levels.find((l) => ['next', 'file_ready', 'sending', 'sent', 'measured'].includes(l.status));
     return `<tr><td><a href="#/customers/campaign/${c.id}" data-noi18n>${esc(c.code)} v${c.version}</a></td><td>${esc(c.name)}</td><td class="num" data-noi18n>${crmNum(c.size)}</td>
       <td data-noi18n>${fmtDate(c.freeze_day)}</td><td>${esc(c.status === 'active' ? (nx ? `Level ${nx.level}: ${CRM_LEVEL[nx.status]}` : 'All levels done') : c.status === 'replaced' ? 'Replaced by a newer version' : 'Stopped')}</td></tr>`;
   }).join('');
@@ -60,12 +67,40 @@ async function crmCampaigns(main, top) {
       <label class="f">Ready-made campaign<select class="input" name="preset" style="min-width:340px">${o.presets.map((p) => opt(p.key, `${p.key} · ${p.name}`)).join('')}</select></label>
       </div><div class="muted">Build Campaign 4 first: Campaigns 1, 2 and 3 leave out its customers. The list is frozen on the newest complete day and split at random into levels. Building again makes a new version; the old one is kept.</div>
       <div class="row"><div class="grow"></div><button class="btn primary">Build</button></div></form>` : ''}
+    ${crmSendingCard(o.sending)}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Campaign</th><th>Name</th><th class="num">Customers</th><th>Data to</th><th>Now</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="5" class="empty">No campaigns yet</td></tr>'}</tbody></table></div></div></div>`;
+  $('#crm-sending')?.addEventListener('click', (e) => busy(e.currentTarget, () => crmChangeSending(o.sending)));
   $('#crm-new')?.addEventListener('submit', (e) => { e.preventDefault(); busy(e.submitter, async () => {
     const c = await api('POST', '/api/crm/campaigns', { preset: e.target.elements.preset.value });
     toast(`Built ${c.code} v${c.version}`); location.hash = `#/customers/campaign/${c.id}`;
   }); });
+}
+
+/** Is the ERP allowed to send, how much and when. Everyone on this page sees it; the administrator changes it. */
+const crmSendingCard = (s) => `<div class="card card-b stack"><div class="row"><h2>Sending from the ERP</h2><span class="badge ${s.on ? 'b-DONE' : ''}">${s.on ? 'Switched on' : 'Switched off'}</span><div class="grow"></div>${s.can_change ? '<button class="btn no-print" id="crm-sending">Change sending</button>' : ''}</div>
+  <div class="muted">${s.on ? 'Each level goes out on the company’s WhatsApp when a person presses Send.' : 'While this is off, each level goes out as a file sent from LazyWait.'}</div>
+  ${s.on ? `<div class="muted"><span>Sent in the last 24 hours</span>: <span data-noi18n>${crmNum(s.used)} / ${crmNum(s.daily)}</span> · <span>Sending hours</span>: <span data-noi18n>${esc(s.from)} – ${esc(s.to)}</span></div>` : ''}
+  ${s.missing.length && (s.on || s.can_change) ? `<div class="note warn"><span>WhatsApp is not ready for campaigns yet. Missing on the server</span>: <span data-noi18n>${esc(s.missing.join(', '))}</span></div>` : ''}</div>`;
+
+async function crmChangeSending(s) {
+  const hours = (cur) => crmHours.map((h) => opt(h, h, cur)).join('');
+  const ans = await dialog({ title: 'Sending from the ERP', ok: 'Save', body: `<div class="stack">
+    <label class="switch"><input type="checkbox" name="on" ${s.on ? 'checked' : ''}><span></span><b>Send campaigns from the ERP</b></label>
+    ${s.on ? '' : '<label class="row"><input type="checkbox" name="agreed"><span class="grow">The customers on these lists agreed to receive offers from us on WhatsApp</span></label>'}
+    <label class="f">Most messages in 24 hours<input class="input" type="number" name="daily" min="1" max="100000" step="1" value="${s.daily}" required></label>
+    <div class="form-grid"><label class="f">Send from<select class="input" name="from" data-noi18n>${hours(s.from)}</select></label><label class="f">Send until<select class="input" name="to" data-noi18n>${hours(s.to)}</select></label></div>
+    <div class="muted">WhatsApp has its own limit for each number: 250 customers in 24 hours for a new one, more after a while. Keep this limit at or under it.</div></div>`,
+    onOk: (f) => api('PUT', '/api/crm/sending', { on: f.elements.on.checked, agreed: !!f.elements.agreed?.checked, daily: Number(f.elements.daily.value), from: f.elements.from.value, to: f.elements.to.value }) });
+  if (ans) { toast('Saved'); router(); }
+}
+
+/** How a level sent from the ERP is going, and why some people did not get it. */
+function crmProgress(x) {
+  const part = (l, n) => `<span>${l}</span> <span data-noi18n>${crmNum(n)}</span>`;
+  const main = [x.waiting ? part('in line', x.waiting) : '', part('sent', x.sent), part('delivered', x.delivered), part('read', x.read), part('answered', x.replied), x.failed + x.skipped ? part('not sent', x.failed + x.skipped) : ''].filter(Boolean).join(' · ');
+  return `<div>${main}</div>${x.reasons.map((r) => `<div class="muted"><span>${esc(CRM_WHY[r.reason] || CRM_WHY.other)}</span>: <span data-noi18n>${crmNum(r.n)}</span></div>`).join('')}
+    ${x.state === 'paused' && x.pause_reason ? `<div class="note warn">${esc(CRM_FIX[x.pause_reason] || CRM_WHY.other)}</div>` : ''}`;
 }
 
 async function crmDownload(id, level, body) {
@@ -82,23 +117,27 @@ async function CustomerCampaign(main, p) {
   const c = await GET(`/api/crm/campaigns/${encodeURIComponent(p.id)}`);
   const can = c.can_numbers;
   const needsDay = c.file_vars.includes('valid_until');
+  const erp = c.sending.ready && c.status === 'active', m = c.message;
   const lv = (l) => {
     const r = l.result;
     const res = r ? `<div><b data-noi18n>${crmNum(r.contacted.returned)} / ${crmNum(r.contacted.size)}</b> <span>came back</span> (<span data-noi18n>${crmPct(r.rate1)}</span>)${r.available ? ` · <span>not messaged</span>: <span data-noi18n>${crmPct(r.rate2)}</span> · <span>difference</span> <span data-noi18n>${r.lift >= 0 ? '+' : ''}${r.lift.toFixed(1)} (${r.low.toFixed(1)} … ${r.high.toFixed(1)})</span> · <b>${r.verdict === 'more' ? 'Clearly more came back' : r.verdict === 'fewer' ? 'Fewer came back' : 'Unclear'}</b>` : ''}
       <div class="muted"><span>Spend incl. VAT</span> <span data-noi18n>${crmSar(r.contacted.gross)}</span> · <span>revenue before VAT</span> <span data-noi18n>${crmSar(r.contacted.net)}</span> · <span>orders</span> <span data-noi18n>${crmNum(r.contacted.orders)}</span> · <span data-noi18n>${fmtDate(r.window.from)} – ${fmtDate(r.window.to)}</span></div>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</div>` : '';
     const counters = l.lw_counters ? `<div class="muted"><span>LazyWait</span>: <span data-noi18n>${esc(l.lw_campaign_name || '')}</span> · <span>delivered</span> <span data-noi18n>${crmNum(l.lw_counters.delivered)}</span> · <span>failed</span> <span data-noi18n>${crmNum(l.lw_counters.failed)}</span> · <span>read</span> <span data-noi18n>${crmNum(l.lw_counters.read)}</span></div>` : '';
-    const dropped = l.dropped ? `<div class="muted"><span>Left out at release</span>: <span data-noi18n>${crmNum(l.dropped.ordered_since)}</span> <span>ordered since</span>, <span data-noi18n>${crmNum(l.dropped.opted_out)}</span> <span>opted out</span>, <span data-noi18n>${crmNum(l.dropped.already_released)}</span> <span>already in another file</span>, <span data-noi18n>${crmNum(l.dropped.shared)}</span> <span>shared numbers</span></div>` : '';
+    const dropped = l.dropped ? `<div class="muted"><span>Left out at release</span>: <span data-noi18n>${crmNum(l.dropped.ordered_since)}</span> <span>ordered since</span>, <span data-noi18n>${crmNum(l.dropped.opted_out)}</span> <span>opted out</span>, <span data-noi18n>${crmNum(l.dropped.already_released)}</span> <span>already in another campaign</span>, <span data-noi18n>${crmNum(l.dropped.shared)}</span> <span>shared numbers</span></div>` : '';
     const act = [];
-    if (can && (l.status === 'next' || l.released_at)) act.push(`<button class="btn ${l.released_at ? '' : 'primary'}" data-file="${l.level}">${l.released_at ? 'Download again' : 'Get the file'}</button>`);
+    if (can && l.send && l.send.state !== 'done') act.push(`<button class="btn danger" data-act="stop" data-level="${l.level}">Stop sending</button>`, l.send.state === 'paused' ? `<button class="btn primary" data-act="continue" data-level="${l.level}">Continue sending</button>` : `<button class="btn" data-act="pause" data-level="${l.level}">Pause sending</button>`);
+    if (can && !l.send && (l.status === 'next' || l.released_at)) act.push(`<button class="btn ${l.released_at || erp ? '' : 'primary'}" data-file="${l.level}">${l.released_at ? 'Download again' : 'Get the file'}</button>`);
     if (can && l.status === 'file_ready') act.push(`<button class="btn" data-sent="${l.level}">Mark as sent</button>`);
+    if (can && erp && !l.send && ['next', 'file_ready'].includes(l.status)) act.push(`<button class="btn primary" data-send="${l.level}">Send</button>`);
     if (['sent', 'measured'].includes(l.status)) act.push(`<button class="btn" data-measure="${l.level}">Measure</button>`);
     if (can && ['measured'].includes(l.status)) act.push(`<button class="btn" data-decide="${l.level}">Decide</button>`);
-    return `<tr><td data-noi18n>${esc(l.code_name)}</td><td><span class="badge">${esc(CRM_LEVEL[l.status] || l.status)}</span></td><td class="num" data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</td>
-      <td data-noi18n>${l.send_day ? fmtDate(l.send_day) : '—'}</td><td>${res}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print">${act.join(' ')}</td></tr>`;
+    return `<tr><td data-noi18n>${esc(l.code_name)}</td><td><span class="badge">${esc(l.send?.state === 'paused' ? 'Sending paused' : CRM_LEVEL[l.status] || l.status)}</span></td><td class="num" data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</td>
+      <td data-noi18n>${l.send_day ? fmtDate(l.send_day) : '—'}</td><td>${res}${l.send ? crmProgress(l.send) : ''}${counters}${dropped}${l.decision ? `<div class="muted"><span>Decision</span>: ${esc({ next: 'Run the next level', change: 'Change one thing, test on the next level', stop: 'Stop this campaign' }[l.decision])}</div>` : ''}</td><td class="no-print"><div class="row">${act.join('')}</div></td></tr>`;
   };
   main.innerHTML = head(`<span data-noi18n>${esc(c.code)} v${c.version}</span> · ${esc(c.name)}`, `<span>Data to</span> <span data-noi18n>${fmtDate(c.freeze_day)}</span> · <span>${esc(CRM_CAMP[c.status] || c.status)}</span>`, '<a class="btn" href="#/customers?tab=campaigns">Back</a>') + `<div class="stack">
     <div class="card card-b"><div><b>Offer</b>: ${esc(c.offer || '—')}${c.discount_code ? ` · <span>code</span> <span data-noi18n>${esc(c.discount_code)}</span> <span class="muted">(create it in LazyWait before the level is sent)</span>` : ''}${can && c.status === 'active' && c.file_vars.includes('code') ? ' <button class="btn sm no-print" id="crm-code">Change the code</button>' : ''}</div>
-      <div class="muted">Name each send in LazyWait with the level’s code (for example <span data-noi18n>SM-${esc(c.code)}-L01</span>) so the system finds its send time and delivery counts by itself.</div>
+      ${erp || m ? `<div class="row"><div><b>WhatsApp template</b>: ${m ? `<span data-noi18n>${esc(m.template)}</span> · <span>${CRM_LANG[m.lang]}</span> · ${m.tested_at ? `<span>Tested</span> <span data-noi18n>${fmtTime(m.tested_at)}</span>` : '<span>Not tested yet</span>'}` : 'Not chosen yet'}</div>${can && c.status === 'active' ? `<button class="btn sm no-print" id="crm-tpl">${m ? 'Change the template' : 'Choose the template'}</button>${m && erp ? '<button class="btn sm no-print" id="crm-test">Send me a test</button>' : ''}` : ''}</div>` : ''}
+      <div class="muted">${erp ? 'When you send a file from LazyWait instead, name' : 'Name'} each send in LazyWait with the level’s code (for example <span data-noi18n>SM-${esc(c.code)}-L01</span>) so the system finds its send time and delivery counts by itself.</div>
       ${c.template_ar ? `<div class="form-grid"><div><div class="muted">Arabic message</div><pre class="code" dir="rtl" style="white-space:pre-wrap">${esc(c.template_ar)}</pre></div><div><div class="muted">English message</div><pre class="code" style="white-space:pre-wrap">${esc(c.template_en || '')}</pre></div></div>` : ''}</div>
     ${crmNoCause}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>Status</th><th class="num">People</th><th>Sent</th><th>Result</th><th></th></tr></thead><tbody>${c.levels.map(lv).join('')}</tbody></table></div></div></div>`;
@@ -108,6 +147,36 @@ async function CustomerCampaign(main, p) {
     if (!ans) return;
     await api('PUT', `/api/crm/campaigns/${c.id}/code`, ans); toast('Saved'); router();
   }));
+  $('#crm-tpl')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const words = { ar: c.template_ar || '', en: c.template_en || '', en_US: c.template_en || '' }, cur = m?.lang || 'ar';
+    const fills = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
+    const ans = await dialog({ title: 'WhatsApp template', ok: 'Save', wide: true, body: `<div class="stack">
+      <p>Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.</p>
+      <div class="form-grid"><label class="f">Template name in Meta<input class="input" name="template" autocomplete="off" maxlength="512" value="${esc(m?.template || '')}" required data-noi18n></label>
+        <label class="f">Template language<select class="input" name="lang">${Object.entries(CRM_LANG).map(([k, l]) => opt(k, l, cur)).join('')}</select></label></div>
+      <label class="f">Message<textarea class="input" name="text" rows="7" maxlength="1024" dir="auto" required>${esc(words[cur])}</textarea></label>
+      ${c.file_vars.length ? `<div class="muted"><span>Filled in for each customer</span>: ${c.file_vars.map((v, i) => `<span data-noi18n>{{${i + 1}}}</span> <span>${esc(fills[v] || v)}</span>`).join(' · ')}</div>` : ''}</div>`,
+      onOpen: (f) => { const l = f.querySelector('[name=lang]'), t = f.querySelector('[name=text]'); let was = l.value; l.addEventListener('change', () => { words[was] = t.value; was = l.value; t.value = words[was]; }); },
+      onOk: (f) => api('PUT', `/api/crm/campaigns/${c.id}/message`, { template: f.elements.template.value, lang: f.elements.lang.value, text: f.elements.text.value }) });
+    if (ans) { toast('Saved'); router(); }
+  }));
+  $('#crm-test')?.addEventListener('click', (e) => busy(e.currentTarget, async () => { await api('POST', `/api/crm/campaigns/${c.id}/test`); toast('Test sent to your phone'); router(); }));
+  main.querySelectorAll('[data-send]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const l = c.levels.find((x) => x.level === Number(b.dataset.send));
+    const ans = await dialog({ title: `Send ${l.code_name}`, ok: 'Send', body: `<div class="stack">
+      <p><span>People in this level</span>: <b data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</b></p>
+      <p>They are checked again first: people who ordered since the list was frozen, opted out, are in another campaign or are shared numbers are left out. The others get the message on WhatsApp.</p>
+      ${m ? `<pre class="code" dir="auto" style="white-space:pre-wrap" data-noi18n>${esc((m.lang === 'ar' ? c.template_ar : c.template_en) || m.template)}</pre>` : ''}
+      <div class="muted"><span>Sending hours</span>: <span data-noi18n>${esc(c.sending.from)} – ${esc(c.sending.to)}</span> · <span>Most messages in 24 hours</span>: <span data-noi18n>${crmNum(c.sending.daily)}</span></div></div>`,
+      onOk: () => api('POST', `/api/crm/campaigns/${c.id}/levels/${l.level}/send`) });
+    if (ans) { toast('The level is being sent'); router(); }
+  })));
+  main.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const action = b.dataset.act;
+    if (action === 'stop' && !await modal({ title: 'Stop sending this level?', body: 'Messages that went out stay sent. The people still waiting do not get it, and can be in another campaign later.', ok: 'Stop sending', okClass: 'danger', cancel: 'Keep' })) return;
+    await api('POST', `/api/crm/campaigns/${c.id}/levels/${b.dataset.level}/sending`, { action });
+    toast({ pause: 'Sending paused', continue: 'Sending continued', stop: 'Sending stopped' }[action]); router();
+  })));
   main.querySelectorAll('[data-file]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const lev = Number(b.dataset.file);
     const l = c.levels.find((x) => x.level === lev);
