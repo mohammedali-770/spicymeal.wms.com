@@ -1351,3 +1351,70 @@ async function SmaMessaging(main) {
       } });
   }
 }
+
+// ───────────────────────── App legal pages: privacy policy, terms and the other policies customers see in the app
+const smaDocTitle = (d) => (LANG === 'ar' && d.title_ar) || d.title_en || d.document_type;
+async function SmaLegal(main) {
+  const st = await smaReady(main, 'App Legal Pages');
+  if (!st) return;
+  const d = await GET('/api/sma/legal');
+  const on = d.pages.filter((p) => p.is_active).length;
+  main.innerHTML = head('App Legal Pages', 'The privacy policy, terms and other policies customers read in the app, in English and Arabic')
+    + `<div class="card"><div class="card-h"><h2><span>Pages</span> <span class="muted" data-noi18n>(${on}/${d.pages.length})</span></h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Page</th><th>Version</th><th>Effective date</th><th>In the app</th><th>Customers must accept</th><th>Last saved</th></tr></thead><tbody>
+      ${d.pages.map((p) => `<tr class="clickable" data-href="#/sma-legal/${esc(p.id)}"><td><a href="#/sma-legal/${esc(p.id)}" data-noi18n dir="auto"><b>${esc(smaDocTitle(p))}</b></a></td>
+        <td data-noi18n>${esc(p.version)}</td><td data-noi18n>${esc(p.effective_date || '—')}</td>
+        <td>${p.is_active ? '<span class="badge b-RECEIVED">Shown</span>' : '<span class="badge b-DRAFT">Hidden</span>'}</td>
+        <td>${p.requires_acceptance ? 'Yes' : 'No'}</td><td data-noi18n>${esc(smaTime(p.updated_at))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No legal pages in the app yet.</td></tr>'}
+    </tbody></table></div></div>`;
+  for (const r of $$('tr[data-href]', main)) r.onclick = (e) => { if (!e.target.closest('a')) location.hash = r.dataset.href; };
+}
+
+async function SmaLegalPage(main, p) {
+  const st = await smaReady(main, 'App Legal Pages');
+  if (!st) return;
+  const d = await GET(`/api/sma/legal/${encodeURIComponent(p.id)}`);
+  const doc = d.page, ed = st.can_edit, dis = ed ? '' : 'disabled';
+  const reload = () => SmaLegalPage(main, p);
+  const area = (label, name, dir) => `<label class="f">${label}<textarea class="input" name="${name}" required maxlength="100000" rows="18" dir="${dir}" ${dis}>${esc(doc[name] || '')}</textarea></label>`;
+  main.innerHTML = head(`<span data-noi18n dir="auto">${esc(smaDocTitle(doc))}</span>`, 'A legal page in the customer app. Saving changes it for every customer at once', '<a class="btn" href="#/sma-legal">All legal pages</a>')
+    + (ed ? '' : smaNoEdit)
+    + `<form class="card card-b" id="sma-lg-f">
+      <div class="form-grid">${smaField('Title (English)', 'title_en', doc.title_en, `required maxlength="200" dir="ltr" ${dis}`)}${smaField('Title (Arabic)', 'title_ar', doc.title_ar, `required maxlength="200" dir="rtl" ${dis}`)}
+        ${smaField('Version', 'version', doc.version, `required maxlength="20" dir="ltr" placeholder="2.1" ${dis}`)}${smaField('Effective date', 'effective_date', doc.effective_date, `type="date" ${dis}`)}</div>
+      ${smaCheck('Shown in the app', 'is_active', doc.is_active)}
+      ${smaCheck('Customers must accept this version', 'requires_acceptance', doc.requires_acceptance)}
+      <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">${area('Text (English)', 'content_en', 'ltr')}${area('Text (Arabic)', 'content_ar', 'rtl')}</div>
+      <p class="muted">The app keeps no earlier text. The ERP keeps the text as it was before each save, listed below, so it can be put back.</p>
+      ${ed ? '<div class="row"><button class="btn primary" type="submit">Save in the app</button></div>' : ''}</form>
+    <div class="card"><div class="card-h"><h2>Earlier versions</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Replaced on</th><th>By</th><th>Version</th><th>Effective date</th><th></th></tr></thead><tbody>
+      ${d.history.map((h, i) => `<tr><td data-noi18n>${esc(smaTime(h.at))}</td><td data-noi18n>${esc(h.by || '—')}</td><td data-noi18n>${esc(h.before.version || '—')}</td><td data-noi18n>${esc(h.before.effective_date || '—')}</td>
+        <td>${ed ? `<button class="btn sm" type="button" data-back="${i}">Put this text back in the form</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No earlier versions saved from the ERP yet.</td></tr>'}
+    </tbody></table></div></div>`;
+  const f = $('#sma-lg-f', main);
+  if (!ed) { for (const c of $$('input', f)) c.disabled = true; return; }
+  for (const b of $$('[data-back]', main)) {
+    b.onclick = () => {
+      const old = d.history[Number(b.dataset.back)].before;
+      for (const k of ['title_en', 'title_ar', 'content_en', 'content_ar', 'version', 'effective_date']) f.elements[k].value = old[k] ?? '';
+      for (const k of ['is_active', 'requires_acceptance']) f.elements[k].checked = !!old[k];
+      f.scrollIntoView({ behavior: 'smooth' });
+      toast(tr('The earlier text is in the form. Check it, then save'));
+    };
+  }
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('[type=submit]', f), async () => {
+      const v = smaValues(f);
+      v.updated_at = doc.updated_at;
+      if (doc.is_active && !v.is_active) {
+        if (!await modal({ title: tr('Hide this page from the app?'), body: `<p>${esc(tr('It leaves the app for every customer at once. The text is kept, and showing it again brings it back.'))}</p>`, ok: 'Hide it', okClass: 'danger' })) return;
+        v.confirm_off = true;
+      }
+      if (!await modal({ title: tr('Save this page in the app?'), body: `<p>${esc(tr(v.is_active ? 'The new text shows to every customer at once, in both languages.' : 'This page is hidden in the app, so customers see the new text only once it is shown.'))}</p>`, ok: 'Save' })) return;
+      v.confirm = true;
+      const r = await api('PUT', `/api/sma/legal/${encodeURIComponent(doc.id)}`, v);
+      toast(tr(r.unchanged ? 'Nothing changed' : 'Saved in the app'));
+      reload();
+    });
+  };
+}

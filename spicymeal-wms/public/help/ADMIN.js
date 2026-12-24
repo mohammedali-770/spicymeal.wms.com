@@ -1428,6 +1428,18 @@ H("sma-settings", "ADMIN", {
     ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
   ],
 });
+H("sma-legal", "ADMIN", {
+  title: ["App Legal Pages","صفحات التطبيق القانونية"],
+  what: ["The privacy policy, terms and other policies customers read in the app: English and Arabic title and text, version, effective date, shown or hidden, and whether customers must accept it.","سياسة الخصوصية والشروط والسياسات الأخرى التي يقرؤها العملاء في التطبيق: العنوان والنص بالإنجليزية والعربية، والإصدار، وتاريخ السريان، والإظهار أو الإخفاء، وهل يجب على العملاء قبولها."],
+  steps: [
+    ["Open a page, change the text in both languages, raise the **Version** and set the **Effective date**.","افتح الصفحة، وعدّل النص باللغتين، وارفع **الإصدار** وحدّد **تاريخ السريان**."],
+    ["Press **Save in the app** and confirm. A shown page changes for every customer at once.","اضغط **حفظ في التطبيق** وأكّد. الصفحة الظاهرة تتغير لكل العملاء فورًا."],
+    ["The app keeps no earlier text, but the ERP does: under **Earlier versions**, put an old text back in the form and save it again.","لا يحتفظ التطبيق بالنص السابق، لكن النظام يحتفظ به: من **الإصدارات السابقة** أعد نصًا قديمًا إلى النموذج ثم احفظه."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
 H("sma-messages", "ADMIN", {
   title: ["App Messages","رسائل التطبيق"],
   what: ["How the customer app sends sign-in codes on WhatsApp (Meta) and its emails (mail server), each with a test send. SMS is not used.","كيف يرسل تطبيق العملاء رموز الدخول عبر واتساب (ميتا) ورسائله بالبريد (خادم البريد)، مع إرسال تجريبي لكل منهما. لا تُستخدم الرسائل النصية."],

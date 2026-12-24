@@ -594,6 +594,11 @@ built in steps.
   not" is shown). Switching WhatsApp, WhatsApp sign-in or email on or off needs a confirm. Saved through the app's
   `upsert_integration_settings`, keeping public settings the ERP does not edit; logged `sma.whatsapp_settings`,
   `sma.email_settings`, `sma.whatsapp_test`, `sma.email_test` (no secrets). SMS is left out (Mohammed, 24 Dec).
+- **Step 7d, legal pages:** `#/sma-legal` and `#/sma-legal/:id` (`src/smalegal.js`). The app's `legal_documents`:
+  English and Arabic title and text (both required), version, effective date, shown in the app, customers must accept.
+  Saved as the ERP account (PATCH of changed fields only, with a check that nobody saved in between). Every save is
+  confirmed, and hiding a shown page is confirmed again. The app keeps no earlier text, so the ERP log
+  (`sma.legal_save`) keeps the page as it was before each save; **Earlier versions** puts it back in the form.
 - **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
   `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm

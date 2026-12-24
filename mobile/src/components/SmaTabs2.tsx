@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, type SmaPayment, type SmaMessaging, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, type SmaPayment, type SmaMessaging, type SmaLegalPage, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -316,5 +316,18 @@ export function SmaMessagingTab() {
       <Line label={t('Password')} value={t(m.secrets_set.password ? 'Set' : 'Not set')} />
     </Card>
     <T size="xs" muted>{t('To change them or send a test, open App Messages on the website.')}</T>
+  </>;
+}
+
+export function SmaLegalTab() {
+  const { t, lang } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'legal'], queryFn: () => api<{ pages: SmaLegalPage[] }>('GET', '/api/sma/legal') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  return <>
+    <Card title={t('Legal pages')}>
+      {r.data.pages.map((p) => <Line key={p.id} label={(lang === 'ar' && p.title_ar) || p.title_en} value={`${p.version} · ${t(p.is_active ? 'Shown' : 'Hidden')}`} />)}
+    </Card>
+    <T size="xs" muted>{t('To change a legal page, open App Legal Pages on the website.')}</T>
   </>;
 }
