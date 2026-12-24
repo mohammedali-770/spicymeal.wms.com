@@ -988,7 +988,7 @@ async function SmaStaff(main) {
   const bname = (bid) => { const b = d.branches.find((x) => x.id === bid); return b ? smaName(b) : '—'; };
   const mfa = (p) => (p.mfa_confirmed ? '<span class="badge b-RECEIVED">Authenticator confirmed</span>'
     : !p.verified_factors ? '<span class="badge b-SUBMITTED">No authenticator yet</span>' : '<span class="badge b-SUBMITTED">Authenticator not confirmed</span>');
-  main.innerHTML = head('App Staff', 'Who can use the customer app\'s console: administrators, accountants, branch and call-centre accounts')
+  main.innerHTML = head('App Staff', 'Who can use the customer app\'s console: administrators, accountants and branch accounts')
     + `<div class="card"><div class="card-h"><h2>Administrators and accountants</h2></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Person</th><th>Role</th><th>Authenticator</th><th class="no-print"></th></tr></thead><tbody>
       ${d.office.map((p) => `<tr><td>${smaWho(p)}</td><td>${esc(smaRole(p.role))}${p.erp ? ' <span class="badge b-DRAFT">ERP account</span>' : ''}</td><td>${mfa(p)}</td>
@@ -998,11 +998,11 @@ async function SmaStaff(main) {
       <p class="muted">The person needs an app account first (they sign up in the app). Find them by name, email or phone.</p>
       <form class="row" style="gap:8px" data-find><input class="input" type="search" name="q" minlength="2" maxlength="100" placeholder="${esc(tr('Name, email or phone'))}" style="max-width:320px" required><button class="btn" type="submit">Find</button></form>
       <div data-found></div></div>
-    <div class="card"><div class="card-h"><h2>Branch and call-centre accounts</h2><button class="btn" data-addops>Add an account</button></div>
+    <div class="card"><div class="card-h"><h2>Branch accounts</h2><button class="btn" data-addops>Add an account</button></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Person</th><th>Kind</th><th>Branch</th><th class="no-print"></th></tr></thead><tbody>
       ${d.ops.map((a) => `<tr><td>${smaWho(a)}</td><td>${esc(smaRole(a.role))}</td><td data-noi18n dir="auto">${a.role === 'branch_staff' ? esc(bname(a.branch_id)) : '—'}</td>
-        <td class="no-print nowrap"><button class="btn sm" data-pw="${esc(a.id)}">New password</button> <button class="btn sm danger" data-delops="${esc(a.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No branch or call-centre accounts.</td></tr>'}</tbody></table></div>
-      <p class="muted" style="padding:8px 12px">A branch account sees only its own branch in the app's console. A call-centre account handles every branch's delivery requests.</p></div>
+        <td class="no-print nowrap"><button class="btn sm" data-pw="${esc(a.id)}">New password</button> <button class="btn sm danger" data-delops="${esc(a.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No branch accounts.</td></tr>'}</tbody></table></div>
+      <p class="muted" style="padding:8px 12px">A branch account sees only its own branch in the app's console.</p></div>
     <div class="card"><div class="card-h"><h2>Role changes</h2></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>Person</th><th>Change</th><th>Reason</th><th>By</th></tr></thead><tbody>
       ${d.audit.map((x) => `<tr><td class="nowrap" data-noi18n>${smaTime(x.changed_at)}</td><td data-noi18n dir="auto">${esc(x.target_name || x.target_email || x.target_phone || '—')}</td>
@@ -1036,13 +1036,12 @@ async function SmaStaff(main) {
       for (const b of $$('[data-give]', found)) b.onclick = () => roleForm(rows.find((p) => p.id === b.dataset.give));
     });
   };
-  $('[data-addops]', main).onclick = () => dialog({ title: 'Add a branch or call-centre account', ok: 'Create the account',
-    body: `<label class="f">Kind<select class="input" name="role"><option value="branch_staff">${esc(smaRole('branch_staff'))}</option><option value="call_center">${esc(smaRole('call_center'))}</option></select></label>
-      <label class="f" data-br>Branch<select class="input" name="branch_id">${d.branches.map((b) => `<option value="${esc(b.id)}">${esc(smaName(b))}</option>`).join('')}</select></label>
+  $('[data-addops]', main).onclick = () => dialog({ title: 'Add a branch account', ok: 'Create the account',
+    body: `<label class="f">Branch<select class="input" name="branch_id">${d.branches.map((b) => `<option value="${esc(b.id)}">${esc(smaName(b))}</option>`).join('')}</select></label>
       ${smaField('Name', 'full_name', '', 'maxlength="120" dir="auto"')}${smaField('Email (they sign in with it)', 'email', '', 'type="email" required maxlength="200" dir="ltr"')}
       ${smaPasswordField(d.min_password)}`,
-    onOpen: (fm) => { smaWirePassword(fm); const sync = () => { $('[data-br]', fm).hidden = fm.role.value !== 'branch_staff'; }; fm.role.onchange = sync; sync(); },
-    onOk: async (fm) => { await api('POST', '/api/sma/staff', Object.fromEntries(new FormData(fm))); return true; } })
+    onOpen: (fm) => smaWirePassword(fm),
+    onOk: async (fm) => { await api('POST', '/api/sma/staff', { ...Object.fromEntries(new FormData(fm)), role: 'branch_staff' }); return true; } })
     .then((ok) => { if (ok === true) { toast(tr('Account created in the app')); done(); } });
   for (const b of $$('[data-pw]', main)) {
     b.onclick = () => {

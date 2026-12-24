@@ -213,9 +213,9 @@ export function SmaStaffTab() {
         value={`${t(SMA_ROLE[p.role] ?? p.role)} · ${t(p.mfa_confirmed ? 'Authenticator confirmed' : p.verified_factors ? 'Authenticator not confirmed' : 'No authenticator yet')}`} />)
         : <T muted>{t('No administrators or accountants.')}</T>}
     </Card>
-    <Card title={t('Branch and call-centre accounts')}>
-      {d.ops.length ? d.ops.map((a) => <Line key={a.id} label={who(a)} value={a.role === 'branch_staff' ? `${t('Branch account')} · ${branch(a.branch_id)}` : t('Call centre account')} />)
-        : <T muted>{t('No branch or call-centre accounts.')}</T>}
+    <Card title={t('Branch accounts')}>
+      {d.ops.length ? d.ops.map((a) => <Line key={a.id} label={who(a)} value={`${t('Branch account')} · ${branch(a.branch_id)}`} />)
+        : <T muted>{t('No branch accounts.')}</T>}
     </Card>
     <T size="xs" muted>{t('To change staff, open App Staff on the website.')}</T>
   </>;
