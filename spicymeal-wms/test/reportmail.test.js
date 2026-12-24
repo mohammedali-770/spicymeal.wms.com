@@ -5,8 +5,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { openDb } = require('../src/db');
-const { hashPassword } = require('../src/services');
+const S = require('../src/services');
+const { hashPassword } = S;
 const ML = require('../src/mail');
+const RC = require('../src/recurring');
 const RM = require('../src/reportmail');
 const RS = require('../src/reportsheets');
 const { createServer } = require('../src/server');   // tells reportmail who may open which report
@@ -53,6 +55,29 @@ test('scheduled reports: every report writes its Excel sheets for every choice o
       }
     }
   }
+});
+
+test('scheduled reports: payments of the week follow the first day of the week chosen in Settings', async () => {
+  const { db, admin, cfo } = await setup();
+  const days = (p) => { const x = RS.build(db, cfo, 'payments-week', p, 'en', '2026-12-24'); return [x.from, x.to]; };   // a Thursday
+  assert.deepEqual(days('pay_week'), ['2026-12-19', '2026-12-25'], 'Saturday to Friday is the usual week');
+  assert.deepEqual(days('pay_week_before'), ['2026-12-12', '2026-12-18']);
+  for (const [n, week, before] of [[0, ['2026-12-20', '2026-12-26'], ['2026-12-13', '2026-12-19']], [4, ['2026-12-24', '2026-12-30'], ['2026-12-17', '2026-12-23']], [5, ['2026-12-18', '2026-12-24'], ['2026-12-11', '2026-12-17']]]) {
+    RC.setHorizon(db, admin, { week_start: n });
+    assert.deepEqual([days('pay_week'), days('pay_week_before')], [week, before], `week starting on day ${n}`);
+  }
+});
+
+test('scheduled reports: attendance of the month so far stops at yesterday, also when it is sent late', async () => {
+  const { db, admin } = await setup();
+  const today = S.today(), back = (n) => S.addDays(today, -n);
+  const sid = Number(db.prepare("INSERT INTO staff (staff_no, name, status, created_at, updated_at) VALUES ('T-1', 'TEST Person', 'ACTIVE', ?, ?)").run(S.now(), S.now()).lastInsertRowid);
+  const put = (kind, d, t) => db.prepare("INSERT INTO hr_punches (staff_id, kind, at, day, source, created_by, created_at) VALUES (?,?,?,?,'APP',?,?)").run(sid, kind, new Date(Date.parse(`${d}T${t}:00+03:00`)).toISOString(), d, admin.id, S.now());
+  for (const d of [back(2), back(1), today]) { put('IN', d, '00:10'); put('OUT', d, '03:10'); }
+  const hours = (day) => RS.build(db, admin, 'attendance', 'month_so_far', 'en', day).sheets[0].rows.find((r) => r[0] === 'T-1')[3];
+  const n = (last) => [back(2), back(1), today].filter((d) => d.slice(0, 7) === last.slice(0, 7) && d <= last).length;
+  assert.equal(hours(today), 3 * n(back(1)), 'today is not counted');
+  assert.equal(hours(back(1)), 3 * n(back(2)), 'yesterday’s report sent a day late covers the same days');
 });
 
 test('scheduled reports: sent once to each person at its time, as an Excel file, from the chosen mailbox', async () => {

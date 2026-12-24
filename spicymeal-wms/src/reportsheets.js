@@ -12,12 +12,14 @@ const sar = (h) => (h === null || h === undefined ? '' : Math.round(h) / 100 + 0
 const pct = (v) => (v === null || v === undefined ? '' : Math.round(v * 1000) / 10);
 
 // ───────────────────────── the days a report covers ─────────────────────────
-// Counted from the day it is sent. Weeks run from Sunday to Saturday.
+// Counted from the day it is sent. The seven days of 'last_week' run from Sunday to Saturday, as Sales Intelligence counts them.
+// Payments have their own first day of the week (Settings): their report turns pay_week and pay_week_before into its own seven days.
 const PERIODS = {
   yesterday: ['Yesterday', 'أمس'],
   last_7: ['The last 7 days', 'آخر 7 أيام'],
   last_week: ['The week before (Sunday to Saturday)', 'الأسبوع السابق (الأحد إلى السبت)'],
-  this_week: ['The week it is sent in', 'أسبوع الإرسال'],
+  pay_week: ['The week it is sent in', 'أسبوع الإرسال'],
+  pay_week_before: ['The week before', 'الأسبوع السابق'],
   last_30: ['The last 30 days', 'آخر 30 يومًا'],
   month_so_far: ['The month so far', 'الشهر حتى الآن'],
   last_month: ['The month before', 'الشهر السابق'],
@@ -29,7 +31,8 @@ function range(period, day) {
     case 'yesterday': return { from: y, to: y };
     case 'last_7': return { from: addDays(day, -7), to: y };
     case 'last_week': return { from: addDays(sunday, -7), to: addDays(sunday, -1) };
-    case 'this_week': return { from: sunday, to: addDays(sunday, 6) };
+    case 'pay_week': return { from: day, to: day };
+    case 'pay_week_before': return { from: addDays(day, -7), to: addDays(day, -7) };
     case 'last_30': return { from: addDays(day, -30), to: y };
     case 'month_so_far': return { from: `${y.slice(0, 7)}-01`, to: y };   // on the 1st: the whole month that has just ended
     case 'last_month': return { from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd };
@@ -133,7 +136,7 @@ const REPORTS = [
         rows: r.rows.map((x) => [x.branch_name || w(...HEAD_OFFICE), sar(x.sales_h), ...BR_COLS.map(([k]) => sar(x[k])), sar(x.total_cost_h), sar(x.result_h), x.food_cost_pct ?? '']),
         footer: r.rows.length ? [[w('Total', 'الإجمالي'), sar(t('sales_h')), ...BR_COLS.map(([k]) => sar(t(k))), sar(t('total_cost_h')), sar(t('result_h')), '']] : [] }] };
     } },
-  { id: 'payments-week', name: ['Payments of the week', 'مدفوعات الأسبوع'], path: '/api/pay/weekly', periods: ['this_week', 'last_week'], usual: 'this_week', href: ({ from }) => `#/pay-reports?tab=weekly&date=${from}`,
+  { id: 'payments-week', name: ['Payments of the week', 'مدفوعات الأسبوع'], path: '/api/pay/weekly', periods: ['pay_week', 'pay_week_before'], usual: 'pay_week', href: ({ from }) => `#/pay-reports?tab=weekly&date=${from}`,
     build(db, user, { from }, w) {
       const r = require('./payreports').weekly(db, user, { date: from });
       const head = [w('Reference', 'المرجع'), w('Due', 'الاستحقاق'), w('Payment', 'الدفعة'), w('Paid to', 'المدفوع له'), w('Status', 'الحالة'), w('Amount SAR', 'المبلغ (ريال)')];
@@ -147,8 +150,8 @@ const REPORTS = [
     } },
   // everyone may open the attendance page (a manager sees their own team there); by email it goes only to those who see all of it
   { id: 'attendance', name: ['Attendance', 'الحضور'], path: '/api/hr/reports/attendance', roles: ['HR_MANAGER', 'ADMIN', 'CFO', 'ACCOUNTANT'], periods: ['month_so_far', 'last_month'], usual: 'last_month', href: ({ from }) => `#/hr/attendance?month=${from.slice(0, 7)}`,
-    build(db, user, { from }, w) {
-      const r = require('./hrpay').attendanceReport(db, user, { month: from.slice(0, 7) });
+    build(db, user, { from, to }, w) {
+      const r = require('./hrpay').attendanceReport(db, user, { month: from.slice(0, 7) }, to);
       return { sheets: [{ name: w('Attendance', 'الحضور'), header: [w('Number', 'الرقم'), w('Name', 'الاسم'), w('Workplace', 'مكان العمل'), w('Hours', 'الساعات'), w('Days late', 'أيام التأخير'), w('Minutes late', 'دقائق التأخير'), w('Absent', 'الغياب'), w('Missing punch', 'تسجيل ناقص'), w('Leave days', 'أيام الإجازة'), w('Overtime (min)', 'العمل الإضافي (دقيقة)')],
         rows: r.rows.map((x) => [x.staff_no, x.name, x.place || '', x.worked_h, x.late_days, x.late_min, x.absent_days, x.missing_punch, x.leave_days, x.overtime_min]) }] };
     } },
