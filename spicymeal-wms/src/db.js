@@ -2623,6 +2623,9 @@ const LATE_COLUMNS = {
   // a transfer received short: what arrived (empty = all of it), and of the rest how much was lost (empty = not said yet); what is left came back
   branch_transfer_items: ['received_quantity INTEGER', 'lost_quantity INTEGER'],
   branch_transfers: ['settled_by INTEGER REFERENCES users(id)', 'settled_at TEXT', 'settle_note TEXT', 'reminded_on TEXT', 'told_on TEXT'],
+  // menu screens: where a file's parts are kept (FILES = src/filestore.js, STORAGE = the Supabase bucket of src/msstore.js)
+  // and the SHA-256 of each part (a JSON list), so a TV can tell a part that arrived damaged
+  ms_media: ["store TEXT NOT NULL DEFAULT 'FILES'", 'sums TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed

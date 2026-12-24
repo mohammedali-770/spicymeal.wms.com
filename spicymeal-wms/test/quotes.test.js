@@ -55,6 +55,15 @@ test('item suppliers: names and numbers, own items only, the usual supplier firs
   assert.deepEqual(shown(Q.setItemSuppliers(c.db, c.wh, a.id, { suppliers: [{ supplier_name: 'TEST Oil' }] })), ['TEST Oil']);
   on(1);
   assert.deepEqual(shown(Q.listItemSuppliers(c.db, c.wh)), ['TEST Oil', 'TEST Foods']);
+  // the mobile Accounts saved for a supplier is its WhatsApp number until a different one is entered; a landline is not
+  c.db.prepare("UPDATE suppliers SET phone='0509998888' WHERE id=?").run(foods);
+  const foodsIn = (r) => r.items.find((i) => i.id === a.id).suppliers[1].whatsapp;
+  assert.equal(foodsIn(Q.listItemSuppliers(c.db, c.wh)), '966553334444', 'a WhatsApp number wins');
+  Q.saveSupplierContact(c.db, c.admin, foods, { whatsapp: '' });
+  assert.equal(foodsIn(Q.listItemSuppliers(c.db, c.wh)), '966509998888');
+  assert.equal(Q.listItemSuppliers(c.db, c.wh).suppliers.find((s) => s.id === foods).whatsapp, '966509998888');
+  c.db.prepare("UPDATE suppliers SET phone='013 812 3456' WHERE id=?").run(foods);
+  assert.equal(Q.listItemSuppliers(c.db, c.wh).suppliers.find((s) => s.id === foods).whatsapp, null, 'a landline is not a WhatsApp number');
   // past deliveries fill the gaps only
   require('../src/services').supplierReceipt(c.db, c.wh, { supplier_name: 'TEST Past', date: require('../src/services').today(), lines: [{ item_id: a.id, quantity: 1 }, { item_id: c.W[2].id, quantity: 1 }] });
   assert.deepEqual(Q.linkFromHistory(c.db, c.wh), { added: 1 });
@@ -89,6 +98,11 @@ test('asking by hand: nothing leaves the system, one request per supplier with o
   assert.throws(() => Q.getQuote(c.db, c.fac, r.requests[0].id), (e) => e.status === 404);
   assert.throws(() => Q.listQuotes(c.db, c.acc), (e) => e.status === 403);
   assert.equal(Q.listQuotes(c.db, c.admin, { status: 'OPEN' }).length, 3);
+  // a supplier with only a mobile from Accounts is asked on it
+  c.db.prepare("UPDATE suppliers SET phone='0504445555' WHERE supplier_name='TEST NoNumber'").run();
+  const byMobile = (await ask({ lines: [{ item_id: d.id }], supplier_ids: [supplier(c, 'TEST NoNumber').id] })).requests[0];
+  assert.equal(byMobile.messages[0].phone, '966504445555');
+  assert.equal(Q.getQuote(c.db, c.wh, byMobile.id).whatsapp, '966504445555');
 });
 
 test('asking on WhatsApp: sent at once from the right number; answers, files and delivery reports come back', () => connected(async () => {
