@@ -483,14 +483,10 @@ Marketing → Menu Screens.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
-<<<<<<< HEAD
-- **Bank Statement.** ANB's Excel export is recognised as it comes (Arabic headings, a merged date column, up to 8,000
-  rows, so a month of the card machine account fits in one file; rows the export repeated are left out as duplicates).
-=======
   Many can be added at once from an Excel file, each with its books account: that of its main category, one of its own,
   or an account already in the chart of accounts.
-- **Bank Statement.**
->>>>>>> origin/main
+- **Bank Statement.** ANB's Excel export is recognised as it comes (Arabic headings, a merged date column, up to 8,000
+  rows, so a month of the card machine account fits in one file; rows the export repeated are left out as duplicates).
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
   - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
   - Each line shows suggested matches; nothing is matched until someone presses Match.
