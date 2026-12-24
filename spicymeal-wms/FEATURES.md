@@ -480,6 +480,8 @@ Marketing → Menu Screens.
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
   number or IBAN) is never added until the accountant says which one it is. Empty cells never erase what is saved.
+- **Payment terms.** A supplier is paid a number of days after the delivery, or on a day of the next month (the 20th, or
+  the start of the month). Due dates in the Payables Calendar and in new payment requests follow it.
 - **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
   at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
   requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
