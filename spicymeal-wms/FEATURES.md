@@ -176,7 +176,7 @@ Each person has their own login and sees only the applications and screens their
 - **Menu recipes.** A second tab in Recipes, "Menu items": for every menu item and size on the till's menu, the
   stock items one portion takes and how much (in the stock item's own unit, up to 4 decimals). The
   administrator and the CFO type them; the factory manager and the accountants can read them. Every save is kept
-  as a version. Expected stock use per branch and the cost of a menu item are worked out from these recipes.
+  as a version, and a recipe stays with its size when the till adds or removes another size. Expected stock use per branch and the cost of a menu item are worked out from these recipes.
 - **Production.** Record a batch: what was used and what was produced, in units and optionally in kg. The
   screen warns straight away when a batch uses more than the recipe expects.
 - **Yield Check.** Every batch against its recipe. Batches more than 5% over are flagged.

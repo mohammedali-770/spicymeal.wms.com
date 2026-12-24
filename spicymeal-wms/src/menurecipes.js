@@ -10,16 +10,17 @@ const READERS = ['WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'ADMIN'];
 const canRead = (u) => { if (!READERS.includes(u.role)) throw new AppError(403, 'You do not have access to this'); };
 const canEdit = (u) => EDITORS.includes(u.role);
 
-// A menu item's sizes as the till keeps them. An item with one size (or none read yet) has the single size '' = the whole item.
+// A menu item's sizes as the till keeps them. A size's key is always the till's own price id, also when the item has only one size:
+// a recipe then stays with its size when the till adds or removes another one. Only an item with no price id has the key ''.
+// The size's name is left out when there is only one, because the recipe is then for the whole item.
 function sizesOf(row) {
   let prices = [];
   try { prices = JSON.parse(row.prices || '[]'); } catch { prices = []; }
-  const sized = (Array.isArray(prices) ? prices : []).filter((p) => p && p.price_id != null);
-  if (sized.length < 2) {
-    const p = sized[0] || (Array.isArray(prices) ? prices[0] : null) || null;
-    return [{ size_key: '', size: null, price_h: p && p.price != null && Number.isFinite(Number(p.price)) ? Math.round(Number(p.price) * 115) : null }];
-  }
-  return sized.map((p) => ({ size_key: String(p.price_id), size: p.size || null, price_h: p.price != null && Number.isFinite(Number(p.price)) ? Math.round(Number(p.price) * 115) : null }));
+  const all = (Array.isArray(prices) ? prices : []).filter(Boolean);
+  const priceH = (p) => (p && p.price != null && Number.isFinite(Number(p.price)) ? Math.round(Number(p.price) * 115) : null);
+  const sized = all.filter((p) => p.price_id != null);
+  if (!sized.length) return [{ size_key: '', size: null, price_h: priceH(all[0]) }];
+  return sized.map((p) => ({ size_key: String(p.price_id), size: sized.length > 1 ? p.size || null : null, price_h: priceH(p) }));
 }
 
 const menuRows = (db) => db.prepare('SELECT menu_item_id, name_en, name_ar, category_en, category_ar, prices FROM lw_menu_items ORDER BY category_en, name_en').all();

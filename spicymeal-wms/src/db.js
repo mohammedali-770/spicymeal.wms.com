@@ -1642,7 +1642,7 @@ CREATE TABLE IF NOT EXISTS recipe_versions (
 CREATE TRIGGER IF NOT EXISTS rver_no_update BEFORE UPDATE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS rver_no_delete BEFORE DELETE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never deleted'); END;
 -- Menu recipes: what ONE portion of a menu item (and size) takes from the stock items. The menu items are the till's
--- (lw_menu_items, kept by the sync); the recipes are the ERP's own. size_key is the size's price id, or '' when the item has one size.
+-- (lw_menu_items, kept by the sync); the recipes are the ERP's own. size_key is the size's price id in the till, or '' when the menu gives none.
 CREATE TABLE IF NOT EXISTS menu_recipes (
   id INTEGER PRIMARY KEY,
   menu_item_id TEXT NOT NULL,
