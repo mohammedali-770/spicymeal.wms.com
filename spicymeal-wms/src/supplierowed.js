@@ -26,12 +26,12 @@ function openReturns(db, supplierId = null) {
 
 /** Equipment bought on credit that no live payment request covers yet (amounts with VAT). */
 function openAssets(db, supplierId = null) {
-  return db.prepare(`SELECT f.id, f.code, f.name, f.supplier_id, f.acquired_date, f.invoice_no, f.cost_h + f.vat_h AS amount_h, s.supplier_name, s.payment_terms_days
+  return db.prepare(`SELECT f.id, f.code, f.name, f.supplier_id, f.acquired_date, f.invoice_no, f.cost_h + f.vat_h AS amount_h, s.supplier_name, s.payment_terms_days, s.payment_terms_day
     FROM fa_assets f JOIN suppliers s ON s.id=f.supplier_id
     WHERE f.funding='SUPPLIER' AND f.status<>'CANCELLED' AND f.paid_elsewhere_at IS NULL AND f.cost_h + f.vat_h > 0 ${supplierId ? 'AND f.supplier_id=?' : ''}
       AND NOT EXISTS (SELECT 1 FROM payment_request_assets x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.asset_id=f.id AND pr.status IN ${LIVE_PR})
     ORDER BY f.acquired_date, f.id`).all(...(supplierId ? [supplierId] : []))
-    .map((a) => ({ ...a, ready: !!a.invoice_no }));
+    .map((a) => ({ ...a, due_date: S.dueFrom(a.acquired_date, a), ready: !!a.invoice_no }));
 }
 
 function payableMore(db, user, { supplier_id }) {

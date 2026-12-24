@@ -6,7 +6,7 @@ const S = require('./services');
 const F = require('./finance');
 const OW = require('./supplierowed');
 
-const { AppError, money, audit, id, reqDate, bad, notFound, now, today, addDays } = S;
+const { AppError, money, audit, id, reqDate, bad, notFound, now, today, addDays, dueFrom } = S;
 const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
 const finOnly = (u) => { if (![ACC, CFO].includes(u.role)) throw new AppError(403, 'Accounts access only'); };
 const sar = (h) => (h / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -41,20 +41,20 @@ function payables(db, user) {
     rows.push({ kind: 'REQUEST', ref: p.number, href: `requests/${p.id}`, supplier_id: p.supplier_id, supplier_name: p.supplier_name, due_date: p.due_date, amount_h: p.total_h,
       stage: p.status === 'SUBMITTED' ? 'WAITING_CFO' : p.needs_owner && !p.owner_approved_at ? 'WAITING_OWNER' : 'TO_PAY' });
   }
-  for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, r.supplier_id, s.supplier_name, s.payment_terms_days, ${F.receiptTotalsSql()}
+  for (const r of db.prepare(`SELECT r.id, r.received_date, r.invoice_no, r.matched_at, r.supplier_id, s.supplier_name, s.payment_terms_days, s.payment_terms_day, ${F.receiptTotalsSql()}
       FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id
       WHERE r.cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.receipt_id=r.id AND pr.status IN ${F.ACTIVE_PR})`).all()) {
     rows.push({ kind: 'INVOICE', ref: r.invoice_no || `#${r.id}`, href: `invoices/${r.id}`, supplier_id: r.supplier_id, supplier_name: r.supplier_name, date: r.received_date,
-      due_date: r.payment_terms_days != null ? addDays(r.received_date, r.payment_terms_days) : null,
+      due_date: dueFrom(r.received_date, r),
       amount_h: r.unpriced || r.total_h == null ? null : withVat(r.total_h, bp), estimated: true,
       stage: r.matched_at ? 'CHECKED' : r.unpriced || !r.invoice_no ? 'NEEDS_DETAILS' : 'TO_CHECK' });
   }
-  for (const j of db.prepare(`SELECT j.id, j.number, j.invoice_no, j.cost_h, j.matched_at, ${RIYADH('j.done_at')} AS done_date, j.contractor_id, s.supplier_name, s.payment_terms_days
+  for (const j of db.prepare(`SELECT j.id, j.number, j.invoice_no, j.cost_h, j.matched_at, ${RIYADH('j.done_at')} AS done_date, j.contractor_id, s.supplier_name, s.payment_terms_days, s.payment_terms_day
       FROM maint_jobs j JOIN suppliers s ON s.id=j.contractor_id
       WHERE j.cost_h IS NOT NULL AND j.status IN ('DONE','CLOSED')
         AND NOT EXISTS (SELECT 1 FROM payment_request_jobs x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.job_id=j.id AND pr.status IN ${F.ACTIVE_PR})`).all()) {
     rows.push({ kind: 'MAINTENANCE', ref: j.number, href: `maintenance/${j.id}`, supplier_id: j.contractor_id, supplier_name: j.supplier_name, date: j.done_date,
-      due_date: j.payment_terms_days != null && j.done_date ? addDays(j.done_date, j.payment_terms_days) : null,
+      due_date: dueFrom(j.done_date, j),
       amount_h: withVat(j.cost_h, bp), estimated: true, stage: j.matched_at ? 'CHECKED' : !j.invoice_no ? 'NEEDS_DETAILS' : 'TO_CHECK' });
   }
   // still owed from before the books started: the amount is known, VAT included
@@ -64,7 +64,7 @@ function payables(db, user) {
   // equipment bought on credit (its amount has its VAT already), and goods returned, which come off what we pay
   for (const a of OW.openAssets(db)) {
     rows.push({ kind: 'ASSET', ref: a.invoice_no || a.code, title: a.name, href: `fixed-assets/${a.id}`, supplier_id: a.supplier_id, supplier_name: a.supplier_name, date: a.acquired_date,
-      due_date: a.payment_terms_days != null ? addDays(a.acquired_date, a.payment_terms_days) : null, amount_h: a.amount_h, estimated: false, stage: a.ready ? 'CHECKED' : 'NEEDS_DETAILS' });
+      due_date: dueFrom(a.acquired_date, a), amount_h: a.amount_h, estimated: false, stage: a.ready ? 'CHECKED' : 'NEEDS_DETAILS' });
   }
   for (const r of OW.openReturns(db)) {
     rows.push({ kind: 'RETURN', ref: r.item_code, title: r.item_name, href: `supplier-accounts/${r.supplier_id}`, supplier_id: r.supplier_id, supplier_name: r.supplier_name, date: r.adj_date, due_date: null,
@@ -93,7 +93,7 @@ function payables(db, user) {
     sup.set(key, g);
   }
   return { today: t, vat_rate_bp: bp, rows, buckets, total_h: total, unpriced, amount_unknown: unknown, recurring_h: rows.filter((r) => r.kind === 'RECURRING').reduce((a, r) => a + (r.amount_h || 0), 0), by_supplier: [...sup.values()].sort((a, b) => b.amount_h - a.amount_h),
-    no_terms: db.prepare('SELECT COUNT(*) n FROM suppliers WHERE active=1 AND payment_terms_days IS NULL').get().n };
+    no_terms: db.prepare('SELECT COUNT(*) n FROM suppliers WHERE active=1 AND payment_terms_days IS NULL AND payment_terms_day IS NULL').get().n };
 }
 
 // ───────────────────────── budgets ─────────────────────────
