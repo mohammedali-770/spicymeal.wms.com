@@ -368,6 +368,8 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
 - **Answering.** Reply to a chat, publicly to a comment or a review, or once privately to a comment within 7 days. Hide an
   Instagram comment. The platforms allow a chat reply only within 24 hours of the customer's last message; after that the
   reply box closes and says why. A reply whose sending could not be confirmed is marked, never sent twice by itself.
+- **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
+  answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
 - **AI answers.** Uses the Claude connection, its switch and its monthly cap (AI Settings, Customer Inbox). Three modes under
   Connections: switched off, trial (the AI writes, a person presses Send) and automatic. It answers only from the branches and

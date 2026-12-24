@@ -199,7 +199,7 @@ test('social: Google reviews: stars only are closed, low ratings are announced, 
   assert.equal(f.calls[0].method, 'PUT'); assert.equal(f.calls[0].url, `https://mybusiness.googleapis.com/v4/${N}b/reply`);
   SOC.takeReviews(db, p(), [rv('b', 'ONE', 'سيئ', { reviewReply: { comment: 'نعتذر', updateTime: ago(0) } })]);
   assert.equal(msgs(db, b.id).length, 2);
-  SOC.takeReviews(db, p(), [rv('b', 'TWO', 'TEST a bit better', { updateTime: new Date(Date.now() + 10).toISOString(), reviewReply: { comment: 'نعتذر', updateTime: ago(MIN) } })]);
+  SOC.takeReviews(db, p(), [rv('b', 'TWO', 'TEST a bit better', { updateTime: ago(5 * MIN), reviewReply: { comment: 'نعتذر', updateTime: ago(0) } })]); // changed before our reply, but read only after it
   assert.equal(T(db, `id=${b.id}`).status, 'OPEN'); assert.equal(Number(T(db, `id=${b.id}`).rating), 2);
   SOC.takeReviews(db, p(), [rv('c', 'THREE', 'TEST ok', { createTime: ago(90 * DAY), updateTime: ago(90 * DAY) })]);
   assert.equal(T(db, `external_id='${N}c'`).status, 'CLOSED', 'old');
