@@ -120,3 +120,23 @@ test('supplier score: the quotation price is the agreed price, old orders drop o
   assert.throws(() => SS.listScores(c.db, c.branch), (e) => e.status === 403);
   assert.throws(() => SS.getScore(c.db, c.branch, sid), (e) => e.status === 403);
 });
+
+test('supplier score: an order due today that has not come yet is not judged until the day is over', () => {
+  const c = setup(), [a] = c.W;
+  // three on-time orders, so the supplier has a score
+  for (const d of [-30, -20, -10]) deliver(c, c.wh, order(c, c.wh, 'TEST Today', d, [[a, 10, 5]]), d, [[a, 10, 5]]);
+  assert.deepEqual([row(c, c.wh, 'TEST Today').score, row(c, c.wh, 'TEST Today').orders_due], [100, 3]);
+  // three more are due today and nothing has come: the morning score does not move
+  const due = [0, 0, 0].map(() => order(c, c.wh, 'TEST Today', 0, [[a, 10, 5]]));
+  let r = row(c, c.wh, 'TEST Today');
+  assert.deepEqual([r.score, r.orders_due, r.orders_late], [100, 3, 0]);
+  assert.equal(SS.getScore(c.db, c.wh, sup(c, 'TEST Today').id).orders.length, 3);
+  // one of them arrives today: it counts, and on time
+  deliver(c, c.wh, due[0], 0, [[a, 10, 5]]);
+  r = row(c, c.wh, 'TEST Today');
+  assert.deepEqual([r.score, r.orders_due, r.orders_late], [100, 4, 0]);
+  // from tomorrow an order that still has not come is late
+  c.db.prepare('UPDATE purchase_orders SET expected_date=? WHERE id=?').run(day(-1), due[1].id);
+  r = row(c, c.wh, 'TEST Today');
+  assert.deepEqual([r.orders_due, r.orders_late], [5, 1]);
+});

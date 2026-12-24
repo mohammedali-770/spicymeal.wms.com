@@ -2,7 +2,8 @@
 // Supplier score: how each supplier delivered over the last 180 days, worked out from what is already
 // recorded (purchase orders with their expected date, deliveries, quotations, goods returned). Nobody
 // types anything for it. Like the Branch Scorecard, every supplier starts at 100 and loses points:
-//   up to 40 for purchase orders whose first delivery came after the expected date (or has not come),
+//   up to 40 for purchase orders whose first delivery came after the expected date, or has not come
+//            once that date has passed (an order due today is not judged until the day is over),
 //   up to 25 for order lines not delivered in full (on orders where a delivery came),
 //   up to 20 for delivered lines charged above the agreed price (the quotation's price when the order
 //            came from a quotation, otherwise the order's price),
@@ -54,7 +55,9 @@ function facts(db, user, supplierId) {
     FROM stock_adjustments a JOIN items i ON i.id=a.item_id
     WHERE a.kind='SUPPLIER_RETURN' AND a.supplier_id IS NOT NULL AND a.adj_date BETWEEN ? AND ?${and('a.warehouse_id', 'a.supplier_id')}
     ORDER BY a.adj_date DESC, a.id DESC`).all(from, to);
-  return { from, to, orders, lines, priced, received, returns };
+  // an order due today that has not come yet is not late yet: it is judged from tomorrow, or as soon as it is delivered
+  const judged = orders.filter((o) => o.first_delivery || o.expected_date < to), ids = new Set(judged.map((o) => o.id));
+  return { from, to, orders: judged, lines: lines.filter((l) => ids.has(l.po_id)), priced, received, returns };
 }
 
 function scoreOf(f) {

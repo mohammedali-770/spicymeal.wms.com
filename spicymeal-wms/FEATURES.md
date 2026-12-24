@@ -146,7 +146,7 @@ Each person has their own login and sees only the applications and screens their
     the same text from their own phone, and enters the price from there.
 - **Supplier score.** Every supplier gets a score out of 100 from what is already recorded; nobody types anything for it.
   It starts at 100 and loses up to 40 points for purchase orders whose first delivery came after the expected date (or
-  has not come), up to 25 for order lines not delivered in full, up to 20 for delivered lines charged above the agreed
+  has not come once that date has passed; an order due today is not judged until the day is over), up to 25 for order lines not delivered in full, up to 20 for delivered lines charged above the agreed
   price (the quotation's price when the order came from a quotation, otherwise the order's price), and up to 15 for goods
   returned (all 15 at 5% of the units received). It covers the last 180 days and appears once there are at least three
   orders and deliveries to judge. Shown in **Item Suppliers → Supplier scores** (with a Details pop-up listing the orders,
