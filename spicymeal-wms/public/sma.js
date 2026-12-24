@@ -591,6 +591,56 @@ async function smaBannerForm(b, menu, done) {
   if (saved === true) { toast(tr('Saved in the app')); done(); }
 }
 
+// ───────────────────────── Notifications ─────────────────────────
+async function SmaPush(main) {
+  const st = await smaReady(main, 'App Notifications');
+  if (!st) return;
+  if (!st.can_edit) { main.innerHTML = head('App Notifications', 'Offers sent to customers’ phones') + smaNoEdit; return; }
+  const d = await GET('/api/sma/push');
+  const L = d.limits;
+  main.innerHTML = head('App Notifications', 'Offers sent to customers’ phones', '<button class="btn" data-test>Send a test notification</button>')
+    + `<div class="tiles"><div class="card tile"><div class="v">${smaN(d.active_devices)}</div><div class="l">Phones with the app</div></div>
+      <div class="card tile"><div class="v">${smaN(d.offers_on)}</div><div class="l">Phones with offers on</div></div></div>
+    <form class="card card-b" id="sma-push-f"><h2>Send an offer</h2>
+      <div class="note"><span>It goes at once to every phone with offers switched on, and cannot be taken back. Order updates are sent by the app itself and are not sent from here.</span></div>
+      <div class="form-grid">${smaField('Title (English)', 'title_en', '', `required maxlength="${L.title}" dir="ltr"`)}${smaField('Title (Arabic)', 'title_ar', '', `required maxlength="${L.title}" dir="rtl"`)}</div>
+      <label class="f">Message (English)<textarea class="input" name="body_en" required maxlength="${L.body}" rows="3" dir="ltr"></textarea></label>
+      <label class="f">Message (Arabic)<textarea class="input" name="body_ar" required maxlength="${L.body}" rows="3" dir="rtl"></textarea></label>
+      <div class="row"><button class="btn primary" type="submit">Check and send</button></div></form>
+    <div class="card"><div class="card-h"><h2>Sent lately</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>What</th><th>Title</th><th class="num">Phones</th><th class="num">Reached</th><th class="num">Failed</th></tr></thead><tbody>
+      ${d.recent.map((r) => `<tr><td class="nowrap" data-noi18n>${smaTime(r.created_at)}</td><td>${r.kind === 'test' ? esc(tr('Test')) : esc(tr('Offer'))}</td>
+        <td dir="auto" data-noi18n>${esc((LANG === 'ar' && r.title_ar) || r.title_en || '—')}</td><td class="num">${smaN(r.targeted)}</td><td class="num">${smaN(r.sent)}</td><td class="num">${smaN(r.failed)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing sent yet.</td></tr>'}</tbody></table></div></div>`;
+  const done = () => SmaPush(main);
+  const t = $('[data-test]', main);
+  t.onclick = () => busy(t, async () => {
+    const r = await api('POST', '/api/sma/push/test');
+    if (r.status === 'no_devices') await modal({ title: tr('No phone to send the test to'), body: `<p>${esc(tr('A test goes to the phones signed in to the customer app with the app’s ERP account, and none is. Send a real offer only after checking its text carefully.'))}</p>`, ok: 'OK', cancel: false });
+    else toast(`${tr('Test sent')}: ${smaN(r.sent)}`);
+    done();
+  });
+  const f = $('#sma-push-f', main);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    const v = Object.fromEntries(new FormData(f));
+    const btn = $('[type=submit]', f);
+    await busy(btn, async () => {
+      const now = await GET('/api/sma/push'); // read again: the page may have been open for hours
+      if (!now.offers_on) { toast(tr('No phone has offers switched on, so nobody would get it')); return; }
+      const ok = await modal({ title: tr('Send this offer now?'), okClass: 'danger', ok: 'Send now',
+        body: `<p><b>${esc(tr('Phones it reaches'))}: ${smaN(now.offers_on)}</b></p>
+          <div class="card card-b"><b dir="ltr" data-noi18n>${esc(v.title_en)}</b><p dir="ltr" data-noi18n>${esc(v.body_en)}</p></div>
+          <div class="card card-b"><b dir="rtl" data-noi18n>${esc(v.title_ar)}</b><p dir="rtl" data-noi18n>${esc(v.body_ar)}</p></div>
+          <p class="muted">${esc(tr('Customers who are deleting their account are left out, so slightly fewer may get it. It cannot be taken back.'))}</p>` });
+      if (!ok) return;
+      const r = await api('POST', '/api/sma/push/broadcast', { ...v, reach: now.offers_on });
+      f.reset();
+      await modal({ title: tr('Offer sent'), body: `<p>${esc(tr('Reached'))}: ${smaN(r.sent)} / ${smaN(r.targeted)}${r.failed ? ` · ${esc(tr('Failed'))}: ${smaN(r.failed)}` : ''}</p>`, ok: 'OK', cancel: false });
+      done();
+    });
+  };
+}
+
 async function smaGroupForm(g, done) {
   const saved = await dialog({ title: g ? 'Edit add-on group' : 'Add add-on group', extra: smaDelExtra(g),
     body: `<div class="form-grid">${smaField('Name (English)', 'name_en', g?.name_en, 'required maxlength="120" dir="ltr" placeholder="Extra sauce"')}${smaField('Name (Arabic)', 'name_ar', g?.name_ar, 'required maxlength="120" dir="rtl"')}

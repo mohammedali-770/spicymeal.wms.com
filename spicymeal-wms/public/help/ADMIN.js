@@ -1373,6 +1373,18 @@ H("sma-coupons", "ADMIN", {
     ["A code used in an order cannot be renamed or deleted. Every change is written to the change log.","الرمز المستخدم في طلب لا يمكن تغيير اسمه أو حذفه. كل تغيير يُسجَّل في سجل التغييرات."]
   ],
 });
+H("sma-push", "ADMIN", {
+  title: ["App Notifications","إشعارات التطبيق"],
+  what: ["Offers sent to customers' phones, how many phones have offers switched on, and what was sent lately.","العروض المرسلة إلى جوالات العملاء، وعدد الجوالات المفعّل فيها العروض، وما أُرسل مؤخرًا."],
+  steps: [
+    ["Write the title and message in English and Arabic, then press **Check and send**.","اكتب العنوان والرسالة بالإنجليزية والعربية، ثم اضغط **تحقق وأرسل**."],
+    ["Read the number of phones it reaches and both texts, then press **Send now**.","اقرأ عدد الجوالات التي يصل إليها والنصين، ثم اضغط **أرسل الآن**."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["An offer cannot be taken back. Only phones with offers switched on get it; order updates are sent by the app itself.","لا يمكن استرجاع العرض. يصل فقط إلى الجوالات المفعّل فيها العروض؛ تحديثات الطلبات يرسلها التطبيق نفسه."]
+  ],
+});
 H("sma-comps", "ADMIN", {
   title: ["Comped Customers","عملاء الضيافة"],
   what: ["Customers whose app orders are free (hospitality).","العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)."],

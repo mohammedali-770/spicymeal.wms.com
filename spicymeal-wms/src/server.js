@@ -72,6 +72,7 @@ const SME = require('./smaedit');
 const SMM = require('./smamenu');
 const SMP = require('./smapos');
 const SMK = require('./smamarketing');
+const SMU = require('./smapush');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
 const MS = require('./menuscreens');
@@ -664,6 +665,9 @@ route('POST', '/api/sma/banners/:id/active', SMA_SEE, ({ db, user, params, body 
 route('POST', '/api/sma/banners/:id/picture', SMA_SEE, ({ db, user, params, body }) => SMK.setBannerPicture(db, user, params.id, body), { maxBody: 4.4e6 });
 route('POST', '/api/sma/banners/:id/move', SMA_SEE, ({ db, user, params, body }) => SMK.moveBanner(db, user, params.id, body));
 route('DELETE', '/api/sma/banners/:id', SMA_SEE, ({ db, user, params }) => SMK.deleteBanner(db, user, params.id));
+route('GET', '/api/sma/push', SMA_SEE, () => SMU.overview());
+route('POST', '/api/sma/push/test', SMA_SEE, ({ db, user }) => SMU.test(db, user));
+route('POST', '/api/sma/push/broadcast', SMA_SEE, ({ db, user, body }) => SMU.broadcast(db, user, body));
 route('POST', '/api/sma/coupons', SMA_SEE, ({ db, user, body }) => SMK.addCoupon(db, user, body));
 route('PUT', '/api/sma/coupons/:id', SMA_SEE, ({ db, user, params, body }) => SMK.editCoupon(db, user, params.id, body));
 route('POST', '/api/sma/coupons/:id/active', SMA_SEE, ({ db, user, params, body }) => SMK.setCouponOn(db, user, params.id, body));

@@ -4,11 +4,11 @@
 import type { NativeRoute } from './orders-core';
 
 export const SMA_SEE = ['ADMIN'];
-export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners';
+export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push';
 export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['pos', 'POS link'], ['branches', 'Branches'],
-  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners']];
+  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications']];
 const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches',
-  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners' };
+  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push' };
 
 export const SMA_STATUS: Record<string, string> = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
 export const SMA_TONE: Record<string, 'info' | 'warn' | 'ok' | 'bad'> = { received: 'info', preparing: 'warn', ready: 'warn', out_for_delivery: 'info', delivered: 'ok', cancelled: 'bad' };
@@ -99,3 +99,5 @@ export function menuItems(products: SmaProduct[], categoryId: string, q: string)
 }
 /** How a mobile number must look to comp a customer (the server checks the same). */
 export const okPhone = (v: string) => /^\+?\d{9,15}$/.test(v.replace(/[\s-]/g, ''));
+
+export interface SmaPush { active_devices: number; offers_on: number; recent: { id: string; kind: 'broadcast' | 'test'; created_at: string; targeted: number; sent: number; failed: number; title_en: string | null; title_ar: string | null }[] }

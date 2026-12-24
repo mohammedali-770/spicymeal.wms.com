@@ -62,6 +62,15 @@ H("sma-coupons", "ADMIN", {
   ],
   tips: [SMA_NOTE, ["A code used in an order cannot be renamed or deleted. Every change is written to the change log.", "الرمز المستخدم في طلب لا يمكن تغيير اسمه أو حذفه. كل تغيير يُسجَّل في سجل التغييرات."]],
 });
+H("sma-push", "ADMIN", {
+  title: ["App Notifications", "إشعارات التطبيق"],
+  what: ["Offers sent to customers' phones, how many phones have offers switched on, and what was sent lately.", "العروض المرسلة إلى جوالات العملاء، وعدد الجوالات المفعّل فيها العروض، وما أُرسل مؤخرًا."],
+  steps: [
+    ["Write the title and message in English and Arabic, then press **Check and send**.", "اكتب العنوان والرسالة بالإنجليزية والعربية، ثم اضغط **تحقق وأرسل**."],
+    ["Read the number of phones it reaches and both texts, then press **Send now**.", "اقرأ عدد الجوالات التي يصل إليها والنصين، ثم اضغط **أرسل الآن**."]
+  ],
+  tips: [SMA_NOTE, ["An offer cannot be taken back. Only phones with offers switched on get it; order updates are sent by the app itself.", "لا يمكن استرجاع العرض. يصل فقط إلى الجوالات المفعّل فيها العروض؛ تحديثات الطلبات يرسلها التطبيق نفسه."]],
+});
 H("sma-comps", "ADMIN", {
   title: ["Comped Customers", "عملاء الضيافة"],
   what: ["Customers whose app orders are free (hospitality).", "العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)."],

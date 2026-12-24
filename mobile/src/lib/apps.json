@@ -277,7 +277,8 @@
    ["#/sma-reports", "App Sales Report", "report"],
    ["#/sma-coupons", "App Promo Codes", "tag"],
    ["#/sma-comps", "Comped Customers", "star"],
-   ["#/sma-banners", "App Banners", "globe"]
+   ["#/sma-banners", "App Banners", "globe"],
+   ["#/sma-push", "App Notifications", "bell"]
   ]
  },
  "apps": [
@@ -522,7 +523,8 @@
     "sma-reports",
     "sma-coupons",
     "sma-comps",
-    "sma-banners"
+    "sma-banners",
+    "sma-push"
    ]
   },
   {

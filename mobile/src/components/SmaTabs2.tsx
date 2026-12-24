@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaPush, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -149,5 +149,24 @@ export function SmaPosTab() {
         </> : <T size="sm" muted>{t('Everything here is matched.')}</T>}
       </Card>;
     })}
+  </>;
+}
+
+/** Offer notifications: how many phones they reach and what was sent lately. Sending is on the website, where the text is checked. */
+export function SmaPushTab() {
+  const { t, lang } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'push'], queryFn: () => api<SmaPush>('GET', '/api/sma/push') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data;
+  return <>
+    <Stats>
+      <Stat value={smaN(d.active_devices)} label={t('Phones with the app')} />
+      <Stat value={smaN(d.offers_on)} label={t('Phones with offers on')} />
+    </Stats>
+    <T size="xs" muted>{t('To send an offer, open App Notifications on the website.')}</T>
+    {d.recent.length ? <Card title={t('Sent lately')}>
+      {d.recent.map((x) => <Line key={x.id} label={`${fmtDate(x.created_at)} · ${(lang === 'ar' && x.title_ar) || x.title_en || t('Test')}`} value={`${smaN(x.sent)} / ${smaN(x.targeted)}`} />)}
+    </Card> : <Empty icon="notifications-outline" text={t('Nothing sent yet.')} />}
   </>;
 }

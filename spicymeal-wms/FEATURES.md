@@ -563,6 +563,13 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 3b, offer notifications:** App Notifications (`#/sma-push`, `src/smapush.js`) shows how many phones have the
+  app and how many have offers switched on (the app's `customer_push_device_counts`), the last 20 sends, and sends an
+  offer in English and Arabic through the app's own `push-dispatch` function (so only phones with offers on get it,
+  never a customer who is deleting their account). Before sending, the number of phones is read again and shown with
+  both texts; the server refuses if that number has grown since. **Send a test notification** uses the app's test
+  action, which goes to phones signed in to the customer app with the app's ERP account (usually none). Every send is in
+  the change log with its text. The phone app shows the numbers and the sends, read-only.
 - **Step 3a, banners and promo codes:** App Banners (`src/smamarketing.js`) adds a banner with a picture (stored in
   the app's `banner-images` storage, made small in the browser), titles in English and Arabic, the dates it shows
   (Riyadh time), and what a tap opens (nothing or an item; a banner set to a category keeps it); edits, moves up and
