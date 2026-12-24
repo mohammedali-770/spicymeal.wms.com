@@ -93,10 +93,10 @@ export function DriverPayTab({ month }: { month?: string }) {
   return <>
     {picker}
     {s ? <Note tone="info">{`${t('Approved by')} ${s.approved_by_name ?? ''} · ${fmtDateTime(s.approved_at)}`
-      + (s.due ? `\n${t('Due payment')} ${s.due.code} · ${s.due.cancelled ? t('It was cancelled, so nobody pays it. Open this month again to approve it anew.') : `${t('to pay by')} ${fmtDate(s.due.due_date)}`}${s.due.paid_h ? ` · ${t('paid so far')}: ${sar(s.due.paid_h)}` : ''}` : '') + (cfo && s.locked ? `\n${lockedText}` : '')}</Note>
+      + (s.due ? `\n${t('Due payment')} ${s.due.code} · ${s.due.cancelled ? t('It was cancelled, so nobody pays it. The CFO can restore it on its own page.') : `${t('to pay by')} ${fmtDate(s.due.due_date)}`}${s.due.paid_h ? ` · ${t('paid so far')}: ${sar(s.due.paid_h)}` : ''}` : '') + (cfo && s.locked ? `\n${lockedText}` : '')}</Note>
       : !r.over ? <Note tone="info">{t('This month is not over yet, so the figures still grow. It can be approved from the first day of the next month.')}</Note> : null}
-    {r.empty_days.length ? <Note tone="warn">{`${t('There are no orders from the tills for these days, so the count may be too low')}: ${r.empty_days.map((d) => fmtDate(d)).join(', ')}`}</Note> : null}
     {r.stop ? <Note tone="warn">{t(r.stop)}</Note> : null}
+    {r.empty_days.length ? <Note tone="warn">{`${t('There are no orders from the tills for these days, so the count may be too low')}: ${r.empty_days.map((d) => fmtDate(d)).join(', ')}`}</Note> : null}
     {missed.length ? <Note tone="warn">{`${t(s ? 'Names that were not set up when this month was approved are not in the figures.' : 'Some names are not set up yet, so their deliveries are not in the figures.')} ${openText}`}</Note> : null}
     <Stats>
       <Stat value={dtNum(tot.deliveries)} label={t('Deliveries counted')} />
