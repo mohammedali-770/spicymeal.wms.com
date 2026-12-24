@@ -199,7 +199,8 @@ Each person has their own login and sees only the applications and screens their
   and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
-- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
+- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text. Staff records, performance reviews
+  and written warnings are kept but not shown there.
 
 **The books (general ledger)**
 

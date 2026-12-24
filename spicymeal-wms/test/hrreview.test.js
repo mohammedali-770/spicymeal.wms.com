@@ -148,4 +148,12 @@ test('warnings: the letter, the person reads and confirms, HR withdraws, the nex
   // a review written afterwards counts the warning that still stands
   const rid = RV.addReview(x.db, x.hr, review(x.a)).id;
   assert.equal(RV.getReview(x.db, x.hr, rid).facts.warnings, 1);
+
+  // the Change Log (accountants, CFO) shows nothing of reviews or warnings; the entries themselves are kept
+  assert.ok(x.db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity IN ('hr_reviews', 'hr_warnings')").get().n >= 4);
+  for (const role of ['ACCOUNTANT', 'CFO']) {
+    const log = require('../src/finance').listAudit(x.db, { id: x.hr.id, role });
+    assert.equal(log.entries.filter((e) => /^hr_(reviews|warnings)$/.test(e.entity)).length, 0);
+    assert.equal(log.actions.filter((a) => /^HR_(REVIEW|WARNING)_/.test(a)).length, 0);
+  }
 });
