@@ -4,11 +4,11 @@
 import type { NativeRoute } from './orders-core';
 
 export const SMA_SEE = ['ADMIN'];
-export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty' | 'staff';
+export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty' | 'staff' | 'health';
 export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['pos', 'POS link'], ['branches', 'Branches'],
-  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty'], ['staff', 'Staff']];
+  ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty'], ['staff', 'Staff'], ['health', 'Health']];
 const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches',
-  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty', '#/sma-staff': 'staff' };
+  '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty', '#/sma-staff': 'staff', '#/sma-health': 'health' };
 
 export const SMA_STATUS: Record<string, string> = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
 export const SMA_TONE: Record<string, 'info' | 'warn' | 'ok' | 'bad'> = { received: 'info', preparing: 'warn', ready: 'warn', out_for_delivery: 'info', delivered: 'ok', cancelled: 'bad' };
@@ -114,4 +114,15 @@ export interface SmaStaff {
   branches: { id: string; name_en: string; name_ar: string }[];
 }
 export const SMA_ROLE: Record<string, string> = { admin: 'Administrator', accountant: 'Accountant', customer: 'Customer (no staff role)', branch_staff: 'Branch account', call_center: 'Call centre account' };
+export interface SmaHealth {
+  summary: { overall_state: string; critical_attention_count: number; warning_attention_count: number; attention: { code: string; subsystem: string; severity: string; count: number }[];
+    systems: { id: string; state: string; critical: boolean }[] } | null;
+  alerts: { id: string }[];
+  incidents: { id: string; rule_code: string; severity: string; status: string; order_number: string | null }[];
+}
+export const SMA_HEALTH_STATE: Record<string, string> = { healthy: 'Healthy', idle: 'Nothing waiting', degraded: 'Needs a look', failing: 'Failing', configuration_error: 'Set up wrongly',
+  disabled: 'Switched off', not_configured: 'Not set up', not_monitored: 'Not watched', unavailable: 'Cannot tell' };
+export const SMA_HEALTH_PART: Record<string, string> = { lazywait: 'Orders to the POS (LazyWait)', order_integrity: 'Order checks', order_flow: 'Order flow', account_deletion: 'Account deletion',
+  payment: 'Card payments', push: 'Notifications', email: 'Email', otp: 'Sign-in codes', database_jobs: 'Scheduled jobs', branch_availability: 'Branch and item reopening' };
+export const smaCode = (c: string) => c.replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase());
 export interface SmaPush { active_devices: number; offers_on: number; recent: { id: string; kind: 'broadcast' | 'test'; created_at: string; targeted: number; sent: number; failed: number; title_en: string | null; title_ar: string | null }[] }

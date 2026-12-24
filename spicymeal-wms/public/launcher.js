@@ -38,7 +38,7 @@ const APPS = [
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff'] },
-  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-pos', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-staff'] },
+  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-pos', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-staff', 'sma-health'] },
   { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'whatsapp', 'branches', 'items', 'settings', 'audit'] },
 ];
 

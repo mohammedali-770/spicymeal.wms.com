@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -218,5 +218,31 @@ export function SmaStaffTab() {
         : <T muted>{t('No branch or call-centre accounts.')}</T>}
     </Card>
     <T size="xs" muted>{t('To change staff, open App Staff on the website.')}</T>
+  </>;
+}
+
+export function SmaHealthTab() {
+  const { t } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'health'], queryFn: () => api<SmaHealth>('GET', '/api/sma/health') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const d = r.data, s = d.summary;
+  const state = (x: string) => t(SMA_HEALTH_STATE[x] ?? 'Cannot tell');
+  const part = (x: string) => (SMA_HEALTH_PART[x] ? t(SMA_HEALTH_PART[x]) : smaCode(x));
+  return <>
+    <Stats>
+      <Stat value={s ? state(s.overall_state) : '—'} label={t('Overall')} />
+      <Stat value={s ? smaN(s.critical_attention_count) : '—'} label={t('Urgent')} />
+      <Stat value={smaN(d.incidents.length)} label={t('Order problems')} />
+      <Stat value={smaN(d.alerts.length)} label={t('Open alerts')} />
+    </Stats>
+    {s?.attention.length ? <Card title={t('Needs attention')}>
+      {s.attention.map((a, i) => <Line key={i} label={`${part(a.subsystem)} · ${smaCode(a.code)}`} value={`${t(a.severity === 'critical' ? 'Urgent' : 'Warning')} · ${smaN(a.count)}`} />)}
+    </Card> : null}
+    {s ? <Card title={t('Parts of the app')}>{s.systems.map((x) => <Line key={x.id} label={part(x.id)} value={state(x.state)} />)}</Card> : null}
+    {d.incidents.length ? <Card title={t('Order problems')}>
+      {d.incidents.map((i) => <Line key={i.id} label={`${smaCode(i.rule_code)}${i.order_number ? ` · ${i.order_number}` : ''}`} value={t(i.status === 'acknowledged' ? 'Someone is on it' : 'Open')} />)}
+    </Card> : <Empty icon="checkmark-circle-outline" text={t('No order problems.')} />}
+    <T size="xs" muted>{t('To act on a problem, open App Health on the website.')}</T>
   </>;
 }

@@ -1060,3 +1060,77 @@ async function SmaStaff(main) {
     };
   }
 }
+
+// ───────────────────────── App health ─────────────────────────
+const SMA_PARTS = { lazywait: 'Orders to the POS (LazyWait)', order_integrity: 'Order checks', order_flow: 'Order flow', account_deletion: 'Account deletion', payment: 'Card payments',
+  push: 'Notifications', email: 'Email', otp: 'Sign-in codes', database_jobs: 'Scheduled jobs', branch_availability: 'Branch and item reopening' };
+const SMA_STATES = { healthy: ['b-RECEIVED', 'Healthy'], idle: ['b-RECEIVED', 'Nothing waiting'], degraded: ['b-SUBMITTED', 'Needs a look'], failing: ['b-REJECTED', 'Failing'],
+  configuration_error: ['b-REJECTED', 'Set up wrongly'], disabled: ['b-DRAFT', 'Switched off'], not_configured: ['b-DRAFT', 'Not set up'], not_monitored: ['b-DRAFT', 'Not watched'], unavailable: ['b-DRAFT', 'Cannot tell'] };
+const SMA_HEALTH_ATTN = {
+  PAYMENT_INTEGRITY_INCIDENTS: 'Card payment problems need checking.',
+  STALE_PAYMENT_INITIATIONS: 'A card payment has not been confirmed for more than 30 minutes.',
+  PUSH_SEND_FAILURES_24H: 'Some notifications failed to send in the last 24 hours.',
+  BRANCH_AVAILABILITY_FAILING: 'Closed items or paused delivery have stopped reopening on time.',
+  BRANCH_AVAILABILITY_DEGRADED: 'Some closures are past their reopening time.',
+  OPERATIONS_AUTOMATION_JOBS_FAILING: 'An automatic job (alerts or daily summary) has stopped running.',
+  OPERATIONS_AUTOMATION_JOBS_DEGRADED: 'An automatic job (alerts or daily summary) needs a look.',
+};
+const SMA_RULES = {
+  PAID_ORDER_NOT_SYNCED: 'Paid order not sent to the POS', PAID_ORDER_AWAITING_PAYMENT: 'Paid order still waiting for payment', CAPTURED_PAYMENT_WITHOUT_ORDER: 'Payment taken with no order',
+  PAYMENT_AMOUNT_MISMATCH: 'Payment amount does not match the order', DUPLICATE_PROVIDER_REFERENCE: 'Same payment used twice', MULTIPLE_SUCCESSFUL_CAPTURES: 'Customer charged more than once',
+  PAID_ORDER_DEAD_LETTER: 'Paid order could not be sent to the POS', SYNCED_WITHOUT_USABLE_REFERENCE: 'Sent to the POS without a POS number', REFERENCE_WITH_NON_SYNCED_STATE: 'POS number on an order not marked as sent',
+  OVERDUE_SYNC_RETRY: 'Sending to the POS is overdue', ABANDONED_AWAITING_PAYMENT: 'Order left waiting for payment', UNPAID_ORDER_NOT_SYNCED: 'Cash order not sent to the POS',
+  UNPAID_ORDER_DEAD_LETTER: 'Cash order could not be sent to the POS', REFUND_FAILED: 'Refund failed', DUPLICATE_PAYMENT_RECORDED: 'Payment recorded twice',
+  PAYMENT_VERIFICATION_MISMATCH: 'Payment check does not match', PAYMENT_CONFIRMATION_FAILED: 'Payment taken but order not confirmed', REFUND_STUCK: 'Refund still being retried',
+  POS_CONFIRMATION_REQUIRED: 'POS has not confirmed the order',
+};
+const smaHuman = (code) => String(code || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+const smaState = (s) => { const [cls, label] = SMA_STATES[s] || ['b-DRAFT', s]; return `<span class="badge ${cls}">${esc(tr(label))}</span>`; };
+const smaSeverity = (s) => (s === 'critical' ? '<span class="badge b-REJECTED">Urgent</span>' : '<span class="badge b-SUBMITTED">Warning</span>');
+const smaPart = (p) => (SMA_PARTS[p] ? esc(tr(SMA_PARTS[p])) : `<span data-noi18n>${esc(smaHuman(p))}</span>`);
+
+async function SmaHealth(main) {
+  const st = await smaReady(main, 'App Health');
+  if (!st) return;
+  if (!st.can_edit) { main.innerHTML = head('App Health') + smaNoEdit; return; }
+  const d = await GET('/api/sma/health');
+  const sm = d.summary, done = () => SmaHealth(main);
+  const bname = (bid) => { const b = d.branches.find((x) => x.id === bid); return b ? smaName(b) : ''; };
+  const overall = sm ? (SMA_STATES[sm.overall_state] || SMA_STATES.unavailable) : SMA_STATES.unavailable;
+  const missing = (err) => (err ? `<p class="muted" style="padding:8px 12px"><span>The app did not give this part</span>: <span data-noi18n>${esc(err)}</span></p>` : '');
+  main.innerHTML = head('App Health', 'Is the customer app working? Each part of it, what needs attention, and order problems', `<button class="btn" data-reload>${icon('clock')}<span>Check again</span></button>`)
+    + `<div class="tiles">
+      <div class="card tile"><div class="v"><span class="badge ${overall[0]}">${esc(tr(overall[1]))}</span></div><div class="l">Overall</div>${sm ? `<div class="muted" data-noi18n>${smaTime(sm.generated_at)}</div>` : ''}</div>
+      <div class="card tile"><div class="v" data-noi18n>${sm ? smaN(sm.critical_attention_count) : '—'}</div><div class="l">Urgent</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${sm ? smaN(sm.warning_attention_count) : '—'}</div><div class="l">Warnings</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${smaN(d.alerts.length)}</div><div class="l">Open alerts</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${smaN(d.incidents.length)}</div><div class="l">Order problems</div></div></div>`
+    + `<div class="card"><div class="card-h"><h2>Needs attention</h2></div>
+      ${sm && sm.attention.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>What</th><th>Part</th><th class="num">How many</th><th>Since</th></tr></thead><tbody>
+        ${sm.attention.map((a) => `<tr><td>${smaSeverity(a.severity)}</td><td>${SMA_HEALTH_ATTN[a.code] ? esc(tr(SMA_HEALTH_ATTN[a.code])) : `<span data-noi18n>${esc(smaHuman(a.code))}</span>`}</td><td>${smaPart(a.subsystem)}</td><td class="num" data-noi18n>${smaN(a.count)}</td><td data-noi18n>${a.oldest_at ? smaTime(a.oldest_at) : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : sm ? '<p class="muted" style="padding:8px 12px">Nothing needs attention.</p>' : ''}${missing(d.summary_error)}</div>`
+    + (sm ? `<div class="card"><div class="card-h"><h2>Parts of the app</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th>State</th><th>Important</th></tr></thead><tbody>
+        ${sm.systems.map((x) => `<tr><td>${smaPart(x.id)}</td><td>${smaState(x.state)}</td><td>${x.critical ? '<span>Yes</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><div class="card-h"><h2>Scheduled jobs</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Scheduled job</th><th>Part</th><th>State</th><th>Last ran</th><th>Last worked</th></tr></thead><tbody>
+        ${sm.jobs.map((j) => `<tr><td data-noi18n dir="ltr">${esc(j.job_name)}${j.active ? '' : ' <span class="badge b-DRAFT">Switched off</span>'}</td><td>${smaPart(j.subsystem)}</td><td>${smaState(j.state)}</td>
+          <td data-noi18n>${j.latest_run_at ? smaTime(j.latest_run_at) : '—'}</td><td data-noi18n>${j.latest_success_at ? smaTime(j.latest_success_at) : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No scheduled jobs.</td></tr>'}</tbody></table></div></div>` : '')
+    + `<div class="card"><div class="card-h"><h2>Order problems</h2></div>
+      ${d.incidents.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>Problem</th><th>Order</th><th>Branch</th><th>First seen</th><th>Status</th><th class="no-print"></th></tr></thead><tbody>
+        ${d.incidents.map((i) => `<tr><td>${smaSeverity(i.severity)}</td><td>${SMA_RULES[i.rule_code] ? esc(tr(SMA_RULES[i.rule_code])) : `<span data-noi18n>${esc(smaHuman(i.rule_code))}</span>`}</td>
+          <td data-noi18n>${i.order_id ? `<a href="#/sma-orders/${esc(i.order_id)}">${esc(i.order_number || i.order_id.slice(0, 8))}</a>` : '—'}</td><td data-noi18n dir="auto">${esc(bname(i.branch_id))}</td>
+          <td data-noi18n>${smaTime(i.first_detected_at)}</td><td>${i.status === 'acknowledged' ? '<span class="badge b-DRAFT">Someone is on it</span>' : '<span class="badge b-SUBMITTED">Open</span>'}</td>
+          <td class="no-print">${i.status === 'open' ? `<button class="btn sm" data-ack="${esc(i.id)}">I'm on it</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : d.incidents_error ? '' : '<p class="muted" style="padding:8px 12px">No order problems.</p>'}${missing(d.incidents_error)}
+      <p class="muted" style="padding:8px 12px">The app checks orders and payments every few minutes. A problem leaves this list by itself once it is fixed.</p></div>`
+    + `<div class="card"><div class="card-h"><h2>Open alerts</h2></div>
+      ${d.alerts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>Part</th><th>What</th><th>First seen</th><th class="num">Times seen</th></tr></thead><tbody>
+        ${d.alerts.map((a) => `<tr><td>${smaSeverity(a.severity)}</td><td>${smaPart(a.subsystem)}</td><td data-noi18n>${esc(smaHuman(a.condition_code))}</td><td data-noi18n>${a.first_seen_at ? smaTime(a.first_seen_at) : ''}</td><td class="num" data-noi18n>${smaN(a.occurrence_count)}</td></tr>`).join('')}</tbody></table></div>`
+        : d.alerts_error ? '' : '<p class="muted" style="padding:8px 12px">No open alerts.</p>'}${missing(d.alerts_error)}</div>`;
+  $('[data-reload]', main).onclick = done;
+  for (const b of $$('[data-ack]', main)) {
+    b.onclick = () => dialog({ title: "I'm on it", ok: "I'm on it",
+      body: `<p>${esc(tr('Marks the problem so others know someone is dealing with it. It stays listed until it is fixed.'))}</p><label class="f">Note (optional)<input class="input" name="note" maxlength="500" dir="auto"></label>`,
+      onOk: async (fm) => { await api('POST', `/api/sma/health/incidents/${encodeURIComponent(b.dataset.ack)}/acknowledge`, Object.fromEntries(new FormData(fm))); return true; } })
+      .then((ok) => { if (ok === true) { toast(tr('Saved in the app')); done(); } });
+  }
+}

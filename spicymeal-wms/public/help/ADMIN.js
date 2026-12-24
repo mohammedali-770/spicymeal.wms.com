@@ -1416,6 +1416,18 @@ H("sma-staff", "ADMIN", {
     ["The ERP account's own role cannot be changed here. Passwords are never kept in the ERP's change log.","لا يمكن تغيير دور حساب النظام نفسه هنا. ولا تُحفظ كلمات المرور في سجل تغييرات النظام."]
   ],
 });
+H("sma-health", "ADMIN", {
+  title: ["App Health","صحة التطبيق"],
+  what: ["Is the customer app working? The app's own health check, what needs attention, order problems and open alerts, on one screen.","هل يعمل تطبيق العملاء؟ فحص التطبيق نفسه، وما يحتاج انتباهًا، ومشكلات الطلبات، والتنبيهات المفتوحة، في شاشة واحدة."],
+  steps: [
+    ["Start with **Needs attention**: urgent items first.","ابدأ بـ**يحتاج انتباهًا**: العاجل أولًا."],
+    ["Under **Order problems**, open the order, then press **I'm on it** so others know you are dealing with it. A problem leaves the list by itself once it is fixed.","في **مشكلات الطلبات** افتح الطلب، ثم اضغط **سأتابعها** ليعرف الآخرون أنك تتابعها. تختفي المشكلة تلقائيًا بعد حلها."],
+    ["**Check again** reads everything once more.","**فحص مرة أخرى** يقرأ كل شيء من جديد."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
 H("sma-comps", "ADMIN", {
   title: ["Comped Customers","عملاء الضيافة"],
   what: ["Customers whose app orders are free (hospitality).","العملاء الذين تكون طلباتهم في التطبيق مجانية (ضيافة)."],

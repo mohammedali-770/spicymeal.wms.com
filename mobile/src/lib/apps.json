@@ -280,7 +280,8 @@
    ["#/sma-banners", "App Banners", "globe"],
    ["#/sma-push", "App Notifications", "bell"],
    ["#/sma-loyalty", "App Loyalty", "star"],
-   ["#/sma-staff", "App Staff", "users"]
+   ["#/sma-staff", "App Staff", "users"],
+   ["#/sma-health", "App Health", "check"]
   ]
  },
  "apps": [
@@ -528,7 +529,8 @@
     "sma-banners",
     "sma-push",
     "sma-loyalty",
-    "sma-staff"
+    "sma-staff",
+    "sma-health"
    ]
   },
   {
@@ -555,6 +557,7 @@
   "All Branches": "كل الفروع",
   "App Banners": "بانرات التطبيق",
   "App Branches": "فروع التطبيق",
+  "App Health": "صحة التطبيق",
   "App Loyalty": "ولاء التطبيق",
   "App Menu": "منيو التطبيق",
   "App Notifications": "إشعارات التطبيق",

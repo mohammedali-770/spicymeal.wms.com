@@ -563,6 +563,12 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 6, App health:** one screen (`#/sma-health`, `src/smahealth.js`) built from the app's own checks: the overall
+  state, **Needs attention** (the app's `operations_health_summary` attention list), **Parts of the app** and
+  **Scheduled jobs** (their state, last run and last success), **Order problems** (the app's open order-integrity
+  incidents, with a link to the order; **I'm on it** acknowledges one through `order_integrity_acknowledge_incident`,
+  logged as `sma.incident_ack`) and **Open alerts** (`operations_alerts_list`). A part the app cannot give is shown as
+  missing instead of hiding the rest. The phone app shows the same read-only.
 - **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
   `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm
