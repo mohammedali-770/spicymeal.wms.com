@@ -70,6 +70,7 @@ H("notifications", "*", {
   steps: [
     ["The WhatsApp card says **Connected** or **Not connected yet**.","بطاقة واتساب تقول **متصل** أو **غير متصل بعد**.","#waf"],
     ["Type **My mobile number**, switch on **Send me notifications on WhatsApp**, tick **What to send**, and press **Save**.","اكتب **رقم جوالي**، وفعّل **أرسل لي الإشعارات على واتساب**، واختر **ما يُرسَل**، ثم اضغط **حفظ**."],
+    ["In **E-mail**, type **My e-mail address** and press **Save**: payment reminders that stay unanswered are e-mailed there (accountants and the CFO after a day, the administrator and the General Manager after two).","في **البريد الإلكتروني** اكتب **بريدي الإلكتروني** واضغط **حفظ**: تُرسل إليه تذكيرات الدفع التي لم يُستجب لها (المحاسبون والمدير المالي بعد يوم، ومدير النظام والمدير العام بعد يومين).","#emf"],
     ["**In the app** lists every notification, newest first; tap one to open it.","**داخل النظام** يعرض كل الإشعارات، الأحدث أولًا؛ اضغط أي إشعار لفتحه.",".nt-list"],
     ["**Mark all as read** clears the count on the bell. The gear button under the bell opens this screen.","**تحديد الكل كمقروء** يمسح العدد على الجرس. وزر الترس في لوحة الجرس يفتح هذه الشاشة.","#allread"]
   ],
@@ -1244,12 +1245,14 @@ H("settings", "ADMIN", {
     ["In **Order cut-off**, set the time and **On which day** (no time means no cut-off), then **Save settings**.","في **موعد إغلاق الطلبات** حدّد الوقت و**في أي يوم** (بلا وقت يعني بلا إغلاق)، ثم **حفظ الإعدادات**.","#sf"],
     ["In **Purchase orders**, set your approval amount, delivery days and days of stock, then **Save purchasing settings**.","في **أوامر الشراء** حدّد مبلغ موافقتك وأيام التوريد وأيام المخزون، ثم **حفظ إعدادات الشراء**.","#pf2"],
     ["In **Payments to suppliers**, set the amount above which you also approve (empty switches it off), then **Save payment settings**.","في **المدفوعات للموردين** حدّد المبلغ الذي تعتمد فوقه أيضًا (الفارغ يوقف ذلك)، ثم **حفظ إعدادات المدفوعات**.","#pf3"],
+    ["In **Recurring payments**, under **When a payment stays unpaid**, set the hours before the e-mail and before the escalation, choose the shared mailbox that sends, and type the system address for the links, then **Save**.","في **المدفوعات المتكررة** تحت **عندما تبقى دفعة دون سداد** حدّد الساعات قبل البريد الإلكتروني وقبل التصعيد، واختر صندوق البريد المشترك الذي يرسل، واكتب عنوان النظام للروابط، ثم **حفظ**.","[name=email_hours]"],
     ["In **Recurring payments**, set the days ahead, the week start and the reminders, then **Save**.","في **المدفوعات المتكررة** حدّد الأيام مسبقًا وبداية الأسبوع والتذكيرات، ثم **حفظ**.","#pf4"],
     ["Use the **Cost Centers** and **Expense Categories** links to open those lists.","استخدم رابطي **مراكز التكلفة** و**فئات المصروفات** لفتح هاتين القائمتين."]
   ],
   tips: [
     ["Each box saves on its own; what you typed in the others is kept.","كل مربع يُحفظ وحده، ويبقى ما كتبته في المربعات الأخرى."],
     ["After the cut-off, branches cannot send or change that day's order; the warehouse can still adjust accepted quantities.","بعد موعد الإغلاق لا تستطيع الفروع إرسال طلب ذلك اليوم أو تعديله، ويبقى بإمكان المستودع تعديل الكميات المقبولة."],
+    ["A due payment that stays unpaid, or a payment request the CFO has not answered, is shown in the system at once, e-mailed after 24 hours and sent up to you and the General Manager after 48 hours. People enter their e-mail address under My notifications.","الدفعة المستحقة التي تبقى دون سداد، أو طلب الدفع الذي لم يرد عليه المدير المالي، يظهر في النظام فورًا، ويُرسل بالبريد بعد 24 ساعة، ويُرفع إليك وإلى المدير العام بعد 48 ساعة. يُدخل كل شخص بريده الإلكتروني في «إشعاراتي»."],
     ["The CFO approves every supplier payment first; you approve only those above your amount.","يعتمد المدير المالي كل دفعة للموردين أولًا، وأنت تعتمد فقط ما يتجاوز مبلغك."]
   ],
 });

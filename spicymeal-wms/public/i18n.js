@@ -95,6 +95,21 @@ const AR = {
   // ── Menu screens (menuscreens.js, screen.js and src/menuscreens.js) ──
   'Menu Screens': 'شاشات القائمة',
   'Menu screen': 'شاشة قائمة',
+  // payment reminders in three steps (src/payremind.js)
+  'These reminders show on the Due Payments screen and under the bell.': 'تظهر هذه التذكيرات في شاشة الدفعات المستحقة وتحت الجرس.',
+  'When a payment stays unpaid': 'عندما تبقى دفعة دون سداد',
+  'A due payment that is not paid, or a payment request waiting for the CFO, is first shown in the system. If nothing happens, an e-mail follows, and after that it goes up to the administrator and the General Manager, in the system and by e-mail.': 'الدفعة المستحقة غير المسددة أو طلب الدفع المنتظر عند المدير المالي يظهر أولاً داخل النظام. إن لم يحدث شيء يتبعه بريد إلكتروني، وبعد ذلك يُرفع الأمر إلى مدير النظام والمدير العام داخل النظام وبالبريد.',
+  'Send an e-mail after (hours)': 'إرسال بريد إلكتروني بعد (ساعات)', 'Escalate after (hours in all)': 'التصعيد بعد (إجمالي الساعات)',
+  'Send the e-mails from': 'إرسال البريد من', '— no mailbox: nothing is e-mailed —': '— بلا صندوق بريد: لا يُرسل شيء —',
+  'Set up a shared mailbox first (Email → Settings), then choose it here.': 'أنشئ صندوق بريد مشتركاً أولاً (البريد الإلكتروني ← الإعدادات) ثم اختره هنا.',
+  'Address of the system in the e-mails (optional)': 'عنوان النظام في رسائل البريد (اختياري)',
+  'Each person enters the e-mail address that receives these under My notifications. The e-mail goes to the accountants and the CFO; the escalation to the administrator, the General Manager and the CFO.': 'يُدخل كل شخص بريده الإلكتروني الذي تصله هذه الرسائل في «إشعاراتي». يصل البريد إلى المحاسبين والمدير المالي، والتصعيد إلى مدير النظام والمدير العام والمدير المالي.',
+  'E-mail': 'البريد الإلكتروني', 'My e-mail address': 'بريدي الإلكتروني',
+  'Payment reminders that stay unanswered are e-mailed here (to accountants and the CFO after a day, to the administrator and the General Manager after two). Nothing else is sent to this address.': 'تُرسل إلى هذا العنوان تذكيرات الدفع التي لم يُستجب لها (إلى المحاسبين والمدير المالي بعد يوم، وإلى مدير النظام والمدير العام بعد يومين). لا يُرسل إليه شيء آخر.',
+  'Payments waiting too long': 'دفعات انتظرت طويلاً', 'Escalation must come after the e-mail': 'يجب أن يأتي التصعيد بعد البريد الإلكتروني',
+  'Choose a shared mailbox': 'اختر صندوق بريد مشتركاً', 'The e-mail address does not look right': 'البريد الإلكتروني لا يبدو صحيحاً', 'The e-mail address is too long': 'البريد الإلكتروني طويل جداً',
+  'The system address must look like https://erp.example.com': 'يجب أن يكون عنوان النظام على شكل https://erp.example.com',
+  'Nobody to send to': 'لا يوجد من يُرسل إليه', 'The shared mailbox for system e-mails was not found': 'لم يُعثر على صندوق البريد المشترك لرسائل النظام',
   // the look-only General Manager login
   'General Manager': 'المدير العام', 'General Manager (looks only)': 'المدير العام (يطّلع فقط)', 'Look only': 'اطّلاع فقط',
   'The General Manager login can only look; nothing can be changed from it': 'دخول المدير العام للاطّلاع فقط؛ لا يمكن تغيير أي شيء منه',

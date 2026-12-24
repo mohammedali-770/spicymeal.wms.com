@@ -233,6 +233,10 @@ function setHorizon(db, user, body) {
       const r = Object.fromEntries(REMINDER_KEYS.map((k) => [k, !!body.reminders[k]]));
       put.run('recurring.reminders', JSON.stringify(r)); said.push(`reminders: ${REMINDER_KEYS.filter((k) => r[k]).join(', ') || 'none'}`);
     }
+    if (body.escalation !== undefined) {
+      if (!body.escalation || typeof body.escalation !== 'object') throw bad('Invalid reminder steps');
+      said.push(...require('./payremind').saveSettings(db, body.escalation));
+    }
     if (!said.length) throw bad('Nothing to save');
     audit(db, user, 'SETTINGS_CHANGED', 'settings', null, `Recurring payments: ${said.join('; ')}`);
     if (body.horizon_days !== undefined) generateAll(db);
@@ -461,7 +465,9 @@ function recurringOptions(db, user) {
   return { suppliers: db.prepare('SELECT id, supplier_name FROM suppliers WHERE active=1 ORDER BY supplier_name').all(),
     categories: listCategories(db, user).categories,
     cost_centers: db.prepare('SELECT id, code, name, department, branch FROM cost_centers WHERE active=1 ORDER BY code COLLATE NOCASE').all(),
-    methods: METHODS, horizon_days: horizonDays(db), week_start: weekStart(db), reminders: reminderSettings(db) };
+    methods: METHODS, horizon_days: horizonDays(db), week_start: weekStart(db), reminders: reminderSettings(db),
+    // the three reminder steps (src/payremind.js); the mailboxes to pick from are for the administrator's settings screen
+    escalation: require('./payremind').settings(db), ...(user.role === 'ADMIN' ? { mailboxes: require('./payremind').mailboxes(db) } : {}) };
 }
 function getRecurring(db, user, rid) {
   canSee(user);

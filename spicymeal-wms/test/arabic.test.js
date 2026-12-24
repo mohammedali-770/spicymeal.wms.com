@@ -58,6 +58,7 @@ test('arabic: the word after a number agrees with it', () => {
 
 test('arabic: one name for each thing', () => {
   for (const [en, ar] of [['Day', 'اليوم'], ['Day shift', 'الوردية النهارية'], ['Till', 'جهاز البيع'], ['Administrator', 'مدير النظام'], ['Balance Sheet', 'قائمة المركز المالي'], ['Close the month', 'إقفال الشهر']]) assert.equal(tr(en), ar);
-  const old = Object.entries(ctx.__AR).filter(([, v]) => /زاتكا|المدير العام|مسؤول النظام|الميزانية العمومية|إتلاف|كاشيرات|ر\.س/.test(v)).map(([k]) => k);
+  // "المدير العام" is the General Manager (a login of its own since Dec 2026), never the administrator (مدير النظام)
+  const old = Object.entries(ctx.__AR).filter(([k, v]) => !/General Manager/.test(k) && /زاتكا|المدير العام|مسؤول النظام|الميزانية العمومية|إتلاف|كاشيرات|ر\.س/.test(v)).map(([k]) => k);
   assert.deepEqual(old, []);
 });

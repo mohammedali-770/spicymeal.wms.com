@@ -495,6 +495,12 @@ Marketing → Menu Screens.
   Calendar or a phone.
 - **Reminders and alerts.** Reminders appear inside the system 7, 3 and 1 day before, on the due date and when
   overdue. Expense alerts point out late payments, missing invoices and amounts well above their usual level.
+- **Three-step reminders when a payment stays unpaid.** A due payment that is not paid, or a payment request the CFO has
+  not answered, is shown in the system at once (to the accountants and the CFO, or the CFO alone), e-mailed after
+  24 hours if nothing happened, and after 48 hours in all sent up to the administrator and the General Manager, in the
+  system and by e-mail. The hours and the shared mailbox that sends are set by the administrator under Settings →
+  Recurring payments; each person enters their own e-mail address under My notifications. Each step goes out once per
+  payment (`pay_reminder_log`), from the hourly job; nothing is sent for items already older than two weeks.
 
 ## Maintenance
 
@@ -1031,4 +1037,4 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
-- Payment reminders by e-mail or SMS. Reminders appear inside the system only.
+- Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).

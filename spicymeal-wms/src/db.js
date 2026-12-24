@@ -1181,6 +1181,18 @@ CREATE TABLE IF NOT EXISTS user_contact (
   wa_kinds TEXT,
   updated_at TEXT
 );
+-- Payment reminders that went out (src/payremind.js): one row per item and step (in the system, e-mail, escalation).
+CREATE TABLE IF NOT EXISTS pay_reminder_log (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('DUE','REQUEST')),
+  ref_id INTEGER NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('APP','EMAIL','ESCALATE')),
+  sent_at TEXT NOT NULL,
+  to_users TEXT,
+  emails TEXT,
+  note TEXT,
+  UNIQUE (kind, ref_id, stage)
+);
 CREATE TABLE IF NOT EXISTS wa_outbox (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -2634,6 +2646,7 @@ const LATE_COLUMNS = {
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
+  user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {

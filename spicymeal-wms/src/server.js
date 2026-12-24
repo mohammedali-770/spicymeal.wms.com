@@ -28,6 +28,7 @@ const WA = require('./whatsapp');
 const DB = require('./dashboard');
 const M = require('./maintenance');
 const MM = require('./maintmedia');
+const PRM = require('./payremind');
 const AS = require('./assets');
 const AD = require('./admin');
 const P = require('./purchasing');
@@ -1460,7 +1461,7 @@ function createServer({ dbFile, timers = true }) {
   const briefTick = async () => { try { return await AIB.runDue(db); } catch (e) { console.error('Daily brief check failed:', e.message); return null; } };
   if (timers) {
     tick();
-    const timer = setInterval(() => { tick(); changes += 1; briefTick(); }, 3600e3);
+    const timer = setInterval(() => { tick(); changes += 1; briefTick(); PRM.run(db).catch((e) => console.error('Payment reminders failed:', e.message)); }, 3600e3);
     timer.unref();
     const minuteTimer = setInterval(minute, 60e3);
     minuteTimer.unref();
@@ -1470,7 +1471,11 @@ function createServer({ dbFile, timers = true }) {
     const secret = process.env.CRON_SECRET;
     const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!secret || given.length !== secret.length || !require('node:crypto').timingSafeEqual(Buffer.from(given), Buffer.from(secret))) throw new S.AppError(401, 'Not allowed');
-    if (params.job === 'hourly') { tick(); changes += 1; if (await briefTick()) changes += 1; return { ok: true, job: 'hourly' }; }
+    if (params.job === 'hourly') {
+      tick(); changes += 1; if (await briefTick()) changes += 1;
+      try { const r = await PRM.run(db); if (r.app || r.escalate) changes += 1; } catch (e) { console.error('Payment reminders failed:', e.message); }
+      return { ok: true, job: 'hourly' };
+    }
     if (params.job === 'minute') { await minute(); return { ok: true, job: 'minute' }; }
     throw new S.AppError(404, 'Not found');
   });

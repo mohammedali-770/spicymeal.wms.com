@@ -65,6 +65,13 @@ Object.assign(AR, {
 });
 
 AUDIT_RULES.push(
+  // payment reminders under the bell (src/payremind.js)
+  [/^Payment waiting: (.+)$/, (m) => `دفعة بانتظار السداد: ${m[1].replace(/^Payment request /, 'طلب الدفع ')}`],
+  [/^Still unpaid after (\d+) hours: (.+)$/, (m) => `لم تُسدَّد بعد ${m[1]} ساعة: ${m[2].replace(/^Payment request /, 'طلب الدفع ')}`],
+  [/^Escalated — unpaid after (\d+) hours: (.+)$/, (m) => `تصعيد — لم تُسدَّد بعد ${m[1]} ساعة: ${m[2].replace(/^Payment request /, 'طلب الدفع ')}`],
+  [/^(.+?) · ([\d,.]+) SAR · due (\d{4}-\d\d-\d\d)$/, (m) => `${m[1]} · ${m[2]} ريال · تاريخ الاستحقاق ${m[3]}`],
+  [/^(.+?) · ([\d,.]+) SAR · waiting for the CFO$/, (m) => `${m[1]} · ${m[2]} ريال · بانتظار المدير المالي`],
+  [/^([\d,.]+) SAR · (due (\d{4}-\d\d-\d\d)|waiting for the CFO)$/, (m) => `${m[1]} ريال · ${m[3] ? `تاريخ الاستحقاق ${m[3]}` : 'بانتظار المدير المالي'}`],
   // ───── settings, users, branches, items (admin.js, ai.js, appvis.js)
   [/^AI: (.+)$/, (m) => `الذكاء الاصطناعي: ${m[1].split(', ').map((p) => p.replace(/^switched (on|off)$/, (x, s) => (s === 'on' ? 'مفعّل' : 'موقوف')).replace(/^model (.+)$/, 'النموذج $1').replace(/^monthly cap \$(\d+)$/, 'الحد الشهري $1 دولار')).join('، ')}`],
   [/^Application hidden from everyone but administrators: (\S+)$/, (m) => `أُخفي التطبيق ${m[1]} عن الجميع عدا مديري النظام`],
@@ -84,6 +91,14 @@ AUDIT_RULES.push(
   [/^Payments: administrator approval needed above SAR ([\d,.]+)$/, (m) => `المدفوعات: تلزم موافقة مدير النظام فوق ${m[1]} ريال`],
   [/^Purchasing: approval above SAR ([\d,.]+), delivery (\d+) day\(s\), keep (\d+) day\(s\) of stock$/, (m) => `المشتريات: الموافقة فوق ${m[1]} ريال، التوريد خلال ${m[2]} يوم، الاحتفاظ بمخزون ${m[3]} يوم`],
   [/^Recurring payments: the week starts on (\w+)$/, (m) => `الدفعات المتكررة: يبدأ الأسبوع يوم ${L(m[1])}`],
+  // the three reminder steps (src/payremind.js): one or more parts after "Recurring payments:", joined by "; "
+  [/^Recurring payments: ((?:.+?; )*?)(e-mail after (\d+) h|escalate after (\d+) h|sent from mailbox #(\d+)|no mailbox|links to (\S+)|no link in e-mails)((?:; .+)?)$/, (m) => {
+    const part = (x) => x.replace(/^e-mail after (\d+) h$/, 'بريد إلكتروني بعد $1 ساعة').replace(/^escalate after (\d+) h$/, 'تصعيد بعد $1 ساعة').replace(/^sent from mailbox #(\d+)$/, 'يُرسل من صندوق البريد رقم $1')
+      .replace(/^no mailbox$/, 'بلا صندوق بريد').replace(/^links to (\S+)$/, 'يرتبط بـ $1').replace(/^no link in e-mails$/, 'بلا رابط في البريد')
+      .replace(/^reminders: (.+)$/, (y, r) => `التذكيرات: ${r === 'none' ? 'لا شيء' : r.replace(/d(\d+)/g, 'قبل $1 يوم').replace('due', 'يوم الاستحقاق').replace('late', 'بعد التأخر')}`)
+      .replace(/^the week starts on (\w+)$/, (y, d) => `يبدأ الأسبوع يوم ${L(d)}`).replace(/^due periods are created (\d+) days ahead$/, 'تُنشأ الفترات المستحقة قبل $1 يوم');
+    return `الدفعات المتكررة: ${`${m[1]}${m[2]}${m[7]}`.split('; ').map(part).join('؛ ')}`;
+  }],
   [/^Recurring payments: reminders: (.+)$/, (m) => `الدفعات المتكررة: التذكيرات: ${m[1] === 'none' ? 'لا شيء' : m[1].replace(/d(\d+)/g, 'قبل $1 يوم').replace('due', 'يوم الاستحقاق').replace('late', 'بعد التأخر')}`],
   [/^Company details updated: (.+)$/, (m) => `تحدّثت بيانات الشركة: ${m[1].split(', ').map((p) => p.replace(/^bank accounts (.+?) → (.+)$/, (x, a, b) => `الحسابات البنكية ${a === 'none' ? 'لا شيء' : a.replace(/IBAN ending/g, 'آيبان ينتهي بـ')} ← ${b.replace(/IBAN ending/g, 'آيبان ينتهي بـ')}`)).map(F).join('، ')}`],
   [/^Supplier (.+?) added$/, (m) => `أُضيف المورد ${m[1]}`],

@@ -1,4 +1,5 @@
-["\"TEST promo\" removed from the menu screens files",
+[
+"\"TEST promo\" removed from the menu screens files",
 "2 bonuses and deductions added together",
 "A · sandbox: certificate issued",
 "A · sandbox: compliance certificate",
@@ -342,6 +343,8 @@
 "Recurring payment RP-0001: expected amount SAR 15,000.00 → SAR 16,000.00",
 "Recurring payment RP-0002 Electricity – Factory switched off: Meter closed",
 "Recurring payment RP-0002 Electricity – Factory switched on again",
+"Recurring payments: e-mail after 24 h; escalate after 48 h; sent from mailbox #3; links to https://erp.example.com",
+"Recurring payments: reminders: d7, d3, d1, d0, overdue; no mailbox; no link in e-mails",
 "Recurring payments: the week starts on Sunday",
 "Reference photo added",
 "Reference photo removed",
@@ -424,4 +427,5 @@
 "Written off (damaged): W0001 95",
 "iPad linked to POS till A of Safwa",
 "sandbox · VAT 399999999900003",
-"sent again"]
+"sent again"
+]
