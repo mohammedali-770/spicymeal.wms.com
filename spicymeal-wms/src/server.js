@@ -41,6 +41,7 @@ const GR = require('./glreports');
 const PC = require('./pettycash');
 const AR = require('./receivables');
 const DS = require('./directsales');
+const CS = require('./companysales');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const CO = require('./costing');
@@ -624,6 +625,24 @@ route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getS
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
 route('POST', '/api/direct-sales/:id/invoice', [ACC], ({ db, user, params, body }) => DS.invoiceSale(db, user, params.id, body));
+// Company Sales: leads, quotes, and the order an accepted quote becomes
+const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
+route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));
+route('POST', '/api/company-sales', B2BW, ({ db, user, body }) => CS.create(db, user, body));
+route('GET', '/api/company-sales/options', B2BW, ({ db, user }) => CS.options(db, user));
+route('GET', '/api/company-sales/:id', B2B, ({ db, user, params }) => CS.get(db, user, params.id));
+route('PUT', '/api/company-sales/:id', B2BW, ({ db, user, params, body }) => CS.update(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/notes', B2BW, ({ db, user, params, body }) => CS.addNote(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/lose', B2BW, ({ db, user, params, body }) => CS.lose(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/reopen', B2BW, ({ db, user, params, body }) => CS.reopen(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/customer', [ACC], ({ db, user, params, body }) => CS.setCustomer(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/quotes', B2BW, ({ db, user, params, body }) => CS.saveQuote(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/price', [CFO], ({ db, user, params, body }) => CS.decide(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/sent', B2BW, ({ db, user, params, body }) => CS.sent(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/accept', B2BW, ({ db, user, params }) => CS.accept(db, user, params.id, params.qid));
+route('POST', '/api/company-sales/:id/quotes/:qid/unaccept', B2BW, ({ db, user, params, body }) => CS.unaccept(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/invoice', [ACC], ({ db, user, params, body }) => CS.invoice(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/sale', [MGR], ({ db, user, params }) => CS.recordSale(db, user, params.id, params.qid));
 // fixed assets and their monthly depreciation
 route('GET', '/api/assets', BOOKS, ({ db, user, query }) => FX.listAssets(db, user, query));
 route('POST', '/api/assets', [ACC], ({ db, user, body }) => FX.createAsset(db, user, body));
@@ -1442,6 +1461,7 @@ function createServer({ dbFile, timers = true }) {
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
+    try { CS.reminders(db); } catch (e) { console.error('Company Sales reminders failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
     try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };

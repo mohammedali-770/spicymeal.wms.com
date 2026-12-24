@@ -1655,6 +1655,60 @@ CREATE INDEX IF NOT EXISTS ix_dsret_sale ON direct_sale_returns(sale_id, item_id
 CREATE INDEX IF NOT EXISTS ix_dsret_credit ON direct_sale_returns(credit_id);
 CREATE TRIGGER IF NOT EXISTS dsret_no_update BEFORE UPDATE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS dsret_no_delete BEFORE DELETE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never deleted'); END;
+-- Company Sales (companysales.js): the companies we are trying to sell to, what was said, and the quotes given to them.
+CREATE TABLE IF NOT EXISTS b2b_leads (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- LD-YYYY-NNNN
+  company TEXT NOT NULL, contact_name TEXT, phone TEXT, email TEXT,
+  wants TEXT NOT NULL,                         -- what the company needs, in words
+  source TEXT,                                 -- how they reached us
+  value_h INTEGER,                             -- what they may spend, before VAT; a quote's own total counts instead once there is one
+  owner_id INTEGER NOT NULL REFERENCES users(id),
+  stage TEXT NOT NULL CHECK (stage IN ('NEW','TALKING','QUOTED','WON','LOST')),
+  next_date TEXT, next_step TEXT,              -- the day to follow up; empty once won or lost
+  reminded_for TEXT,                           -- the next_date the owner has already been told about
+  lost_reason TEXT, closed_at TEXT,
+  customer_id INTEGER REFERENCES customers(id),   -- chosen by accounts once a quote is accepted
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_stage ON b2b_leads(stage, next_date);
+CREATE TRIGGER IF NOT EXISTS b2b_lead_no_delete BEFORE DELETE ON b2b_leads BEGIN SELECT RAISE(ABORT, 'leads are never deleted'); END;
+CREATE TABLE IF NOT EXISTS b2b_notes (
+  id INTEGER PRIMARY KEY,
+  lead_id INTEGER NOT NULL REFERENCES b2b_leads(id),
+  kind TEXT NOT NULL,                          -- CALL, VISIT, MESSAGE, NOTE, or a step the ERP writes itself (QUOTE, SENT, WON, LOST...)
+  text TEXT NOT NULL,
+  by_user INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_notes ON b2b_notes(lead_id);
+CREATE TABLE IF NOT EXISTS b2b_quotes (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- QT-YYYY-NNNN
+  lead_id INTEGER NOT NULL REFERENCES b2b_leads(id),
+  kind TEXT NOT NULL CHECK (kind IN ('MEALS','GOODS')),
+  warehouse_id INTEGER REFERENCES warehouses(id),   -- goods: where they come from
+  branch_id INTEGER REFERENCES branches(id),        -- meals: the branch that cooks, when it is known
+  status TEXT NOT NULL CHECK (status IN ('PRICE_APPROVAL','READY','REJECTED','SENT','ACCEPTED','REFUSED','REPLACED','CANCELLED')),
+  for_date TEXT, valid_until TEXT NOT NULL, note TEXT, price_reason TEXT,
+  vat_rate_bp INTEGER NOT NULL, subtotal_h INTEGER NOT NULL, vat_h INTEGER NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id), decided_at TEXT, decision_note TEXT,
+  sent_at TEXT, accepted_at TEXT,
+  invoice_id INTEGER REFERENCES cust_invoices(id),  -- meals
+  sale_id INTEGER REFERENCES direct_sales(id)       -- goods
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_quotes ON b2b_quotes(lead_id);
+CREATE TABLE IF NOT EXISTS b2b_quote_lines (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES b2b_quotes(id),
+  menu_item_id TEXT, size_key TEXT,            -- a meal of the menu
+  item_id INTEGER REFERENCES items(id),        -- a stock item; neither: typed by hand
+  name TEXT NOT NULL, name_ar TEXT,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  list_price_h INTEGER,                        -- the menu's or the price list's price that day, before VAT
+  unit_price_h INTEGER NOT NULL CHECK (unit_price_h > 0)
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_qlines ON b2b_quote_lines(quote_id);
 -- Every saved recipe is kept as a version; a batch is checked against the version in force when it was recorded.
 CREATE TABLE IF NOT EXISTS recipe_versions (
   id INTEGER PRIMARY KEY,

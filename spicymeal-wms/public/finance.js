@@ -40,7 +40,7 @@ const docHead = (c, title, right = '') => `<div class="doc-head">
 function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
   const input = (f) => f.options
     ? `<select class="input" name="${f.name}" ${f.required ? 'required' : ''}>${f.options.map(([v, l]) => opt(v, l, f.value)).join('')}</select>`
-    : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>`
+    : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''} ${f.attrs || ''}>${esc(f.value ?? '')}</textarea>`
     : `<input class="input" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" ${f.required ? 'required' : ''} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} ${f.attrs || ''}>`;
   return dialog({ title, ok, wide: true, onOpen,
     body: `${note}<div class="form-grid">${fields.map((f) => `<label class="f ${f.full ? 'full' : ''}">${esc(f.label)}${input(f)}</label>`).join('')}</div>`,
@@ -63,6 +63,8 @@ async function FinanceHome(main) {
       ${cfo ? tile(h.requests_to_pay, 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay) : ''}
       ${cfo && h.sales_price_waiting ? tile(h.sales_price_waiting, 'Sales waiting for you to approve the price', '#/direct-sales', true) : ''}
       ${!cfo && h.sales_to_invoice ? tile(h.sales_to_invoice, 'Sales ready for their invoice', '#/direct-sales', true) : ''}
+      ${cfo && h.quotes_price_waiting ? tile(h.quotes_price_waiting, 'Quotes waiting for you to approve the price', '#/company-sales?stage=PRICE', true) : ''}
+      ${!cfo && h.quotes_accepted ? tile(h.quotes_accepted, 'Accepted quotes that need accounts', '#/company-sales?stage=ACCOUNTS', true) : ''}
       ${tile(sar(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count)}
       ${tile(sar(h.due_week_h), 'Due in the next 7 days (SAR)', '#/payables')}
       ${h.over_budget ? tile(h.over_budget, 'Budget areas over budget', '#/budgets', true) : ''}
@@ -692,6 +694,7 @@ const ACTION_NAME = {
   CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
+  B2B_LEAD: 'Company lead saved', B2B_LEAD_LOST: 'Company lead lost', B2B_LEAD_WON: 'Company lead won', B2B_QUOTE: 'Quote made', B2B_QUOTE_APPROVED: 'Quote price approved', B2B_QUOTE_REJECTED: 'Quote price rejected', B2B_QUOTE_SENT: 'Quote given to the company', B2B_QUOTE_INVOICED: 'Quote invoiced',
   SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',
   GL_MAPPING: 'Books account link changed', GL_SETTING: 'Books setting changed', INVOICE_CHANGED: 'Invoice changed', INVOICE_MATCHED: 'Invoice checked', INVOICE_RECORDED: 'Invoice recorded',

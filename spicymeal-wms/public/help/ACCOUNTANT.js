@@ -1316,6 +1316,31 @@ H("locate", "ACCOUNTANT CFO ADMIN", {
     ["Nothing here goes into the books.","لا يُرحَّل شيء من هنا إلى الدفاتر."]
   ],
 });
+H("company-sales", "ACCOUNTANT", {
+  title: ["Company Sales","مبيعات الشركات"],
+  what: ["Companies that order meals or goods from us. When one accepts a quote, you choose the customer and issue the invoice.","الشركات التي تطلب منا وجبات أو بضاعة. عندما تقبل الشركة عرض السعر تختار أنت العميل وتصدر الفاتورة."],
+  steps: [
+    ["Open **Waiting for accounts**: the companies whose order still needs its customer or its invoice.","افتح **بانتظار الحسابات**: الشركات التي ينقص طلبها اختيار العميل أو إصدار الفاتورة.",".seg"],
+    ["Press **Choose the customer**, or **New customer** when the company is not in the list.","اضغط **اختر العميل**، أو **عميل جديد** إذا لم تكن الشركة في القائمة."],
+    ["For cooked meals press **Issue invoice**. For goods the manager records the sale first, and you invoice it in **Direct Sales**.","للوجبات المطبوخة اضغط **إصدار الفاتورة**. أما البضاعة فيسجّل المدير بيعها أولًا ثم تصدر فاتورتها في **المبيعات المباشرة**."]
+  ],
+  tips: [
+    ["The invoice of cooked meals moves no warehouse stock. The official e-invoice is still made in the e-invoicing system.","فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وتبقى الفاتورة الإلكترونية الرسمية في نظام الفوترة الإلكترونية."]
+  ],
+});
+H("company-sales/:id", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN ACCOUNTANT", {
+  title: ["One company","شركة واحدة"],
+  what: ["What the company needs, its quote, and everything said with it so far.","ما تحتاجه الشركة، وعرض السعر، وكل ما قيل معها حتى الآن."],
+  steps: [
+    ["The line at the top says when to follow up and what to do.","السطر في الأعلى يخبرك متى تتابع وماذا تفعل."],
+    ["After each call or visit press **Add a note** and set the next day.","بعد كل مكالمة أو زيارة اضغط **إضافة ملاحظة** وحدّد اليوم القادم."],
+    ["The box **The quote** says what comes next: the CFO's approval, giving it to the company, the answer, the customer, the invoice.","مربع **عرض السعر** يخبرك بالخطوة التالية: موافقة المدير المالي، ثم تقديمه للشركة، ثم ردها، ثم العميل، ثم الفاتورة."],
+    ["When the company says yes press **The company accepted**. Pressed by mistake? **Take back the answer** puts the quote back with the company, until it is invoiced or recorded as a sale.","عندما توافق الشركة اضغط **قبلت الشركة**. ضغطتها بالخطأ؟ يعيد **التراجع عن رد الشركة** العرض إلى الشركة، ما لم تصدر فاتورته أو يُسجَّل بيعًا."]
+  ],
+  tips: [
+    ["A company that said no is closed with **Close as lost** and a reason. It can be opened again.","الشركة التي رفضت تُغلق بـ **إغلاق كخاسرة** مع ذكر السبب، ويمكن فتحها من جديد."]
+  ],
+});
 H("gr/fees", "GR_OFFICER ADMIN ACCOUNTANT CFO", {
   title: ["Government Fees","الرسوم الحكومية"],
   what: ["Government fees paid by GR. Accounts post each one to the books.","الرسوم الحكومية التي دفعتها العلاقات الحكومية، وتقوم الحسابات بترحيل كل منها إلى الدفاتر."],
