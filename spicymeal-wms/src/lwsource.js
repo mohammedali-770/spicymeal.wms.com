@@ -13,7 +13,8 @@ const ALLOWED = Object.freeze(['list_branches', 'list_orders', 'get_order', 'get
   'get_driver_roster_summary', 'get_driver_rating_summary',
   'get_sales_summary', 'search_menu_items',     // Sales Intelligence: the day check and the menu
   'get_payment_mix', 'get_top_items', 'get_daily_closing_report',   // Till Sales: a branch's day and its till closings (lwdays.js)
-  'list_discounts']);                            // the branch POS: LazyWait's discounts, to fill the till's discount list
+  'list_discounts',                              // the branch POS: LazyWait's discounts, to fill the till's discount list
+  'list_terminals', 'get_einvoice_status', 'list_einvoice_failures']);   // Tills & Licences: the tills and the e-invoice counts (lwwatch.js)
 
 class RefusedTool extends Error {
   constructor(tool) { super(`LazyWait tool “${String(tool).slice(0, 60)}” is not on the read-only list`); this.code = 'LW_TOOL_REFUSED'; }
@@ -39,6 +40,9 @@ function readOnly(transport) {
     closingReport: (date, branchId) => call('get_daily_closing_report', { date, ...(branchId ? { branch_id: branchId } : {}) }),
     searchMenu: (args = {}) => call('search_menu_items', { limit: 100, ...args }),
     listDiscounts: (args = {}) => call('list_discounts', { limit: 100, ...args }),
+    listTerminals: (branchId) => call('list_terminals', branchId ? { branch_id: branchId } : {}),
+    einvoiceStatus: (from, to) => call('get_einvoice_status', { from, to }),
+    einvoiceFailures: (from, to, cursor) => call('list_einvoice_failures', { from, to, limit: 100, ...(cursor ? { cursor } : {}) }),
   });
 }
 

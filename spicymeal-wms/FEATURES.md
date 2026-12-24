@@ -559,6 +559,28 @@ Marketing → Menu Screens.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
+## Tills & Licences (LazyWait), CFO and administrator
+
+- **A daily look at LazyWait itself**, so that what needs attention is seen before it stops a branch. Once a day after 06:00
+  Riyadh the ERP reads the tills (name, till letter, last sign-in, app version) and the e-invoice counts of the last seven
+  days, read only. **Read now** on the screen reads straight away.
+- **To look at** lists what is wrong now, urgent first: a branch where no till was signed in to for 2 days (unless the ERP
+  has a sale from it after that sign-in), a till in use that nobody signed in to for 3 days, e-invoices that ZATCA rejected
+  or that failed, a branch that sent no e-invoices while others did, LazyWait sending none at all, a licence ending within
+  30 days, and LazyWait not answering for 2 days. A line goes away by itself once it is no longer true; while LazyWait
+  cannot be read, the tills' and e-invoices' lines are left as they are instead of being closed on old data.
+- **Told once.** The administrator and the CFO get one notification for each new line, and again when a licence warning
+  becomes urgent (7 days left).
+- **Tills** by branch with state (in use, quiet, spare after 30 days) and an "Old version" mark when the app is two months
+  or more behind the newest till. **E-invoices** per branch, with the rejected and failed invoices (LazyWait does not pass
+  ZATCA's reason on).
+- **Licences are typed by the administrator**: LazyWait does not give the day a licence ends. Name, last day and a note;
+  the countdown runs every hour and needs no LazyWait, so it still warns when LazyWait itself cannot be reached. A licence
+  taken off the list stays in the database.
+- **E-invoices reported by another system:** the administrator ticks this under E-invoices, and LazyWait sending none is
+  then not listed (rejected and failed ones still are).
+- Nothing here writes to LazyWait, and no customer or cashier data is read or kept.
+
 ## Branch POS (test system), administrator, CFO and accountants
 
 A POS for the branch iPads, built step by step as a test system. LazyWait stays the branches' POS; nothing here touches it
