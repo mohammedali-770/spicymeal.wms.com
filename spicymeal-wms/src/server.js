@@ -47,7 +47,9 @@ const CO = require('./costing');
 const FIX = require('./corrections');
 const HRC = require('./hr');
 const HT = require('./hrtime');
+const SW = require('./shiftswap');
 const HP = require('./hrpay');
+const HRV = require('./hrreview');
 const HCU = require('./hrcustody');
 const HPU = require('./hrpayload');
 const SL = require('./sales');
@@ -1191,6 +1193,13 @@ const EVERYONE = [];
 // me: clocking in, my attendance, leave, payslips, advances, letters
 route('GET', '/api/hr/me/today', EVERYONE, ({ db, user }) => HT.myToday(db, user));
 route('POST', '/api/hr/me/punch', EVERYONE, ({ db, user, body }) => HT.punch(db, user, body), { maxBody: 3 * 1024 * 1024 });
+// shift swaps: ask a colleague, the colleague answers, a manager approves; only then the schedule changes
+route('GET', '/api/hr/me/swaps', EVERYONE, ({ db, user }) => SW.mine(db, user));
+route('GET', '/api/hr/me/swaps/options', EVERYONE, ({ db, user, query }) => SW.options(db, user, query));
+route('POST', '/api/hr/me/swaps', EVERYONE, ({ db, user, body }) => SW.ask(db, user, body));
+route('POST', '/api/hr/swaps/:id/answer', EVERYONE, ({ db, user, params, body }) => SW.answer(db, user, params.id, body));
+route('POST', '/api/hr/swaps/:id/decide', EVERYONE, ({ db, user, params, body }) => SW.decide(db, user, params.id, body));
+route('POST', '/api/hr/swaps/:id/cancel', EVERYONE, ({ db, user, params }) => SW.cancel(db, user, params.id));
 route('GET', '/api/hr/attendance', EVERYONE, ({ db, user, query }) => HT.myAttendance(db, user, query));
 route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches(db, user, query));
 route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));
@@ -1207,6 +1216,17 @@ route('POST', '/api/hr/advances', EVERYONE, ({ db, user, body }) => HP.askAdvanc
 route('GET', '/api/hr/me/letters', EVERYONE, ({ db, user }) => HP.myLetters(db, user));
 route('POST', '/api/hr/letters', EVERYONE, ({ db, user, body }) => HP.askLetter(db, user, body));
 route('GET', '/api/hr/letters/:id', EVERYONE, ({ db, user, params }) => HP.getLetter(db, user, params.id));
+// performance reviews and written warnings: HR and the direct manager; the person opens only the warnings addressed to them
+route('GET', '/api/hr/reviews', EVERYONE, ({ db, user }) => HRV.list(db, user));
+route('GET', '/api/hr/reviews/person/:id', EVERYONE, ({ db, user, params }) => HRV.getPerson(db, user, params.id));
+route('POST', '/api/hr/reviews', EVERYONE, ({ db, user, body }) => HRV.addReview(db, user, body));
+route('GET', '/api/hr/reviews/:id', EVERYONE, ({ db, user, params }) => HRV.getReview(db, user, params.id));
+route('PUT', '/api/hr/reviews/:id', EVERYONE, ({ db, user, params, body }) => HRV.saveReview(db, user, params.id, body));
+route('GET', '/api/hr/me/warnings', EVERYONE, ({ db, user }) => HRV.myWarnings(db, user));
+route('POST', '/api/hr/warnings', EVERYONE, ({ db, user, body }) => HRV.issueWarning(db, user, body));
+route('GET', '/api/hr/warnings/:id', EVERYONE, ({ db, user, params }) => HRV.getWarning(db, user, params.id));
+route('POST', '/api/hr/warnings/:id/read', EVERYONE, ({ db, user, params }) => HRV.confirmRead(db, user, params.id));
+route('POST', '/api/hr/warnings/:id/withdraw', EVERYONE, ({ db, user, params, body }) => HRV.withdrawWarning(db, user, params.id, body));
 // requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
 route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
 route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
