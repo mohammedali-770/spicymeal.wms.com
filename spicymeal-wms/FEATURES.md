@@ -581,6 +581,8 @@ built in steps.
 - Each AI feature can be switched off on its own in AI Settings.
 - Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
   cost (`ai_usage`). Settings changes are in the change log.
+- **On the phone app.** The Daily Brief, Ask the ERP and AI Settings are native screens in the phone app too, for the
+  same people as on the website.
 
 ## Reports
 
