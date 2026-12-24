@@ -127,7 +127,7 @@ function yieldCheck(db, user, { from, to } = {}) {
   if (f > t) throw bad('"From" date must be on or before "To" date');
   const versions = versionsByProduct(db), items = S.itemsById(db), lines = batchLines(db);
   const batches = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
-    WHERE p.warehouse_id=? AND p.production_date BETWEEN ? AND ? ORDER BY p.production_date DESC, p.id DESC`).all(FACTORY_ID, f, t);
+    WHERE p.cancelled_at IS NULL AND p.warehouse_id=? AND p.production_date BETWEEN ? AND ? ORDER BY p.production_date DESC, p.id DESC`).all(FACTORY_ID, f, t);
   for (const b of batches) Object.assign(b, analyseAt(db, b, lines.all(b.id), versions, items));
   // totals per input item over the period
   const tot = new Map();
@@ -144,9 +144,9 @@ function yieldCheck(db, user, { from, to } = {}) {
 // One batch, for labels and its own check.
 function getBatch(db, user, batchId) {
   canRead(user);
-  const b = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
+  const b = db.prepare(`SELECT p.id, p.production_date, p.notes, p.created_at, p.cancelled_at, u.name AS created_by_name FROM production_batches p JOIN users u ON u.id=p.created_by
     WHERE p.id=? AND p.warehouse_id=?`).get(id(batchId, 'batch'), FACTORY_ID);
-  if (!b) throw notFound('Batch not found');
+  if (!b || b.cancelled_at) throw notFound('Batch not found');
   Object.assign(b, analyseAt(db, b, batchLines(db).all(b.id), versionsByProduct(db), S.itemsById(db)));
   const exp = new Map(db.prepare("SELECT item_id, expiry_date FROM stock_lots WHERE source_type='PRODUCTION' AND source_id=?").all(b.id).map((r) => [r.item_id, r.expiry_date]));
   for (const o of b.outputs) o.expiry_date = exp.get(o.item_id) || null;

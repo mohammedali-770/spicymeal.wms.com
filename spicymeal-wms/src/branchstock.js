@@ -79,6 +79,10 @@ function getCount(db, user, countId) {
 }
 
 // ───────────────────────── waste ─────────────────────────
+// Has the branch received, counted or been passed this item at any time?
+const everHad = (db, branchId, itemId) => !!db.prepare(`SELECT 1 FROM receiving_items ri JOIN receivings r ON r.id=ri.receiving_id WHERE r.branch_id=? AND ri.item_id=? AND ri.received_quantity>0
+  UNION ALL SELECT 1 FROM branch_count_items ci JOIN branch_counts c ON c.id=ci.count_id WHERE c.branch_id=? AND ci.item_id=? AND ci.quantity>0
+  UNION ALL SELECT 1 FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id WHERE t.to_branch_id=? AND ti.item_id=? AND t.status='RECEIVED' LIMIT 1`).get(branchId, itemId, branchId, itemId, branchId, itemId);
 function addWaste(db, user, { date, item_id, quantity, reason, note }) {
   branchOnly(user);
   recentDate(date);
@@ -89,6 +93,7 @@ function addWaste(db, user, { date, item_id, quantity, reason, note }) {
   const why = text(note, 300);
   if (reason === 'OTHER' && !why) throw bad('Write a short note explaining the reason');
   S.assertOpen(db, date); // a closed month takes no new waste
+  if (!why && !everHad(db, user.branch_id, it.id)) throw bad('Your branch has no record of receiving this item. Check the item, or write a note saying where it came from.');
   const cost = costAt(db).get(it.id, date)?.unit_cost_h ?? null;
   const wid = Number(db.prepare('INSERT INTO branch_waste (branch_id, waste_date, item_id, quantity, reason, note, unit_cost_h, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(user.branch_id, date, it.id, q, reason, why, cost, user.id, S.now()).lastInsertRowid);
@@ -104,7 +109,7 @@ function listWaste(db, user, { from, to, branch_id } = {}, { all = false } = {})
   const rows = db.prepare(`SELECT w.id, w.waste_date, w.quantity, w.reason, w.note, w.unit_cost_h, w.branch_id, b.branch_name, i.item_code, i.item_name, i.item_name_ar, i.unit,
       u.name AS created_by_name, (SELECT GROUP_CONCAT(a.id) FROM attachments a WHERE a.kind='WASTE' AND a.ref_id=w.id) AS photo_ids
     FROM branch_waste w JOIN branches b ON b.id=w.branch_id JOIN items i ON i.id=w.item_id JOIN users u ON u.id=w.created_by
-    WHERE w.waste_date BETWEEN ? AND ? ${b ? 'AND w.branch_id=?' : ''} ORDER BY w.waste_date DESC, w.id DESC${all ? '' : ' LIMIT 500'}`).all(f, t, ...(b ? [b] : []));
+    WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND w.waste_date BETWEEN ? AND ? ${b ? 'AND w.branch_id=?' : ''} ORDER BY w.waste_date DESC, w.id DESC${all ? '' : ' LIMIT 500'}`).all(f, t, ...(b ? [b] : []));
   for (const r of rows) {
     r.photo_ids = r.photo_ids ? String(r.photo_ids).split(',').map(Number) : [];
     if (user.role === BR) delete r.unit_cost_h; // branches never see costs
@@ -223,7 +228,7 @@ function usage(db, user, { branch_id, count_id } = {}) {
     WHERE t.to_branch_id=? AND t.status='RECEIVED' AND t.decided_at > ? AND t.decided_at <= ? GROUP BY ti.item_id`).all(b, after, upto));
   const tout = sum(db.prepare(`SELECT ti.item_id, SUM(ti.quantity) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
     WHERE t.from_branch_id=? AND t.status='RECEIVED' AND t.decided_at > ? AND t.decided_at <= ? GROUP BY ti.item_id`).all(b, after, upto));
-  const waste = sum(db.prepare('SELECT item_id, SUM(quantity) n FROM branch_waste WHERE branch_id=? AND waste_date > ? AND waste_date <= ? GROUP BY item_id').all(b, open.count_date, close.count_date));
+  const waste = sum(db.prepare('SELECT item_id, SUM(quantity) n FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND branch_id=? AND waste_date > ? AND waste_date <= ? GROUP BY item_id').all(b, open.count_date, close.count_date));
   const returned = sum(db.prepare(`SELECT item_id, SUM(quantity) n FROM stock_adjustments WHERE kind='BRANCH_RETURN' AND branch_id=? AND adj_date > ? AND adj_date <= ?
     GROUP BY item_id`).all(b, open.count_date, close.count_date));
   const items = S.itemsById(db), cost = costAt(db), showCost = user.role !== BR;

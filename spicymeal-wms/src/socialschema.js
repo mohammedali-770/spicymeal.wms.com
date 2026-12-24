@@ -1,0 +1,95 @@
+'use strict';
+// Tables of the Customer Inbox (src/social.js): the connected accounts, the Google Maps places, and the customers'
+// chats, comments and reviews. Access tokens are kept encrypted (AES-256-GCM, src/socialnet.js), never in plain text.
+const SQL = `
+-- An account the administrator connected (Instagram, Google Business Profile).
+CREATE TABLE IF NOT EXISTS social_accounts (
+  id INTEGER PRIMARY KEY,
+  platform TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  name TEXT,
+  token_enc TEXT,
+  refresh_enc TEXT,
+  expires_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  last_sync_at TEXT,
+  last_ok_at TEXT,
+  last_error TEXT,
+  connected_by INTEGER REFERENCES users(id),
+  connected_at TEXT NOT NULL,
+  UNIQUE (platform, external_id)
+);
+-- A place on Google Maps (one per branch), linked to our branch by the administrator.
+CREATE TABLE IF NOT EXISTS social_places (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES social_accounts(id),
+  external_id TEXT NOT NULL UNIQUE,
+  title TEXT,
+  address TEXT,
+  branch_id INTEGER REFERENCES branches(id),
+  active INTEGER NOT NULL DEFAULT 1,
+  rating TEXT,
+  review_count INTEGER,
+  last_sync_at TEXT,
+  last_error TEXT
+);
+-- One conversation: a private chat, a comment with its replies, or a review.
+CREATE TABLE IF NOT EXISTS social_threads (
+  id INTEGER PRIMARY KEY,
+  platform TEXT NOT NULL,                          -- INSTAGRAM, GOOGLE, WHATSAPP
+  kind TEXT NOT NULL CHECK (kind IN ('DM','COMMENT','REVIEW')),
+  external_id TEXT NOT NULL,
+  account_id INTEGER REFERENCES social_accounts(id),
+  place_id INTEGER REFERENCES social_places(id),
+  branch_id INTEGER REFERENCES branches(id),
+  customer_name TEXT,
+  customer_ref TEXT,                               -- where a private reply goes: the Instagram user id or the WhatsApp number
+  channel_ref TEXT,                                -- WhatsApp: which of our numbers the customer wrote to
+  post_url TEXT,
+  post_text TEXT,
+  rating INTEGER,
+  topic TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','ANSWERED','CLOSED')),
+  hidden INTEGER NOT NULL DEFAULT 0,
+  private_replied_at TEXT,
+  last_in_at TEXT,
+  last_out_at TEXT,
+  last_at TEXT NOT NULL,
+  preview TEXT,
+  unread INTEGER NOT NULL DEFAULT 1,
+  notified_at TEXT,
+  comment_row_id INTEGER REFERENCES ig_comments(id),
+  ai_state TEXT,                                   -- PENDING, WORKING, DRAFT (waiting for Send), SENT, PERSON (a person must answer), NONE
+  ai_at TEXT,
+  ai_tries INTEGER NOT NULL DEFAULT 0,
+  ai_draft TEXT,
+  ai_reason TEXT,
+  ai_hold INTEGER NOT NULL DEFAULT 0,              -- 1 = a person took this chat over; the AI does not send by itself
+  handled_by INTEGER REFERENCES users(id),
+  handled_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (platform, kind, external_id)
+);
+CREATE INDEX IF NOT EXISTS ix_social_threads_list ON social_threads(status, last_at);
+CREATE INDEX IF NOT EXISTS ix_social_threads_ai ON social_threads(ai_state, ai_at);
+CREATE TABLE IF NOT EXISTS social_messages (
+  id INTEGER PRIMARY KEY,
+  thread_id INTEGER NOT NULL REFERENCES social_threads(id),
+  direction TEXT NOT NULL CHECK (direction IN ('IN','OUT')),
+  external_id TEXT,
+  body TEXT,
+  file_kind TEXT,                                  -- image, audio, video, document, sticker, share, location, deleted
+  file_ref TEXT,
+  file_mime TEXT,
+  status TEXT NOT NULL DEFAULT 'SENT' CHECK (status IN ('SENDING','SENT','FAILED')),
+  delivery TEXT,
+  error TEXT,
+  private_reply INTEGER NOT NULL DEFAULT 0,
+  by_ai INTEGER NOT NULL DEFAULT 0,
+  sent_by INTEGER REFERENCES users(id),
+  at TEXT NOT NULL,
+  UNIQUE (thread_id, external_id)
+);
+CREATE INDEX IF NOT EXISTS ix_social_messages_ext ON social_messages(external_id);
+`;
+module.exports = { SQL };
