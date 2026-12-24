@@ -78,11 +78,13 @@ test('payment reminders: in the system first, e-mail after 24 hours, escalated a
 test('payment reminders: without a mailbox the system step still happens and the e-mail step is recorded as not sent; settings are checked', async () => {
   const c = await setup();
   RC.setHorizon(c.db, c.admin, { escalation: { mail_account_id: null, email_hours: 2, escalate_hours: 4 } });
-  assert.deepEqual(await PRM.run(c.db, c.at(5)), { app: 2, email: 2, escalate: 2, mails: 0 });
+  // five hours in, all three steps are due at once: only the escalation goes out, the two earlier steps are recorded as caught up
+  assert.deepEqual(await PRM.run(c.db, c.at(5)), { app: 0, email: 0, escalate: 2, mails: 0 });
   assert.equal(c.host.sent.length, 0);
   const w = PRM.waiting(c.db, c.t0);
-  assert.deepEqual(PRM.logFor(c.db, 'DUE', w[0].id).map((l) => [l.stage, l.note]), [['APP', null], ['EMAIL', 'no mailbox chosen'], ['ESCALATE', 'no mailbox chosen']]);
+  assert.deepEqual(PRM.logFor(c.db, 'DUE', w[0].id).map((l) => [l.stage, l.note]), [['APP', 'caught up: a later step went out in the same run'], ['EMAIL', 'caught up: a later step went out in the same run'], ['ESCALATE', 'no mailbox chosen']]);
   assert.equal(c.notes(c.admin).length, 2, 'escalated inside the system all the same');
+  assert.equal(c.notes(c.acc).length, 0, 'the skipped first step disturbs nobody');
   assert.throws(() => RC.setHorizon(c.db, c.admin, { escalation: { email_hours: 48, escalate_hours: 24 } }), /after the e-mail/);
   assert.throws(() => RC.setHorizon(c.db, c.admin, { escalation: { email_hours: 0 } }), /between 1 and 720/);
   assert.throws(() => RC.setHorizon(c.db, c.admin, { escalation: { mail_account_id: 999 } }), /shared mailbox/);

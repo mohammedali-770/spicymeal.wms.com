@@ -4,7 +4,8 @@
 //
 // What is reminded: a due payment (a period of a recurring payment) that is due and not paid, counted from its due
 // date, and a supplier payment request waiting for the CFO, counted from the moment it was sent. Each step goes out
-// once per item (pay_reminder_log). Items older than two weeks at the time of a run are left to the Due Payments
+// once per item (pay_reminder_log). When more than one step falls due in the same run (the first run, or a job that
+// was down), only the latest goes out. Items older than two weeks at the time of a run are left to the Due Payments
 // screen, so a quiet system does not flood people the first time this runs.
 // E-mails go from the shared mailbox the administrator chose, to the e-mail address each person entered under
 // My notifications. Without a mailbox or an address, the in-system step still happens and the e-mail step is recorded
@@ -95,7 +96,9 @@ async function run(db, at = new Date()) {
     const hours = Math.floor((at.getTime() - Date.parse(item.since)) / 3600e3);
     const done = new Set(sent.all(item.kind, item.id).map((r) => r.stage));
     const due = STAGES.filter((st) => !done.has(st) && (st === 'APP' ? hours >= 0 : st === 'EMAIL' ? hours >= s.email_hours : hours >= s.escalate_hours));
-    for (const st of due) {
+    // several steps due at once (the first run, or a job that was down for days): only the latest goes out, the rest are recorded as caught up
+    for (const st of due.slice(0, -1)) log.run(item.kind, item.id, st, now(), '[]', '[]', 'caught up: a later step went out in the same run');
+    for (const st of due.slice(-1)) {
       const to = roleIds(db, st === 'ESCALATE' ? ESCALATE_TO : READERS[item.kind]);
       const say = texts(item, st, st === 'EMAIL' ? s.email_hours : s.escalate_hours, s.site_url);
       let emails = [], note = null;

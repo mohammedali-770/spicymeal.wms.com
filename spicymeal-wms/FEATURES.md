@@ -24,7 +24,7 @@ Each person has their own login and sees only the applications and screens their
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
 | Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
-| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) stay closed |
+| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) stay closed. E-mail opens only for a mailbox shared with it by name or role. Website only: the phone app shows it no menu |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
@@ -533,7 +533,8 @@ Marketing → Menu Screens.
   24 hours if nothing happened, and after 48 hours in all sent up to the administrator and the General Manager, in the
   system and by e-mail. The hours and the shared mailbox that sends are set by the administrator under Settings →
   Recurring payments; each person enters their own e-mail address under My notifications. Each step goes out once per
-  payment (`pay_reminder_log`), from the hourly job; nothing is sent for items already older than two weeks.
+  payment (`pay_reminder_log`), from the hourly job. When several steps fall due in one run (the first run, or a job that
+  was down for days) only the latest goes out; nothing is sent for items already older than two weeks.
 
 ## Maintenance
 

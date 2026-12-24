@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createServer } = require('../src/server');
 const { hashPassword } = require('../src/crypto');
+const ML = require('../src/mail');
+const { fakeHost } = require('./fakemail');
+const { internal: SRV } = require('../src/server');
 
 async function start() {
   const { server, db } = createServer({ dbFile: ':memory:' });
@@ -59,4 +62,40 @@ test('general manager: the administrator can make the login; it is a role of its
     assert.equal(r.status, 200, await r.text());
     assert.equal(db.prepare("SELECT role FROM users WHERE email='gm2'").get().role, 'GENERAL_MANAGER');
   } finally { server.close(); }
+});
+
+test('general manager: e-mail stays its own — a shared mailbox opens only when it is shared with this login', async () => {
+  const { server, db, login, call } = await start();
+  try {
+    const host = fakeHost();
+    Object.assign(ML.internal.drivers, host.drivers);
+    const admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+    const SETTINGS = { email: 'test.buyer@example.com', imap_host: 'imap.example.com', imap_port: 993, smtp_host: 'smtp.example.com', smtp_port: 465, kind: 'SHARED', label: 'TEST Purchasing' };
+    const box = await ML.saveAccount(db, admin, { ...SETTINGS, password: 'secret', access: [{ role: 'ACCOUNTANT' }] });
+    const gm = await login('gm');
+    const mine = await (await call(gm, 'GET', '/api/mail/accounts')).json();
+    assert.deepEqual(mine.accounts, [], 'not shared with the General Manager: not listed');
+    assert.equal(mine.is_admin, false);
+    for (const p of [`/api/mail/${box.id}/messages`, `/api/mail/${box.id}/message?folder=INBOX&uid=1`, `/api/mail/${box.id}/attachment?folder=INBOX&uid=1&part=1`]) {
+      assert.equal((await call(gm, 'GET', p)).status, 404, p);
+    }
+    assert.equal((await call(gm, 'GET', '/api/mail/shared')).status, 403, 'the mailbox settings stay closed');
+    // shared with the General Manager's role by the administrator: it opens, read only
+    await ML.saveAccount(db, admin, { ...SETTINGS, access: [{ role: 'ACCOUNTANT' }, { role: 'GENERAL_MANAGER' }] }, box.id);
+    assert.deepEqual((await (await call(gm, 'GET', '/api/mail/accounts')).json()).accounts.map((a) => a.label), ['TEST Purchasing']);
+    assert.equal((await call(gm, 'GET', `/api/mail/${box.id}/messages`)).status, 200);
+    assert.equal((await call(gm, 'POST', `/api/mail/${box.id}/send`, { to: 'x@example.com', subject: 'x', html: 'x' })).status, 403, 'still look only');
+  } finally { server.close(); }
+});
+
+test('general manager: every settings, users, key and mailbox-setup route is refused, including ones added later', () => {
+  // GM_HIDDEN is a list of what is refused, so this guards the shape of future routes: anything that reads like a setup screen must be in it
+  const SETUP = /settings$|\/users$|\/whatsapp|\/teams|\/ai$|\/connections$|\/admin\/lazywait$|\/lazywait\/settings$|\/shared$|\/logins$|\/phones$|\/payment$|\/messaging$|\/sma\/pos$|secret|token|password/;
+  const open = SRV.routes.filter((r) => r.method === 'GET' && r.roles !== null && SETUP.test(r.pattern) && SRV.gmMay(r)).map((r) => r.pattern);
+  assert.deepEqual(open, [], 'setup routes open to the General Manager');
+  assert.ok(SRV.routes.some((r) => r.method === 'GET' && r.pattern === '/api/admin/settings'), 'the list of routes is the real one');
+  // and no route that changes anything is open, whatever its roles
+  assert.deepEqual(SRV.routes.filter((r) => r.method !== 'GET' && SRV.gmMay(r)).map((r) => `${r.method} ${r.pattern}`).sort(),
+    ['POST /api/logout', 'POST /api/me/password', 'POST /api/notifications/read', 'PUT /api/me/lang']);
+  assert.ok(SRV.GM_OWN('/api/mail/3/messages') && SRV.GM_OWN('/api/me') && !SRV.GM_OWN('/api/menu-screens'));
 });

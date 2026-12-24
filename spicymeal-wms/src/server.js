@@ -135,9 +135,10 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
 const GM_HIDDEN = new Set(['/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
-  '/api/social/connections', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/hr/logins', '/api/hr/phones']);
+  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/hr/logins', '/api/hr/phones']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
+const GM_OWN = (pattern) => pattern === '/api/me' || pattern.startsWith('/api/me/') || pattern.startsWith('/api/mail/');
 const GM_REFUSED = 'The General Manager login can only look; nothing can be changed from it';
 
 // Public
@@ -1557,8 +1558,9 @@ function createServer({ dbFile, timers = true }) {
         if (s.role === GM) { if (!gmMay(r)) throw new S.AppError(403, r.method === 'GET' ? 'You do not have access to this' : GM_REFUSED); }
         else if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
-        // reading, the General Manager is served what the administrator (or, where only accounts read, the CFO) is served
-        user = s.role === GM && r.method === 'GET' && r.pattern !== '/api/me' ? { ...s, role: GM_READS.find((x) => r.roles.includes(x)) || ADM, look_only: true } : s;
+        // reading, the General Manager is served what the administrator (or, where only accounts read, the CFO) is served;
+        // e-mail stays its own: only a mailbox shared with it by name or role opens (src/mail.js decides by role)
+        user = s.role === GM && r.method === 'GET' && !GM_OWN(r.pattern) ? { ...s, role: GM_READS.find((x) => r.roles.includes(x)) || ADM, look_only: true } : s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
@@ -1589,7 +1591,7 @@ function createServer({ dbFile, timers = true }) {
   return { server, handler, db, seeded, migrated, jobs: { tick, minute } };
 }
 
-module.exports = { createServer };
+module.exports = { createServer, internal: { routes, gmMay, GM_OWN } };
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);
