@@ -195,7 +195,7 @@ ROUTES.ADMIN['delivery-drivers'] = DeliveryDrivers;
 ROUTES.CFO['sales-intel'] = SalesIntel;
 ROUTES.ADMIN['sales-intel'] = SalesIntel;
 // The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
-Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty });
+Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 // Branch POS (test system): the office side of the iPad tills. The accountants see it; the administrator and the CFO also manage the tills.

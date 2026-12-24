@@ -405,7 +405,7 @@ async function SmaBranches(main) {
   const rows = await GET('/api/sma/branches');
   main.innerHTML = head('App Branches', 'Each branch in the customer app: open for pickup and delivery, fees and delivery time')
     + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Shown</th><th>Pickup</th><th>Delivery</th><th class="num">Delivery fee</th><th class="num">Minimum order</th><th class="num">Delivery minutes</th><th>Phone</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
-      ${rows.map((b) => `<tr><td data-noi18n dir="auto"><b>${smaName(b)}</b><div class="muted">${esc((LANG === 'ar' && b.address_ar) || b.address_en || '')}</div></td><td>${smaYes(b.is_active)}</td><td>${smaYes(b.pickup_enabled)}</td>
+      ${rows.map((b) => `<tr><td data-noi18n dir="auto"><a href="#/sma-branches/${esc(b.id)}"><b>${smaName(b)}</b></a><div class="muted">${esc((LANG === 'ar' && b.address_ar) || b.address_en || '')}</div></td><td>${smaYes(b.is_active)}</td><td>${smaYes(b.pickup_enabled)}</td>
         <td>${smaYes(b.delivery_enabled)}${b.delivery_temporarily_closed ? ` <span class="badge b-REJECTED">Paused</span>${b.delivery_closed_until ? ` <span class="muted"><span>until</span> <span data-noi18n>${smaTime(b.delivery_closed_until)}</span></span>` : ''}` : ''}</td>
         <td class="num">${smaSar(b.delivery_fee)}</td><td class="num">${smaSar(b.min_delivery_order)}</td><td class="num">${b.estimated_delivery_minutes ?? '—'}</td><td dir="ltr" data-noi18n>${esc(b.phone || '')}</td>
         ${st.can_edit ? `<td class="no-print nowrap">${b.delivery_enabled ? (b.delivery_temporarily_closed ? `<button class="btn sm" data-resume="${esc(b.id)}">Resume delivery</button>` : `<button class="btn sm" data-pause="${esc(b.id)}">Pause delivery</button>`) : ''}</td>` : ''}</tr>`).join('') || '<tr><td colspan="8" class="muted">No branches.</td></tr>'}</tbody></table></div></div>
@@ -785,4 +785,93 @@ async function smaCampaignForm(x, d, done) {
     },
     onOk: async (form) => { const v = smaValues(form); await (x ? api('PUT', `/api/sma/loyalty/campaigns/${x.id}`, v) : api('POST', '/api/sma/loyalty/campaigns', v)); return true; } });
   if (saved === true) { toast(tr('Saved in the app')); done(); }
+}
+
+// ───────────── one branch ─────────────
+const SMA_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+async function SmaBranch(main, p) {
+  const st = await smaReady(main, 'App Branch');
+  if (!st) return;
+  const d = await GET(`/api/sma/branches/${encodeURIComponent(p.id)}`);
+  const b = d.branch, ed = st.can_edit, dis = ed ? '' : 'disabled', bid = encodeURIComponent(b.id);
+  const reload = () => SmaBranch(main, p);
+  const f = (label, name, v, extra = '') => smaField(label, name, v, `${extra} ${dis}`);
+  main.innerHTML = head(`<span data-noi18n dir="auto">${esc(smaName(b))}</span>`, 'A branch in the customer app: details, opening hours, delivery areas and delivery zone', '<a class="btn" href="#/sma-branches">All branches</a>')
+    + (ed ? '' : smaNoEdit)
+    + `<form class="card card-b" id="sma-br-f"><h2>Details</h2>
+      <div class="form-grid">${f('Name (English)', 'name_en', b.name_en, 'required maxlength="120" dir="ltr"')}${f('Name (Arabic)', 'name_ar', b.name_ar, 'required maxlength="120" dir="rtl"')}
+        ${f('Address (English)', 'address_en', b.address_en, 'maxlength="300" dir="ltr"')}${f('Address (Arabic)', 'address_ar', b.address_ar, 'maxlength="300" dir="rtl"')}
+        ${f('Phone', 'phone', b.phone, 'maxlength="20" dir="ltr" inputmode="tel" placeholder="+9665XXXXXXXX"')}${f('Email (customers see it)', 'email', b.email, 'type="email" maxlength="120" dir="ltr"')}
+        ${f('Delivery fee (SAR)', 'delivery_fee', b.delivery_fee, 'required inputmode="decimal"')}${f('Minimum delivery order (SAR)', 'min_delivery_order', b.min_delivery_order, 'required inputmode="decimal"')}
+        ${f('Delivery minutes (estimate)', 'estimated_delivery_minutes', b.estimated_delivery_minutes, 'inputmode="numeric"')}
+        ${f('Latitude', 'latitude', b.latitude, 'inputmode="decimal" dir="ltr"')}${f('Longitude', 'longitude', b.longitude, 'inputmode="decimal" dir="ltr"')}</div>
+      <div class="row" style="gap:18px;flex-wrap:wrap">${smaCheck('Shown in the app', 'is_active', b.is_active)}${smaCheck('Pickup', 'pickup_enabled', b.pickup_enabled)}${smaCheck('Delivery', 'delivery_enabled', b.delivery_enabled)}</div>
+      ${b.latitude != null ? `<p class="muted"><a href="https://www.google.com/maps?q=${encodeURIComponent(`${b.latitude},${b.longitude}`)}" target="_blank" rel="noopener">Open the location on a map</a></p>` : ''}
+      ${ed ? `<div class="row"><button class="btn primary" type="submit">Save</button><span class="grow"></span><button class="btn ghost danger" type="button" data-delbr>${icon('x')}<span>Delete the branch</span></button></div>` : ''}</form>
+    <form class="card card-b" id="sma-hours-f"><h2>Opening hours</h2>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Day</th><th>Closed</th><th>Opens</th><th>Closes</th></tr></thead><tbody>
+      ${d.hours.map((h) => `<tr data-day="${h.day_of_week}"><td>${esc(tr(SMA_DAYS[h.day_of_week]))}</td><td><input type="checkbox" name="closed" ${h.is_closed ? 'checked' : ''} ${dis}></td>
+        <td><input class="input" type="time" name="opens" value="${esc(h.opens_at || '')}" ${dis}></td><td><input class="input" type="time" name="closes" value="${esc(h.closes_at || '')}" ${dis}></td></tr>`).join('')}</tbody></table></div>
+      <p class="muted">Customers see these hours. A closing time before the opening time runs past midnight. They do not open or close ordering: "Shown in the app" does that.</p>
+      ${ed ? '<div class="row"><button class="btn primary" type="submit">Save the hours</button></div>' : ''}</form>
+    <div class="card"><div class="card-h"><h2>Delivery areas</h2>${ed ? '<button class="btn" data-addarea>Add an area</button>' : ''}</div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Position</th><th>Area (Arabic)</th><th>Area (English)</th>${ed ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${d.areas.map((a, i) => `<tr><td class="nowrap">${ed ? `<button class="btn sm" data-up="${esc(a.id)}" ${i ? '' : 'disabled'} aria-label="${esc(tr('Move up'))}">↑</button> <button class="btn sm" data-down="${esc(a.id)}" ${i + 1 < d.areas.length ? '' : 'disabled'} aria-label="${esc(tr('Move down'))}">↓</button>` : `<span data-noi18n>${i + 1}</span>`}</td>
+        <td dir="rtl" data-noi18n>${esc(a.name_ar)}</td><td dir="ltr" data-noi18n>${esc(a.name_en || '')}</td>
+        ${ed ? `<td class="no-print nowrap"><button class="btn sm" data-ren="${esc(a.id)}">Rename</button> <button class="btn sm danger" data-delarea="${esc(a.id)}">Delete</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="4" class="muted">No delivery areas.</td></tr>'}</tbody></table></div>
+      <p class="muted" style="padding:8px 12px">The neighbourhoods customers choose from when they order delivery from this branch, in this order.</p></div>
+    <div class="card card-b"><h2>Delivery zone</h2>
+      ${d.zone ? `<p><span>A zone is set</span>: <b data-noi18n>${smaN(d.zone.points)}</b> <span>corners</span> · <span>last changed</span> <span data-noi18n>${smaTime(d.zone.updated_at)}</span>${d.zone.name ? ` · <span data-noi18n dir="auto">${esc(d.zone.name)}</span>` : ''}</p>` : '<p><b>No zone is set.</b></p>'}
+      <p class="muted">The area on the map this branch delivers to. To change it, draw the area at geojson.io (or any map tool), save it as a GeoJSON file, and upload it here.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${d.zone ? '<button class="btn" data-dlzone>Download the zone</button>' : ''}
+        ${ed ? `<label class="btn">${icon('plus')}<span>Upload a zone file</span><input type="file" accept=".geojson,.json,application/geo+json,application/json" data-zonefile hidden></label>${d.zone ? ' <button class="btn danger" data-clrzone>Remove the zone</button>' : ''}` : ''}</div></div>`;
+  const form = $('#sma-br-f', main);
+  if (!ed) for (const c of $$('input[type=checkbox]', form)) c.disabled = true;
+  form.onsubmit = (e) => { e.preventDefault(); busy($('[type=submit]', form), async () => { await api('PUT', `/api/sma/branches/${bid}`, smaValues(form)); toast(tr('Saved in the app')); reload(); }); };
+  const delbr = $('[data-delbr]', main);
+  if (delbr) delbr.onclick = async () => {
+    if (!await modal({ title: tr('Delete this branch?'), body: `<p>${esc(tr('Only a branch with no orders can be deleted. Its hours, areas and zone are deleted with it. To hide a branch, untick "Shown in the app" instead.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
+    await busy(delbr, async () => { await api('DELETE', `/api/sma/branches/${bid}`); toast(tr('Deleted in the app')); location.hash = '#/sma-branches'; });
+  };
+  const hours = $('#sma-hours-f', main);
+  hours.onsubmit = (e) => {
+    e.preventDefault();
+    const days = $$('tr[data-day]', hours).map((r) => ({ day_of_week: +r.dataset.day, is_closed: $('[name=closed]', r).checked, opens_at: $('[name=opens]', r).value, closes_at: $('[name=closes]', r).value }));
+    busy($('[type=submit]', hours), async () => { await api('PUT', `/api/sma/branches/${bid}/hours`, { days }); toast(tr('Saved in the app')); reload(); });
+  };
+  const areaForm = (a) => dialog({ title: a ? 'Rename the area' : 'Add an area', ok: 'Save',
+    body: `${smaField('Area (Arabic)', 'name_ar', a?.name_ar, 'required maxlength="120" dir="rtl"')}${smaField('Area (English, optional)', 'name_en', a?.name_en, 'maxlength="120" dir="ltr"')}`,
+    onOk: async (fm) => { const v = smaValues(fm); await (a ? api('PUT', `/api/sma/areas/${a.id}`, v) : api('POST', `/api/sma/branches/${bid}/areas`, v)); return true; } }).then((ok) => { if (ok === true) { toast(tr('Saved in the app')); reload(); } });
+  const add = $('[data-addarea]', main);
+  if (add) add.onclick = () => areaForm(null);
+  for (const x of $$('[data-ren]', main)) x.onclick = () => areaForm(d.areas.find((a) => a.id === x.dataset.ren));
+  for (const [sel, dir] of [['up', 'up'], ['down', 'down']]) {
+    for (const x of $$(`[data-${sel}]`, main)) x.onclick = () => busy(x, async () => { await api('POST', `/api/sma/areas/${x.dataset[sel]}/move`, { dir }); reload(); });
+  }
+  for (const x of $$('[data-delarea]', main)) {
+    x.onclick = async () => {
+      if (!await modal({ title: tr('Delete this area?'), body: `<p>${esc(tr('Customers can no longer choose it for delivery from this branch.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
+      await busy(x, async () => { await api('DELETE', `/api/sma/areas/${x.dataset.delarea}`); toast(tr('Deleted in the app')); reload(); });
+    };
+  }
+  const dl = $('[data-dlzone]', main);
+  if (dl) dl.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: 'Feature', properties: { branch: b.name_en }, geometry: d.zone.zone_geojson })], { type: 'application/geo+json' }));
+    a.download = `zone-${(b.name_en || 'branch').replace(/[^\w-]+/g, '-')}.geojson`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const file = $('[data-zonefile]', main);
+  if (file) file.onchange = async () => {
+    const fl = file.files[0]; file.value = '';
+    if (!fl) return;
+    if (fl.size > 300 * 1024) { toast(tr('The zone file is too large'), 'err'); return; }
+    const txt = await fl.text();
+    if (!await modal({ title: tr('Replace the delivery zone?'), body: `<p>${esc(tr('Customers outside the new area can no longer order delivery from this branch.'))}</p><p class="muted" data-noi18n>${esc(fl.name)}</p>`, ok: 'Replace the zone', okClass: 'danger' })) return;
+    try { const r = await api('PUT', `/api/sma/branches/${bid}/zone`, { geojson: txt }); toast(`${tr('Zone saved in the app')}: ${r.points}`); reload(); } catch (e) { toast(e.message, 'err'); }
+  };
+  const clr = $('[data-clrzone]', main);
+  if (clr) clr.onclick = async () => {
+    if (!await modal({ title: tr('Remove the delivery zone?'), body: `<p>${esc(tr('Without a zone the app refuses every delivery order from this branch. Pickup is not affected.'))}</p>`, ok: 'Remove the zone', okClass: 'danger' })) return;
+    await busy(clr, async () => { await api('DELETE', `/api/sma/branches/${bid}/zone`); toast(tr('Saved in the app')); reload(); });
+  };
 }

@@ -1345,10 +1345,13 @@ H("sma-branches", "ADMIN", {
   title: ["App Branches","فروع التطبيق"],
   what: ["Each branch in the app: shown or hidden, pickup and delivery, a delivery pause, the fee, minimum order and delivery time.","كل فرع في التطبيق: ظاهر أو مخفي، الاستلام والتوصيل، إيقاف التوصيل المؤقت، الرسوم والحد الأدنى للطلب ومدة التوصيل."],
   steps: [
-
+    ["Press a branch's name to open it: change its details and press **Save**, or set its **Opening hours**.","اضغط اسم الفرع لفتحه: غيّر تفاصيله واضغط **حفظ**، أو اضبط **ساعات العمل**."],
+    ["**Delivery areas** are the neighbourhoods customers choose: add, rename, reorder or delete them.","**مناطق التوصيل** هي الأحياء التي يختارها العملاء: أضفها أو أعد تسميتها أو رتّبها أو احذفها."],
+    ["**Delivery zone**: draw the area at geojson.io, save the GeoJSON file, then **Upload a zone file**. **Download the zone** gives the current one to edit.","**نطاق التوصيل**: ارسم المنطقة في geojson.io واحفظ ملف GeoJSON، ثم **ارفع ملف نطاق**. **نزّل النطاق** يعطيك النطاق الحالي لتعديله."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Without a zone the app refuses delivery orders from that branch. A branch with orders cannot be deleted: hide it instead.","بدون نطاق يرفض التطبيق طلبات التوصيل من ذلك الفرع. والفرع الذي له طلبات لا يُحذف: أخفِه بدلًا من ذلك."]
   ],
 });
 H("sma-reports", "ADMIN", {

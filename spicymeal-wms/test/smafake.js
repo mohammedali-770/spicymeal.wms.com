@@ -11,7 +11,7 @@ const PNG = 'data:image/png;base64,' + Buffer.from('not really a png, but bytes'
 
 /** A fake app with PostgREST-like tables (eq., in., like. filters; order; limit), storage, and the two ordering actions. */
 function fakeApp(seed = {}) {
-  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], ...structuredClone(seed) };
+  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], branch_delivery_areas: [], rpcs: [], ...structuredClone(seed) };
   const files = new Set(), calls = [];
   let next = 100;
   const match = (row, params) => [...params].every(([k, v]) => {
@@ -36,6 +36,7 @@ function fakeApp(seed = {}) {
     }
     if (u.pathname.startsWith('/rest/v1/rpc/')) {
       const name = u.pathname.split('/').pop(), args = JSON.parse(init.body);
+      t.rpcs.push([name, args]);
       if (name === 'reorder_categories') args.p_ids.forEach((x, i) => { t.categories.find((c) => c.id === x).sort_order = i + 1; });
       if (name === 'reorder_products') args.p_ids.forEach((x, i) => { t.products.find((p) => p.id === x).sort_order = i + 1; });
       if (name === 'adjust_loyalty_points') { // the app's rule: a balance never goes below zero, and a ledger row is written
@@ -45,6 +46,7 @@ function fakeApp(seed = {}) {
         t.loyalty_transactions.push({ profile_id: p.id, type: 'adjustment', points: p.loyalty_points - old, balance_after: p.loyalty_points, reason: args.p_reason });
         return reply(200, p);
       }
+      if (name === 'admin_update_delivery_area' && args.p_sort_order != null) t.branch_delivery_areas.find((a) => a.id === args.p_area_id).sort_order = args.p_sort_order;
       if (name === 'admin_loyalty_stats') return reply(200, { member_count: t.profiles.filter((r) => r.role === 'customer').length, points_total: t.profiles.reduce((n, r) => n + (r.loyalty_points || 0), 0) });
       return reply(200, null);
     }
@@ -72,6 +74,7 @@ function fakeApp(seed = {}) {
     if (m === 'PATCH') { const hit = rows.filter((r) => match(r, u.searchParams)); hit.forEach((r) => Object.assign(r, JSON.parse(init.body))); return reply(200, hit); }
     if (m === 'DELETE') {
       const hit = rows.filter((r) => match(r, u.searchParams));
+      if (table === 'branches' && hit.some((b) => b.has_orders)) return reply(409, { code: '23503', message: 'violates foreign key constraint "orders_branch_id_fkey"' });
       if (table === 'categories' && hit.some((c) => t.products.some((p) => p.category_id === c.id))) return reply(409, { code: '23503', message: 'update or delete on table "categories" violates foreign key constraint' });
       t[table] = rows.filter((r) => !hit.includes(r));
       return reply(200, hit);

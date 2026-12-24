@@ -563,6 +563,17 @@ built in steps.
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
   zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
   add-on groups) to read; changes are made on the website.
+- **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
+  **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
+  shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
+  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app shows them
+  and does not use them to open or close ordering), **Delivery areas** (the app's `admin_add_delivery_area`,
+  `admin_update_delivery_area`, `admin_delete_delivery_area`: add, rename, move up or down, delete), and the
+  **Delivery zone**: there is no map drawing in the ERP, so the zone is drawn elsewhere (for example geojson.io),
+  uploaded as a GeoJSON file (one polygon, checked before it is sent) and saved through the app's
+  `set_branch_delivery_zone`; **Download the zone** gives the current one, and **Remove the zone** calls
+  `clear_branch_delivery_zone` (the app then refuses delivery orders from that branch). A branch with no orders can be
+  deleted. Every change is in the change log (`sma.branch_*`, `sma.area_*`, `sma.zone_*`).
 - **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
   `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
   points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
