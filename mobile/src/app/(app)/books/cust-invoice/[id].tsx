@@ -40,8 +40,8 @@ export default function CustInvoiceScreen() {
             <View style={[os.row, { flexWrap: 'wrap' }]}>
               <Button small icon="share-outline" label={t('Share or print')} onPress={() => { void share(); }} />
               <Button small kind="plain" icon="person-outline" label={t('Statement')} onPress={() => router.push({ pathname: '/books/customer/[id]', params: { id: String(i.customer_id) } })} />
-              {i.can.return_goods && sale ? <Button small kind="plain" icon="cube-outline" label={t('Goods returned')} onPress={() => setSheet({
-                title: t('Goods returned'), ok: t('Save credit note'), done: 'Goods back in stock',
+              {i.can.return_goods && sale ? <Button small kind="plain" icon="cube-outline" label={t('Return goods')} onPress={() => setSheet({
+                title: t('Return goods'), ok: t('Save credit note'), done: 'Goods back in stock',
                 intro: t('The goods go back into stock and the customer owes less, at the price they were sold for. Record damaged goods as a write-off after that.'),
                 fields: [...returnable(sale).map((l) => ({ name: `q${l.item_id}`, label: `${l.item_name} · ${t('Can be returned')}: ${l.quantity - l.returned}`, kind: 'number' as const, placeholder: '0' })),
                   { name: 'date', label: t('Date'), kind: 'date', required: true, value: today }, { name: 'einvoice_no', label: t('E-invoice number') }, { name: 'reason', label: t('Why'), kind: 'long', required: true }],

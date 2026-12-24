@@ -137,7 +137,7 @@ async function DirectSaleView(main, { id }) {
 // Goods a customer gave back: how many of each item, credited at the price they were sold for (opened from the invoice).
 function dsReturnForm(inv) {
   const left = inv.sale.lines.filter((l) => l.quantity > l.returned);
-  return dialog({ title: 'Goods returned', wide: true, ok: 'Save credit note',
+  return dialog({ title: 'Return goods', wide: true, ok: 'Save credit note',
     body: `<div class="note">The goods go back into stock and the customer owes less, at the price they were sold for. Record damaged goods as a write-off after that.</div>
       <table class="t" style="margin-top:10px"><thead><tr><th>Item</th><th class="num">Price SAR</th><th class="num">Can be returned</th><th class="num">Came back</th></tr></thead><tbody>${left.map((l) => `<tr><td data-noi18n>${esc(l.item_name)}</td><td class="num" data-noi18n>${sar(l.unit_price_h)}</td><td class="num" data-noi18n>${n0(l.quantity - l.returned)}</td>
         <td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Came back"></td></tr>`).join('')}</tbody></table>

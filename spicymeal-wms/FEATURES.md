@@ -191,7 +191,7 @@ Each person has their own login and sees only the applications and screens their
   sales). Prices come from the list the CFO sets; any other price, or an item without one, needs a reason and the CFO's
   approval. Accounts issue the invoice, and in that moment the stock goes down, the cost is booked against the sale and
   the customer owes the amount. The manager is told to hand over the goods. The manager sees no cost, margin or customer
-  balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Goods returned**
+  balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Return goods**
   on the invoice makes a credit note and puts the goods back in stock; cancelling the invoice does the same for all of
   them. The official e-invoice (ZATCA) is still made in the e-invoicing system; its number is kept on the invoice.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the

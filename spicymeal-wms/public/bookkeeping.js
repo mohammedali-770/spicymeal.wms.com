@@ -201,7 +201,7 @@ async function CustInvoiceView(main, { id }) {
   const i = await GET(`/api/ar/invoices/${id}`);
   const credit = i.kind === 'CREDIT';
   main.innerHTML = head(`<span data-noi18n>${esc(i.number)}</span>`, `<span>${credit ? 'Credit note' : 'Customer invoice'}</span> · <span data-noi18n>${esc(i.customer_name)}</span>${i.status === 'CANCELLED' ? ' · <span class="badge b-DRAFT">Cancelled</span>' : ''}`,
-    `${i.can.return_goods ? '<button class="btn" id="ci-ret">Goods returned</button>' : ''}${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a><button class="btn primary" data-print>Print / PDF</button>`) + `<div class="stack">
+    `${i.can.return_goods ? '<button class="btn" id="ci-ret">Return goods</button>' : ''}${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a><button class="btn primary" data-print>Print / PDF</button>`) + `<div class="stack">
     ${i.status === 'CANCELLED' ? `<div class="note bad"><span>Cancelled</span>: <span data-noi18n>${esc(i.cancel_reason || '')}</span></div>` : ''}
     ${i.sale ? `<div class="note no-print"><span>Goods sold from stock:</span> <a href="#/direct-sales/${i.sale.id}" data-noi18n>${esc(i.sale.number)}</a> ${srcTag(i.sale.source_code, i.sale.source_name)}</div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(i.company, credit ? 'Credit note' : 'Invoice', `<div class="code" data-noi18n>${esc(i.number)}</div><div data-noi18n>${fmtDate(i.invoice_date)}</div>`)}

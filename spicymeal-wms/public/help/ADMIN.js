@@ -1116,7 +1116,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
   steps: [
     ["The CFO presses **Approve price** or **Reject price** when a price is not the list price.","يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة."],
     ["Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
-    ["Goods came back? Open the invoice and press **Goods returned**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
+    ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
     ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
