@@ -11,7 +11,15 @@ test('Android asks only for what the app uses', () => {
   // the Epson library asks for both Bluetooth permissions before any printer search on Android 12 and newer
   for (const n of ['CAMERA', 'ACCESS_FINE_LOCATION', 'BLUETOOTH_SCAN', 'BLUETOOTH_CONNECT']) assert.ok(a.permissions.includes(p(n)), n);
   assert.ok(!a.permissions.includes(p('ACCESS_BACKGROUND_LOCATION')));
-  for (const n of ['RECORD_AUDIO', 'SYSTEM_ALERT_WINDOW']) assert.ok(a.blockedPermissions.includes(p(n)), n);
+  assert.ok(a.blockedPermissions.includes(p('SYSTEM_ALERT_WINDOW')));
+  // the microphone, for a voice note on a maintenance request only (never in the background, never with the camera)
+  assert.ok(a.permissions.includes(p('RECORD_AUDIO')));
+  const plugins = read('app.json').expo.plugins as (string | [string, Record<string, unknown>])[];
+  const audio = plugins.find((x) => Array.isArray(x) && x[0] === 'expo-audio') as [string, Record<string, unknown>];
+  assert.equal(audio[1].enableBackgroundRecording, false);
+  // false there would delete the iPhone's microphone text and block the Android permission for every package
+  for (const name of ['expo-camera', 'expo-image-picker', 'expo-audio']) assert.match(String((plugins.find((x) => Array.isArray(x) && x[0] === name) as [string, Record<string, unknown>])[1].microphonePermission), /voice note/, name);
+  assert.match(read('app.json').expo.ios.infoPlist.NSMicrophoneUsageDescription, /voice note/);
 });
 
 test('a Google Play upload waits as a draft for internal testers', () => {
