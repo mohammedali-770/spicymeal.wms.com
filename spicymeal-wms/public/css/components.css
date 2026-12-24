@@ -281,6 +281,20 @@ fieldset.kinds legend, .sc-fs legend { padding: 0 6px; color: var(--ink-2); font
 .note.bad { border-inline-start-color: var(--bad); background: var(--bad-soft); color: color-mix(in srgb, var(--bad) 75%, var(--ink)); }
 .note.ok { border-inline-start-color: var(--ok); background: var(--ok-soft); color: color-mix(in srgb, var(--ok) 72%, var(--ink)); }
 .note a { color: inherit; font-weight: 600; }
+/* payroll: the month's steps, the next thing to do, and what the system found */
+.paysteps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; list-style: none; margin: 0 0 14px; padding: 0; }
+.paysteps li { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 3px solid var(--line); color: var(--ink-3); }
+.paysteps i { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--line); color: var(--ink-2); font-style: normal; font-size: .8rem; font-weight: 700; }
+.paysteps .done { border-color: var(--ok); } .paysteps .done i { background: var(--ok-soft); color: var(--ok); }
+.paysteps .now { border-color: var(--accent); color: var(--ink); font-weight: 700; } .paysteps .now i { background: var(--accent); color: #fff; }
+.paynext { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.paylate { margin-top: 12px; line-height: 1.8; }
+.paymonth { display: flex; align-items: center; gap: 8px; }
+.paycheck { padding: 10px 0; border-bottom: 1px solid var(--line); } .paycheck:last-child { border-bottom: 0; }
+.paycheck summary { cursor: pointer; } .paycheck.stop summary b { color: var(--bad); }
+.paypeople { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; }
+.paywhy { display: inline-block; margin-inline-end: 12px; white-space: nowrap; }
+@media (max-width: 640px) { .paysteps { grid-template-columns: repeat(2, 1fr); } }
 .dlg-err { margin-top: 12px; }
 .empty { padding: 32px 16px; text-align: center; color: var(--ink-3); }
 .empty svg { width: 28px; height: 28px; color: var(--p-gold-400); }

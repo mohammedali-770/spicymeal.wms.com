@@ -31,9 +31,11 @@ export function readWebsite() {
   const app = readFileSync(web + 'app.js', 'utf8');
   const launcher = readFileSync(web + 'launcher.js', 'utf8');
   const nav = /\nconst NAV = (\{[\s\S]*?\n\});\n/.exec(app)?.[1];
-  const splices = app.split('\n').filter((l) => /^(for \(const r of Object\.keys\(NAV\)\) )?NAV(\[r\]|\.ADMIN)\.splice\(/.test(l));
+  // entries added to the lists further down: one line each, or a line inside a loop over some roles
+  const splices = [...app.matchAll(/^(for \(const r of [^\n]*?\) )(?:\{\n(?: {2}[^\n]*\n)*? {2}(NAV\[r\]\.splice\([^\n]*)\n\}|(NAV\[r\]\.splice\([^\n]*))|^NAV\.ADMIN\.splice\([^\n]*/gm)]
+    .map((m) => (m[1] ? m[1] + (m[2] ?? m[3]) : m[0]));
   const apps = /\nconst APPS = (\[[\s\S]*?\n\]);\n/.exec(launcher)?.[1];
-  if (!nav || !apps || splices.length !== 2) throw new Error('The website lists of screens were not found; update scripts/gen-apps.mjs');
+  if (!nav || !apps || splices.length !== (app.match(/NAV(\[r\]|\.ADMIN)\.splice\(/g) ?? []).length) throw new Error('The website lists of screens were not found; update scripts/gen-apps.mjs');
   const NAV = new Function(`const NAV = ${nav};\n${splices.join('\n')}\nreturn NAV;`)();
   const hr = readFileSync(web + 'hr.js', 'utf8');
   const hrScreens = /\nconst HR_SCREENS = (\[[^\n]*\]);\n/.exec(hr)?.[1];

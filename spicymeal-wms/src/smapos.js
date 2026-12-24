@@ -9,6 +9,7 @@
 const S = require('./services');
 const A = require('./smaadmin');
 const { SmaError, fromEnv, safe } = require('./smaclient');
+const { all } = require('./sma');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** What can be matched: the app's own table and column, and the kind of POS record it matches. */
@@ -73,8 +74,9 @@ const keysSet = (secret) => ({ api_token: !!(secret && secret.api_token), webhoo
 async function overview(c = fromEnv()) {
   const [settings, catalog, ...locals] = await Promise.all([
     c.select('integration_settings', { select: 'provider_name,enabled,public_config,secret_config,updated_at', provider_type: 'eq.lazywait' }),
-    c.select('lazywait_catalog_items', { select: CATALOG, order: 'name_en.asc', limit: '1000' }),
-    ...Object.values(KINDS).map((k) => c.select(k.table, { select: k.select, order: 'name_en.asc', limit: '1000' })),
+    // Every page: the POS menu and the app's records can each pass PostgREST's 1000-row answer.
+    all(c, 'lazywait_catalog_items', { select: CATALOG, order: 'name_en.asc,id.asc' }, 20000, 'The POS menu is too large to show'),
+    ...Object.values(KINDS).map((k) => all(c, k.table, { select: k.select, order: 'name_en.asc,id.asc' }, 20000, 'Too many records to show')),
   ]);
   const row = settings[0] || null;
   const pub = (row && row.public_config) || {};

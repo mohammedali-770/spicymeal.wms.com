@@ -24,7 +24,7 @@ function ownerDashboard(db, user) {
   const one = (sql, ...p) => db.prepare(sql).get(...p).n;
   const period = (f, to) => ({
     issued_h: F.branchesSummary(db, fin, { from: f, to }).totals.total_value_h,
-    purchases_h: one(`SELECT COALESCE(SUM(ri.quantity * ri.unit_cost_h),0) n FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id WHERE r.received_date BETWEEN ? AND ?`, f, to),
+    purchases_h: one(`SELECT COALESCE(SUM(ri.quantity * ri.unit_cost_h),0) n FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE r.received_date BETWEEN ? AND ?`, f, to),
     written_off_h: P.lossesReport(db, fin, { from: f, to }).written_off.value_h,
     branch_waste_h: BS.wasteReport(db, fin, { from: f, to }).total_h,
     maintenance_h: one(`SELECT COALESCE(SUM(cost_h),0) n FROM maint_jobs WHERE status IN ('DONE','CLOSED') AND cost_h IS NOT NULL AND ${RIYADH('done_at')} BETWEEN ? AND ?`, f, to),
@@ -73,7 +73,7 @@ function branchScorecard(db, user, { from, to } = {}) {
   const recv = map(`SELECT rc.branch_id, COUNT(*) AS deliveries,
       SUM(EXISTS (SELECT 1 FROM receiving_items ri WHERE ri.receiving_id=rc.id AND ri.received_quantity<>ri.accepted_quantity)) AS with_diff
     FROM receivings rc JOIN orders o ON o.id=rc.order_id WHERE o.order_date BETWEEN ? AND ? GROUP BY rc.branch_id`, f, t);
-  const waste = map(`SELECT branch_id, SUM(quantity) AS qty, SUM(quantity * COALESCE(unit_cost_h,0)) AS h FROM branch_waste WHERE waste_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
+  const waste = map(`SELECT branch_id, SUM(quantity) AS qty, SUM(quantity * COALESCE(unit_cost_h,0)) AS h FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND waste_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   for (const g of require('./branchstock').wasteReport(db, { ...user, role: CFO }, { from: f, to: t }).by_branch) if (waste.has(g.key)) waste.get(g.key).h = g.value_h; // valued as in the waste report and the books
   const counts = map(`SELECT branch_id, COUNT(*) AS n, MAX(count_date) AS last FROM branch_counts WHERE count_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
