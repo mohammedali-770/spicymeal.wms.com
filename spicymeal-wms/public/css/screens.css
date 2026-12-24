@@ -663,3 +663,28 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .so-mode > span { display: flex; flex-direction: column; gap: 2px; }
 .so-mode input { margin-top: 4px; }
+/* ---------- Signatures (esign.js): the document with signatures placed on it ---------- */
+.sg-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--sp-4); align-items: start; }
+.sg-side { position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow: auto; }
+.sg-side-b .k { color: var(--ink-3); font-size: var(--t-xs); font-weight: 500; margin-bottom: 3px; }
+.sg-list { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; }
+.sg-hash { font: 12px/1 ui-monospace, monospace; color: var(--ink-3); }
+.sg-tools { position: sticky; top: 64px; z-index: 3; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px); }
+.sg-pages { display: grid; gap: 18px; }
+.sg-page { position: relative; width: 100%; direction: ltr; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+.sg-page canvas { display: block; width: 100%; height: 100%; }
+.sg-layer { position: absolute; inset: 0; }
+.sg-pn { position: absolute; right: 8px; bottom: 6px; padding: 1px 7px; border-radius: var(--r-full); background: rgba(255, 255, 255, .85); }
+.sg-mark { position: absolute; box-sizing: border-box; }
+.sg-mark img, .sg-mark .sg-text { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.sg-mark.pend { cursor: grab; border: 2px dashed var(--accent-2, #c8102e); background: rgba(227, 24, 55, .06); touch-action: none; }
+.sg-mark.pend.moving { cursor: grabbing; }
+.sg-hd { position: absolute; right: -8px; bottom: -8px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent-2, #c8102e); border: 2px solid #fff; cursor: nwse-resize; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.sg-x { position: absolute; top: -12px; right: -12px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: #333; color: #fff; font: 700 15px/1 sans-serif; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.sg-pad-wrap { position: relative; border: 1px solid var(--line-2); border-radius: var(--r-md); background: #fff; overflow: hidden; }
+.sg-pad { display: block; width: 100%; height: 220px; touch-action: none; cursor: crosshair; }
+.sg-pad-line { position: absolute; left: 10%; right: 10%; bottom: 44px; border-top: 1px dashed var(--line-3); pointer-events: none; }
+.sg-saved { padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; text-align: center; }
+.sg-saved img { max-width: 100%; max-height: 140px; }
+@media (max-width: 980px) { .sg-wrap { grid-template-columns: 1fr; } .sg-side { position: static; max-height: none; } .sg-tools { top: 56px; } }
+@media print { .sg-side, .sg-tools, .page-head { display: none !important; } .sg-page { break-after: page; border: 0; box-shadow: none; } .sg-pn { display: none; } }

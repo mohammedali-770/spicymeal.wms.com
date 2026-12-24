@@ -103,6 +103,7 @@ const MS = require('./menuscreens');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
+const ES = require('./esign');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -1081,6 +1082,21 @@ route('GET', '/api/pay/reminders', RSEE, ({ db, user }) => PR.reminders(db, user
 route('POST', '/api/pay/reminders/read', RSEE, ({ db, user, body }) => PR.markReminders(db, user, body));
 // Messages, requests, the bell, the calendar — every signed-in person; each only ever sees their own
 route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
+// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; the administrator sees all
+route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
+route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
+route('GET', '/api/sign/docs/:id', [], ({ db, user, params }) => ES.get(db, user, params.id));
+route('GET', '/api/sign/docs/:id/file', [], ({ db, user, params }) => ES.file(db, user, params.id));
+route('PUT', '/api/sign/docs/:id/pages', [], ({ db, user, params, body }) => ES.setPages(db, user, params.id, body));
+route('POST', '/api/sign/docs/:id/sign', [], ({ db, user, params, body, req }) => ES.sign(db, user, params.id, body, { ip: clientIp(req), agent: req.headers['user-agent'] }), { maxBody: 4.5e6 });
+route('POST', '/api/sign/docs/:id/ask', [], ({ db, user, params, body }) => ES.ask(db, user, params.id, body));
+route('POST', '/api/sign/docs/:id/decline', [], ({ db, user, params, body }) => ES.decline(db, user, params.id, body));
+route('POST', '/api/sign/docs/:id/finish', [], ({ db, user, params }) => ES.finish(db, user, params.id));
+route('POST', '/api/sign/docs/:id/cancel', [], ({ db, user, params, body }) => ES.cancel(db, user, params.id, body));
+route('GET', '/api/sign/marks/:id/image', [], ({ db, user, params }) => ES.markImage(db, user, params.id));
+route('GET', '/api/sign/me/signature', [], ({ db, user }) => ES.savedImage(db, user));
+route('PUT', '/api/sign/me/signature', [], ({ db, user, body }) => ES.saveSignature(db, user, body), { maxBody: 1e6 });
+route('DELETE', '/api/sign/me/signature', [], ({ db, user }) => ES.removeSignature(db, user));
 route('GET', '/api/counts', [], ({ db, user }) => N.counts(db, user));
 route('GET', '/api/notifications', [], ({ db, user, query }) => N.listNotifications(db, user, query));
 route('POST', '/api/notifications/read', [], ({ db, user, body }) => N.markRead(db, user, body));
@@ -1367,7 +1383,7 @@ function readBody(req, max = 1e6) {
   });
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // pages anyone may open without signing in; the App Store listing and the phone app link to them
 const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
 function serveStatic(req, res, pathname) {

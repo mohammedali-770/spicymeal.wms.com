@@ -6,7 +6,7 @@ const S = require('./services');
 const { AppError, bad, now } = S;
 
 const KINDS = ['MESSAGE', 'REQUEST', 'CALENDAR', 'DIGEST'];
-const KIND_OF = { MESSAGE: 'MESSAGE', REQUEST: 'REQUEST', REQUEST_DONE: 'REQUEST', REQUEST_UPDATE: 'REQUEST', REQUEST_DUE: 'REQUEST', EVENT_INVITE: 'CALENDAR', EVENT_CHANGED: 'CALENDAR', EVENT_REMINDER: 'CALENDAR', DIGEST: 'DIGEST' };
+const KIND_OF = { MESSAGE: 'MESSAGE', REQUEST: 'REQUEST', REQUEST_DONE: 'REQUEST', REQUEST_UPDATE: 'REQUEST', REQUEST_DUE: 'REQUEST', SIGN: 'REQUEST', EVENT_INVITE: 'CALENDAR', EVENT_CHANGED: 'CALENDAR', EVENT_REMINDER: 'CALENDAR', DIGEST: 'DIGEST' };
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
 // Riyadh is UTC+3 all year. Local time as "YYYY-MM-DDTHH:MM".
