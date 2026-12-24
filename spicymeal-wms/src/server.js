@@ -80,6 +80,7 @@ const AIM = require('./aimail');
 const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const GOV = require('./gov');
+const LOC = require('./locate');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -616,6 +617,17 @@ route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(d
 route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
 route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
 route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(db, user));
+// Locate invoices: what the Locate delivery app charges each branch, checked against the agreed deal (roles are checked again in locate.js)
+const LOCATE = [ACC, CFO, ADM];
+route('GET', '/api/locate', LOCATE, ({ db, user, query }) => LOC.overview(db, user, query));
+route('POST', '/api/locate/read', LOCATE, ({ db, user, body }) => LOC.readPdf(db, user, body), { maxBody: 4.4e6 });
+route('POST', '/api/locate/deals', [CFO, ADM], ({ db, user, body }) => LOC.saveDeal(db, user, body));
+route('POST', '/api/locate/deals/:id/withdraw', [CFO, ADM], ({ db, user, params }) => LOC.withdrawDeal(db, user, params.id));
+route('POST', '/api/locate/invoices', LOCATE, ({ db, user, body }) => LOC.create(db, user, body), { maxBody: 4.4e6 });
+route('GET', '/api/locate/invoices/:id', LOCATE, ({ db, user, params }) => LOC.get(db, user, params.id));
+route('GET', '/api/locate/invoices/:id/file', LOCATE, ({ db, user, params }) => LOC.getFile(db, user, params.id));
+route('PUT', '/api/locate/invoices/:id/followup', LOCATE, ({ db, user, params, body }) => LOC.followUp(db, user, params.id, body));
+route('POST', '/api/locate/invoices/:id/cancel', [CFO, ADM], ({ db, user, params, body }) => LOC.cancel(db, user, params.id, body));
 // the automatic daily push: no sign-in, a key made on the settings screen instead
 // cash collection: the branches' till cash to the bank (the cash collector; accountants see it)
 const CASHC = 'CASH_COLLECTOR';
