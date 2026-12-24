@@ -658,6 +658,28 @@ test('tv: started in its closed hours with a file missing and no internet, the s
   assert.equal(playing(r.tv.current()), 'aaaaaaaa1');
   r.tv.stop();
 });
+test('tv: an urgent text, and stopping it, does not wait for files that will not come', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = feedOf('v1');
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  const more = { 1: media('aaaaaaaa1'), 9: media('cccccccc9') };
+  const urgent = { id: 4, until: new Date(NOON + 60 * 60e3).toISOString(), title: 'Closed today', body: '' };
+  r.state.fetchFails = true;
+  r.state.serverFeed = feedOf('v2', { media: more, urgent });
+  await r.run(61e3);
+  assert.equal(r.tv.view.kind, 'text');
+  r.state.serverFeed = feedOf('v3', { media: more });   // marketing stops it
+  await r.run(61e3);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.ok(r.beats.every((b) => b.version !== 'v2' && b.version !== 'v3'), 'the new content is not reported before its files are there');
+  r.state.fetchFails = false;
+  r.state.serverFeed = feedOf('v4', { media: more, urgent });
+  await r.run(61e3);
+  assert.equal(r.tv.view.kind, 'text');
+  r.tv.stop();
+});
 test('tv: started with a file missing and no internet, an urgent text still shows until its end time', async () => {
   const f = feedOf('v1', { urgent: { id: 4, until: new Date(NOON + 2 * 60e3).toISOString(), title: 'Closed today', body: '' } });
   const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });

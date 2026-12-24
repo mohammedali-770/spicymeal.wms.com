@@ -502,15 +502,27 @@ export class TvEngine {
   // Files are still to come: the screen says so, but in its closed hours it stays black, and an urgent message in words
   // needs no file. While nothing can play yet this is looked at again now and then, for the hours may begin or end, and
   // the message with them, before the files are there.
-  private waitWith(feed: TvFeed, done: number, total: number) {
+  private waitWith(set: TvFeed, done: number, total: number) {
+    const feed = this.newest(set);
     const why = closedNow(feed, this.clock()) ? 'closed' : 'loading';
     if (!this.words(feed) && (why === 'loading' || !(this.view.kind === 'idle' && this.view.why === 'closed'))) this.show({ kind: 'idle', why, screen: feed.screen, done, total });
-    if (!this.ready) this.at('item', 15e3, () => { if (!this.ready && !this.off) this.waitWith(feed, done, total); });
+    if (!this.ready) this.at('item', 15e3, () => { if (!this.ready && !this.off) this.waitWith(set, done, total); });
+  }
+  // A feed that is not the last one heard of takes the urgent message of the last one.
+  private newest(feed: TvFeed): TvFeed { return this.waiting ? { ...feed, urgent: this.waiting.urgent ?? null } : feed; }
+  // An urgent message does not wait for the files of the content that came with it: what plays now takes it over (or
+  // stops showing one that was stopped) at once. One with a picture or a playlist follows when its files are there.
+  private hear(feed: TvFeed) {
+    const f = this.s.feed;
+    if (!f || !this.ready || feed.version === this.ready || JSON.stringify(f.urgent ?? null) === JSON.stringify(feed.urgent ?? null)) return;
+    this.s.feed = { ...f, urgent: feed.urgent ?? null };
+    if (!this.off && duePlaylist(this.s.feed, this.clock()) !== this.pid) this.next();
   }
 
   // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
   // Says whether the feed is what the TV has now.
   private adopt(feed: TvFeed, saved: boolean, recheck = false): Promise<boolean> {
+    if (!saved) this.hear(feed);
     if (this.preparing) { this.waiting = feed; return recheck && this.getting ? this.getting : Promise.resolve(false); } // one set at a time; the newest one waits
     this.preparing = true;
     this.getting = this.prepare(feed, saved, recheck);
@@ -549,7 +561,7 @@ export class TvEngine {
       const changed = this.ready !== feed.version || this.pid === undefined;
       if (this.ready !== feed.version) this.bad.clear();
       this.problem = [...this.bad.values()].some((n) => n > 1) ? 'CANNOT_SHOW' : '';
-      this.s.feed = feed; this.ready = feed.version;
+      this.s.feed = this.newest(feed); this.ready = feed.version;
       for (const [k, u] of uris) this.uris.set(k, u);
       for (const k of [...this.uris.keys()]) if (!uris.has(k)) this.uris.delete(k);
       if (!saved) await this.save();
