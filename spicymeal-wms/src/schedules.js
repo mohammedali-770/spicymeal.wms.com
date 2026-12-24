@@ -341,6 +341,32 @@ function saveDay(db, user, sid, body) {
   });
 }
 
+/** What one person has on one day of a schedule, in the order of the day (nothing = a day off). */
+function dayRows(db, s, job, staffId, day) {
+  return db.prepare('SELECT sh.kind, sh.branch_id, sh.workplace, sh.time_from AS "from", sh.time_to AS "to", sh.note, b.branch_name FROM schedule_shifts sh LEFT JOIN branches b ON b.id=sh.branch_id WHERE sh.schedule_id=? AND sh.job=? AND sh.staff_id=? AND sh.day=? ORDER BY sh.seq')
+    .all(s.id, job, staffId, day).map((r) => ({ kind: r.kind, branch_id: r.branch_id, workplace: r.workplace, place_label: r.branch_id ? r.branch_name : r.workplace, from: r.from, to: r.to, note: r.note }));
+}
+/** An approved shift swap: two people of one schedule exchange what they have on one day. Each side is written to the
+    change log exactly like a change made by hand (so it can be read, and taken back, the same way). */
+function exchangeDay(db, user, s, job, aId, bId, day, reason) {
+  active(s);
+  if (day < s.start_date || day > s.end_date) throw bad('This day is outside the schedule');
+  const no = (sid) => db.prepare('SELECT staff_no FROM staff WHERE id=?').get(sid)?.staff_no;
+  const a = dayRows(db, s, job, aId, day), b = dayRows(db, s, job, bId, day);
+  db.prepare('DELETE FROM schedule_shifts WHERE schedule_id=? AND job=? AND day=? AND staff_id IN (?,?)').run(s.id, job, day, aId, bId);
+  const ins = db.prepare('INSERT INTO schedule_shifts (schedule_id, job, staff_id, day, seq, kind, branch_id, workplace, time_from, time_to, note) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+  const put = (sid, rows) => rows.forEach((x, i) => ins.run(s.id, job, sid, day, i + 1, x.kind, x.branch_id, x.workplace, x.from, x.to, x.note));
+  put(aId, b); put(bId, a);
+  const slim = (l) => l.map((x) => ({ kind: x.kind, place: refOf(x), place_label: x.place_label, from: x.from, to: x.to, note: x.note ?? null }));
+  let version = s.version;
+  for (const [sid, before, after] of [[aId, a, b], [bId, b, a]]) {
+    const line = `${no(sid)} (${JOB_SAY[job]}) on ${day}: ${sayShifts(before)} → ${sayShifts(after)}`;
+    version = bump(db, user, { ...s, version }, line, 1, { job, staff_id: sid, staff_no: no(sid), day, before: slim(before), after: slim(after), reason });
+    audit(db, user, 'SCHEDULE_CHANGED', 'staff_schedule', s.id, `Schedule "${s.name}" version ${version}: ${line}`, reason ? { reason } : undefined);
+  }
+  return version;
+}
+
 function addPerson(db, user, sid, body) {
   admOnly(user);
   return db.tx(() => {
@@ -437,4 +463,4 @@ function startUsing(db, user, sid) {
   });
 }
 
-module.exports = { startUsing, listSchedules, getSchedule, listChanges, importSchedule, saveDay, addPerson, removePerson, saveSettings, setArchived, internal: { exportCells, lookAt, load, leaveIn, isAway } };
+module.exports = { startUsing, listSchedules, getSchedule, listChanges, importSchedule, saveDay, addPerson, removePerson, saveSettings, setArchived, internal: { exportCells, lookAt, load, leaveIn, isAway, dayRows, exchangeDay, KIND_SAY, JOB_SAY } };

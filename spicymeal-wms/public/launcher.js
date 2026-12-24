@@ -37,7 +37,7 @@ const APPS = [
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
   { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard and the branch scorecard.', screens: ['dashboard', 'scorecard'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
-  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/payslips', 'me/requests'] },
+  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff'] },

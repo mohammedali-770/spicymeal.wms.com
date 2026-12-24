@@ -10,6 +10,8 @@ export const HR_ST: Record<string, [string, Tone]> = {
   MANAGER: ['With the manager', 'info'], HR: ['With HR', 'gold'], CFO: ['With the CFO', 'gold'], APPROVED: ['Approved', 'ok'], REFUSED: ['Refused', 'bad'],
   CANCELLED: ['Cancelled', 'plain'], DRAFT: ['Draft', 'plain'], CHECKED: ['With the CFO', 'info'], PAID: ['Paid', 'ok'], PENDING: ['Waiting for HR', 'info'],
   ACTIVE: ['In the file', 'ok'], REPLACED: ['Replaced', 'plain'], REMOVED: ['Removed', 'plain'],
+  // a shift swap
+  ASKED: ['Waiting for the colleague', 'info'], YOUR_ANSWER: ['Waiting for your answer', 'info'], ACCEPTED: ['With the manager', 'info'], COLLEAGUE_NO: ['Refused by the colleague', 'bad'], REJECTED: ['Refused by the manager', 'bad'], EXPIRED: ['Swap expired', 'bad'],
 };
 export const hrStatus = (s: string): [string, Tone] => HR_ST[s] ?? [s, 'plain'];
 

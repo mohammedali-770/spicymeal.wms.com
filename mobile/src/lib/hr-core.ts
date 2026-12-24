@@ -142,6 +142,7 @@ export function hrRoute(href: string, role: string | undefined): NativeRoute | n
   if (path === '#/hr/payslip' && query.run) return { pathname: '/me/payslips', params: { run: query.run, ...(query.staff ? { staff: query.staff } : {}) } };
   if (path === '#/me/leave' && query.staff) return { pathname: '/me/leave', params: { staff: query.staff } };
   if (path === '#/hr') return { pathname: '/office', params: { view: 'hr' } };
+  if (path === '#/hr/swaps') return { pathname: '/me/swaps' };
   if (path === '#/hr/board') return { pathname: '/hr/board', params: query };
   if (path === '#/hr/requests') return { pathname: '/hr/requests', params: query };
   if (path === '#/hr/people') return { pathname: '/hr/people', params: query };

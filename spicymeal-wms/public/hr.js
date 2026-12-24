@@ -4,7 +4,8 @@
    show what came back. Loaded before app.js; uses its helpers (and finance.js's) at call time. */
 
 const HR_ST = { MANAGER: ['With the manager', 'b-SUBMITTED'], HR: ['With HR', 'b-ASSIGNED'], CFO: ['With the CFO', 'b-ASSIGNED'], APPROVED: ['Approved', 'b-RECEIVED'], REFUSED: ['Refused', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-CANCELLED'],
-  DRAFT: ['Draft', 'b-DRAFT'], CHECKED: ['With the CFO', 'b-SUBMITTED'], PAID: ['Paid', 'b-RECEIVED'], PENDING: ['Waiting for HR', 'b-SUBMITTED'], ACTIVE: ['In the file', 'b-RECEIVED'], REPLACED: ['Replaced', 'b-DRAFT'], REMOVED: ['Removed', 'b-CANCELLED'] };
+  DRAFT: ['Draft', 'b-DRAFT'], CHECKED: ['With the CFO', 'b-SUBMITTED'], PAID: ['Paid', 'b-RECEIVED'], PENDING: ['Waiting for HR', 'b-SUBMITTED'], ACTIVE: ['In the file', 'b-RECEIVED'], REPLACED: ['Replaced', 'b-DRAFT'], REMOVED: ['Removed', 'b-CANCELLED'],
+  ASKED: ['Waiting for the colleague', 'b-SUBMITTED'], YOUR_ANSWER: ['Waiting for your answer', 'b-SUBMITTED'], ACCEPTED: ['With the manager', 'b-SUBMITTED'], COLLEAGUE_NO: ['Refused by the colleague', 'b-REJECTED'], REJECTED: ['Refused by the manager', 'b-REJECTED'], EXPIRED: ['Swap expired', 'b-REJECTED'] };
 const hrBadge = (s) => `<span class="badge ${HR_ST[s]?.[1] || ''}">${HR_ST[s]?.[0] || esc(s)}</span>`;
 const DAY_ST = { ON_TIME: ['On time', 'b-RECEIVED'], LATE: ['Late', 'b-SUBMITTED'], LEFT_EARLY: ['Left early', 'b-SUBMITTED'], EXTRA: ['Extra time', 'b-ASSIGNED'], ABSENT: ['Absent', 'b-REJECTED'], MISSING_PUNCH: ['Missing punch', 'b-REJECTED'],
   LEAVE: ['On leave', 'b-ASSIGNED'], HOLIDAY: ['Public holiday', 'b-DRAFT'], DAY_OFF: ['Day off', 'b-DRAFT'], NOT_SCHEDULED: ['Not scheduled', 'b-DRAFT'], IN_NOW: ['In now', 'b-RECEIVED'], NOT_IN_YET: ['Not in yet', 'b-SUBMITTED'],
@@ -146,7 +147,7 @@ async function MeClock(main) {
     </div>
     ${isInstalled() ? '' : installCard().replace('Put SpicyMeal on your home screen so it opens like an app, full screen.', 'Put SpicyMeal on your home screen: one tap on the icon opens this Clock in button.')}
     ${hrCard('Next two weeks', hrTable(['Date', 'Shift', 'Where'], r.next.map((d) => `<tr><td data-noi18n>${fmtDate(d.day)}</td><td>${d.shift ? `${esc(d.shift.label)} <span class="muted" data-noi18n>${esc(d.shift.from || '')}–${esc(d.shift.to || '')}</span>` : d.holiday ? esc(d.holiday) : d.off ? 'Day off' : '—'}</td><td>${esc(d.shift?.place || '')}</td></tr>`)))}
-    <div class="row"><a class="btn" href="#/me/attendance">My attendance</a><a class="btn" href="#/me/leave">My leave</a><a class="btn" href="#/me/payslips">My payslips</a><a class="btn" href="#/me/requests">Advances, letters and documents</a></div></div>`;
+    <div class="row"><a class="btn" href="#/me/attendance">My attendance</a><a class="btn" href="#/me/leave">My leave</a><a class="btn" href="#/me/swaps">Shift swaps</a><a class="btn" href="#/me/payslips">My payslips</a><a class="btn" href="#/me/requests">Advances, letters and documents</a></div></div>`;
   wireInstall(main);
   $('#punch', main).onclick = (e) => busy(e.target, async () => {
     const kind = inNow ? 'OUT' : 'IN';
@@ -198,6 +199,71 @@ async function MeLeave(main, _p, query) {
         { name: 'file', label: 'Medical report or other document (if needed)', type: 'file', attrs: 'accept="application/pdf,image/jpeg,image/png"' }, { name: 'reason', label: 'Note (optional)', full: true }],
       save: async (v) => { const f = v.file && v.file.size ? await readAsData(v.file) : undefined; const out = await api('POST', '/api/hr/leave', { type_id: v.type_id, start_date: v.start_date, end_date: v.end_date, reason: v.reason, data: f, staff_id: query.staff || undefined }); if (out.warning) toast(out.warning); } });
     if (v) { toast('Sent'); router(); }
+  };
+}
+
+// ───────────────────────── shift swaps ─────────────────────────
+// What a person has on a day: the shift, its hours and the place, or a day off. Written as in "Next two weeks".
+const swHas = (o) => (o.off ? 'Day off' : o.shifts.map((x) => `${esc(SC_KIND[x.kind] || x.label)}${x.from && x.to ? ` <span class="muted" data-noi18n>${esc(x.from)}–${esc(x.to)}</span>` : ''}${x.place ? ` · <span data-noi18n>${esc(x.place)}</span>` : ''}`).join('<br>'));
+const swHasText = (o) => (o.off ? tr('Day off') : o.shifts.map((x) => `${tr(SC_KIND[x.kind] || x.label)}${x.from && x.to ? ` ${x.from}–${x.to}` : ''}${x.place ? ` · ${x.place}` : ''}`).join(' + '));
+// one line for each day of the swap; with two days the lines stay whole, so the columns read across
+const swLines = (w, f) => w.days.map((d) => `<div${w.days.length > 1 ? ' style="white-space:nowrap"' : ''}>${f(d)}</div>`).join('');
+const swWho = (p) => `<span data-noi18n dir="auto">${esc(p.staff_no)} · ${esc(p.name)}</span>`;
+// one person of a swap on the approval list: the name, then for each day what they have now and what they get
+const swSide = (w, p, has, gets) => `${swWho(p)}${w.days.map((d) => `<div>${w.days.length > 1 ? `<span class="muted" data-noi18n>${fmtDate(d.day)}</span><br>` : ''}<span class="muted">Has now:</span> ${swHas(has(d))}<br><span class="muted">Gets:</span> ${swHas(gets(d))}</div>`).join('')}`;
+async function MeSwaps(main) {
+  const r = await GET('/api/hr/me/swaps');
+  const free = r.my_days.filter((d) => !d.busy);
+  // my side of a swap: what I have now and what I would have after it
+  const mineOf = (w, d) => (w.side === 'OTHER' ? d.theirs : d.mine), theirsOf = (w, d) => (w.side === 'OTHER' ? d.mine : d.theirs);
+  const acts = (w) => `${w.can.answer ? `<button class="btn sm danger" data-sw="${w.id}" data-a="no">Refuse</button><button class="btn sm primary" data-sw="${w.id}" data-a="yes">Agree</button>` : ''}${w.can.cancel ? `<button class="btn sm" data-sw="${w.id}" data-a="cancel">Cancel request</button>` : ''}`;
+  const note = (w) => [w.reason, w.answer_note, w.decide_note].filter(Boolean).map((t) => `<div class="muted" data-noi18n dir="auto">${esc(t)}</div>`).join('');
+  main.innerHTML = head('Shift swaps', 'Swap a coming shift with a colleague who has the same job. It counts once a manager approves it.', free.length ? '<button class="btn primary" id="swn">Ask for a swap</button>' : '') + `<div class="stack">
+    ${r.to_answer ? `<div class="note warn"><span>Swap requests waiting for your answer:</span> <b data-noi18n>${r.to_answer}</b></div>` : ''}
+    ${r.approver ? hrCard('Waiting for your approval', hrTable(['Date', 'Asked by', 'Colleague', 'Reason', ''], r.to_approve.map((w) => `<tr><td data-noi18n>${swLines(w, (d) => fmtDate(d.day))}</td>
+      <td>${swSide(w, w.asker, (d) => d.mine, (d) => d.theirs)}</td><td>${swSide(w, w.other, (d) => d.theirs, (d) => d.mine)}</td><td>${note(w) || '—'}</td>
+      <td><button class="btn sm danger" data-sw="${w.id}" data-a="reject">Refuse</button><button class="btn sm primary" data-sw="${w.id}" data-a="approve">Approve</button></td></tr>`), 'Nothing is waiting for you.')) : ''}
+    ${r.linked ? hrCard('My swaps', hrTable(['Date', say('With', 'مع'), 'You have', 'You get', 'Status', ''], r.swaps.map((w) => `<tr><td data-noi18n>${swLines(w, (d) => fmtDate(d.day))}</td><td>${swWho(w.side === 'OTHER' ? w.asker : w.other)}${w.side === 'OTHER' ? ' <span class="muted">asked you</span>' : ''}</td>
+      <td>${swLines(w, (d) => swHas(mineOf(w, d)))}</td><td>${swLines(w, (d) => swHas(theirsOf(w, d)))}</td><td>${hrBadge(w.can.answer ? 'YOUR_ANSWER' : w.status === 'REFUSED' && w.side !== 'OTHER' ? 'COLLEAGUE_NO' : w.status)}${note(w)}</td><td>${acts(w)}</td></tr>`), 'No swaps asked for yet.')) : ''}
+    ${r.linked ? hrCard('My coming shifts', hrTable(['Date', 'Shift', ''], r.my_days.map((d) => `<tr><td data-noi18n>${fmtDate(d.day)}</td><td>${swHas(d)}</td><td>${d.busy ? '<span class="badge b-SUBMITTED">Swap waiting</span>' : ''}</td></tr>`), 'You are not on a schedule for the coming days, so there is nothing to swap.')) : ''}
+    ${r.decided.length ? hrCard('Decided by you', hrTable(['Date', 'Who', 'Status', 'Decided'], r.decided.map((w) => `<tr><td data-noi18n>${swLines(w, (d) => fmtDate(d.day))}</td><td>${swWho(w.asker)}<br>${swWho(w.other)}</td><td>${hrBadge(w.status)}${note(w)}</td><td data-noi18n>${fmtTime(w.decided_at)}</td></tr>`))) : ''}</div>`;
+  const swn = $('#swn', main);
+  if (swn) swn.onclick = async () => {
+    const v = await formModal({ title: 'Ask for a swap', ok: 'Send', note: '<div class="muted" style="margin-bottom:10px">Your colleague answers first, then a manager approves. The schedule changes only after the approval.</div>',
+      fields: [{ name: 'day', label: 'Your day', options: [['', '—'], ...free.map((d) => [d.day, `${fmtDate(d.day)} · ${swHasText(d)}`])], required: true },
+        { name: 'with_staff_id', label: 'Colleague', options: [['', '—']], required: true },
+        { name: 'day2', label: 'A day you give in return (optional)', options: [['', '—']], full: true }, { name: 'reason', label: 'Note (optional)', full: true }],
+      onOpen: (form) => {
+        const fill = (sel, rows, first = '—') => { sel.innerHTML = [['', first], ...rows].map(([k, l]) => opt(k, l)).join(''); };
+        const day = form.elements.day, col = form.elements.with_staff_id, day2 = form.elements.day2, err = $('.dlg-err', form);
+        for (const el of [day, col, day2]) el.setAttribute('data-noi18n', '');
+        // the lists of the next field come from the server: the field waits while they load, and a failure shows in the form
+        let turn = 0;
+        const load = async (sel, q, rows) => {
+          const mine = ++turn;
+          sel.disabled = true; err.hidden = true;
+          try { const o = await GET('/api/hr/me/swaps/options?' + qs(q)); if (mine === turn) fill(sel, ...rows(o)); } catch (x) { if (mine === turn) { err.textContent = x.message || String(x); err.hidden = false; } } finally { if (mine === turn) sel.disabled = false; }
+        };
+        day.onchange = async () => {
+          fill(col, []); fill(day2, []);
+          if (day.value) await load(col, { day: day.value }, (o) => [o.colleagues.map((p) => [p.staff_id, `${p.staff_no} · ${p.name} · ${swHasText(p)}`]), o.colleagues.length ? '—' : tr('Nobody to swap with on this day')]);
+        };
+        col.onchange = async () => {
+          fill(day2, []);
+          if (day.value && col.value) await load(day2, { day: day.value, with: col.value }, (o) => [o.second_days.map((d) => [d.day, `${fmtDate(d.day)} · ${tr('You')}: ${swHasText(d.mine)} · ${tr('Colleague')}: ${swHasText(d.theirs)}`])]);
+        };
+      },
+      save: (v) => api('POST', '/api/hr/me/swaps', { day: v.day, with_staff_id: v.with_staff_id, day2: v.day2 || undefined, reason: v.reason }) });
+    if (v) { toast('Sent'); router(); }
+  };
+  for (const b of $$('[data-sw]', main)) b.onclick = async () => {
+    const id = b.dataset.sw, a = b.dataset.a;
+    const ask = { yes: ['Agree to the swap', 'Agree', 'Note (optional)', false, 'answer', { accept: true }, 'Sent'], no: ['Refuse', 'Refuse', 'Reason', true, 'answer', { accept: false }, 'Refused'],
+      approve: ['Approve', 'Approve', 'Note (optional)', false, 'decide', { approve: true }, 'Approved'], reject: ['Refuse', 'Refuse', 'Reason', true, 'decide', { approve: false }, 'Refused'],
+      cancel: ['Cancel request', 'Cancel request', '', false, 'cancel', {}, 'Cancelled'] }[a];
+    const v = await formModal({ title: ask[0], ok: ask[1], note: a === 'approve' ? '<div class="muted" style="margin-bottom:10px">The schedule changes at once and both people are told.</div>' : a === 'cancel' ? '<div class="muted" style="margin-bottom:10px">The request is taken back and your colleague is told.</div>' : '',
+      fields: ask[2] ? [{ name: 'note', label: ask[2], required: ask[3], full: true }] : [], save: (v) => api('POST', `/api/hr/swaps/${id}/${ask[4]}`, { ...ask[5], note: v.note }) });
+    if (v) { toast(ask[6]); router(); }
   };
 }
 
@@ -689,27 +755,29 @@ async function HrSettings(main) {
 // ───────────────────────── where the HR screens hang (used by app.js and launcher.js) ─────────────────────────
 // The menu depends on the person, not only on the role: anyone with a staff file gets "Me", anyone who manages
 // people gets their team, HR gets everything, accounts and the CFO get pay, the administrator gets the files.
-const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/people', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/custody', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
+const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/swaps', 'hr/people', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/custody', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
 const HR_ROUTES = { hr: HrHome, 'hr/board': HrBoard, 'hr/attendance/:id': HrPersonMonth, 'hr/attendance': HrAttendance, 'hr/requests': HrRequests, 'hr/requests/:id': HrRequest,
   'hr/people': HrPeople, 'hr/people/:id': HrPerson, 'hr/leave-setup': HrLeaveSetup, 'hr/payroll': HrPayroll, 'hr/payroll/:id': HrPayrun, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter,
   'hr/advances': HrAdvances, 'hr/custody': HrCustody, 'hr/eosb': HrEosb, 'hr/documents': HrDocs, 'hr/sites': HrSites, 'hr/phones': HrPhones, 'hr/reports': HrReports, 'hr/settings': HrSettings };
-const ME_ROUTES = { 'me/clock': MeClock, 'me/attendance': HrPersonMonth, 'me/leave': MeLeave, 'me/payslips': MePayslips, 'me/requests': MeRequests, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter, 'hr/requests/:id': HrRequest };
+const ME_ROUTES = { 'me/clock': MeClock, 'me/attendance': HrPersonMonth, 'me/leave': MeLeave, 'me/swaps': MeSwaps, 'me/payslips': MePayslips, 'me/requests': MeRequests, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter, 'hr/requests/:id': HrRequest };
 function hrNav(me) {
   const out = [];
   if (me.staff_id) {
     if (me.role !== 'EMPLOYEE') out.push(['#/me/clock', 'Clock In & Out', 'clock']);
-    out.push(['#/me/attendance', 'My Attendance', 'cal'], ['#/me/leave', 'My Leave', 'cal'], ['#/me/payslips', 'My Payslips', 'money'], ['#/me/requests', 'My Requests', 'list']);
+    out.push(['#/me/attendance', 'My Attendance', 'cal'], ['#/me/leave', 'My Leave', 'cal'], ['#/me/swaps', 'Shift Swaps', 'cal'], ['#/me/payslips', 'My Payslips', 'money'], ['#/me/requests', 'My Requests', 'list']);
   }
   if (me.role === 'HR_MANAGER') {
     out.push(['#/hr/board', 'Today', 'users'], ['#/hr/requests', 'Requests', 'check'], ['#/hr/people', 'Employees', 'user'], ['#/hr/attendance', 'Attendance Months', 'lock'], ['#/hr/leave-setup', 'Leave & Holidays', 'cal'],
       ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/documents', 'Employee Documents', 'file'],
       ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/phones', 'Clock-in Phones', 'user'], ['#/hr/reports', 'HR Reports', 'report'], ['#/hr/settings', 'HR Settings', 'gear']);
+    if (!me.staff_id) out.push(['#/hr/swaps', 'Shift Swaps', 'cal']);   // they approve swaps without a staff file of their own
   } else if (['ACCOUNTANT', 'CFO'].includes(me.role)) {
     out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employees', 'user'], ['#/hr/payroll', 'Payroll', 'money'], ['#/hr/advances', 'Advances', 'money'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/eosb', 'End of Service', 'file'], ['#/hr/reports', 'HR Reports', 'report']);
     if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users']);
     if (me.team_size > 0 || me.role === 'CFO') out.push(['#/hr/requests', me.role === 'CFO' ? 'Requests' : 'Team Requests', 'check']); // the CFO decides big advances
   } else if (me.role === 'ADMIN') {
     out.push(['#/hr', 'HR Overview', 'home'], ['#/hr/people', 'Employee Files', 'user'], ['#/hr/custody', 'Cashier Custody', 'money'], ['#/hr/documents', 'Employee Documents', 'file'], ['#/hr/sites', 'Workplaces', 'grid'], ['#/hr/reports', 'HR Reports', 'report']);
+    if (!me.staff_id) out.push(['#/hr/swaps', 'Shift Swaps', 'cal']);   // they approve swaps without a staff file of their own
     if (me.team_size > 0) out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check']);
   } else if (me.team_size > 0) {
     out.push(['#/hr/board', 'My Team Today', 'users'], ['#/hr/requests', 'Team Requests', 'check'], ['#/hr/people', 'My Team', 'user']);
@@ -719,7 +787,7 @@ function hrNav(me) {
 /** The screens this person may open. The server still checks every request. */
 function hrRoutes(me) {
   const nav = hrNav(me), hasHr = nav.some((n) => n[0].startsWith('#/hr'));
-  return { ...(me.staff_id ? ME_ROUTES : {}), ...(hasHr ? { ...HR_ROUTES, 'me/leave': MeLeave } : {}), ...(me.role === 'HR_MANAGER' ? { hr: HrHome } : {}) };
+  return { ...(me.staff_id ? ME_ROUTES : {}), ...(hasHr ? { ...HR_ROUTES, 'me/leave': MeLeave, 'me/swaps': MeSwaps, 'hr/swaps': MeSwaps } : {}), ...(me.role === 'HR_MANAGER' ? { hr: HrHome } : {}) };
 }
 /** Which menu entry lights up on an HR screen: the longest entry the address starts with. */
 function hrIsOn(path, href, nav) {
