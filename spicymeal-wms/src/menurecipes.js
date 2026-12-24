@@ -113,10 +113,11 @@ function recipesAt(db, at) {
 // - The size of a sold line is the size whose price is nearest to the line's unit price.
 // - The recipe used is the version in force when the order was made; an order older than the first version
 //   uses that first version, so recipes typed today explain last week's sales too.
-// Returns { linked, portions, without_recipe, missing: [{menu_item_id, name, size, portions}], items: Map(item_id → quantity) }.
+// - An order whose items were not read from the till yet counts in orders_unread: its portions are not in the figure.
+// Returns { linked, orders, orders_unread, portions, without_recipe, missing: [{menu_item_id, name, size, portions}], items: Map(item_id → quantity) }.
 function expectedUse(db, branchId, after, upto) {
   const tills = db.prepare('SELECT lw_id FROM lw_branches WHERE branch_id=? AND ignored=0').all(branchId).map((r) => r.lw_id);
-  const out = { linked: tills.length > 0, portions: 0, without_recipe: 0, missing: [], items: new Map() };
+  const out = { linked: tills.length > 0, orders: 0, orders_unread: 0, portions: 0, without_recipe: 0, missing: [], items: new Map() };
   if (!tills.length) return out;
   const menu = new Map(menuRows(db).map((m) => [m.menu_item_id, { m, sizes: sizesOf(m) }]));
   const vers = new Map();
@@ -126,9 +127,12 @@ function expectedUse(db, branchId, after, upto) {
   }
   const recipeAt = (k, at) => { const a = vers.get(k); if (!a) return null; let pick = a[0]; for (const v of a) if (v.at <= at) pick = v; return pick.lines; };
   const miss = new Map();
+  const sold = `o.status='PAID' AND o.lw_branch IN (${tills.map(() => '?').join(',')}) AND o.biz_date >= ? AND o.biz_date <= ? AND o.created_utc > ? AND o.created_utc <= ?`;
+  const args = [...tills, S.addDays(after.slice(0, 10), -1), S.addDays(upto.slice(0, 10), 1), after, upto];   // the business days first: they are indexed
+  const seen = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN o.detail_at IS NULL AND NOT EXISTS (SELECT 1 FROM lw_order_items i WHERE i.order_ref=o.order_ref) THEN 1 ELSE 0 END), 0) unread FROM lw_orders o WHERE ${sold}`).get(...args);
+  out.orders = Number(seen.n); out.orders_unread = Number(seen.unread);
   const rows = db.prepare(`SELECT i.menu_item_id, i.name, i.unit_price_n, i.quantity_m, o.created_utc FROM lw_order_items i JOIN lw_orders o ON o.order_ref=i.order_ref
-    WHERE o.status='PAID' AND i.is_refunded=0 AND o.lw_branch IN (${tills.map(() => '?').join(',')}) AND o.biz_date >= ? AND o.biz_date <= ?
-      AND o.created_utc > ? AND o.created_utc <= ?`).all(...tills, S.addDays(after.slice(0, 10), -1), S.addDays(upto.slice(0, 10), 1), after, upto);   // the business days first: they are indexed
+    WHERE i.is_refunded=0 AND ${sold}`).all(...args);
   for (const r of rows) {
     const q = r.quantity_m / 1000;
     if (!(q > 0)) continue;

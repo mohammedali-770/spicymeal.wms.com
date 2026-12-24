@@ -1197,6 +1197,7 @@ const AR: Record<string, string> = {
   'Expected from sales: {a}': 'المتوقع من المبيعات: {a}',
   'Difference: {n}': 'الفرق: {n}',
   '{n} portions sold, all with a recipe.': '{n} حصة مباعة، وكلها لها وصفة.',
+  'The items of {n} of {m} orders are not read from the till yet, so the expected figures are too low.': 'أصناف {n} من {m} طلب لم تُقرأ من الكاشير بعد، لذلك الأرقام المتوقعة أقل من الصحيح.',
   '{n} of {m} portions sold have no menu recipe, so the expected figures may be too low.': '{n} من {m} حصة مباعة ليس لها وصفة، لذلك قد تكون الأرقام المتوقعة أقل من الصحيح.',
   'A branch also loses up to {n} points when it used more than {p}% above what its sales and the menu recipes explain, between its stock counts at the start and at the end of the period. This is judged only when at least 90% of the portions sold have a recipe.': 'ويخسر الفرع أيضًا حتى {n} نقطة إذا زاد استهلاكه أكثر من {p}% عما تفسره مبيعاته ووصفات القائمة، بين جرد بداية الفترة وجرد نهايتها. ولا يُحسب ذلك إلا إذا كان لدى 90% على الأقل من الحصص المباعة وصفة.',
   'Used = opening count + received + transfers in − transfers out − waste − returned to the warehouse or factory − closing count.': 'المستهلك = الجرد الافتتاحي + المستلم + التحويلات الواردة − التحويلات الصادرة − الهالك − المُعاد إلى المستودع أو المصنع − الجرد الختامي.',

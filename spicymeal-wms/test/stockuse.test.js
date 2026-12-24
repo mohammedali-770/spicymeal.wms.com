@@ -116,7 +116,7 @@ test('usage report: what the sales should have taken is set beside what was used
   assert.deepEqual([line(b.id).used, line(b.id).expected, line(b.id).gap, line(b.id).gap_value_h], [10, 10, 0, null]);
   // c: no recipe that was sold takes it: nothing to compare with
   assert.deepEqual([line(c.id).used, line(c.id).expected, line(c.id).gap], [0, null, null]);
-  assert.deepEqual(u.sales, { linked: true, portions: 12, without_recipe: 2, missing: [{ menu_item_id: 'TEST-M3', name: 'TEST Tea', name_ar: null, size: null, size_key: 'P4', portions: 2 }], compared: 2, enough: false });
+  assert.deepEqual(u.sales, { linked: true, orders: 1, orders_unread: 0, portions: 12, without_recipe: 2, missing: [{ menu_item_id: 'TEST-M3', name: 'TEST Tea', name_ar: null, size: null, size_key: 'P4', portions: 2 }], compared: 2, enough: false });
   assert.deepEqual([u.over_value_h, u.under_value_h], [1250, 0]);
 
   const mine = BS.usage(x.db, x.branchUser, {});
@@ -133,6 +133,33 @@ test('usage report: what the sales should have taken is set beside what was used
   const l2 = u2.lines.find((l) => l.item_id === a.id);
   assert.deepEqual([l2.expected, l2.gap, l2.gap_value_h], [37, -7, -1750]);
   assert.deepEqual([u2.over_value_h, u2.under_value_h], [0, 1750]);
+});
+
+test('usage report: receipts, transfers, waste and returns after the count belong to the next one, like the sales', () => {
+  const x = setup();
+  const [a] = x.items, t = (id) => { const l = BS.usage(x.db, x.acc, { branch_id: x.b1.id, count_id: id }).lines.find((r) => r.item_id === a.id); return [l.transfers_in, l.transfers_out, l.waste, l.returned, l.used, l.expected, l.gap]; };
+  x.count(x.b1.id, '2026-12-10', [100]);                       // counts are saved at 20:00 UTC, 23:00 in Riyadh
+  const c1 = x.count(x.b1.id, '2026-12-17', [50]);
+  x.recipe('TEST-M2', 'P3', [[0, '1']]);
+  x.order('TEST-T1', '2026-12-12T10:00:00.000Z', [['TEST-M2', 50, 6.09]]);
+  const move = (from, to, q, at) => { const id = Number(x.db.prepare("INSERT INTO branch_transfers (from_branch_id, to_branch_id, status, created_by, created_at, decided_by, decided_at) VALUES (?,?,'RECEIVED',?,?,?,?)").run(from, to, x.admin.id, at, x.admin.id, at).lastInsertRowid);
+    x.db.prepare('INSERT INTO branch_transfer_items (transfer_id, item_id, quantity) VALUES (?,?,?)').run(id, a.id, q); };
+  const waste = (day, q, at) => x.db.prepare("INSERT INTO branch_waste (branch_id, waste_date, item_id, quantity, reason, created_by, created_at) VALUES (?,?,?,?,'OTHER',?,?)").run(x.b1.id, day, a.id, q, x.admin.id, at);
+  const back = (day, q, at) => x.db.prepare("INSERT INTO stock_adjustments (kind, warehouse_id, adj_date, item_id, quantity, reason, branch_id, created_by, created_at) VALUES ('BRANCH_RETURN',(SELECT MIN(id) FROM warehouses),?,?,?,'TEST',?,?,?)").run(day, a.id, q, x.b1.id, x.admin.id, at);
+  assert.deepEqual(t(c1), [0, 0, 0, 0, 50, 50, 0]);
+  move(x.b2.id, x.b1.id, 50, '2026-12-17T20:30:00.000Z');       // half an hour after the count
+  waste('2026-12-17', 3, '2026-12-17T20:40:00.000Z');
+  back('2026-12-17', 4, '2026-12-17T20:50:00.000Z');
+  assert.deepEqual(t(c1), [0, 0, 0, 0, 50, 50, 0], 'nothing after the count is in it');
+  const c2 = x.count(x.b1.id, '2026-12-24', [93]);
+  assert.deepEqual(t(c2), [50, 0, 3, 4, 0, null, null], 'the next count has them all');
+  // before the count on its own day, and written down days later: they go with their day
+  move(x.b1.id, x.b2.id, 5, '2026-12-17T19:00:00.000Z');
+  waste('2026-12-17', 2, '2026-12-17T10:00:00.000Z');
+  waste('2026-12-15', 1, '2026-12-19T10:00:00.000Z');
+  back('2026-12-17', 1, '2026-12-19T10:00:00.000Z');
+  assert.deepEqual(t(c1), [0, 5, 3, 1, 41, 50, -9]);
+  assert.deepEqual(t(c2).slice(0, 4), [50, 0, 3, 4]);
 });
 
 // b1 used 60 of the first item (SAR 100 each) where its sales explain 50: 20% above, SAR 1,000
@@ -158,6 +185,15 @@ test('Branch Scorecard: stock used above what the sales explain costs points, on
   assert.equal(score(useCase({ closing: 45 })).branches.find((b) => b.branch_id === x.b1.id).lost.stock_use, 0, '10% above is free');
   assert.equal(score(useCase({ closing: 0 })).branches.find((b) => b.branch_id === x.b1.id).lost.stock_use, 15, 'never more than 15');
   assert.equal(score(useCase({ closing: 90 })).branches.find((b) => b.branch_id === x.b1.id).lost.stock_use, 0, 'less than expected costs nothing');
+  // orders whose items were not read from the till yet: most of the sales are missing from the expected figure
+  const z = useCase(); for (let i = 0; i < 9; i++) z.order('TEST-T1', `${S.addDays(z.D, -4)}T11:00:00.000Z`, []);
+  const zs = score(z).branches.find((b) => b.branch_id === z.b1.id);
+  assert.deepEqual([zs.use_pct, zs.lost.stock_use], [null, 0]);
+  assert.equal(SA.evaluate(z.db, z.D).filter((q) => q.rule === 'stock_use').length, 0);
+  const zu = BS.usage(z.db, z.acc, { branch_id: z.b1.id });
+  assert.deepEqual([zu.sales.orders, zu.sales.orders_unread, zu.sales.enough], [10, 9, false]);
+  z.db.prepare("UPDATE lw_orders SET detail_at='2026-12-20T00:00:00Z'").run();   // read, and truly without items
+  assert.equal(BS.usage(z.db, z.acc, { branch_id: z.b1.id }).sales.enough, true);
   // 10 of 60 portions have no recipe: the expected figure is too low to judge the branch by
   const y = score(useCase({ tea: 10 }));
   assert.deepEqual([y.branches.find((b) => b.branch_id === x.b1.id).use_pct, y.branches.find((b) => b.branch_id === x.b1.id).lost.stock_use, y.use_points], [null, 0, 0]);
