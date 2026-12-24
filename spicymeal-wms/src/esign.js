@@ -27,7 +27,8 @@ const text = (v, what, max, required = false) => {
   if (t.length > max) throw bad(`${what} is too long`);
   return t || null;
 };
-const isAdmin = (u) => u.role === 'ADMIN';
+// The read-only General Manager login (look_only) is an ADMIN who may not read other people's documents.
+const isAdmin = (u) => u.role === 'ADMIN' && !u.look_only;
 
 function docRow(db, did) {
   const d = db.prepare(`SELECT d.*, u.name AS created_by_name FROM sign_docs d JOIN users u ON u.id=d.created_by WHERE d.id=?`).get(did);

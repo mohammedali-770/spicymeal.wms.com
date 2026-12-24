@@ -21,7 +21,7 @@ const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Every screen belongs to one application. `sections` only where an application is long. */
 const APPS = [
-  { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email and calendar.', screens: ['home', 'inbox', 'mail', 'calendar'] },
+  { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email, calendar and signatures.', screens: ['home', 'inbox', 'mail', 'calendar', 'sign'] },
   { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
   { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'picking', 'drivers', 'tasks'] },
   { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'direct-sales', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },

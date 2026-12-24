@@ -1062,7 +1062,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
   signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
-  Not in the phone app yet (the website works on a phone).
+- **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
+  (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
+  signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
+  The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
 
 ## Email
 

@@ -15,6 +15,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20)]);
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 const dataUrl = (buf, mime = 'application/octet-stream') => `data:${mime};base64,${buf.toString('base64')}`;
+// The file store answers {file} from disk (SQLite) and {data} from the file_store table (Postgres).
+const bytes = (f) => (f.data ? Buffer.from(f.data) : fs.readFileSync(f.file));
+const gone = (db, name) => (db.isPostgres ? !db.prepare('SELECT 1 FROM file_store WHERE name=?').get(name) : !fs.existsSync(path.join(db.uploadsDir, name)));
 const mark = (over = {}) => ({ kind: 'SIGNATURE', page: 1, x: 0.5, y: 0.7, w: 0.3, h: 0.1, image: dataUrl(PNG, 'image/png'), ...over });
 
 function setup() {
@@ -47,7 +50,7 @@ test('signatures: upload a PDF or a picture, not anything else; the file comes b
   assert.equal(E.get(c.db, c.hr, png.id).pages, 1, 'a picture is one page');
   const f = E.file(c.db, c.hr, pdf.id);
   assert.equal(f.mime, 'application/pdf');
-  assert.ok(fs.readFileSync(f.file).equals(PDF));
+  assert.ok(bytes(f).equals(PDF));
   E.setPages(c.db, c.hr, pdf.id, { pages: 3 });
   E.setPages(c.db, c.hr, pdf.id, { pages: 9 });
   assert.equal(E.get(c.db, c.hr, pdf.id).pages, 3, 'counted once');
@@ -59,6 +62,12 @@ test('signatures: upload a PDF or a picture, not anything else; the file comes b
   assert.equal(E.list(c.db, c.hr).docs.length, 3);
   assert.equal(E.list(c.db, c.cfo).docs.length, 0);
   assert.equal(E.list(c.db, c.admin).docs.length, 3);
+  // the General Manager login (PR 179) is an ADMIN that only looks: it is not an administrator here
+  const gm = { ...c.admin, look_only: 1 };
+  assert.equal(E.list(c.db, gm).docs.length, 0, 'the look-only login sees no one else\'s documents');
+  assert.throws(() => E.get(c.db, gm, pdf.id), (e) => e.status === 404);
+  assert.throws(() => E.file(c.db, gm, pdf.id), (e) => e.status === 404);
+  assert.throws(() => E.cancel(c.db, gm, pdf.id, { reason: 'TEST' }), (e) => e.status === 404);
   assert.ok(c.db.prepare("SELECT 1 FROM audit_log WHERE action='SIGN_UPLOAD' AND entity_id=?").get(pdf.id));
 });
 
@@ -97,7 +106,7 @@ test('signatures: ask people, they are told, they sign (or decline), the uploade
   assert.equal(d.marks[0].ip, '10.0.0.7');
   assert.equal(d.marks[1].text, '24/12/2026');
   assert.ok(d.parties.find((p) => p.user_id === c.cfo.id).signed_at);
-  assert.ok(fs.readFileSync(E.markImage(c.db, c.hr, d.marks[0].id).file).equals(PNG), 'the uploader sees the signature picture');
+  assert.ok(bytes(E.markImage(c.db, c.hr, d.marks[0].id)).equals(PNG), 'the uploader sees the signature picture');
   assert.throws(() => E.markImage(c.db, c.acc, d.marks[0].id), (e) => e.status === 404);
   assert.throws(() => E.markImage(c.db, c.hr, d.marks[1].id), (e) => e.status === 404, 'a text stamp has no picture');
   let heard = c.notes(c.hr.id);
@@ -163,14 +172,14 @@ test('signatures: my saved signature is mine alone; replacing it removes the old
   assert.throws(() => E.saveSignature(c.db, c.hr, { image: dataUrl(Buffer.concat([PNG, Buffer.alloc(E.MAX_SIGNATURE)])) }), (e) => e.status === 413);
   E.saveSignature(c.db, c.hr, { image: dataUrl(PNG, 'image/png') });
   const first = c.db.prepare('SELECT image_name FROM sign_saved WHERE user_id=?').get(c.hr.id).image_name;
-  assert.ok(fs.readFileSync(E.savedImage(c.db, c.hr).file).equals(PNG));
+  assert.ok(bytes(E.savedImage(c.db, c.hr)).equals(PNG));
   assert.equal(E.list(c.db, c.hr).has_signature, true);
   assert.throws(() => E.savedImage(c.db, c.cfo), (e) => e.status === 404, 'nobody else gets it');
   const { id } = E.upload(c.db, c.hr, { title: 'TEST', data: dataUrl(PDF) });
   const d = E.sign(c.db, c.hr, id, { marks: [mark()] });
   E.saveSignature(c.db, c.hr, { image: dataUrl(PNG) });
-  assert.ok(!fs.existsSync(path.join(c.db.uploadsDir, first)), 'the old saved picture is gone');
-  assert.ok(fs.readFileSync(E.markImage(c.db, c.hr, d.marks[0].id).file).equals(PNG), 'the copy on the document stays');
+  assert.ok(gone(c.db, first), 'the old saved picture is gone');
+  assert.ok(bytes(E.markImage(c.db, c.hr, d.marks[0].id)).equals(PNG), 'the copy on the document stays');
   E.removeSignature(c.db, c.hr);
   assert.throws(() => E.savedImage(c.db, c.hr), (e) => e.status === 404);
   assert.throws(() => E.removeSignature(c.db, c.hr), (e) => e.status === 404);

@@ -667,7 +667,7 @@ const AR = {
   "Disconnect this mailbox?": "فصل صندوق البريد هذا؟",
   "The email stays on the mail host. Only the connection to this system is removed.": "تبقى الرسائل لدى مزوّد البريد. يُزال فقط ربطه بهذا النظام.",
   "Mailbox disconnected": "فُصل صندوق البريد",
-  "Your overview, messages, email and calendar.": "نظرتك العامة ورسائلك وبريدك وتقويمك.",
+  "Your overview, messages, email, calendar and signatures.": "نظرتك العامة ورسائلك وبريدك وتقويمك وتوقيعاتك.",
   "Email is not switched on yet: the administrator must add MAIL_KEY to the hosting settings": "البريد غير مفعّل بعد: على مدير النظام إضافة MAIL_KEY في إعدادات الاستضافة",
   "Mailbox password cannot be read": "تعذّرت قراءة كلمة مرور صندوق البريد",
   "The mailbox password cannot be read (the email key changed). Enter the password again in the mailbox settings.": "تعذّرت قراءة كلمة مرور صندوق البريد (تغيّر مفتاح البريد). أدخل كلمة المرور مرة أخرى في إعدادات صندوق البريد.",

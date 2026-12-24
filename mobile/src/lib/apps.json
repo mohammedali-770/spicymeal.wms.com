@@ -5,6 +5,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/order", "Daily Order", "order"],
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
@@ -17,6 +18,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/orders", "Daily Orders", "order"],
    ["#/picking", "Drivers & Picking", "truck"],
    ["#/po", "Purchase Orders", "file"],
@@ -38,6 +40,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
    ["#/profit-loss", "Profit & Loss", "report"],
@@ -101,6 +104,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
@@ -170,6 +174,7 @@
    ["#/home", "Today", "truck"],
    ["#/inbox", "Messages", "chat"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/tasks", "My Tasks", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -178,6 +183,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/jobs", "Jobs", "tool"],
    ["#/schedules", "Schedules", "cal"],
    ["#/documents", "Licenses & Documents", "file"],
@@ -189,32 +195,37 @@
    ["#/home", "My Jobs", "tool"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "HR_MANAGER": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/staff", "Staff List", "user"],
    ["#/staff/schedules", "Schedules", "cal"]
   ],
   "EMPLOYEE": [
    ["#/home", "Clock In & Out", "clock"],
    ["#/inbox", "Messages", "chat"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "CASH_COLLECTOR": [
    ["#/home", "Cash Collection", "money"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "MARKETING": [
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
    ["#/menu-screens", "Menu Screens", "tv"]
@@ -223,13 +234,15 @@
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/sign", "Signatures", "pen"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
@@ -315,12 +328,13 @@
    "id": "day",
    "name": "My Day",
    "icon": "home",
-   "desc": "Your overview, messages, email and calendar.",
+   "desc": "Your overview, messages, email, calendar and signatures.",
    "screens": [
     "home",
     "inbox",
     "mail",
-    "calendar"
+    "calendar",
+    "sign"
    ]
   },
   {
@@ -767,6 +781,7 @@
   "Search applications and screens": "ابحث في التطبيقات والشاشات",
   "Selling Prices": "أسعار البيع",
   "Settings": "الإعدادات",
+  "Signatures": "التوقيعات",
   "Spicy Meal App": "تطبيق سبايسي ميل",
   "Staff": "الموظفون",
   "Staff Scheduling": "جدولة الموظفين",
@@ -805,7 +820,7 @@
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",
   "Yield Check": "فحص المردود",
-  "Your overview, messages, email and calendar.": "نظرتك العامة ورسائلك وبريدك وتقويمك.",
+  "Your overview, messages, email, calendar and signatures.": "نظرتك العامة ورسائلك وبريدك وتقويمك وتوقيعاتك.",
   "{n} screens": "الشاشات: {n}"
  }
 }
