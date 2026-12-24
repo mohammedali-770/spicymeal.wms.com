@@ -65,7 +65,7 @@ async function ReportMail(main, _p, q) {
           ${label('month_day', 'Day of the month', Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)]), v.month_day ?? 1)}${label('hour', 'Hour (Riyadh time)', Array.from({ length: 24 }, (_, h) => [h, rmHour(h)]), v.hour)}
           ${label('lang', 'Language of the report', [['en', 'In English'], ['ar', 'In Arabic']], v.lang)}</div>
         <div class="f"><span>Sent to</span><input class="input" type="search" id="rm-find" aria-label="Find a person" placeholder="Find a person"><div class="member-list" id="rm-people"></div>
-          <small class="muted">Only people who may get this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.</small></div></div>`,
+          <small class="muted">Only people who may get this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.</small>${s ? '<small class="muted">Whoever is already on the schedule stays on it until you take them off.</small>' : ''}</div></div>`,
       onOpen: (f) => {
         const fit = (keep) => {
           const x = rep.get(f.report.value), was = s && s.report === x.id ? new Map(s.people.map((p) => [p.id, p])) : new Map();

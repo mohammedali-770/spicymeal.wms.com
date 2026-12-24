@@ -144,7 +144,7 @@ function ScheduleSheet({ d, of, role, onClose, onDone }: { d: RmOverview; of: Rm
   const rep = d.reports.find((x) => x.id === f.report);
   const body = rmBody(d, f, of), chosen = new Set(body.people), was = rmWas(of, f.report);
   // whoever was on it already and may not get it any more is listed last, so that they can be taken off
-  const list = [...rmPeople(d, f.report, find).map((x) => ({ ...x, why: null as string | null })), ...was.filter((x) => !rmPeople(d, f.report).some((y) => y.id === x.id)).map((x) => ({ id: x.id, name: x.name, role: '', email: null, why: x.blocked }))];
+  const list = [...rmPeople(d, f.report, find).map((x) => ({ ...x, why: null as string | null })), ...was.filter((x) => !rmPeople(d, f.report).some((y) => y.id === x.id) && x.name.toLowerCase().includes(find.trim().toLowerCase())).map((x) => ({ id: x.id, name: x.name, role: '', email: null, why: x.blocked }))];
   const save = async () => {
     setBusy(true);
     try { await api(of ? 'PUT' : 'POST', of ? `/api/report-mail/schedules/${of.id}` : '/api/report-mail/schedules', body); onDone(); }
@@ -183,6 +183,7 @@ function ScheduleSheet({ d, of, role, onClose, onDone }: { d: RmOverview; of: Rm
               );
             })}
             <T size="xs" muted>{t('Only people who may get this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.')}</T>
+            {of ? <T size="xs" muted>{t('Whoever is already on the schedule stays on it until you take them off.')}</T> : null}
           </View>
           <Button label={t('Save')} onPress={() => { void save(); }} busy={busy} disabled={!chosen.size} />
         </ScrollView>

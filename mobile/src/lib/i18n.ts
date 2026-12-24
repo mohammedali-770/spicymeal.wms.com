@@ -6946,6 +6946,7 @@ const AR: Record<string, string> = {
   'Scheduled emails': 'الرسائل المجدولة',
   'Choose who gets the report': 'اختر من يصل إليه التقرير',
   'Leave it empty to use the person’s own mailbox in Email, if they have one.': 'اتركه فارغًا ليُستخدم صندوق الشخص الخاص في البريد الإلكتروني إن وُجد.',
+  'Whoever is already on the schedule stays on it until you take them off.': 'من هو مضاف إلى الموعد يبقى فيه حتى تزيله.',
   'No report can be sent without a mailbox.': 'لا يمكن إرسال أي تقرير من دون صندوق بريد.',
   'The administrator first chooses the mailbox they are sent from.': 'يختار مدير النظام أولًا صندوق البريد الذي تُرسل منه.',
   'In Arabic': 'بالعربية',

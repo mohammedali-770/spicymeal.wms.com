@@ -667,11 +667,11 @@ Marketing → Menu Screens.
   it, by the same function as the page. Each person gets a separate email.
 - **The administrator sets it up once:** the shared mailbox (from Email) the reports are sent from, and an address for
   anybody without a mailbox of their own in Email. Both changes are in the audit log.
-- **Sent** lists the newest 200 scheduled emails with its time, person and result, and the reason when it did not go. A failed email is tried
+- **Sent** lists the newest 200 scheduled emails with their time, person and result, and the reason when it did not go. A failed email is tried
   twice more, 15 minutes apart, then the administrator and whoever made the schedule are told. A sales report waits up to
   6 hours for the last day of sales. A pause does not send later what was due in between.
 - **Send it to me now** sends the same email to the person who pressed it only; it is in the audit log, not in Sent.
-- **Somebody already on a schedule stays on it** when it is edited, even while they have no address: the email skips them and
+- **Somebody already on a schedule stays on it** when it is edited and its report stays the same, even while they have no address: the email skips them and
   Sent says why, until somebody takes them off.
 - Runs in the existing every-minute job (`/api/cron/minute`), a few emails at a time; two servers at the same minute send one
   email each. Tables: `report_schedules`, `report_people`, `report_addresses`, `report_sends`. Code: `src/reportmail.js`
