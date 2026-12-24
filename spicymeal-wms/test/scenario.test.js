@@ -715,8 +715,8 @@ test('finance: factory yield, month-end lock, change log', () => {
   // today still works
   S.confirmStockCount(db, mgr, { date: D, reason: 'ok', lines: [{ item_id: FF, physical_quantity: 12 }] });
   // reopen needs a reason
-  assert.throws(() => F.unlockPeriod(db, acc, { month: lastMonth }), /reason/);
-  F.unlockPeriod(db, acc, { month: lastMonth, reason: 'Late supplier invoice' });
+  assert.throws(() => F.askReopen(db, acc, { month: lastMonth }), /reason/);
+  F.decideReopen(db, cfo, F.askReopen(db, acc, { month: lastMonth, reason: 'Late supplier invoice' }).id, { approve: true }); // the accountant asks, the CFO reopens
   S.confirmStockCount(db, mgr, { date: inLast, reason: 'late', lines: [{ item_id: FF, physical_quantity: 11 }] });
 
   const log = F.listAudit(db, cfo, { from: S.addDays(D, -60), to: D });
@@ -3001,7 +3001,7 @@ test('branch stock counts are refused in a month closed by accounts', () => {
   F.lockPeriod(db, acc, { month });
   assert.throws(() => BS.saveCount(db, jish, { date: D, lines: [{ item_id: FF, quantity: 7 }] }), /closed by accounts/);
   assert.equal(BS.listCounts(db, jish).length, 0);
-  F.unlockPeriod(db, acc, { month, reason: 'TEST late branch count' });
+  F.decideReopen(db, user('cfo'), F.askReopen(db, acc, { month, reason: 'TEST late branch count' }).id, { approve: true });
   assert.ok(BS.saveCount(db, jish, { date: D, lines: [{ item_id: FF, quantity: 7 }] }).id);
 });
 

@@ -404,11 +404,12 @@ H("statement-check", "ACCOUNTANT CFO", {
 });
 H("periods", "CFO", {
   title: ["Month-End","إقفال الشهر"],
-  what: ["See which months are closed and what is still open. Only the accountant closes or reopens a month.","اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب وحده يقفل الشهر أو يعيد فتحه."],
+  what: ["See which months are closed and what is still open. The accountant closes a month; reopening one needs your approval.","اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب يقفل الشهر، وإعادة فتحه تحتاج موافقتك."],
   steps: [
     ["Look at the last 12 months and whether each is closed.","راجع آخر 12 شهرًا وهل كل منها مُقفل."],
     ["Read the **Before closing** warnings, or **All clear**.","اقرأ تنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**."],
-    ["Ask the accountant to clear open items before the month is closed.","اطلب من المحاسب إنهاء البنود المفتوحة قبل إقفال الشهر."]
+    ["Ask the accountant to clear open items before the month is closed.","اطلب من المحاسب إنهاء البنود المفتوحة قبل إقفال الشهر."],
+    ["When the accountant asks to reopen a month, read the reason and press **Reopen the month** or **Refuse** (with a reason).","عندما يطلب المحاسب إعادة فتح شهر، اقرأ السبب واضغط **إعادة فتح الشهر** أو **رفض** (مع ذكر السبب)."]
   ],
   tips: [
     ["A closed month blocks orders, receipts, counts, production, prices and costs dated in it.","الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه."]

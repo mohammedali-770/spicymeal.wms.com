@@ -7,6 +7,43 @@ import { arCount } from './ar-count.ts';
 export type Lang = 'en' | 'ar';
 
 const AR: Record<string, string> = {
+  // ── Money rules: part payments on old invoices, one invoice under two suppliers ──
+  'Pay now (SAR)': 'المدفوع الآن (ريال)',
+  'Lower the amount to pay part of an invoice; the rest stays on the list.': 'أنقص المبلغ لسداد جزء من الفاتورة، ويبقى الباقي في القائمة.',
+  'To pay part of an invoice, make the request on the website.': 'لسداد جزء من فاتورة، أنشئ الطلب من الموقع.',
+  'This invoice number is already recorded under another supplier with the same VAT number': 'رقم الفاتورة هذا مسجَّل من قبل تحت مورد آخر له رقم الضريبة نفسه',
+  'under': 'تحت',
+  '(same VAT number)': '(رقم الضريبة نفسه)',
+  // ── Reopening a month ──
+  'Ask the CFO to reopen {m}?': 'طلب إعادة فتح {m} من المدير المالي؟',
+  'Refuse to reopen {m}?': 'رفض إعادة فتح {m}؟',
+  // ── Money rules: goods without a purchase order, reopening a month ──
+  'Why is there no purchase order?': 'لماذا لا يوجد أمر شراء؟',
+  'e.g. Urgent, bought the same day': 'مثال: عاجل، اشتُري في اليوم نفسه',
+  'The CFO is told each time goods arrive without a purchase order. If there is one, use Receive delivery on that order.': 'يُبلَّغ المدير المالي في كل مرة تصل فيها بضاعة بدون أمر شراء. إن وُجد أمر شراء فاستخدم «استلام التوريد» فيه.',
+  'Say why there is no purchase order': 'اذكر سبب عدم وجود أمر شراء',
+  'Say why there is no purchase order for these goods': 'اذكر سبب عدم وجود أمر شراء لهذه البضاعة',
+  'No purchase order:': 'بدون أمر شراء:',
+  'No purchase order': 'بدون أمر شراء',
+  'Received without a purchase order.': 'استُلمت بدون أمر شراء.',
+  'Reason:': 'السبب:',
+  'Goods received without a purchase order': 'استلام بضاعة بدون أمر شراء',
+  'Months waiting for you to reopen': 'أشهر بانتظار إعادة فتحها منك',
+  'Waiting for the CFO to reopen it': 'بانتظار أن يعيد المدير المالي فتحه',
+  'The CFO refused to reopen it': 'رفض المدير المالي إعادة فتحه',
+  'Ask to reopen': 'طلب إعادة الفتح',
+  'Withdraw the request': 'سحب الطلب',
+  'Request withdrawn': 'سُحب الطلب',
+  'The month stays closed until the CFO approves.': 'يبقى الشهر مقفلًا حتى يوافق المدير المالي.',
+  'Accounts can change what is dated in it until they close it again.': 'تستطيع الحسابات تغيير ما هو مؤرخ فيه حتى تقفله من جديد.',
+  'Refused. The accountant is told why.': 'تم الرفض، ويُبلَّغ المحاسب بالسبب.',
+  'CFO asked to reopen a month': 'طلب إعادة فتح شهر من المدير المالي',
+  'Reopening a month refused': 'رفض إعادة فتح شهر',
+  'Request to reopen a month withdrawn': 'سحب طلب إعادة فتح شهر',
+  'Say why it is refused': 'اذكر سبب الرفض',
+  'Close it again when the change is made.': 'أقفله من جديد بعد إجراء التغيير.',
+  'Choose approve or refuse': 'اختر الموافقة أو الرفض',
+  'This request was already decided': 'تم البت في هذا الطلب مسبقًا',
   // sign-in and account
   'SpicyMeal': 'سبايسي ميل',
   'Spicy Meal ERP': 'سبايسي ميل ERP',

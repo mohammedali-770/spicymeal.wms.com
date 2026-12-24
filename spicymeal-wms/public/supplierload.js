@@ -170,5 +170,5 @@ async function OpeningBalances(main, _p, query) {
     if (await modal({ title: 'Remove this invoice?', ok: 'Remove', okClass: 'danger', body: `<p>${slText(o.supplier_name)} · ${slText(o.invoice_no)} · <b>SAR ${sar(o.amount_h)}</b></p><p>It is taken out of what you owe in the books.</p>` })) busy(b, async () => { await api('POST', `/api/finance/opening-invoices/${o.id}/remove`, {}); toast('Removed'); router(); });
   });
 }
-const openingState = (o) => (o.state === 'PAID' ? INV_STATE.PAID : o.state === 'IN_REQUEST' ? INV_STATE.IN_REQUEST : ['To pay', 'b-SUBMITTED']);
+const openingState = (o) => (o.state === 'PAID' ? INV_STATE.PAID : o.state === 'IN_REQUEST' ? INV_STATE.IN_REQUEST : o.state === 'PARTLY' ? ['Partly paid', 'b-ACCEPTED'] : ['To pay', 'b-SUBMITTED']);
 const openingBadge = (o) => `<span class="badge ${openingState(o)[1]}">${openingState(o)[0]}</span>${o.request_id ? `<div><a class="muted" href="#/requests/${o.request_id}" data-noi18n>${esc(o.request_number)}</a></div>` : ''}`;

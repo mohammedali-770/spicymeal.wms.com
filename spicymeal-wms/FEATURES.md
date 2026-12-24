@@ -154,11 +154,18 @@ Each person has their own login and sees only the applications and screens their
   **Supplier Accounts**. A warehouse or factory manager sees the score from their own department's orders only; accounts,
   the CFO and the administrator see all of them.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
-  another. A repeated invoice number for the same supplier is stopped unless a reason is given.
+  another. A repeated invoice number for the same supplier is stopped unless a reason is given. The same invoice number
+  under another supplier that shares the VAT number (one company with two bank accounts) is pointed out the same way:
+  the accountant can continue with a reason.
+- **Receiving without a purchase order.** Allowed, but the receiver must say why there is no order (for example an urgent
+  same-day purchase). The reason stays on the invoice and the CFO is told each time. Also on the phone app.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
   A higher price or extra quantity must be explained before the invoice can be checked.
 - **Supplier Invoices.** Each delivery's invoice moves through: needs details, to check, checked, in a payment
-  request, paid.
+  request, paid. Its VAT enters the books on the invoice date, as soon as the invoice is entered with its prices (not
+  when the payment request is made), so the VAT return shows the month the supplier invoiced. A supplier whose request
+  is made without VAT gets none booked. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
+  twice.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
 
@@ -194,8 +201,9 @@ Each person has their own login and sees only the applications and screens their
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
-- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason,
-  and is refused while a VAT return covering the month is recorded as filed.
+- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening takes two people: the
+  accountant asks with a reason and the CFO approves (which reopens the month) or refuses with a reason; both are told, and
+  it is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
@@ -483,7 +491,9 @@ Marketing → Menu Screens.
 - **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
   at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
   requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
-  the same invoice number. The accountant keeps the list; the CFO sees it. Also on the phone app, except the upload.
+  the same invoice number. An old invoice can be paid in parts: on the website the accountant types the amount to pay
+  now and the rest stays open for a later request (the phone app requests the whole remaining amount). The accountant
+  keeps the list; the CFO sees it. Also on the phone app, except the upload.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
   running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
@@ -903,7 +913,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
   can read it; employees see their own. The final settlement warns when custody is still out, but does not deduct it. It
-  is separate from sales cash and is not posted to the books. A mistake is cancelled with a reason, never deleted.
+  is separate from sales cash. In the books it is cash held by staff (account 1112, Change money held by cashiers):
+  giving it moves cash from the head office cash account there, and handing it back moves it back. A mistake is
+  cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.

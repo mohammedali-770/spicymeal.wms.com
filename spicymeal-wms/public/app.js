@@ -1616,11 +1616,13 @@ async function SupplierReceiving(main) {
     ${itemPicker(list)}
     <div class="tbl-wrap"><table class="t"><thead><tr><th style="width:50%">Item</th><th class="num">Quantity received</th><th class="num">Unit price SAR <span class="muted">(optional)</span></th><th>Expiry date · batch no. <span class="muted">(optional)</span></th>${isFactoryMgr() ? '<th class="num">Weight kg <span class="muted">(optional)</span></th>' : ''}<th></th></tr></thead><tbody id="rl"></tbody></table></div>
     <div class="card-b row"><button class="btn" id="addl">+ Add line</button><span class="grow"></span>
-      <label class="f grow">Note (optional)<input class="input" id="rnote" placeholder="Delivery note number, remarks"></label></div></div>
+      <label class="f grow">Note (optional)<input class="input" id="rnote" placeholder="Delivery note number, remarks"></label></div>
+    <div class="card-b"><label class="f grow">Why is there no purchase order?<input class="input" id="rwhy" maxlength="300" placeholder="e.g. Urgent, bought the same day"></label>
+      <div class="muted">The CFO is told each time goods arrive without a purchase order. If there is one, use Receive delivery on that order.</div></div></div>
     <div class="actionbar"><div class="grow" id="rsum"></div><button class="btn primary lg" id="rsave">Confirm receipt</button></div>
     <div class="card"><div class="card-h"><h2>Recent receipts</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th class="num">Amount SAR</th><th>By</th></tr></thead><tbody>
-      ${recent.map((r) => { const priced = r.lines.every((l) => l.unit_cost_h != null); return `<tr class="${r.cancelled_at ? 'dim' : ''}"><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.supplier_name)}</b>${r.cancelled_at ? ` <span class="badge b-REJECTED">Cancelled</span><div data-noi18n>${esc(r.cancel_reason || '')}</div>` : ''}${r.invoice_no ? `<div>Invoice ${esc(r.invoice_no)}</div>` : ''}${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}</td>
+      ${recent.map((r) => { const priced = r.lines.every((l) => l.unit_cost_h != null); return `<tr class="${r.cancelled_at ? 'dim' : ''}"><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.supplier_name)}</b>${r.cancelled_at ? ` <span class="badge b-REJECTED">Cancelled</span><div data-noi18n>${esc(r.cancel_reason || '')}</div>` : ''}${r.invoice_no ? `<div>Invoice ${esc(r.invoice_no)}</div>` : ''}${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}${r.no_po_reason ? `<div class="muted"><span>No purchase order:</span> <span data-noi18n>${esc(r.no_po_reason)}</span></div>` : ''}</td>
         <td>${r.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b>${l.unit_cost_h != null ? ` <span class="muted">× ${(l.unit_cost_h / 100).toFixed(2)}</span>` : ''}</div>`).join('')}</td>
         <td class="num">${priced ? (r.lines.reduce((a, l) => a + l.quantity * l.unit_cost_h, 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) : '<span class="muted">—</span>'}</td><td class="muted">${esc(r.received_by_name)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No receipts yet.</td></tr>'}
       </tbody></table></div></div></div>`;
@@ -1646,9 +1648,9 @@ async function SupplierReceiving(main) {
       $('.qty', tr).classList.toggle('err', !empty && !(Number.isInteger(q) && q > 0) && qv !== '');
       if (!ok) bad++; else if (!empty) lines.push({ item: it, item_id: it.id, quantity: q, unit_price: pv || null, expiry_date: $('.exp', tr).value || null, supplier_lot: $('.slot', tr).value.trim() || null, weight_kg: $('.kgw', tr)?.value.trim() || null });
     }
-    const supOk = $('#sup', main).value.trim();
-    $('#rsum', main).innerHTML = bad ? '<span class="note bad">Complete or remove incomplete lines</span>' : `<b>${lines.length}</b> line${lines.length === 1 ? '' : 's'} · <b>${lines.reduce((s, l) => s + l.quantity, 0)}</b> units`;
-    $('#rsave', main).disabled = !!bad || !lines.length || !supOk;
+    const supOk = $('#sup', main).value.trim(), whyOk = $('#rwhy', main).value.trim();
+    $('#rsum', main).innerHTML = bad ? '<span class="note bad">Complete or remove incomplete lines</span>' : `<b>${lines.length}</b> line${lines.length === 1 ? '' : 's'} · <b>${lines.reduce((s, l) => s + l.quantity, 0)}</b> units${lines.length && supOk && !whyOk ? ' <span class="neg">Say why there is no purchase order</span>' : ''}`;
+    $('#rsave', main).disabled = !!bad || !lines.length || !supOk || !whyOk;
     return lines;
   };
   addLine();
@@ -1663,7 +1665,7 @@ async function SupplierReceiving(main) {
       body: `<table class="t"><tbody>${lines.map((l) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${esc(l.item.item_name)}</td><td class="num pos">+${l.quantity}</td><td class="num muted">${l.unit_price ? '× ' + esc(l.unit_price) : ''}</td></tr>`).join('')}</tbody></table>` });
     if (!ok) return;
     await busy(e.target, async () => {
-      const r = await sendReceipt('/api/supplier-receipts', { supplier_name: sup, date: $('#rdate', main).value, notes: $('#rnote', main).value, invoice_no: $('#rinv', main).value, lines: lines.map(({ item_id, quantity, unit_price, expiry_date, supplier_lot, weight_kg }) => ({ item_id, quantity, unit_price, expiry_date, supplier_lot, weight_kg })) });
+      const r = await sendReceipt('/api/supplier-receipts', { supplier_name: sup, date: $('#rdate', main).value, notes: $('#rnote', main).value, invoice_no: $('#rinv', main).value, no_po_reason: $('#rwhy', main).value, lines: lines.map(({ item_id, quantity, unit_price, expiry_date, supplier_lot, weight_kg }) => ({ item_id, quantity, unit_price, expiry_date, supplier_lot, weight_kg })) });
       if (!r) return;
       state.dirty = false; toast('Receipt recorded — stock increased'); router();
     });

@@ -421,7 +421,7 @@ H("periods", "ACCOUNTANT", {
     ["Look at the last 12 months and their **Before closing** warnings, or **All clear**.","راجع آخر 12 شهرًا وتنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**."],
     ["Clear the open items first: orders not accepted or received, and invoices not checked.","أنهِ البنود المفتوحة أولًا: الطلبات غير المقبولة أو غير المستلمة، والفواتير غير المُدققة."],
     ["Press **Close month** and confirm.","اضغط **إقفال الشهر** وأكّد."],
-    ["To fix something in a closed month, press **Reopen** and write the reason.","لتصحيح شيء في شهر مُقفل، اضغط **إعادة فتح** واكتب السبب."]
+    ["To fix something in a closed month, press **Ask to reopen** and write the reason. The CFO approves or refuses.","لتصحيح شيء في شهر مُقفل، اضغط **طلب إعادة الفتح** واكتب السبب، ويوافق المدير المالي أو يرفض."]
   ],
   tips: [
     ["A closed month blocks orders, receipts, counts, production, prices and costs dated in it.","الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه."],
