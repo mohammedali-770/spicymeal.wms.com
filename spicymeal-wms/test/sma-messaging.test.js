@@ -57,3 +57,14 @@ test('messaging: fields are checked, switches need a confirm, other settings are
   assert.deepEqual(log.map((l) => l.action), ['sma.whatsapp_settings', 'sma.email_settings', 'sma.whatsapp_test', 'sma.email_test']);
   assert.equal(log.some((l) => String(l.details).includes('NEWAPPSECRET2')), false);
 });
+
+test('messaging: the email password is saved exactly as typed', async () => {
+  const { db } = openDb(':memory:');
+  const calls = [];
+  const s = { rpc: async (n, a) => { calls.push(a); return null; } };
+  const em = { enabled: false, host: 'smtp.example.com', port: '587', from_email: 'app@example.com', updated_at: '2026-12-02T10:00:00Z' };
+  await M.save(db, admin(db), 'email', { ...em, password: ' pass word ' }, s, fakeC());
+  assert.deepEqual(calls[0].p_secret_config, { password: ' pass word ' });
+  await M.save(db, admin(db), 'email', { ...em, password: '' }, s, fakeC());
+  assert.equal(calls[1].p_secret_config, null);
+});
