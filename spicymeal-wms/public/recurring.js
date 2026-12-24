@@ -22,7 +22,7 @@ async function Recurring(main, _p, query) {
   const status = query.status ?? 'active';
   const [r, cats] = await Promise.all([GET('/api/recurring?' + qs({ status, category_id: query.category_id || '', search: query.search || '' })), GET('/api/expense-categories')]);
   const s = r.summary;
-  main.innerHTML = head('Recurring Payments', 'Rent, salaries, bills, government fees and every other payment that repeats', `${r.can_edit ? '<a class="btn primary" href="#/recurring/new">Add recurring payment</a>' : ''}${exportBtns()}`) + `<div class="stack">
+  main.innerHTML = head('Recurring Payments', 'Rent, salaries, bills, government fees and every other payment that repeats', `${r.can_edit ? '<a class="btn" href="#/recurring/import">Upload Excel</a><a class="btn primary" href="#/recurring/new">Add recurring payment</a>' : ''}${exportBtns()}`) + `<div class="stack">
     <div class="tiles">
       <div class="card tile"><div class="v">${s.active}</div><div class="l">Active recurring payments</div></div>
       <div class="card tile money-t"><div class="v">${sar(s.monthly_h)}</div><div class="l">Expected each month (SAR)</div></div>
@@ -81,6 +81,12 @@ async function RecurringForm(main, { id }) {
         <label class="f">Last date (optional)<input class="input" type="date" name="end_date" value="${v.end_date || ''}"></label>
         <label class="f">Cost center<select class="input" name="cost_center_id"><option value="">${ccs.length ? 'Not set' : 'No cost centers imported yet'}</option>${ccs.map((c) => `<option value="${c.id}" ${c.id === v.cost_center_id ? 'selected' : ''} data-noi18n>${esc(ccLabel(c))}</option>`).join('')}</select></label>
         <label class="f">Payment method<select class="input" name="payment_method">${o.methods.map((m) => opt(m, RC_METHOD[m], v.payment_method)).join('')}</select></label>
+        <label class="full long row" style="gap:8px;align-items:center"><input type="checkbox" name="spread" ${v.spread ? 'checked' : ''}> <span>Spread the cost over the months it covers (each month’s profit then carries its own share)</span></label>
+        <details class="full" ${v.prepaid_h ? 'open' : ''}><summary>Already paid when the books started</summary><div class="form-grid" style="margin-top:10px">
+          <label class="f">Already paid, not used yet (SAR)<input class="input" name="prepaid_amount" inputmode="decimal" value="${sarIn(v.prepaid_h)}"></label>
+          <label class="f">As at (the day before the books start)<input class="input" type="date" name="prepaid_from" value="${v.prepaid_from || ''}"></label>
+          <label class="f">Paid up to<input class="input" type="date" name="prepaid_until" value="${v.prepaid_until || ''}"></label></div>
+          <div class="muted">It enters the books as a prepaid expense, then becomes a cost month by month. Do not also put it in an opening journal.</div></details>
         <label class="f full">Description<input class="input" name="description" maxlength="500" value="${esc(v.description || '')}"></label>
         <label class="f full">Notes<textarea class="input" name="notes" rows="2" maxlength="1000">${esc(v.notes || '')}</textarea></label>
         ${asks ? '<label class="f full">Reason for the change (the CFO sees this)<input class="input" name="reason" maxlength="300" required></label>' : ''}
@@ -91,12 +97,18 @@ async function RecurringForm(main, { id }) {
       <div class="row"><div class="grow muted">Due periods are created <span data-noi18n>${o.horizon_days}</span> days ahead, automatically.</div><button class="btn primary">${asks || asksNew ? 'Send to the CFO for approval' : d ? 'Save changes' : 'Add recurring payment'}</button></div>
     </form>`;
   const f = $('#rpf', main), today = d?.today || new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  let wasLong = false;
   const subs = () => { const c = o.categories.find((x) => String(x.id) === f.category_id.value);
     f.subcategory_id.innerHTML = '<option value="">—</option>' + (c ? c.subs.filter((x) => x.active || x.id === v.subcategory_id).map((x) => `<option value="${x.id}" ${x.id === v.subcategory_id ? 'selected' : ''} data-noi18n>${esc(catText(x.name_en, x.name_ar))}</option>`).join('') : ''); };
   const sync = () => {
     $('#benf', main).hidden = !!f.supplier_id.value;
     $$('.cust', main).forEach((e) => { e.hidden = f.frequency.value !== 'CUSTOM'; });
     $('#amtl', main).textContent = f.payment_type.value === 'FIXED' ? 'Amount (SAR)' : 'Estimated amount (SAR)';
+    const n = Number(f.interval_count.value), u = f.interval_unit.value;
+    const long = ['QUARTERLY', 'SEMIANNUAL', 'ANNUAL'].includes(f.frequency.value) || (f.frequency.value === 'CUSTOM' && (u === 'month' ? n > 1 : n * (u === 'week' ? 7 : 1) > 31));
+    $('.long', main).hidden = !long;
+    if (!d && long && !wasLong) f.spread.checked = true; // a new payment covering several months is spread unless someone says no
+    wasLong = long;
     const bf = $('#bfl', main); if (bf) bf.hidden = !(f.start_date.value && f.start_date.value < today);
   };
   subs(); sync();
@@ -107,7 +119,7 @@ async function RecurringForm(main, { id }) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(f));
     if (locked) Object.assign(body, { frequency: d.frequency, interval_count: d.interval_count, interval_unit: d.interval_unit, start_date: d.start_date });
-    body.backfill = body.backfill === 'on';
+    body.backfill = body.backfill === 'on'; body.spread = body.spread === 'on';
     await busy($('button.primary', f), async () => {
       const r = await api(d ? 'PUT' : 'POST', '/api/recurring' + (d ? '/' + d.id : ''), body);
       state.dirty = false; toast(r.request_id ? 'Sent to the CFO for approval' : d && !r.changed ? 'Nothing was changed' : d ? 'Saved' : 'Recurring payment added'); location.hash = `#/recurring/${r.id}`;
@@ -150,6 +162,8 @@ async function RecurringDetail(main, { id }) {
       ${kv('Payment method', RC_METHOD[d.payment_method])}
       ${kv('Account / contract number', d.supplier_reference ? `<span data-noi18n>${esc(d.supplier_reference)}</span>` : '')}
       ${kv('Expected each month (SAR)', sar(d.monthly_h))}
+      ${d.spread ? kv('Cost in the books', 'Spread over the months it covers') : ''}
+      ${d.prepaid_h ? kv('Already paid when the books started', `<b data-noi18n>SAR ${sar(d.prepaid_h)}</b> <span>up to</span> <span data-noi18n>${fmtDate(d.prepaid_until)}</span>`) : ''}
       ${d.description ? `<div class="full">${kv('Description', esc(d.description))}</div>` : ''}${d.notes ? `<div class="full">${kv('Notes', esc(d.notes))}</div>` : ''}
     </div>${d.upcoming_dates.length ? `<div class="muted" style="margin-top:12px"><span>Next dates</span>: <span data-noi18n>${d.upcoming_dates.map(fmtDate).join(' · ')}</span></div>` : ''}</div>
     <div class="card"><div class="card-h"><h2>Due periods</h2><div class="row"><span class="muted"><span>Still to pay</span>: <b data-noi18n>SAR ${sar(open.reduce((a, o) => a + o.outstanding_h, 0))}</b></span>${d.can_edit && !d.approval ? '<button class="btn no-print" id="addo">Add a due payment by hand</button>' : ''}</div></div>
@@ -299,10 +313,11 @@ const CR_TYPE = { ADJUSTMENT: 'Adjust the amount', PAYMENT_REVERSAL: 'Reverse a 
   RECURRING_EDIT: 'Change the payment details', RECURRING_OFF: 'Switch off a recurring payment', RECURRING_ON: 'Switch a recurring payment on again', RECURRING_SPLIT: 'Change the cost-center split', RECURRING_NEW: 'Add a new recurring payment' };
 const RC_FIELD = { name: 'Payment name', category_id: 'Category', subcategory_id: 'Subcategory', supplier_id: 'Paid to (supplier)', beneficiary: 'Paid to (name)', supplier_reference: 'Account / contract number',
   description: 'Description', payment_type: 'Type', frequency: 'How often', interval_count: 'Every', interval_unit: 'Unit', expected_amount_h: 'Amount (SAR)', start_date: 'First due date', end_date: 'Last date',
-  cost_center_id: 'Cost center', payment_method: 'Payment method', notes: 'Notes' };
-const crVal = (k, v) => (v == null || v === '' ? '<span class="muted">—</span>' : k === 'expected_amount_h' ? `<span data-noi18n>SAR&nbsp;${sar(v)}</span>` : k === 'payment_type' ? rcType(v)
+  cost_center_id: 'Cost center', payment_method: 'Payment method', notes: 'Notes',
+  spread: 'Spread over its months', prepaid_h: 'Already paid, not used yet (SAR)', prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to' };
+const crVal = (k, v) => (v == null || v === '' ? '<span class="muted">—</span>' : k === 'expected_amount_h' || k === 'prepaid_h' ? `<span data-noi18n>SAR&nbsp;${sar(v)}</span>` : k === 'payment_type' ? rcType(v)
   : k === 'frequency' ? RC_FREQ[v] || esc(v) : k === 'payment_method' ? RC_METHOD[v] || esc(v) : k === 'interval_unit' ? ({ day: 'Days', week: 'Weeks', month: 'Months' })[v] || esc(v)
-  : k === 'start_date' || k === 'end_date' ? fmtDate(v) : typeof v === 'object' ? catName(v.en, v.ar) : `<span data-noi18n>${esc(v)}</span>`);
+  : k === 'spread' ? (v ? 'Yes' : 'No') : ['start_date', 'end_date', 'prepaid_from', 'prepaid_until'].includes(k) ? fmtDate(v) : typeof v === 'object' ? catName(v.en, v.ar) : `<span data-noi18n>${esc(v)}</span>`);
 const crSplit = (rows) => (rows.length ? `<span data-noi18n>${rows.map((r) => `${esc(r.code)} ${pct(r.percent_bp)}`).join(' · ')}</span>` : '<span>No split (one cost center)</span>');
 const ARROW = '<span class="arr" aria-hidden="true">→</span>';
 const CR_STATUS = { PENDING: ['Waiting for CFO', 'b-SUBMITTED'], APPROVED: ['Approved', 'b-RECEIVED'], REJECTED: ['Rejected', 'b-REJECTED'], WITHDRAWN: ['Withdrawn', 'b-DRAFT'] };
@@ -621,7 +636,7 @@ async function ExpenseCategories(main) {
   const row = (c, sub) => `<tr class="${c.active ? '' : 'muted'}"><td style="${sub ? 'padding-inline-start:34px' : ''}" data-noi18n>${sub ? esc(c.name_en) : `<b>${esc(c.name_en)}</b>`}</td><td class="ar" data-noi18n>${esc(c.name_ar || '')}</td>
     <td>${c.active ? '<span class="badge b-RECEIVED">Active</span>' : '<span class="badge b-DRAFT">Switched off</span>'}</td><td class="num">${c.used || '—'}</td>
     ${r.can_edit ? `<td class="no-print">${sub ? '' : `<button class="btn sm" data-sub="${c.id}">Add subcategory</button> `}<button class="btn sm" data-edit="${c.id}">Edit</button></td>` : ''}</tr>`;
-  main.innerHTML = head('Expense Categories', 'How recurring payments are grouped in lists and reports', r.can_edit ? '<button class="btn primary" id="cadd">Add category</button>' : '') + `<div class="stack">
+  main.innerHTML = head('Expense Categories', 'How recurring payments are grouped in lists and reports', r.can_edit ? '<a class="btn" href="#/expense-categories/import">Upload Excel</a><button class="btn primary" id="cadd">Add category</button>' : '') + `<div class="stack">
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Category</th><th>Arabic name</th><th>Status</th><th class="num">Used by</th>${r.can_edit ? '<th></th>' : ''}</tr></thead><tbody>
       ${r.categories.map((c) => row(c, false) + c.subs.map((s) => row(s, true)).join('')).join('')}</tbody></table></div></div>
     <div class="muted">${r.can_edit ? 'A category that is in use is switched off, not deleted, so past payments keep their category.' : 'Categories are managed by the administrator.'}</div></div>`;

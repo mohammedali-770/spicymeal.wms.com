@@ -20,6 +20,7 @@ export const RC_TABS: [string, string][] = [['active', 'Active'], ['inactive', '
 export const DUE_TABS: [string, string][] = [['OPEN', 'Still to pay'], ['OVERDUE', 'Overdue'], ['PAID', 'Paid'], ['CANCELLED', 'Cancelled'], ['ALL', 'All']];
 export const RC_FIELD: Record<string, string> = {
   name: 'Payment name', category_id: 'Category', subcategory_id: 'Subcategory', supplier_id: 'Paid to (supplier)', beneficiary: 'Paid to (name)', supplier_reference: 'Account / contract number',
+  spread: 'Spread over its months', prepaid_h: 'Already paid, not used yet (SAR)', prepaid_from: 'As at (the day before the books start)', prepaid_until: 'Paid up to',
   description: 'Description', payment_type: 'Type', frequency: 'How often', interval_count: 'Every', interval_unit: 'Unit', expected_amount_h: 'Amount (SAR)', start_date: 'First due date', end_date: 'Last date',
   cost_center_id: 'Cost center', payment_method: 'Payment method', notes: 'Notes',
 };
@@ -95,12 +96,13 @@ export function crDetail(q: Cr, t: (p: string, v?: Record<string, string | numbe
 }
 function crVal(k: string, v: unknown, t: (p: string) => string, sar: (h: number) => string, fmtDate: (d: string) => string): string {
   if (v == null || v === '') return '—';
-  if (k === 'expected_amount_h') return `SAR ${sar(Number(v))}`;
+  if (k === 'spread') return t(v ? 'Yes' : 'No');
+  if (k === 'expected_amount_h' || k === 'prepaid_h') return `SAR ${sar(Number(v))}`;
   if (k === 'payment_type') return t(rcType(String(v)));
   if (k === 'frequency') return t(RC_FREQ[String(v)] ?? String(v));
   if (k === 'payment_method') return t(RC_METHOD[String(v)] ?? String(v));
   if (k === 'interval_unit') return t(Object.fromEntries(UNIT_PICK)[String(v)] ?? String(v));
-  if (k === 'start_date' || k === 'end_date') return fmtDate(String(v));
+  if (['start_date', 'end_date', 'prepaid_from', 'prepaid_until'].includes(k)) return fmtDate(String(v));
   if (typeof v === 'object') return String((v as { en?: string }).en ?? '');
   return String(v);
 }

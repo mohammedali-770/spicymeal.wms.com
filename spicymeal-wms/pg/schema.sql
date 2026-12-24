@@ -684,7 +684,7 @@ CREATE TABLE IF NOT EXISTS recurring_payments (
   deactivate_reason TEXT,
   created_by BIGINT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL, approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED')),
+  updated_at TEXT NOT NULL, approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED')), spread BIGINT NOT NULL DEFAULT 0, prepaid_h BIGINT, prepaid_from TEXT, prepaid_until TEXT,
   CHECK (supplier_id IS NOT NULL OR beneficiary IS NOT NULL),
   CHECK (end_date IS NULL OR end_date >= start_date)
 );
@@ -3174,6 +3174,10 @@ ALTER TABLE maint_assets ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT '
 ALTER TABLE staff_facts ADD COLUMN IF NOT EXISTS cover_rank BIGINT;
 ALTER TABLE staff_facts ADD COLUMN IF NOT EXISTS never_shifts TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'));
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS spread BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS prepaid_h BIGINT;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS prepaid_from TEXT;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS prepaid_until TEXT;
 ALTER TABLE stock_lots ADD COLUMN IF NOT EXISTS supplier_lot TEXT;
 ALTER TABLE cust_receipts ADD COLUMN IF NOT EXISTS bank_line_id BIGINT REFERENCES bank_lines(id);
 ALTER TABLE cust_receipts ADD COLUMN IF NOT EXISTS bank_made BIGINT NOT NULL DEFAULT 0;

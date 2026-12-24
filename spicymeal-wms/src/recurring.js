@@ -424,10 +424,41 @@ function readDefinition(db, body, cur) {
   }
   f.payment_method = oneOf(body.payment_method, METHODS, 'payment method');
   f.notes = text(body.notes, 'Notes', 1000);
+  // sharing the cost over the months only means something when a bill covers more than one month
+  f.spread = (body.spread === undefined ? cur?.spread : yes(body.spread)) && longPeriod(f) ? 1 : 0;
+  Object.assign(f, readPrepaid(body, cur));
   return f;
 }
+const yes = (v) => v === true || v === 1 || v === '1' || v === 'on';
+const longPeriod = (d) => { const [u, n] = step(d); return u === 'month' ? n > 1 : n > 31; };
+// What was already paid when the books started and is not used up yet. A client that does not know these fields leaves them as they are.
+function readPrepaid(body, cur) {
+  if (['prepaid_amount', 'prepaid_from', 'prepaid_until'].every((k) => body[k] === undefined)) return { prepaid_h: cur?.prepaid_h ?? null, prepaid_from: cur?.prepaid_from ?? null, prepaid_until: cur?.prepaid_until ?? null };
+  const h = money(body.prepaid_amount, 'amount already paid') || null;
+  if (!h) {
+    if (body.prepaid_until) throw bad('Enter the amount already paid and not used yet, or leave its dates empty');
+    return { prepaid_h: null, prepaid_from: null, prepaid_until: null };
+  }
+  const from = reqDate(body.prepaid_from, 'date the books start from'), until = reqDate(body.prepaid_until, 'date it is paid up to');
+  if (until <= from) throw bad('The date it is paid up to must be after the day before the books start');
+  if (until > addDays(from, 366 * 5)) throw bad('The date it is paid up to is out of range');
+  return { prepaid_h: h, prepaid_from: from, prepaid_until: until };
+}
+const asBody = (d) => ({ ...d, expected_amount: (d.expected_amount_h / 100).toFixed(2), prepaid_amount: d.prepaid_h ? (d.prepaid_h / 100).toFixed(2) : '' });
+// The months a stretch of days covers, a part month counting as its share of days: [{ month, weight }]
+function monthsCovered(from, to) {
+  const out = [];
+  for (let a = from; a <= to;) {
+    const [y, m] = a.split('-').map(Number), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), end = iso(y, m, days), b = end < to ? end : to;
+    out.push({ month: a.slice(0, 7), end, weight: (daysBetween(a, b) + 1) / days });
+    a = addDays(end, 1);
+  }
+  return out;
+}
+/** The days one due period pays for: from its date to the day before the next one. */
+const periodCovered = (d, date) => [date, addDays(scheduleBetween({ ...d, end_date: null }, addDays(date, 1), '9999-12-31', 1)[0], -1)];
 const DEF_FIELDS = ['name', 'category_id', 'subcategory_id', 'supplier_id', 'beneficiary', 'supplier_reference', 'description', 'payment_type', 'frequency', 'interval_count', 'interval_unit',
-  'expected_amount_h', 'start_date', 'end_date', 'cost_center_id', 'payment_method', 'notes'];
+  'expected_amount_h', 'start_date', 'end_date', 'cost_center_id', 'payment_method', 'notes', 'spread', 'prepaid_h', 'prepaid_from', 'prepaid_until'];
 const SCHEDULE_FIELDS = ['frequency', 'interval_count', 'interval_unit', 'start_date'];
 
 function listRecurring(db, user, { status = 'active', category_id, search } = {}) {
@@ -484,7 +515,8 @@ function getRecurring(db, user, rid) {
   return d;
 }
 // A new payment added by accounts is kept switched off, with no due periods, until the CFO approves it; the CFO's own is live at once.
-function createRecurring(db, user, body) {
+// quiet: many are added together (an Excel file), and the CFO is told once by the caller.
+function createRecurring(db, user, body, { quiet = false } = {}) {
   finOnly(user);
   return db.tx(() => {
     const f = readDefinition(db, body, null);
@@ -500,7 +532,7 @@ function createRecurring(db, user, body) {
     db.prepare('UPDATE recurring_payments SET code=? WHERE id=?').run(code, rid);
     if (asks) {
       audit(db, user, 'RECURRING_ADDED', 'recurring_payment', rid, `Recurring payment ${code} ${f.name}: ${f.payment_type === 'FIXED' ? 'fixed' : 'variable'}, ${f.frequency.toLowerCase()}, SAR ${sar(f.expected_amount_h)} from ${f.start_date}; waiting for the CFO's approval, no due period created yet`);
-      const request_id = askCfo(db, user, { id: rid, code, name: f.name }, 'RECURRING_NEW', reason);
+      const request_id = askCfo(db, user, { id: rid, code, name: f.name }, 'RECURRING_NEW', reason, null, null, quiet);
       return { id: rid, code, occurrences_created: 0, request_id };
     }
     const made = generateFor(db, { ...f, id: rid, active: 1, generate_from });
@@ -583,7 +615,7 @@ function setRecurringActive(db, user, rid, body) {
 // A new recurring payment the CFO approved goes live: its due periods are created from the date chosen when it was
 // added (past periods only if they were asked for then). Its details are checked again: something may have been switched off since.
 function activateNew(db, user, rp, asker = null) {
-  readDefinition(db, { ...rp, expected_amount: (rp.expected_amount_h / 100).toFixed(2) }, null);
+  readDefinition(db, asBody(rp), null);
   if (rp.generate_from < addDays(today(), -366 * 3)) throw conflict('Past periods can be created for at most 3 years back. Change the start date first.');
   db.prepare('UPDATE recurring_payments SET active=1, approval=NULL, updated_at=? WHERE id=?').run(now(), rp.id);
   const made = generateFor(db, { ...rp, active: 1 });
@@ -890,13 +922,13 @@ function tellCfo(db, user, q, code) {
   const to = db.prepare("SELECT id FROM users WHERE role=? AND active=1").all(CFO).map((u) => u.id);
   require('./notify').notify(db, to, { kind: 'REQUEST', title: `${user.name} asks for your approval: ${CR_ASK[q.type]} ${code}`, body: 'Open it to approve or reject.', link: crLink(q) }, user);
 }
-function askCfo(db, user, rp, type, reasonIn, details = null, fields = null) {
+function askCfo(db, user, rp, type, reasonIn, details = null, fields = null, quiet = false) {
   const reason = text(reasonIn, 'Reason', 300, true);
   if (db.prepare("SELECT 1 FROM change_requests WHERE status='PENDING' AND type=? AND recurring_payment_id=? AND occurrence_id IS NULL").get(type, rp.id)) throw conflict('A request for this is already waiting for the CFO. Withdraw it first to send a different one.');
   const qid = lastId(db.prepare('INSERT INTO change_requests (type, recurring_payment_id, details, reason, requested_by, requested_at) VALUES (?,?,?,?,?,?)')
     .run(type, rp.id, details ? JSON.stringify(details) : null, reason, user.id, now()));
   audit(db, user, 'CHANGE_REQUESTED', 'recurring_payment', rp.id, `Recurring payment ${rp.code} ${rp.name}: asked the CFO to ${CR_SAY[type]}${fields ? ` (${fields.map(fieldName).join(', ')})` : ''}: ${reason}`, details);
-  tellCfo(db, user, { type, recurring_payment_id: rp.id }, rp.code);
+  if (!quiet) tellCfo(db, user, { type, recurring_payment_id: rp.id }, rp.code);
   return qid;
 }
 function requestChange(db, user, body) {
@@ -928,7 +960,7 @@ function approveEdit(db, user, cur, det, asker) {
   const moved = keys.filter((k) => (cur[k] ?? null) !== (det.before[k] ?? null));
   if (moved.length) throw conflict(`This recurring payment was changed after the request was sent (${moved.map(fieldName).join(', ')}). Reject this request; accounts can send a new one.`);
   const merged = { ...Object.fromEntries(DEF_FIELDS.map((k) => [k, cur[k]])), ...Object.fromEntries(keys.map((k) => [k, det.after[k]])) };
-  const f = readDefinition(db, { ...merged, expected_amount: (merged.expected_amount_h / 100).toFixed(2) }, cur);
+  const f = readDefinition(db, asBody(merged), cur);
   const changed = differs(f, cur);
   if (!changed.length) throw conflict('The payment already has these details. Reject this request.');
   applyEdit(db, user, cur, f, changed, asker);
@@ -1045,5 +1077,5 @@ module.exports = {
   listOccurrences, getOccurrence, addOccurrence, updateOccurrence, cancelOccurrence, recordPayment, reversePayment,
   saveInvoice, voidInvoice, addAdjustment, listChanges, requestChange, decideChange, withdrawChange, pendingChanges, addFile, getFile, removeFile,
   generateAll, openForPayables, horizonDays, setHorizon, scheduleBetween, periodKey, addMonths, METHODS,
-  internal: { getOcc, payInto, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT, monthlyCommitment, weekStart, reminderSettings, REMINDER_KEYS, RP_SELECT, keepPaidSplits, askCfo, getRp },
+  internal: { getOcc, payInto, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT, monthlyCommitment, weekStart, reminderSettings, REMINDER_KEYS, RP_SELECT, keepPaidSplits, askCfo, getRp, readDefinition, monthsCovered, periodCovered, longPeriod, FREQ },
 };
