@@ -291,3 +291,26 @@ test('TV link over the real server: the TV sends its key in the Authorization he
   assert.equal(gone.status, 401);
   assert.equal(gone.json.code, 'UNLINKED');
 });
+
+test('TV link with a file storage: a feed that was going up while the TV was unlinked leaves nothing at the old address', async () => {
+  const { db, mkt, branch, slot, fake, store } = setup();
+  const sc = screenOf(db, mkt, branch, slot);
+  const video = await upload(db, mkt, 'Offer', mp4(4096), store);
+  const pl = MS.savePlaylist(db, mkt, null, { name: `Race list ${Date.now()}`, items: [{ media_id: video.id, seconds: 10 }] });
+  const start = TV.pairStart(db, {}, 'net-race');
+  await TV.linkTv(db, mkt, sc.id, { code: start.code }, store);
+  const feeds = () => [...fake.objects.keys()].filter((k) => k.startsWith('feeds/'));
+  assert.equal(feeds().length, 2);
+  MS.updateScreen(db, mkt, sc.id, { playlist_id: pl.id });
+  // the first upload of the new feed hangs; meanwhile marketing unlinks the TV, which deletes the files and ends the address
+  let go; const wait = new Promise((r) => { go = r; });
+  let held = false;
+  const slow = { ...store, put: async (...a) => { if (!held) { held = true; await wait; } return store.put(...a); } };
+  const publishing = TV.publishFeeds(db, slow);
+  await TV.unlinkTv(db, mkt, sc.id, store);
+  assert.equal(feeds().length, 0);
+  go();
+  assert.equal(await publishing, 0, 'the pass does not count a feed it had to take back');
+  assert.equal(feeds().length, 0, 'nothing is left at the address of the link that ended');
+  assert.equal(db.prepare('SELECT feed_key FROM ms_screens WHERE id=?').get(sc.id).feed_key, null);
+});

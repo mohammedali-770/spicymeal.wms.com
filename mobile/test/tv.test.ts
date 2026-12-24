@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_SAVED, TvEngine, TvError, checkFeed, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
+import { EMPTY_SAVED, TvEngine, TvError, checkFeed, downloadError, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
 import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
 
 const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
@@ -418,4 +418,54 @@ test('tv: a request this device cannot do, or that fails, is answered so', async
   await r.run(60e3);
   assert.deepEqual(r.answers.at(-1), { id: 3, ok: false, note: 'ERROR' });
   assert.equal(r.tv.current().kind, 'playing');
+});
+
+test('tv: a download the server refused is told to the ERP; a lost connection is not', () => {
+  // the words of expo-file-system 58: Android, then the two an iPhone uses
+  const said = (text: string) => downloadError(new Error(text));
+  assert.equal(said('Unable to download a file: HTTP 404').status, 404);
+  assert.equal(said('server returned HTTP 400').status, 400);
+  assert.equal(said('response has status 503').status, 503);
+  assert.deepEqual([problemOf(said('Unable to download a file: HTTP 404')), problemOf(said('Unable to download a file: HTTP 400')), problemOf(said('response has status 500'))], ['MISSING', 'DOWNLOAD', 'DOWNLOAD']);
+  // no answer at all is no internet: nothing is reported, and the TV tries again
+  for (const lost of ['Unable to download a file: Unable to resolve host "x.supabase.co": No address associated with hostname', 'Unable to download a file: timeout', 'The Internet connection appears to be offline.', 'Unable to download a file: Download failed']) {
+    assert.equal(said(lost).offline, true, lost);
+    assert.equal(problemOf(said(lost)), '');
+  }
+  assert.equal(downloadError(null).offline, true);
+  assert.equal(said('Unable to download a file: HTTP 200').offline, true, 'only a refusal counts');
+});
+
+test('tv: a screen turned by marketing shows its one picture the new way up', async () => {
+  const one = (version: string, rotate: number) => feedOf(version, { screen: { id: 1, slot: 1, name: 'Counter', branch_name: 'Alsaif', rotate },
+    playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 8 }] } }, media: { 1: media('aaaaaaaa1') } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: one('v1', 0) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = one('v1', 0);
+  await r.tv.start(); await r.settle();
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.rotate, 0);
+  const turn = r.tv.view.kind === 'playing' ? r.tv.view.turn : 0;
+  await r.run(30e3);
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.turn, turn, 'the same picture is not started over while nothing changes');
+  r.state.serverFeed = one('v2', 90);
+  await r.run(6 * 60e3);
+  assert.equal(r.state.saved?.feed?.version, 'v2');
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.rotate, 90);
+  r.tv.stop();
+});
+
+test('tv: unlinked on the TV and linked again, it fetches its files again before it plays', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  await r.tv.leave();
+  assert.equal(r.disk.size, 0);
+  r.calls.length = 0;
+  r.state.linkAfter = 1;
+  await r.tv.start(); await r.run(10e3);
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('fetch')), ['fetch aaaaaaaa1 1', 'fetch bbbbbbbb2 1']);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.uri, 'file:///tv/aaaaaaaa1');
+  r.tv.stop();
 });
