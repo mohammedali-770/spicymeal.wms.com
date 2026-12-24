@@ -148,13 +148,13 @@ async function MenuScreensMine(main) {
 
 async function MenuScreens(main, p, q) {
   const tab = MS_TABS.some(([k]) => k === q.tab) ? q.tab : 'screens';
-  const tabs = `<div class="seg no-print">${MS_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/menu-screens?tab=${k}">${l}</a>`).join('')}</div>`;
-  const top = (sub) => head('Menu Screens', sub) + tabs;
+  const tabs = `<div class="seg no-print" style="margin-bottom:14px">${MS_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/menu-screens?tab=${k}">${l}</a>`).join('')}</div>`;
+  const top = (sub, actions) => head('Menu Screens', sub, actions) + tabs;
   if (tab === 'playlists') return msPlaylists(main, top('A playlist is the pictures and videos a screen plays, in order, again and again. Pictures show for the seconds you choose; videos play to the end.'));
   if (tab === 'campaigns') return msCampaigns(main, top('A campaign plays a playlist on many screens for some days, for example a Ramadan offer. While it runs it plays instead of what the screens usually play, and stops by itself after its last day.'));
   if (tab === 'groups') return msGroups(main, top('A group is a set of screens with a name, for example the screens of one city. Use it to choose many screens with one click and to aim a campaign.'));
   if (tab === 'files') return msFiles(main, top('Upload the menu pictures and videos here once, then put them in playlists. Make them the size of the TV: 1920 × 1080, or 1080 × 1920 for a screen standing up.'));
-  if (tab === 'plays') return msPlays(main, top('What the screens showed: which picture or video, on which screens, how many times and for how long.'), q);
+  if (tab === 'plays') return msPlays(main, top('What the screens showed: which picture or video, on which screens, how many times and for how long.', '<button class="btn" id="ms-xlsx">Excel</button>'), q);
   return msScreens(main, top('The two TV screens in each branch. Choose what each one plays and at which times; a screen picks up a change within a minute.'));
 }
 
@@ -205,7 +205,7 @@ async function msScreens(main, top) {
   // the urgent messages that show now, above the screens: they go ahead of everything, so they are not to be missed
   const cut = (x) => (x.length > 140 ? `${x.slice(0, 140)}…` : x);
   const urgentRows = urgent.showing.map((u) => `<tr><td>${u.kind === 'TEXT' ? `<b data-noi18n>${esc(u.title || cut(u.body || ''))}</b>${u.title && u.body ? `<div class="muted" data-noi18n>${esc(cut(u.body))}</div>` : ''}`
-      : `<b data-noi18n>${esc((u.kind === 'MEDIA' ? u.media_title : u.playlist_name) || '')}</b><div class="muted">${u.kind === 'MEDIA' ? 'Picture' : 'Playlist'}</div>`}</td>
+      : `<b data-noi18n>${esc((u.kind === 'MEDIA' ? u.media_title : u.playlist_name) || '')}</b><div class="muted">${u.kind === 'MEDIA' ? msPicture() : 'Playlist'}</div>`}</td>
     <td>${u.everywhere ? `${say('Every screen', 'كل الشاشات')}<div class="muted"><span>Screens</span>: <span data-noi18n>${u.screens}</span></div>` : msWhichScreens(u.screen_ids, byId)}</td>
     <td data-noi18n>${msUntil(u.ends_at)}</td><td data-noi18n>${esc(u.by_name || '')}</td>
     <td class="no-print" style="white-space:nowrap"><button class="btn" data-ustop="${u.id}">Stop now</button></td></tr>`).join('');
@@ -607,7 +607,7 @@ async function msFiles(main, top) {
   const card = (m) => `<div class="card" style="width:230px;overflow:hidden">
     <div style="aspect-ratio:16/9;overflow:hidden;background:#111;display:grid;grid-template-rows:100%;place-items:center;color:#fff">${m.kind === 'IMAGE' ? `<img data-thumb="${m.id}" alt="" style="width:100%;height:100%;object-fit:contain">` : `<button class="btn" data-play="${m.id}">▶ <span>Play</span></button>`}</div>
     <div class="card-b"><b data-noi18n style="word-break:break-word">${esc(m.title)}</b>
-      <div class="muted"><span>${m.kind === 'VIDEO' ? 'Video' : m.slide ? 'Text slide' : 'Picture'}</span> · <span data-noi18n>${msMB(m.size)}</span> · <span>Playlists using it</span>: <span data-noi18n>${m.playlists}</span></div>
+      <div class="muted"><span>${m.kind === 'VIDEO' ? 'Video' : m.slide ? 'Text slide' : msPicture()}</span> · <span data-noi18n>${msMB(m.size)}</span> · <span>Playlists using it</span>: <span data-noi18n>${m.playlists}</span></div>
       <div class="row no-print" style="margin-top:6px">${m.slide ? `<button class="btn" data-slide="${m.id}">Edit</button>` : ''}<button class="btn" data-ren="${m.id}">Rename</button><button class="btn" data-rm="${m.id}">Remove</button></div></div></div>`;
   main.innerHTML = top + `<div class="stack">
     <div class="row no-print"><div class="muted" id="ms-up-say"></div><div class="grow"></div>
@@ -661,17 +661,18 @@ async function msFiles(main, top) {
 
 // ───────────────────────── play log ─────────────────────────
 const MS_BY = { file: 'Picture or video', why: 'Campaign or message', screen: 'Screen', day: 'Day' };
-const MS_KIND = { IMAGE: 'Picture', VIDEO: 'Video', SLIDE: 'Text slide', TEXT: 'Urgent message' };
-const msHours = (s) => { const m = s > 0 ? Math.max(1, Math.round(s / 60)) : 0; return `${n0(Math.floor(m / 60))}:${String(m % 60).padStart(2, '0')}`; };
+const msPicture = () => say('Picture', 'صورة'); // the kind of a file, not "the picture"
+const msKind = (k) => ({ IMAGE: msPicture(), VIDEO: 'Video', SLIDE: 'Text slide', TEXT: 'Urgent message' }[k]);
+const msHours = (s) => { const m = s > 0 ? Math.max(1, Math.round(s / 60)) : 0; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 const msPlayedCells = (r) => `<td class="num" data-noi18n>${n0(r.plays)}</td><td class="num" data-noi18n>${msHours(r.seconds)}</td>`;
-const msPlayedHead = '<th class="num">Times shown</th><th class="num">Time on screen<div class="muted">hours:minutes</div></th>';
+const msPlayedHead = '<th class="num">Times shown</th><th class="num">Time on screen (hours:minutes)</th>';
 // what a line stands for: a file, a reason, a screen or a day
 function msPlayedWhat(r, by) {
   if (by === 'screen') return `<b data-noi18n>${esc(r.branch_name)}</b><div class="muted"><span>Screen</span> <span data-noi18n>${r.slot}${r.name ? ` · ${esc(r.name)}` : ''}</span></div>`;
   if (by === 'day') return `<b data-noi18n>${fmtDate(r.day)}</b>`;
-  if (by === 'file') return `<b data-noi18n style="word-break:break-word">${esc(r.name || '—')}</b><div class="muted">${MS_KIND[r.kind]}</div>`;
+  if (by === 'file') return `<b data-noi18n style="word-break:break-word">${esc(r.name || '—')}</b><div class="muted">${msKind(r.kind)}</div>`;
   if (r.kind === 'USUAL') return '<b>The usual playlists and time slots</b>';
-  return `${r.name ? `<b data-noi18n>${esc(r.name)}</b>` : `<b>${r.kind === 'CAMPAIGN' ? 'A deleted campaign' : 'A message'}</b>`}<div class="muted">${r.kind === 'CAMPAIGN' ? 'Campaign' : 'Urgent message'}</div>`;
+  return `${r.name ? `<b data-noi18n>${esc(r.name)}</b>` : `<b>${r.kind === 'CAMPAIGN' ? 'A deleted campaign' : 'A message'}</b>`}<div class="muted">${r.kind === 'CAMPAIGN' ? say('Campaign', 'حملة') : 'Urgent message'}</div>`;
 }
 
 async function msPlays(main, top, q) {
@@ -686,30 +687,30 @@ async function msPlays(main, top, q) {
   })]);
   const silent = (x) => by === 'screen' && !x.plays;
   const wide = by === 'file' || by === 'why' || by === 'day';
-  const rows = r.rows.map((x, i) => `<tr class="${silent(x) ? 'dim' : ''}"><td>${msPlayedWhat(x, by)}</td>${wide ? `<td class="num" data-noi18n>${n0(x.screens)}</td>` : ''}${msPlayedCells(x)}
-    <td>${silent(x) ? 'Nothing was reported' : `<span data-noi18n>${fmtTime(x.last_at)}</span>`}</td>
-    <td class="no-print">${silent(x) ? '' : `<button class="btn" data-more="${i}">Details</button>`}</td></tr>`).join('');
+  const rows = r.rows.map((x, i) => `<tr class="${silent(x) ? 'dim' : ''}"><td>${msPlayedWhat(x, by)}${silent(x) ? '<div class="muted">Nothing was reported</div>' : ''}</td>${wide ? `<td class="num" data-noi18n>${n0(x.screens)}</td>` : ''}${msPlayedCells(x)}
+    <td data-noi18n>${silent(x) ? '—' : fmtTime(x.last_at)}</td>
+    <td class="no-print" style="white-space:nowrap">${silent(x) ? '' : `<button class="btn" data-more="${i}">Details</button>`}</td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
     ${filterForm('ms-pf', `<input type="hidden" name="tab" value="plays"><label class="f">From<input class="input" type="date" name="from" value="${esc(f.from)}" required></label>
       <label class="f">To<input class="input" type="date" name="to" value="${esc(f.to)}" max="${state.me.today}" required></label>
       <label class="f">Branch<select class="input" name="branch_id">${opt('', 'All branches', f.branch_id)}${o.branches.map((b) => opt(b.id, b.branch_name, f.branch_id)).join('')}</select></label>
-      <label class="f">Show by<select class="input" name="by">${Object.entries(MS_BY).map(([k, l]) => opt(k, l, by)).join('')}</select></label>`)}
+      <label class="f">Group by<select class="input" name="by">${Object.entries(MS_BY).map(([k, l]) => opt(k, l, by)).join('')}</select></label>`)}
     ${refused ? `<div class="note bad">${esc(refused)}</div></div>` : `<div class="tiles">
       <div class="card tile"><div class="v" data-noi18n>${n0(r.total.plays)}</div><div class="l">Times shown</div></div>
       <div class="card tile"><div class="v" data-noi18n>${msHours(r.total.seconds)}</div><div class="l">Time on screen (hours:minutes)</div></div>
       <div class="card tile"><div class="v" data-noi18n>${n0(r.total.screens)}</div><div class="l">Screens that reported</div></div></div>
-    <div class="row no-print"><div class="grow"></div><button class="btn" id="ms-xlsx" ${r.total.plays ? '' : 'disabled'}>Excel</button></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>${MS_BY[by]}</th>${wide ? '<th class="num">Screens</th>' : ''}${msPlayedHead}<th>Last shown</th><th class="no-print"></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${wide ? 6 : 5}" class="empty">Nothing was reported for these days</td></tr>`}</tbody></table></div></div>
     <div class="note">Every TV counts by itself and reports about every 15 minutes. A TV without internet sends the rest when it is back. The log says what the player showed; it cannot tell whether the TV itself was switched off. It is kept for 13 months.</div></div>`}`;
   onFilter(main, 'ms-pf', '#/menu-screens');
+  $('#ms-xlsx').disabled = !r.total.plays;
   if (refused) return;
   main.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => busy(b, () => msPlayedMore(r.rows[Number(b.dataset.more)], by, f))));
   $('#ms-xlsx').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const d = await GET(`/api/menu-screens/plays/detail?${qs(f)}`);
     const min = (s) => Math.round(s / 6) / 10;
     XLSX.download(`play-log-${f.from}-${f.to}`, [{ name: tr('Play log'), header: ['Day', 'Branch', 'Screen', 'Screen name', 'Picture or video', 'Playlist', 'Campaign', 'Urgent message', 'Times shown', 'Minutes on screen', 'First shown', 'Last shown'].map((h) => tr(h)),
-      rows: d.rows.map((x) => [fmtDate(x.day), x.branch_name, x.slot, x.screen_name, x.file, x.playlist, x.campaign, x.urgent, x.plays, min(x.seconds), x.first_at ? fmtTime(x.first_at) : '', x.last_at ? fmtTime(x.last_at) : '']) }]);
+      rows: d.rows.map((x) => [x.day, x.branch_name, x.slot, x.screen_name, x.file, x.playlist, x.campaign, x.urgent, x.plays, min(x.seconds), x.first_at ? fmtTime(x.first_at) : '', x.last_at ? fmtTime(x.last_at) : '']) }]);
   }));
 }
 
