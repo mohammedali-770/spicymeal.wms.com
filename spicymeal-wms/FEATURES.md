@@ -380,6 +380,13 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
+- **Public information pages.** On the AI knowledge page Marketing (or the administrator) also writes five pages customers can open
+  without signing in: offers, working hours, how to order, the menu and where the meat comes from, each in Arabic and English.
+  Every page has its own link, `/info/offers`, `/info/hours`, `/info/order`, `/info/menu` and `/info/sources` (`/info` lists
+  them), to put behind an Instagram highlight, a QR code or a message. A page is hidden until "Show this page to customers" is
+  switched on. The offers, hours and menu pages can also show the list the ERP already keeps (running offers, branch hours, the
+  menu with prices). The AI is given the same text as the customer reads, with the page's link, so the two never disagree.
+  Every change is logged with the text as it was before. The AI gives the link only when `PUBLIC_URL` is set on the server.
 - **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
   payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
   (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
@@ -452,6 +459,17 @@ Marketing → Menu Screens.
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
   repeats: who is paid, how often, fixed or variable, amount and cost center.
+- **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
+  or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
+  name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
+  Uploaded by the accountant, each payment waits for the CFO as usual.
+- **Rent spread over its months.** A payment that covers more than one month can be spread: the bill enters the books as a
+  prepaid expense and each month's profit carries its own share, booked at the month's end. New payments of this kind start
+  ticked; payments that were already here stay as they were. What was already paid when the books started is entered on the
+  payment, with the date it is paid up to, and becomes a cost the same way.
+- **VAT inside rents and bills.** A recurring payment can be marked as including VAT. The full amount stays a cost until
+  the tax invoice is recorded on the due payment (its number, date, VAT and the seller's VAT number). The VAT then goes to
+  the VAT return as a purchase, and only the amount without VAT is a cost.
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
 - **Invoices and duplicate warnings.** A repeated invoice number or a repeated payment is stopped. Only the CFO
@@ -464,6 +482,8 @@ Marketing → Menu Screens.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
+  Many can be added at once from an Excel file, each with its books account: that of its main category, one of its own,
+  or an account already in the chart of accounts.
 - **Bank Statement.**
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
   - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
@@ -480,6 +500,8 @@ Marketing → Menu Screens.
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
   number or IBAN) is never added until the accountant says which one it is. Empty cells never erase what is saved.
+- **Payment terms.** A supplier is paid a number of days after the delivery, or on a day of the next month (the 20th, or
+  the start of the month). Due dates in the Payables Calendar and in new payment requests follow it.
 - **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
   at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
   requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
@@ -599,15 +621,44 @@ Marketing → Menu Screens.
   Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
   If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
-- **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+- **Screens:** Overview, Sales, Branches, Products, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
   and Arabic.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
   resolved, dismissed) stays with the alert from night to night.
+- **Losses** (voids, refunds and free orders): cancelled orders, refund records and zero-total orders (paid with a total of
+  zero after discounts, so given free; valued at the menu value with VAT) per branch and per till or call-center user, with the list of every
+  zero-total order. A user is marked when their share of the branch's cancelled, refunded and zero-total orders is at least twice their
+  share of its orders; the screen says a mark is a reason to look, not evidence of misuse. Everything on the screen is worked
+  out by the ERP from the orders it already keeps; nothing more is read from LazyWait for it. Two alerts: more zero-total
+  orders than usual at a branch, and most of a branch's cancelled, refunded and zero-total orders on one user (the alert
+  does not name the user).
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
+
+## Tills & Licences, CFO and administrator
+
+- **A daily look at the ERP's own tills**, so that what needs attention is seen before it stops a branch. Everything on it
+  is the ERP's own data: the tills of Branch POS, the e-invoices they send to ZATCA, and a licence list the administrator
+  types. Nothing is read from another system for it.
+- **To look at** lists what is wrong now, urgent first: a branch where every till that sold in the last 30 days has not
+  reached the ERP for 2 days, a single such till that has not for 3 days, e-invoices ZATCA rejected or that failed after
+  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), and a licence ending within 30 days
+  (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
+  that have not sold lately are never listed.
+- **Told once.** The administrator and the CFO get one notification for each new line, and again when a warning becomes
+  urgent. The check runs every hour and after every change to the licence list.
+- **Tills** by branch: last time the till reached the ERP, last real sale, its link to ZATCA, and its
+  state (in use, quiet, not in use, no iPad linked, training). Tills are added, linked and switched off in Branch POS.
+- **E-invoices** per branch for the last seven days (reported, reported with warnings, waiting, waiting over 24 hours,
+  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
+  on the ZATCA tab.
+- **Licences and subscriptions are typed by the administrator**: name, last day and a note on what stops when it ends. A
+  licence taken off the list stays in the database. Every change is in the audit log.
+- Tables: `sys_licences`, `sys_watch_issues`. Other screens can read the open lines with `openIssues()` in
+  `src/tillwatch.js`.
 
 ## Branch POS (test system), administrator, CFO and accountants
 
@@ -1039,7 +1090,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
-- Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
+- Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.

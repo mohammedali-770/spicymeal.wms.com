@@ -341,7 +341,7 @@ H("requests/new", "ACCOUNTANT", {
     ["Write a **Note to CFO** if you want, then press **Send to CFO** and confirm.","اكتب **ملاحظة للمدير المالي** إن أردت، ثم اضغط **إرسال للمدير المالي** وأكّد.","#psend"]
   ],
   tips: [
-    ["The due date starts as today plus the supplier payment terms.","يبدأ تاريخ الاستحقاق باليوم مضافًا إليه مدة السداد للمورد."],
+    ["The due date starts as today plus the supplier payment terms. For a supplier paid on a day of the next month, it comes from the first invoice you tick to fall due.","يبدأ تاريخ الاستحقاق باليوم مضافًا إليه مدة السداد للمورد. وللمورد الذي يُدفع له في يوم من الشهر التالي، يُؤخذ من أول فاتورة محددة تستحق."],
     ["The request keeps a copy of the supplier name and bank details as they were when sent.","يحتفظ الطلب بنسخة من اسم المورد وبياناته البنكية كما كانت عند الإرسال."]
   ],
 });
@@ -449,6 +449,7 @@ H("settings", "ACCOUNTANT", {
     ["Press **+ Add bank account** for each company account, or **Remove** one no longer used.","اضغط **+ إضافة حساب بنكي** لكل حساب للشركة، أو **إزالة** لحساب لم يعد مستخدمًا.","#badd"],
     ["Press **Save company details**.","اضغط **حفظ بيانات الشركة**."],
     ["Press **Add supplier**, or **Edit** on a supplier, and fill in the contact, **Payment terms (days)**, tax and bank details.","اضغط **إضافة مورد**، أو **تعديل** على مورد، واملأ بيانات التواصل و**مدة السداد (أيام)** والضريبة والبنك.","#sadd"],
+    ["If you pay a supplier on a fixed day of the next month, such as the 20th, leave the days empty and fill in **Or paid on this day of the next month (1 to 31)**.","إذا كنت تدفع للمورد في يوم ثابت من الشهر التالي، مثل يوم 20، فاترك الأيام فارغة واملأ **أو يُدفع في هذا اليوم من الشهر التالي (1 إلى 31)**."],
     ["Press **Upload Excel** to add or complete many suppliers at once.","اضغط **رفع Excel** لإضافة موردين كثيرين أو إكمال بياناتهم دفعة واحدة."]
   ],
   tips: [

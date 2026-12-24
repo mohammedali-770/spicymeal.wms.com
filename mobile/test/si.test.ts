@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketLabel, delta, exactName, filterOf, heat, hourGrid, money, num, pct, payShare, retention, scale, shareRows, siCsv, siQs, siRoute, toggleBranch } from '../src/lib/si-core.ts';
+import { bucketLabel, delta, exactName, filterOf, heat, hourGrid, money, num, pct, payShare, retention, scale, shareRows, siCsv, siQs, siRoute, toggleBranch, SI_GRAN_TABS, SI_TABS } from '../src/lib/si-core.ts';
 
 test('Sales Intelligence opens natively for the CFO and the administrator only, keeping the link’s filters', () => {
   assert.deepEqual(siRoute('#/sales-intel', 'CFO'), { pathname: '/si', params: {} });
   assert.deepEqual(siRoute('#/sales-intel?tab=branches&focus=LW-1&preset=p_7', 'ADMIN'), { pathname: '/si', params: { tab: 'branches', focus: 'LW-1', preset: 'p_7' } });
   assert.equal(siRoute('#/sales-intel', 'ACCOUNTANT'), null);
   assert.equal(siRoute('#/sales', 'CFO'), null);
+  // the Losses tab sits after Discounts, as on the website, and takes the by day / week / month choice
+  assert.deepEqual(siRoute('#/sales-intel?tab=losses&preset=p_30', 'CFO'), { pathname: '/si', params: { tab: 'losses', preset: 'p_30' } });
+  assert.equal(SI_TABS.findIndex(([k]) => k === 'losses'), SI_TABS.findIndex(([k]) => k === 'discounts') + 1);
+  assert.ok(SI_GRAN_TABS.includes('losses'));
 });
 
 test('the query sends custom dates only with the custom preset, like the website', () => {

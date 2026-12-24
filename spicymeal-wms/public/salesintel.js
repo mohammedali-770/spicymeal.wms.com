@@ -11,13 +11,13 @@
    CSV files: UTF-8 with a BOM, headers in the screen's language, raw numbers (SAR with 2 decimals, rates as fractions),
    and the period in every file name. "Print / A4" prints the section on screen, with its own heading. */
 
-const SI_TABS = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['discounts', 'Discounts'], ['delivery', 'Delivery'],
+const SI_TABS = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['discounts', 'Discounts'], ['losses', 'Losses'], ['delivery', 'Delivery'],
   ['customers', 'Customers'], ['orders', 'Orders'], ['payments', 'Payments'], ['alerts', 'Alerts'], ['quality', 'Data quality']];
 const SI_PRESETS = [['p_last_day', 'Last complete day'], ['p_7', 'Last 7 days'], ['p_30', 'Last 30 days'], ['p_mtd', 'Month to date'], ['p_last_month', 'Last month'],
   ['p_90', 'Last 90 days'], ['p_ytd', 'Year to date'], ['p_12m', 'Last 12 months'], ['p_all', 'All history'], ['p_custom', 'Custom dates']];
 const SI_CMP = [['c_prev', 'The period before'], ['c_yoy', 'Same days last year'], ['c_none', 'No comparison']];
 const SI_GRAN = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
-const SI_GRAN_TABS = ['sales', 'discounts', 'orders'];
+const SI_GRAN_TABS = ['sales', 'discounts', 'losses', 'orders'];
 const SI_KEEP = ['preset', 'from', 'to', 'compare', 'gran', 'branches'];
 const SI_WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 let siMeta = null;
@@ -247,7 +247,7 @@ async function SalesIntel(main, _p, q) {
     main.innerHTML = top + `<div class="empty">No LazyWait orders yet. Bring in the archive or wait for the first sync (see Data quality).</div>`;
     return siWirePage(main, tab);
   }
-  const fn = { overview: siOverview, sales: siSales, branches: siBranches, products: siProducts, discounts: siDiscounts, delivery: siDelivery,
+  const fn = { overview: siOverview, sales: siSales, branches: siBranches, products: siProducts, discounts: siDiscounts, losses: siLosses, delivery: siDelivery,
     customers: siCustomers, orders: siOrders, payments: siPayments, alerts: siAlerts, quality: siQuality }[tab];
   const out = await fn(q, tab);
   siState.period = out.period || null;
@@ -451,6 +451,33 @@ async function siDiscounts(q) {
       ${siTable('si-t-du', [{ k: 'cashier', l: 'User (as recorded)', t: 'name' }, { k: 'lw_branch', l: 'Branch', t: 'branch' }, { k: 'paid', l: 'Paid orders', t: 'n' }, { k: 'discounted', l: 'Discounted orders', t: 'n' }, { k: 'disc_incl_h', l: 'Discounts incl. VAT (SAR)', t: 'sar' }, { k: 'pct_discounted', l: 'Share discounted', t: 'pct' }], r.by_user, { name: 'discounts_by_user', empty: 'No user names read for this period (they come with the order detail).' })}`, 'Paid orders only')}
     <div class="note"><span>Discount names are not part of the LazyWait order data the ERP reads, so they are not shown.</span></div>`;
   return { period: P, html, after: (main) => siTrend($('#si-dtrend', main), P, r.trend, r.trend_prev, { key: 'disc_incl_h', name: 'Discounts incl. VAT', label: 'Discounts' }) };
+}
+
+// ── Losses: cancelled orders, refunds and zero-total (free) orders ──
+async function siLosses(q) {
+  const r = await siApi('losses', q);
+  const P = r.period, k = r.kpis, c = k.cur;
+  const html = `<div class="tiles si-tiles">
+      ${siTile('Cancelled, refunded and zero-total orders', siN(c.loss_n), siVs(k, 'loss_n', siN, { invert: true }))}
+      ${siTile('Value of these orders (SAR)', siSar(c.loss_h), siVs(k, 'loss_h', siSar, { invert: true }))}
+      ${siTile('Share of all orders', siP(c.loss_rate), siVs(k, 'loss_rate', siP, { pp: true, invert: true }))}
+      ${siTile('Cancelled orders', siN(c.cancel_n), `${siSar(c.cancel_h)} <span>SAR</span> ${siDelta(c.cancel_n, k.prev?.cancel_n, { invert: true })}`)}
+      ${siTile('Refund records', siN(c.refund_n), `${siSar(c.refund_h)} <span>SAR</span> ${siDelta(c.refund_n, k.prev?.refund_n, { invert: true })}`)}
+      ${siTile('Zero-total orders', siN(c.free_n), `${siSar(c.free_h)} <span>SAR</span> ${siDelta(c.free_n, k.prev?.free_n, { invert: true })}`, false, 'Paid orders with a total of zero after discounts: given free. Their value is the menu value including VAT.')}</div>
+    ${siCard('Trend: cancelled and refunded value', '<div id="si-ltrend"></div>', 'Cancelled and refunded value (SAR)')}
+    ${siCard('By branch', siTable('si-t-lb', [{ k: 'lw_branch', l: 'Branch', t: 'branch' }, { k: 'paid_n', l: 'Paid orders', t: 'n' }, { k: 'cancel_n', l: 'Cancelled', t: 'n' }, { k: 'cancel_h', l: 'Cancelled value (SAR)', t: 'sar' },
+      { k: 'refund_n', l: 'Refund records', t: 'n' }, { k: 'refund_h', l: 'Refunds (SAR)', t: 'sar' }, { k: 'free_n', l: 'Zero-total orders', t: 'n' }, { k: 'free_h', l: 'Zero-total orders: menu value incl. VAT (SAR)', t: 'sar' },
+      { k: 'loss_rate', l: 'Share of all orders', t: 'pct' }, ...(P.cmp ? [{ k: 'prev_loss_rate', l: 'Share of all orders (comparison)', t: 'pct' }] : [])], r.by_branch, { name: 'losses_by_branch' }))}
+    ${siCard('By till or call-center user', `<div class="note"><span>User names as recorded in LazyWait. A user is marked when their share of the branch’s cancelled, refunded and zero-total orders is at least twice their share of its orders. A mark is a reason to look, with many possible causes (a shift leader who processes every cancellation, a till that takes the app orders); it is not evidence of misuse.</span></div>
+      ${siTable('si-t-lu', [{ k: 'cashier', l: 'User (as recorded)', t: 'name' }, { k: 'stands_out', l: 'Mark', t: 'label', v: (x) => (x.stands_out ? 'Stands out' : ''), f: (x) => (x.stands_out ? '<span class="badge">Stands out</span>' : siS(null)) },
+        { k: 'lw_branch', l: 'Branch', t: 'branch' }, { k: 'orders', l: 'Orders', t: 'n' }, { k: 'cancel_n', l: 'Cancelled', t: 'n' }, { k: 'refund_n', l: 'Refund records', t: 'n' }, { k: 'free_n', l: 'Zero-total orders', t: 'n' },
+        { k: 'loss_h', l: 'Value of these orders (SAR)', t: 'sar' }, { k: 'order_share', l: 'Share of the branch’s orders', t: 'pct' }, { k: 'loss_share', l: 'Share of the branch’s cancelled, refunded and zero-total orders', t: 'pct' }], r.by_user, { name: 'losses_by_user', empty: 'No user names read for this period (they come with the order detail).' })}
+      ${r.orders_without_user ? `<div class="muted">${siN(r.orders_without_user)} <span>of these orders have no user name yet (it comes with the order detail).</span></div>` : ''}`, 'The user on the order, as LazyWait recorded it')}
+    ${siCard('Zero-total orders', `${siTable('si-t-lf', [{ k: 'biz_date', l: 'Business day', t: 'date' }, { k: 'local_ts', l: 'Time', t: 'text', v: (o) => String(o.local_ts || '').slice(11, 16) }, { k: 'order_id', l: 'Invoice', t: 'text' }, { k: 'lw_branch', l: 'Branch', t: 'branch' },
+        { k: 'channel', l: 'Channel', t: 'label' }, { k: 'order_type_raw', l: 'Order type (as recorded)', t: 'name' }, { k: 'cashier', l: 'User (as recorded)', t: 'name' }, { k: 'disc_incl_h', l: 'Menu value incl. VAT (SAR)', t: 'sar' }], r.free_orders,
+        { name: 'zero_total_orders', empty: 'No zero-total orders in this period.', open: (o) => siOrdersDrawer(o.lw_branch, o.biz_date, { free: 1 }, tr('Zero-total orders')) })}
+      ${r.free_total > r.free_orders.length ? `<div class="muted"><span>Showing the latest</span> ${siN(r.free_orders.length)} <span>of</span> ${siN(r.free_total)}</div>` : ''}`, 'Paid orders with a total of zero after discounts: given free. Click an order for the zero-total orders of its branch that day.')}`;
+  return { period: P, html, after: (main) => siTrend($('#si-ltrend', main), P, r.trend, r.trend_prev, { key: 'lost_h', name: 'Cancelled and refunded value', label: 'Cancelled and refunded value', dayHref: siOneBranchDay(q, P) }) };
 }
 
 // ── Delivery ──

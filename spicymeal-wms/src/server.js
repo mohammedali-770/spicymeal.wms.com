@@ -32,6 +32,7 @@ const AD = require('./admin');
 const P = require('./purchasing');
 const QT = require('./quotes');
 const SPL = require('./supplierload');
+const SUL = require('./setupload');
 const BS = require('./branchstock');
 const FA = require('./factory');
 const GL = require('./ledger');
@@ -67,6 +68,7 @@ const MR = require('./mktresults');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
+const SOCP = require('./socialpages');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
@@ -91,6 +93,7 @@ const SML2 = require('./smalegal');
 const MFA = require('./mfa');
 const AV = require('./appvis');
 const POSR = require('./posreport');
+const TW = require('./tillwatch');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -690,6 +693,12 @@ route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, u
 route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
 route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
 route('GET', '/api/pos/report', POS_SEE, ({ db, user, query }) => POSR.daily(db, user, query));
+// Tills & Licences (tillwatch.js): the ERP's own tills, the e-invoices they send to ZATCA, and the licences the administrator
+// lists with the day each one ends. The administrator and the CFO read it; only the administrator changes the licence list.
+route('GET', '/api/till-watch', TILLS, ({ db, user }) => TW.overview(db, user));
+route('POST', '/api/till-watch/licences', [ADM], ({ db, user, body }) => TW.saveLicence(db, user, null, body));
+route('PUT', '/api/till-watch/licences/:id', [ADM], ({ db, user, params, body }) => TW.saveLicence(db, user, params.id, body));
+route('DELETE', '/api/till-watch/licences/:id', [ADM], ({ db, user, params }) => TW.removeLicence(db, user, params.id));
 route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
 route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
@@ -873,6 +882,7 @@ route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
 route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
 route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
 route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
+route('GET', '/api/si/losses', SI_SEE, siQ(SIM.losses));
 route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
 route('GET', '/api/si/delivery/driver', SI_SEE, siQ(SIM.driverDays));
 route('GET', '/api/si/customers', SI_SEE, siQ(SIM.customers));
@@ -1006,6 +1016,9 @@ route('GET', '/api/social/knowledge', IGR, ({ db, user }) => SOCK.knowledge(db, 
 route('POST', '/api/social/knowledge', IGR, ({ db, user, body }) => SOCK.saveEntry(db, user, null, body));
 route('PUT', '/api/social/knowledge/:id', IGR, ({ db, user, params, body }) => SOCK.saveEntry(db, user, params.id, body));
 route('POST', '/api/social/knowledge/:id/check', IGR, ({ db, user, params }) => SOCK.checkEntry(db, user, params.id));
+// the public information pages (/info/<subject>): written here, read by anyone and by the AI
+route('GET', '/api/social/pages', IGR, ({ db, user }) => SOCP.list(db, user));
+route('PUT', '/api/social/pages/:slug', IGR, ({ db, user, params, body }) => SOCP.save(db, user, params.slug, body));
 route('DELETE', '/api/social/knowledge/:id', IGR, ({ db, user, params }) => SOCK.removeEntry(db, user, params.id));
 route('GET', '/api/social/results', IGR, ({ db, user, query }) => SOCK.results(db, user, query));
 route('POST', '/api/social/results/:id/reviewed', IGR, ({ db, user, params, query }) => SOCK.reviewed(db, user, params.id, query));
@@ -1036,6 +1049,7 @@ const RSEE = [ACC, CFO, ADM];
 route('GET', '/api/expense-categories', RSEE, ({ db, user }) => RC.listCategories(db, user));
 route('POST', '/api/expense-categories', [ADM], ({ db, user, body }) => RC.saveCategory(db, user, null, body));
 route('PUT', '/api/expense-categories/:id', [ADM], ({ db, user, params, body }) => RC.saveCategory(db, user, params.id, body));
+route('POST', '/api/expense-categories/import', [ADM], ({ db, user, body }) => SUL.importCategories(db, user, body), { maxBody: 1024 * 1024 });
 route('GET', '/api/cost-centers', RSEE, ({ db, user, query }) => RC.listCostCenters(db, user, query));
 route('PUT', '/api/cost-centers/:id', [ADM], ({ db, user, params, body }) => RC.saveCostCenter(db, user, params.id, body));
 route('POST', '/api/cost-centers/import', [ADM], ({ db, user, body }) => RC.importCostCenters(db, user, body), { maxBody: 2.5e6 });
@@ -1045,6 +1059,7 @@ route('GET', '/api/recurring', RSEE, ({ db, user, query }) => RC.listRecurring(d
 route('GET', '/api/recurring/options', RSEE, ({ db, user }) => RC.recurringOptions(db, user));
 route('PUT', '/api/recurring/settings', [ADM], ({ db, user, body }) => RC.setHorizon(db, user, body));
 route('POST', '/api/recurring', FIN, ({ db, user, body }) => RC.createRecurring(db, user, body));
+route('POST', '/api/recurring/import', FIN, ({ db, user, body }) => SUL.importRecurring(db, user, body), { maxBody: 1024 * 1024 });
 route('GET', '/api/recurring/:id', RSEE, ({ db, user, params }) => { const d = RC.getRecurring(db, user, params.id); d.allocation_template = AL.templateOf(db, d.id); return d; });
 route('PUT', '/api/recurring/:id/allocation', FIN, ({ db, user, params, body }) => AL.setTemplate(db, user, params.id, body));
 route('PUT', '/api/recurring/:id', FIN, ({ db, user, params, body }) => RC.updateRecurring(db, user, params.id, body));
@@ -1396,7 +1411,9 @@ function createServer({ dbFile, timers = true }) {
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
-    try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); } };
+    try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
+    // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
+    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
@@ -1483,6 +1500,12 @@ function createServer({ dbFile, timers = true }) {
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+      // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
+      const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);
+      if (info) {
+        try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
+        catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      }
       try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
     const send = (status, data) => {
