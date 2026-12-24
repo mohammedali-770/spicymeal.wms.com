@@ -1449,6 +1449,10 @@ function createServer({ dbFile, timers = true }) {
       }
       try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
+    // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
+    try { if (LWA.watch(db)) changes += 1; } catch (e) { console.error('LazyWait check failed:', e.message); }
+    try { if (SIA.tellMorning(db)) changes += 1; } catch (e) { console.error('Morning sales alerts failed:', e.message); }
+    try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { console.error('Review reminder failed:', e.message); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
     await crmAfterNight();

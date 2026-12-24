@@ -31,7 +31,7 @@ const maskPhone = (p) => (p ? `+${String(p).slice(0, 5)}•••${String(p).sli
 
 /* ---------- settings ---------- */
 const KEY = 'social.settings';
-const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '', ai_lookups: false, ai_intake: true, duty_from: '', duty_to: '' };
+const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '', ai_lookups: false, ai_intake: true, ai_reviews: true, duty_from: '', duty_to: '' };
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 function settings(db) {
   try { return { ...DEFAULTS, ...JSON.parse(db.prepare('SELECT value FROM app_meta WHERE key=?').get(KEY)?.value || '{}') }; } catch { return { ...DEFAULTS }; }
@@ -41,11 +41,20 @@ function aiMode(db) {
   const s = settings(db);
   return s.ai_mode !== 'OFF' && require('./ai').usable(db, 'social') ? s.ai_mode : 'OFF';
 }
+/**
+ * What the AI does with one conversation. A Google review is never answered by the AI alone: it writes a draft and Marketing approves
+ * it (Ahmed, 24 Dec 2026). That works with the chats switched off too; its own switch is ai_reviews.
+ */
+function modeOf(db, t) {
+  if (t.kind !== 'REVIEW') return aiMode(db);
+  return settings(db).ai_reviews && require('./ai').usable(db, 'social') ? 'DRAFT' : 'OFF';
+}
 function saveSettings(db, user, b = {}) {
   must(user);
   const s = settings(db), next = { ...s };
-  if (b.wa_on != null || b.ai_mode != null || b.ai_lookups != null || b.ai_intake != null || b.duty_from != null || b.duty_to != null) admOnly(user);
+  if (b.wa_on != null || b.ai_mode != null || b.ai_lookups != null || b.ai_intake != null || b.ai_reviews != null || b.duty_from != null || b.duty_to != null) admOnly(user);
   if (b.ai_intake != null) next.ai_intake = b.ai_intake === true;
+  if (b.ai_reviews != null) next.ai_reviews = b.ai_reviews === true;
   if (b.duty_from != null || b.duty_to != null) {
     next.duty_from = String(b.duty_from ?? s.duty_from).trim(); next.duty_to = String(b.duty_to ?? s.duty_to).trim();
     if (!next.duty_from !== !next.duty_to) throw bad('Give both hours, from and to, or leave both empty');
@@ -63,6 +72,7 @@ function saveSettings(db, user, b = {}) {
   if (next.ai_facts !== s.ai_facts) said.push('facts for the AI changed');
   if (next.ai_lookups !== s.ai_lookups) said.push(`AI look-ups of orders and points on WhatsApp ${next.ai_lookups ? 'on' : 'off'}`);
   if (next.ai_intake !== s.ai_intake) said.push(`AI asks for the details of a complaint ${next.ai_intake ? 'on' : 'off'}`);
+  if (next.ai_reviews !== s.ai_reviews) said.push(`AI drafts for Google reviews ${next.ai_reviews ? 'on' : 'off'}`);
   if (next.duty_from !== s.duty_from || next.duty_to !== s.duty_to) said.push(next.duty_from ? `a colleague answers from ${next.duty_from} to ${next.duty_to}` : 'answering hours removed');
   if (said.length) audit(db, user, 'SOCIAL_SETTINGS', 'social', null, `Customer Inbox: ${said.join('; ')}`);
   return connections(db, user);
@@ -167,7 +177,7 @@ function settle(db, id, { made, newIn }) {
     if (t.kind === 'REVIEW' && !last.body && (t.rating || 0) >= 4) status = 'CLOSED'; // only stars, and good ones
   }
   const waiting = status === 'OPEN' && newIn > 0;
-  const mode = waiting ? aiMode(db) : 'OFF';
+  const mode = waiting ? modeOf(db, t) : 'OFF';
   db.prepare(`UPDATE social_threads SET status=?, last_in_at=?, last_out_at=?, last_at=?, preview=?, unread=? WHERE id=?`)
     .run(status, inAt, outAt, last ? last.at : t.last_at, last ? preview(last) : t.preview, waiting ? 1 : status === 'OPEN' ? t.unread : 0, id);
   if (newIn || status !== 'OPEN') {
@@ -189,6 +199,21 @@ function tellPeople(db, id) {
   const mk = N.roleUsers(db, MKT);
   N.notify(db, mk.length ? mk : N.roleUsers(db, ADM), { kind: 'REQUEST', title: t.kind === 'REVIEW' ? `A ${t.rating}-star review is waiting for a reply` : `A customer on ${where} is waiting for a reply`,
     body: t.branch_name || null, link: `#/social/${t.id}` });
+}
+
+/** Once a day, from the hour of the morning summary: Marketing hears how many Google reviews wait for a reply. Low ratings are also told at once. */
+const TOLD_REVIEWS = 'social.reviews_told';
+function tellReviews(db, at = new Date()) {
+  const local = N.internal.riyadh(at), day = local.slice(0, 10);
+  if (local.slice(11, 16) < require('./whatsapp').settings(db).digest_hour || db.prepare('SELECT 1 FROM app_meta WHERE key=? AND value>=?').get(TOLD_REVIEWS, day)) return 0;
+  return db.tx(() => {
+    if (!db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE app_meta.value<excluded.value').run(TOLD_REVIEWS, day).changes) return 0;
+    const c = db.prepare("SELECT COUNT(*) n, COUNT(ai_draft) d FROM social_threads WHERE platform='GOOGLE' AND kind='REVIEW' AND status='OPEN'").get();
+    if (!Number(c.n)) return 0;
+    const mk = N.roleUsers(db, MKT);
+    return N.notify(db, mk.length ? mk : N.roleUsers(db, ADM), { kind: 'REQUEST', title: `Google reviews waiting for a reply: ${c.n}`,
+      body: Number(c.d) ? `Answers written by the AI, ready to check and send: ${c.d}` : null, link: '#/social?view=open&platform=GOOGLE' }).length;
+  });
 }
 
 /** What the customer told the AI about a complaint: { when, what } or null. */
@@ -255,7 +280,7 @@ function thread(db, user, id) {
   const place = t.place_id ? db.prepare('SELECT title FROM social_places WHERE id=?').get(t.place_id)?.title : null;
   return { thread: { id: t.id, platform: t.platform, kind: t.kind, customer_name: t.customer_name || (t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null), phone: t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null,
     post_url: t.post_url, post_text: t.post_text, place, rating: t.rating, topic: t.topic, branch_id: t.branch_id, status: t.status, hidden: !!t.hidden, last_at: t.last_at,
-    ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold, intake: intakeOf(t) }, messages, answer: answerable(db, t), ai_mode: aiMode(db), topics: IGM.TOPICS,
+    ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold, intake: intakeOf(t) }, messages, answer: answerable(db, t), ai_mode: modeOf(db, t), topics: IGM.TOPICS,
   branches: db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all() };
 }
 function update(db, user, id, b = {}) {
@@ -271,7 +296,7 @@ function update(db, user, id, b = {}) {
     if (done) require('./socialknow').logDropped(db, t);
     if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0, intake_asks=0, intake_note=NULL WHERE id=?').run(user.id, now(), t.id);
     // handed back to the AI while the customer is still waiting: it looks at the conversation again
-    if (t.ai_hold && !f.ai_hold && f.status === 'OPEN' && aiMode(db) !== 'OFF') db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE id=?").run(t.id);
+    if (t.ai_hold && !f.ai_hold && f.status === 'OPEN' && modeOf(db, t) !== 'OFF') db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE id=?").run(t.id);
     linkTopic(db, t.id);
     if (f.status !== t.status) audit(db, user, 'SOCIAL_STATUS', 'social_threads', t.id, `${t.platform} conversation: ${t.status} → ${f.status}`);
   });
@@ -552,5 +577,5 @@ async function minute(db, { fetchImpl = globalThis.fetch, env = process.env, dea
   return changed;
 }
 
-module.exports = { settings, saveSettings, aiMode, connections, savePlace, list, thread, update, reply, hide, file, send, answerable, tellPeople, linkTopic, ingest,
+module.exports = { settings, saveSettings, aiMode, modeOf, tellReviews, connections, savePlace, list, thread, update, reply, hide, file, send, answerable, tellPeople, linkTopic, ingest,
   verifyInstagram, receiveInstagram, receiveWhatsApp, whatsappStatus, takeReviews, minute, must, admOnly };

@@ -136,7 +136,8 @@ Each person has their own login and sees only the applications and screens their
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
 - **Item suppliers.** Each item has its suppliers, with a WhatsApp number and a contact person. The first one is the usual
-  supplier and is used for suggested orders. Filled in by the managers or the administrator, one by one, from past
+  supplier and is used for suggested orders. A supplier with no WhatsApp number is asked on the Saudi mobile (05…) that
+  Accounts saved for it, until a different number is entered; landlines and foreign numbers are not assumed to be on WhatsApp. Filled in by the managers or the administrator, one by one, from past
   deliveries, or from an Excel file.
 - **Quotation requests on WhatsApp.** From a low item, the suggested orders or an empty form, the warehouse or factory
   manager picks items and presses Send; every chosen supplier gets one message with only the items they sell. Nothing goes
@@ -420,6 +421,10 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   person, photos and voice messages, an answer with a number or link that is not in our facts, and anything it is unsure of.
   At most 8 automatic answers a day in one conversation. Names and numbers of customers are not sent to it. Once a person
   answers a chat the AI stays out of it until the chat is closed or handed back.
+- **Google reviews: a draft, then Marketing approves.** The AI writes a draft answer to every Google review waiting for a reply
+  (those of the last 30 days when Google is first connected). Nothing is published until Marketing presses Reply in public, also
+  when the AI answers chats automatically. It works with the chat answers switched off too; the administrator can switch it off
+  under Connections. Each morning Marketing is told how many reviews wait and how many answers are ready. Needs AI switched on.
 - **Notices.** Marketing gets a notice when a customer needs a person, and at once for a low rating. The administrator is told
   when an account must be connected again.
 - **Connections** (administrator). Connect Instagram (Meta's Unified login) and Google with a sign-in, link each Google place to a branch, switch
@@ -446,8 +451,11 @@ Marketing → Menu Screens.
 - **Playlists.** Pictures and videos in order, played again and again. Each picture shows for 3 to 3600 seconds; a video
   plays to its end. A playlist that screens use cannot be switched off.
 - **Pictures & videos.** Upload JPEG, PNG or WebP pictures (up to 15 MB) and MP4 or WebM videos (up to 60 MB). Files are sent
-  and kept in parts of 3 MB (on Postgres in `file_store`), so large videos work on Vercel. A file no playlist uses can be removed
-  to free the space.
+  and kept in parts of 3 MB, so large videos work on Vercel. A file no playlist uses can be removed to free the space.
+- **Where the files are kept.** When the server has a file storage (`MS_STORAGE_URL` and `MS_STORAGE_KEY`, see
+  `deploy/VERCEL-SUPABASE.md`), the parts go to a private Supabase Storage bucket (`src/msstore.js`) instead of the
+  database, and the SHA-256 of every part is recorded so a player can tell a damaged download. Without it, parts stay in
+  `file_store` on Postgres as before. Each file remembers where its parts are, so files from before and after both play.
 - **On the TV** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
@@ -633,7 +641,8 @@ Marketing → Menu Screens.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
   with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
   Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
-  If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
+  If LazyWait ends the sign-in, the administrator gets a notice at once, the screens say so, and the administrator connects again. If
+  LazyWait stays connected but two hourly readings fail one after the other, the administrator is told once. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
 - **Screens:** Overview, Sales, Branches, Products, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
@@ -642,6 +651,9 @@ Marketing → Menu Screens.
   and Arabic.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
   resolved, dismissed) stays with the alert from night to night.
+- **Serious alerts every morning.** The High alerts of the day before go to the administrator and the CFO in the bell, at the
+  hour of the morning summary (07:00 unless changed in the WhatsApp settings), or as soon as the night's alerts are ready. People who switched on the morning
+  summary on WhatsApp get them there too. Resolved and dismissed alerts are left out; without a serious alert nothing is sent.
 - **Losses** (voids, refunds and free orders): cancelled orders, refund records and zero-total orders (paid with a total of
   zero after discounts, so given free; valued at the menu value with VAT) per branch and per till or call-center user, with the list of every
   zero-total order. A user is marked when their share of the branch's cancelled, refunded and zero-total orders is at least twice their
@@ -1018,6 +1030,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Show me.** Scrolls to the button or box a step talks about and makes it glow.
 - **Ask someone about this screen.** Starts a request with a link to the screen.
 - **User manual.** Every screen of your role with its steps, a search box and Print. Useful for training.
+- **Onboarding guides.** One guide per login in English and Arabic, plus a trainer guide, in
+  [`docs/onboarding/`](docs/onboarding/README.md). They are written from the same help text, to send to new staff.
+
 
 ## Administration
 

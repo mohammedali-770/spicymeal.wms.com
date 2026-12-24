@@ -212,6 +212,8 @@ async function SocialConnections(main, _p, query) {
         <div class="muted small">It reads the Spicy Meal app by the number the customer writes from, and only reads. The AI is given the order’s number, state and branch and the points, never a name, a phone number or an address.${c.app_ready ? '' : ' <b>The Spicy Meal app is not connected to the server yet, so nothing is looked up.</b>'}</div>
         <label class="switch"><input type="checkbox" name="intake" data-nodirty ${s.ai_intake ? 'checked' : ''}><span></span><b>In a private chat, let the AI ask a complaining customer for the details</b></label>
         <div class="muted small">It apologises and asks which branch, when and what went wrong, twice at most, then a person takes the complaint and decides. It never offers compensation, and it never asks under a public comment or a review.</div>
+        <label class="switch"><input type="checkbox" name="reviews" data-nodirty ${s.ai_reviews ? 'checked' : ''}><span></span><b>Write a draft answer to every Google review</b></label>
+        <div class="muted small">Marketing checks it in the Customer Inbox and presses Reply in public. A review is never answered automatically, whatever is chosen above.</div>
         <div class="f"><span>A colleague answers customers every day from</span><div class="row nowrap"><input class="input t-only" type="time" name="duty_from" data-nodirty aria-label="${esc(tr('From'))}" value="${esc(s.duty_from || '')}"><span>to</span><input class="input t-only" type="time" name="duty_to" data-nodirty aria-label="${esc(tr('To'))}" value="${esc(s.duty_to || '')}"></div></div>
         <div class="muted small">Outside these hours, a customer the AI passes to a person is told the hours instead of “as soon as possible”. Leave both empty to always say “as soon as possible”.</div>
         <div class="muted small">What customers write is sent to Claude (Anthropic) to prepare the answer, without their name or number. The privacy page says so.</div>
@@ -233,7 +235,7 @@ async function SocialConnections(main, _p, query) {
     e.preventDefault();
     const mode = fa.elements.mode.value;
     if (mode === 'AUTO' && s.ai_mode !== 'AUTO' && !(await modal({ title: 'Let the AI answer customers by itself?', body: 'Its answers go out at once, without a person reading them first. You can switch back to the trial at any time.', ok: 'Switch to automatic' }))) return;
-    busy($('button.primary', fa), async () => { await save({ ai_mode: mode, ai_lookups: fa.elements.lookups.checked, ai_intake: fa.elements.intake.checked, duty_from: fa.elements.duty_from.value, duty_to: fa.elements.duty_to.value }); toast('Saved'); router(); });
+    busy($('button.primary', fa), async () => { await save({ ai_mode: mode, ai_lookups: fa.elements.lookups.checked, ai_intake: fa.elements.intake.checked, ai_reviews: fa.elements.reviews.checked, duty_from: fa.elements.duty_from.value, duty_to: fa.elements.duty_to.value }); toast('Saved'); router(); });
   };
   main.addEventListener('click', async (e) => {
     const on = e.target.closest('[data-connect]'), off = e.target.closest('[data-off]');

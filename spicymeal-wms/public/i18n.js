@@ -5050,6 +5050,15 @@ const AR = {
   'A 3-star review is waiting for a reply': 'تقييم بثلاث نجوم بانتظار الرد',
   'A 4-star review is waiting for a reply': 'تقييم بأربع نجوم بانتظار الرد',
   'A 5-star review is waiting for a reply': 'تقييم بخمس نجوم بانتظار الرد',
+  'Google reviews waiting for a reply: {n}': 'تقييمات جوجل بانتظار الرد: {n}',
+  'Answers written by the AI, ready to check and send: {n}': 'ردود كتبها الذكاء الاصطناعي، جاهزة للمراجعة والإرسال: {n}',
+  'Write a draft answer to every Google review': 'كتابة مسودة رد على كل تقييم في جوجل',
+  'Marketing checks it in the Customer Inbox and presses Reply in public. A review is never answered automatically, whatever is chosen above.': 'يراجعها التسويق في رسائل العملاء ثم يضغط «رد علني». لا يُرد على أي تقييم تلقائيًا مهما كان الاختيار أعلاه.',
+  'LazyWait is disconnected': 'انقطع الربط مع LazyWait',
+  'New sales are not coming in. Open Settings and press Connect LazyWait.': 'لا تصل المبيعات الجديدة. افتح الإعدادات واضغط «ربط LazyWait».',
+  'LazyWait is not answering': 'LazyWait لا يستجيب',
+  'The last two hourly readings failed, so new sales are not coming in. The system keeps trying by itself.': 'فشلت آخر قراءتين (كل ساعة)، لذلك لا تصل المبيعات الجديدة. يواصل النظام المحاولة تلقائيًا.',
+  'Serious sales alerts for {n}-{n}-{n}: {n}': 'تنبيهات مبيعات مهمة ليوم {n}-{n}-{n}: {n}',
   'Instagram must be connected again': 'يجب ربط إنستغرام مجددًا',
   'Google Business Profile must be connected again': 'يجب ربط ملف الأعمال على جوجل مجددًا',
   'New messages from customers are not coming in.': 'لا تصل رسائل العملاء الجديدة.',
@@ -6453,6 +6462,14 @@ const CR_VERB_RE = '(adjust the amount of|reverse a payment on|cancel|change the
 // Lines of the change records (filled by i18n-audit.js). Read whole, before anything splits a line at a dash or a full stop.
 const AUDIT_RULES = [];
 const AR_RULES = [
+  // serious sales alerts, as the morning notice names them (src/sialerts.js)
+  [/^(.+): no sales recorded on (\S+)$/, (m) => `${look(m[1]) || m[1]}: لا توجد مبيعات مسجلة في ${m[2]}`],
+  [/^(.+): sales ([\d.]+)% below normal on (\S+)$/, (m) => `${look(m[1]) || m[1]}: المبيعات أقل من المعتاد بنسبة ${m[2]}% في ${m[3]}`],
+  [/^(.+): last 7 days ([\d.]+)% below the previous 4-week average$/, (m) => `${look(m[1]) || m[1]}: آخر 7 أيام أقل بنسبة ${m[2]}% من متوسط الأسابيع الأربعة السابقة`],
+  [/^(.+): discount rate ([\d.]+)% \(usual ([\d.]+)%\)$/, (m) => `${look(m[1]) || m[1]}: نسبة الخصم ${m[2]}% (المعتاد ${m[3]}%)`],
+  [/^(.+): (\d+) cancelled orders \(([\d.]+)%\)$/, (m) => `${look(m[1]) || m[1]}: ${m[2]} طلبات ملغاة (${m[3]}%)`],
+  [/^(.+): average order value ([+-]?\d+)% against normal$/, (m) => `${look(m[1]) || m[1]}: متوسط قيمة الطلب ${m[2]}% عن المعتاد`],
+  [/^(.+): (\d+) refunds \(usual (\d+)\)$/, (m) => `${look(m[1]) || m[1]}: ${m[2]} عمليات استرجاع (المعتاد ${m[3]})`],
   [/^Excel shortened the (.+?) \((.+)\): format that column as text and type it again$/, (m) => `اختصر إكسل ${look(m[1]) || look(m[1][0].toUpperCase() + m[1].slice(1)) || m[1]} (${m[2]}): اجعل تنسيق العمود نصًا واكتبه من جديد`],
   [/^The IBAN is not correct: (.+)$/, (m) => `الآيبان غير صحيح: ${m[1]}`],
   [/^Payment terms must be a number of days, or for example “20 of next month”: (.+)$/, (m) => `مدة السداد يجب أن تكون عدد أيام، أو مثلًا «20 من الشهر التالي»: ${m[1]}`],
