@@ -117,6 +117,7 @@ async function AdminItems(main, params, query) {
     { name: 'barcode', label: 'Barcode on the carton (optional)', value: it?.barcode, placeholder: 'Scan or type it', attrs: 'dir="ltr" autocomplete="off"' },
     { name: 'orderable', label: 'Branches can order it', options: YES_NO, value: it ? String(it.orderable) : '1' },
     ...(it ? [{ name: 'active', label: 'In use', options: YES_NO, value: String(it.active) }] : [])];
+  const saved = (msg, bad) => { state.items = null; toast(bad ? `${msg}. The picture could not be saved: ${bad}` : msg, !!bad); router(); };
   const clean = (v) => { if (v.new_category && v.new_category.trim()) v.category = v.new_category.trim(); delete v.new_category; return v; };
   main.innerHTML = head('Items', 'What the warehouse and the factory stock and supply', '<button class="btn primary" id="iadd">Add item</button>') + `<div class="stack">
     <div class="card"><div class="card-h no-print"><div class="seg">${srcs.map((s) => `<a class="${s.id === src ? 'on' : ''}" href="#/items?source=${s.id}">${esc(srcLabel(s.code, s.name))}</a>`).join('')}</div>
@@ -129,16 +130,18 @@ async function AdminItems(main, params, query) {
     <div class="card-b muted">An item’s code cannot be changed, and items are never deleted: switch one off instead so its history stays. Cost prices are set by accounts under Item Costs.</div></div></div>`;
   $('#isearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
   $('#iadd', main).onclick = async () => {
-    const v = await formModal({ title: `Add item — ${srcLabel(srcs.find((s) => s.id === src).code, '')}`, ok: 'Add item', fields: fields(null),
-      save: (v) => api('POST', '/api/admin/items', { ...clean({ ...v }), warehouse_id: src }) });
-    if (!v) return;
-    state.items = null; toast('Item added'); router();
+    const pic = itemPicField(null); let made, picErr = null;
+    const v = await formModal({ title: `Add item — ${srcLabel(srcs.find((s) => s.id === src).code, '')}`, ok: 'Add item', fields: fields(null), note: pic.html, onOpen: pic.wire,
+      save: async (v) => { made = await api('POST', '/api/admin/items', { ...clean({ ...v }), warehouse_id: src }); picErr = await pic.save(made.id).then(() => null, (e) => e.message); } }); // the item is in: a picture that fails is said, not retried as a second item
+    if (v) saved('Item added', picErr);
   };
   main.addEventListener('click', async (e) => {
     const ed = e.target.dataset.edit; if (!ed) return;
     const it = rows.find((x) => x.id === Number(ed));
-    const v = await formModal({ title: `Edit ${it.item_code}`, fields: fields(it), save: (v) => api('PUT', '/api/admin/items/' + it.id, clean({ ...v })) });
-    if (v) { state.items = null; toast('Saved'); router(); }
+    const pic = itemPicField(it);
+    const v = await formModal({ title: `Edit ${it.item_code}`, fields: fields(it), note: pic.html, onOpen: pic.wire,
+      save: async (v) => { await api('PUT', '/api/admin/items/' + it.id, clean({ ...v })); await pic.save(it.id); } });
+    if (v) saved('Saved');
   });
 }
 

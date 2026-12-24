@@ -1,6 +1,8 @@
 'use strict';
 // Business rules for SpicyMeal ERP. HTTP-agnostic: every function takes (db, user, input).
 
+const { putFile, readFile, removeFile } = require('./filestore');
+
 class AppError extends Error {
   constructor(status, message, data) { super(message); this.status = status; if (data) this.data = data; } // data: extra fields for the screen
 }
@@ -122,7 +124,7 @@ function itemsById(db) {
 }
 
 function listItems(db, { warehouse_id, orderableOnly = false } = {}) {
-  return db.prepare(`SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, orderable, reorder_level FROM items
+  return db.prepare(`SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, orderable, reorder_level, photo FROM items
     WHERE active=1 ${warehouse_id ? 'AND warehouse_id=?' : ''} ${orderableOnly ? 'AND orderable=1' : ''}
     ORDER BY warehouse_id, sort_order, item_code`).all(...(warehouse_id ? [warehouse_id] : []));
 }
@@ -136,6 +138,50 @@ function setItemUnit(db, user, itemId, { unit }) {
   db.prepare('UPDATE items SET unit=? WHERE id=?').run(u, itemId);
   if (before.unit !== u) audit(db, user, 'ITEM_UNIT', 'item', itemId, `${before.item_code} unit ${before.unit} → ${u}`);
   return { ok: true, unit: u };
+}
+
+// The item's picture, shown beside its name so branches and pickers know it by sight. One per item: a new one replaces the old.
+// The administrator sets it for every item, a warehouse or factory manager for their own.
+const MAX_ITEM_PHOTO = 1.5e6;
+function ownItemRow(db, user, itemId) {
+  return requireOwnItem(user, db.prepare('SELECT id, item_code, warehouse_id, photo FROM items WHERE id=?').get(id(itemId, 'item')));
+}
+function setItemPhoto(db, user, itemId, body) {
+  const it = ownItemRow(db, user, itemId);
+  const data = body && body.photo;
+  if (typeof data !== 'string' || !data) throw bad('Choose a picture');
+  const buf = Buffer.from(data.replace(/^data:[^,]*,/, ''), 'base64');
+  const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng = buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (!isJpeg && !isPng) throw bad('The picture must be a JPEG or PNG file');
+  if (buf.length > MAX_ITEM_PHOTO) throw new AppError(413, 'The picture is too large (at most 1.5 MB)');
+  const name = `item-${it.id}-${require('node:crypto').randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
+  return db.tx(() => {
+    const old = db.prepare('SELECT photo FROM items WHERE id=?').get(it.id).photo;
+    putFile(db, name, buf);
+    db.prepare('UPDATE items SET photo=? WHERE id=?').run(name, it.id);
+    audit(db, user, 'ITEM_PHOTO', 'item', it.id, `Item ${it.item_code}: picture ${old ? 'replaced' : 'added'}`);
+    if (old) removeFile(db, old);
+    return { ok: true, photo: name };
+  });
+}
+function removeItemPhoto(db, user, itemId) {
+  return db.tx(() => {
+    const it = ownItemRow(db, user, itemId);
+    if (!it.photo) throw notFound('This item has no picture');
+    db.prepare('UPDATE items SET photo=NULL WHERE id=?').run(it.id);
+    audit(db, user, 'ITEM_PHOTO', 'item', it.id, `Item ${it.item_code}: picture removed`);
+    removeFile(db, it.photo);
+    return { ok: true };
+  });
+}
+// Anyone who sees items may see their pictures. The address carries the picture's name (?v=…), which changes with
+// every new picture, so a phone keeps each one and does not ask for it again.
+function getItemPhoto(db, itemId) {
+  const it = db.prepare('SELECT photo FROM items WHERE id=?').get(id(itemId, 'item'));
+  const f = it?.photo && readFile(db, it.photo);
+  if (!f) throw notFound('This item has no picture');
+  return { ...f, mime: it.photo.endsWith('.png') ? 'image/png' : 'image/jpeg', keep: true };
 }
 
 // Reorder level: when stock falls to this number or below, the item needs to be ordered. null = no alert.
@@ -169,7 +215,7 @@ function inventory(db, user) {
 }
 
 function itemLedger(db, user, itemId) {
-  const item = requireOwnItem(user, db.prepare('SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, reorder_level FROM items WHERE id=?').get(id(itemId)));
+  const item = requireOwnItem(user, db.prepare('SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, reorder_level, photo FROM items WHERE id=?').get(id(itemId)));
   const rows = db.prepare(`
     SELECT t.id, t.created_at, t.transaction_type, t.quantity, t.direction, t.reference_type, t.reference_id, t.note,
            b.branch_name, u.name AS created_by_name,
@@ -203,7 +249,7 @@ function orderHeader(db, orderId) {
 
 function orderLines(db, orderId) {
   return db.prepare(`
-    SELECT oi.item_id, i.item_code, i.item_name, i.item_name_ar, i.category, i.unit, i.reorder_level,
+    SELECT oi.item_id, i.item_code, i.item_name, i.item_name_ar, i.category, i.unit, i.reorder_level, i.photo,
            oi.requested_quantity, oi.accepted_quantity,
            ri.received_quantity
     FROM order_items oi JOIN items i ON i.id=oi.item_id
@@ -737,7 +783,7 @@ function sectionRows(db, date, wh) {
     LEFT JOIN drivers d ON d.id=s.driver_id
     WHERE o.order_date=? AND ${LIVE_ORDER} ${wh ? 'AND o.warehouse_id=?' : ''}
     ORDER BY b.branch_name, w.id DESC, s.section`).all(...(wh ? [date, wh] : [date]));
-  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, oi.accepted_quantity AS quantity
+  const lineStmt = db.prepare(`SELECT i.id AS item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.photo, oi.accepted_quantity AS quantity
     FROM order_items oi JOIN items i ON i.id=oi.item_id WHERE oi.order_id=? AND i.category=? AND oi.accepted_quantity>0 ORDER BY i.sort_order`);
   for (const r of rows) {
     r.lines = lineStmt.all(r.order_id, r.section);
@@ -1537,7 +1583,7 @@ function driverProfile(db, user, driverId, range = {}) {
 module.exports = {
   money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
-  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, inventory, itemLedger,
+  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,

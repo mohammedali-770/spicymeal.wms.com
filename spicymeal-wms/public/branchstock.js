@@ -7,15 +7,17 @@ const trBadge = (s) => `<span class="badge b-${TRANSFER_STATE[s][1]}">${TRANSFER
 
 // ───────────────────────── photos ─────────────────────────
 // Phone photos are several MB: shrink to 1280px JPEG in the browser before sending.
-function shrinkPhoto(file) {
+function shrinkPhoto(file, size = 1280) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const k = Math.min(1, size / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // a see-through picture would turn black as JPEG
+      g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       resolve(c.toDataURL('image/jpeg', 0.8));
     };
@@ -49,6 +51,52 @@ async function uploadPhotos(kind, refId, photos) {
 }
 const photoStrip = (ids) => (ids && ids.length ? `<span class="thumbs">${ids.map((i) => `<a class="thumb" href="/api/photos/${i}" target="_blank" rel="noopener"><img src="/api/photos/${i}" alt="Photo" loading="lazy"></a>`).join('')}</span>` : '');
 
+// ───────────────────────── item pictures ─────────────────────────
+// Items with a picture show it small beside the name; a tap opens it large. Items without one look as before.
+const itemPicUrl = (l) => `/api/items/${l.item_id ?? l.id}/photo?v=${encodeURIComponent(l.photo)}`;
+const itemPic = (l) => (l.photo ? `<button type="button" class="item-pic no-print" data-itempic="${itemPicUrl(l)}" data-name="${esc(l.item_name)}" aria-label="Show the picture"><img src="${itemPicUrl(l)}" alt="" loading="lazy" decoding="async"></button>` : '');
+const withPic = (l, name, wrap = 'div') => (l.photo ? `<div class="with-pic">${itemPic(l)}<div>${name}</div></div>` : wrap ? `<${wrap}>${name}</${wrap}>` : name);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-itempic]'); if (!b) return;
+  e.preventDefault();
+  dialog({ title: b.dataset.name, rawTitle: true, ok: 'Close', cancel: null, body: `<img class="item-pic-big" src="${esc(b.dataset.itempic)}" alt="">` });
+});
+// The picture field of an item form: { html, wire(form), save(itemId) }. Nothing is sent until the form is saved.
+function itemPicField(it) {
+  let next; // undefined = unchanged, null = removed, text = a new picture
+  const html = `<div class="f" style="margin-bottom:12px"><span>Picture (optional)</span><div class="row" style="align-items:center;gap:12px"><span class="item-pic big" data-pic-now></span>
+    <label class="btn"><input type="file" accept="image/*" hidden data-pic-in><span data-pic-label></span></label><button type="button" class="btn ghost" data-pic-rm>Remove picture</button></div></div>`;
+  return { html,
+    wire(form, h) {
+      const draw = () => {
+        const src = next === undefined ? (it?.photo ? itemPicUrl(it) : '') : next || '';
+        $('[data-pic-now]', form).innerHTML = src ? `<img src="${esc(src)}" alt="">` : '';
+        $('[data-pic-now]', form).hidden = !src;
+        $('[data-pic-label]', form).textContent = src ? 'Change picture' : 'Choose picture';
+        $('[data-pic-rm]', form).hidden = !src;
+      };
+      $('[data-pic-in]', form).onchange = async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        try { next = await shrinkPhoto(f, 640); h.touch(); } catch { toast('That file is not a picture', true); }
+        e.target.value = ''; draw();
+      };
+      $('[data-pic-rm]', form).onclick = () => { next = it?.photo ? null : undefined; h.touch(); draw(); };
+      draw();
+    },
+    async save(itemId) {
+      if (next === undefined) return;
+      if (next) await api('PUT', `/api/items/${itemId}/photo`, { photo: next });
+      else await api('DELETE', `/api/items/${itemId}/photo`);
+    } };
+}
+// Only the picture, for the warehouse and factory managers on an item's own page.
+async function editItemPicture(it) {
+  const pic = itemPicField(it);
+  const v = await dialog({ title: `${it.item_code} · ${it.item_name}`, rawTitle: true, ok: 'Save', body: pic.html, onOpen: pic.wire, onOk: async () => { await pic.save(it.id); return true; } });
+  if (v) { state.items = null; toast('Saved'); }
+  return v;
+}
+
 // ───────────────────────── branch: stock & waste ─────────────────────────
 const stockTabs = (tab) => `<div class="seg" style="margin-bottom:14px">${[['count', 'Stock count'], ['waste', 'Waste'], ['transfers', 'Transfers'], ['usage', 'Usage']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/stock?tab=${k}">${l}</a>`).join('')}</div>`;
 
@@ -70,7 +118,7 @@ async function BranchCount(main) {
       <label class="row" style="gap:6px;font-weight:600"><input type="checkbox" id="only"> Only items I entered</label></div>
     <div class="order-list">${groups.map(([c, arr]) => `<div class="grp"><div class="cat"><span>${esc(c)}</span></div>
       ${arr.map((i) => `<div class="irow ${have.has(i.id) ? 'has' : ''}" data-id="${i.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
-        <div><div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div></div>
+        ${withPic(i, `<div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div>`)}
         <div class="stepper"><input class="qty" inputmode="numeric" pattern="[0-9]*" value="${have.has(i.id) ? have.get(i.id) : ''}" placeholder="—" aria-label="${esc(i.item_name)} quantity"></div></div>`).join('')}</div>`).join('')}
     </div></div>
     <div class="actionbar"><div class="grow" id="sum"></div><button class="btn primary lg" id="csave">${today ? 'Update today’s count' : 'Save today’s count'}</button></div>
