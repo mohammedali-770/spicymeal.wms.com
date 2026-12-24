@@ -551,3 +551,21 @@ test('tv: reading the content again, or clearing the files, says so when it did 
   await r.run(121e3);
   assert.equal(playing(r.tv.current()) === 'loading', false, 'the files come again at a later look');
 });
+
+test('tv: started in its closed hours with a file missing and no internet, the screen is black, and says it is loading when they end', async () => {
+  const f = feedOf('v1', { closed: { start_time: '11:00', end_time: '12:05' }, playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });
+  r.state.serverFeed = f; r.state.fetchFails = true;
+  const seen = new Set<string>();
+  const look = () => { const v = r.tv.current(); seen.add(v.kind === 'idle' ? v.why : v.kind); };
+  await r.tv.start(); await r.settle(); look();
+  for (let i = 0; i < 8; i += 1) { await r.run(30e3); look(); }     // until 12:04
+  assert.equal(seen.has('loading'), false, [...seen].join());
+  assert.equal(playing(r.tv.current()), 'closed');
+  await r.run(90e3);                                                // 12:05:30
+  assert.equal(playing(r.tv.current()), 'loading');
+  r.state.fetchFails = false;
+  await r.run(3 * 60e3);
+  assert.equal(playing(r.tv.current()), 'aaaaaaaa1');
+  r.tv.stop();
+});

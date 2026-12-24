@@ -422,9 +422,17 @@ export class TvEngine {
       this.drop('item');
       this.uris.clear(); this.bad.clear(); this.ready = null; this.showing = null; this.pid = undefined;
       await this.d.files.tidy([]);
-      this.show({ kind: 'idle', why: 'loading', screen: this.s.feed?.screen ?? null, done: 0, total: 0 });
+      if (this.s.feed) this.waitWith(this.s.feed, 0, 0); else this.show({ kind: 'idle', why: 'loading', screen: null, done: 0, total: 0 });
     }
     return this.loadFeed(true);
+  }
+
+  // Files are still to come: the screen says so, but in its closed hours it stays black. While nothing can play yet this
+  // is looked at again now and then, for the hours may begin or end before the files are there.
+  private waitWith(feed: TvFeed, done: number, total: number) {
+    const why = closedNow(feed, this.clock()) ? 'closed' : 'loading';
+    if (why === 'loading' || !(this.view.kind === 'idle' && this.view.why === 'closed')) this.show({ kind: 'idle', why, screen: feed.screen, done, total });
+    if (!this.ready) this.at('item', 15e3, () => { if (!this.ready && !this.off) this.waitWith(feed, done, total); });
   }
 
   // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
@@ -449,8 +457,8 @@ export class TvEngine {
       }
       this.want = { ready: all.length - missing.length, total: all.length };
       if (missing.length && token) {
-        const quiet = this.view.kind === 'playing' || (this.view.kind === 'idle' && this.view.why === 'closed'); // closed hours stay black while files come
-        const progress = (done: number) => { if (!quiet && !this.off) this.show({ kind: 'idle', why: 'loading', screen: feed.screen, done, total: missing.length }); };
+        const quiet = !!this.ready && (this.view.kind === 'playing' || (this.view.kind === 'idle' && this.view.why === 'closed')); // closed hours stay black while files come
+        const progress = (done: number) => { if (!quiet && !this.off) this.waitWith(feed, done, missing.length); };
         progress(0);
         let links: TvLinks | null = null;
         for (let i = 0; i < missing.length; i += 1) {
