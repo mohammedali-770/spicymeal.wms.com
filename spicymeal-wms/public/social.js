@@ -195,8 +195,8 @@ async function SocialConnections(main, _p, query) {
     ${SO_RESULT[query.result] ? `<div class="note ${query.result === 'ok' ? 'ok' : 'bad'}">${SO_RESULT[query.result]}</div>` : ''}
     <div class="grid2">
       <div class="card"><div class="card-h"><h3>1. Instagram</h3></div><div class="card-b stack">${accs('INSTAGRAM').map(accRow).join('')}
-        <ul class="checklist">${key('INSTAGRAM_APP_ID', 'the app’s number in Meta')}${key('INSTAGRAM_APP_SECRET', 'the app’s secret in Meta')}${key('INSTAGRAM_VERIFY_TOKEN', 'a password you choose for the message address')}</ul>
-        ${addr('Sign-in address to add in Meta', c.addresses.instagram_callback)}${addr('Message address (webhook) to add in Meta', c.addresses.instagram_webhook)}${connect('INSTAGRAM', k.INSTAGRAM_APP_ID && k.INSTAGRAM_APP_SECRET)}</div></div>
+        <ul class="checklist">${key('INSTAGRAM_APP_ID', 'the app’s number in Meta')}${key('INSTAGRAM_APP_SECRET', 'the app’s secret in Meta')}${key('INSTAGRAM_LOGIN_CONFIG_ID', 'the number of the login configuration in Meta')}${key('INSTAGRAM_VERIFY_TOKEN', 'a password you choose for the message address')}</ul>
+        ${addr('Sign-in address to add in Meta', c.addresses.instagram_callback)}${addr('Message address (webhook) to add in Meta', c.addresses.instagram_webhook)}${connect('INSTAGRAM', k.INSTAGRAM_APP_ID && k.INSTAGRAM_APP_SECRET && k.INSTAGRAM_LOGIN_CONFIG_ID)}</div></div>
       <div class="card"><div class="card-h"><h3>2. WhatsApp</h3>${s.wa_on && waReady ? '<span class="badge b-DONE">Connected</span>' : ''}</div><div class="card-b stack">
         <ul class="checklist">${key('WHATSAPP_TOKEN', 'access token from Meta')}${key('WHATSAPP_PHONE_NUMBER_ID', 'the number messages are sent from')}${key('WHATSAPP_APP_SECRET', 'lets the system trust replies')}${key('WHATSAPP_VERIFY_TOKEN', 'a password you choose for the reply address')}</ul>
         ${addr('Message address (webhook) to add in Meta', c.addresses.whatsapp_webhook)}
