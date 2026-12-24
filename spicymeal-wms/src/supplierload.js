@@ -221,7 +221,7 @@ function checkOpeningJournal(db, lines) { // called by the ledger before an open
 }
 
 // an invoice number of this supplier that is already here as a delivery: it is in the books from there
-const receiptWith = (db, supplierId, no) => db.prepare('SELECT id, invoice_no FROM supplier_receipts WHERE supplier_id=? AND invoice_no IS NOT NULL ORDER BY id').all(supplierId).find((r) => invKey(r.invoice_no) === invKey(no)) || null;
+const receiptWith = (db, supplierId, no) => db.prepare('SELECT id, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND invoice_no IS NOT NULL ORDER BY id').all(supplierId).find((r) => invKey(r.invoice_no) === invKey(no)) || null;
 const openingWith = (db, supplierId, no) => db.prepare('SELECT * FROM supplier_opening_invoices WHERE supplier_id=? AND removed_at IS NULL ORDER BY id').all(supplierId).find((r) => invKey(r.invoice_no) === invKey(no)) || null;
 
 function readInvoice(r, asAt) {
@@ -371,7 +371,7 @@ function listOpening(db, user) {
     x.invoices++; x.total_h += o.amount_h; if (o.state === 'PAID') x.paid_h += o.amount_h;
   }
   // deliveries recorded up to that day without an invoice number: one of them may be on the list too, and only a person can tell
-  const maybe = sup.size ? db.prepare(`SELECT r.supplier_id, COUNT(*) n FROM supplier_receipts r WHERE r.received_date<=? AND r.invoice_no IS NULL GROUP BY r.supplier_id`).all(asAt).filter((r) => sup.has(r.supplier_id))
+  const maybe = sup.size ? db.prepare(`SELECT r.supplier_id, COUNT(*) n FROM supplier_receipts r WHERE r.cancelled_at IS NULL AND r.received_date<=? AND r.invoice_no IS NULL GROUP BY r.supplier_id`).all(asAt).filter((r) => sup.has(r.supplier_id))
     .map((r) => ({ supplier_id: r.supplier_id, supplier_name: sup.get(r.supplier_id).supplier_name, deliveries: r.n })) : [];
   const total = rows.reduce((a, o) => a + o.amount_h, 0), paid = rows.filter((o) => o.state === 'PAID').reduce((a, o) => a + o.amount_h, 0);
   return { as_at: asAt, date_saved: !!saved, today: today(), closed: S.isLocked(db, asAt), can_edit: user.role === 'ACCOUNTANT', rows, by_supplier: [...sup.values()], maybe_twice: maybe,

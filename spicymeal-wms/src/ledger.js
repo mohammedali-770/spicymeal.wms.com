@@ -212,7 +212,7 @@ function costBook(db) {
     const l = byItem.get(r.item_id);
     if (l.length && l[l.length - 1].d === r.effective_from) l[l.length - 1].c = r.unit_cost_h; else l.push({ d: r.effective_from, c: r.unit_cost_h });
   }
-  const lastPrice = new Map(db.prepare(`SELECT ri.item_id, ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+  const lastPrice = new Map(db.prepare(`SELECT ri.item_id, ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
     WHERE ri.unit_cost_h IS NOT NULL ORDER BY r.received_date, ri.id`).all().map((r) => [r.item_id, r.unit_cost_h]));
   const missing = new Set(), fallback = new Set();
   const at = (item, d) => {
@@ -270,7 +270,7 @@ function buildStock(ctx) {
   // supplier deliveries: stock at cost price, the supplier owed the invoice price, the difference is a price difference
   const rec = new Map();
   for (const r of db.prepare(`SELECT r.id, r.received_date d, r.supplier_id, r.warehouse_id, r.invoice_no, s.supplier_name, ri.item_id, ri.quantity, ri.unit_cost_h
-      FROM supplier_receipts r JOIN supplier_receipt_items ri ON ri.receipt_id=r.id JOIN suppliers s ON s.id=r.supplier_id ORDER BY r.id, ri.id`).all()) {
+      FROM supplier_receipts r JOIN supplier_receipt_items ri ON ri.receipt_id=r.id JOIN suppliers s ON s.id=r.supplier_id WHERE r.cancelled_at IS NULL ORDER BY r.id, ri.id`).all()) {
     if (!rec.has(r.id)) rec.set(r.id, { ...r, std: 0, price: 0, unpriced: 0 });
     const x = rec.get(r.id), c = cost.at(r.item_id, r.d);
     x.std += r.quantity * c;
@@ -355,7 +355,7 @@ function buildStock(ctx) {
 
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();
-  for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id').all()) {
+  for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id WHERE b.cancelled_at IS NULL').all()) {
     if (!pb.has(r.id)) pb.set(r.id, { id: r.id, w: r.w, d: r.d, v: 0 });
     pb.get(r.id).v += r.direction * r.q * cost.at(r.item_id, r.d);
     ctx.moves.push([r.item_id, r.d, r.direction * r.q]);
@@ -392,7 +392,7 @@ const isOpeningReason = (s) => /^\s*(opening|رصيد افتتاحي)/i.test(Str
 function startMonth(db) {
   const set = meta(db, 'gl.start_month');
   if (set && isMonth(set)) return set;
-  const r = db.prepare(`SELECT MIN(d) d FROM (SELECT MIN(received_date) d FROM supplier_receipts UNION ALL SELECT MIN(order_date) FROM orders WHERE status<>'DRAFT'
+  const r = db.prepare(`SELECT MIN(d) d FROM (SELECT MIN(received_date) d FROM supplier_receipts WHERE cancelled_at IS NULL UNION ALL SELECT MIN(order_date) FROM orders WHERE status<>'DRAFT'
     UNION ALL SELECT MIN(count_date) FROM stock_counts UNION ALL SELECT MIN(count_date) FROM branch_counts UNION ALL SELECT MIN(due_date) FROM payment_occurrences)`).get();
   return r?.d ? r.d.slice(0, 7) : today().slice(0, 7);
 }
@@ -402,7 +402,7 @@ function buildBranches(ctx) {
   const bname = new Map(db.prepare('SELECT id, branch_name FROM branches').all().map((r) => [r.id, r.branch_name]));
   // waste at branches: taken out of food cost into waste, per branch per day
   const bw = new Map();
-  for (const r of db.prepare('SELECT branch_id b, waste_date d, item_id, quantity q FROM branch_waste').all()) {
+  for (const r of db.prepare('SELECT branch_id b, waste_date d, item_id, quantity q FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id)').all()) {
     const k = `${r.b}:${r.d}`;
     if (!bw.has(k)) bw.set(k, { b: r.b, d: r.d, v: 0 });
     bw.get(k).v += r.q * cost.at(r.item_id, r.d);

@@ -548,6 +548,13 @@ CREATE TABLE IF NOT EXISTS branch_waste (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_bwaste ON branch_waste(branch_id, waste_date);
+-- waste entered by mistake: the record is never changed, this takes it out of every report and the books
+CREATE TABLE IF NOT EXISTS branch_waste_cancelled (
+  waste_id INTEGER PRIMARY KEY REFERENCES branch_waste(id),
+  reason TEXT NOT NULL,
+  cancelled_by INTEGER NOT NULL REFERENCES users(id),
+  cancelled_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS branch_transfers (
   id INTEGER PRIMARY KEY,
   from_branch_id INTEGER NOT NULL REFERENCES branches(id),
@@ -2553,6 +2560,7 @@ const LATE_COLUMNS = {
     'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],   // entered by mistake: kept, but counted nowhere
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],
+  production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
