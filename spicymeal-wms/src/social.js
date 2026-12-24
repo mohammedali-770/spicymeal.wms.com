@@ -31,7 +31,8 @@ const maskPhone = (p) => (p ? `+${String(p).slice(0, 5)}•••${String(p).sli
 
 /* ---------- settings ---------- */
 const KEY = 'social.settings';
-const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '' };
+const DEFAULTS = { wa_on: false, ai_mode: 'OFF', ai_facts: '', ai_lookups: false, ai_intake: true, duty_from: '', duty_to: '' };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 function settings(db) {
   try { return { ...DEFAULTS, ...JSON.parse(db.prepare('SELECT value FROM app_meta WHERE key=?').get(KEY)?.value || '{}') }; } catch { return { ...DEFAULTS }; }
 }
@@ -43,7 +44,15 @@ function aiMode(db) {
 function saveSettings(db, user, b = {}) {
   must(user);
   const s = settings(db), next = { ...s };
-  if (b.wa_on != null || b.ai_mode != null) admOnly(user);
+  if (b.wa_on != null || b.ai_mode != null || b.ai_lookups != null || b.ai_intake != null || b.duty_from != null || b.duty_to != null) admOnly(user);
+  if (b.ai_intake != null) next.ai_intake = b.ai_intake === true;
+  if (b.duty_from != null || b.duty_to != null) {
+    next.duty_from = String(b.duty_from ?? s.duty_from).trim(); next.duty_to = String(b.duty_to ?? s.duty_to).trim();
+    if (!next.duty_from !== !next.duty_to) throw bad('Give both hours, from and to, or leave both empty');
+    if (next.duty_from && !(HHMM.test(next.duty_from) && HHMM.test(next.duty_to))) throw bad('Write the hours as 09:00 and 23:00');
+    if (next.duty_from && next.duty_from === next.duty_to) throw bad('The two hours cannot be the same');
+  }
+  if (b.ai_lookups != null) next.ai_lookups = b.ai_lookups === true;
   if (b.wa_on != null) next.wa_on = b.wa_on === true;
   if (b.ai_mode != null) { if (!['OFF', 'DRAFT', 'AUTO'].includes(b.ai_mode)) throw bad('Choose what the AI may do'); next.ai_mode = b.ai_mode; }
   if (b.ai_facts != null) { next.ai_facts = String(b.ai_facts).replace(/\r\n?/g, '\n').trim(); if (next.ai_facts.length > 6000) throw bad('The facts are too long (at most 6000 characters)'); }
@@ -52,6 +61,9 @@ function saveSettings(db, user, b = {}) {
   if (next.wa_on !== s.wa_on) said.push(`WhatsApp customer chats ${next.wa_on ? 'on' : 'off'}`);
   if (next.ai_mode !== s.ai_mode) said.push(`AI answers: ${s.ai_mode} → ${next.ai_mode}`);
   if (next.ai_facts !== s.ai_facts) said.push('facts for the AI changed');
+  if (next.ai_lookups !== s.ai_lookups) said.push(`AI look-ups of orders and points on WhatsApp ${next.ai_lookups ? 'on' : 'off'}`);
+  if (next.ai_intake !== s.ai_intake) said.push(`AI asks for the details of a complaint ${next.ai_intake ? 'on' : 'off'}`);
+  if (next.duty_from !== s.duty_from || next.duty_to !== s.duty_to) said.push(next.duty_from ? `a colleague answers from ${next.duty_from} to ${next.duty_to}` : 'answering hours removed');
   if (said.length) audit(db, user, 'SOCIAL_SETTINGS', 'social', null, `Customer Inbox: ${said.join('; ')}`);
   return connections(db, user);
 }
@@ -61,7 +73,7 @@ function connections(db, user, base = null) {
   must(user);
   const k = NET.keys(), w = require('./whatsapp').internal.env(), s = settings(db), AI = require('./ai');
   return {
-    is_admin: user.role === ADM, settings: s, ai_ready: AI.usable(db, 'social'),
+    is_admin: user.role === ADM, settings: s, ai_ready: AI.usable(db, 'social'), app_ready: require('./smaclient').configured(),
     keys: { INSTAGRAM_APP_ID: !!k.ig_id, INSTAGRAM_APP_SECRET: !!k.ig_secret, INSTAGRAM_LOGIN_CONFIG_ID: !!k.ig_config, INSTAGRAM_VERIFY_TOKEN: !!k.ig_verify, GOOGLE_BUSINESS_CLIENT_ID: !!k.gg_id, GOOGLE_BUSINESS_CLIENT_SECRET: !!k.gg_secret,
       WHATSAPP_TOKEN: !!w.token, WHATSAPP_PHONE_NUMBER_ID: !!w.phone_id, WHATSAPP_APP_SECRET: !!w.app_secret, WHATSAPP_VERIFY_TOKEN: !!w.verify_token },
     accounts: db.prepare(`SELECT a.id, a.platform, a.name, a.active, a.expires_at, a.last_ok_at, a.last_error, a.connected_at, u.name connected_by
@@ -179,6 +191,11 @@ function tellPeople(db, id) {
     body: t.branch_name || null, link: `#/social/${t.id}` });
 }
 
+/** What the customer told the AI about a complaint: { when, what } or null. */
+function intakeOf(t) {
+  try { const n = JSON.parse(t.intake_note || 'null'); return n && (n.when || n.what) ? { when: n.when || null, what: n.what || null } : null; } catch { return null; }
+}
+
 /** Marketing's complaints list and weekly check read ig_comments: a conversation with a subject has one row there, kept in step. */
 function linkTopic(db, id) {
   const t = db.prepare('SELECT * FROM social_threads WHERE id=?').get(id);
@@ -238,7 +255,7 @@ function thread(db, user, id) {
   const place = t.place_id ? db.prepare('SELECT title FROM social_places WHERE id=?').get(t.place_id)?.title : null;
   return { thread: { id: t.id, platform: t.platform, kind: t.kind, customer_name: t.customer_name || (t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null), phone: t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null,
     post_url: t.post_url, post_text: t.post_text, place, rating: t.rating, topic: t.topic, branch_id: t.branch_id, status: t.status, hidden: !!t.hidden, last_at: t.last_at,
-    ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold }, messages, answer: answerable(db, t), ai_mode: aiMode(db), topics: IGM.TOPICS,
+    ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold, intake: intakeOf(t) }, messages, answer: answerable(db, t), ai_mode: aiMode(db), topics: IGM.TOPICS,
   branches: db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all() };
 }
 function update(db, user, id, b = {}) {
@@ -251,7 +268,8 @@ function update(db, user, id, b = {}) {
     if (b.ai_hold != null) f.ai_hold = b.ai_hold ? 1 : 0;
     const done = f.status === 'CLOSED' && t.status !== 'CLOSED';
     db.prepare('UPDATE social_threads SET status=?, topic=?, branch_id=?, ai_hold=? WHERE id=?').run(f.status, f.topic, f.branch_id, done ? 0 : f.ai_hold, t.id);
-    if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0 WHERE id=?').run(user.id, now(), t.id);
+    if (done) require('./socialknow').logDropped(db, t);
+    if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0, intake_asks=0, intake_note=NULL WHERE id=?').run(user.id, now(), t.id);
     // handed back to the AI while the customer is still waiting: it looks at the conversation again
     if (t.ai_hold && !f.ai_hold && f.status === 'OPEN' && aiMode(db) !== 'OFF') db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE id=?").run(t.id);
     linkTopic(db, t.id);
@@ -274,7 +292,7 @@ function checkText(t, text) {
  * keepOpen: the customer was told that a person will answer, so the conversation goes on waiting.
  * Returns { ok, error }. What was tried is always kept in the conversation.
  */
-async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOpen = false } = {}, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOpen = false, handover = false } = {}, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
   const t0 = get(db, id), body = checkText(isPrivate ? { ...t0, kind: 'DM' } : t0, text);
   const acc = t0.account_id ? db.prepare('SELECT * FROM social_accounts WHERE id=?').get(t0.account_id) : null;
   let token = null;
@@ -291,7 +309,7 @@ async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOp
     if (!a.ok) throw conflict('More than 24 hours have passed since the customer’s last message, so the platform no longer allows a reply here.');
     if (isPrivate && !a.private_ok) throw conflict('A private reply to this comment is no longer possible (one only, within 7 days).');
     if (db.prepare("SELECT 1 FROM social_messages WHERE thread_id=? AND status='SENDING' AND at>?").get(t.id, new Date(Date.now() - 60e3).toISOString())) throw conflict('A reply is already being sent. Wait a moment.');
-    return Number(db.prepare("INSERT INTO social_messages (thread_id, direction, body, status, private_reply, by_ai, sent_by, at) VALUES (?,'OUT',?,'SENDING',?,?,?,?)").run(t.id, body, isPrivate ? 1 : 0, by ? 0 : 1, by ? by.id : null, started).lastInsertRowid);
+    return Number(db.prepare("INSERT INTO social_messages (thread_id, direction, body, status, private_reply, by_ai, handover, sent_by, at) VALUES (?,'OUT',?,'SENDING',?,?,?,?,?)").run(t.id, body, isPrivate ? 1 : 0, by ? 0 : 1, handover ? 1 : 0, by ? by.id : null, started).lastInsertRowid);
   });
   if (mid == null) return { ok: false, skipped: true };
   let r, ext = null;
@@ -313,6 +331,7 @@ async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOp
       if (!newer) db.prepare('UPDATE social_threads SET last_at=?, preview=?, unread=0, notified_at=NULL, ai_state=?, ai_draft=NULL, ai_reason=NULL WHERE id=?').run(started, preview({ body }), by ? null : 'SENT', t.id);
       if (t.topic) linkTopic(db, t.id);
       if (by) audit(db, by, 'SOCIAL_REPLY', 'social_threads', t.id, `Answered a customer on ${t.platform} (${t.kind})`);
+      if (by) require('./socialknow').logSent(db, t, body);
     } else db.prepare("UPDATE social_messages SET status='FAILED', error=? WHERE id=? AND status='SENDING'").run(error, mid);
   });
   return { ok: r.ok, error };
