@@ -445,6 +445,9 @@ Marketing → Menu Screens.
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
   Sound is off. It reloads itself once a night at 04:00 to pick up a newer player.
+- **Setup sheet and rollout.** The logins dialog prints as a setup sheet for the branch, with the website address and the
+  steps in English and Arabic. The plan for putting screens in every branch (pilot one branch, then all, what to check,
+  what goes wrong) is in `deploy/MENU-SCREENS-ROLLOUT.md`.
 
 ## Payments
 

@@ -95,6 +95,12 @@ const AR = {
   // ── Menu screens (menuscreens.js, screen.js and src/menuscreens.js) ──
   'Menu Screens': 'شاشات القائمة',
   'Menu screen': 'شاشة قائمة',
+  // the menu screen setup sheet for a branch (Marketing → Menu Screens → Add screens)
+  'For the branch (print this sheet and keep it by the TV)': 'للفرع (اطبع هذه الورقة واحتفظ بها عند التلفزيون)',
+  "Open the TV's internet browser and go to": 'افتح متصفح الإنترنت في التلفزيون وادخل إلى',
+  'Sign in with the username and password of this screen. Tick "stay signed in" if the browser asks.': 'سجّل الدخول باسم المستخدم وكلمة المرور الخاصين بهذه الشاشة. اختر «ابقَ مسجلاً» إن سأل المتصفح.',
+  'Press any button on the remote once: the menu fills the whole screen. Leave the TV on this page.': 'اضغط أي زر في جهاز التحكم مرة واحدة: تملأ القائمة الشاشة كلها. اترك التلفزيون على هذه الصفحة.',
+  'If the TV shows the sign-in page again, sign in with the same login. If it asks for a password you do not have, call marketing.': 'إذا ظهرت صفحة تسجيل الدخول من جديد سجّل الدخول بالبيانات نفسها. وإذا طُلبت كلمة مرور لا تملكها فاتصل بالتسويق.',
   // payment reminders in three steps (src/payremind.js)
   'These reminders show on the Due Payments screen and under the bell.': 'تظهر هذه التذكيرات في شاشة الدفعات المستحقة وتحت الجرس.',
   'When a payment stays unpaid': 'عندما تبقى دفعة دون سداد',
