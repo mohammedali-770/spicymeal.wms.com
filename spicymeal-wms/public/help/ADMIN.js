@@ -1284,6 +1284,23 @@ H("customers", "MARKETING ADMIN CFO", {
     ["Numbers are masked. Only the administrator and marketing can show one, and every time is logged.","الأرقام مخفية جزئيًا. فقط المدير والتسويق يمكنهم إظهار رقم، وكل مرة تُسجَّل."]
   ],
 });
+H("social", "MARKETING ADMIN", {
+  title: ["Customer Inbox","رسائل العملاء"],
+  what: ["Customers' chats, comments and reviews from Instagram, Google Maps and WhatsApp in one list. The AI prepares the simple answers, and a person answers the rest.","محادثات العملاء وتعليقاتهم وتقييماتهم من إنستغرام وخرائط جوجل وواتساب في قائمة واحدة. يُعد الذكاء الاصطناعي الردود البسيطة، ويرد الموظف على الباقي."],
+  steps: [
+    ["Open **Waiting**: the conversations that have no answer yet.","افتح **قيد الانتظار**: المحادثات التي لم يُرد عليها بعد."],
+    ["Start with **Needs a person**: complaints, low ratings, refunds, order problems, and anything the AI was not sure of. The reason is written above the reply box.","ابدأ بـ **يحتاج إلى موظف**: الشكاوى والتقييمات المنخفضة واسترجاع المبالغ ومشاكل الطلبات وكل ما لم يتأكد منه الذكاء الاصطناعي. السبب مكتوب فوق مربع الرد."],
+    ["**AI answers**: the AI wrote the answer. Read it, change it if needed, then press **Send**.","**ردود جاهزة**: كتب الذكاء الاصطناعي الرد. اقرأه وعدّله إن لزم ثم اضغط **إرسال**."],
+    ["Choose the **Subject** and the **Branch** of a complaint, so it is counted under **Marketing**, **All complaints**.","اختر **الموضوع** و**الفرع** للشكوى حتى تُحسب في **التسويق** ضمن **كل الشكاوى**."],
+    ["Answer a complaint in a comment with **Reply privately**. A comment can get one private reply, within 7 days.","رُدّ على الشكوى المكتوبة في تعليق بـ **رد خاص للعميل**. لكل تعليق رد خاص واحد خلال 7 أيام."],
+    ["Press **Close** when nothing more is needed. If the customer writes again, the conversation comes back by itself.","اضغط **إغلاق** عندما لا يلزم شيء آخر. إذا كتب العميل مجددًا عادت المحادثة وحدها."],
+    ["**Facts for the AI**: write what customers often ask about. The AI answers only from what is written there, the menu, the branches and the offers.","**معلومات للذكاء الاصطناعي**: اكتب ما يسأل عنه العملاء كثيرًا. لا يجيب الذكاء الاصطناعي إلا مما كُتب هناك ومن القائمة والفروع والعروض."]
+  ],
+  tips: [
+    ["In a chat, Instagram and WhatsApp allow a reply only within 24 hours of the customer's last message.","في المحادثات الخاصة لا يسمح إنستغرام وواتساب بالرد إلا خلال 24 ساعة من آخر رسالة للعميل."],
+    ["Everyone can read a reply to a comment or a review. Never write a customer's number or order there.","الرد على التعليق أو التقييم يقرؤه الجميع. لا تكتب فيه رقم العميل أو تفاصيل طلبه."]
+  ],
+});
 H("instagram", "MARKETING ADMIN", {
   title: ["Marketing","التسويق"],
   what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام."],
