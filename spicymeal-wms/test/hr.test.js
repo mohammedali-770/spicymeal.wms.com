@@ -11,6 +11,7 @@ const T = require('../src/hrtime');
 const P = require('../src/hrpay');
 const GL = require('../src/ledger');
 const { hashPassword } = require('../src/crypto');
+const { readFile } = require('../src/filestore');
 
 const JPEG = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]).toString('base64');
 const RIYADH = { lat: 24.7136, lng: 46.6753 };
@@ -444,12 +445,16 @@ test('reference photo: only HR sets it; seen only by HR, the direct manager and 
   assert.ok(T.myAttendance(c.db, uboss, { staff_id: a }).staff.photo_at, 'shown beside the selfies in the punches list');
   assert.ok(T.myAttendance(c.db, ua, {}).staff.photo_at);
   // replacing keeps one photo per person; removing is HR only and written in the history
+  const firstFile = c.db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(a).file_name;
   H.setPhoto(c.db, c.hr, a, { photo: PNG });
   assert.equal(H.getPhoto(c.db, ua, a).mime, 'image/png');
+  assert.equal(readFile(c.db, firstFile), null, 'the replaced picture is deleted from the file store');
+  const secondFile = c.db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(a).file_name;
   assert.equal(c.db.prepare('SELECT COUNT(*) n FROM hr_photos WHERE staff_id=?').get(a).n, 1);
   assert.throws(() => H.removePhoto(c.db, c.admin, a), (e) => e.status === 403);
   H.removePhoto(c.db, c.hr, a);
   assert.throws(() => H.getPhoto(c.db, c.hr, a), (e) => e.status === 404);
+  assert.equal(readFile(c.db, secondFile), null, 'the removed picture is deleted from the file store');
   const hist = H.getEmployee(c.db, c.hr, a).history.map((h) => h.summary);
   for (const w of ['Reference photo added', 'Reference photo replaced', 'Reference photo removed']) assert.ok(hist.includes(w), w);
 });

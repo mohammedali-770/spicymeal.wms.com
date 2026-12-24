@@ -10,7 +10,7 @@
 //   • Everyone with a link to the staff list: their own file, attendance, leave, payslips and requests.
 const crypto = require('node:crypto');
 const S = require('./services');
-const { putFile, readFile } = require('./filestore');
+const { putFile, readFile, removeFile } = require('./filestore');
 const { hashPassword } = require('./crypto');
 const N = require('./notify');
 
@@ -200,19 +200,22 @@ function setPhoto(db, user, sidRaw, body) {
   const name = `hr-photo-${sid}-${crypto.randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
   db.tx(() => {
     putFile(db, name, buf);
-    const had = hasPhoto(db, sid);
+    const old = db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(sid)?.file_name;
     db.prepare('INSERT INTO hr_photos (staff_id, file_name, set_by, set_at) VALUES (?,?,?,?) ON CONFLICT(staff_id) DO UPDATE SET file_name=excluded.file_name, set_by=excluded.set_by, set_at=excluded.set_at').run(sid, name, user.id, now());
-    audit(db, user, 'HR_PHOTO', 'hr_person', sid, had ? 'Reference photo replaced' : 'Reference photo added');
+    audit(db, user, 'HR_PHOTO', 'hr_person', sid, old ? 'Reference photo replaced' : 'Reference photo added');
+    if (old) removeFile(db, old); // a face photo is personal data: the old picture is not kept
   });
   return { ok: true };
 }
 function removePhoto(db, user, sidRaw) {
   hrOnly(user);
   const sid = id(sidRaw, 'person');
-  if (!hasPhoto(db, sid)) throw notFound('Not found');
+  const old = db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(sid)?.file_name;
+  if (!old) throw notFound('Not found');
   db.tx(() => {
     db.prepare('DELETE FROM hr_photos WHERE staff_id=?').run(sid);
     audit(db, user, 'HR_PHOTO', 'hr_person', sid, 'Reference photo removed');
+    removeFile(db, old);
   });
   return { ok: true };
 }
