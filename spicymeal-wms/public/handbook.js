@@ -120,7 +120,7 @@ async function HandbookEdit(main, { id }, query) {
   for (const b of $$('[data-act]', main)) b.onclick = () => busy(b, async () => {
     const body = read(), act = b.dataset.act;
     if (act !== 'draft' && !(body.title_en.trim() && body.title_ar.trim() && body.body_en.trim() && body.body_ar.trim())) throw new Error('Write the title and the text in English and Arabic first');
-    if (act === 'publish' && !await modal({ title: 'Publish this page?', body: '<p>Every employee can read it at once, in English and Arabic.</p>', ok: 'Publish' })) return;
+    if (act === 'publish' && !await modal({ title: 'Publish this page?', body: `<p><b data-noi18n dir="auto">${esc(hbTitle(body))}</b></p><p>Every employee can read it at once, in English and Arabic.</p>`, ok: 'Publish' })) return;
     const r = await api(p.id ? 'PUT' : 'POST', '/api/handbook' + (p.id ? '/' + p.id : ''), { ...body, action: act });
     guard.saved(f);
     toast(act === 'publish' ? 'The page is published' : act === 'send' ? 'Sent to the administrator' : 'Draft saved');
@@ -134,7 +134,7 @@ async function HandbookEdit(main, { id }, query) {
     guard.saved(f); toast('Draft removed'); location.replace(back);
   }));
   $('#hb-return', main)?.addEventListener('click', async () => {
-    const ok = await formModal({ title: 'Send this page back', ok: 'Send back', note: state.dirty ? '<p class="note warn">Your own changes to the text are not kept.</p>' : '', fields: [{ name: 'reason', label: 'What should change?', type: 'textarea', required: true, full: true }], save: (x) => api('POST', `/api/handbook/${p.id}/return`, { reason: x.reason }) });
+    const ok = await formModal({ title: 'Send this page back', ok: 'Send back', note: `<p><b data-noi18n dir="auto">${esc(hbTitle(v))}</b></p>` + (state.dirty ? '<p class="note warn">Your own changes to the text are not kept.</p>' : ''), fields: [{ name: 'reason', label: 'What should change?', type: 'textarea', required: true, full: true }], save: (x) => api('POST', `/api/handbook/${p.id}/return`, { reason: x.reason }) });
     if (ok) { guard.saved(f); toast('Sent back to the writer'); location.replace('#/handbook'); }
   });
 }

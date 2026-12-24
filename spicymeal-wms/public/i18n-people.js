@@ -1051,8 +1051,8 @@ for (const [k, v] of Object.entries({
   'Handbook page': 'صفحة في الدليل',
   'Staff see the published page until the new text is published': 'يرى الموظفون الصفحة المنشورة إلى أن يُنشر النص الجديد',
   'Staff see the page once the administrator publishes it': 'يرى الموظفون الصفحة بعد أن ينشرها مدير النظام',
-  'Sent back by the administrator:': 'أعادها مدير النظام:',
-  'This page is waiting for you: publish it, or send it back with what should change.': 'هذه الصفحة بانتظارك: انشرها، أو أعدها مع بيان ما يجب تغييره.',
+  'Sent back by the administrator:': 'أرجعها مدير النظام:',
+  'This page is waiting for you: publish it, or send it back with what should change.': 'هذه الصفحة بانتظارك: انشرها، أو أرجعها مع بيان ما يجب تغييره.',
   'This page is waiting for the administrator. Saving it as a draft takes it back.': 'هذه الصفحة بانتظار مدير النظام. حفظها كمسودة يسحبها من الانتظار.',
   'An earlier text is in the form. Check it, then save it.': 'في النموذج نص سابق. راجعه ثم احفظه.',
   'Start a line with “# ” for a heading, “- ” for a point and “1. ” for a numbered step. An empty line starts a new paragraph. Do not write passwords, salaries or anyone’s private details here: every employee reads this.': 'ابدأ السطر بـ «# » للعنوان الفرعي، و«- » للنقطة، و«1. » للخطوة المرقمة. السطر الفارغ يبدأ فقرة جديدة. لا تكتب هنا كلمات مرور أو رواتب أو بيانات خاصة بأي شخص: كل موظف يقرأ هذه الصفحة.',
@@ -1078,7 +1078,7 @@ for (const [k, v] of Object.entries({
   'Send this page back': 'إرجاع هذه الصفحة',
   'Your own changes to the text are not kept.': 'لن تُحفظ تعديلاتك على النص.',
   'What should change?': 'ما الذي يجب تغييره؟',
-  'Sent back to the writer': 'أُعيدت إلى كاتبها',
+  'Sent back to the writer': 'أُرجعت إلى كاتبها',
   'Answers come only from the published pages of the staff handbook': 'الإجابات من صفحات دليل الموظف المنشورة فقط',
   'Questions are not switched on. You can still read and search the pages.': 'الأسئلة غير مفعّلة. يمكنك قراءة الصفحات والبحث فيها.',
   'An answer can be wrong. Open the page it names before you act on it. The ERP does not save your question.': 'قد تكون الإجابة خاطئة. افتح الصفحة المذكورة قبل أن تعمل بها. لا يحفظ النظام سؤالك.',
@@ -1234,7 +1234,7 @@ AR_RULES.unshift(
   // staff handbook (refusals and notifications)
   [/^Handbook page to publish: (.+)$/, (m) => `صفحة في الدليل بانتظار النشر: ${m[1]}`],
   [/^Your handbook page is published: (.+)$/, (m) => `نُشرت صفحتك في الدليل: ${m[1]}`],
-  [/^Handbook page sent back: (.+)$/, (m) => `أُعيدت صفحة الدليل: ${m[1]}`],
+  [/^Handbook page sent back: (.+)$/, (m) => `أُرجعت صفحة من الدليل: ${m[1]}`],
   [/^You have asked (\d+) questions today\. Ask again tomorrow, or read the pages\.$/, (m) => `سألت ${m[1]} سؤالًا اليوم. اسأل غدًا، أو اقرأ الصفحات.`],
   [/^(The (?:English|Arabic) (?:title|text)|What changed|The reason) is too long \(at most (\d+) characters\)$/, (m) => `${arWord(m[1])}: النص طويل جدًا (${m[2]} حرف كحد أقصى)`],
   // reviews and written warnings (refusals and notifications)

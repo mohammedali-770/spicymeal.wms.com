@@ -15,7 +15,7 @@ export default function AskHandbook() {
   const { t, lang } = useSession();
   const q = useQuery({ queryKey: ['handbook', 'list', ''], queryFn: () => api<HbList>('GET', '/api/handbook?q=') });
   const d = q.data;
-  if (q.isError) return <Screen><TopBar title={t('Ask the handbook')} icon="document-text-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/handbook'))} /><Failed error={q.error} retry={() => { void q.refetch(); }} /></Screen>;
+  if (q.isError && !d) return <Screen><TopBar title={t('Ask the handbook')} icon="document-text-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/handbook'))} /><Failed error={q.error} retry={() => { void q.refetch(); }} /></Screen>;
   return (
     <AskChat<HbTurn> title={t('Ask the handbook')} sub={t('Answers come only from the published pages of the staff handbook')} icon="document-text-outline" home="/handbook"
       kept={askHandbook} max={1000} examples={(d?.pages ?? []).slice(0, 4).map((p) => t('What does the handbook say about “{title}”?', { title: hbTitle(p, lang) }))}

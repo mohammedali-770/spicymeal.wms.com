@@ -60,7 +60,7 @@ export default function HandbookEditScreen() {
   const act = (action: 'send' | 'publish') => {
     if (!hbComplete(f!)) { Alert.alert(t('Write the title and the text in English and Arabic first')); return; }
     if (action === 'send') { void save('send'); return; }
-    Alert.alert(t('Publish this page?'), t('Every employee can read it at once, in English and Arabic.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Publish'), onPress: () => { void save('publish'); } }]);
+    Alert.alert(t('Publish this page?'), `${hbTitle(f!, lang)}\n\n${t('Every employee can read it at once, in English and Arabic.')}`, [{ text: t('Cancel'), style: 'cancel' }, { text: t('Publish'), onPress: () => { void save('publish'); } }]);
   };
   const drop = () => Alert.alert(t('Remove this draft?'), `${hbTitle(w!, lang)}\n\n${t(p?.live ? 'The new text is lost. The published page stays as it is.' : 'The page was never published, so its text is lost.')}`, [{ text: t('Cancel'), style: 'cancel' },
     { text: t('Remove the draft'), style: 'destructive', onPress: () => { void (async () => {
@@ -68,7 +68,7 @@ export default function HandbookEditScreen() {
       try { await api('DELETE', `/api/handbook/${p!.id}/draft`); leave(); Alert.alert(t('Draft removed')); void qc.invalidateQueries({ queryKey: ['handbook', 'list'] }); back(); }
       catch (e) { Alert.alert(t((e as Error).message)); setBusy(null); }
     })(); } }]);
-  const giveBack = () => setSheet({ title: t('Send this page back'), ok: t('Send back'), intro: saved && f && hbChanged(saved, f) ? t('Your own changes to the text are not kept.') : undefined, done: 'Sent back to the writer',
+  const giveBack = () => setSheet({ title: t('Send this page back'), ok: t('Send back'), intro: `${hbTitle(w!, lang)}${saved && f && hbChanged(saved, f) ? `\n\n${t('Your own changes to the text are not kept.')}` : ''}`, done: 'Sent back to the writer',
     fields: [{ name: 'reason', label: t('What should change?'), kind: 'long', required: true, max: 300 }],
     save: async (v) => { await api('POST', `/api/handbook/${p!.id}/return`, { reason: v.reason }); } });
   const part = (l: Lang) => {
