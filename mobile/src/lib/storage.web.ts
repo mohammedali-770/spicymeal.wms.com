@@ -54,3 +54,16 @@ export const posOutbox: OutboxStore = {
   async get() { return (await posData.get<Outbox>('outbox')) ?? { shifts: [], orders: [], refused: [] }; },
   async set(o) { await posData.set('outbox', o); },
 };
+
+// TV mode (see storage.ts).
+const TV_KEY = 'spicymeal.tv.key';
+export const tvKey = {
+  get: async () => ls().getItem(TV_KEY),
+  set: async (k: string) => ls().setItem(TV_KEY, k),
+  clear: async () => ls().removeItem(TV_KEY),
+};
+export const tvData = {
+  async get<T>(key: string): Promise<T | null> { const v = ls().getItem(`tv.${key}`); return v ? (JSON.parse(v) as T) : null; },
+  async set(key: string, value: unknown) { ls().setItem(`tv.${key}`, JSON.stringify(value)); },
+  async remove(key: string) { ls().removeItem(`tv.${key}`); },
+};

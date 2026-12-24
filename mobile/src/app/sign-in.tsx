@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api';
 import { publicPage, type PublicPage } from '@/lib/links';
 import { useSession } from '@/lib/session';
 import { company, font, radius, space, text } from '@/lib/theme';
+import { setTvMode } from '@/lib/tv-mode';
 
 // Sign-in and unlock wear the company's own look (First Taste); the signed-in screens wear the brand's.
 const { color, grad } = company;
@@ -71,6 +72,10 @@ export default function SignIn() {
               </Pressable>
             ))}
           </View>
+          {/* A tablet or TV in a branch can play a menu screen instead (src/app/tv.tsx). */}
+          <Pressable accessibilityRole="link" onPress={() => { void setTvMode(true); }} style={({ pressed }) => [s.link, s.tvLink, pressed && { opacity: 0.7 }]}>
+            <Text style={[s.linkText, { fontFamily: font(lang, '500') }]}>{t('Use this device as a menu screen')}</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </LinearGradient>
@@ -90,6 +95,7 @@ const s = StyleSheet.create({
   title: { color: color.gold200, fontSize: 15, textAlign: 'center', letterSpacing: 0.4, marginTop: -space.sm },
   links: { flexDirection: 'row', justifyContent: 'center', gap: space.lg },
   link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.sm },
+  tvLink: { alignSelf: 'center', marginTop: -space.lg },
   linkText: { color: '#fff', fontSize: text.base, textDecorationLine: 'underline' },
   card: { backgroundColor: '#fff', borderRadius: radius.xl, padding: space.xl, gap: space.lg, borderWidth: 1, borderColor: 'rgba(246,224,168,0.6)', boxShadow: '0 4px 10px -2px rgba(48,33,34,0.08), 0 24px 52px -10px rgba(48,20,24,0.45)' },
 });

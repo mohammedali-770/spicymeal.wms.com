@@ -455,6 +455,16 @@ Marketing → Menu Screens.
   pictures and videos from there through links that work for 6 hours, so the ERP is called only every 5 minutes per TV.
   The files get a new name at every link, so an unlinked TV's addresses stop working. Without a file storage the TV
   reads everything from the ERP (`/api/tv/feed`, `/api/tv/media/...`). A TV can download only the files its own screen plays.
+- **TV mode in the First Taste Co app** (`mobile/src/app/tv.tsx`, `mobile/src/lib/tv-core.ts`). On a TV the app opens as
+  a menu screen by itself; on a tablet or phone, **Use this device as a menu screen** on the sign-in does the same.
+  Nobody signs in. The TV shows its code until marketing links it, then downloads every picture and video of its screen
+  (each part checked against its fingerprint) and plays them in order, pictures for their seconds and videos to their
+  end, without sound, turned for a standing-up screen. A change is played only once all its files are on the TV, and
+  files no longer played are deleted. With no internet the TV goes on playing what it has, and time slots still start
+  and end on time, from the server's clock as the TV last heard it. A file that cannot be shown is fetched once more and
+  otherwise left out. A screen that is switched off shows that; an unlinked TV forgets its key and files and shows a new
+  code. The remote's Back button (a long press on a tablet) shows which screen it is, what plays, and **Unlink this TV**.
+  The screen stays awake. The older way, the TV's browser on the screen page with a login, still works.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
