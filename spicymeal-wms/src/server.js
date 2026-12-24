@@ -66,6 +66,7 @@ const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
+const CP = require('./complaints');
 const MR = require('./mktresults');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
@@ -963,7 +964,8 @@ route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db
 route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
-route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => IG.listComments(db, user, query));
+// the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
+route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => CP.list(db, user, query));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
 route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
 route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));
@@ -972,6 +974,12 @@ route('GET', '/api/instagram/branches', IGR, ({ db, user }) => IG.branchesPost(d
 route('PUT', '/api/instagram/branches/:id', IGR, ({ db, user, params, body }) => IG.saveBranchInfo(db, user, params.id, body));
 route('POST', '/api/instagram/branches/plan', IGR, ({ db, user, body }) => IG.planBranchesPost(db, user, body));
 route('GET', '/api/marketing/complaints', IGR, ({ db, user, query }) => IG.complaintsSummary(db, user, query));
+// Complaint follow-up: owner, deadline, compensation and its cost. The administrator and marketing manage; a branch sees its own.
+route('GET', '/api/complaints', [BR], ({ db, user }) => CP.mine(db, user));
+route('GET', '/api/complaints/owners', IGR, ({ db, user }) => CP.owners(db, user));
+route('GET', '/api/complaints/report', IGR, ({ db, user, query }) => CP.report(db, user, query));
+route('PUT', '/api/complaints/:id', IGR, ({ db, user, params, body }) => CP.save(db, user, params.id, body));
+route('POST', '/api/complaints/:id/answer', [BR], ({ db, user, params, body }) => CP.branchNote(db, user, params.id, body));
 route('GET', '/api/marketing/offers', IGR, ({ db, user }) => MR.listOffers(db, user));
 route('POST', '/api/marketing/offers', IGR, ({ db, user, body }) => MR.saveOffer(db, user, null, body));
 route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => MR.saveOffer(db, user, params.id, body));
@@ -1409,7 +1417,8 @@ function createServer({ dbFile, timers = true }) {
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
-    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
+    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); }
+    try { CP.reminders(db); } catch (e) { console.error('Complaint reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
