@@ -684,7 +684,7 @@ CREATE TABLE IF NOT EXISTS recurring_payments (
   deactivate_reason TEXT,
   created_by BIGINT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL, approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED')),
+  updated_at TEXT NOT NULL, approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED')), spread BIGINT NOT NULL DEFAULT 0, prepaid_h BIGINT, prepaid_from TEXT, prepaid_until TEXT, vat_included BIGINT NOT NULL DEFAULT 0,
   CHECK (supplier_id IS NOT NULL OR beneficiary IS NOT NULL),
   CHECK (end_date IS NULL OR end_date >= start_date)
 );
@@ -705,7 +705,7 @@ CREATE TABLE IF NOT EXISTS payment_occurrences (
   cancelled_by BIGINT REFERENCES users(id),
   cancelled_at TEXT,
   user_modified BIGINT NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL, alloc_mode TEXT, alloc_by BIGINT REFERENCES users(id), alloc_at TEXT, invoice_no TEXT, invoice_no_norm TEXT, invoice_date TEXT, invoice_notes TEXT, invoice_by BIGINT REFERENCES users(id), invoice_at TEXT, invoice_dup_reason TEXT, invoice_dup_by BIGINT REFERENCES users(id), alloc_snapshot TEXT, alloc_snapshot_at TEXT,
+  created_at TEXT NOT NULL, alloc_mode TEXT, alloc_by BIGINT REFERENCES users(id), alloc_at TEXT, invoice_no TEXT, invoice_no_norm TEXT, invoice_date TEXT, invoice_notes TEXT, invoice_by BIGINT REFERENCES users(id), invoice_at TEXT, invoice_dup_reason TEXT, invoice_dup_by BIGINT REFERENCES users(id), invoice_vat_h BIGINT, invoice_vat_no TEXT, alloc_snapshot TEXT, alloc_snapshot_at TEXT,
   UNIQUE (recurring_payment_id, scheduled_date)
 );
 
@@ -3157,6 +3157,8 @@ ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS invoice_by BIGINT REFER
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS invoice_at TEXT;
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS invoice_dup_reason TEXT;
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS invoice_dup_by BIGINT REFERENCES users(id);
+ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS invoice_vat_h BIGINT;
+ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS invoice_vat_no TEXT;
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS alloc_snapshot TEXT;
 ALTER TABLE payment_occurrences ADD COLUMN IF NOT EXISTS alloc_snapshot_at TEXT;
 ALTER TABLE occurrence_payments ADD COLUMN IF NOT EXISTS reference_norm TEXT;
@@ -3175,6 +3177,11 @@ ALTER TABLE maint_assets ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT '
 ALTER TABLE staff_facts ADD COLUMN IF NOT EXISTS cover_rank BIGINT;
 ALTER TABLE staff_facts ADD COLUMN IF NOT EXISTS never_shifts TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'));
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS spread BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS prepaid_h BIGINT;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS prepaid_from TEXT;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS prepaid_until TEXT;
+ALTER TABLE recurring_payments ADD COLUMN IF NOT EXISTS vat_included BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE stock_lots ADD COLUMN IF NOT EXISTS supplier_lot TEXT;
 ALTER TABLE cust_receipts ADD COLUMN IF NOT EXISTS bank_line_id BIGINT REFERENCES bank_lines(id);
 ALTER TABLE cust_receipts ADD COLUMN IF NOT EXISTS bank_made BIGINT NOT NULL DEFAULT 0;

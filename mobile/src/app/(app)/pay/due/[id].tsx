@@ -51,7 +51,9 @@ export default function DuePayment() {
   const invoice = () => setSheet({
     title: t(o.has_invoice ? 'Change the invoice' : 'Record the invoice'), ok: t('Save'), done: 'Invoice saved',
     fields: [{ name: 'amount', label: t('Invoice amount (SAR)'), kind: 'decimal', required: true, value: sarIn(o.actual_amount_h ?? (o.payment_type === 'FIXED' ? o.expected_amount_h : null)) },
-      { name: 'invoice_no', label: t('Invoice number'), value: o.invoice_no ?? '' }, { name: 'invoice_date', label: t('Invoice date'), kind: 'date', value: o.invoice_date ?? '' }, { name: 'invoice_notes', label: t('Notes'), kind: 'long', value: o.invoice_notes ?? '' }],
+      { name: 'invoice_no', label: t('Invoice number'), value: o.invoice_no ?? '' }, { name: 'invoice_date', label: t('Invoice date'), kind: 'date', value: o.invoice_date ?? '' },
+      { name: 'vat_amount', label: t('VAT inside the amount (SAR), only with a tax invoice'), kind: 'decimal', value: sarIn(o.invoice_vat_h) }, { name: 'seller_vat_no', label: t('Seller’s VAT number'), value: o.seller_vat_no ?? '' },
+      { name: 'invoice_notes', label: t('Notes'), kind: 'long', value: o.invoice_notes ?? '' }],
     save: async (v) => { await sendDupAware('PUT', `/api/due-payments/${o.id}/invoice`, v, setSheet, 'Invoice saved', t); },
   });
   const voidInvoice = () => setSheet({
@@ -136,9 +138,12 @@ export default function DuePayment() {
               <Info k={t('Invoice amount (SAR)')}>{sar(o.actual_amount_h)}</Info>
               <Info k={t('Expected was (SAR)')}>{sar(o.expected_amount_h)}</Info>
               <Info k={t('Recorded by')}>{`${o.invoice_by_name ?? ''}${o.invoice_at ? `\n${fmtDateTime(o.invoice_at)}` : ''}`}</Info>
+              {o.invoice_vat_h ? <Info k={t('VAT claimed (SAR)')}>{sar(o.vat_claimed_h)}</Info> : null}
+              {o.invoice_vat_h ? <Info k={t('Seller’s VAT number')}>{o.invoice_vat_no}</Info> : null}
               {o.invoice_notes ? <Info k={t('Notes')}>{o.invoice_notes}</Info> : null}
             </View>
           ) : <T size="sm" muted>{t('No invoice recorded for this period yet.')}</T>}
+          {o.vat_inside_h && !o.vat_claimed_h ? <Note tone="info">{`${t('VAT inside this amount')}: SAR ${sar(o.vat_inside_h)}. ${t('Record the tax invoice to claim it. Until then the full amount is a cost.')}`}</Note> : null}
           {o.invoice_dup_reason ? <Note tone="warn">{`${t('This invoice number is also used elsewhere.')} ${t('Accepted by the CFO')}: ${o.invoice_dup_reason}`}</Note> : null}
           {o.adjustments.map((a, i) => (
             <Line key={i} title={`${t(a.amount_h < 0 ? 'Reduction' : 'Increase')} ${a.amount_h < 0 ? '−' : '+'}${sar(Math.abs(a.amount_h))}`} sub={`${a.reason}\n${a.requested_by_name} · ${a.approved_by_name} · ${fmtDateTime(a.approved_at)}`} />

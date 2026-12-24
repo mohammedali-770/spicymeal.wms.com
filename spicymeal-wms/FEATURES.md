@@ -452,6 +452,17 @@ Marketing → Menu Screens.
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
   repeats: who is paid, how often, fixed or variable, amount and cost center.
+- **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
+  or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
+  name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
+  Uploaded by the accountant, each payment waits for the CFO as usual.
+- **Rent spread over its months.** A payment that covers more than one month can be spread: the bill enters the books as a
+  prepaid expense and each month's profit carries its own share, booked at the month's end. New payments of this kind start
+  ticked; payments that were already here stay as they were. What was already paid when the books started is entered on the
+  payment, with the date it is paid up to, and becomes a cost the same way.
+- **VAT inside rents and bills.** A recurring payment can be marked as including VAT. The full amount stays a cost until
+  the tax invoice is recorded on the due payment (its number, date, VAT and the seller's VAT number). The VAT then goes to
+  the VAT return as a purchase, and only the amount without VAT is a cost.
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
 - **Invoices and duplicate warnings.** A repeated invoice number or a repeated payment is stopped. Only the CFO
@@ -464,6 +475,8 @@ Marketing → Menu Screens.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
+  Many can be added at once from an Excel file, each with its books account: that of its main category, one of its own,
+  or an account already in the chart of accounts.
 - **Bank Statement.**
   - Import the Excel or CSV statement the bank provides. The system never connects to a bank.
   - The columns chosen for each bank account are kept, so the next file from that bank is set up by itself.
