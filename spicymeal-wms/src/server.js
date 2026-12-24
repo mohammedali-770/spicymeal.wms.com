@@ -11,6 +11,7 @@ const F = require('./finance');
 const PY = require('./payables');
 const RC = require('./recurring');
 const BK = require('./bank');
+const CM = require('./cardmachines');
 const MOY = require('./moyasar');
 const SA = require('./supplieraccounts');
 const AL = require('./allocation');
@@ -553,6 +554,11 @@ route('PUT', '/api/lazywait/groups', TILLS, ({ db, user, body }) => SL.saveGroup
 route('GET', '/api/lazywait/closings', [CFO, ADM, ACC], ({ db, user, query }) => SL.listClosings(db, user, query));
 route('GET', '/api/lazywait/cashiers', [CFO, ADM, ACC], ({ db, user, query }) => SL.cashiers(db, user, query));
 route('PUT', '/api/lazywait/closings/review', [CFO, ADM, ACC], ({ db, user, body }) => SL.reviewClosing(db, user, body));
+// the bank's card machine settlements against the cashiers' closings
+route('GET', '/api/card-machines', [CFO, ADM, ACC], ({ db, user, query }) => CM.compare(db, user, query));
+route('POST', '/api/card-machines/import', [CFO, ADM, ACC], ({ db, user, body }) => CM.importReport(db, user, body), { maxBody: 4e6 });
+route('GET', '/api/card-machines/list', [CFO, ADM, ACC], ({ db, user }) => CM.machineList(db, user));
+route('PUT', '/api/card-machines/list', [CFO, ADM, ACC], ({ db, user, body }) => CM.saveMachines(db, user, body));
 // the LazyWait app's online payments, paid out by Moyasar (roles are checked again in moyasar.js)
 route('GET', '/api/app-payments', [CFO, ADM, ACC], ({ db, user }) => MOY.list(db, user));
 route('GET', '/api/app-payments/orders', TILLS, ({ db, user, query }) => MOY.compare(db, user, query));

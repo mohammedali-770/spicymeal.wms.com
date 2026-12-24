@@ -213,6 +213,15 @@ Each person has their own login and sees only the applications and screens their
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
+- **Card machines (CFO, administrator, accountants), a tab of Till Sales.** Bring in the bank's card machine report
+  (ReconciliationDetails, Excel): what each machine settled. Each branch and business day then shows the bank's amount
+  against the card sales the cashiers entered at closing, with the difference, the machines and the times they settled.
+  It points out days missing from the bank's file, machines whose total the bank did not agree with, and machines not
+  placed at a branch. The machine list says which branch each machine is at, and since when, so a machine can move.
+  Files may overlap without counting twice. Nothing is booked from it.
+  Hala's statement (Excel) comes in at the same place. It lists payments after Hala's fee, so the fee (0.92% on Mada) is
+  added back before comparing, transfers to the bank are left out, and card digits are not kept. A branch with machines of
+  both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
