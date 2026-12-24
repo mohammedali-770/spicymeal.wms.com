@@ -1727,6 +1727,28 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- Tills & Licences (tillwatch.js): the licences and subscriptions the administrator lists with the day each one ends, and
+-- the things to look at that come out of them, of the ERP's own tills (pos_terminals) and of their e-invoices (pos_invoices).
+CREATE TABLE IF NOT EXISTS sys_licences (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  ends_on TEXT NOT NULL,                       -- the last day it works
+  notes TEXT,
+  removed_at TEXT,                             -- taken off the list; the row stays
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS sys_watch_issues (      -- one row per thing to look at, from the day it was first seen until it is over
+  id INTEGER PRIMARY KEY,
+  issue_key TEXT NOT NULL,                     -- rule:subject, for example TILL_QUIET:<till id>
+  rule TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('HIGH','WARN')),
+  branch_id INTEGER REFERENCES branches(id),
+  title_en TEXT NOT NULL, title_ar TEXT NOT NULL,
+  facts TEXT,                                  -- JSON: the figures behind the line
+  first_seen TEXT NOT NULL, seen_at TEXT NOT NULL,
+  notified_at TEXT, resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_syswatch_open ON sys_watch_issues(resolved_at, issue_key);
 -- The branches' card machines: the bank's report of what each machine settled (cardmachines.js), and which branch each machine is at.
 CREATE TABLE IF NOT EXISTS card_imports (
   id INTEGER PRIMARY KEY,

@@ -638,6 +638,28 @@ Marketing → Menu Screens.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
+## Tills & Licences, CFO and administrator
+
+- **A daily look at the ERP's own tills**, so that what needs attention is seen before it stops a branch. Everything on it
+  is the ERP's own data: the tills of Branch POS, the e-invoices they send to ZATCA, and a licence list the administrator
+  types. Nothing is read from another system for it.
+- **To look at** lists what is wrong now, urgent first: a branch where every till that sold in the last 30 days has not
+  reached the ERP for 2 days, a single such till that has not for 3 days, e-invoices ZATCA rejected or that failed after
+  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), and a licence ending within 30 days
+  (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
+  that have not sold lately are never listed.
+- **Told once.** The administrator and the CFO get one notification for each new line, and again when a warning becomes
+  urgent. The check runs every hour and after every change to the licence list.
+- **Tills** by branch: last time the till reached the ERP, last real sale, its link to ZATCA, and its
+  state (in use, quiet, not in use, no iPad linked, training). Tills are added, linked and switched off in Branch POS.
+- **E-invoices** per branch for the last seven days (reported, reported with warnings, waiting, waiting over 24 hours,
+  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
+  on the ZATCA tab.
+- **Licences and subscriptions are typed by the administrator**: name, last day and a note on what stops when it ends. A
+  licence taken off the list stays in the database. Every change is in the audit log.
+- Tables: `sys_licences`, `sys_watch_issues`. Other screens can read the open lines with `openIssues()` in
+  `src/tillwatch.js`.
+
 ## Branch POS (test system), administrator, CFO and accountants
 
 A POS for the branch iPads, built step by step as a test system. LazyWait stays the branches' POS; nothing here touches it
