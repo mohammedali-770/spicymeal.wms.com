@@ -47,6 +47,7 @@ const CO = require('./costing');
 const FIX = require('./corrections');
 const HRC = require('./hr');
 const HT = require('./hrtime');
+const SW = require('./shiftswap');
 const HP = require('./hrpay');
 const HCU = require('./hrcustody');
 const HPU = require('./hrpayload');
@@ -1187,6 +1188,13 @@ const EVERYONE = [];
 // me: clocking in, my attendance, leave, payslips, advances, letters
 route('GET', '/api/hr/me/today', EVERYONE, ({ db, user }) => HT.myToday(db, user));
 route('POST', '/api/hr/me/punch', EVERYONE, ({ db, user, body }) => HT.punch(db, user, body), { maxBody: 3 * 1024 * 1024 });
+// shift swaps: ask a colleague, the colleague answers, a manager approves; only then the schedule changes
+route('GET', '/api/hr/me/swaps', EVERYONE, ({ db, user }) => SW.mine(db, user));
+route('GET', '/api/hr/me/swaps/options', EVERYONE, ({ db, user, query }) => SW.options(db, user, query));
+route('POST', '/api/hr/me/swaps', EVERYONE, ({ db, user, body }) => SW.ask(db, user, body));
+route('POST', '/api/hr/swaps/:id/answer', EVERYONE, ({ db, user, params, body }) => SW.answer(db, user, params.id, body));
+route('POST', '/api/hr/swaps/:id/decide', EVERYONE, ({ db, user, params, body }) => SW.decide(db, user, params.id, body));
+route('POST', '/api/hr/swaps/:id/cancel', EVERYONE, ({ db, user, params }) => SW.cancel(db, user, params.id));
 route('GET', '/api/hr/attendance', EVERYONE, ({ db, user, query }) => HT.myAttendance(db, user, query));
 route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches(db, user, query));
 route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));

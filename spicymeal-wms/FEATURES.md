@@ -975,6 +975,16 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
   up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
   next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
+- **Shift swaps.** A person on a schedule in use asks a colleague with the same job on that schedule to exchange a
+  coming day (tomorrow up to 30 days ahead): a shift for a shift, or a shift for a day off, and if they want a second
+  day given in return. The colleague agrees or refuses. Then a manager approves: the direct manager of either person,
+  HR or the administrator, never one of the two. Only on approval the schedule changes, and each change is written in
+  the schedule's change log with the swap's number. Refused when both have the same on the day, when another swap is
+  already waiting for that person and day, when it would put someone to work on approved leave, and at approval when
+  the schedule changed since the request. Each step tells the people concerned through the bell. Page: Me, Shift Swaps
+  (website and phone app).
+  A swap is over on the earlier of its two days, whether that is the day asked for or the day given in return: from then
+  on nobody can answer or approve it, it reads "Swap expired", and it no longer holds its other day.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.

@@ -43,7 +43,7 @@ export const NATIVE: Record<string, Record<string, string>> = {
   DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   EMPLOYEE: { '#/home': '/home/clock' },
   ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar',
-    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
+    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/swaps': '/me/swaps', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
   // My Day is the overview of the branch and the warehouse manager; the other roles have their own overviews.
   BRANCH: { '#/home': '/home', [POS_HREF]: '/pos', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   WAREHOUSE_MANAGER: { '#/home': '/home', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
