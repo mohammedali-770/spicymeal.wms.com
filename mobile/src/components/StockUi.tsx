@@ -7,7 +7,7 @@ import { Badge, Card, Note, T } from '@/components/ui';
 import { authSource } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { sar, TRANSFER_STATE, type Group, type Transfer, type Usage } from '@/lib/stock-core';
+import { sar, TRANSFER_STATE, qty, signed, type Group, type Transfer, type Usage, type UsageLine, type UsageSales } from '@/lib/stock-core';
 import { color, font, radius, space, text } from '@/lib/theme';
 
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -84,12 +84,32 @@ const s = StyleSheet.create({
 });
 
 // What a branch used between two counts (the website's usageTable).
+// What the sales explain: how the expected figure is worked out, and how much of what was sold has no recipe yet.
+function UsageSalesNote({ s }: { s: UsageSales }) {
+  const { t, lang } = useSession();
+  const top = s.missing.slice(0, 5).map((m) => `${(lang === 'ar' && m.name_ar) || m.name || '—'}${m.size ? ` (${m.size})` : ''}: ${qty(m.portions)}`).join(' · ');
+  return (
+    <View style={{ gap: 2 }}>
+      <T size="xs" muted>{t('Expected from sales = portions sold between the two counts × the menu recipes. Difference = used − expected from sales.')}</T>
+      {!s.linked ? <T size="xs" color={color.bad}>{t('No till is linked to this branch, so there are no sales to compare with.')}</T>
+        : !s.portions ? <T size="xs" muted>{t('No sales were found between the two counts.')}</T>
+          : !s.without_recipe ? <T size="xs" muted>{t('{n} portions sold, all with a recipe.', { n: qty(s.portions) })}</T>
+            : <>
+              <T size="xs" color={color.bad}>{t('{n} of {m} portions sold have no menu recipe, so the expected figures may be too low.', { n: qty(s.without_recipe), m: qty(s.portions) })}</T>
+              <T size="xs" muted>{t('Most sold without a recipe:') + ' ' + top}</T>
+            </>}
+    </View>
+  );
+}
 export function UsageCard({ u, money }: { u: Usage; money?: boolean }) {
   const { t } = useSession();
+  const red = (l: UsageLine) => !!u.sales?.enough && (l.gap ?? 0) >= 1; // counts are whole numbers: less than 1 is rounding; with recipes missing nothing is judged
   if (!u.ready) return <Note>{t('Usage appears after two stock counts. Count today, count again later, and the system works out what was used in between.')}</Note>;
   return (
     <Card title={`${u.branch.branch_name} · ${fmtDate(u.from ?? '')} → ${fmtDate(u.to ?? '')}`}>
       {money ? <T size="sm" muted>{t('Used SAR {a} · Waste SAR {b}', { a: sar(u.used_value_h), b: sar(u.waste_value_h) })}</T> : null}
+      {money && u.over_value_h ? <T size="sm" muted={!u.lines?.some(red)} color={u.lines?.some(red) ? color.bad : undefined}>{t('Used above expected SAR {a}', { a: sar(u.over_value_h) })}</T> : null}
+      {money && u.under_value_h ? <T size="sm" muted>{t('Used below expected SAR {a}', { a: sar(u.under_value_h) })}</T> : null}
       {(u.lines ?? []).map((l) => (
         <View key={l.item_code} style={{ gap: 2, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -98,12 +118,17 @@ export function UsageCard({ u, money }: { u: Usage; money?: boolean }) {
             {money ? <T size="sm" style={{ minWidth: 70, textAlign: 'right' }}>{l.used_value_h == null ? '—' : sar(l.used_value_h)}</T> : null}
           </View>
           <T size="xs" muted>{t('Opening {a} · received {b} · in {c} · out {d} · waste {e} · returned {f} · closing {g}', { a: l.opening, b: l.received, c: l.transfers_in || 0, d: l.transfers_out || 0, e: l.waste || 0, f: l.returned || 0, g: l.closing })}</T>
+          {l.expected != null && l.gap != null ? (
+            <T size="xs" color={red(l) ? color.bad : color.ink3}>{t('Expected from sales: {a}', { a: qty(l.expected) }) + ' · ' + t('Difference: {n}', { n: signed(l.gap) })
+              + (money && l.gap_value_h != null ? ' · ' + t('SAR {a}', { a: signed(l.gap_value_h, sar(l.gap_value_h)) }) : '')}</T>
+          ) : null}
         </View>
       ))}
       {!u.lines?.length ? <T muted>{t('No item was counted in both counts.')}</T> : null}
       <T size="xs" muted>{t('Used = opening count + received + transfers in − transfers out − waste − returned to the warehouse or factory − closing count.')
         + (u.negative ? ' ' + t('{n} item(s) show a negative figure: a count or a receipt is probably wrong.', { n: u.negative }) : '')
         + (u.not_comparable ? ' ' + t('{n} item(s) were not in the earlier count.', { n: u.not_comparable }) : '')}</T>
+      {u.sales ? <UsageSalesNote s={u.sales} /> : null}
     </Card>
   );
 }

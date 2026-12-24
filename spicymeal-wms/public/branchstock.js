@@ -235,15 +235,32 @@ async function BranchTransfers(main) {
   });
 }
 
+// What the sales explain, under the usage table: how the expected figure is worked out, and how much of what was sold has no recipe yet.
+function usageSalesNote(u, money) {
+  const s = u.sales;
+  if (!s) return '';
+  const how = '<span>Expected from sales = portions sold between the two counts × the menu recipes. Difference = used − expected from sales. — under Expected from sales means no recipe of what was sold uses the item.</span>';
+  if (!s.linked) return `${how} <span class="neg">No till is linked to this branch, so there are no sales to compare with.</span>`;
+  if (!s.portions) return `${how} <span>No sales were found between the two counts.</span>`;
+  if (!s.without_recipe) return `${how} <span>${n0(s.portions)} portions sold, all with a recipe.</span>`;
+  const top = s.missing.slice(0, 5).map((m) => `<span data-noi18n dir="auto" style="display:inline-block">${esc((LANG === 'ar' && m.name_ar) || m.name || '—')}${m.size ? ` (${esc(m.size)})` : ''}: ${n0(m.portions)}</span>`).join(' · ');
+  return `${how} <span class="neg">${n0(s.without_recipe)} of ${n0(s.portions)} portions sold have no menu recipe, so the expected figures may be too low.</span>
+    <span>Most sold without a recipe:</span> ${top}${money ? ' <a href="#/recipes?tab=menu">Menu recipes</a>' : ''}`;
+}
+const usageGap = (v, f) => (v == null ? '—' : `<span dir="ltr">${v > 0 ? '+' : ''}${f(v)}</span>`); // the sign stays before the number in Arabic too
+
 function usageTable(u, money) {
+  const red = (l) => u.sales?.enough && l.gap >= 1; // counts are whole numbers, so less than 1 is only rounding; with recipes missing nothing is judged
   if (!u.ready) return '<div class="note">Usage appears after two stock counts. Count today, count again later, and the system works out what was used in between.</div>';
   return `<div class="card"><div class="card-h"><h2>${esc(u.branch.branch_name)} · ${fmtDate(u.from)} → ${fmtDate(u.to)}</h2>
-      ${money ? `<span class="muted">Used SAR ${sar(u.used_value_h)} · Waste SAR ${sar(u.waste_value_h)}</span>` : ''}</div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Opening count</th><th class="num">Received</th><th class="num">Transfers in</th><th class="num">Transfers out</th><th class="num">Waste</th><th class="num">Returned</th><th class="num">Closing count</th><th class="num">Used</th>${money ? '<th class="num">Used SAR</th>' : ''}</tr></thead><tbody>
-    ${u.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num">${n0(l.opening)}</td><td class="num">${n0(l.received)}</td><td class="num">${l.transfers_in || '—'}</td><td class="num">${l.transfers_out || '—'}</td>
-      <td class="num ${l.waste ? 'neg' : ''}">${l.waste || '—'}</td><td class="num">${l.returned || '—'}</td><td class="num">${n0(l.closing)}</td><td class="num ${l.used < 0 ? 'neg' : ''}"><b>${n0(l.used)}</b></td>${money ? `<td class="num">${l.used_value_h == null ? '—' : sar(l.used_value_h)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${money ? 10 : 9}" class="empty">No item was counted in both counts.</td></tr>`}
+      ${money ? `<span class="muted">Used SAR ${sar(u.used_value_h)} · Waste SAR ${sar(u.waste_value_h)}${u.over_value_h ? ` · <span class="${u.lines.some(red) ? 'neg' : ''}">Used above expected SAR ${sar(u.over_value_h)}</span>` : ''}${u.under_value_h ? ` · Used below expected SAR ${sar(u.under_value_h)}` : ''}</span>` : ''}</div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Used</th><th class="num">Expected from sales</th><th class="num">Difference</th>${money ? '<th class="num">Difference SAR</th><th class="num">Used SAR</th>' : ''}<th class="num">Opening count</th><th class="num">Received</th><th class="num">Transfers in</th><th class="num">Transfers out</th><th class="num">Waste</th><th class="num">Returned</th><th class="num">Closing count</th></tr></thead><tbody>
+    ${u.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num ${l.used < 0 ? 'neg' : ''}"><b>${n0(l.used)}</b></td><td class="num">${n0(l.expected)}</td>
+      <td class="num ${red(l) ? 'neg' : ''}">${usageGap(l.gap, n0)}</td>${money ? `<td class="num ${red(l) ? 'neg' : ''}">${usageGap(l.gap_value_h, sar)}</td><td class="num">${l.used_value_h == null ? '—' : sar(l.used_value_h)}</td>` : ''}
+      <td class="num">${n0(l.opening)}</td><td class="num">${n0(l.received)}</td><td class="num">${l.transfers_in || '—'}</td><td class="num">${l.transfers_out || '—'}</td><td class="num ${l.waste ? 'neg' : ''}">${l.waste || '—'}</td><td class="num">${l.returned || '—'}</td><td class="num">${n0(l.closing)}</td></tr>`).join('') || `<tr><td colspan="${money ? 13 : 11}" class="empty">No item was counted in both counts.</td></tr>`}
     </tbody></table></div>
-    <div class="card-b muted">Used = opening count + received + transfers in − transfers out − waste − returned to the warehouse or factory − closing count.${u.negative ? ` <span class="neg">${u.negative} item(s) show a negative figure: a count or a receipt is probably wrong.</span>` : ''}${u.not_comparable ? ` ${u.not_comparable} item(s) were not in the earlier count.` : ''}</div></div>`;
+    <div class="card-b muted"><div>Used = opening count + received + transfers in − transfers out − waste − returned to the warehouse or factory − closing count.${u.negative ? ` <span class="neg">${u.negative} item(s) show a negative figure: a count or a receipt is probably wrong.</span>` : ''}${u.not_comparable ? ` ${u.not_comparable} item(s) were not in the earlier count.` : ''}</div>
+      <div>${usageSalesNote(u, money)}</div></div></div>`;
 }
 
 async function BranchUsage(main, query) {

@@ -106,4 +106,52 @@ function recipesAt(db, at) {
   return out;
 }
 
-module.exports = { list, versions, save, internal: { sizesOf, keyOf, recipesAt, canEdit, EDITORS, READERS } };
+// What a branch's sales should have taken from stock between two moments (ISO, UTC; after < time <= upto):
+// portions sold × the menu recipe. The sales are the till's paid orders the ERP already keeps (refunded lines
+// left out, as everywhere else); the branch is found through its till branch (lw_branches.branch_id).
+// - The size of a sold line is the size whose price is nearest to the line's unit price.
+// - The recipe used is the version in force when the order was made; an order older than the first version
+//   uses that first version, so recipes typed today explain last week's sales too.
+// Returns { linked, portions, without_recipe, missing: [{menu_item_id, name, size, portions}], items: Map(item_id → quantity) }.
+function expectedUse(db, branchId, after, upto) {
+  const tills = db.prepare('SELECT lw_id FROM lw_branches WHERE branch_id=? AND ignored=0').all(branchId).map((r) => r.lw_id);
+  const out = { linked: tills.length > 0, portions: 0, without_recipe: 0, missing: [], items: new Map() };
+  if (!tills.length) return out;
+  const menu = new Map(menuRows(db).map((m) => [m.menu_item_id, { m, sizes: sizesOf(m) }]));
+  const vers = new Map();
+  for (const v of db.prepare('SELECT menu_item_id, size_key, lines, created_at FROM menu_recipe_versions ORDER BY menu_item_id, size_key, version').all()) {
+    const k = keyOf(v.menu_item_id, v.size_key);
+    (vers.get(k) || vers.set(k, []).get(k)).push({ at: v.created_at, lines: JSON.parse(v.lines) });
+  }
+  const recipeAt = (k, at) => { const a = vers.get(k); if (!a) return null; let pick = a[0]; for (const v of a) if (v.at <= at) pick = v; return pick.lines; };
+  const miss = new Map();
+  const rows = db.prepare(`SELECT i.menu_item_id, i.name, i.unit_price_n, i.quantity_m, o.created_utc FROM lw_order_items i JOIN lw_orders o ON o.order_ref=i.order_ref
+    WHERE o.status='PAID' AND i.is_refunded=0 AND o.lw_branch IN (${tills.map(() => '?').join(',')}) AND o.biz_date >= ? AND o.biz_date <= ?
+      AND o.created_utc > ? AND o.created_utc <= ?`).all(...tills, S.addDays(after.slice(0, 10), -1), S.addDays(upto.slice(0, 10), 1), after, upto);   // the business days first: they are indexed
+  for (const r of rows) {
+    const q = r.quantity_m / 1000;
+    if (!(q > 0)) continue;
+    out.portions += q;
+    const known = r.menu_item_id ? menu.get(r.menu_item_id) : null;
+    let size = known ? known.sizes[0] : null;
+    if (known && known.sizes.length > 1 && r.unit_price_n != null) {
+      const h = Math.round((r.unit_price_n / 1e7) * 1.15);   // the line's price with VAT, in halalas, like the sizes'
+      for (const z of known.sizes) if (z.price_h != null && (size.price_h == null || Math.abs(z.price_h - h) < Math.abs(size.price_h - h))) size = z;
+    }
+    const lines = known ? recipeAt(keyOf(r.menu_item_id, size.size_key), r.created_utc) : null;
+    if (!lines || !lines.length) {
+      out.without_recipe += q;
+      const mk = known ? keyOf(r.menu_item_id, size.size_key) : `?${r.name || ''}`;
+      const cur = miss.get(mk) || miss.set(mk, { menu_item_id: known ? r.menu_item_id : null, name: known ? (known.m.name_en || known.m.name_ar || r.menu_item_id) : (r.name || null), name_ar: known ? known.m.name_ar : null, size: known ? size.size : null, size_key: known ? size.size_key : null, portions: 0 }).get(mk);
+      cur.portions += q;
+      continue;
+    }
+    for (const l of lines) out.items.set(l.item_id, (out.items.get(l.item_id) || 0) + q * l.quantity);
+  }
+  const r3 = (n) => Math.round(n * 1000) / 1000;
+  out.portions = r3(out.portions); out.without_recipe = r3(out.without_recipe);
+  out.missing = [...miss.values()].map((x) => ({ ...x, portions: r3(x.portions) })).sort((a, b) => b.portions - a.portions || String(a.name).localeCompare(String(b.name))).slice(0, 10);
+  return out;
+}
+
+module.exports = { list, versions, save, expectedUse, internal: { sizesOf, keyOf, recipesAt, canEdit, EDITORS, READERS } };

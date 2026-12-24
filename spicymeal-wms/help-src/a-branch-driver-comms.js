@@ -383,11 +383,12 @@ H('stock', 'BRANCH', {
     ['**Waste**: fill in the item, **Quantity**, **Reason**, **Date** and an optional **Note** or photo; press **Save waste**.', '**الهدر**: أدخل الصنف و**الكمية** و**السبب** و**التاريخ** و**ملاحظة** أو صورة اختيارية؛ ثم اضغط **حفظ الهدر**.', '#wf'],
     ['**Transfers**: for stock **Coming to you**, press **Received** or **Refuse**.', '**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** أو **رفض**.'],
     ['To send stock, choose **To branch**, add lines with **+ Add line**, press **Send transfer**; **Cancel** works while it is on its way.', 'لإرسال مخزون اختر **إلى الفرع**، وأضف البنود بـ **+ إضافة بند**، واضغط **إرسال التحويل**؛ ويمكن **إلغاء** التحويل ما دام في الطريق.', '#tsend'],
-    ['**Usage** shows what the branch used between its last two counts.', '**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين.'],
+    ['**Usage** shows what the branch used between its last two counts. **Expected from sales** is what the portions sold should have taken by the recipes, and **Difference** is how much more (+) or less was used.', '**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين. و**المتوقع من المبيعات** هو ما كان يجب أن تستهلكه الحصص المباعة بحسب الوصفات، و**الفرق** هو الزيادة (+) أو النقص في الاستهلاك.'],
   ],
   tips: [
     ['The bell tells you when another branch sends you a transfer, and when yours is received, refused or cancelled.', 'يخبرك الجرس عندما يرسل إليك فرع آخر تحويلًا، وعندما يُستلم تحويلك أو يُرفض أو يُلغى.'],
     ['Saving a count again on the same day replaces it. Usage needs at least two counts.', 'حفظ الجرد مرة أخرى في اليوم نفسه يستبدله. والاستهلاك يحتاج جردين على الأقل.'],
+    ['A difference often means waste, a transfer or a delivery that was not recorded, or a wrong count. Record waste every day so the figure stays right.', 'الفرق يعني غالبًا هدرًا أو تحويلًا أو استلامًا لم يُسجَّل، أو جردًا غير صحيح. سجّل الهدر كل يوم ليبقى الرقم صحيحًا.'],
     ['Waste can be dated up to 7 days back; the reason **Other** needs a note. Refusing a transfer needs a reason.', 'يمكن تسجيل الهدر بتاريخ حتى 7 أيام سابقة؛ والسبب **أخرى** يحتاج ملاحظة. ورفض التحويل يحتاج سببًا.'],
   ],
 });
