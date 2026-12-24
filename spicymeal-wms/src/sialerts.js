@@ -10,7 +10,7 @@
    Missing data is never filled in: a branch without 5 trading days in its 8-week baseline is skipped. */
 const crypto = require('node:crypto');
 const { addDays } = require('./lwstore');
-const { SUM_COLS, kpi } = require('./simetrics');
+const { SUM_COLS, kpi, freeOrders } = require('./simetrics');
 const { AppError } = require('./services');
 const DT = require('./daytags');
 
@@ -79,11 +79,11 @@ function loadDaily(db, from, to) {
     const pay = k.pay_cash_h + k.pay_card_h + k.pay_online_h + k.pay_coupon_h;
     m.set(`${r.lw_branch}|${r.biz_date}`, { paid: k.paid_n, net: k.net_h / 100, gross: k.gross_h / 100, disc_ex: k.disc_ex_h / 100, discounted: k.discounted_n,
       disc_rate: k.disc_rate, cancel_n: k.cancel_n, cancel_v: k.cancel_h / 100, cancel_rate: k.cancel_rate, aov: k.aov_h == null ? null : k.aov_h / 100,
-      refund_n: k.refund_records, refund_v: k.refunds_h / 100, cash_share: pay ? k.pay_cash_h / pay : null, pay_cash: k.pay_cash_h / 100, pay_card: k.pay_card_h / 100, pay_online: k.pay_online_h / 100 });
+      refund_n: k.refund_records, refund_v: k.refunds_h / 100, zero: k.zero_n, cash_share: pay ? k.pay_cash_h / pay : null, pay_cash: k.pay_cash_h / 100, pay_card: k.pay_card_h / 100, pay_online: k.pay_online_h / 100 });
   }
   return m;
 }
-const ZERO_OK = new Set(['net', 'gross', 'paid', 'cancel_n', 'refund_n', 'disc_ex', 'discounted', 'cancel_v', 'refund_v']);
+const ZERO_OK = new Set(['net', 'gross', 'paid', 'cancel_n', 'refund_n', 'disc_ex', 'discounted', 'cancel_v', 'refund_v', 'zero']);
 
 /** Run the rules for business day D. ctx caches what several days share (the backtest runs 15 days). */
 function evaluate(db, D, ctx = {}) {
@@ -345,6 +345,50 @@ function evaluate(db, D, ctx = {}) {
         recommended: ['Reconcile the closings against their orders and payment methods (Payments).', 'Do not draw conclusions about any person from these figures alone.'] });
     }
   }
+  // 12. free orders (paid with a total of zero): the day against the same weekday of the previous 8 weeks
+  const freeVal = new Map();
+  for (const o of freeOrders(db, D, D)) freeVal.set(o.lw_branch, (freeVal.get(o.lw_branch) || 0) + o.disc_incl_h / 100);
+  for (const b of ids) {
+    if (base.filter((d) => val(b, d, 'paid') > 0).length < 5) continue;
+    const zn = val(b, D, 'zero'), zv = freeVal.get(b) || 0;
+    const r = robust(zn, base.map((d) => val(b, d, 'zero')));
+    if (r && zn >= 3 && zv >= 100 && zn - r.median >= 3 && r.z >= 3) {
+      const [en, ar] = bn(b);
+      add({ rule: 'free_orders', category: 'Losses', lw_branch: b, severity: sev(r.z, zv, 600, 200), period: dayPeriod,
+        title_en: `${en}: ${zn} zero-total orders, menu value SAR ${sar(zv, 0)} (usual ${Math.round(r.median)})`, title_ar: `${ar}: ${zn} طلبات بقيمة صفر، قيمتها في القائمة ${sar(zv, 0)} ريال (المعتاد ${Math.round(r.median)})`,
+        observed: { value: zn, unit: 'zero-total orders' }, expected: { value: r2(r.median), range: [r2(r.p10), r2(r.p90)], n_obs: r.n }, variance: { abs: r2(zn - r.median), pct: null, z: r2(r.z) },
+        facts: [`${zn} paid orders had a total of zero after discounts; their menu value was SAR ${sar(zv)} with VAT.`, `${val(b, D, 'paid')} paid orders at the branch that day.`], evidence: ev(b, { free: 1 }),
+        hypotheses: ['Staff meals or management orders rung up at 100% discount.', 'Customer compensation after complaints.', 'A promotion that makes an order free.'],
+        recommended: ['Open Losses and read the list of zero-total orders for the day.', 'Ask the branch which discount each one used and who approved it.'] });
+    }
+  }
+
+  // 13. one user stands out: most of a branch's voided, refunded and free orders of the day are on one user who rang up a much
+  //     smaller share of its orders. The alert never names the user; Losses (CFO and administrator) shows the names.
+  const lu = db.prepare(`SELECT lw_branch, cashier, count(*) n, sum(status='CANCELLED') c, sum(status IN ('REFUND','VOID_REVERSAL')) r, sum(status='PAID' AND total_h = 0) z
+      FROM lw_orders WHERE cashier IS NOT NULL AND status <> 'UNPAID' AND biz_date = ? GROUP BY lw_branch, cashier`).all(D);
+  const luB = new Map();
+  for (const r of lu) (luB.get(r.lw_branch) || luB.set(r.lw_branch, []).get(r.lw_branch)).push({ ...r, loss: r.c + r.r + r.z });
+  // the branch's totals count every order of the day, also the ones with no user name, so the shares are of the whole branch
+  const luT = new Map(db.prepare(`SELECT lw_branch, count(*) n, sum(status IN ('CANCELLED','REFUND','VOID_REVERSAL') OR (status='PAID' AND total_h = 0)) loss
+      FROM lw_orders WHERE status <> 'UNPAID' AND biz_date = ? GROUP BY lw_branch`).all(D).map((r) => [r.lw_branch, r]));
+  for (const [b, users] of luB) {
+    if (bInfo.get(b)?.ignored || users.length < 2) continue;
+    const T = Number(luT.get(b)?.n || 0), L = Number(luT.get(b)?.loss || 0);
+    const u = users.reduce((w, x) => (x.loss > w.loss ? x : w));
+    const lossShare = L ? u.loss / L : 0, orderShare = T ? u.n / T : 0;
+    if (u.loss >= 5 && lossShare >= 0.6 && lossShare >= 2 * orderShare) {
+      const [en, ar] = bn(b);
+      add({ rule: 'loss_user', category: 'Losses', lw_branch: b, severity: u.loss >= 10 && lossShare >= 0.75 ? 'Medium' : 'Low', period: { from: D, to: D, baseline: 'The same user’s share of the branch’s orders that day' },
+        title_en: `${en}: ${u.loss} of ${L} cancelled, refunded and zero-total orders were on one user`, title_ar: `${ar}: ${u.loss} من ${L} طلبات ملغاة ومرتجعة وبقيمة صفر على مستخدم واحد`,
+        observed: { value: r1(lossShare * 100), unit: '% of the branch’s cancelled, refunded and zero-total orders' }, expected: { value: r1(orderShare * 100) }, variance: { abs: r1((lossShare - orderShare) * 100), pct: null, z: null },
+        facts: [`One user had ${u.loss} of the branch’s ${L} cancelled, refunded and zero-total orders (${u.c} cancelled, ${u.r} refunded, ${u.z} zero-total).`, `The same user rang up ${u.n} of the branch’s ${T} orders that day (${r1(orderShare * 100)}%).`, `${users.length} users had orders at the branch that day.`],
+        evidence: ev(b), hypotheses: ['A shift leader or manager who processes every cancellation and refund for the branch.', 'One till that takes the delivery-app or call-center orders, which are cancelled more often.', 'Training or order-entry mistakes.'],
+        recommended: ['Open Losses for the day: it shows the users and the orders.', 'Do not draw conclusions about any person from these figures alone.'] });
+    }
+  }
+
+
   // Sales day tags (src/daytags.js): a day known to be different is said so in the facts, and a sales, average-order or (for an offer)
   // discount alert of that day is one level less severe. Comparison days that were tagged are named too. Nothing is hidden.
   if (!ctx.tags || ctx.tagsFrom > base[7] || ctx.tagsTo < D) { ctx.tags = DT.between(db, ctx.from, ctx.to); ctx.tagsFrom = ctx.from; ctx.tagsTo = ctx.to; }

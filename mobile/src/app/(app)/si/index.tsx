@@ -10,7 +10,7 @@ import { Chips, Failed, os } from '@/components/OrdersUi';
 import { type SiTabProps } from '@/components/SiData';
 import { SiAlertsTab, SiQualityTab } from '@/components/SiAlerts';
 import { SiBranchesTab, SiOverviewTab, SiProductsTab, SiSalesTab } from '@/components/SiTabs';
-import { SiCustomersTab, SiDeliveryTab, SiDiscountsTab, SiOrdersTab, SiPaymentsTab } from '@/components/SiTabs2';
+import { SiCustomersTab, SiDeliveryTab, SiDiscountsTab, SiLossesTab, SiOrdersTab, SiPaymentsTab } from '@/components/SiTabs2';
 import { DateRange, Toggle } from '@/components/StockUi';
 import { Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -71,7 +71,7 @@ export default function SalesIntel() {
               {R?.lagging ? <Note tone="warn">{t('LazyWait data reaches only {d}. The days after it are missing, not zero.', { d: day(R.last_complete_biz_date, lang) })}</Note> : null}
             </View> : null}
             {tab === 'overview' ? <SiOverviewTab {...props} /> : tab === 'sales' ? <SiSalesTab {...props} /> : tab === 'branches' ? <SiBranchesTab {...props} />
-              : tab === 'products' ? <SiProductsTab {...props} /> : tab === 'discounts' ? <SiDiscountsTab {...props} /> : tab === 'delivery' ? <SiDeliveryTab {...props} />
+              : tab === 'products' ? <SiProductsTab {...props} /> : tab === 'discounts' ? <SiDiscountsTab {...props} /> : tab === 'losses' ? <SiLossesTab {...props} /> : tab === 'delivery' ? <SiDeliveryTab {...props} />
               : tab === 'customers' ? <SiCustomersTab {...props} /> : tab === 'orders' ? <SiOrdersTab {...props} /> : tab === 'payments' ? <SiPaymentsTab {...props} />
               : tab === 'alerts' ? <SiAlertsTab {...props} /> : null}
           </>}
