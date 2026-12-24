@@ -348,6 +348,9 @@ route('PUT', '/api/item-suppliers/:id', [MGR, ADM], ({ db, user, params, body })
 route('POST', '/api/item-suppliers/import', [MGR, ADM], ({ db, user, body }) => QT.importItemSuppliers(db, user, body));
 route('POST', '/api/item-suppliers/from-history', [MGR, ADM], ({ db, user }) => QT.linkFromHistory(db, user));
 route('PUT', '/api/supplier-contacts/:id', [MGR, ADM], ({ db, user, params, body }) => QT.saveSupplierContact(db, user, params.id, body));
+// Supplier score: worked out from purchase orders, deliveries, quotations and returns (src/supplierscore.js)
+route('GET', '/api/supplier-scores', [MGR, ADM, ACC, CFO], ({ db, user }) => require('./supplierscore').listScores(db, user));
+route('GET', '/api/supplier-scores/:id', [MGR, ADM, ACC, CFO], ({ db, user, params }) => require('./supplierscore').getScore(db, user, params.id));
 route('GET', '/api/quotes', [MGR, ADM], ({ db, user, query }) => QT.listQuotes(db, user, query));
 route('POST', '/api/quotes', [MGR], ({ db, user, body }) => QT.askSuppliers(db, user, body));
 route('GET', '/api/quotes/files/:id', [MGR, ADM], ({ db, user, params }) => QT.getFile(db, user, params.id));
