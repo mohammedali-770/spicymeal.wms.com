@@ -632,3 +632,99 @@ test('annual leave: only so many unused days go into the next service year; the 
   assert.equal(T.balanceOf(c.db, sid, annual, D).over_carry, 0);
   assert.equal(T.balanceOf(c.db, sid, annual, last).available, T.balanceOf(c.db, sid, annual, last).balance);
 });
+
+test('lateness: HR chooses per person in the payroll; the setting is only the starting choice', () => {
+  const c = setup(), m = lastMonth();
+  const a = paid(c, 'T1300', '3000', { work_start: '09:00', work_end: '17:00', work_days: [0, 1, 2, 3, 4, 5, 6] }), b = paid(c, 'T1301', '3000', { iban: IBANS[1], work_start: '09:00', work_end: '17:00', work_days: [0, 1, 2, 3, 4, 5, 6] });
+  const put = (sid, kind, d, hhmm) => c.db.prepare("INSERT INTO hr_punches (staff_id, kind, at, day, source, created_by, created_at) VALUES (?,?,?,?,'APP',?,?)").run(sid, kind, new Date(Date.parse(`${d}T${hhmm}:00+03:00`)).toISOString(), d, c.hr.id, S.now());
+  for (let d = `${m}-01`; d.slice(0, 7) === m; d = S.addDays(d, 1)) for (const sid of [a, b]) { put(sid, 'IN', d, '09:25'); put(sid, 'OUT', d, '17:00'); } // 25 minutes late every day (grace 10), well over the free hour
+  const run = P.createRun(c.db, c.hr, { month: m, close: true });
+  const la = () => P.getPayrun(c.db, c.hr, run.run.id).lines.find((l) => l.staff_id === a), lb = () => P.getPayrun(c.db, c.hr, run.run.id).lines.find((l) => l.staff_id === b);
+  assert.ok(la().detail.late_worth_h > 0 && la().late_h === 0, 'the setting is off: lateness is counted but not taken');
+  assert.equal(la().detail.late_choice, null);
+  assert.ok(codes(P.getPayrun(c.db, c.hr, run.run.id)).includes('LATE_CHOOSE'), 'late people not yet decided are listed');
+  assert.throws(() => P.setLate(c.db, c.cfo, run.run.id, { staff_ids: [a], deduct: true }), (e) => e.status === 403);
+  assert.throws(() => P.setLate(c.db, c.hr, run.run.id, { staff_ids: [a], deduct: 'yes' }), /or not/);
+  P.setLate(c.db, c.hr, run.run.id, { staff_ids: [a], deduct: true });
+  assert.equal(la().late_h, la().detail.late_worth_h, 'deducted for the one HR chose');
+  assert.equal(la().detail.late_choice, true);
+  assert.equal(lb().late_h, 0, 'not for the other');
+  // the setting switched on: whoever HR has not decided follows it, whoever HR decided keeps the choice
+  H.saveSettings(c.db, c.hr, { late_deduct: true });
+  P.setLate(c.db, c.hr, run.run.id, { staff_ids: [a], deduct: false });
+  P.recalcRun(c.db, c.hr, run.run.id, { close: true });
+  assert.equal(la().late_h, 0, 'HR said no for this person, whatever the setting');
+  assert.equal(lb().late_h, lb().detail.late_worth_h, 'the setting decides for the person HR did not choose');
+  P.stepRun(c.db, c.hr, run.run.id, { action: 'check' });
+  assert.throws(() => P.setLate(c.db, c.hr, run.run.id, { staff_ids: [a], deduct: true }), /draft/);
+  assert.ok(c.db.prepare("SELECT 1 FROM audit_log WHERE action='HR_PAYROLL' AND summary LIKE 'Lateness%'").get(), 'each choice is in the change log');
+});
+
+test('bank file try-out: two or three people, SAR 1 each, the real layout, nothing saved', () => {
+  const c = setup();
+  const a = paid(c, 'T1400', '3000'), b = paid(c, 'T1401', '3000', { iban: IBANS[1] }), d = c.person('T1402');
+  assert.throws(() => P.bankTest(c.db, c.hr, { staff: `${a}` }), /two or three/);
+  assert.throws(() => P.bankTest(c.db, c.acc, { staff: `${a},${b}` }), (e) => e.status === 403);
+  assert.throws(() => P.bankTest(c.db, c.hr, { staff: `${a},${d}` }), /IBAN is missing for: T1402/);
+  const lines = P.bankTest(c.db, c.hr, { staff: `${a},${b}` }).text.replace(/^\ufeff/, '').trim().split('\r\n');
+  assert.equal(lines[0], 'Employee Number,Employee Name,National ID / Iqama,IBAN,Bank,Basic Salary,Housing Allowance,Other Earnings,Deductions,Net Salary,Payment Month');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^T1400,TEST T1400,2123456789,SA0380000000608010167519,,1\.00,0\.00,0\.00,0\.00,1\.00,\d{4}-\d{2}$/);
+  assert.equal(c.db.prepare('SELECT COUNT(*) n FROM hr_payruns').get().n, 0, 'it is not a payroll');
+  assert.ok(c.db.prepare("SELECT 1 FROM audit_log WHERE summary LIKE 'Test bank file made for T1400, T1401%'").get(), 'it is written down');
+});
+
+test('pay from Excel: checked row by row, empty cells keep what is saved, problems are left out, saved through the file rules', () => {
+  const c = setup();
+  const U = require('../src/hrpayload');
+  const a = paid(c, 'T1500', '3000'), b = c.person('T1501'), gone = c.person('T1502');
+  ST.markLeft(c.db, c.admin, gone, { left_on: D, reason: 'TEST' });
+  assert.throws(() => U.payForm(c.db, c.acc), (e) => e.status === 403);
+  const form = U.payForm(c.db, c.hr);
+  assert.deepEqual(form.people.map((p) => [p.staff_no, p.basic, p.iban]), [['T1500', '3000.00', IBANS[0]], ['T1501', '', null]], 'everyone working now, with what is saved');
+  assert.equal(c.db.prepare("SELECT COUNT(*) n FROM hr_pay_views WHERE what='upload-form'").get().n, 2, 'the form is a look at pay');
+  const rows = [
+    { row: 2, staff_no: 'T1500', name: 'TEST T1500', housing: '500' }, // only housing changes; basic stays 3000
+    { row: 3, staff_no: 't1501', name: 'Someone Else', basic: '٤٬٥٠٠', iban: IBANS[0], id_number: '2123456781', start_date: '01/03/2026', bank_name: 'TEST Bank' },
+    { row: 4, staff_no: 'T1502', basic: '1000' }, { row: 5, staff_no: 'T9999', basic: '1000' }, { row: 6, staff_no: 'T1500', basic: '1' }, { row: 7, staff_no: 'T1501', iban: 'SA0380000000608010167518' },
+  ];
+  const seen = U.importPay(c.db, c.hr, { rows, effective_from: `${D.slice(0, 7)}-01`, commit: false });
+  assert.deepEqual(seen.counts, { UPDATE: 2, SAME: 0, PROBLEM: 4 });
+  const r2 = seen.rows.find((x) => x.row === 2), r3 = seen.rows.find((x) => x.row === 3);
+  assert.deepEqual(r2.changes.map((x) => [x.field, x.from, x.to]), [['Housing', '0.00', '500.00']]);
+  assert.ok(r3.changes.some((x) => x.field === 'Basic salary' && x.to === '4500.00'), 'Arabic digits are read');
+  assert.ok(r3.warnings.some((w) => /name in the file is different/.test(w)) && r3.warnings.some((w) => /same IBAN is on T1500/.test(w)));
+  assert.deepEqual(seen.rows.filter((x) => x.action === 'PROBLEM').map((x) => x.error), ['This person has left', 'Not in the staff list. Add the person in Staff first.', 'The same person is twice in the file', 'The same person is twice in the file']);
+  assert.equal(c.db.prepare('SELECT COUNT(*) n FROM hr_salaries').get().n, 1, 'nothing saved on a check');
+  const out = U.importPay(c.db, c.hr, { rows, effective_from: `${D.slice(0, 7)}-01`, commit: true });
+  assert.equal(out.saved, 2);
+  const fa = H.getEmployee(c.db, c.hr, a), fb = H.getEmployee(c.db, c.hr, b);
+  assert.deepEqual([fa.salaries[0].basic_h, fa.salaries[0].housing_h, fa.salaries.length], [300000, 50000, 2], 'a new pay record; the old one stays');
+  assert.deepEqual([fb.salaries[0].basic_h, fb.profile.iban, fb.profile.id_number, fb.profile.start_date, fb.profile.bank_name], [450000, IBANS[0], '2123456781', '2026-03-01', 'TEST Bank']);
+  assert.equal(U.importPay(c.db, c.hr, { rows: [rows[0]], effective_from: `${D.slice(0, 7)}-01`, commit: false }).rows[0].action, 'SAME', 'uploading the same file again changes nothing');
+  // a later pay change on record, a month already approved, and no start date, are refused
+  const later = U.importPay(c.db, c.hr, { rows: [{ row: 2, staff_no: 'T1500', basic: '3100' }], effective_from: '2022-06-01', commit: false }).rows[0];
+  assert.match(later.error, /later pay change/);
+  const m = lastMonth();
+  whole(c, m);
+  const blocked = U.importPay(c.db, c.hr, { rows: [{ row: 2, staff_no: 'T1500', basic: '3100' }], effective_from: `${m}-01`, commit: false }).rows[0];
+  assert.equal(blocked.action, 'PROBLEM'); assert.match(blocked.error, /already approved/);
+  assert.match(U.importPay(c.db, c.hr, { rows: [{ row: 2, staff_no: 'T1500', basic: '3100' }], commit: false }).rows[0].error, /date the new pay starts/);
+});
+
+test('schedules: HR reads the staff list, keeps the facts and makes schedules; only the administrator adds or imports people', () => {
+  const c = setup();
+  const SF = require('../src/stafffacts'), SC = require('../src/schedules');
+  const sid = c.person('T1600');
+  assert.equal(ST.listStaff(c.db, c.hr).staff.length, 1);
+  assert.equal(ST.getStaff(c.db, c.hr, sid).staff_no, 'T1600');
+  assert.ok(SF.listPlaces(c.db, c.hr).places.length >= 1);
+  SF.saveFacts(c.db, c.hr, sid, { scheduling: 'SCHEDULED', roles: ['CASHIER'], shifts: ['DAY'], day_off: 'Fri', daily_hours: 8 });
+  assert.equal(SF.getFacts(c.db, c.hr, sid).facts.day_off, 'Fri');
+  assert.equal(SC.listSchedules(c.db, c.hr, {}).schedules.length, 0);
+  for (const u of [c.acc, c.cfo]) assert.throws(() => ST.listStaff(c.db, u), (e) => e.status === 403);
+  assert.throws(() => ST.createStaff(c.db, c.hr, { staff_no: 'T1601', name: 'TEST', job_title: 'Cashier' }), (e) => e.status === 403 && /administrator/.test(e.message));
+  assert.throws(() => ST.updateStaff(c.db, c.hr, sid, { staff_no: 'T1600', name: 'TEST x' }), (e) => e.status === 403);
+  assert.throws(() => ST.markLeft(c.db, c.hr, sid, { left_on: D, reason: 'TEST' }), (e) => e.status === 403);
+  assert.throws(() => SF.importFacts(c.db, c.hr, { people: [] }), (e) => e.status === 403);
+});

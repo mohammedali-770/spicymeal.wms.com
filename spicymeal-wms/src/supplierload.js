@@ -394,4 +394,4 @@ function checkPaidDate(db, prId, paidDate) {
 }
 
 module.exports = { importSuppliers, importOpening, listOpening, saveOpening, removeOpening, setOpeningDate, openInvoices, payableOpening, openingWith, checkOpeningJournal, checkPaidDate, glEntries,
-  internal: { alike, words, readDate, readAmount, ibanOk, invKey } };
+  internal: { alike, words, readDate, readAmount, ibanOk, invKey, plain } };
