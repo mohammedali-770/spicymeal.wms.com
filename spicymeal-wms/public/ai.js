@@ -88,7 +88,7 @@ async function AdminAI(main) {
   const s = await GET('/api/ai');
   const st = s.settings, used = s.cap_micro ? Math.min(100, Math.round((s.spent_micro / s.cap_micro) * 100)) : 100;
   const key = (ok, name, what) => `<li class="${ok ? 'ok' : 'miss'}"><span class="ck">${icon(ok ? 'check' : 'x')}</span><span><code data-noi18n>${name}</code> — <span>${what}</span></span></li>`;
-  const featureName = { brief: 'Daily Brief', receipts: 'Reading receipts', email: 'Email helper', assistant: 'Ask the ERP' };
+  const featureName = { brief: 'Daily Brief', receipts: 'Reading receipts', email: 'Email helper', assistant: 'Ask the ERP', social: 'Customer Inbox' };
   main.innerHTML = head('AI Settings', 'Claude (Anthropic) inside the system: which model, how much it may spend, and what it has cost.')
     + `<div class="stack"><div class="note ${s.ready ? 'ok' : 'warn'}">${s.ready ? 'AI is connected and switched on.' : !s.key_set ? 'AI is not working yet: the key is not on the server.' : 'AI is switched off.'}</div>
     <div class="grid2"><div class="card"><div class="card-h"><h3>1. Key on the server</h3></div><div class="card-b stack">
@@ -103,6 +103,7 @@ async function AdminAI(main) {
         <label class="switch"><input type="checkbox" name="receipts_enabled" ${st.receipts_enabled !== false ? 'checked' : ''}><span></span><b>Read receipts and supplier invoices (accounts)</b></label>
         <label class="switch"><input type="checkbox" name="email_enabled" ${st.email_enabled !== false ? 'checked' : ''}><span></span><b>Email helper: summary and draft reply (everyone with email)</b></label>
         <label class="switch"><input type="checkbox" name="assistant_enabled" ${st.assistant_enabled !== false ? 'checked' : ''}><span></span><b>Ask the ERP assistant (administrator and CFO)</b></label>
+        <label class="switch"><input type="checkbox" name="social_enabled" ${st.social_enabled !== false ? 'checked' : ''}><span></span><b>Customer Inbox: answers to customers (what it may do is set under Connections)</b></label>
         <div class="row"><button class="btn primary">Save</button></div></div></form></div>
     <div class="card"><div class="card-h"><h3>This month</h3><span class="badge" data-noi18n>${esc(s.month)}</span></div><div class="card-b stack">
       <div><b data-noi18n dir="ltr">${aiUsd(s.spent_micro)}</b> <span class="muted">of</span> <b data-noi18n dir="ltr">${aiUsd(s.cap_micro)}</b></div>
@@ -115,7 +116,7 @@ async function AdminAI(main) {
   const f = $('#aiset', main);
   f.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', f), async () => {
     await api('PUT', '/api/ai', { enabled: f.enabled.checked, model: f.model.value, monthly_cap_usd: f.cap.value, brief_enabled: f.brief_enabled.checked, brief_hour: f.brief_hour.value,
-      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked });
+      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked, social_enabled: f.social_enabled.checked });
     aiAvailCache = null;
     toast('Saved'); router(); }); };
 }

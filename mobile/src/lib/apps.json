@@ -208,6 +208,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/instagram", "Marketing", "cal"],
+   ["#/social", "Customer Inbox", "chat"],
    ["#/menu-screens", "Menu Screens", "tv"]
   ],
   "GR_OFFICER": [
@@ -248,6 +249,7 @@
    ["#/sales-intel", "Sales Intelligence", "report"],
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/instagram", "Marketing", "cal"],
+   ["#/social", "Customer Inbox", "chat"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/cash", "Cash Collection", "money"],
    ["#/pos", "Branch POS", "money"],
@@ -298,6 +300,15 @@
     "inbox",
     "mail",
     "calendar"
+   ]
+  },
+  {
+   "id": "social",
+   "name": "Customer Inbox",
+   "icon": "chat",
+   "desc": "Customers’ chats, comments and reviews, answered in one place.",
+   "screens": [
+    "social"
    ]
   },
   {
@@ -603,7 +614,9 @@
   "Comped Customers": "عملاء الضيافة",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
+  "Customer Inbox": "رسائل العملاء",
   "Customers": "العملاء",
+  "Customers’ chats, comments and reviews, answered in one place.": "محادثات العملاء وتعليقاتهم وتقييماتهم، والرد عليها من مكان واحد.",
   "Daily Brief": "الملخص اليومي",
   "Daily Order": "الطلب اليومي",
   "Daily Orders": "الطلبات اليومية",
