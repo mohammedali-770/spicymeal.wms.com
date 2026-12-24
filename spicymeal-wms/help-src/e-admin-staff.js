@@ -13,7 +13,7 @@ H('_intro', 'ADMIN', {
     ['When something changes, use **Users**, **Branches**, **Items** and **Settings**.', 'عند أي تغيير استخدم **المستخدمون** و**الفروع** و**الأصناف** و**الإعدادات**.'],
   ],
   tips: [
-    ['Only the administrator can open the Staff screens.', 'شاشات الموظفين لا يفتحها إلا مدير النظام.'],
+    ['HR opens the Staff screens too, to keep the scheduling facts and make the schedules; adding, changing and importing people stays with you.', 'تفتح الموارد البشرية شاشات الموظفين أيضًا لحفظ معطيات الجدولة وإعداد الجداول؛ أما إضافة الموظفين وتعديلهم واستيرادهم فيبقى لك.'],
     ['Nothing with history is deleted: users and items are switched off, branches closed, staff marked as left and schedules put away.', 'لا يُحذف شيء له سجل: يُوقف المستخدم والصنف، ويُغلق الفرع، ويُسجَّل الموظف كمغادر، ويُؤرشف الجدول.'],
   ],
 });
@@ -118,9 +118,9 @@ H('settings', 'ADMIN', {
   ],
 });
 
-H('staff', 'ADMIN', {
+H('staff', 'ADMIN HR_MANAGER', {
   title: ['Staff', 'الموظفون'],
-  what: ['Everyone who works for the company: number, name, job, department and workplace. Only the administrator can open it.', 'كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. لا يفتحها إلا مدير النظام.'],
+  what: ['Everyone who works for the company: number, name, job, department and workplace. The administrator adds and changes people; HR reads the list and keeps the scheduling facts.', 'كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. يضيف مدير النظام الموظفين ويعدّلهم؛ وتقرأ الموارد البشرية القائمة وتحفظ معطيات الجدولة.'],
   steps: [
     ['Use the tabs at the top to reach **Facts check**, **Workplaces**, **Rules**, **Schedules**, **Import** and **Import history**.', 'استخدم الأزرار العلوية للوصول إلى **فحص البيانات** و**أماكن العمل** و**القواعد** و**الجداول** و**استيراد** و**سجل الاستيراد**.'],
     ['Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.', 'صفِّ القائمة حسب **بحث** و**الوظيفة** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**.'],
@@ -166,7 +166,7 @@ H('staff/:id/edit', 'ADMIN', {
   ],
 });
 
-H('staff/:id', 'ADMIN', {
+H('staff/:id', 'ADMIN HR_MANAGER', {
   title: ['Staff member', 'بيانات الموظف'],
   what: ['Everything recorded about one person: details, scheduling facts, the schedules they are on, and the history of changes.', 'كل ما سُجّل عن شخص واحد: بياناته، وبيانات الجدولة، والجداول التي يظهر فيها، وسجل التغييرات.'],
   steps: [
@@ -215,7 +215,7 @@ H('staff/imports', 'ADMIN', {
   ],
 });
 
-H('staff/check', 'ADMIN', {
+H('staff/check', 'ADMIN HR_MANAGER', {
   title: ['Facts check', 'فحص البيانات'],
   what: ['What is recorded so far about people and workplaces, and what does not fit together. It only points; it changes nothing.', 'ما سُجّل حتى الآن عن الأشخاص وأماكن العمل، وما لا يتوافق. الصفحة تشير فقط ولا تغيّر شيئًا.'],
   steps: [
@@ -231,7 +231,7 @@ H('staff/check', 'ADMIN', {
   ],
 });
 
-H('staff/places', 'ADMIN', {
+H('staff/places', 'ADMIN HR_MANAGER', {
   title: ['Workplaces', 'أماكن العمل'],
   what: ['What the schedule needs to know about each branch and other workplace.', 'ما يحتاج الجدول معرفته عن كل فرع ومكان عمل آخر.'],
   steps: [
@@ -245,7 +245,7 @@ H('staff/places', 'ADMIN', {
   ],
 });
 
-H('staff/place', 'ADMIN', {
+H('staff/place', 'ADMIN HR_MANAGER', {
   title: ['Workplace', 'مكان العمل'],
   what: ['Record the facts a schedule needs about one branch or workplace.', 'سجّل البيانات التي يحتاجها الجدول عن فرع أو مكان عمل واحد.'],
   steps: [
@@ -261,7 +261,7 @@ H('staff/place', 'ADMIN', {
   ],
 });
 
-H('staff/rules', 'ADMIN', {
+H('staff/rules', 'ADMIN HR_MANAGER', {
   title: ['Scheduling rules', 'قواعد الجدولة'],
   what: ['The rules every schedule must follow, and the questions still waiting for your decision.', 'القواعد التي يجب أن يتبعها كل جدول، والأسئلة التي ما زالت تنتظر قرارك.'],
   steps: [
@@ -295,7 +295,7 @@ H('staff/facts-import', 'ADMIN', {
   ],
 });
 
-H('staff/:id/facts', 'ADMIN', {
+H('staff/:id/facts', 'ADMIN HR_MANAGER', {
   title: ['Scheduling facts', 'بيانات الجدولة'],
   what: ['Record what a schedule needs to know about one person. Fill in only what you know; the system never guesses.', 'سجّل ما يحتاج الجدول معرفته عن شخص واحد. املأ ما تعرفه فقط؛ فالنظام لا يخمّن أبدًا.'],
   steps: [
@@ -312,7 +312,7 @@ H('staff/:id/facts', 'ADMIN', {
   ],
 });
 
-H('staff/schedules', 'ADMIN', {
+H('staff/schedules', 'ADMIN HR_MANAGER', {
   title: ['Schedules', 'الجداول'],
   what: ['Who works where on which day. A schedule is loaded from your own plan file exactly as it is, or made as a draft by the schedule builder. Every change after that is kept.', 'من يعمل أين وفي أي يوم. يُحمَّل الجدول من ملف خطتك كما هو تمامًا، أو يُعدّه منشئ الجداول كمسودة. ويُحفظ كل تغيير بعد ذلك.'],
   steps: [
@@ -328,7 +328,7 @@ H('staff/schedules', 'ADMIN', {
   ],
 });
 
-H('staff/schedules/import', 'ADMIN', {
+H('staff/schedules/import', 'ADMIN HR_MANAGER', {
   title: ['Load a schedule file', 'تحميل ملف جدول'],
   what: ['Bring in a schedule exactly as it is in your file. Nothing is worked out, filled in or corrected.', 'أدخل الجدول كما هو في ملفك تمامًا. لا يُحسب شيء ولا يُكمَل ولا يُصحَّح.'],
   steps: [
@@ -344,7 +344,7 @@ H('staff/schedules/import', 'ADMIN', {
   ],
 });
 
-H('staff/schedules/build', 'ADMIN', {
+H('staff/schedules/build', 'ADMIN HR_MANAGER', {
   title: ['Build the next schedule', 'إنشاء الجدول التالي'],
   what: ['Make a draft for the next period from the last schedule, the staffing facts and the rules. Nothing is guessed: what is not recorded is listed.', 'أعِدّ مسودة للفترة التالية من الجدول السابق وبيانات التوظيف والقواعد. لا شيء يُخمَّن: ما ليس مسجَّلًا يُذكر في قائمة.'],
   steps: [
@@ -364,7 +364,7 @@ H('staff/schedules/build', 'ADMIN', {
   ],
 });
 
-H('staff/schedules/:id', 'ADMIN', {
+H('staff/schedules/:id', 'ADMIN HR_MANAGER', {
   title: ['Schedule', 'الجدول'],
   what: ['View one schedule, change one day at a time and spot gaps. Every change is logged.', 'اعرض جدولًا واحدًا، وغيّر يومًا في كل مرة، واكتشف النواقص. كل تغيير يُسجَّل.'],
   steps: [
@@ -385,7 +385,7 @@ H('staff/schedules/:id', 'ADMIN', {
   ],
 });
 
-H('staff/schedules/:id/print', 'ADMIN', {
+H('staff/schedules/:id/print', 'ADMIN HR_MANAGER', {
   title: ['Print the schedule', 'طباعة الجدول'],
   what: ['Prepare paper copies of a schedule, in English or Arabic.', 'جهّز نسخًا ورقية من الجدول بالعربية أو الإنجليزية.'],
   steps: [

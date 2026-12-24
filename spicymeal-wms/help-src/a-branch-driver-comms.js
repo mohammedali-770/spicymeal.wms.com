@@ -371,6 +371,35 @@ H('receive/:id', 'BRANCH', {
   ],
 });
 
+// ───────────────────────── Branch checklists ─────────────────────────
+H('checklists', 'BRANCH', {
+  title: ['Checklists', 'قوائم التحقق'],
+  what: ['The checklists your branch fills today, such as opening, closing and cleaning.', 'قوائم التحقق التي يعبئها فرعك اليوم، مثل الفتح والإغلاق والنظافة.'],
+  steps: [
+    ['Under **Today** press **Fill** beside a checklist, or **Continue** if it was started.', 'تحت **اليوم** اضغط **تعبئة** بجانب القائمة، أو **متابعة** إن كانت قد بدأت.'],
+    ['Answer every line, then press **Finish checklist**.', 'أجب عن كل بند، ثم اضغط **إنهاء القائمة**.'],
+    ['**Last 14 days** shows how many checklists were due each day and how many were finished.', '**آخر 14 يومًا** يعرض عدد القوائم المستحقة كل يوم وعدد ما انتهى منها.'],
+  ],
+  tips: [
+    ['A checklist counts for the day only once it is finished. The day ends at 4:00 in the morning.', 'تُحسب القائمة لليوم فقط بعد إنهائها. ينتهي اليوم الساعة 4:00 صباحًا.'],
+    ['Missed checklists lower your branch’s score.', 'القوائم الفائتة تخفض درجة فرعك.'],
+  ],
+});
+H('checklists/fill/:id', 'BRANCH', {
+  title: ['Fill a checklist', 'تعبئة قائمة تحقق'],
+  what: ['One checklist, answered line by line.', 'قائمة واحدة، يُجاب عنها بندًا بندًا.'],
+  steps: [
+    ['On each line press **OK**, **Problem** or **Not applicable**.', 'في كل بند اضغط **سليم** أو **مشكلة** أو **لا ينطبق**.'],
+    ['On a line that asks for a number, type what you measured and press **Save**. A value outside the allowed range is saved as a problem.', 'في البند الذي يطلب رقمًا، اكتب ما قسته واضغط **حفظ**. القيمة خارج الحد المسموح تُحفظ كمشكلة.'],
+    ['For a problem, write what is wrong. Choose **Open a maintenance request** if something needs repair.', 'عند وجود مشكلة، اكتب ما الخطأ. اختر **فتح طلب صيانة** إذا كان هناك ما يحتاج إصلاحًا.'],
+    ['Press **Add photo** on a line marked **Photo needed**. Up to 3 photos on a line.', 'اضغط **إضافة صورة** في البند الموسوم **الصورة مطلوبة**. حتى 3 صور للبند.'],
+    ['Press **Finish checklist** when every line is answered.', 'اضغط **إنهاء القائمة** عندما يُجاب عن كل البنود.'],
+  ],
+  tips: [
+    ['A finished checklist cannot be changed.', 'القائمة المنتهية لا يمكن تعديلها.'],
+  ],
+});
+
 H('stock', 'BRANCH', {
   title: ['Stock & Waste', 'المخزون والهدر'],
   what: [

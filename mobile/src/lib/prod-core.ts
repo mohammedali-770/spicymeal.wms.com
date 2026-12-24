@@ -16,6 +16,8 @@ export function prodRoute(href: string, role: string | undefined): NativeRoute |
   if (!FAC_SEE.includes(r)) return null;
   if (path === '#/recipes') return { pathname: '/prod/recipes', params };
   if (path === '#/yield-check') return { pathname: '/prod/yield-check', params };
+  // a menu recipe (the administrator and the CFO type them): its menu item and size travel in the address
+  if (path === '#/recipes/menu') return r === 'CFO' || r === 'ADMIN' ? { pathname: '/prod/menu-recipe', params } : { pathname: '/prod/recipes', params: { tab: 'menu' } };
   const rec = /^#\/recipes\/(\d+)$/.exec(path);
   if (rec) return r === 'WAREHOUSE_MANAGER' ? { pathname: '/prod/recipe/[id]', params: { ...params, id: rec[1] } } : null;
   const lab = /^#\/labels\/(\d+)$/.exec(path);
@@ -55,9 +57,31 @@ export const kg = (g: number | null | undefined) => (g == null ? '—' : q3(g / 
 export const signedPct = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`);
 export const recipeText = (lines: { quantity: number; item_name?: string }[]) => lines.map((l) => `${q3(l.quantity)} × ${l.item_name ?? ''}`).join(' + ');
 
-// ── recipe lines being edited: an ingredient and a quantity for ONE unit (decimals up to 3) ──
+// ── menu recipes (the website's Recipes › Menu items): what ONE portion of each menu item and size takes from stock ──
+export interface MenuRecipeLine { item_id: number; quantity: number; item_code?: string; item_name?: string; item_name_ar?: string | null; unit?: string | null }
+export interface MenuSize { size_key: string; size: string | null; price_h: number | null; lines: MenuRecipeLine[]; version: number | null }
+export interface MenuItem { menu_item_id: string; name_en: string | null; name_ar: string | null; category_en: string | null; category_ar: string | null; sizes: MenuSize[] }
+export interface MenuRecipes { can_edit: boolean; items: MenuItem[]; inputs: FacItem[]; without_recipe: number }
+export interface MenuRecipeVersion { version: number; created_at: string | null; created_by_name: string | null; lines: MenuRecipeLine[] }
+export interface MenuRow { key: string; item: MenuItem; size: MenuSize }
+export const q4 = (n: number | string) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 });
+export const menuRecipeText = (lines: MenuRecipeLine[]) => lines.map((l) => `${q4(l.quantity)} × ${l.item_name || ''}`).join(' + ');
+// One row per menu item and size, narrowed by what was typed (menu item, category, size or ingredient) and by "without a recipe".
+export function menuRows(d: Pick<MenuRecipes, 'items'>, search = '', onlyNone = false): MenuRow[] {
+  const s = search.trim().toLowerCase();
+  const out: MenuRow[] = [];
+  for (const item of d.items) for (const size of item.sizes) {
+    if (onlyNone && size.lines.length) continue;
+    const hay = [item.name_en, item.name_ar, item.category_en, item.category_ar, size.size, ...size.lines.flatMap((l) => [l.item_code, l.item_name, l.item_name_ar])].filter(Boolean).join(' ').toLowerCase();
+    if (s && !hay.includes(s)) continue;
+    out.push({ key: `${item.menu_item_id}|${size.size_key}`, item, size });
+  }
+  return out;
+}
+
+// ── recipe lines being edited: an ingredient and a quantity for ONE unit (decimals up to 3; a menu recipe takes 4) ──
 export interface RecipeEdit { key: number; item: string; qty: string }
-export function readRecipe(lines: RecipeEdit[]) {
+export function readRecipe(lines: RecipeEdit[], decimals = 3) {
   const out: { item_id: number; quantity: string }[] = [];
   const bad: number[] = [];
   const seen = new Set<string>();
@@ -65,7 +89,7 @@ export function readRecipe(lines: RecipeEdit[]) {
   for (const l of lines) {
     const v = plainDigits(l.qty);
     if (!l.item && !v) continue;
-    if (!l.item || !/^\d+(\.\d{1,3})?$/.test(v) || Number(v) <= 0) { bad.push(l.key); continue; }
+    if (!l.item || !new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`).test(v) || Number(v) <= 0) { bad.push(l.key); continue; }
     if (seen.has(l.item)) twice = true;
     seen.add(l.item);
     out.push({ item_id: Number(l.item), quantity: v });

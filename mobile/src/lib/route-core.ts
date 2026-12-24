@@ -36,6 +36,7 @@ import { posOfficeRoute } from './posoffice-core.ts';
 import { staffRoute } from './staff-core.ts';
 import { complaintRoute } from './complaints-core.ts';
 import { tillWatchRoute } from './tillwatch-core.ts';
+import { checklistRoute } from './checklists-core.ts';
 
 export const POS_HREF = '#app/pos';
 // Fixed screens by role; screens with parameters are worked out by each part's own route function below.
@@ -75,7 +76,7 @@ const routeOf = (href: string, role?: string): NativeRoute | null => {
     if (open && /^\d+$/.test(open)) return { pathname: '/calendar/[id]', params: { id: open } };
     return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { pathname: '/calendar', params: { day } } : { pathname: '/calendar' };
   }
-  return ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? complaintRoute(href, role) ?? tillWatchRoute(href, role) ?? siRoute(href, role) ?? aiRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? socialRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? quotesRoute(href, role) ?? directSalesRoute(href, role) ?? locateRoute(href, role) ?? moneyInRoute(href, role) ?? grRoute(href, role);
+  return ordersRoute(href, role) ?? stockRoute(href, role) ?? buyRoute(href, role) ?? mailRoute(href) ?? maintRoute(href, role) ?? hrRoute(href, role) ?? payRoute(href, role) ?? rcRoute(href, role) ?? setupRoute(href, role) ?? bankRoute(href, role) ?? payRepRoute(href, role) ?? booksRoute(href, role) ?? finStockRoute(href, role) ?? prodRoute(href, role) ?? reportRoute(href, role) ?? complaintRoute(href, role) ?? checklistRoute(href, role) ?? tillWatchRoute(href, role) ?? siRoute(href, role) ?? aiRoute(href, role) ?? crmRoute(href, role) ?? mktRoute(href, role) ?? mscRoute(href, role) ?? socialRoute(href, role) ?? smaRoute(href, role) ?? staffRoute(href, role) ?? schedRoute(href, role) ?? adminRoute(href, role) ?? admin2Route(href, role) ?? posOfficeRoute(href, role) ?? quotesRoute(href, role) ?? directSalesRoute(href, role) ?? locateRoute(href, role) ?? moneyInRoute(href, role) ?? grRoute(href, role);
 };
 /** The app screen for a website link, or null when the app has none for this person. */
 export function nativeRoute(href: string, role?: string): NativeRoute | null {

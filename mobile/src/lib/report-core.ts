@@ -52,9 +52,9 @@ export const barHeights = (vals: number[]) => { const m = Math.max(0, ...vals); 
 
 // ── the branch scorecard ──
 export interface ScoreRow { branch_id: number; branch_code: string; branch_name: string; orders: number; value_h: number; deliveries: number; deliveries_with_diff: number; waste_qty: number; waste_h: number;
-  counts: number; last_count: string | null; rejected: number; maintenance: number; waste_pct: number | null; active: boolean; lost: { waste: number; differences: number; no_count: number; complaints?: number }; complaints?: number; complaints_fault?: number; rating?: number | null; rated?: number; score: number | null }
+  counts: number; last_count: string | null; rejected: number; maintenance: number; waste_pct: number | null; active: boolean; lost: { waste: number; differences: number; no_count: number; complaints?: number; checklists?: number }; complaints?: number; complaints_fault?: number; rating?: number | null; rated?: number; score: number | null; checklists_due?: number; checklists_done?: number }
 export interface RejectingDept { id: number; code: string; name: string; orders: number; rejected: number; rejected_by: { name: string; n: number }[] }
-export interface Scorecard { from: string; to: string; days: number; waste_free_pct: number; branches: ScoreRow[]; departments?: RejectingDept[]; average: number | null; totals: { value_h: number; waste_h: number } }
+export interface Scorecard { from: string; to: string; days: number; waste_free_pct: number; checklist_points?: number; branches: ScoreRow[]; departments?: RejectingDept[]; average: number | null; totals: { value_h: number; waste_h: number } }
 export const scoreTone = (s: number | null): 'ok' | 'warn' | 'bad' | 'plain' => (s == null ? 'plain' : s >= 85 ? 'ok' : s >= 65 ? 'warn' : 'bad');
 export function lostPoints(r: ScoreRow): [string, number][] {
   const o: [string, number][] = [];
@@ -62,6 +62,7 @@ export function lostPoints(r: ScoreRow): [string, number][] {
   if (r.lost.differences) o.push(['Delivery differences', r.lost.differences]);
   if (r.lost.no_count) o.push(['No stock count', r.lost.no_count]);
   if (r.lost.complaints) o.push(['Complaints at fault', r.lost.complaints]);
+  if (r.lost.checklists) o.push(['Missed checklists', r.lost.checklists]);
   return o;
 }
 
