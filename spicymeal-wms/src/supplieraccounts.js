@@ -57,10 +57,10 @@ function listSupplierAccounts(db, user, { search, show } = {}) {
   const bought = new Map(db.prepare(`SELECT r.supplier_id, COUNT(*) n, MAX(r.received_date) last FROM supplier_receipts r WHERE r.cancelled_at IS NULL GROUP BY r.supplier_id`).all().map((r) => [r.supplier_id, r]));
   const scores = require('./supplierscore').scoreMap(db, user);
   const q = String(search || '').trim().toLowerCase().slice(0, 80);
-  let rows = db.prepare('SELECT id, supplier_name, active, payment_terms_days, iban FROM suppliers ORDER BY supplier_name').all().map((s) => {
+  let rows = db.prepare('SELECT id, supplier_name, active, payment_terms_days, payment_terms_day, iban FROM suppliers ORDER BY supplier_name').all().map((s) => {
     const o = open.get(s.id) || { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 };
     const w = waiting.get(s.id), p = paid.get(s.id), b = bought.get(s.id);
-    return { id: s.id, supplier_name: s.supplier_name, active: s.active, payment_terms_days: s.payment_terms_days, has_iban: !!s.iban,
+    return { id: s.id, supplier_name: s.supplier_name, active: s.active, payment_terms_days: s.payment_terms_days, payment_terms_day: s.payment_terms_day, has_iban: !!s.iban,
       owed_h: owed.get(s.id) || 0, ...o, waiting_count: w?.n || 0, waiting_h: w?.h || 0, paid_year_h: p?.year_h || 0, last_paid: p?.last || null,
       invoices: b?.n || 0, last_delivery: b?.last || null, score: scores[s.id] ?? null };
   });
@@ -102,7 +102,7 @@ function getSupplierAccount(db, user, supplierId, q = {}) {
   const overdue = requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status) && r.due_date && r.due_date < t);
   return {
     supplier: { id: s.id, supplier_name: s.supplier_name, active: s.active, vat_number: s.vat_number, cr_number: s.cr_number, contact_name: s.contact_name, phone: s.phone, email: s.email,
-      address: s.address, bank_name: s.bank_name, iban: s.iban, payment_terms_days: s.payment_terms_days },
+      address: s.address, bank_name: s.bank_name, iban: s.iban, payment_terms_days: s.payment_terms_days, payment_terms_day: s.payment_terms_day },
     today: t, from, to,
     summary: { owed_h: owed, open_invoices: openInv.length, to_check_h: sum(openInv.filter((r) => ['TO_CHECK', 'INCOMPLETE'].includes(r.state)), 'total_h') + sum(assets.filter((a) => !a.ready), 'amount_h'),
       ready_h: sum(openInv.filter((r) => r.state === 'MATCHED'), 'total_h') + sum(assets.filter((a) => a.ready), 'amount_h') - sum(returns, 'amount_h') + sum(opening.filter((o) => o.state === 'MATCHED'), 'amount_h'), waiting_h: sum(requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status)), 'total_h'),
