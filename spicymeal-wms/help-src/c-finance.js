@@ -226,6 +226,7 @@ H('requests/new', 'ACCOUNTANT', {
     ['If the supplier has no IBAN saved, press **Add bank details** first.', 'إذا لم يكن للمورد آيبان محفوظ، اضغط **إضافة البيانات البنكية** أولًا.'],
     ['Tick the invoices to pay, or press **Select all ready**; only checked invoices can be ticked.', 'حدّد الفواتير المراد دفعها، أو اضغط **تحديد كل الجاهز**؛ لا يمكن تحديد إلا الفواتير المُدققة.', '#pall'],
     ['For a contractor, tick the maintenance bills to pay.', 'للمقاول، حدّد فواتير الصيانة المراد دفعها.'],
+    ['Invoices under **Owed from before the books started** can be ticked too; their amounts already include VAT.', 'يمكن أيضًا تحديد الفواتير تحت **مستحق من قبل بدء الدفاتر**؛ مبالغها شاملة الضريبة.'],
     ['Tick **Add VAT** if needed and check the **Due date**.', 'فعّل **إضافة الضريبة** عند الحاجة وراجع **تاريخ الاستحقاق**.', '#pdue'],
     ['Write a **Note to CFO** if you want, then press **Send to CFO** and confirm.', 'اكتب **ملاحظة للمدير المالي** إن أردت، ثم اضغط **إرسال للمدير المالي** وأكّد.', '#psend'],
   ],
@@ -417,6 +418,7 @@ H('settings', 'ACCOUNTANT', {
     ['Press **+ Add bank account** for each company account, or **Remove** one no longer used.', 'اضغط **+ إضافة حساب بنكي** لكل حساب للشركة، أو **إزالة** لحساب لم يعد مستخدمًا.', '#badd'],
     ['Press **Save company details**.', 'اضغط **حفظ بيانات الشركة**.'],
     ['Press **Add supplier**, or **Edit** on a supplier, and fill in the contact, **Payment terms (days)**, tax and bank details.', 'اضغط **إضافة مورد**، أو **تعديل** على مورد، واملأ بيانات التواصل و**شروط الدفع (أيام)** والضريبة والبنك.', '#sadd'],
+    ['Press **Upload Excel** to add or complete many suppliers at once.', 'اضغط **رفع Excel** لإضافة موردين كثيرين أو إكمال بياناتهم دفعة واحدة.'],
   ],
   tips: [
     ['The CFO picks one of the company bank accounts as **Paid from** when paying.', 'يختار المدير المالي أحد حسابات الشركة البنكية كحساب الدفع عند الدفع.'],
@@ -1036,6 +1038,62 @@ H('pay-alerts', 'ACCOUNTANT CFO ADMIN', {
   ],
   tips: [
     ['From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.', 'من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة.'],
+  ],
+});
+
+// ───────────────────────── Uploading suppliers and opening balances ─────────────────────────
+H('suppliers-import', 'ACCOUNTANT', {
+  title: ['Upload Suppliers', 'رفع الموردين'],
+  what: ['Add or complete many suppliers at once from an Excel or CSV file.', 'أضف موردين كثيرين أو أكمل بياناتهم دفعة واحدة من ملف إكسل أو CSV.'],
+  steps: [
+    ['Press **Download Excel form**. It already has the suppliers in the system.', 'اضغط **تنزيل نموذج إكسل**. يحتوي على الموردين الموجودين في النظام.', '#slform'],
+    ['Fill in one supplier on each row; only the name is required.', 'اكتب موردًا في كل صف؛ الاسم فقط مطلوب.'],
+    ['Press **Upload Excel** and look at each row: new, will change, no change, or has a problem.', 'اضغط **رفع Excel** وراجع كل صف: جديد، أو سيتغير، أو بلا تغيير، أو فيه مشكلة.'],
+    ['If a supplier looks like one already here, choose which one it is, or add it as new.', 'إذا كان المورد يشبه موردًا موجودًا، فاختر أيهم هو، أو أضفه كمورد جديد.'],
+    ['Press **Load suppliers**. Nothing is saved before that.', 'اضغط **تحميل الموردين**. لا يُحفظ شيء قبل ذلك.'],
+  ],
+  tips: [
+    ['An empty cell never erases what is saved, and the same file can be uploaded again safely.', 'الخانة الفارغة لا تمسح المحفوظ، ويمكن رفع الملف نفسه مرة أخرى بأمان.'],
+    ['Keep the VAT, CR and mobile columns as text in Excel, or it shortens long numbers.', 'اجعل أعمدة الضريبة والسجل والجوال نصًا في إكسل، وإلا اختصر الأرقام الطويلة.'],
+  ],
+});
+
+H('suppliers-import', 'CFO', {
+  title: ['Upload Suppliers', 'رفع الموردين'],
+  what: ['Only the accountant uploads suppliers. You can see the result in **Company & Suppliers**.', 'المحاسب وحده يرفع الموردين. يمكنك رؤية النتيجة في **الشركة والموردون**.'],
+  steps: [
+    ['Open **Company & Suppliers** to see every supplier and their bank details.', 'افتح **الشركة والموردون** لرؤية كل الموردين وبياناتهم البنكية.'],
+  ],
+});
+
+H('opening-balances', 'ACCOUNTANT', {
+  title: ['Supplier Opening Balances', 'أرصدة الموردين الافتتاحية'],
+  what: ['The invoices you still owed when the books started. Load them once, then pay them through Payment Requests.', 'الفواتير التي كانت مستحقة عليكم عند بدء الدفاتر. تُحمّل مرة واحدة ثم تُدفع من طلبات الدفع.'],
+  steps: [
+    ['Upload the suppliers first, in **Company & Suppliers**.', 'ارفع الموردين أولًا من **الشركة والموردون**.'],
+    ['Check the date the balances are as at: the day before the books start.', 'تحقق من تاريخ الأرصدة: اليوم السابق لبدء الدفاتر.', '#odate'],
+    ['Press **Download Excel form** and write one unpaid invoice on each row, with what is still owed including VAT.', 'اضغط **تنزيل نموذج إكسل** واكتب فاتورة غير مدفوعة في كل صف، مع المتبقي المستحق شاملًا الضريبة.', '#slform'],
+    ['Press **Upload Excel**, check the rows, then press **Load invoices**.', 'اضغط **رفع Excel** وراجع الصفوف، ثم اضغط **تحميل الفواتير**.'],
+    ['Or press **Add one invoice** to type one by hand.', 'أو اضغط **إضافة فاتورة واحدة** لكتابة فاتورة يدويًا.', '#oadd'],
+    ['Open **Total per supplier** and compare it with your old records.', 'افتح **الإجمالي لكل مورد** وقارنه بسجلاتك القديمة.'],
+  ],
+  tips: [
+    ['Do not also put this amount in an opening journal; the system stops it, so nothing is counted twice.', 'لا تضع هذا المبلغ أيضًا في قيد افتتاحي؛ يمنعه النظام حتى لا يُحسب شيء مرتين.'],
+    ['Only deliveries from before the start go here. New deliveries are recorded when they are received.', 'هنا فقط ما قبل البداية. التوريدات الجديدة تُسجّل عند استلامها.'],
+    ['An invoice in a payment request cannot be changed or removed.', 'لا يمكن تغيير فاتورة موجودة في طلب دفع أو حذفها.'],
+  ],
+});
+
+H('opening-balances', 'CFO', {
+  title: ['Supplier Opening Balances', 'أرصدة الموردين الافتتاحية'],
+  what: ['The invoices you still owed when the books started, and how much of them is paid. Accounts keep this list.', 'الفواتير التي كانت مستحقة عليكم عند بدء الدفاتر، وما دُفع منها. تحتفظ الحسابات بهذه القائمة.'],
+  steps: [
+    ['Read the tiles: owed at the start, paid since, and still to pay.', 'اقرأ البطاقات: المستحق عند البداية، والمدفوع منذ ذلك، والمتبقي.'],
+    ['Open **Total per supplier** for the balance of each supplier.', 'افتح **الإجمالي لكل مورد** لرؤية رصيد كل مورد.'],
+    ['Press **Excel** to download the list.', 'اضغط **إكسل** لتنزيل القائمة.'],
+  ],
+  tips: [
+    ['These invoices are paid only through a payment request that you approve.', 'لا تُدفع هذه الفواتير إلا من طلب دفع توافق عليه.'],
   ],
 });
 

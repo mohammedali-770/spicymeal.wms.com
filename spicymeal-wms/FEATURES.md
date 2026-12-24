@@ -375,6 +375,14 @@ Marketing → Menu Screens.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every line of a month is matched or set aside, the CFO closes the month.
+- **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
+  contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
+  shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
+  number or IBAN) is never added until the accountant says which one it is. Empty cells never erase what is saved.
+- **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
+  at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
+  requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
+  the same invoice number. The accountant keeps the list; the CFO sees it. Also on the phone app, except the upload.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
   running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
