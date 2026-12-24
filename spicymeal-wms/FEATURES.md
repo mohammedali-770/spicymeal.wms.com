@@ -24,6 +24,7 @@ Each person has their own login and sees only the applications and screens their
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
 | Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
+| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) stay closed |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
@@ -1028,7 +1029,6 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   the two levels sent in November from the owner's own files.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
-- A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
 - Payment reminders by e-mail or SMS. Reminders appear inside the system only.

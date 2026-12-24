@@ -110,7 +110,7 @@ const EMPLOYEE_SESSION_HOURS = 30 * 24;
 // A menu screen (a TV in a branch) signs in once and plays for a year; marketing gives it a new password to sign it out.
 const SCREEN_SESSION_HOURS = 365 * 24;
 const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
-const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN';
+const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN', GM = 'GENERAL_MANAGER';
 
 // ───── tiny router ─────
 const routes = [];
@@ -126,6 +126,15 @@ const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT
 const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 // A menu screen login only plays: it reaches its own routes (those that name SCREEN) and these, nothing open to "everyone".
 const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/logout']);
+// The General Manager login only looks. It may read what the head office reads (anything open to everyone, the
+// administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
+// nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
+const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
+const GM_HIDDEN = new Set(['/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+  '/api/social/connections', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/hr/logins', '/api/hr/phones']);
+const GM_READS = [ADM, CFO, ACC];
+const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
+const GM_REFUSED = 'The General Manager login can only look; nothing can be changed from it';
 
 // Public
 // Behind a reverse proxy (TRUST_PROXY=1) the visitor's address is the last X-Forwarded-For entry: the one our proxy
@@ -1513,9 +1522,11 @@ function createServer({ dbFile, timers = true }) {
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
-        if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
+        if (s.role === GM) { if (!gmMay(r)) throw new S.AppError(403, r.method === 'GET' ? 'You do not have access to this' : GM_REFUSED); }
+        else if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
-        user = s;
+        // reading, the General Manager is served what the administrator (or, where only accounts read, the CFO) is served
+        user = s.role === GM && r.method === 'GET' && r.pattern !== '/api/me' ? { ...s, role: GM_READS.find((x) => r.roles.includes(x)) || ADM, look_only: true } : s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);

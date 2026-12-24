@@ -20,7 +20,7 @@ const categoriesOf = (list) => [...new Set(list.map((i) => i.category))];
 const SOURCE_SHORT = { WH: 'Warehouse', FAC: 'Factory' };
 const srcLabel = (code, name) => SOURCE_SHORT[code] || name || '';
 const srcTag = (code, name) => `<span class="src src-${esc(code || '')}">${esc(srcLabel(code, name))}</span>`;
-const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen' };
+const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen', GENERAL_MANAGER: 'General Manager' };
 
 function offlineError(sending, cause) {
   const err = new Error(sending ? "Can't reach the server — check the internet connection and try again. Nothing was saved." : "Can't reach the server — check the internet connection and try again.");
@@ -219,6 +219,12 @@ for (const r of ['ADMIN', 'CFO']) {
 }
 ROUTES.ADMIN.ai = AdminAI;
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
+// The General Manager only looks: the administrator's screens without the ones that set things up (users, settings,
+// keys), and without the "new", "edit" and "import" screens. The server refuses every change from this login anyway.
+const GM_HIDE = new Set(['users', 'settings', 'teams', 'whatsapp', 'applications', 'ai', 'social/connections', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-pos', 'sma-staff', 'mail/settings', 'menu-screens']);
+ROUTES.GENERAL_MANAGER = Object.fromEntries(Object.entries(ROUTES.ADMIN).filter(([k]) => !GM_HIDE.has(k) && !/\/(new|edit|import|build|add)$/.test(k) && !k.endsWith('-import')));
+NAV.GENERAL_MANAGER = NAV.ADMIN.filter(([h]) => !GM_HIDE.has(h.slice(2)));
+const isLookOnly = () => state.me?.role === 'GENERAL_MANAGER';
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */
@@ -727,7 +733,7 @@ function meMenu() {
   const m = document.createElement('div');
   m.className = 'me-menu';
   m.setAttribute('role', 'menu');
-  m.innerHTML = `<div class="me-h"><span class="me-av" data-noi18n aria-hidden="true">${esc(initials(state.me.name))}</span><span><b>${esc(state.me.name)}</b><small>${[state.me.name === roleLabel(state.me) ? '' : esc(roleLabel(state.me)), esc(state.me.branch_name || '')].filter(Boolean).join(' · ')}</small></span></div>
+  m.innerHTML = `<div class="me-h"><span class="me-av" data-noi18n aria-hidden="true">${esc(initials(state.me.name))}</span><span><b>${esc(state.me.name)}</b><small>${[state.me.name === roleLabel(state.me) ? '' : esc(roleLabel(state.me)), esc(state.me.branch_name || ''), isLookOnly() ? 'Look only' : ''].filter(Boolean).join(' · ')}</small></span></div>
     <a role="menuitem" href="#/panel">${icon('grid')}<span>All applications</span></a>
     <a role="menuitem" href="#/account">${icon('lock')}<span>Password</span></a>
     <a role="menuitem" href="#/notifications">${icon('bell')}<span>Notifications</span></a>

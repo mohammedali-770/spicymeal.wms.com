@@ -95,6 +95,9 @@ const AR = {
   // ── Menu screens (menuscreens.js, screen.js and src/menuscreens.js) ──
   'Menu Screens': 'شاشات القائمة',
   'Menu screen': 'شاشة قائمة',
+  // the look-only General Manager login
+  'General Manager': 'المدير العام', 'General Manager (looks only)': 'المدير العام (يطّلع فقط)', 'Look only': 'اطّلاع فقط',
+  'The General Manager login can only look; nothing can be changed from it': 'دخول المدير العام للاطّلاع فقط؛ لا يمكن تغيير أي شيء منه',
   'Playlists': 'قوائم العرض',
   'Pictures & videos': 'الصور والفيديوهات',
   'Not turned': 'غير مُدارة',
