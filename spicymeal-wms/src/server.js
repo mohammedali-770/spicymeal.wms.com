@@ -67,6 +67,7 @@ const IG = require('./instagram');
 const MR = require('./mktresults');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
+const SOCK = require('./socialknow');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
@@ -886,6 +887,13 @@ route('PUT', '/api/social/threads/:id', IGR, ({ db, user, params, body }) => SOC
 route('POST', '/api/social/threads/:id/reply', IGR, ({ db, user, params, body }) => SOC.reply(db, user, params.id, body));
 route('POST', '/api/social/threads/:id/hide', IGR, ({ db, user, params, body }) => SOC.hide(db, user, params.id, body));
 route('POST', '/api/social/threads/:id/draft', IGR, ({ db, user, params }) => SOCAI.draftNow(db, user, params.id));
+route('GET', '/api/social/knowledge', IGR, ({ db, user }) => SOCK.knowledge(db, user));
+route('POST', '/api/social/knowledge', IGR, ({ db, user, body }) => SOCK.saveEntry(db, user, null, body));
+route('PUT', '/api/social/knowledge/:id', IGR, ({ db, user, params, body }) => SOCK.saveEntry(db, user, params.id, body));
+route('POST', '/api/social/knowledge/:id/check', IGR, ({ db, user, params }) => SOCK.checkEntry(db, user, params.id));
+route('DELETE', '/api/social/knowledge/:id', IGR, ({ db, user, params }) => SOCK.removeEntry(db, user, params.id));
+route('GET', '/api/social/results', IGR, ({ db, user, query }) => SOCK.results(db, user, query));
+route('POST', '/api/social/results/:id/reviewed', IGR, ({ db, user, params, query }) => SOCK.reviewed(db, user, params.id, query));
 
 // Menu screens: the TVs in the branches that show the menu (src/menuscreens.js). Marketing and the administrator manage
 // them; each screen signs in with its own SCREEN login and only reads what it plays.
