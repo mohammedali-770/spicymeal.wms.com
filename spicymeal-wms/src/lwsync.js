@@ -344,59 +344,6 @@ async function syncDiscounts(db, source, { nowMs = Date.now() } = {}) {
   return { discounts: all.length };
 }
 
-/** A reason is what staff typed at the till. A long run of digits (a phone number typed into it) is masked; the rest is kept as written. */
-const cleanReason = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().replace(/[0-9\u0660-\u0669]{7,}/g, '…').slice(0, 300);
-
-/** Losses (Sales Intelligence): why orders were voided or refunded and what each discount cost, per Riyadh calendar day.
- *  LazyWait adds both up by day, so each day is asked for on its own. Every night: yesterday and the two days before (late voids
- *  and the nightly roll-up), then older days of the last `keep` not read yet, a few a night. Stops at the deadline and goes on
- *  in the next call. */
-async function syncLosses(db, source, { nowMs = Date.now(), keep = 35, perNight = 12, deadline = Infinity, sleep } = {}) {
-  const today = riyadhDay(nowMs), at = new Date(nowMs).toISOString();
-  const since = new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString();
-  const readToday = new Set(db.prepare('SELECT day FROM lw_loss_days WHERE read_at >= ?').all(since).map((r) => r.day));
-  const known = new Set(db.prepare('SELECT day FROM lw_loss_days WHERE day >= ?').all(S.addDays(today, -keep)).map((r) => r.day));
-  const fresh = [1, 2, 3].map((k) => S.addDays(today, -k)).filter((d) => !readToday.has(d));
-  const older = [];
-  const room = Math.max(0, perNight - readToday.size - fresh.length);   // perNight days a night in all, however many calls it takes
-  for (let k = 4; k <= keep && older.length < room; k++) { const d = S.addDays(today, -k); if (!known.has(d)) older.push(d); }
-  const retry = sleep ? { sleep } : {};
-  const del = ['lw_void_reasons', 'lw_void_people', 'lw_discount_days', 'lw_loss_days'].map((t) => db.prepare(`DELETE FROM ${t} WHERE day = ?`));
-  const putDay = db.prepare(`INSERT INTO lw_loss_days (day, read_at, void_before_n, void_before_h, void_after_n, void_after_h, refund_n, refund_h, reasons_more, discount_h) VALUES (?,?,?,?,?,?,?,?,?,?)`);
-  const putReason = db.prepare('INSERT INTO lw_void_reasons (day, kind, reason, n, amount_h) VALUES (?,?,?,?,?) ON CONFLICT(day, kind, reason) DO UPDATE SET n = lw_void_reasons.n + excluded.n, amount_h = lw_void_reasons.amount_h + excluded.amount_h');
-  const putPerson = db.prepare('INSERT INTO lw_void_people (day, name, n, amount_h) VALUES (?,?,?,?) ON CONFLICT(day, name) DO UPDATE SET n = lw_void_people.n + excluded.n, amount_h = lw_void_people.amount_h + excluded.amount_h');
-  const putCode = db.prepare('INSERT INTO lw_discount_days (day, discount_key, name, orders, applications, amount_h, orders_total_h) VALUES (?,?,?,?,?,?,?) ON CONFLICT(day, discount_key) DO NOTHING');
-  const KINDS = ['void_before_payment', 'void_after_payment', 'refund'];
-  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  let days = 0;
-  for (const day of [...fresh, ...older]) {
-    if (Date.now() > deadline) return { losses_days: days, done: false };
-    const r = await LW.withRetry(() => source.cancellationReasons(day, day), retry);
-    const u = await LW.withRetry(() => source.discountUsage(day, day), retry);
-    const k = r?.by_kind || {};
-    db.tx(() => {
-      for (const d of del) d.run(day);   // a day is always replaced whole
-      putDay.run(day, at, num(k.void_before_payment?.count), S.toH(num(k.void_before_payment?.amount)), num(k.void_after_payment?.count), S.toH(num(k.void_after_payment?.amount)),
-        num(k.refund?.count), S.toH(Math.abs(num(k.refund?.amount))), num(r?.more_reasons), S.toH(num(u?.total_discount_amount)));
-      for (const x of (r?.reasons || [])) {
-        if (!x || !KINDS.includes(x.kind) || !(num(x.count) > 0)) continue;
-        putReason.run(day, x.kind, cleanReason(x.reason) || '—', num(x.count), S.toH(Math.abs(num(x.amount))));
-      }
-      for (const x of (r?.by_person || [])) {
-        const name = String(x?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
-        if (name && num(x.count) > 0) putPerson.run(day, name, num(x.count), S.toH(Math.abs(num(x.amount))));
-      }
-      for (const d of (u?.discounts || [])) {
-        const key = String(d?.discount_key ?? '').slice(0, 80);
-        if (!key) continue;
-        putCode.run(day, key, d.name == null ? null : String(d.name).slice(0, 120), num(d.orders_using_it), num(d.applications), S.toH(num(d.discount_amount)), d.orders_total == null ? null : S.toH(num(d.orders_total)));
-      }
-    });
-    days += 1;
-  }
-  return { losses_days: days, done: true };
-}
-
 /**
  * Scheduler, called every minute by the server (on Vercel by /api/cron/minute, which has 60 seconds). Each call does one piece of
  * work until `deadline` and stops; a run that stopped (or was cut off) is continued on the next call from where it stopped.
@@ -460,12 +407,6 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
           setMeta('lw.night_checked', today);
           return r;
         }
-        if (meta('lw.night_losses') !== today) {   // before the alerts, which read it; a failure never holds the night up
-          let r = { done: true };
-          try { r = await syncLosses(db, source, { nowMs, deadline }); } catch (e) { log.error('Losses sync failed:', e.code || e.message); }
-          if (r.done) setMeta('lw.night_losses', today);
-          return r;
-        }
         if (meta('lw.night_after') !== today) {
           setMeta('lw.night_after', today);
           try { await syncMenu(db, source, { nowMs }); } catch (e) { log.error('Menu sync failed:', e.code || e.message); }
@@ -482,4 +423,4 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
   };
 }
 
-module.exports = { STALE_MS, MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, syncDiscounts, syncLosses, cleanReason, scheduler, onPhone, phoneHooks, riyadhDay };
+module.exports = { STALE_MS, MAX_URGENT_DETAIL, mapOrder, listPass, detailPass, reconcile, syncMenu, syncDiscounts, scheduler, onPhone, phoneHooks, riyadhDay };

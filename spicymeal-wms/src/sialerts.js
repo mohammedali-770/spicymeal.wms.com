@@ -380,25 +380,7 @@ function evaluate(db, D, ctx = {}) {
         observed: { value: r1(lossShare * 100), unit: '% of the branch’s cancelled, refunded and zero-total orders' }, expected: { value: r1(orderShare * 100) }, variance: { abs: r1((lossShare - orderShare) * 100), pct: null, z: null },
         facts: [`One user had ${u.loss} of the branch’s ${L} cancelled, refunded and zero-total orders (${u.c} cancelled, ${u.r} refunded, ${u.z} zero-total).`, `The same user rang up ${u.n} of the branch’s ${T} orders that day (${r1(orderShare * 100)}%).`, `${users.length} users had orders at the branch that day.`],
         evidence: ev(b), hypotheses: ['A shift leader or manager who processes every cancellation and refund for the branch.', 'One till that takes the delivery-app or call-center orders, which are cancelled more often.', 'Training or order-entry mistakes.'],
-        recommended: ['Open Losses for the day: it shows the users and the reasons typed at the till.', 'Do not draw conclusions about any person from these figures alone.'] });
-    }
-  }
-
-  // 14. a discount that costs far more than usual, or is new (LazyWait's own daily figures: all branches together, by calendar day)
-  const readDays = db.prepare('SELECT count(*) n FROM lw_loss_days WHERE day BETWEEN ? AND ?').get(addDays(D, -28), addDays(D, -1)).n;
-  if (readDays >= 7 && db.prepare('SELECT 1 x FROM lw_loss_days WHERE day = ?').get(D)) {
-    const prev = new Map(db.prepare('SELECT discount_key, sum(amount_h) h, count(*) days FROM lw_discount_days WHERE day BETWEEN ? AND ? GROUP BY discount_key').all(addDays(D, -28), addDays(D, -1)).map((r) => [r.discount_key, r]));
-    for (const c of db.prepare('SELECT discount_key, name, orders, amount_h FROM lw_discount_days WHERE day = ? AND amount_h >= 20000').all(D)) {
-      const pv = prev.get(c.discount_key), avg = (pv?.h || 0) / readDays / 100, amt = c.amount_h / 100, isNew = !pv;
-      if (!isNew && amt < 3 * avg) continue;
-      const nmD = String(c.name || c.discount_key).trim();
-      add({ rule: 'discount_code', subject: c.discount_key, category: 'Discounts', lw_branch: null, severity: amt >= 1000 ? 'Medium' : 'Low', period: { from: D, to: D, baseline: `The ${readDays} days read in the previous 28 days` },
-        title_en: isNew ? `Discount "${nmD}": SAR ${sar(amt, 0)} on ${D}, not used in the previous 28 days` : `Discount "${nmD}": SAR ${sar(amt, 0)} on ${D} (daily average SAR ${sar(avg, 0)})`,
-        title_ar: isNew ? `الخصم "${nmD}": ${sar(amt, 0)} ريال في ${D}، لم يُستخدم في الـ28 يوماً السابقة` : `الخصم "${nmD}": ${sar(amt, 0)} ريال في ${D} (المتوسط اليومي ${sar(avg, 0)} ريال)`,
-        observed: { value: r2(amt), unit: 'SAR' }, expected: { value: r2(avg), n_obs: readDays }, variance: { abs: r2(amt - avg), pct: avg ? r1((amt / avg - 1) * 100) : null, z: null },
-        facts: [`Used on ${c.orders} orders on ${D}, all branches together (calendar day, as LazyWait adds it up).`, isNew ? 'No use of this discount in the previous 28 days.' : `Used on ${pv.days} of the ${readDays} days read in the previous 28 days.`],
-        evidence: { date: D, discount: c.discount_key }, hypotheses: ['A campaign that started that day.', 'A discount meant for staff or compensation used more widely.', 'A discount set up with the wrong amount.'],
-        recommended: ['Open Losses, “What each discount cost”, for the period.', 'Check the discount’s settings in LazyWait (amount, branches, dates).'] });
+        recommended: ['Open Losses for the day: it shows the users and the orders.', 'Do not draw conclusions about any person from these figures alone.'] });
     }
   }
 

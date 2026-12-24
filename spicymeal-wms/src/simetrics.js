@@ -289,7 +289,7 @@ function discounts(db, q, nowMs) {
 }
 
 /** Losses: voided orders, refunds and free orders (paid with a total of zero), by branch and by the user who rang them up,
- *  with the reasons staff typed and what each discount cost (both as LazyWait adds them up, by calendar day).
+ *  all worked out here from the orders the ERP already keeps. Nothing more is read from LazyWait for it.
  *  Staff names: this module is CFO and Admin only. A figure that stands out is a reason to look, never a finding about a person. */
 const LOSS = "(status IN ('CANCELLED','REFUND','VOID_REVERSAL') OR (status='PAID' AND total_h = 0))";
 /** Free orders of a period, newest first: paid, total zero. What was given away is the discount with VAT, rounded per order. */
@@ -329,22 +329,9 @@ function losses(db, q, nowMs) {
   const byUser = users.filter((u) => u.loss_n > 0).sort((a, b) => Number(b.stands_out) - Number(a.stands_out) || b.loss_h - a.loss_h);
   const noUser = db.prepare(`SELECT count(*) n FROM lw_orders WHERE cashier IS NULL AND ${LOSS} AND biz_date BETWEEN ? AND ?${bWhere(p)}`).get(p.from, p.to, ...bArgs(p)).n;
   const freeTotal = freeCur.length, freeOrdersShown = freeCur.slice(0, 500);
-  // LazyWait's own daily figures, all branches together, by calendar day
-  const days = db.prepare('SELECT count(*) n, coalesce(sum(void_before_n),0) void_before_n, coalesce(sum(void_before_h),0) void_before_h, coalesce(sum(void_after_n),0) void_after_n, coalesce(sum(void_after_h),0) void_after_h, coalesce(sum(refund_n),0) refund_n, coalesce(sum(refund_h),0) refund_h, coalesce(sum(reasons_more),0) reasons_more, max(read_at) read_at FROM lw_loss_days WHERE day BETWEEN ? AND ?').get(p.from, p.to);
-  const reasons = db.prepare('SELECT kind, reason, sum(n) n, sum(amount_h) amount_h FROM lw_void_reasons WHERE day BETWEEN ? AND ? GROUP BY kind, reason ORDER BY sum(amount_h) DESC, sum(n) DESC LIMIT 300').all(p.from, p.to);
-  const people = db.prepare('SELECT name, sum(n) n, sum(amount_h) amount_h FROM lw_void_people WHERE day BETWEEN ? AND ? GROUP BY name ORDER BY sum(n) DESC, sum(amount_h) DESC LIMIT 200').all(p.from, p.to);
-  const codes = db.prepare('SELECT discount_key, max(name) name, sum(orders) orders, sum(applications) applications, sum(amount_h) amount_h, sum(orders_total_h) orders_total_h, count(*) days FROM lw_discount_days WHERE day BETWEEN ? AND ? GROUP BY discount_key ORDER BY sum(amount_h) DESC').all(p.from, p.to);
-  if (p.cmp) {
-    const prev = new Map(db.prepare('SELECT discount_key, sum(amount_h) amount_h FROM lw_discount_days WHERE day BETWEEN ? AND ? GROUP BY discount_key').all(p.cmp.from, p.cmp.to).map((r) => [r.discount_key, r.amount_h]));
-    const prevDays = db.prepare('SELECT count(*) n FROM lw_loss_days WHERE day BETWEEN ? AND ?').get(p.cmp.from, p.cmp.to).n;
-    for (const c of codes) c.prev_amount_h = prevDays ? (prev.get(c.discount_key) || 0) : null;
-  }
   const lost = (rows) => rows.map((b) => ({ ...b, lost_h: b.cancel_h - b.refunds_h }));   // voided and refunded value per day (free orders are not in the daily store)
   return { period: pub(p), kpis: { cur: tot(cur), prev: prevRows ? tot(prevRows) : null }, trend: lost(series(db, p, p.from, p.to, p.gran)), trend_prev: p.cmp ? lost(series(db, p, p.cmp.from, p.cmp.to, p.gran)) : null,
-    by_branch: byBranch, by_user: byUser, orders_without_user: noUser, free_orders: freeOrdersShown, free_total: freeTotal,
-    lazywait: { days_read: days.n, days_total: daysBetween(p.from, p.to), read_at: days.read_at, all_branches_only: !!p.branches,
-      kinds: [{ kind: 'void_before_payment', n: days.void_before_n, amount_h: days.void_before_h }, { kind: 'void_after_payment', n: days.void_after_n, amount_h: days.void_after_h }, { kind: 'refund', n: days.refund_n, amount_h: days.refund_h }],
-      reasons, reasons_more: days.reasons_more, people, codes } };
+    by_branch: byBranch, by_user: byUser, orders_without_user: noUser, free_orders: freeOrdersShown, free_total: freeTotal };
 }
 
 function delivery(db, q, nowMs) {

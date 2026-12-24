@@ -12,7 +12,7 @@ Screen: **Sales Intelligence** (`#/sales-intel`), for the **CFO** and the **admi
 | Archive | once, `npm run si-import` | 2,182,529 orders, 11 Sep 2023 – 30 Nov 2026, checked against `MANIFEST.json` (sha256, rows, totals, row hash) |
 | Back-fill | each hour until done | LazyWait order list from `SI_SYNC_FROM` (default 2026-10-01) to yesterday, a week per hour |
 | Hourly | :05 every hour | LazyWait order list for yesterday and today, every branch |
-| Night | from 05:30 Riyadh | order detail (menu lines, payments, user), check of the last 3 days against `get_sales_summary`, void reasons and discount cost per day (`get_cancellation_reasons`, `get_discount_usage`), menu, then alerts |
+| Night | from 05:30 Riyadh | order detail (menu lines, payments, user), check of the last 3 days against `get_sales_summary`, menu, then alerts |
 
 All of it goes into one shared store (`lw_orders`, `lw_order_payments`, `lw_order_items`, daily summary `si_daily`). Delivery
 Drivers and Customer insights read the same rows; nothing is fetched twice. LazyWait is called only with read tools
@@ -36,15 +36,12 @@ Drivers and Customer insights read the same rows; nothing is fetched twice. Lazy
 ## Losses
 
 Cancelled orders, refund records and free orders (paid, total zero; valued at the discount with VAT, rounded per order) come
-from the shared order store, per business day, branch and user. The reasons typed at the till, who processed a void or refund
-and what each discount cost come from LazyWait's own daily totals (`lw_loss_days`, `lw_void_reasons`, `lw_void_people`,
-`lw_discount_days`): one calendar day per request, all branches together, at most 12 days a night (the last three days
-again, then days of the last 35 not read yet). A run of 7 or more digits in a typed reason is replaced by "…".
+from the shared order store, per business day, branch and user. The page is worked out by the ERP from those orders
+only; it adds no reading from LazyWait.
 A user is marked when they have 5 or more of these orders, at least a quarter of the branch's, and a share of them at least
 twice their share of the branch's orders. Alerts: `free_orders` (3 or more, SAR 100 or more, against the same weekday of 8
-weeks), `loss_user` (one user has 5 or more and 60% of the branch's, at twice their share of its orders; the user is not
-named) and `discount_code` (SAR 200 or more in a day and three times the daily average of the days read in the previous 28,
-or not used in them; needs 7 read days).
+weeks) and `loss_user` (one user has 5 or more and 60% of the branch's, at twice their share of its orders; the user is not
+named).
 
 ## Server settings (environment, never in code)
 
@@ -70,5 +67,5 @@ runs with `SI_ARCHIVE_DIR`, `SI_GOLDEN` and `SI_REF_ALERTS` set: see `test/sales
 
 ## Not available
 
-Discount names per order and void reasons per branch (LazyWait gives both only as daily totals), cost and profit per product, kitchen preparation and delivery times, an AI
+Discount names and void reasons (not in the order data the ERP keeps), cost and profit per product, kitchen preparation and delivery times, an AI
 assistant (not wanted for now). Products figures start when the night pass begins reading menu lines (the archive has none).

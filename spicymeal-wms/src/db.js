@@ -1712,35 +1712,6 @@ CREATE TABLE IF NOT EXISTS lw_days (
   updated_at TEXT NOT NULL,
   UNIQUE (lw_branch, business_date)
 );
-CREATE TABLE IF NOT EXISTS lw_loss_days (       -- Losses (Sales Intelligence): the calendar days read from LazyWait for void reasons and discount use
-  day TEXT PRIMARY KEY,                        -- Riyadh calendar day, LazyWait's own day
-  read_at TEXT NOT NULL,
-  void_before_n INTEGER NOT NULL DEFAULT 0, void_before_h INTEGER NOT NULL DEFAULT 0,   -- voided before payment
-  void_after_n INTEGER NOT NULL DEFAULT 0, void_after_h INTEGER NOT NULL DEFAULT 0,     -- voided after payment
-  refund_n INTEGER NOT NULL DEFAULT 0, refund_h INTEGER NOT NULL DEFAULT 0,
-  reasons_more INTEGER NOT NULL DEFAULT 0,     -- reasons LazyWait did not list (it gives the 50 largest groups of a day)
-  discount_h INTEGER NOT NULL DEFAULT 0        -- all discounts of the day, as LazyWait adds them up
-);
-CREATE TABLE IF NOT EXISTS lw_void_reasons (    -- why orders were voided or refunded, as staff typed it at the till, grouped by LazyWait
-  day TEXT NOT NULL REFERENCES lw_loss_days(day) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('void_before_payment','void_after_payment','refund')),
-  reason TEXT NOT NULL,                        -- long digit runs (a phone number typed into the reason) are masked on arrival
-  n INTEGER NOT NULL, amount_h INTEGER NOT NULL,
-  PRIMARY KEY (day, kind, reason)
-);
-CREATE TABLE IF NOT EXISTS lw_void_people (     -- who voided or refunded, where the till recorded it (staff names: CFO and administrator only)
-  day TEXT NOT NULL REFERENCES lw_loss_days(day) ON DELETE CASCADE,
-  name TEXT NOT NULL, n INTEGER NOT NULL, amount_h INTEGER NOT NULL,
-  PRIMARY KEY (day, name)
-);
-CREATE TABLE IF NOT EXISTS lw_discount_days (   -- what each discount cost per day (LazyWait's nightly roll-up; all branches together)
-  day TEXT NOT NULL REFERENCES lw_loss_days(day) ON DELETE CASCADE,
-  discount_key TEXT NOT NULL, name TEXT,
-  orders INTEGER NOT NULL, applications INTEGER NOT NULL,
-  amount_h INTEGER NOT NULL,                   -- the discount given
-  orders_total_h INTEGER,                      -- what those orders still came to
-  PRIMARY KEY (day, discount_key)
-);
 CREATE TABLE IF NOT EXISTS lw_closings (
   id INTEGER PRIMARY KEY,
   closing_id TEXT NOT NULL UNIQUE,             -- the till closing id in LazyWait
