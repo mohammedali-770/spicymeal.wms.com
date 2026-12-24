@@ -85,8 +85,9 @@ function entryFields(body, { kind: fixedKind } = {}) {
     if (s.length > 120) throw new SmaError(400, 'Too long (120 characters at most)');
     return s;
   };
-  const value = String(body.value ?? '').trim();
-  if (!value) throw new SmaError(400, kind === 'secret' ? 'Enter the password' : 'Enter the value');
+  // a password is kept exactly as typed: a space at either end is part of it
+  const raw = String(body.value ?? ''), value = kind === 'secret' ? raw : raw.trim();
+  if (!raw.trim()) throw new SmaError(400, kind === 'secret' ? 'Enter the password' : 'Enter the value');
   if (value.length > 2000) throw new SmaError(400, 'Too long (2000 characters at most)');
   if (kind === 'link' && !/^https?:\/\/[^\s]+$/i.test(value)) throw new SmaError(400, 'A link must start with https:// or http://');
   if (kind === 'phone' && !/^\+?[0-9 ()-]{3,30}$/.test(value)) throw new SmaError(400, 'Enter a phone number with digits only');

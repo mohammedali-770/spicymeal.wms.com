@@ -185,6 +185,7 @@ function receiveHook(db, raw, signature, e = env()) {
       if (typeof st?.id !== 'string' || !['sent', 'delivered', 'read', 'failed'].includes(st.status)) continue;
       out.statuses += db.prepare('UPDATE wa_outbox SET delivery=? WHERE wamid=?').run(st.status, st.id.slice(0, 200)).changes;
       // for a quotation request the reason of a failure is kept too (a "read" is never turned back into "delivered")
+      out.statuses += require('./social').whatsappStatus(db, st);
       const why = st.status === 'failed' ? String(st.errors?.[0]?.error_data?.details || st.errors?.[0]?.title || 'WhatsApp could not deliver it').slice(0, 300) : null;
       out.statuses += db.prepare(`UPDATE quote_messages SET delivery=?, status=CASE WHEN ?='failed' THEN 'FAILED' ELSE status END, last_error=COALESCE(?, last_error)
         WHERE wamid=? AND direction='OUT' AND COALESCE(delivery,'')<>'read'`).run(st.status, st.status, why, st.id.slice(0, 200)).changes;
@@ -205,9 +206,11 @@ function receiveHook(db, raw, signature, e = env()) {
           if (took) { out.replies++; continue; }
         }
       }
-      if (!from || typeof body !== 'string' || !body.trim()) continue;
+      if (!from) continue;
       const who = db.prepare('SELECT c.user_id FROM user_contact c JOIN users u ON u.id=c.user_id WHERE c.phone=? AND c.wa_on=1 AND u.active=1').all(from);
-      if (who.length !== 1) continue; // unknown or shared number: ignored
+      // nobody who works here: a customer, for the Customer Inbox (when the administrator switched it on)
+      if (!who.length) { if (require('./social').receiveWhatsApp(db, v, m)) out.customers = (out.customers || 0) + 1; continue; }
+      if (who.length !== 1 || typeof body !== 'string' || !body.trim()) continue; // a shared number: ignored
       const uid = who[0].user_id;
       const ctx = typeof m.context?.id === 'string' ? db.prepare('SELECT thread_id FROM wa_outbox WHERE wamid=? AND user_id=?').get(m.context.id.slice(0, 200), uid) : null;
       db.tx(() => {
@@ -225,4 +228,4 @@ function receiveHook(db, raw, signature, e = env()) {
   return out;
 }
 
-module.exports = { getStatus, saveSettings, sendTest, processOutbox, verifyHook, receiveHook, ready, settings, quoteSettings, quoteReady, sendQuotes, fetchQuoteFiles, internal: { env, slot, mask } };
+module.exports = { getStatus, saveSettings, sendTest, processOutbox, verifyHook, receiveHook, ready, settings, quoteSettings, quoteReady, sendQuotes, fetchQuoteFiles, internal: { env, slot, mask, post } };

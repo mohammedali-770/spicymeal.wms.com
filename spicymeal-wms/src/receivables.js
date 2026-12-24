@@ -58,6 +58,10 @@ function invoiceOpen(db) {
   const paid = new Map(db.prepare("SELECT a.invoice_id, SUM(a.amount_h) s FROM cust_allocations a JOIN cust_receipts r ON r.id=a.receipt_id WHERE r.status='POSTED' GROUP BY a.invoice_id").all().map((r) => [r.invoice_id, r.s]));
   return (inv) => ({ credited_h: credits.get(inv.id) || 0, received_h: paid.get(inv.id) || 0, open_h: inv.status === 'ISSUED' ? inv.total_h - (credits.get(inv.id) || 0) - (paid.get(inv.id) || 0) : 0 });
 }
+// What is left of a receipt (r): not set against an invoice and not paid back.
+const REFUNDED = "COALESCE((SELECT SUM(x.amount_h) FROM cust_refund_lines x JOIN cust_refunds f ON f.id=x.refund_id WHERE x.receipt_id=r.id AND f.status='POSTED'),0)";
+const LEFT = `r.amount_h - COALESCE((SELECT SUM(a.amount_h) FROM cust_allocations a WHERE a.receipt_id=r.id),0) - ${REFUNDED}`;
+const unapplied = (db, customerId) => db.prepare(`SELECT r.id, r.number, ${LEFT} AS u FROM cust_receipts r WHERE r.customer_id=? AND r.status='POSTED' ORDER BY r.receipt_date, r.id`).all(customerId).filter((r) => r.u > 0);
 function openByCustomer(db) {
   const t = today(), open = invoiceOpen(db), m = new Map();
   for (const i of db.prepare("SELECT * FROM cust_invoices WHERE kind='INVOICE' AND status='ISSUED'").all()) {
@@ -66,7 +70,7 @@ function openByCustomer(db) {
     const x = m.get(i.customer_id);
     if (o > 0) { x.owed_h += o; x.open_invoices++; if ((i.due_date || i.invoice_date) < t) x.overdue_h += o; }
   }
-  for (const r of db.prepare(`SELECT r.customer_id, r.amount_h - COALESCE((SELECT SUM(a.amount_h) FROM cust_allocations a WHERE a.receipt_id=r.id),0) u FROM cust_receipts r WHERE r.status='POSTED'`).all()) {
+  for (const r of db.prepare(`SELECT r.customer_id, ${LEFT} u FROM cust_receipts r WHERE r.status='POSTED'`).all()) {
     if (!r.u) continue;
     if (!m.has(r.customer_id)) m.set(r.customer_id, { owed_h: 0, overdue_h: 0, open_invoices: 0 });
     m.get(r.customer_id).owed_h -= r.u; // money received and not yet set against an invoice
@@ -121,11 +125,12 @@ function getInvoice(db, user, invId) {
   Object.assign(i, invoiceOpen(db)(i));
   i.receipts = db.prepare(`SELECT r.id, r.number, r.receipt_date, r.status, a.amount_h FROM cust_allocations a JOIN cust_receipts r ON r.id=a.receipt_id WHERE a.invoice_id=? ORDER BY r.receipt_date`).all(i.id);
   i.credits = db.prepare(`SELECT id, number, invoice_date, total_h, status FROM cust_invoices WHERE credit_of=? ORDER BY id`).all(i.id);
+  i.creditable_h = i.kind === 'INVOICE' && i.status === 'ISSUED' ? i.total_h - i.credited_h : 0; // a paid invoice can be credited too
   i.company = require('./finance').getCompany(db);
   i.customer = db.prepare('SELECT * FROM customers WHERE id=?').get(i.customer_id);
   i.sale = i.kind === 'INVOICE' ? DS().ofInvoice(db, i.id) : null;
   i.can = { cancel: user.role === CFO && i.status === 'ISSUED' && !i.receipts.some((r) => r.status === 'POSTED') && !i.credits.some((c) => c.status === 'ISSUED'),
-    credit: user.role === ACC && i.kind === 'INVOICE' && i.status === 'ISSUED' && i.open_h > 0 };
+    credit: user.role === ACC && i.kind === 'INVOICE' && i.status === 'ISSUED' && i.creditable_h > 0 };
   i.can.return_goods = i.can.credit && !!i.sale && i.sale.lines.some((l) => l.quantity > l.returned);
   return i;
 }
@@ -160,6 +165,17 @@ function createInvoice(db, user, body) {
     return getInvoice(db, user, nid);
   });
 }
+// Money already paid that a credit note makes free again: it goes to the customer's other open invoices, and the rest can be paid back.
+function freeMoney(db, invId, amount) {
+  let left = amount;
+  for (const a of db.prepare(`SELECT a.id, a.amount_h FROM cust_allocations a JOIN cust_receipts r ON r.id=a.receipt_id WHERE a.invoice_id=? AND r.status='POSTED' ORDER BY r.receipt_date DESC, r.id DESC`).all(invId)) {
+    if (left <= 0) break;
+    const n = Math.min(left, a.amount_h);
+    if (n === a.amount_h) db.prepare('DELETE FROM cust_allocations WHERE id=?').run(a.id);
+    else db.prepare('UPDATE cust_allocations SET amount_h=amount_h-? WHERE id=?').run(n, a.id);
+    left -= n;
+  }
+}
 // A credit note lowers what an invoice is owed (returned food, a discount after the fact, a mistake). For goods sold from the
 // warehouse or factory, `returns` lists what came back: it is credited at the price it was sold for and put back in stock.
 function createCredit(db, user, invId, body) {
@@ -169,12 +185,12 @@ function createCredit(db, user, invId, body) {
     if (inv.kind !== 'INVOICE' || inv.status !== 'ISSUED') throw conflict('A credit note is made against an issued invoice');
     const date = reqDate(body.date || today(), 'date');
     if (date < inv.invoice_date) throw bad('The credit note cannot be dated before the invoice');
+    if (date > today()) throw bad('The date cannot be in the future');
     S.assertOpen(db, date);
     const ret = body.returns ? DS().returnLines(db, inv, body.returns) : null;
-    if (ret && date > today()) throw bad('The date cannot be in the future');
     const lines = ret ? ret.lines : readLines(db, body.lines);
     const subtotal = lines.reduce((s, l) => s + l.amount_h, 0), vat = lines.reduce((s, l) => s + l.vat_h, 0);
-    if (subtotal + vat > inv.open_h) throw conflict(`The credit note is more than what is still owed on ${inv.number} (SAR ${sar(inv.open_h)})`);
+    if (subtotal + vat > inv.creditable_h) throw conflict(`The credit note is more than what is left of ${inv.number} (SAR ${sar(inv.creditable_h)})`);
     const reason = str(body.reason, 300);
     if (!reason) throw bad('Say why the credit note is given');
     const number = nextNumber(db, 'cust_invoices', 'CN');
@@ -182,6 +198,7 @@ function createCredit(db, user, invId, body) {
       VALUES (?, 'CREDIT', ?,?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, inv.id, str(body.einvoice_no, 60), inv.customer_id, date, date, inv.branch_id, inv.account_id, JSON.stringify(lines), subtotal, vat, subtotal + vat, reason, user.id, now()).lastInsertRowid);
     if (ret) DS().postReturn(db, user, ret, { id: nid, number });
     audit(db, user, 'CUSTOMER_CREDIT', 'cust_invoice', nid, `${number} against ${inv.number}: SAR ${sar(subtotal + vat)} — ${reason}`);
+    if (subtotal + vat > inv.open_h) { freeMoney(db, inv.id, subtotal + vat - inv.open_h); applyUnallocated(db, user, inv.customer_id); }
     return getInvoice(db, user, nid);
   });
 }
@@ -209,7 +226,7 @@ function cashAccount(db, v) {
 function listReceipts(db, user, { customer_id } = {}) {
   readOnly(user);
   return db.prepare(`SELECT r.*, c.name AS customer_name, a.code AS account_code, a.name_en AS account_en, a.name_ar AS account_ar,
-      COALESCE((SELECT SUM(x.amount_h) FROM cust_allocations x WHERE x.receipt_id=r.id),0) AS allocated_h
+      COALESCE((SELECT SUM(x.amount_h) FROM cust_allocations x WHERE x.receipt_id=r.id),0) AS allocated_h, ${REFUNDED} AS refunded_h
     FROM cust_receipts r JOIN customers c ON c.id=r.customer_id JOIN gl_accounts a ON a.id=r.account_id ${customer_id ? 'WHERE r.customer_id=?' : ''} ORDER BY r.receipt_date DESC, r.id DESC LIMIT 1000`)
     .all(...(customer_id ? [id(customer_id, 'customer')] : []));
 }
@@ -291,6 +308,7 @@ function linkReceiptToBank(db, user, receiptId, { bank_gl_id, line_id, line_code
 function unlinkBankReceipt(db, user, receiptId, reason) {
   const r = db.prepare('SELECT * FROM cust_receipts WHERE id=?').get(id(receiptId, 'receipt'));
   if (!r || !r.bank_line_id || r.status !== 'POSTED') throw notFound('This receipt is not matched to a bank line');
+  if (r.bank_made) notRefunded(db, r);
   S.assertOpen(db, r.receipt_date);
   if (r.bank_made) {
     db.prepare("UPDATE cust_receipts SET status='CANCELLED', cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?").run(user.id, now(), `Bank match undone: ${reason}`, r.id);
@@ -302,10 +320,63 @@ function unlinkBankReceipt(db, user, receiptId, reason) {
   return { cancelled: !!r.bank_made, number: r.number };
 }
 
+// ───────────────────────── money paid back ─────────────────────────
+// Money that leaves the company is recorded by the CFO, like the payments to suppliers. At most what the customer has paid
+// and is not owed on an invoice.
+function notRefunded(db, r) {
+  const f = db.prepare("SELECT f.number FROM cust_refund_lines x JOIN cust_refunds f ON f.id=x.refund_id WHERE x.receipt_id=? AND f.status='POSTED' LIMIT 1").get(r.id);
+  if (f) throw conflict(`Some of this money was paid back (${f.number}). Cancel that refund first.`);
+}
+function listRefunds(db, user, { customer_id } = {}) {
+  readOnly(user);
+  return db.prepare(`SELECT f.*, c.name AS customer_name, a.code AS account_code, a.name_en AS account_en, a.name_ar AS account_ar, u.name AS created_by_name
+    FROM cust_refunds f JOIN customers c ON c.id=f.customer_id JOIN gl_accounts a ON a.id=f.account_id LEFT JOIN users u ON u.id=f.created_by ${customer_id ? 'WHERE f.customer_id=?' : ''} ORDER BY f.refund_date DESC, f.id DESC LIMIT 1000`)
+    .all(...(customer_id ? [id(customer_id, 'customer')] : []));
+}
+function addRefund(db, user, body) {
+  cfoOnly(user);
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(id(body.customer_id, 'customer'));
+  if (!c) throw bad('Customer not found');
+  const date = reqDate(body.date || today(), 'date');
+  if (date > today()) throw bad('The date cannot be in the future');
+  S.assertOpen(db, date);
+  const amount = money(body.amount, 'amount');
+  if (!amount) throw bad('Enter the amount paid back');
+  const reason = str(body.reason, 300);
+  if (!reason) throw bad('Say why the money is paid back');
+  return db.tx(() => {
+    const free = unapplied(db, c.id), most = free.reduce((s, r) => s + r.u, 0);
+    if (amount > most) throw conflict(`At most SAR ${sar(most)} can be paid back: money received that no invoice needs. For a paid invoice, make a credit note first.`);
+    const acc = cashAccount(db, body.account_id);
+    const number = nextNumber(db, 'cust_refunds', 'RF');
+    const fid = Number(db.prepare(`INSERT INTO cust_refunds (number, customer_id, refund_date, amount_h, account_id, reference, reason, status, created_by, created_at) VALUES (?,?,?,?,?,?,?, 'POSTED', ?,?)`)
+      .run(number, c.id, date, amount, acc, str(body.reference, 80), reason, user.id, now()).lastInsertRowid);
+    const ins = db.prepare('INSERT INTO cust_refund_lines (refund_id, receipt_id, amount_h) VALUES (?,?,?)');
+    let left = amount;
+    for (const r of free.reverse()) { const n = Math.min(left, r.u); if (n > 0) { ins.run(fid, r.id, n); left -= n; } }
+    audit(db, user, 'CUSTOMER_REFUND', 'cust_refund', fid, `${number} paid back to ${c.name}: SAR ${sar(amount)} — ${reason}`);
+    return { id: fid, number };
+  });
+}
+function cancelRefund(db, user, refundId, { reason }) {
+  cfoOnly(user);
+  return db.tx(() => {
+    const f = db.prepare('SELECT * FROM cust_refunds WHERE id=?').get(id(refundId, 'refund'));
+    if (!f) throw notFound('Refund not found');
+    if (f.status !== 'POSTED') throw conflict('Already cancelled');
+    const why = str(reason, 300);
+    if (!why) throw bad('Say why it is cancelled');
+    S.assertOpen(db, f.refund_date);
+    db.prepare("UPDATE cust_refunds SET status='CANCELLED', cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?").run(user.id, now(), why, f.id);
+    audit(db, user, 'CUSTOMER_REFUND_CANCELLED', 'cust_refund', f.id, `${f.number} cancelled: ${why}`);
+    applyUnallocated(db, user, f.customer_id);
+    return { ok: true };
+  });
+}
+
 // Money received and not yet set against an invoice goes to the oldest open invoices of that customer.
 function applyUnallocated(db, user, customerId) {
-  const receipts = db.prepare(`SELECT r.id, r.amount_h - COALESCE((SELECT SUM(a.amount_h) FROM cust_allocations a WHERE a.receipt_id=r.id),0) AS u
-    FROM cust_receipts r WHERE r.customer_id=? AND r.status='POSTED' ORDER BY r.receipt_date, r.id`).all(customerId).filter((r) => r.u > 0);
+  const receipts = unapplied(db, customerId);
   if (!receipts.length) return 0;
   const open = invoiceOpen(db);
   const invs = db.prepare("SELECT * FROM cust_invoices WHERE customer_id=? AND kind='INVOICE' AND status='ISSUED' ORDER BY COALESCE(due_date, invoice_date), id").all(customerId)
@@ -328,9 +399,11 @@ function cancelReceipt(db, user, recId, { reason }) {
     const r = db.prepare('SELECT * FROM cust_receipts WHERE id=?').get(id(recId, 'receipt'));
     if (!r) throw notFound('Receipt not found');
     if (r.status !== 'POSTED') throw conflict('Already cancelled');
+    notRefunded(db, r);
     const why = str(reason, 300);
     if (!why) throw bad('Say why it is cancelled');
     S.assertOpen(db, r.receipt_date);
+    if (r.bank_line_id && db.prepare("SELECT 1 FROM gl_bank_posts WHERE line_id=? AND kind<>'REQUEST'").get(r.bank_line_id)) throw conflict('The rest of this bank line is booked in the books (Bank Lines to Book). Take it back out there first.');
     db.prepare("UPDATE cust_receipts SET status='CANCELLED', cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?").run(user.id, now(), why, r.id);
     audit(db, user, 'CUSTOMER_RECEIPT_CANCELLED', 'cust_receipt', r.id, `${r.number} cancelled: ${why}`);
     return { ok: true };
@@ -371,6 +444,7 @@ function statement(db, user, custId, { from, to } = {}) {
   const moves = [];
   for (const i of db.prepare("SELECT * FROM cust_invoices WHERE customer_id=? AND status='ISSUED'").all(c.id)) moves.push({ date: i.invoice_date, ref: i.number, kind: i.kind, id: i.id, amount_h: i.kind === 'INVOICE' ? i.total_h : -i.total_h, einvoice_no: i.einvoice_no });
   for (const r of db.prepare("SELECT * FROM cust_receipts WHERE customer_id=? AND status='POSTED'").all(c.id)) moves.push({ date: r.receipt_date, ref: r.number, kind: 'RECEIPT', id: r.id, amount_h: -r.amount_h, reference: r.reference });
+  for (const f of db.prepare("SELECT * FROM cust_refunds WHERE customer_id=? AND status='POSTED'").all(c.id)) moves.push({ date: f.refund_date, ref: f.number, kind: 'REFUND', id: f.id, amount_h: f.amount_h, reference: f.reference });
   moves.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ref < b.ref ? -1 : 1));
   let bal = 0, opening = 0;
   const out = [];
@@ -379,7 +453,7 @@ function statement(db, user, custId, { from, to } = {}) {
     if (m.date > t) continue;
     bal += m.amount_h; out.push({ ...m, balance_h: bal });
   }
-  return { customer: c, from: f === '0000-01-01' ? null : f, to: t, opening_h: opening, closing_h: bal, moves: out, company: require('./finance').getCompany(db) };
+  return { customer: c, unapplied_h: unapplied(db, c.id).reduce((s, r) => s + r.u, 0), from: f === '0000-01-01' ? null : f, to: t, opening_h: opening, closing_h: bal, moves: out, company: require('./finance').getCompany(db) };
 }
 
 function glEntries(ctx) {
@@ -399,6 +473,10 @@ function glEntries(ctx) {
     ctx.add({ source: `CR:${r.id}`, date: r.receipt_date, ref: r.number, memo: `Money received from ${r.customer_name}${r.reference ? ` (ref ${r.reference})` : ''}`,
       lines: [{ a: r.account_id, v: r.amount_h }, { a: ctx.acc('AR'), v: -r.amount_h, p: `C:${r.customer_id}` }] });
   }
+  for (const f of db.prepare("SELECT f.*, c.name AS customer_name FROM cust_refunds f JOIN customers c ON c.id=f.customer_id WHERE f.status='POSTED'").all()) {
+    ctx.add({ source: `CF:${f.id}`, date: f.refund_date, ref: f.number, memo: `Money paid back to ${f.customer_name}${f.reference ? ` (ref ${f.reference})` : ''}`,
+      lines: [{ a: ctx.acc('AR'), v: f.amount_h, p: `C:${f.customer_id}` }, { a: f.account_id, v: -f.amount_h }] });
+  }
 }
 
-module.exports = { nextNumber, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };
+module.exports = { nextNumber, listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };

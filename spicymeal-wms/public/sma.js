@@ -386,7 +386,7 @@ async function smaPosSettings(s, done) {
 
 async function smaPosMatch(kind, K, r, done) {
   const pos = [...K.pos].sort((a, b) => (a.id === r.suggestion?.id ? -1 : b.id === r.suggestion?.id ? 1 : 0));
-  const pick = r.current || r.suggestion?.id || '';
+  const pick = r.current || r.suggestion?.id || pos[0]?.id || ''; // the record the list opens on, so its prices are listed too
   const prices = (id) => (K.pos.find((x) => x.id === id)?.prices || []);
   const priceOpts = (id, cur) => prices(id).map((p) => opt(p.id, `${p.name || tr('Price')}${p.price != null ? ` · ${smaSar(p.price)}` : ''}`, cur)).join('');
   const saved = await dialog({ title: `${tr('Match to the POS')}: ${(LANG === 'ar' && r.name_ar) || r.name_en}`, rawTitle: true,
