@@ -2223,6 +2223,34 @@ CREATE TABLE IF NOT EXISTS pos_refund_payments (
 CREATE TRIGGER IF NOT EXISTS pos_refunds_no_delete BEFORE DELETE ON pos_refunds BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_lines_no_delete BEFORE DELETE ON pos_refund_lines BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
 CREATE TRIGGER IF NOT EXISTS pos_refund_payments_no_delete BEFORE DELETE ON pos_refund_payments BEGIN SELECT RAISE(ABORT, 'POS sales are never deleted'); END;
+-- Claude (AI): every call to the Claude API, with its tokens and cost in millionths of a dollar (src/ai.js)
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  feature TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id),
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_micro INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('OK','ERROR')),
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_at ON ai_usage(at);
+-- The daily business brief written by Claude, one per business day (src/aibrief.js)
+CREATE TABLE IF NOT EXISTS ai_briefs (
+  biz_date TEXT PRIMARY KEY,
+  status TEXT NOT NULL CHECK (status IN ('RUNNING','DONE','FAILED')),
+  tries INTEGER NOT NULL DEFAULT 0,
+  content TEXT,
+  facts TEXT,
+  model TEXT,
+  cost_micro INTEGER,
+  error TEXT,
+  by_user INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 -- Menu screens (src/menuscreens.js): the TV screens in each branch that show the menu. Marketing uploads pictures and
 -- videos, puts them in playlists and chooses what each screen plays and when. Each screen signs in with its own SCREEN login.
 -- A file is kept in parts of at most 3 MB (file_store rows on Postgres), so every part fits in one request on Vercel.

@@ -19,7 +19,7 @@ H('books', 'ACCOUNTANT CFO ADMIN', {
 });
 
 H('balance-sheet', 'ACCOUNTANT CFO ADMIN', {
-  title: ['Balance Sheet', 'الميزانية العمومية'],
+  title: ['Balance Sheet', 'قائمة المركز المالي'],
   what: ['What the company owns, what it owes and the owners’ equity on any date.', 'ما تملكه الشركة وما عليها وحقوق الملاك في أي تاريخ.'],
   steps: [
     ['Choose the date in **On**; add a second date in **Compare with** to see two columns side by side.', 'اختر التاريخ في **في تاريخ**؛ وأضف تاريخًا ثانيًا في **مقارنة مع** لرؤية عمودين جنبًا إلى جنب.'],
