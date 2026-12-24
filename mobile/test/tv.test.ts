@@ -64,13 +64,21 @@ function rig(saved: TvSaved | null = null) {
     fetchFails: false,
     fetchError: null as TvError | null,   // a download that fails for a reason other than no internet
     freeMb: 5000 as number | null,
+    asked: [] as { id: number; kind: string }[],   // what marketing asked this TV to do, not handed over yet
+    cmdSeq: 0,                                     // the number in the version file
+    canShoot: true, shotFails: false,
   };
+  const answers: { id: number; ok: boolean; note?: string; shot?: string }[] = [];
+  let restarts = 0;
+  const hand = () => ({ cmd_seq: state.cmdSeq, commands: state.asked.splice(0) as never });
   const guard = () => { if (state.offline) throw new TvError(0, 'offline'); if (state.refuse) throw state.refuse; };
   const deps: TvDeps = {
     now: () => now,
     later: (fn, ms) => { const t = { at: now + ms, fn, id: ++seq }; timers.push(t); return t; },
     cancel: (h) => { const i = timers.indexOf(h as typeof timers[0]); if (i >= 0) timers.splice(i, 1); },
     info: { model: 'TV', os: 'Android 12', app_version: '1.2.0' },
+    get shot() { return state.canShoot ? async () => { calls.push('shot'); if (state.shotFails) throw new Error('no picture'); return 'SkZJRg=='; } : undefined; },
+    restart: () => { restarts += 1; calls.push('restart'); },
     store: { load: async () => state.saved, save: async (s) => { state.saved = JSON.parse(JSON.stringify(s)); }, clear: async () => { state.saved = null; } },
     files: {
       have: async (m) => disk.get(m.key) ?? null,
@@ -90,11 +98,12 @@ function rig(saved: TvSaved | null = null) {
         calls.push(`beat ${q.playing}|${q.version}`); beats.push({ ...q }); guard();
         return { screen: state.serverFeed.screen, version: state.serverFeed.version, poll_seconds: 60, beat_seconds: 300,
           feed_url: state.storage ? 'https://store/feeds/k.json?token=a' : null, version_url: state.storage ? 'https://store/feeds/k.v?token=a' : null,
-          server_time: new Date(now + 7000).toISOString() };
+          server_time: new Date(now + 7000).toISOString(), ...hand() };
       },
-      feed: async () => { calls.push('feed'); guard(); return state.serverFeed; },
+      feed: async () => { calls.push('feed'); guard(); return state.storage ? state.serverFeed : { ...state.serverFeed, ...hand() }; },
+      done: async (_t, id, r) => { calls.push(`done ${id}`); guard(); answers.push({ id, ...r }); return { ok: true }; },
       links: async (_t, keys) => { calls.push(`links ${keys.join(',')}`); guard(); return { links: Object.fromEntries(keys.map((k) => [k, [`/api/tv/media/${k}/0`]])), expires_in: 3600 }; },
-      text: async (url) => { calls.push(`text ${url.split('?')[0]}`); if (state.offline) throw new TvError(0, 'offline'); return state.serverFeed.version; },
+      text: async (url) => { calls.push(`text ${url.split('?')[0]}`); if (state.offline) throw new TvError(0, 'offline'); return `${state.serverFeed.version} ${state.cmdSeq}`; },
       json: async (url) => { calls.push(`json ${url.split('?')[0]}`); if (state.offline) throw new TvError(0, 'offline'); return state.serverFeed; },
     },
   };
@@ -116,7 +125,7 @@ function rig(saved: TvSaved | null = null) {
     }
     now = until;
   };
-  return { tv, state, calls, beats, disk, views, run, settle, get now() { return now; } };
+  return { tv, state, calls, beats, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
 }
 const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : `pairing ${v.code}`);
 
@@ -345,4 +354,68 @@ test('tv: each report says how the TV is doing: running time, free room, files o
   // a TV that does not tell its free room leaves it out
   r.state.freeMb = null;
   assert.equal(r.tv.health().free, '');
+});
+
+test('tv: asked from Menu Screens, the TV reports within its next look and does what was asked', async () => {
+  const r = rig();
+  r.state.storage = true; r.state.linkAfter = 1;
+  await r.tv.start(); await r.settle();
+  await r.run(6e3);
+  assert.equal(playing(r.tv.current()), 'aaaaaaaa1');
+  await r.run(61e3);
+  const beatsBefore = r.beats.length;
+  // nothing asked: the minute's look at the version file does not call the ERP
+  await r.run(60e3);
+  assert.equal(r.beats.length, beatsBefore);
+
+  // marketing asks for a picture: the number in the file moves, the TV reports at once and answers with the picture
+  r.state.asked.push({ id: 7, kind: 'SHOT' }); r.state.cmdSeq = 1;
+  await r.run(60e3);
+  assert.equal(r.beats.length, beatsBefore + 1, 'one report, right after the look');
+  assert.deepEqual(r.answers, [{ id: 7, ok: true, shot: 'SkZJRg==' }]);
+  await r.run(120e3);
+  assert.equal(r.beats.length, beatsBefore + 1, 'and not again for the same number');
+
+  // read the content again: every file is looked at on the TV itself, and a missing one comes again
+  r.disk.delete('bbbbbbbb2');
+  r.calls.length = 0;
+  r.state.asked.push({ id: 8, kind: 'SYNC' }); r.state.cmdSeq = 2;
+  await r.run(60e3);
+  assert.ok(r.calls.includes('fetch bbbbbbbb2 1'), 'the file that was gone is downloaded again');
+  assert.ok(!r.calls.includes('fetch aaaaaaaa1 1'), 'a file that is there is not');
+  assert.deepEqual(r.answers.at(-1), { id: 8, ok: true });
+  assert.notEqual(playing(r.tv.current()), 'loading', 'the screen went on playing meanwhile');
+
+  // clear: every kept file is deleted and downloaded again
+  r.calls.length = 0;
+  r.state.asked.push({ id: 9, kind: 'CLEAR' }); r.state.cmdSeq = 3;
+  await r.run(60e3);
+  assert.ok(r.calls.includes('tidy 0'));
+  assert.ok(r.calls.includes('fetch aaaaaaaa1 1') && r.calls.includes('fetch bbbbbbbb2 1'));
+  assert.deepEqual(r.answers.at(-1), { id: 9, ok: true });
+  assert.ok(['aaaaaaaa1', 'bbbbbbbb2'].includes(playing(r.tv.current())), 'and it plays again');
+
+  // start the player again: the answer goes out first
+  r.calls.length = 0;
+  r.state.asked.push({ id: 10, kind: 'RESTART' }); r.state.cmdSeq = 4;
+  await r.run(60e3);
+  assert.equal(r.restarts, 1);
+  assert.ok(r.calls.indexOf('done 10') >= 0 && r.calls.indexOf('done 10') < r.calls.indexOf('restart'));
+  assert.deepEqual(r.answers.at(-1), { id: 10, ok: true });
+});
+
+test('tv: a request this device cannot do, or that fails, is answered so', async () => {
+  const r = rig();
+  r.state.linkAfter = 1; // no file storage: the TV reads its feed from the ERP every minute, and requests come with it
+  await r.tv.start(); await r.settle();
+  await r.run(6e3);
+  r.state.canShoot = false;
+  r.state.asked.push({ id: 1, kind: 'SHOT' }, { id: 2, kind: 'DANCE' });
+  await r.run(60e3);
+  assert.deepEqual(r.answers, [{ id: 1, ok: false, note: 'NOT_SUPPORTED' }, { id: 2, ok: false, note: 'NOT_SUPPORTED' }]);
+  r.state.canShoot = true; r.state.shotFails = true;
+  r.state.asked.push({ id: 3, kind: 'SHOT' });
+  await r.run(60e3);
+  assert.deepEqual(r.answers.at(-1), { id: 3, ok: false, note: 'ERROR' });
+  assert.equal(r.tv.current().kind, 'playing');
 });

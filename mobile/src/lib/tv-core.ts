@@ -13,7 +13,12 @@ export interface TvFeed {
   playlists: Record<string, { name: string; items: { media_id: number; seconds: number }[] }>;
   media: Record<string, TvMedia>; version: string;
 }
-export interface TvBeat { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string }
+/** What marketing asked this TV to do (spicymeal-wms/src/msremote.js): read its content again, start the player again,
+ *  clear the kept files, or send a picture of the screen. */
+export type TvCommandKind = 'SYNC' | 'RESTART' | 'CLEAR' | 'SHOT';
+export interface TvCommand { id: number; kind: TvCommandKind }
+export interface TvAsked { commands?: TvCommand[]; cmd_seq?: number }
+export interface TvBeat extends TvAsked { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string }
 export interface TvPairStart { code: string; key: string; expires_in: number; check_seconds: number }
 export type TvPairCheck = { waiting: true; expires_in: number; check_seconds: number } | { linked: true; token: string; screen: TvScreen };
 export interface TvLinks { links: Record<string, string[]>; expires_in: number }
@@ -96,7 +101,9 @@ export interface TvNet {
   pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
   pairCheck(key: string): Promise<TvPairCheck>;
   beat(token: string, q: { playing: string; version: string; app_version: string } & TvHealth): Promise<TvBeat>;
-  feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
+  feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & TvAsked & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
+  /** How a request went. A picture of the screen (a JPEG, as base64) goes with it. */
+  done(token: string, id: number, r: { ok: boolean; note?: string; shot?: string }): Promise<unknown>;
   links(token: string, keys: string[]): Promise<TvLinks>;
   text(url: string): Promise<string>;   // a file in the file storage
   json(url: string): Promise<unknown>;
@@ -120,6 +127,10 @@ export interface TvDeps {
   later(fn: () => void, ms: number): unknown;
   cancel(handle: unknown): void;
   info: { model: string | null; os: string | null; app_version: string | null };
+  /** A picture of what the screen shows now: a JPEG as base64. Missing where the device cannot take one. */
+  shot?(): Promise<string>;
+  /** Starts the player again, as if the app had just been opened. */
+  restart?(): void;
 }
 
 export type TvIdle = 'starting' | 'loading' | 'empty' | 'off';
@@ -151,6 +162,8 @@ export class TvEngine {
   private since: number | null = null;      // when the app started
   private problem: TvProblem | '' = '';     // what last went wrong with a file
   private want = { ready: 0, total: 0 };    // the files of the newest content, and how many of them are on the TV
+  private cmdSeq: string | null = null;     // the number of the last request the ERP knows this TV has asked about
+  private doing = false;                    // requests are done one after the other
   private stopped = true;
   private timers: Record<string, unknown> = {};
 
@@ -274,6 +287,8 @@ export class TvEngine {
       await this.save();
       if (this.off) { this.off = false; this.pid = undefined; this.next(); }
       if (b.version !== this.ready) await this.loadFeed();
+      if (b.cmd_seq !== undefined) this.cmdSeq = String(b.cmd_seq);
+      await this.run(b.commands, token);
     } catch (e) { await this.refused(e, token); }
   }
   // what the ERP's refusal means for the TV. Anything else (no internet, the server busy) changes nothing: it goes on playing.
@@ -288,7 +303,7 @@ export class TvEngine {
   private async unlinked() {
     for (const k of ['beat', 'poll', 'slot', 'item']) this.drop(k);
     this.uris.clear(); this.bad.clear(); this.ready = null; this.waiting = null;
-    this.problem = ''; this.want = { ready: 0, total: 0 };
+    this.problem = ''; this.want = { ready: 0, total: 0 }; this.cmdSeq = null;
     this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset };
     await this.d.store.clear().catch(() => {});
     await this.d.files.tidy([]).catch(() => {});
@@ -308,19 +323,24 @@ export class TvEngine {
         if (this.stopped || this.s.token !== token) return;
         const feed = checkFeed(f);
         if (feed && feed.version !== this.ready) await this.adopt(feed, false);
+        if (f.cmd_seq !== undefined) this.cmdSeq = String(f.cmd_seq);
+        await this.run(f.commands, token);
       } catch (e) { await this.refused(e, token); }
       return;
     }
     try {
-      const v = (await this.d.net.text(fresh(this.s.versionUrl, this.d.now()))).trim();
+      // the file holds the content's version and, after it, a number that moves when marketing asks this TV to do something
+      const [v, seq] = (await this.d.net.text(fresh(this.s.versionUrl, this.d.now()))).trim().split(/\s+/);
       if (this.stopped || this.s.token !== token) return;
       if (v && v !== this.ready) await this.loadFeed();
+      // asked to do something: report now (the answer holds the request), but not more than once in ten seconds
+      if (seq && this.cmdSeq !== null && seq !== this.cmdSeq && this.d.now() - this.lastBeat > 10e3 && !this.stopped && this.s.token === token) await this.beat();
     } catch (e) {
       // the address stopped working (the TV was unlinked, or the link ran out): ask the ERP, but not more than once a minute
       if (e instanceof TvError && !e.offline && this.d.now() - this.lastBeat > 55e3) await this.beat();
     }
   }
-  private async loadFeed() {
+  private async loadFeed(again = false) {
     const token = this.s.token;
     if (!token) return;
     let raw: unknown = null;
@@ -332,11 +352,42 @@ export class TvEngine {
     } catch (e) { return this.refused(e, token); }
     if (this.stopped || this.s.token !== token) return;
     const feed = checkFeed(raw);
-    if (feed && feed.version !== this.ready) await this.adopt(feed, false);
+    if (feed && (again || feed.version !== this.ready)) await this.adopt(feed, false, again);
+  }
+
+  // ── what marketing asked this TV to do ──
+  private async run(cmds: TvCommand[] | undefined, token: string) {
+    if (!Array.isArray(cmds) || !cmds.length || this.doing) return;
+    this.doing = true;
+    try {
+      for (const c of cmds.slice(0, 5)) {
+        if (this.stopped || this.s.token !== token) return;
+        let ok = true; let note = ''; let shot: string | undefined;
+        try {
+          if (c.kind === 'SYNC') await this.again(false);
+          else if (c.kind === 'CLEAR') await this.again(true);
+          else if (c.kind === 'SHOT' && this.d.shot) shot = await this.d.shot();
+          else if (c.kind !== 'RESTART' || !this.d.restart) { ok = false; note = 'NOT_SUPPORTED'; }
+        } catch { ok = false; note = 'ERROR'; }
+        // the answer goes out before the player starts again, or it would never be given
+        await this.d.net.done(token, c.id, { ok, ...(note ? { note } : {}), ...(shot ? { shot } : {}) }).catch(() => {});
+        if (ok && c.kind === 'RESTART') { this.d.restart?.(); return; }
+      }
+    } finally { this.doing = false; }
+  }
+  // Reads the content again and checks every file on the TV; with `clear` the kept files are deleted first and all come again.
+  private async again(clear: boolean) {
+    if (clear) {
+      this.drop('item');
+      this.uris.clear(); this.bad.clear(); this.ready = null; this.showing = null; this.pid = undefined;
+      await this.d.files.tidy([]);
+      this.show({ kind: 'idle', why: 'loading', screen: this.s.feed?.screen ?? null, done: 0, total: 0 });
+    }
+    await this.loadFeed(true);
   }
 
   // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
-  private async adopt(feed: TvFeed, saved: boolean): Promise<void> {
+  private async adopt(feed: TvFeed, saved: boolean, recheck = false): Promise<void> {
     if (this.preparing) { this.waiting = feed; return; } // one set at a time; the newest one waits
     this.preparing = true;
     const token = this.s.token;
@@ -345,7 +396,8 @@ export class TvEngine {
       const missing: TvMedia[] = [];
       const uris = new Map<string, string>();
       for (const m of all) {
-        const uri = this.uris.get(m.key) ?? await this.d.files.have(m).catch(() => null);
+        // asked to check again: the TV's memory of a file is not enough, the file itself is looked at
+        const uri = (recheck ? null : this.uris.get(m.key)) ?? await this.d.files.have(m).catch(() => null);
         if (uri) uris.set(m.key, uri); else missing.push(m);
       }
       this.want = { ready: all.length - missing.length, total: all.length };

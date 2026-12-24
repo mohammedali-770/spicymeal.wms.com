@@ -290,6 +290,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   a tablet or phone does after **Use this device as a menu screen** on the sign-in. `tv-core.ts` holds every rule (what
   is due when, when to fetch, what a refusal means) with the network, the files and the clock handed in, so
   `test/tv.test.ts` runs it in node; `tv.tsx` only draws.
+  Requests from Menu Screens (`TvEngine.run()`): the number in the version file tells the TV to report at once; the
+  answer carries the requests (read the content again, clear the files, start the player again, a picture of the screen
+  taken with `react-native-view-shot` in `tv.tsx`), and the TV answers each on `POST /api/tv/commands/:id`.
 - **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
   banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
   a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged
