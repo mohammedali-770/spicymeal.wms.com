@@ -148,7 +148,7 @@ export interface Mappings {
   paid_from: { text: string; payments: number; total_h: number; account_id: number | null; set: boolean }[];
 }
 export interface BankBook {
-  lines: { id: number; account_name: string; txn_date: string; description: string; amount_h: number; direction: 'DEBIT' | 'CREDIT'; reference: string | null }[];
+  lines: { id: number; account_name: string; txn_date: string; description: string; amount_h: number; full_h?: number; direction: 'DEBIT' | 'CREDIT'; reference: string | null }[];
   booked: { line_id: number; kind: 'ACCOUNT' | 'REQUEST' | 'IGNORE'; txn_date: string; description: string; amount_h: number; direction: string; acc_code: string | null; name_en: string | null; name_ar: string | null; pr_id: number | null; pr_number: string | null; note: string | null; rule_id: number | null; by_name: string | null }[];
   rules: { id: number; contains: string; direction: 'ANY' | 'DEBIT' | 'CREDIT'; account_id: number; active: number; acc_code: string; name_en: string; name_ar: string | null }[];
   requests: { id: number; number: string; total_h: number; paid_date: string; pay_supplier_name: string | null }[];

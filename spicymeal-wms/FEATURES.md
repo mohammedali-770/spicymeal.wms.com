@@ -222,7 +222,7 @@ Each person has their own login and sees only the applications and screens their
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
   until the bank line arrives.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
-  book similar lines by themselves next time.
+  book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.

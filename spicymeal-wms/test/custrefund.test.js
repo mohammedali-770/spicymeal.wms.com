@@ -7,6 +7,7 @@ const S = require('../src/services');
 const GL = require('../src/ledger');
 const GR = require('../src/glreports');
 const AR = require('../src/receivables');
+const BK = require('../src/bank');
 
 const T = S.today();
 function setup() {
@@ -77,4 +78,27 @@ test('customers: a credit note cannot be dated in the future', () => {
   const { invoice, credit } = setup();
   const i = invoice(100);
   assert.throws(() => credit(i.id, 10, { date: S.addDays(T, 365) }), /future/);
+});
+
+test('a bank line matched only in part: what is left still waits for the books and can be booked', () => {
+  const { db, acc, cfo, c, bal, acct, agree } = setup();
+  const bank = BK.saveAccount(db, cfo, null, { name: 'TEST bank' }).id;
+  BK.importStatement(db, acc, { account_id: bank, file_name: 'TEST.csv', options: { amount_mode: 'SEPARATE' }, confirm: true,
+    rows: [{ row_number: 2, date: `${T.slice(8)}/${T.slice(5, 7)}/${T.slice(0, 4)}`, description: 'TEST money in', credit: '1000.00', reference: 'TEST-IN-1' }] });
+  const line = db.prepare("SELECT id FROM bank_lines WHERE reference='TEST-IN-1'").get().id;
+  const check = () => { const k = GR.health(db, cfo, { month: T.slice(0, 7) }).checks.find((x) => x.key === 'bank'); return [k.ok, k.count, k.amount_h]; };
+  const r = BK.matchCustomer(db, acc, line, { customer_id: c, amount: '10' });
+  assert.deepEqual(check(), [false, 1, 99000]);
+  const w = GL.unbookedLines(db, acc).lines;
+  assert.deepEqual([w.length, w[0].amount_h, w[0].full_h], [1, 99000, 100000]);
+  GL.bookLine(db, acc, line, { kind: 'ACCOUNT', account_id: acct('SALES_CATERING') });
+  assert.deepEqual(check(), [true, 0, 0]);
+  assert.equal(bal(`BANK:${bank}`), 100000, 'the whole line is in the bank account once');
+  assert.equal(GL.unbookedLines(db, acc).booked[0].amount_h, 99000);
+  assert.throws(() => BK.undoCustomerMatch(db, acc, r.receipt_id, { reason: 'TEST' }), /The rest of this bank line is booked/);
+  assert.throws(() => AR.cancelReceipt(db, cfo, r.receipt_id, { reason: 'TEST' }), /The rest of this bank line is booked/);
+  agree();
+  GL.unbookLine(db, acc, line);
+  BK.undoCustomerMatch(db, acc, r.receipt_id, { reason: 'TEST' });
+  assert.deepEqual(check(), [false, 1, 100000]);
 });

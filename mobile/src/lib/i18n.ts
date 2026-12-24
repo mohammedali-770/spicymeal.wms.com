@@ -3538,6 +3538,8 @@ const AR: Record<string, string> = {
   'Money paid back to a customer': 'مبلغ مُعاد إلى عميل',
   'Customer refund cancelled': 'أُلغي المبلغ المُعاد إلى العميل',
   'Money paid back': 'مبلغ مُعاد',
+  'What is left after matching. Whole line (SAR)': 'المتبقي بعد المطابقة. الحركة كاملة (ريال)',
+  'The rest of this bank line is booked in the books (Bank Lines to Book). Take it back out there first.': 'باقي هذه الحركة البنكية مقيّد في الدفاتر (حركات بنكية للقيد). أخرجه من هناك أولًا.',
   'Balance owed': 'الرصيد المستحق',
   'Balance brought forward': 'رصيد سابق',
   'Statement of account': 'كشف الحساب',

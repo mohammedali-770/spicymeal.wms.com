@@ -3358,6 +3358,8 @@ const AR = {
   'This bank line is not matched to a payment request': 'هذه الحركة البنكية غير مطابقة مع طلب دفع', 'Only money coming in can be matched to a customer': 'يُطابق مع العميل المبلغ الوارد فقط',
   'This receipt is not matched to a bank line': 'سند القبض هذا غير مطابق مع حركة بنكية',
   'This line is matched to money received from a customer, which is already in the books': 'هذه الحركة مطابقة مع مبلغ مستلم من عميل، وهو مسجّل في الدفاتر',
+  'What is left after matching. Whole line (SAR)': 'المتبقي بعد المطابقة. الحركة كاملة (ريال)',
+  'The rest of this bank line is booked in the books (Bank Lines to Book). Take it back out there first.': 'باقي هذه الحركة البنكية مقيّد في الدفاتر (حركات بنكية للقيد). أخرجه من هناك أولًا.',
   'Matched to the bank statement.': 'طوبق مع كشف الحساب البنكي.',
   // ── one order for the day (factory + warehouse) and cars by section ──
   'Not sent yet': 'لم يُرسل بعد', 'Sent — waiting for approval': 'أُرسل — بانتظار الموافقة', 'Too late to send': 'فات وقت الإرسال',

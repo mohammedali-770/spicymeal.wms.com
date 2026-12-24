@@ -73,7 +73,8 @@ export default function BankBookScreen() {
                   <View style={os.row}>
                     <View style={{ flex: 1, gap: 2 }}>
                       <T weight="600">{l.description}</T>
-                      <T size="xs" muted>{[`${fmtDate(l.txn_date)} · ${l.account_name}`, l.reference].filter(Boolean).join('\n')}</T>
+                      <T size="xs" muted>{[`${fmtDate(l.txn_date)} · ${l.account_name}`, l.reference,
+                        l.full_h && l.full_h > l.amount_h ? `${t('What is left after matching. Whole line (SAR)')}: ${sar(l.full_h)}` : null].filter(Boolean).join('\n')}</T>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <T weight="700" color={l.direction === 'CREDIT' ? color.ok : color.bad}>{`${l.direction === 'CREDIT' ? '+' : '−'}${sar(l.amount_h)}`}</T>

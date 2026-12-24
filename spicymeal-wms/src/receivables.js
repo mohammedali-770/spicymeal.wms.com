@@ -395,6 +395,7 @@ function cancelReceipt(db, user, recId, { reason }) {
     const why = str(reason, 300);
     if (!why) throw bad('Say why it is cancelled');
     S.assertOpen(db, r.receipt_date);
+    if (r.bank_line_id && db.prepare("SELECT 1 FROM gl_bank_posts WHERE line_id=? AND kind<>'REQUEST'").get(r.bank_line_id)) throw conflict('The rest of this bank line is booked in the books (Bank Lines to Book). Take it back out there first.');
     db.prepare("UPDATE cust_receipts SET status='CANCELLED', cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?").run(user.id, now(), why, r.id);
     audit(db, user, 'CUSTOMER_RECEIPT_CANCELLED', 'cust_receipt', r.id, `${r.number} cancelled: ${why}`);
     return { ok: true };
