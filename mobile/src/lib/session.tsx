@@ -4,6 +4,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
+import { setAppsUser } from './apps';
 import { api, ApiError, setOnSignedOut, setToken, type User } from './api';
 import { translate, type Lang } from './i18n';
 import { enqueue, flush, mine, type QueuedAction } from './queue';
@@ -29,6 +30,7 @@ interface Session {
   unlock(): Promise<boolean>;
   setLang(lang: Lang): Promise<void>;
   setBiometricOn(on: boolean): Promise<void>;
+  setHiddenApps(ids: string[]): void; // the administrator changed which applications the others see
   passwordChanged(): void;
   // Sends a driver action now, or keeps it on the phone when there is no signal. Returns 'queued' in that case.
   send(a: Omit<QueuedAction, 'id' | 'at'>): Promise<'sent' | 'queued'>;
@@ -56,6 +58,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   langRef.current = lang;
   const userRef = useRef<number | undefined>(undefined);
   userRef.current = user?.id;
+  setAppsUser(user);
   const qc = useQueryClient();
 
   const t = useCallback((p: string, v?: Record<string, string | number>) => translate(lang, p, v), [lang]);
@@ -114,6 +117,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.remove();
   }, [biometricOn, status]);
+
+  // Back in the app after a minute or more: read the person again, so an application the administrator has just
+  // hidden or shown changes here without signing in again. With no signal it stays as it was.
+  useEffect(() => {
+    let leftAt = 0;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') leftAt = Date.now();
+      if (s === 'active' && status === 'signedIn' && leftAt && Date.now() - leftAt > 60e3) { leftAt = 0; void loadMe().catch(() => undefined); }
+    });
+    return () => sub.remove();
+  }, [status, loadMe]);
 
   const syncNow = useCallback(async () => {
     if (syncing.current) return;
@@ -187,6 +201,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setBioOn(on);
       await prefs.set('biometric', on ? '1' : '0');
     },
+    setHiddenApps(ids) { setUser((u) => (u ? { ...u, hidden_apps: ids } : u)); },
     passwordChanged() { setUser((u) => (u ? { ...u, must_change_password: 0 } : u)); },
     async send(a) {
       // Keep order: when something is already waiting, this waits behind it.

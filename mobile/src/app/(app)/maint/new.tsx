@@ -10,6 +10,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { Choose } from '@/components/Choose';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Button, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
+import { VoiceRecorder, type Voice } from '@/components/VoiceNote';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
@@ -37,13 +38,15 @@ export default function NewJob() {
     const mine = assets.find((a) => a.driver_id === user?.driver_id) ?? (assets.length === 1 ? assets[0] : undefined);
     if (mine) setV((o) => (o.asset_id ? o : { ...o, asset_id: String(mine.id) }));
   }, [m]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ok = canSend(v, role);
+  const [voice, setVoice] = useState<Voice | null>(null);   // requesters may say the problem instead of typing it
+  const ok = canSend(v, role, !!voice);
 
   const send = async () => {
     if (!ok) return;
     setBusy(true);
     try {
       const body: Record<string, string> = { category: v.category, title: v.title.trim(), description: v.description, priority: v.priority, asset_id: v.asset_id };
+      if (voice) Object.assign(body, { voice: voice.voice, voice_seconds: String(voice.voice_seconds) });
       if (sup) Object.assign(body, { kind: v.kind, location_type: v.location_type, branch_id: v.location_type === 'BRANCH' ? v.branch_id : '', tech_id: v.tech_id, contractor_name: v.contractor_name, due_date: v.due_date });
       const j = await api<Job>('POST', '/api/maint/jobs', body);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -77,7 +80,13 @@ export default function NewJob() {
               </View>
             </View>
 
-            <Field label={t('Short description')} required value={v.title} onChangeText={set('title')} maxLength={150} placeholder={t('e.g. Freezer door light not working')} />
+            {sup ? null : (
+              <View style={{ gap: 8 }}>
+                <T weight="600" size="sm">{t('Say what is wrong')}</T>
+                <VoiceRecorder onChange={setVoice} />
+              </View>
+            )}
+            <Field label={t(sup ? 'Short description' : 'Or type a short description')} required={sup} value={v.title} onChangeText={set('title')} maxLength={150} placeholder={t('e.g. Freezer door light not working')} />
             <View style={{ gap: 6 }}>
               <T size="sm" weight="500" color={color.ink2}>{t('Details (optional)')}</T>
               <TextInput value={v.description} onChangeText={set('description')} multiline maxLength={2000} placeholder={t('Where exactly, since when, anything already tried')} placeholderTextColor={color.ink4}

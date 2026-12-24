@@ -11,6 +11,7 @@ import { Failed, os } from '@/components/OrdersUi';
 import { Button, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
+import { isHidden } from '@/lib/apps';
 import { hrNav } from '@/lib/apps-core';
 import { monthName } from '@/lib/me-core';
 import { adminTiles, cutoff, financeTiles, hrTiles, officeOf, sarText, type AdminHome, type FinanceHome, type HrHome } from '@/lib/office-core';
@@ -82,7 +83,7 @@ export default function Office() {
       ) : null}
       {/* the HR menu this person has (the website's side menu) */}
       <View style={[os.row, { flexWrap: 'wrap' }]}>
-        {(user ? hrNav(user) : []).filter(([href]) => href.startsWith('#/hr/')).map(([href, words]) => (
+        {(user ? hrNav(user) : []).filter(([href]) => href.startsWith('#/hr/') && !isHidden(user, href)).map(([href, words]) => (
           <Button key={href} small kind="plain" label={t(words)} onPress={() => open(href)} />
         ))}
       </View>

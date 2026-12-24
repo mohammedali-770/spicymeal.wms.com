@@ -145,3 +145,22 @@ export function labelsHtml(list: Label[], maintenanceWord: string): string {
     + list.map((l) => `<div class="l"><img src="${esc(l.qr)}" alt=""><div><div class="c">${esc(l.code ?? '')}</div><div>${esc(l.name)}</div><div class="p">${esc([l.place, l.tag].filter(Boolean).join(' · '))}</div><div class="co">SpicyMeal · ${esc(maintenanceWord)}</div></div></div>`).join('')
     + '</div></body></html>';
 }
+
+// ── A scanned label for everyone below the supervisor (the website's AssetScan) ──
+// The supervisor, technicians, accounts, the CFO and the administrator get the full equipment page; everyone else
+// (a branch, a driver, the warehouse or factory manager, an employee's own login…) a simple page to report a problem.
+export const FULL_ASSET_ROLES = ['MAINT_SUPERVISOR', 'TECHNICIAN', 'ACCOUNTANT', 'CFO', 'ADMIN'];
+export const fullAssetPage = (role: string | undefined): boolean => !!role && FULL_ASSET_ROLES.includes(role);
+export interface ScanRequest { id: number; number: string; title: string; status: string; requested_at: string; done_at: string | null; mine: boolean }
+export interface ScanView {
+  id: number; code: string | null; name: string; kind: string; type_label: string | null; tag: string | null; brand: string | null; model: string | null;
+  status: string; location_type: string; branch_name: string | null; can_report: boolean; requests: ScanRequest[];
+}
+const STILL_OPEN = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE'];
+/** The reports still being worked on (the rest listed are the person's own recent ones). */
+export const openReports = (v: ScanView) => v.requests.filter((r) => STILL_OPEN.includes(r.status));
+/** A report needs words or a voice note. */
+export const canReport = (title: string, hasVoice: boolean) => hasVoice || title.trim().length > 0;
+/** 75 → "1:15" */
+export const mmss = (secs: number) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+export const VOICE_MAX_S = 120;

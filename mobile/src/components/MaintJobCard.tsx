@@ -19,7 +19,7 @@ export function MaintJobCard({ j, showWhere = true, showStatus = true, open = tr
       <View style={s.icon}><Ionicons name={catIcon(j.category) as never} size={20} color={color.accent} /></View>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={s.top}>
-          <T weight="700" numberOfLines={2} style={{ flex: 1 }}>{j.title}</T>
+          <T weight="700" numberOfLines={2} style={{ flex: 1 }}>{j.title}{j.voice_file ? ' 🎤' : ''}</T>
           <T size="xs" muted>{j.number}</T>
         </View>
         <T size="sm" muted numberOfLines={1}>{t(j.category_label)}{showWhere && whereLine(j) ? ` · ${whereLine(j)}` : ''}</T>

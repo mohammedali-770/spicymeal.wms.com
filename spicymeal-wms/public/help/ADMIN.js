@@ -60,7 +60,8 @@ H("calendar", "*", {
     ["In an entry: answer **Going**, **Maybe** or **Not going** if invited; **Change** or **Remove** your own; **Message** writes to its maker.","في الإدخال: أجب **سأحضر** أو **ربما** أو **لن أحضر** إن دُعيت؛ و**تغيير** أو **إزالة** لإدخالك؛ و**رسالة** تكتب لمن أنشأه."]
   ],
   tips: [
-    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."]
+    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."],
+    ["The administrator and marketing can give an entry a **Sales day tag** (salary day, a holiday, a match, an offer). The day is then marked beside its sales, in sales alerts and in the Offer check.","يمكن للمدير والتسويق إعطاء الإدخال **علامة يوم المبيعات** (يوم الرواتب، عطلة، مباراة، عرض). فيُشار إلى اليوم بجانب مبيعاته وفي تنبيهات المبيعات وفي نتيجة العروض."]
   ],
 });
 H("notifications", "*", {
@@ -643,6 +644,20 @@ H("users", "ADMIN", {
     ["Administrators sign in with a password and a 6-digit code from an authenticator app. If an administrator loses their phone, press **Reset authenticator** on their row: they scan a new QR code at their next sign-in. You cannot reset your own.","يدخل المسؤولون بكلمة مرور ورمز من 6 أرقام من تطبيق المصادقة. إذا فقد مسؤول هاتفه، اضغط **إعادة تعيين تطبيق المصادقة** في صفه: يمسح رمز QR جديدًا عند الدخول التالي. لا يمكنك إعادة تعيين حسابك."],
     ["The temporary password shows only once; a reset also unlocks a locked username.","تظهر كلمة المرور المؤقتة مرة واحدة فقط، وإعادة التعيين تفك أيضًا قفل اسم المستخدم."],
     ["The role and branch cannot be changed later. Drivers are added by the warehouse manager, technicians by the maintenance supervisor.","لا يمكن تغيير الدور أو الفرع لاحقًا. يضيف مدير المستودع السائقين، ويضيف مشرف الصيانة الفنيين."]
+  ],
+});
+H("applications", "ADMIN", {
+  title: ["Applications","التطبيقات"],
+  what: ["Which applications the others see. Hide one that is still being built, and show it when it is ready.","التطبيقات التي يراها الآخرون. أخفِ تطبيقًا ما زال قيد البناء، وأظهره عندما يجهز."],
+  steps: [
+    ["Find the application. **Who uses it** lists the roles that have it in their menu.","ابحث عن التطبيق. يعرض **من يستخدمه** الأدوار التي يظهر في قائمتها."],
+    ["Switch **Show it** off to hide it from everyone but administrators. It is saved at once.","أوقف **إظهاره** لإخفائه عن الجميع عدا مديري النظام. يُحفظ فورًا."],
+    ["Switch it on again when it is ready.","شغّله من جديد عندما يجهز."]
+  ],
+  tips: [
+    ["You still see a hidden application, marked **Hidden** on the first screen.","تبقى أنت ترى التطبيق المخفي، وعليه علامة **مخفي** في الشاشة الأولى."],
+    ["Hiding changes what people see, not what their role is allowed to do. Nothing is deleted.","الإخفاء يغيّر ما يراه الناس لا ما تسمح به أدوارهم. ولا يُحذف شيء."],
+    ["Hiding **Branch POS** also takes the POS till off the branch’s first screen in the phone app.","إخفاء **نقاط البيع في الفروع** يزيل أيضًا جهاز البيع من الشاشة الأولى للفرع في تطبيق الجوال."]
   ],
 });
 H("branches", "ADMIN", {

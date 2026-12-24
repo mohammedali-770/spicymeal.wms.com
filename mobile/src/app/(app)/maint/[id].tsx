@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Choose } from '@/components/Choose';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Badge, Button, Card, Field, Loading, Note, Screen, T, TopBar } from '@/components/ui';
+import { JobVoice } from '@/components/VoiceNote';
 import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
@@ -113,6 +114,7 @@ export default function MaintJobScreen() {
             {info.map(([k, v]) => <View key={k} style={s.cell}><T size="xs" weight="600" muted>{t(k)}</T>{v}</View>)}
           </Card>
 
+          {j.voice_file ? <Card title={t('Voice note')}><JobVoice jobId={j.id} seconds={j.voice_seconds} /></Card> : null}
           {j.description ? <Card title={t('Details')}><T>{j.description}</T></Card> : null}
           {j.work_note ? <Note tone="ok">{t('Work done:')} {j.work_note}</Note> : null}
 

@@ -1196,7 +1196,7 @@ CREATE TABLE IF NOT EXISTS cal_events (
   color TEXT,
   owner_id BIGINT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL, day_tag TEXT, tag_branch TEXT,
   CHECK (starts_at <= ends_at)
 );
 
@@ -3185,6 +3185,8 @@ ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_note TEXT;
 ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS import_layout TEXT;
 ALTER TABLE pos_orders ADD COLUMN IF NOT EXISTS discount_id BIGINT REFERENCES pos_discounts(id);
 ALTER TABLE pos_orders ADD COLUMN IF NOT EXISTS discount_name TEXT;
+ALTER TABLE cal_events ADD COLUMN IF NOT EXISTS day_tag TEXT;
+ALTER TABLE cal_events ADD COLUMN IF NOT EXISTS tag_branch TEXT;
 ALTER TABLE lw_sync_runs ADD COLUMN IF NOT EXISTS resume TEXT;
 ALTER TABLE lw_sync_runs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT;
 

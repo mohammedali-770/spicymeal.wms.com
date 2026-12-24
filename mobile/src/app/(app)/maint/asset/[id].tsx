@@ -1,6 +1,7 @@
 // One vehicle or piece of equipment, native (the website's AssetDetail, also opened from its QR label): its details,
 // what maintenance has spent on it, the books (accounts, CFO, administrator), its jobs, schedules, documents and history.
 // "Report a problem" for everyone who may; Move, Change status, Edit and Print label for the supervisor.
+// Everyone below the supervisor, accounts and the administrator gets the simple AssetScan page instead.
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -8,6 +9,7 @@ import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { openScreen } from '@/components/Launcher';
 import { MaintJobCard } from '@/components/MaintJobCard';
+import { AssetScan } from '@/components/AssetScan';
 import { assetSheet, Info, Line, Place } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Stat, Stats } from '@/components/StockUi';
@@ -15,15 +17,21 @@ import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from 
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { LOC_LABEL, type Meta } from '@/lib/maint-core';
-import { A_STATE, BOOKS_FLAG, every, FA_STATE, isOn, shareOfCost, W_STATE, type AssetDetail as Detail } from '@/lib/maint-reg-core';
+import { A_STATE, BOOKS_FLAG, every, FA_STATE, fullAssetPage, isOn, shareOfCost, W_STATE, type AssetDetail as Detail } from '@/lib/maint-reg-core';
 import { useSession } from '@/lib/session';
 import { sar } from '@/lib/stock-core';
 import { color, space } from '@/lib/theme';
 
 type AMeta = Meta & { asset_types: { code: string; label: string }[] };
 
-export default function AssetDetail() {
+export default function AssetPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useSession();
+  // the supervisor, technicians, accounts, the CFO and the administrator see everything; everyone else reports a problem
+  return fullAssetPage(user?.role) ? <AssetDetail id={id} /> : <AssetScan id={id} />;
+}
+
+function AssetDetail({ id }: { id: string }) {
   const { t, user } = useSession();
   const role = user?.role;
   const sup = role === 'MAINT_SUPERVISOR';

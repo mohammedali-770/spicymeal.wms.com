@@ -9,6 +9,22 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // ── Administration → Applications: what the others see ──
+  'Choose what the others see. A hidden application leaves their menus and search; administrators still see it.': 'اختر ما يراه الآخرون. التطبيق المخفي يختفي من قوائمهم ومن البحث، ويبقى ظاهرًا لمديري النظام.',
+  'Who uses it': 'من يستخدمه',
+  'Show it': 'إظهاره',
+  'Only administrators': 'مديرو النظام فقط',
+  'Only administrators see it': 'لا يراه إلا مديرو النظام',
+  'Always shown': 'ظاهر دائمًا',
+  'This changes what people see, not what their role is allowed to do. Nothing is deleted, and showing an application again brings it back as it was.': 'هذا يغيّر ما يراه الناس لا ما تسمح به أدوارهم. لا يُحذف شيء، وعند إظهار التطبيق مجددًا يعود كما كان.',
+  'Everyone who uses it sees it again': 'عاد ظاهرًا لكل من يستخدمه',
+  'Hidden from everyone but administrators': 'أُخفي عن الجميع عدا مديري النظام',
+  'This application is not available yet.': 'هذا التطبيق غير متاح بعد.',
+  'Application hidden': 'أُخفي تطبيق',
+  'Application shown': 'أُظهر تطبيق',
+  'This application is always shown': 'هذا التطبيق ظاهر دائمًا',
+  'Choose an application': 'اختر تطبيقًا',
+  'Application': 'التطبيق',
   // ── Claude (AI): daily brief and AI settings ──
   'Ask the ERP': 'اسأل النظام', 'Ask about sales, menu items, approvals and supplier balances. Answers come from the figures in the system.': 'اسأل عن المبيعات وأصناف القائمة والموافقات وأرصدة الموردين. الإجابات من أرقام النظام.',
   'New conversation': 'محادثة جديدة', 'Your question': 'سؤالك', 'Type a question': 'اكتب سؤالًا', 'Ask': 'اسأل', 'Ask a question to start': 'اطرح سؤالًا للبدء',
@@ -2714,6 +2730,20 @@ const AR = {
   "Added to the calendar": "أُضيف إلى التقويم",
   "Saved — the people invited are told if the time changed": "حُفظ — ويُبلَّغ المدعوون إن تغيّر الموعد",
   "For example: Monthly stock count": "مثال: الجرد الشهري",
+  // Sales day tags: a calendar entry marked as a known kind of day, shown beside that day's sales
+  "Sales day tag": "علامة يوم المبيعات",
+  "No tag": "بلا علامة",
+  "Ramadan": "رمضان",
+  "School holiday": "إجازة مدرسية",
+  "Salary day": "يوم الرواتب",
+  "Match or event": "مباراة أو فعالية",
+  "Offer or campaign": "عرض أو حملة",
+  "A tagged day is marked beside that day’s sales, in sales alerts and in the Offer check. It is always all day and for everyone.": "اليوم الذي عليه علامة يُشار إليه بجانب مبيعات ذلك اليوم وفي تنبيهات المبيعات وفي نتيجة العروض. ويكون دائمًا طوال اليوم وللجميع.",
+  "Sales day tags in these dates": "علامات أيام المبيعات في هذه التواريخ",
+  "Only the administrator or marketing can tag a day for sales": "يمكن فقط للمدير أو التسويق وضع علامة على يوم للمبيعات",
+  "Only the administrator or marketing can change a sales day tag": "يمكن فقط للمدير أو التسويق تغيير علامة يوم المبيعات",
+  "Choose the kind of day": "اختر نوع اليوم",
+  "A tagged entry can last at most 124 days": "لا يمكن أن يتجاوز الإدخال الذي عليه علامة 124 يومًا",
   "more": "أخرى",
   "Today’s": "اليوم",
   "Messages to me": "الرسائل الموجهة إلي",

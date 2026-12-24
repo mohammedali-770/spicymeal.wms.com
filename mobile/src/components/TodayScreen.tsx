@@ -10,7 +10,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { openScreen } from '@/components/Launcher';
 import { Badge, Card, Screen, T, TopBar, ui, type IconName } from '@/components/ui';
 import { api } from '@/lib/api';
-import { trApp } from '@/lib/apps';
+import { isHidden, trApp } from '@/lib/apps';
 import { timeOf, colorOf, type CalRange } from '@/lib/calendar-core';
 import { inNowWith, statusOf, type MyToday } from '@/lib/clock-core';
 import { fmtDate } from '@/lib/format';
@@ -71,7 +71,7 @@ export function TodayScreen() {
           <T size="xs" weight="600" color="rgba(255,236,200,0.8)" style={{ letterSpacing: 1.5 }}>SPICY MEAL ERP</T>
           <T size="xxl" color="#fff">{trApp(lang, greeting(riyadhHour()))}{lang === 'ar' ? '،' : ','} <T size="xxl" weight="700" color="#fff">{user?.name}</T></T>
           <T size="sm" weight="500" color="rgba(246,239,226,0.85)">{t('Today')} · {fmtDate(today)}{branch.data ? ` · ${branch.data.branch.branch_name}` : ''}</T>
-          {staff ? (
+          {staff && !isHidden(user, '#/me/clock') ? (
             <Pressable onPress={() => router.navigate('/home/clock')} accessibilityRole="button" accessibilityLabel={t('Clock')} style={({ pressed }) => [s.clockRow, pressed && { opacity: 0.85 }]}>
               <Ionicons name="time" size={22} color={color.accent} />
               <View style={ui.grow}>
@@ -114,7 +114,7 @@ export function TodayScreen() {
           </Card>
         ) : null}
 
-        {!home && user && user.role !== 'EMPLOYEE' ? (
+        {!home && user && user.role !== 'EMPLOYEE' && !isHidden(user, '#/home') ? (
           <Pressable onPress={() => openScreen('#/home', user.role)} accessibilityRole="button" style={({ pressed }) => [s.link, pressed && { opacity: 0.8 }]}>
             <Ionicons name="grid" size={20} color={color.accent} />
             <T weight="600" style={ui.grow}>{t('Open my overview')}</T>

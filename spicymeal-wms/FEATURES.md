@@ -533,6 +533,10 @@ Marketing → Menu Screens.
   cannot type Arabic or English. Nothing needs to be typed then: the request is called "Voice note". The supervisor,
   the technician and the place that reported it play it on the job page. It is kept as a sound file (WebM, Ogg or, from
   an iPhone, MP4) in the file store; it is not written out as text.
+- **The same in the phone app.** Lower roles get the simple page there too (on "Scan label", from an equipment list or
+  from a notification), with voice recording and playback on the job. The Clock In & Out screen has a "Scan label"
+  button so an employee can report a broken piece of equipment from the app. The app asks for the microphone only
+  when Record is tapped (needs a new app build: `expo-audio`, microphone permission on iPhone and Android).
 - **Warranties and breakdowns on the supervisor's home page.** What is not working, and warranties that end in the
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
@@ -918,6 +922,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Notification choices.** Each person chooses what they are told about.
 - **Calendar.** Month, week and list views. An entry is private, shared with chosen people or teams, or shared
   with everyone, and invited people answer Yes, Maybe or No.
+- **Sales day tags.** The administrator and marketing can mark a calendar entry as a known kind of day: public
+  holiday, Ramadan, school holiday, salary day, match or event, weather, offer or campaign, or other, for every
+  branch or for one. A tagged entry is always all day and for everyone, can repeat (salary day every month) and
+  can run up to 124 days. The HR public holidays count as tags without anyone entering them twice. The tag shows
+  beside that day in Sales Intelligence (the table by day and the trend charts) and in the Offer check. The
+  nightly sales alerts name the tag in their facts, and a sales, average-order or (for an offer) discount alert on
+  a tagged day is one level less severe. Nothing is hidden: the alert still shows, with the reason.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
@@ -961,6 +972,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   beside the name in the daily order, order pages, receiving, picking, inventory and stock counts; a tap opens it large.
   The browser makes the picture small before sending it, and a new picture replaces the old one.
 - **Teams.** Groups of people for messages and the calendar.
+- **Applications.** The administrator chooses which applications the others see, for example to keep Branch POS out of
+  sight while it is still being built. A hidden application leaves everyone else's launcher, menus, search, favourites
+  and user manual, on the website and in the phone app, and an old link to it says it is not available yet.
+  Administrators keep it, marked "Hidden". My Day and Administration are always shown. This changes what people see,
+  not what their role may do on the server. Each change is in the change log.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
 
