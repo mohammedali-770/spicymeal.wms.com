@@ -15,6 +15,8 @@ const readOnly = (u) => { if (![ACC, CFO, ADM].includes(u.role)) throw new AppEr
 const accOnly = (u) => { if (u.role !== ACC) throw new AppError(403, 'Only accounts can do this'); };
 const cfoOnly = (u) => { if (u.role !== CFO) throw new AppError(403, 'Only the CFO can do this'); };
 
+const DS = () => require('./directsales'); // goods sold from the warehouse or factory
+
 // ───────────────────────── customers ─────────────────────────
 const CFIELDS = ['name', 'vat_number', 'cr_number', 'contact_name', 'phone', 'email', 'address'];
 function listCustomers(db, user) {
@@ -126,8 +128,10 @@ function getInvoice(db, user, invId) {
   i.creditable_h = i.kind === 'INVOICE' && i.status === 'ISSUED' ? i.total_h - i.credited_h : 0; // a paid invoice can be credited too
   i.company = require('./finance').getCompany(db);
   i.customer = db.prepare('SELECT * FROM customers WHERE id=?').get(i.customer_id);
+  i.sale = i.kind === 'INVOICE' ? DS().ofInvoice(db, i.id) : null;
   i.can = { cancel: user.role === CFO && i.status === 'ISSUED' && !i.receipts.some((r) => r.status === 'POSTED') && !i.credits.some((c) => c.status === 'ISSUED'),
     credit: user.role === ACC && i.kind === 'INVOICE' && i.status === 'ISSUED' && i.creditable_h > 0 };
+  i.can.return_goods = i.can.credit && !!i.sale && i.sale.lines.some((l) => l.quantity > l.returned);
   return i;
 }
 function incomeAccount(db, v) {
@@ -161,8 +165,7 @@ function createInvoice(db, user, body) {
     return getInvoice(db, user, nid);
   });
 }
-// A credit note lowers what an invoice is owed (returned food, a discount after the fact, a mistake). When the invoice is paid
-// already, that much of the money is free again: it goes to the customer's other open invoices, and the rest can be paid back.
+// Money already paid that a credit note makes free again: it goes to the customer's other open invoices, and the rest can be paid back.
 function freeMoney(db, invId, amount) {
   let left = amount;
   for (const a of db.prepare(`SELECT a.id, a.amount_h FROM cust_allocations a JOIN cust_receipts r ON r.id=a.receipt_id WHERE a.invoice_id=? AND r.status='POSTED' ORDER BY r.receipt_date DESC, r.id DESC`).all(invId)) {
@@ -173,6 +176,8 @@ function freeMoney(db, invId, amount) {
     left -= n;
   }
 }
+// A credit note lowers what an invoice is owed (returned food, a discount after the fact, a mistake). For goods sold from the
+// warehouse or factory, `returns` lists what came back: it is credited at the price it was sold for and put back in stock.
 function createCredit(db, user, invId, body) {
   accOnly(user);
   return db.tx(() => {
@@ -182,7 +187,8 @@ function createCredit(db, user, invId, body) {
     if (date < inv.invoice_date) throw bad('The credit note cannot be dated before the invoice');
     if (date > today()) throw bad('The date cannot be in the future');
     S.assertOpen(db, date);
-    const lines = readLines(db, body.lines);
+    const ret = body.returns ? DS().returnLines(db, inv, body.returns) : null;
+    const lines = ret ? ret.lines : readLines(db, body.lines);
     const subtotal = lines.reduce((s, l) => s + l.amount_h, 0), vat = lines.reduce((s, l) => s + l.vat_h, 0);
     if (subtotal + vat > inv.creditable_h) throw conflict(`The credit note is more than what is left of ${inv.number} (SAR ${sar(inv.creditable_h)})`);
     const reason = str(body.reason, 300);
@@ -190,6 +196,7 @@ function createCredit(db, user, invId, body) {
     const number = nextNumber(db, 'cust_invoices', 'CN');
     const nid = Number(db.prepare(`INSERT INTO cust_invoices (number, kind, credit_of, einvoice_no, customer_id, invoice_date, due_date, branch_id, account_id, lines, subtotal_h, vat_h, total_h, notes, status, created_by, created_at)
       VALUES (?, 'CREDIT', ?,?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, inv.id, str(body.einvoice_no, 60), inv.customer_id, date, date, inv.branch_id, inv.account_id, JSON.stringify(lines), subtotal, vat, subtotal + vat, reason, user.id, now()).lastInsertRowid);
+    if (ret) DS().postReturn(db, user, ret, { id: nid, number });
     audit(db, user, 'CUSTOMER_CREDIT', 'cust_invoice', nid, `${number} against ${inv.number}: SAR ${sar(subtotal + vat)} — ${reason}`);
     if (subtotal + vat > inv.open_h) { freeMoney(db, inv.id, subtotal + vat - inv.open_h); applyUnallocated(db, user, inv.customer_id); }
     return getInvoice(db, user, nid);
@@ -204,6 +211,7 @@ function cancelInvoice(db, user, invId, { reason }) {
     if (!why) throw bad('Say why it is cancelled');
     S.assertOpen(db, i.invoice_date);
     db.prepare("UPDATE cust_invoices SET status='CANCELLED', cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?").run(user.id, now(), why, i.id);
+    DS().afterCancel(db, user, i, why);
     audit(db, user, 'CUSTOMER_INVOICE_CANCELLED', 'cust_invoice', i.id, `${i.number} cancelled: ${why}`);
     return getInvoice(db, user, i.id);
   });
@@ -471,4 +479,4 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };
+module.exports = { nextNumber, listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };
