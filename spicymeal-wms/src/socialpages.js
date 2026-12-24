@@ -175,4 +175,4 @@ function page(db, slug) {
   </main>`) };
 }
 
-module.exports = { list, save, forAi, page, toHtml, TOPICS };
+module.exports = { list, save, forAi, page, toHtml, shell, TOPICS };
