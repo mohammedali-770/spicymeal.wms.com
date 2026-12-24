@@ -17,7 +17,8 @@ test('staff: website links open the native screens for the administrator only', 
   assert.equal(staffRoute('#/staff/rules', 'ADMIN')?.pathname, '/staff/rules');
   assert.equal(staffRoute('#/staff/facts-import', 'ADMIN')?.pathname, '/staff/facts-import');
   assert.equal(staffRoute('#/staff/schedules', 'ADMIN'), null); // its own step
-  assert.equal(staffRoute('#/staff', 'HR_MANAGER'), null);
+  assert.deepEqual(staffRoute('#/staff', 'HR_MANAGER'), { pathname: '/staff', params: {} });
+  assert.equal(staffRoute('#/staff', 'ACCOUNTANT'), null);
   assert.equal(staffRoute('#/staff', 'CFO'), null);
 });
 
