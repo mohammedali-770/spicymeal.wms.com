@@ -571,6 +571,23 @@ Marketing → Menu Screens.
   is caught up, and an expired paper is told once, up to 7 days after. For an exit re-entry visa, also on the day the person
   must be back.
 
+## Delivery Control Tower, CFO and administrator
+
+- **Customer deliveries, not the warehouse trucks.** One page (`#/tower`) with every delivery order still open across the branches,
+  late ones first: how long since the order, who carries it (our driver or Locate), the step and the amount.
+- **Read from LazyWait every 5 minutes** (read only, `src/tower.js`), as part of the every-minute job. The page says when LazyWait was
+  last read, and warns when the figures are old. Nothing arrives until LazyWait is connected in Settings.
+- **When a delivery is finished.** Locate: when LazyWait shows the order as delivered. Our drivers: LazyWait has no delivered time, so when
+  the order is paid in LazyWait (this includes the drive back). An order paid in our app before the delivery shows no end: it is listed,
+  never called late, and leaves the page after 90 minutes.
+- **Time limits** (watch / late) are minutes since the order, and can be changed on the page. At the start: our drivers 45 and 75, Locate
+  30 and 45.
+- **What was done.** For a late order: called the branch, the driver, the customer, contacted Locate, or a note, with who and when.
+- **Branches.** Late, open, the oldest, open orders with our drivers against the drivers registered in LazyWait, and money not collected yet.
+- **Results.** For up to 31 days, per branch and per hour: share on time, usual time, slowest 10%, never closed. Times are right to about
+  5 minutes; when LazyWait was not read for a while, the time is left empty rather than guessed.
+- **Privacy:** no customer or cashier name, phone or address is stored.
+
 ## Delivery Drivers (LazyWait), CFO and administrator
 
 - **Restaurant delivery drivers, not the warehouse truck drivers.** Orders per branch and per driver, hour by hour, from LazyWait.

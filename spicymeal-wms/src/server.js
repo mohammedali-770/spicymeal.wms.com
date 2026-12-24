@@ -49,6 +49,7 @@ const HP = require('./hrpay');
 const HCU = require('./hrcustody');
 const SL = require('./sales');
 const DT = require('./drivertrack');
+const CT = require('./tower');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
 const LY = require('./lwsync');
@@ -824,6 +825,11 @@ route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.rang
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
 route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
+// Delivery Control Tower: the customer deliveries open now, and how long they took (src/tower.js)
+route('GET', '/api/tower', DRIVERS_SEE, ({ db, user }) => CT.live(db, user, { connected: LM.configured(process.env, db) }));
+route('GET', '/api/tower/results', DRIVERS_SEE, ({ db, user, query }) => CT.results(db, user, query));
+route('POST', '/api/tower/orders/:ref/notes', DRIVERS_SEE, ({ db, user, params, body }) => CT.addNote(db, user, params.ref, body));
+route('PUT', '/api/tower/settings', DRIVERS_SEE, ({ db, user, body }) => CT.saveSettings(db, user, body));
 route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
 route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
   const src = dtSource(db);
@@ -1404,6 +1410,10 @@ function createServer({ dbFile, timers = true }) {
       const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
       let took = null;
       try { took = await dtTick(); if (took) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      // Delivery Control Tower: the open deliveries, every 5 minutes; a few pages, and never more than half of the time there is
+      if (!took) {
+        try { const r = await CT.pass(db, LM.fromEnv(process.env, db), { deadline: Date.now() + (deadline - Date.now()) / 2 }); if (r) changes += 1; } catch (e) { console.error('Delivery control tower reading failed:', e.code || e.message); }
+      }
       // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
       let rebuilt = null;
       if (!took && new Date().getUTCMinutes() % 2 === 0) {
