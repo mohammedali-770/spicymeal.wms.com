@@ -251,6 +251,7 @@ function update(db, user, id, b = {}) {
     if (b.ai_hold != null) f.ai_hold = b.ai_hold ? 1 : 0;
     const done = f.status === 'CLOSED' && t.status !== 'CLOSED';
     db.prepare('UPDATE social_threads SET status=?, topic=?, branch_id=?, ai_hold=? WHERE id=?').run(f.status, f.topic, f.branch_id, done ? 0 : f.ai_hold, t.id);
+    if (done) require('./socialknow').logDropped(db, t);
     if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0 WHERE id=?').run(user.id, now(), t.id);
     // handed back to the AI while the customer is still waiting: it looks at the conversation again
     if (t.ai_hold && !f.ai_hold && f.status === 'OPEN' && aiMode(db) !== 'OFF') db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE id=?").run(t.id);
@@ -313,6 +314,7 @@ async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOp
       if (!newer) db.prepare('UPDATE social_threads SET last_at=?, preview=?, unread=0, notified_at=NULL, ai_state=?, ai_draft=NULL, ai_reason=NULL WHERE id=?').run(started, preview({ body }), by ? null : 'SENT', t.id);
       if (t.topic) linkTopic(db, t.id);
       if (by) audit(db, by, 'SOCIAL_REPLY', 'social_threads', t.id, `Answered a customer on ${t.platform} (${t.kind})`);
+      if (by) require('./socialknow').logSent(db, t, body);
     } else db.prepare("UPDATE social_messages SET status='FAILED', error=? WHERE id=? AND status='SENDING'").run(error, mid);
   });
   return { ok: r.ok, error };

@@ -91,5 +91,30 @@ CREATE TABLE IF NOT EXISTS social_messages (
   UNIQUE (thread_id, external_id)
 );
 CREATE INDEX IF NOT EXISTS ix_social_messages_ext ON social_messages(external_id);
+-- Questions and answers Marketing keeps for the AI (src/socialknow.js). With the branches, the menu and the offers they are all it may answer from.
+CREATE TABLE IF NOT EXISTS social_knowledge (
+  id INTEGER PRIMARY KEY,
+  subject TEXT NOT NULL,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  checked_at TEXT NOT NULL,                        -- when a person last confirmed that the answer is still correct
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL
+);
+-- What became of each conversation the AI looked at (the AI results screen).
+CREATE TABLE IF NOT EXISTS social_ai_log (
+  id INTEGER PRIMARY KEY,
+  thread_id INTEGER NOT NULL REFERENCES social_threads(id),
+  at TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  outcome TEXT NOT NULL,                           -- AUTO_SENT, AUTO_NONE, PERSON, DRAFT_SAME, DRAFT_EDITED, DRAFT_DROPPED
+  reason TEXT,
+  topic TEXT,
+  draft TEXT,                                      -- what the AI wrote
+  final TEXT,                                      -- what was sent
+  reviewed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_social_ai_log_at ON social_ai_log(at);
 `;
 module.exports = { SQL };

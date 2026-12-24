@@ -18,7 +18,7 @@ async function SocialInbox(main, p, query) {
   const st = { view: query.view || 'open', platform: query.platform || '', search: query.search || '', page: Number(query.page) || 1, open: Number(p.id) || null, list: null, data: null };
   st.list = await GET('/api/social?' + qs({ view: st.view, platform: st.platform, search: st.search, page: st.page }));
   st.view = st.list.view;
-  const top = head('Customer Inbox', 'Chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here.', isAdmin ? `<a class="btn" href="#/social/connections">${icon('gear')}<span>Connections</span></a>` : `<a class="btn" href="#/social/connections">${icon('gear')}<span>Facts for the AI</span></a>`);
+  const top = head('Customer Inbox', 'Chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here.', soLinks('#/social') + (isAdmin ? `<a class="btn" href="#/social/connections">${icon('gear')}<span>Connections</span></a>` : ''));
   if (!st.list.connected) {
     main.innerHTML = top + `<div class="card"><div class="empty big">${icon('chat')}<b>No account connected yet</b><div>${isAdmin ? 'Connect Instagram, Google Maps or WhatsApp once. After that, everything customers write appears here.' : 'The administrator connects Instagram, Google Maps and WhatsApp. After that, everything customers write appears here.'}</div>
       ${isAdmin ? `<div class="row" style="justify-content:center;margin-top:12px"><a class="btn primary" href="#/social/connections">${icon('gear')}<span>Connect an account</span></a></div>` : ''}</div></div>`;
@@ -178,12 +178,8 @@ const SO_RESULT = { ok: 'Connected. The first messages appear in a few minutes.'
 async function SocialConnections(main, _p, query) {
   const c = await GET('/api/social/connections'), k = c.keys, s = c.settings;
   const back = `<a class="btn" href="#/social">${icon('inbox')}<span>Customer Inbox</span></a>`;
-  const facts = `<form class="card" id="so-facts"><div class="card-h"><h3>Facts for the AI</h3></div><div class="card-b stack">
-      <div class="muted">The AI already knows the branches and their hours, the menu with prices, and the offers running now. Write here anything else customers ask about. It never answers from anything that is not written.</div>
-      <label class="f">Other facts<textarea class="input" name="facts" rows="7" maxlength="6000" dir="auto" data-noi18n placeholder="${esc(tr('For example: parking, family sections, catering, how to send a job application'))}">${esc(s.ai_facts)}</textarea></label>
-      <div class="row"><button class="btn primary">Save</button></div></div></form>`;
-  const wireFacts = () => { const f = $('#so-facts', main); f.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', f), async () => { await api('PUT', '/api/social/settings', { ai_facts: f.facts.value }); toast('Saved'); router(); }); }; };
-  if (!c.is_admin) { main.innerHTML = head('Facts for the AI', 'What the AI may use when it answers customers.', back) + `<div class="stack">${facts}</div>`; return wireFacts(); }
+  if (!c.is_admin) { location.replace('#/social/knowledge'); return; }
+  const facts = `<div class="card"><div class="card-h"><h3>What the AI knows</h3></div><div class="card-b row"><span class="grow muted">The questions and answers the AI may use are kept by Marketing on their own page.</span><a class="btn" href="#/social/knowledge">${icon('file')}<span>AI knowledge</span></a><a class="btn" href="#/social/results">${icon('report')}<span>AI results</span></a></div></div>`;
   const key = (name, what) => `<li class="${k[name] ? 'ok' : 'miss'}"><span class="ck">${icon(k[name] ? 'check' : 'x')}</span><span><code data-noi18n>${name}</code> — <span>${what}</span></span></li>`;
   const addr = (label, v) => `<label class="f">${label}<input class="input" readonly data-nodirty data-noi18n dir="ltr" value="${esc(v)}"></label>`;
   const accs = (p) => c.accounts.filter((a) => a.platform === p);
@@ -218,7 +214,6 @@ async function SocialConnections(main, _p, query) {
         <td><select class="input sm" name="branch" data-nodirty data-noi18n aria-label="${esc(tr('Our branch'))}">${opt('', tr('Not chosen'), p.branch_id || '')}${c.branches.map((b) => opt(b.id, b.branch_name, p.branch_id)).join('')}</select></td>
         <td class="num" data-noi18n>${esc(p.rating || '—')}</td><td class="num" data-noi18n>${p.review_count ?? '—'}</td><td><input type="checkbox" name="active" data-nodirty aria-label="Read its reviews" ${p.active ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="muted small">For safety the keys are never typed into this screen or kept in the database. They are added to the server's settings (Vercel → Settings → Environment Variables), then the system is published again.</div></div>`;
-  wireFacts();
   const save = (b) => api('PUT', '/api/social/settings', b);
   $('#so-wa', main).onchange = async (e) => {
     const on = e.target.checked;
@@ -241,4 +236,104 @@ async function SocialConnections(main, _p, query) {
     const row = e.target.closest('[data-place]'); if (!row) return;
     busy(e.target, async () => { await api('PUT', `/api/social/places/${row.dataset.place}`, { branch_id: $('[name=branch]', row).value, active: $('[name=active]', row).checked }); toast('Saved'); });
   });
+}
+
+// ───────────────────────── AI knowledge ─────────────────────────
+const SO_SUBJECT = { ORDERING: 'How to order', DELIVERY: 'Delivery to customers', PAYMENT: 'Ways to pay', LOYALTY: 'Loyalty points', BRANCHES: 'Our branches', CATERING: 'Catering and large orders', JOBS: 'Job applications', SUPPLIERS: 'Suppliers and business offers', OTHER: 'Other subjects' };
+const soLinks = (now) => [['#/social', 'Customer Inbox', 'inbox'], ['#/social/knowledge', 'AI knowledge', 'file'], ['#/social/results', 'AI results', 'report']].filter(([h]) => h !== now).map(([h, l, ic]) => `<a class="btn" href="${h}">${icon(ic)}<span>${l}</span></a>`).join('');
+async function SocialKnowledge(main) {
+  let d = await GET('/api/social/knowledge'), edit = null;
+  const draw = () => {
+    const e = edit ? d.entries.find((x) => x.id === edit) : null;
+    main.innerHTML = head('AI knowledge', 'The questions and answers the AI may use when it answers customers.', soLinks('#/social/knowledge')) + `<div class="stack">
+      <div class="note">The AI already knows the branches and their hours, the menu with prices, and the offers running now. Everything else it may say is written here. It never answers from anything that is not written.</div>
+      <form class="card" id="so-know"><div class="card-h"><h3>${e ? 'Change this answer' : 'Add a question and its answer'}</h3></div><div class="card-b stack">
+        <div class="grid2">
+          <label class="f">Subject<select class="input" name="subject" required>${opt('', tr('Not chosen'), e?.subject || '')}${d.subjects.map((k) => opt(k, tr(SO_SUBJECT[k]), e?.subject)).join('')}</select></label>
+          <label class="f">What customers ask<input class="input" name="question" required maxlength="300" dir="auto" data-noi18n value="${esc(e?.question || '')}"></label>
+        </div>
+        <label class="f">Our answer<textarea class="input" name="answer" rows="4" required maxlength="1500" dir="auto" data-noi18n>${esc(e?.answer || '')}</textarea></label>
+        <div class="muted small">Write the facts in Arabic or English. The AI words the reply itself, in the customer's language.</div>
+        <div class="row"><button class="btn primary">Save</button>${e ? '<button type="button" class="btn" data-act="cancel">Cancel</button>' : ''}</div></div></form>
+      <div class="card"><div class="card-h"><h3>What the AI may say</h3><span class="badge">${d.entries.length}</span></div>
+        ${d.entries.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Subject</th><th>Question and answer</th><th>Last checked</th><th>The AI uses it</th><th></th></tr></thead><tbody>
+          ${d.entries.map((k) => `<tr data-id="${k.id}"><td>${SO_SUBJECT[k.subject] || SO_SUBJECT.OTHER}</td>
+            <td><div data-noi18n dir="auto"><b>${esc(k.question)}</b></div><div data-noi18n dir="auto">${esc(k.answer).replace(/\n/g, '<br>')}</div></td>
+            <td><span data-noi18n>${fmtDate(k.checked_at.slice(0, 10))}</span>${k.updated_by ? `<div class="muted small" data-noi18n>${esc(k.updated_by)}</div>` : ''}</td>
+            <td><input type="checkbox" data-act="active" data-nodirty aria-label="The AI uses it" ${k.active ? 'checked' : ''}></td>
+            <td><div class="row"><button type="button" class="btn sm" data-act="edit">Change</button><button type="button" class="btn sm" data-act="check">Still correct</button><button type="button" class="btn sm danger" data-act="remove">Remove</button></div></td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty big">${icon('file')}<b>Nothing written yet</b><div>Add the questions customers ask most, such as delivery areas, ways to pay and how to apply for a job.</div></div>`}</div>
+      <form class="card" id="so-facts"><div class="card-h"><h3>Other notes</h3></div><div class="card-b stack">
+        <div class="muted">Short facts that do not fit a question, such as parking or family sections.</div>
+        <label class="f">Other facts<textarea class="input" name="facts" rows="5" maxlength="6000" dir="auto" data-noi18n>${esc(d.notes)}</textarea></label>
+        <div class="row"><button class="btn primary">Save</button></div></div></form></div>`;
+    const f = $('#so-know', main);
+    f.onsubmit = (ev) => {
+      ev.preventDefault();
+      const b = { subject: f.elements.subject.value, question: f.elements.question.value, answer: f.elements.answer.value, active: e ? !!e.active : true };
+      busy($('button.primary', f), async () => { d = e ? await api('PUT', `/api/social/knowledge/${e.id}`, b) : await api('POST', '/api/social/knowledge', b); edit = null; toast('Saved'); draw(); });
+    };
+    const n = $('#so-facts', main);
+    n.onsubmit = (ev) => { ev.preventDefault(); busy($('button.primary', n), async () => { await api('PUT', '/api/social/settings', { ai_facts: n.elements.facts.value }); d.notes = n.elements.facts.value.trim(); toast('Saved'); }); };
+    if (e) f.elements.answer.focus();
+  };
+  draw();
+  main.onclick = async (ev) => {
+    const b = ev.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act, id = Number(b.closest('[data-id]')?.dataset.id), k = d.entries.find((x) => x.id === id);
+    if (act === 'cancel') { edit = null; draw(); }
+    if (act === 'edit') { edit = id; draw(); $('#so-know', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    if (act === 'check') busy(b, async () => { d = await api('POST', `/api/social/knowledge/${id}/check`, {}); toast('Saved'); draw(); });
+    if (act === 'active') busy(b, async () => { try { d = await api('PUT', `/api/social/knowledge/${id}`, { subject: k.subject, question: k.question, answer: k.answer, active: b.checked }); toast('Saved'); } finally { draw(); } });
+    if (act === 'remove' && await modal({ title: 'Remove this answer?', body: 'The AI will no longer use it. The text stays in the activity log.', ok: 'Remove', okClass: 'danger' })) busy(b, async () => { d = await api('DELETE', `/api/social/knowledge/${id}`); if (edit === id) edit = null; toast('Removed'); draw(); });
+  };
+}
+
+// ───────────────────────── AI results ─────────────────────────
+async function SocialResults(main, _p, query) {
+  let d = await GET('/api/social/results?' + qs({ days: query.days || '' }));
+  const pct = (n, of) => (of ? `<span data-noi18n dir="ltr">${Math.round((n / of) * 100)}%</span>` : '<span data-noi18n>—</span>');
+  const num = (n) => `<span data-noi18n>${n}</span>`;
+  const mins = (m) => (m == null ? '<span data-noi18n>—</span>' : m < 60 ? `<span data-noi18n>${m}</span> <span>min</span>` : `<span data-noi18n>${(m / 60).toFixed(1)}</span> <span>hours</span>`);
+  const tile = (v, l, hot) => `<div class="card tile ${hot ? 'hot' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  const rowOf = (r, first) => `<tr><td>${first}</td><td class="num">${num(r.total)}</td><td class="num">${num(r.alone)}</td><td class="num">${num(r.person)}</td><td class="num">${num(r.same)}</td><td class="num">${num(r.edited)}</td><td class="num">${num(r.dropped)}</td></tr>`;
+  const cols = '<th class="num">Conversations</th><th class="num">Answered by the AI alone</th><th class="num">Handed to a person</th><th class="num">AI answer sent as written</th><th class="num">AI answer changed first</th><th class="num">AI answer not used</th>';
+  const draw = () => {
+    const t = d.total, drafts = t.same + t.edited + t.dropped, c = d.cost;
+    const period = `<label><span class="sr-only">Period</span><select class="input sm" id="so-days">${[[7, 'Last 7 days'], [28, 'Last 28 days'], [90, 'Last 90 days']].map(([v, l]) => opt(v, tr(l), d.days)).join('')}</select></label>`;
+    main.innerHTML = head('AI results', 'What became of the conversations the AI looked at.', period + soLinks('#/social/results')) + (t.total || d.weeks.length ? `<div class="stack">
+      <div class="tiles">
+        ${tile(num(t.total), 'Conversations the AI looked at')}
+        ${tile(pct(t.alone, t.total), 'Answered by the AI alone')}
+        ${tile(pct(t.person, t.total), 'Handed to a person')}
+        ${tile(pct(t.same, drafts), 'AI answers sent as written (trial)')}
+        ${tile(mins(d.wait.ai), 'Time to the AI’s answer')}
+        ${tile(mins(d.wait.people), 'Time to a person’s answer')}
+        ${tile(`<span data-noi18n dir="ltr">${aiUsd(c.period_micro)}</span>`, 'AI cost of these conversations')}
+        ${tile(`<span data-noi18n dir="ltr">${aiUsd(c.month_micro)} / $${c.cap_usd}</span>`, 'All AI use this month against the cap', c.cap_usd && c.month_micro >= c.cap_usd * 0.8e6)}
+      </div>
+      <div class="card"><div class="card-h"><h3>By platform</h3></div>${d.platforms.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Platform</th>${cols}</tr></thead><tbody>${d.platforms.map((r) => rowOf(r, SO_PLATFORM[r.platform] || esc(r.platform))).join('')}</tbody></table></div>` : '<div class="empty">Nothing in this period</div>'}</div>
+      <div class="grid2">
+        <div class="card"><div class="card-h"><h3>Why a person had to answer</h3></div>${d.reasons.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Reason</th><th class="num">Conversations</th></tr></thead><tbody>${d.reasons.map((r) => `<tr><td>${SO_REASON[r.reason] || SO_REASON.UNSURE}</td><td class="num">${num(r.n)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing in this period</div>'}</div>
+        <div class="card"><div class="card-h"><h3>Week by week</h3></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Week starting</th><th class="num">Conversations</th><th class="num">Answered by the AI alone</th><th class="num">AI answer sent as written</th></tr></thead><tbody>
+          ${d.weeks.map((w) => `<tr><td data-noi18n>${fmtDate(w.week)}</td><td class="num">${num(w.total)}</td><td class="num">${pct(w.alone, w.total)}</td><td class="num">${pct(w.same, w.same + w.edited + w.dropped)}</td></tr>`).join('')}</tbody></table></div></div>
+      </div>
+      <div class="card"><div class="card-h"><h3>Answers a person changed before sending</h3><span class="badge">${d.edits.length}</span></div><div class="card-b stack">
+        <div class="muted">Read what was changed. When the same correction repeats, add it to the AI knowledge so the AI writes it right next time.</div>
+        ${d.edits.map((e) => `<div class="so-edit" data-line="${e.id}"><div class="grid2">
+            <div><div class="muted small">The AI wrote</div><div data-noi18n dir="auto">${esc(e.draft || '').replace(/\n/g, '<br>')}</div></div>
+            <div><div class="muted small">What was sent</div><div data-noi18n dir="auto">${esc(e.final || '').replace(/\n/g, '<br>')}</div></div></div>
+          <div class="row"><span class="badge">${SO_PLATFORM[e.platform] || ''}</span><span class="muted small" data-noi18n>${fmtTime(e.at)}</span><span class="grow"></span><a class="btn sm" href="#/social/${e.thread_id}?view=all">Open the conversation</a><button type="button" class="btn sm" data-act="reviewed">Reviewed</button></div></div>`).join('<hr>') || '<div class="empty">Nothing waiting to be read</div>'}</div></div>
+      <div class="card"><div class="card-h"><h3>Questions the AI could not answer</h3><span class="badge">${d.missing.length}</span></div>
+        ${d.missing.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>Platform</th><th>Subject</th><th>The customer wrote</th><th></th></tr></thead><tbody>
+          ${d.missing.map((m) => `<tr data-line="${m.id}"><td data-noi18n>${fmtTime(m.at)}</td><td>${SO_PLATFORM[m.platform] || ''}</td><td>${m.topic && IG_TOPIC[m.topic] ? IG_TOPIC[m.topic] : '<span data-noi18n>—</span>'}</td><td data-noi18n dir="auto">${esc(m.preview || '')}</td>
+            <td><div class="row"><a class="btn sm" href="#/social/${m.thread_id}?view=all">Open the conversation</a><a class="btn sm" href="#/social/knowledge">Add the answer</a><button type="button" class="btn sm" data-act="reviewed">Reviewed</button></div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing waiting to be read</div>'}</div></div>`
+      : `<div class="card"><div class="empty big">${icon('report')}<b>No results yet</b><div>Figures appear here once the AI has looked at its first conversations. Switch the AI on under Connections.</div></div></div>`);
+    $('#so-days', main).onchange = (ev) => busy(ev.target, async () => { d = await GET('/api/social/results?' + qs({ days: ev.target.value })); history.replaceState(null, '', '#/social/results?' + qs({ days: d.days })); draw(); });
+  };
+  draw();
+  main.onclick = (ev) => {
+    const b = ev.target.closest('[data-act="reviewed"]'); if (!b) return;
+    busy(b, async () => { d = await api('POST', `/api/social/results/${b.closest('[data-line]').dataset.line}/reviewed?` + qs({ days: d.days }), {}); draw(); });
+  };
 }

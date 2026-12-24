@@ -371,6 +371,15 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
+- **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
+  payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
+  (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
+  "Other notes" box stays for short facts. The AI answers only from these, the branches, the menu and the running offers.
+- **AI results.** For the last 7, 28 or 90 days: conversations the AI looked at, the share it answered alone, the share handed to
+  a person and why, in the trial the share of its answers sent as written, changed first or not used, the time to the AI's and
+  to a person's answer, the AI cost of these conversations and the month's AI use against the cap; the same per platform and
+  week by week (the week starts on Sunday). Two lists to work through: answers a person changed before sending (what the AI
+  wrote beside what was sent) and questions the AI could not answer, each with "Reviewed" once read.
 - **AI answers.** Uses the Claude connection, its switch and its monthly cap (AI Settings, Customer Inbox). Three modes under
   Connections: switched off, trial (the AI writes, a person presses Send) and automatic. It answers only from the branches and
   their hours, the menu with prices, the running offers and the facts Marketing writes. It hands over to a person: complaints,

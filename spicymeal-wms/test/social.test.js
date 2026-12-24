@@ -360,3 +360,77 @@ test('social AI: numbers and links must be in the facts', () => {
   assert.equal(SA.grounded('https://maps.app/x.', src), true);
   assert.equal(SA.grounded('see https://evil.example', src), false);
 });
+
+const K = require('../src/socialknow');
+test('social knowledge: marketing keeps the answers, the AI reads only the ones switched on, every change is logged', async () => {
+  const { db, admin, cfo, mkt } = setup();
+  assert.throws(() => K.knowledge(db, cfo), /administrator or marketing/);
+  assert.throws(() => K.saveEntry(db, mkt, null, { subject: 'NOPE', question: 'q', answer: 'a' }), /Choose a subject/);
+  assert.throws(() => K.saveEntry(db, mkt, null, { subject: 'DELIVERY', question: 'q', answer: ' ' }), /Write the answer/);
+  let d = K.saveEntry(db, mkt, null, { subject: 'DELIVERY', question: 'TEST do you deliver to Dammam?', answer: 'TEST yes, within 15 km of each branch' });
+  d = K.saveEntry(db, admin, null, { subject: 'JOBS', question: 'TEST how do I apply?', answer: 'TEST send your CV to jobs@example.test', active: false });
+  assert.equal(d.entries.length, 2);
+  const [del, job] = d.entries;
+  assert.match(SA.facts(db), /QUESTIONS AND ANSWERS\nDelivery\nQ: TEST do you deliver to Dammam\?\nA: TEST yes, within 15 km/);
+  assert.ok(!SA.facts(db).includes('jobs@example.test'), 'an entry that is switched off is not given to the AI');
+  assert.ok(SA.grounded('نعم ضمن 15 كم', SA.facts(db)), 'a number from the knowledge may be used in an answer');
+  d = K.saveEntry(db, mkt, del.id, { subject: 'DELIVERY', question: del.question, answer: 'TEST yes, within 20 km' });
+  assert.equal(d.entries[0].updated_by, 'TEST Marketing');
+  const said = db.prepare("SELECT summary details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id").all().map((x) => x.details);
+  assert.equal(said.length, 3); assert.match(said[2], /answer before: TEST yes, within 15 km/);
+  db.prepare("UPDATE social_knowledge SET checked_at='2026-01-01T00:00:00.000Z' WHERE id=?").run(job.id);
+  assert.ok(K.checkEntry(db, mkt, job.id).entries[1].checked_at > '2026-06-01');
+  assert.equal(K.removeEntry(db, mkt, job.id).entries.length, 1);
+  assert.match(db.prepare("SELECT summary details FROM audit_log WHERE action='SOCIAL_KNOWLEDGE' ORDER BY id DESC").get().details, /removed.*jobs@example\.test/);
+  assert.throws(() => K.removeEntry(db, mkt, job.id), /not found/);
+  // the answer reaches Claude with the facts
+  aiOn(db, admin, 'DRAFT');
+  const calls = claude({ reply: 'نعم' });
+  push(db, dm('m1', 'TEST do you deliver?'));
+  await SA.run(db, { env: ENV });
+  assert.ok(JSON.stringify(calls[0].system).includes('within 20 km'));
+});
+
+test('social results: answered alone, handed over, and what became of the trial answers', async () => {
+  const { db, admin, cfo, mkt } = setup();
+  assert.throws(() => K.results(db, cfo), /administrator or marketing/);
+  assert.equal(K.results(db, mkt).total.total, 0);
+  const out = () => db.prepare('SELECT outcome, reason, draft, final FROM social_ai_log ORDER BY id').all();
+  const send = net({ '/900/messages': { message_id: 'o' } });
+  // trial: sent as written, changed first, and not used
+  aiOn(db, admin, 'DRAFT');
+  claude({ reply: 'أهلًا بك' });
+  for (const [i, from] of ['1', '2', '3'].entries()) push(db, dm(`m${i}`, 'TEST hello', { from }));
+  await SA.run(db, { env: ENV });
+  const [a, b, c] = db.prepare("SELECT * FROM social_threads WHERE ai_state='DRAFT' ORDER BY id").all();
+  await SOC.reply(db, mkt, a.id, { text: ' أهلًا  بك ' }, { fetchImpl: send, env: ENV });
+  await SOC.reply(db, mkt, b.id, { text: 'أهلًا بك، كيف نخدمك؟' }, { fetchImpl: net({ '/900/messages': { message_id: 'o2' } }), env: ENV });
+  SOC.update(db, mkt, c.id, { status: 'CLOSED' });
+  assert.deepEqual(out().map((x) => x.outcome), ['DRAFT_SAME', 'DRAFT_EDITED', 'DRAFT_DROPPED']);
+  assert.equal(out()[1].draft, 'أهلًا بك'); assert.equal(out()[1].final, 'أهلًا بك، كيف نخدمك؟');
+  // automatic: one answered alone, one complaint to a person, one that the AI was not sure of
+  SOC.saveSettings(db, admin, { ai_mode: 'AUTO' });
+  push(db, dm('m4', 'TEST hello', { from: '4' }));
+  await SA.run(db, { fetchImpl: net({ '/900/messages': { message_id: 'o4' } }), env: ENV });
+  claude({ reply: 'نعتذر', topic: 'QUALITY' });
+  push(db, dm('m5', 'TEST bad food', { from: '5' }));
+  await SA.run(db, { fetchImpl: net({ '/900/messages': { message_id: 'o5' } }), env: ENV });
+  claude({ action: 'person', reason: 'UNSURE', reply: '' });
+  push(db, dm('m6', 'TEST do you have a kids menu?', { from: '6' }));
+  await SA.run(db, { fetchImpl: net({ '/900/messages': { message_id: 'o6' } }), env: ENV });
+  assert.deepEqual(out().slice(3).map((x) => [x.outcome, x.reason]), [['AUTO_SENT', null], ['PERSON', 'COMPLAINT'], ['PERSON', 'UNSURE']]);
+  let r = K.results(db, mkt, { days: '7' });
+  assert.equal(r.days, 7);
+  assert.deepEqual(r.total, { alone: 1, person: 2, same: 1, edited: 1, dropped: 1, total: 6 });
+  assert.deepEqual(r.platforms.map((p) => [p.platform, p.total]), [['INSTAGRAM', 6]]);
+  assert.deepEqual(r.reasons.map((x) => [x.reason, x.n]).sort(), [['COMPLAINT', 1], ['UNSURE', 1]]);
+  assert.equal(r.weeks.length, 1); assert.equal(r.weeks[0].total, 6);
+  assert.ok(r.wait.ai != null && r.wait.people != null);
+  assert.ok(r.cost.period_micro > 0 && r.cost.month_micro >= r.cost.period_micro && r.cost.cap_usd > 0);
+  assert.equal(r.edits.length, 1); assert.equal(r.missing.length, 1); assert.match(r.missing[0].preview, /kids menu/);
+  // read once, then gone from the lists
+  r = K.reviewed(db, mkt, r.edits[0].id, { days: '7' });
+  r = K.reviewed(db, mkt, r.missing[0].id, { days: '7' });
+  assert.equal(r.edits.length + r.missing.length, 0); assert.equal(r.total.total, 6);
+  assert.equal(K.results(db, mkt, { days: 'x' }).days, 28);
+});
