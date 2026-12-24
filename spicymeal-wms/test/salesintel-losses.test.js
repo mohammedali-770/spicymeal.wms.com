@@ -13,7 +13,7 @@ const D = '2026-11-29';
 const NOW = Date.parse('2026-12-01T09:00:00Z');
 const UA = 'TEST cashier A', UB = 'TEST cashier B';
 
-function fixture() {
+function fixture(fill) {
   const { db } = openDb(':memory:');
   S.touchBranch(db, B, 'TEST Branch', 'فرع تجريبي', '2026-09-01T00:00:00Z');
   const rules = S.loadRules(db), cutoffOf = S.cutoffs(db), w = S.writer(db);
@@ -23,6 +23,7 @@ function fixture() {
     const m = LY.mapOrder(o, { rules, cutoffOf, secret: null, nowIso: '2026-11-30T00:00:00Z', detail: { cashier: user, payments: [], items: [] } });
     w.write(m.row, m.payments, m.items, '2026-11-30T00:00:00Z');
   };
+  if (fill) { fill(order); S.rebuildDaily(db); return db; }
   for (let d = S.addDays(D, -63); d < D; d = S.addDays(d, 1)) for (let i = 0; i < 40; i++) order(d, i < 30 ? UA : UB);
   for (let i = 0; i < 40; i++) order(D, UA);
   for (let i = 0; i < 10; i++) order(D, UB);
@@ -80,6 +81,29 @@ test('losses alerts: free orders and one user standing out, never naming staff',
   const listed = A.list(db, { status: 'all' });
   assert.ok(listed.alerts.some((a) => a.rule === 'free_orders'));
   assert.ok(listed.categories.includes('Losses'));
+});
+
+test('losses: a share is of the whole branch, also the orders with no user name, and refund records count as orders', () => {
+  const db = fixture((order) => {
+    for (let i = 0; i < 10; i++) order(D, UA);
+    for (let i = 0; i < 5; i++) order(D, UA, { status: 'void', total: 30 });
+    for (let i = 0; i < 2; i++) order(D, UB);
+    for (let i = 0; i < 2; i++) order(D, UB, { status: 'refunded', total: -25 });
+    for (let i = 0; i < 20; i++) order(D, null);
+    for (let i = 0; i < 100; i++) order(D, null, { status: 'void', total: 30 });   // cancelled with no user on the order
+  });
+  const r = SIM.losses(db, { preset: 'p_custom', from: D, to: D, compare: 'c_none' }, NOW);
+  assert.equal(r.orders_without_user, 100);
+  const a = r.by_user.find((u) => u.cashier === UA);
+  // five of the branch's 107 voided and refunded orders, 15 of its 139 orders: nowhere near standing out
+  assert.ok(Math.abs(a.loss_share - 5 / 107) < 1e-9 && Math.abs(a.order_share - 15 / 139) < 1e-9, `${a.loss_share} ${a.order_share}`);
+  assert.equal(a.stands_out, false);
+  assert.deepEqual([r.kpis.cur.loss_n, r.kpis.cur.paid_n, r.kpis.cur.cancel_n, r.kpis.cur.refund_n], [107, 32, 105, 2]);
+  assert.ok(Math.abs(r.kpis.cur.loss_rate - 107 / 139) < 1e-9 && Math.abs(r.by_branch[0].loss_rate - 107 / 139) < 1e-9);
+  assert.deepEqual(A.evaluate(db, D).filter((x) => x.rule === 'loss_user'), [], 'no alert about one user when most losses have no user name');
+  // a free order and a refund record: two of two records, never more than all of them
+  const two = fixture((order) => { order(D, UA, { total: 0, discount: 43.48 }); order(D, UA, { status: 'refunded', total: -25 }); });
+  assert.equal(SIM.losses(two, { preset: 'p_custom', from: D, to: D, compare: 'c_none' }, NOW).kpis.cur.loss_rate, 1);
 });
 
 test('losses: the page adds no reading from LazyWait (the read-only tool list is the one main has)', () => {

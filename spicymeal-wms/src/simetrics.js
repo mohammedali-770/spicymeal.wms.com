@@ -301,16 +301,17 @@ function losses(db, q, nowMs) {
   const p = period(db, q, nowMs);
   const group = (rows, key) => { const m = new Map(); for (const o of rows) { const k = key(o), t = m.get(k) || m.set(k, { n: 0, h: 0 }).get(k); t.n += 1; t.h += o.disc_incl_h; } return m; };
   const freeCur = freeOrders(db, p.from, p.to, bWhere(p), bArgs(p));
+  // "share of all orders" is of every record of the period: paid, cancelled and refund records (a refund is a record of its own)
   const per = (from, to, free) => {
     const f = group(free, (o) => o.lw_branch);
     return db.prepare(`SELECT lw_branch, ${SUM_COLS} FROM si_daily WHERE biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY lw_branch`).all(from, to, ...bArgs(p)).map(kpi)
       .map((r) => ({ lw_branch: r.lw_branch, paid_n: r.paid_n, gross_h: r.gross_h, cancel_n: r.cancel_n, cancel_h: r.cancel_h, cancel_rate: r.cancel_rate,
         refund_n: r.refund_records, refund_h: -r.refunds_h, free_n: f.get(r.lw_branch)?.n || 0, free_h: f.get(r.lw_branch)?.h || 0 }))
-      .map((r) => ({ ...r, loss_n: r.cancel_n + r.refund_n + r.free_n, loss_h: r.cancel_h + r.refund_h + r.free_h, loss_rate: div(r.cancel_n + r.refund_n + r.free_n, r.paid_n + r.cancel_n) }));
+      .map((r) => ({ ...r, loss_n: r.cancel_n + r.refund_n + r.free_n, loss_h: r.cancel_h + r.refund_h + r.free_h, loss_rate: div(r.cancel_n + r.refund_n + r.free_n, r.paid_n + r.cancel_n + r.refund_n) }));
   };
   const sum = (rows) => rows.reduce((t, r) => { for (const k of ['paid_n', 'gross_h', 'cancel_n', 'cancel_h', 'refund_n', 'refund_h', 'free_n', 'free_h', 'loss_n', 'loss_h']) t[k] = (t[k] || 0) + r[k]; return t; },
     { paid_n: 0, gross_h: 0, cancel_n: 0, cancel_h: 0, refund_n: 0, refund_h: 0, free_n: 0, free_h: 0, loss_n: 0, loss_h: 0 });
-  const tot = (rows) => { const t = sum(rows); return { ...t, cancel_rate: div(t.cancel_n, t.paid_n + t.cancel_n), loss_rate: div(t.loss_n, t.paid_n + t.cancel_n) }; };
+  const tot = (rows) => { const t = sum(rows); return { ...t, cancel_rate: div(t.cancel_n, t.paid_n + t.cancel_n), loss_rate: div(t.loss_n, t.paid_n + t.cancel_n + t.refund_n) }; };
   const cur = per(p.from, p.to, freeCur), prevRows = p.cmp ? per(p.cmp.from, p.cmp.to, freeOrders(db, p.cmp.from, p.cmp.to, bWhere(p), bArgs(p))) : null;
   const prevBy = prevRows ? new Map(prevRows.map((r) => [r.lw_branch, r])) : null;
   const byBranch = cur.filter((r) => r.paid_n + r.loss_n > 0).map((r) => ({ ...r, prev_loss_rate: prevBy ? (prevBy.get(r.lw_branch)?.loss_rate ?? null) : null })).sort((a, b) => b.loss_h - a.loss_h);
@@ -320,11 +321,12 @@ function losses(db, q, nowMs) {
         sum(status IN ('REFUND','VOID_REVERSAL')) refund_n, coalesce(-sum(CASE WHEN status IN ('REFUND','VOID_REVERSAL') THEN total_h END),0) refund_h
       FROM lw_orders WHERE cashier IS NOT NULL AND status <> 'UNPAID' AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch`).all(p.from, p.to, ...bArgs(p));
   const freeU = group(freeCur.filter((o) => o.cashier != null), (o) => `${o.cashier}\u0000${o.lw_branch}`);
-  const bTot = new Map();
+  // the branch's own totals count every order, also the ones with no user name, so a share is of the whole branch
+  const bTot = new Map(db.prepare(`SELECT lw_branch, count(*) orders, sum(${LOSS}) loss_n FROM lw_orders WHERE status <> 'UNPAID' AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY lw_branch`)
+    .all(p.from, p.to, ...bArgs(p)).map((r) => [r.lw_branch, { orders: Number(r.orders), loss_n: Number(r.loss_n) }]));
   for (const u of users) { const f = freeU.get(`${u.cashier}\u0000${u.lw_branch}`); u.free_n = f?.n || 0; u.free_h = f?.h || 0;
-    u.loss_n = u.cancel_n + u.refund_n + u.free_n; u.loss_h = u.cancel_h + u.refund_h + u.free_h;
-    const t = bTot.get(u.lw_branch) || bTot.set(u.lw_branch, { orders: 0, loss_n: 0 }).get(u.lw_branch); t.orders += u.orders; t.loss_n += u.loss_n; }
-  for (const u of users) { const t = bTot.get(u.lw_branch); u.order_share = div(u.orders, t.orders); u.loss_share = div(u.loss_n, t.loss_n);
+    u.loss_n = u.cancel_n + u.refund_n + u.free_n; u.loss_h = u.cancel_h + u.refund_h + u.free_h; }
+  for (const u of users) { const t = bTot.get(u.lw_branch) || { orders: 0, loss_n: 0 }; u.order_share = div(u.orders, t.orders); u.loss_share = div(u.loss_n, t.loss_n);
     u.stands_out = u.loss_n >= 5 && u.loss_share >= 0.25 && u.loss_share >= 2 * u.order_share; }
   const byUser = users.filter((u) => u.loss_n > 0).sort((a, b) => Number(b.stands_out) - Number(a.stands_out) || b.loss_h - a.loss_h);
   const noUser = db.prepare(`SELECT count(*) n FROM lw_orders WHERE cashier IS NULL AND ${LOSS} AND biz_date BETWEEN ? AND ?${bWhere(p)}`).get(p.from, p.to, ...bArgs(p)).n;

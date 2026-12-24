@@ -368,9 +368,12 @@ function evaluate(db, D, ctx = {}) {
       FROM lw_orders WHERE cashier IS NOT NULL AND status <> 'UNPAID' AND biz_date = ? GROUP BY lw_branch, cashier`).all(D);
   const luB = new Map();
   for (const r of lu) (luB.get(r.lw_branch) || luB.set(r.lw_branch, []).get(r.lw_branch)).push({ ...r, loss: r.c + r.r + r.z });
+  // the branch's totals count every order of the day, also the ones with no user name, so the shares are of the whole branch
+  const luT = new Map(db.prepare(`SELECT lw_branch, count(*) n, sum(status IN ('CANCELLED','REFUND','VOID_REVERSAL') OR (status='PAID' AND total_h = 0)) loss
+      FROM lw_orders WHERE status <> 'UNPAID' AND biz_date = ? GROUP BY lw_branch`).all(D).map((r) => [r.lw_branch, r]));
   for (const [b, users] of luB) {
     if (bInfo.get(b)?.ignored || users.length < 2) continue;
-    const T = users.reduce((t, u) => t + u.n, 0), L = users.reduce((t, u) => t + u.loss, 0);
+    const T = Number(luT.get(b)?.n || 0), L = Number(luT.get(b)?.loss || 0);
     const u = users.reduce((w, x) => (x.loss > w.loss ? x : w));
     const lossShare = L ? u.loss / L : 0, orderShare = T ? u.n / T : 0;
     if (u.loss >= 5 && lossShare >= 0.6 && lossShare >= 2 * orderShare) {
