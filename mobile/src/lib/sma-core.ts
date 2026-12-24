@@ -16,7 +16,6 @@ export const SMA_TYPE: Record<string, string> = { delivery: 'Delivery', pickup: 
 export const SMA_PAY: Record<string, string> = { cash: 'Cash', card: 'Card (online)', other: 'Other' };
 export const SMA_NEXT: Record<string, string[]> = { received: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['out_for_delivery', 'delivered', 'cancelled'], out_for_delivery: ['delivered', 'cancelled'] };
 export const SMA_MINUTES: [string, string][] = [['30', '30 minutes'], ['60', '1 hour'], ['180', '3 hours'], ['360', '6 hours'], ['720', '12 hours']];
-export const SMA_ITEM_REASONS: [string, string][] = [['out_of_stock', 'Out of stock'], ['supplier_delay', 'Supplier delay'], ['equipment_down', 'Equipment down'], ['quality_hold', 'Quality hold'], ['other', 'Other']];
 export const SMA_DELIVERY_REASONS: [string, string][] = [['no_driver', 'No driver'], ['weather', 'Weather'], ['kitchen_overload', 'Kitchen too busy'], ['area_incident', 'Incident in the area'], ['other', 'Other']];
 
 // Website links that open these screens natively, keeping their filters.
@@ -45,10 +44,9 @@ export interface SmaOrder extends SmaOrderRow { address_snapshot?: { label?: str
   paid_at?: string | null; refund_state?: string | null; lazywait_order_number?: string | null; sync_last_error?: string | null; coupon_code?: string | null;
   loyalty_points_earned?: number | null; loyalty_points_redeemed?: number | null; subtotal: number; delivery_fee: number; discount_amount: number; loyalty_discount_amount: number; comp_discount_amount: number; vat_amount: number }
 export interface SmaItem { id: string; name_en: string; name_ar: string | null; variant_name_en: string | null; variant_name_ar: string | null; unit_price: number; quantity: number; line_total: number; note: string | null }
-export interface SmaClosed { until: string | null; reason: string | null; untimed: boolean }
-export interface SmaVariant extends SmaName { id: string; price: number; is_active: boolean; closed: SmaClosed | null }
-export interface SmaProduct extends SmaName { id: string; category_id: string; price: number; calories: number | null; is_active: boolean; earns_loyalty_points: boolean; closed: SmaClosed | null; variants: SmaVariant[] }
-export interface SmaMenu { branch: string | null; branches: SmaBranchName[]; categories: (SmaName & { id: string; is_active: boolean })[]; products: SmaProduct[] }
+export interface SmaVariant extends SmaName { id: string; price: number; is_active: boolean }
+export interface SmaProduct extends SmaName { id: string; category_id: string; price: number; calories: number | null; is_active: boolean; earns_loyalty_points: boolean; variants: SmaVariant[]; group_ids: string[] }
+export interface SmaMenu { categories: (SmaName & { id: string; is_active: boolean })[]; products: SmaProduct[]; groups: (SmaName & { id: string })[] }
 export interface SmaBranch extends SmaName { id: string; address_en: string | null; address_ar: string | null; phone: string | null; is_active: boolean; delivery_enabled: boolean; pickup_enabled: boolean;
   delivery_temporarily_closed: boolean; delivery_closed_until: string | null; delivery_fee: number | null; min_delivery_order: number | null; estimated_delivery_minutes: number | null }
 export interface SmaCoupon { id: string; code: string; type: string; value: number; is_active: boolean; min_order_amount: number | null; max_discount_amount: number | null; starts_at: string | null; ends_at: string | null; usage_limit: number | null; usage_count: number }

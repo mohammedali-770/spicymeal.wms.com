@@ -4997,6 +4997,7 @@ const AR: Record<string, string> = {
   'No picture': 'لا توجد صورة',
   'This order did not reach the POS.': 'لم يصل هذا الطلب إلى نقطة البيع.',
   'Reopened in the app': 'أعيد الفتح في التطبيق',
+  'To change the menu, open App Menu on the website.': 'لتغيير المنيو، افتح منيو التطبيق في الموقع.',
   'Enter the customer\'s mobile number': 'أدخل رقم جوال العميل',
   'Menu': 'المنيو',
   'Sales report': 'تقرير المبيعات',

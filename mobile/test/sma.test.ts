@@ -41,7 +41,7 @@ test('spicy meal app: a stuck POS send, the menu search and a comped number', ()
   assert.equal(posStuck({ status: 'preparing', sync_status: 'failed' }), true);
   assert.equal(posStuck({ status: 'cancelled', lazywait_sync_state: 'failed' }), false);
   assert.equal(posStuck({ status: 'received', lazywait_sync_state: 'synced' }), false);
-  const p = (id: string, category_id: string, name_en: string, name_ar: string) => ({ id, category_id, name_en, name_ar, price: 10, calories: null, is_active: true, earns_loyalty_points: true, closed: null, variants: [] }) as SmaProduct;
+  const p = (id: string, category_id: string, name_en: string, name_ar: string) => ({ id, category_id, name_en, name_ar, price: 10, calories: null, is_active: true, earns_loyalty_points: true, variants: [], group_ids: [] }) as SmaProduct;
   const list = [p('1', 'a', 'Chicken wrap', 'راب دجاج'), p('2', 'a', 'Fries', 'بطاطس'), p('3', 'b', 'Chicken box', 'بوكس دجاج')];
   assert.deepEqual(menuItems(list, 'a', '').map((x) => x.id), ['1', '2']);
   assert.deepEqual(menuItems(list, 'a', 'chicken').map((x) => x.id), ['1']);

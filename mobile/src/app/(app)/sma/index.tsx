@@ -50,7 +50,7 @@ export default function SpicyMealApp() {
             onChange={(v) => go({ tab: v, status: '', branch: '', type: '', date: '', q: '', page: '', from: '', to: '' })} />
           {tab === 'overview' ? <SmaOverviewTab date={p.date ?? ''} go={go} />
             : tab === 'orders' ? <SmaOrdersTab key={p.q ?? ''} q={p} go={go} />
-            : tab === 'menu' ? <SmaMenuTab branch={p.branch ?? ''} can={can} go={go} />
+            : tab === 'menu' ? <SmaMenuTab />
             : tab === 'branches' ? <SmaBranchesTab can={can} />
             : tab === 'report' ? <SmaReportTab from={p.from ?? ''} to={p.to ?? ''} go={go} />
             : tab === 'coupons' ? <SmaCouponsTab />

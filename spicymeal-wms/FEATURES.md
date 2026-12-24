@@ -561,7 +561,8 @@ built in steps.
   "Shown" and "earns points" are only changed when the form sends them, so correcting a price never turns either back
   on. Every change is in the ERP change log with the person (`sma.category_*`, `sma.item_*`, `sma.size_*`,
   `sma.addon_*`); a price change records the old price. The app's own rules still decide (admin only, prices not below
-  zero, an item in an open checkout cannot be deleted).
+  zero, an item in an open checkout cannot be deleted). The phone app's Menu tab shows the same menu (with sizes and
+  add-on groups) to read; changes are made on the website.
 - **Next steps:** POS menu import and item matching; live orders refresh and payment alerts; best sellers; banners,
   promo codes, push and loyalty; branches; staff accounts; App health; settings, card payments, WhatsApp and email,
   legal pages.
