@@ -243,6 +243,10 @@ route('GET', '/api/items', [BR, MGR, ACC, CFO], ({ db, user, query }) => (
   user.role === BR ? S.listItems(db, { warehouse_id: Number(query.source) || 1, orderableOnly: true })
     : user.role === MGR ? S.listItems(db, { warehouse_id: user.warehouse_id || 1 })
       : S.listItems(db)));
+// an item's picture: the administrator for every item, a manager for the items of their own place
+route('GET', '/api/items/:id/photo', [BR, MGR, ACC, CFO, ADM], ({ db, params }) => S.getItemPhoto(db, params.id));
+route('PUT', '/api/items/:id/photo', [MGR, ADM], ({ db, user, params, body }) => S.setItemPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('DELETE', '/api/items/:id/photo', [MGR, ADM], ({ db, user, params }) => S.removeItemPhoto(db, user, params.id));
 route('GET', '/api/branches', [MGR, ACC, CFO], ({ db, query }) => S.listBranches(db, { withRoutes: query.routes === '1' }));
 route('GET', '/api/orders', [BR, MGR, ACC, CFO], ({ db, user, query }) => S.listOrders(db, user, query));
 route('GET', '/api/orders/:id', [BR, MGR, ACC, CFO], ({ db, user, params }) => S.getOrder(db, user, params.id));
@@ -1391,7 +1395,7 @@ function createServer({ dbFile, timers = true }) {
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
         // a stored photo or document; documents open on their own, sandboxed
-        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': 'private, max-age=3600',
+        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': out.keep ? 'private, max-age=31536000, immutable' : 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         if (out.data) return res.end(out.data);
         return fs.createReadStream(out.file).on('error', () => res.destroy()).pipe(res);

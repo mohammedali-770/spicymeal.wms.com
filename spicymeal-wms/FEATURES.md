@@ -781,6 +781,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   and a demo account and real staff cannot be each other's manager in HR.
 - **Branches.** Add a branch with its own login, rename it or close it.
 - **Items.** Add, edit and switch off items, with barcodes. Item codes never change.
+- **Item pictures.** Each item can have one picture, chosen while adding or editing it under Items. The warehouse and
+  factory managers can also add or change the picture of their own items from the item's page in Inventory. It shows small
+  beside the name in the daily order, order pages, receiving, picking, inventory and stock counts; a tap opens it large.
+  The browser makes the picture small before sending it, and a new picture replaces the old one.
 - **Teams.** Groups of people for messages and the calendar.
 - **Settings.** Order cut-off, purchase approval limit, second payment approval, reminders and the first day of
   the week.
