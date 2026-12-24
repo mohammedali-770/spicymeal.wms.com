@@ -378,7 +378,7 @@ async function msCampaigns(main, top) {
     <td>${where(c)}<div class="muted"><span>Screens</span>: <span data-noi18n>${c.screens}</span></div></td>
     <td>${c.from_day || c.to_day ? `<span data-noi18n>${fmtDate(c.from_day)} – ${fmtDate(c.to_day)}</span>` : 'Always'}<div class="muted"><span>${msDays(c.days)}</span>${c.start_time ? ` · <span data-noi18n>${esc(c.start_time)} – ${esc(c.end_time)}</span>` : ' · <span>All day</span>'}</div></td>
     <td>${MS_PRIORITY[c.priority]}</td><td><span class="badge ${cls}">${label}</span></td>
-    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${c.id}">Edit</button> ${c.state === 'ended' ? '' : `<button class="btn" data-switch="${c.id}" data-on="${c.active ? 0 : 1}">${c.active ? 'Switch off' : 'Switch on'}</button>`} <button class="btn" data-del="${c.id}">Delete</button></td></tr>`;
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${c.id}">Edit</button> ${c.state === 'ended' ? '' : `<button class="btn" data-switch="${c.id}" data-on="${c.active ? 0 : 1}">${c.active ? 'Switch off' : 'Switch on'}</button>`} <button class="btn" data-del="${c.id}">Remove</button></td></tr>`;
   }).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="row no-print"><div class="grow"></div><button class="btn primary" id="ms-addc">New campaign</button></div>
@@ -392,9 +392,9 @@ async function msCampaigns(main, top) {
     toast('Saved'); router();
   })));
   main.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
-    if (!await modal({ title: 'Delete campaign', body: '<p>The campaign stops playing at once and is taken off this list. Its playlist stays.</p>', ok: 'Delete campaign', okClass: 'danger' })) return;
+    if (!await modal({ title: 'Remove campaign', body: '<p>The campaign stops playing at once and is taken off this list. Its playlist stays.</p>', ok: 'Remove campaign', okClass: 'danger' })) return;
     await api('POST', `/api/menu-screens/campaigns/${b.dataset.del}/remove`);
-    toast('Deleted'); router();
+    toast('Removed'); router();
   })));
 }
 
@@ -403,19 +403,19 @@ async function msCampaignEditor(c, plan, screens, playlists) {
   const days = c ? c.days : '0123456';
   const ans = await dialog({ title: c ? 'Edit campaign' : 'New campaign', wide: true,
     body: `<div class="form-grid"><label class="f">Name<input class="input" name="name" maxlength="60" required value="${esc(c ? c.name : '')}"></label>
-      <label class="f">Playlist${msPlaylistSelect(playlists, c ? c.playlist_id : '', null)}</label>
-      <label class="f">Priority<select class="input" name="priority">${Object.entries(MS_PRIORITY).map(([k, l]) => opt(k, l, c ? c.priority : 2)).join('')}</select></label></div>
+      <label class="f">Playlist${msPlaylistSelect(playlists, c ? c.playlist_id : '', null)}</label></div>
+      <label class="f">Priority<select class="input" name="priority">${Object.entries(MS_PRIORITY).map(([k, l]) => opt(k, l, c ? c.priority : 2)).join('')}</select></label>
       <div class="f"><span>Days</span><div>${MS_DAYS.map(([k, l]) => `<label class="chk"><input type="checkbox" name="day" value="${k}" ${days.includes(k) ? 'checked' : ''}> <span>${l}</span></label>`).join('')}</div></div>
       <div class="form-grid"><label class="f">From (optional)<input class="input" type="time" name="start_time" value="${esc(c?.start_time || '')}"></label>
       <label class="f">To (optional)<input class="input" type="time" name="end_time" value="${esc(c?.end_time || '')}"></label>
       <label class="f">First day (optional)<input class="input" type="date" name="from_day" value="${esc(c?.from_day || '')}"></label>
       <label class="f">Last day (optional)<input class="input" type="date" name="to_day" value="${esc(c?.to_day || '')}"></label></div>
       <div class="muted" style="margin-bottom:8px">Leave the two times empty to play all day. The hours can pass midnight, for example 22:00 to 02:00.</div>
-      <div class="f"><span>Where it plays</span>
-        <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" name="everywhere" ${c?.everywhere ? 'checked' : ''}> <span>Every screen, also the ones added later</span></label></div>
-      <div id="ms-where">${plan.groups.length ? `<div class="f"><span>Groups</span><div>${plan.groups.map((g) => `<label class="chk"><input type="checkbox" name="grp" value="${g.id}" ${c?.group_ids.includes(g.id) ? 'checked' : ''}> <span data-noi18n>${esc(g.name)}</span></label>`).join('')}</div>
-        <div class="muted">A campaign on a group follows the group: a screen added to the group later plays it too.</div></div>` : ''}
-      ${msScreenPicker(screens, c ? c.screen_ids : [])}</div>`,
+      <div class="f"><span>Where it plays</span><div><label class="chk"><input type="checkbox" name="everywhere" ${c?.everywhere ? 'checked' : ''}> <span>Every screen, also the ones added later</span></label></div></div>
+      <div id="ms-where">${plan.groups.length ? `<div class="f"><span>Groups</span><div>${plan.groups.map((g) => `<label class="chk"><input type="checkbox" name="grp" value="${g.id}" ${c?.group_ids.includes(g.id) ? 'checked' : ''}> <span data-noi18n>${esc(g.name)}</span></label>`).join('')}</div></div>
+        <div class="muted" style="margin-bottom:8px">A campaign on a group follows the group: a screen added to the group later plays it too.</div>` : ''}
+      ${msScreenPicker(screens, c ? c.screen_ids : [])}</div>
+      <label class="chk"><input type="checkbox" name="active" ${!c || c.active ? 'checked' : ''}> <span>Switched on</span></label>`,
     onOpen: (form) => {
       msWirePicker(form);
       const every = form.elements.everywhere, show = () => { $('#ms-where', form).hidden = every.checked; };
@@ -425,7 +425,7 @@ async function msCampaignEditor(c, plan, screens, playlists) {
       const everywhere = form.elements.everywhere.checked;
       const group_ids = [...form.querySelectorAll('input[name=grp]:checked')].map((x) => Number(x.value)), screen_ids = msPicked(form);
       if (!everywhere && !group_ids.length && !screen_ids.length) throw new Error('Choose where the campaign plays: every screen, a group, or single screens');
-      const body = { name: form.elements.name.value, playlist_id: form.elements.playlist_id.value, priority: Number(form.elements.priority.value), everywhere, group_ids, screen_ids,
+      const body = { name: form.elements.name.value, playlist_id: form.elements.playlist_id.value, priority: Number(form.elements.priority.value), active: form.elements.active.checked, everywhere, group_ids, screen_ids,
         days: [...form.querySelectorAll('input[name=day]:checked')].map((x) => x.value).join(''), start_time: form.elements.start_time.value || null, end_time: form.elements.end_time.value || null,
         from_day: form.elements.from_day.value || null, to_day: form.elements.to_day.value || null };
       return c ? api('PUT', `/api/menu-screens/campaigns/${c.id}`, body) : api('POST', '/api/menu-screens/campaigns', body);
@@ -438,14 +438,14 @@ async function msGroups(main, top) {
   const [plan, o] = await Promise.all([GET('/api/menu-screens/plan'), GET('/api/menu-screens')]);
   const byId = new Map(o.screens.map((s) => [s.id, s]));
   const rows = plan.groups.map((g) => `<tr><td><b data-noi18n>${esc(g.name)}</b></td><td class="num" data-noi18n>${g.screen_ids.length}</td>
-    <td>${g.screen_ids.map((id) => byId.get(id)).filter(Boolean).map((s) => `<div><span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></div>`).join('')}</td>
+    <td>${g.screen_ids.map((id) => byId.get(id)).filter(Boolean).slice(0, 6).map((s) => `<div><span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></div>`).join('')}${g.screen_ids.length > 6 ? `<div class="muted"><span data-noi18n>+ ${g.screen_ids.length - 6}</span> <span>more</span></div>` : ''}</td>
     <td class="num" data-noi18n>${plan.campaigns.filter((c) => c.state !== 'ended' && c.group_ids.includes(g.id)).length}</td>
-    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${g.id}">Edit</button> <button class="btn" data-del="${g.id}">Delete</button></td></tr>`).join('');
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${g.id}">Edit</button> <button class="btn" data-del="${g.id}">Remove</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="row no-print"><div class="grow"></div><button class="btn primary" id="ms-addg">New group</button></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Group</th><th class="num">Screens</th><th>Which screens</th><th class="num">Campaigns</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="5" class="empty">No groups yet</td></tr>'}</tbody></table></div></div>
-    <div class="note">A screen can be in several groups. Each group shows as a button wherever screens are chosen: one playlist for many screens, time slots, closed hours and campaigns.</div></div>`;
+    <div class="note">A screen can be in several groups. Each group shows as a button where screens are chosen for a playlist, a time slot or closed hours, and a campaign can be aimed at the group itself.</div></div>`;
   const edit = async (g) => {
     if (!o.screens.some((s) => s.active)) { toast('Add screens first', true); return; }
     const ans = await dialog({ title: g ? 'Edit group' : 'New group', wide: true,
@@ -462,9 +462,9 @@ async function msGroups(main, top) {
   $('#ms-addg').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(plan.groups.find((g) => String(g.id) === b.dataset.edit)))));
   main.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
-    if (!await modal({ title: 'Delete group', body: '<p>The screens stay as they are; only the group is deleted. A campaign that plays on this group and elsewhere loses the group.</p>', ok: 'Delete group', okClass: 'danger' })) return;
+    if (!await modal({ title: 'Remove group', body: '<p>The screens stay as they are; only the group is removed. A campaign that plays on this group and elsewhere loses the group.</p>', ok: 'Remove group', okClass: 'danger' })) return;
     await api('POST', `/api/menu-screens/groups/${b.dataset.del}/remove`);
-    toast('Deleted'); router();
+    toast('Removed'); router();
   })));
 }
 
