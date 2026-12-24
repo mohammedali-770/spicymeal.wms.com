@@ -483,6 +483,9 @@ function unlockPeriod(db, user, { month, reason }) {
   if (!why) throw bad('A reason is required to reopen a month');
   return db.tx(() => {
     if (!S.isLocked(db, `${month}-01`)) throw conflict(`${month} is not closed`);
+    // VAT already filed must stay as filed: what changes later belongs in an open month, and so in the next return
+    const vat = db.prepare("SELECT period_from, period_to FROM vat_returns WHERE status='FILED' AND period_from<=? AND period_to>=? LIMIT 1").get(monthEnd(month), `${month}-01`);
+    if (vat) throw conflict(`The VAT return for ${vat.period_from} to ${vat.period_to} is recorded as filed. Enter the change in an open month, or ask the CFO to cancel that return first.`);
     db.prepare('UPDATE periods SET locked=0, unlocked_by=?, unlocked_at=?, unlock_reason=? WHERE month=?').run(user.id, now(), why, month);
     audit(db, user, 'PERIOD_UNLOCKED', 'period', null, `Reopened ${month}: ${why}`);
     return { ok: true };

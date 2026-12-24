@@ -94,7 +94,7 @@ export interface Advance { id: number; staff_no: string; name: string; amount_h:
 export interface SettlementRow { id: number; staff_no: string; name: string; last_day: string; gratuity_h: number; leave_pay_h: number; advances_h: number; total_h: number; status: string; custody_h?: number }
 export interface Eosb { as_of: string; total_h: number; rows: { staff_id: number; staff_no: string; name: string; place: string | null; start_date: string | null; years: number; full_h: number }[] }
 export interface LeaveType { id: number; name: string; name_ar: string | null; days: number; days_after5: number | null; counts: 'WORK' | 'CAL'; pay: 'FULL' | 'UNPAID' | 'SICK'; per: 'YEAR' | 'EVENT' | 'ONCE'; needs_doc: boolean; min_service_months: number; active: boolean }
-export interface LeaveBal { id: number; staff_no: string; name: string; annual: { known: boolean; since: string; earned: number; opening: number; used: number; pending: number; available: number } | null }
+export interface LeaveBal { id: number; staff_no: string; name: string; annual: { known: boolean; since: string; earned: number; opening: number; used: number; pending: number; available: number; over_carry?: number } | null }
 export interface Headcount { active: number; saudi: number; saudization_pct: number; joiners: number; leavers: number; by_department: { name: string; people: number; saudi: number }[]; by_place: { name: string; people: number; saudi: number }[] }
 export interface PayCost { months: { month: string; gross_h: number; overtime_h: number; gosi_er_h: number; cost_h: number; net_h: number }[] }
 export const LEAVE_PAY: Record<string, string> = { FULL: 'Full pay', UNPAID: 'Unpaid', SICK: 'Sick tiers (30 full, 60 at 75%, 30 unpaid)' };
@@ -105,6 +105,7 @@ export const SETTINGS_FORM: [string, [string, string, 'number' | 'decimal' | 'te
     ['extra_min', 'Extra time after (minutes)', 'number'], ['radius_m', 'Default distance from the pin (m)', 'number'], ['fix_days', 'Fixes can be asked within (days)', 'number']]],
   ['Pay', [['day_hours', 'Working hours a day', 'number'], ['ot_rate_pct', 'Overtime rate (% of the hourly wage; 150 = hourly + 50% of basic)', 'number'], ['ot_cap_h', 'Overtime warning above (hours a month)', 'number'],
     ['late_deduct', 'Deduct lateness', 'yesno'], ['late_free_min', 'Minutes late a month not deducted', 'number'], ['advance_cfo_over', 'Advances above this need the CFO (SAR)', 'number'], ['advance_max_months', 'Advance repaid over at most (months)', 'number']]],
+  ['Annual leave', [['carry_max_days', 'Unused days carried into the next service year, at most', 'number']]],
   ['GOSI', [['gosi_saudi_emp_pct', 'Saudi: employee %', 'decimal'], ['gosi_saudi_er_pct', 'Saudi: company %', 'decimal'], ['gosi_other_emp_pct', 'Non-Saudi: employee %', 'decimal'], ['gosi_other_er_pct', 'Non-Saudi: company %', 'decimal'],
     ['gosi_min_wage', 'Lowest wage counted (SAR)', 'number'], ['gosi_max_wage', 'Highest wage counted (SAR)', 'number']]],
   ['Documents and letters', [['doc_alert_days', 'Warn this many days before expiry (comma-separated)', 'text'], ['company_name', 'Company name', 'text'], ['company_name_ar', 'Company name in Arabic', 'text'], ['letter_signatory', 'Letters signed by', 'text']]],

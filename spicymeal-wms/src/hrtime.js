@@ -461,7 +461,12 @@ function leaveRequests(db, sid, typeId, statuses = ['APPROVED']) {
   return db.prepare(`SELECT id, status, data FROM hr_requests WHERE kind='LEAVE' AND staff_id=? AND status IN (${statuses.map(() => '?').join(',')})`).all(sid, ...statuses)
     .map((r) => ({ id: r.id, status: r.status, ...J(r.data, {}) })).filter((l) => l.type_id === typeId);
 }
-/** What the person has of one leave type on a day. */
+/** The most unused days of a leave type that go on into the next service year (null: no limit). */
+const carryMax = (db, type) => type.carry_max ?? (type.code === 'ANNUAL' ? H.settings(db).carry_max_days : null);
+/** What the person has of one leave type on a day.
+ *  At each new service year only carryMax days go on. The days above it are not lost: the law keeps earned leave due until it is
+ *  taken or paid when the person leaves. They are kept apart (over_carry), out of what the person can ask for by themselves; HR can
+ *  still grant them, and the final settlement pays them. balance = everything still due; available = what can be asked for. */
 function balanceOf(db, sid, type, day, exclude = null) {
   const start = serviceStart(db, sid);
   const taken = leaveRequests(db, sid, type.id, ['APPROVED']).filter((l) => l.id !== exclude);
@@ -472,16 +477,33 @@ function balanceOf(db, sid, type, day, exclude = null) {
     const base = op ? op.as_of : start;
     if (!base) return { known: false, note: 'The start date is not in the file yet' };
     // earned a little every day: the yearly days ÷ 365, at the higher rate after 5 years
-    let earned = 0;
-    if (day > base) {
-      const five = start ? addDays(start, Math.round(5 * 365.25)) : null;
-      const hi = type.days_after5 ?? type.days;
-      const lowEnd = five && five < day ? (five > base ? five : base) : day;
-      earned = (daysBetween(base, lowEnd) * type.days + daysBetween(lowEnd, day) * hi) / 365;
-    }
+    const five = start ? addDays(start, Math.round(5 * 365.25)) : null;
+    const hi = type.days_after5 ?? type.days;
+    const earnedIn = (from, to) => {
+      if (to <= from) return 0;
+      const lowEnd = five && five < to ? (five > from ? five : from) : to;
+      return (daysBetween(from, lowEnd) * type.days + daysBetween(lowEnd, to) * hi) / 365;
+    };
+    const earned = earnedIn(base, day);
     const used = sum(taken.filter((l) => l.start_date >= base)), wait = sum(pending.filter((l) => l.start_date >= base));
     const balance = (op ? op.days : 0) + earned - used;
-    return { known: true, per: 'YEAR', yearly: yearsOn(start, day) >= 5 ? type.days_after5 ?? type.days : type.days, opening: op ? op.days : 0, since: base, earned: Math.round(earned * 100) / 100, used, pending: wait, balance: Math.round(balance * 100) / 100, available: Math.round((balance - wait) * 100) / 100 };
+    // year by year: what is above the limit at the end of a service year is set apart; leave granted beyond the rest uses it up
+    const cap = carryMax(db, type);
+    let usable = op ? op.days : 0, apart = 0, at = base;
+    const step = (to, last) => {
+      usable += earnedIn(at, to) - sum(taken.filter((l) => l.start_date >= at && (last || l.start_date < to)));
+      if (usable < 0 && apart > 0) { const n = Math.min(apart, -usable); apart -= n; usable += n; }
+      at = to;
+    };
+    if (start && cap != null) {
+      for (let y = addDays(serviceYear(start, base)[1], 1); y <= day; y = addDays(serviceYear(start, y)[1], 1)) {
+        step(y, false);
+        if (usable > cap) { apart += usable - cap; usable = cap; }
+      }
+    }
+    step(day, true);
+    return { known: true, per: 'YEAR', yearly: yearsOn(start, day) >= 5 ? type.days_after5 ?? type.days : type.days, opening: op ? op.days : 0, since: base, earned: Math.round(earned * 100) / 100, used, pending: wait, balance: Math.round(balance * 100) / 100, available: Math.round((usable - wait) * 100) / 100,
+      over_carry: Math.round(apart * 100) / 100, carry_max: cap };
   }
   if (type.pay === 'SICK') {
     if (!start) return { known: false, note: 'The start date is not in the file yet' };
@@ -502,7 +524,7 @@ function sickTiers(db, sid, req) {
   eachDay(req.start_date, req.end_date).forEach((d, i) => { const n = before + i + 1; out[d] = n <= 30 ? 'FULL' : n <= 90 ? 'P75' : 'UNPAID'; });
   return out;
 }
-function validateLeave(db, sid, data, excludeId) {
+function validateLeave(db, sid, data, excludeId, byHr = false) {
   const type = db.prepare('SELECT * FROM hr_leave_types WHERE id=?').get(data.type_id);
   if (!type || !type.active) throw bad('Choose a leave type');
   const p = profileOf(db, sid);
@@ -513,7 +535,10 @@ function validateLeave(db, sid, data, excludeId) {
     .map((r) => ({ id: r.id, ...J(r.data, {}) })).find((l) => l.id !== excludeId && l.start_date <= data.end_date && l.end_date >= data.start_date);
   if (clash) throw conflict(`These dates overlap leave already asked for (#${clash.id}, ${clash.start_date} to ${clash.end_date})`);
   const bal = balanceOf(db, sid, type, data.start_date, excludeId);
-  if (type.per === 'YEAR' && type.pay !== 'SICK' && bal.known && data.days > bal.available + 0.0001) throw bad(`Only ${bal.available} days of ${type.name.toLowerCase()} are available on ${data.start_date}`);
+  if (type.per === 'YEAR' && type.pay !== 'SICK' && bal.known) {
+    const most = byHr ? Math.round((bal.available + bal.over_carry) * 100) / 100 : bal.available; // HR can grant the days above the carry-over limit
+    if (data.days > most + 0.0001) throw bad(`Only ${most} days of ${type.name.toLowerCase()} are available on ${data.start_date}${!byHr && bal.over_carry ? `. ${bal.over_carry} more are above the carry-over limit: ask HR` : ''}`);
+  }
   if (type.pay === 'SICK' && bal.known && data.days > bal.available) throw bad(`Only ${bal.available} days of sick leave are left in this service year`);
   if (type.per === 'ONCE' && bal.used_before) throw bad(`${type.name} can be taken once`);
   if ((type.per === 'EVENT' || type.per === 'ONCE') && type.days && data.days > type.days) throw bad(`${type.name} is at most ${type.days} days`);
@@ -541,13 +566,14 @@ function askLeave(db, user, body) {
   }
   if (type.needs_doc && !doc && type.pay === 'SICK') throw bad('Attach the medical report');
   const data = { type_id: type.id, type_code: type.code, type_name: type.name, start_date: from, end_date: to, days, doc, doc_needed: !!type.needs_doc };
-  validateLeave(db, sid, data, null);
+  validateLeave(db, sid, data, null, isHr(user) && staffOf(db, user) !== sid);
   if (from < today()) assertMonthOpen(db, from);
   const reason = txt(body.reason, 'Note', 300);
   const rid = H.newRequest(db, user, 'LEAVE', sid, data, reason);
   return { id: rid, days, warning: staffingWarning(db, sid, from, to) };
 }
-function checkLeave(db, sid, data, rid) { validateLeave(db, sid, data, rid); }
+// at HR's approval
+function checkLeave(db, sid, data, rid) { validateLeave(db, sid, data, rid, true); }
 // Is the branch left with fewer people than it needs on any of these days?
 function staffingWarning(db, sid, from, to) {
   const s = staffRow(db, sid);

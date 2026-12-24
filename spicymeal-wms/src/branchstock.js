@@ -124,6 +124,9 @@ function wasteReport(db, user, { from, to } = {}) {
   const f = from ? S.reqDate(from, 'from') : t.slice(0, 8) + '01';
   if (f > t) throw bad('"From" date must be on or before "To" date');
   const rows = listWaste(db, user, { from: f, to: t }, { all: true });
+  // at the cost the books use, so this report and the profit and loss agree when a cost price was entered or changed later
+  const cost = require('./ledger').internal.bookCost(db), item = new Map(db.prepare('SELECT id, item_code FROM items').all().map((i) => [i.item_code, i.id]));
+  for (const r of rows) r.unit_cost_h = cost(item.get(r.item_code), r.waste_date);
   const group = (key, label) => {
     const m = new Map();
     for (const r of rows) {
