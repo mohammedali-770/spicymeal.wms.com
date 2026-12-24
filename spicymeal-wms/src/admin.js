@@ -155,7 +155,7 @@ function updateBranch(db, admin, branchId, body) {
 
 // ───────────────────────── items ─────────────────────────
 function listItems(db) {
-  return db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.category, i.unit, i.active, i.orderable, i.barcode, i.warehouse_id, w.name AS source_name, w.code AS source_code
+  return db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.category, i.unit, i.active, i.orderable, i.barcode, i.photo, i.warehouse_id, w.name AS source_name, w.code AS source_code
     FROM items i JOIN warehouses w ON w.id=i.warehouse_id ORDER BY i.warehouse_id, i.active DESC, i.sort_order`).all();
 }
 
