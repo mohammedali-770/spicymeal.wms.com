@@ -233,8 +233,8 @@ export function SmaHealthTab() {
     <Stats>
       <Stat value={s ? state(s.overall_state) : '—'} label={t('Overall')} />
       <Stat value={s ? smaN(s.critical_attention_count) : '—'} label={t('Urgent')} />
-      <Stat value={smaN(d.incidents.length)} label={t('Order problems')} />
-      <Stat value={smaN(d.alerts.length)} label={t('Open alerts')} />
+      <Stat value={d.incidents_error ? '—' : smaN(d.incidents.length)} label={t('Order problems')} />
+      <Stat value={d.alerts_error ? '—' : smaN(d.alerts.length)} label={t('Open alerts')} />
     </Stats>
     {s?.attention.length ? <Card title={t('Needs attention')}>
       {s.attention.map((a, i) => <Line key={i} label={`${part(a.subsystem)} · ${smaCode(a.code)}`} value={`${t(a.severity === 'critical' ? 'Urgent' : 'Warning')} · ${smaN(a.count)}`} />)}
@@ -242,7 +242,9 @@ export function SmaHealthTab() {
     {s ? <Card title={t('Parts of the app')}>{s.systems.map((x) => <Line key={x.id} label={part(x.id)} value={state(x.state)} />)}</Card> : null}
     {d.incidents.length ? <Card title={t('Order problems')}>
       {d.incidents.map((i) => <Line key={i.id} label={`${smaCode(i.rule_code)}${i.order_number ? ` · ${i.order_number}` : ''}`} value={t(i.status === 'acknowledged' ? 'Someone is on it' : 'Open')} />)}
-    </Card> : <Empty icon="checkmark-circle-outline" text={t('No order problems.')} />}
+    </Card> : d.incidents_error ? null : <Empty icon="checkmark-circle-outline" text={t('No order problems.')} />}
+    {[d.summary_error, d.incidents_error, d.alerts_error].some(Boolean)
+      ? <T size="xs" muted>{t('The app did not give this part')}: {[d.summary_error, d.incidents_error, d.alerts_error].filter(Boolean).join(' · ')}</T> : null}
     <T size="xs" muted>{t('To act on a problem, open App Health on the website.')}</T>
   </>;
 }

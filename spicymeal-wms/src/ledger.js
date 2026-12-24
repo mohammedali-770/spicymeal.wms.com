@@ -212,7 +212,7 @@ function costBook(db) {
     const l = byItem.get(r.item_id);
     if (l.length && l[l.length - 1].d === r.effective_from) l[l.length - 1].c = r.unit_cost_h; else l.push({ d: r.effective_from, c: r.unit_cost_h });
   }
-  const lastPrice = new Map(db.prepare(`SELECT ri.item_id, ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+  const lastPrice = new Map(db.prepare(`SELECT ri.item_id, ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
     WHERE ri.unit_cost_h IS NOT NULL ORDER BY r.received_date, ri.id`).all().map((r) => [r.item_id, r.unit_cost_h]));
   const missing = new Set(), fallback = new Set();
   const at = (item, d) => {
@@ -270,7 +270,7 @@ function buildStock(ctx) {
   // supplier deliveries: stock at cost price, the supplier owed the invoice price, the difference is a price difference
   const rec = new Map();
   for (const r of db.prepare(`SELECT r.id, r.received_date d, r.supplier_id, r.warehouse_id, r.invoice_no, s.supplier_name, ri.item_id, ri.quantity, ri.unit_cost_h
-      FROM supplier_receipts r JOIN supplier_receipt_items ri ON ri.receipt_id=r.id JOIN suppliers s ON s.id=r.supplier_id ORDER BY r.id, ri.id`).all()) {
+      FROM supplier_receipts r JOIN supplier_receipt_items ri ON ri.receipt_id=r.id JOIN suppliers s ON s.id=r.supplier_id WHERE r.cancelled_at IS NULL ORDER BY r.id, ri.id`).all()) {
     if (!rec.has(r.id)) rec.set(r.id, { ...r, std: 0, price: 0, unpriced: 0 });
     const x = rec.get(r.id), c = cost.at(r.item_id, r.d);
     x.std += r.quantity * c;
@@ -355,7 +355,7 @@ function buildStock(ctx) {
 
   // factory production: what went in and what came out, at cost price; the gap is a production difference
   const pb = new Map();
-  for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id').all()) {
+  for (const r of db.prepare('SELECT b.id, b.warehouse_id w, b.production_date d, l.item_id, l.direction, l.quantity q FROM production_batches b JOIN production_lines l ON l.batch_id=b.id WHERE b.cancelled_at IS NULL').all()) {
     if (!pb.has(r.id)) pb.set(r.id, { id: r.id, w: r.w, d: r.d, v: 0 });
     pb.get(r.id).v += r.direction * r.q * cost.at(r.item_id, r.d);
     ctx.moves.push([r.item_id, r.d, r.direction * r.q]);
@@ -392,7 +392,7 @@ const isOpeningReason = (s) => /^\s*(opening|رصيد افتتاحي)/i.test(Str
 function startMonth(db) {
   const set = meta(db, 'gl.start_month');
   if (set && isMonth(set)) return set;
-  const r = db.prepare(`SELECT MIN(d) d FROM (SELECT MIN(received_date) d FROM supplier_receipts UNION ALL SELECT MIN(order_date) FROM orders WHERE status<>'DRAFT'
+  const r = db.prepare(`SELECT MIN(d) d FROM (SELECT MIN(received_date) d FROM supplier_receipts WHERE cancelled_at IS NULL UNION ALL SELECT MIN(order_date) FROM orders WHERE status<>'DRAFT'
     UNION ALL SELECT MIN(count_date) FROM stock_counts UNION ALL SELECT MIN(count_date) FROM branch_counts UNION ALL SELECT MIN(due_date) FROM payment_occurrences)`).get();
   return r?.d ? r.d.slice(0, 7) : today().slice(0, 7);
 }
@@ -402,7 +402,7 @@ function buildBranches(ctx) {
   const bname = new Map(db.prepare('SELECT id, branch_name FROM branches').all().map((r) => [r.id, r.branch_name]));
   // waste at branches: taken out of food cost into waste, per branch per day
   const bw = new Map();
-  for (const r of db.prepare('SELECT branch_id b, waste_date d, item_id, quantity q FROM branch_waste').all()) {
+  for (const r of db.prepare('SELECT branch_id b, waste_date d, item_id, quantity q FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id)').all()) {
     const k = `${r.b}:${r.d}`;
     if (!bw.has(k)) bw.set(k, { b: r.b, d: r.d, v: 0 });
     bw.get(k).v += r.q * cost.at(r.item_id, r.d);
@@ -518,7 +518,7 @@ function buildRecurring(ctx) {
 // bank lines that accounts booked to an account (bank charges, money in, transfers…)
 function buildBankLines(ctx) {
   const { db } = ctx;
-  for (const r of db.prepare(`SELECT g.line_id, g.kind, g.account_id, g.note, l.account_id bank_id, l.txn_date, l.direction, l.amount_h, l.code, l.description
+  for (const r of db.prepare(`SELECT g.line_id, g.kind, g.account_id, g.note, l.account_id bank_id, l.txn_date, l.direction, l.amount_h - ${TIED_SQL} AS amount_h, l.code, l.description
       FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.kind='ACCOUNT' AND l.void_at IS NULL`).all()) {
     const bank = ctx.acc(`BANK:${r.bank_id}`), out = r.direction === 'DEBIT';
     ctx.add({ source: `BL:${r.line_id}`, date: r.txn_date, ref: r.code, memo: `Bank: ${r.description}${r.note ? ` — ${r.note}` : ''}`,
@@ -894,16 +894,18 @@ function setMapping(db, user, body) {
 // ───────────────────────── bank lines into the books ─────────────────────────
 // A bank line not matched to a recurring payment is booked by accounts: to an account (charges, money in, a transfer),
 // as the payment of a payment request (already in the books), or left out with a reason. Rules book lines automatically.
+// A line can be tied in part (money received from a customer, or a due payment): only the part that is left is booked here.
+const TIED_SQL = `(COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL),0)
+    + COALESCE((SELECT SUM(r.amount_h) FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED'),0))`;
 function unbookedLines(db, user, { account_id, from, to } = {}) {
   readOnly(user);
-  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)',
-    "NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')"], p = [];
+  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)', `l.amount_h > ${TIED_SQL}`], p = [];
   if (account_id) { w.push('l.account_id=?'); p.push(id(account_id, 'bank account')); }
   if (from) { w.push('l.txn_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('l.txn_date<=?'); p.push(reqDate(to, 'to')); }
-  const lines = db.prepare(`SELECT l.id, l.code, l.account_id, a.name AS account_name, l.txn_date, l.description, l.amount_h, l.direction, l.reference, l.aside_reason
+  const lines = db.prepare(`SELECT l.id, l.code, l.account_id, a.name AS account_name, l.txn_date, l.description, l.amount_h - ${TIED_SQL} AS amount_h, l.amount_h AS full_h, l.direction, l.reference, l.aside_reason
     FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id WHERE ${w.join(' AND ')} ORDER BY l.txn_date, l.id LIMIT 1000`).all(...p);
-  const booked = db.prepare(`SELECT g.*, l.code, l.txn_date, l.description, l.amount_h, l.direction, a.code AS acc_code, a.name_en, a.name_ar, pr.number AS pr_number, u.name AS by_name
+  const booked = db.prepare(`SELECT g.*, l.code, l.txn_date, l.description, CASE WHEN g.kind='REQUEST' THEN l.amount_h ELSE l.amount_h - ${TIED_SQL} END AS amount_h, l.direction, a.code AS acc_code, a.name_en, a.name_ar, pr.number AS pr_number, u.name AS by_name
     FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id LEFT JOIN gl_accounts a ON a.id=g.account_id LEFT JOIN payment_requests pr ON pr.id=g.pr_id LEFT JOIN users u ON u.id=g.by_user
     ORDER BY g.at DESC LIMIT 200`).all();
   const rules = db.prepare('SELECT r.*, a.code AS acc_code, a.name_en, a.name_ar FROM gl_bank_rules r JOIN gl_accounts a ON a.id=r.account_id ORDER BY r.id').all();
@@ -917,8 +919,9 @@ function bookLine(db, user, lineId, body, rule = null) {
   return db.tx(() => {
     const l = db.prepare('SELECT * FROM bank_lines WHERE id=?').get(id(lineId, 'bank line'));
     if (!l || l.void_at) throw notFound('Bank line not found');
-    if (db.prepare('SELECT 1 FROM bank_matches WHERE line_id=? AND undone_at IS NULL').get(l.id)) throw conflict('This line is matched to a recurring payment, which is already in the books');
-    if (db.prepare("SELECT 1 FROM cust_receipts WHERE bank_line_id=? AND status='POSTED'").get(l.id)) throw conflict('This line is matched to money received from a customer, which is already in the books');
+    const tied = db.prepare(`SELECT ${TIED_SQL} AS h FROM bank_lines l WHERE l.id=?`).get(l.id).h;
+    if (tied >= l.amount_h) throw conflict(l.direction === 'CREDIT' ? 'This line is matched to money received from a customer, which is already in the books' : 'This line is matched to a recurring payment, which is already in the books');
+    if (tied && kind === 'REQUEST') throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This line is already booked');
     S.assertOpen(db, l.txn_date);
     let accountId = null, prId = null;
@@ -973,7 +976,8 @@ function saveRule(db, user, ruleId, body) {
     return { booked: applyRules(db, user) };
   });
 }
-// Books every waiting line a rule fits (lines in closed months are left for accounts).
+// Books every waiting line a rule fits (not what is left of a partly matched line: a person decides on that;
+// lines in closed months are left for accounts).
 function applyRules(db, user = null) {
   const rules = db.prepare('SELECT * FROM gl_bank_rules WHERE active=1 ORDER BY id').all();
   if (!rules.length) return 0;
@@ -993,6 +997,6 @@ module.exports = {
   ensureChart, sync, accountFor, TYPES, GROUPS, TEMPLATE, DEBIT_NORMAL, FA_CATS,
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
-  unbookedLines, bookLine, unbookLine, saveRule, applyRules,
+  TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules,
   internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

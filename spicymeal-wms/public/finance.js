@@ -20,7 +20,7 @@ function wireExport(main, fileName, sheetsFn) {
   if (p) p.onclick = () => window.print();
 }
 const acctLabel = (a) => [a.bank, a.iban].filter(Boolean).join(' · ');
-const INV_STATE = { INCOMPLETE: ['Needs details', 'b-DRAFT'], TO_CHECK: ['To check', 'b-SUBMITTED'], MATCHED: ['Checked', 'b-ACCEPTED'], IN_REQUEST: ['In payment request', 'b-DISPATCHED'], PAID: ['Paid', 'b-RECEIVED'] };
+const INV_STATE = { INCOMPLETE: ['Needs details', 'b-DRAFT'], TO_CHECK: ['To check', 'b-SUBMITTED'], MATCHED: ['Checked', 'b-ACCEPTED'], IN_REQUEST: ['In payment request', 'b-DISPATCHED'], PAID: ['Paid', 'b-RECEIVED'], CANCELLED: ['Cancelled', 'b-REJECTED'] };
 const invBadge = (s) => `<span class="badge ${INV_STATE[s]?.[1] || ''}">${INV_STATE[s]?.[0] || esc(s)}</span>`;
 const PR_STATE = { SUBMITTED: ['Waiting for CFO', 'b-SUBMITTED'], APPROVED: ['Approved — to pay', 'b-ACCEPTED'], PAID: ['Paid', 'b-RECEIVED'], REJECTED: ['Returned', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-DRAFT'] };
 const prBadge = (s) => `<span class="badge ${PR_STATE[s]?.[1] || ''}">${PR_STATE[s]?.[0] || esc(s)}</span>`;
@@ -282,7 +282,7 @@ async function Invoices(main, _p, query) {
   const t = state.me.today;
   const f = { from: query.from || addDays(t, -60), to: query.to || t, supplier_id: query.supplier_id || '', source: query.source || '', status: query.status || '' };
   const r = await GET('/api/finance/invoices?' + qs(f));
-  const stOpts = [['', 'All'], ['INCOMPLETE,TO_CHECK', 'Needs checking'], ['INCOMPLETE', 'Needs details'], ['TO_CHECK', 'To check'], ['MATCHED', 'Checked'], ['IN_REQUEST', 'In payment request'], ['PAID', 'Paid']];
+  const stOpts = [['', 'All'], ['INCOMPLETE,TO_CHECK', 'Needs checking'], ['INCOMPLETE', 'Needs details'], ['TO_CHECK', 'To check'], ['MATCHED', 'Checked'], ['IN_REQUEST', 'In payment request'], ['PAID', 'Paid'], ['CANCELLED', 'Cancelled']];
   main.innerHTML = head('Supplier Invoices', 'Goods received from suppliers — add the invoice number and prices, then check them against the invoice', exportBtns(false)) + `<div class="stack">
     ${filterForm('if', `<label class="f">From<input class="input" type="date" name="from" value="${f.from}"></label><label class="f">To<input class="input" type="date" name="to" value="${f.to}"></label>
       <label class="f">Supplier<select class="input" name="supplier_id">${opt('', 'All', f.supplier_id)}${sups.map((s) => opt(s.id, s.supplier_name, f.supplier_id)).join('')}</select></label>${srcSelect(srcs, f.source, 'All')}
@@ -323,8 +323,9 @@ const USE_KIND = { INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill',
 const sameNumber = (list, cls = 'note warn') => (list?.length ? `<div class="${cls}"><b>The same invoice number is also recorded here:</b> ${list.map((u) => `<a href="#/${u.href}"><span>${USE_KIND[u.kind]}</span> <span data-noi18n>${fmtDate(u.date)}</span></a>`).join(' · ')}. <span>Check that it is not paid twice.</span></div>` : '');
 async function InvoiceDetail(main, { id }) {
   const r = await GET('/api/finance/invoices/' + id);
-  const state_ = r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
-  const editable = isAcc() && !r.matched_at && !r.request_status;
+  const state_ = r.cancelled_at ? 'CANCELLED' : r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
+  const editable = isAcc() && !r.matched_at && !r.request_status && !r.cancelled_at;
+  const canFix = (isAcc() || isCfo()) && !r.matched_at && !r.request_status && !r.cancelled_at;
   main.innerHTML = head(`Receipt #${r.id} · ${esc(r.supplier_name)}`, `${fmtDate(r.received_date)} · received by ${esc(r.received_by_name)} · ${srcTag(r.source_code, r.source_name)}`,
     '<a class="btn" href="#/invoices" data-back>Back</a>') + `<div class="stack">
     <div class="card card-b summary"><div><div class="k">Status</div><div class="v">${invBadge(state_)}</div></div>
@@ -332,9 +333,13 @@ async function InvoiceDetail(main, { id }) {
       <div><div class="k">Amount (SAR)</div><div class="v" id="tot">${sar(r.total_h)}</div></div>
       ${r.request_number ? `<div><div class="k">Payment request</div><div class="v"><a href="#/requests/${r.request_id}">${esc(r.request_number)}</a></div></div>` : ''}
       ${r.matched_at ? `<div><div class="k">Checked</div><div class="v" style="font-size:14px">${esc(r.matched_by_name)} · ${fmtTime(r.matched_at)}${r.match_note ? `<div class="muted">${esc(r.match_note)}</div>` : ''}</div></div>` : ''}</div>
+    ${r.cancelled_at ? `<div class="note bad"><b>This delivery was cancelled.</b> <span>Its stock was taken back and it counts in no report.</span> <span data-noi18n>${esc(r.cancelled_by_name || '')} · ${fmtTime(r.cancelled_at)} · ${esc(r.cancel_reason || '')}</span></div>` : ''}
     ${r.notes ? `<div class="note">Receiving note: ${esc(r.notes)}</div>` : ''}
     ${sameNumber(r.same_number)}
+    ${canFix ? `<div class="card card-b row"><div class="grow"><b>Entered by mistake?</b><div class="muted">Correct a quantity, or cancel the delivery. Stock, the purchase order and the books follow.</div></div>
+      <button class="btn" id="ifix">Correct quantities</button><button class="btn danger" id="icancel">Cancel this delivery</button></div>` : ''}
     ${poMatchCard(r.po_match)}
+    <div id="iai-out"></div>
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Code</th><th>Item</th><th>Unit</th><th class="num">Qty received</th><th class="num">Unit price</th><th class="num">Amount</th><th class="num">Cost price</th></tr></thead>
       <tbody>${r.lines.map((l) => `<tr data-item="${l.item_id}" data-q="${l.quantity}"><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td><td class="muted">${esc(l.unit || '')}</td><td class="num"><b>${l.quantity}</b></td>
@@ -342,10 +347,23 @@ async function InvoiceDetail(main, { id }) {
         <td class="num amt">${l.unit_cost_h == null ? '—' : sar(l.unit_cost_h * l.quantity)}</td>
         <td class="num muted">${sar(l.standard_cost_h)}${l.standard_cost_h != null && l.unit_cost_h != null && Math.abs(l.unit_cost_h - l.standard_cost_h) > l.standard_cost_h * 0.05 ? ' <span class="badge b-REORDER" title="More than 5% from cost price">≠</span>' : ''}</td></tr>`).join('')}</tbody>
       </table></div></div>
-    ${isAcc() ? `<div class="actionbar"><div class="grow" id="isum">${r.request_status ? `In ${esc(r.request_number)} — ${r.request_status === 'PAID' ? 'paid' : 'cancel or reject that request to change it'}` : r.matched_at ? 'Checked. Remove the check to edit.' : 'Enter the invoice number and every unit price, save, then mark as checked.'}</div>
-      ${editable ? '<button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
+    ${isAcc() && !r.cancelled_at ? `<div class="actionbar"><div class="grow" id="isum">${r.request_status ? `In ${esc(r.request_number)} — ${r.request_status === 'PAID' ? 'paid' : 'cancel or reject that request to change it'}` : r.matched_at ? 'Checked. Remove the check to edit.' : 'Enter the invoice number and every unit price, save, then mark as checked.'}</div>
+      ${editable ? '<button class="btn" id="iai" hidden>Read the supplier invoice (AI)</button><button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
       ${r.matched_at && !r.request_status ? '<button class="btn" id="iuncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=' + r.supplier_id + '">Add to payment request</a>' : ''}</div>` : ''}
   </div>`;
+  if (canFix) {
+    $('#ifix', main).onclick = async () => {
+      const done = await formModal({ title: 'Correct quantities', ok: 'Save the correction', note: '<p>Enter what really arrived. If an item never arrived, cancel the delivery and enter it again without it.</p>',
+        fields: [...r.lines.map((l) => ({ name: 'q' + l.item_id, label: `${l.item_code} · ${l.item_name}`, value: l.quantity, attrs: 'inputmode="numeric"' })), { name: 'reason', label: 'Why is it corrected?', full: true, required: true }],
+        save: (v) => api('POST', `/api/finance/invoices/${r.id}/correct`, { reason: v.reason, lines: r.lines.map((l) => ({ item_id: l.item_id, quantity: v['q' + l.item_id] })) }) });
+      if (done) { state.dirty = false; toast('Delivery corrected — stock updated'); router(); }
+    };
+    $('#icancel', main).onclick = async (e) => {
+      const reason = await modal({ title: 'Cancel this delivery?', body: '<p>Its stock is taken back and it leaves the supplier account and the books. This cannot be undone: a real delivery has to be entered again.</p>', ok: 'Cancel the delivery', okClass: 'danger', cancel: 'Keep', input: 'Why is it cancelled?' });
+      if (!reason) return;
+      await busy(e.target, async () => { await api('POST', `/api/finance/invoices/${r.id}/cancel`, { reason }); state.dirty = false; toast('Delivery cancelled — stock updated'); router(); });
+    };
+  }
   if (!editable) {
     const u = $('#iuncheck', main);
     if (u) u.onclick = (e) => busy(e.target, async () => { await api('POST', `/api/finance/invoices/${r.id}/check`, { matched: false }); toast('Check removed'); router(); });
@@ -372,6 +390,32 @@ async function InvoiceDetail(main, { id }) {
     state.dirty = false;
   };
   $('#isave', main).onclick = (e) => busy(e.target, async () => { await save(); toast('Saved'); router(); });
+  // With AI on, Claude reads the supplier's invoice (photo or PDF): the invoice number and each unit price are filled in
+  // for the accountant to check, and differences with what was received are listed. Nothing is saved until Save.
+  const aiBtn = $('#iai', main);
+  aiAvail().then((a) => { if (a.receipts && aiBtn.isConnected) aiBtn.hidden = false; });
+  aiBtn.onclick = () => busy(aiBtn, async () => {
+    const f = await aiPickFile();
+    if (!f) return;
+    const x = await api('POST', `/api/ai/read/invoice/${r.id}`, { data: f.data });
+    if (x.invoice_no) $('#invno', main).value = x.invoice_no;
+    for (const pr of x.prices) {
+      const tr = $(`tbody tr[data-item="${pr.item_id}"]`, main);
+      if (!tr) continue;
+      const inp = $('input.money', tr);
+      if (pr.unit_price !== '') { inp.value = pr.unit_price; inp.classList.add('ai-filled'); }
+    }
+    state.dirty = true; read();
+    const ours = r.lines.reduce((t, l) => t + (parseSar($(`tbody tr[data-item="${l.item_id}"] input.money`, main).value) || 0) * l.quantity, 0) / 100;
+    const notes = [];
+    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${esc(l.item_name)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
+    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${esc(m.item_name)}</span>: <span>not found on the invoice</span></li>`);
+    for (const e of x.extra) notes.push(`<li><span>On the invoice but not received</span>: <span data-noi18n>${esc(e.description)}${e.quantity != null ? ` × ${e.quantity}` : ''}${e.unit_price != null ? ` @ ${e.unit_price.toFixed(2)}` : ''}</span></li>`);
+    if (x.total_before_vat != null && Math.abs(x.total_before_vat - ours) > 0.05) notes.push(`<li><span>Invoice total before VAT</span> <b data-noi18n>${x.total_before_vat.toFixed(2)}</b>, <span>this receipt</span> <b data-noi18n>${ours.toFixed(2)}</b></li>`);
+    $('#iai-out', main).innerHTML = `<div class="note"><b>Filled by AI from the supplier invoice. Check every price before you save.</b>
+      ${x.supplier_name ? `<div class="muted"><span>Supplier on the invoice</span>: <span data-noi18n>${esc(x.supplier_name)}</span>${x.date ? ` · <span data-noi18n>${fmtDate(x.date)}</span>` : ''}</div>` : ''}
+      ${notes.length ? `<ul class="brief-list warn">${notes.join('')}</ul>` : '<div>The invoice matches what was received.</div>'}${aiDoubts(x.doubts)}</div>`;
+  });
   $('#icheck', main).onclick = async (e) => {
     const diff = r.po_match && r.po_match.issues;
     const note = await formModal({ title: 'Mark invoice as checked', ok: 'Mark as checked', note: diff ? '<p class="neg">This invoice differs from the purchase order. Say why it is accepted.</p>' : '<p>Confirm the supplier invoice matches the quantities received and the prices entered.</p>',
@@ -639,7 +683,7 @@ const ACTION_NAME = {
   CHANGE_REQUESTED: 'Change requested', CHANGE_WITHDRAWN: 'Change request withdrawn', COMPANY_UPDATED: 'Company details changed', COST_CENTERS_IMPORTED: 'Cost centers imported',
   COST_CENTER_CHANGED: 'Cost center changed', COST_CHANGED: 'Item costs changed', CUSTOMER_CREATED: 'Customer added', CUSTOMER_CREDIT: 'Credit note issued',
   CUSTOMER_INVOICE: 'Customer invoice issued', CUSTOMER_INVOICE_CANCELLED: 'Customer invoice cancelled', CUSTOMER_RECEIPT: 'Money received from a customer',
-  CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
+  CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
   SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
