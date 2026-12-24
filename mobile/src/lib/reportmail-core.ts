@@ -29,7 +29,7 @@ export interface RmOverview { can: { admin: boolean }; mailbox: RmBox | null; me
 export const RM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const RM_EVERY: [Every, string][] = [['DAY', 'Every day'], ['WEEK', 'Every week'], ['MONTH', 'Every month']];
 export const RM_STATUS: Record<string, [string, Tone]> = { SENT: ['Sent', 'ok'], QUEUED: ['Waiting', 'plain'], SENDING: ['Waiting', 'plain'], SKIPPED: ['Skipped', 'plain'], FAILED: ['Failed', 'bad'] };
-export const RM_WHY: Record<string, string> = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not get this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive' };
+export const RM_WHY: Record<string, string> = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not get this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive', STOPPED: 'Sending stopped before it was confirmed, so it may have arrived' };
 
 export const rmHour = (h: number) => `${String(h).padStart(2, '0')}:00`;
 export const rmReportName = (d: Pick<RmOverview, 'reports'>, id: string, lang: string) => { const r = d.reports.find((x) => x.id === id); return r ? (lang === 'ar' ? r.name_ar : r.name_en) : id; };

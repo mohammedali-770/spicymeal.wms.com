@@ -6980,6 +6980,7 @@ const AR: Record<string, string> = {
   'No longer uses the ERP': 'لم يعد يستخدم النظام',
   'May not get this report': 'لا يُسمح له بهذا التقرير',
   'The schedule was paused, changed or removed': 'أُوقف موعد الإرسال أو عُدّل أو أُزيل',
+  'Sending stopped before it was confirmed, so it may have arrived': 'توقف الإرسال قبل تأكيده، فقد يكون وصل',
   'Waiting for the last day of sales to arrive': 'بانتظار وصول مبيعات آخر يوم',
   'Every day at {hour}': 'كل يوم الساعة {hour}',
   'Every {day} at {hour}': 'كل {day} الساعة {hour}',

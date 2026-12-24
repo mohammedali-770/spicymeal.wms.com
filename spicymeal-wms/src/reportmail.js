@@ -238,8 +238,15 @@ function tellFailed(db, x, s) {
 async function tick(db, nowMs = Date.now(), { budgetMs = 25e3 } = {}) {
   const started = Date.now(), t = new Date(nowMs).toISOString();
   let done = enqueue(db, nowMs);
-  // a server that stopped in the middle of a send: tried again
-  db.prepare("UPDATE report_sends SET status='QUEUED' WHERE status='SENDING' AND next_try_at<=?").run(new Date(nowMs - STUCK_MIN * 60e3).toISOString());
+  // a server that stopped in the middle of a send: tried again, but no more often than a refused email
+  const stuck = new Date(nowMs - STUCK_MIN * 60e3).toISOString();
+  for (const x of db.prepare("SELECT * FROM report_sends WHERE status='SENDING' AND next_try_at<=? AND tries>=?").all(stuck, TRIES)) {
+    if (!db.prepare("UPDATE report_sends SET status='FAILED' WHERE id=? AND status='SENDING'").run(x.id).changes) continue;   // another server closed it
+    const p = person(db, x.user_id);
+    finish(db, x, 'FAILED', 'STOPPED', p ? addressOf(p) : null);
+    tellFailed(db, x, db.prepare('SELECT * FROM report_schedules WHERE id=?').get(x.schedule_id));
+  }
+  db.prepare("UPDATE report_sends SET status='QUEUED' WHERE status='SENDING' AND next_try_at<=?").run(stuck);
   for (const x of db.prepare("SELECT * FROM report_sends WHERE status='QUEUED' AND next_try_at<=? ORDER BY next_try_at, id LIMIT ?").all(t, PER_TICK)) {
     if (Date.now() - started > budgetMs) break;
     if (!db.prepare("UPDATE report_sends SET status='SENDING', tries=tries+1, next_try_at=? WHERE id=? AND status='QUEUED'").run(t, x.id).changes) continue;   // another server took it

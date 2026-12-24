@@ -120,6 +120,28 @@ test('scheduled reports: a refused email is tried three times, then the administ
   assert.equal(host.sent.length, 0);
 });
 
+test('scheduled reports: a send that keeps stopping the server is given up after three tries, and told once', async () => {
+  const { db, host, admin, cfo } = await setup();
+  RM.save(db, cfo, null, { ...WASTE, people: [cfo.id] }, NOW);
+  const stop = (tries, at) => db.prepare("UPDATE report_sends SET status='SENDING', tries=?, next_try_at=?").run(tries, new Date(at).toISOString());
+  Object.assign(ML.internal.drivers, fakeHost({ password: 'changed' }).drivers);
+  await RM.tick(db, NOW + HOUR);
+  stop(2, NOW + HOUR);
+  await RM.tick(db, NOW + HOUR + 5 * 60e3);
+  assert.equal(sends(db)[0].status, 'SENDING', 'another server may still be sending it');
+  stop(3, NOW + HOUR);
+  Object.assign(ML.internal.drivers, host.drivers);
+  await RM.tick(db, NOW + HOUR + 11 * 60e3);
+  await RM.tick(db, NOW + HOUR + 30 * 60e3);
+  assert.deepEqual(sends(db).map((x) => [x.status, x.tries, x.reason, x.email]), [['FAILED', 3, 'STOPPED', 'test.cfo@example.com']]);
+  assert.equal(host.sent.length, 0);
+  assert.deepEqual(db.prepare("SELECT user_id FROM notifications WHERE title LIKE 'A scheduled report was not sent%' ORDER BY user_id").all().map((n) => n.user_id), [admin.id, cfo.id].sort((a, b) => a - b));
+  // stopped earlier than that: it is tried again
+  stop(1, NOW + HOUR);
+  await RM.tick(db, NOW + HOUR + 45 * 60e3);
+  assert.deepEqual([sends(db)[0].status, host.sent.length], ['SENT', 1]);
+});
+
 test('scheduled reports: a sales report waits for the night’s sales, up to six hours', async () => {
   const { db, cfo } = await setup();
   RM.save(db, cfo, null, { ...WASTE, report: 'sales-branches', people: [cfo.id] }, NOW);

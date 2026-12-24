@@ -7,7 +7,7 @@
 const RM_TABS = [['schedules', 'Email schedules'], ['sent', 'Sent'], ['addresses', 'Email addresses']];
 const RM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const RM_STATUS = { SENT: ['Sent', 'b-DONE'], QUEUED: ['Waiting', ''], SENDING: ['Waiting', ''], SKIPPED: ['Skipped', ''], FAILED: ['Failed', 'b-REJECTED'] };
-const RM_WHY = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not get this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive' };
+const RM_WHY = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not get this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive', STOPPED: 'Sending stopped before it was confirmed, so it may have arrived' };
 const rmMay = () => ['ADMIN', 'CFO'].includes(state.me?.role);
 /** The button on a report's own page. */
 const mailButton = (report) => (rmMay() ? `<a class="btn no-print" href="#/report-mail?new=${report}">Schedule by email</a>` : '');
