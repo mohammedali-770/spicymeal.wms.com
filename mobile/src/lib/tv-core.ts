@@ -457,9 +457,26 @@ export class TvEngine {
       this.drop('item');
       this.uris.clear(); this.bad.clear(); this.ready = null; this.showing = null; this.pid = undefined;
       await this.d.files.tidy([]);
-      this.show({ kind: 'idle', why: 'loading', screen: this.s.feed?.screen ?? null, done: 0, total: 0 });
+      if (this.s.feed) this.waitWith(this.s.feed, 0, 0); else this.show({ kind: 'idle', why: 'loading', screen: null, done: 0, total: 0 });
     }
     return this.loadFeed(true);
+  }
+
+  // An urgent message in words, when it is time for one: shown, and true.
+  private words(f: TvFeed): boolean {
+    const u = urgentNow(f, this.clock());
+    if (!u || u.playlist) return false;
+    const v = this.view; const title = u.title || ''; const body = u.body || ''; const rotate = f.screen.rotate || 0;
+    if (!(v.kind === 'text' && v.id === u.id && v.title === title && v.body === body && v.rotate === rotate)) this.show({ kind: 'text', id: u.id, title, body, rotate, screen: f.screen });
+    return true;
+  }
+  // Files are still to come: the screen says so, but in its closed hours it stays black, and an urgent message in words
+  // needs no file. While nothing can play yet this is looked at again now and then, for the hours may begin or end, and
+  // the message with them, before the files are there.
+  private waitWith(feed: TvFeed, done: number, total: number) {
+    const why = closedNow(feed, this.clock()) ? 'closed' : 'loading';
+    if (!this.words(feed) && (why === 'loading' || !(this.view.kind === 'idle' && this.view.why === 'closed'))) this.show({ kind: 'idle', why, screen: feed.screen, done, total });
+    if (!this.ready) this.at('item', 15e3, () => { if (!this.ready && !this.off) this.waitWith(feed, done, total); });
   }
 
   // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
@@ -484,8 +501,8 @@ export class TvEngine {
       }
       this.want = { ready: all.length - missing.length, total: all.length };
       if (missing.length && token) {
-        const quiet = this.view.kind === 'playing' || this.view.kind === 'text' || (this.view.kind === 'idle' && this.view.why === 'closed'); // closed hours stay black, and an urgent text stays, while files come
-        const progress = (done: number) => { if (!quiet && !this.off) this.show({ kind: 'idle', why: 'loading', screen: feed.screen, done, total: missing.length }); };
+        const quiet = !!this.ready && (this.view.kind === 'playing' || this.view.kind === 'text' || (this.view.kind === 'idle' && this.view.why === 'closed')); // closed hours stay black, and an urgent text stays, while files come
+        const progress = (done: number) => { if (!quiet && !this.off) this.waitWith(feed, done, missing.length); };
         progress(0);
         let links: TvLinks | null = null;
         for (let i = 0; i < missing.length; i += 1) {
@@ -535,14 +552,8 @@ export class TvEngine {
       if (!(this.view.kind === 'idle' && this.view.why === 'closed')) this.show({ kind: 'idle', why: 'closed', screen: f.screen, done: 0, total: 0 });
       return this.at('item', 15e3, () => this.next());
     }
-    // an urgent message in words: it stays until its end time (the look every few seconds notices that)
-    const u = urgentNow(f, this.clock());
-    if (u && !u.playlist) {
-      this.showing = null;
-      const v = this.view; const title = u.title || ''; const body = u.body || ''; const rotate = f.screen.rotate || 0;
-      if (!(v.kind === 'text' && v.id === u.id && v.title === title && v.body === body && v.rotate === rotate)) this.show({ kind: 'text', id: u.id, title, body, rotate, screen: f.screen });
-      return this.at('item', 15e3, () => this.next());
-    }
+    // it stays until its end time (the look every few seconds notices that)
+    if (this.words(f)) { this.showing = null; return this.at('item', 15e3, () => this.next()); }
     const pl = pid ? f.playlists[pid] : null;
     if (!pl || !pl.items.length) {
       this.showing = null;
