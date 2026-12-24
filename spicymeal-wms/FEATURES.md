@@ -208,7 +208,8 @@ Each person has their own login and sees only the applications and screens their
   and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
-- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
+- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text. Staff records, performance reviews
+  and written warnings are kept but not shown there.
 
 **The books (general ledger)**
 
@@ -630,7 +631,8 @@ Marketing → Menu Screens.
   and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
-  a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  a check of the last 3 days against LazyWait's own daily totals, a second read of any branch-day that no longer matches them
+  (a refund or void recorded days after the sale), the menu, then the alerts.
   On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
   (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
@@ -693,8 +695,10 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
 - **Selling offline.** The iPad keeps its shifts and orders and sends them in batches. Each has the id the iPad gave it, so
   a batch sent twice is stored once, and a receipt number (till letter + number) is never used twice. Every order is checked:
   lines add up, VAT is 15/115 of the VAT-inclusive total, payments (cash, card, other, split) add up to the total. A wrong
-  order is refused on its own and the rest of the batch is kept. An order can only move from Paid to Voided or Refunded, with
-  a reason; sales are never deleted.
+  order is refused on its own and the rest of the batch is kept. A discount is checked the way the till checks it: never more
+  than its rule gives on the order, the minimum spend reached, valid on the sale's day and open to the branch. An order can
+  only move from Paid to Voided or Refunded, with a reason, and only on the sale's business day (04:00 to 04:00) as the till
+  recorded it; an older sale is undone by the office. Sales are never deleted.
 - **Cashiers.** The administrator or the CFO adds each cashier of a branch; the server makes a 4-digit PIN (never a weak
   one like 1234 or 5555, and never the same as another active cashier of that branch) and shows it once. On the iPad the
   cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every order, void and shift
@@ -898,11 +902,32 @@ built in steps.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
   counting stock, and (up to 15) stock used more than 10% above what its sales explain. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
   warehouse or factory that rejected them, with the person's name.
+  Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.
+- **Branch Checklists** (`#/checklists`; website and phone app). The ERP's own daily checklists for the branches:
+  opening, closing, cleaning, food safety or any other.
+  - **The administrator writes the lists** (website): name in English and Arabic, kind, the days of the week, all
+    branches or chosen ones, and the lines. A line is a tick or a measured number with a lowest and highest value
+    allowed, and may need a photo. A list is due from the day it is written; a line taken off a list stays on the days
+    already filled; a list is switched off, never deleted. **A change counts from the day it is made**: a branch or a
+    weekday added today was not missed on earlier days, and a branch, a weekday or a whole list taken off today keeps
+    its earlier days in the results and in the score (table `chk_template_periods`). **A finished checklist is never
+    rewritten**: changing a line that was already answered makes a new line and keeps the old one, with its question
+    and its allowed range, on the days it was answered.
+  - **The branch fills today's lists** (branch account, website or phone): OK, Problem or Not applicable on each
+    line, or the measured value, which the server judges against the range. A problem takes a note and can open a
+    maintenance request in one step (one request per line). Up to 3 photos on a line. "Finish checklist" needs every
+    line answered and every needed photo, and a finished list cannot be changed. The day ends at 4:00 in the morning,
+    Riyadh time.
+  - **The office reads the results** (administrator, CFO, accounts): finished, missed and problems for any period up
+    to 92 days, by branch, the problems with their notes, photos and maintenance request numbers, and each day's
+    lists, with Excel export. Today's lists are counted only once finished.
+  - Nothing here reads LazyWait. No reminders are sent yet.
 
-## Staff Scheduling (administrator only)
+## Staff Scheduling (administrator and HR)
 
-No other login sees the staff screens, the data or the staff entries in the change log. No pay information is
-stored.
+The administrator keeps the staff list (add, change, mark as left, import). HR reads the list, keeps the scheduling
+facts, workplaces and rules, and makes and changes the schedules. No other login sees the staff screens, the data or
+the staff entries in the change log. No pay information is stored.
 
 - **Staff list.** Number, name, job, department and workplace, with search, filters, Excel and print.
 - **Import from a file.** A preview shows new people, changes and rows that cannot be imported, before anything
@@ -934,6 +959,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
+- **Workplace pins.** HR pins each branch and workplace on the Workplaces page: standing there ("Use where I am"), by
+  typing the coordinates, or by pasting a Google Maps link. Many places at once: download the Excel form, fill in the
+  Google Maps link (or latitude and longitude) of each place and upload it; the places appear as proposals with a map
+  link and the distance from the saved pin, and HR saves each one after checking it. Nothing is saved by itself.
 - **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
   selfie. A new phone waits for HR to approve it. The time is always the
   real time from the server; changing the phone's clock has no effect. Clocking works offline and is sent when the
@@ -943,7 +972,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
   Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
   so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
-  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
+  person's direct manager and the person. Admin, CFO and Accounts do not. The phone app shows it too, in the employee
+  file (HR adds, replaces or removes it there) and beside the selfies in the punches list.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
@@ -951,6 +981,16 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
   up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
   next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
+- **Shift swaps.** A person on a schedule in use asks a colleague with the same job on that schedule to exchange a
+  coming day (tomorrow up to 30 days ahead): a shift for a shift, or a shift for a day off, and if they want a second
+  day given in return. The colleague agrees or refuses. Then a manager approves: the direct manager of either person,
+  HR or the administrator, never one of the two. Only on approval the schedule changes, and each change is written in
+  the schedule's change log with the swap's number. Refused when both have the same on the day, when another swap is
+  already waiting for that person and day, when it would put someone to work on approved leave, and at approval when
+  the schedule changed since the request. Each step tells the people concerned through the bell. Page: Me, Shift Swaps
+  (website and phone app).
+  A swap is over on the earlier of its two days, whether that is the day asked for or the day given in return: from then
+  on nobody can answer or approve it, it reads "Swap expired", and it no longer holds its other day.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.
@@ -958,8 +998,20 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
   approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
   absence and unpaid leave, sick-leave tiers, a pay change in the middle of the month (each part at its own rate),
-  approved overtime, one-off additions and deductions, GOSI and advance instalments. Lateness is taken only when HR
-  switches it on in HR settings. Bonuses and deductions can be pasted from Excel, all or none.
+  approved overtime, one-off additions and deductions, GOSI and advance instalments. Bonuses and deductions can be
+  pasted from Excel, all or none.
+- **Lateness, chosen per person.** The payroll lists everyone who was late, with the days, minutes and what it would
+  cost them, and HR chooses for each (or for everyone at once) whether it is taken from this month's pay. Until HR
+  chooses, the starting choice in HR Settings applies (off by default). The choices are kept with the payroll and shown
+  to accounts and the CFO; the checks list the late people not yet decided.
+- **Pay from Excel.** HR downloads a form with everyone's pay, ID number, start date, bank and IBAN as saved, fills in
+  what changed and uploads it. A check screen shows each row (will change, no change, has a problem) with old and new
+  values before anything is saved. An empty cell never erases what is saved; a mistyped IBAN, a shared IBAN, a
+  different name, a leaver or a pay change for an approved month are flagged. Changes are saved through the same rules as
+  the file page, in one go; every form download is logged as a look at pay.
+- **Bank file try-out.** Before the first real payroll, HR can make a test bank file with two or three people and SAR 1
+  each, in exactly the real WPS layout, for the bank to check. It is not a payroll, is not in the books, is logged, and
+  must not be uploaded to Mudad.
 - **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
   pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
   never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
@@ -979,6 +1031,16 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
+- **Reviews and written warnings.** HR and a person's direct manager (nobody else, and never the person about
+  themself) write performance reviews: a period that has ended, six lines scored 1 to 5 (attendance, quality, speed,
+  teamwork, customer service, rules and hygiene), strengths, what to improve and goals. The score is the average, and
+  the late, absent and leave days of the period are taken from the clock and kept with the review. The person does not
+  see their reviews. A written warning (first, second or final; the page suggests the next one from the warnings of the
+  last 12 months) is a letter in English or Arabic with a reference number (HRW-year-number). The person is told at
+  once, reads it under My Requests and confirms reading it; the issuer is told. Only HR withdraws a warning, with a
+  reason; it stays on file and no longer counts. Every opening of a review, a warning or the person's page by anyone
+  but the person is recorded, and HR sees the list. Pages `#/hr/reviews`, `#/hr/reviews/:id`, `#/hr/warnings/:id` (and `#/me/warnings/:id` for the person);
+  tables `hr_reviews`, `hr_warnings`, `hr_record_views`.
 - **Reports.** Headcount, payroll cost, attendance and leave.
 
 ## Messages, requests and the calendar

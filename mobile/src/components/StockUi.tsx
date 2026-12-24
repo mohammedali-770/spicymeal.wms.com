@@ -154,7 +154,7 @@ export function TransferCard({ x, children }: { x: Transfer; children?: React.Re
 }
 
 // Photos a branch added (waste, receiving): small thumbnails; tap one to see it larger.
-export function Photos({ ids }: { ids: number[] }) {
+export function Photos({ ids, base = '/api/photos', onRemove }: { ids: number[]; base?: string; onRemove?: (id: number) => void }) {
   const { t } = useSession();
   const [big, setBig] = useState<number | null>(null);
   if (!ids?.length) return null;
@@ -162,9 +162,10 @@ export function Photos({ ids }: { ids: number[] }) {
     <View style={[{ flexDirection: 'row', gap: space.sm }, { flexWrap: 'wrap' }]}>
       {ids.map((id) => (
         <Pressable key={id} onPress={() => setBig(big === id ? null : id)} accessibilityRole="imagebutton" accessibilityLabel={t('Photo')}>
-          <Image source={authSource(`/api/photos/${id}`)} style={big === id ? { width: 240, height: 240, borderRadius: radius.md } : { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: color.chip }} />
+          <Image source={authSource(`${base}/${id}`)} style={big === id ? { width: 240, height: 240, borderRadius: radius.md } : { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: color.chip }} />
         </Pressable>
       ))}
+      {onRemove && big != null && ids.includes(big) ? <Pressable onPress={() => { const id = big; setBig(null); onRemove(id); }} accessibilityRole="button" style={{ alignSelf: 'flex-end', paddingVertical: space.sm }}><T size="sm" color={color.bad}>{t('Remove photo')}</T></Pressable> : null}
     </View>
   );
 }
