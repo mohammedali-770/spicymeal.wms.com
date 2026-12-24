@@ -955,13 +955,7 @@ route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
 // the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
-route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => {
-  const all = query.complaints === '1', open = all && query.status === 'FOLLOW';
-  const r = IG.listComments(db, user, open ? { ...query, status: null } : query);
-  if (all) CP.attach(db, user, r.comments);
-  if (open) r.comments = r.comments.filter((c) => c.follow && c.follow.state === 'OPEN');
-  return r;
-});
+route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => CP.list(db, user, query));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
 route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
 route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));

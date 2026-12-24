@@ -67,6 +67,18 @@ function attach(db, user, comments) {
   return comments;
 }
 
+/** The marketing comments list. With complaints=1 each complaint carries its follow-up; status=FOLLOW keeps the complaints
+ *  that are not settled yet. That choice is made in the query itself, before its row limit: settling a complaint does not
+ *  change the comment's own status, so many settled complaints could otherwise fill the list and hide an open one. */
+function list(db, user, query = {}) {
+  const IG = require('./instagram');
+  const all = query.complaints === '1', open = all && query.status === 'FOLLOW';
+  const r = IG.listComments(db, user, open ? { ...query, status: null, follow: 'OPEN' } : { ...query, follow: null });
+  if (all) attach(db, user, r.comments);
+  if (open) r.comments = r.comments.filter((c) => c.follow && c.follow.state === 'OPEN');
+  return r;
+}
+
 /** The people a complaint can be given to: the administrator and marketing. */
 function owners(db, user) {
   manage(user);
@@ -228,4 +240,4 @@ function reminders(db) {
   return sent;
 }
 
-module.exports = { attach, owners, mine, save, branchNote, report, scorePart, reminders, COMPLAINTS, FAULT, COMP, DUE_DAYS, SCORE_EACH, SCORE_MAX };
+module.exports = { attach, list, owners, mine, save, branchNote, report, scorePart, reminders, COMPLAINTS, FAULT, COMP, DUE_DAYS, SCORE_EACH, SCORE_MAX };

@@ -169,3 +169,22 @@ test('complaints: the report by branch, the reminders and the Branch Scorecard',
   for (let i = 0; i < 6; i++) CP.save(db, mkt, complaint().id, { fault: 'BRANCH' });
   assert.equal(DB.branchScorecard(db, cfo, {}).branches.find((x) => x.branch_id === b1.id).lost.complaints, CP.SCORE_MAX);
 });
+
+test('complaints: the "To settle" list finds an open complaint behind 500 newer settled ones', () => {
+  const { db, mkt, complaint } = setup();
+  const old = complaint({ comment_day: S.addDays(S.today(), -40), comment_text: 'TEST still waiting' });
+  for (let i = 0; i < 500; i += 1) CP.save(db, mkt, complaint({ comment_text: `TEST settled ${i}` }).id, { settle: true, fault: 'NOT_BRANCH', outcome: 'TEST answered' });
+  // settling leaves the comment's own status as it was, so the 500 newer ones fill the plain list
+  const all = CP.list(db, mkt, { complaints: '1' }).comments;
+  assert.equal(all.length, 500);
+  assert.equal(all.some((c) => c.id === old.id), false);
+  const open = CP.list(db, mkt, { complaints: '1', status: 'FOLLOW' }).comments;
+  assert.deepEqual(open.map((c) => [c.id, c.follow.state]), [[old.id, 'OPEN']]);
+  // a complaint nobody has followed up yet is open too, and a comment that is no complaint is never in this list
+  const fresh = complaint({ comment_text: 'TEST new today' });
+  IG.addComment(db, mkt, { channel: 'INSTAGRAM', topic: 'PRAISE', comment_text: 'TEST lovely' });
+  assert.deepEqual(CP.list(db, mkt, { complaints: '1', status: 'FOLLOW' }).comments.map((c) => c.id).sort((a, b) => a - b), [old.id, fresh.id].sort((a, b) => a - b));
+  // the plain comments list is unchanged: no follow-up attached, and "follow" typed into the address changes nothing
+  const plain = CP.list(db, mkt, { follow: 'OPEN' }).comments;
+  assert.ok(plain.length === 500 && plain.every((c) => c.follow === undefined));
+});
