@@ -203,6 +203,12 @@ test('social: Google reviews: stars only are closed, low ratings are announced, 
   assert.equal(T(db, `id=${b.id}`).status, 'OPEN'); assert.equal(Number(T(db, `id=${b.id}`).rating), 2);
   SOC.takeReviews(db, p(), [rv('c', 'THREE', 'TEST ok', { createTime: ago(90 * DAY), updateTime: ago(90 * DAY) })]);
   assert.equal(T(db, `external_id='${N}c'`).status, 'CLOSED', 'old');
+  // the customer changes only the stars: a closed five-star review comes back as a one-star one, once
+  const before = noted(db, mkt), now1 = [rv('a', 'ONE', undefined, { updateTime: ago(0) })];
+  assert.equal(SOC.takeReviews(db, p(), now1), 1);
+  const a = T(db, `external_id='${N}a'`);
+  assert.equal(a.status, 'OPEN'); assert.equal(Number(a.rating), 1); assert.equal(a.last_at, now1[0].updateTime); assert.equal(msgs(db, a.id).length, 1); assert.equal(noted(db, mkt), before + 1);
+  assert.equal(SOC.takeReviews(db, p(), now1), 0, 'the same check again changes nothing'); assert.equal(noted(db, mkt), before + 1);
 });
 
 const waHook = (db, value) => { const raw = Buffer.from(JSON.stringify({ entry: [{ changes: [{ field: 'messages', value }] }] })); return WA.receiveHook(db, raw, 'sha256=' + crypto.createHmac('sha256', 'wa-secret').update(raw).digest('hex'), WA.internal.env(ENV)); };

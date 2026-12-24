@@ -101,13 +101,15 @@ function ingest(db, t, msgs) {
       cut(t.customer_name, 120), t.customer_ref ?? null, t.channel_ref ?? null, cut(t.post_url, 500), cut(t.post_text, 500), t.rating ?? null, at0, now()).changes > 0;
     const row = db.prepare('SELECT * FROM social_threads WHERE platform=? AND kind=? AND external_id=?').get(t.platform, t.kind, t.external_id);
     let newIn = 0, added = 0;
+    // new stars with the same words are news too: a review closed at five stars may now have one
+    const restarred = !made && t.kind === 'REVIEW' && t.rating != null && Number(t.rating) !== Number(row.rating);
     for (const m of msgs) {
       if (!m.body && !m.file_kind) continue;
       const old = db.prepare('SELECT id, body FROM social_messages WHERE thread_id=? AND external_id=?').get(row.id, m.external_id);
       if (old) {
         // a review (or our reply to it) can be rewritten; a chat message or a comment never changes
-        if (t.kind === 'REVIEW' && (old.body || null) !== (cut(m.body, 5000))) {
-          db.prepare("UPDATE social_messages SET body=?, at=?, status='SENT', error=NULL WHERE id=?").run(cut(m.body, 5000), m.at, old.id); added++;
+        if (t.kind === 'REVIEW' && ((old.body || null) !== (cut(m.body, 5000)) || (restarred && m.direction === 'IN'))) {
+          db.prepare("UPDATE social_messages SET body=?, file_kind=?, at=?, status='SENT', error=NULL WHERE id=?").run(cut(m.body, 5000), m.file_kind ?? null, m.at, old.id); added++;
           if (m.direction === 'IN') newIn++;
         }
         continue;
@@ -126,7 +128,7 @@ function ingest(db, t, msgs) {
       if (m.direction === 'IN') newIn++;
     }
     if (t.customer_name && !row.customer_name) db.prepare('UPDATE social_threads SET customer_name=? WHERE id=?').run(cut(t.customer_name, 120), row.id);
-    if (t.rating != null && t.rating !== row.rating) db.prepare('UPDATE social_threads SET rating=? WHERE id=?').run(t.rating, row.id);
+    if (t.rating != null && Number(t.rating) !== Number(row.rating)) db.prepare('UPDATE social_threads SET rating=? WHERE id=?').run(t.rating, row.id);
     if (made || added) settle(db, row.id, { made, newIn });
     return { id: row.id, added };
   });
