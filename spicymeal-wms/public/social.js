@@ -250,11 +250,12 @@ async function SocialConnections(main, _p, query) {
 const SO_SUBJECT = { ORDERING: 'How to order', DELIVERY: 'Delivery to customers', PAYMENT: 'Ways to pay', LOYALTY: 'Loyalty points', BRANCHES: 'Our branches', CATERING: 'Catering and large orders', JOBS: 'Job applications', SUPPLIERS: 'Suppliers and business offers', OTHER: 'Other subjects' };
 const soLinks = (now) => [['#/social', 'Customer Inbox', 'inbox'], ['#/social/knowledge', 'AI knowledge', 'file'], ['#/social/results', 'AI results', 'report']].filter(([h]) => h !== now).map(([h, l, ic]) => `<a class="btn" href="${h}">${icon(ic)}<span>${l}</span></a>`).join('');
 async function SocialKnowledge(main) {
-  let d = await GET('/api/social/knowledge'), edit = null;
+  let d = await GET('/api/social/knowledge'), pg = await GET('/api/social/pages'), edit = null, page = null;
   const draw = () => {
     const e = edit ? d.entries.find((x) => x.id === edit) : null;
     main.innerHTML = head('AI knowledge', 'The questions and answers the AI may use when it answers customers.', soLinks('#/social/knowledge')) + `<div class="stack">
       <div class="note">The AI already knows the branches and their hours, the menu with prices, and the offers running now. Everything else it may say is written here. It never answers from anything that is not written.</div>
+      ${soPages(pg, page)}
       <form class="card" id="so-know"><div class="card-h"><h3>${e ? 'Change this answer' : 'Add a question and its answer'}</h3></div><div class="card-b stack">
         <div class="grid2">
           <label class="f">Subject<select class="input" name="subject" required>${opt('', tr('Not chosen'), e?.subject || '')}${d.subjects.map((k) => opt(k, tr(SO_SUBJECT[k]), e?.subject)).join('')}</select></label>
@@ -283,18 +284,53 @@ async function SocialKnowledge(main) {
     };
     const n = $('#so-facts', main);
     n.onsubmit = (ev) => { ev.preventDefault(); busy($('button.primary', n), async () => { await api('PUT', '/api/social/settings', { ai_facts: n.elements.facts.value }); d.notes = n.elements.facts.value.trim(); toast('Saved'); }); };
+    const pf = $('#so-page', main);
+    if (pf) pf.onsubmit = (ev) => {
+      ev.preventDefault();
+      const el = pf.elements, b = { title_ar: el.title_ar.value, title_en: el.title_en.value, body_ar: el.body_ar.value, body_en: el.body_en.value, published: el.published.checked, auto_list: !!el.auto_list?.checked };
+      busy($('button.primary', pf), async () => { pg = await api('PUT', `/api/social/pages/${page}`, b); page = null; toast('Saved'); draw(); });
+    };
     if (e) f.elements.answer.focus();
   };
   draw();
   main.onclick = async (ev) => {
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act, id = Number(b.closest('[data-id]')?.dataset.id), k = d.entries.find((x) => x.id === id);
+    if (act === 'page-edit') { page = b.dataset.slug; draw(); $('#so-page', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (act === 'page-cancel') { page = null; draw(); return; }
+    if (act === 'page-copy') { try { await navigator.clipboard.writeText(b.dataset.url); toast('Link copied'); } catch { toast('Copy did not work. Select the link and copy it by hand.', true); } return; }
     if (act === 'cancel') { edit = null; draw(); }
     if (act === 'edit') { edit = id; draw(); $('#so-know', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     if (act === 'check') busy(b, async () => { d = await api('POST', `/api/social/knowledge/${id}/check`, {}); toast('Saved'); draw(); });
     if (act === 'active') busy(b, async () => { try { d = await api('PUT', `/api/social/knowledge/${id}`, { subject: k.subject, question: k.question, answer: k.answer, active: b.checked }); toast('Saved'); } finally { draw(); } });
     if (act === 'remove' && await modal({ title: 'Remove this answer?', body: 'The AI will no longer use it. The text stays in the activity log.', ok: 'Remove', okClass: 'danger' })) busy(b, async () => { d = await api('DELETE', `/api/social/knowledge/${id}`); if (edit === id) edit = null; toast('Removed'); draw(); });
   };
+}
+
+// The public information pages: one per subject, read by customers at /info/<subject> and by the AI.
+const SO_PAGE_HELP = { offers: 'The offers running now and until when.', hours: 'When each branch opens and closes.', order: 'The ordering link, the phone number and the delivery rules.', menu: 'The meals and their prices.', sources: 'Where the chicken and the meat come from.' };
+function soPages(pg, now) {
+  const origin = pg.base || location.origin, e = now ? pg.pages.find((p) => p.slug === now) : null;
+  const form = e ? `<form class="card" id="so-page"><div class="card-h"><h3>Change this page</h3><span class="badge">${e.name}</span></div><div class="card-b stack">
+      <div class="muted">${SO_PAGE_HELP[e.slug]}</div>
+      <div class="grid2">
+        <label class="f">Title in Arabic<input class="input" name="title_ar" maxlength="80" dir="rtl" data-noi18n value="${esc(e.title_ar)}"></label>
+        <label class="f">Title in English<input class="input" name="title_en" maxlength="80" dir="ltr" data-noi18n value="${esc(e.title_en)}"></label>
+      </div>
+      <label class="f">Text in Arabic<textarea class="input" name="body_ar" rows="8" maxlength="6000" dir="rtl" data-noi18n>${esc(e.body_ar)}</textarea></label>
+      <label class="f">Text in English<textarea class="input" name="body_en" rows="8" maxlength="6000" dir="ltr" data-noi18n>${esc(e.body_en)}</textarea></label>
+      <div class="muted small">Leave an empty line between paragraphs. Start a line with a dash for a list, or with # for a small heading. A link that starts with https:// can be tapped.</div>
+      ${e.can_auto ? `<div><label class="switch"><input type="checkbox" name="auto_list" ${e.auto_list ? 'checked' : ''}><span></span><b>Also show the list kept in the ERP under the text</b></label></div>` : ''}
+      <div><label class="switch"><input type="checkbox" name="published" ${e.published ? 'checked' : ''}><span></span><b>Show this page to customers</b></label></div>
+      <div class="row"><button class="btn primary">Save</button><button type="button" class="btn" data-act="page-cancel">Cancel</button></div></div></form>` : '';
+  return `<div class="card"><div class="card-h"><h3>Public information pages</h3></div>
+      <div class="card-b muted">Customers open these pages from a link, without signing in, and the AI answers from the same text. Write each subject once and keep it up to date.</div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Page</th><th>Page link</th><th>Customers see it</th><th>Last changed</th><th></th></tr></thead><tbody>
+        ${pg.pages.map((p) => `<tr><td><b>${p.name}</b><div class="muted small">${SO_PAGE_HELP[p.slug]}</div></td>
+          <td><a href="${esc(origin + p.path)}" target="_blank" rel="noopener" data-noi18n dir="ltr">${esc(origin + p.path)}</a></td>
+          <td>${p.published ? '<span class="badge b-RECEIVED">Shown</span>' : '<span class="badge b-DRAFT">Hidden</span>'}</td>
+          <td>${p.updated_at ? `<span data-noi18n>${fmtDate(p.updated_at.slice(0, 10))}</span>${p.updated_by ? `<div class="muted small" data-noi18n>${esc(p.updated_by)}</div>` : ''}` : '<span class="muted">Not written yet</span>'}</td>
+          <td><div class="row"><button type="button" class="btn sm" data-act="page-edit" data-slug="${p.slug}">Change</button><button type="button" class="btn sm" data-act="page-copy" data-url="${esc(origin + p.path)}">Copy the link</button></div></td></tr>`).join('')}</tbody></table></div></div>${form}`;
 }
 
 // ───────────────────────── AI results ─────────────────────────

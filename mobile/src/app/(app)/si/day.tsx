@@ -1,5 +1,6 @@
 // Sales Intelligence: one branch's orders on one business day (the website's orders drawer), with the payments and the
-// user who rang them up (CFO and administrator only). A driver filter shows only that driver's orders, exactly as typed.
+// user who rang them up (CFO and administrator only). A driver filter shows only that driver's orders, exactly as typed;
+// free=1 shows only the paid orders with a total of zero.
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { RefreshControl, ScrollView } from 'react-native';
@@ -16,9 +17,9 @@ const pays = (o: SiRow) => (o.payments as { method: string | null; amount_h: num
 
 export default function SiDay() {
   const { t, lang } = useSession();
-  const { branch = '', date = '', driver } = useLocalSearchParams<{ branch: string; date: string; driver?: string }>();
+  const { branch = '', date = '', driver, free } = useLocalSearchParams<{ branch: string; date: string; driver?: string; free?: string }>();
   const meta = useQuery({ queryKey: ['si', 'meta'], queryFn: () => api<SiMeta>('GET', '/api/si/meta') });
-  const qs = `branch=${encodeURIComponent(branch)}&date=${encodeURIComponent(date)}${driver != null ? `&driver=${encodeURIComponent(driver)}` : ''}`;
+  const qs = `branch=${encodeURIComponent(branch)}&date=${encodeURIComponent(date)}${driver != null ? `&driver=${encodeURIComponent(driver)}` : ''}${free ? '&free=1' : ''}`;
   const r = useQuery({ queryKey: ['si', 'day', qs], queryFn: () => api<DayOrders>('GET', `/api/si/day-orders?${qs}`) });
   const bname = branchName(meta.data, branch, lang);
   const d = r.data;
@@ -26,7 +27,7 @@ export default function SiDay() {
     <Screen>
       <TopBar title={t('Orders')} icon="receipt-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/si'))} />
       <ScrollView contentContainerStyle={os.wrap} refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { void r.refetch(); }} tintColor={color.accent} />}>
-        <PageHead title={`${bname} · ${day(date, lang)}`} sub={driver != null ? `${t('Driver')}: ${exactName(driver)}` : t('From LazyWait (read only)')} icon="receipt-outline" />
+        <PageHead title={`${bname} · ${day(date, lang)}`} sub={driver != null ? `${t('Driver')}: ${exactName(driver)}` : free ? t('Zero-total orders') : t('From LazyWait (read only)')} icon="receipt-outline" />
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : d ? <>
           <Tiles items={[{ label: 'Records', value: num(d.records) }, { label: 'Paid orders', value: num(d.paid) }, { label: 'Gross sales (SAR)', value: money(d.gross_h) }]} />
           <SiCard title={t('Orders')} right={<SiCsv name={`orders_${bname}_${date}`} rows={d.orders} cols={[['Time', (o) => String(o.local_ts).slice(11, 16)], ['Invoice', (o) => String(o.order_id ?? '')],
