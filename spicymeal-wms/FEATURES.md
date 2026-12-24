@@ -634,6 +634,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
   off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
   person asks for a fix. Drivers may clock out at any site.
+- **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
+  Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
+  so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
+  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
