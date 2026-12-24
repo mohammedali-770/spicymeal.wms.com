@@ -74,7 +74,7 @@ const slots = (text) => [...new Set([...String(text).matchAll(/\{\{(\d+)\}\}/g)]
 function saveMessage(db, user, { id, template, lang, text } = {}) {
   must(user, NUMBERS, 'the administrator or marketing');
   const c = campOf(db, id), vars = JSON.parse(c.file_vars || '[]');
-  if (c.status !== 'active') throw new AppError(409, 'This campaign is stopped or replaced');
+  if (!['active', 'auto'].includes(c.status)) throw new AppError(409, 'This campaign is stopped or replaced');
   // a paused level may need another template (Meta refused this one); its people keep the words filled in for them, so the language stays
   const live = db.prepare("SELECT state, lang FROM crm_level_sends WHERE campaign_id=? AND state IN ('sending','paused')").get(c.id);
   if (live?.state === 'sending') throw new AppError(409, 'A level is being sent. Pause it first, or change the message after it has ended.');
@@ -202,10 +202,14 @@ function tell(db, x, title, text) {
   N.notify(db, people, { kind: 'REQUEST', title, body: text, link: `#/customers/campaign/${x.campaign_id}` });
 }
 const labelOf = (db, x) => { const c = db.prepare('SELECT code FROM crm_campaigns WHERE id=?').get(x.campaign_id); return require('./crmcampaigns').codeName(c, x.level); };
+const isAuto = (db, id) => db.prepare('SELECT status FROM crm_campaigns WHERE id=?').get(id)?.status === 'auto';   // a come-back message (crmauto.js): each day is a level
 function pause(db, campaign_id, level, reason) {
+  const auto = isAuto(db, campaign_id);
+  if (auto) require('./crmauto').paused(db, campaign_id, reason);   // also when that day was already finished: tomorrow would fail as well
   // also when a person had paused it already: the refusal came in late and has to be seen
-  if (!db.prepare("UPDATE crm_level_sends SET state='paused', pause_reason=? WHERE campaign_id=? AND level=? AND (state='sending' OR (state='paused' AND pause_reason IS NULL))").run(reason, campaign_id, level).changes) return;
+  if (!db.prepare("UPDATE crm_level_sends SET state='paused', pause_reason=? WHERE campaign_id=? AND level=? AND (state='sending' OR (state='paused' AND pause_reason IS NULL))").run(reason, campaign_id, level).changes && !auto) return;
   if (reason === 'template') db.prepare('UPDATE crm_messages SET tested_at=NULL WHERE campaign_id=?').run(campaign_id);   // a new test shows that Meta takes it again
+  if (auto) return;
   const x = db.prepare('SELECT * FROM crm_level_sends WHERE campaign_id=? AND level=?').get(campaign_id, level);
   tell(db, x, `Sending ${labelOf(db, x)} was paused`, 'WhatsApp refused the messages. Open the campaign to see why.');
 }
@@ -222,6 +226,7 @@ function finish(db) {
       const got = db.prepare("SELECT 1 FROM crm_sends WHERE campaign_id=? AND level=? AND status<>'SKIPPED' LIMIT 1").get(x.campaign_id, x.level);
       if (!got) return undo(db, x);
       if (!db.prepare("UPDATE crm_level_sends SET state='done', finished_at=? WHERE campaign_id=? AND level=? AND state='sending'").run(nowIso(), x.campaign_id, x.level).changes) return;
+      if (isAuto(db, x.campaign_id)) { n++; return; }
       const c = db.prepare("SELECT SUM(CASE WHEN status='SENT' THEN 1 ELSE 0 END) sent, SUM(CASE WHEN status IN ('FAILED','SKIPPED') THEN 1 ELSE 0 END) failed FROM crm_sends WHERE campaign_id=? AND level=?").get(x.campaign_id, x.level);
       db.prepare("UPDATE crm_levels SET status='sent', sent_by=?, sent_noted_at=? WHERE campaign_id=? AND level=? AND status='sending'").run(x.started_by, nowIso(), x.campaign_id, x.level);
       tell(db, x, `${labelOf(db, x)} is sent`, `Sent: ${Number(c.sent || 0)}. Not sent: ${Number(c.failed || 0)}.`);
@@ -236,7 +241,9 @@ async function minute(db, { fetchImpl = globalThis.fetch, env = process.env, at 
   // a server that ended in the middle: nobody knows if it went out, and nobody gets the same message twice
   out.failed += db.prepare("UPDATE crm_sends SET status='FAILED', reason='unsure' WHERE status='SENDING' AND tried_at<?").run(new Date(at.getTime() - 3 * 60e3).toISOString()).changes;
   const s = settings(db), h = riyadhHour(at);
-  if (ready(db, env) && h >= s.from && h < s.to && db.prepare("SELECT 1 FROM crm_level_sends WHERE state='sending' LIMIT 1").get()) await batch(db, s, envOf(env), { fetchImpl, at, deadline, out });
+  const open = ready(db, env) && h >= s.from && h < s.to;
+  if (open) require('./crmauto').daily(db, { at });   // come-back messages: today's people join the line
+  if (open && db.prepare("SELECT 1 FROM crm_level_sends WHERE state='sending' LIMIT 1").get()) await batch(db, s, envOf(env), { fetchImpl, at, deadline, out });
   out.finished = finish(db);
   return out;
 }
@@ -311,10 +318,13 @@ function stopWord(db, from, text) {
 
 /* ---------- for the campaign page ---------- */
 /** Per level: how far it is, and why some did not get it. Counts only, never who. */
+/** People in line outside the hours: the day the next messages go out. Inside the hours: whether the 24-hour limit holds them back. */
+function next(db, at = new Date()) {
+  const s = settings(db), h = riyadhHour(at), next_day = h >= s.from && h < s.to ? null : firstDay(s, at);
+  return { next_day, full: !next_day && used(db, at) >= s.daily };
+}
 function progress(db, campaign_id, at = new Date()) {
-  const out = new Map(), s = settings(db), h = riyadhHour(at);
-  // people in line outside the hours: the day the next messages go out. Inside the hours: whether the 24-hour limit holds them back.
-  const next_day = h >= s.from && h < s.to ? null : firstDay(s, at), full = !next_day && used(db, at) >= s.daily;
+  const out = new Map(), { next_day, full } = next(db, at);
   for (const x of db.prepare('SELECT l.*, u.name started_name FROM crm_level_sends l LEFT JOIN users u ON u.id=l.started_by WHERE campaign_id=?').all(campaign_id)) out.set(x.level, { state: x.state, pause_reason: x.pause_reason, started_at: x.started_at, finished_at: x.finished_at, started_by: x.started_name, next_day, full, total: 0, waiting: 0, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, skipped: 0, reasons: [] });
   if (!out.size) return out;
   for (const r of db.prepare(`SELECT level, status, delivery, reason, COUNT(*) n, SUM(CASE WHEN replied_at IS NOT NULL THEN 1 ELSE 0 END) replied FROM crm_sends WHERE campaign_id=? GROUP BY level, status, delivery, reason`).all(campaign_id)) {
@@ -331,4 +341,4 @@ function progress(db, campaign_id, at = new Date()) {
   return out;
 }
 
-module.exports = { settings, missing, ready, info, saveSettings, messageOf, saveMessage, sendTest, start, control, minute, report, answered, stopWord, progress, internal: { reasonOf, plain, used } };
+module.exports = { settings, missing, ready, info, saveSettings, messageOf, saveMessage, sendTest, start, control, finish, minute, next, report, answered, stopWord, progress, internal: { reasonOf, plain, used } };

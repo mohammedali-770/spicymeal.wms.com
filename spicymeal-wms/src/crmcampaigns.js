@@ -78,6 +78,9 @@ function build(db, user, body = {}) {
     const prev = db.prepare("SELECT id FROM crm_campaigns WHERE code=? AND status<>'replaced' ORDER BY version DESC LIMIT 1").get(ex);
     if (prev) { excl += ' AND c.phone_hash NOT IN (SELECT phone_hash FROM crm_members WHERE campaign_id=?)'; exArgs.push(prev.id); }
   }
+  // someone with a come-back message in the last weeks (or left out of one to compare) would blur both results
+  excl += ' AND c.phone_hash NOT IN (SELECT phone_hash FROM crm_auto_picks WHERE day>?)';
+  exArgs.push(C.addDays(C.riyadhDay(nowIso()), -require('./crmauto').GAP));
   const hashes = db.prepare(`SELECT c.phone_hash, c.favourite_item FROM crm_customers c WHERE ${BASE} AND ${where}${excl}`).all(...args, ...exArgs);
   if (!hashes.length) throw new AppError(409, 'No customers match this rule on the current data');
   const version = (db.prepare('SELECT MAX(version) v FROM crm_campaigns WHERE code=?').get(code).v || 0) + 1;
@@ -331,7 +334,7 @@ function decide(db, user, { id, level, decision } = {}) {
 
 function list(db, user) {
   must(user, SEE, 'the administrator, marketing or the CFO');
-  const camps = db.prepare('SELECT id, code, version, name, rule_key, freeze_day, status, offer, discount_code, created_at FROM crm_campaigns ORDER BY status=\'active\' DESC, code, version DESC').all();
+  const camps = db.prepare("SELECT id, code, version, name, rule_key, freeze_day, status, offer, discount_code, created_at FROM crm_campaigns WHERE status<>'auto' ORDER BY status='active' DESC, code, version DESC").all();
   const lv = db.prepare('SELECT l.level, l.status, l.drawn, l.file_rows, l.send_day, l.result, s.state sending FROM crm_levels l LEFT JOIN crm_level_sends s ON s.campaign_id=l.campaign_id AND s.level=l.level WHERE l.campaign_id=? ORDER BY l.level');
   return {
     campaigns: camps.map((c) => {
@@ -342,6 +345,7 @@ function list(db, user) {
     rules: Object.entries(RULES).map(([k, r]) => ({ key: k, label: r.label, defaults: r.defaults })),
     can_numbers: NUMBERS.includes(user.role),
     sending: SEND.info(db, user),
+    come_back: require('./crmauto').list(db, user),
     complete_through: CC.completeThrough(db),
   };
 }
@@ -382,4 +386,4 @@ function addOptOuts(db, user, keys, { numbers, note } = {}) {
   return { added, already, invalid, total: db.prepare('SELECT COUNT(*) n FROM crm_phones WHERE opted_out_at IS NOT NULL').get().n };
 }
 
-module.exports = { RULES, PRESETS, NUMBERS, SEE, build, setCode, levelFile, markSent, matchSends, measure, decide, list, get, addOptOuts, codeName, checkLevel, register, wordsFor, checkNumbers };
+module.exports = { BASE, RULES, PRESETS, NUMBERS, SEE, build, setCode, levelFile, markSent, matchSends, measure, decide, list, get, addOptOuts, codeName, checkLevel, register, wordsFor, checkNumbers };

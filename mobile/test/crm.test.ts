@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { campaignNow, crmCanNumbers, crmNum, crmPct, crmRoute, crmSar, crmSay, fileNameOf, levelActions, liftText, optOutLines, sentDay, verdictText } from '../src/lib/crm-core.ts';
+import { backActions, backWho, campaignNow, crmCanNumbers, crmNum, crmPct, crmRoute, crmSar, crmSay, fileNameOf, levelActions, liftText, optOutLines, sentDay, verdictText } from '../src/lib/crm-core.ts';
 
 test('crm: website links open the native screens for the right roles', () => {
   assert.deepEqual(crmRoute('#/customers?tab=campaigns', 'CFO'), { pathname: '/crm', params: { tab: 'campaigns' } });
@@ -55,4 +55,20 @@ test('crm: the file name and the typed opt-out numbers', () => {
   assert.equal(fileNameOf("attachment; filename=\"x.xlsx\"; filename*=UTF-8''SM-C1-L01%20contacts.xlsx"), 'SM-C1-L01 contacts.xlsx');
   assert.equal(fileNameOf(null), 'contacts.xlsx');
   assert.deepEqual(optOutLines('0501234567\n\n 0559876543 ,0561112223;'), ['0501234567', '0559876543', '0561112223']);
+});
+
+test('crm: come-back messages offer the right buttons and say who gets them', () => {
+  const m = { template: 'x', lang: 'ar', tested_at: null }, ok = { ...m, tested_at: '2026-12-24' }, admin = { can_edit: true, can_switch: true }, mkt = { can_edit: true, can_switch: false };
+  assert.deepEqual(backActions({ state: 'off', message: null }, admin, true), ['edit']);
+  assert.deepEqual(backActions({ state: 'off', message: m }, admin, true), ['edit', 'test']);
+  assert.deepEqual(backActions({ state: 'off', message: ok }, admin, true), ['edit', 'test', 'on']);
+  assert.deepEqual(backActions({ state: 'off', message: ok }, mkt, true), ['edit', 'test']);
+  assert.deepEqual(backActions({ state: 'off', message: ok }, admin, false), ['edit']);
+  assert.deepEqual(backActions({ state: 'on', message: ok }, mkt, true), ['see', 'off']);
+  assert.deepEqual(backActions({ state: 'paused', message: m }, mkt, true), ['off', 'edit', 'test']);
+  assert.deepEqual(backActions({ state: 'paused', message: ok }, mkt, true), ['off', 'edit', 'test', 'continue']);
+  assert.deepEqual(backActions({ state: 'on', message: ok }, { can_edit: false, can_switch: false }, true), ['see']);
+  assert.deepEqual(backActions({ state: 'off', message: null }, { can_edit: false, can_switch: false }, true), []);
+  assert.deepEqual(backWho({ key: 'second_visit', days: 21, max_away: 180 }), ['Came once for pickup, {a} to {b} days ago', { a: 21, b: 180 }]);
+  assert.deepEqual(backWho({ key: 'miss_you', days: null, max_away: 365 })[1], { n: 365 });
 });

@@ -19,8 +19,8 @@ export const CRM_WHY: Record<string, string> = { no_whatsapp: 'No WhatsApp on th
   billing: 'Payment problem in the WhatsApp account', quality: 'Too many customers blocked or reported this number', access: 'WhatsApp refused the company’s number or its key', other: 'Another reason' };
 /** What to do when WhatsApp refused everybody and the level was paused. */
 export const CRM_FIX: Record<string, string> = {
-  template: 'WhatsApp refused the message template. Check in Meta that it is approved, choose it again and send yourself a test. Then continue.', billing: 'WhatsApp needs a payment method. Fix it in the Meta account, then continue.',
-  quality: 'Too many customers blocked or reported this number, so WhatsApp limited it. Wait some days, or stop sending.', access: 'WhatsApp refused the company’s number or its key. The administrator checks the connection, then continue.' };
+  template: 'WhatsApp refused the message template. Check in Meta that it is approved, change it here if needed and send yourself a test. Then continue.', billing: 'WhatsApp needs a payment method. Fix it in the Meta account, then continue.',
+  quality: 'Too many customers blocked or reported this number, so WhatsApp limited it. Wait some days before you continue.', access: 'WhatsApp refused the company’s number or its key. The administrator checks the connection, then continue.' };
 export const CRM_LANG: Record<string, string> = { ar: 'Arabic', en: 'English', en_US: 'English (US)' };
 export const CRM_HOURS = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 export const CRM_DECISION: [string, string][] = [['next', 'Run the next level'], ['change', 'Change one thing (amount, wording or day) and test it on the next level'], ['stop', 'Stop this campaign']];
@@ -49,7 +49,11 @@ export interface CrmLevel { send?: CrmSend | null; sending?: string | null; leve
   result: CrmResult | null; lw_counters?: { delivered: number; failed: number; read: number } | null; lw_campaign_name?: string | null;
   dropped?: { ordered_since: number; opted_out: number; already_released: number; shared: number } | null; decision?: string | null }
 export interface CrmCampaignRow { id: number; code: string; version: number; name: string; freeze_day: string; status: string; size: number; levels: CrmLevel[] }
-export interface CrmCampaigns { campaigns: CrmCampaignRow[]; presets: { key: string; name: string; offer: string }[]; can_numbers: boolean; complete_through: string | null; sending: CrmSending }
+export interface CrmCampaigns { campaigns: CrmCampaignRow[]; presets: { key: string; name: string; offer: string }[]; can_numbers: boolean; complete_through: string | null; sending: CrmSending; come_back: CrmBack }
+export interface CrmBackMessage { key: string; name: string; state: 'on' | 'off' | 'paused'; pause_reason: string | null; days: number | null; max_away: number; daily: number; needs_code: boolean; places: string[]; discount_code: string | null; next_day?: string | null; full?: boolean;
+  text_ar: string | null; text_en: string | null; message: { template: string; lang: string; tested_at: string | null } | null; sent: number; waiting: number; reasons: { reason: string; n: number }[];
+  result: { messaged: { n: number; back: number }; left_out: { n: number; back: number }; rate: number; rate_left_out: number | null; verdict: string | null } | null }
+export interface CrmBack { messages: CrmBackMessage[]; fresh: boolean; can_edit: boolean; can_switch: boolean }
 export interface CrmCampaign extends CrmCampaignRow { offer: string | null; discount_code: string | null; template_ar: string | null; template_en: string | null; file_vars: string[]; can_numbers: boolean;
   sending: CrmSending; message: { template: string; lang: string; tested_at: string | null } | null }
 export interface CrmCustomer { id: string; masked: string; opted_out: boolean; shared: boolean; can_reveal: boolean; favourite: { name_en: string; name_ar: string | null } | null;
@@ -86,6 +90,21 @@ export function levelActions(l: { status: string; released_at?: string | null; s
   if (canNumbers && erp && !l.send && (l.status === 'next' || l.status === 'file_ready')) a.push('send');
   if (l.status === 'sent' || l.status === 'measured') a.push('measure');
   if (canNumbers && l.status === 'measured') a.push('decide');
+  return a;
+}
+/** Come-back messages: who gets one, and the buttons it offers this person (the last one is the main one). */
+export function backWho(x: Pick<CrmBackMessage, 'key' | 'days' | 'max_away'>): [string, Record<string, number>] {
+  return x.key === 'second_visit' ? ['Came once for pickup, {a} to {b} days ago', { a: x.days ?? 0, b: x.max_away }]
+    : [x.key === 'third_visit' ? 'Came twice, mostly for pickup, then less than usual. Last visit at most {n} days ago' : 'Came 3 times or more, then stayed away. Last visit at most {n} days ago', { n: x.max_away }];
+}
+export type BackAction = 'see' | 'off' | 'edit' | 'test' | 'on' | 'continue';
+export function backActions(x: Pick<CrmBackMessage, 'state' | 'message'>, b: Pick<CrmBack, 'can_edit' | 'can_switch'>, ready: boolean): BackAction[] {
+  if (!b.can_edit) return x.message ? ['see'] : [];
+  const a: BackAction[] = x.state === 'off' ? ['edit'] : x.state === 'on' ? ['see', 'off'] : ['off', 'edit'];
+  if (x.state === 'on' || !x.message || !ready) return a;
+  a.push('test');
+  if (x.message.tested_at && x.state === 'paused') a.push('continue');
+  if (x.message.tested_at && x.state === 'off' && b.can_switch) a.push('on');
   return a;
 }
 /** The day a level went out: not before its first message really left. */

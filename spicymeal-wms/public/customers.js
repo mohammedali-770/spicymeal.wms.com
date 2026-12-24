@@ -2,6 +2,7 @@
 /* SpicyMeal ERP — Customer insights and WhatsApp campaign levels.
    Administrator and Marketing: everything, including contact files and showing a full number (logged).
    CFO: the same screens with masked numbers and no files.
+   Come-back messages go out by themselves, a few a day, once the administrator switched them on.
    A level goes out only when a person presses Send: on the company's own WhatsApp once the administrator switched that on,
    otherwise as a contact file sent from LazyWait's campaign screen. */
 
@@ -15,7 +16,7 @@ const CRM_PULL = { ARCHIVE: 'Old records file', HOURLY: 'Every hour', NIGHT: 'Ev
 // why a campaign message did not go out, or did not arrive
 const CRM_WHY = { no_whatsapp: 'No WhatsApp on this number', meta_limit: 'WhatsApp held it back: this customer gets many offers', stopped: 'Switched offers off in WhatsApp', opted_out: 'Opted out before their turn', cancelled: 'Stopped before their turn', unsure: 'No answer from WhatsApp, so it was not sent again', busy: 'WhatsApp was busy',
   template: 'WhatsApp refused the message template', billing: 'Payment problem in the WhatsApp account', quality: 'Too many customers blocked or reported this number', access: 'WhatsApp refused the company’s number or its key', other: 'Another reason' };
-const CRM_FIX = { template: 'WhatsApp refused the message template. Check in Meta that it is approved, choose it again and send yourself a test. Then continue.', billing: 'WhatsApp needs a payment method. Fix it in the Meta account, then continue.', quality: 'Too many customers blocked or reported this number, so WhatsApp limited it. Wait some days, or stop sending.', access: 'WhatsApp refused the company’s number or its key. The administrator checks the connection, then continue.' };
+const CRM_FIX = { template: 'WhatsApp refused the message template. Check in Meta that it is approved, change it here if needed and send yourself a test. Then continue.', billing: 'WhatsApp needs a payment method. Fix it in the Meta account, then continue.', quality: 'Too many customers blocked or reported this number, so WhatsApp limited it. Wait some days before you continue.', access: 'WhatsApp refused the company’s number or its key. The administrator checks the connection, then continue.' };
 const CRM_LANG = { ar: 'Arabic', en: 'English', en_US: 'English (US)' };
 const crmHours = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 const crmNum = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'));
@@ -68,9 +69,11 @@ async function crmCampaigns(main, top) {
       </div><div class="muted">Build Campaign 4 first: Campaigns 1, 2 and 3 leave out its customers. The list is frozen on the newest complete day and split at random into levels. Building again makes a new version; the old one is kept.</div>
       <div class="row"><div class="grow"></div><button class="btn primary">Build</button></div></form>` : ''}
     ${crmSendingCard(o.sending)}
+    ${crmBackCard(o.come_back, o.sending)}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Campaign</th><th>Name</th><th class="num">Customers</th><th>Data to</th><th>Now</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="5" class="empty">No campaigns yet</td></tr>'}</tbody></table></div></div></div>`;
   $('#crm-sending')?.addEventListener('click', (e) => busy(e.currentTarget, () => crmChangeSending(o.sending)));
+  crmBackWire(main, o.come_back, o.sending);
   $('#crm-new')?.addEventListener('submit', (e) => { e.preventDefault(); busy(e.submitter, async () => {
     const c = await api('POST', '/api/crm/campaigns', { preset: e.target.elements.preset.value });
     toast(`Built ${c.code} v${c.version}`); location.hash = `#/customers/campaign/${c.id}`;
@@ -94,6 +97,82 @@ async function crmChangeSending(s) {
     <div class="muted">WhatsApp has its own limit for each number: 250 customers in 24 hours for a new one, more after a while. Keep this limit at or under it.</div></div>`,
     onOk: (f) => api('PUT', '/api/crm/sending', { on: f.elements.on.checked, agreed: !!f.elements.agreed?.checked, daily: Number(f.elements.daily.value), from: f.elements.from.value, to: f.elements.to.value }) });
   if (ans) { toast('Saved'); router(); }
+}
+
+/** The fields of a WhatsApp template: its name and language in Meta, and its words. Each language keeps its own words. */
+function crmTemplate(m, ar, en, vars) {
+  const words = { ar: ar || '', en: en || '', en_US: en || '' }, cur = m?.lang || 'ar';
+  const fills = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
+  return { body: `<p>Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.</p>
+      <div class="form-grid"><label class="f">Template name in Meta<input class="input" name="template" autocomplete="off" maxlength="512" value="${esc(m?.template || '')}" required data-noi18n></label>
+        <label class="f">Template language<select class="input" name="lang">${Object.entries(CRM_LANG).map(([k, l]) => opt(k, l, cur)).join('')}</select></label></div>
+      <label class="f">Message<textarea class="input" name="text" rows="7" maxlength="1024" dir="auto" required>${esc(words[cur])}</textarea></label>
+      ${vars.length ? `<div class="muted"><span>Filled in for each customer</span>: ${vars.map((v, i) => `<span data-noi18n>{{${i + 1}}}</span> <span>${esc(fills[v] || v)}</span>`).join(' · ')}</div>` : ''}`,
+    onOpen: (f) => { const l = f.querySelector('[name=lang]'), t = f.querySelector('[name=text]'); let was = l.value; l.addEventListener('change', () => { words[was] = t.value; was = l.value; t.value = words[was]; }); } };
+}
+
+/* ---------- come-back messages: they go out by themselves, a few a day ---------- */
+const CRM_BACK = { on: 'Switched on', off: 'Switched off', paused: 'Sending paused' };
+const crmWords = (m, ar, en) => `<pre class="code" dir="${m.lang === 'ar' ? 'rtl' : 'ltr'}" style="white-space:pre-wrap;direction:${m.lang === 'ar' ? 'rtl' : 'ltr'}" data-noi18n>${esc((m.lang === 'ar' ? ar : en) || m.template)}</pre>`;
+const crmBackWho = (x) => (x.key === 'second_visit' ? `Came once for pickup, ${x.days} to ${x.max_away} days ago` : x.key === 'third_visit' ? `Came twice, mostly for pickup, then less than usual. Last visit at most ${x.max_away} days ago` : `Came 3 times or more, then stayed away. Last visit at most ${x.max_away} days ago`);
+const crmBackCode = (x) => (x.needs_code && x.discount_code ? `<div><span>Discount code</span>: <span data-noi18n>${esc(x.discount_code)}</span></div>` : '');
+function crmBackCard(b, s) {
+  const running = b.messages.some((x) => x.state === 'on');
+  const row = (x) => {
+    const r = x.result, act = [], btn = (k, l, c = '') => act.push(`<button class="btn sm ${c}" data-back="${k}" data-key="${x.key}">${l}</button>`);
+    if (x.message && (x.state === 'on' || !b.can_edit)) btn('see', 'See the message');
+    if (b.can_edit) {
+      if (x.state !== 'off') btn('off', 'Switch off', 'danger');
+      if (x.state !== 'on') btn('edit', x.message ? 'Change' : 'Write the message', x.message || !s.ready ? '' : 'primary');
+      if (x.state !== 'on' && x.message && s.ready) btn('test', 'Send me a test', x.message.tested_at ? '' : 'primary');
+      if (x.state === 'off' && x.message?.tested_at && s.ready && b.can_switch) btn('on', 'Switch on', 'primary');
+      if (x.state === 'paused' && x.message?.tested_at && s.ready) btn('continue', 'Continue sending', 'primary');
+    }
+    const back = !r ? '<span class="muted">Shown 14 days after the first messages</span>'
+      : `<b data-noi18n>${crmNum(r.messaged.back)} / ${crmNum(r.messaged.n)}</b> (<span data-noi18n>${crmPct(r.rate)}</span>)${r.rate_left_out === null ? '' : ` · <span>not messaged</span>: <span data-noi18n>${crmPct(r.rate_left_out)}</span>`}
+        <div>${r.verdict ? `<b>${r.verdict === 'more' ? 'Clearly more came back' : r.verdict === 'fewer' ? 'Fewer came back' : 'Unclear'}</b>` : '<span class="muted">Too early to compare</span>'}</div>`;
+    const wait = x.state !== 'on' || !s.ready ? '' : x.next_day && (x.waiting || b.fresh) ? `<div class="muted"><span>Next messages from</span> <span data-noi18n>${fmtDate(x.next_day)} · ${esc(s.from)}</span></div>`
+      : x.waiting && x.full ? '<div class="muted">The most messages for 24 hours went out. The rest follow by themselves.</div>' : '';
+    return `<tr><td><b>${esc(x.name)}</b>${x.message ? `<div class="muted"><span data-noi18n>${esc(x.message.template)}</span> · <span>${CRM_LANG[x.message.lang]}</span></div><div class="muted">${x.message.tested_at ? `<span>Tested</span> <span data-noi18n>${fmtTime(x.message.tested_at)}</span>` : 'Not tested yet'}</div>` : ''}</td>
+      <td><span class="badge ${x.state === 'on' ? 'b-DONE' : ''}">${CRM_BACK[x.state]}</span>${x.state === 'off' && x.message?.tested_at && s.ready && b.can_edit && !b.can_switch ? '<div class="muted">Ready. The administrator switches it on.</div>' : ''}</td>
+      <td>${esc(crmBackWho(x))}<div class="muted"><span>People a day</span>: <span data-noi18n>${crmNum(x.daily)}</span></div></td>
+      <td><b data-noi18n>${crmNum(x.sent)}</b>${x.waiting ? `<div class="muted"><span>in line</span> <span data-noi18n>${crmNum(x.waiting)}</span></div>` : ''}${wait}${x.reasons.map((y) => `<div class="muted"><span>${esc(CRM_WHY[y.reason] || CRM_WHY.other)}</span>: <span data-noi18n>${crmNum(y.n)}</span></div>`).join('')}
+        ${x.state === 'paused' && x.pause_reason ? `<div class="note warn">${esc((b.can_edit ? CRM_FIX : CRM_WHY)[x.pause_reason] || CRM_WHY.other)}</div>` : ''}</td>
+      <td>${back}</td><td class="no-print"><div class="row">${act.join('')}</div></td></tr>`;
+  };
+  return `<div class="card" id="crm-back"><div class="card-b stack"><h2>Come-back messages</h2>
+      <div class="muted">They go out by themselves, once a day, to a few customers each. One customer in ten is left out at random, to see what a message really changes. Nobody gets two offers within 60 days. Customers in a campaign that still runs, and customers who mostly use the delivery apps, are left out.</div>
+      ${running && !s.ready ? '<div class="note warn">Nothing goes out now: sending from the ERP is switched off or not ready.</div>' : running && !b.fresh ? '<div class="note warn">Nobody new is chosen now: the LazyWait data of the last days is not complete. See Data health.</div>'
+      : !running && !s.ready && b.can_edit ? '<div class="muted">First the administrator switches on Sending from the ERP.</div>' : ''}</div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Message</th><th>Now</th><th>Who gets it</th><th>Sent in 30 days</th><th>Came back within 14 days, all so far</th><th class="no-print"></th></tr></thead>
+      <tbody>${b.messages.map(row).join('')}</tbody></table></div></div>`;
+}
+
+function crmBackWire(main, b, s) {
+  main.querySelectorAll('[data-back]').forEach((el) => el.addEventListener('click', () => busy(el, async () => {
+    const x = b.messages.find((m) => m.key === el.dataset.key), k = el.dataset.back, url = `/api/crm/come-back/${x.key}`;
+    if (k === 'edit') {
+      const tpl = crmTemplate(x.message, x.text_ar, x.text_en, x.places), num = (name, label, v, lo, hi) => `<label class="f">${label}<input class="input" type="number" name="${name}" min="${lo}" max="${hi}" step="1" value="${v}" required></label>`;
+      const ans = await dialog({ title: x.name, ok: 'Save', wide: true, onOpen: tpl.onOpen, body: `<div class="stack">${tpl.body}
+        ${x.needs_code ? `<label class="f">Discount code<input class="input" name="code" maxlength="30" autocomplete="off" value="${esc(x.discount_code || '')}" required data-noi18n></label><div class="muted">Write the code exactly as it was made in LazyWait. The offer is valid for 14 days, counting the day of the message.</div>` : ''}
+        <div class="form-grid">${x.days === null ? '' : num('days', 'Days since the visit', x.days, 7, 365)}${num('max', 'Longest time away (days)', x.max_away, 30, 730)}${num('daily', 'People a day', x.daily, 1, 1000)}</div></div>`,
+        onOk: (f) => api('PUT', url, { template: f.elements.template.value, lang: f.elements.lang.value, text: f.elements.text.value, discount_code: f.elements.code?.value, days: f.elements.days?.value, max_away: f.elements.max.value, daily: f.elements.daily.value }) });
+      if (ans) { toast('Saved'); router(); }
+      return;
+    }
+    if (k === 'see') { await modal({ title: x.name, body: `<div class="stack">${crmWords(x.message, x.text_ar, x.text_en)}${crmBackCode(x)}${b.can_edit ? '<div class="muted">To change it, switch it off first.</div>' : ''}</div>`, ok: 'Close', cancel: null }); return; }
+    if (k === 'off' && !await modal({ title: 'Switch this message off?', body: `<p><b>${esc(x.name)}</b></p><p>The people still waiting do not get it. Only the administrator can switch it on again.</p>`, ok: 'Switch off', okClass: 'danger', cancel: 'Keep' })) return;
+    if (k === 'test') { await api('POST', `${url}/test`); toast('Test sent to your phone'); router(); return; }
+    if (k === 'on') {
+      const ok = await dialog({ title: 'Switch this message on?', ok: 'Switch on', body: `<div class="stack"><p><b>${esc(x.name)}</b></p><p>${esc(crmBackWho(x))}</p>
+        ${crmWords(x.message, x.text_ar, x.text_en)}${crmBackCode(x)}
+        <div class="muted"><span>People a day</span>: <span data-noi18n>${crmNum(x.daily)}</span> · <span>Sending hours</span>: <span data-noi18n>${esc(s.from)} – ${esc(s.to)}</span></div>
+        <p>It goes out every day by itself until somebody switches it off.</p></div>`, onOk: () => api('POST', `${url}/switch`, { action: 'on' }) });
+      if (ok) { toast('Switched on'); router(); }
+      return;
+    }
+    await api('POST', `${url}/switch`, { action: k }); toast(k === 'off' ? 'Switched off' : 'Sending continued'); router();
+  })));
 }
 
 /** How a level sent from the ERP is going, and why some people did not get it. */
@@ -145,7 +224,7 @@ async function CustomerCampaign(main, p) {
       ${erp || m ? `<div class="row"><div><b>WhatsApp template</b>: ${m ? `<span data-noi18n>${esc(m.template)}</span> · <span>${CRM_LANG[m.lang]}</span> · ${m.tested_at ? `<span>Tested</span> <span data-noi18n>${fmtTime(m.tested_at)}</span>` : '<span>Not tested yet</span>'}` : 'Not chosen yet'}</div>${can && c.status === 'active' && !going ? `<button class="btn sm ${erp && !m ? 'primary ' : ''}no-print" id="crm-tpl">${m ? 'Change the template' : 'Choose the template'}</button>${m && erp ? `<button class="btn sm ${m.tested_at ? '' : 'primary '}no-print" id="crm-test">Send me a test</button>` : ''}` : ''}</div>` : ''}
       ${can && erp && !m?.tested_at ? '<div class="muted">Choose the template and send yourself a test. Then a level can be sent.</div>' : ''}
       <div class="muted">${erp ? 'When you send a file from LazyWait instead, name' : 'Name'} each send in LazyWait with the level’s code (for example <span data-noi18n>SM-${esc(c.code)}-L01</span>) so the system finds its send time and delivery counts by itself.</div>
-      ${c.template_ar ? `<div class="form-grid"><div><div class="muted">Arabic message</div><pre class="code" dir="rtl" style="white-space:pre-wrap">${esc(c.template_ar)}</pre></div><div><div class="muted">English message</div><pre class="code" style="white-space:pre-wrap">${esc(c.template_en || '')}</pre></div></div>` : ''}</div>
+      ${c.template_ar ? `<div class="form-grid"><div><div class="muted">Arabic message</div><pre class="code" dir="rtl" style="white-space:pre-wrap;direction:rtl">${esc(c.template_ar)}</pre></div><div><div class="muted">English message</div><pre class="code" style="white-space:pre-wrap">${esc(c.template_en || '')}</pre></div></div>` : ''}</div>
     ${crmNoCause}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Level</th><th>Status</th><th class="num">People</th><th>Sent</th><th>Result</th><th></th></tr></thead><tbody>${c.levels.map(lv).join('')}</tbody></table></div></div></div>`;
   $('#crm-code')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
@@ -155,15 +234,8 @@ async function CustomerCampaign(main, p) {
     await api('PUT', `/api/crm/campaigns/${c.id}/code`, ans); toast('Saved'); router();
   }));
   $('#crm-tpl')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const words = { ar: c.template_ar || '', en: c.template_en || '', en_US: c.template_en || '' }, cur = m?.lang || 'ar';
-    const fills = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
-    const ans = await dialog({ title: 'WhatsApp template', ok: 'Save', wide: true, body: `<div class="stack">
-      <p>Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.</p>
-      <div class="form-grid"><label class="f">Template name in Meta<input class="input" name="template" autocomplete="off" maxlength="512" value="${esc(m?.template || '')}" required data-noi18n></label>
-        <label class="f">Template language<select class="input" name="lang">${Object.entries(CRM_LANG).map(([k, l]) => opt(k, l, cur)).join('')}</select></label></div>
-      <label class="f">Message<textarea class="input" name="text" rows="7" maxlength="1024" dir="auto" required>${esc(words[cur])}</textarea></label>
-      ${c.file_vars.length ? `<div class="muted"><span>Filled in for each customer</span>: ${c.file_vars.map((v, i) => `<span data-noi18n>{{${i + 1}}}</span> <span>${esc(fills[v] || v)}</span>`).join(' · ')}</div>` : ''}</div>`,
-      onOpen: (f) => { const l = f.querySelector('[name=lang]'), t = f.querySelector('[name=text]'); let was = l.value; l.addEventListener('change', () => { words[was] = t.value; was = l.value; t.value = words[was]; }); },
+    const tpl = crmTemplate(m, c.template_ar, c.template_en, c.file_vars);
+    const ans = await dialog({ title: 'WhatsApp template', ok: 'Save', wide: true, body: `<div class="stack">${tpl.body}</div>`, onOpen: tpl.onOpen,
       onOk: (f) => api('PUT', `/api/crm/campaigns/${c.id}/message`, { template: f.elements.template.value, lang: f.elements.lang.value, text: f.elements.text.value }) });
     if (ans) { toast('Saved'); router(); }
   }));
@@ -173,7 +245,7 @@ async function CustomerCampaign(main, p) {
     const ans = await dialog({ title: `Send ${l.code_name}`, ok: 'Send', body: `<div class="stack">
       <p><span>People in this level</span>: <b data-noi18n>${crmNum(l.file_rows ?? l.drawn)}</b></p>
       <p>They are checked again first: people who ordered since the list was frozen, opted out, are in another campaign or are shared numbers are left out. The others get the message on WhatsApp.</p>
-      ${m ? `<pre class="code" dir="auto" style="white-space:pre-wrap" data-noi18n>${esc((m.lang === 'ar' ? c.template_ar : c.template_en) || m.template)}</pre>` : ''}
+      ${m ? crmWords(m, c.template_ar, c.template_en) : ''}
       <div class="muted"><span>Sending hours</span>: <span data-noi18n>${esc(c.sending.from)} – ${esc(c.sending.to)}</span> · <span>Most messages in 24 hours</span>: <span data-noi18n>${crmNum(c.sending.daily)}</span></div></div>`,
       onOk: () => api('POST', `/api/crm/campaigns/${c.id}/levels/${l.level}/send`) });
     if (ans) { toast('The level is in line to be sent'); router(); }

@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
-import { CrmProgress } from '@/components/CrmSending';
+import { CrmProgress, templateFields } from '@/components/CrmSending';
 import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -67,17 +67,8 @@ export default function Campaign() {
   const erp = !!c?.sending.ready && c.status === 'active';
   const choose = () => {
     if (!c) return;
-    const lang = c.message?.lang ?? 'ar';
-    const words: Record<string, string> = { ar: c.template_ar ?? '', en: c.template_en ?? '', en_US: c.template_en ?? '' };
-    const fills: Record<string, string> = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
     setSheet({
-      title: t('WhatsApp template'), ok: t('Save'), done: 'Saved',
-      intro: [t('Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.'),
-        c.file_vars.length ? `${t('Filled in for each customer')}: ${c.file_vars.map((v, i) => `{{${i + 1}}} ${t(fills[v] ?? v)}`).join(' · ')}` : ''].filter(Boolean).join('\n\n'),
-      fields: [{ name: 'template', label: t('Template name in Meta'), required: true, value: c.message?.template ?? '' },
-        { name: 'lang', label: t('Template language'), kind: 'choose', required: true, value: lang, options: Object.entries(CRM_LANG).map(([value, l]) => ({ value, label: t(l) })) },
-        { name: 'text', label: t('Message'), kind: 'long', max: 1024, required: true, value: words[lang] }],
-      change: (name, value, v): Record<string, string> => { if (name !== 'lang') return {}; words[v.lang] = v.text ?? ''; return { text: words[value] ?? '' }; },
+      title: t('WhatsApp template'), ok: t('Save'), done: 'Saved', ...templateFields(t, c.message, c.template_ar, c.template_en, c.file_vars),
       save: async (v) => { await api('PUT', `/api/crm/campaigns/${c.id}/message`, { template: v.template.trim(), lang: v.lang, text: v.text }).catch((e: Error) => { throw new Error(crmSay(t, e.message)); }); await reload(); },
     });
   };

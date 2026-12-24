@@ -336,6 +336,13 @@ Each person has their own login and sees only the applications and screens their
 - **What happened to each send.** In line, sent, delivered, read, answered and not sent, with the reasons (no WhatsApp on the number, held
   back by WhatsApp, offers switched off, and so on). Counts only; the CFO sees the same. A customer who writes only "stop" (Arabic or English), or
   switches offers off in WhatsApp, is opted out for good. Code `src/crmsend.js`; tables `crm_messages`, `crm_level_sends`, `crm_sends`.
+- **Come-back messages.** Three messages that go out by themselves, a few people a day (30 at first): *Second visit* (came once for pickup, 21 to 180 days ago),
+  *Third visit* (came twice, mostly for pickup, then less than usual) and *We miss you* (came 3 times or more, then stayed away). Marketing writes the template
+  and sends itself a test; only the administrator can switch a message on, and marketing or the administrator can switch it off. They use the
+  same hours, limit, opt-outs and stop reasons as campaigns, and nothing goes out while sending from the ERP is off. A message cannot be
+  changed while it is on. Nobody gets two offers within 60 days (campaigns built later leave these people out too), people in a running campaign or who mostly use the delivery apps are left out, and no one new is
+  chosen when the LazyWait data of the last days is not complete. One customer in ten is left out at random: after 14 days the table compares how many came
+  back with and without the message. Code `src/crmauto.js`; tables `crm_auto`, `crm_auto_picks`.
 - **Results after 14 days.** Who came back among the people messaged, against the same campaign's people not
   messaged yet, with the difference and its range, spend incl. VAT and revenue before VAT. Then: run the next level,
   change one thing, or stop. When a level took several days to send, the 14 days are counted for the last person too. Levels go out in order: the next one opens after the decision on the one before. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and

@@ -225,6 +225,7 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   sheet and mark it as sent; measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
   files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The administrator switches sending from the ERP on or off here too.
+  The come-back messages (`components/CrmBack.tsx`) are written, tested, switched on (administrator) and off here as well.
 - **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
   the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
 - **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight

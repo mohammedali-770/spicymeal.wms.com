@@ -6,10 +6,25 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
-import { CRM_FIX, CRM_HOURS, CRM_WHY, crmNum, crmSay, type CrmSend, type CrmSending } from '@/lib/crm-core';
+import { CRM_FIX, CRM_HOURS, CRM_LANG, CRM_WHY, crmNum, crmSay, type CrmSend, type CrmSending } from '@/lib/crm-core';
 import { fmtDate } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
+
+/** The fields of a WhatsApp template: its name and language in Meta, and its words. Each language keeps its own words. */
+export function templateFields(t: (s: string) => string, m: { template: string; lang: string } | null | undefined, ar: string | null, en: string | null, vars: string[]): Pick<SheetSpec, 'intro' | 'fields' | 'change'> {
+  const lang = m?.lang ?? 'ar';
+  const words: Record<string, string> = { ar: ar ?? '', en: en ?? '', en_US: en ?? '' };
+  const fills: Record<string, string> = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
+  return {
+    intro: [t('Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.'),
+      vars.length ? `${t('Filled in for each customer')}: ${vars.map((v, i) => `{{${i + 1}}} ${t(fills[v] ?? v)}`).join(' · ')}` : ''].filter(Boolean).join('\n\n'),
+    fields: [{ name: 'template', label: t('Template name in Meta'), required: true, value: m?.template ?? '' },
+      { name: 'lang', label: t('Template language'), kind: 'choose', required: true, value: lang, options: Object.entries(CRM_LANG).map(([value, l]) => ({ value, label: t(l) })) },
+      { name: 'text', label: t('Message'), kind: 'long', max: 1024, required: true, value: words[lang] }],
+    change: (name, value, v): Record<string, string> => { if (name !== 'lang') return {}; words[v.lang] = v.text ?? ''; return { text: words[value] ?? '' }; },
+  };
+}
 
 export function CrmSendingCard({ s }: { s: CrmSending }) {
   const { t } = useSession();
