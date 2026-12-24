@@ -4,6 +4,7 @@
 // against our own records. All money is integer halalas (1 SAR = 100).
 const S = require('./services');
 const F = require('./finance');
+const OW = require('./supplierowed');
 
 const { AppError, money, audit, id, reqDate, bad, notFound, now, today, addDays } = S;
 const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
@@ -55,6 +56,15 @@ function payables(db, user) {
     rows.push({ kind: 'MAINTENANCE', ref: j.number, href: `maintenance/${j.id}`, supplier_id: j.contractor_id, supplier_name: j.supplier_name, date: j.done_date,
       due_date: j.payment_terms_days != null && j.done_date ? addDays(j.done_date, j.payment_terms_days) : null,
       amount_h: withVat(j.cost_h, bp), estimated: true, stage: j.matched_at ? 'CHECKED' : !j.invoice_no ? 'NEEDS_DETAILS' : 'TO_CHECK' });
+  }
+  // equipment bought on credit (its amount has its VAT already), and goods returned, which come off what we pay
+  for (const a of OW.openAssets(db)) {
+    rows.push({ kind: 'ASSET', ref: a.invoice_no || a.code, title: a.name, href: `fixed-assets/${a.id}`, supplier_id: a.supplier_id, supplier_name: a.supplier_name, date: a.acquired_date,
+      due_date: a.payment_terms_days != null ? addDays(a.acquired_date, a.payment_terms_days) : null, amount_h: a.amount_h, estimated: false, stage: a.ready ? 'CHECKED' : 'NEEDS_DETAILS' });
+  }
+  for (const r of OW.openReturns(db)) {
+    rows.push({ kind: 'RETURN', ref: r.item_code, title: r.item_name, href: `supplier-accounts/${r.supplier_id}`, supplier_id: r.supplier_id, supplier_name: r.supplier_name, date: r.adj_date, due_date: null,
+      amount_h: r.amount_h === null ? null : -withVat(r.amount_h, bp), estimated: true, stage: 'TO_TAKE_OFF' });
   }
   // recurring payments (rent, salaries, bills…): everything overdue and what falls due in the next 30 days
   // a variable bill with no estimate and no invoice yet: its amount is not known (null), never shown as 0
@@ -160,6 +170,11 @@ function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat =
       (SELECT pr.number FROM payment_request_jobs x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.job_id=j.id AND pr.status IN ${F.ACTIVE_PR} ORDER BY pr.id DESC LIMIT 1) AS request_number
       FROM maint_jobs j WHERE j.contractor_id=? AND j.cost_h IS NOT NULL AND j.status IN ('DONE','CLOSED') AND ${RIYADH('j.done_at')} BETWEEN ? AND ?`).all(sid, f, t)) {
     ours.push({ kind: 'MAINTENANCE', href: `maintenance/${j.id}`, ref: j.number, date: j.d, invoice_no: j.invoice_no, amount_h: withVat(j.cost_h, bp), paid: j.request_status === 'PAID', request_number: j.request_number });
+  }
+  for (const a of db.prepare(`SELECT f.id, f.code, f.invoice_no, f.acquired_date, f.cost_h, f.vat_h, f.paid_elsewhere_at FROM fa_assets f
+      WHERE f.supplier_id=? AND f.funding='SUPPLIER' AND f.status<>'CANCELLED' AND f.acquired_date BETWEEN ? AND ?`).all(sid, f, t)) {
+    const pr = OW.assetRequest(db, a.id);
+    ours.push({ kind: 'ASSET', href: `fixed-assets/${a.id}`, ref: a.code, date: a.acquired_date, invoice_no: a.invoice_no, amount_h: a.cost_h + (includes_vat ? a.vat_h : 0), paid: !!a.paid_elsewhere_at || pr?.status === 'PAID', request_number: pr?.number || null });
   }
   const byNo = new Map();
   for (const o of ours) if (o.invoice_no) { const k = norm(o.invoice_no); if (!byNo.has(k)) byNo.set(k, []); byNo.get(k).push(o); }

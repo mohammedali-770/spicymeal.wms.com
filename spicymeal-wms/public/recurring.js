@@ -397,6 +397,7 @@ async function DuePaymentDetail(main, { id }) {
       ${kv(o.allocation.rows.length > 1 ? 'Cost centers' : 'Cost center', o.allocation.rows.length ? `<span data-noi18n>${esc(o.allocation.rows.length > 1 ? o.allocation.rows.map((r) => r.code).join(' · ') : ccLabel(o.allocation.rows[0]))}</span>` : '')}
       ${kv('Payment method', RC_METHOD[o.payment_method])}
       ${o.notes ? `<div class="full">${kv('Notes', esc(o.notes))}</div>` : ''}</div></div>
+    ${sameNumber(o.same_number)}
     <div class="card"><div class="card-h"><h2>Invoice</h2>${o.has_invoice && o.can_edit && !o.cancelled && !o.paid_h && !o.adjust_h ? '<button class="btn sm danger no-print" id="invx">Remove the invoice</button>' : ''}</div>
       ${o.has_invoice ? `<div class="card-b doc"><div class="form-grid">
         ${kv('Invoice number', o.invoice_no ? `<b data-noi18n>${esc(o.invoice_no)}</b>` : '')}${kv('Invoice date', o.invoice_date ? fmtDate(o.invoice_date) : '')}

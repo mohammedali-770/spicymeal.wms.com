@@ -463,6 +463,7 @@ route('GET', '/api/scorecard', [ADM, CFO, ACC], ({ db, user, query }) => DB.bran
 route('GET', '/api/scan', [BR, MGR, ACC, CFO, ADM, DRV], ({ db, user, query }) => DB.scanLookup(db, user, query));
 route('GET', '/api/admin/payments', [ADM], ({ db }) => PY.paymentSettings(db));
 route('PUT', '/api/admin/payments', [ADM], ({ db, user, body }) => PY.setPaymentSettings(db, user, body));
+route('GET', '/api/finance/payable-more', [ACC], ({ db, user, query }) => require('./supplierowed').payableMore(db, user, query));
 route('GET', '/api/finance/payables', FIN, ({ db, user }) => PY.payables(db, user));
 route('GET', '/api/finance/budgets', FIN, ({ db, user, query }) => PY.budgetReport(db, user, query));
 route('PUT', '/api/finance/budgets', [CFO], ({ db, user, body }) => PY.setBudgets(db, user, body));
@@ -538,6 +539,7 @@ route('POST', '/api/assets', [ACC], ({ db, user, body }) => FX.createAsset(db, u
 route('GET', '/api/assets/:id', BOOKS, ({ db, user, params }) => FX.getAsset(db, user, params.id));
 route('PUT', '/api/assets/:id', [ACC], ({ db, user, params, body }) => FX.updateAsset(db, user, params.id, body));
 route('POST', '/api/assets/:id/dispose', [ACC], ({ db, user, params, body }) => FX.disposeAsset(db, user, params.id, body));
+route('POST', '/api/assets/:id/paid-elsewhere', [ACC], ({ db, user, params, body }) => require('./supplierowed').assetPaidElsewhere(db, user, params.id, body));
 route('POST', '/api/assets/:id/cancel', [CFO], ({ db, user, params, body }) => FX.cancelAsset(db, user, params.id, body));
 // VAT return worked out from the books (recorded here; it is filed with ZATCA outside the system)
 route('GET', '/api/vat', BOOKS, ({ db, user, query }) => VT.vatReturn(db, user, query));
