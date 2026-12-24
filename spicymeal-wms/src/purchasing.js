@@ -36,7 +36,7 @@ function setSettings(db, admin, body) {
 }
 
 // ───────────────────────── reading ─────────────────────────
-const receivedSql = `COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+const receivedSql = `COALESCE((SELECT SUM(ri.quantity) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
   WHERE r.po_id=pi.po_id AND ri.item_id=pi.item_id), 0)`;
 
 function listPOs(db, user, { status, supplier_id } = {}) {
@@ -50,7 +50,7 @@ function listPOs(db, user, { status, supplier_id } = {}) {
       w.name AS source_name, w.code AS source_code, u.name AS created_by_name,
       (SELECT COUNT(*) FROM purchase_order_items pi WHERE pi.po_id=po.id) AS lines,
       (SELECT COALESCE(SUM(pi.quantity),0) FROM purchase_order_items pi WHERE pi.po_id=po.id) AS ordered_qty,
-      (SELECT COALESCE(SUM(ri.quantity),0) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id WHERE r.po_id=po.id) AS received_qty
+      (SELECT COALESCE(SUM(ri.quantity),0) FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE r.po_id=po.id) AS received_qty
     FROM purchase_orders po JOIN suppliers s ON s.id=po.supplier_id JOIN warehouses w ON w.id=po.warehouse_id JOIN users u ON u.id=po.created_by
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY po.id DESC LIMIT 300`).all(...p);
 }
@@ -66,7 +66,7 @@ function getPO(db, user, poId) {
     FROM purchase_order_items pi JOIN items i ON i.id=pi.item_id WHERE pi.po_id=? ORDER BY i.sort_order`).all(po.id);
   po.receipts = db.prepare(`SELECT r.id, r.received_date, r.invoice_no, u.name AS received_by_name,
       (SELECT SUM(quantity) FROM supplier_receipt_items WHERE receipt_id=r.id) AS units
-    FROM supplier_receipts r JOIN users u ON u.id=r.received_by WHERE r.po_id=? ORDER BY r.id`).all(po.id);
+    FROM supplier_receipts r JOIN users u ON u.id=r.received_by WHERE r.po_id=? AND r.cancelled_at IS NULL ORDER BY r.id`).all(po.id);
   po.approval_limit_h = settings(db).approval_limit_h;
   po.company = Object.fromEntries(db.prepare("SELECT key, value FROM app_meta WHERE key LIKE 'company.%'").all().map((r) => [r.key.slice(8), r.value]));
   return po;
@@ -77,11 +77,11 @@ function hints(db, user) {
   mgrOnly(user);
   const wh = whOf(user);
   const items = db.prepare(`SELECT i.id, i.item_code, i.item_name, i.item_name_ar, i.unit, i.category,
-      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+      (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
         WHERE ri.item_id=i.id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h,
       (SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id WHERE l.item_id=i.id AND s.active=1 ORDER BY l.position, l.supplier_id LIMIT 1) AS usual_supplier_id,
       (SELECT c.unit_cost_h FROM item_costs c WHERE c.item_id=i.id AND c.effective_from<=? ORDER BY c.effective_from DESC, c.id DESC LIMIT 1) AS cost_h,
-      (SELECT r.supplier_id FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id
+      (SELECT r.supplier_id FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL
         WHERE ri.item_id=i.id ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_supplier_id
     FROM items i WHERE i.warehouse_id=? AND i.active=1 ORDER BY i.sort_order`).all(S.today(), wh);
   return { items, suppliers: db.prepare('SELECT id, supplier_name FROM suppliers WHERE active=1 ORDER BY supplier_name').all(), settings: settings(db) };
@@ -257,7 +257,7 @@ function poMatch(db, receiptId) {
   const po = db.prepare('SELECT id, number, status, total_h FROM purchase_orders WHERE id=?').get(r.po_id);
   const lines = db.prepare(`SELECT ri.item_id, i.item_code, i.item_name, ri.quantity AS received_here, ri.unit_cost_h AS invoice_price_h,
       pi.quantity AS ordered, pi.unit_price_h AS po_price_h,
-      (SELECT COALESCE(SUM(x.quantity),0) FROM supplier_receipt_items x JOIN supplier_receipts xr ON xr.id=x.receipt_id WHERE xr.po_id=? AND x.item_id=ri.item_id) AS received_total
+      (SELECT COALESCE(SUM(x.quantity),0) FROM supplier_receipt_items x JOIN supplier_receipts xr ON xr.id=x.receipt_id AND xr.cancelled_at IS NULL WHERE xr.po_id=? AND x.item_id=ri.item_id) AS received_total
     FROM supplier_receipt_items ri JOIN items i ON i.id=ri.item_id
     LEFT JOIN purchase_order_items pi ON pi.po_id=? AND pi.item_id=ri.item_id WHERE ri.receipt_id=? ORDER BY i.sort_order`).all(po.id, po.id, r.id);
   let extra = 0;

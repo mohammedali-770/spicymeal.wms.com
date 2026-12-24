@@ -11,6 +11,7 @@ const T = require('../src/hrtime');
 const P = require('../src/hrpay');
 const GL = require('../src/ledger');
 const { hashPassword } = require('../src/crypto');
+const { readFile } = require('../src/filestore');
 
 const JPEG = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]).toString('base64');
 const RIYADH = { lat: 24.7136, lng: 46.6753 };
@@ -416,6 +417,46 @@ test('website: a request opens as a page of facts, not as a file (its own data f
     assert.equal(r.status, 200);
     assert.equal((await r.json()).data.minutes, 60);
   } finally { server.close(); }
+});
+
+test('reference photo: only HR sets it; seen only by HR, the direct manager and the person, like the clock-in selfies', () => {
+  const c = setup();
+  const boss = c.person('T950'), a = c.person('T951'), b = c.person('T952');
+  H.saveProfile(c.db, c.hr, a, { manager_staff_id: boss });
+  const ua = login(c, a), ub = login(c, b), uboss = login(c, boss);
+  const PNG = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
+  // nobody but HR can set it, and it must be a real JPEG or PNG
+  for (const u of [c.admin, c.cfo, c.acc, ua, uboss]) assert.throws(() => H.setPhoto(c.db, u, a, { photo: JPEG }), (e) => e.status === 403);
+  assert.throws(() => H.setPhoto(c.db, c.hr, a, {}), /Choose a photo/);
+  assert.throws(() => H.setPhoto(c.db, c.hr, a, { photo: 'data:image/gif;base64,' + Buffer.from('GIF89a').toString('base64') }), /JPEG or PNG/);
+  assert.throws(() => H.setPhoto(c.db, c.hr, a, { photo: 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(1.6e6)]).toString('base64') }), (e) => e.status === 413);
+  assert.throws(() => H.getPhoto(c.db, c.hr, a), (e) => e.status === 404, 'no photo yet');
+  assert.equal(H.getEmployee(c.db, c.hr, a).photo_at, null);
+  H.setPhoto(c.db, c.hr, a, { photo: JPEG });
+  // HR, the direct manager and the person see it
+  for (const u of [c.hr, uboss, ua]) assert.equal(H.getPhoto(c.db, u, a).mime, 'image/jpeg');
+  // everyone else gets "not found", including roles that may read employee files
+  for (const u of [c.admin, c.cfo, c.acc, ub]) assert.throws(() => H.getPhoto(c.db, u, a), (e) => e.status === 404);
+  const first = H.getEmployee(c.db, c.hr, a).photo_at;
+  assert.ok(first);
+  assert.ok(H.getEmployee(c.db, uboss, a).photo_at, 'the manager team view says there is a photo');
+  assert.ok(H.getEmployee(c.db, ua, a).photo_at);
+  assert.equal(H.getEmployee(c.db, c.admin, a).photo_at, undefined, 'the administrator is not told about it');
+  assert.ok(T.myAttendance(c.db, uboss, { staff_id: a }).staff.photo_at, 'shown beside the selfies in the punches list');
+  assert.ok(T.myAttendance(c.db, ua, {}).staff.photo_at);
+  // replacing keeps one photo per person; removing is HR only and written in the history
+  const firstFile = c.db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(a).file_name;
+  H.setPhoto(c.db, c.hr, a, { photo: PNG });
+  assert.equal(H.getPhoto(c.db, ua, a).mime, 'image/png');
+  assert.equal(readFile(c.db, firstFile), null, 'the replaced picture is deleted from the file store');
+  const secondFile = c.db.prepare('SELECT file_name FROM hr_photos WHERE staff_id=?').get(a).file_name;
+  assert.equal(c.db.prepare('SELECT COUNT(*) n FROM hr_photos WHERE staff_id=?').get(a).n, 1);
+  assert.throws(() => H.removePhoto(c.db, c.admin, a), (e) => e.status === 403);
+  H.removePhoto(c.db, c.hr, a);
+  assert.throws(() => H.getPhoto(c.db, c.hr, a), (e) => e.status === 404);
+  assert.equal(readFile(c.db, secondFile), null, 'the removed picture is deleted from the file store');
+  const hist = H.getEmployee(c.db, c.hr, a).history.map((h) => h.summary);
+  for (const w of ['Reference photo added', 'Reference photo replaced', 'Reference photo removed']) assert.ok(hist.includes(w), w);
 });
 
 test('annual leave: only so many unused days go into the next service year; the rest stays due, HR can grant it', () => {

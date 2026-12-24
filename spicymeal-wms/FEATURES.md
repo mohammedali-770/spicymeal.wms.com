@@ -99,6 +99,14 @@ Each person has their own login and sees only the applications and screens their
   and out, and each item shows its full history with a running balance.
 - **Reorder alerts.** A reorder level per item. Items at or below it are flagged on the manager's home page and
   in the inventory list.
+- **Correcting a mistake.** Until a delivery is in a payment request, accounts or the CFO can correct a quantity or
+  cancel the whole delivery, with a reason. The factory manager can cancel a production batch, and a branch can cancel
+  its own waste record for 7 days (accounts and the CFO at any time). Nothing is deleted: the entry stays on file as
+  cancelled, its stock moves back, and the purchase order, the reports and the books leave it out. If the item was
+  counted since, the count is kept. A closed month cannot be changed.
+- **Typing slips are caught.** The same goods from the same supplier on the same day, sent twice without an invoice
+  number, are questioned before saving. A branch that confirms far more than was sent, or records waste of an item it
+  never received, has to write a note.
 - **Stock Count.** Enter the physical count, see the difference straight away, give a reason and confirm.
   "Today's list" suggests the 10 items that have gone longest without a count.
 - **Expiry Dates and lots.** Optional when goods arrive or are produced, with the supplier's batch number. Each
@@ -197,6 +205,8 @@ Each person has their own login and sees only the applications and screens their
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+  A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
+  what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
   or factory manager records the customer, the items and the quantities (never more than the stock less other waiting
   sales). Prices come from the list the CFO sets; any other price, or an item without one, needs a reason and the CFO's
@@ -216,7 +226,9 @@ Each person has their own login and sees only the applications and screens their
   once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
-  cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
+  cashier's reason) come in by themselves once LazyWait is connected in Settings: every morning from 05:30 for the day
+  before, starting from the first day of the month, and each day is read once more the next morning for corrections. The
+  "Bring in a file" tab shows how that is going. A LazyWait file, or a push with a key, still works for a missing day.
   Loading the same day again replaces it, never counts it twice. LazyWait branches are matched to ours and each
   payment type (Geidea, Locate, Mada…) is given the account it is paid into. Once the CFO switches booking on,
   the sales, VAT, till cash, payments awaiting the bank and cash shortages go into the books by themselves, and
@@ -267,7 +279,7 @@ Each person has their own login and sees only the applications and screens their
   If LazyWait changes a closing after its cash was collected, the page shows the old and new figures until accounts,
   the CFO or the administrator use the new one; the difference then shows as short or over.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
-  book similar lines by themselves next time.
+  book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month, government fees
   waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
@@ -560,6 +572,37 @@ built in steps.
 - **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
   integrity, integrations, settings and legal.
 
+## AI (Claude)
+
+- **Daily Brief** (administrator and CFO). Every morning, after the hour set in AI Settings (07:00 Riyadh by
+  default), Claude writes a short brief of yesterday's business day in English and Arabic: the headline, what went
+  well, what needs attention and suggested next steps. It reads only figures the ERP already holds: Sales
+  Intelligence sales (the day against the same day last week, the last 7 days, the month so far, per branch), that
+  day's sales alerts, purchase orders and payment requests waiting for approval, open maintenance jobs and stock
+  lots that expired or expire within 3 days. No customer or cashier names are sent. Administrator and CFO get a
+  notification when it is ready; the administrator can press **Write it now** to write or rewrite a day. A failed
+  day is tried again up to 3 times.
+- **AI Settings** (administrator only). Switch AI on or off (it starts off), pick the model (Claude Opus 5.5 by
+  default), set the monthly spend cap (USD 50 by default) and the brief's hour. Shows whether the server key is
+  set, this month's spend against the cap, spend by feature and the last calls. When the cap is reached no more
+  calls are made until the next month (Riyadh time) and administrators are told once.
+- **Reading receipts** (accounts). In Petty Cash, **Record spending** has **Fill from a receipt photo (AI)**: Claude
+  reads the photo or PDF and fills the amount, VAT, date, receipt number, the shop's VAT number, what was bought and
+  the expense category; the photo is added to the record when it is saved. On a supplier invoice (Invoices → a
+  receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
+  quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
+  saved until the accountant saves.
+- **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
+  asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
+  text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].
+  Nothing is sent by AI. The email is passed to Claude as data, never as instructions.
+- **Ask the ERP** (administrator and CFO). A chat page: ask about sales (total, per branch, per day), best and worst
+  selling items, what is waiting for approval, sales alerts and what is owed to suppliers. Claude answers only from
+  what the ERP's read-only tools return and cannot change anything. The conversation stays in the browser tab.
+- Each AI feature can be switched off on its own in AI Settings.
+- Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
+  cost (`ai_usage`). Settings changes are in the change log.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,
@@ -610,6 +653,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
   off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
   person asks for a fix. Drivers may clock out at any site.
+- **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
+  Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
+  so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
+  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
@@ -734,8 +781,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
-- Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
+- Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
+- Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
