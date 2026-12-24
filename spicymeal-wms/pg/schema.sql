@@ -2265,7 +2265,7 @@ CREATE TABLE IF NOT EXISTS ms_screens (
   last_seen_at TEXT,
   last_playing TEXT,
   created_by BIGINT REFERENCES users(id),
-  created_at TEXT NOT NULL, feed_key TEXT, feed_hash TEXT, feed_dirty BIGINT NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL, feed_key TEXT, feed_hash TEXT, feed_dirty BIGINT NOT NULL DEFAULT 1, offline_alert_at TEXT,
   UNIQUE (branch_id, slot)
 );
 
@@ -2300,7 +2300,7 @@ CREATE TABLE IF NOT EXISTS ms_devices (
   last_playing TEXT,
   feed_version TEXT,
   created_at TEXT NOT NULL
-);
+, free_mb BIGINT, files_ready BIGINT, files_total BIGINT, problem TEXT, problem_at TEXT, up_since TEXT, synced_at TEXT);
 
 CREATE TABLE IF NOT EXISTS hr_profiles (
   staff_id BIGINT PRIMARY KEY REFERENCES staff(id),
@@ -3145,6 +3145,14 @@ ALTER TABLE ms_media ADD COLUMN IF NOT EXISTS sums TEXT;
 ALTER TABLE ms_screens ADD COLUMN IF NOT EXISTS feed_key TEXT;
 ALTER TABLE ms_screens ADD COLUMN IF NOT EXISTS feed_hash TEXT;
 ALTER TABLE ms_screens ADD COLUMN IF NOT EXISTS feed_dirty BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE ms_screens ADD COLUMN IF NOT EXISTS offline_alert_at TEXT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS free_mb BIGINT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS files_ready BIGINT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS files_total BIGINT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS problem TEXT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS problem_at TEXT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS up_since TEXT;
+ALTER TABLE ms_devices ADD COLUMN IF NOT EXISTS synced_at TEXT;
 ALTER TABLE pc_moves ADD COLUMN IF NOT EXISTS before_count BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE pc_moves ADD COLUMN IF NOT EXISTS maint_job_id BIGINT REFERENCES maint_jobs(id);
 ALTER TABLE maint_jobs ADD COLUMN IF NOT EXISTS paid_how TEXT;

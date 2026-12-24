@@ -101,6 +101,7 @@ const AIM = require('./aimail');
 const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const TV = require('./mstv');
+const MSW = require('./mswatch');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
@@ -1016,6 +1017,8 @@ route('POST', '/api/social/results/:id/reviewed', IGR, ({ db, user, params, quer
 // itself is already saved: a file storage that is away only delays the TVs until the minute job writes the files.
 const tvFeeds = (fn) => async (ctx) => { const out = await fn(ctx); await TV.publishFeeds(ctx.db).catch((e) => console.error('Menu screens feed files failed:', e.message)); return out; };
 route('GET', '/api/menu-screens', IGR, ({ db, user }) => MS.overview(db, user));
+// a branch account looks at its own screens (nothing to change there)
+route('GET', '/api/menu-screens/mine', ['BRANCH'], ({ db, user }) => MS.mine(db, user));
 route('POST', '/api/menu-screens/screens', IGR, ({ db, user, body }) => MS.addScreens(db, user, body));
 route('PUT', '/api/menu-screens/screens/:id', IGR, tvFeeds(({ db, user, params, body }) => MS.updateScreen(db, user, params.id, body)));
 route('POST', '/api/menu-screens/screens/:id/password', IGR, ({ db, user, params }) => MS.newPassword(db, user, params.id));
@@ -1452,6 +1455,8 @@ function createServer({ dbFile, timers = true }) {
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
     // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
     try { await TV.publishFeeds(db); } catch (e) { console.error('Menu screens feed files failed:', e.message); }
+    // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)
+    try { if (MSW.watch(db).offline) changes += 1; } catch (e) { console.error('Menu screens watch failed:', e.message); }
     await crmAfterNight();
     await social;
   };

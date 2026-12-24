@@ -9,7 +9,8 @@
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
    ["#/stock", "Stock & Waste", "box"],
-   ["#/maintenance", "Maintenance", "tool"]
+   ["#/maintenance", "Maintenance", "tool"],
+   ["#/menu-screens", "Menu Screens", "tv"]
   ],
   "WAREHOUSE_MANAGER": [
    ["#/home", "Overview", "home"],

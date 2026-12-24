@@ -1,5 +1,6 @@
 // Menu Screens, native (the website's #/menu-screens, administrator and marketing): the TV screens in each branch,
-// their logins, what each plays and when, the playlists, and the pictures and videos they play.
+// their logins, what each plays and when, the playlists, and the pictures and videos they play. A branch account
+// looks at its own screens only.
 // The TVs themselves open the website's screen page. Pure functions only, so node can test them without a phone.
 import type { NativeRoute } from './orders-core';
 
@@ -11,9 +12,10 @@ export const MS_ROTATE: Record<string, string> = { 0: 'Not turned', 90: 'Turned 
 export const MS_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
 
 export function mscRoute(href: string, role: string | undefined): NativeRoute | null {
-  if (!MSC_ROLES.includes(role ?? '')) return null;
   const [path, q = ''] = href.split('?');
   if (path !== '#/menu-screens') return null;
+  if (role === 'BRANCH') return { pathname: '/msc/mine' };   // its own screens, to look at only
+  if (!MSC_ROLES.includes(role ?? '')) return null;
   const params: Record<string, string> = {};
   for (const [k, v] of new URLSearchParams(q)) params[k] = v;
   return { pathname: '/msc', params };
@@ -22,8 +24,11 @@ export function mscRoute(href: string, role: string | undefined): NativeRoute | 
 // ── shapes (GET /api/menu-screens*) ──
 export interface MsScreen { id: number; branch_id: number; branch_name: string; slot: number; name: string | null; username: string; active: number | boolean; rotate: number;
   playlist_id: number | null; playlist_name: string | null; slots: number; now_playlist_id: number | null; now_playlist_name: string | null; now_from_slot: boolean;
-  last_seen_at: string | null; online: boolean }
-export interface MsOverview { screens: MsScreen[]; branches: { id: number; branch_name: string }[]; totals: { screens: number; online: number; empty: number; storage_bytes: number } }
+  last_seen_at: string | null; online: boolean; state?: ScreenState; in_sync?: boolean | null; warnings?: MsWarning[]; tv?: { problem: string | null } | null }
+export interface MsOverview { screens: MsScreen[]; branches: { id: number; branch_name: string }[]; totals: { screens: number; online: number; offline?: number; warning?: number; empty: number; storage_bytes: number } }
+/** A branch account's own screens (GET /api/menu-screens/mine). */
+export interface MsMine { id: number; branch_name: string; slot: number; name: string | null; now_playlist_name: string | null; last_seen_at: string | null;
+  online: boolean; state: ScreenState; in_sync: boolean | null; warnings: MsWarning[]; tv: { problem: string | null } | null }
 export interface MsItem { media_id: number; seconds: number; title?: string; kind?: string }
 export interface MsPlaylist { id: number; name: string; active: number | boolean; items: MsItem[]; pictures: number; videos: number; picture_seconds: number; screens: number; slot_screens: number }
 export interface MsMedia { id: number; title: string; kind: 'IMAGE' | 'VIDEO'; mime: string; size: number; parts: number; file_key: string; playlists: number }
@@ -34,10 +39,22 @@ export interface MsLogin { branch_name: string; slot: number; username: string; 
 export const msMB = (b: number | null | undefined) => `${(Number(b || 0) / 1048576).toFixed(1).replace(/\.0$/, '')} MB`;
 /** The days of a time slot ('0123456' = every day); returns English day keys to translate. */
 export const msDays = (d: string): string[] => (d === '0123456' ? ['Every day'] : MS_DAYS.filter(([k]) => d.includes(k)).map(([, l]) => l));
-export type ScreenState = 'off' | 'online' | 'away' | 'never';
-export const screenState = (s: { active: number | boolean; online: boolean; last_seen_at: string | null }): ScreenState =>
-  (!s.active ? 'off' : s.online ? 'online' : s.last_seen_at ? 'away' : 'never');
-export const STATE_LABEL: Record<ScreenState, [string, 'plain' | 'ok' | 'warn']> = { off: ['Switched off', 'plain'], online: ['Connected', 'ok'], away: ['Not connected', 'warn'], never: ['Never signed in', 'plain'] };
+// How a screen is doing. The server says it (src/mswatch.js); an older server does not, and the state is worked out here.
+export type ScreenState = 'off' | 'never' | 'waiting' | 'online' | 'warning' | 'offline';
+export type MsWarning = 'PENDING' | 'PROBLEM' | 'STORAGE';
+export const screenState = (s: { active: number | boolean; online: boolean; last_seen_at: string | null; state?: ScreenState }): ScreenState =>
+  s.state ?? (!s.active ? 'off' : s.online ? 'online' : s.last_seen_at ? 'offline' : 'never');
+// "Online", "Offline" and "Needs a look" mean something else on other screens: the part after ## picks the Arabic for a TV screen
+export const STATE_LABEL: Record<ScreenState, [string, 'plain' | 'ok' | 'warn' | 'bad']> = { off: ['Switched off', 'plain'], never: ['Never signed in', 'plain'], waiting: ['Waiting for the TV', 'plain'],
+  online: ['Online##screen', 'ok'], warning: ['Needs a look##screen', 'warn'], offline: ['Offline##screen', 'bad'] };
+export const MS_PROBLEM: Record<string, string> = { NO_ROOM: 'The TV has no room for a file', DAMAGED: 'A file arrived damaged', MISSING: 'A file could not be found',
+  DOWNLOAD: 'A file could not be downloaded', CANNOT_SHOW: 'The TV cannot show one of the files' };
+/** Why a screen needs a look, as sentences to translate. */
+export const msWhy = (s: { warnings?: MsWarning[]; tv?: { problem: string | null } | null }): string[] => (s.warnings ?? []).map((w) =>
+  (w === 'PENDING' ? 'A change has not reached the TV yet' : w === 'STORAGE' ? 'The TV is almost full' : MS_PROBLEM[s.tv?.problem ?? ''] ?? 'The TV reported a problem with a file'));
+/** "In sync" or "Update pending" for a linked TV that is on; nothing when it is not known. */
+export const msSync = (s: { state?: ScreenState; in_sync?: boolean | null }): string | null =>
+  ((s.state === 'online' || s.state === 'warning') && s.in_sync != null ? (s.in_sync ? 'In sync' : 'Update pending') : null);
 
 /** The screens a quick button picks: all, none, or every screen with that number; others stay as they were. */
 export function pickScreens(screens: { id: number; slot: number; active: number | boolean }[], chosen: number[], how: 'all' | 'none' | number): number[] {

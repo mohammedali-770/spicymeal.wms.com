@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_SAVED, TvEngine, TvError, checkFeed, duePlaylist, fileName, fresh, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
+import { EMPTY_SAVED, TvEngine, TvError, checkFeed, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
 import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
 
 const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
@@ -52,6 +52,7 @@ function rig(saved: TvSaved | null = null) {
   let seq = 0;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   const calls: string[] = [];
+  const beats: Record<string, string>[] = [];
   const disk = new Map<string, string>();
   const state = {
     saved: saved as TvSaved | null,
@@ -61,6 +62,8 @@ function rig(saved: TvSaved | null = null) {
     offline: false,
     linkAfter: 2,                 // pair checks until marketing has typed the code
     fetchFails: false,
+    fetchError: null as TvError | null,   // a download that fails for a reason other than no internet
+    freeMb: 5000 as number | null,
   };
   const guard = () => { if (state.offline) throw new TvError(0, 'offline'); if (state.refuse) throw state.refuse; };
   const deps: TvDeps = {
@@ -71,8 +74,9 @@ function rig(saved: TvSaved | null = null) {
     store: { load: async () => state.saved, save: async (s) => { state.saved = JSON.parse(JSON.stringify(s)); }, clear: async () => { state.saved = null; } },
     files: {
       have: async (m) => disk.get(m.key) ?? null,
-      fetch: async (m, urls) => { calls.push(`fetch ${m.key} ${urls.length}`); if (state.fetchFails) throw new TvError(0, 'offline'); disk.set(m.key, `file:///tv/${m.key}`); return disk.get(m.key)!; },
+      fetch: async (m, urls) => { calls.push(`fetch ${m.key} ${urls.length}`); if (state.fetchFails) throw new TvError(0, 'offline'); if (state.fetchError) throw state.fetchError; disk.set(m.key, `file:///tv/${m.key}`); return disk.get(m.key)!; },
       drop: async (m) => { calls.push(`drop ${m.key}`); disk.delete(m.key); },
+      freeMb: () => state.freeMb,
       tidy: async (keep) => { calls.push(`tidy ${keep.length}`); for (const k of [...disk.keys()]) if (!keep.some((m) => m.key === k)) disk.delete(k); },
     },
     net: {
@@ -83,7 +87,7 @@ function rig(saved: TvSaved | null = null) {
         return state.linkAfter > 0 ? { waiting: true, expires_in: 800, check_seconds: 5 } : { linked: true, token: 't'.repeat(64), screen: state.serverFeed.screen };
       },
       beat: async (_t, q) => {
-        calls.push(`beat ${q.playing}|${q.version}`); guard();
+        calls.push(`beat ${q.playing}|${q.version}`); beats.push({ ...q }); guard();
         return { screen: state.serverFeed.screen, version: state.serverFeed.version, poll_seconds: 60, beat_seconds: 300,
           feed_url: state.storage ? 'https://store/feeds/k.json?token=a' : null, version_url: state.storage ? 'https://store/feeds/k.v?token=a' : null,
           server_time: new Date(now + 7000).toISOString() };
@@ -112,7 +116,7 @@ function rig(saved: TvSaved | null = null) {
     }
     now = until;
   };
-  return { tv, state, calls, disk, views, run, settle, get now() { return now; } };
+  return { tv, state, calls, beats, disk, views, run, settle, get now() { return now; } };
 }
 const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : `pairing ${v.code}`);
 
@@ -300,4 +304,45 @@ test('tv: a screen with nothing to play says so, and plays as soon as there is s
   await r.run(60e3);
   assert.equal(playing(r.tv.view), 'aaaaaaaa1');
   r.tv.stop();
+});
+
+test('tv: each report says how the TV is doing: running time, free room, files on the TV, and what went wrong', async () => {
+  assert.deepEqual([problemOf(new TvError(507, 'x')), problemOf(new TvError(422, 'x')), problemOf(new TvError(404, 'x')), problemOf(new TvError(500, 'x'))], ['NO_ROOM', 'DAMAGED', 'MISSING', 'DOWNLOAD']);
+  // no internet, and the ERP refusing this TV, are not problems with a file
+  assert.deepEqual([problemOf(new TvError(0, 'x')), problemOf(new TvError(401, 'x', 'UNLINKED')), problemOf(new TvError(403, 'x', 'OFF')), problemOf(new Error('x'))], ['', '', '', '']);
+
+  const linked: TvSaved = { ...EMPTY_SAVED, token: 't'.repeat(64) };
+  const r = rig(linked);
+  r.state.fetchError = new TvError(507, 'The TV has no room for this file');
+  r.state.freeMb = 12;
+  await r.tv.start(); await r.settle();
+  // the first report goes out before anything is known about the files
+  assert.deepEqual({ ...r.beats[0], playing: undefined, version: undefined, app_version: undefined }, { playing: undefined, version: undefined, app_version: undefined, up: '0', free: '12', ready: '0', total: '0', problem: '' });
+  assert.equal(r.tv.view.kind, 'idle');
+  // five minutes on: no file arrived, and the TV says why
+  await r.run(300e3);
+  let h = r.beats.at(-1)!;
+  assert.deepEqual([h.up, h.free, h.ready, h.total, h.problem, h.version], ['300', '12', '0', '2', 'NO_ROOM', '']);
+
+  // room was made: the files arrive, and the next report says all is well
+  r.state.fetchError = null; r.state.freeMb = 4000;
+  await r.run(300e3);
+  h = r.beats.at(-1)!;
+  assert.deepEqual([h.up, h.free, h.ready, h.total, h.problem, h.version], ['600', '4000', '2', '2', '', 'v1']);
+
+  // a file this TV cannot show at all (twice) is said too, until the content changes
+  for (let i = 0; i < 2; i += 1) {
+    while (playing(r.tv.view) !== 'aaaaaaaa1') await r.run(1000);
+    r.tv.mediaFailed(r.tv.view.kind === 'playing' ? r.tv.view.turn : 0);
+    await r.run(2000);
+  }
+  assert.equal(r.tv.health().problem, 'CANNOT_SHOW');
+  r.state.serverFeed = feedOf('v2');
+  await r.run(300e3);
+  assert.equal(r.tv.health().problem, '');
+  assert.equal(r.beats.at(-1)!.version, 'v2');
+
+  // a TV that does not tell its free room leaves it out
+  r.state.freeMb = null;
+  assert.equal(r.tv.health().free, '');
 });

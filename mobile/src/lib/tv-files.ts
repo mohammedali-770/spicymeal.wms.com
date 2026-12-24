@@ -28,6 +28,7 @@ async function part(dir: Directory, m: TvMedia, n: number, url: string, token: s
 }
 
 export const tvFiles: TvFiles = {
+  freeMb() { const b = Paths.availableDiskSpace; return b > 0 ? Math.floor(b / 1048576) : null; },
   async have(m) {
     const f = new File(folder(), fileName(m));
     return f.exists && f.size === m.size ? f.uri : null;
