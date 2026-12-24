@@ -28,8 +28,8 @@ export interface RmOverview { can: { admin: boolean }; mailbox: RmBox | null; me
 // the same words and colours as the website
 export const RM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const RM_EVERY: [Every, string][] = [['DAY', 'Every day'], ['WEEK', 'Every week'], ['MONTH', 'Every month']];
-export const RM_STATUS: Record<string, [string, Tone]> = { SENT: ['Sent', 'ok'], QUEUED: ['Waiting', 'plain'], SENDING: ['Waiting', 'plain'], SKIPPED: ['Not sent', 'plain'], FAILED: ['Failed', 'bad'] };
-export const RM_WHY: Record<string, string> = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not open this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive' };
+export const RM_STATUS: Record<string, [string, Tone]> = { SENT: ['Sent', 'ok'], QUEUED: ['Waiting', 'plain'], SENDING: ['Waiting', 'plain'], SKIPPED: ['Skipped', 'plain'], FAILED: ['Failed', 'bad'] };
+export const RM_WHY: Record<string, string> = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not get this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive' };
 
 export const rmHour = (h: number) => `${String(h).padStart(2, '0')}:00`;
 export const rmReportName = (d: Pick<RmOverview, 'reports'>, id: string, lang: string) => { const r = d.reports.find((x) => x.id === id); return r ? (lang === 'ar' ? r.name_ar : r.name_en) : id; };
@@ -59,8 +59,10 @@ export function rmPeople(d: Pick<RmOverview, 'reports' | 'people'>, report: stri
   const ids = new Set(d.reports.find((x) => x.id === report)?.people ?? []), q = find.trim().toLowerCase();
   return d.people.filter((p) => ids.has(p.id) && (!q || `${p.name} ${p.email ?? ''}`.toLowerCase().includes(q)));
 }
-/** What the form sends: only people who may open the report and have an address. */
-export function rmBody(d: Pick<RmOverview, 'reports' | 'people'>, f: RmForm) {
-  const ok = new Set(rmPeople(d, f.report).filter((p) => p.email).map((p) => p.id));
+/** Whoever was on the schedule already, while its report stays the same: they keep their place until unticked, even with no address right now. */
+export const rmWas = (s: RmSchedule | null, report: string) => (s && s.report === report ? s.people : []);
+/** What the form sends: people who may get the report and have an address, and whoever was on it already. */
+export function rmBody(d: Pick<RmOverview, 'reports' | 'people'>, f: RmForm, s: RmSchedule | null = null) {
+  const ok = new Set([...rmPeople(d, f.report).filter((p) => p.email), ...rmWas(s, f.report)].map((p) => p.id));
   return { report: f.report, period: f.period, every: f.every, weekday: f.weekday, month_day: f.month_day, hour: f.hour, lang: f.lang, people: f.people.filter((id) => ok.has(id)) };
 }

@@ -87,7 +87,7 @@ function nextAt(s, afterMs) {
 }
 const int = (v, lo, hi, msg) => { const n = v === '' || v == null ? NaN : Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw bad(msg); return n; };
 
-function clean(db, user, body) {
+function clean(db, user, body, old) {
   const rep = mine(user).find((r) => r.id === body.report);
   if (!rep) throw bad('Choose a report');
   if (!rep.periods.includes(body.period)) throw bad('Choose the days the report covers');
@@ -95,12 +95,15 @@ function clean(db, user, body) {
   const s = { report: rep.id, period: body.period, lang: body.lang === 'ar' ? 'ar' : 'en', every: body.every, hour: int(body.hour, 0, 23, 'Choose the hour'),
     weekday: body.every === 'WEEK' ? int(body.weekday, 0, 6, 'Choose the day of the week') : null, month_day: body.every === 'MONTH' ? int(body.month_day, 1, 28, 'Choose a day of the month from 1 to 28') : null };
   const ids = [...new Set((Array.isArray(body.people) ? body.people : []).map(Number))];
-  if (!ids.length) throw bad('Choose at least one person');
+  if (!ids.length) throw bad('Choose who gets the report');
   if (ids.length > MAX_PEOPLE) throw bad('Too many people for one schedule');
+  // whoever is on the schedule already stays until unticked, even with no address right now: the email skips them and says why
+  const stay = new Set(old && old.report === rep.id ? db.prepare('SELECT user_id FROM report_people WHERE schedule_id=?').all(old.id).map((x) => x.user_id) : []);
   for (const id of ids) {
+    if (stay.has(id)) continue;
     const p = person(db, id), why = blocked(p, rep);
     if (why === 'LEFT') throw bad('Person not found');
-    if (why === 'NOT_ALLOWED') throw bad(`${p.name} may not open this report in the ERP`);
+    if (why === 'NOT_ALLOWED') throw bad(`${p.name} may not get this report by email`);
     if (why === 'NO_ADDRESS') throw bad(`${p.name} has no email address. The administrator adds it under Email addresses`);
   }
   return { s, ids, rep };
@@ -114,7 +117,7 @@ function load(db, user, id) {
 
 function save(db, user, id, body, nowMs = Date.now()) {
   manager(user);
-  const old = id ? load(db, user, id) : null, { s, ids, rep } = clean(db, user, body), t = new Date(nowMs).toISOString();
+  const old = id ? load(db, user, id) : null, { s, ids, rep } = clean(db, user, body, old), t = new Date(nowMs).toISOString();
   if (!old && !mailbox(db)) throw bad('The administrator first chooses the mailbox reports are sent from');
   if (!old && db.prepare('SELECT count(*) n FROM report_schedules WHERE removed_at IS NULL').get().n >= MAX_SCHEDULES) throw bad('Too many schedules');
   return db.tx(() => {

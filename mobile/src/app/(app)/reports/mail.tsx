@@ -14,7 +14,7 @@ import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar 
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/hr-core';
-import { RM_DAYS, RM_EVERY, RM_STATUS, RM_TABS, RM_WHY, rmBody, rmForm, rmHour, rmPeople, rmPeriodName, rmPickReport, rmReportName, rmTab, rmWhen, type RmForm, type RmOverview, type RmPerson, type RmSchedule } from '@/lib/reportmail-core';
+import { RM_DAYS, RM_EVERY, RM_STATUS, RM_TABS, RM_WHY, rmBody, rmForm, rmHour, rmPeople, rmPeriodName, rmPickReport, rmReportName, rmTab, rmWas, rmWhen, type RmForm, type RmOverview, type RmPerson, type RmSchedule } from '@/lib/reportmail-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -30,13 +30,14 @@ export default function ReportMailScreen() {
   const d = r.data;
   const role = (x: string) => t(ROLE_LABEL[x] ?? x);
 
-  const run = async (key: string, fn: () => Promise<string>) => {
+  const rtl = lang === 'ar' ? '\u200F' : ''; // a line that starts with a Latin name still reads from the right
+  const run = async (key: string, bad: string, fn: () => Promise<string>) => {
     setBusy(key);
-    try { const msg = await fn(); void r.refetch(); Alert.alert(msg); } catch (e) { Alert.alert(t('Not sent'), t((e as Error).message)); } finally { setBusy(''); }
+    try { const msg = await fn(); void r.refetch(); Alert.alert(msg); } catch (e) { Alert.alert(t(bad), t((e as Error).message)); } finally { setBusy(''); }
   };
   const about = (s: RmSchedule) => `${rmReportName(d!, s.report, lang)}\n${rmWhen(s, t)}`;
-  const sendMe = (s: RmSchedule) => run(`me${s.id}`, async () => t('Sent to {email}', { email: (await api<{ email: string }>('POST', `/api/report-mail/schedules/${s.id}/send-me`)).email }));
-  const start = (s: RmSchedule) => run(`on${s.id}`, async () => { await api('POST', `/api/report-mail/schedules/${s.id}/active`, { active: true }); return t('Started again'); });
+  const sendMe = (s: RmSchedule) => run(`me${s.id}`, 'Not sent', async () => t('Sent to {email}', { email: (await api<{ email: string }>('POST', `/api/report-mail/schedules/${s.id}/send-me`)).email }));
+  const start = (s: RmSchedule) => run(`on${s.id}`, 'Not saved', async () => { await api('POST', `/api/report-mail/schedules/${s.id}/active`, { active: true }); return t('Started again'); });
   const pause = (s: RmSchedule) => setSheet({
     title: t('Pause this schedule?'), ok: t('Pause'), done: 'Paused', intro: `${about(s)}\n\n${t('Nothing is sent until you start it again. What was due in between is not sent later.')}`, fields: [],
     save: async () => { await api('POST', `/api/report-mail/schedules/${s.id}/active`, { active: false }); },
@@ -46,7 +47,7 @@ export default function ReportMailScreen() {
     save: async () => { await api('DELETE', `/api/report-mail/schedules/${s.id}`); },
   });
   const address = (x: RmPerson) => setSheet({
-    title: t('Email address for reports'), ok: t('Save'), done: 'Saved', intro: `${x.name} · ${role(x.role)}`,
+    title: t('Email address for reports'), ok: t('Save'), done: 'Saved', intro: `${x.name} · ${role(x.role)}\n\n${t('Leave it empty to use the person’s own mailbox in Email, if they have one.')}`,
     fields: [{ name: 'email', label: t('Email address'), kind: 'email', value: x.typed ? x.email ?? '' : '', max: 254 }],
     save: async (v) => { await api('PUT', `/api/report-mail/addresses/${x.id}`, { email: v.email ?? '' }); },
   });
@@ -66,7 +67,7 @@ export default function ReportMailScreen() {
           {tab === 'schedules' ? <>
             {d.mailbox ? <View style={os.row}><Button small icon="add" label={t('Add a schedule')} onPress={() => setForm({ of: null })} /></View> : (
               <Note tone="warn" action={d.can.admin ? <Button small kind="plain" label={t('Choose the mailbox they are sent from')} onPress={() => setTab('addresses')} /> : undefined}>
-                {d.can.admin ? t('No report can be sent yet.') : `${t('No report can be sent yet.')} ${t('The administrator first chooses the mailbox they are sent from.')}`}
+                {d.can.admin ? t('No report can be sent without a mailbox.') : `${t('No report can be sent without a mailbox.')} ${t('The administrator first chooses the mailbox they are sent from.')}`}
               </Note>
             )}
             {d.schedules.length ? d.schedules.map((s) => (
@@ -74,17 +75,18 @@ export default function ReportMailScreen() {
                 <T weight="600">{rmWhen(s, t)}</T>
                 <T size="sm" muted>{`${rmPeriodName(d, s.period, lang)} · ${t(s.lang === 'ar' ? 'In Arabic' : 'In English')}`}</T>
                 <T size="sm">{`${t('Sent to')}: ${s.people.map((x) => x.name).join(lang === 'ar' ? '، ' : ', ')}`}</T>
-                {s.people.filter((x) => x.blocked).map((x) => <T key={x.id} size="sm" color={color.bad}>{`${x.name}: ${t(RM_WHY[x.blocked!] ?? x.blocked!)}`}</T>)}
-                {s.active && s.next_at ? <T size="sm" muted>{`${t('Next email')}: ${fmtDateTime(s.next_at)}`}</T> : null}
+                {s.people.filter((x) => x.blocked).map((x) => <T key={x.id} size="sm" color={color.bad}>{`${rtl}${x.name}: ${t(RM_WHY[x.blocked!] ?? x.blocked!)}`}</T>)}
+                {!s.active ? null : !d.mailbox ? <T size="sm" muted>{t('No mailbox')}</T> : s.people.every((x) => x.blocked) ? <T size="sm" color={color.bad}>{t('Nobody to send to')}</T> : s.next_at ? <T size="sm" muted>{`${t('Next email')}: ${fmtDateTime(s.next_at)}`}</T> : null}
                 <View style={[os.row, { flexWrap: 'wrap' }]}>
                   <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => setForm({ of: s })} />
-                  <Button small kind="plain" icon="send-outline" label={t('Send it to me now')} busy={busy === `me${s.id}`} onPress={() => { void sendMe(s); }} />
+                  {d.mailbox && d.me.email ? <Button small kind="plain" icon="send-outline" label={t('Send it to me now')} busy={busy === `me${s.id}`} onPress={() => { void sendMe(s); }} /> : null}
                   {s.active ? <Button small kind="plain" icon="pause-outline" label={t('Pause')} onPress={() => pause(s)} /> : <Button small kind="plain" icon="play-outline" label={t('Start again')} busy={busy === `on${s.id}`} onPress={() => { void start(s); }} />}
                   <Button small kind="plain" icon="trash-outline" label={t('Remove')} onPress={() => remove(s)} />
                 </View>
               </Card>
             )) : <Empty icon="mail-outline" text={t('No reports are scheduled yet.')} />}
-            <T size="xs" muted>{t('Each person gets their own email with the report as an Excel file. Just before each email the ERP checks again that the person may still open that report.')}</T>
+            <T size="xs" muted>{t('Each person gets their own email with the report as an Excel file. Just before each email the ERP checks again that the person may still get that report.')}</T>
+            {d.mailbox && !d.me.email ? <T size="xs" muted>{t(d.can.admin ? 'You have no email address yet. Add it under Email addresses' : 'You have no email address yet. The administrator adds it under Email addresses')}</T> : null}
           </> : null}
 
           {tab === 'sent' ? <>
@@ -93,20 +95,20 @@ export default function ReportMailScreen() {
               return (
                 <Card key={x.id} bodyStyle={{ gap: 4 }}>
                   <View style={os.row}><T weight="700" style={{ flex: 1 }}>{rmReportName(d, x.report, lang)}</T><Badge label={t(st?.[0] ?? x.status)} tone={st?.[1] ?? 'plain'} /></View>
-                  <T size="sm">{x.email ? `${x.name} · ${x.email}` : x.name}</T>
-                  <T size="sm" muted>{`${t('Due')} ${fmtDateTime(x.due_at)}`}</T>
+                  <T size="sm">{rtl + (x.email ? `${x.name} · ${x.email}` : x.name)}</T>
+                  <T size="sm" muted>{`${t('Planned for')} ${fmtDateTime(x.due_at)}`}</T>
                   {x.reason ? <T size="sm" color={x.status === 'FAILED' ? color.bad : undefined}>{t(RM_WHY[x.reason] ?? x.reason)}</T> : null}
                 </Card>
               );
             }) : <Empty icon="mail-open-outline" text={t('Nothing has been sent yet.')} />}
-            <T size="xs" muted>{t('An email that fails is tried again twice, 15 minutes apart; then the administrator and whoever made the schedule get a notification. A sales report waits up to 6 hours for the last day of sales. The newest 200 lines are shown.')}</T>
+            <T size="xs" muted>{t('An email that fails is tried again twice, 15 minutes apart; then the administrator and whoever made the schedule get a notification. A sales report waits up to 6 hours for the last day of sales. The newest 200 lines are shown, without the emails of “Send it to me now”.')}</T>
           </> : null}
 
           {tab === 'addresses' ? <>
             <Card title={t('Mailbox the reports are sent from')} bodyStyle={{ gap: 6 }}>
               {d.mailbox ? <View><T weight="700">{d.mailbox.label}</T><T size="sm" muted>{d.mailbox.email}</T></View>
                 : <T>{[t('Not chosen yet.'), !d.can.admin ? t('The administrator chooses it.') : d.mailboxes.length ? '' : t('First add a shared mailbox in Email.')].filter(Boolean).join(' ')}</T>}
-              {d.can.admin && d.mailboxes.length ? <View style={os.row}><Button small kind="plain" label={d.mailbox ? t('Change') : t('Choose')} onPress={box} /></View> : null}
+              {d.can.admin && d.mailboxes.length ? <View style={os.row}><Button small kind="plain" label={d.mailbox ? t('Edit') : t('Choose')} onPress={box} /></View> : null}
             </Card>
             <Card title={t('Where each person gets their reports')}>
               {d.people.map((x) => (
@@ -117,7 +119,7 @@ export default function ReportMailScreen() {
                     <T size="sm" muted={!x.email}>{x.email ?? t('No email address')}</T>
                     {x.email && !x.typed ? <T size="xs" muted>{t('Their own mailbox in Email')}</T> : null}
                   </View>
-                  {d.can.admin ? <Button small kind="plain" label={x.typed ? t('Change') : t('Add')} onPress={() => address(x)} /> : null}
+                  {d.can.admin ? <Button small kind="plain" label={x.email ? t('Edit') : t('Add')} onPress={() => address(x)} /> : null}
                 </View>
               ))}
             </Card>
@@ -140,7 +142,9 @@ function ScheduleSheet({ d, of, role, onClose, onDone }: { d: RmOverview; of: Rm
   const [busy, setBusy] = useState(false);
   const set = (k: 'period' | 'every' | 'weekday' | 'month_day' | 'hour' | 'lang') => (v: string) => setF((o) => ({ ...o, [k]: v }));
   const rep = d.reports.find((x) => x.id === f.report);
-  const body = rmBody(d, f), chosen = new Set(body.people);
+  const body = rmBody(d, f, of), chosen = new Set(body.people), was = rmWas(of, f.report);
+  // whoever was on it already and may not get it any more is listed last, so that they can be taken off
+  const list = [...rmPeople(d, f.report, find).map((x) => ({ ...x, why: null as string | null })), ...was.filter((x) => !rmPeople(d, f.report).some((y) => y.id === x.id)).map((x) => ({ id: x.id, name: x.name, role: '', email: null, why: x.blocked }))];
   const save = async () => {
     setBusy(true);
     try { await api(of ? 'PUT' : 'POST', of ? `/api/report-mail/schedules/${of.id}` : '/api/report-mail/schedules', body); onDone(); }
@@ -164,21 +168,21 @@ function ScheduleSheet({ d, of, role, onClose, onDone }: { d: RmOverview; of: Rm
           <View style={{ gap: space.sm }}>
             <T weight="700">{`${t('Sent to')} · ${chosen.size}`}</T>
             <Field label={t('Find a person')} value={find} onChangeText={setFind} autoCorrect={false} />
-            {rmPeople(d, f.report, find).map((x) => {
-              const on = chosen.has(x.id);
+            {list.map((x) => {
+              const on = chosen.has(x.id), off = !x.email && !was.some((y) => y.id === x.id);
               return (
-                <Pressable key={x.id} disabled={!x.email} onPress={() => setF((o) => ({ ...o, people: on ? o.people.filter((id) => id !== x.id) : [...o.people, x.id] }))}
-                  accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !x.email }} accessibilityLabel={x.name}
+                <Pressable key={x.id} disabled={off} onPress={() => setF((o) => ({ ...o, people: on ? o.people.filter((id) => id !== x.id) : [...o.people, x.id] }))}
+                  accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={x.name}
                   style={({ pressed }) => [os.row, { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line }, pressed && { opacity: 0.8 }]}>
-                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? color.accent : x.email ? color.ink3 : color.line3} />
+                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? color.accent : off ? color.line3 : color.ink3} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <T weight="600" muted={!x.email}>{x.name}</T>
-                    <T size="sm" muted>{`${role(x.role)} · ${x.email ?? t('No email address')}`}</T>
+                    <T size="sm" muted>{[x.role ? role(x.role) : '', x.email ?? t(RM_WHY[x.why ?? ''] ?? 'No email address')].filter(Boolean).join(' · ')}</T>
                   </View>
                 </Pressable>
               );
             })}
-            <T size="xs" muted>{t('Only people who may open this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.')}</T>
+            <T size="xs" muted>{t('Only people who may get this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.')}</T>
           </View>
           <Button label={t('Save')} onPress={() => { void save(); }} busy={busy} disabled={!chosen.size} />
         </ScrollView>

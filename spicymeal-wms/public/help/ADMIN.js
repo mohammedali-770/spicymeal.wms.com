@@ -1375,7 +1375,7 @@ H("report-mail", "CFO ADMIN", {
     ["In the same tab, check that each person has an email address. The ERP uses the person’s own mailbox in **Email**; the administrator can type another address.","في التبويب نفسه تأكد أن لكل شخص عنوان بريد. يستخدم النظام صندوق الشخص الخاص في **البريد الإلكتروني**، ويمكن لمدير النظام كتابة عنوان آخر."],
     ["In **Email schedules** press **Add a schedule**. Choose the report, the days in it, how often and at what hour it is sent, its language, and who gets it.","في تبويب **مواعيد الإرسال** اضغط **إضافة موعد إرسال**. اختر التقرير وأيامه وكم مرة وفي أي ساعة يُرسل ولغته ومن يصل إليه.","#rm-add"],
     ["Press **Send it to me now** on a schedule to see the email yourself before the others get it.","اضغط **أرسله إليّ الآن** على أي موعد لترى الرسالة بنفسك قبل أن تصل إلى الآخرين."],
-    ["**Sent** shows every email, whether it went out, and if not, why.","يعرض تبويب **تم الإرسال** كل رسالة وهل أُرسلت، وإن لم تُرسل فلماذا."]
+    ["**Sent** shows the scheduled emails, whether each went out, and if not, why.","يعرض تبويب **تم الإرسال** الرسائل المجدولة وهل أُرسلت كل منها، وإن لم تُرسل فلماذا."]
   ],
   tips: [
     ["Only people who may open a report in the ERP can get it by email. The ERP checks this again just before every email.","لا يصل التقرير بالبريد إلا إلى من يُسمح له بفتحه في النظام. ويتأكد النظام من ذلك من جديد قبل كل إرسال."],

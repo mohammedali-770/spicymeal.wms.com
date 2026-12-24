@@ -660,17 +660,19 @@ Marketing → Menu Screens.
 
 - **Reports the ERP emails by itself**, as an Excel file, every day, week or month at a chosen hour (Riyadh time) to a list
   of ERP users. Ten reports: Branch Scorecard, sales by branch, voids, refunds and free orders, profit and loss, branch results,
-  write-offs and returns, branch waste, payments of the week, attendance and branch checklists. Most of their pages have a **Schedule by
+  write-offs and returns, branch waste, payments of the week, attendance and branch checklists. Each of their pages has a **Schedule by
   email** button that opens a new schedule for that report.
 - **A report never reaches somebody who may not open it.** Who may get a report is read from the server's own list of who may
   open its page, when the schedule is saved and again just before every email. The Excel file is built as the person who gets
   it, by the same function as the page. Each person gets a separate email.
 - **The administrator sets it up once:** the shared mailbox (from Email) the reports are sent from, and an address for
   anybody without a mailbox of their own in Email. Both changes are in the audit log.
-- **Sent** lists every email with its time, person and result, and the reason when it did not go. A failed email is tried
+- **Sent** lists the newest 200 scheduled emails with its time, person and result, and the reason when it did not go. A failed email is tried
   twice more, 15 minutes apart, then the administrator and whoever made the schedule are told. A sales report waits up to
   6 hours for the last day of sales. A pause does not send later what was due in between.
-- **Send it to me now** sends the same email to the person who pressed it only.
+- **Send it to me now** sends the same email to the person who pressed it only; it is in the audit log, not in Sent.
+- **Somebody already on a schedule stays on it** when it is edited, even while they have no address: the email skips them and
+  Sent says why, until somebody takes them off.
 - Runs in the existing every-minute job (`/api/cron/minute`), a few emails at a time; two servers at the same minute send one
   email each. Tables: `report_schedules`, `report_people`, `report_addresses`, `report_sends`. Code: `src/reportmail.js`
   (schedules and sending), `src/reportsheets.js` (the reports as sheets).

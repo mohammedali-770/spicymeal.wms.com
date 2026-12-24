@@ -84,7 +84,7 @@ test('scheduled reports: only people who may open the report get it, checked aga
   const { db, host, admin, cfo, acc } = await setup();
   const manager = user(db, 'branch1') || db.prepare("SELECT * FROM users WHERE role='BRANCH' ORDER BY id LIMIT 1").get();
   RM.setAddress(db, admin, manager.id, { email: 'test.branch@example.com' });
-  assert.throws(() => RM.save(db, cfo, null, { ...WASTE, report: 'profit-loss', period: 'last_month', people: [manager.id] }, NOW), /may not open this report/);
+  assert.throws(() => RM.save(db, cfo, null, { ...WASTE, report: 'profit-loss', period: 'last_month', people: [manager.id] }, NOW), /may not get this report/);
   assert.throws(() => RM.save(db, acc, null, { ...WASTE, people: [acc.id] }, NOW), (e) => e.status === 403);
   RM.save(db, cfo, null, { ...WASTE, report: 'profit-loss', period: 'last_month', people: [cfo.id, acc.id, admin.id] }, NOW);
   db.prepare("UPDATE users SET role='BRANCH', branch_id=? WHERE id=?").run(manager.branch_id, acc.id);   // moved to a branch since
@@ -94,6 +94,13 @@ test('scheduled reports: only people who may open the report get it, checked aga
   assert.deepEqual(host.sent.map((m) => m.to[0].address), ['test.cfo@example.com']);
   const o = RM.overview(db, cfo);
   assert.deepEqual(o.schedules[0].people.map((p) => p.blocked).sort(), ['NOT_ALLOWED', 'NO_ADDRESS', null].sort());
+  // editing keeps the two who cannot get it now; nobody new without an address can be added; another report starts afresh
+  const pl = { ...WASTE, report: 'profit-loss', period: 'last_month' }, sid = o.schedules[0].id;
+  RM.save(db, cfo, sid, { ...pl, hour: 10, people: [cfo.id, acc.id, admin.id] }, NOW + 2 * HOUR);
+  assert.equal(RM.overview(db, cfo).schedules[0].people.length, 3);
+  assert.throws(() => RM.save(db, cfo, sid, { ...WASTE, people: [cfo.id, admin.id] }, NOW + 2 * HOUR), /has no email address/);
+  RM.save(db, cfo, sid, { ...pl, people: [cfo.id] }, NOW + 2 * HOUR);
+  assert.throws(() => RM.save(db, cfo, sid, { ...pl, people: [cfo.id, admin.id] }, NOW + 2 * HOUR), /has no email address/);
   assert.equal(o.can.admin, false);
   assert.deepEqual(o.mailboxes, [], 'only the administrator sees the list of mailboxes');
   db.prepare('UPDATE users SET active=0 WHERE id=?').run(cfo.id);

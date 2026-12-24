@@ -6,8 +6,8 @@
 
 const RM_TABS = [['schedules', 'Email schedules'], ['sent', 'Sent'], ['addresses', 'Email addresses']];
 const RM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const RM_STATUS = { SENT: ['Sent', 'b-DONE'], QUEUED: ['Waiting', ''], SENDING: ['Waiting', ''], SKIPPED: ['Not sent', ''], FAILED: ['Failed', 'b-REJECTED'] };
-const RM_WHY = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not open this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive' };
+const RM_STATUS = { SENT: ['Sent', 'b-DONE'], QUEUED: ['Waiting', ''], SENDING: ['Waiting', ''], SKIPPED: ['Skipped', ''], FAILED: ['Failed', 'b-REJECTED'] };
+const RM_WHY = { LEFT: 'No longer uses the ERP', NOT_ALLOWED: 'May not get this report', NO_ADDRESS: 'No email address', PAUSED: 'The schedule was paused, changed or removed', WAITING_SALES: 'Waiting for the last day of sales to arrive' };
 const rmMay = () => ['ADMIN', 'CFO'].includes(state.me?.role);
 /** The button on a report's own page. */
 const mailButton = (report) => (rmMay() ? `<a class="btn no-print" href="#/report-mail?new=${report}">Schedule by email</a>` : '');
@@ -29,27 +29,27 @@ async function ReportMail(main, _p, q) {
       return `<tr><td><b data-noi18n>${esc(repName(s.report))}</b><div class="muted"><span data-noi18n>${esc(perName(s.period))}</span> · <span>${s.lang === 'ar' ? 'In Arabic' : 'In English'}</span></div></td>
         <td data-noi18n>${esc(rmWhen(s))}</td>
         <td><span data-noi18n>${s.people.map((p) => esc(p.name)).join(say(', ', '، '))}</span>${bad.map((p) => `<div class="neg"><span data-noi18n>${esc(p.name)}</span>: <span>${RM_WHY[p.blocked]}</span></div>`).join('')}</td>
-        <td class="nowrap">${s.active ? `<span data-noi18n>${fmtTime(s.next_at)}</span>` : '<span class="badge">Paused</span>'}</td>
-        <td class="no-print"><div class="row"><button class="btn sm" data-edit="${s.id}">Edit</button><button class="btn sm" data-me="${s.id}">Send it to me now</button>
+        <td class="nowrap">${!s.active ? '<span class="badge">Paused</span>' : !o.mailbox ? '<span class="muted">No mailbox</span>' : bad.length === s.people.length ? '<span class="neg">Nobody to send to</span>' : `<span data-noi18n>${fmtTime(s.next_at)}</span>`}</td>
+        <td class="no-print"><div class="row"><button class="btn sm" data-edit="${s.id}">Edit</button>${o.mailbox && o.me.email ? `<button class="btn sm" data-me="${s.id}">Send it to me now</button>` : ''}
           <button class="btn sm" data-active="${s.id}">${s.active ? 'Pause' : 'Start again'}</button><button class="btn sm ghost" data-remove="${s.id}">Remove</button></div></td></tr>`;
     };
-    body = `${o.mailbox ? '' : `<div class="note warn"><span>No report can be sent yet.</span> ${o.can.admin ? '<a href="#/report-mail?tab=addresses">Choose the mailbox they are sent from</a>' : '<span>The administrator first chooses the mailbox they are sent from.</span>'}</div>`}
+    body = `${o.mailbox ? '' : `<div class="note warn"><span>No report can be sent without a mailbox.</span> ${o.can.admin ? '<a href="#/report-mail?tab=addresses">Choose the mailbox they are sent from</a>' : '<span>The administrator first chooses the mailbox they are sent from.</span>'}</div>`}
       <div class="card"><div class="card-h"><h2>Email schedules</h2></div>${o.schedules.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Report</th><th>When (Riyadh time)</th><th>Sent to</th><th>Next email</th><th class="no-print"></th></tr></thead><tbody>${o.schedules.map(row).join('')}</tbody></table></div>`
       : '<div class="empty">No reports are scheduled yet.</div>'}
-      <div class="card-b muted">Each person gets their own email with the report as an Excel file. Just before each email the ERP checks again that the person may still open that report.</div></div>`;
+      <div class="card-b muted">Each person gets their own email with the report as an Excel file. Just before each email the ERP checks again that the person may still get that report.${o.mailbox && !o.me.email ? ` <span>${o.can.admin ? 'You have no email address yet. Add it under Email addresses' : 'You have no email address yet. The administrator adds it under Email addresses'}</span>` : ''}</div></div>`;
   } else if (tab === 'sent') {
     const rows = o.sends.map((x) => `<tr><td class="nowrap" data-noi18n>${fmtTime(x.due_at)}</td><td data-noi18n>${esc(repName(x.report))}</td><td><span data-noi18n>${esc(x.name)}</span>${x.email ? `<div class="muted"><span data-noi18n dir="ltr">${esc(x.email)}</span></div>` : ''}</td>
       <td><span class="badge ${RM_STATUS[x.status]?.[1] || ''}">${RM_STATUS[x.status]?.[0] || esc(x.status)}</span></td><td class="muted">${RM_WHY[x.reason] || esc(x.reason || '')}</td></tr>`).join('');
-    body = `<div class="card"><div class="card-h"><h2>What was sent</h2></div>${rows ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Due</th><th>Report</th><th>Person</th><th>Status</th><th>Why</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    body = `<div class="card"><div class="card-h"><h2>Scheduled emails</h2></div>${rows ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Planned for</th><th>Report</th><th>Person</th><th>Status</th><th>Why</th></tr></thead><tbody>${rows}</tbody></table></div>`
       : '<div class="empty">Nothing has been sent yet.</div>'}
-      <div class="card-b muted">An email that fails is tried again twice, 15 minutes apart; then the administrator and whoever made the schedule get a notification. A sales report waits up to 6 hours for the last day of sales. The newest 200 lines are shown.</div></div>`;
+      <div class="card-b muted">An email that fails is tried again twice, 15 minutes apart; then the administrator and whoever made the schedule get a notification. A sales report waits up to 6 hours for the last day of sales. The newest 200 lines are shown, without the emails of “Send it to me now”.</div></div>`;
   } else {
     const box = o.mailbox;
-    body = `<div class="card"><div class="card-h"><h2>Mailbox the reports are sent from</h2>${o.can.admin && o.mailboxes.length ? `<button class="btn sm" id="rm-box">${box ? 'Change' : 'Choose'}</button>` : ''}</div>
+    body = `<div class="card"><div class="card-h"><h2>Mailbox the reports are sent from</h2>${o.can.admin && o.mailboxes.length ? `<button class="btn sm" id="rm-box">${box ? 'Edit' : 'Choose'}</button>` : ''}</div>
       <div class="card-b">${box ? `<b data-noi18n>${esc(box.label)}</b> <span class="muted" data-noi18n dir="ltr">${esc(box.email)}</span>` : `<span>Not chosen yet.</span> ${!o.can.admin ? '<span>The administrator chooses it.</span>' : o.mailboxes.length ? '' : '<span>First add a shared mailbox in Email.</span>'}`}</div></div>
       <div class="card"><div class="card-h"><h2>Where each person gets their reports</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Person</th><th>Role</th><th>Email address</th>${o.can.admin ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
       ${o.people.map((p) => `<tr><td><b data-noi18n>${esc(p.name)}</b></td><td>${ROLE_LABEL[p.role] || esc(p.role)}</td><td>${p.email ? `<span data-noi18n dir="ltr">${esc(p.email)}</span>${p.typed ? '' : '<div class="muted">Their own mailbox in Email</div>'}` : '<span class="muted">No email address</span>'}</td>
-        ${o.can.admin ? `<td class="no-print"><button class="btn sm" data-address="${p.id}">${p.typed ? 'Change' : 'Add'}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+        ${o.can.admin ? `<td class="no-print"><button class="btn sm" data-address="${p.id}">${p.email ? 'Edit' : 'Add'}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
       <div class="card-b muted">Only people whose role may open at least one of the reports are listed.${o.can.admin ? '' : ' The administrator sets the addresses.'}</div></div>`;
   }
   main.innerHTML = head('Scheduled Reports', 'Reports the ERP emails by itself to the people you choose',
@@ -65,13 +65,13 @@ async function ReportMail(main, _p, q) {
           ${label('month_day', 'Day of the month', Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)]), v.month_day ?? 1)}${label('hour', 'Hour (Riyadh time)', Array.from({ length: 24 }, (_, h) => [h, rmHour(h)]), v.hour)}
           ${label('lang', 'Language of the report', [['en', 'In English'], ['ar', 'In Arabic']], v.lang)}</div>
         <div class="f"><span>Sent to</span><input class="input" type="search" id="rm-find" aria-label="Find a person" placeholder="Find a person"><div class="member-list" id="rm-people"></div>
-          <small class="muted">Only people who may open this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.</small></div></div>`,
+          <small class="muted">Only people who may get this report are listed. Someone without an email address cannot be chosen: the administrator sets it under Email addresses.</small></div></div>`,
       onOpen: (f) => {
         const fit = (keep) => {
-          const x = rep.get(f.report.value);
+          const x = rep.get(f.report.value), was = s && s.report === x.id ? new Map(s.people.map((p) => [p.id, p])) : new Map();
           f.period.innerHTML = x.periods.map((p) => opt(p, say(per.get(p).en, per.get(p).ar), keep && x.periods.includes(keep) ? keep : x.usual)).join('');
-          $('#rm-people', f).innerHTML = x.people.map((id) => ppl.get(id)).map((p) => `<label class="chk mem"><input type="checkbox" name="m" value="${p.id}" ${picked.has(p.id) && p.email ? 'checked' : ''} ${p.email ? '' : 'disabled'}> ${avatar(p.name, 'xs')}<b data-noi18n>${esc(p.name)}</b>
-            <small class="muted">${ROLE_LABEL[p.role] || esc(p.role)}</small> <small class="muted">${p.email ? `<span data-noi18n dir="ltr">${esc(p.email)}</span>` : 'No email address'}</small></label>`).join('');
+          $('#rm-people', f).innerHTML = x.people.map((id) => ppl.get(id)).concat([...was.values()].filter((p) => !x.people.includes(p.id))).map((p) => `<label class="chk mem"><input type="checkbox" name="m" value="${p.id}" ${picked.has(p.id) && (p.email || was.has(p.id)) ? 'checked' : ''} ${p.email || was.has(p.id) ? '' : 'disabled'}> ${avatar(p.name, 'xs')}<b data-noi18n>${esc(p.name)}</b>
+            <small class="muted">${ROLE_LABEL[p.role] || esc(p.role || '')}</small> <small class="muted">${p.email ? `<span data-noi18n dir="ltr">${esc(p.email)}</span>` : RM_WHY[p.blocked] || 'No email address'}</small></label>`).join('');
           find();
         };
         const find = () => { const t = $('#rm-find', f).value.trim().toLowerCase(); $$('.mem', f).forEach((l) => { l.hidden = !!t && !l.textContent.toLowerCase().includes(t); }); };
@@ -105,7 +105,7 @@ async function ReportMail(main, _p, q) {
   });
   each('address', async (b) => {
     const p = ppl.get(Number(b.dataset.address));
-    const r = await formModal({ title: 'Email address for reports', note: `<p><b data-noi18n>${esc(p.name)}</b> · ${ROLE_LABEL[p.role] || esc(p.role)}</p>`, fields: [{ name: 'email', label: 'Email address', type: 'email', value: p.typed ? p.email : '', full: true, attrs: 'maxlength="254" dir="ltr" autocomplete="off"' }],
+    const r = await formModal({ title: 'Email address for reports', note: `<p><b data-noi18n>${esc(p.name)}</b> · ${ROLE_LABEL[p.role] || esc(p.role)}</p><p class="muted">Leave it empty to use the person’s own mailbox in Email, if they have one.</p>`, fields: [{ name: 'email', label: 'Email address', type: 'email', value: p.typed ? p.email : '', full: true, attrs: 'maxlength="254" dir="ltr" autocomplete="off"' }],
       save: (x) => api('PUT', `/api/report-mail/addresses/${p.id}`, x) });
     if (r) { toast('Saved'); router(); }
   });

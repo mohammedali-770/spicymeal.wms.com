@@ -40,6 +40,10 @@ test('scheduled reports: the form offers only who may open the report, and sends
   assert.deepEqual(rmBody(d, rmPickReport(d, g, 'scorecard')).people, [1, 3], 'going back keeps who was ticked');
   const s: RmSchedule = { id: 9, report: 'scorecard', period: 'last_month', lang: 'en', every: 'MONTH', weekday: null, month_day: 5, hour: 7, active: true, next_at: null, created_by_name: 'Amal', people: [{ id: 3, name: 'Dana', blocked: null }] };
   assert.deepEqual(rmBody(d, rmForm(d, s, 'ar')), { report: 'scorecard', period: 'last_month', every: 'MONTH', weekday: '0', month_day: '5', hour: '7', lang: 'en', people: [3] });
+  // Badr lost the address after being put on it: editing keeps them, another report does not
+  const w = { ...s, people: [{ id: 2, name: 'Badr', blocked: 'NO_ADDRESS' }, { id: 3, name: 'Dana', blocked: null }] };
+  assert.deepEqual(rmBody(d, rmForm(d, w, 'en'), w).people, [2, 3]);
+  assert.deepEqual(rmBody(d, rmPickReport(d, rmForm(d, w, 'en'), 'attendance'), w).people, []);
 });
 
 test('scheduled reports: every word on the screen has Arabic', () => {
