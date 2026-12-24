@@ -7160,7 +7160,6 @@ const AR: Record<string, string> = {
   'No checklist has been written yet.': 'لم تُكتب أي قائمة بعد.',
   'Maintenance request': 'طلب الصيانة',
   'No problems reported.': 'لم يُبلّغ عن مشاكل.',
-  'Day by day': 'يومًا بيوم',
   'A checklist is finished when the branch presses “Finish checklist” before the day ends at 4:00 in the morning. A checklist that is still due today is not counted until it is finished. Missed checklists lower the branch’s score on the Branch Scorecard.': 'تُعد القائمة منتهية عندما يضغط الفرع على «إنهاء القائمة» قبل نهاية اليوم الساعة 4:00 فجرًا. القائمة المستحقة اليوم لا تُحتسب حتى تُنهى. القوائم الفائتة تخفض تقييم الفرع في بطاقة أداء الفروع.',
   'What is the problem?': 'ما المشكلة؟',
   'No request': 'بدون طلب',
