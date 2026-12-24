@@ -1641,6 +1641,31 @@ CREATE TABLE IF NOT EXISTS recipe_versions (
 );
 CREATE TRIGGER IF NOT EXISTS rver_no_update BEFORE UPDATE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS rver_no_delete BEFORE DELETE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never deleted'); END;
+-- Menu recipes: what ONE portion of a menu item (and size) takes from the stock items. The menu items are the till's
+-- (lw_menu_items, kept by the sync); the recipes are the ERP's own. size_key is the size's price id, or '' when the item has one size.
+CREATE TABLE IF NOT EXISTS menu_recipes (
+  id INTEGER PRIMARY KEY,
+  menu_item_id TEXT NOT NULL,
+  size_key TEXT NOT NULL DEFAULT '',
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (menu_item_id, size_key, item_id)
+);
+-- Every saved menu recipe is kept as a version, so what was sold is always worked out with the recipe in force that day.
+CREATE TABLE IF NOT EXISTS menu_recipe_versions (
+  id INTEGER PRIMARY KEY,
+  menu_item_id TEXT NOT NULL,
+  size_key TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL,
+  lines TEXT NOT NULL,                         -- JSON: [{"item_id": 1, "quantity": 0.25}]
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (menu_item_id, size_key, version)
+);
+CREATE TRIGGER IF NOT EXISTS mrver_no_update BEFORE UPDATE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mrver_no_delete BEFORE DELETE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never deleted'); END;
 -- The bell has told the manager about a lot that is about to expire (SOON) or has expired (EXPIRED): once per lot and stage.
 CREATE TABLE IF NOT EXISTS lot_alerts (
   id INTEGER PRIMARY KEY,

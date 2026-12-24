@@ -189,6 +189,8 @@ ROUTES.CFO = { ...FIN_ROUTES, dashboard: OwnerDashboard };
 ROUTES.CFO.lazywait = TillSales;
 // Customer insights and WhatsApp campaign levels: the administrator, marketing and (numbers masked) the CFO
 for (const r of ['CFO', 'ADMIN']) Object.assign(ROUTES[r], { customers: Customers, 'customers/campaign/:id': CustomerCampaign });
+// Menu recipes (factory.js): everyone who sees Recipes reads them; the administrator and the CFO type them.
+for (const r of ['ACCOUNTANT', 'CFO', 'ADMIN']) ROUTES[r]['recipes/menu'] = MenuRecipeEdit;
 Object.assign(ROUTES.ADMIN, { instagram: Instagram, 'social/connections': SocialConnections, 'social/knowledge': SocialKnowledge, 'social/results': SocialResults, 'social/:id': SocialInbox, social: SocialInbox, 'menu-screens': MenuScreens });
 ROUTES.ADMIN.lazywait = TillSales;
 ROUTES.CFO['delivery-drivers'] = DeliveryDrivers;
