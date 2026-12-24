@@ -102,6 +102,7 @@ const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const TV = require('./mstv');
 const MSW = require('./mswatch');
+const MSP = require('./msplan');
 const MSR = require('./msremote');
 const GOV = require('./gov');
 const LOC = require('./locate');
@@ -1025,6 +1026,17 @@ route('PUT', '/api/menu-screens/screens/:id', IGR, tvFeeds(({ db, user, params, 
 route('POST', '/api/menu-screens/screens/:id/password', IGR, ({ db, user, params }) => MS.newPassword(db, user, params.id));
 route('GET', '/api/menu-screens/screens/:id/slots', IGR, ({ db, user, params }) => MS.listSlots(db, user, params.id));
 route('POST', '/api/menu-screens/playlist-many', IGR, tvFeeds(({ db, user, body }) => MS.setPlaylistMany(db, user, body)));
+route('POST', '/api/menu-screens/closed-many', IGR, tvFeeds(({ db, user, body }) => MS.setClosedMany(db, user, body)));
+route('POST', '/api/menu-screens/default-playlist', IGR, tvFeeds(({ db, user, body }) => MS.setDefaultPlaylist(db, user, body)));
+// planning: groups of screens and campaigns (src/msplan.js)
+route('GET', '/api/menu-screens/plan', IGR, ({ db, user }) => MSP.plan(db, user));
+route('POST', '/api/menu-screens/groups', IGR, tvFeeds(({ db, user, body }) => MSP.saveGroup(db, user, null, body)));
+route('PUT', '/api/menu-screens/groups/:id', IGR, tvFeeds(({ db, user, params, body }) => MSP.saveGroup(db, user, params.id, body)));
+route('POST', '/api/menu-screens/groups/:id/remove', IGR, tvFeeds(({ db, user, params }) => MSP.removeGroup(db, user, params.id)));
+route('POST', '/api/menu-screens/campaigns', IGR, tvFeeds(({ db, user, body }) => MSP.saveCampaign(db, user, null, body)));
+route('PUT', '/api/menu-screens/campaigns/:id', IGR, tvFeeds(({ db, user, params, body }) => MSP.saveCampaign(db, user, params.id, body)));
+route('POST', '/api/menu-screens/campaigns/:id/switch', IGR, tvFeeds(({ db, user, params, body }) => MSP.switchCampaign(db, user, params.id, body)));
+route('POST', '/api/menu-screens/campaigns/:id/remove', IGR, tvFeeds(({ db, user, params }) => MSP.removeCampaign(db, user, params.id)));
 route('POST', '/api/menu-screens/slots', IGR, tvFeeds(({ db, user, body }) => MS.addSlots(db, user, body)));
 route('POST', '/api/menu-screens/slots/:id/remove', IGR, tvFeeds(({ db, user, params }) => MS.removeSlot(db, user, params.id)));
 route('GET', '/api/menu-screens/playlists', IGR, ({ db, user }) => MS.listPlaylists(db, user));
@@ -1464,6 +1476,8 @@ function createServer({ dbFile, timers = true }) {
     try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { console.error('Review reminder failed:', e.message); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
+    // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
+    try { if (MSP.expire(db).ended) changes += 1; } catch (e) { console.error('Menu screens campaigns failed:', e.message); }
     // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
     try { await TV.publishFeeds(db); } catch (e) { console.error('Menu screens feed files failed:', e.message); }
     // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)

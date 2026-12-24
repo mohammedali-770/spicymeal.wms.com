@@ -2426,6 +2426,46 @@ CREATE TABLE IF NOT EXISTS ms_commands (
   done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ms_commands_screen ON ms_commands(screen_id, id);
+-- Planning what the screens play (src/msplan.js). A group is a named set of screens. A campaign plays a playlist on the
+-- screens it reaches (everywhere, groups, single screens) in its dates and hours, ahead of a screen's own time slots;
+-- of two campaigns at the same moment the higher priority plays (1 low, 2 normal, 3 high). ended_at is set by the
+-- minute job once the last day is over, so the TVs can drop its files.
+CREATE TABLE IF NOT EXISTS ms_groups (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ms_group_screens (
+  id INTEGER PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES ms_groups(id),
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  UNIQUE (group_id, screen_id)
+);
+CREATE TABLE IF NOT EXISTS ms_campaigns (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  playlist_id INTEGER NOT NULL REFERENCES ms_playlists(id),
+  priority INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 3),
+  everywhere INTEGER NOT NULL DEFAULT 0,
+  days TEXT NOT NULL DEFAULT '0123456',
+  start_time TEXT,
+  end_time TEXT,
+  from_day TEXT,
+  to_day TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  ended_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ms_campaign_targets (
+  id INTEGER PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES ms_campaigns(id),
+  group_id INTEGER REFERENCES ms_groups(id),
+  screen_id INTEGER REFERENCES ms_screens(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ms_campaign_targets ON ms_campaign_targets(campaign_id);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
@@ -2640,7 +2680,9 @@ const LATE_COLUMNS = {
   // unlinked TV's address stops working), the version last written there, and a counter that moves with every change
   // offline_alert_at: when the offline alert of this outage went out (empty again once the screen is back), so it goes out once
   ms_screens: ['feed_key TEXT', 'feed_hash TEXT', 'feed_dirty INTEGER NOT NULL DEFAULT 1', 'offline_alert_at TEXT',
-    'cmd_seq INTEGER NOT NULL DEFAULT 0', 'shot_name TEXT', 'shot_store TEXT', 'shot_at TEXT'],
+    'cmd_seq INTEGER NOT NULL DEFAULT 0', 'shot_name TEXT', 'shot_store TEXT', 'shot_at TEXT',
+    'closed_from TEXT', 'closed_to TEXT'],   // closed hours: the screen is black between these two times, every day
+  ms_playlists: ['is_default INTEGER NOT NULL DEFAULT 0'],   // 1 on the one playlist a screen without a usual playlist plays
   // what a linked TV says about itself with each report (src/mstv.js): free room in MB, how many files of its content are on
   // the TV, the last thing that went wrong with a file (a word the screens translate) and since when, since when the app is
   // running, and when it last reported the version it should have

@@ -26,10 +26,17 @@ function slotMatches(s, at) {
   const before = new Date(Date.parse(`${at.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
   return (inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time) || (inDates(before) && days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
 }
+// Closed hours: a stretch every day in which the screen is black.
+function closedNow(f = st.feed) {
+  const c = f && f.closed;
+  return !!c && slotMatches({ days: '0123456', start_time: c.start_time, end_time: c.end_time }, riyadhNow());
+}
+// Of the entries that match now (the screen's time slots, rank 0, and campaigns, rank 1 to 3) the highest rank plays, and of
+// two alike the one added last; with none, the usual playlist.
 function duePlaylist(f = st.feed) {
-  if (!f) return null;
+  if (!f || closedNow(f)) return null;
   const at = riyadhNow();
-  const hit = [...f.slots].sort((a, b) => b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
+  const hit = [...f.slots].sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
   const pid = hit ? hit.playlist_id : f.playlist_id;
   return pid && f.playlists[pid] ? String(pid) : null;
 }
@@ -87,6 +94,11 @@ function idle(lines) {
   $id('idle-say').textContent = lines;
   $id('idle').hidden = false;
 }
+function black() {
+  for (const id of ['la', 'lb']) { $id(id).querySelectorAll('video').forEach((v) => v.pause()); $id(id).classList.remove('on'); $id(id).replaceChildren(); }
+  st.showing = null;
+  $id('idle').hidden = true;
+}
 function swapIn(el) {
   const back = st.front === 'la' ? 'lb' : 'la';
   const b = $id(back), f = $id(st.front);
@@ -101,6 +113,11 @@ function later(ms) { clearTimeout(st.timer); st.timer = setTimeout(next, ms); }
 async function next() {
   clearTimeout(st.timer); clearTimeout(st.guard);
   const turn = ++st.turn; // a picture still loading when the screen moves on is not shown
+  if (closedNow()) {
+    st.pid = undefined; black();
+    if (PREVIEW) $id('bar').textContent = `Preview · معاينة — ${st.feed.screen.branch_name} · ${st.feed.screen.slot} — Closed hours · ساعات الإغلاق`;
+    return later(15e3);
+  }
   const pid = duePlaylist();
   if (pid !== st.pid) { st.pid = pid; st.idx = 0; }
   const pl = pid && st.feed.playlists[pid];
