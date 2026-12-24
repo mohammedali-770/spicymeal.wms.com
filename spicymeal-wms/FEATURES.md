@@ -321,6 +321,8 @@ Each person has their own login and sees only the applications and screens their
   Hala's statement (Excel) comes in at the same place. It lists payments after Hala's fee, so the fee (0.92% on Mada) is
   added back before comparing, transfers to the bank are left out, and card digits are not kept. A branch with machines of
   both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
+  The suggested machine list is Ahmed's of 28 December 2026; Hala's machines at Safwa are an assumption, and the one at
+  the closed Alsaif branch is suggested as not in use. The machine list can move any of them.
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
