@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acctLabel, addDays, defaultTab, ibanSpaced, overdue, payRoute, prActions, prState, requestTotal, waitOwner } from '../src/lib/pay-core.ts';
+import { acctLabel, addDays, defaultTab, firstDue, ibanSpaced, overdue, payRoute, prActions, prState, requestTotal, termsText, waitOwner } from '../src/lib/pay-core.ts';
 
 const pr = (status: string, needs_owner = 0, owner_approved_at: string | null = null) => ({ status, needs_owner, owner_approved_at });
 
@@ -69,4 +69,13 @@ test('website links open the native payment screens for the right people', () =>
   assert.equal(payRoute('#/payables', 'ADMIN'), null);
   assert.equal(payRoute('#/requests', 'BRANCH'), null);
   assert.equal(payRoute('#/recurring', 'CFO'), null); // still the website until the next part of this step
+});
+
+test('payment terms in days or on a day of the next month', () => {
+  assert.deepEqual(termsText({ payment_terms_days: 0 }), ['{n} days', { n: 0 }]);
+  assert.deepEqual(termsText({ payment_terms_day: 20 }), ['Day {n} of the next month', { n: 20 }]);
+  assert.equal(termsText({ payment_terms_day: 1 })?.[0], 'Start of the next month');
+  assert.equal(termsText({}), null);
+  assert.equal(firstDue(['2027-02-20', null, '2027-01-20']), '2027-01-20');
+  assert.equal(firstDue([]), '');
 });

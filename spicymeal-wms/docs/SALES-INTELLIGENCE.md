@@ -1,6 +1,7 @@
 # Sales Intelligence (LazyWait)
 
-Sales, branches, products, discounts, delivery, customers, orders, payments, nightly alerts and data quality, from LazyWait.
+Sales, branches, products, discounts, losses (voids, refunds and free orders), delivery, customers, orders, payments,
+nightly alerts and data quality, from LazyWait.
 Screen: **Sales Intelligence** (`#/sales-intel`), for the **CFO** and the **administrator** only. It replaces the standalone
 "SpicyMeal AI Intelligence Center"; the old dashboard's defects listed in its handover (DASHBOARD_SPEC §7) are fixed, not copied.
 
@@ -32,6 +33,16 @@ Drivers and Customer insights read the same rows; nothing is fetched twice. Lazy
   and subject, so its follow-up stays from night to night. A resolved alert that fires again after a quiet night opens again;
   every change is kept in `si_alert_log`.
 
+## Losses
+
+Cancelled orders, refund records and free orders (paid, total zero; valued at the discount with VAT, rounded per order) come
+from the shared order store, per business day, branch and user. The page is worked out by the ERP from those orders
+only; it adds no reading from LazyWait.
+A user is marked when they have 5 or more of these orders, at least a quarter of the branch's, and a share of them at least
+twice their share of the branch's orders. Alerts: `free_orders` (3 or more, SAR 100 or more, against the same weekday of 8
+weeks) and `loss_user` (one user has 5 or more and 60% of the branch's, at twice their share of its orders; the user is not
+named).
+
 ## Server settings (environment, never in code)
 
 | Variable | Use |
@@ -56,5 +67,5 @@ runs with `SI_ARCHIVE_DIR`, `SI_GOLDEN` and `SI_REF_ALERTS` set: see `test/sales
 
 ## Not available
 
-Discount names (not in LazyWait's order data), cost and profit per product, kitchen preparation and delivery times, an AI
+Discount names and void reasons (not in the order data the ERP keeps), cost and profit per product, kitchen preparation and delivery times, an AI
 assistant (not wanted for now). Products figures start when the night pass begins reading menu lines (the archive has none).

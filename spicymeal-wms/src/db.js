@@ -1754,6 +1754,28 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- Tills & Licences (tillwatch.js): the licences and subscriptions the administrator lists with the day each one ends, and
+-- the things to look at that come out of them, of the ERP's own tills (pos_terminals) and of their e-invoices (pos_invoices).
+CREATE TABLE IF NOT EXISTS sys_licences (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  ends_on TEXT NOT NULL,                       -- the last day it works
+  notes TEXT,
+  removed_at TEXT,                             -- taken off the list; the row stays
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS sys_watch_issues (      -- one row per thing to look at, from the day it was first seen until it is over
+  id INTEGER PRIMARY KEY,
+  issue_key TEXT NOT NULL,                     -- rule:subject, for example TILL_QUIET:<till id>
+  rule TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('HIGH','WARN')),
+  branch_id INTEGER REFERENCES branches(id),
+  title_en TEXT NOT NULL, title_ar TEXT NOT NULL,
+  facts TEXT,                                  -- JSON: the figures behind the line
+  first_seen TEXT NOT NULL, seen_at TEXT NOT NULL,
+  notified_at TEXT, resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_syswatch_open ON sys_watch_issues(resolved_at, issue_key);
 -- The branches' card machines: the bank's report of what each machine settled (cardmachines.js), and which branch each machine is at.
 CREATE TABLE IF NOT EXISTS card_imports (
   id INTEGER PRIMARY KEY,
@@ -2609,7 +2631,8 @@ const LATE_COLUMNS = {
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT', 'photo TEXT'],   // barcode printed on the supplier's carton, optional · photo: the name of its picture in the file store
-  suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER',
+  suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER', 'payment_terms_day INTEGER', // payment_terms_day: paid on this day of the month after the delivery (instead of a number of days)
+   
     'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
   supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)',
     'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],   // entered by mistake: kept, but counted nowhere
@@ -2624,6 +2647,7 @@ const LATE_COLUMNS = {
     'demo INTEGER NOT NULL DEFAULT 0'],   // a demo login (an app store's reviewer): it and the real staff never see or reach each other
   payment_occurrences: ['alloc_mode TEXT', 'alloc_by INTEGER REFERENCES users(id)', 'alloc_at TEXT', 'invoice_no TEXT', 'invoice_no_norm TEXT', 'invoice_date TEXT', 'invoice_notes TEXT', 'invoice_by INTEGER REFERENCES users(id)', 'invoice_at TEXT',
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
+    'invoice_vat_h INTEGER', 'invoice_vat_no TEXT',   // the VAT inside the bill, claimed once its tax invoice is recorded, and the seller's VAT number on it
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
   occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)'],
   stock_counts: ['awaiting_dispatch INTEGER'],   // accepted, not yet dispatched: still on the shelf, so part of the expected figure
@@ -2635,7 +2659,10 @@ const LATE_COLUMNS = {
   // (kept on record, switched off, no due periods); empty once approved — and for every payment added before this rule
   // who fills a gap first among the people who cover (1 first), and a branch's day or evening shift a person never works
   staff_facts: ['cover_rank INTEGER', "never_shifts TEXT NOT NULL DEFAULT '[]'"],
-  recurring_payments: ["approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'))"],
+  // spread: 1 = the cost is shared over the months the bill covers · prepaid_*: what was already paid when the books started
+  // (prepaid_h not used up yet at the end of prepaid_from, covering up to prepaid_until)
+  recurring_payments: ["approval TEXT CHECK (approval IS NULL OR approval IN ('PENDING','NOT_APPROVED'))", 'spread INTEGER NOT NULL DEFAULT 0',
+    'prepaid_h INTEGER', 'prepaid_from TEXT', 'prepaid_until TEXT', 'vat_included INTEGER NOT NULL DEFAULT 0'],   // vat_included: 1 = the amount has VAT inside it
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
