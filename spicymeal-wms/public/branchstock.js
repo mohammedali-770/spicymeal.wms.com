@@ -102,6 +102,11 @@ async function BranchCount(main) {
   read();
 }
 
+async function cancelWasteEntry(btn) {
+  const reason = await modal({ title: 'Cancel this waste record?', body: '<p>It leaves the waste report and the books. The record itself is kept with your reason.</p>', ok: 'Cancel the record', okClass: 'danger', cancel: 'Keep', input: 'Why is it cancelled?' });
+  if (!reason) return;
+  await busy(btn, async () => { await api('POST', `/api/branch-stock/waste/${btn.dataset.wcancel}/cancel`, { reason }); toast('Waste record cancelled'); router(); });
+}
 async function BranchWaste(main) {
   const [list, rows] = await Promise.all([bothSources(), GET('/api/branch-stock/waste')]);
   const pick = photoPicker('Add photo');
@@ -114,11 +119,13 @@ async function BranchWaste(main) {
         <label class="f">Date<input class="input" type="date" id="wdate" value="${state.me.today}" max="${state.me.today}" min="${addDays(state.me.today, -7)}"></label></div>
       <div class="card-b filters"><label class="f grow">Note<input class="input" id="wnote" placeholder="What happened"></label>${pick.html}</div>
       <div class="card-b"><button class="btn primary">Save waste</button></div></form>
-    <div class="card"><div class="card-h"><h2>Last 30 days</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Item</th><th class="num">Quantity</th><th>Reason</th><th>Photos</th><th>By</th></tr></thead><tbody>
+    <div class="card"><div class="card-h"><h2>Last 30 days</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Item</th><th class="num">Quantity</th><th>Reason</th><th>Photos</th><th>By</th><th></th></tr></thead><tbody>
     ${rows.map((w) => `<tr><td>${fmtDate(w.waste_date)}</td><td><span class="code">${esc(w.item_code)}</span> ${esc(w.item_name)}</td><td class="num"><b>${n0(w.quantity)}</b></td>
-      <td>${WASTE_REASON[w.reason] || esc(w.reason)}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}</td><td>${photoStrip(w.photo_ids)}</td><td class="muted">${esc(w.created_by_name)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No waste recorded.</td></tr>'}
+      <td>${WASTE_REASON[w.reason] || esc(w.reason)}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}</td><td>${photoStrip(w.photo_ids)}</td><td class="muted">${esc(w.created_by_name)}</td>
+      <td>${w.waste_date >= addDays(state.me.today, -7) ? `<button class="btn sm" data-wcancel="${w.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No waste recorded.</td></tr>'}
     </tbody></table></div></div></div>`;
   pick.wire(main);
+  main.addEventListener('click', (e) => { if (e.target.dataset.wcancel) cancelWasteEntry(e.target); });
   $('#wf', main).onsubmit = async (e) => {
     e.preventDefault();
     const it = findItem(list, $('#witem', main).value);

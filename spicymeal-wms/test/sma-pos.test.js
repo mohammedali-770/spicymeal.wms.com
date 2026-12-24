@@ -30,7 +30,8 @@ function fakeApp(over = {}) {
   const c = { async select(table, params) {
     let rows = t[table] || [];
     for (const [k, v] of Object.entries(params)) if (typeof v === 'string' && v.startsWith('eq.')) rows = rows.filter((r) => String(r[k]) === v.slice(3));
-    return structuredClone(rows);
+    const from = Number(params.offset || 0); // like PostgREST: at most 1000 rows per answer
+    return structuredClone(rows.slice(from, from + Math.min(Number(params.limit || 1000), 1000)));
   } };
   const s = {
     async rpc(name, args) {
@@ -63,6 +64,19 @@ test('overview: keys are only said to be set, records carry their POS twin or a 
   assert.equal(d.kinds.category.rows[0].current_missing, true); // matched to a record the POS no longer has
   assert.equal(d.kinds.branch.rows[0].suggestion.level, 'close');
   assert.deepEqual(d.ready, { keys: true, branch: false, items: false });
+});
+
+test('overview: a POS menu and app records past 1000 rows are read page by page', async () => {
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const app = fakeApp({
+    lazywait_catalog_items: many(1500, (i) => ({ entity_type: 'item', lazywait_id: `I${i}`, name_en: `Item ${i}`, prices: [], pulled_at: '2026-12-21T08:00:00+00:00' })),
+    products: many(1200, (i) => ({ id: id(10000 + i), name_en: `Item ${i}`, name_ar: 'صنف', is_active: true, lazywait_item_id: i === 1100 ? 'I1100' : null, lazywait_price_id: null })),
+  });
+  const d = await P.overview(app.c);
+  assert.equal(d.kinds.product.pos.length, 1500);
+  assert.equal(d.kinds.product.rows.length, 1200);
+  assert.equal(d.kinds.product.rows[1100].current_name, 'Item 1100', 'a match past the first page is found');
+  assert.deepEqual(d.kinds.product.rows[1199].suggestion, { id: 'I1199', level: 'same' });
 });
 
 test('settings: checked first, other settings kept, an empty key keeps the old one, and no key is logged', async () => {

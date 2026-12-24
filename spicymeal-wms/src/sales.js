@@ -239,6 +239,14 @@ function push(db, authHeader, body) {
     return { saved: true, import_id: id, summary: ev.summary };
   });
 }
+/** A day read by the server itself over the LazyWait connection (lwdays.js), in the file's format and with the file's checks. */
+function saveAutomatic(db, data) {
+  return db.tx(() => {
+    const f = readFile(data);
+    if (f.problems.length) throw bad(`The data has ${f.problems.length} problem(s): ${f.problems.slice(0, 3).join('; ')}`);
+    return save(db, null, f, evaluate(db, f), 'PUSH', 'LazyWait connection');
+  });
+}
 function newPushKey(db, user) {
   seeOnly(user);
   const key = crypto.randomBytes(24).toString('base64url');
@@ -647,5 +655,5 @@ function missingDays(db) {
   return out;
 }
 
-module.exports = { importSales, push, newPushKey, overview, report, items, saveGroups, cashiers, reviewClosing, listClosings, listImports, getSettings, saveBranches, saveSettings, glEntries, linked, missingDays, canSee,
+module.exports = { importSales, push, saveAutomatic, newPushKey, overview, report, items, saveGroups, cashiers, reviewClosing, listClosings, listImports, getSettings, saveBranches, saveSettings, glEntries, linked, missingDays, canSee,
   internal: { readFile, skeleton, suggestBranch, splitOver, closedDay, defaultGroup, FORMAT } };

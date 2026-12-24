@@ -35,6 +35,21 @@ export async function pickDocument(any = false): Promise<Picked | null> {
   return { data: `data:${type};base64,${await new File(a.uri).base64()}`, name: a.name };
 }
 
+// Several PDFs at once (the Locate invoices, one per branch).
+export async function pickPdfs(): Promise<Picked[]> {
+  const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true, multiple: true });
+  const out: Picked[] = [];
+  for (const a of r.canceled ? [] : r.assets) out.push({ data: `data:application/pdf;base64,${await base64Of(a.uri)}`, name: a.name });
+  return out;
+}
+async function base64Of(uri: string): Promise<string> {
+  if (uri.startsWith('data:')) return uri.slice(uri.indexOf(',') + 1);
+  if (!uri.startsWith('blob:')) return new File(uri).base64();
+  const blob = await (await fetch(uri)).blob(); // the web preview: read the browser's copy of the file
+  const data = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); });
+  return data.slice(data.indexOf(',') + 1);
+}
+
 // A photo for the warehouse (receiving): taken or chosen, then shrunk to at most 1280 px as a JPEG, like the
 // website does before sending (phone photos are several MB; the server takes 2.5 MB at most).
 export async function pickSmallPhoto(camera: boolean): Promise<string | null> {

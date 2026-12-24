@@ -23,14 +23,14 @@ function day(v, fallback) {
 const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /** Every row of a select, a page at a time (PostgREST answers at most 1000 rows per request). */
-async function all(c, table, params, max = 20000) {
+async function all(c, table, params, max = 20000, tooMany = 'Too many orders in this period; choose a shorter one') {
   const out = [];
   for (let offset = 0; offset < max; offset += 1000) {
     const rows = await c.select(table, { ...params, limit: '1000', offset: String(offset) });
     out.push(...rows);
     if (rows.length < 1000) return out;
   }
-  throw new SmaError(413, 'Too many orders in this period; choose a shorter one');
+  throw new SmaError(413, tooMany);
 }
 
 const ORDER_LIST = 'id,order_number,customer_name,customer_phone,branch_id,branch_name_en,branch_name_ar,status,order_type,total,payment_status,payment_method,payment_provider,sync_status,lazywait_sync_state,created_at,is_comped,refund_state';
@@ -171,4 +171,4 @@ async function banners(c = fromEnv()) {
   return c.select('homepage_banners', { select: 'id,title_en,title_ar,image_url,is_active,sort_order,starts_at,ends_at,action_type,action_value,updated_at', order: 'sort_order.asc' });
 }
 
-module.exports = { overview, orders, order, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES };
+module.exports = { all, overview, orders, order, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES };

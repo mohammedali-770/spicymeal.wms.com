@@ -101,6 +101,8 @@ test('items: checked before anything reaches the app; a price change is logged w
     await assert.rejects(M.addItem(db, admin, { ...ok, ...bad }, app.s), (e) => e.status === 400, JSON.stringify(bad));
   }
   assert.equal(app.calls.length, 0, 'nothing reached the app');
+  for (const good of ['19.99', '8.2', '0.29', 17.99]) assert.equal((await M.addItem(db, admin, { ...ok, price: good }, app.s)).price, Number(good), `${good} is a valid price`);
+  app.t.products.length = 0; app.calls.length = 0;
   const p = await M.addItem(db, admin, ok, app.s);
   assert.equal(p.price, 25.5); assert.equal(p.calories, 650); assert.equal(p.is_active, true); assert.equal(p.earns_loyalty_points, true);
   app.t.products[0].earns_loyalty_points = false; // somebody decided this item earns nothing

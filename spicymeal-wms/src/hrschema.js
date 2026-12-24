@@ -349,6 +349,14 @@ CREATE TABLE IF NOT EXISTS hr_pay_views (
 );
 CREATE TRIGGER IF NOT EXISTS hr_pay_views_no_delete BEFORE DELETE ON hr_pay_views
 BEGIN SELECT RAISE(ABORT, 'the pay view log is never deleted'); END;
+-- The reference photo HR keeps in each employee file, shown beside the clock-in selfies so a manager can tell
+-- whether the right person clocked in. Seen only by those who may see the selfies: HR, the direct manager, the person.
+CREATE TABLE IF NOT EXISTS hr_photos (
+  staff_id INTEGER PRIMARY KEY REFERENCES staff(id),
+  file_name TEXT NOT NULL,
+  set_by INTEGER NOT NULL REFERENCES users(id),
+  set_at TEXT NOT NULL
+);
 `;
 
 module.exports = { SQL };
