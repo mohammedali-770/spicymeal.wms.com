@@ -380,6 +380,13 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
+- **Public information pages.** On the AI knowledge page Marketing (or the administrator) also writes five pages customers can open
+  without signing in: offers, working hours, how to order, the menu and where the meat comes from, each in Arabic and English.
+  Every page has its own link, `/info/offers`, `/info/hours`, `/info/order`, `/info/menu` and `/info/sources` (`/info` lists
+  them), to put behind an Instagram highlight, a QR code or a message. A page is hidden until "Show this page to customers" is
+  switched on. The offers, hours and menu pages can also show the list the ERP already keeps (running offers, branch hours, the
+  menu with prices). The AI is given the same text as the customer reads, with the page's link, so the two never disagree.
+  Every change is logged with the text as it was before. The AI gives the link only when `PUBLIC_URL` is set on the server.
 - **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
   payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
   (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free

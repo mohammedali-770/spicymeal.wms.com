@@ -67,6 +67,7 @@ const MR = require('./mktresults');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
+const SOCP = require('./socialpages');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
@@ -992,6 +993,9 @@ route('GET', '/api/social/knowledge', IGR, ({ db, user }) => SOCK.knowledge(db, 
 route('POST', '/api/social/knowledge', IGR, ({ db, user, body }) => SOCK.saveEntry(db, user, null, body));
 route('PUT', '/api/social/knowledge/:id', IGR, ({ db, user, params, body }) => SOCK.saveEntry(db, user, params.id, body));
 route('POST', '/api/social/knowledge/:id/check', IGR, ({ db, user, params }) => SOCK.checkEntry(db, user, params.id));
+// the public information pages (/info/<subject>): written here, read by anyone and by the AI
+route('GET', '/api/social/pages', IGR, ({ db, user }) => SOCP.list(db, user));
+route('PUT', '/api/social/pages/:slug', IGR, ({ db, user, params, body }) => SOCP.save(db, user, params.slug, body));
 route('DELETE', '/api/social/knowledge/:id', IGR, ({ db, user, params }) => SOCK.removeEntry(db, user, params.id));
 route('GET', '/api/social/results', IGR, ({ db, user, query }) => SOCK.results(db, user, query));
 route('POST', '/api/social/results/:id/reviewed', IGR, ({ db, user, params, query }) => SOCK.reviewed(db, user, params.id, query));
@@ -1469,6 +1473,12 @@ function createServer({ dbFile, timers = true }) {
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+      // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
+      const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);
+      if (info) {
+        try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
+        catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      }
       try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
     const send = (status, data) => {
