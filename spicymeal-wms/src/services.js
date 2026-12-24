@@ -353,7 +353,7 @@ function cancelLateOrder(db, user, orderId) {
     if (!o || o.branch_id !== user.branch_id) throw notFound('Order not found');
     if (o.status !== 'SUBMITTED') throw conflict(`This order is already ${o.status.toLowerCase()} and can no longer be changed`);
     if (o.order_date >= today()) throw conflict('The day of this order has not passed yet: change the order instead');
-    assertOpen(db, o.order_date);
+    // no closed-month check: an undecided order moved no stock, and leaving it open would stop the branch from ordering
     db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=? WHERE id=?").run('Not decided in time: cancelled by the branch', user.id, now(), o.id);
     audit(db, user, 'ORDER_CANCELLED', 'order', o.id, `Order #${o.id} for ${o.order_date} was never decided: cancelled by the branch`);
     return getOrder(db, user, o.id);
@@ -568,8 +568,7 @@ function rejectOrder(db, user, orderId, { reason }) {
   if (!r) throw bad('A reason is required to reject an order');
   return db.tx(() => {
     const o = ownOrder(db, user, orderId, 'status, order_date, branch_id');
-    if (o.status !== 'SUBMITTED') throw conflict('Only submitted orders can be rejected');
-    assertOpen(db, o.order_date);
+    if (o.status !== 'SUBMITTED') throw conflict('Only submitted orders can be rejected');   // also in a closed month: nothing has moved yet
     db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=? WHERE id=?").run(r.slice(0, 500), user.id, now(), orderId);
     audit(db, user, 'ORDER_REJECTED', 'order', orderId, `Rejected order #${orderId}: ${r.slice(0, 200)}`);
     tellOrderBranch(db, user, o.branch_id, orderId, `Your order #${orderId} for ${o.order_date} was rejected`, r.slice(0, 300));

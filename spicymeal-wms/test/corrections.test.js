@@ -142,6 +142,22 @@ test('an order nobody decided on can be taken back once its day has passed, and 
   assert.equal(send().status, 'SUBMITTED');
 });
 
+test('an undecided order in a closed month can still be taken back or rejected, but not accepted', () => {
+  const x = setup(), i = x.items[0].id;
+  const old = S.addDays(`${T.slice(0, 7)}-01`, -1);
+  const send = () => S.saveBranchOrder(x.db, x.br, { date: T, source: 1, submit: true, lines: [{ item_id: i, quantity: 5 }] });
+  const late = () => { const o = send(); x.db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(old, o.id); return o; };
+  const a = late();
+  F.lockPeriod(x.db, x.acc, { month: old.slice(0, 7) });
+  assert.throws(() => S.acceptOrder(x.db, x.wh, a.id, { lines: [{ item_id: i, requested_quantity: 5, accepted_quantity: 5 }] }), /closed|locked/i);
+  assert.equal(S.cancelLateOrder(x.db, x.br, a.id).status, 'REJECTED');
+  const b = send();
+  assert.equal(b.status, 'SUBMITTED');
+  x.db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(S.addDays(old, -1), b.id);
+  assert.equal(S.rejectOrder(x.db, x.wh, b.id, { reason: 'TEST too late' }).status, 'REJECTED');
+  assert.equal(send().status, 'SUBMITTED');
+});
+
 test('a branch that confirms far more than was sent has to write a note', () => {
   const x = setup(), i = x.items[0].id;
   x.deliver(i, 100, '10');
