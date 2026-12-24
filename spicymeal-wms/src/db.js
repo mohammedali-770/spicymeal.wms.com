@@ -1667,6 +1667,31 @@ CREATE TABLE IF NOT EXISTS recipe_versions (
 );
 CREATE TRIGGER IF NOT EXISTS rver_no_update BEFORE UPDATE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS rver_no_delete BEFORE DELETE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never deleted'); END;
+-- Menu recipes: what ONE portion of a menu item (and size) takes from the stock items. The menu items are the till's
+-- (lw_menu_items, kept by the sync); the recipes are the ERP's own. size_key is the size's price id in the till, or '' when the menu gives none.
+CREATE TABLE IF NOT EXISTS menu_recipes (
+  id INTEGER PRIMARY KEY,
+  menu_item_id TEXT NOT NULL,
+  size_key TEXT NOT NULL DEFAULT '',
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (menu_item_id, size_key, item_id)
+);
+-- Every saved menu recipe is kept as a version, so what was sold is always worked out with the recipe in force that day.
+CREATE TABLE IF NOT EXISTS menu_recipe_versions (
+  id INTEGER PRIMARY KEY,
+  menu_item_id TEXT NOT NULL,
+  size_key TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL,
+  lines TEXT NOT NULL,                         -- JSON: [{"item_id": 1, "quantity": 0.25}]
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (menu_item_id, size_key, version)
+);
+CREATE TRIGGER IF NOT EXISTS mrver_no_update BEFORE UPDATE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mrver_no_delete BEFORE DELETE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never deleted'); END;
 -- The bell has told the manager about a lot that is about to expire (SOON) or has expired (EXPIRED): once per lot and stage.
 CREATE TABLE IF NOT EXISTS lot_alerts (
   id INTEGER PRIMARY KEY,
@@ -2412,6 +2437,89 @@ CREATE TABLE IF NOT EXISTS ms_slots (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
+-- Branch checklists (opening, closing, cleaning, food safety): the office writes the lists, each branch fills its
+-- lists once per business day (a day ends at 04:00 Riyadh). A line is a tick, or a number that must stay in a range
+-- (a fridge temperature); a line can ask for a photo. A line answered "Problem" can open a maintenance request.
+CREATE TABLE IF NOT EXISTS chk_templates (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_ar TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('OPENING','CLOSING','CLEANING','FOOD_SAFETY','OTHER')),
+  days TEXT NOT NULL DEFAULT '0123456',
+  all_branches INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  starts_on TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chk_template_branches (
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  PRIMARY KEY (template_id, branch_id)
+);
+-- From which business day a checklist's days, branches and on/off state apply. A change counts from the day it is made:
+-- earlier days keep the rule they had, so a branch added today did not miss yesterday.
+CREATE TABLE IF NOT EXISTS chk_template_periods (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  from_day TEXT NOT NULL,
+  days TEXT NOT NULL,
+  all_branches INTEGER NOT NULL DEFAULT 1,
+  branch_ids TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (template_id, from_day)
+);
+CREATE TABLE IF NOT EXISTS chk_items (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  position INTEGER NOT NULL DEFAULT 0,
+  text_en TEXT NOT NULL,
+  text_ar TEXT,
+  answer TEXT NOT NULL DEFAULT 'CHECK' CHECK (answer IN ('CHECK','NUMBER')),
+  min_value REAL,
+  max_value REAL,
+  needs_photo INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_chk_items_tpl ON chk_items(template_id);
+CREATE TABLE IF NOT EXISTS chk_runs (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  run_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE')),
+  started_by INTEGER REFERENCES users(id),
+  started_at TEXT NOT NULL,
+  done_by INTEGER REFERENCES users(id),
+  done_at TEXT,
+  UNIQUE (template_id, branch_id, run_date)
+);
+CREATE INDEX IF NOT EXISTS ix_chk_runs_day ON chk_runs(run_date, branch_id);
+CREATE TABLE IF NOT EXISTS chk_answers (
+  id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES chk_runs(id),
+  item_id INTEGER NOT NULL REFERENCES chk_items(id),
+  result TEXT NOT NULL CHECK (result IN ('OK','FAIL','NA')),
+  value REAL,
+  note TEXT,
+  maint_job_id INTEGER REFERENCES maint_jobs(id),
+  answered_by INTEGER REFERENCES users(id),
+  answered_at TEXT NOT NULL,
+  UNIQUE (run_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS chk_photos (
+  id INTEGER PRIMARY KEY,
+  answer_id INTEGER NOT NULL REFERENCES chk_answers(id),
+  file_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';

@@ -702,7 +702,7 @@ const ACTION_NAME = {
   MAINT_DOC_ADDED: 'Maintenance document added', MAINT_DOC_RENEWED: 'Maintenance document renewed', MAINT_DOC_UPDATED: 'Maintenance document changed', MAINT_DONE: 'Maintenance work done',
   MAINT_REJECTED: 'Maintenance request rejected', MAINT_REQUESTED: 'Maintenance requested', MAINT_SCHEDULED: 'Mandatory maintenance job raised',
   MAINT_SCHEDULE_ADDED: 'Maintenance schedule added', MAINT_SCHEDULE_UPDATED: 'Maintenance schedule changed', MAINT_SENT_BACK: 'Maintenance job sent back',
-  MAINT_STARTED: 'Maintenance work started', MAINT_UPDATED: 'Maintenance job changed', ORDER_ACCEPTED: 'Order accepted', ORDER_REJECTED: 'Order rejected',
+  MAINT_STARTED: 'Maintenance work started', MAINT_UPDATED: 'Maintenance job changed', MENU_RECIPE_CHANGED: 'Menu recipe changed', ORDER_ACCEPTED: 'Order accepted', ORDER_REJECTED: 'Order rejected',
   ORDER_REVISED: 'Accepted order changed', PAYMENT_APPROVED: 'Payment approved', PAYMENT_CANCELLED: 'Payment request withdrawn',
   PAYMENT_OWNER_APPROVED: 'Payment approved by the administrator', PAYMENT_PAID: 'Payment made', PAYMENT_REJECTED: 'Payment returned to accounts', PAYMENT_REQUESTED: 'Payment requested',
   PERIOD_LOCKED: 'Month closed', PERIOD_UNLOCKED: 'Month reopened', PETTY_BOX_CREATED: 'Petty cash box added', PETTY_BOX_UPDATED: 'Petty cash box changed',

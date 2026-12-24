@@ -1,5 +1,5 @@
 'use strict';
-// Schedules (stage 3 of the staff module, administrator only): the plan as it was loaded from the
+// Schedules (stage 3 of the staff module, HR and the administrator): the plan as it was loaded from the
 // owner's file, seen by person or by branch, changed one day at a time with a change log, and printed.
 const SC_JOB = { CASHIER: 'Cashiers', SUPPORT: 'Support services', AGENT: 'Call center' };
 const SC_JOB1 = { CASHIER: 'Cashier', SUPPORT: 'Support services', AGENT: 'Call center agent' };

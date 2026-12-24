@@ -48,7 +48,7 @@ export function sar(h: number | null | undefined): string {
 
 // ── shapes ──
 export interface Attendance {
-  staff: { id: number; name: string; staff_no: string }; month: string; closed: boolean;
+  staff: { id: number; name: string; staff_no: string; photo_at?: string | null }; month: string; closed: boolean;
   totals: { worked_min: number; late_days: number; late_min: number; absent_days: number; missing_punch: number; leave_days: number; overtime_min: number };
   days: (DayView & { leave: { id: number; type: string; code: string } | null })[];
 }
