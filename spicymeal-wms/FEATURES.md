@@ -412,6 +412,10 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   person, photos and voice messages, an answer with a number or link that is not in our facts, and anything it is unsure of.
   At most 8 automatic answers a day in one conversation. Names and numbers of customers are not sent to it. Once a person
   answers a chat the AI stays out of it until the chat is closed or handed back.
+- **Google reviews: a draft, then Marketing approves.** The AI writes a draft answer to every Google review waiting for a reply
+  (those of the last 30 days when Google is first connected). Nothing is published until Marketing presses Reply in public, also
+  when the AI answers chats automatically. It works with the chat answers switched off too; the administrator can switch it off
+  under Connections. Each morning Marketing is told how many reviews wait and how many answers are ready. Needs AI switched on.
 - **Notices.** Marketing gets a notice when a customer needs a person, and at once for a low rating. The administrator is told
   when an account must be connected again.
 - **Connections** (administrator). Connect Instagram (Meta's Unified login) and Google with a sign-in, link each Google place to a branch, switch
@@ -597,7 +601,8 @@ Marketing → Menu Screens.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
   with **Connect LazyWait**. The WMS asks only for read access, keeps the sign-in encrypted in the database and renews it by itself.
   Settings shows whether it is connected, since when and by whom, and any problem; **Disconnect** ends the sign-in at LazyWait too.
-  If LazyWait ends the sign-in, the screens say so and the administrator connects again. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
+  If LazyWait ends the sign-in, the administrator gets a notice at once, the screens say so, and the administrator connects again. If
+  LazyWait stays connected but two hourly readings fail one after the other, the administrator is told once. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
 - **Screens:** Overview, Sales, Branches, Products, Discounts, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
@@ -606,6 +611,9 @@ Marketing → Menu Screens.
   and Arabic.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
   resolved, dismissed) stays with the alert from night to night.
+- **Serious alerts every morning.** The High alerts of the day before go to the administrator and the CFO in the bell, at the
+  hour of the morning summary (07:00 unless changed in the WhatsApp settings), or as soon as the night's alerts are ready. People who switched on the morning
+  summary on WhatsApp get them there too. Resolved and dismissed alerts are left out; without a serious alert nothing is sent.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 

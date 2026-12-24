@@ -586,3 +586,39 @@ test('social answering hours: outside them the customer is told the hours, in th
   SOC.saveSettings(db, admin, { duty_from: '', duty_to: '' });
   assert.equal(SOC.settings(db).duty_from, '');
 });
+
+test('social AI: a Google review always gets a draft that Marketing approves, never an automatic answer', async () => {
+  const { db, admin, mkt, place } = setup();
+  const p = () => db.prepare('SELECT * FROM social_places WHERE id=?').get(place), N = 'accounts/1/locations/2/reviews/';
+  const rv = (id, starRating, comment) => ({ name: N + id, starRating, comment, reviewer: { displayName: 'TEST Person' }, createTime: ago(HOUR), updateTime: ago(HOUR) });
+  const t = (id) => T(db, `external_id='${N}${id}'`);
+  SOC.takeReviews(db, p(), [rv('old', 'FIVE', 'TEST great food')]);
+  assert.equal(t('old').ai_state, null, 'AI is off');
+  claude({ reply: 'شكرًا لك', topic: 'PRAISE' });
+  const f = net({ '/reply': { comment: 'ok' }, '/900/messages': { message_id: 'x' } });
+  // chats are switched off: only the review is written for, also one that was waiting before
+  aiOn(db, admin, 'OFF');
+  push(db, dm('m1', 'TEST hi'));
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(t('old').ai_state, 'DRAFT'); assert.equal(t('old').ai_draft, 'شكرًا لك'); assert.equal(T(db, "kind='DM'").ai_state, null);
+  // chats answered automatically: the review still waits for a person
+  SOC.saveSettings(db, admin, { ai_mode: 'AUTO' });
+  SOC.takeReviews(db, p(), [rv('new', 'FOUR', 'TEST tasty')]);
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(t('new').ai_state, 'DRAFT'); assert.equal(t('new').status, 'OPEN'); assert.ok(!f.calls.some((c) => c.url.includes('/reply')));
+  // the morning notice: once a day, not before the hour
+  const said = () => db.prepare("SELECT title, body FROM notifications WHERE user_id=? AND title LIKE 'Google reviews waiting%'").all(mkt.id);
+  assert.equal(SOC.tellReviews(db, new Date('2026-12-24T03:30:00Z')), 0);
+  assert.equal(SOC.tellReviews(db, new Date('2026-12-24T04:30:00Z')), 1);
+  assert.equal(SOC.tellReviews(db, new Date('2026-12-24T09:00:00Z')), 0);
+  assert.deepEqual({ ...said()[0] }, { title: 'Google reviews waiting for a reply: 2', body: 'Answers written by the AI, ready to check and send: 2' });
+  // approved by Marketing: published
+  await SOC.reply(db, mkt, t('new').id, { text: t('new').ai_draft }, { fetchImpl: f, env: ENV });
+  assert.equal(t('new').status, 'ANSWERED'); assert.equal(f.calls.filter((c) => c.url.includes('/reply')).length, 1);
+  // switched off
+  assert.throws(() => SOC.saveSettings(db, mkt, { ai_reviews: false }), /Only the administrator/);
+  SOC.saveSettings(db, admin, { ai_reviews: false });
+  SOC.takeReviews(db, p(), [rv('off', 'TWO', 'TEST cold')]);
+  await SA.run(db, { fetchImpl: f, env: ENV });
+  assert.equal(t('off').ai_state, null);
+});
