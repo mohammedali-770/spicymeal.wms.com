@@ -191,7 +191,9 @@
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/staff", "Staff List", "user"],
+   ["#/staff/schedules", "Schedules", "cal"]
   ],
   "EMPLOYEE": [
    ["#/home", "Clock In & Out", "clock"],
@@ -545,7 +547,8 @@
    "icon": "cal",
    "desc": "The staff list and the schedules of each branch.",
    "screens": [
-    "staff"
+    "staff",
+    "staff/schedules"
    ]
   },
   {
