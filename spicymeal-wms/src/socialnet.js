@@ -72,7 +72,7 @@ function start(db, user, p, redirectUri, e = process.env) {
   db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
     .run(stateKey(P), JSON.stringify({ state: hash(state), user_id: user.id, redirect: redirectUri, until: Date.now() + PENDING_MS }));
   return { url: P === 'INSTAGRAM'
-    ? `https://www.facebook.com/dialog/oauth?${q({ client_id: k.ig_id, config_id: k.ig_config, redirect_uri: redirectUri, response_type: 'code', prompt: 'login', state })}`
+    ? `https://www.facebook.com/dialog/oauth?${q({ client_id: k.ig_id, config_id: k.ig_config, redirect_uri: redirectUri, response_type: 'code', override_default_response_type: 'true', prompt: 'login', state })}`
     : `https://accounts.google.com/o/oauth2/v2/auth?${q({ client_id: k.gg_id, redirect_uri: redirectUri, response_type: 'code', scope: GG_SCOPE, access_type: 'offline', prompt: 'consent', state })}` };
 }
 /** The browser came back. The one-time state proves that an administrator pressed Connect. { ok, reason, user_id, platform } */

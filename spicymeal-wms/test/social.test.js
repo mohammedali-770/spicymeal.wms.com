@@ -79,7 +79,7 @@ test('social: Instagram sign-in keeps the token encrypted and the state works on
   const { db, admin } = setup();
   assert.throws(() => NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', {}), /not on the server/);
   const u = new URL(NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', ENV).url), state = u.searchParams.get('state');
-  assert.equal(u.hostname, 'www.facebook.com'); assert.equal(u.searchParams.get('config_id'), 'cfg');
+  assert.equal(u.hostname, 'www.facebook.com'); assert.equal(u.searchParams.get('config_id'), 'cfg'); assert.equal(u.searchParams.get('override_default_response_type'), 'true');
   assert.throws(() => NET.start(db, admin, 'INSTAGRAM', 'https://x/cb', { ...ENV, INSTAGRAM_LOGIN_CONFIG_ID: '' }), /not on the server/);
   const f = net({ 'oauth/access_token': { access_token: 'long-secret' }, assigned_instagram_accounts: { data: [{ id: '901', username: 'test.shop' }, { id: '902', username: 'test.shop2' }] }, subscribed_apps: { success: true } });
   assert.equal((await NET.finish(db, 'instagram', { code: 'c', state: 'wrong' }, { fetchImpl: f, env: ENV })).reason, 'state');
