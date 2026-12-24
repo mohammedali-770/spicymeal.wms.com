@@ -993,6 +993,32 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
+## Signatures (e-signatures), everyone who signs in
+
+- **Upload and sign.** Anyone uploads a document (a PDF or a JPEG/PNG picture, at most 3 MB), gives it a title and
+  a note, and places their signature on it. The pages of a PDF are drawn in the browser (pdf.js, kept in
+  `public/vendor/pdfjs`); a picture is one page.
+- **My signature.** Drawn once on the screen with a finger, a pen or the mouse (cropped to the strokes, kept as a
+  PNG); after that one press places it. It can be drawn again or removed; the copies already placed on documents
+  are separate and stay.
+- **Placing.** The signature lands in the middle of the page on the screen; drag it where it belongs and pull the
+  corner to resize (the shape stays). **Add the date** and **Add my name** place a text stamp the same way. Several
+  can be placed before one **Save**. Where each sits is kept as fractions of the page, so it lands in the same place
+  at any size.
+- **Asking others.** The uploader names the people who should sign (when uploading, or later with **Ask someone to
+  sign**). Each gets a notification with the link, signs, or **declines** with a reason. The uploader is told of each
+  signature and when everyone asked has signed, then presses **Mark as finished**, which locks the document. A
+  document can also be cancelled with a reason; the file and the signatures stay on record.
+- **Who sees it.** The uploader, the people asked, and the administrator. Nobody else can open the file or the
+  signatures.
+- **The record.** Every signature keeps who, when, the page and place, the address it came from, and a SHA-256
+  fingerprint of the signature picture; the document keeps the fingerprint of the original file. Signatures are
+  never changed or deleted (database triggers). Each step is in the Change Log.
+- **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
+  signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
+- Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
+  Not in the phone app yet (the website works on a phone).
+
 ## Email
 
 - **Email inside the system, like Outlook.** Folders on the left, the list in the middle and the email being read
