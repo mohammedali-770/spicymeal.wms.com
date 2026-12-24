@@ -70,7 +70,7 @@ AUDIT_RULES.push(
   [/^Application hidden from everyone but administrators: (\S+)$/, (m) => `أُخفي التطبيق ${m[1]} عن الجميع عدا مديري النظام`],
   [/^Application shown to everyone: (\S+)$/, (m) => `أُظهر التطبيق ${m[1]} للجميع`],
   [/^Branch (.+?) \((\S+)\) added with login (\S+)$/, (m) => `أُضيف الفرع ${m[1]} (${m[2]}) بالدخول ${m[3]}`],
-  [/^Branch (.+?): (.+)$/, (m) => `الفرع ${m[1]}: ${m[2].replace('closed (its logins were switched off)', 'أُغلق (وأُوقفت عمليات الدخول الخاصة به)').replace('reopened', 'أُعيد فتحه').replace(/^name → /, 'الاسم ← ')}`],
+  [/^Branch (?!waste|stock count|cash received|confirmed)(.+?): (.+)$/, (m) => `الفرع ${m[1]}: ${m[2].replace('closed (its logins were switched off)', 'أُغلق (وأُوقفت عمليات الدخول الخاصة به)').replace('reopened', 'أُعيد فتحه').replace(/^name → /, 'الاسم ← ')}`],
   [/^Item (\S+) (.+?) added$/, (m) => `أُضيف الصنف ${m[1]} ${m[2]}`],
   [/^Item (\S+): (.+)$/, (m) => `الصنف ${m[1]}: ${m[2].split(', ').map((p) => p.replace(/^name → /, 'الاسم ← ').replace(/^unit → /, 'الوحدة ← ').replace(/^(switched on|switched off)$/, (x) => SWITCH[x]).replace('picture added', 'أُضيفت صورة').replace('picture replaced', 'استُبدلت الصورة').replace('picture removed', 'حُذفت الصورة')).join('، ')}`],
   [/^(\S+) unit (\S+) → (\S+)$/, (m) => `وحدة ${m[1]}: ${L(m[2])} ← ${L(m[3])}`],
