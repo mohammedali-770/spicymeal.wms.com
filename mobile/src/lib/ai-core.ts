@@ -77,3 +77,17 @@ export const capUsed = (spent: number, cap: number) => (cap ? Math.min(100, Math
 /** The status line at the top of the settings. */
 export const aiState = (s: Pick<AiStatus, 'ready' | 'key_set'>): [string, 'ok' | 'warn'] =>
   (s.ready ? ['AI is connected and switched on.', 'ok'] : !s.key_set ? ['AI is not working yet: the key is not on the server.', 'warn'] : ['AI is switched off.', 'warn']);
+
+// Ask the ERP's conversation, kept while the app is open. clearAsk() empties it and starts a new generation, so an
+// answer still on its way for the old conversation is dropped. "New conversation" and signing out both call it, so the
+// next person to sign in on the phone never sees or sends the last person's questions.
+const ask = { gen: 0, turns: [] as AskTurn[] };
+export const askTurns = (): AskTurn[] => ask.turns;
+export const askGen = (): number => ask.gen;
+export function clearAsk(): void { ask.gen += 1; ask.turns = []; }
+// Stores turns for the generation they belong to; returns false (and stores nothing) if that conversation was cleared.
+export function storeAsk(gen: number, turns: AskTurn[]): boolean {
+  if (gen !== ask.gen) return false;
+  ask.turns = keepTurns(turns);
+  return true;
+}

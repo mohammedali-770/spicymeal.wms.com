@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aiChanged, aiForm, aiRoute, aiSaveBody, aiState, aiUsd, briefText, capUsed, dayLabel, keepTurns, type Brief } from '../src/lib/ai-core.ts';
+import { aiChanged, aiForm, aiRoute, aiSaveBody, aiState, aiUsd, briefText, capUsed, dayLabel, askGen, askTurns, clearAsk, keepTurns, storeAsk, type Brief } from '../src/lib/ai-core.ts';
 import { nativeRoute } from '../src/lib/route-core.ts';
 
 test('the brief and Ask the ERP open natively for the administrator and the CFO, the AI settings for the administrator only', () => {
@@ -53,4 +53,20 @@ test('Ask the ERP keeps the newest 20 turns', () => {
   const h = Array.from({ length: 25 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', text: String(i) }));
   assert.equal(keepTurns(h).length, 20);
   assert.equal(keepTurns(h)[0].text, '5');
+});
+
+test('a cleared Ask the ERP conversation never comes back', () => {
+  clearAsk();
+  const g = askGen();
+  assert.equal(storeAsk(g, [{ role: 'user', text: 'Sales today?' }]), true);
+  assert.equal(askTurns().length, 1);
+  // "New conversation" or signing out while the answer is on its way
+  clearAsk();
+  assert.deepEqual(askTurns(), []);
+  assert.equal(storeAsk(g, [{ role: 'user', text: 'Sales today?' }, { role: 'assistant', text: '12,000 SAR' }]), false);
+  assert.deepEqual(askTurns(), []);
+  // the new conversation still stores, and keeps only the newest 20 turns
+  const h = Array.from({ length: 25 }, (_, i) => ({ role: 'user' as const, text: String(i) }));
+  assert.equal(storeAsk(askGen(), h), true);
+  assert.equal(askTurns().length, 20);
 });
