@@ -457,13 +457,17 @@ function buildPayables(ctx) {
     }
   }
   // maintenance bills from contractors, once the job is done and costed
-  for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, done_at, closed_at, status FROM maint_jobs
+  for (const j of db.prepare(`SELECT id, number, title, location_type, branch_id, contractor_id, cost_h, paid_how, done_at, closed_at, status,
+      (SELECT COALESCE(SUM(m.amount_h - m.vat_h),0) FROM pc_moves m WHERE m.maint_job_id=maint_jobs.id AND m.status='POSTED') petty_h FROM maint_jobs
       WHERE cost_h IS NOT NULL AND cost_h > 0 AND status IN ('DONE','CLOSED')`).all()) {
     const d = riyadhDay(j.done_at || j.closed_at);
     if (!d) continue;
-    const loc = j.location_type === 'BRANCH' ? { b: j.branch_id } : j.location_type === 'WAREHOUSE' ? { w: 1 } : j.location_type === 'FACTORY' ? { w: 2 } : {};
+    const loc = require('./maintenance').bookLoc(j);
+    // our own staff's job: what petty cash receipts paid is booked with them (pettycash.js), and only money really owed is booked here
+    const cost = j.contractor_id ? j.cost_h : j.paid_how === 'NONE' ? 0 : j.cost_h - j.petty_h;
+    if (cost <= 0) continue;
     ctx.add({ source: `MJ:${j.id}`, date: d, ref: j.number, memo: `Maintenance ${j.number}: ${j.title}`,
-      lines: [{ a: ctx.acc('MAINTENANCE'), v: j.cost_h, ...loc }, j.contractor_id ? { a: ctx.acc('AP'), v: -j.cost_h, p: `S:${j.contractor_id}` } : { a: ctx.acc('ACCRUED'), v: -j.cost_h }] });
+      lines: [{ a: ctx.acc('MAINTENANCE'), v: cost, ...loc }, j.contractor_id ? { a: ctx.acc('AP'), v: -cost, p: `S:${j.contractor_id}` } : { a: ctx.acc('ACCRUED'), v: -cost }] });
   }
 }
 

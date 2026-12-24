@@ -32,10 +32,13 @@ async function PettyCash(main, _p, q) {
     <div class="muted"><span>Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
   const boxOpts = live.map((b) => [String(b.id), b.name]);
   const boxField = { name: 'box_id', label: 'Box', value: q.box_id || live[0]?.id, options: boxOpts };
+  // a box counted on the record's own day: was this before the count? (it then explains a shortage the count found)
+  const whenField = live.some((b) => b.last_count) ? [{ name: 'before_count', label: 'If the box was counted on that day', options: [['0', 'This was after the count'], ['1', 'This was before the count']] }] : [];
+  const recountText = (r) => `${r.code}: ${r.diff_h ? `the count is now ${r.diff_h < 0 ? 'short' : 'extra'} ${sar(Math.abs(r.diff_h))}` : 'the count now matches the books'}`;
   const send = (kind, extra = []) => formModal({ title: { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' }[kind],
     note: kind === 'COUNT' ? '<div class="note">Count the cash in the box and enter what is there. Any difference with the books is booked by itself.</div>' : '',
-    fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra],
-    save: async (v) => { await api('POST', '/api/petty/moves', { ...v, kind }); toast(acc ? 'Posted' : 'Sent to accounts'); router(); } });
+    fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra, ...(kind === 'COUNT' ? [] : whenField)],
+    save: async (v) => { const r = await api('POST', '/api/petty/moves', { ...v, kind }); toast(r.recounted ? recountText(r.recounted) : acc ? 'Posted' : 'Sent to accounts'); router(); } });
   const bind = (id, fn) => { const b = $(id, main); if (b) b.onclick = fn; };
   bind('#pc-spend', () => send('EXPENSE', [{ name: 'vat', label: 'VAT in it (SAR)', attrs: 'inputmode="decimal"', placeholder: '0.00' }, { name: 'category_id', label: 'Expense category', options: cats },
     { name: 'description', label: 'What was bought', required: true, full: true }, { name: 'receipt_no', label: 'Receipt number' }, { name: 'supplier_vat_no', label: "Shop's VAT number" }]));

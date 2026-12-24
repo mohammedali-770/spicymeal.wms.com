@@ -186,6 +186,8 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
+  shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
@@ -236,7 +238,9 @@ Each person has their own login and sees only the applications and screens their
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.
   When booking is on, received cash moves from the branch till to "Branch cash with the cash collector", any
   difference goes to cash differences, and a deposit moves to "Cash deposited, not yet on the bank statement"
-  until the bank line arrives.
+  until the bank line arrives. A deposit whose bank line is booked can't be taken back until that line is released.
+  If LazyWait changes a closing after its cash was collected, the page shows the old and new figures until accounts,
+  the CFO or the administrator use the new one; the difference then shows as short or over.
 - **Bank Lines to Book.** Bank lines that are not a regular payment are booked to an account, with rules that
   book similar lines by themselves next time.
 - **Books Check.** A list of what is still open before closing a month, government fees
@@ -404,6 +408,9 @@ Marketing → Menu Screens.
   next 30 days.
 - **Costs and contractor bills.** Contractor bills go to accounts, who check them and pay them through a normal
   payment request. Costs are hidden from branches, drivers, managers and technicians.
+- **Our own staff's costs.** On a job with no contractor, accounts say how the cost was paid (website): from petty
+  cash (they choose the receipts, which are then booked once, as maintenance of the job's place), no money paid
+  (nothing is booked), or not paid yet or from the bank (it stays under Accrued expenses until the bank line is booked there).
 - **Spare parts from stock.** The supervisor takes parts for a job from the warehouse or factory stock. They
   leave stock at cost price and count as a maintenance cost of the job's place, in the books too.
 - **Maintenance Costs report.** By type, place, contractor and vehicle or equipment, including parts from stock,
