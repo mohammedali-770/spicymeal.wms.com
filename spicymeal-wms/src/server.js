@@ -75,7 +75,21 @@ const SMA = require('./sma');
 const SMAC = require('./smaclient');
 const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
+const SMM = require('./smamenu');
+const SMP = require('./smapos');
+const SMK = require('./smamarketing');
+const SMU = require('./smapush');
+const SML = require('./smaloyalty');
+const SMB = require('./smabranch');
+const SMD = require('./smadesk');
+const SMS = require('./smastaff');
+const SMH = require('./smahealth');
+const SMT = require('./smasettings');
+const SMY = require('./smapayment');
+const SMX = require('./smamessaging');
+const SML2 = require('./smalegal');
 const MFA = require('./mfa');
+const AV = require('./appvis');
 const POSR = require('./posreport');
 const TW = require('./tillwatch');
 const AI = require('./ai');
@@ -296,6 +310,8 @@ route('PUT', '/api/admin/branches/:id', [ADM], ({ db, user, params, body }) => A
 route('GET', '/api/admin/items', [ADM], ({ db }) => AD.listItems(db));
 route('POST', '/api/admin/items', [ADM], ({ db, user, body }) => AD.addItem(db, user, body));
 route('PUT', '/api/admin/items/:id', [ADM], ({ db, user, params, body }) => AD.updateItem(db, user, params.id, body));
+// which applications the others see (what each person may do is still decided by their role)
+route('PUT', '/api/admin/apps/:id', [ADM], ({ db, user, params, body }) => AV.setShown(db, user, params.id, body.shown));
 route('GET', '/api/admin/settings', [ADM], ({ db }) => AD.getSettings(db));
 route('PUT', '/api/admin/settings', [ADM], ({ db, user, body }) => AD.setSettings(db, user, body));
 // LazyWait: the administrator signs the WMS in to LazyWait once (read-only scope); the server renews the access itself (lwauth.js)
@@ -350,6 +366,9 @@ route('PUT', '/api/item-suppliers/:id', [MGR, ADM], ({ db, user, params, body })
 route('POST', '/api/item-suppliers/import', [MGR, ADM], ({ db, user, body }) => QT.importItemSuppliers(db, user, body));
 route('POST', '/api/item-suppliers/from-history', [MGR, ADM], ({ db, user }) => QT.linkFromHistory(db, user));
 route('PUT', '/api/supplier-contacts/:id', [MGR, ADM], ({ db, user, params, body }) => QT.saveSupplierContact(db, user, params.id, body));
+// Supplier score: worked out from purchase orders, deliveries, quotations and returns (src/supplierscore.js)
+route('GET', '/api/supplier-scores', [MGR, ADM, ACC, CFO], ({ db, user }) => require('./supplierscore').listScores(db, user));
+route('GET', '/api/supplier-scores/:id', [MGR, ADM, ACC, CFO], ({ db, user, params }) => require('./supplierscore').getScore(db, user, params.id));
 route('GET', '/api/quotes', [MGR, ADM], ({ db, user, query }) => QT.listQuotes(db, user, query));
 route('POST', '/api/quotes', [MGR], ({ db, user, body }) => QT.askSuppliers(db, user, body));
 route('GET', '/api/quotes/files/:id', [MGR, ADM], ({ db, user, params }) => QT.getFile(db, user, params.id));
@@ -696,6 +715,8 @@ const SMA_SEE = [ADM];
 route('GET', '/api/sma/status', SMA_SEE, () => ({ connected: SMAC.configured(), can_edit: SMAA.configured() }));
 route('GET', '/api/sma/overview', SMA_SEE, ({ query }) => SMA.overview(query));
 route('GET', '/api/sma/orders', SMA_SEE, ({ query }) => SMA.orders(query));
+route('GET', '/api/sma/live', SMA_SEE, () => SMA.liveMark());
+route('GET', '/api/sma/payments-attention', SMA_SEE, () => SME.paymentsAttention());
 route('GET', '/api/sma/orders/:id', SMA_SEE, ({ params }) => SMA.order(params.id));
 route('GET', '/api/sma/menu', SMA_SEE, ({ query }) => SMA.menu(query));
 route('GET', '/api/sma/branches', SMA_SEE, () => SMA.branches());
@@ -703,15 +724,105 @@ route('GET', '/api/sma/report', SMA_SEE, ({ query }) => SMA.report(query));
 route('GET', '/api/sma/coupons', SMA_SEE, () => SMA.coupons());
 route('GET', '/api/sma/comps', SMA_SEE, () => SMA.comps());
 route('GET', '/api/sma/banners', SMA_SEE, () => SMA.banners());
+route('POST', '/api/sma/banners', SMA_SEE, ({ db, user, body }) => SMK.addBanner(db, user, body), { maxBody: 4.4e6 });
+route('PUT', '/api/sma/banners/:id', SMA_SEE, ({ db, user, params, body }) => SMK.editBanner(db, user, params.id, body));
+route('POST', '/api/sma/banners/:id/active', SMA_SEE, ({ db, user, params, body }) => SMK.setBannerOn(db, user, params.id, body));
+route('POST', '/api/sma/banners/:id/picture', SMA_SEE, ({ db, user, params, body }) => SMK.setBannerPicture(db, user, params.id, body), { maxBody: 4.4e6 });
+route('POST', '/api/sma/banners/:id/move', SMA_SEE, ({ db, user, params, body }) => SMK.moveBanner(db, user, params.id, body));
+route('DELETE', '/api/sma/banners/:id', SMA_SEE, ({ db, user, params }) => SMK.deleteBanner(db, user, params.id));
+route('GET', '/api/sma/push', SMA_SEE, () => SMU.overview());
+route('POST', '/api/sma/push/test', SMA_SEE, ({ db, user }) => SMU.test(db, user));
+route('POST', '/api/sma/push/broadcast', SMA_SEE, ({ db, user, body }) => SMU.broadcast(db, user, body));
+route('GET', '/api/sma/loyalty', SMA_SEE, () => SML.overview());
+route('GET', '/api/sma/loyalty/customers', SMA_SEE, ({ query }) => SML.customers(query));
+route('GET', '/api/sma/loyalty/customers/:id', SMA_SEE, ({ params }) => SML.history(params.id));
+route('POST', '/api/sma/loyalty/customers/:id/adjust', SMA_SEE, ({ db, user, params, body }) => SML.adjust(db, user, params.id, body));
+route('PUT', '/api/sma/loyalty/settings', SMA_SEE, ({ db, user, body }) => SML.saveSettings(db, user, body));
+route('POST', '/api/sma/loyalty/campaigns', SMA_SEE, ({ db, user, body }) => SML.addCampaign(db, user, body));
+route('PUT', '/api/sma/loyalty/campaigns/:id', SMA_SEE, ({ db, user, params, body }) => SML.editCampaign(db, user, params.id, body));
+route('POST', '/api/sma/loyalty/campaigns/:id/active', SMA_SEE, ({ db, user, params, body }) => SML.setCampaignOn(db, user, params.id, body));
+route('DELETE', '/api/sma/loyalty/campaigns/:id', SMA_SEE, ({ db, user, params }) => SML.deleteCampaign(db, user, params.id));
+route('POST', '/api/sma/coupons', SMA_SEE, ({ db, user, body }) => SMK.addCoupon(db, user, body));
+route('PUT', '/api/sma/coupons/:id', SMA_SEE, ({ db, user, params, body }) => SMK.editCoupon(db, user, params.id, body));
+route('POST', '/api/sma/coupons/:id/active', SMA_SEE, ({ db, user, params, body }) => SMK.setCouponOn(db, user, params.id, body));
 // Changes: each is the app's own action, made as the ERP account (src/smaadmin.js); the ERP's change log records who asked.
 route('POST', '/api/sma/orders/:id/status', SMA_SEE, ({ db, user, params, body }) => SME.setOrderStatus(db, user, params.id, body));
 route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) => SME.retryPos(db, user, params.id));
 route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
+route('GET', '/api/sma/branches/:id', SMA_SEE, ({ params }) => SMB.detail(params.id));
+route('PUT', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editBranch(db, user, params.id, body));
+route('DELETE', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteBranch(db, user, params.id));
+route('PUT', '/api/sma/branches/:id/hours', SMA_SEE, ({ db, user, params, body }) => SMB.saveHours(db, user, params.id, body));
+route('POST', '/api/sma/branches/:id/areas', SMA_SEE, ({ db, user, params, body }) => SMB.addArea(db, user, params.id, body));
+route('PUT', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editArea(db, user, params.id, body));
+route('POST', '/api/sma/areas/:id/move', SMA_SEE, ({ db, user, params, body }) => SMB.moveArea(db, user, params.id, body));
+route('DELETE', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteArea(db, user, params.id));
+route('PUT', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params, body }) => SMB.setZone(db, user, params.id, body), { maxBody: 4e5 });
+route('DELETE', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params }) => SMB.clearZone(db, user, params.id));
+route('GET', '/api/sma/delivery-requests', SMA_SEE, () => SMD.requests());
+route('POST', '/api/sma/delivery-requests/:id/answer', SMA_SEE, ({ db, user, params, body }) => SMD.answerRequest(db, user, params.id, body));
+route('GET', '/api/sma/branches/:id/references', SMA_SEE, ({ params }) => SMD.references(params.id));
+route('POST', '/api/sma/branches/:id/references', SMA_SEE, ({ db, user, params, body }) => SMD.addReference(db, user, params.id, body));
+route('PUT', '/api/sma/references/:id', SMA_SEE, ({ db, user, params, body }) => SMD.editReference(db, user, params.id, body));
+route('POST', '/api/sma/references/:id/move', SMA_SEE, ({ db, user, params, body }) => SMD.moveReference(db, user, params.id, body));
+route('DELETE', '/api/sma/references/:id', SMA_SEE, ({ db, user, params }) => SMD.deleteReference(db, user, params.id));
+route('POST', '/api/sma/references/:id/reveal', SMA_SEE, ({ db, user, params }) => SMD.revealReference(db, user, params.id));
+route('GET', '/api/sma/staff', SMA_SEE, () => SMS.overview());
+route('GET', '/api/sma/staff/search', SMA_SEE, ({ query }) => SMS.search(query.q));
+route('POST', '/api/sma/staff/:id/role', SMA_SEE, ({ db, user, params, body }) => SMS.setRole(db, user, params.id, body));
+route('POST', '/api/sma/staff/:id/confirm-authenticator', SMA_SEE, ({ db, user, params, body }) => SMS.confirmAuthenticator(db, user, params.id, body));
+route('POST', '/api/sma/staff', SMA_SEE, ({ db, user, body }) => SMS.createOps(db, user, body));
+route('POST', '/api/sma/staff/:id/password', SMA_SEE, ({ db, user, params, body }) => SMS.resetPassword(db, user, params.id, body));
+route('DELETE', '/api/sma/staff/:id', SMA_SEE, ({ db, user, params }) => SMS.deleteOps(db, user, params.id));
+route('GET', '/api/sma/health', SMA_SEE, () => SMH.health());
+route('POST', '/api/sma/health/incidents/:id/acknowledge', SMA_SEE, ({ db, user, params, body }) => SMH.acknowledge(db, user, params.id, body));
+route('PUT', '/api/sma/health/alert-email', SMA_SEE, ({ db, user, body }) => SMH.saveAlertEmail(db, user, body));
+route('POST', '/api/sma/health/deletions/:id', SMA_SEE, ({ db, user, params, body }) => SMH.resolveDeletion(db, user, params.id, body));
+// General settings (src/smasettings.js): how customers pay, support contacts, order limits, VAT.
+route('GET', '/api/sma/settings', SMA_SEE, () => SMT.overview());
+route('PUT', '/api/sma/settings/payments', SMA_SEE, ({ db, user, body }) => SMT.savePayments(db, user, body));
+route('PUT', '/api/sma/settings', SMA_SEE, ({ db, user, body }) => SMT.saveGeneral(db, user, body));
+// Card payment connection (src/smapayment.js): Moyasar keys, mode and the connection test.
+route('GET', '/api/sma/payment', SMA_SEE, () => SMY.overview());
+route('PUT', '/api/sma/payment', SMA_SEE, ({ db, user, body }) => SMY.save(db, user, body));
+route('POST', '/api/sma/payment/test', SMA_SEE, ({ db, user }) => SMY.testConnection(db, user));
+// WhatsApp sign-in codes and the email server (src/smamessaging.js), each with a test send. No SMS.
+route('GET', '/api/sma/messaging', SMA_SEE, () => SMX.overview());
+route('PUT', '/api/sma/messaging/:kind', SMA_SEE, ({ db, user, params, body }) => SMX.save(db, user, params.kind, body));
+route('POST', '/api/sma/messaging/:kind/test', SMA_SEE, ({ db, user, params, body }) => SMX.testSend(db, user, params.kind, body));
+// The app's legal pages: English and Arabic, version, effective date, shown or not (src/smalegal.js).
+route('GET', '/api/sma/legal', SMA_SEE, () => SML2.list());
+route('GET', '/api/sma/legal/:id', SMA_SEE, ({ db, params }) => SML2.get(db, params.id));
+route('PUT', '/api/sma/legal/:id', SMA_SEE, ({ db, user, params, body }) => SML2.save(db, user, params.id, body), { maxBody: 1.2e6 });
 route('POST', '/api/sma/branches/:id/delivery-pause', SMA_SEE, ({ db, user, params, body }) => SME.pauseDelivery(db, user, params.id, body));
 route('POST', '/api/sma/branches/:id/delivery-resume', SMA_SEE, ({ db, user, params }) => SME.resumeDelivery(db, user, params.id));
-route('POST', '/api/sma/menu/close', SMA_SEE, ({ db, user, body }) => SME.closeItem(db, user, body));
-route('POST', '/api/sma/menu/reopen', SMA_SEE, ({ db, user, body }) => SME.reopenItem(db, user, body));
 route('POST', '/api/sma/comps', SMA_SEE, ({ db, user, body }) => SME.setComp(db, user, body));
+// The menu itself (src/smamenu.js): categories, items, sizes, prices, pictures and order, as the ERP account.
+route('POST', '/api/sma/menu/categories', SMA_SEE, ({ db, user, body }) => SMM.addCategory(db, user, body));
+route('PUT', '/api/sma/menu/categories/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editCategory(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/categories/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteCategory(db, user, params.id));
+route('POST', '/api/sma/menu/items', SMA_SEE, ({ db, user, body }) => SMM.addItem(db, user, body));
+route('PUT', '/api/sma/menu/items/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editItem(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/items/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteItem(db, user, params.id));
+route('POST', '/api/sma/menu/items/:id/picture', SMA_SEE, ({ db, user, params, body }) => SMM.setPicture(db, user, params.id, body), { maxBody: 4.4e6 });
+route('DELETE', '/api/sma/menu/items/:id/picture', SMA_SEE, ({ db, user, params }) => SMM.removePicture(db, user, params.id));
+route('POST', '/api/sma/menu/items/:id/sizes', SMA_SEE, ({ db, user, params, body }) => SMM.addSize(db, user, params.id, body));
+route('PUT', '/api/sma/menu/sizes/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editSize(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/sizes/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteSize(db, user, params.id));
+route('POST', '/api/sma/menu/move', SMA_SEE, ({ db, user, body }) => SMM.move(db, user, body));
+route('PUT', '/api/sma/menu/items/:id/addons', SMA_SEE, ({ db, user, params, body }) => SMM.setItemGroups(db, user, params.id, body));
+route('POST', '/api/sma/menu/addon-groups', SMA_SEE, ({ db, user, body }) => SMM.addGroup(db, user, body));
+route('PUT', '/api/sma/menu/addon-groups/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editGroup(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/addon-groups/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteGroup(db, user, params.id));
+route('POST', '/api/sma/menu/addon-groups/:id/addons', SMA_SEE, ({ db, user, params, body }) => SMM.addAddon(db, user, params.id, body));
+route('PUT', '/api/sma/menu/addons/:id', SMA_SEE, ({ db, user, params, body }) => SMM.editAddon(db, user, params.id, body));
+route('DELETE', '/api/sma/menu/addons/:id', SMA_SEE, ({ db, user, params }) => SMM.deleteAddon(db, user, params.id));
+route('GET', '/api/sma/pos', SMA_SEE, () => SMP.overview());
+route('PUT', '/api/sma/pos/settings', SMA_SEE, ({ db, user, body }) => SMP.saveSettings(db, user, body));
+route('POST', '/api/sma/pos/pull', SMA_SEE, ({ db, user }) => SMP.pull(db, user));
+route('POST', '/api/sma/pos/import', SMA_SEE, ({ db, user }) => SMP.importMenu(db, user));
+route('POST', '/api/sma/pos/match', SMA_SEE, ({ db, user, body }) => SMP.match(db, user, body));
+route('POST', '/api/sma/pos/unmatch', SMA_SEE, ({ db, user, body }) => SMP.unmatch(db, user, body));
 // Delivery drivers (LazyWait): restaurant delivery drivers, not the warehouse truck drivers. CFO and administrator (decision D4 open).
 const DRIVERS_SEE = [CFO, ADM];
 const dtSource = (db) => (LM.configured(process.env, db) ? LM.fromEnv(process.env, db) : null);
@@ -1156,7 +1267,8 @@ const SEE = [SUP, ACC, CFO];
 route('GET', '/api/maint/meta', ANY, ({ db, user }) => M.meta(db, user));
 route('GET', '/api/maint/home', SEE, ({ db, user }) => M.supervisorHome(db, user));
 route('GET', '/api/maint/jobs', ANY, ({ db, user, query }) => M.listJobs(db, user, query));
-route('POST', '/api/maint/jobs', REQ, ({ db, user, body }) => M.createJob(db, user, body));
+route('POST', '/api/maint/jobs', REQ, ({ db, user, body }) => M.createJob(db, user, body), { maxBody: 3e6 });   // with a voice note
+route('GET', '/api/maint/jobs/:id/voice', ANY, ({ db, user, params }) => M.getVoice(db, user, params.id));
 route('GET', '/api/maint/jobs/:id', ANY, ({ db, user, params }) => M.getJob(db, user, params.id));
 route('PUT', '/api/maint/jobs/:id', [SUP], ({ db, user, params, body }) => M.updateJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/note', [BR, MGR, DRV, SUP, TEC], ({ db, user, params, body }) => M.addNote(db, user, params.id, body));
@@ -1183,8 +1295,10 @@ route('POST', '/api/maint/documents/:id/job', [SUP], ({ db, user, params, body }
 // the equipment register (src/assets.js): each place sees its own; the supervisor, accounts, CFO and administrator all
 route('GET', '/api/maint/assets', [...ANY, ADM], ({ db, user }) => AS.listAssets(db, user));
 route('GET', '/api/maint/assets/register', [SUP, ACC, CFO, ADM], ({ db, user }) => AS.register(db, user));
-route('GET', '/api/maint/assets/find', [...ANY, ADM], ({ db, user, query }) => AS.findByCode(db, user, query.code));
+route('GET', '/api/maint/assets/find', [...ANY, ADM], ({ db, user, query }) => AS.findByCode(db, user, query.code, query.any === '1'));
 route('POST', '/api/maint/assets/labels', [SUP], ({ db, user, body }) => AS.labels(db, user, body));
+route('GET', '/api/maint/assets/:id/scan', EVERYONE, ({ db, user, params }) => AS.scanView(db, user, params.id));
+route('POST', '/api/maint/assets/:id/report', EVERYONE, ({ db, user, params, body }) => AS.reportProblem(db, user, params.id, body), { maxBody: 3e6 });
 route('GET', '/api/maint/assets/:id', [...ANY, ADM], ({ db, user, params }) => AS.getAsset(db, user, params.id));
 route('POST', '/api/maint/assets/:id/move', [SUP], ({ db, user, params, body }) => AS.moveAsset(db, user, params.id, body));
 route('POST', '/api/maint/assets/:id/status', [SUP], ({ db, user, params, body }) => AS.changeStatus(db, user, params.id, body));
@@ -1210,6 +1324,7 @@ function publicUser(db, u) {
     must_change_password: !!u.must_change_password,
     needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
+    hidden_apps: AV.hidden(db), // applications the administrator keeps out of the menus
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
@@ -1279,7 +1394,7 @@ function createServer({ dbFile, timers = true }) {
     try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
-  route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}` }));
+  route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
   // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }

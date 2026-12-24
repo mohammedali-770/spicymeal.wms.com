@@ -60,7 +60,8 @@ H("calendar", "*", {
     ["In an entry: answer **Going**, **Maybe** or **Not going** if invited; **Change** or **Remove** your own; **Message** writes to its maker.","في الإدخال: أجب **سأحضر** أو **ربما** أو **لن أحضر** إن دُعيت؛ و**تغيير** أو **إزالة** لإدخالك؛ و**رسالة** تكتب لمن أنشأه."]
   ],
   tips: [
-    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."]
+    ["Invited people are told when the time or place changes or the entry is removed.","يُبلَّغ المدعوون عند تغيير الوقت أو المكان أو حذف الإدخال."],
+    ["The administrator and marketing can give an entry a **Sales day tag** (salary day, a holiday, a match, an offer). The day is then marked beside its sales, in sales alerts and in the Offer check.","يمكن للمدير والتسويق إعطاء الإدخال **علامة يوم المبيعات** (يوم الرواتب، عطلة، مباراة، عرض). فيُشار إلى اليوم بجانب مبيعاته وفي تنبيهات المبيعات وفي نتيجة العروض."]
   ],
 });
 H("notifications", "*", {
@@ -126,6 +127,7 @@ H("maintenance/:id", "MAINT_SUPERVISOR", {
   title: ["Maintenance job","أمر عمل الصيانة"],
   what: ["Plan, follow and close one job, and record its cost.","خطّط لعمل واحد وتابعه وأغلقه، وسجّل تكلفته."],
   steps: [
+    ["A request sent as a **Voice note** shows a player at the top: play it to hear the problem. Its title is then simply **Voice note**.","الطلب المرسل **رسالة صوتية** يظهر فيه مشغّل في الأعلى: شغّله لتسمع المشكلة، ويكون عنوانه **رسالة صوتية** فقط."],
     ["In **Assign & plan** set the **Technician** or contractor, **Due date**, **Priority** and **Category**, then tap **Save**.","في **الإسناد والتخطيط** حدّد **الفني** أو المقاول و**تاريخ الاستحقاق** و**الأولوية** و**الفئة**، ثم اضغط **حفظ**.","#ef"],
     ["Use **Start work** and **Mark as done** to record the work yourself.","استخدم **بدء العمل** و**تحديد كمنجز** لتسجيل العمل بنفسك.","[data-a=\"finish\"]"],
     ["When the job is Done, check it and tap **Check & close** (a renewal job asks for the new expiry date), or **Send back**.","عندما يصبح العمل منجزًا دقّقه واضغط **التدقيق والإغلاق** (ويطلب عمل التجديد تاريخ الانتهاء الجديد)، أو **إرجاع**.","[data-a=\"close\"]"],

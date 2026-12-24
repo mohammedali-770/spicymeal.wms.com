@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, Sect
 import type { DriverRoute, Line, Pickup, Stop } from '@/lib/api';
 
 const stopKey = (o: Stop) => `${o.branch_id}-${o.order_date}`;
+import { isHidden } from '@/lib/apps';
 import { fmtDate } from '@/lib/format';
 import { applyPending, isStopRoute } from '@/lib/queue';
 import { useSession } from '@/lib/session';
@@ -16,7 +17,7 @@ import { hhmm, useCached } from '@/lib/useCached';
 
 // The driver's day, laid out like the website's "Today's route" (DriverToday in public/app.js).
 export default function DriverToday() {
-  const { t, send, pending, online } = useSession();
+  const { t, send, pending, online, user } = useSession();
   const q = useCached<DriverRoute>('driver.route', '/api/driver/route', isStopRoute);
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export default function DriverToday() {
         {pending.length ? <Note tone="info">{t('Waiting to send: {n}', { n: pending.length })}</Note> : null}
         {q.data.savedAt ? <Note tone="info">{t('Showing what was saved at {t}', { t: hhmm(q.data.savedAt) })}</Note> : null}
 
-        {r.open_tasks ? (
+        {r.open_tasks && !isHidden(user, '#/tasks') ? (
           <Note tone="warn" action={<Button small kind="plain" label={t('View tasks')} onPress={() => router.navigate('/driver/tasks')} />}>
             {r.open_tasks === 1 ? t('You have 1 open task') : t('You have {n} open tasks', { n: r.open_tasks })}
           </Note>

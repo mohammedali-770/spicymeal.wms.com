@@ -23,14 +23,14 @@ function day(v, fallback) {
 const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /** Every row of a select, a page at a time (PostgREST answers at most 1000 rows per request). */
-async function all(c, table, params, max = 20000) {
+async function all(c, table, params, max = 20000, tooMany = 'Too many orders in this period; choose a shorter one') {
   const out = [];
   for (let offset = 0; offset < max; offset += 1000) {
     const rows = await c.select(table, { ...params, limit: '1000', offset: String(offset) });
     out.push(...rows);
     if (rows.length < 1000) return out;
   }
-  throw new SmaError(413, 'Too many orders in this period; choose a shorter one');
+  throw new SmaError(413, tooMany);
 }
 
 const ORDER_LIST = 'id,order_number,customer_name,customer_phone,branch_id,branch_name_en,branch_name_ar,status,order_type,total,payment_status,payment_method,payment_provider,sync_status,lazywait_sync_state,created_at,is_comped,refund_state';
@@ -115,23 +115,23 @@ async function order(id, c = fromEnv()) {
   return { order: o, items };
 }
 
-/** The menu: categories, their products and each product's sizes; with a branch, what is closed there now. */
-async function menu(q = {}, c = fromEnv()) {
-  const branch = q.branch ? (UUID.test(String(q.branch)) ? String(q.branch) : (() => { throw new SmaError(400, 'Invalid branch'); })()) : null;
-  const closedAt = async (table) => (branch ? c.select(table, { select: '*', branch_id: `eq.${branch}`, or: `(is_available.eq.false,snoozed_until.gt.${new Date().toISOString()})` }) : []);
-  const [branchList, closedItems, closedSizes] = await Promise.all([
-    c.select('branches', { select: 'id,name_en,name_ar', order: 'name_en.asc' }), closedAt('branch_product_availability'), closedAt('branch_variant_availability')]);
-  const closed = (r) => ({ until: r.snoozed_until || null, reason: r.reason_code || null, untimed: r.is_available === false && !r.snoozed_until });
-  const itemClosed = new Map(closedItems.map((r) => [r.product_id, closed(r)])), sizeClosed = new Map(closedSizes.map((r) => [r.variant_id, closed(r)]));
-  const [categories, products, variants] = await Promise.all([
-    c.select('categories', { select: 'id,name_en,name_ar,sort_order,is_active', order: 'sort_order.asc,name_en.asc' }),
-    all(c, 'products', { select: 'id,category_id,name_en,name_ar,description_en,description_ar,price,calories,image_url,is_active,sort_order,earns_loyalty_points,lazywait_item_id', order: 'sort_order.asc,name_en.asc' }),
-    all(c, 'product_variants', { select: 'id,product_id,name_en,name_ar,price,calories,sort_order,is_active', order: 'sort_order.asc' }),
+/** The menu: categories, their items, each item's sizes and add-on groups, and every add-on group with its add-ons. */
+async function menu(_q = {}, c = fromEnv()) {
+  const [categories, products, variants, groups, addons, links] = await Promise.all([
+    c.select('categories', { select: 'id,name_en,name_ar,sort_order,is_active,lazywait_category_id', order: 'sort_order.asc,name_en.asc' }),
+    all(c, 'products', { select: 'id,category_id,name_en,name_ar,description_en,description_ar,price,calories,image_url,is_active,sort_order,earns_loyalty_points,lazywait_item_id,lazywait_price_id', order: 'sort_order.asc,name_en.asc' }),
+    all(c, 'product_variants', { select: 'id,product_id,name_en,name_ar,price,calories,sort_order,is_active,lazywait_price_id', order: 'sort_order.asc' }),
+    all(c, 'modifier_groups', { select: 'id,name_en,name_ar,min_select,max_select,is_required,lazywait_group_id', order: 'name_en.asc' }),
+    all(c, 'modifiers', { select: 'id,group_id,name_en,name_ar,price,sort_order,is_active,lazywait_addon_id', order: 'sort_order.asc,name_en.asc' }),
+    all(c, 'product_modifier_groups', { select: 'product_id,group_id,sort_order', order: 'sort_order.asc' }),
   ]);
-  const sizes = new Map();
-  for (const v of variants) { if (!sizes.has(v.product_id)) sizes.set(v.product_id, []); sizes.get(v.product_id).push(v); }
-  return { branch, branches: branchList, categories,
-    products: products.map((p) => ({ ...p, closed: itemClosed.get(p.id) || null, variants: (sizes.get(p.id) || []).map((v) => ({ ...v, closed: sizeClosed.get(v.id) || null })) })) };
+  const byKey = (rows, k) => { const m = new Map(); for (const r of rows) { if (!m.has(r[k])) m.set(r[k], []); m.get(r[k]).push(r); } return m; };
+  const sizes = byKey(variants, 'product_id'), inGroup = byKey(addons, 'group_id'), groupsOf = byKey(links, 'product_id');
+  return {
+    categories,
+    products: products.map((p) => ({ ...p, variants: sizes.get(p.id) || [], group_ids: (groupsOf.get(p.id) || []).map((l) => l.group_id) })),
+    groups: groups.map((g) => ({ ...g, addons: inGroup.get(g.id) || [], items: links.filter((l) => l.group_id === g.id).length })),
+  };
 }
 
 async function branches(c = fromEnv()) {
@@ -146,13 +146,37 @@ async function report(q = {}, c = fromEnv()) {
   if ((Date.parse(to) - Date.parse(from)) / 864e5 > 91) throw new SmaError(400, 'Choose at most 92 days');
   const rows = await all(c, 'orders', { select: ORDER_MONEY, and: `(created_at.gte.${dayStart(from)},created_at.lt.${dayStart(addDays(to, 1))})`, order: 'created_at.asc' });
   const days = groupBy(rows, (o) => riyadhDay(o.created_at)).sort((a, b) => (a.key < b.key ? -1 : 1));
+  const top = await bestSellers(c, rows.filter((o) => o.status !== 'cancelled').map((o) => o.id));
   return {
     from, to, totals: sumUp(rows),
     by_branch: groupBy(rows, (o) => o.branch_id, branchName),
     by_type: groupBy(rows, (o) => o.order_type),
     by_payment: groupBy(rows, payKind),
     by_day: days,
+    best_sellers: top,
   };
+}
+
+/** The items sold most in these orders (cancelled ones already left out): quantity and sales with VAT, by item. */
+async function bestSellers(c, orderIds, max = 20) {
+  const by = new Map();
+  for (let i = 0; i < orderIds.length; i += 150) { // a list of ids per request, short enough for the address
+    const items = await all(c, 'order_items', { select: 'order_id,product_id,name_en,name_ar,quantity,line_total', order_id: `in.(${orderIds.slice(i, i + 150).join(',')})`, order: 'id.asc' });
+    for (const it of items) {
+      const key = it.product_id || `name:${it.name_en}`;
+      const g = by.get(key) || { key, name_en: it.name_en, name_ar: it.name_ar, quantity: 0, total: 0, in: new Set() };
+      g.quantity += Number(it.quantity) || 0; g.total = money(g.total + (+it.line_total || 0)); g.in.add(it.order_id);
+      by.set(key, g);
+    }
+  }
+  return [...by.values()].sort((a, b) => b.quantity - a.quantity || b.total - a.total).slice(0, max)
+    .map(({ in: orders, ...g }) => ({ ...g, orders: orders.size }));
+}
+
+/** A mark that changes whenever an app order is placed or changes, so an open orders screen can refresh itself. */
+async function liveMark(c = fromEnv()) {
+  const [last] = await c.select('orders', { select: 'id,updated_at', order: 'updated_at.desc', limit: '1' });
+  return { v: last ? `${last.updated_at}|${last.id}` : 'none' };
 }
 
 async function coupons(c = fromEnv()) {
@@ -171,4 +195,4 @@ async function banners(c = fromEnv()) {
   return c.select('homepage_banners', { select: 'id,title_en,title_ar,image_url,is_active,sort_order,starts_at,ends_at,action_type,action_value,updated_at', order: 'sort_order.asc' });
 }
 
-module.exports = { overview, orders, order, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES };
+module.exports = { overview, orders, order, liveMark, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES, all };

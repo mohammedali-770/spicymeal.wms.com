@@ -80,6 +80,7 @@ async function busy(btn, fn) {
 }
 
 const ICON = {
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   order: '<path d="M9 4h6v3H9zM6 5h2m8 0h2v16H6V5"/><path d="M9 12h6M9 16h4"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -133,7 +134,7 @@ async function items(source = '') {
   return state.items[source];
 }
 async function sources() { if (!state.sources) state.sources = await GET('/api/sources'); return state.sources; }
-const isFactoryMgr = () => state.me?.role === 'WAREHOUSE_MANAGER' && state.me.warehouse_code === 'FAC';
+const isFactoryMgr = (me = state.me) => me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC';
 const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.warehouse_code, me.warehouse_name)} Manager` : ROLE_LABEL[me.role]);
 
 const NAV = {
@@ -150,14 +151,14 @@ const NAV = {
   MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/menu-screens', 'Menu Screens', 'tv']],
   GR_OFFICER: [['#/home', 'Overview', 'home']],
   ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/till-watch', 'Tills & Licences', 'tool'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
-    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe']],
+    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-pos', 'App POS Link', 'send'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe'], ['#/sma-push', 'App Notifications', 'bell'], ['#/sma-loyalty', 'App Loyalty', 'star'], ['#/sma-staff', 'App Staff', 'users'], ['#/sma-health', 'App Health', 'check'], ['#/sma-settings', 'App Settings', 'gear'], ['#/sma-payment', 'App Card Payment', 'money'], ['#/sma-messages', 'App Messages', 'chat'], ['#/sma-legal', 'App Legal Pages', 'file']],
 };
 
 const ROUTES = {
-  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
-  WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, quotes: Quotes, 'quotes/new': QuoteNew, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, adjust: StockAdjustments, 'direct-sales': DirectSales, 'direct-sales/new': DirectSaleNew, 'direct-sales/:id': DirectSaleView, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
+  BRANCH: { home: BranchHome, order: BranchOrder, 'order/new': DayOrderEditor, 'order/day/:date': DayOrderEditor, 'order/:id': DayOrderEditor, orders: BranchOrders, 'orders/:id': OrderDetail, receiving: BranchReceivingList, 'receive/:id': BranchReceive, stock: BranchStock, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
+  WAREHOUSE_MANAGER: { home: ManagerHome, orders: ManagerOrders, 'orders/:id': OrderDetail, picking: Picking, drivers: Drivers, 'drivers/:id': DriverProfile, supplier: SupplierReceiving, po: PurchaseOrders, 'po/new': POEditor, 'po/:id/edit': POEditor, 'po/:id/receive': POReceive, 'po/:id': PODetail, quotes: Quotes, 'quotes/new': QuoteNew, 'quotes/:id': QuoteDetail, 'item-suppliers': ItemSuppliers, adjust: StockAdjustments, 'direct-sales': DirectSales, 'direct-sales/new': DirectSaleNew, 'direct-sales/:id': DirectSaleView, losses: LossesReport, expiry: ExpiryList, 'branch-stock': BranchStockReport, production: Production, plan: ProductionPlan, recipes: Recipes, 'recipes/:id': RecipeEdit, 'yield-check': YieldCheck, 'labels/:id': BatchLabels, inventory: Inventory, 'inventory/:id': ItemLedger, count: StockCount, report: Report, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   ACCOUNTANT: null, CFO: null,
-  DRIVER: { home: DriverToday, tasks: DriverTasks, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
+  DRIVER: { home: DriverToday, tasks: DriverTasks, maintenance: MaintRequests, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, account: Account },
   MAINT_SUPERVISOR: { home: SupHome, jobs: Jobs, 'maintenance/new': MaintNew, 'maintenance/:id': MaintJob, schedules: Schedules, documents: Documents, assets: Assets, 'assets/:id': AssetDetail, 'asset-labels': AssetLabels, technicians: Technicians, 'maint-costs': MaintCosts, account: Account },
   TECHNICIAN: { home: TechHome, 'maintenance/:id': MaintJob, 'assets/:id': AssetDetail, account: Account },
   HR_MANAGER: { home: HrHome, account: Account },
@@ -197,7 +198,7 @@ ROUTES.ADMIN['till-watch'] = TillWatch;
 ROUTES.CFO['sales-intel'] = SalesIntel;
 ROUTES.ADMIN['sales-intel'] = SalesIntel;
 // The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
-Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-branches': SmaBranches, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners });
+Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty, 'sma-staff': SmaStaff, 'sma-health': SmaHealth, 'sma-settings': SmaSettings, 'sma-payment': SmaPayment, 'sma-messages': SmaMessaging, 'sma-legal': SmaLegal, 'sma-legal/:id': SmaLegalPage });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
 // Money Received (moneyin.js): each way customers pay, from the sale to the bank
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r]['money-received'] = MoneyReceived;
@@ -207,10 +208,10 @@ for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 // Branch POS (test system): the office side of the iPad tills. The accountants see it; the administrator and the CFO also manage the tills.
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
-const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp } : {}) };
+const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual, 'assets/:id': AssetScan };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp, applications: AdminApps } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
-NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone']);
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
 // Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
 for (const r of ['ADMIN', 'CFO']) {
   ROUTES[r].brief = DailyBrief; ROUTES[r].ask = AskErp;
@@ -245,9 +246,11 @@ async function router(quiet) {
   const seq = ++live.seq;
   const v = await changeMark();
   if (seq !== live.seq) return;
+  if (hiddenPath(state.me, path, page, table)) { toast('This application is not available yet.', true); location.hash = '#/panel'; return; }
   if (quiet) { // refresh in place: the new screen is built hidden and swapped in, so nothing flickers or jumps
-    if (await swapInPlace(page, params, query, seq, true)) live.shown = v;
-    return;
+    const ok = await swapInPlace(page, params, query, seq, true);
+    if (ok) live.shown = v;
+    return ok;
   }
   // one item beside its list (wide screens), see peekShow below
   if (peek.full === path) peek.full = null;
@@ -485,8 +488,29 @@ function glideStart(path, update) {
    Every screen also shows when it was loaded, with a Refresh button. */
 const LIVE_SCREENS = new Set(['panel', 'home', 'orders', 'picking', 'receiving', 'requests', 'jobs', 'tasks', 'change-requests']);
 const live = { seq: 0, shown: null, sending: 0, touched: Date.now() };
+// The Spicy Meal App's orders change outside the ERP: its order screens follow the app's own mark (see smaFollow in sma.js)
+const SMA_LIVE = /^sma(-orders(\/[^/]+)?)?$/;
+const smaLive = { path: null, mark: null, hold: false };
+async function smaMark() {
+  try { const r = await fetch('/api/sma/live', { credentials: 'same-origin' }); return r.ok ? (await r.json()).v : null; } catch { return null; }
+}
+/** Called by a Spicy Meal App order screen once it is drawn: remembers what it shows. */
+async function smaFollow() { if (smaLive.hold) return; const path = parseHash().path; const v = await smaMark(); if (!smaLive.hold && parseHash().path === path) { smaLive.path = path; smaLive.mark = v; } }
+async function smaLiveCheck() {
+  const path = parseHash().path;
+  if (!state.me || document.hidden || !SMA_LIVE.test(path) || smaLive.path !== path) return;
+  const v = await smaMark();
+  if (!v || parseHash().path !== path) return;
+  if (!smaLive.mark) { smaLive.mark = v; return; } // the first ask failed when the screen was drawn: follow from now on
+  if (v === smaLive.mark || !canAutoRefresh()) return;
+  // move the mark only once the new screen is really shown; a redraw given up keeps the old one, so the next tick tries again
+  smaLive.hold = true;
+  let ok = false;
+  try { ok = await router(true); } finally { smaLive.hold = false; }
+  if (ok && parseHash().path === path) smaLive.mark = v;
+}
 async function changeMark() {
-  try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; return r.ok ? (await r.json()).v : null; } catch { return null; }
+  try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; if (!r.ok) return null; const j = await r.json(); if (state.me && j.hidden_apps) state.me.hidden_apps = j.hidden_apps; return j.v; } catch { return null; }
 }
 function formTouched(root) {
   for (const el of root.querySelectorAll('input:not([data-nodirty]), select, textarea')) {
@@ -500,7 +524,8 @@ function formTouched(root) {
 function canAutoRefresh() {
   const main = $('#main-old') || $('#main');
   if (!state.me || state.me.must_change_password || state.me.needs_authenticator || !main || document.hidden) return false;
-  if (!LIVE_SCREENS.has(parseHash().path) || state.dirty || live.sending) return false;
+  const path = parseHash().path;
+  if (!(LIVE_SCREENS.has(path) || SMA_LIVE.test(path)) || state.dirty || live.sending) return false;
   if ($('.modal-bg') || $('.scan-back')) return false;
   const a = document.activeElement;
   if (a && (/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return false;
@@ -533,14 +558,17 @@ function stampUpdated(main) {
 }
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) window.addEventListener(ev, () => { live.touched = Date.now(); }, { passive: true, capture: true });
 setInterval(liveCheck, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) liveCheck(); });
+setInterval(smaLiveCheck, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); smaLiveCheck(); } });
 
 // (the initials on the account button come from initials() in comms.js)
 
-/** The menu of the person signed in (the factory manager's differs from the warehouse manager's). */
-function navFor(me) {
+/** The menu of the person signed in, without the applications the administrator has hidden (launcher.js). */
+const navFor = (me) => navAll(me).filter((n) => !appHidden(me, n[0]));
+/** Every screen of the person's role (the factory manager's differ from the warehouse manager's). */
+function navAll(me) {
   let nav = NAV[me.role];
-  if (isFactoryMgr()) {
+  if (isFactoryMgr(me)) {
     nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));
     nav.splice(4, 0, ['#/plan', 'Production Plan', 'cal'], ['#/production', 'Production', 'cut'], ['#/recipes', 'Recipes', 'list'], ['#/yield-check', 'Yield Check', 'report']);
   } else if (me.role === 'WAREHOUSE_MANAGER') {

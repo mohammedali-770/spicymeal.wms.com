@@ -55,19 +55,20 @@ function listSupplierAccounts(db, user, { search, show } = {}) {
   const waiting = new Map(db.prepare("SELECT supplier_id, COUNT(*) n, SUM(total_h) h FROM payment_requests WHERE status IN ('SUBMITTED','APPROVED') GROUP BY supplier_id").all().map((r) => [r.supplier_id, r]));
   const paid = new Map(db.prepare(`SELECT supplier_id, MAX(d) last, SUM(CASE WHEN d>=? THEN h ELSE 0 END) year_h FROM (${PAID_SQL}) x GROUP BY supplier_id`).all(yearStart).map((r) => [r.supplier_id, r]));
   const bought = new Map(db.prepare(`SELECT r.supplier_id, COUNT(*) n, MAX(r.received_date) last FROM supplier_receipts r WHERE r.cancelled_at IS NULL GROUP BY r.supplier_id`).all().map((r) => [r.supplier_id, r]));
+  const scores = require('./supplierscore').scoreMap(db, user);
   const q = String(search || '').trim().toLowerCase().slice(0, 80);
   let rows = db.prepare('SELECT id, supplier_name, active, payment_terms_days, iban FROM suppliers ORDER BY supplier_name').all().map((s) => {
     const o = open.get(s.id) || { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 };
     const w = waiting.get(s.id), p = paid.get(s.id), b = bought.get(s.id);
     return { id: s.id, supplier_name: s.supplier_name, active: s.active, payment_terms_days: s.payment_terms_days, has_iban: !!s.iban,
       owed_h: owed.get(s.id) || 0, ...o, waiting_count: w?.n || 0, waiting_h: w?.h || 0, paid_year_h: p?.year_h || 0, last_paid: p?.last || null,
-      invoices: b?.n || 0, last_delivery: b?.last || null };
+      invoices: b?.n || 0, last_delivery: b?.last || null, score: scores[s.id] ?? null };
   });
   if (q) rows = rows.filter((r) => r.supplier_name.toLowerCase().includes(q));
   if (show !== 'ALL') rows = rows.filter((r) => r.owed_h || r.invoices || r.ready_count || r.ready_h || r.to_check_h || r.waiting_count || r.paid_year_h);
   rows.sort((a, b) => b.owed_h - a.owed_h || a.supplier_name.localeCompare(b.supplier_name));
   const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
-  return { today: t, rows, totals: { owed_h: sum('owed_h'), ready_h: sum('ready_h'), to_check_h: sum('to_check_h'), waiting_h: sum('waiting_h'), paid_year_h: sum('paid_year_h') } };
+  return { today: t, score_days: require('./supplierscore').RULES.days, rows, totals: { owed_h: sum('owed_h'), ready_h: sum('ready_h'), to_check_h: sum('to_check_h'), waiting_h: sum('waiting_h'), paid_year_h: sum('paid_year_h') } };
 }
 
 const STATE = (r) => (r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK');
