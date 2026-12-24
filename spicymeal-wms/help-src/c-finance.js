@@ -13,7 +13,7 @@ H('_intro', 'ACCOUNTANT', {
     ['Open **Supplier Accounts** to see what each supplier is owed, their open invoices and their statement.', 'افتح **حسابات الموردين** لترى المستحق لكل مورد وفواتيره المفتوحة وكشف حسابه.'],
     ['Each week, check **Payment Reports** and compare supplier statements in **Statement Check**.', 'كل أسبوع، راجع **تقارير المدفوعات** وقارن كشوف الموردين في **مطابقة كشف الحساب**.'],
     ['At month end, update **Item Costs**, run the **Books Check**, then close the month in **Month-End**.', 'في نهاية الشهر، حدّث **تكاليف الأصناف**، وشغّل **فحص الدفاتر**، ثم أقفل الشهر من **إقفال الشهر**.'],
-    ['The books keep themselves: the **Balance Sheet**, **Profit & Loss** and **Cash Flow** are ready at any time. You post petty cash, customer invoices, assets and manual journals.', 'الدفاتر تُحدَّث تلقائيًا: **الميزانية العمومية** و**الأرباح والخسائر** و**التدفقات النقدية** جاهزة في أي وقت. وأنت ترحّل العهدة النقدية وفواتير العملاء والأصول والقيود اليدوية.'],
+    ['The books keep themselves: the **Balance Sheet**, **Profit & Loss** and **Cash Flow** are ready at any time. You post petty cash, customer invoices, assets and manual journals.', 'الدفاتر تُحدَّث تلقائيًا: **قائمة المركز المالي** و**الأرباح والخسائر** و**التدفقات النقدية** جاهزة في أي وقت. وأنت ترحّل العهدة النقدية وفواتير العملاء والأصول والقيود اليدوية.'],
   ],
   tips: [
     ['The CFO approves and pays. To adjust an amount, cancel a due payment or reverse a payment, you ask the CFO.', 'المدير المالي يوافق ويدفع. لتعديل مبلغ أو إلغاء دفعة مستحقة أو عكس دفعة، تطلب ذلك من المدير المالي.'],
@@ -31,7 +31,7 @@ H('_intro', 'CFO', {
     ['Look at **Dashboard** and **Branch Scorecard** for the overall picture.', 'راجع **لوحة المتابعة** و**تقييم الفروع** لرؤية الصورة العامة.'],
     ['Set the monthly figures in **Budgets** and compare spending with them.', 'حدّد أرقام الشهر في **الميزانيات** وقارن الصرف بها.'],
     ['After each month, close the bank month in **Reconciliation**.', 'بعد كل شهر، أغلق شهر البنك من **المطابقة**.'],
-    ['The books keep themselves: open the **Books Dashboard**, **Balance Sheet** or **Profit & Loss** at any time; post the journals accounts send you and record the VAT return.', 'الدفاتر تُحدَّث تلقائيًا: افتح **لوحة الدفاتر** أو **الميزانية العمومية** أو **الأرباح والخسائر** في أي وقت؛ ورحّل القيود التي يرسلها المحاسب وسجّل إقرار الضريبة.'],
+    ['The books keep themselves: open the **Books Dashboard**, **Balance Sheet** or **Profit & Loss** at any time; post the journals accounts send you and record the VAT return.', 'الدفاتر تُحدَّث تلقائيًا: افتح **لوحة الدفاتر** أو **قائمة المركز المالي** أو **الأرباح والخسائر** في أي وقت؛ ورحّل القيود التي يرسلها المحاسب وسجّل إقرار الضريبة.'],
   ],
   tips: [
     ['Payments above the limit also need the administrator to approve them before you can mark them as paid.', 'الدفعات التي تتجاوز الحد تحتاج اعتماد مدير النظام قبل أن تحددها كمدفوعة.'],
@@ -231,7 +231,7 @@ H('requests/new', 'ACCOUNTANT', {
     ['Write a **Note to CFO** if you want, then press **Send to CFO** and confirm.', 'اكتب **ملاحظة للمدير المالي** إن أردت، ثم اضغط **إرسال للمدير المالي** وأكّد.', '#psend'],
   ],
   tips: [
-    ['The due date starts as today plus the supplier payment terms.', 'يبدأ تاريخ الاستحقاق باليوم مضافًا إليه شروط الدفع للمورد.'],
+    ['The due date starts as today plus the supplier payment terms.', 'يبدأ تاريخ الاستحقاق باليوم مضافًا إليه مدة السداد للمورد.'],
     ['The request keeps a copy of the supplier name and bank details as they were when sent.', 'يحتفظ الطلب بنسخة من اسم المورد وبياناته البنكية كما كانت عند الإرسال.'],
   ],
 });
@@ -294,7 +294,7 @@ H('requests/:id', 'ADMIN', {
 
 // ───────────────────────── Yield, payables, budgets ─────────────────────────
 H('yield', 'ACCOUNTANT CFO', {
-  title: ['Factory Yield', 'إنتاجية المصنع'],
+  title: ['Factory Yield', 'مردود المصنع'],
   what: ['How much the factory produced from the raw items it used, and at what cost.', 'كم أنتج المصنع من المواد الخام التي استخدمها، وبأي تكلفة.'],
   steps: [
     ['Choose **From** and **To**, then press **Show**.', 'اختر **من** و**إلى**، ثم اضغط **عرض**.', '#yf'],
@@ -336,7 +336,7 @@ H('budgets', 'CFO', {
   ],
   tips: [
     ['A budget stays the same in the following months until you change it.', 'تبقى الميزانية كما هي في الأشهر التالية حتى تغيّرها.'],
-    ['Spent means priced deliveries received and maintenance jobs finished, before VAT. On order is what approved purchase orders still have to deliver.', 'المصروف هو الاستلامات المسعّرة وأعمال الصيانة المنتهية قبل الضريبة. وقيد الطلب هو ما لم يُسلَّم بعد من أوامر الشراء الموافق عليها.'],
+    ['Spent means priced deliveries received and maintenance jobs finished, before VAT. On order is what approved purchase orders still have to deliver.', 'المصروف هو الاستلامات المسعّرة وأوامر عمل الصيانة المنتهية قبل الضريبة. وقيد الطلب هو ما لم يُسلَّم بعد من أوامر الشراء الموافق عليها.'],
   ],
 });
 
@@ -417,7 +417,7 @@ H('settings', 'ACCOUNTANT', {
     ['Fill in the company name and VAT rate.', 'املأ اسم الشركة ونسبة الضريبة.', '#cof'],
     ['Press **+ Add bank account** for each company account, or **Remove** one no longer used.', 'اضغط **+ إضافة حساب بنكي** لكل حساب للشركة، أو **إزالة** لحساب لم يعد مستخدمًا.', '#badd'],
     ['Press **Save company details**.', 'اضغط **حفظ بيانات الشركة**.'],
-    ['Press **Add supplier**, or **Edit** on a supplier, and fill in the contact, **Payment terms (days)**, tax and bank details.', 'اضغط **إضافة مورد**، أو **تعديل** على مورد، واملأ بيانات التواصل و**شروط الدفع (أيام)** والضريبة والبنك.', '#sadd'],
+    ['Press **Add supplier**, or **Edit** on a supplier, and fill in the contact, **Payment terms (days)**, tax and bank details.', 'اضغط **إضافة مورد**، أو **تعديل** على مورد، واملأ بيانات التواصل و**مدة السداد (أيام)** والضريبة والبنك.', '#sadd'],
     ['Press **Upload Excel** to add or complete many suppliers at once.', 'اضغط **رفع Excel** لإضافة موردين كثيرين أو إكمال بياناتهم دفعة واحدة.'],
   ],
   tips: [
@@ -431,7 +431,7 @@ H('settings', 'CFO', {
   what: ['See the company details, our bank accounts and the suppliers. Only the accountant can change them.', 'اطّلع على بيانات الشركة وحساباتنا البنكية والموردين. المحاسب وحده يغيّرها.'],
   steps: [
     ['Read the company name, VAT rate and company bank accounts.', 'اقرأ اسم الشركة ونسبة الضريبة والحسابات البنكية للشركة.'],
-    ['Look through the suppliers and their payment terms and bank details.', 'راجع الموردين وشروط الدفع والبيانات البنكية لكل منهم.'],
+    ['Look through the suppliers and their payment terms and bank details.', 'راجع الموردين ومدة السداد والبيانات البنكية لكل منهم.'],
     ['Ask the accountant to correct anything wrong before you pay.', 'اطلب من المحاسب تصحيح أي خطأ قبل الدفع.'],
   ],
 });
@@ -817,7 +817,7 @@ H('expense-categories', 'ACCOUNTANT CFO', {
 // ───────────────────────── Bank ─────────────────────────
 H('bank', 'ACCOUNTANT CFO', {
   title: ['Bank Statement', 'كشف الحساب البنكي'],
-  what: ['The lines from our bank statements; match each one to a payment or set it aside.', 'حركات كشوف البنك؛ طابق كل حركة مع دفعة أو نحّها جانبًا.'],
+  what: ['The lines from our bank statements; match each one to a payment or set it aside.', 'حركات كشوف البنك؛ طابق كل حركة مع دفعة أو استبعدها.'],
   steps: [
     ['Press **Import a statement** to load the bank file.', 'اضغط **استيراد كشف** لتحميل ملف البنك.'],
     ['Or press **Type in one line** to add one line by hand.', 'أو اضغط **إدخال حركة يدويًا** لإضافة حركة واحدة.', '#bladd'],
@@ -889,7 +889,7 @@ H('bank/reconciliation', 'CFO', {
   steps: [
     ['Choose the bank account and the **Month**.', 'اختر الحساب البنكي و**الشهر**.', '#rf'],
     ['Read the tiles and the lists: **On the statement, still to match** and **Recorded as paid, not on a statement**.', 'اقرأ البطاقات والقوائم: **في الكشف وبانتظار المطابقة** و**مسجل كمدفوع وغير موجود في كشف**.'],
-    ['When every line is matched or set aside, press **Close the month**.', 'عندما تُطابق كل الحركات أو تُنحّى جانبًا، اضغط **إغلاق الشهر**.', '#close'],
+    ['When every line is matched or set aside, press **Close the month**.', 'عندما تُطابق كل الحركات أو تُستبعد، اضغط **إقفال الشهر**.', '#close'],
     ['To change a closed month, press **Reopen the month** and write the reason.', 'لتغيير شهر مُغلق، اضغط **إعادة فتح الشهر** واكتب السبب.', '#reopen'],
     ['See the months closed before, and press **Excel** or **Print / PDF**.', 'اطّلع على الأشهر المُغلقة سابقًا، واضغط **إكسل** أو **طباعة / PDF**.'],
   ],
@@ -934,16 +934,16 @@ H('bank/accounts', 'ACCOUNTANT ADMIN', {
 
 H('bank/lines/:id', 'CFO', {
   title: ['Bank line', 'حركة بنكية'],
-  what: ['Match one bank statement line to the payments it covers, set it aside, or void it.', 'طابق حركة بنكية مع المدفوعات التي تغطيها، أو نحّها جانبًا، أو ألغِها.'],
+  what: ['Match one bank statement line to the payments it covers, set it aside, or void it.', 'طابق حركة بنكية مع المدفوعات التي تغطيها، أو استبعدها، أو أبطلها.'],
   steps: [
     ['Look at the suggested matches and press **Match** on the right one.', 'راجع المطابقات المقترحة واضغط **مطابقة** على الصحيحة.', '#sug'],
     ['For a payment request (approved), press **Match**: it is marked paid with the bank line date and reference, and its invoices show as paid.', 'لطلب دفع (معتمد)، اضغط **مطابقة**: يُسجّل مدفوعًا بتاريخ الحركة البنكية ومرجعها، وتظهر فواتيره مدفوعة.'],
     ['For money in from a customer, press **Match** on the invoice: the money received is recorded and pays that invoice first, then the oldest.', 'للمبلغ الوارد من عميل، اضغط **مطابقة** على الفاتورة: يُسجّل المبلغ المستلم ويسدد تلك الفاتورة أولًا ثم الأقدم.'],
     ['For a due payment, enter the amount; the payment is recorded on the bank line date.', 'للدفعة المستحقة، أدخل المبلغ؛ وتُسجّل الدفعة بتاريخ الحركة البنكية.'],
     ['If it is not suggested, search for it, then press **Back to suggestions**.', 'إذا لم تظهر في المقترحات، ابحث عنها، ثم اضغط **العودة إلى الاقتراحات**.', '#sf'],
-    ['Press **Set it aside** or **Set the rest aside** with what it was for; **Bring back for matching** undoes it.', 'اضغط **ضعه جانبًا** أو **تنحية الباقي جانبًا** مع ذكر الغرض؛ و**إعادة للمطابقة** تتراجع عنها.', '#aside'],
+    ['Press **Set it aside** or **Set the rest aside** with what it was for; **Bring back for matching** undoes it.', 'اضغط **استبعاده** أو **استبعاد الباقي** مع ذكر الغرض؛ و**إعادة للمطابقة** تتراجع عنها.', '#aside'],
     ['Press **Undo the match** with a reason; only the link is removed and the payment stays.', 'اضغط **إلغاء المطابقة** مع السبب؛ يُزال الربط فقط وتبقى الدفعة.'],
-    ['Press **Void this line** if it should not be here; only possible with no matches.', 'اضغط **إلغاء هذه الحركة** إذا لم يكن مكانها هنا؛ ويمكن ذلك فقط دون مطابقات.', '#void'],
+    ['Press **Void this line** if it should not be here; only possible with no matches.', 'اضغط **إبطال هذه الحركة** إذا لم يكن مكانها هنا؛ ويمكن ذلك فقط دون مطابقات.', '#void'],
   ],
   tips: [
     ['A payment request is matched only to a line of exactly its total, with nothing else matched on the line. A request waiting for the administrator cannot be matched.', 'يُطابق طلب الدفع فقط مع حركة تساوي إجماليه تمامًا ولا شيء آخر مطابق عليها. ولا يُطابق طلب بانتظار اعتماد مدير النظام.'],
@@ -954,7 +954,7 @@ H('bank/lines/:id', 'CFO', {
 
 H('bank/lines/:id', 'ACCOUNTANT', {
   title: ['Bank line', 'حركة بنكية'],
-  what: ['Match one bank statement line to the payments it covers, or set it aside.', 'طابق حركة بنكية مع المدفوعات التي تغطيها، أو نحّها جانبًا.'],
+  what: ['Match one bank statement line to the payments it covers, or set it aside.', 'طابق حركة بنكية مع المدفوعات التي تغطيها، أو استبعدها.'],
   steps: [
     ['Look at the suggested matches and press **Match** on the right one.', 'راجع المطابقات المقترحة واضغط **مطابقة** على الصحيحة.', '#sug'],
     ['An approved payment request is marked paid by the CFO only: it shows here but cannot be matched until then. A request already marked paid can be matched to its line.', 'طلب الدفع المعتمد يسجّله المدير المالي وحده مدفوعًا: يظهر هنا لكن لا يمكن مطابقته قبل ذلك. ويمكن مطابقة الطلب المسجّل مدفوعًا مع حركته.'],
@@ -962,7 +962,7 @@ H('bank/lines/:id', 'ACCOUNTANT', {
     ['For a due payment, enter the amount; the payment is recorded on the bank line date.', 'للدفعة المستحقة، أدخل المبلغ؛ وتُسجّل الدفعة بتاريخ الحركة البنكية.'],
     ['For an estimate, press **Record the invoice** first.', 'للمبلغ التقديري، اضغط **تسجيل الفاتورة** أولًا.'],
     ['If it is not suggested, search for it, then press **Back to suggestions**.', 'إذا لم تظهر في المقترحات، ابحث عنها، ثم اضغط **العودة إلى الاقتراحات**.', '#sf'],
-    ['Press **Set it aside** or **Set the rest aside** with what it was for; **Bring back for matching** undoes it.', 'اضغط **ضعه جانبًا** أو **تنحية الباقي جانبًا** مع ذكر الغرض؛ و**إعادة للمطابقة** تتراجع عنها.', '#aside'],
+    ['Press **Set it aside** or **Set the rest aside** with what it was for; **Bring back for matching** undoes it.', 'اضغط **استبعاده** أو **استبعاد الباقي** مع ذكر الغرض؛ و**إعادة للمطابقة** تتراجع عنها.', '#aside'],
     ['Press **Undo the match** with a reason; only the link is removed and the payment stays.', 'اضغط **إلغاء المطابقة** مع السبب؛ يُزال الربط فقط وتبقى الدفعة.'],
   ],
   tips: [
@@ -978,7 +978,7 @@ H('bank/lines/:id', 'ADMIN', {
   what: ['See one bank statement line and what it is matched to.', 'اطّلع على حركة بنكية وما طُوبقت معه.'],
   steps: [
     ['Read the date, the amount, the reference and the description.', 'اقرأ التاريخ والمبلغ والمرجع والوصف.'],
-    ['See the payments it is matched to, or why it was set aside.', 'اطّلع على المدفوعات المطابقة لها، أو سبب تنحيتها جانبًا.'],
+    ['See the payments it is matched to, or why it was set aside.', 'اطّلع على المدفوعات المطابقة لها، أو سبب استبعادها.'],
     ['Ask the accountant or the CFO if something needs to change.', 'اطلب من المحاسب أو المدير المالي إذا احتاج شيء للتغيير.'],
   ],
 });

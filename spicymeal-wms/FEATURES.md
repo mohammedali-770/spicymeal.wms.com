@@ -40,6 +40,8 @@ Each person has their own login and sees only the applications and screens their
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.
+  The word after a number follows Arabic grammar (3 أصناف, 30 صنفًا), an English word with two meanings gets the right
+  Arabic on each screen, and the website, the phone app and the help guides use one name for each thing.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
@@ -216,7 +218,9 @@ Each person has their own login and sees only the applications and screens their
   once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
 - **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
-  cashier's reason) are brought in from a LazyWait file, or sent each day by an automatic push with a key.
+  cashier's reason) come in by themselves once LazyWait is connected in Settings: every morning from 05:30 for the day
+  before, starting from the first day of the month, and each day is read once more the next morning for corrections. The
+  "Bring in a file" tab shows how that is going. A LazyWait file, or a push with a key, still works for a missing day.
   Loading the same day again replaces it, never counts it twice. LazyWait branches are matched to ours and each
   payment type (Geidea, Locate, Mada…) is given the account it is paid into. Once the CFO switches booking on,
   the sales, VAT, till cash, payments awaiting the bank and cash shortages go into the books by themselves, and
@@ -551,6 +555,37 @@ built in steps.
 - **Next steps:** menu items, prices and categories, banners, promo codes, branch settings, then health, alerts, order
   integrity, integrations, settings and legal.
 
+## AI (Claude)
+
+- **Daily Brief** (administrator and CFO). Every morning, after the hour set in AI Settings (07:00 Riyadh by
+  default), Claude writes a short brief of yesterday's business day in English and Arabic: the headline, what went
+  well, what needs attention and suggested next steps. It reads only figures the ERP already holds: Sales
+  Intelligence sales (the day against the same day last week, the last 7 days, the month so far, per branch), that
+  day's sales alerts, purchase orders and payment requests waiting for approval, open maintenance jobs and stock
+  lots that expired or expire within 3 days. No customer or cashier names are sent. Administrator and CFO get a
+  notification when it is ready; the administrator can press **Write it now** to write or rewrite a day. A failed
+  day is tried again up to 3 times.
+- **AI Settings** (administrator only). Switch AI on or off (it starts off), pick the model (Claude Opus 5.5 by
+  default), set the monthly spend cap (USD 50 by default) and the brief's hour. Shows whether the server key is
+  set, this month's spend against the cap, spend by feature and the last calls. When the cap is reached no more
+  calls are made until the next month (Riyadh time) and administrators are told once.
+- **Reading receipts** (accounts). In Petty Cash, **Record spending** has **Fill from a receipt photo (AI)**: Claude
+  reads the photo or PDF and fills the amount, VAT, date, receipt number, the shop's VAT number, what was bought and
+  the expense category; the photo is added to the record when it is saved. On a supplier invoice (Invoices → a
+  receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
+  quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
+  saved until the accountant saves.
+- **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
+  asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
+  text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].
+  Nothing is sent by AI. The email is passed to Claude as data, never as instructions.
+- **Ask the ERP** (administrator and CFO). A chat page: ask about sales (total, per branch, per day), best and worst
+  selling items, what is waiting for approval, sales alerts and what is owed to suppliers. Claude answers only from
+  what the ERP's read-only tools return and cannot change anything. The conversation stays in the browser tab.
+- Each AI feature can be switched off on its own in AI Settings.
+- Calls go only from the server with `ANTHROPIC_API_KEY` (`src/ai.js`); every call is logged with its tokens and
+  cost (`ai_usage`). Settings changes are in the change log.
+
 ## Reports
 
 - **Dashboard** (administrator and CFO). The month so far against the same days last month: issued to branches,
@@ -601,6 +636,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   phone is back on line (marked "sent late"): the phone measures how long the punch waited, and the server takes that
   off its own time. If that cannot be measured (phone restarted, or the web page closed), the punch is not saved and the
   person asks for a fix. Drivers may clock out at any site.
+- **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
+  Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
+  so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
+  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
@@ -725,8 +764,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Customers & Campaigns: a screen to review likely duplicate customers, the other playbooks of the old design
   (VIP recognition, cross-sell, own-channel migration, phone capture), counting discount-code use, and recounting
   the two levels sent in November from the owner's own files.
-- Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
-- Sales Intelligence: an AI assistant (not wanted for now), discount names (not in LazyWait's order data), kitchen and delivery times.
+- Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
+- Sales Intelligence: discount names (not in LazyWait's order data), kitchen and delivery times.
 - A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.

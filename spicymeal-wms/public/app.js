@@ -205,6 +205,13 @@ const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose,
 for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone']);
+// Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
+for (const r of ['ADMIN', 'CFO']) {
+  ROUTES[r].brief = DailyBrief; ROUTES[r].ask = AskErp;
+  NAV[r].splice(NAV[r].findIndex((n) => n[0] === '#/dashboard') + 1, 0, ['#/brief', 'Daily Brief', 'star'], ['#/ask', 'Ask the ERP', 'star']);
+}
+ROUTES.ADMIN.ai = AdminAI;
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */
@@ -953,7 +960,7 @@ function lifecycle(o) {
     ...(o.delivered_at ? [['Delivered (driver)', o.delivered_at]] : []), ['Received', o.received_at]];
   if (o.status === 'REJECTED') return `<div class="note bad"><b>Rejected</b> ${fmtTime(o.accepted_at)} — ${esc(o.reject_reason)}${o.accepted_by_name ? `<div>Rejected by <b data-noi18n>${esc(o.accepted_by_name)}</b>. <span>The department that rejected the order is responsible for it.</span></div>` : ''}</div>`;
   return `<div class="summary">${steps.map(([k, t]) => `<div><div class="k">${esc(k)}</div><div style="font-weight:600;color:${t ? 'var(--ink)' : 'var(--ink-3)'}">${t ? fmtTime(t) : 'Pending'}</div></div>`).join('')}
-    ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)} · stop ${o.sequence}</div></div>` : ''}</div>`;
+    ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)}${o.sequence ? ` · stop ${o.sequence}` : ''}</div></div>` : ''}</div>`;
 }
 
 // Which car carries each section of an order, and where it is.

@@ -67,7 +67,7 @@ export default function BankBookScreen() {
         <LedgerNav except="/books/bank-book" />
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : d ? (
           <>
-            <Card title={`${t('Waiting')} · ${d.lines.length}`} bodyStyle={{ gap: space.md }}>
+            <Card title={`${t('Waiting##to book')} · ${d.lines.length}`} bodyStyle={{ gap: space.md }}>
               {d.lines.length ? d.lines.map((l) => (
                 <View key={l.id} style={{ gap: 6, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: color.line }}>
                   <View style={os.row}>

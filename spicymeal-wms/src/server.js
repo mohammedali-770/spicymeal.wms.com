@@ -51,6 +51,7 @@ const DT = require('./drivertrack');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
 const LY = require('./lwsync');
+const LD = require('./lwdays');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
 const SIA = require('./sialerts');
@@ -71,6 +72,11 @@ const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
+const AI = require('./ai');
+const AIB = require('./aibrief');
+const AIR = require('./aireceipt');
+const AIM = require('./aimail');
+const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const GOV = require('./gov');
 
@@ -595,6 +601,7 @@ route('GET', '/api/app-payments/:id/invoice', [CFO, ADM, ACC], ({ db, user, para
 route('POST', '/api/app-payments/:id/cancel', TILLS, ({ db, user, params, body }) => MOY.cancel(db, user, params.id, body));
 route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
 route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
+route('GET', '/api/lazywait/automatic', TILLS, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
 route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
 route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
 route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
@@ -687,6 +694,17 @@ route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
   if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
   return DC.startRebuild(db, user, body);   // worked through by the every-minute job, one day at a time
 });
+// Claude (AI): the administrator's settings and usage, and the daily business brief (administrator and CFO)
+route('GET', '/api/ai', [ADM], ({ db, user }) => AI.getStatus(db, user));
+route('PUT', '/api/ai', [ADM], ({ db, user, body }) => AI.setSettings(db, user, body));
+route('GET', '/api/ai/brief', [ADM, CFO], ({ db, user, query }) => AIB.get(db, user, query));
+route('POST', '/api/ai/brief/write', [ADM], ({ db, user }) => AIB.writeNow(db, user));
+route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
+route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
+route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
+route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
+route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
+route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
 const SI_SEE = [CFO, ADM];
 const siJob = new WeakMap();   // per database: a manual sync running in the background
@@ -979,6 +997,9 @@ route('GET', '/api/hr/board', EVERYONE, ({ db, user, query }) => HT.board(db, us
 route('GET', '/api/hr/reports/attendance', EVERYONE, ({ db, user, query }) => HP.attendanceReport(db, user, query));
 route('GET', '/api/hr/people', EVERYONE, ({ db, user, query }) => HRC.listEmployees(db, user, query));
 route('GET', '/api/hr/people/:id', EVERYONE, ({ db, user, params }) => HRC.getEmployee(db, user, params.id));
+route('GET', '/api/hr/people/:id/photo', EVERYONE, ({ db, user, params }) => HRC.getPhoto(db, user, params.id));
+route('PUT', '/api/hr/people/:id/photo', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.setPhoto(db, user, params.id, body), { maxBody: 3 * 1024 * 1024 });
+route('DELETE', '/api/hr/people/:id/photo', ['HR_MANAGER'], ({ db, user, params }) => HRC.removePhoto(db, user, params.id));
 route('PUT', '/api/hr/people/:id', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.saveProfile(db, user, params.id, body));
 route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.addSalary(db, user, params.id, body));
 route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
@@ -1197,7 +1218,12 @@ function createServer({ dbFile, timers = true }) {
       if (!took && new Date().getUTCMinutes() % 2 === 0) {
         try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
       }
-      try { if (!rebuilt && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
+      let filled = null;
+      if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
+        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; console.error('Till sales reading failed:', e.code || e.message); }
+      }
+      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
@@ -1223,9 +1249,11 @@ function createServer({ dbFile, timers = true }) {
       console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
     } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
   };
+  // the daily business brief (Claude), once the hour set on the AI screen has passed; does nothing while AI is off
+  const briefTick = async () => { try { return await AIB.runDue(db); } catch (e) { console.error('Daily brief check failed:', e.message); return null; } };
   if (timers) {
     tick();
-    const timer = setInterval(() => { tick(); changes += 1; }, 3600e3);
+    const timer = setInterval(() => { tick(); changes += 1; briefTick(); }, 3600e3);
     timer.unref();
     const minuteTimer = setInterval(minute, 60e3);
     minuteTimer.unref();
@@ -1235,7 +1263,7 @@ function createServer({ dbFile, timers = true }) {
     const secret = process.env.CRON_SECRET;
     const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!secret || given.length !== secret.length || !require('node:crypto').timingSafeEqual(Buffer.from(given), Buffer.from(secret))) throw new S.AppError(401, 'Not allowed');
-    if (params.job === 'hourly') { tick(); changes += 1; return { ok: true, job: 'hourly' }; }
+    if (params.job === 'hourly') { tick(); changes += 1; if (await briefTick()) changes += 1; return { ok: true, job: 'hourly' }; }
     if (params.job === 'minute') { await minute(); return { ok: true, job: 'minute' }; }
     throw new S.AppError(404, 'Not found');
   });

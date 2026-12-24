@@ -11,7 +11,7 @@ H('_intro', 'MAINT_SUPERVISOR', {
     ['Open each new request and assign a technician or contractor and a due date, or **Reject** it with a reason.',
       'افتح كل طلب جديد وأسنده إلى فني أو مقاول مع تاريخ استحقاق، أو اضغط **رفض** مع ذكر السبب.'],
     ['Follow the work on **Jobs** and add notes where needed.',
-      'تابع سير العمل في **الأعمال** وأضف ملاحظات عند الحاجة.'],
+      'تابع سير العمل في **أوامر العمل** وأضف ملاحظات عند الحاجة.'],
     ['When a job is done, check it, then **Check & close** or **Send back**.',
       'عندما يُنجز عمل دقّقه، ثم اضغط **التدقيق والإغلاق** أو **إرجاع**.'],
     ['Enter the cost (and the invoice number for contractors) so accounts can pay the bill.',
@@ -31,7 +31,7 @@ H('_intro', 'TECHNICIAN', {
     ['The first time you sign in, choose your own password.',
       'عند دخولك أول مرة، اختر كلمة المرور الخاصة بك.'],
     ['Open **My Jobs**: finish what is **In progress** first, then look at **To do**.',
-      'افتح **أعمالي**: أنهِ ما هو **قيد التنفيذ** أولًا، ثم انظر إلى **للتنفيذ**.'],
+      'افتح **أوامر عملي**: أنهِ ما هو **قيد التنفيذ** أولًا، ثم انظر إلى **للتنفيذ**.'],
     ['Open a job and read the problem, the place and the notes.',
       'افتح العمل واقرأ المشكلة والمكان والملاحظات.'],
     ['Tap **Start work** when you begin.',
@@ -100,7 +100,7 @@ H('maintenance/new', 'BRANCH WAREHOUSE_MANAGER DRIVER', {
 });
 
 H('maintenance/new', 'MAINT_SUPERVISOR', {
-  title: ['New maintenance job', 'عمل صيانة جديد'],
+  title: ['New maintenance job', 'أمر عمل صيانة جديد'],
   what: ['Open a job yourself: a request for any place, or a mandatory job such as an inspection.',
     'افتح عملًا بنفسك: طلبًا لأي مكان، أو عملًا إلزاميًا مثل الفحص.'],
   steps: [
@@ -111,11 +111,11 @@ H('maintenance/new', 'MAINT_SUPERVISOR', {
     ['Choose the **Type**: **Request** or **Mandatory (supervisor)**.',
       'اختر **النوع**: **الطلب** أو **إلزامي (المشرف)**.', '[name="kind"]'],
     ['Choose **Where** the work is; for a branch, also pick the **Branch**.',
-      'اختر **أين** يكون العمل، وإن كان في فرع فاختر **الفرع** أيضًا.', '[name="location_type"]'],
+      'اختر **المكان** الذي فيه العمل، وإن كان في فرع فاختر **الفرع** أيضًا.', '[name="location_type"]'],
     ['Optionally pick a **Technician** or type an **Outside contractor**, and set a **Due date**.',
       'اختر إن شئت **الفني** أو اكتب اسم **مقاول خارجي**، وحدّد **تاريخ الاستحقاق**.', '[name="tech_id"]'],
     ['Tap **Create job**. With a technician or contractor it starts as Assigned, otherwise as New.',
-      'اضغط **إنشاء عمل**. إذا أسندته إلى فني أو مقاول يبدأ بحالة مُسند، وإلا بحالة جديد.', '.actionbar button'],
+      'اضغط **إنشاء أمر عمل**. إذا أسندته إلى فني أو مقاول يبدأ بحالة مُسند، وإلا بحالة جديد.', '.actionbar button'],
   ],
   tips: [
     ['A contractor name that is not in the list yet is added as a new contractor; accounts keep its bank details under **Company & Suppliers**.',
@@ -125,18 +125,18 @@ H('maintenance/new', 'MAINT_SUPERVISOR', {
 
 // ───────────── one job: a different view for each role ─────────────
 H('maintenance/:id', 'BRANCH WAREHOUSE_MANAGER DRIVER', {
-  title: ['Maintenance job', 'عمل الصيانة'],
+  title: ['Maintenance job', 'أمر عمل الصيانة'],
   what: ['Follow one repair request: its status, who is working on it, and what was done.',
     'تابع طلب إصلاح واحد: حالته، ومن يعمل عليه، وما الذي تم.'],
   steps: [
     ['The bar at the top shows the next step, for example **Waiting for the maintenance supervisor.**',
       'يبيّن الشريط في الأعلى الخطوة التالية، مثل **بانتظار مشرف الصيانة.**'],
     ['See **Where**, **Reported by**, **Due**, **Technician** and **Contractor**; **Work done:** appears when the work is finished.',
-      'اطّلع على **أين** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل.'],
+      'اطّلع على **المكان** و**المُبلّغ** و**الاستحقاق** و**الفني** و**المقاول**، ويظهر **العمل المنجز:** عند انتهاء العمل.'],
     ['Type in **Add a note or update** and tap **Add note** to tell the supervisor or technician something.',
       'اكتب في **أضف ملاحظة أو تحديثًا** ثم اضغط **إضافة ملاحظة** لإبلاغ المشرف أو الفني بأي شيء.', '#nf'],
     ['If you reported the job and it is still New, you can tap **Cancel**, then **Cancel job**.',
-      'إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء العمل**.', '[data-a="cancel"]'],
+      'إذا كنت أنت من أبلغ والعمل ما زال جديدًا، يمكنك الضغط على **إلغاء** ثم **إلغاء أمر العمل**.', '[data-a="cancel"]'],
     ['See every change, with its time and who made it, under **History**.',
       'تجد كل تغيير مع وقته ومن قام به في **السجل**.', '.hist'],
   ],
@@ -149,7 +149,7 @@ H('maintenance/:id', 'BRANCH WAREHOUSE_MANAGER DRIVER', {
 });
 
 H('maintenance/:id', 'MAINT_SUPERVISOR', {
-  title: ['Maintenance job', 'عمل الصيانة'],
+  title: ['Maintenance job', 'أمر عمل الصيانة'],
   what: ['Plan, follow and close one job, and record its cost.',
     'خطّط لعمل واحد وتابعه وأغلقه، وسجّل تكلفته.'],
   steps: [
@@ -173,12 +173,12 @@ H('maintenance/:id', 'MAINT_SUPERVISOR', {
 });
 
 H('maintenance/:id', 'TECHNICIAN', {
-  title: ['Maintenance job', 'عمل الصيانة'],
+  title: ['Maintenance job', 'أمر عمل الصيانة'],
   what: ['One job given to you: where it is, what is wrong, and the buttons to start and finish it.',
     'عمل واحد مسند إليك: مكانه، وما هو العطل، وأزرار بدئه وإنهائه.'],
   steps: [
     ['Read the problem, **Where**, **Due** and **Details** before you go.',
-      'اقرأ المشكلة و**أين** و**الاستحقاق** و**التفاصيل** قبل أن تذهب.'],
+      'اقرأ المشكلة و**المكان** و**الاستحقاق** و**التفاصيل** قبل أن تذهب.'],
     ['Tap **Start work** when you begin; the job moves to In progress.',
       'اضغط **بدء العمل** عندما تبدأ، فينتقل العمل إلى قيد التنفيذ.', '[data-a="start"]'],
     ['Use **Add a note or update** and **Add note** for news, for example parts you are waiting for.',
@@ -195,7 +195,7 @@ H('maintenance/:id', 'TECHNICIAN', {
 });
 
 H('maintenance/:id', 'ACCOUNTANT', {
-  title: ['Maintenance job', 'عمل الصيانة'],
+  title: ['Maintenance job', 'أمر عمل الصيانة'],
   what: ['Check the cost and contractor bill of a job before it is paid.',
     'دقّق تكلفة العمل وفاتورة المقاول قبل الدفع.'],
   steps: [
@@ -223,12 +223,12 @@ H('maintenance/:id', 'ACCOUNTANT', {
 });
 
 H('maintenance/:id', 'CFO', {
-  title: ['Maintenance job', 'عمل الصيانة'],
+  title: ['Maintenance job', 'أمر عمل الصيانة'],
   what: ['See the details, cost and bill status of a maintenance job. This screen is view-only for you.',
-    'اطّلع على تفاصيل عمل الصيانة وتكلفته وحالة فاتورته. هذه الشاشة للعرض فقط بالنسبة لك.'],
+    'اطّلع على تفاصيل أمر عمل الصيانة وتكلفته وحالة فاتورته. هذه الشاشة للعرض فقط بالنسبة لك.'],
   steps: [
     ['Read the status, **Where**, **Technician**, **Contractor** and **Work done:**.',
-      'اقرأ الحالة و**أين** و**الفني** و**المقاول** و**العمل المنجز:**.'],
+      'اقرأ الحالة و**المكان** و**الفني** و**المقاول** و**العمل المنجز:**.'],
     ['When a cost has been entered, the **Cost** box shows the amount excl. VAT, the contractor invoice number and the bill status.',
       'عند إدخال التكلفة، يعرض مربع **التكلفة** المبلغ بدون الضريبة ورقم فاتورة المقاول وحالة الفاتورة.', '#cf'],
     ['**Checked by accounts** shows who checked the bill and when; **Payment request** links to the request that pays it.',
@@ -253,17 +253,17 @@ H('home', 'MAINT_SUPERVISOR', {
     ['Tap a tile, such as **New requests to assign**, **Overdue** or **Done — check & close**, to open that list.',
       'اضغط على أي مربع، مثل **طلبات جديدة للإسناد** أو **متأخر** أو **منجز — للتدقيق والإغلاق**، لفتح تلك القائمة.', '.tiles'],
     ['Work through **Needs attention**; tap a row to open a job, or **All jobs** for the full list.',
-      'راجع **يحتاج انتباه** واضغط على أي سطر لفتح العمل، أو **كل الأعمال** للقائمة الكاملة.'],
+      'راجع **يحتاج انتباهًا** واضغط على أي سطر لفتح العمل، أو **كل أوامر العمل** للقائمة الكاملة.'],
     ['**Documents to renew** lists expired and expiring licenses; **Register** opens Licenses & Documents.',
       'تعرض **وثائق للتجديد** التراخيص المنتهية والتي تقترب من الانتهاء، ويفتح **السجل** شاشة التراخيص والوثائق.'],
     ['**Mandatory work — next 30 days** lists scheduled work; tap a row to open its job, or **Schedules**.',
-      'تعرض **الأعمال الإلزامية — الـ30 يومًا القادمة** الأعمال المجدولة، اضغط على السطر لفتح عمله، أو **الجداول**.'],
+      'تعرض **الأعمال الإلزامية — الـ30 يومًا القادمة** الأعمال المجدولة، اضغط على السطر لفتح أمر العمل، أو **الجداول**.'],
     ['**Not working** lists vehicles and equipment out of order or under repair; **Warranties ending** lists warranties ending within 30 days. Tap a row to open the asset.',
       'تعرض **لا تعمل** المركبات والمعدات المعطلة أو قيد الإصلاح، وتعرض **ضمانات تنتهي قريبًا** الضمانات التي تنتهي خلال 30 يومًا. اضغط على السطر لفتح الأصل.'],
     ['Use the buttons under **Open jobs by type** to see open jobs of one type.',
-      'استخدم الأزرار تحت **الأعمال المفتوحة حسب النوع** لعرض الأعمال المفتوحة من نوع واحد.'],
+      'استخدم الأزرار تحت **أوامر العمل المفتوحة حسب النوع** لعرض الأعمال المفتوحة من نوع واحد.'],
     ['Tap **New job** to open a job yourself.',
-      'اضغط **عمل جديد** لفتح عمل بنفسك.', 'a[href="#/maintenance/new"]'],
+      'اضغط **أمر عمل جديد** لفتح عمل بنفسك.', 'a[href="#/maintenance/new"]'],
   ],
   tips: [
     ['Jobs from schedules are created automatically, so check this page every morning.',
@@ -298,9 +298,9 @@ H('home', 'TECHNICIAN', {
 
 // ───────────── supervisor screens ─────────────
 H('jobs', 'MAINT_SUPERVISOR', {
-  title: ['Maintenance Jobs', 'أعمال الصيانة'],
+  title: ['Maintenance Jobs', 'أوامر عمل الصيانة'],
   what: ['The full list of maintenance jobs, with filters, to plan and follow the work.',
-    'القائمة الكاملة لأعمال الصيانة مع عوامل التصفية، لتخطيط العمل ومتابعته.'],
+    'القائمة الكاملة لأوامر عمل الصيانة مع عوامل التصفية، لتخطيط العمل ومتابعته.'],
   steps: [
     ['Use the tabs: **Open**, **New**, **Assigned**, **In progress**, **To close**, **Closed** or **All**.',
       'استخدم التبويبات: **مفتوح** و**جديد** و**مُسند** و**قيد التنفيذ** و**للإغلاق** و**مغلق** و**الكل**.', '.seg'],
@@ -309,7 +309,7 @@ H('jobs', 'MAINT_SUPERVISOR', {
     ['Tap a row to open the job to assign it, close it or enter its cost.',
       'اضغط على أي سطر لفتح العمل وإسناده أو إغلاقه أو إدخال تكلفته.'],
     ['Tap **New job** to open a job yourself.',
-      'اضغط **عمل جديد** لفتح عمل بنفسك.', 'a[href="#/maintenance/new"]'],
+      'اضغط **أمر عمل جديد** لفتح عمل بنفسك.', 'a[href="#/maintenance/new"]'],
     ['Tap **Excel** to download the list you see.',
       'اضغط **إكسل** لتنزيل القائمة المعروضة.', '[data-xlsx]'],
   ],
@@ -328,13 +328,13 @@ H('schedules', 'MAINT_SUPERVISOR', {
     'أعمال متكررة مثل صيانة المركبات ومكافحة الحشرات. يُنشأ العمل تلقائيًا قبل كل موعد استحقاق.'],
   steps: [
     ['Tap **Add schedule** and fill in **Work to do**, **Type**, **Priority** and **Where**.',
-      'اضغط **إضافة جدول** واملأ **أعمال للتنفيذ** و**النوع** و**الأولوية** و**أين**.', '#sadd'],
+      'اضغط **إضافة جدول** واملأ **أعمال للتنفيذ** و**النوع** و**الأولوية** و**المكان**.', '#sadd'],
     ['Set **Repeat every** and **Unit**, the **Next due date**, and **Create the job … days before**.',
-      'حدّد **التكرار كل** و**الوحدة** و**تاريخ الاستحقاق القادم** و**أنشئ العمل قبل … يوم**.'],
+      'حدّد **التكرار كل** و**الوحدة** و**تاريخ الاستحقاق القادم** و**أنشئ أمر العمل قبل … يوم**.'],
     ['Optionally choose a **Technician** or **Contractor**, add a **Checklist / details**, and tap **Save**.',
       'اختر إن شئت **الفني** أو **المقاول**، وأضف **قائمة التحقق / التفاصيل**، ثم اضغط **حفظ**.'],
     ['**Next due** turns red when the date has passed; **Open job** opens the current job.',
-      'يظهر **الاستحقاق القادم** بالأحمر إذا فات موعده، ويفتح **فتح العمل** العمل الحالي.'],
+      'يظهر **الاستحقاق القادم** بالأحمر إذا فات موعده، ويفتح **فتح أمر العمل** العمل الحالي.'],
     ['Tap **Edit** to change a schedule, or set **Status** to **Paused** to stop it.',
       'اضغط **تعديل** لتغيير الجدول، أو اجعل **الحالة** **متوقف** لإيقافه.', '[data-edit]'],
   ],
@@ -356,7 +356,7 @@ H('documents', 'MAINT_SUPERVISOR', {
     ['Tap **Add document** and fill in the **Type**, **Name**, where it belongs, **Reference / license no.**, **Expires on** and **Warn … days before**.',
       'اضغط **إضافة وثيقة** واملأ **النوع** و**الاسم** ومكانها و**المرجع / رقم الترخيص** و**تاريخ الانتهاء** و**التنبيه قبل … يوم**.', '#dadd'],
     ['Tap **Start renewal job** and pick who will do it; the job number then shows under **Renewal**.',
-      'اضغط **بدء عمل التجديد** واختر من سينفذه، فيظهر رقم العمل تحت **التجديد**.', '[data-job]'],
+      'اضغط **بدء أمر عمل التجديد** واختر من سينفذه، فيظهر رقم العمل تحت **التجديد**.', '[data-job]'],
     ['When a document is renewed, tap **Renewed**, enter the **New expiry date**, then **Save renewal**.',
       'عند تجديد الوثيقة اضغط **تم التجديد** وأدخل **تاريخ الانتهاء الجديد** ثم **حفظ التجديد**.', '[data-renew]'],
     ['Tap **Edit** to correct a document or make it **Inactive (no longer needed)**.',
@@ -519,7 +519,7 @@ H('technicians', 'MAINT_SUPERVISOR', {
     ['Give the technician the username and password; they choose their own password the first time they sign in.',
       'أعطِ الفني اسم المستخدم وكلمة المرور، وسيختار كلمة مروره الخاصة عند أول دخول.'],
     ['Check **Open jobs**, **Overdue** and **Done (30 days)** for each technician; tap the open jobs number to see those jobs.',
-      'راجع **الأعمال المفتوحة** و**متأخر** و**منجز (30 يومًا)** لكل فني، واضغط رقم الأعمال المفتوحة لرؤيتها.'],
+      'راجع **أوامر العمل المفتوحة** و**متأخر** و**منجز (30 يومًا)** لكل فني، واضغط رقم الأعمال المفتوحة لرؤيتها.'],
     ['Tap **Deactivate** when someone leaves: they are signed out at once and cannot sign in. **Activate** brings them back.',
       'اضغط **إيقاف** عند مغادرة أحدهم: يُسجَّل خروجه فورًا ولا يستطيع الدخول. ويعيده **تفعيل**.', '[data-act]'],
   ],
@@ -535,18 +535,18 @@ H('technicians', 'MAINT_SUPERVISOR', {
 H('maint-costs', 'MAINT_SUPERVISOR', {
   title: ['Maintenance Costs', 'تكاليف الصيانة'],
   what: ['What finished maintenance jobs cost in a period, excluding VAT.',
-    'تكلفة أعمال الصيانة المنجزة خلال فترة، بدون الضريبة.'],
+    'تكلفة أوامر عمل الصيانة المنجزة خلال فترة، بدون الضريبة.'],
   steps: [
     ['Pick **From** and **To** dates and tap **Show**; the screen opens on the current month.',
       'اختر تاريخي **من** و**إلى** ثم اضغط **عرض**، وتفتح الشاشة على الشهر الحالي.', '#mcf'],
     ['If a warning says finished jobs have no cost entered, open those jobs and enter the cost.',
       'إذا ظهر تنبيه بأن أعمالًا منجزة بلا تكلفة، فافتح تلك الأعمال وأدخل تكلفتها.'],
     ['Read **Total**, **Contractors**, **Own technicians** and **Jobs finished**.',
-      'اقرأ **الإجمالي** و**المقاولون** و**الفنيون الداخليون** و**الأعمال المنجزة**.', '.summary'],
+      'اقرأ **الإجمالي** و**المقاولون** و**الفنيون الداخليون** و**أوامر العمل المنجزة**.', '.summary'],
     ['Compare spending **By type**, **By place**, **By contractor** and **By vehicle / equipment**.',
       'قارن الإنفاق **حسب النوع** و**حسب المكان** و**حسب المقاول** و**حسب المركبة / المعدة**.'],
     ['Tap a row under **Jobs** to open that job.',
-      'اضغط على أي سطر تحت **الأعمال** لفتح ذلك العمل.'],
+      'اضغط على أي سطر تحت **أوامر العمل** لفتح أمر العمل.'],
     ['Tap **Excel** or **Print / PDF** to share the report.',
       'اضغط **إكسل** أو **طباعة / PDF** لمشاركة التقرير.', '[data-xlsx]'],
   ],
@@ -559,16 +559,16 @@ H('maint-costs', 'MAINT_SUPERVISOR', {
 H('maint-costs', 'CFO ACCOUNTANT', {
   title: ['Maintenance Costs', 'تكاليف الصيانة'],
   what: ['What finished maintenance jobs cost in a period, excluding VAT.',
-    'تكلفة أعمال الصيانة المنجزة خلال فترة، بدون الضريبة.'],
+    'تكلفة أوامر عمل الصيانة المنجزة خلال فترة، بدون الضريبة.'],
   steps: [
     ['Pick **From** and **To** dates and tap **Show**; the screen opens on the current month.',
       'اختر تاريخي **من** و**إلى** ثم اضغط **عرض**، وتفتح الشاشة على الشهر الحالي.', '#mcf'],
     ['Read **Total**, **Contractors**, **Own technicians** and **Jobs finished**.',
-      'اقرأ **الإجمالي** و**المقاولون** و**الفنيون الداخليون** و**الأعمال المنجزة**.', '.summary'],
+      'اقرأ **الإجمالي** و**المقاولون** و**الفنيون الداخليون** و**أوامر العمل المنجزة**.', '.summary'],
     ['Compare spending **By type**, **By place**, **By contractor** and **By vehicle / equipment**.',
       'قارن الإنفاق **حسب النوع** و**حسب المكان** و**حسب المقاول** و**حسب المركبة / المعدة**.'],
     ['Tap a row under **Jobs** to see that job.',
-      'اضغط على أي سطر تحت **الأعمال** لعرض ذلك العمل.'],
+      'اضغط على أي سطر تحت **أوامر العمل** لعرض أمر العمل.'],
     ['Tap **Excel** or **Print / PDF** to share the report.',
       'اضغط **إكسل** أو **طباعة / PDF** لمشاركة التقرير.', '[data-xlsx]'],
   ],
@@ -583,10 +583,10 @@ H('maint-costs', 'CFO ACCOUNTANT', {
 H('maint-bills', 'ACCOUNTANT', {
   title: ['Maintenance Bills', 'فواتير الصيانة'],
   what: ['Contractor bills from maintenance jobs: check each one, then add it to a payment request.',
-    'فواتير المقاولين من أعمال الصيانة: دقّق كل فاتورة ثم أضفها إلى طلب دفع.'],
+    'فواتير المقاولين من أوامر عمل الصيانة: دقّق كل فاتورة ثم أضفها إلى طلب دفع.'],
   steps: [
     ['Start with **Needs checking**, which holds bills marked **Needs invoice no.** or **To check**.',
-      'ابدأ بـ **تحتاج تدقيق**، وفيها الفواتير المعلّمة **تحتاج رقم فاتورة** أو **للتدقيق**.', '.seg'],
+      'ابدأ بـ **تحتاج تدقيقًا**، وفيها الفواتير المعلّمة **تحتاج رقم فاتورة** أو **للتدقيق**.', '.seg'],
     ['Tap a row to open the job, add a missing invoice number or correct the cost, and tap **Mark bill as checked**.',
       'اضغط على السطر لفتح العمل، وأضف رقم الفاتورة الناقص أو صحّح التكلفة، ثم اضغط **تحديد الفاتورة كمُدققة**.'],
     ['Then tap **Add to payment request**, or start a new payment request for the contractor and tick the checked bills.',
@@ -610,10 +610,10 @@ H('maint-bills', 'ACCOUNTANT', {
 H('maint-bills', 'CFO', {
   title: ['Maintenance Bills', 'فواتير الصيانة'],
   what: ['See contractor bills from maintenance jobs and where each one stands. The accountant checks them and puts them in payment requests.',
-    'اطّلع على فواتير المقاولين من أعمال الصيانة وحالة كل منها. يدققها المحاسب ويضيفها إلى طلبات الدفع.'],
+    'اطّلع على فواتير المقاولين من أوامر عمل الصيانة وحالة كل منها. يدققها المحاسب ويضيفها إلى طلبات الدفع.'],
   steps: [
     ['Use the tabs **Needs checking**, **Checked**, **In payment request**, **Paid** and **All**.',
-      'استخدم التبويبات **تحتاج تدقيق** و**مُدققة** و**في طلب دفع** و**مدفوعة** و**الكل**.', '.seg'],
+      'استخدم التبويبات **تحتاج تدقيقًا** و**مُدققة** و**في طلب دفع** و**مدفوعة** و**الكل**.', '.seg'],
     ['Each row shows the job, contractor, work, place, **Invoice no.**, status and amount excl. VAT.',
       'يعرض كل سطر العمل والمقاول ونوع العمل والمكان و**رقم الفاتورة** والحالة والمبلغ بدون الضريبة.'],
     ['Tap the payment request number under a status to open that request.',
