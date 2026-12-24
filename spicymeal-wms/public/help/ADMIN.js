@@ -1365,10 +1365,12 @@ H("sma-coupons", "ADMIN", {
   title: ["App Promo Codes","رموز الخصم في التطبيق"],
   what: ["The codes customers can enter at checkout, their limits, dates and how often each was used.","الرموز التي يدخلها العملاء عند الدفع، وحدودها وتواريخها وعدد مرات استخدام كل رمز."],
   steps: [
-
+    ["**Add a promo code**: a percentage or a fixed amount, a minimum order, the most it takes off, how many times it can be used, and its dates.","**إضافة رمز خصم**: نسبة أو مبلغ ثابت، وحد أدنى للطلب، وأقصى خصم، وعدد مرات الاستخدام، وتواريخه."],
+    ["**Switch off** stops a code at once. **Now** shows whether it works today: live, not started, ended or used up.","**إيقاف** يوقف الرمز فورًا. **الآن** يبيّن هل يعمل اليوم: يعمل، لم يبدأ، انتهى أو استُنفد."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["A code used in an order cannot be renamed or deleted. Every change is written to the change log.","الرمز المستخدم في طلب لا يمكن تغيير اسمه أو حذفه. كل تغيير يُسجَّل في سجل التغييرات."]
   ],
 });
 H("sma-comps", "ADMIN", {
@@ -1385,10 +1387,12 @@ H("sma-banners", "ADMIN", {
   title: ["App Banners","بانرات التطبيق"],
   what: ["The pictures at the top of the app's home screen, in the order customers see them.","الصور أعلى الشاشة الرئيسية في التطبيق، بالترتيب الذي يراه العملاء."],
   steps: [
-
+    ["**Add a banner**: choose a picture, an optional title in both languages, the dates it shows, and what a tap opens.","**إضافة بانر**: اختر صورة وعنوانًا اختياريًا باللغتين، والتواريخ التي يظهر فيها، وما يفتحه الضغط عليه."],
+    ["Use ↑ and ↓ to change the order. **Switch off** hides a banner without deleting it.","استخدم ↑ و↓ لتغيير الترتيب. **إيقاف** يخفي البانر دون حذفه."]
   ],
   tips: [
-    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["Changes reach the customer app at once.","التغييرات تصل إلى تطبيق العملاء فورًا."]
   ],
 });
 H("gr", "ADMIN", {

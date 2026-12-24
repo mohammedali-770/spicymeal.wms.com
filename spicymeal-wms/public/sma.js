@@ -457,15 +457,55 @@ async function SmaReports(main, _p, q) {
 }
 
 // ───────────────────────── Promo codes, comped customers, banners ─────────────────────────
+/** A stored moment as the Riyadh date and time a datetime-local field shows ("2026-12-24T18:00"). */
+const smaLocal = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 16) : '');
+const smaWhen = (from, to) => `${from ? smaTime(from) : '…'} → ${to ? smaTime(to) : '…'}`;
+/** What a promo code is doing now, in the order the app refuses a code: off, not started, ended, used up. */
+function smaCouponState(c) {
+  const now = Date.now();
+  if (!c.is_active) return '<span class="badge b-DRAFT">Off</span>';
+  if (c.starts_at && Date.parse(c.starts_at) > now) return '<span class="badge b-SUBMITTED">Not started</span>';
+  if (c.ends_at && Date.parse(c.ends_at) < now) return '<span class="badge b-DRAFT">Ended</span>';
+  if (c.usage_limit != null && c.usage_count >= c.usage_limit) return '<span class="badge b-REJECTED">Used up</span>';
+  return '<span class="badge b-RECEIVED">Live</span>';
+}
 async function SmaCoupons(main) {
-  if (!await smaReady(main, 'App Promo Codes')) return;
+  const st = await smaReady(main, 'App Promo Codes');
+  if (!st) return;
   const rows = await GET('/api/sma/coupons');
-  main.innerHTML = head('App Promo Codes', 'Codes customers can enter at checkout, and how often each was used')
-    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Discount</th><th class="num">Minimum order</th><th class="num">Most off</th><th>Valid</th><th class="num">Used</th><th>On</th></tr></thead><tbody>
+  main.innerHTML = head('App Promo Codes', 'Codes customers can enter at checkout, and how often each was used', st.can_edit ? '<button class="btn primary" data-add>Add a promo code</button>' : '')
+    + (st.can_edit ? '' : smaNoEdit)
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Discount</th><th class="num">Minimum order</th><th class="num">Most off</th><th>Valid</th><th class="num">Used</th><th>Now</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
       ${rows.map((c) => `<tr><td data-noi18n><b>${esc(c.code)}</b></td><td data-noi18n>${c.type === 'percentage' ? `${smaN(c.value)}%` : `${smaSar(c.value)} SAR`}</td>
         <td class="num">${c.min_order_amount != null ? smaSar(c.min_order_amount) : '—'}</td><td class="num">${c.max_discount_amount != null ? smaSar(c.max_discount_amount) : '—'}</td>
-        <td class="nowrap" data-noi18n>${c.starts_at ? smaTime(c.starts_at) : '…'} → ${c.ends_at ? smaTime(c.ends_at) : '…'}</td>
-        <td class="num" data-noi18n>${smaN(c.usage_count)}${c.usage_limit ? ` / ${smaN(c.usage_limit)}` : ''}</td><td>${smaYes(c.is_active)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No promo codes.</td></tr>'}</tbody></table></div></div>`;
+        <td class="nowrap" data-noi18n>${smaWhen(c.starts_at, c.ends_at)}</td>
+        <td class="num" data-noi18n>${smaN(c.usage_count)}${c.usage_limit ? ` / ${smaN(c.usage_limit)}` : ''}</td><td>${smaCouponState(c)}</td>
+        ${st.can_edit ? `<td class="no-print nowrap"><button class="btn sm" data-edit="${esc(c.id)}">Edit</button> <button class="btn sm" data-on="${esc(c.id)}" data-to="${c.is_active ? '0' : '1'}">${c.is_active ? 'Switch off' : 'Switch on'}</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="8" class="muted">No promo codes.</td></tr>'}</tbody></table></div></div>
+    <p class="muted">A code used in an order cannot be renamed or deleted: switch it off instead. Every change is written to the change log.</p>`;
+  const done = () => SmaCoupons(main);
+  const add = $('[data-add]', main);
+  if (add) add.onclick = () => smaCouponForm(null, done);
+  for (const b of $$('[data-edit]', main)) b.onclick = () => smaCouponForm(rows.find((c) => c.id === b.dataset.edit), done);
+  for (const b of $$('[data-on]', main)) {
+    b.onclick = () => busy(b, async () => {
+      const on = b.dataset.to === '1', c = rows.find((x) => x.id === b.dataset.on);
+      if (!await modal({ title: on ? tr('Switch this promo code on?') : tr('Switch this promo code off?'), body: `<p><b data-noi18n>${esc(c.code)}</b> · ${esc(on ? tr('Customers can use it again at checkout.') : tr('Customers can no longer use it at checkout.'))}</p>`, ok: on ? 'Switch on' : 'Switch off', okClass: on ? '' : 'danger' })) return;
+      await api('POST', `/api/sma/coupons/${c.id}/active`, { active: on }); toast(tr('Saved in the app')); done();
+    });
+  }
+}
+async function smaCouponForm(c, done) {
+  const saved = await dialog({ title: c ? 'Edit promo code' : 'Add a promo code', wide: true,
+    body: `<div class="form-grid">${smaField('Code', 'code', c?.code, 'required minlength="3" maxlength="32" dir="ltr" style="text-transform:uppercase" placeholder="RIYADH10"')}
+      <label class="f">Discount type<select class="input" name="type">${opt('percentage', tr('Percentage'), c?.type || 'percentage')}${opt('fixed', tr('Fixed amount (SAR)'), c?.type)}</select></label>
+      ${smaField('Discount (percent or SAR)', 'value', c?.value, 'required inputmode="decimal"')}${smaField('Minimum order (SAR)', 'min_order_amount', c ? c.min_order_amount : 0, 'inputmode="decimal"')}
+      ${smaField('Most off (SAR, percentage codes, empty: no limit)', 'max_discount_amount', c?.max_discount_amount, 'inputmode="decimal"')}${smaField('Times it can be used (empty: no limit)', 'usage_limit', c?.usage_limit, 'inputmode="numeric"')}
+      ${smaField('Starts (Riyadh time, empty: now)', 'starts_at', smaLocal(c?.starts_at), 'type="datetime-local"')}${smaField('Ends (Riyadh time, empty: never)', 'ends_at', smaLocal(c?.ends_at), 'type="datetime-local"')}</div>
+      ${smaCheck('Switched on', 'is_active', c ? c.is_active : true)}
+      <p class="muted">A code with no end, no usage limit, or a percentage with no most-off amount has no limit on what it can cost. Set at least one.</p>
+      ${c && c.usage_count ? `<p class="muted">${esc(tr('Already used'))}: ${smaN(c.usage_count)}. ${esc(tr('The code itself cannot be changed any more.'))}</p>` : ''}`,
+    onOk: async (form) => { const v = smaValues(form); await (c ? api('PUT', `/api/sma/coupons/${c.id}`, v) : api('POST', '/api/sma/coupons', v)); return true; } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
 }
 
 async function SmaComps(main) {
@@ -493,14 +533,62 @@ async function SmaComps(main) {
   }
 }
 
+const SMA_TAP = { none: 'Nothing', product: 'Opens an item', category: 'A category' };
 async function SmaBanners(main) {
-  if (!await smaReady(main, 'App Banners')) return;
-  const rows = await GET('/api/sma/banners');
-  main.innerHTML = head('App Banners', 'The pictures at the top of the app’s home screen, in the order customers see them')
-    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Picture</th><th>Title</th><th>Shown</th><th>Opens</th><th>On</th></tr></thead><tbody>
-      ${rows.map((b) => `<tr><td>${b.image_url && /^https:\/\//.test(b.image_url) ? `<a href="${esc(b.image_url)}" target="_blank" rel="noopener noreferrer">Open picture</a>` : '—'}</td>
-        <td dir="auto" data-noi18n>${esc((LANG === 'ar' && b.title_ar) || b.title_en || '—')}</td><td class="nowrap" data-noi18n>${b.starts_at ? smaTime(b.starts_at) : '…'} → ${b.ends_at ? smaTime(b.ends_at) : '…'}</td>
-        <td data-noi18n>${esc([b.action_type, b.action_value].filter(Boolean).join(': ') || '—')}</td><td>${smaYes(b.is_active)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No banners.</td></tr>'}</tbody></table></div></div>`;
+  const st = await smaReady(main, 'App Banners');
+  if (!st) return;
+  const [rows, menu] = await Promise.all([GET('/api/sma/banners'), st.can_edit ? GET('/api/sma/menu') : { products: [], categories: [] }]);
+  const named = (b) => {
+    const list = b.action_type === 'product' ? menu.products : b.action_type === 'category' ? menu.categories : [];
+    const x = list.find((r) => r.id === b.action_value);
+    return b.action_type === 'none' || !b.action_type ? esc(tr('Nothing')) : `${esc(tr(SMA_TAP[b.action_type] || b.action_type))}${x ? `: <span data-noi18n>${smaName(x)}</span>` : ''}`;
+  };
+  main.innerHTML = head('App Banners', 'The pictures at the top of the app’s home screen, in the order customers see them', st.can_edit ? '<button class="btn primary" data-add>Add a banner</button>' : '')
+    + (st.can_edit ? '' : smaNoEdit)
+    + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr>${st.can_edit ? '<th class="no-print">Position</th>' : ''}<th>Picture</th><th>Title</th><th>Shown</th><th>When tapped</th><th>On</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${rows.map((b, i) => `<tr>${st.can_edit ? `<td class="no-print nowrap"><button class="btn sm ghost" data-move="${esc(b.id)}" data-dir="up" ${i ? '' : 'disabled'} aria-label="Up">↑</button><button class="btn sm ghost" data-move="${esc(b.id)}" data-dir="down" ${i < rows.length - 1 ? '' : 'disabled'} aria-label="Down">↓</button></td>` : ''}
+        <td>${b.image_url && /^https:\/\//.test(b.image_url) ? `<a href="${esc(b.image_url)}" target="_blank" rel="noopener noreferrer">Open picture</a>` : '—'}</td>
+        <td dir="auto" data-noi18n>${esc((LANG === 'ar' && b.title_ar) || b.title_en || '—')}</td><td class="nowrap" data-noi18n>${smaWhen(b.starts_at, b.ends_at)}</td>
+        <td>${named(b)}</td><td>${smaYes(b.is_active)}</td>
+        ${st.can_edit ? `<td class="no-print nowrap"><button class="btn sm" data-edit="${esc(b.id)}">Edit</button> <button class="btn sm" data-on="${esc(b.id)}" data-to="${b.is_active ? '0' : '1'}">${b.is_active ? 'Switch off' : 'Switch on'}</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${st.can_edit ? 7 : 5}" class="muted">No banners.</td></tr>`}</tbody></table></div></div>
+    <p class="muted">A banner shows only while it is on and inside its dates. Changes reach the customer app at once.</p>`;
+  const done = () => SmaBanners(main);
+  const add = $('[data-add]', main);
+  if (add) add.onclick = () => smaBannerForm(null, menu, done);
+  for (const b of $$('[data-edit]', main)) b.onclick = () => smaBannerForm(rows.find((r) => r.id === b.dataset.edit), menu, done);
+  for (const b of $$('[data-on]', main)) b.onclick = () => busy(b, async () => { await api('POST', `/api/sma/banners/${b.dataset.on}/active`, { active: b.dataset.to === '1' }); toast(tr('Saved in the app')); done(); });
+  for (const b of $$('[data-move]', main)) b.onclick = () => busy(b, async () => { await api('POST', `/api/sma/banners/${b.dataset.move}/move`, { dir: b.dataset.dir }); done(); });
+}
+async function smaBannerForm(b, menu, done) {
+  const tap = b?.action_type || 'none';
+  const items = (sel) => menu.products.map((p) => opt(p.id, (LANG === 'ar' && p.name_ar) || p.name_en, sel)).join('');
+  const cats = (sel) => menu.categories.map((c) => opt(c.id, (LANG === 'ar' && c.name_ar) || c.name_en, sel)).join('');
+  const saved = await dialog({ title: b ? 'Edit banner' : 'Add a banner', wide: true, extra: smaDelExtra(b),
+    body: `<div class="form-grid">${smaField('Title (English, optional)', 'title_en', b?.title_en, 'maxlength="120" dir="ltr"')}${smaField('Title (Arabic, optional)', 'title_ar', b?.title_ar, 'maxlength="120" dir="rtl"')}
+      ${smaField('Shown from (Riyadh time, empty: now)', 'starts_at', smaLocal(b?.starts_at), 'type="datetime-local"')}${smaField('Shown until (Riyadh time, empty: no end)', 'ends_at', smaLocal(b?.ends_at), 'type="datetime-local"')}
+      <label class="f">When tapped<select class="input" name="action_type">${opt('none', tr('Nothing'), tap)}${opt('product', tr('Opens an item'), tap)}${tap === 'category' ? opt('category', tr('A category'), tap) : ''}</select></label>
+      <label class="f" data-tap="product">Item<select class="input" name="product_value">${items(tap === 'product' ? b.action_value : '')}</select></label>
+      <label class="f" data-tap="category">Category<select class="input" name="category_value">${cats(tap === 'category' ? b.action_value : '')}</select></label></div>
+      ${smaCheck('Switched on', 'is_active', b ? b.is_active : true)}
+      <label class="f">Picture${b?.image_url ? ` <a class="muted" href="${esc(b.image_url)}" target="_blank" rel="noopener">Open the current picture</a>` : ''}<input class="input" type="file" name="picture" accept="image/jpeg,image/png,image/webp" ${b ? '' : 'required'}></label>
+      <p class="muted">A wide picture works best. It is made smaller before it is sent.</p>`,
+    onOpen: (f, h) => {
+      const sync = () => { const t = $('[name=action_type]', f).value; for (const x of $$('[data-tap]', f)) x.hidden = x.dataset.tap !== t; };
+      $('[name=action_type]', f).onchange = sync; sync();
+      smaDeleteButton(f, h, 'Delete this banner?', `/api/sma/banners/${b?.id}`, done, 'It is removed from the customer app at once. To hide it for now, switch it off instead.');
+    },
+    onOk: async (form) => {
+      const v = smaValues(form), file = $('[name=picture]', form).files[0];
+      v.action_value = v.action_type === 'product' ? v.product_value : v.action_type === 'category' ? v.category_value : '';
+      delete v.picture; delete v.product_value; delete v.category_value;
+      if (!b && !file) throw new Error('Choose a picture');
+      const data = file ? await shrinkPhoto(file) : null;
+      if (!b) { await api('POST', '/api/sma/banners', { ...v, data }); return true; }
+      await api('PUT', `/api/sma/banners/${b.id}`, v);
+      if (data) { try { await api('POST', `/api/sma/banners/${b.id}/picture`, { data }); } catch (e) { toast(`${tr('The banner is saved, but not its new picture:')} ${tr(e.message)}`); } }
+      return true;
+    } });
+  if (saved === true) { toast(tr('Saved in the app')); done(); }
 }
 
 async function smaGroupForm(g, done) {
