@@ -60,6 +60,49 @@ function applyAverage(db, user, { date, lines, what }) {
     ins.run(l.itemId, next, date, `Average after ${what}`.slice(0, 200), user.id, now());
     changed.push({ item_id: l.itemId, from: cost, to: next });
   }
+  // a delivery entered late: a cost price that started after its date hides the new average, so today's price takes the goods in too
+  for (const l of lines) {
+    if (l.unitH === null || l.unitH === undefined || !(l.qty > 0)) continue;
+    if (!db.prepare('SELECT 1 FROM item_costs WHERE item_id=? AND effective_from>? AND effective_from<=? LIMIT 1').get(l.itemId, date, today())) continue;
+    setToday(db, user, changed, l.itemId, average(S.stockOf(db, l.itemId), costAt(db, l.itemId, today()), l.qty, l.unitH), what);
+  }
+  return tellChanged(db, user, what, changed);
+}
+// A new cost price from today. An earlier day's figure never changes.
+function setToday(db, user, changed, itemId, next, what) {
+  const cost = costAt(db, itemId, today());
+  if (next === cost || !Number.isSafeInteger(next) || next < 0) return;
+  db.prepare('INSERT INTO item_costs (item_id, unit_cost_h, effective_from, note, created_by, created_at) VALUES (?,?,?,?,?,?)').run(itemId, next, today(), `Average after ${what}`.slice(0, 200), user.id, now());
+  changed.push({ item_id: itemId, from: cost, to: next });
+}
+// The price of a delivery was entered or corrected afterwards: the difference goes to the units still on the shelf.
+// lines: [{ itemId, qty, oldH (null = it had no price and came in at the cost price of its day), unitH }]
+function averageAfterPrice(db, user, { date, lines, what }) {
+  if (!autoAverageOn(db)) return [];
+  const changed = [];
+  for (const l of lines) {
+    const here = S.stockOf(db, l.itemId), cost = costAt(db, l.itemId, today());
+    if (l.unitH === null || here <= 0) continue;
+    if (cost === null) { setToday(db, user, changed, l.itemId, l.unitH, what); continue; }
+    const old = l.oldH ?? costAt(db, l.itemId, date) ?? cost;
+    setToday(db, user, changed, l.itemId, Math.round(cost + (Math.min(l.qty, here) * (l.unitH - old)) / here), what);
+  }
+  return tellChanged(db, user, what, changed);
+}
+// Units come off (or are added to) a delivery or batch afterwards, at the price they came in at. Called before the stock moves.
+// lines: [{ itemId, delta, unitH }]
+function averageAfterQuantity(db, user, { lines, what }) {
+  if (!autoAverageOn(db)) return [];
+  const changed = [];
+  for (const l of lines) {
+    const here = S.stockOf(db, l.itemId), cost = costAt(db, l.itemId, today()), left = here + l.delta;
+    if (l.unitH === null || l.unitH === undefined || cost === null || here <= 0 || left <= 0) continue;
+    const next = Math.round((here * cost + l.delta * l.unitH) / left);
+    if (next > 0) setToday(db, user, changed, l.itemId, next, what);
+  }
+  return tellChanged(db, user, what, changed);
+}
+function tellChanged(db, user, what, changed) {
   if (changed.length) {
     const items = S.itemsById(db);
     audit(db, user, 'COST_CHANGED', 'item_cost', null, `Average cost after ${what}: ` + changed.slice(0, 12).map((c) => `${items.get(c.item_id)?.item_code} ${c.from == null ? '—' : sar(c.from)}→${sar(c.to)}`).join(', '), changed);
@@ -143,4 +186,4 @@ function foodCost(db, user, { date } = {}) {
     average_food_cost_pct: priced.length ? Math.round((priced.reduce((a, r) => a + r.food_cost_pct, 0) / priced.length) * 10) / 10 : null };
 }
 
-module.exports = { settings, setSettings, applyAverage, batchUnitCost, average, autoAverageOn, listTransferPrices, setTransferPrices, transferPriceHistory, foodCost, costAt, priceAt };
+module.exports = { settings, setSettings, applyAverage, averageAfterPrice, averageAfterQuantity, batchUnitCost, average, autoAverageOn, listTransferPrices, setTransferPrices, transferPriceHistory, foodCost, costAt, priceAt };
