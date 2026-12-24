@@ -36,12 +36,12 @@ function sourceLink(e) {
   if (e.journal_id) return `#/journals/${e.journal_id}`;
   const [k, a] = String(e.source || '').split(':');
   return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
-    CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
+    CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', CF: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
     GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' })[k] || '';
 }
 const SOURCE_LABEL = { SOI: 'Supplier opening balance', SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
   BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROP: 'Recurring payment', ROPX: 'Payment reversed',
-  BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid' };
+  BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', CF: 'Money paid back to a customer', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid' };
 const sourceLabel = (e) => (e.journal_id || e.kind !== 'AUTO' ? GL_KIND_LABEL[e.kind] : SOURCE_LABEL[String(e.source || '').split(':')[0]] || 'Automatic');
 
 // ───────────────────────── books dashboard ─────────────────────────
@@ -391,7 +391,7 @@ async function BankBook(main) {
   const other = (a) => a.grp !== 'CASH' || !String(a.sys_key || '').startsWith('BANK:');
   main.innerHTML = head('Bank Lines to Book', 'Bank lines that are not a recurring payment: bank charges, money received, transfers, supplier payments', can ? '<button class="btn" id="rule-new">New rule</button>' : '') + `<div class="stack">
     <div class="card"><div class="card-h"><h2><span>${say('Waiting', 'بانتظار القيد')}</span> · <span data-noi18n>${r.lines.length}</span></h2></div>${r.lines.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Bank</th><th>Description</th><th class="num">In (SAR)</th><th class="num">Out (SAR)</th><th>Book to</th></tr></thead><tbody>
-      ${r.lines.map((l) => `<tr><td class="nowrap" data-noi18n>${fmtDate(l.txn_date)}</td><td data-noi18n>${esc(l.account_name)}</td><td><span data-noi18n>${esc(l.description)}</span>${l.reference ? `<div class="muted code" data-noi18n>${esc(l.reference)}</div>` : ''}</td>
+      ${r.lines.map((l) => `<tr><td class="nowrap" data-noi18n>${fmtDate(l.txn_date)}</td><td data-noi18n>${esc(l.account_name)}</td><td><span data-noi18n>${esc(l.description)}</span>${l.reference ? `<div class="muted code" data-noi18n>${esc(l.reference)}</div>` : ''}${l.full_h > l.amount_h ? `<div class="muted"><span>What is left after matching. Whole line (SAR)</span>: <span data-noi18n>${amt(l.full_h)}</span></div>` : ''}</td>
         <td class="num">${l.direction === 'CREDIT' ? amt(l.amount_h) : ''}</td><td class="num">${l.direction === 'DEBIT' ? amt(l.amount_h) : ''}</td>
         <td>${can ? `<div class="row" style="flex-wrap:nowrap"><select class="input" data-line="${l.id}" data-noi18n style="min-width:220px"><option value="">${esc(tr('Choose…'))}</option>
           <optgroup label="${esc(tr('An account'))}">${o.accounts.filter((a) => a.active && other(a)).map((a) => opt(`A${a.id}`, accLabel(a), '')).join('')}</optgroup>

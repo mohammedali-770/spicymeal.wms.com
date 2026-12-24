@@ -148,6 +148,7 @@ function updateComment(db, user, cid, body = {}) {
   return db.tx(() => {
     const old = db.prepare('SELECT * FROM ig_comments WHERE id=?').get(S.id(cid, 'comment'));
     if (!old) throw notFound('Comment not found');
+    if (String(old.source || '').startsWith('SOCIAL:')) throw bad('This comes from the Customer Inbox. Change it there.');
     const f = commentFields(db, body, old);
     const handled = f.status !== 'OPEN';
     db.prepare(`UPDATE ig_comments SET channel=?, post_url=?, author=?, comment_text=?, comment_day=?, topic=?, branch_id=?, reply_draft=?, status=?, handled_by=?, handled_at=? WHERE id=?`)

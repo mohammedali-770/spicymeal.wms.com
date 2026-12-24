@@ -75,7 +75,7 @@ export interface HrHome {
   waiting?: { kind: string; n: number }[]; team_waiting?: number; expiring?: number; phones?: number; docs_to_check?: number;
   headcount?: { active: number; saudization_pct: number } | null; custody_left?: number; last_run?: { id: number; month: string; status: string; net_h: number } | null;
 }
-export const PAYRUN_ST: Record<string, string> = { DRAFT: 'Draft', CHECKED: 'Checked by accounts', HR: 'With HR', CFO: 'With the CFO', APPROVED: 'Approved', PAID: 'Paid', REFUSED: 'Refused', CANCELLED: 'Cancelled' };
+export const PAYRUN_ST: Record<string, string> = { DRAFT: 'Draft', CHECKED: 'With the CFO', HR: 'With HR', CFO: 'With the CFO', APPROVED: 'Approved', PAID: 'Paid', REFUSED: 'Refused', CANCELLED: 'Cancelled' };
 export function hrTiles(h: HrHome, hrManager: boolean, monthWord: (ym: string) => string): Tile[] {
   const out: Tile[] = [];
   const b = h.board, hc = h.headcount;
