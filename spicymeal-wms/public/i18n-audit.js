@@ -37,6 +37,10 @@ Object.assign(AR, {
   'Locate asked': 'سؤال Locate', 'Locate invoice cancelled': 'إلغاء فاتورة Locate', 'Attendance month reopened': 'إعادة فتح شهر الحضور', 'Mailbox added': 'إضافة بريد', 'Mailbox changed': 'تغيير بريد', 'Mailbox disconnected': 'فصل بريد',
   'Job photo or video added': 'إضافة صورة أو فيديو لعمل', 'Job photo or video removed': 'حذف صورة أو فيديو من عمل', 'Reference photo': 'الصورة المرجعية', 'Menu screen added': 'إضافة شاشة قائمة', 'HR settings': 'إعدادات الموارد البشرية',
   'Menu screen file added': 'إضافة ملف لشاشات القائمة', 'Authenticator set up': 'إعداد تطبيق المصادقة', 'Menu playlist added': 'إضافة قائمة عرض', 'Menu screen changed': 'تغيير شاشة قائمة', 'Menu screen time slot': 'فترة عرض لشاشة قائمة', 'Menu playlist changed': 'تغيير قائمة عرض',
+  'Leave type': 'نوع الإجازة', 'Opening leave balance': 'رصيد الإجازة الافتتاحي', 'Public holiday': 'عطلة رسمية', 'LazyWait sign-in started': 'بدأ تسجيل الدخول إلى LazyWait', 'LazyWait disconnected': 'فُصل LazyWait', 'LazyWait connected': 'رُبط LazyWait',
+  'Sales alert follow-up': 'متابعة تنبيه مبيعات', 'Business-day cut-off': 'حد يوم العمل', 'LazyWait sync': 'مزامنة LazyWait', 'Customer Inbox sign-in started': 'بدأ تسجيل الدخول إلى صندوق العملاء', 'Customer Inbox disconnected': 'فُصل صندوق العملاء', 'Customer Inbox connected': 'رُبط صندوق العملاء',
+  'Expense categories from a file': 'فئات المصروفات من ملف', 'Recurring payments from a file': 'الدفعات المتكررة من ملف', 'Public page': 'صفحة عامة', 'Licence added': 'أُضيفت رخصة', 'Licence changed': 'تغيّرت رخصة', 'Licence taken off the list': 'حُذفت رخصة من القائمة',
+  'LazyWait: sign-in started': 'LazyWait: بدأ تسجيل الدخول', 'LazyWait: disconnected': 'LazyWait: فُصل',
   'Menu screen file removed': 'حذف ملف من شاشات القائمة', 'Authenticator reset': 'إعادة ضبط تطبيق المصادقة', 'Menu screens playlist set': 'تحديد قائمة عرض لشاشات', 'Money received words': 'كلمات الأموال المستلمة', 'Money received line placed': 'تصنيف حركة أموال مستلمة',
   'ANB fee': 'رسوم ANB', 'Money received words removed': 'حذف كلمات الأموال المستلمة', 'Menu screen password': 'كلمة مرور شاشة قائمة', 'Moyasar transfer': 'تحويل Moyasar', 'Moyasar invoice': 'فاتورة Moyasar', 'Moyasar transfer cancelled': 'إلغاء تحويل Moyasar',
   'POS cashier added': 'إضافة كاشير لجهاز البيع', 'POS discount added': 'إضافة خصم لجهاز البيع', 'POS till added': 'إضافة جهاز بيع', 'iPad linked to a till': 'ربط iPad بجهاز بيع', 'Till linking code': 'رمز ربط جهاز بيع', 'Till switched off': 'تم تعطيل جهاز البيع',
@@ -65,6 +69,21 @@ Object.assign(AR, {
 });
 
 AUDIT_RULES.push(
+  // lines first seen after 24 Dec 2026 (leave setup, LazyWait and Customer Inbox links, uploads from files, licences)
+  [/^Leave type (\S+) (added|changed)$/, (m) => `${m[2] === 'added' ? 'أُضيف' : 'تغيّر'} نوع الإجازة ${m[1]}`],
+  [/^Opening leave balance set: (\S+) days on (\S+)$/, (m) => `حُدد رصيد الإجازة الافتتاحي: ${m[1]} يوم بتاريخ ${m[2]}`],
+  [/^Public holiday (.+?): (\S+)(?: to (\S+))?$/, (m) => `العطلة الرسمية ${m[1]}: ${m[2]}${m[3] ? ` إلى ${m[3]}` : ''}`],
+  [/^Public holiday removed: (.+?) on (\S+)$/, (m) => `حُذفت العطلة الرسمية ${m[1]} بتاريخ ${m[2]}`],
+  [/^LazyWait: connected \(scope (.+)\)$/, (m) => `LazyWait: رُبط (النطاق ${m[1]})`],
+  [/^Sales Intelligence: alert (\S+) set to (\w+)$/, (m) => `تحليلات المبيعات: التنبيه ${m[1]} أصبح ${F(m[2])}`],
+  [/^Sales Intelligence: business-day cut-off of (\S+) set to (\d+):00$/, (m) => `تحليلات المبيعات: حد يوم العمل للفرع ${m[1]} أصبح ${m[2]}:00`],
+  [/^Sales Intelligence: LazyWait sync (\S+) to (\S+)$/, (m) => `تحليلات المبيعات: مزامنة LazyWait من ${m[1]} إلى ${m[2]}`],
+  [/^Customer Inbox: (\w+) (sign-in started|disconnected|connected)$/, (m) => `صندوق العملاء: ${m[1]} ${{ 'sign-in started': 'بدأ تسجيل الدخول', disconnected: 'فُصل', connected: 'رُبط' }[m[2]]}`],
+  [/^Expense categories from a file: (\d+) added, books account set on (\d+)(?:: (.+))?$/, (m) => `فئات المصروفات من ملف: أُضيف ${m[1]}، حُدد حساب الدفاتر لـ ${m[2]}${m[3] ? `: ${m[3].replace(/ → /g, ' ← ').replace(/its own account/g, 'حسابها الخاص')}` : ''}`],
+  [/^Recurring payments from a file: (\d+) added, SAR ([\d,.]+) in all$/, (m) => `الدفعات المتكررة من ملف: أُضيف ${m[1]}، الإجمالي ${m[2]} ريال`],
+  [/^Public page "(.+?)": (.+)$/, (m) => `الصفحة العامة «${L(m[1])}»: ${m[2] === 'saved, nothing changed' ? 'حُفظت دون تغيير' : FL(m[2])}`],
+  [/^Licence (changed|added): (.+?), ends (\S+)$/, (m) => `${m[1] === 'added' ? 'أُضيفت' : 'تغيّرت'} الرخصة ${m[2]}، تنتهي ${m[3]}`],
+  [/^Licence taken off the list: (.+)$/, (m) => `حُذفت الرخصة ${m[1]} من القائمة`],
   // payment reminders under the bell (src/payremind.js)
   [/^Payment waiting: (.+)$/, (m) => `دفعة بانتظار السداد: ${m[1].replace(/^Payment request /, 'طلب الدفع ')}`],
   [/^Still unpaid after (\d+) hours: (.+)$/, (m) => `لم تُسدَّد بعد ${m[1]} ساعة: ${m[2].replace(/^Payment request /, 'طلب الدفع ')}`],

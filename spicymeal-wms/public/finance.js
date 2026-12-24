@@ -718,7 +718,10 @@ const ACTION_NAME = {
   WRITE_OFF: 'Write-off',
 };
 Object.assign(ACTION_NAME, {
-  'sma.': 'Spicy Meal App', AI_SETTINGS_CHANGED: 'AI settings changed', MAINT_ASSET_MOVED: 'Vehicle / equipment moved', MAINT_ASSET_STATUS: 'Vehicle / equipment status', CUSTOMER_RECEIPT_BANKED: 'Receipt matched to the bank', CUSTOMER_RECEIPT_UNBANKED: 'Receipt bank match undone',
+  'sma.': 'Spicy Meal App', HR_LEAVE_TYPE: 'Leave type', HR_LEAVE_OPENING: 'Opening leave balance', HR_HOLIDAY: 'Public holiday', LW_CONNECT: 'LazyWait sign-in started', LW_DISCONNECT: 'LazyWait disconnected', LW_CONNECTED: 'LazyWait connected',
+  SI_ALERT: 'Sales alert follow-up', SI_CUTOFF: 'Business-day cut-off', SI_SYNC: 'LazyWait sync', SOCIAL_CONNECT: 'Customer Inbox sign-in started', SOCIAL_DISCONNECT: 'Customer Inbox disconnected', SOCIAL_CONNECTED: 'Customer Inbox connected',
+  CATEGORIES_IMPORTED: 'Expense categories from a file', RECURRING_IMPORTED: 'Recurring payments from a file', SOCIAL_PAGE: 'Public page', LICENCE_ADD: 'Licence added', LICENCE_EDIT: 'Licence changed', LICENCE_REMOVE: 'Licence taken off the list',
+  AI_SETTINGS_CHANGED: 'AI settings changed', MAINT_ASSET_MOVED: 'Vehicle / equipment moved', MAINT_ASSET_STATUS: 'Vehicle / equipment status', CUSTOMER_RECEIPT_BANKED: 'Receipt matched to the bank', CUSTOMER_RECEIPT_UNBANKED: 'Receipt bank match undone',
   LW_IMPORTED: 'Till sales brought in', CARD_IMPORTED: 'Card settlements brought in', CASH_RECEIVED: 'Branch cash received', CASH_DEPOSITED: 'Cash deposited', CASH_DEPOSIT_UNDONE: 'Cash deposit undone', CASH_RECEIVED_UNDONE: 'Branch cash receipt undone',
   CARD_MACHINES: 'Card machines placed', LW_BOOKING: 'Till sales booking', LW_SETTINGS: 'LazyWait settings', RECEIPT_CORRECTED: 'Receipt corrected', RECEIPT_CANCELLED: 'Receipt cancelled', CREATE: 'Campaign built', RELEASE: 'Campaign released', UPDATE: 'Campaign changed',
   PRODUCTION_CANCELLED: 'Production cancelled', BRANCH_WASTE_CANCELLED: 'Branch waste cancelled', ORDER_CANCELLED: 'Order cancelled', STAFF_ADDED: 'Staff added', HR_LOGIN_LINKED: 'Login linked to employee', HR_LOGIN_UNLINKED: 'Login unlinked', COSTING_CHANGED: 'Costing changed',
