@@ -51,11 +51,12 @@ async function MoneyReceived(main, _p, q) {
     return a ? `<div class="muted">${miDay(a.from)} – ${miDay(a.to)}: ${Math.abs(a.diff_h) <= 100 ? '<span>Same</span>' : `<span>${a.diff_h < 0 ? 'Provider has less' : 'Provider has more'}</span> ${miSar(Math.abs(a.diff_h))}`}</div>` : '';
   };
   const tile = (h, l, hot) => `<div class="card tile money-t ${hot ? 'hot' : ''}"><div class="v">${sar(h)}</div><div class="l">${l}</div></div>`;
-  const lastDay = o.statements.filter((a) => a.last);
+  const lastDay = o.statements.filter((a) => a.last), noLines = o.statements.filter((a) => !a.last);
+  const account = (a) => `<span data-noi18n>${esc(a.name)}${a.last4 ? ` ••${esc(a.last4)}` : ''}</span>`;
   main.innerHTML = head('Money Received', 'Each way customers pay, from the sale to the bank: what was sold, the fees, what should arrive and what reached the bank', exportBtns()) + `<div class="stack">
     ${filterForm('mif', `<label class="f">Month<input class="input" type="month" name="month" value="${esc(o.month)}" required></label>`)}
     <div class="tiles">${tile(t.sold_h, 'Paid by customers (SAR)')}${tile(t.fees_h, 'Fees we know of (SAR)')}${tile(t.expected_h, 'Should arrive (SAR)')}${tile(t.banked_h, 'Reached the bank (SAR)')}${tile(t.left_h, 'Still to arrive (SAR)', t.left_h > 100)}</div>
-    ${lastDay.length ? `<div class="muted"><span>Bank statements here up to</span>: ${lastDay.map((a) => `<span data-noi18n>${esc(a.name)}${a.last4 ? ` ••${esc(a.last4)}` : ''}</span> ${miDay(a.last)}`).join(' · ')}</div>`
+    ${lastDay.length ? `<div class="muted"><span>Bank statements here up to</span>: ${lastDay.map((a) => `${account(a)} ${miDay(a.last)}`).join(' · ')}</div>${noLines.length ? `<div class="muted"><span>No bank statement yet</span>: ${noLines.map(account).join(' · ')}</div>` : ''}`
     : '<div class="note warn"><span>No bank statement has been brought in, so nothing can be seen at the bank yet.</span> <a href="#/bank/import">Import a statement</a></div>'}
     ${!o.tills.n ? '<div class="note"><span>There are no till closings from LazyWait for this month, so there is nothing to compare the providers with.</span></div>'
     : `<div class="muted"><span>Till closings here</span>: ${miDay(o.tills.first)} – ${miDay(o.tills.last)}</div>`}
@@ -78,7 +79,7 @@ async function MoneyReceived(main, _p, q) {
     ${hrCard('Words that place a line', hrTable(['Words in the line', 'Whose money', 'Kind', 'Added by', ''], o.rules.map((r) => `<tr><td data-noi18n>${esc(r.words)}</td><td>${MI_CHANNEL[r.channel]}</td><td>${r.direction === 'DEBIT' ? 'Fee taken out' : 'Money in'}</td><td data-noi18n>${esc(r.by_name)}</td><td class="no-print"><button class="btn sm ghost" data-gone="${r.id}">Remove</button></td></tr>`),
       'No words saved yet.'), `<button class="btn sm no-print" id="miwords">Add words</button>`)}
     ${hrCard('The bank’s fee on ANB card machines', `<div class="card-b row"><span>${o.fee_bp === null ? 'Not known. The bank’s card machine report does not show it.' : `${locRate(o.fee_bp)} <span>of card sales, VAT included</span>`}</span><div class="grow"></div>${o.can.fee ? '<button class="btn sm no-print" id="mifee">Set the fee</button>' : ''}</div>`)}
-    <div class="muted"><span>A transfer has reached the bank when a statement line of the same amount follows it within ten days.</span> <span>Card machine money of a month is looked for from the 2nd to the 1st of the next month, because the tills settle after midnight.</span> <span>Nothing here is booked into the books.</span></div></div>`;
+    <div class="muted"><span>A transfer has reached the bank when a statement line of the same amount follows it within ten days.</span> <span>It is marked as not seen only when the statements of all our accounts have gone past that day.</span> <span>Card machine money of a month is looked for from the 2nd to the 1st of the next month, because the tills settle after midnight.</span> <span>Nothing here is booked into the books.</span></div></div>`;
 
   onFilter(main, 'mif', '#/money-received');
   const num = (h) => (h === null ? '' : sarNum(h));

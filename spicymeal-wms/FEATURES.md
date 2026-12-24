@@ -277,6 +277,8 @@ Each person has their own login and sees only the applications and screens their
   transfers of Hala, Moyasar and Locate and the cash deposits are found on the bank statement by their amount. ANB does not
   list its transfers, so its bank lines are placed by a person, once by hand or from then on by words that are always in
   them. The CFO or administrator can set ANB's fee, which its report does not show. Excel export. Nothing is booked from it.
+  A transfer is marked "Not seen at the bank" only when the statements of all our active accounts have gone past its day.
+  The same page is in the phone app.
 - **Cash collection.** A Cash Collector login sees only the cash waiting at each branch (from the till
   closings), records the cash received with the counted amount (a note is required when it differs), and
   records each bank deposit with its slip number. The float each cashier keeps is not part of this cash. Accounts, the CFO and the administrator see the same screen.

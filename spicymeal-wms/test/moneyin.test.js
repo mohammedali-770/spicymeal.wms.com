@@ -136,6 +136,50 @@ test('money received: cash is followed from the branch to the bank, and one bank
   assert.deepEqual([r.banked_h, r.unseen_h, r.collector_h, r.at_branch_h, r.left_h], [8500, 8500, 5000, 3000, 16500]);
 });
 
+// a Locate invoice with one transfer, and a cash deposit
+function locatePaid(db, acc, period, amount_h) {
+  db.prepare(`INSERT INTO loc_invoices (locate_no, branch_id, period, orders_h, online_h, subtotal_h, vat_h, total_h, transactions, read_from, created_by, created_at)
+    VALUES (?, (SELECT MIN(id) FROM branches), ?, 900000, 900000, 0, 0, 0, ?, 'PDF', ?, 'x')`).run(`TEST-${period}`, period, JSON.stringify([{ type: 'transfer', amount_h, ref: '1' }]), acc.id);
+}
+function cashPaid(db, cfo, account_id, amount) {
+  tills(db, cfo, [closing('C1', '2026-11-14', amount)]);
+  const h = CC.receive(db, cfo, { closing_ids: ['C1'], counted: amount, received_on: '2026-11-15' }).id;
+  CC.deposit(db, cfo, { handover_ids: [h], bank_account_id: account_id, deposit_date: '2026-11-15', amount, slip_no: 'S1' });
+}
+
+test('money received: a transfer with a day takes its bank line before Locate, which gives no days', () => {
+  const { db, cfo, acc, account_id, line, see } = setup();
+  locatePaid(db, acc, '2026-11', 500000);
+  cashPaid(db, cfo, account_id, 5000);
+  line('2026-11-16', 5000, 'TEST plain line');
+  let o = see();
+  assert.deepEqual([o.by.CASH.banked_h, o.by.LOCATE.banked_h], [500000, 0]);
+  line('2026-11-20', 5000, 'TEST second plain line');
+  o = see();
+  assert.deepEqual([o.by.CASH.banked_h, o.by.LOCATE.banked_h], [500000, 500000]);
+});
+
+test('money received: a transfer is late only when every account it could be in has a statement past its day', () => {
+  const { db, cfo, acc, account_id, line, see } = setup();
+  const HEAD = ['payment_id', 'type', 'amount', 'net_amount', 'entity_fee', 'entity_tax', 'transaction_date', 'settlement_reference', 'currency', 'scheme', 'lw_basket_minor', 'lw_branch_id'];
+  MOY.importFiles(db, acc, { rows: [HEAD, ['P1', 'pay', '101.15', '97.70', '2', '0.3', '2026-11-09 10:00 PM', '2026111000000001', 'SAR', 'mada', '10000', 'TEST-LW']], file_name: 'TEST.csv', confirm: true });
+  cashPaid(db, cfo, account_id, 50);
+  B.saveAccount(db, cfo, null, { name: 'TEST second', bank_name: 'TEST bank', last4: '0014' });
+  const second = db.prepare("SELECT id FROM bank_accounts WHERE name='TEST second'").get().id;
+  const other = (txn_date) => B.addLine(db, acc, { account_id: second, txn_date, amount: '1', description: `TEST other ${txn_date}`, direction: 'CREDIT', reference: `TEST-${txn_date}` });
+  const state = () => { const o = see(); return [o.by.MOYASAR.late, o.by.CASH.late]; };
+  line('2026-11-28', 2, 'TEST later');
+  assert.deepEqual(state(), [false, true], 'nothing from the second account yet; the deposit says which account it went to');
+  other('2026-11-10');
+  assert.deepEqual(state(), [false, true], 'the second account stops too early');
+  other('2026-11-20');
+  assert.deepEqual(state(), [true, true]);
+  B.saveAccount(db, cfo, null, { name: 'TEST closed', bank_name: 'TEST bank', last4: '0099' });
+  assert.deepEqual(state(), [false, true]);
+  B.saveAccount(db, cfo, db.prepare("SELECT id FROM bank_accounts WHERE name='TEST closed'").get().id, { name: 'TEST closed', bank_name: 'TEST bank', last4: '0099', active: false });
+  assert.deepEqual(state(), [true, true], 'an account switched off is not waited for');
+});
+
 test('money received: an empty system, and who may see and change it', async () => {
   const { db, cfo, acc, admin, jish, see } = setup();
   const o = see();

@@ -3740,6 +3740,7 @@ const AR = {
   'From the agreement with the bank. It is used for every month shown here.': 'من الاتفاقية مع البنك. تُستخدم لكل الشهور المعروضة هنا.',
   'Fee, % of card sales with VAT on it (empty: not known)': 'الرسوم، % من مبيعات البطاقات شاملة ضريبتها (فارغ: غير معروفة)',
   'A transfer has reached the bank when a statement line of the same amount follows it within ten days.': 'تُعد الحوالة واصلة إلى البنك عندما تظهر في الكشف حركة بنفس المبلغ خلال عشرة أيام بعدها.',
+  'It is marked as not seen only when the statements of all our accounts have gone past that day.': 'لا توضع عليها علامة «لم تظهر في البنك» إلا بعد أن تتجاوز كشوف جميع حساباتنا ذلك اليوم.',
   'Card machine money of a month is looked for from the 2nd to the 1st of the next month, because the tills settle after midnight.': 'تُبحث مبالغ أجهزة الشبكة للشهر من يوم 2 إلى يوم 1 من الشهر التالي، لأن التسوية تتم بعد منتصف الليل.',
   'Choose whose money it is': 'اختر لمن المبلغ',
   'The words must have at least 3 letters or digits': 'يجب أن تحتوي الكلمات على 3 أحرف أو أرقام على الأقل',

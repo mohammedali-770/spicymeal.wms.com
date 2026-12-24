@@ -77,18 +77,22 @@ function payouts(db, from) {
   }
   return out.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1));
 }
-/** Finds each transfer on the statement: lines already known to be the channel's first, then lines nobody placed that do not look like another's. */
+/** Finds each transfer on the statement: lines already known to be the channel's first, then lines nobody placed that do not look like another's.
+    A transfer with a day chooses before Locate's, which have none and could take almost any line of the same amount. */
 function settle(sent, lines, ends) {
   const by = new Map();
   for (const l of lines) if (l.direction === 'CREDIT') { if (!by.has(l.amount_h)) by.set(l.amount_h, []); by.get(l.amount_h).push(l); }
-  for (const known of [true, false]) for (const p of sent) {
+  const order = [...sent.filter((p) => p.day), ...sent.filter((p) => !p.day)];
+  for (const known of [true, false]) for (const p of order) {
     if (p.line) continue;
     const l = (by.get(p.amount_h) || []).find((x) => !x.payout && x.txn_date >= p.from && x.txn_date <= p.to && (!p.account_id || x.account_id === p.account_id)
       && (known ? x.channel === p.channel || x.hint?.channel === p.channel : !x.channel && !x.hint));
     if (l) { p.line = l; l.payout = p; }
   }
+  // Only a deposit says which account it went to. Any other transfer may be in the account whose statement is furthest behind (or not here at all).
+  const behind = [...ends.values()].map((d) => d || '').sort()[0] || '';
   for (const p of sent) {
-    const end = p.account_id ? ends.get(p.account_id) || '' : [...ends.values()].reduce((a, b) => (a > b ? a : b), '');
+    const end = p.account_id ? ends.get(p.account_id) || '' : behind;
     // Locate's transfers have no day, so one is missing only when the statement has run past the last day it could come
     p.state = p.line ? 'AT_BANK' : end >= (p.day ? addDays(p.day, LATE) : p.to) ? 'NOT_SEEN' : 'NO_STATEMENT';
   }
