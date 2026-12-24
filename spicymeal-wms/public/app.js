@@ -151,7 +151,7 @@ const NAV = {
   MARKETING: [['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/menu-screens', 'Menu Screens', 'tv']],
   GR_OFFICER: [['#/home', 'Overview', 'home']],
   ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/requests', 'Payment Approvals', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
-    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe']],
+    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-pos', 'App POS Link', 'send'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe'], ['#/sma-push', 'App Notifications', 'bell'], ['#/sma-loyalty', 'App Loyalty', 'star'], ['#/sma-staff', 'App Staff', 'users'], ['#/sma-health', 'App Health', 'check'], ['#/sma-settings', 'App Settings', 'gear'], ['#/sma-payment', 'App Card Payment', 'money'], ['#/sma-messages', 'App Messages', 'chat'], ['#/sma-legal', 'App Legal Pages', 'file']],
 };
 
 const ROUTES = {
@@ -196,7 +196,7 @@ ROUTES.ADMIN['delivery-drivers'] = DeliveryDrivers;
 ROUTES.CFO['sales-intel'] = SalesIntel;
 ROUTES.ADMIN['sales-intel'] = SalesIntel;
 // The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
-Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-branches': SmaBranches, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners });
+Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty, 'sma-staff': SmaStaff, 'sma-health': SmaHealth, 'sma-settings': SmaSettings, 'sma-payment': SmaPayment, 'sma-messages': SmaMessaging, 'sma-legal': SmaLegal, 'sma-legal/:id': SmaLegalPage });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
 // Money Received (moneyin.js): each way customers pay, from the sale to the bank
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r]['money-received'] = MoneyReceived;
@@ -245,8 +245,9 @@ async function router(quiet) {
   const v = await changeMark();
   if (seq !== live.seq) return;
   if (quiet) { // refresh in place: the new screen is built hidden and swapped in, so nothing flickers or jumps
-    if (await swapInPlace(page, params, query, seq, true)) live.shown = v;
-    return;
+    const ok = await swapInPlace(page, params, query, seq, true);
+    if (ok) live.shown = v;
+    return ok;
   }
   // one item beside its list (wide screens), see peekShow below
   if (peek.full === path) peek.full = null;
@@ -484,6 +485,27 @@ function glideStart(path, update) {
    Every screen also shows when it was loaded, with a Refresh button. */
 const LIVE_SCREENS = new Set(['panel', 'home', 'orders', 'picking', 'receiving', 'requests', 'jobs', 'tasks', 'change-requests']);
 const live = { seq: 0, shown: null, sending: 0, touched: Date.now() };
+// The Spicy Meal App's orders change outside the ERP: its order screens follow the app's own mark (see smaFollow in sma.js)
+const SMA_LIVE = /^sma(-orders(\/[^/]+)?)?$/;
+const smaLive = { path: null, mark: null, hold: false };
+async function smaMark() {
+  try { const r = await fetch('/api/sma/live', { credentials: 'same-origin' }); return r.ok ? (await r.json()).v : null; } catch { return null; }
+}
+/** Called by a Spicy Meal App order screen once it is drawn: remembers what it shows. */
+async function smaFollow() { if (smaLive.hold) return; const path = parseHash().path; const v = await smaMark(); if (!smaLive.hold && parseHash().path === path) { smaLive.path = path; smaLive.mark = v; } }
+async function smaLiveCheck() {
+  const path = parseHash().path;
+  if (!state.me || document.hidden || !SMA_LIVE.test(path) || smaLive.path !== path) return;
+  const v = await smaMark();
+  if (!v || parseHash().path !== path) return;
+  if (!smaLive.mark) { smaLive.mark = v; return; } // the first ask failed when the screen was drawn: follow from now on
+  if (v === smaLive.mark || !canAutoRefresh()) return;
+  // move the mark only once the new screen is really shown; a redraw given up keeps the old one, so the next tick tries again
+  smaLive.hold = true;
+  let ok = false;
+  try { ok = await router(true); } finally { smaLive.hold = false; }
+  if (ok && parseHash().path === path) smaLive.mark = v;
+}
 async function changeMark() {
   try { const r = await fetch('/api/changes', { credentials: 'same-origin' }); if (r.status === 401) return 'signed-out'; return r.ok ? (await r.json()).v : null; } catch { return null; }
 }
@@ -499,7 +521,8 @@ function formTouched(root) {
 function canAutoRefresh() {
   const main = $('#main-old') || $('#main');
   if (!state.me || state.me.must_change_password || state.me.needs_authenticator || !main || document.hidden) return false;
-  if (!LIVE_SCREENS.has(parseHash().path) || state.dirty || live.sending) return false;
+  const path = parseHash().path;
+  if (!(LIVE_SCREENS.has(path) || SMA_LIVE.test(path)) || state.dirty || live.sending) return false;
   if ($('.modal-bg') || $('.scan-back')) return false;
   const a = document.activeElement;
   if (a && (/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return false;
@@ -532,7 +555,8 @@ function stampUpdated(main) {
 }
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) window.addEventListener(ev, () => { live.touched = Date.now(); }, { passive: true, capture: true });
 setInterval(liveCheck, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) liveCheck(); });
+setInterval(smaLiveCheck, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); smaLiveCheck(); } });
 
 // (the initials on the account button come from initials() in comms.js)
 
