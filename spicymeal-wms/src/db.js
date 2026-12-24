@@ -379,6 +379,30 @@ CREATE TABLE IF NOT EXISTS payment_request_jobs (
   amount_h INTEGER NOT NULL,
   UNIQUE (request_id, job_id)
 );
+-- What was still owed to suppliers on the day the books started, invoice by invoice (amounts with VAT). app_meta 'ap.opening_date' is that day.
+CREATE TABLE IF NOT EXISTS supplier_opening_invoices (
+  id INTEGER PRIMARY KEY,
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  invoice_no TEXT NOT NULL,
+  invoice_date TEXT NOT NULL,
+  due_date TEXT,
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT,
+  removed_by INTEGER REFERENCES users(id),
+  removed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_soi_invoice ON supplier_opening_invoices(supplier_id, invoice_no) WHERE removed_at IS NULL;
+CREATE TABLE IF NOT EXISTS payment_request_opening (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  opening_id INTEGER NOT NULL REFERENCES supplier_opening_invoices(id),
+  amount_h INTEGER NOT NULL,
+  UNIQUE (request_id, opening_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pro_opening ON payment_request_opening(opening_id);
 -- Purchasing (v7): orders to suppliers, and stock that leaves or returns outside normal orders
 CREATE TABLE IF NOT EXISTS purchase_orders (
   id INTEGER PRIMARY KEY,
@@ -1433,6 +1457,23 @@ CREATE TABLE IF NOT EXISTS fa_assets (
   updated_at TEXT NOT NULL
 );
 CREATE TRIGGER IF NOT EXISTS fa_no_delete BEFORE DELETE ON fa_assets BEGIN SELECT RAISE(ABORT, 'assets are never deleted'); END;
+-- goods returned to the supplier that a request takes off (amount before VAT), and equipment bought on credit that it pays (amount with VAT)
+CREATE TABLE IF NOT EXISTS payment_request_returns (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  adjustment_id INTEGER NOT NULL REFERENCES stock_adjustments(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (request_id, adjustment_id)
+);
+CREATE INDEX IF NOT EXISTS ix_prr_adjustment ON payment_request_returns(adjustment_id);
+CREATE TABLE IF NOT EXISTS payment_request_assets (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES payment_requests(id),
+  asset_id INTEGER NOT NULL REFERENCES fa_assets(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  UNIQUE (request_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pra_asset ON payment_request_assets(asset_id);
 -- VAT returns filed with ZATCA: the figures as filed, and the payment.
 CREATE TABLE IF NOT EXISTS vat_returns (
   id INTEGER PRIMARY KEY,
@@ -2444,12 +2485,16 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
+  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
+  maint_jobs: ['paid_how TEXT'],   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
   items: ['reorder_level INTEGER', 'barcode TEXT'],   // barcode printed on the supplier's carton, optional
   suppliers: ['vat_number TEXT', 'cr_number TEXT', 'contact_name TEXT', 'phone TEXT', 'email TEXT', 'address TEXT', 'bank_name TEXT', 'iban TEXT', 'payment_terms_days INTEGER',
     'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
-  supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)'],
+  supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)',
+    'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],   // entered by mistake: kept, but counted nowhere
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
@@ -2475,6 +2520,8 @@ const LATE_COLUMNS = {
   stock_lots: ['supplier_lot TEXT'],             // the supplier's own batch number from the label, optional (for a recall)
   // money received that a bank statement line proves: the line, whether the receipt was made from it, and the account it had before
   cust_receipts: ['bank_line_id INTEGER REFERENCES bank_lines(id)', 'bank_made INTEGER NOT NULL DEFAULT 0', 'pre_bank_account_id INTEGER REFERENCES gl_accounts(id)'],
+  // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
+  fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress

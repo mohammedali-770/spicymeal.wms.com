@@ -32,10 +32,13 @@ async function PettyCash(main, _p, q) {
     <div class="muted"><span>Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
   const boxOpts = live.map((b) => [String(b.id), b.name]);
   const boxField = { name: 'box_id', label: 'Box', value: q.box_id || live[0]?.id, options: boxOpts };
+  // a box counted on the record's own day: was this before the count? (it then explains a shortage the count found)
+  const whenField = live.some((b) => b.last_count) ? [{ name: 'before_count', label: 'If the box was counted on that day', options: [['0', 'This was after the count'], ['1', 'This was before the count']] }] : [];
+  const recountText = (r) => `${r.code}: ${r.diff_h ? `the count is now ${r.diff_h < 0 ? 'short' : 'extra'} ${sar(Math.abs(r.diff_h))}` : 'the count now matches the books'}`;
   const send = (kind, extra = []) => formModal({ title: { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' }[kind],
     note: kind === 'COUNT' ? '<div class="note">Count the cash in the box and enter what is there. Any difference with the books is booked by itself.</div>' : '',
-    fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra],
-    save: async (v) => { await api('POST', '/api/petty/moves', { ...v, kind }); toast(acc ? 'Posted' : 'Sent to accounts'); router(); } });
+    fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra, ...(kind === 'COUNT' ? [] : whenField)],
+    save: async (v) => { const r = await api('POST', '/api/petty/moves', { ...v, kind }); toast(r.recounted ? recountText(r.recounted) : acc ? 'Posted' : 'Sent to accounts'); router(); } });
   const bind = (id, fn) => { const b = $(id, main); if (b) b.onclick = fn; };
   bind('#pc-spend', () => send('EXPENSE', [{ name: 'vat', label: 'VAT in it (SAR)', attrs: 'inputmode="decimal"', placeholder: '0.00' }, { name: 'category_id', label: 'Expense category', options: cats },
     { name: 'description', label: 'What was bought', required: true, full: true }, { name: 'receipt_no', label: 'Receipt number' }, { name: 'supplier_vat_no', label: "Shop's VAT number" }]));
@@ -267,12 +270,14 @@ async function FixedAssets(main, _p, q) {
 async function FixedAssetDetail(main, { id }) {
   const a = await GET(`/api/assets/${id}`);
   main.innerHTML = head(`<span data-noi18n>${esc(a.code)} · ${esc(a.name)}</span>`, `<span class="badge ${FA_STATE[a.status][1]}">${FA_STATE[a.status][0]}</span> · <span>${FA_CAT[a.category]}</span>`,
-    `${a.can.edit ? '<button class="btn" id="fa-edit">Change</button>' : ''}${a.can.dispose ? '<button class="btn" id="fa-out">Sold or written off</button>' : ''}${a.can.cancel ? '<button class="btn danger" id="fa-x">Cancel</button>' : ''}${exportBtns()}`) + `<div class="stack">
+    `${a.owed && isAcc() ? `<a class="btn primary" href="#/requests/new?supplier_id=${a.supplier_id}">Request payment</a><button class="btn" id="fa-paid">Already paid</button>` : ''}${a.can.edit ? '<button class="btn" id="fa-edit">Change</button>' : ''}${a.can.dispose ? '<button class="btn" id="fa-out">Sold or written off</button>' : ''}${a.can.cancel ? '<button class="btn danger" id="fa-x">Cancel</button>' : ''}${exportBtns()}`) + `<div class="stack">
+    ${sameNumber(a.same_number)}
     <div class="tiles"><div class="card tile money-t"><div class="v">${amt(a.cost_h)}</div><div class="l">Cost (SAR)</div></div><div class="card tile money-t"><div class="v">${amt(a.accumulated_h)}</div><div class="l">Depreciated so far (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${amt(a.book_value_h)}</div><div class="l">Book value (SAR)</div></div><div class="card tile money-t"><div class="v">${amt(a.monthly_h)}</div><div class="l">Each month (SAR)</div></div></div>
     <div class="card card-b info-grid"><div><div class="k">Where</div><div data-noi18n>${esc(a.branch_name || tr(FA_LOC[a.location] || ''))}</div></div><div><div class="k">Went into use on</div><div data-noi18n>${fmtDate(a.acquired_date)}</div></div>
       <div><div class="k">Useful life</div><div><span data-noi18n>${a.life_months}</span> <span>months</span></div></div><div><div class="k">Worth at the end</div><div>${amt(a.salvage_h)}</div></div>
       <div><div class="k">How it was paid for</div><div>${FA_FUND[a.funding]}${a.supplier_name ? ` · <span data-noi18n>${esc(a.supplier_name)}</span>` : ''}${a.paid_code ? ` · <span data-noi18n>${esc(accLabel({ code: a.paid_code, name_en: a.paid_en, name_ar: a.paid_ar }))}</span>` : ''}</div></div>
+      ${a.request ? `<div><div class="k">Payment request</div><div><a href="#/requests/${a.request.id}" data-noi18n>${esc(a.request.number)}</a></div></div>` : ''}${a.paid_elsewhere_at ? `<div><div class="k">Paid outside payment requests</div><div data-noi18n>${esc(a.paid_elsewhere_note)}</div></div>` : ''}
       ${a.opening_accum_h ? `<div><div class="k">Depreciation charged before the books started</div><div>${amt(a.opening_accum_h)}</div></div>` : ''}${a.invoice_no ? `<div><div class="k">Invoice number</div><div><span class="code" data-noi18n>${esc(a.invoice_no)}</span></div></div>` : ''}
       ${a.maint_asset_name ? `<div><div class="k">Maintenance record</div><div><a href="#/assets/${a.maint_asset_id}" data-noi18n>${esc(a.maint_asset_name)}</a></div></div>` : ''}${a.disposed_date ? `<div><div class="k">Left the books on</div><div data-noi18n>${fmtDate(a.disposed_date)} · ${sar(a.disposal_proceeds_h || 0)} · ${esc(a.disposal_note || '')}</div></div>` : ''}
       ${a.notes ? `<div><div class="k">Notes</div><div data-noi18n>${esc(a.notes)}</div></div>` : ''}</div>
@@ -281,6 +286,7 @@ async function FixedAssetDetail(main, { id }) {
   wireExport(main, `asset-${a.code}`, () => [{ name: a.code, header: ['Month', 'Depreciation', 'Depreciated so far', 'Book value', 'Booked'], rows: a.schedule.map((s) => [s.month, sarNum(s.amount_h), sarNum(s.accumulated_h), sarNum(s.book_value_h), s.booked ? 'Yes' : '']) }]);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#fa-edit', () => assetForm(a));
+  bind('#fa-paid', async () => { const how = await modal({ title: 'Already paid?', body: 'Use this if the supplier was paid without a payment request. It will not be offered for payment again. The books do not change.', input: 'How and when it was paid (required)', ok: 'Save' }); if (how) busy($('#fa-paid', main), async () => { await api('POST', `/api/assets/${id}/paid-elsewhere`, { note: how }); toast('Saved'); router(); }); });
   bind('#fa-out', async () => {
     const o = await bkOpts();
     formModal({ title: 'Sold or written off', note: '<div class="note">Cost and depreciation leave the books; the gain or loss is booked by itself. Depreciation stops the month before.</div>',
@@ -297,9 +303,10 @@ async function VatReturn(main, _p, q) {
   const f = r.figures, p = r.period;
   const box = (n, l, base, vat) => `<tr><td class="muted" data-noi18n>${n}</td><td>${l}</td><td class="num">${base == null ? '' : amt(base)}</td><td class="num">${vat == null ? '' : amt(vat)}</td></tr>`;
   main.innerHTML = head('VAT Return', `<span data-noi18n>${fmtDate(p.from)} – ${fmtDate(p.to)}</span> · <span>Due by</span> <span data-noi18n>${fmtDate(p.due_date)}</span>`,
-    `${r.can.file ? '<button class="btn primary" id="vat-file">Record as filed</button>' : ''}${isCfo() ? '<button class="btn" id="vat-kind">Monthly or quarterly</button>' : ''}${exportBtns()}`) + `<div class="stack">
+    `${r.can.file && !p.open_months.length ? '<button class="btn primary" id="vat-file">Record as filed</button>' : ''}${isCfo() ? '<button class="btn" id="vat-kind">Monthly or quarterly</button>' : ''}${exportBtns()}`) + `<div class="stack">
     ${filterForm('vtf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(p.from)}" required></label><label class="f">To<input class="input" type="date" name="to" value="${esc(p.to)}" required></label>`)}
     ${salesNote(r.sales_link)}
+    ${!r.filed && p.open_months.length ? `<div class="note warn"><b>Close the months of this period before filing.</b> <span>A change made after filing would otherwise be in no VAT return, or in two. Still open:</span> <b data-noi18n>${p.open_months.join(', ')}</b> <a href="#/periods">Month-End</a></div>` : ''}
     ${r.filed ? `<div class="note"><span>Recorded as filed on</span> <span data-noi18n>${fmtDate(r.filed.filed_date)}${r.filed.reference ? ` · ${esc(r.filed.reference)}` : ''}</span>. <span>The figures below are worked out from the books now.</span></div>` : ''}
     <div class="card doc"><div class="tbl-wrap"><table class="t"><thead><tr><th></th><th></th><th class="num">Amount (SAR)</th><th class="num">VAT (SAR)</th></tr></thead><tbody>
       <tr class="sec"><td colspan="4"><b>Sales</b></td></tr>
@@ -314,7 +321,7 @@ async function VatReturn(main, _p, q) {
     <div class="card"><div class="card-h"><h2>Returns recorded</h2></div>${r.returns.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Period</th><th>Filed</th><th class="num">To pay (SAR)</th><th>Paid</th><th></th></tr></thead><tbody>
       ${r.returns.map((v) => `<tr class="${v.status === 'CANCELLED' ? 'muted' : ''}"><td data-noi18n><a href="#/vat?${qs({ from: v.period_from, to: v.period_to })}">${fmtDate(v.period_from)} – ${fmtDate(v.period_to)}</a></td><td data-noi18n>${fmtDate(v.filed_date)}${v.reference ? ` · ${esc(v.reference)}` : ''}</td><td class="num">${amt(v.net_h)}</td>
         <td>${v.status === 'CANCELLED' ? `<span class="badge b-DRAFT">Cancelled</span> <span data-noi18n>${esc(v.cancel_reason || '')}</span>` : v.paid_date ? `<span data-noi18n>${fmtDate(v.paid_date)} · ${esc(accLabel({ code: v.paid_code, name_en: v.paid_en, name_ar: v.paid_ar }))}</span>` : v.net_h > 0 ? `<span class="${v.due_date < state.me.today ? 'neg' : ''}"><span>Due by</span> <span data-noi18n>${fmtDate(v.due_date)}</span></span>` : ''}</td>
-        <td class="nowrap">${isCfo() && v.status === 'FILED' && !v.paid_date ? `${v.net_h > 0 ? `<button class="btn sm primary" data-pay="${v.id}">Paid</button> ` : ''}<button class="btn sm" data-vx="${v.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No returns recorded yet.</div>'}</div>
+        <td class="nowrap">${isCfo() && v.status === 'FILED' && !v.paid_date ? `${v.net_h ? `<button class="btn sm primary" data-pay="${v.id}"${v.net_h < 0 ? ' data-back="1"' : ''}>${v.net_h > 0 ? 'Paid' : 'Refund received'}</button> ` : ''}<button class="btn sm" data-vx="${v.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No returns recorded yet.</div>'}</div>
     <div class="muted"><span>Worked out from the VAT booked on supplier payment requests, recurring bills, petty cash and customer invoices. The return itself is filed on the ZATCA portal; record it here so the VAT moves to “VAT due” and then to the bank when paid.</span></div></div>`;
   onFilter(main, 'vtf', '#/vat');
   clickRows(main);
@@ -328,7 +335,7 @@ async function VatReturn(main, _p, q) {
   bind('#vat-kind', () => formModal({ title: 'VAT returns are', fields: [{ name: 'kind', label: 'Period', value: p.kind, options: [['QUARTER', 'Quarterly'], ['MONTH', 'Monthly']] }], save: async (v) => { await api('PUT', '/api/vat/period', v); toast('Saved'); location.hash = '#/vat'; router(); } }));
   main.addEventListener('click', async (e) => {
     const pb = e.target.closest('[data-pay]'), vx = e.target.closest('[data-vx]');
-    if (pb) formModal({ title: 'VAT paid', fields: [{ name: 'date', label: 'Paid on', type: 'date', value: state.me.today, required: true }, { name: 'account_id', label: 'From', options: o.accounts.filter((x) => x.active && x.grp === 'CASH' && x.sys_key !== 'CLEARING').map((x) => [String(x.id), accLabel(x)]) }, { name: 'reference', label: 'SADAD or bank reference' }],
+    if (pb) formModal({ title: pb.dataset.back ? 'VAT refund received' : 'VAT paid', fields: [{ name: 'date', label: pb.dataset.back ? 'Received on' : 'Paid on', type: 'date', value: state.me.today, required: true }, { name: 'account_id', label: pb.dataset.back ? 'Into' : 'From', options: o.accounts.filter((x) => x.active && x.grp === 'CASH' && x.sys_key !== 'CLEARING').map((x) => [String(x.id), accLabel(x)]) }, { name: 'reference', label: 'SADAD or bank reference' }],
       save: async (v) => { await api('POST', `/api/vat/returns/${pb.dataset.pay}/pay`, v); toast('Saved'); router(); } });
     if (vx) { const why = await modal({ title: 'Cancel this return?', input: 'Reason (required)', ok: 'Cancel return', okClass: 'danger' }); if (why) busy(vx, async () => { await api('POST', `/api/vat/returns/${vx.dataset.vx}/cancel`, { reason: why }); router(); }); }
   });

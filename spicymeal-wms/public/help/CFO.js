@@ -773,6 +773,26 @@ H("pay-alerts", "ACCOUNTANT CFO ADMIN", {
     ["From the records means something certain, like a late payment. Worth a look means unusual next to its own history, not wrong.","من السجلات تعني أمرًا مؤكدًا مثل دفعة متأخرة. ويستحق المراجعة تعني أمرًا غير معتاد مقارنة بتاريخه، وليس خطأ بالضرورة."]
   ],
 });
+H("suppliers-import", "CFO", {
+  title: ["Upload Suppliers","رفع الموردين"],
+  what: ["Only the accountant uploads suppliers. You can see the result in **Company & Suppliers**.","المحاسب وحده يرفع الموردين. يمكنك رؤية النتيجة في **الشركة والموردون**."],
+  steps: [
+    ["Open **Company & Suppliers** to see every supplier and their bank details.","افتح **الشركة والموردون** لرؤية كل الموردين وبياناتهم البنكية."]
+  ],
+  tips: [],
+});
+H("opening-balances", "CFO", {
+  title: ["Supplier Opening Balances","أرصدة الموردين الافتتاحية"],
+  what: ["The invoices you still owed when the books started, and how much of them is paid. Accounts keep this list.","الفواتير التي كانت مستحقة عليكم عند بدء الدفاتر، وما دُفع منها. تحتفظ الحسابات بهذه القائمة."],
+  steps: [
+    ["Read the tiles: owed at the start, paid since, and still to pay.","اقرأ البطاقات: المستحق عند البداية، والمدفوع منذ ذلك، والمتبقي."],
+    ["Open **Total per supplier** for the balance of each supplier.","افتح **الإجمالي لكل مورد** لرؤية رصيد كل مورد."],
+    ["Press **Excel** to download the list.","اضغط **إكسل** لتنزيل القائمة."]
+  ],
+  tips: [
+    ["These invoices are paid only through a payment request that you approve.","لا تُدفع هذه الفواتير إلا من طلب دفع توافق عليه."]
+  ],
+});
 H("supplier-accounts", "ACCOUNTANT CFO ADMIN", {
   title: ["Supplier Accounts","حسابات الموردين"],
   what: ["Every supplier with what we owe them, invoices still to check or to request, and what was paid this year.","كل مورد مع المستحق علينا له، والفواتير المتبقية للتدقيق أو للطلب، والمدفوع هذا العام."],
