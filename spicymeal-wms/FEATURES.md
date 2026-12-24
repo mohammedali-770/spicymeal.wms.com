@@ -40,6 +40,8 @@ Each person has their own login and sees only the applications and screens their
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.
+  The word after a number follows Arabic grammar (3 أصناف, 30 صنفًا), an English word with two meanings gets the right
+  Arabic on each screen, and the website, the phone app and the help guides use one name for each thing.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
