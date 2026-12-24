@@ -425,7 +425,7 @@ async function NewRequest(main, _p, query) {
         <td>${x.ready ? invBadge('MATCHED') : `<a href="#/invoices/${x.id}">${invBadge(x.invoice_no && !x.unpriced ? 'TO_CHECK' : 'INCOMPLETE')}</a>`}</td><td class="num"><b>${sar(x.total_h)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No open goods invoices for this supplier.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">Only checked invoices can be requested. Open an invoice to add its number and prices.</div></div>
     ${jobs.length ? `<div class="card"><div class="card-h"><h2>Maintenance bills (contractor)</h2></div><div class="tbl-wrap"><table class="t">
-      <thead><tr><th></th><th>Job</th><th>Invoice no.</th><th>Work</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
+      <thead><tr><th></th><th>${say('Job', 'أمر العمل')}</th><th>Invoice no.</th><th>Work</th><th>Status</th><th class="num">Amount SAR</th></tr></thead>
       <tbody>${jobs.map((j) => `<tr><td><input type="checkbox" class="pick" data-kind="j" value="${j.id}" data-amt="${j.cost_h || 0}" ${j.ready ? '' : 'disabled'}></td>
         <td><a href="#/maintenance/${j.id}">${esc(j.number)}</a><div class="muted">${j.done_at ? fmtDate(dayOf(j.done_at)) : ''}</div></td><td>${esc(j.invoice_no || '—')}${dup(j)}</td>
         <td>${esc(j.title)}<div class="muted">${esc(j.location_name)}</div></td><td><a href="#/maintenance/${j.id}">${billBadge(j.bill_state)}</a></td><td class="num"><b>${sar(j.cost_h)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
@@ -509,7 +509,7 @@ async function RequestDetail(main, { id }) {
         ${p.assets.map((a) => `<tr><td>${fmtDate(a.acquired_date)}</td><td><b>${esc(a.invoice_no || '—')}</b></td><td data-noi18n>${esc(a.code)} · ${esc(a.name)}</td><td>Equipment, VAT included</td><td class="num">${sar(a.amount_h)}</td></tr>`).join('')}
         ${p.returns.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td>Goods returned</td><td><span class="code">${esc(x.item_code)}</span> ${itemCell(x)} × <span data-noi18n>${x.quantity}</span></td><td></td><td class="num neg">−${sar(x.amount_h)}</td></tr>`).join('')}
       </tbody></table>
-      ${p.jobs.length ? `<h3 style="margin:18px 0 6px">Maintenance work</h3><table class="t compact"><thead><tr><th>Job</th><th>Work</th><th>Where</th><th>Done</th><th class="num">Amount</th></tr></thead><tbody>
+      ${p.jobs.length ? `<h3 style="margin:18px 0 6px">Maintenance work</h3><table class="t compact"><thead><tr><th>${say('Job', 'أمر العمل')}</th><th>Work</th><th>Where</th><th>Done</th><th class="num">Amount</th></tr></thead><tbody>
         ${p.jobs.map((j) => `<tr><td><b>${esc(j.number)}</b><div class="muted">Invoice ${esc(j.invoice_no || '—')}</div></td><td>${esc(j.title)}<div class="muted">${esc(j.category_label)}${j.work_note ? ` · ${esc(j.work_note)}` : ''}</div></td>
           <td>${esc(j.location_name)}${j.asset_name ? `<div class="muted">${esc(j.asset_name)}${j.asset_tag ? ` · ${esc(j.asset_tag)}` : ''}</div>` : ''}</td><td>${j.done_at ? fmtDate(dayOf(j.done_at)) : '—'}</td><td class="num">${sar(j.amount_h)}</td></tr>`).join('')}
       </tbody></table>` : ''}

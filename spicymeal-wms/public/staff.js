@@ -140,9 +140,9 @@ async function StaffImports(main) {
 // ───────────────────────── stage 2: staffing facts, workplaces, rules ─────────────────────────
 const SF_SCHED = { SCHEDULED: 'On the schedule', OFFICE: 'Not on branch schedules', LEAVE: 'On leave' };
 const SF_ROLE = { CASHIER: 'Cashier', SUPPORT: 'Support services', KITCHEN: 'Kitchen', DRIVER: 'Delivery driver', AGENT: 'Call center agent', SUPERVISOR: 'Supervisor', OFFICE: 'Office' };
-const SF_SHIFT = { DAY: 'Day', EVENING: 'Evening', FULL: 'Full day' };
+const SF_SHIFT = { DAY: say('Day', 'نهاري'), EVENING: 'Evening', FULL: 'Full day' };
 const SF_RELIEF = { NO: 'No, own shift only', YES: 'Yes, as relief', ONLY: 'Relief only (no fixed branch)' };
-const SF_NEVER = { D: 'Day', N: 'Evening' };
+const SF_NEVER = { D: say('Day', 'نهاري'), N: 'Evening' };
 const SF_DAY = { Sun: 'Sunday', Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday' };
 const SF_PATTERN = { TWO: 'Day and evening', EVENING: 'Evening only' };
 const SF_NEED = { cashier: 'Cashiers', support: 'Support services', kitchen: 'Kitchen', driver: 'Delivery drivers', agent: 'Call center agents' };

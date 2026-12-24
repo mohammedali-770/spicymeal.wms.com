@@ -953,7 +953,7 @@ function lifecycle(o) {
     ...(o.delivered_at ? [['Delivered (driver)', o.delivered_at]] : []), ['Received', o.received_at]];
   if (o.status === 'REJECTED') return `<div class="note bad"><b>Rejected</b> ${fmtTime(o.accepted_at)} — ${esc(o.reject_reason)}${o.accepted_by_name ? `<div>Rejected by <b data-noi18n>${esc(o.accepted_by_name)}</b>. <span>The department that rejected the order is responsible for it.</span></div>` : ''}</div>`;
   return `<div class="summary">${steps.map(([k, t]) => `<div><div class="k">${esc(k)}</div><div style="font-weight:600;color:${t ? 'var(--ink)' : 'var(--ink-3)'}">${t ? fmtTime(t) : 'Pending'}</div></div>`).join('')}
-    ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)} · stop ${o.sequence}</div></div>` : ''}</div>`;
+    ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)}${o.sequence ? ` · stop ${o.sequence}` : ''}</div></div>` : ''}</div>`;
 }
 
 // Which car carries each section of an order, and where it is.

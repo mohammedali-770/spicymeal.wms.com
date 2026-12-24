@@ -53,7 +53,7 @@ export default function PayDashboard() {
               </Stats>
               <T size="xs" muted>{`${t('This week')}: ${fmtDate(o.week.from)} – ${fmtDate(o.week.to)} · ${t('“Due” is what the periods falling due cost; “Paid” is the money recorded on those dates.')}`}</T>
               <Card title={t('Coming up')}>
-                <Stats>{d.upcoming.map((u) => <Stat key={u.days} value={sar(u.amount_h)} label={`${t('Next')} ${u.days} ${t('days (SAR)')} · ${u.count}`} />)}</Stats>
+                <Stats>{d.upcoming.map((u) => <Stat key={u.days} value={sar(u.amount_h)} label={`${t('Next##days')} ${u.days} ${t('days (SAR)')} · ${u.count}`} />)}</Stats>
               </Card>
               <FiguresCard title={t('Expected and actual')} rows={PR_EVA} a={d.range} b={d.previous} labels={[t('This period'), t('The period before')]} />
               <Card bodyStyle={{ gap: 4 }}>
