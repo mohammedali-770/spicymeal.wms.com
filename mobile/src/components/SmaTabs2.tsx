@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { SMA_PAY, SMA_POS_KINDS, SMA_TYPE, couponOff, posProgress, okPhone, smaN, smaName, smaSar, smaTime, smaWhen,
-  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
+  type SmaBanner, type SmaComp, type SmaCoupon, type SmaPos, type SmaLoyalty, type SmaPush, type SmaStaff, SMA_ROLE, type SmaHealth, type SmaSettings, SMA_HEALTH_STATE, SMA_HEALTH_PART, smaCode, type SmaReport } from '@/lib/sma-core';
 import { useSession } from '@/lib/session';
 import { space } from '@/lib/theme';
 
@@ -245,5 +245,34 @@ export function SmaHealthTab() {
       {d.incidents.map((i) => <Line key={i.id} label={`${smaCode(i.rule_code)}${i.order_number ? ` · ${i.order_number}` : ''}`} value={t(i.status === 'acknowledged' ? 'Someone is on it' : 'Open')} />)}
     </Card> : <Empty icon="checkmark-circle-outline" text={t('No order problems.')} />}
     <T size="xs" muted>{t('To act on a problem, open App Health on the website.')}</T>
+  </>;
+}
+
+export function SmaSettingsTab() {
+  const { t } = useSession();
+  const r = useQuery({ queryKey: ['sma', 'settings'], queryFn: () => api<SmaSettings>('GET', '/api/sma/settings') });
+  if (r.isPending) return <Loading />;
+  if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
+  const s = r.data.settings;
+  const on = (v: boolean) => t(v ? 'On' : 'Off');
+  const shown = (v: string | null, e: boolean) => (v ? `${v}${e ? '' : ` · ${t('Hidden')}`}` : '—');
+  return <>
+    <Card title={t('How customers pay')}>
+      <Line label={t('Card payment (Moyasar)')} value={on(s.online_payment_enabled)} />
+      <Line label={t('Cash payment')} value={on(s.cash_payment_enabled)} />
+      <Line label={t('Chosen first at checkout')} value={s.default_payment_method === 'online' ? t('Card') : s.default_payment_method === 'cash' ? t('Cash') : '—'} />
+      {s.payment_outage_mode_enabled ? <Line label={t('Card payment outage')} value={t('On')} /> : null}
+    </Card>
+    <Card title={t('Support contacts')}>
+      <Line label={t('Support phone')} value={shown(s.support_phone, s.support_phone_enabled)} />
+      <Line label={t('WhatsApp number')} value={shown(s.support_whatsapp, s.support_whatsapp_enabled)} />
+      <Line label={t('Support email')} value={shown(s.support_email, s.support_email_enabled)} />
+    </Card>
+    <Card title={t('Order limits')}>
+      <Line label={t('Open orders at once')} value={smaN(s.order_limit_open)} />
+      <Line label={t('Orders in an hour')} value={smaN(s.order_limit_per_hour)} />
+      <Line label={t('VAT')} value={`${s.vat_percentage}%`} />
+    </Card>
+    <T size="xs" muted>{t('To change these, open App Settings on the website.')}</T>
   </>;
 }

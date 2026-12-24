@@ -575,6 +575,13 @@ built in steps.
   `resolve_account_deletion_request`, logged as `sma.deletion_retry` / `sma.deletion_fail`. **Alert emails** switches
   the app's alert emails on or off and sets which alerts, the language, reminder times and recovery emails, through
   `operations_alert_settings_update` (logged as `sma.alert_email`). The app sends them to every app administrator.
+- **Step 7a, App settings:** `#/sma-settings` (`src/smasettings.js`). **How customers pay**: card and cash on or off,
+  the one chosen first, and the card-outage flag, through the app's `set_payment_settings`; card can be switched on only
+  when the app's Moyasar connection is switched on in live or test mode, and turning card on or off asks first.
+  **Support contacts** (phone, WhatsApp as +9665..., email, hours and a note in both languages, each shown only when
+  ticked), **order limits** (open orders and orders per hour, 1 to 100) and **VAT** (a change must be confirmed) are
+  saved to the app's settings row. Each save is logged (`sma.payments`, `sma.settings`) with before and after. Brand
+  colours and the admin browser bell are left out. The phone app shows the same read-only.
 - **Step 5, staff:** App Staff (`#/sma-staff`, `src/smastaff.js`). **Administrators and accountants** (the app's
   `admin_list_staff`, with whether each one's authenticator is confirmed): **Change role** (admin, accountant or back to
   customer, with a reason, through the app's `admin_set_user_role`, which keeps the last administrator) and **Confirm

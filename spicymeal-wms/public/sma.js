@@ -1175,3 +1175,66 @@ async function SmaHealth(main) {
       .then((ok) => { if (ok === true) { toast(tr('Saved in the app')); done(); } });
   }
 }
+
+// ───────────────────────── App settings (general)
+async function SmaSettings(main) {
+  const st = await smaReady(main, 'App Settings');
+  if (!st) return;
+  if (!st.can_edit) { main.innerHTML = head('App Settings') + smaNoEdit; return; }
+  const d = await GET('/api/sma/settings');
+  const s = d.settings, done = () => SmaSettings(main);
+  const opt = (v, l, cur) => `<option value="${v}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(tr(l))}</option>`;
+  const contact = (k, label, extra) => `<div class="form-grid">${smaField(label, `support_${k}`, s[`support_${k}`], extra)}
+    <div class="f" style="justify-content:end">${smaCheck('Show it in the app', `support_${k}_enabled`, s[`support_${k}_enabled`])}</div></div>`;
+  main.innerHTML = head('App Settings', 'How customers pay, the support contacts in the app, order limits and VAT')
+    + `<form class="card card-b" id="sma-pay-f"><h2>How customers pay</h2>
+      ${smaCheck('Card payment (Moyasar)', 'online_payment_enabled', s.online_payment_enabled)}
+      <p class="muted">${d.card_ready ? `${esc(tr('The card payment connection is ready'))} <span data-noi18n>(${esc(d.card_mode || '')})</span>.`
+        : esc(tr('The card payment connection is not switched on, so card payment cannot be switched on yet.'))}</p>
+      ${smaCheck('Cash payment', 'cash_payment_enabled', s.cash_payment_enabled)}
+      <div class="form-grid"><label class="f">Chosen first at checkout<select class="input" name="default_payment_method">
+        ${opt('', 'No default', s.default_payment_method)}${opt('online', 'Card', s.default_payment_method)}${opt('cash', 'Cash', s.default_payment_method)}</select></label></div>
+      ${smaCheck('Card payment outage (tells the team card payment is having problems)', 'payment_outage_mode_enabled', s.payment_outage_mode_enabled)}
+      <div class="row"><button class="btn primary" type="submit">Save how customers pay</button></div></form>
+    <form class="card card-b" id="sma-gen-f"><h2>Support contacts</h2>
+      <p class="muted">${esc(tr('Shown to customers on the app\'s help screen. Each one shows only when it is filled in and ticked.'))}</p>
+      ${contact('phone', 'Support phone', 'inputmode="tel" dir="ltr" maxlength="20"')}
+      ${contact('whatsapp', 'WhatsApp number', 'inputmode="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX"')}
+      ${contact('email', 'Support email', 'type="email" dir="ltr" maxlength="200"')}
+      <div class="form-grid">${smaField('Working hours (English)', 'support_hours_en', s.support_hours_en, 'maxlength="120" dir="ltr"')}
+        ${smaField('Working hours (Arabic)', 'support_hours_ar', s.support_hours_ar, 'maxlength="120" dir="rtl"')}
+        ${smaField('Note to customers (English)', 'support_desc_en', s.support_desc_en, 'maxlength="300" dir="ltr"')}
+        ${smaField('Note to customers (Arabic)', 'support_desc_ar', s.support_desc_ar, 'maxlength="300" dir="rtl"')}</div>
+      <h2>Order limits</h2>
+      <div class="form-grid">${smaField('Open orders one customer may have at once', 'order_limit_open', s.order_limit_open, 'required inputmode="numeric" type="number" min="1" max="100"')}
+        ${smaField('Orders one customer may place in an hour', 'order_limit_per_hour', s.order_limit_per_hour, 'required inputmode="numeric" type="number" min="1" max="100"')}</div>
+      <h2>VAT</h2>
+      <div class="form-grid">${smaField('VAT (%)', 'vat_percentage', s.vat_percentage, 'required inputmode="decimal"')}</div>
+      <div class="row"><button class="btn primary" type="submit">Save the settings</button></div></form>`;
+  const pf = $('#sma-pay-f', main);
+  const sync = () => { const cb = pf.online_payment_enabled; cb.disabled = !d.card_ready && !cb.checked; };
+  sync(); pf.online_payment_enabled.onchange = sync;
+  pf.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('[type=submit]', pf), async () => {
+      const v = smaValues(pf);
+      if (v.online_payment_enabled !== s.online_payment_enabled && !await modal({
+        title: tr(v.online_payment_enabled ? 'Switch card payment on?' : 'Switch card payment off?'),
+        body: `<p>${esc(tr(v.online_payment_enabled ? 'Customers can pay by card in the app at once.' : 'Customers can no longer pay by card in the app. Orders already paid are not affected.'))}</p>`,
+        ok: v.online_payment_enabled ? 'Switch on' : 'Switch off', okClass: 'danger' })) return;
+      await api('PUT', '/api/sma/settings/payments', v); toast(tr('Saved in the app')); done();
+    });
+  };
+  const gf = $('#sma-gen-f', main);
+  gf.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('[type=submit]', gf), async () => {
+      const v = smaValues(gf);
+      if (Number(v.vat_percentage) !== Number(s.vat_percentage)) {
+        if (!await modal({ title: tr('Change VAT?'), body: `<p>${esc(tr('Changing VAT changes the price of every new order in the app.'))}</p>`, ok: 'Change VAT', okClass: 'danger' })) return;
+        v.confirm_vat = true;
+      }
+      await api('PUT', '/api/sma/settings', v); toast(tr('Saved in the app')); done();
+    });
+  };
+}

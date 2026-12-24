@@ -281,7 +281,8 @@
    ["#/sma-push", "App Notifications", "bell"],
    ["#/sma-loyalty", "App Loyalty", "star"],
    ["#/sma-staff", "App Staff", "users"],
-   ["#/sma-health", "App Health", "check"]
+   ["#/sma-health", "App Health", "check"],
+   ["#/sma-settings", "App Settings", "gear"]
   ]
  },
  "apps": [
@@ -530,7 +531,8 @@
     "sma-push",
     "sma-loyalty",
     "sma-staff",
-    "sma-health"
+    "sma-health",
+    "sma-settings"
    ]
   },
   {
@@ -566,6 +568,7 @@
   "App POS Link": "ربط التطبيق بالكاشير",
   "App Promo Codes": "رموز الخصم في التطبيق",
   "App Sales Report": "تقرير مبيعات التطبيق",
+  "App Settings": "إعدادات التطبيق",
   "App Staff": "موظفو التطبيق",
   "Applications": "التطبيقات",
   "Asset Register": "سجل الأصول",

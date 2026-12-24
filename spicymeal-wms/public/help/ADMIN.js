@@ -1416,6 +1416,18 @@ H("sma-staff", "ADMIN", {
     ["The ERP account's own role cannot be changed here. Passwords are never kept in the ERP's change log.","لا يمكن تغيير دور حساب النظام نفسه هنا. ولا تُحفظ كلمات المرور في سجل تغييرات النظام."]
   ],
 });
+H("sma-settings", "ADMIN", {
+  title: ["App Settings","إعدادات التطبيق"],
+  what: ["The customer app's general settings: how customers pay, the support contacts shown in the app, order limits per customer, and VAT.","إعدادات تطبيق العملاء العامة: طرق الدفع، وأرقام الدعم الظاهرة في التطبيق، وحدود الطلبات لكل عميل، والضريبة."],
+  steps: [
+    ["Under **How customers pay**, tick card and cash, choose which is picked first, then **Save how customers pay**. Card can be switched on only when the card payment connection (Moyasar) is switched on.","في **طرق الدفع** حدّد البطاقة والنقد واختر المختار أولًا، ثم **حفظ طرق الدفع**. لا يمكن تشغيل البطاقة إلا إذا كان ربط الدفع بالبطاقة (ميسر) مفعّلًا."],
+    ["Fill in the support phone, WhatsApp and email, and tick **Show it in the app** for each one customers should see.","عبّئ هاتف الدعم وواتساب والبريد، وحدّد **إظهاره في التطبيق** لكل ما يجب أن يراه العملاء."],
+    ["Set the order limits and VAT, then **Save the settings**. A VAT change asks you to confirm first.","اضبط حدود الطلبات والضريبة، ثم **حفظ الإعدادات**. تغيير الضريبة يطلب التأكيد أولًا."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."]
+  ],
+});
 H("sma-health", "ADMIN", {
   title: ["App Health","صحة التطبيق"],
   what: ["Is the customer app working? The app's own health check, what needs attention, order problems and open alerts, on one screen.","هل يعمل تطبيق العملاء؟ فحص التطبيق نفسه، وما يحتاج انتباهًا، ومشكلات الطلبات، والتنبيهات المفتوحة، في شاشة واحدة."],
