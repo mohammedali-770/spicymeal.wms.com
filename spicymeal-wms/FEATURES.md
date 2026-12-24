@@ -144,6 +144,15 @@ Each person has their own login and sees only the applications and screens their
   - The company WhatsApp number sends for both, or the warehouse and the factory each have their own. It needs a WhatsApp
     Business account and an approved template, and has its own switch on the WhatsApp screen. Until then the manager sends
     the same text from their own phone, and enters the price from there.
+- **Supplier score.** Every supplier gets a score out of 100 from what is already recorded; nobody types anything for it.
+  It starts at 100 and loses up to 40 points for purchase orders whose first delivery came after the expected date (or
+  has not come once that date has passed; an order due today is not judged until the day is over), up to 25 for order lines not delivered in full, up to 20 for delivered lines charged above the agreed
+  price (the quotation's price when the order came from a quotation, otherwise the order's price), and up to 15 for goods
+  returned (all 15 at 5% of the units received). It covers the last 180 days and appears once there are at least three
+  orders and deliveries to judge. Shown in **Item Suppliers → Supplier scores** (with a Details pop-up listing the orders,
+  price differences and returns behind it), beside the supplier when asking for a quotation and comparing prices, and in
+  **Supplier Accounts**. A warehouse or factory manager sees the score from their own department's orders only; accounts,
+  the CFO and the administrator see all of them.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
   another. A repeated invoice number for the same supplier is stopped unless a reason is given.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
