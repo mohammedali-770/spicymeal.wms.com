@@ -171,6 +171,28 @@ H("instagram", "MARKETING ADMIN", {
     ["Record an offer only when it really ran; a holiday in the same days also changes sales.","سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]
   ],
 });
+H("menu-screens", "MARKETING ADMIN", {
+  title: ["Menu Screens","شاشات القائمة"],
+  what: ["The TV screens in the branches: what each one plays, when, and whether the TV is working. A TV picks up a change within a few minutes, and goes on playing when the internet is down.","شاشات التلفاز في الفروع: ما تعرضه كل شاشة ومتى، وهل يعمل التلفاز. يلتقط التلفاز التغيير خلال دقائق قليلة، ويستمر في العرض عند انقطاع الإنترنت."],
+  steps: [
+    ["Press **Add screens** and choose the branches: each branch gets screen 1 and screen 2.","اضغط **إضافة شاشات** واختر الفروع: يحصل كل فرع على الشاشة 1 والشاشة 2.","#ms-add"],
+    ["Under **Pictures & videos**, upload the menu pictures and videos. A PDF becomes one picture for each page, and **New text slide** makes a slide from words.","في **الصور والفيديوهات** ارفع صور القائمة والفيديوهات. ملف PDF يصبح صورة لكل صفحة، و**شريحة نصية جديدة** تصنع شريحة من كلمات."],
+    ["Under **Playlists**, press **New playlist** and put the pictures and videos in order. **Use as default** makes it play on every screen that has no playlist of its own.","في **قوائم العرض** اضغط **قائمة عرض جديدة** ورتّب الصور والفيديوهات. زر **اجعلها الافتراضية** يعرضها على كل شاشة ليست لها قائمة."],
+    ["Under **Screens**, give the playlist to the screens: **One playlist for many screens**, or **Edit** on one screen.","في **الشاشات** أعطِ القائمة للشاشات: **قائمة عرض واحدة لعدة شاشات**، أو **تعديل** لشاشة واحدة.","#ms-many"],
+    ["To connect a TV, install the First Taste Co app on it and open it. The TV shows a code of 8 digits: press **Link a TV** on its screen here and type the code. A code works for 15 minutes.","لربط تلفاز، ثبّت عليه تطبيق First Taste Co وافتحه. يُظهر التلفاز رمزًا من 8 أرقام: اضغط **ربط تلفاز** عند شاشته هنا واكتب الرمز. الرمز صالح لمدة 15 دقيقة."],
+    ["For another playlist at some hours, for example breakfast, press **Add a time slot**. For an offer on many screens for some days, make a campaign under **Campaigns**. Under **Groups**, put screens together to choose them with one click.","لعرض قائمة أخرى في ساعات معينة، مثل الفطور، اضغط **إضافة فترة زمنية**. ولعرض على شاشات كثيرة لعدة أيام، أنشئ حملة في **الحملات**. وفي **المجموعات** اجمع الشاشات لتختارها بضغطة واحدة.","#ms-slot"],
+    ["**Closed hours** make a screen black every day while the branch is shut, and it is not reported as offline.","**ساعات الإغلاق** تجعل الشاشة سوداء كل يوم أثناء إغلاق الفرع، ولا تُسجَّل كغير متصلة.","#ms-closed"],
+    ["**Urgent message** shows a text, a picture or a playlist ahead of everything else, for the time you choose. **Stop now** takes it away sooner.","**رسالة عاجلة** تعرض نصًا أو صورة أو قائمة عرض قبل أي شيء آخر، للمدة التي تختارها. زر **إيقاف الآن** يزيلها قبل ذلك.","#ms-urgent"],
+    ["When a screen shows **Offline** or **Needs a look**, press **Details**: you see what the TV last reported, and **Remote control** can take a picture of the screen or start the player again.","عندما تظهر الشاشة **غير متصلة** أو **تحتاج نظرة**، اضغط **التفاصيل**: ترى آخر ما أرسله التلفاز، ومن **التحكم عن بُعد** يمكنك التقاط صورة للشاشة أو إعادة تشغيل العرض."],
+    ["**Play log** says what the screens showed, how many times and for how long. Use it to check that an offer really ran.","**سجل العرض** يبيّن ما عرضته الشاشات، وكم مرة، ولأي مدة. استخدمه للتأكد من أن العرض ظهر فعلًا."]
+  ],
+  tips: [
+    ["What plays first: closed hours, then an urgent message, a campaign, a time slot, the usual playlist, and last the default playlist.","ترتيب الأولوية: ساعات الإغلاق، ثم الرسالة العاجلة، ثم الحملة، ثم الفترة الزمنية، ثم قائمة العرض المعتادة، وأخيرًا القائمة الافتراضية."],
+    ["A TV that is switched off shows as offline too. Set the closed hours so that you hear only about real problems.","التلفاز المطفأ يظهر غير متصل أيضًا. حدّد ساعات الإغلاق حتى تصلك المشاكل الحقيقية فقط."],
+    ["Moving a TV to another screen, or replacing it: press **Unlink TV**, then link it again with the new code.","عند نقل تلفاز إلى شاشة أخرى أو استبداله: اضغط **فك ربط التلفاز** ثم اربطه من جديد بالرمز الجديد."],
+    ["The pictures and videos of the menu are the size of the TV: 1920 × 1080, or 1080 × 1920 for a screen standing up.","اجعل صور القائمة وفيديوهاتها بمقاس التلفاز: 1920 × 1080، أو 1080 × 1920 لشاشة واقفة."]
+  ],
+});
 H("hr/requests", "*", {
   title: ["Requests","الطلبات"],
   what: ["Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.","الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا."],

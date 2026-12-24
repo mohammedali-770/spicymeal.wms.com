@@ -335,6 +335,23 @@ H('orders/:id', 'ACCOUNTANT CFO', {
   ],
 });
 
+H('menu-screens', 'BRANCH', {
+  title: ['Menu Screens', 'شاشات القائمة'],
+  what: ['The TV screens in your branch: what each one plays now, and whether it is on. You only look here; marketing chooses what they play.', 'شاشات التلفاز في فرعك: ما تعرضه كل شاشة الآن، وهل تعمل. هنا للاطلاع فقط، والتسويق هو من يختار ما تعرضه.'],
+  steps: [
+    ['When a screen goes offline you get a notification. Look at the TV first: is it switched on?', 'عندما تنقطع شاشة يصلك إشعار. انظر إلى التلفاز أولًا: هل هو مشغّل؟'],
+    ['If the TV is on but does not play the menu, open the **First Taste Co** app on it. It goes on by itself.', 'إذا كان التلفاز يعمل ولا يعرض القائمة، افتح عليه تطبيق **First Taste Co**. يبدأ العرض من نفسه.'],
+    ['Check that the TV is connected to the branch internet, in the settings of the TV.', 'تأكد من اتصال التلفاز بإنترنت الفرع من إعدادات التلفاز.'],
+    ['If the TV shows a code of 8 digits, it is no longer linked. Send the code to marketing in **Messages & requests**: they link it. A code works for 15 minutes, then a new one shows.', 'إذا أظهر التلفاز رمزًا من 8 أرقام فهو لم يعد مربوطًا. أرسل الرمز إلى التسويق في **الرسائل والطلبات** ليربطوه. الرمز صالح لمدة 15 دقيقة ثم يظهر رمز جديد.'],
+    ['If it still shows **Offline** after 15 minutes, tell marketing which screen it is.', 'إذا بقيت الشاشة **غير متصلة** بعد 15 دقيقة، أخبر التسويق برقم الشاشة.'],
+  ],
+  tips: [
+    ['Without internet the TV goes on playing the last menu it has. It only gets changes when the internet is back.', 'بدون إنترنت يستمر التلفاز في عرض آخر قائمة لديه، ولا تصله التغييرات إلا بعد عودة الإنترنت.'],
+    ['In **closed hours** the screen is black on purpose.', 'في **ساعات الإغلاق** تكون الشاشة سوداء عن قصد.'],
+    ['A wrong price or picture on a screen: tell marketing, it cannot be changed from the branch.', 'إذا ظهر سعر خاطئ أو صورة خاطئة على الشاشة فأخبر التسويق، فلا يمكن تغييرها من الفرع.'],
+  ],
+});
+
 H('receiving', 'BRANCH', {
   title: ['Receiving', 'الاستلام'],
   what: [

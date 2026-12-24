@@ -27,7 +27,7 @@ export default function Times() {
       <TopBar title={t('Times')} icon="time-outline" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={os.wrap}>
         <PageHead title={t('Times')} sub={s ? `${s.branch_name} · ${t('Screen')} ${s.slot}${s.name ? ` · ${s.name}` : ''}` : undefined} icon="time-outline" />
-        <Note tone="info">{t('In a time slot the screen plays another playlist, for example breakfast in the morning or an offer on the weekend. Outside every time slot it plays its usual playlist. When two time slots meet, the one added last wins.')}</Note>
+        <Note tone="info">{t('In a time slot the screen plays another playlist, for example breakfast in the morning or an offer on the weekend. Outside every time slot it plays its usual playlist. When two time slots meet, the one added last wins. A campaign that reaches this screen plays ahead of its time slots.')}</Note>
         <Button label={t('Add a time slot')} icon="add" onPress={() => router.push({ pathname: '/msc/assign', params: { mode: 'slot', screen: id } })} />
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : r.data.slots.length ? r.data.slots.map((x) => (
           <Card key={x.id} title={x.playlist_name} bodyStyle={{ gap: 4 }}>

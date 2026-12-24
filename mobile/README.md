@@ -232,8 +232,13 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   from the app. Offers are recorded on `/mkt/offer`.
 - **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
-  one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
-  videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
+  one playlist for many screens, a time slot or closed hours (`/msc/assign`), playlists in order (`/msc/playlist`), and
+  pictures and videos uploaded from the phone in the server's 3 MB parts. **Link a TV** takes the 8 digits the TV shows;
+  a linked TV has its details and the remote control on `/msc/tv` (while a request is open the page looks again every 6
+  seconds). An **urgent message** is sent from `/msc/urgent` and shows above the screens until it ends or is stopped.
+  Campaigns and groups are tabs (`components/MscPlan.tsx`) with their pages `/msc/campaign` and `/msc/group`; the **play
+  log** is a tab too (`components/MscPlays.tsx`), and a line opens to where or what was shown. Only on the website: the
+  Excel file of the play log, text slides, PDF pages and the **Look** preview. The TVs run this app in TV mode (`/tv`).
   Each screen shows how it is doing (online, needs a look with the reason, offline with when it was last seen, in sync
   or update pending) and the tiles count them, with why it plays what it plays now (an urgent message, a campaign, a time
   slot, the default playlist; `msNow()`), its campaigns and its closed hours. A branch account opens `/msc/mine` instead: its own screens, to look at

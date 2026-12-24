@@ -30,7 +30,7 @@ export function DateTimeField({ mode, value, onChange, min, label }: { mode: 'da
     onChange: (e, d) => { if (e.type === 'set' && d) onChange(fromDate(mode, d)); } });
   return (
     <Pressable onPress={open} style={s.pill} accessibilityRole="button" accessibilityLabel={label}>
-      <T weight="600">{mode === 'date' ? fmtDate(value) : value}</T>
+      <T weight="600">{(mode === 'date' ? fmtDate(value) : value) || '—'}</T>
     </Pressable>
   );
 }
