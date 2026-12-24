@@ -335,6 +335,7 @@ async function InvoiceDetail(main, { id }) {
     ${r.notes ? `<div class="note">Receiving note: ${esc(r.notes)}</div>` : ''}
     ${sameNumber(r.same_number)}
     ${poMatchCard(r.po_match)}
+    <div id="iai-out"></div>
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Code</th><th>Item</th><th>Unit</th><th class="num">Qty received</th><th class="num">Unit price</th><th class="num">Amount</th><th class="num">Cost price</th></tr></thead>
       <tbody>${r.lines.map((l) => `<tr data-item="${l.item_id}" data-q="${l.quantity}"><td class="code">${esc(l.item_code)}</td><td>${itemCell(l)}</td><td class="muted">${esc(l.unit || '')}</td><td class="num"><b>${l.quantity}</b></td>
@@ -343,7 +344,7 @@ async function InvoiceDetail(main, { id }) {
         <td class="num muted">${sar(l.standard_cost_h)}${l.standard_cost_h != null && l.unit_cost_h != null && Math.abs(l.unit_cost_h - l.standard_cost_h) > l.standard_cost_h * 0.05 ? ' <span class="badge b-REORDER" title="More than 5% from cost price">≠</span>' : ''}</td></tr>`).join('')}</tbody>
       </table></div></div>
     ${isAcc() ? `<div class="actionbar"><div class="grow" id="isum">${r.request_status ? `In ${esc(r.request_number)} — ${r.request_status === 'PAID' ? 'paid' : 'cancel or reject that request to change it'}` : r.matched_at ? 'Checked. Remove the check to edit.' : 'Enter the invoice number and every unit price, save, then mark as checked.'}</div>
-      ${editable ? '<button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
+      ${editable ? '<button class="btn" id="iai" hidden>Read the supplier invoice (AI)</button><button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
       ${r.matched_at && !r.request_status ? '<button class="btn" id="iuncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=' + r.supplier_id + '">Add to payment request</a>' : ''}</div>` : ''}
   </div>`;
   if (!editable) {
@@ -372,6 +373,32 @@ async function InvoiceDetail(main, { id }) {
     state.dirty = false;
   };
   $('#isave', main).onclick = (e) => busy(e.target, async () => { await save(); toast('Saved'); router(); });
+  // With AI on, Claude reads the supplier's invoice (photo or PDF): the invoice number and each unit price are filled in
+  // for the accountant to check, and differences with what was received are listed. Nothing is saved until Save.
+  const aiBtn = $('#iai', main);
+  aiAvail().then((a) => { if (a.receipts && aiBtn.isConnected) aiBtn.hidden = false; });
+  aiBtn.onclick = () => busy(aiBtn, async () => {
+    const f = await aiPickFile();
+    if (!f) return;
+    const x = await api('POST', `/api/ai/read/invoice/${r.id}`, { data: f.data });
+    if (x.invoice_no) $('#invno', main).value = x.invoice_no;
+    for (const pr of x.prices) {
+      const tr = $(`tbody tr[data-item="${pr.item_id}"]`, main);
+      if (!tr) continue;
+      const inp = $('input.money', tr);
+      if (pr.unit_price !== '') { inp.value = pr.unit_price; inp.classList.add('ai-filled'); }
+    }
+    state.dirty = true; read();
+    const ours = r.lines.reduce((t, l) => t + (parseSar($(`tbody tr[data-item="${l.item_id}"] input.money`, main).value) || 0) * l.quantity, 0) / 100;
+    const notes = [];
+    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${esc(l.item_name)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
+    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${esc(m.item_name)}</span>: <span>not found on the invoice</span></li>`);
+    for (const e of x.extra) notes.push(`<li><span>On the invoice but not received</span>: <span data-noi18n>${esc(e.description)}${e.quantity != null ? ` × ${e.quantity}` : ''}${e.unit_price != null ? ` @ ${e.unit_price.toFixed(2)}` : ''}</span></li>`);
+    if (x.total_before_vat != null && Math.abs(x.total_before_vat - ours) > 0.05) notes.push(`<li><span>Invoice total before VAT</span> <b data-noi18n>${x.total_before_vat.toFixed(2)}</b>, <span>this receipt</span> <b data-noi18n>${ours.toFixed(2)}</b></li>`);
+    $('#iai-out', main).innerHTML = `<div class="note"><b>Filled by AI from the supplier invoice. Check every price before you save.</b>
+      ${x.supplier_name ? `<div class="muted"><span>Supplier on the invoice</span>: <span data-noi18n>${esc(x.supplier_name)}</span>${x.date ? ` · <span data-noi18n>${fmtDate(x.date)}</span>` : ''}</div>` : ''}
+      ${notes.length ? `<ul class="brief-list warn">${notes.join('')}</ul>` : '<div>The invoice matches what was received.</div>'}${aiDoubts(x.doubts)}</div>`;
+  });
   $('#icheck', main).onclick = async (e) => {
     const diff = r.po_match && r.po_match.issues;
     const note = await formModal({ title: 'Mark invoice as checked', ok: 'Mark as checked', note: diff ? '<p class="neg">This invoice differs from the purchase order. Say why it is accepted.</p>' : '<p>Confirm the supplier invoice matches the quantities received and the prices entered.</p>',

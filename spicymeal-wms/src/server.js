@@ -71,6 +71,11 @@ const SMAA = require('./smaadmin');
 const SME = require('./smaedit');
 const MFA = require('./mfa');
 const POSR = require('./posreport');
+const AI = require('./ai');
+const AIB = require('./aibrief');
+const AIR = require('./aireceipt');
+const AIM = require('./aimail');
+const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const GOV = require('./gov');
 
@@ -684,6 +689,17 @@ route('POST', '/api/drivers/rebuild', [ADM], ({ db, user, body }) => {
   if (!src) throw new S.AppError(409, 'LazyWait is not connected yet. The administrator connects it in Settings.');
   return DC.startRebuild(db, user, body);   // worked through by the every-minute job, one day at a time
 });
+// Claude (AI): the administrator's settings and usage, and the daily business brief (administrator and CFO)
+route('GET', '/api/ai', [ADM], ({ db, user }) => AI.getStatus(db, user));
+route('PUT', '/api/ai', [ADM], ({ db, user, body }) => AI.setSettings(db, user, body));
+route('GET', '/api/ai/brief', [ADM, CFO], ({ db, user, query }) => AIB.get(db, user, query));
+route('POST', '/api/ai/brief/write', [ADM], ({ db, user }) => AIB.writeNow(db, user));
+route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
+route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
+route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
+route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
+route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
+route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
 const SI_SEE = [CFO, ADM];
 const siJob = new WeakMap();   // per database: a manual sync running in the background
@@ -1220,9 +1236,11 @@ function createServer({ dbFile, timers = true }) {
       console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
     } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
   };
+  // the daily business brief (Claude), once the hour set on the AI screen has passed; does nothing while AI is off
+  const briefTick = async () => { try { return await AIB.runDue(db); } catch (e) { console.error('Daily brief check failed:', e.message); return null; } };
   if (timers) {
     tick();
-    const timer = setInterval(() => { tick(); changes += 1; }, 3600e3);
+    const timer = setInterval(() => { tick(); changes += 1; briefTick(); }, 3600e3);
     timer.unref();
     const minuteTimer = setInterval(minute, 60e3);
     minuteTimer.unref();
@@ -1232,7 +1250,7 @@ function createServer({ dbFile, timers = true }) {
     const secret = process.env.CRON_SECRET;
     const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!secret || given.length !== secret.length || !require('node:crypto').timingSafeEqual(Buffer.from(given), Buffer.from(secret))) throw new S.AppError(401, 'Not allowed');
-    if (params.job === 'hourly') { tick(); changes += 1; return { ok: true, job: 'hourly' }; }
+    if (params.job === 'hourly') { tick(); changes += 1; if (await briefTick()) changes += 1; return { ok: true, job: 'hourly' }; }
     if (params.job === 'minute') { await minute(); return { ok: true, job: 'minute' }; }
     throw new S.AppError(404, 'Not found');
   });
