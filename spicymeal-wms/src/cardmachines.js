@@ -8,7 +8,8 @@
 //   • A settlement belongs to the business day it was made on (04:00 to 04:00, as LazyWait counts days): shifts settle after midnight.
 //   • Some machines are Hala's. Hala gives a statement of payments, not settlements, each after its fee. Per machine the payments are
 //     summed into two rows a date (before and after 04:00) and the fee is added back, since the cashiers enter what the customer paid.
-//     Card digits, references and the transfers to the bank are not kept.
+//     Card digits and references of payments are not kept. Hala holds the money until someone transfers it to our bank, so those transfers
+//     (card_payouts) and the balance left at Hala are kept for the Money Received page (moneyin.js).
 //   • Nothing is booked from here. It only shows where the bank and the tills do not say the same.
 const S = require('./services');
 const GL = require('./ledger');
@@ -98,7 +99,7 @@ function readReport(rows) {
     if (!seen.has(key)) seen.set(key, new Set());
     if (seen.get(key).has(line)) return;
     seen.get(key).add(line);
-    const s = out.get(key) || { terminal_no: terminal, provider: 'ANB', settled_at, business_date: closedDay(settled_at), stan, agreed: 1, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
+    const s = out.get(key) || { terminal_no: terminal, provider: 'ANB', settled_at, business_date: closedDay(settled_at), stan, agreed: 1, received_h: null, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
     for (const k of MONEY) s[k] += v[k];
     if (/not/i.test(String(cell('status') ?? '')) || v.m_net_h !== v.b_net_h) s.agreed = 0;
     out.set(key, s);
@@ -119,9 +120,9 @@ function readHala(rows) {
   const at = rows.slice(0, 20).findIndex((r) => Array.isArray(r) && ['trxdate', 'trxreference', 'credit', 'debit', 'trxdescription'].every((h) => r.map(norm).includes(h)));
   if (at < 0) return null;
   const heads = rows[at].map(norm), col = (h) => heads.indexOf(h);
-  const [cAt, cRef, cIn, cOut, cText] = ['trxdate', 'trxreference', 'credit', 'debit', 'trxdescription'].map(col);
-  const out = new Map(), problems = [], refs = new Set(), info = { payments: 0, received_h: 0, other_cards: 0, left_out: 0, left_out_h: 0 };
-  let last = '', first = '';
+  const [cAt, cRef, cIn, cOut, cText, cBalance] = ['trxdate', 'trxreference', 'credit', 'debit', 'trxdescription', 'balance'].map(col);
+  const out = new Map(), problems = [], payouts = [], refs = new Set(), info = { payments: 0, received_h: 0, other_cards: 0, left_out: 0, left_out_h: 0 };
+  let last = '', first = '', balance_h = null;
   rows.slice(at + 1).forEach((r, i) => {
     if (!Array.isArray(r) || r.every((c) => c === '' || c == null)) return;
     const where = `Row ${at + i + 2}`, [d, t] = String(r[cAt] ?? '').trim().split(/[ T]+/), day = dayOf(d), time = timeOf(String(t ?? '').slice(0, 8));
@@ -137,17 +138,25 @@ function readHala(rows) {
     refs.add(ref);
     const when = `${day} ${time}`;
     if (!first || when < first) first = when;
-    if (when > last) last = when;
+    if (when >= last) {
+      last = when;
+      const left = cBalance < 0 ? '' : String(r[cBalance] ?? '').replace(/,/g, '').trim();
+      balance_h = left !== '' && Number.isFinite(Number(left)) ? Math.round(Number(left) * 100) : null;
+    }
     const text = String(r[cText] ?? ''), terminal = /\bTerminal\s+([A-Za-z0-9-]{3,30})\b/i.exec(text)?.[1];
-    if (!terminal) { info.left_out++; info.left_out_h += amount.in - amount.out; return; }   // a transfer: not a sale
+    if (!terminal) {      // not a sale
+      info.left_out++; info.left_out_h += amount.in - amount.out;
+      if (amount.out && /transfer|تحويل/i.test(text)) payouts.push({ paid_at: when, ref: ref.slice(0, 40), amount_h: amount.out });
+      return;
+    }
     const mada = /\bmada\b/i.test(text), gross = (h) => (mada ? beforeFee(h) : h);
     if (!mada) info.other_cards++;
     info.payments++; info.received_h += amount.in - amount.out;
     const settled_at = `${day} ${time < '04:00:00' ? '03:59:59' : '23:59:59'}`, key = `${terminal}|${settled_at}`;
-    const s = out.get(key) || { terminal_no: terminal, provider: 'HALA', settled_at, business_date: closedDay(settled_at), stan: '', agreed: 1, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
+    const s = out.get(key) || { terminal_no: terminal, provider: 'HALA', settled_at, business_date: closedDay(settled_at), stan: '', agreed: 1, received_h: 0, ...Object.fromEntries(MONEY.map((k) => [k, 0])) };
     if (amount.in) { s.b_sales_n++; s.b_sales_h += gross(amount.in); }
     if (amount.out) { s.b_refund_n++; s.b_refund_h += gross(amount.out); }
-    s.b_net_h = s.b_sales_h - s.b_refund_h;
+    s.b_net_h = s.b_sales_h - s.b_refund_h; s.received_h += amount.in - amount.out;
     for (const k of ['sales_n', 'sales_h', 'refund_n', 'refund_h', 'net_h']) s[`m_${k}`] = s[`b_${k}`];
     out.set(key, s);
   });
@@ -155,15 +164,15 @@ function readHala(rows) {
   if (!list.length && !problems.length) throw bad('There is nothing to import in this file');
   // the statement starts at midnight of its first day, whenever that day's first payment was
   if (first) first = `${first.slice(0, 10)} 00:00:00`;
-  return { provider: 'HALA', list, problems, first, last, info: { ...info, fee_h: list.reduce((t, s) => t + s.b_net_h, 0) - info.received_h } };
+  return { provider: 'HALA', list, problems, first, last, payouts, balance_h, info: { ...info, fee_h: list.reduce((t, s) => t + s.b_net_h, 0) - info.received_h } };
 }
 
-const FIELDS = ['terminal_no', 'provider', 'settled_at', 'stan', 'business_date', ...MONEY, 'agreed'];
+const FIELDS = ['terminal_no', 'provider', 'settled_at', 'stan', 'business_date', ...MONEY, 'agreed', 'received_h'];
 /** Upload. Without confirm: what the file holds and what it would change. With confirm: true, saved. */
 function importReport(db, user, body = {}) {
   only(user);
   return db.tx(() => {
-    const { provider, list, problems, first, last, info } = readHala(body.rows) || readReport(body.rows);
+    const { provider, list, problems, first, last, info, payouts = [], balance_h = null } = readHala(body.rows) || readReport(body.rows);
     const old = new Map(db.prepare('SELECT * FROM card_settlements WHERE settled_at BETWEEN ? AND ?').all(list[0]?.settled_at || '', list[list.length - 1]?.settled_at || '').map((r) => [`${r.terminal_no}|${r.settled_at}|${r.stan}`, r]));
     const known = new Set(terminals(db).map((t) => t.terminal_no));
     const fresh = [], changed = [];
@@ -171,22 +180,24 @@ function importReport(db, user, body = {}) {
       const o = old.get(`${s.terminal_no}|${s.settled_at}|${s.stan}`);
       if (!o) fresh.push(s);
       else if (provider === 'HALA' && o.b_sales_n > s.b_sales_n) continue;     // a statement taken before the day was over does not undo a fuller one
-      else if (FIELDS.some((k) => o[k] !== s[k])) changed.push(s);
+      else if (FIELDS.some((k) => (o[k] ?? null) !== s[k])) changed.push(s);
     }
     const machines = [...new Set(list.map((s) => s.terminal_no))];
     const summary = { provider, info: info || null, settlements: list.length, machines: machines.length, new_machines: machines.filter((t) => !known.has(t)), first: first || null, last: last || null,
       bank_h: list.reduce((t, s) => t + s.b_net_h, 0), disagreed: list.filter((s) => !s.agreed).length, added: fresh.length, changed: changed.length, same: list.length - fresh.length - changed.length, problems };
     if (body.confirm !== true) return { saved: false, summary };
     if (problems.length) throw bad(`The file has ${problems.length} problem(s). Fix the file and try again: ${problems.slice(0, 3).join('; ')}`);
-    const impId = Number(db.prepare('INSERT INTO card_imports (provider, file_name, first_at, last_at, settlement_count, added_count, changed_count, imported_by, imported_at) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(provider, str(body.file_name, 200) || 'Card machine report', first, last, list.length, fresh.length, changed.length, user.id, now()).lastInsertRowid);
+    const impId = Number(db.prepare('INSERT INTO card_imports (provider, file_name, first_at, last_at, settlement_count, added_count, changed_count, imported_by, imported_at, balance_h) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(provider, str(body.file_name, 200) || 'Card machine report', first, last, list.length, fresh.length, changed.length, user.id, now(), balance_h).lastInsertRowid);
     const save = [...fresh, ...changed];
     for (let i = 0; i < save.length; i += 100) {      // a month is some 1,600 settlements: written a hundred at a time
       const part = save.slice(i, i + 100);
       db.prepare(`INSERT INTO card_settlements (${FIELDS.join(', ')}, import_id) VALUES ${part.map(() => `(${FIELDS.map(() => '?').join(',')},?)`).join(',')}
-        ON CONFLICT(terminal_no, settled_at, stan) DO UPDATE SET ${['provider', 'business_date', ...MONEY, 'agreed', 'import_id'].map((c) => `${c}=excluded.${c}`).join(', ')}`)
+        ON CONFLICT(terminal_no, settled_at, stan) DO UPDATE SET ${['provider', 'business_date', ...MONEY, 'agreed', 'received_h', 'import_id'].map((c) => `${c}=excluded.${c}`).join(', ')}`)
         .run(...part.flatMap((s) => [...FIELDS.map((k) => s[k]), impId]));
     }
+    const sent = db.prepare('INSERT INTO card_payouts (provider, paid_at, ref, amount_h, import_id) VALUES (?,?,?,?,?) ON CONFLICT(provider, paid_at, ref, amount_h) DO NOTHING');
+    for (const p of payouts) sent.run(provider, p.paid_at, p.ref, p.amount_h, impId);
     audit(db, user, 'CARD_IMPORTED', 'card_import', impId, `${provider === 'HALA' ? 'Hala card payments' : 'Card machine settlements'} brought in: ${list.length} from ${first.slice(0, 10)} to ${last.slice(0, 10)}`, { added: fresh.length, changed: changed.length, same: summary.same });
     return { saved: true, import_id: impId, summary };
   });
@@ -338,4 +349,4 @@ function compare(db, user, q = {}) {
     unplaced: [...unplaced.values()], disagreed, imports, can: { sales } };
 }
 
-module.exports = { importReport, machineList, saveMachines, compare, internal: { readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace } };
+module.exports = { importReport, machineList, saveMachines, compare, internal: { isMachine, readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace } };

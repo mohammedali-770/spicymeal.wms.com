@@ -76,6 +76,7 @@ H('items', 'ADMIN', {
     ['Type a code or name in the search box.', 'اكتب رمزًا أو اسمًا في مربع البحث.', '#isearch'],
     ['Press **Add item**, fill in **Code**, **English name**, **Arabic name**, **Category** (or **…or a new category**), **Unit**, the barcode and **Branches can order it**, then press **Add item**.', 'اضغط **إضافة صنف**، واملأ **الرمز** و**الاسم بالإنجليزية** و**الاسم بالعربية** و**الفئة** (أو **…أو فئة جديدة**) و**الوحدة** والباركود و**يمكن للفروع طلبه**، ثم اضغط **إضافة صنف**.', '#iadd'],
     ['The new item goes to the list you have open (warehouse or factory).', 'يُضاف الصنف الجديد إلى القائمة المفتوحة أمامك (المستودع أو المصنع).'],
+    ['To give an item a picture, press **Choose picture** while adding or editing it, then save. Branches and pickers see it beside the name and tap it to see it large.', 'لإضافة صورة للصنف، اضغط **اختر صورة** أثناء إضافته أو تعديله ثم احفظ. تظهر للفروع وللتجهيز بجانب الاسم، وبالضغط عليها تظهر كبيرة.'],
     ['Press **Edit** to change an item; set **In use** to No to switch it off.', 'اضغط **تعديل** لتغيير صنف؛ واجعل **مستخدم** «لا» لإيقافه.'],
   ],
   tips: [
