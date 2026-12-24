@@ -7,22 +7,23 @@
 
 const S = require('./services');
 const A = require('./smaadmin');
-const { SmaError } = require('./smaclient');
+const SC = require('./smaclient');
+const { SmaError } = SC;
 
 const COLS = 'id,document_type,title_en,title_ar,content_en,content_ar,version,effective_date,is_active,requires_acceptance,updated_at';
 const one = (rows) => { if (!Array.isArray(rows) || !rows[0]) throw new SmaError(404, 'Legal page not found'); return rows[0]; };
 const isId = (v) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
 
-/** Every legal page, without its text (the list). */
-async function list(s = A.fromEnv()) {
-  const rows = await s.rest('GET', 'legal_documents', { query: { select: 'id,document_type,title_en,title_ar,version,effective_date,is_active,requires_acceptance,updated_at', order: 'document_type' } });
+/** Every legal page, without its text (the list). Reading needs only the app connection, not the ERP account. */
+async function list(c = SC.fromEnv()) {
+  const rows = await c.select('legal_documents', { select: 'id,document_type,title_en,title_ar,version,effective_date,is_active,requires_acceptance,updated_at', order: 'document_type' });
   return { pages: rows || [] };
 }
 
 /** One legal page with its text, and the earlier versions the ERP kept. */
-async function get(db, id, s = A.fromEnv()) {
+async function get(db, id, c = SC.fromEnv()) {
   if (!isId(id)) throw new SmaError(404, 'Legal page not found');
-  const page = one(await s.rest('GET', 'legal_documents', { query: { select: COLS, id: `eq.${id}` } }));
+  const page = one(await c.select('legal_documents', { select: COLS, id: `eq.${id}` }));
   const history = db.prepare("SELECT a.id, a.at, a.details, u.name AS by_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.action='sma.legal_save' AND a.details LIKE ? ORDER BY a.id DESC LIMIT 20").all(`%${id}%`)
     .map((h) => { const d = JSON.parse(h.details || '{}'); return { id: h.id, at: h.at, by: h.by_name || '', doc: d.id, before: d.before || null }; })
     .filter((h) => h.doc === id && h.before);
@@ -60,7 +61,10 @@ async function save(db, user, id, body, s = A.fromEnv()) {
   if (before.is_active && !next.is_active && !(b.confirm_off === true || b.confirm_off === 'true')) {
     throw new SmaError(409, 'Confirm switching this page off first: it leaves the app at once.');
   }
-  const page = one(await s.rest('PATCH', 'legal_documents', { query: { id: `eq.${id}`, select: COLS }, body: changed }));
+  // The write names the time we read: if someone saved in between, no row matches and nothing is overwritten.
+  const rows = await s.rest('PATCH', 'legal_documents', { query: { id: `eq.${id}`, updated_at: `eq.${before.updated_at}`, select: COLS }, body: changed });
+  if (!Array.isArray(rows) || !rows[0]) throw new SmaError(409, 'Someone changed this page a moment ago. Open it again to see the new text.');
+  const page = rows[0];
   const keep = Object.fromEntries(['title_en', 'title_ar', 'content_en', 'content_ar', 'version', 'effective_date', 'is_active', 'requires_acceptance'].map((k) => [k, before[k]]));
   S.audit(db, user, 'sma.legal_save', 'sma', null, `App legal page ${before.document_type} saved${changed.version ? ` (version ${changed.version})` : ''}${'is_active' in changed ? (next.is_active ? ', shown in the app' : ', hidden from the app') : ''}`,
     { id, document_type: before.document_type, changed: Object.keys(changed), before: keep });

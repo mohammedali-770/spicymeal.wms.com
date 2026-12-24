@@ -12,7 +12,15 @@ const fake = () => {
   const row = { id: ID, document_type: 'privacy_policy', title_en: 'Privacy Policy', title_ar: 'سياسة الخصوصية', content_en: 'Old text', content_ar: 'نص قديم',
     version: '2.1', effective_date: '2026-09-09', is_active: true, requires_acceptance: false, updated_at: '2026-12-01T10:00:00Z' };
   const calls = [];
-  return { row, calls, rest: async (m, t, o) => { calls.push([m, t, o]); if (m === 'PATCH') { Object.assign(row, o.body, { updated_at: '2026-12-24T10:00:00Z' }); } return [{ ...row }]; } };
+  return { row, calls, select: async () => [{ ...row }],
+    rest: async (m, t, o) => {
+      calls.push([m, t, o]);
+      if (m === 'PATCH') {
+        if (o.query.updated_at !== `eq.${row.updated_at}`) return [];
+        Object.assign(row, o.body, { updated_at: '2026-12-24T10:00:00Z' });
+      }
+      return [{ ...row }];
+    } };
 };
 
 test('legal: both languages required, saves and hiding are confirmed, unchanged saves write nothing', async () => {
@@ -37,4 +45,18 @@ test('legal: both languages required, saves and hiding are confirmed, unchanged 
   assert.equal(g.history[0].before.version, '2.1');
   const other = await L.get(db, '99999999-2222-3333-4444-555555555555', s);
   assert.equal(other.history.length, 0);
+});
+
+test('legal: reading needs no ERP account, and a save that lost a race overwrites nothing', async () => {
+  const { db } = openDb(':memory:');
+  const s = fake();
+  const noAccount = { select: s.select };
+  assert.equal((await L.list(noAccount)).pages.length, 1);
+  assert.equal((await L.get(db, ID, noAccount)).page.content_en, 'Old text');
+  const base = { title_en: 'Privacy Policy', title_ar: 'سياسة الخصوصية', content_en: 'Mine', content_ar: 'نص قديم', version: '2.1', effective_date: '2026-09-09', is_active: true, requires_acceptance: false, updated_at: '2026-12-01T10:00:00Z', confirm: true };
+  const rest = s.rest;
+  s.rest = async (m, t, o) => { if (m === 'PATCH') { s.row.content_en = 'Theirs'; s.row.updated_at = '2026-12-24T09:00:00Z'; } return rest(m, t, o); };
+  await assert.rejects(L.save(db, admin(db), ID, base, s), (e) => e.status === 409);
+  assert.equal(s.row.content_en, 'Theirs');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='sma.legal_save'").get().n, 0);
 });
