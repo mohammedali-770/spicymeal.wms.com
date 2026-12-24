@@ -59,6 +59,8 @@ function fromBrowser(db, user, body, opts) {
   if (!s) throw new S.AppError(403, 'This login is not a menu screen');
   const who = String(body.source || '');
   if (!/^[a-z0-9]{8,32}$/.test(who)) throw bad('Invalid report');
+  // the totals name the screen they were counted for: a browser that played another screen before may still hold that one's
+  if (Number(body.screen) !== Number(s.id)) return { plays_ok: false };
   record(db, s.id, `w${who}`, body.plays, opts);
   return { plays_ok: true };
 }
