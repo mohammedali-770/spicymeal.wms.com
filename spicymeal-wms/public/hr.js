@@ -261,7 +261,7 @@ async function HrPeople(main, _p, query) {
   }
   const s = r.summary, q = (query.search || '').toLowerCase();
   const list = r.employees.filter((p) => !q || `${p.staff_no} ${p.name} ${p.name_en || ''}`.toLowerCase().includes(q));
-  main.innerHTML = head('Employees', 'Files come from the staff list; HR adds the rest here.', exportBtns()) + `<div class="stack">
+  main.innerHTML = head('Employees', 'Files come from the staff list; HR adds the rest here.', `${isHrM() ? '<a class="btn" href="#/hr/pay-upload">Upload pay from Excel</a>' : ''}${exportBtns()}`) + `<div class="stack">
     <div class="tiles">${hrTile(s.active, 'Working now', '#/hr/people')}${hrTile(s.saudi, 'Saudi', '#/hr/reports')}${hrTile(s.without_login, 'Without a login', '#/hr/people', s.without_login)}${hrTile(s.incomplete, 'Files not complete', '#/hr/people', s.incomplete)}</div>
     ${filterForm('hpf', `<label class="f">Search<input class="input" name="search" value="${esc(query.search || '')}" placeholder="Number or name"></label><label class="f">Status<select class="input" name="status">${opt('', 'Working now', query.status)}${opt('left', 'Has left', query.status)}${opt('all', 'Everyone', query.status)}</select></label>`)}
     ${hrCard(`<span>People</span> · <span data-noi18n>${list.length}</span>`, hrTable(['Number', 'Name', 'Job title', 'Workplace', 'Manager', 'Login', 'Documents', 'Not filled in'], list.map((p) => `<tr class="click" data-href="#/hr/people/${p.id}"><td class="code" data-noi18n>${esc(p.staff_no)}</td><td data-noi18n>${esc(p.name)}</td><td>${esc(p.job_title || '')}</td><td>${esc(p.place || '')}</td><td data-noi18n>${esc(p.manager_name || '')}</td>
@@ -477,7 +477,7 @@ function payChecks(checks, month, runId, title = 'To look at') {
   return hrCard(title, `<div class="card-b">${checks.map((c) => `<details class="paycheck ${c.level === 'STOP' ? 'stop' : ''}" ${c.level === 'STOP' || c.people.length <= 3 ? 'open' : ''}><summary><span class="badge ${c.level === 'STOP' ? 'b-REJECTED' : 'b-SUBMITTED'}" data-noi18n>${c.people.length}</span> <b>${esc(c.title)}</b></summary>
     <div class="muted">${esc(c.help)}</div><div class="paypeople">${c.people.map((p) => `<a href="${link(c, p)}" data-noi18n>${esc(p.staff_no)} ${esc(p.name)}${p.note ? ` <span class="muted">${esc(p.note)}</span>` : ''}</a>`).join('')}</div></details>`).join('')}</div>`);
 }
-const lateSay = (l) => (l.on ? `<span>Lateness is taken from pay, after this many free minutes a month:</span> <span data-noi18n>${l.free_min}</span>` : '<span>Lateness is not taken from pay.</span>') + (isHrM() ? ' <a href="#/hr/settings">Change it in HR settings</a>' : '');
+const lateSay = (l) => (l.on ? `<span>Unless HR chooses otherwise for a person, lateness is taken from pay after this many free minutes a month:</span> <span data-noi18n>${l.free_min}</span>` : '<span>Unless HR chooses it for a person in the payroll, lateness is not taken from pay.</span>') + (isHrM() ? ' <a href="#/hr/settings">Change the starting choice in HR settings</a>' : '');
 const payDiff = (h) => `<span dir="ltr" data-noi18n>${h > 0 ? '+' : h < 0 ? '−' : ''}${sar(Math.abs(h))}</span>`;
 
 async function HrPayroll(main, _p, query) {
@@ -493,16 +493,31 @@ async function HrPayroll(main, _p, query) {
       ${m.run || !m.people ? '' : `<div class="muted paylate"><span data-noi18n>${m.people}</span> <span>people</span> · <span>Net to pay so far (SAR)</span> <b data-noi18n>${sar(m.net_h)}</b>${m.prev ? ` · ${monthName(m.prev.month)}: <span data-noi18n>${sar(m.prev.net_h)}</span>` : ''}<br>${lateSay(m.late)}</div>`}</div>`,
       `<label class="paymonth"><span class="muted">Month</span> <select class="input" id="pmonth">${monthOpts(m.month)}</select></label>`) + (m.run || !m.people ? '' : payChecks(m.checks, m.month, null, 'Put right before you make it'));
   }
-  main.innerHTML = head('Payroll', 'HR makes it and the CFO approves it. Accounts can look at it and send it back.') + `<div class="stack">${now}${hrCard('Payrolls', hrTable(['Month', 'People', 'Gross (SAR)', 'Net (SAR)', 'GOSI company (SAR)', 'Status', 'Paid'], r.runs.map((x) => `<tr class="click" data-href="#/hr/payroll/${x.id}"><td>${monthName(x.month)}</td><td data-noi18n>${x.people}</td><td class="num" data-noi18n>${sar(x.gross_h)}</td><td class="num" data-noi18n>${sar(x.net_h)}</td><td class="num" data-noi18n>${sar(x.gosi_er_h)}</td><td>${hrBadge(x.status)}</td><td data-noi18n>${x.paid_date ? fmtDate(x.paid_date) : ''}</td></tr>`), 'No payroll yet.'))}</div>`;
+  const tryBank = isHrM() && !r.runs.some((x) => x.status === 'PAID');
+  main.innerHTML = head('Payroll', 'HR makes it and the CFO approves it. Accounts can look at it and send it back.', isHrM() ? `<a class="btn" href="#/hr/pay-upload">Upload pay from Excel</a>${tryBank ? '<button class="btn" id="pbanktest">Try the bank file first</button>' : ''}` : '') + `<div class="stack">${now}${hrCard('Payrolls', hrTable(['Month', 'People', 'Gross (SAR)', 'Net (SAR)', 'GOSI company (SAR)', 'Status', 'Paid'], r.runs.map((x) => `<tr class="click" data-href="#/hr/payroll/${x.id}"><td>${monthName(x.month)}</td><td data-noi18n>${x.people}</td><td class="num" data-noi18n>${sar(x.gross_h)}</td><td class="num" data-noi18n>${sar(x.net_h)}</td><td class="num" data-noi18n>${sar(x.gosi_er_h)}</td><td>${hrBadge(x.status)}</td><td data-noi18n>${x.paid_date ? fmtDate(x.paid_date) : ''}</td></tr>`), 'No payroll yet.'))}</div>`;
   clickRows(main);
   const pick = $('#pmonth', main), make = $('#pmake', main);
   if (pick) pick.onchange = () => { location.hash = `#/hr/payroll?month=${pick.value}`; };
+  const bt = $('#pbanktest', main);
+  if (bt) bt.onclick = (e) => busy(e.target, () => bankTryOut());
   if (make) make.onclick = (e) => busy(e.target, async () => {
     const n = m.waiting.length;
     if (n && !(await modal({ title: 'Make the payroll with requests still waiting?', body: `${n} request(s) are still waiting. If you go on, they do not count in this payroll.`, ok: 'Make it anyway' }))) return;
     const out = await api('POST', '/api/hr/payroll', { month: m.month, close: true, confirm: n > 0 });
     toast('Payroll made'); location.hash = `#/hr/payroll/${out.run.id}`;
   });
+}
+// Before the first real payroll: a bank file with two or three people and SAR 1 each, in the real layout, for the bank
+// to check. It is not a payroll and goes nowhere by itself: HR sends it to the bank, never to Mudad.
+async function bankTryOut() {
+  const people = (await GET('/api/hr/people')).employees.filter((p) => p.status === 'ACTIVE' && !p.missing.includes('IBAN') && !p.missing.includes('ID / Iqama'));
+  if (people.length < 2) return toast('At least two people need an ID number and an IBAN in their file first', true);
+  const options = [['', '—'], ...people.map((p) => [p.id, `${p.staff_no} · ${p.name}`])];
+  const v = await formModal({ title: 'Try the bank file first', ok: 'Make the test file',
+    note: `<div class="note" style="margin-bottom:10px"><b>How it goes</b><ol style="margin:6px 0 0;padding-inline-start:20px;line-height:1.8"><li>Choose two or three people whose ID number and IBAN are in their file. Each gets SAR 1.00 in the file.</li><li>Download it and send it to the bank: ask them to check that the layout and the accounts are accepted, or to run it as a test payment.</li><li>Do not upload this test to Mudad. When the bank says it is fine, make the real payroll as usual.</li></ol></div>`,
+    fields: [{ name: 'a', label: 'First person', options, required: true }, { name: 'b', label: 'Second person', options, required: true }, { name: 'c', label: 'Third person (optional)', options }],
+    save: async (v) => { const ids = [v.a, v.b, v.c].filter(Boolean); if (new Set(ids).size !== ids.length) { toast('Choose different people', true); return false; } await hrDownload(`/api/hr/payroll/bank-test?staff=${ids.join(',')}`, `wps-TEST-${state.me.today}.csv`); } });
+  if (v) toast('Test bank file downloaded. Send it to the bank, not to Mudad.');
 }
 const PAY_WHY = { basic_h: 'Basic', allowances_h: 'Allowances', overtime_h: 'Overtime', additions_h: 'Additions', absence_h: 'Absence & unpaid', late_h: 'Late', sick_h: 'Sick', other_ded_h: 'Other deductions', gosi_emp_h: 'GOSI', advance_h: 'Advance' };
 function payCompare(c, runId, net) {
@@ -532,6 +547,7 @@ async function HrPayrun(main, { id }) {
     <div class="tiles">${hrTile(sar(t.net_h), 'Net to pay (SAR)', '#')}${hrTile(sar(t.gross_h), 'Gross (SAR)', '#')}${hrTile(sar(t.gross_h - t.net_h), 'Deductions (SAR)', '#')}${hrTile(sar(t.gosi_emp_h + t.gosi_er_h), 'GOSI to pay (SAR)', '#')}${hrTile(sar(t.overtime_h), 'Overtime (SAR)', '#')}</div>
     <div class="muted"><span>Made by</span> <span data-noi18n>${esc(x.created_by_name)}</span>${x.checked_by_name ? ` · <span>sent to the CFO by</span> <span data-noi18n>${esc(x.checked_by_name)}</span>` : ''}${x.approved_by_name ? ` · <span>approved by</span> <span data-noi18n>${esc(x.approved_by_name)}</span>` : ''}${x.paid_date ? ` · <span>paid</span> ${fmtDate(x.paid_date)}` : ''}<br>${lateSay(r.late)}</div>
     ${x.status === 'CANCELLED' ? '' : payChecks(r.checks, x.month, x.id)}
+    ${x.status === 'CANCELLED' ? '' : payLate(r, c.edit)}
     ${payCompare(r.compare, x.id, t.net_h)}
     ${hrCard('People', hrTable(['Number', 'Name', 'Days', 'Basic', 'Allowances', 'Overtime', 'Additions', 'Absence & unpaid', 'Late', 'Sick', 'Other ded.', 'GOSI', 'Advance', 'Net', ...(r.compare ? ['Before'] : []), ''], r.lines.map((l) => `<tr><td class="code" data-noi18n>${esc(l.staff_no)}</td><td data-noi18n>${esc(l.name)}</td><td data-noi18n>${l.detail.paid_days}</td>${['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'advance_h'].map((k) => `<td class="num" data-noi18n>${l[k] ? sar(l[k]) : ''}</td>`).join('')}<td class="num"><b data-noi18n>${sar(l.net_h)}</b></td>${r.compare ? `<td class="num" data-noi18n>${l.before_h == null ? '' : sar(l.before_h)}</td>` : ''}<td><a class="btn sm" href="#/hr/payslip?run=${x.id}&staff=${l.staff_id}">Payslip</a></td></tr>`)))}
     ${r.items.length ? hrCard('Bonuses and deductions', hrTable(['Person', 'Kind', 'Amount', 'Reason', ''], r.items.map((i) => `<tr><td data-noi18n>${esc(i.staff_no)} ${esc(i.name)}</td><td>${i.kind === 'ADD' ? 'Addition' : 'Deduction'}</td><td class="num" data-noi18n>${sar(i.amount_h)}</td><td data-noi18n>${esc(i.reason)}</td><td>${c.edit ? `<button class="btn sm" data-rm="${i.id}">Remove</button>` : ''}</td></tr>`))) : ''}</div>`;
@@ -571,6 +587,23 @@ async function HrPayrun(main, { id }) {
     if (v) { toast('Added'); router(); }
   });
   for (const b of $$('[data-rm]', main)) b.onclick = (e) => busy(e.target, () => api('DELETE', `${url}/items/${b.dataset.rm}`).then(() => router()));
+  for (const b of $$('[data-late]', main)) b.onclick = (e) => busy(e.target, async () => {
+    const ids = b.dataset.late === 'all' ? r.lines.filter((l) => l.detail.late_worth_h > 0).map((l) => l.staff_id) : [Number(b.dataset.late)];
+    await api('POST', `${url}/late`, { staff_ids: ids, deduct: b.dataset.deduct === '1' }); toast(b.dataset.deduct === '1' ? 'Lateness deducted' : 'Lateness not deducted'); router();
+  });
+}
+// Who was late this month, what it would cost them, and HR's choice for each: deduct it or not. Until HR chooses, the
+// HR setting decides. Accounts and the CFO see the choices; only HR changes them, on a draft.
+function payLate(r, edit) {
+  const late = r.lines.filter((l) => l.detail.late_worth_h > 0);
+  if (!late.length) return '';
+  const chosen = (l) => (l.detail.late_choice === true ? '<span class="badge b-REJECTED">Deducted</span>' : l.detail.late_choice === false ? '<span class="badge b-RECEIVED">Not deducted</span>'
+    : `<span class="badge b-SUBMITTED">${r.late.on ? 'Not chosen: deducted by the setting' : 'Not chosen: not deducted by the setting'}</span>`);
+  const btns = (l) => (edit ? `${l.detail.late_choice === true ? '' : `<button class="btn sm" data-late="${l.staff_id}" data-deduct="1">Deduct</button>`} ${l.detail.late_choice === false ? '' : `<button class="btn sm" data-late="${l.staff_id}" data-deduct="0">Don’t deduct</button>`}` : '');
+  const total = late.reduce((a, l) => a + l.late_h, 0);
+  return hrCard('Lateness', `<div class="card-b muted"><span>Choose for each person whether their lateness is taken from this month’s pay.</span> <span>Taken in this payroll (SAR):</span> <b data-noi18n>${sar(total)}</b></div>`
+    + hrTable(['Number', 'Name', 'Days late', 'Minutes late', 'Would take (SAR)', 'Choice', ''], late.map((l) => `<tr><td class="code" data-noi18n>${esc(l.staff_no)}</td><td data-noi18n>${esc(l.name)}</td><td data-noi18n>${l.detail.late_days}</td><td data-noi18n>${hrMins(l.detail.late_min)}</td><td class="num" data-noi18n>${sar(l.detail.late_worth_h)}</td><td>${chosen(l)}</td><td class="row" style="gap:6px">${btns(l)}</td></tr>`)),
+    edit ? '<button class="btn sm" data-late="all" data-deduct="1">Deduct for everyone</button><button class="btn sm" data-late="all" data-deduct="0">Deduct for nobody</button>' : '');
 }
 async function HrPayslip(main, _p, query) {
   const r = await GET('/api/hr/payslip?' + qs({ run_id: query.run, staff_id: query.staff || '' }));
@@ -647,13 +680,50 @@ async function HrDocs(main, _p, query) {
   clickRows(main);
   wireExport(main, 'documents-expiring', () => [{ name: 'Documents', header: ['Number', 'Name', 'Workplace', 'Document', 'Document number', 'Expires'], rows: r.map((d) => [d.staff_no, d.name, d.place || '', d.label, d.number || '', d.expiry_date]) }]);
 }
+// A Google Maps link or a pasted "lat, lng" → the two numbers, or null.
+function hrCoords(text) {
+  const t = String(text || '').trim();
+  let m = t.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || t.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || t.match(/[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || t.match(/^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
+  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+}
+const hrMetres = (a, b) => { const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r, x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return Math.round(2 * R * Math.asin(Math.sqrt(x))); };
+const HR_SITE_COLS = { workplace: ['Workplace', 'Branch', 'Place', 'Name', 'مكان العمل', 'الفرع', 'المكان', 'الاسم'], lat: ['Latitude', 'Lat', 'خط العرض', 'العرض'], lng: ['Longitude', 'Lng', 'Long', 'خط الطول', 'الطول'], link: ['Google Maps link', 'Google Maps', 'Map link', 'Link', 'Maps', 'رابط خرائط قوقل', 'رابط الخريطة', 'الرابط'] };
+const HR_SITE_LABEL = { workplace: 'Workplace', lat: 'Latitude', lng: 'Longitude', link: 'Google Maps link' };
 async function HrSites(main) {
   const r = await GET('/api/hr/sites');
-  main.innerHTML = head('Workplaces on the map', 'People clock in only within the distance of their workplace’s pin.') + `<div class="stack"><div class="note">Stand at the workplace and press <b>Use where I am</b>, or type the latitude and longitude from Google Maps (press and hold the place, then copy the numbers).</div>
+  const hr = isHrM();
+  // proposals from a file stay on the page until each is saved or the page is left; nothing is saved by itself
+  const proposals = HrSites.proposals || (HrSites.proposals = []);
+  const matchRef = (name) => { const k = String(name || '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); return r.places.find((p) => p.label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === k || p.ref.toLowerCase() === k)?.ref || ''; };
+  const draw = () => {
+    const prop = proposals.length ? hrCard(`<span>Proposed places from the file</span> · <span data-noi18n>${proposals.length}</span>`, `<div class="card-b"><div class="note warn"><b>Not saved yet.</b> <span>Check each place on the map first. Press Save on a row only when the pin is right; a wrong pin stops people from clocking in.</span></div></div>`
+      + hrTable(['Workplace', 'Latitude', 'Longitude', 'From the saved pin', 'Distance (m)', ''], proposals.map((q, i) => { const cur = r.places.find((p) => p.ref === q.ref)?.site; return `<tr><td>${q.ref && !q.picked ? esc(r.places.find((p) => p.ref === q.ref)?.label || q.name) : `<select class="input" data-pref="${i}" aria-label="Which workplace is it?"><option value="">${esc(tr('Which workplace is it?'))} · <span data-noi18n>${esc(q.name)}</span></option>${r.places.map((p) => opt(p.ref, p.label, q.ref)).join('')}</select>`}${q.coords ? '' : '<div class="neg">No latitude and longitude in this row</div>'}</td>
+        <td data-noi18n dir="ltr">${q.coords ? q.coords.lat.toFixed(6) : '—'}</td><td data-noi18n dir="ltr">${q.coords ? q.coords.lng.toFixed(6) : '—'}</td><td data-noi18n>${cur && q.coords ? `${hrMetres(cur, q.coords)} m` : cur ? '' : `<span class="muted">${esc(tr('No pin saved yet'))}</span>`}</td><td><input class="input" data-prad="${i}" type="number" value="${r.default_radius}" style="max-width:90px"></td>
+        <td class="row" style="gap:6px">${q.coords ? `<a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${q.coords.lat},${q.coords.lng}">Map</a>` : ''}${hr && q.coords && q.ref ? `<button class="btn sm primary" data-psave="${i}">Save</button>` : ''}<button class="btn sm" data-pdrop="${i}">Drop</button></td></tr>`; })), '') : '';
+    main.innerHTML = head('Workplaces on the map', 'People clock in only within the distance of their workplace’s pin.', hr ? `<button class="btn" id="hsform">Download Excel form</button>${slFileBtn.replace('Upload Excel', 'Upload proposed places')}` : '') + `<div class="stack"><div class="note"><span>Stand at the workplace and press</span> <b>Use where I am</b>. <span>Or type the latitude and longitude from Google Maps (press and hold the place, then copy the numbers), or paste a Google Maps link into the latitude box.</span> <span>Proposed places from a file are shown first and saved one by one, after you have checked them.</span></div>
+    ${prop}
     ${hrCard('Workplaces', hrTable(['Workplace', 'Latitude', 'Longitude', 'Distance (m)', ''], r.places.map((p, i) => `<tr><td>${esc(p.label)}</td><td><input class="input" data-lat="${i}" value="${p.site ? p.site.lat : ''}" inputmode="decimal" style="max-width:130px" dir="ltr"></td><td><input class="input" data-lng="${i}" value="${p.site ? p.site.lng : ''}" inputmode="decimal" style="max-width:130px" dir="ltr"></td><td><input class="input" data-rad="${i}" type="number" value="${p.site ? p.site.radius_m : r.default_radius}" style="max-width:90px"></td>
       <td><button class="btn sm" data-here="${i}">Use where I am</button> <button class="btn sm primary" data-save="${i}">Save</button>${p.site ? ` <a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${p.site.lat},${p.site.lng}">Map</a>` : ''}</td></tr>`)))}</div>`;
-  for (const b of $$('[data-here]', main)) b.onclick = (e) => busy(e.target, async () => { const w = await hrLocate(); $(`[data-lat="${b.dataset.here}"]`, main).value = w.lat.toFixed(6); $(`[data-lng="${b.dataset.here}"]`, main).value = w.lng.toFixed(6); toast(`Found within ${w.accuracy} m`); });
-  for (const b of $$('[data-save]', main)) b.onclick = (e) => busy(e.target, async () => { const i = b.dataset.save; await api('PUT', '/api/hr/sites', { ref: r.places[i].ref, lat: $(`[data-lat="${i}"]`, main).value, lng: $(`[data-lng="${i}"]`, main).value, radius_m: Number($(`[data-rad="${i}"]`, main).value) }); toast('Saved'); router(); });
+    for (const el of $$('[data-lat]', main)) el.oninput = () => { const c = hrCoords(el.value); if (c && /[,@!]/.test(el.value)) { el.value = c.lat.toFixed(6); $(`[data-lng="${el.dataset.lat}"]`, main).value = c.lng.toFixed(6); } };
+    for (const b of $$('[data-here]', main)) b.onclick = (e) => busy(e.target, async () => { const w = await hrLocate(); $(`[data-lat="${b.dataset.here}"]`, main).value = w.lat.toFixed(6); $(`[data-lng="${b.dataset.here}"]`, main).value = w.lng.toFixed(6); toast(`Found within ${w.accuracy} m`); });
+    for (const b of $$('[data-save]', main)) b.onclick = (e) => busy(e.target, async () => { const i = b.dataset.save; await api('PUT', '/api/hr/sites', { ref: r.places[i].ref, lat: $(`[data-lat="${i}"]`, main).value, lng: $(`[data-lng="${i}"]`, main).value, radius_m: Number($(`[data-rad="${i}"]`, main).value) }); toast('Saved'); router(); });
+    for (const el of $$('[data-pref]', main)) el.onchange = () => { proposals[Number(el.dataset.pref)].ref = el.value; proposals[Number(el.dataset.pref)].picked = true; draw(); };
+    for (const b of $$('[data-pdrop]', main)) b.onclick = () => { proposals.splice(Number(b.dataset.pdrop), 1); draw(); };
+    for (const b of $$('[data-psave]', main)) b.onclick = (e) => busy(e.target, async () => { const i = Number(b.dataset.psave), q = proposals[i]; await api('PUT', '/api/hr/sites', { ref: q.ref, lat: q.coords.lat, lng: q.coords.lng, radius_m: Number($(`[data-prad="${i}"]`, main).value) }); proposals.splice(i, 1); toast('Saved'); Object.assign(r, await GET('/api/hr/sites')); draw(); });
+    const form = $('#hsform', main);
+    if (form) form.onclick = () => { try { XLSX.download('clock-in-places', [{ name: 'Places', header: Object.values(HR_SITE_LABEL).map(tr), rows: r.places.map((p) => [p.label, p.site ? p.site.lat : '', p.site ? p.site.lng : '', p.site ? `https://www.google.com/maps?q=${p.site.lat},${p.site.lng}` : '']) }]); } catch (e) { toast(e.message, true); } };
+    if (hr) slUpload(main, async (f) => {
+      const file = await slRead(f, HR_SITE_COLS, ['workplace'], HR_SITE_LABEL);
+      let n = 0;
+      for (const x of file.rows) {
+        const name = String(x.workplace || '').trim(); if (!name) continue;
+        const coords = hrCoords(x.link) || hrCoords(`${x.lat}, ${x.lng}`) || hrCoords(x.lat);
+        proposals.push({ name, ref: matchRef(name), coords: coords && coords.lat >= 15 && coords.lat <= 33 && coords.lng >= 34 && coords.lng <= 56 ? coords : null }); n += 1;
+      }
+      toast(`${n} proposed places read. Nothing is saved yet.`); draw();
+    });
+  };
+  draw();
 }
 async function HrPhones(main) {
   const r = await GET('/api/hr/phones');
@@ -678,7 +748,7 @@ async function HrSettings(main) {
   main.innerHTML = head('HR settings', 'Changes are written to the change log.') + `<form class="stack" id="hsf">
     <div class="card card-b"><h3>Attendance</h3><div class="form-grid">${f('grace_min', 'Late after (minutes)')}${f('early_min', 'Left early when out before the end by (minutes)')}${f('missing_after_h', 'Missing punch when not out this many hours after the shift')}${f('extra_min', 'Extra time after (minutes)')}${f('radius_m', 'Default distance from the pin (m)')}${f('fix_days', 'Fixes can be asked within (days)')}</div></div>
     <div class="card card-b"><h3>Pay</h3><div class="form-grid">${f('day_hours', 'Working hours a day')}${f('ot_rate_pct', 'Overtime rate (% of the hourly wage; 150 = hourly + 50% of basic)')}${f('ot_cap_h', 'Overtime warning above (hours a month)')}
-      <label class="f">Deduct lateness<select class="input" name="late_deduct" ${ro ? 'disabled' : ''}>${opt('true', 'Yes', String(s.late_deduct))}${opt('false', 'No', String(s.late_deduct))}</select></label>${f('late_free_min', 'Minutes late a month not deducted')}${f('advance_cfo_over', 'Advances above this need the CFO (SAR)')}${f('advance_max_months', 'Advance repaid over at most (months)')}</div></div>
+      <label class="f">Deduct lateness (the starting choice; HR chooses for each person in the payroll)<select class="input" name="late_deduct" ${ro ? 'disabled' : ''}>${opt('true', 'Yes', String(s.late_deduct))}${opt('false', 'No', String(s.late_deduct))}</select></label>${f('late_free_min', 'Minutes late a month not deducted')}${f('advance_cfo_over', 'Advances above this need the CFO (SAR)')}${f('advance_max_months', 'Advance repaid over at most (months)')}</div></div>
     <div class="card card-b"><h3>Annual leave</h3><div class="form-grid">${f('carry_max_days', 'Unused days carried into the next service year, at most')}</div><div class="muted" style="margin-top:8px">Days above this are not lost. The person can’t ask for them, HR can grant them, and the final settlement pays them.</div></div>
     <div class="card card-b"><h3>GOSI</h3><div class="note warn" style="margin-bottom:10px">Check these rates with GOSI before the first payroll. Saudis first registered from 3 July 2024 pay more: the system adds the difference by itself, from the GOSI registration date in the file.</div><div class="form-grid">${f('gosi_saudi_emp_pct', 'Saudi: employee %', 'number', 'step="0.01"')}${f('gosi_saudi_er_pct', 'Saudi: company %', 'number', 'step="0.01"')}${f('gosi_other_emp_pct', 'Non-Saudi: employee %', 'number', 'step="0.01"')}${f('gosi_other_er_pct', 'Non-Saudi: company %', 'number', 'step="0.01"')}${f('gosi_min_wage', 'Lowest wage counted (SAR)')}${f('gosi_max_wage', 'Highest wage counted (SAR)')}</div></div>
     <div class="card card-b"><h3>Documents and letters</h3><div class="form-grid">${f('doc_alert_days', 'Warn this many days before expiry (comma-separated)', 'text')}${f('company_name', 'Company name', 'text')}${f('company_name_ar', 'Company name in Arabic', 'text')}${f('letter_signatory', 'Letters signed by', 'text')}</div></div>
@@ -686,12 +756,69 @@ async function HrSettings(main) {
   if (!ro) $('#hsf', main).onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); v.late_deduct = v.late_deduct === 'true'; busy(e.submitter, async () => { await api('PUT', '/api/hr/settings', v); toast('Saved'); router(); }); };
 }
 
+
+// ───────────────────────── pay and bank details from Excel ─────────────────────────
+// HR downloads the form with everyone on it, fills in what changed and uploads it. Every row is shown with what it
+// would change before anything is saved. An empty cell never erases what is saved.
+const HR_PAY_COLS = {
+  staff_no: ['Staff number', 'Employee number', 'Number', 'No', 'الرقم الوظيفي', 'رقم الموظف', 'الرقم'],
+  name: ['Name', 'Employee name', 'Employee', 'الاسم', 'اسم الموظف', 'الموظف'],
+  id_number: ['ID / Iqama number', 'ID / Iqama', 'ID number', 'Iqama', 'National ID', 'رقم الهوية', 'الهوية / الإقامة', 'الهوية', 'الإقامة'],
+  basic: ['Basic salary', 'Basic', 'الراتب الأساسي', 'الأساسي'],
+  housing: ['Housing', 'Housing allowance', 'بدل السكن', 'السكن'],
+  transport: ['Transport', 'Transport allowance', 'Transportation', 'بدل النقل', 'النقل', 'بدل المواصلات'],
+  food: ['Food', 'Food allowance', 'بدل الطعام', 'الطعام'],
+  other: ['Other allowances', 'Other', 'بدلات أخرى', 'أخرى'],
+  start_date: ['Start date', 'Joined', 'Joining date', 'تاريخ المباشرة', 'تاريخ البدء', 'تاريخ الالتحاق'],
+  bank_name: ['Bank', 'Bank name', 'البنك', 'اسم البنك'],
+  iban: ['IBAN', 'IBAN number', 'الآيبان', 'الايبان', 'رقم الآيبان', 'رقم الايبان'],
+};
+const HR_PAY_LABEL = { staff_no: 'Staff number', name: 'Name', id_number: 'ID / Iqama number', basic: 'Basic salary', housing: 'Housing', transport: 'Transport', food: 'Food', other: 'Other allowances', start_date: 'Start date', bank_name: 'Bank', iban: 'IBAN' };
+const HR_PAY_ACT = { UPDATE: ['Will change', 'b-SUBMITTED'], SAME: ['No change', 'b-DRAFT'], PROBLEM: ['Has a problem', 'b-REJECTED'] };
+async function HrPayUpload(main) {
+  const hr = isHrM();
+  const form = hr ? await GET('/api/hr/pay-upload') : null;
+  main.innerHTML = head('Upload pay from Excel', 'Salaries, allowances, ID numbers and bank accounts for many people at once, checked before anything is saved', `<a class="btn" href="#/hr/payroll">Back</a>${hr ? `<button class="btn" id="hpform">Download Excel form</button>${slFileBtn}` : ''}`) + `<div class="stack">
+    ${hr ? '' : '<div class="note">Only HR can upload pay.</div>'}
+    <div class="card card-b"><h2 style="margin-top:0">How it works</h2><ol style="margin:0;padding-inline-start:20px;line-height:1.9">
+      <li>Download the Excel form. It has everyone working now, with their pay and bank details as they are today.</li>
+      <li>Fill in or correct the cells. Amounts are in SAR a month. Leave a cell empty to keep what is saved.</li>
+      <li>Upload it. Every row is shown with what would change. Nothing is saved until you press the button.</li></ol>
+      <div class="muted" style="margin-top:8px">A pay change starts from the date below as a new pay record; the old pay stays on record. It is refused for a month whose payroll is already approved. Every look at pay is written down.</div></div>
+    ${hr ? `<div class="card card-b"><div class="form-grid"><label class="f">New pay starts from<input class="input" id="hpfrom" type="date" value="${esc(form.from_default)}"></label><label class="f">Reason written in each file<input class="input" id="hpreason" value="${esc(tr('Pay loaded from Excel'))}"></label></div>${form.approved_to ? `<div class="muted" style="margin-top:8px"><span>The payroll is approved up to</span> ${monthName(form.approved_to)}. <span>A pay change can start from the month after it.</span></div>` : ''}</div>` : ''}
+    <div id="hpbox"></div></div>`;
+  if (!hr) return;
+  const keys = Object.keys(HR_PAY_LABEL);
+  $('#hpform', main).onclick = () => { try { XLSX.download('pay-upload', [{ name: 'Pay', header: keys.map((k) => tr(HR_PAY_LABEL[k])), rows: form.people.map((p) => keys.map((k) => (k === 'name' ? p.name : p[k] ?? '') === null ? '' : String(k === 'name' ? p.name : p[k] ?? ''))) }]); } catch (e) { toast(e.message, true); } };
+  const val = (v) => (v === null || v === undefined || v === '' ? '—' : v);
+  slUpload(main, async (f) => {
+    const file = await slRead(f, HR_PAY_COLS, ['staff_no'], HR_PAY_LABEL), box = $('#hpbox', main);
+    const send = (commit) => api('POST', '/api/hr/pay-upload', { rows: file.rows, commit, effective_from: $('#hpfrom', main).value, reason: $('#hpreason', main).value });
+    const draw = (r) => {
+      const n = r.counts, order = { PROBLEM: 0, UPDATE: 1, SAME: 2 }, rows = [...r.rows].sort((a, b) => order[a.action] - order[b.action] || a.row - b.row);
+      box.innerHTML = `<div class="card card-b stack"><div class="row"><h2 class="grow" style="margin:0"><span>Check the file</span> · ${slText(file.name)}</h2></div>
+        <div class="tiles">${Object.entries(HR_PAY_ACT).map(([k, v]) => `<div class="card tile ${k === 'PROBLEM' && n[k] ? 'hot' : ''}"><div class="v" data-noi18n>${n[k]}</div><div class="l">${v[0]}</div></div>`).join('')}</div>
+        ${file.unused.length ? `<div class="muted"><span>Columns not in the file:</span> ${file.unused.map((k) => `<span>${HR_PAY_LABEL[k]}</span>`).join(' · ')}</div>` : ''}
+        ${n.PROBLEM ? '<div class="note warn">Rows with a problem are left out. Correct them in the file and upload it again: what is already saved is not changed twice.</div>' : ''}
+        <div class="tbl-wrap" style="max-height:560px;overflow:auto"><table class="t"><thead><tr><th>Row</th><th>Person</th><th>What changes</th><th>Result</th></tr></thead><tbody>
+          ${rows.map((x) => `<tr class="${x.action === 'PROBLEM' ? 'row-bad' : ''}"><td class="muted" data-noi18n>${x.row}</td><td><b data-noi18n>${esc(x.staff_no || '—')}</b> <span data-noi18n>${esc(x.name || '')}</span></td>
+            <td>${x.changes.map((c) => `<div><span class="muted">${esc(c.field)}</span>: ${slText(val(c.from))} → <b data-noi18n>${esc(val(c.to))}</b></div>`).join('')}${x.pay_change ? `<div class="muted"><span>New pay from</span> <span data-noi18n>${fmtDate(r.from)}</span></div>` : ''}</td>
+            <td><span class="badge ${HR_PAY_ACT[x.action][1]}">${HR_PAY_ACT[x.action][0]}</span>${x.error ? `<div class="neg">${esc(x.error)}</div>` : ''}${x.warnings.map((w) => `<div class="muted">${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+        <div class="row"><div class="grow muted">Nothing is saved until you press the button.</div><button class="btn" id="hpstop">Cancel</button><button class="btn primary" id="hpgo" ${n.UPDATE ? '' : 'disabled'}><span>Save the changes</span> <span data-noi18n>(${n.UPDATE})</span></button></div></div>`;
+      $('#hpstop', box).onclick = () => { state.dirty = false; router(); };
+      $('#hpgo', box).onclick = (e) => busy(e.target, async () => { const out = await send(true); state.dirty = false; toast(`${out.saved} people updated`); location.hash = '#/hr/people'; });
+    };
+    state.dirty = true;
+    draw(await send(false)); box.scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
 // ───────────────────────── where the HR screens hang (used by app.js and launcher.js) ─────────────────────────
 // The menu depends on the person, not only on the role: anyone with a staff file gets "Me", anyone who manages
 // people gets their team, HR gets everything, accounts and the CFO get pay, the administrator gets the files.
 const HR_SCREENS = ['hr', 'hr/board', 'hr/requests', 'hr/people', 'hr/attendance', 'hr/leave-setup', 'hr/payroll', 'hr/advances', 'hr/custody', 'hr/eosb', 'hr/documents', 'hr/sites', 'hr/phones', 'hr/reports', 'hr/settings'];
 const HR_ROUTES = { hr: HrHome, 'hr/board': HrBoard, 'hr/attendance/:id': HrPersonMonth, 'hr/attendance': HrAttendance, 'hr/requests': HrRequests, 'hr/requests/:id': HrRequest,
-  'hr/people': HrPeople, 'hr/people/:id': HrPerson, 'hr/leave-setup': HrLeaveSetup, 'hr/payroll': HrPayroll, 'hr/payroll/:id': HrPayrun, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter,
+  'hr/people': HrPeople, 'hr/people/:id': HrPerson, 'hr/leave-setup': HrLeaveSetup, 'hr/payroll': HrPayroll, 'hr/payroll/:id': HrPayrun, 'hr/pay-upload': HrPayUpload, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter,
   'hr/advances': HrAdvances, 'hr/custody': HrCustody, 'hr/eosb': HrEosb, 'hr/documents': HrDocs, 'hr/sites': HrSites, 'hr/phones': HrPhones, 'hr/reports': HrReports, 'hr/settings': HrSettings };
 const ME_ROUTES = { 'me/clock': MeClock, 'me/attendance': HrPersonMonth, 'me/leave': MeLeave, 'me/payslips': MePayslips, 'me/requests': MeRequests, 'hr/payslip': HrPayslip, 'hr/letters/:id': HrLetter, 'hr/requests/:id': HrRequest };
 function hrNav(me) {

@@ -533,7 +533,8 @@ H("recipes", "FACTORY", {
   steps: [
     ["Each product shows what one unit takes, or **No recipe yet**.","يظهر لكل منتج ما تحتاجه الوحدة الواحدة، أو **لا توجد وصفة بعد**."],
     ["Tap **Edit** or **Set recipe** to change a product’s recipe.","اضغط **تعديل** أو **تحديد الوصفة** لتغيير وصفة المنتج."],
-    ["A warning at the top counts the products without a recipe.","يظهر تنبيه في الأعلى بعدد المنتجات التي ليس لها وصفة."]
+    ["A warning at the top counts the products without a recipe.","يظهر تنبيه في الأعلى بعدد المنتجات التي ليس لها وصفة."],
+    ["**Menu items** shows what one portion of each menu item takes from stock. You can read it; the administrator and the CFO type it.","**أصناف القائمة** تعرض ما تحتاجه الحصة الواحدة من كل صنف في القائمة من المخزون. يمكنك الاطلاع عليها؛ ويكتبها مدير النظام والمدير المالي.",".seg"]
   ],
   tips: [
     ["If one raw item makes 4 units, the recipe is 0.25 of that raw item.","إذا كانت المادة الخام الواحدة تُنتج 4 وحدات، فالوصفة 0.25 من تلك المادة."],

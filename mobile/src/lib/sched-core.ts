@@ -30,9 +30,9 @@ export interface Said { kind: string; place?: string | null; place_label: string
 export interface SchedChange { id: number; version: number; changed_at: string; from_file: boolean; when_text: string | null; text: string; cells: number | null; by_name: string | null;
   details: { day: string; job: string; staff_id: number; staff_no: string; before: Said[]; after: Said[]; reason: string | null } | null }
 
-/** Website links to schedules (administrator only). */
+/** Website links to schedules (HR and the administrator). */
 export function schedRoute(href: string, role: string | undefined): NativeRoute | null {
-  if (role !== 'ADMIN') return null;
+  if (role !== 'ADMIN' && role !== 'HR_MANAGER') return null;
   const [path, q = ''] = href.split('?');
   const params: Record<string, string> = {};
   for (const [k, v] of new URLSearchParams(q)) params[k] = v;
