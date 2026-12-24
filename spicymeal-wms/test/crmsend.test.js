@@ -189,6 +189,60 @@ test('stopping: before the first message it is as if never pressed; later the re
   assert.throws(() => CS.control(x.db, x.cfo, { id: x.id, level: 1, action: 'stop' }), /marketing/);
 });
 
+test('pause, stop, the switch and an opt-out count for every message that was not handed over yet, also in the middle of a run', async () => {
+  const during = async (act) => {
+    const x = setup(), m = await readyToSend(x);
+    CS.start(x.db, x.mkt, keys, { id: x.id, level: 1 }, { env, at: NOON });
+    let n = 0;
+    const f = async (...a) => { if (++n === 1) act(x); return m.fetchImpl(...a); };
+    await CS.minute(x.db, { fetchImpl: f, env, at: NOON });
+    return { x, n, m, s: level(x).send };
+  };
+  const ctl = (action) => (x) => CS.control(x.db, x.mkt, { id: x.id, level: 1, action });
+  const p = await during(ctl('pause'));
+  assert.deepEqual([p.n, p.s.state, p.s.sent, p.s.waiting], [1, 'paused', 1, 5]);
+  CS.control(p.x.db, p.x.mkt, { id: p.x.id, level: 1, action: 'continue' });
+  await CS.minute(p.x.db, { fetchImpl: p.m.fetchImpl, env, at: later(1) });
+  assert.deepEqual([level(p.x).send.sent, level(p.x).status], [6, 'sent'], 'nobody lost, nobody twice');
+  assert.equal(new Set(p.m.got.slice(1).map((g) => g.to)).size, 6);
+
+  const st = await during(ctl('stop'));
+  assert.deepEqual([st.n, st.s.state, st.s.sent, st.s.reasons], [1, 'done', 1, [{ reason: 'cancelled', n: 5 }]]);
+  assert.equal(st.x.db.prepare('SELECT COUNT(*) n FROM crm_released').get().n, 1);
+
+  const off = await during((x) => CS.saveSettings(x.db, x.admin, { on: false }, env));
+  assert.deepEqual([off.n, off.s.sent, off.s.waiting], [1, 1, 5]);
+
+  const o = await during((x) => { const last = x.db.prepare("SELECT phone_hash FROM crm_sends ORDER BY id DESC LIMIT 1").get().phone_hash; x.db.prepare('UPDATE crm_phones SET opted_out_at=? WHERE phone_hash=?').run('2026-12-24T00:00:00Z', last); });
+  assert.deepEqual([o.n, o.s.sent, o.s.reasons], [5, 5, [{ reason: 'opted_out', n: 1 }]]);
+
+  // a server that ended after taking them but before handing them over: they go out in the next run
+  const y = setup(), m = await readyToSend(y);
+  CS.start(y.db, y.mkt, keys, { id: y.id, level: 1 }, { env, at: NOON });
+  y.db.prepare("UPDATE crm_sends SET status='SENDING', claim='gone', tries=1, tried_at=?").run(NOON.toISOString());
+  const r = await CS.minute(y.db, { fetchImpl: m.fetchImpl, env, at: later(4) });
+  assert.deepEqual([r.failed, r.sent], [0, 6]);
+});
+
+test('messages that wait longer than planned say a new last day, and the sender is told', async () => {
+  const x = setup(), m = await readyToSend(x);
+  CS.saveSettings(x.db, x.admin, { daily: 4 }, env);
+  CS.start(x.db, x.mkt, keys, { id: x.id, level: 1 }, { env, at: NOON });
+  CS.control(x.db, x.mkt, { id: x.id, level: 1, action: 'pause' });
+  const at = later(20 * 24 * 60), day = C.addDays(TODAY, 20);
+  CS.control(x.db, x.mkt, { id: x.id, level: 1, action: 'continue' });
+  await CS.minute(x.db, { fetchImpl: m.fetchImpl, env, at });
+  const words = m.got.slice(1).map((g) => g.body.template.components[0].parameters.map((q) => q.text));
+  assert.equal(words.length, 4);
+  for (const w of words) assert.deepEqual(w, ['BACK10', C.validUntil(C.addDays(day, 1)).ar], 'six people, four a day: the last one goes tomorrow');
+  const told = x.db.prepare("SELECT title, body FROM notifications WHERE title LIKE '%new last day' AND user_id=?").all(x.mkt.id);
+  assert.equal(told.length, 1);
+  assert.match(told[0].body, new RegExp(`valid until ${C.validUntil(C.addDays(day, 1)).date}\\. Check the last day of the code`));
+  await CS.minute(x.db, { fetchImpl: m.fetchImpl, env, at: later(21 * 24 * 60 + 1) });
+  assert.equal(x.db.prepare("SELECT COUNT(*) n FROM notifications WHERE title LIKE '%new last day' AND user_id=?").get(x.mkt.id).n, 1, 'on time now: the date stays');
+  assert.equal(level(x).status, 'sent');
+});
+
 test('from WhatsApp: delivered, read, failed later, an answer, and the word stop', async () => {
   const x = setup();
   const m = await readyToSend(x);

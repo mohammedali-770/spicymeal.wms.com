@@ -3114,6 +3114,7 @@ CREATE TABLE IF NOT EXISTS crm_level_sends (
   state TEXT NOT NULL,                           
   pause_reason TEXT,                             
   template TEXT NOT NULL, lang TEXT NOT NULL,
+  words_day TEXT,                                
   started_by BIGINT REFERENCES users(id), started_at TEXT NOT NULL, finished_at TEXT,
   PRIMARY KEY (campaign_id, level)
 );
@@ -3126,7 +3127,8 @@ CREATE TABLE IF NOT EXISTS crm_sends (
   vars TEXT NOT NULL DEFAULT '[]',               
   status TEXT NOT NULL DEFAULT 'QUEUED',         
   reason TEXT,                                   
-  tries BIGINT NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT, claim TEXT,
+  tries BIGINT NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT,
+  claim TEXT,                                    
   wamid TEXT, delivery TEXT,                     
   created_at TEXT NOT NULL, sent_at TEXT, replied_at TEXT,
   UNIQUE (campaign_id, level, phone_hash)

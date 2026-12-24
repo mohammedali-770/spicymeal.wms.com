@@ -67,13 +67,15 @@ function saveSettings(db, user, b = {}, env = process.env) {
 /* ---------- the message of one campaign ---------- */
 const LANGS = ['ar', 'en', 'en_US'];
 const campOf = (db, id) => { const c = db.prepare('SELECT * FROM crm_campaigns WHERE id=?').get(Number(id)); if (!c) throw new AppError(404, 'Campaign not found'); return c; };
+// A message that goes out by itself (come-back, rating request) is changed and switched only on its own card (crmauto, ratings), which has its own rules: off before a change, the administrator to switch on.
+const own = (c, comeBack = false) => { if (c.status === 'auto' && !comeBack) throw new AppError(409, 'This message goes out by itself. Change it on its own card.'); return c; };
 const messageOf = (db, id) => db.prepare('SELECT template, lang, tested_at FROM crm_messages WHERE campaign_id=?').get(Number(id)) || null;
 const slots = (text) => [...new Set([...String(text).matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
 
 /** The Meta template this campaign uses and its language. A change needs a new test before anything can be sent. */
-function saveMessage(db, user, { id, template, lang, text } = {}) {
+function saveMessage(db, user, { id, template, lang, text } = {}, { comeBack = false } = {}) {
   must(user, NUMBERS, 'the administrator or marketing');
-  const c = campOf(db, id), vars = JSON.parse(c.file_vars || '[]');
+  const c = own(campOf(db, id), comeBack), vars = JSON.parse(c.file_vars || '[]');
   if (!['active', 'auto'].includes(c.status)) throw new AppError(409, 'This campaign is stopped or replaced');
   // a paused level may need another template (Meta refused this one); its people keep the words filled in for them, so the language stays
   const live = db.prepare("SELECT state, lang FROM crm_level_sends WHERE campaign_id=? AND state IN ('sending','paused')").get(c.id);
@@ -104,9 +106,9 @@ const body = (m, to, vars) => ({ messaging_product: 'whatsapp', to, type: 'templ
   ...(vars.length ? { components: [{ type: 'body', parameters: vars.map((v) => ({ type: 'text', text: WA.internal.slot(v) })) }] } : {}) } });
 
 /** The real message, to the person who pressed: it shows that Meta approved the template and that the filled-in words are right. */
-async function sendTest(db, user, { id } = {}, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+async function sendTest(db, user, { id } = {}, { fetchImpl = globalThis.fetch, env = process.env, comeBack = false } = {}) {
   must(user, NUMBERS, 'the administrator or marketing');
-  const c = campOf(db, id), m = messageOf(db, c.id);
+  const c = own(campOf(db, id), comeBack), m = messageOf(db, c.id);
   if (!m) throw new AppError(409, 'Add the message template first');
   if (!ready(db, env)) throw new AppError(409, 'Sending from the ERP is not switched on yet');
   const phone = db.prepare('SELECT phone FROM user_contact WHERE user_id=?').get(user.id)?.phone;
@@ -141,24 +143,26 @@ function start(db, user, keys, { id, level } = {}, { env = process.env, at = new
   const { members, dropped } = CM.checkLevel(db, c, lv);
   const send_day = firstDay(s, at), days = Math.max(1, Math.ceil(members.length / s.daily));
   // when the level needs several days, the offer's last day leaves the last person the same two weeks
-  const words = CM.wordsFor(db, c, names, C.addDays(send_day, days - 1), m.lang === 'ar' ? 'ar' : 'en');
+  const words_day = C.addDays(send_day, days - 1), words = CM.wordsFor(db, c, names, words_day, m.lang === 'ar' ? 'ar' : 'en');
   CM.checkNumbers(db, keys, c, lv.level, members);   // throws, releasing nothing, when a number is not right
   const t = at.toISOString();
   db.tx(() => {
     CM.register(db, user, c, lv, members, dropped, { status: 'sending', send_day, at: t });
     CC.insertMany(db, 'crm_sends', ['campaign_id', 'level', 'phone_hash', 'vars', 'status', 'tries', 'created_at'], members.map((x) => [c.id, lv.level, x.phone_hash, JSON.stringify(words(x)), 'QUEUED', 0, t]));
-    db.prepare("INSERT INTO crm_level_sends (campaign_id, level, state, template, lang, started_by, started_at) VALUES (?,?,'sending',?,?,?,?)").run(c.id, lv.level, m.template, m.lang, user.id, t);
+    db.prepare("INSERT INTO crm_level_sends (campaign_id, level, state, template, lang, words_day, started_by, started_at) VALUES (?,?,'sending',?,?,?,?,?)").run(c.id, lv.level, m.template, m.lang, words_day, user.id, t);
     db.prepare('INSERT INTO crm_access (at, user_id, action, campaign_id, level, rows) VALUES (?,?,?,?,?,?)').run(t, user.id, 'send', c.id, lv.level, members.length);
     audit(db, user, 'SEND', 'crm_level', c.id, `${CM.codeName(c, lv.level)} sent from the ERP: ${members.length} people, template ${m.template} (${m.lang})`, dropped);
   });
   return CM.get(db, user, { id: c.id });
 }
 
+// In line, or taken by a run but not handed to WhatsApp yet: it can still be held back.
+const NOT_OUT = "(status='QUEUED' OR (status='SENDING' AND COALESCE(claim,'')<>'out'))";
 /** Pause, go on, or stop for good. The people not reached yet when it stops can be in another campaign later. */
 function control(db, user, { id, level, action } = {}) {
   must(user, NUMBERS, 'the administrator or marketing');
   const CM = require('./crmcampaigns');
-  const c = campOf(db, id), x = db.prepare('SELECT * FROM crm_level_sends WHERE campaign_id=? AND level=?').get(c.id, Number(level));
+  const c = own(campOf(db, id)), x = db.prepare('SELECT * FROM crm_level_sends WHERE campaign_id=? AND level=?').get(c.id, Number(level));
   if (!x) throw new AppError(404, 'Level not found');
   if (!['pause', 'continue', 'stop'].includes(action)) throw bad('Choose pause, continue or stop');
   if (x.state === 'done' || (action === 'pause' && x.state !== 'sending') || (action === 'continue' && x.state !== 'paused')) throw new AppError(409, 'This level has moved on. Open it again.');
@@ -166,9 +170,9 @@ function control(db, user, { id, level, action } = {}) {
   if (action === 'continue' && !m?.tested_at) throw new AppError(409, 'Send yourself a test of the message first');
   db.tx(() => {
     if (action === 'stop') {
-      const unsent = "SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND status='QUEUED'";
+      const unsent = `SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND ${NOT_OUT}`;
       db.prepare(`DELETE FROM crm_released WHERE campaign_id=? AND level=? AND phone_hash IN (${unsent})`).run(c.id, x.level, c.id, x.level);
-      const n = db.prepare("UPDATE crm_sends SET status='SKIPPED', reason='cancelled' WHERE campaign_id=? AND level=? AND status='QUEUED'").run(c.id, x.level).changes;
+      const n = db.prepare(`UPDATE crm_sends SET status='SKIPPED', reason='cancelled' WHERE campaign_id=? AND level=? AND ${NOT_OUT}`).run(c.id, x.level).changes;
       audit(db, user, 'UPDATE', 'crm_level', c.id, `${name}: sending stopped, ${n} people not messaged`);
       db.prepare("UPDATE crm_level_sends SET state='sending', pause_reason=NULL WHERE campaign_id=? AND level=?").run(c.id, x.level);
     } else {
@@ -238,33 +242,59 @@ function finish(db) {
 
 async function minute(db, { fetchImpl = globalThis.fetch, env = process.env, at = new Date(), deadline = Date.now() + 20e3 } = {}) {
   const out = { sent: 0, failed: 0, finished: 0 };
-  // a server that ended in the middle: nobody knows if it went out, and nobody gets the same message twice
-  out.failed += db.prepare("UPDATE crm_sends SET status='FAILED', reason='unsure' WHERE status='SENDING' AND tried_at<?").run(new Date(at.getTime() - 3 * 60e3).toISOString()).changes;
+  // a server that ended in the middle: what was handed over may have gone out, and nobody gets the same message twice; the rest goes back in line
+  const old = new Date(at.getTime() - 3 * 60e3).toISOString();
+  out.failed += db.prepare("UPDATE crm_sends SET status='FAILED', reason='unsure' WHERE status='SENDING' AND claim='out' AND tried_at<?").run(old).changes;
+  db.prepare("UPDATE crm_sends SET status='QUEUED', claim=NULL, tries=tries-1, tried_at=NULL WHERE status='SENDING' AND COALESCE(claim,'')<>'out' AND tried_at<?").run(old);
   const s = settings(db), h = riyadhHour(at);
   const open = ready(db, env) && h >= s.from && h < s.to;
   if (open) { require('./crmauto').daily(db, { at }); require('./ratings').daily(db, { at }); }   // come-back messages and rating requests: today's people join the line
-  if (open && db.prepare("SELECT 1 FROM crm_level_sends WHERE state='sending' LIMIT 1").get()) await batch(db, s, envOf(env), { fetchImpl, at, deadline, out });
+  if (open && db.prepare("SELECT 1 FROM crm_level_sends WHERE state='sending' LIMIT 1").get()) { newDates(db, s, at); await batch(db, s, envOf(env), { fetchImpl, at, deadline, out, on: () => ready(db, env) }); }
   out.finished = finish(db);
   return out;
 }
 
-async function batch(db, s, e, { fetchImpl, at, deadline, out }) {
+/** Messages that wait longer than planned (paused, or the daily limit went to others) get a new last day, so nobody is offered something that is over. */
+function newDates(db, s, at) {
+  const today = C.riyadhDay(at.toISOString()), CM = require('./crmcampaigns');
+  for (const x of db.prepare("SELECT * FROM crm_level_sends WHERE state='sending' AND words_day<?").all(today)) {
+    const c = campOf(db, x.campaign_id), i = JSON.parse(c.file_vars || '[]').indexOf('valid_until');
+    if (i < 0) continue;
+    const left = Number(db.prepare("SELECT COUNT(*) n FROM crm_sends WHERE campaign_id=? AND level=? AND status='QUEUED'").get(x.campaign_id, x.level).n);
+    if (!left) continue;
+    const day = C.addDays(today, Math.ceil(left / s.daily) - 1), until = CM.wordsFor(db, c, ['valid_until'], day, x.lang === 'ar' ? 'ar' : 'en')()[0];
+    db.tx(() => {
+      if (!db.prepare("UPDATE crm_level_sends SET words_day=? WHERE campaign_id=? AND level=? AND words_day=?").run(day, x.campaign_id, x.level, x.words_day).changes) return;
+      for (const r of db.prepare("SELECT DISTINCT vars FROM crm_sends WHERE campaign_id=? AND level=? AND status='QUEUED'").all(x.campaign_id, x.level)) {
+        const v = JSON.parse(r.vars); v[i] = until;
+        db.prepare("UPDATE crm_sends SET vars=? WHERE campaign_id=? AND level=? AND status='QUEUED' AND vars=?").run(JSON.stringify(v), x.campaign_id, x.level, r.vars);
+      }
+      tell(db, x, `${labelOf(db, x)}: the offer has a new last day`, `The messages went out later than planned, so those still waiting now say the offer is valid until ${C.validUntil(day).date}. Check the last day of the code in LazyWait.`);
+    });
+  }
+}
+
+async function batch(db, s, e, { fetchImpl, at, deadline, out, on }) {
   const room = Math.min(BATCH, s.daily - used(db, at));
   if (room <= 0) return;
   const t = at.toISOString(), mark = crypto.randomBytes(8).toString('hex');
   // taken in one step, so that two servers never send to the same person
   db.prepare(`UPDATE crm_sends SET status='SENDING', claim=?, tried_at=?, tries=tries+1 WHERE status='QUEUED' AND id IN (SELECT q.id FROM crm_sends q JOIN crm_level_sends l ON l.campaign_id=q.campaign_id AND l.level=q.level
     WHERE q.status='QUEUED' AND l.state='sending' AND (q.next_try_at IS NULL OR q.next_try_at<=?) ORDER BY q.id LIMIT ${Number(room)})`).run(mark, t, t);
-  const rows = db.prepare(`SELECT q.id, q.campaign_id, q.level, q.phone_hash, q.vars, q.tries, l.template, l.lang, p.phone_enc, p.opted_out_at FROM crm_sends q
+  const rows = db.prepare(`SELECT q.id, q.campaign_id, q.level, q.phone_hash, q.vars, q.tries, l.template, l.lang, p.phone_enc FROM crm_sends q
     JOIN crm_level_sends l ON l.campaign_id=q.campaign_id AND l.level=q.level JOIN crm_phones p ON p.phone_hash=q.phone_hash WHERE q.claim=? AND q.status='SENDING' ORDER BY q.id`).all(mark);
   if (!rows.length) return;
   const keys = C.keysFromEnv(), stopped = new Set(), of = (r) => `${r.campaign_id}:${r.level}`;
   for (const k of new Set(rows.map(of))) { const [cid, l] = k.split(':').map(Number); firstOut(db, cid, l, C.riyadhDay(t)); }
   const back = db.prepare("UPDATE crm_sends SET status='QUEUED', claim=NULL, tries=tries-1, tried_at=NULL WHERE id=? AND status='SENDING'");
   const set = db.prepare("UPDATE crm_sends SET status=?, reason=?, wamid=?, sent_at=?, next_try_at=? WHERE id=? AND status='SENDING'");
+  // Handing one over is a single step that looks at everything as it is now: still ours, the level not paused, the customer not opted out.
+  const hand = db.prepare(`UPDATE crm_sends SET claim='out' WHERE id=? AND status='SENDING' AND claim=? AND EXISTS (SELECT 1 FROM crm_level_sends l WHERE l.campaign_id=crm_sends.campaign_id AND l.level=crm_sends.level AND l.state='sending')
+    AND NOT EXISTS (SELECT 1 FROM crm_phones p WHERE p.phone_hash=crm_sends.phone_hash AND p.opted_out_at IS NOT NULL)`);
+  const optedOut = db.prepare('SELECT 1 FROM crm_phones WHERE phone_hash=? AND opted_out_at IS NOT NULL');
   const one = async (r) => {
-    if (r.opted_out_at) { set.run('SKIPPED', 'opted_out', null, null, null, r.id); return; }
-    if (stopped.has(of(r)) || Date.now() > deadline) { back.run(r.id); return; }
+    if (stopped.has(of(r)) || Date.now() > deadline || !on()) { back.run(r.id); return; }
+    if (!hand.run(r.id, mark).changes) { if (optedOut.get(r.phone_hash)) set.run('SKIPPED', 'opted_out', null, null, null, r.id); else back.run(r.id); return; }   // stopped meanwhile: it is no longer SENDING, and neither line touches it
     const to = C.fileForm(C.decryptPhone(keys, r.phone_enc));
     const x = await WA.internal.post(fetchImpl, e, e.from, body(r, to, JSON.parse(r.vars || '[]')));
     if (x.ok) { set.run('SENT', null, x.wamid, nowIso(), null, r.id); out.sent++; return; }
@@ -341,4 +371,4 @@ function progress(db, campaign_id, at = new Date()) {
   return out;
 }
 
-module.exports = { settings, missing, ready, info, saveSettings, messageOf, saveMessage, sendTest, start, control, finish, minute, next, report, answered, stopWord, progress, internal: { reasonOf, plain, used } };
+module.exports = { settings, missing, ready, info, saveSettings, messageOf, saveMessage, sendTest, start, control, finish, minute, next, report, answered, stopWord, progress, internal: { NOT_OUT, reasonOf, plain, used } };

@@ -55,7 +55,7 @@ function save(db, user, { template, lang, text, daily, gap } = {}, base = null) 
     } else db.prepare('UPDATE crm_auto SET days=?, daily=?, updated_by=?, updated_at=? WHERE key=?').run(next.gap, next.daily, user.id, t, KEY);
     keepBase(db, base);
     audit(db, user, 'UPDATE', 'crm_auto', id, `Rating request: ${next.daily} people a day, the same customer again after ${next.gap} days`);
-    SEND.saveMessage(db, user, { id, template, lang, text });   // throws, saving nothing, when the message is not right
+    SEND.saveMessage(db, user, { id, template, lang, text }, { comeBack: true });   // throws, saving nothing, when the message is not right
   });
   return setup(db, user);
 }
