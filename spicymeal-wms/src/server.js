@@ -103,6 +103,7 @@ const MS = require('./menuscreens');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
+const PT = require('./permtree');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -111,7 +112,8 @@ const SESSION_HOURS = 12;
 const EMPLOYEE_SESSION_HOURS = 30 * 24;
 // A menu screen (a TV in a branch) signs in once and plays for a year; marketing gives it a new password to sign it out.
 const SCREEN_SESSION_HOURS = 365 * 24;
-const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
+// Someone with an administrator-level task on the permissions tree keeps the 12-hour session whatever their role.
+const sessionHours = (u) => (u && u.role === 'EMPLOYEE' && !u.admin_level ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
 const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN';
 
 // ───── tiny router ─────
@@ -163,6 +165,7 @@ function signIn({ db, body, req, failedLogins }) {
   if (byIp.n >= IP_LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts from this network. Try again in ${minutesLeft(Date.parse(byIp.first) + LOGIN_WINDOW_MS, t)} minutes.`);
   if (f && f.count >= LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts. Try again in ${minutesLeft(f.first + LOGIN_WINDOW_MS, t)} minutes.`);
   const u = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
+  if (u && u.role !== 'ADMIN') u.admin_level = PT.adminLevel(db, u.id); // an administrator-level task on the tree needs the code too
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
     throw new S.AppError(429, `Too many wrong passwords for this username. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes, or ask the administrator to reset your password.`);
   }
@@ -229,8 +232,9 @@ route('POST', '/api/logout', [], ({ db, token, res }) => {
 });
 route('GET', '/api/me', [], ({ db, user }) => ({ ...publicUser(db, user), today: S.today() }));
 // An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
-route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
-route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
+// administrators and people with an administrator-level task on the tree (checked in mfa.js)
+route('POST', '/api/me/authenticator/start', [], ({ db, user }) => MFA.startSetup(db, user));
+route('POST', '/api/me/authenticator/confirm', [], ({ db, user, body }) => {
   const out = MFA.confirmSetup(db, user, body.code);
   S.audit(db, user, 'user.authenticator_on', 'user', user.id, `${user.name} set up their authenticator`);
   return out;
@@ -1109,6 +1113,11 @@ route('POST', '/api/mail/:id/flags', [], ({ db, user, params, body }) => ML.setF
 route('POST', '/api/mail/:id/move', [], ({ db, user, params, body }) => ML.moveMessages(db, user, params.id, body));
 route('POST', '/api/mail/:id/send', [], ({ db, user, params, body }) => ML.send(db, user, params.id, body), { maxBody: 4.4e6 });
 route('POST', '/api/mail/:id/draft', [], ({ db, user, params, body }) => ML.saveDraft(db, user, params.id, body), { maxBody: 4.4e6 });
+// Permissions tree: tasks, sub-tasks and the people on them (src/permtree.js)
+route('GET', '/api/admin/permissions', [ADM], ({ db }) => PT.tree(db));
+route('POST', '/api/admin/permissions/nodes', [ADM], ({ db, user, body }) => PT.addNode(db, user, body));
+route('PUT', '/api/admin/permissions/nodes/:id', [ADM], ({ db, user, params, body }) => PT.updateNode(db, user, params.id, body));
+route('PUT', '/api/admin/permissions/nodes/:id/members', [ADM], ({ db, user, params, body }) => PT.setMembers(db, user, params.id, body));
 route('GET', '/api/teams', [ADM], ({ db, user }) => IB.listTeams(db, user));
 route('POST', '/api/teams', [ADM], ({ db, user, body }) => IB.saveTeam(db, user, null, body));
 route('PUT', '/api/teams/:id', [ADM], ({ db, user, params, body }) => IB.saveTeam(db, user, Number(params.id), body));
@@ -1332,6 +1341,7 @@ function publicUser(db, u) {
     must_change_password: !!u.must_change_password,
     needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
+    features: PT.userFeatures(db, u.id),
     hidden_apps: AV.hidden(db), // applications the administrator keeps out of the menus
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
@@ -1528,11 +1538,19 @@ function createServer({ dbFile, timers = true }) {
         const s = token && db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
+        if (s.role !== 'ADMIN') s.admin_level = PT.adminLevel(db, s.id);
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
-        if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
-        user = s;
+        if (r.roles.length && !r.roles.includes(s.role)) {
+          // a feature given through the permissions tree (src/permtree.js) opens the route as that feature's role
+          const as = s.role === 'SCREEN' ? null : PT.actingRole(db, s, r.method, r.pattern, r.roles);
+          if (!as) throw new S.AppError(403, 'You do not have access to this');
+          user = { ...s, role: as, acting_from: s.role };
+        } else {
+          const as = r.roles.length || s.role === 'SCREEN' ? null : PT.actingRole(db, s, r.method, r.pattern, r.roles);
+          user = as && as !== s.role ? { ...s, role: as, acting_from: s.role } : s;
+        }
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
@@ -1563,7 +1581,7 @@ function createServer({ dbFile, timers = true }) {
   return { server, handler, db, seeded, migrated, jobs: { tick, minute } };
 }
 
-module.exports = { createServer };
+module.exports = { createServer, routes };
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);

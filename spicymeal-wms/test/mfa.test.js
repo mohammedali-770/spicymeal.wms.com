@@ -94,3 +94,35 @@ test('another administrator can reset an authenticator; nobody resets their own;
     assert.equal((await login('admin')).status, 200, 'ADMIN_MFA=off lets a locked-out administrator in with the password');
   } finally { process.env.ADMIN_MFA = 'on'; server.close(); }
 });
+
+test('an administrator-level task on the permissions tree needs the authenticator too, and signs the person out when given', async () => {
+  const PT = require('../src/permtree');
+  const { server, db, login, call } = await start();
+  try {
+    const admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+    const driver = db.prepare("SELECT * FROM users WHERE email='driver1'").get();
+    const viewer = PT.addNode(db, admin, { name: 'TEST view only', feature: 'po_view' });
+    PT.setMembers(db, admin, viewer.id, { user_ids: [driver.id] });
+    const t1 = (await (await login('driver1')).json()).token;
+    assert.equal((await call(t1, 'GET', '/api/po')).status, 200, 'a feature below administrator level needs no code');
+
+    const appr = PT.addNode(db, admin, { name: 'TEST approvals', feature: 'po_approve' });
+    PT.setMembers(db, admin, appr.id, { user_ids: [driver.id] });
+    assert.equal((await call(t1, 'GET', '/api/me')).status, 401, 'given an administrator-level task: signed out');
+
+    const r = await login('driver1');
+    assert.equal(r.status, 200, 'first sign-in with the password alone, to set the authenticator up');
+    const { token, user } = await r.json();
+    assert.equal(user.needs_authenticator, true);
+    assert.equal((await call(token, 'GET', '/api/po')).status, 403, 'nothing else answers before the setup');
+    const st = await (await call(token, 'POST', '/api/me/authenticator/start', {})).json();
+    const secret = plain(st.secret);
+    assert.equal((await call(token, 'POST', '/api/me/authenticator/confirm', { code: MFA.totp(secret) })).status, 200);
+    assert.equal((await call(token, 'GET', '/api/po')).status, 200);
+    assert.equal((await login('driver1')).status, 401, 'from now on the password alone is not enough');
+    assert.equal((await login('driver1', '1234', MFA.totp(secret, Date.now() + 30e3))).status, 200);
+    // other people without such a task are not affected
+    assert.equal((await login('warehouse')).status, 200);
+    assert.equal((await call((await (await login('warehouse')).json()).token, 'POST', '/api/me/authenticator/start', {})).status, 403);
+  } finally { server.close(); }
+});

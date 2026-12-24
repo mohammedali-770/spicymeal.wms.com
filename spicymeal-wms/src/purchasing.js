@@ -177,6 +177,7 @@ function decide(db, admin, poId, approve, reason) {
     const po = getPO(db, admin, poId);
     if (po.status !== 'PENDING_APPROVAL') throw conflict('This purchase order is not waiting for approval');
     if (approve) {
+      S.notOwn(admin, po.created_by);
       db.prepare("UPDATE purchase_orders SET status='APPROVED', approved_by=?, approved_at=? WHERE id=?").run(admin.id, S.now(), po.id);
       audit(db, admin, 'PO_APPROVED', 'purchase_order', po.id, `${po.number} approved: SAR ${sar(po.total_h)} to ${po.supplier_name}`);
       tellPo(db, admin, [po.created_by], 'REQUEST_DONE', `${admin.name} approved your purchase order: ${po.number}`, 'You can send it to the supplier now.', po.id);

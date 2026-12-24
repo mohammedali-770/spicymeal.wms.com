@@ -80,6 +80,7 @@ async function busy(btn, fn) {
 }
 
 const ICON = {
+  tree: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   order: '<path d="M9 4h6v3H9zM6 5h2m8 0h2v16H6V5"/><path d="M9 12h6M9 16h4"/>',
@@ -134,7 +135,7 @@ async function items(source = '') {
   return state.items[source];
 }
 async function sources() { if (!state.sources) state.sources = await GET('/api/sources'); return state.sources; }
-const isFactoryMgr = (me = state.me) => me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC';
+const isFactoryMgr = (me = state.me) => { me = me?.real || me; return me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC'; };
 const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.warehouse_code, me.warehouse_name)} Manager` : ROLE_LABEL[me.role]);
 
 const NAV = {
@@ -209,9 +210,9 @@ for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
 const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual, 'assets/:id': AssetScan };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp, applications: AdminApps } : {}) };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, permissions: PermTree, whatsapp: AdminWhatsApp, applications: AdminApps } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal']);
-NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/permissions', 'Permissions Tree', 'tree'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
 // Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
 for (const r of ['ADMIN', 'CFO']) {
   ROUTES[r].brief = DailyBrief; ROUTES[r].ask = AskErp;
@@ -231,11 +232,12 @@ function parseHash() {
 async function router(quiet) {
   quiet = quiet === true;
   if (!state.me) return;
+  if (state.me.real) state.me = state.me.real; // back to the person's own role after a screen given by the permissions tree
   if (state.me.must_change_password) return renderFirstPassword();
   if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   if (state.me.role === 'SCREEN') { location.replace('/screen.html'); return; } // a menu screen only plays (screen.js)
   const { path, query } = parseHash();
-  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
+  const table = { ...featureRoutes(state.me), ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
   let page = null, params = {};
   for (const [pat, fn] of Object.entries(table)) {
     const re = new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$');
@@ -567,6 +569,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { li
 const navFor = (me) => navAll(me).filter((n) => !appHidden(me, n[0]));
 /** Every screen of the person's role (the factory manager's differ from the warehouse manager's). */
 function navAll(me) {
+  me = me.real || me; // on a screen given by the permissions tree, the menu stays the person's own
   let nav = NAV[me.role];
   if (isFactoryMgr(me)) {
     nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));
@@ -574,7 +577,8 @@ function navAll(me) {
   } else if (me.role === 'WAREHOUSE_MANAGER') {
     nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
   }
-  return [...nav, ...hrNav(me), ...grNav(me)];
+  const all = [...nav, ...hrNav(me), ...grNav(me)];
+  return [...all, ...featureNav(me, all)]; // screens given through the permissions tree (permtree.js)
 }
 
 /** Grey placeholder blocks while a screen loads (instead of the word "Loading…"). */

@@ -63,7 +63,7 @@ test('government fees not posted yet show in the books check, and can still be p
   const x = setup();
   const month = x.months.at(-1), day = `${month}-20`;
   const cid = x.db.prepare('SELECT id FROM expense_categories ORDER BY id LIMIT 1').get().id;
-  const fid = Number(x.db.prepare("INSERT INTO gr_fees (code, category_id, amount_h, fee_date, description, status, created_by, created_at) VALUES ('TEST-1',?,65000,?,'TEST fee','RECORDED',?,?)").run(cid, day, x.acc.id, S.now()).lastInsertRowid);
+  const fid = Number(x.db.prepare("INSERT INTO gr_fees (code, category_id, amount_h, fee_date, description, status, created_by, created_at) VALUES ('TEST-1',?,65000,?,'TEST fee','RECORDED',?,?)").run(cid, day, x.wh.id, S.now()).lastInsertRowid); // raised by someone else: nobody posts their own
   const check = () => GR.health(x.db, x.acc, { month }).checks.find((c) => c.key === 'gov_fees');
   assert.deepEqual([check().ok, check().count, check().amount_h], [false, 1, 65000]);
   F.lockPeriod(x.db, x.acc, { month });

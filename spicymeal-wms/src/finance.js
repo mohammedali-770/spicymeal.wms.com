@@ -689,7 +689,8 @@ const waitingOwner = (pr) => pr.status === 'APPROVED' && !!pr.needs_owner && !pr
 
 function approveRequest(db, user, prId) {
   cfoOnly(user);
-  const pr = db.prepare('SELECT id, supplier_id, total_h FROM payment_requests WHERE id=?').get(id(prId));
+  const pr = db.prepare('SELECT id, supplier_id, total_h, created_by FROM payment_requests WHERE id=?').get(id(prId));
+  if (pr) S.notOwn(user, pr.created_by);
   const limit = ownerLimit(db);
   let needs = 0, why = 'above the limit';
   if (pr && limit !== null) {
@@ -713,6 +714,7 @@ function ownerApprove(db, user, prId) {
   if (user.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this');
   const pr = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (pr && !waitingOwner(pr)) throw conflict('This request is not waiting for your approval');
+  if (pr) S.notOwn(user, pr.created_by, pr.approved_by); // the second approval comes from a second person
   return transition(db, user, prId, ['APPROVED'], 'APPROVED', { owner_approved_by: user.id, owner_approved_at: now() }, 'PAYMENT_OWNER_APPROVED', 'approved by the administrator',
     (p) => tellPr(db, user, [p.created_by, p.approved_by, ...roleUsers(db, CFO)], 'REQUEST_UPDATE', `${user.name} gave the second approval: payment request ${p.number}`, 'It can be paid now.', p.id));
 }
@@ -738,6 +740,7 @@ function markPaid(db, user, prId, { paid_date, payment_ref, paid_from }) {
   if (!from) throw bad('Choose the bank account the payment was made from');
   const cur = db.prepare('SELECT * FROM payment_requests WHERE id=?').get(id(prId));
   if (cur && waitingOwner(cur)) throw conflict('This payment is above the limit and is waiting for the administrator to approve it');
+  if (cur) S.notOwn(user, cur.created_by);
   if (cur) require('./supplierload').checkPaidDate(db, cur.id, d);
   // Paid to the bank details saved on the request (see createPaymentRequest), named in the history.
   const to = cur && cur.pay_supplier_name !== null ? ` to ${[cur.pay_bank_name, cur.pay_iban && `IBAN ${ibanEnd(cur.pay_iban)}`].filter(Boolean).join(' ') || 'no bank details on the request'}` : '';

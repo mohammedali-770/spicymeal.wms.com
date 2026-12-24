@@ -42,7 +42,7 @@ const APPS = [
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff'] },
   { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-pos', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-staff', 'sma-health', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-legal'] },
-  { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'whatsapp', 'applications', 'branches', 'items', 'settings', 'audit'] },
+  { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'permissions', 'whatsapp', 'applications', 'branches', 'items', 'settings', 'audit'] },
 ];
 
 // ── applications the administrator has hidden (state.me.hidden_apps, from src/appvis.js) ──

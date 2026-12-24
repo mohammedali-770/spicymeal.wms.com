@@ -61,6 +61,12 @@ function money(v, field = 'price') {
 }
 
 // ───── change log (append-only) ─────
+// Separation of duties: nobody approves, posts or pays what they raised themselves. Roles kept these apart; the
+// permissions tree can give one person both sides, so the check is on the person.
+function notOwn(user, ...by) {
+  if (by.some((b) => b != null && Number(b) === Number(user.id))) throw new AppError(403, 'You raised this yourself, so someone else must approve it');
+}
+
 function audit(db, user, action, entity, entityId, summary, details) {
   db.prepare('INSERT INTO audit_log (at, user_id, action, entity, entity_id, summary, details) VALUES (?,?,?,?,?,?,?)')
     .run(now(), user?.id ?? null, action, entity, entityId ?? null, String(summary).slice(0, 500), details === undefined ? null : JSON.stringify(details));
@@ -1590,6 +1596,7 @@ function driverProfile(db, user, driverId, range = {}) {
 }
 
 module.exports = {
+  notOwn,
   money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,

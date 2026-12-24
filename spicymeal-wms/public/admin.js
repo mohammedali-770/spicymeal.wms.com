@@ -47,7 +47,7 @@ async function AdminUsers(main) {
   $('#usearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
   $('#uadd', main).onclick = async () => {
     let made;
-    const v = await formModal({ title: 'Add user', ok: 'Create user', note: '<p class="muted">A temporary password is created for you to hand over.</p>', fields: [
+    const v = await formModal({ title: 'Add user', ok: 'Create user', note: '<p class="muted">A temporary password is created for you to hand over.</p><p class="muted">For a named head-office person, choose the role closest to their main job; anything else they need is given on the <a href="#/permissions">Permissions Tree</a>.</p>', fields: [
       { name: 'name', label: 'Name', required: true }, { name: 'username', label: 'Username', required: true, placeholder: 'e.g. ali', attrs: 'autocapitalize="none"' },
       { name: 'role', label: 'Role', options: ADMIN_ROLES, value: 'BRANCH' },
       { name: 'branch_id', label: 'Branch (for a branch user)', options: [['', '—'], ...branches.filter((b) => b.active).map((b) => [b.id, b.branch_name])] },

@@ -1021,6 +1021,24 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   beside the name in the daily order, order pages, receiving, picking, inventory and stock counts; a tap opens it large.
   The browser makes the picture small before sending it, and a new picture replaces the old one.
 - **Teams.** Groups of people for messages and the calendar.
+- **Permissions Tree.** A tree drawn from the company: tasks (for example Purchasing, Contracts), sub-tasks under
+  them, and people hung on them as leaves. A task can open one feature; everyone on it, or on any sub-task below it,
+  gets that feature's screens when they sign in, on top of what their own role gives. A switched-off task gives
+  nothing to anyone under it; nothing is deleted, and every change is in the change log. A "Who gets what" table
+  lists each person's tasks and features. Every head-office area of the ERP is a feature: purchase orders (view;
+  approve or reject), payments owner approval, CFO finance sign-off, accounting and books, payments/bank/budgets,
+  till sales and cash, cash collection, branch POS office, dashboard and scorecard, sales intelligence, delivery
+  drivers, customers and campaigns, Instagram and marketing, menu screens, government relations (GR), supplier
+  quotations (view), HR, staff scheduling, maintenance supervision, the Spicy Meal App, items and branches. So any person can be given any of them whatever their own role (an accountant can
+  get marketing). A feature's screens open as its role sees them, and the server never gives more than that role
+  has on those screens (administrator-only settings stay closed). Not offered: users, the permissions tree, teams
+  and WhatsApp, and work tied to one branch, the warehouse, the factory or a driver. Administrator only.
+  Features that act as the administrator are marked ⚠: anyone given one must use the authenticator code like an
+  administrator, and is signed out when they first get one. HR (salaries and payroll) and CFO sign-off carry a warning.
+- **Nobody approves their own.** A purchase order, a payment request (first or second approval, or marking it paid),
+  a manual journal, a petty cash record or a GR fee cannot be approved, posted or paid by the person who raised it.
+- **Named logins.** A person at head office gets the existing role closest to their main job (Users → Add user), and
+  everything else through the Permissions Tree. There is no separate role for tree-only logins.
 - **Applications.** The administrator chooses which applications the others see, for example to keep Branch POS out of
   sight while it is still being built. A hidden application leaves everyone else's launcher, menus, search, favourites
   and user manual, on the website and in the phone app, and an old link to it says it is not available yet.

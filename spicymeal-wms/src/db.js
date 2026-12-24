@@ -1108,6 +1108,26 @@ CREATE TABLE IF NOT EXISTS team_members (
   user_id INTEGER NOT NULL REFERENCES users(id),
   PRIMARY KEY (team_id, user_id)
 );
+-- Permissions tree (src/permtree.js): tasks with sub-tasks, people hang on them as leaves; a task can switch on a feature.
+CREATE TABLE IF NOT EXISTS perm_nodes (
+  id INTEGER PRIMARY KEY,
+  parent_id INTEGER REFERENCES perm_nodes(id),
+  name TEXT NOT NULL,
+  name_ar TEXT,
+  feature TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS perm_members (
+  node_id INTEGER NOT NULL REFERENCES perm_nodes(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  added_by INTEGER REFERENCES users(id),
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (node_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_perm_members_user ON perm_members(user_id);
 CREATE TABLE IF NOT EXISTS msg_threads (
   id INTEGER PRIMARY KEY,
   subject TEXT NOT NULL,

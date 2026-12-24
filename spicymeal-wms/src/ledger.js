@@ -731,6 +731,7 @@ function decideJournal(db, user, jId, { approve, note }, own = false) {
     const j = db.prepare('SELECT * FROM gl_journals WHERE id=?').get(id(jId, 'journal'));
     if (!j) throw notFound('Journal not found');
     if (j.status !== 'PENDING') throw conflict(`This journal is ${j.status.toLowerCase()}`);
+    if (approve && !own) S.notOwn(user, j.created_by);
     if (approve) {
       S.assertOpen(db, j.entry_date);
       const lines = readJournalLines(db, JSON.parse(j.lines).map((l) => ({ ...l, debit: l.amount_h > 0 ? sar(l.amount_h) : '', credit: l.amount_h < 0 ? sar(-l.amount_h) : '' })));

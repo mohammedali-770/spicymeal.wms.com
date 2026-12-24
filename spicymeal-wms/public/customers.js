@@ -14,7 +14,7 @@ const CRM_PULL = { ARCHIVE: 'Old records file', HOURLY: 'Every hour', NIGHT: 'Ev
 const crmNum = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'));
 const crmSar = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const crmPct = (n) => (n === null || n === undefined ? '—' : `${Number(n).toFixed(1)}%`);
-const crmCanNumbers = () => ['ADMIN', 'MARKETING'].includes(state.me?.role);
+const crmCanNumbers = () => ['ADMIN', 'MARKETING'].includes(state.me?.role) || hasFeature('customers');
 const crmNoCause = '<div class="note">Without a comparison group, a result shows who came back, not what the message caused.</div>';
 
 async function Customers(main, p, q) {

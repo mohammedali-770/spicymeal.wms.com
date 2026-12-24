@@ -42,7 +42,7 @@ const helpMd = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const helpRoles = () => [...(isFactoryMgr() ? ['FACTORY'] : []), state.me.role, '*'];
 
 /** Every screen this person can open: those of the role, and the HR and government ones. */
-const helpRoutes = () => ({ ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) });
+const helpRoutes = () => ({ ...featureRoutes(state.me), ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) });
 
 /** The route pattern of a path, e.g. 'po/12/receive' → 'po/:id/receive' (the same matching as the router). */
 function helpPattern(path) {
