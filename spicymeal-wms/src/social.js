@@ -89,6 +89,11 @@ function savePlace(db, user, pid, b = {}) {
 
 /* ---------- a message arrives ---------- */
 function preview(m) { return cut(m.body, 160) || (m.file_kind ? `[${m.file_kind}]` : ''); }
+/** When a rewritten review counts as written: always after our last answer, because that answered the old words (we may have read the change only later). */
+function afterReply(db, id, at) {
+  const out = db.prepare("SELECT MAX(at) a FROM social_messages WHERE thread_id=? AND direction='OUT' AND status<>'FAILED'").get(id).a;
+  return out && out >= at ? new Date(Date.parse(out) + 1).toISOString() : at;
+}
 /**
  * Stores what arrived. t: the conversation { platform, kind, external_id, … }; msgs: [{ external_id, direction, body, at, file_kind, file_ref, file_mime }].
  * The same message arriving twice (webhook and check) is stored once. Returns { id, added }.
@@ -109,7 +114,7 @@ function ingest(db, t, msgs) {
       if (old) {
         // a review (or our reply to it) can be rewritten; a chat message or a comment never changes
         if (t.kind === 'REVIEW' && ((old.body || null) !== (cut(m.body, 5000)) || (restarred && m.direction === 'IN'))) {
-          db.prepare("UPDATE social_messages SET body=?, file_kind=?, at=?, status='SENT', error=NULL WHERE id=?").run(cut(m.body, 5000), m.file_kind ?? null, m.at, old.id); added++;
+          db.prepare("UPDATE social_messages SET body=?, file_kind=?, at=?, status='SENT', error=NULL WHERE id=?").run(cut(m.body, 5000), m.file_kind ?? null, m.direction === 'IN' ? afterReply(db, row.id, m.at) : m.at, old.id); added++;
           if (m.direction === 'IN') newIn++;
         }
         continue;
