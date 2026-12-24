@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EMPTY_SAVED, TvEngine, TvError, checkFeed, closedNow, downloadError, duePlaylist, fileName, fresh, noticeSize, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn, urgentNow, wordsLang } from '../src/lib/tv-core.ts';
+import { MAX_SENT, PlayLog, type PlayLine } from '../src/lib/tv-plays.ts';
 import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
 
 const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
@@ -65,9 +66,12 @@ function rig(saved: TvSaved | null = null) {
     fetchError: null as TvError | null,   // a download that fails for a reason other than no internet
     freeMb: 5000 as number | null,
     asked: [] as { id: number; kind: string }[],   // what marketing asked this TV to do, not handed over yet
+    plays: null as unknown,                        // the play log kept on the TV
+    keepsPlays: true,                              // the ERP takes the play log
     cmdSeq: 0,                                     // the number in the version file
     canShoot: true, shotFails: false,
   };
+  const logs: PlayLine[][] = [];                   // the play logs the ERP was sent
   const answers: { id: number; ok: boolean; note?: string; shot?: string }[] = [];
   let restarts = 0;
   const hand = () => ({ cmd_seq: state.cmdSeq, commands: state.asked.splice(0) as never });
@@ -78,6 +82,7 @@ function rig(saved: TvSaved | null = null) {
     cancel: (h) => { const i = timers.indexOf(h as typeof timers[0]); if (i >= 0) timers.splice(i, 1); },
     info: { model: 'TV', os: 'Android 12', app_version: '1.2.0' },
     get shot() { return state.canShoot ? async () => { calls.push('shot'); if (state.shotFails) throw new Error('no picture'); return 'SkZJRg=='; } : undefined; },
+    log: { load: async () => state.plays, save: async (v) => { state.plays = JSON.parse(JSON.stringify(v)); } },
     restart: () => { restarts += 1; calls.push('restart'); },
     store: { load: async () => state.saved, save: async (s) => { state.saved = JSON.parse(JSON.stringify(s)); }, clear: async () => { state.saved = null; } },
     files: {
@@ -94,11 +99,12 @@ function rig(saved: TvSaved | null = null) {
         state.linkAfter -= 1;
         return state.linkAfter > 0 ? { waiting: true, expires_in: 800, check_seconds: 5 } : { linked: true, token: 't'.repeat(64), screen: state.serverFeed.screen };
       },
-      beat: async (_t, q) => {
+      beat: async (_t, q, plays) => {
         calls.push(`beat ${q.playing}|${q.version}`); beats.push({ ...q }); guard();
+        if (plays) logs.push(JSON.parse(JSON.stringify(plays)));
         return { screen: state.serverFeed.screen, version: state.serverFeed.version, poll_seconds: 60, beat_seconds: 300,
           feed_url: state.storage ? 'https://store/feeds/k.json?token=a' : null, version_url: state.storage ? 'https://store/feeds/k.v?token=a' : null,
-          server_time: new Date(now + 7000).toISOString(), ...hand() };
+          server_time: new Date(now + 7000).toISOString(), ...hand(), ...(plays && state.keepsPlays ? { plays_ok: true } : {}) };
       },
       feed: async () => { calls.push('feed'); guard(); return state.storage ? state.serverFeed : { ...state.serverFeed, ...hand() }; },
       done: async (_t, id, r) => { calls.push(`done ${id}`); guard(); answers.push({ id, ...r }); return { ok: true }; },
@@ -125,7 +131,7 @@ function rig(saved: TvSaved | null = null) {
     }
     now = until;
   };
-  return { deps, tv, state, calls, beats, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
+  return { deps, tv, state, calls, beats, logs, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
 }
 const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : v.kind === 'text' ? `text ${v.title}` : `pairing ${v.code}`);
 
@@ -660,5 +666,113 @@ test('tv: started with a file missing and no internet, an urgent text still show
   assert.equal(r.tv.current().kind, 'text');
   await r.run(150e3);
   assert.equal(playing(r.tv.current()), 'loading');
+  r.tv.stop();
+});
+
+// ── the play log ──
+test('play log: counts what comes on and for how long, by day, and forgets a day once it was sent', () => {
+  let t = NOON;
+  const log = new PlayLog(() => t);
+  const a = { p: 1, m: 11, c: 0, u: 0 }; const b = { p: 1, m: 12, c: 0, u: 0 };
+  log.start(a); t += 8000; log.start(b); t += 5500; log.start(a); t += 8000; log.end(); t += 60e3; log.tick();
+  assert.deepEqual(log.unsent().map((l) => [l.d, l.m, l.n, l.s]), [['2027-01-03', 11, 2, 16], ['2027-01-03', 12, 1, 5]]);
+  assert.equal(log.unsent()[0].a, new Date(NOON).toISOString());
+  assert.equal(log.unsent()[0].z, new Date(NOON + 21500).toISOString());
+  // sent: nothing more to say until something is shown again; then the day's total, not the difference
+  log.sent(log.unsent());
+  assert.deepEqual(log.unsent(), []);
+  log.start(b); t += 5000; log.end();
+  assert.deepEqual(log.unsent().map((l) => [l.m, l.n, l.s]), [[12, 2, 10]]);
+  // something shown while the report was on its way is not taken for sent
+  const out = log.unsent();
+  log.start(b); t += 3000; log.tick();
+  log.sent(out);
+  assert.deepEqual(log.unsent().map((l) => [l.m, l.n, l.s]), [[12, 3, 13]]);
+  // a picture that could not be shown does not count
+  log.start({ ...a, m: 13 }); log.failed();
+  assert.equal(log.unsent().some((l) => l.m === 13), false);
+  // the same picture stays: more time, not one more; for another reason (a campaign began) it is another line
+  log.start(a); const n = log.unsent().find((l) => l.m === 11)!.n;
+  t += 8000; log.stay(a); assert.equal(log.unsent().find((l) => l.m === 11)!.n, n);
+  t += 8000; log.stay({ ...a, c: 4 }); assert.equal(log.unsent().find((l) => l.c === 4)!.n, 1);
+  // over midnight (Riyadh): the new day has a line of its own
+  log.end(); t = Date.parse('2027-01-03T20:59:30Z'); log.start(a);
+  t += 20e3; log.tick(); t += 40e3; log.tick();
+  assert.deepEqual(log.unsent().filter((l) => l.d === '2027-01-04').map((l) => [l.m, l.n, l.s]), [[11, 1, 40]]);
+  log.sent(log.unsent());
+  assert.deepEqual((log.save() as PlayLine[]).map((l) => l.d), ['2027-01-04']);
+  // the device slept for hours: that is not time on the screen
+  t += 5 * 3600e3; log.tick();
+  assert.equal(log.unsent()[0].s, 100);
+});
+test('play log: a TV without internet for long keeps the newest lines and sends them in portions', () => {
+  let t = NOON;
+  const log = new PlayLog(() => t);
+  for (let d = 0; d < 12; d += 1) { t = NOON + d * 864e5; for (let m = 1; m <= 100; m += 1) { log.start({ p: 1, m, c: 0, u: 0 }); t += 1000; } }
+  log.end();
+  const kept = log.save() as PlayLine[];
+  assert.equal(kept.length, 1000);
+  assert.equal(kept.some((l) => l.d <= '2027-01-04'), false, 'the oldest days went first');
+  const again = new PlayLog(() => t);
+  again.load(JSON.parse(JSON.stringify(kept)));
+  again.load('broken'); again.load([null, { d: 'x' }]);
+  let portions = 0; const all: PlayLine[] = [];
+  for (let some = again.unsent(); some.length; some = again.unsent()) { portions += 1; assert.ok(some.length <= MAX_SENT); all.push(...some); again.sent(some); }
+  assert.equal(portions, 5);
+  assert.equal(new Set(all.map((l) => `${l.d} ${l.m}`)).size, 1000);
+});
+
+test('tv: what played goes with the report every quarter of an hour, by campaign, and survives a restart without internet', async () => {
+  const camp = { id: 7, rank: 2, name: 'Ramadan', playlist_id: 2, days: '0123456', start_time: '12:20', end_time: '12:40', from_day: null, to_day: null };
+  const f = feedOf('v1', { slots: [camp], playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 10 }, { media_id: 3, seconds: 10 }] }, 2: { name: 'Offer', items: [{ media_id: 3, seconds: 20 }] } },
+    media: { 1: media('aaaaaaaa1'), 3: media('cccccccc3') } });
+  const r = rig();
+  r.state.serverFeed = f; r.state.linkAfter = 1; r.state.storage = true;
+  await r.tv.start(); await r.settle();
+  await r.run(10e3);
+  assert.equal(r.logs.length, 0, 'nothing has played yet');
+  await r.run(5 * 60e3);
+  assert.equal(r.logs.length, 1);
+  assert.deepEqual(r.logs[0].map((l) => [l.p, l.m, l.c, l.u]), [[1, 1, 0, 0], [1, 3, 0, 0]]);
+  assert.ok(Math.abs(r.logs[0][0].s - 150) <= 10 && Math.abs(r.logs[0][0].n - 15) <= 1, JSON.stringify(r.logs[0][0]));
+  await r.run(10 * 60e3);
+  assert.equal(r.logs.length, 1, 'not with every report');
+  // the ERP did not keep it (or its answer got lost): the same totals, grown, come with the next report
+  r.state.keepsPlays = false;
+  await r.run(5 * 60e3);
+  assert.equal(r.logs.length, 2);
+  await r.run(5 * 60e3);
+  assert.equal(r.logs.length, 3);
+  assert.ok(r.logs[2].some((l) => l.c === 7 && l.p === 2 && l.m === 3), 'the campaign is told apart from the usual playlist');
+  // no internet, and the TV is started again: nothing of the day is lost
+  r.state.offline = true; r.state.keepsPlays = true;
+  await r.run(20 * 60e3);
+  const before = (r.state.plays as PlayLine[]).find((l) => l.p === 1 && l.m === 1)!;
+  r.tv.stop(); await r.settle();
+  const tv2 = new TvEngine(r.deps);
+  await tv2.start(); await r.settle();
+  await r.run(6 * 60e3);
+  r.state.offline = false;
+  await r.run(6 * 60e3);
+  const line = r.logs.at(-1)!.find((l) => l.p === 1 && l.m === 1)!;
+  assert.ok(line.n > before.n && line.s > before.s, `${JSON.stringify(before)} ${JSON.stringify(line)}`);
+  // unlinked: what it counted went with that link; linked again it counts from zero
+  r.state.refuse = new TvError(401, 'x', 'UNLINKED');
+  await r.run(6 * 60e3);
+  assert.deepEqual(r.state.plays, []);
+  tv2.stop();
+});
+test('tv: an urgent text is counted, and closed hours are not', async () => {
+  const f = feedOf('v1', { closed: { start_time: '12:10', end_time: '12:30' }, urgent: { id: 4, until: new Date(NOON + 5 * 60e3).toISOString(), title: 'Closed today', body: '' },
+    playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } }, media: { 1: media('aaaaaaaa1') } });
+  const r = rig();
+  r.state.serverFeed = f; r.state.linkAfter = 1;
+  await r.tv.start(); await r.settle();
+  await r.run(26 * 60e3);
+  const last = new Map(r.logs.flat().map((l) => [l.u ? 'text' : 'menu', l]));
+  assert.equal(last.get('text')!.n, 1);
+  assert.ok(Math.abs(last.get('text')!.s - 290) <= 25, JSON.stringify(last.get('text')));
+  assert.equal(last.get('menu')!.n, 1);
+  assert.ok(Math.abs(last.get('menu')!.s - 300) <= 30, JSON.stringify(last.get('menu')));
   r.tv.stop();
 });

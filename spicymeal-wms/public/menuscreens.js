@@ -4,7 +4,7 @@
    the playlists, and the pictures and videos they play. A TV runs the ERP app and is linked to its screen by a code;
    a TV without the app opens screen.html and signs in with the screen's login. */
 
-const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['campaigns', 'Campaigns'], ['groups', 'Groups'], ['files', 'Pictures & videos']];
+const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['campaigns', 'Campaigns'], ['groups', 'Groups'], ['files', 'Pictures & videos'], ['plays', 'Play log']];
 const MS_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
 const MS_ROTATE = { 0: 'Not turned', 90: 'Turned right (portrait)', 180: 'Upside down', 270: 'Turned left (portrait)' };
 const MS_URGENT_KIND = { TEXT: 'A text', MEDIA: 'A picture', PLAYLIST: 'A playlist' };
@@ -154,6 +154,7 @@ async function MenuScreens(main, p, q) {
   if (tab === 'campaigns') return msCampaigns(main, top('A campaign plays a playlist on many screens for some days, for example a Ramadan offer. While it runs it plays instead of what the screens usually play, and stops by itself after its last day.'));
   if (tab === 'groups') return msGroups(main, top('A group is a set of screens with a name, for example the screens of one city. Use it to choose many screens with one click and to aim a campaign.'));
   if (tab === 'files') return msFiles(main, top('Upload the menu pictures and videos here once, then put them in playlists. Make them the size of the TV: 1920 × 1080, or 1080 × 1920 for a screen standing up.'));
+  if (tab === 'plays') return msPlays(main, top('What the screens showed: which picture or video, on which screens, how many times and for how long.'), q);
   return msScreens(main, top('The two TV screens in each branch. Choose what each one plays and at which times; a screen picks up a change within a minute.'));
 }
 
@@ -656,4 +657,72 @@ async function msFiles(main, top) {
     if (!await modal({ title: 'Remove', body: '<p>The file is deleted to free the space. This cannot be undone.</p>', ok: 'Remove', okClass: 'danger' })) return;
     await api('POST', `/api/menu-screens/media/${m.id}/remove`); toast('Removed'); router();
   })));
+}
+
+// ───────────────────────── play log ─────────────────────────
+const MS_BY = { file: 'Picture or video', why: 'Campaign or message', screen: 'Screen', day: 'Day' };
+const MS_KIND = { IMAGE: 'Picture', VIDEO: 'Video', SLIDE: 'Text slide', TEXT: 'Urgent message' };
+const msHours = (s) => { const m = s > 0 ? Math.max(1, Math.round(s / 60)) : 0; return `${n0(Math.floor(m / 60))}:${String(m % 60).padStart(2, '0')}`; };
+const msPlayedCells = (r) => `<td class="num" data-noi18n>${n0(r.plays)}</td><td class="num" data-noi18n>${msHours(r.seconds)}</td>`;
+const msPlayedHead = '<th class="num">Times shown</th><th class="num">Time on screen<div class="muted">hours:minutes</div></th>';
+// what a line stands for: a file, a reason, a screen or a day
+function msPlayedWhat(r, by) {
+  if (by === 'screen') return `<b data-noi18n>${esc(r.branch_name)}</b><div class="muted"><span>Screen</span> <span data-noi18n>${r.slot}${r.name ? ` · ${esc(r.name)}` : ''}</span></div>`;
+  if (by === 'day') return `<b data-noi18n>${fmtDate(r.day)}</b>`;
+  if (by === 'file') return `<b data-noi18n style="word-break:break-word">${esc(r.name || '—')}</b><div class="muted">${MS_KIND[r.kind]}</div>`;
+  if (r.kind === 'USUAL') return '<b>The usual playlists and time slots</b>';
+  return `${r.name ? `<b data-noi18n>${esc(r.name)}</b>` : `<b>${r.kind === 'CAMPAIGN' ? 'A deleted campaign' : 'A message'}</b>`}<div class="muted">${r.kind === 'CAMPAIGN' ? 'Campaign' : 'Urgent message'}</div>`;
+}
+
+async function msPlays(main, top, q) {
+  const by = MS_BY[q.by] ? q.by : 'file';
+  const f = { from: q.from || addDays(state.me.today, -6), to: q.to || state.me.today, branch_id: q.branch_id || '' };
+  // days the server refuses (too many, or the wrong way round) keep the page, so they can be changed at once
+  let refused = '';
+  const [o, r] = await Promise.all([GET('/api/menu-screens'), GET(`/api/menu-screens/plays?${qs({ ...f, by })}`).catch((e) => {
+    if (!e.data?.error) throw e;
+    refused = e.message;
+    return { rows: [], total: {} };
+  })]);
+  const silent = (x) => by === 'screen' && !x.plays;
+  const wide = by === 'file' || by === 'why' || by === 'day';
+  const rows = r.rows.map((x, i) => `<tr class="${silent(x) ? 'dim' : ''}"><td>${msPlayedWhat(x, by)}</td>${wide ? `<td class="num" data-noi18n>${n0(x.screens)}</td>` : ''}${msPlayedCells(x)}
+    <td>${silent(x) ? 'Nothing was reported' : `<span data-noi18n>${fmtTime(x.last_at)}</span>`}</td>
+    <td class="no-print">${silent(x) ? '' : `<button class="btn" data-more="${i}">Details</button>`}</td></tr>`).join('');
+  main.innerHTML = top + `<div class="stack">
+    ${filterForm('ms-pf', `<input type="hidden" name="tab" value="plays"><label class="f">From<input class="input" type="date" name="from" value="${esc(f.from)}" required></label>
+      <label class="f">To<input class="input" type="date" name="to" value="${esc(f.to)}" max="${state.me.today}" required></label>
+      <label class="f">Branch<select class="input" name="branch_id">${opt('', 'All branches', f.branch_id)}${o.branches.map((b) => opt(b.id, b.branch_name, f.branch_id)).join('')}</select></label>
+      <label class="f">Show by<select class="input" name="by">${Object.entries(MS_BY).map(([k, l]) => opt(k, l, by)).join('')}</select></label>`)}
+    ${refused ? `<div class="note bad">${esc(refused)}</div></div>` : `<div class="tiles">
+      <div class="card tile"><div class="v" data-noi18n>${n0(r.total.plays)}</div><div class="l">Times shown</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${msHours(r.total.seconds)}</div><div class="l">Time on screen (hours:minutes)</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${n0(r.total.screens)}</div><div class="l">Screens that reported</div></div></div>
+    <div class="row no-print"><div class="grow"></div><button class="btn" id="ms-xlsx" ${r.total.plays ? '' : 'disabled'}>Excel</button></div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>${MS_BY[by]}</th>${wide ? '<th class="num">Screens</th>' : ''}${msPlayedHead}<th>Last shown</th><th class="no-print"></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="${wide ? 6 : 5}" class="empty">Nothing was reported for these days</td></tr>`}</tbody></table></div></div>
+    <div class="note">Every TV counts by itself and reports about every 15 minutes. A TV without internet sends the rest when it is back. The log says what the player showed; it cannot tell whether the TV itself was switched off. It is kept for 13 months.</div></div>`}`;
+  onFilter(main, 'ms-pf', '#/menu-screens');
+  if (refused) return;
+  main.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => busy(b, () => msPlayedMore(r.rows[Number(b.dataset.more)], by, f))));
+  $('#ms-xlsx').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const d = await GET(`/api/menu-screens/plays/detail?${qs(f)}`);
+    const min = (s) => Math.round(s / 6) / 10;
+    XLSX.download(`play-log-${f.from}-${f.to}`, [{ name: tr('Play log'), header: ['Day', 'Branch', 'Screen', 'Screen name', 'Picture or video', 'Playlist', 'Campaign', 'Urgent message', 'Times shown', 'Minutes on screen', 'First shown', 'Last shown'].map((h) => tr(h)),
+      rows: d.rows.map((x) => [fmtDate(x.day), x.branch_name, x.slot, x.screen_name, x.file, x.playlist, x.campaign, x.urgent, x.plays, min(x.seconds), x.first_at ? fmtTime(x.first_at) : '', x.last_at ? fmtTime(x.last_at) : '']) }]);
+  }));
+}
+
+// One line opened: a file, a campaign or a message by screen; a screen or a day by file.
+async function msPlayedMore(x, by, f) {
+  const one = by === 'file' ? (x.media_id ? { media_id: x.media_id } : { urgent_id: x.urgent_id }) : by === 'screen' ? { screen_id: x.screen_id } : by === 'day' ? { from: x.day, to: x.day }
+    : x.kind === 'USUAL' ? { usual: 1 } : x.kind === 'CAMPAIGN' ? { campaign_id: x.campaign_id } : { urgent_id: x.urgent_id };
+  const into = by === 'file' || by === 'why' ? 'screen' : 'file';
+  const r = await GET(`/api/menu-screens/plays?${qs({ ...f, ...one, by: into })}`);
+  const shown = r.rows.filter((y) => y.plays), not = r.rows.length - shown.length;
+  return dialog({ title: by === 'file' || by === 'why' ? 'Where it was shown' : 'What was shown', ok: 'Close', cancel: null, wide: true,
+    body: `<div style="margin-bottom:8px">${msPlayedWhat(x, by)}<div class="muted" data-noi18n>${fmtDate(r.from)} – ${fmtDate(r.to)}</div></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>${MS_BY[into]}</th>${msPlayedHead}<th>First shown</th><th>Last shown</th></tr></thead>
+        <tbody>${shown.map((y) => `<tr><td>${msPlayedWhat(y, into)}</td>${msPlayedCells(y)}<td data-noi18n>${fmtTime(y.first_at)}</td><td data-noi18n>${fmtTime(y.last_at)}</td></tr>`).join('')}</tbody></table></div>
+      ${not ? `<div class="muted" style="margin-top:8px"><span>Screens that did not show it</span>: <span data-noi18n>${not}</span></div>` : ''}` });
 }
