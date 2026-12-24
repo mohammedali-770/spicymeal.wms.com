@@ -3106,7 +3106,7 @@ CREATE TABLE IF NOT EXISTS crm_sends (
   tries BIGINT NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT, claim TEXT,
   wamid TEXT, delivery TEXT,                     
   created_at TEXT NOT NULL, sent_at TEXT, replied_at TEXT,
-  UNIQUE (campaign_id, phone_hash)
+  UNIQUE (campaign_id, level, phone_hash)
 );
 
 CREATE TABLE IF NOT EXISTS crm_access (          

@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS crm_sends (           -- one message to one customer 
   tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT, claim TEXT,
   wamid TEXT, delivery TEXT,                     -- Meta's message id, and sent | delivered | read | failed
   created_at TEXT NOT NULL, sent_at TEXT, replied_at TEXT,
-  UNIQUE (campaign_id, phone_hash)
+  UNIQUE (campaign_id, level, phone_hash)
 );
 CREATE INDEX IF NOT EXISTS ix_crmsend_line ON crm_sends(status, id);
 CREATE INDEX IF NOT EXISTS ix_crmsend_wamid ON crm_sends(wamid);
