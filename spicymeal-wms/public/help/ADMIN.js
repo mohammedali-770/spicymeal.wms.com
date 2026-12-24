@@ -620,6 +620,18 @@ H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
     ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
   ],
 });
+H("delivery-drivers", "ADMIN", {
+  title: ["Delivery Drivers (LazyWait)","سائقو التوصيل (LazyWait)"],
+  what: ["Orders of the restaurants’ own delivery drivers, by branch and by the name typed on the till, and what the drivers earn for them.","طلبات سائقي التوصيل التابعين للمطاعم، حسب الفرع وحسب الاسم المكتوب على جهاز البيع، وما يكسبونه عنها."],
+  steps: [
+    ["**Daily overview** and **Hourly tracking** show one day; **Driver performance** and **Branches and months** show the days you choose.","**الملخص اليومي** و**المتابعة بالساعة** تعرضان يومًا واحدًا؛ و**أداء السائقين** و**الفروع والأشهر** تعرضان الأيام التي تختارها."],
+    ["**Driver pay** shows what each driver earns in a month and whether the CFO has approved it.","**أجر السائقين** يعرض ما يكسبه كل سائق في الشهر، وهل وافق عليه المدير المالي."],
+    ["**Data quality** and **Collection** show gaps in the figures; **Bring in a file** adds old days.","**جودة البيانات** و**التجميع** يعرضان النواقص في الأرقام؛ و**استيراد ملف** يضيف أيامًا قديمة."]
+  ],
+  tips: [
+    ["Only the CFO sets rates and approves driver pay.","المدير المالي وحده يحدد الأجور ويعتمد أجر السائقين."]
+  ],
+});
 H("assets/:id", "ACCOUNTANT CFO ADMIN", {
   title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
   what: ["One asset as maintenance and the books both see it: what it was bought for, its depreciation and book value, and everything maintenance has spent on it.","أصل واحد كما تراه الصيانة والدفاتر معًا: سعر شرائه وإهلاكه وقيمته الدفترية، وكل ما صرفته الصيانة عليه."],

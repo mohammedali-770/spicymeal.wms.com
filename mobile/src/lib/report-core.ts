@@ -66,7 +66,7 @@ export function lostPoints(r: ScoreRow): [string, number][] {
 }
 
 // ── delivery drivers (LazyWait) ──
-export const DT_TABS: [string, string][] = [['day', 'Daily overview'], ['hourly', 'Hourly tracking'], ['drivers', 'Driver performance'], ['range', 'Branches and months'],
+export const DT_TABS: [string, string][] = [['day', 'Daily overview'], ['hourly', 'Hourly tracking'], ['drivers', 'Driver performance'], ['range', 'Branches and months'], ['pay', 'Driver pay'],
   ['quality', 'Data quality'], ['monitor', 'Collection'], ['import', 'Bring in a file']];
 export const DT_CH: [string, string][] = [['DRV', 'Own drivers (named)'], ['LWA', 'LazyWait app'], ['LOC', 'Locate app'], ['UNK', 'Delivery, source unknown'], ['OTH', 'Other']];
 // LazyWait times are kept in UTC; people read Riyadh time (UTC+3 all year)
@@ -113,3 +113,25 @@ export function readDriversFile(text: string): unknown {
   if (!data || typeof data !== 'object') throw new Error('This is not a delivery-driver file');
   return data;
 }
+
+// ── driver pay: what our own drivers earn for each delivery, month by month (the Pay tab of Delivery Drivers) ──
+export interface TillName { lw_branch: string; driver_name: string; n: number }
+export interface PayLine {
+  payee_id: number; name: string; staff_id: number | null; staff_no: string | null; staff_name: string | null; rate_h: number; deliveries: number; names: TillName[];
+  adjust_h: number; adjust_reason: string | null; amount_h: number; pay?: { state: 'WAITING' | 'IN_PAYROLL' | 'PAID' | 'REMOVED'; month?: string };
+}
+export interface PayDriver { id: number; name: string; staff_id: number | null; staff_no: string | null; staff_name: string | null; rate_h: number }
+export interface DriverPay {
+  month: string; today: string; over: boolean; names: Names; lines: PayLine[]; open_names: TillName[]; left_out: TillName[]; empty_days: string[]; payees: PayDriver[]; stop: string | null;
+  totals: { drivers: number; deliveries: number; amount_h: number; payroll_h: number; payment_h: number };
+  sheet: { approved_at: string; approved_by_name: string | null; locked: string | null; open_names: TillName[]; due: { id: number; code: string; due_date: string; paid_h: number; cancelled: boolean } | null } | null;
+  can: { edit: boolean; approve: boolean; reopen: boolean };
+  usual_rate_h?: number | null; staff?: { id: number; staff_no: string; name: string }[]; payment?: { categories: { id: number; name_en: string; name_ar: string | null }[]; methods: string[] } | null;
+}
+export const PAY_STATE: Record<string, [string, 'plain' | 'warn' | 'ok' | 'bad']> = { WAITING: ['Waits for the next payroll', 'plain'], IN_PAYROLL: ['In the payroll', 'warn'], PAID: ['Paid', 'ok'], REMOVED: ['Taken off by HR', 'bad'] };
+export const deliveriesOf = (rows: TillName[]) => rows.reduce((a, x) => a + x.n, 0);
+/** An amount to add, or with a minus the amount to take off, as the server reads it. */
+export const adjustAmount = (way: string, amount: string) => (way === '-' ? '-' : '') + amount.trim();
+/** The people a driver can be linked to: active employees, and the one already linked even when they have left. */
+export const driverStaff = (r: Pick<DriverPay, 'staff'>, p?: PayDriver) => [
+  ...(p?.staff_id && !r.staff?.some((x) => x.id === p.staff_id) ? [{ id: p.staff_id, staff_no: p.staff_no ?? '', name: p.staff_name ?? '' }] : []), ...(r.staff ?? [])];

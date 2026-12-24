@@ -678,6 +678,7 @@ async function Periods(main) {
 // ───────────────────────── change log ─────────────────────────
 // What each change log action is called. An action not listed here shows its code in plain words.
 const ACTION_NAME = {
+  DRIVER_PAY_ADJUST: 'Driver pay added or taken off', DRIVER_PAY_APPROVED: 'Driver pay approved', DRIVER_PAY_DRIVER: 'Driver and rate saved', DRIVER_PAY_NAME: 'Driver name from the till decided', DRIVER_PAY_REOPENED: 'Driver pay opened again',
   ALLOCATION_RESET: 'Cost-center split reset', ALLOCATION_SET: 'Cost-center split changed', ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed', AMOUNT_ADJUSTED: 'Amount adjusted',
   ASSET_ADDED: 'Fixed asset added', ASSET_CANCELLED: 'Fixed asset cancelled', ASSET_DISPOSED: 'Fixed asset sold or disposed of', ASSET_UPDATED: 'Fixed asset changed',
   BANK_ACCOUNT_ADDED: 'Bank account added', BANK_ACCOUNT_UPDATED: 'Bank account changed', BANK_LINE_ADDED: 'Bank line added', BANK_LINE_BOOKED: 'Bank line booked',

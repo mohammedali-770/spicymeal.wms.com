@@ -269,6 +269,8 @@ function payMonth(db, user, { month } = {}) {
   return { ...out, people: lines.length, net_h: total(lines, 'net_h'), prev: prev && { month: prev.month, net_h: prev.net_h, people: prev.people }, checks: checksOf(bulk, m, lines, prev), late: { on: !!bulk.settings.late_deduct, free_min: bulk.settings.late_free_min } };
 }
 const getRun = (db, rid) => { const r = db.prepare('SELECT * FROM hr_payruns WHERE id=?').get(id(rid, 'payroll')); if (!r) throw notFound('Not found'); return r; };
+// Driver pay the CFO approved (driverpay.js) comes in by itself as an addition, for the drivers who are employees in this payroll.
+const withDriverPay = (db, user, r) => { if (require('./driverpay').carry(db, user, r)) writeLines(db, r); };
 function createRun(db, user, body) {
   hrOnly(user);
   const m = reqMonth(body.month);
@@ -281,6 +283,7 @@ function createRun(db, user, body) {
     if (!T.monthClosed(db, m)) T.closeMonth(db, user, { month: m, confirm: body.confirm }); // both in one step
     const x = lastId(db.prepare("INSERT INTO hr_payruns (month, status, pay_date, created_by, created_at) VALUES (?, 'DRAFT', ?, ?, ?)").run(m, payDate, user.id, now()));
     writeLines(db, getRun(db, x));
+    withDriverPay(db, user, getRun(db, x));
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', x, `Payroll for ${m} made`);
     return x;
   });
@@ -294,6 +297,7 @@ function recalcRun(db, user, rid, body = {}) {
   db.tx(() => {
     if (!T.monthClosed(db, r.month)) T.closeMonth(db, user, { month: r.month, confirm: body.confirm });
     writeLines(db, r);
+    withDriverPay(db, user, r);
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Payroll for ${r.month} worked out again`);
   });
   return getPayrun(db, user, r.id);

@@ -2,7 +2,7 @@
    and to open instantly: the screens (not the data) are kept on the phone. Data always comes
    from the server — nothing under /api is ever stored here. (The menu screens keep their pictures and videos in
    their own store, menu-screen-media, which screen.js fills and empties; it is left alone here.) */
-const CACHE = 'wms-shell-v71';
+const CACHE = 'wms-shell-v80';
 const SHELL = ['/', '/css/tokens.css', '/css/base.css', '/css/components.css', '/css/shell.css', '/css/screens.css', '/css/tables.css', '/css/motion.css', '/css/print.css', '/i18n.js', '/i18n-people.js', '/ui.js', '/xlsx.js', '/xlsxread.js', '/finance.js', '/maintenance.js', '/assets.js', '/admin.js', '/purchasing.js', '/quotes.js', '/directsales.js', '/supplierload.js', '/setupload.js', '/branchstock.js', '/factory.js', '/owner.js', '/checklists.js', '/recurring.js', '/bank.js', '/payreports.js', '/ledger.js', '/bookkeeping.js', '/lazywait.js', '/locate.js', '/cardmachines.js', '/apppayments.js', '/moneyin.js', '/drivertrack.js', '/salesintel.js', '/ai.js', '/sma.js', '/customers.js', '/instagram.js', '/social.js', '/menuscreens.js', '/screen.html', '/screen.js', '/css/screen.css', '/cash.js', '/pos.js', '/tillwatch.js', '/tables.js', '/charts.js', '/staff.js', '/schedules.js', '/scan.js', '/comms.js', '/mail.js', '/help.js', '/hr.js', '/gov.js', '/launcher.js', '/app.js', '/fx.js', '/logo.png', '/icon-192.png', '/fonts/inter-latin-opsz.woff2', '/fonts/plex-arabic-400.woff2', '/fonts/plex-arabic-500.woff2', '/fonts/plex-arabic-600.woff2', '/fonts/plex-arabic-700.woff2'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting())); });

@@ -1778,6 +1778,49 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- Driver pay (driverpay.js, the Pay tab of Delivery Drivers): who the driver names on the tills are, what each driver earns for a
+-- delivery, and the monthly sheets the CFO approved.
+CREATE TABLE IF NOT EXISTS driver_payees (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  staff_id INTEGER UNIQUE REFERENCES staff(id),   -- an employee is paid with the salary; empty = paid by a due payment
+  rate_h INTEGER NOT NULL CHECK (rate_h >= 0),    -- for one delivery
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS driver_payee_names (
+  lw_branch TEXT NOT NULL, driver_name TEXT NOT NULL,   -- exactly as typed on the till (lw_orders.driver_name)
+  payee_id INTEGER REFERENCES driver_payees(id),        -- empty = left out: not a driver to pay
+  set_by INTEGER NOT NULL REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (lw_branch, driver_name)
+);
+CREATE TABLE IF NOT EXISTS driver_pay_adjust (          -- an amount added to or taken from one driver's month
+  month TEXT NOT NULL, payee_id INTEGER NOT NULL REFERENCES driver_payees(id),
+  amount_h INTEGER NOT NULL, reason TEXT NOT NULL,
+  set_by INTEGER NOT NULL REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (month, payee_id)
+);
+CREATE TABLE IF NOT EXISTS driver_pay_sheets (
+  id INTEGER PRIMARY KEY,
+  month TEXT NOT NULL,                                  -- YYYY-MM, by business day
+  status TEXT NOT NULL CHECK (status IN ('APPROVED','REOPENED')),
+  deliveries INTEGER NOT NULL, amount_h INTEGER NOT NULL,
+  occurrence_id INTEGER REFERENCES payment_occurrences(id),   -- the due payment of the drivers who are not employees
+  open_names TEXT NOT NULL DEFAULT '[]',                -- JSON [{lw_branch, driver_name, n}]: names not set up that day, so not in the figures
+  approved_by INTEGER NOT NULL REFERENCES users(id), approved_at TEXT NOT NULL,
+  reopened_by INTEGER REFERENCES users(id), reopened_at TEXT, reopen_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_driver_pay_month ON driver_pay_sheets(month) WHERE status='APPROVED';
+CREATE TABLE IF NOT EXISTS driver_pay_lines (           -- as approved; never changed afterwards, except where the payroll took it
+  id INTEGER PRIMARY KEY,
+  sheet_id INTEGER NOT NULL REFERENCES driver_pay_sheets(id),
+  payee_id INTEGER NOT NULL REFERENCES driver_payees(id),
+  name TEXT NOT NULL, staff_id INTEGER REFERENCES staff(id),
+  deliveries INTEGER NOT NULL, rate_h INTEGER NOT NULL,
+  adjust_h INTEGER NOT NULL DEFAULT 0, adjust_reason TEXT, amount_h INTEGER NOT NULL,
+  names TEXT NOT NULL,                                  -- JSON [{lw_branch, driver_name, n}]
+  payrun_item_id INTEGER REFERENCES hr_payrun_items(id)
+);
+CREATE INDEX IF NOT EXISTS ix_driver_pay_lines ON driver_pay_lines(sheet_id);
 -- Tills & Licences (tillwatch.js): the licences and subscriptions the administrator lists with the day each one ends, and
 -- the things to look at that come out of them, of the ERP's own tills (pos_terminals) and of their e-invoices (pos_invoices).
 CREATE TABLE IF NOT EXISTS sys_licences (
