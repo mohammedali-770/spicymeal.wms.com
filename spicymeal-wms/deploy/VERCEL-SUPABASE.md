@@ -112,14 +112,18 @@ shows the exact addresses to enter at Meta and Google.
 
 | Name | Value |
 |---|---|
-| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | from the Meta app, Instagram product (sensitive) |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | the Meta app's own App ID and App secret, from App settings, Basic (sensitive). Not the separate Instagram app ID |
+| `INSTAGRAM_LOGIN_CONFIG_ID` | the number of the login configuration (Use cases, Instagram, API setup with Unified login). Not a secret |
 | `INSTAGRAM_VERIFY_TOKEN` | a password you choose; the same one goes in the Meta webhook form |
 | `GOOGLE_BUSINESS_CLIENT_ID`, `GOOGLE_BUSINESS_CLIENT_SECRET` | an OAuth web client in Google Cloud (sensitive), after Google approves access to the Business Profile APIs |
 | `SOCIAL_TOKEN_KEY` | optional, 64 hex characters: a separate key for the saved sign-ins. Without it the key comes from `CRON_SECRET`, so changing that means connecting again |
 
 - WhatsApp uses the four `WHATSAPP_*` keys above. Only one system can receive a number's messages: disconnect any other
   system first. In Meta, set the webhook to `/api/whatsapp/webhook` and subscribe to `messages`.
-- Instagram needs a professional account. The Meta app needs access to messages and comments; subscribe to `messages` and `comments`.
+- Instagram needs a professional account inside the business portfolio that owns the Meta app. New Meta apps only offer "Unified login":
+  its configuration needs `instagram_basic`, `instagram_manage_messages` and `instagram_manage_comments`, the Instagram account as asset and
+  a system-user token that never expires. Add the sign-in address there, and the webhook with the fields `messages` and `comments`.
+  "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
 - Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
 - Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
 
