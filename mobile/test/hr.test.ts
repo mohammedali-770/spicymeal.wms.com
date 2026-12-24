@@ -90,7 +90,7 @@ test('HR settings round trip: lists as text, yes/no back to true/false', () => {
   // every key the website's form has, once
   const keys = SETTINGS_FORM.flatMap(([, f]) => f.map(([k]) => k));
   assert.equal(new Set(keys).size, keys.length);
-  assert.equal(keys.length, 23);
+  assert.equal(keys.length, 24);
 });
 
 test('cashier custody: link and the starting values of the sheet', () => {

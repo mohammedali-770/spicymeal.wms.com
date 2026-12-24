@@ -92,7 +92,7 @@ export default function HrLeaveSetup() {
               {bal.data.rows.map((x) => (
                 <Line key={x.id} onPress={() => router.push({ pathname: '/me/leave', params: { staff: String(x.id) } })}
                   title={<>{x.name}  <T size="xs" muted>{x.staff_no}</T></>}
-                  sub={x.annual?.known ? `${t('Since')} ${fmtDate(x.annual.since)} · ${t('Earned')} ${x.annual.earned + x.annual.opening} · ${t('Taken')} ${x.annual.used} · ${t('Waiting')} ${x.annual.pending}` : t('No start date in the file')}
+                  sub={x.annual?.known ? `${t('Since')} ${fmtDate(x.annual.since)} · ${t('Earned')} ${x.annual.earned + x.annual.opening} · ${t('Taken')} ${x.annual.used} · ${t('Waiting')} ${x.annual.pending}${x.annual.over_carry ? ` · ${t('Above the carry-over limit')} ${x.annual.over_carry}` : ''}` : t('No start date in the file')}
                   right={x.annual?.known ? <T weight="700">{x.annual.available}</T> : null} />
               ))}
             </Card>
