@@ -624,6 +624,10 @@ test('social pages: marketing writes a public page once, customers read it at /i
   P.save(db, admin, 'offers', { auto_list: true, published: true });
   assert.match(P.page(db, 'offers').html, /<li>TEST two for one \(حتى /);
   assert.match(SA.facts(db), /Offers\n- TEST two for one \(until /);
+  // when the ERP list is empty the page still has its title and says so, in both languages
+  db.prepare('DELETE FROM mkt_offers').run();
+  const empty = P.page(db, 'offers').html;
+  assert.match(empty, /<h1>العروض<\/h1>[\s\S]*لا يوجد ما يُعرض حاليًا[\s\S]*<h1>Offers<\/h1>[\s\S]*Nothing to show at the moment/);
   assert.equal(P.save(db, admin, 'sources', { auto_list: true, body_en: 'TEST local farms' }).pages[4].auto_list, false, 'only subjects the ERP keeps a list for');
   // every change is logged with the text as it was
   P.save(db, mkt, 'order', { body_en: 'TEST new text', published: true });
