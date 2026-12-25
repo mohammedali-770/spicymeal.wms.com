@@ -205,14 +205,14 @@ async function GovFees(main, _p, query) {
 const GR_SCREENS = ['gr', 'gr/tasks', 'gr/fees'];
 function grNav(me) {
   if (me.role === 'GR_OFFICER') return [['#/gr', 'Government Relations', 'file'], ['#/gr/tasks', 'GR Tasks', 'check'], ['#/gr/fees', 'Government Fees', 'money']];
-  if (['ADMIN', 'HR_MANAGER'].includes(me.role)) return [['#/gr', 'Government Relations', 'file'], ['#/gr/tasks', 'GR Tasks', 'check'], ['#/gr/fees', 'Government Fees', 'money']];
+  if (['ADMIN', 'HR_MANAGER', 'GENERAL_MANAGER'].includes(me.role)) return [['#/gr', 'Government Relations', 'file'], ['#/gr/tasks', 'GR Tasks', 'check'], ['#/gr/fees', 'Government Fees', 'money']];
   if (['ACCOUNTANT', 'CFO'].includes(me.role)) return [['#/gr/fees', 'Government Fees', 'money']];
   return [];
 }
 /** The GR screens this person may open. The server still checks every request. */
 function grRoutes(me) {
   if (me.role === 'GR_OFFICER') return { home: GovHome, gr: GovHome, 'gr/tasks': GovTasks, 'gr/tasks/:id': GovTask, 'gr/fees': GovFees };
-  if (['ADMIN', 'HR_MANAGER'].includes(me.role)) return { gr: GovHome, 'gr/tasks': GovTasks, 'gr/tasks/:id': GovTask, 'gr/fees': GovFees };
+  if (['ADMIN', 'HR_MANAGER', 'GENERAL_MANAGER'].includes(me.role)) return { gr: GovHome, 'gr/tasks': GovTasks, 'gr/tasks/:id': GovTask, 'gr/fees': GovFees };
   if (['ACCOUNTANT', 'CFO'].includes(me.role)) return { 'gr/fees': GovFees };
   return {};
 }

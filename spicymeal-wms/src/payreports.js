@@ -292,4 +292,4 @@ function alerts(db, user) {
     rules: { jump_pct: JUMP_PCT, jump_min_h: JUMP_MIN_H, cc_pct: CC_PCT, cc_min_h: CC_MIN_H, recent_days: RECENT_DAYS } };
 }
 
-module.exports = { dashboard, weekly, monthly, compare, calendar, reminders, markReminders, unreadReminders, alerts, weekRange, facts, totals, breakdown };
+module.exports = { dashboard, weekly, monthly, compare, calendar, reminders, markReminders, unreadReminders, alerts, weekRange, facts, totals, breakdown, internal: { isOpen } };

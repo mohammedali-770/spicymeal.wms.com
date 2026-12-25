@@ -50,14 +50,16 @@ async function AssetScan(main, { id }) {
       <div class="full"><div class="k-label">Say what is wrong</div><div id="svoice"></div></div>
       <label class="f full">Or type it<input class="input" name="title" maxlength="150" placeholder="e.g. Not cooling, door does not close"></label>
       <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Since when, anything already tried"></textarea></label>
+      <div class="full"><div class="k-label">Photos and video (optional)</div><div id="smedia"></div></div>
       <label class="row full" style="gap:6px;font-weight:600"><input type="checkbox" name="asset_down" value="1"> <span>It has stopped working</span></label>
       </div>
-      <div class="actionbar"><div class="grow muted">Your report goes to the maintenance supervisor. You are told when it is done.</div><button class="btn primary lg">Send report</button></div>
+      <div class="actionbar"><div class="grow muted" id="ssay">Your report goes to the maintenance supervisor. You are told when it is done.</div><button class="btn primary lg">Send report</button></div>
     </form>` : '<div class="card card-b muted">This has been retired and is no longer looked after.</div>'}
   </div>`;
   const f = $('#srf', main);
   if (!f) return;
   const voice = voiceRecorder($('#svoice', main));
+  const media = mediaPicker($('#smedia', main));
   f.addEventListener('input', () => { state.dirty = true; });
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -67,7 +69,11 @@ async function AssetScan(main, { id }) {
     const body = { ...Object.fromEntries(new FormData(f)), ...(v || {}) };
     busy(e.submitter, async () => {
       const j = await api('POST', `/api/maint/assets/${a.id}/report`, body);
-      state.dirty = false; toast(`${j.number} sent`); router();
+      state.dirty = false;
+      const failed = await sendMedia(j.id, media(), (t) => { $('#ssay', main).textContent = t; });
+      toast(`${j.number} sent`);
+      if (failed) toast('The report was sent, but a photo or video did not arrive.', true);
+      router();
     });
   };
 }

@@ -43,9 +43,9 @@ test('a VAT return is filed only when every month of the period is closed, and a
   assert.throws(file, new RegExp(`Close these months first: ${x.months.at(-1)}\\.`));
   F.lockPeriod(x.db, x.acc, { month: x.months.at(-1) });
   const r = file();
-  assert.throws(() => F.unlockPeriod(x.db, x.acc, { month: x.months[0], reason: 'TEST' }), /recorded as filed/);
+  assert.throws(() => F.askReopen(x.db, x.acc, { month: x.months[0], reason: 'TEST' }), /recorded as filed/);
   VT.cancelReturn(x.db, x.cfo, r.id, { reason: 'TEST' });
-  assert.ok(F.unlockPeriod(x.db, x.acc, { month: x.months[0], reason: 'TEST' }).ok);
+  assert.ok(F.decideReopen(x.db, x.cfo, F.askReopen(x.db, x.acc, { month: x.months[0], reason: 'TEST' }).id, { approve: true }).ok);
 });
 
 test('a return with VAT to reclaim: the refund is received into the bank and clears what ZATCA owes', () => {

@@ -115,7 +115,20 @@ async function msShowLogins(made) {
     body: `<div class="note warn">Write these down now: the passwords are not shown again. If one is lost, give that screen a new password.</div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Screen</th><th>Username</th><th>Password</th></tr></thead><tbody>
       ${made.map((m) => `<tr><td data-noi18n>${esc(m.branch_name)}</td><td data-noi18n>${m.slot}</td><td data-noi18n><code>${esc(m.username)}</code></td><td data-noi18n><code>${esc(m.password)}</code></td></tr>`).join('')}</tbody></table></div>
-      <div class="muted">On the TV: open the ERP website, sign in with the username and password, and it starts playing. Press any button on the remote once to fill the whole screen.</div>`,
+      <div class="muted">On the TV: open the ERP website, sign in with the username and password, and it starts playing. Press any button on the remote once to fill the whole screen.</div>
+      <div class="card card-b" style="margin-top:10px"><b>For the branch (print this sheet and keep it by the TV)</b>
+        <ol style="margin:6px 0 0 18px;padding:0">
+          <li>Open the TV's internet browser and go to <code data-noi18n>${esc(location.origin)}/</code></li>
+          <li>Sign in with the username and password of this screen. Tick "stay signed in" if the browser asks.</li>
+          <li>Press any button on the remote once: the menu fills the whole screen. Leave the TV on this page.</li>
+          <li>If the TV shows the sign-in page again, sign in with the same login. If it asks for a password you do not have, call marketing.</li>
+        </ol>
+        <ol dir="rtl" lang="ar" data-noi18n style="margin:8px 18px 0 0;padding:0;text-align:right">
+          <li>افتح متصفح الإنترنت في التلفزيون وادخل إلى <code dir="ltr">${esc(location.origin)}/</code></li>
+          <li>سجّل الدخول باسم المستخدم وكلمة المرور الخاصين بهذه الشاشة. اختر «ابقَ مسجلاً» إن سأل المتصفح.</li>
+          <li>اضغط أي زر في جهاز التحكم مرة واحدة: تملأ القائمة الشاشة كلها. اترك التلفزيون على هذه الصفحة.</li>
+          <li>إذا ظهرت صفحة تسجيل الدخول من جديد سجّل الدخول بالبيانات نفسها. وإذا طُلبت كلمة مرور لا تملكها فاتصل بالتسويق.</li>
+        </ol></div>`,
     onOpen: (form) => $('#ms-print', form).addEventListener('click', () => window.print()) });
 }
 
