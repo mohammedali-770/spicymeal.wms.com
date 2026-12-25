@@ -16,6 +16,7 @@ const COMP = ['NONE', 'REFUND', 'REPLACEMENT', 'FREE_ITEM', 'VOUCHER', 'OTHER'];
 const DUE_DAYS = 3;          // a complaint is to be settled within three days unless another day is set
 const SCORE_EACH = 2;        // Branch Scorecard: points a branch loses for each complaint it was at fault for
 const SCORE_MAX = 10;        // ... and the most it can lose
+const MINE_MAX = 500;        // rows in a branch's list, open ones first
 const KEEP_DAYS = 90;        // a branch still sees a settled complaint for this long
 const LINK = '#/instagram?tab=complaints&status=FOLLOW';
 
@@ -89,11 +90,14 @@ function owners(db, user) {
 function mine(db, user) {
   if (!user || user.role !== BR) throw new AppError(403, 'You do not have access to this');
   const today = S.today(), since = S.addDays(today, -KEEP_DAYS);
-  const rows = db.prepare(`${SELECT} AND c.branch_id=? ORDER BY COALESCE(c.comment_day, substr(c.created_at,1,10)) DESC, c.id DESC LIMIT 500`).all(user.branch_id)
-    .map((r) => ({ id: r.id, day: dayOf(r), channel: r.channel, topic: r.topic, author: r.author || null, comment_text: r.comment_text, follow: follow(r, today, { phone: false }) }))
-    .filter((r) => r.follow.state === 'OPEN' || r.day >= since);
-  rows.sort((a, b) => (a.follow.state === 'OPEN' ? 0 : 1) - (b.follow.state === 'OPEN' ? 0 : 1) || (a.follow.state === 'OPEN' ? a.follow.due_day.localeCompare(b.follow.due_day) : b.day.localeCompare(a.day)) || b.id - a.id);
-  return { today, keep_days: KEEP_DAYS, complaints: rows, open: rows.filter((r) => r.follow.state === 'OPEN').length, late: rows.filter((r) => r.follow.state === 'OPEN' && r.follow.late).length };
+  // the choice and the order are made in the query, before its row limit: an old open complaint is never pushed out by newer ones
+  const DAY = 'COALESCE(c.comment_day, substr(c.created_at,1,10))', DUE = `COALESCE(k.due_day, date(${DAY}, '+${DUE_DAYS} days'))`, OPEN = "COALESCE(k.state,'OPEN')<>'SETTLED'";
+  const rows = db.prepare(`${SELECT} AND c.branch_id=? AND (${OPEN} OR ${DAY}>=?)
+      ORDER BY CASE WHEN ${OPEN} THEN 0 ELSE 1 END, CASE WHEN ${OPEN} THEN ${DUE} END, ${DAY} DESC, c.id DESC LIMIT ${MINE_MAX}`).all(user.branch_id, since)
+    .map((r) => ({ id: r.id, day: dayOf(r), channel: r.channel, topic: r.topic, author: r.author || null, comment_text: r.comment_text, follow: follow(r, today, { phone: false }) }));
+  const n = db.prepare(`SELECT COUNT(*) open, SUM(CASE WHEN ${DUE}<? THEN 1 ELSE 0 END) late FROM ig_comments c LEFT JOIN complaint_cases k ON k.comment_id=c.id
+    WHERE c.topic IN ${COMPLAINT_SQL} AND c.branch_id=? AND ${OPEN}`).get(today, user.branch_id);
+  return { today, keep_days: KEEP_DAYS, complaints: rows, open: Number(n.open), late: Number(n.late || 0) };
 }
 
 function complaintRow(db, cid) {
