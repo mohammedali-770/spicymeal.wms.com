@@ -21,7 +21,7 @@ export function callsRoute(href: string, role: string | undefined): NativeRoute 
 }
 
 // the same words and colours as the website
-export const CALL_STATE: Record<string, [string, Tone]> = { RINGING: ['Ringing', 'warn'], TALKING: ['Talking', 'ok'], ANSWERED: ['Answered', 'ok'], MISSED: ['Missed', 'bad'], NO_ANSWER: ['No answer', 'plain'] };
+export const CALL_STATE: Record<string, [string, Tone]> = { RINGING: ['Ringing', 'warn'], TALKING: ['On the call', 'ok'], ANSWERED: ['Answered', 'ok'], MISSED: ['Missed', 'bad'], NO_ANSWER: ['No answer', 'plain'] };
 export const BACK_STATE: Record<string, [string, Tone]> = { OPEN: ['To ring back', 'warn'], DONE: ['Rung back', 'ok'], SPOKE: ['Spoken to since', 'ok'], SKIPPED: ['Not rung back', 'plain'] };
 export const ORDER_STATE: Record<string, [string, Tone]> = { NEW: ['Waiting for the branch', 'info'], IN_TILL: ['In the till', 'ok'], REFUSED: ['Branch cannot make it', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
 export const ORDER_KIND: Record<string, string> = { PICKUP: 'Pickup', DELIVERY: 'Delivery' };

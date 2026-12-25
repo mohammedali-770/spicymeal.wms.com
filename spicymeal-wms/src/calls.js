@@ -66,6 +66,12 @@ const keyOf = (keys, number) => C.phoneHash(keys, number) || crypto.createHmac('
 const show = (number) => String(number || '').replace(/^\+966/, '0');
 function reveal(keys, enc) { try { return enc ? show(C.decryptPhone(keys, enc)) : null; } catch { return null; } }
 const masked = (phone) => (phone ? `••••••• ${phone.slice(-3)}` : null);
+/** While an administrator views as somebody else, customers' numbers stay masked and their addresses are left out, wherever they sit in the answer. */
+function forView(x) {
+  if (Array.isArray(x)) return x.map(forView);
+  if (!x || typeof x !== 'object') return x;
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'phone' ? (String(v || '').startsWith('•') ? v : masked(v)) : k === 'address' ? null : forView(v)]));
+}
 function typedNumber(raw) {
   const n = readNumber(raw);
   if (!n) throw bad('Type the customer’s phone number, for example 05XXXXXXXX');
@@ -568,5 +574,5 @@ function results(db, user, q = {}) {
     hours: hours.filter((h) => h.calls) };
 }
 
-module.exports = { receive, live, missed, ringBack, callLog, addCall, noteCall, caller, saveCaller, menu, takeOrder, orders, moveOrder, cancelOrder, branchOrders, inTill, refuse, results, settings, saveSettings, saveExtension, minute,
+module.exports = { receive, live, missed, ringBack, callLog, addCall, noteCall, caller, saveCaller, menu, takeOrder, orders, moveOrder, cancelOrder, branchOrders, inTill, refuse, results, settings, saveSettings, saveExtension, minute, forView,
   AGENT, LATE_MIN, internal: { readNumber, show, keyOf, stateChanged, callEnded } };

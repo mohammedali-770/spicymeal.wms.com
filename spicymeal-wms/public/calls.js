@@ -6,7 +6,7 @@
 
 const TEL_TABS = [['now', 'Now'], ['missed', 'Missed calls'], ['orders', 'Orders'], ['log', 'All calls'], ['results', 'Results'], ['settings', 'Settings']];
 const TEL_ORDER = { NEW: ['Waiting for the branch', 'b-SUBMITTED'], IN_TILL: ['In the till', 'b-RECEIVED'], REFUSED: ['Branch cannot make it', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-DRAFT'] };
-const TEL_CALL = { RINGING: ['Ringing', 'b-ACCEPTED'], TALKING: ['Talking', 'b-RECEIVED'], ANSWERED: ['Answered', 'b-RECEIVED'], MISSED: ['Missed', 'b-REJECTED'], NO_ANSWER: ['No answer', 'b-DRAFT'] };
+const TEL_CALL = { RINGING: ['Ringing', 'b-ACCEPTED'], TALKING: ['On the call', 'b-RECEIVED'], ANSWERED: ['Answered', 'b-RECEIVED'], MISSED: ['Missed', 'b-REJECTED'], NO_ANSWER: ['No answer', 'b-DRAFT'] };
 const TEL_BACK = { OPEN: ['To ring back', 'b-ACCEPTED'], DONE: ['Rung back', 'b-RECEIVED'], SPOKE: ['Spoken to since', 'b-RECEIVED'], SKIPPED: ['Not rung back', 'b-DRAFT'] };
 const TEL_KIND = { PICKUP: 'Pickup', DELIVERY: 'Delivery' };
 const telDesk = { who: null, again: null, menu: null, greeted: new Set() };   // the open caller, an order to repeat, the menu, the calls whose caller was opened here already
@@ -16,6 +16,8 @@ const telNew = (who = null, lines = null) => { telDesk.who = who; telDesk.again 
 const telBadge = (map, k) => `<span class="badge ${map[k]?.[1] || ''}">${map[k]?.[0] || esc(k)}</span>`;
 const telN = (v) => `<span data-noi18n>${Number(v || 0).toLocaleString('en-US')}</span>`;
 const telText = (v) => (v ? `<span data-noi18n dir="auto">${esc(v)}</span>` : '<span class="muted">—</span>');
+/** The number as a link to ring it, or as plain text when it is hidden or masked. */
+const telRing = (p) => (/^[+\d]/.test(p || '') ? `<a href="tel:${esc(p)}">${telPhone(p)}</a>` : telPhone(p));
 const telPhone = (p) => (p ? `<span class="nowrap" data-noi18n dir="ltr">${esc(p)}</span>` : '<span class="muted">Hidden number</span>');
 const telWhen = (v) => (v ? `<span class="nowrap" data-noi18n>${fmtTime(v)}</span>` : '<span class="muted">—</span>');
 const telMin = (iso, to) => Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(iso)) / 60e3));
@@ -134,7 +136,7 @@ async function telMissed(main, top) {
   let o = await GET('/api/calls/missed');
   const html = () => `
     <div class="card"><div class="card-h"><h2>To ring back</h2></div>${o.people.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Caller</th><th class="num">Number of calls</th><th>Last call</th><th class="num">Waiting</th><th></th></tr></thead><tbody>
-      ${o.people.map((p) => `<tr><td><b><a href="tel:${esc(p.phone || '')}">${telPhone(p.phone)}</a></b>${p.customer_name ? `<div>${telText(p.customer_name)}</div>` : ''}${p.note ? `<div>${telText(p.note)}</div>` : ''}</td><td class="num">${telN(p.times)}</td><td>${telWhen(p.last_at)}</td><td class="num">${telAgo(p.first_at)}</td>
+      ${o.people.map((p) => `<tr><td><b>${telRing(p.phone)}</b>${p.customer_name ? `<div>${telText(p.customer_name)}</div>` : ''}${p.note ? `<div>${telText(p.note)}</div>` : ''}</td><td class="num">${telN(p.times)}</td><td>${telWhen(p.last_at)}</td><td class="num">${telAgo(p.first_at)}</td>
         <td class="num no-print"><button class="btn sm" data-who="${p.id}">Show the caller</button> <button class="btn sm primary" data-back="${p.id}">Rung back</button> <button class="btn sm ghost" data-skip="${p.id}">Do not ring back</button></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Nobody is waiting to be rung back.</div>'}
       <div class="card-b muted"><span>A caller leaves this list by itself once somebody speaks to them.</span>${o.hidden_week ? ` <span>Missed calls from a hidden number in the last 7 days:</span> ${telN(o.hidden_week)}` : ''}</div></div>
@@ -391,7 +393,7 @@ async function PhoneOrders(main) {
   const o = await GET('/api/phone-orders/branch'), open = o.orders.filter((x) => x.status === 'NEW'), past = o.orders.filter((x) => x.status !== 'NEW');
   main.innerHTML = head('Phone Orders', 'Orders the call centre took for your branch. Type each one into the till, then mark it here.') + `<div class="stack">
     ${open.length ? open.map((x) => { const late = telMin(x.sent_at) >= o.late_min; return `<div class="card"><div class="card-h"><h2><span>Phone order</span> <span data-noi18n>${x.id}</span></h2><span class="badge ${late ? 'b-REJECTED' : 'b-SUBMITTED'}"><span>Waiting</span> ${telAgo(x.sent_at)}</span></div>
-      <div class="card-b"><div class="info-grid"><div><div class="k">Customer</div><div>${telText(x.customer_name)}</div></div><div><div class="k">Phone number</div><div><a href="tel:${esc(x.phone || '')}">${telPhone(x.phone)}</a></div></div><div><div class="k">Kind</div><div><b>${TEL_KIND[x.kind]}</b></div></div><div><div class="k">Wanted</div><div><b>${telWanted(x)}</b></div></div></div>
+      <div class="card-b"><div class="info-grid"><div><div class="k">Customer</div><div>${telText(x.customer_name)}</div></div><div><div class="k">Phone number</div><div>${telRing(x.phone)}</div></div><div><div class="k">Kind</div><div><b>${TEL_KIND[x.kind]}</b></div></div><div><div class="k">Wanted</div><div><b>${telWanted(x)}</b></div></div></div>
         ${x.address ? `<p><span class="muted">Address:</span> ${telText(x.address)}</p>` : ''}${x.note ? `<div class="note warn">${telText(x.note)}</div>` : ''}</div>${telLinesTable(x)}
       <div class="card-b row no-print"><div class="grow"></div><button class="btn" data-no="${x.id}">We cannot make it</button><button class="btn primary" data-till="${x.id}">It is in the till</button></div></div>`; }).join('') : '<div class="card"><div class="empty">No phone order is waiting for you.</div></div>'}
     ${past.length ? `<div class="card"><div class="card-h"><h2>The last 7 days</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Order</th><th>Taken at</th><th>Customer</th><th>Items</th><th class="num">Total SAR</th><th>Status</th><th></th></tr></thead><tbody>

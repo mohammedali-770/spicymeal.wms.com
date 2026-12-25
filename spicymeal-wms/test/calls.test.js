@@ -289,3 +289,40 @@ test('a phone order: sent twice is one order, a changed one is not taken for it,
   assert.equal(status(() => CC.moveOrder(c.db, c.admin, b.id, { branch_id: c.b1.id, sent_at: seen })), 409);
   assert.equal(status(() => CC.cancelOrder(c.db, c.admin, b.id, { reason: 'x', sent_at: seen })), 409);
 });
+
+test('calls: an administrator viewing as the call centre or a branch sees masked numbers and no address', async () => {
+  const { createServer } = require('../src/server');
+  const { server, db } = createServer({ dbFile: ':memory:', timers: false });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`, json = { 'Content-Type': 'application/json' };
+  const login = async (email) => (await (await fetch(`${base}/api/app/login`, { method: 'POST', headers: json, body: JSON.stringify({ email, password: '1234' }) })).json()).token;
+  const go = async (token, method, p, body) => {
+    const r = await fetch(base + p, { method, headers: { ...json, Authorization: `Bearer ${token}` }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  try {
+    const one = (where) => db.prepare(`SELECT * FROM users WHERE ${where} LIMIT 1`).get();
+    const admin = one("role='ADMIN'"), branch = one("role='BRANCH' AND active=1");
+    AD.addUser(db, admin, { name: 'TEST Agent', username: 'test.agent', role: 'CALL_CENTER' });
+    const agent = one("email='test.agent'");
+    db.prepare("INSERT INTO lw_menu_items (menu_item_id, name_en, category_en, prices, seen_at) VALUES ('TEST-TEA','TEST Tea','TEST',?, '2026-12-19T01:00:00Z')").run(JSON.stringify([{ price_id: 'T', size: null, price: 4 }]));
+    CC.addCall(db, agent, { phone: OTHER, direction: 'IN', answered: false });
+    CC.takeOrder(db, agent, { uuid: uuid(), phone: PHONE, name: 'TEST Customer', kind: 'DELIVERY', address: 'TEST street 9', branch_id: branch.branch_id, delivery_fee: 0, lines: [{ menu_item_id: 'TEST-TEA', price_id: 'T', qty: 1, addon_ids: [] }] });
+    const t = await login('admin'), CENTRE = ['/api/calls/now', '/api/calls/missed', '/api/calls/log', '/api/phone-orders'];
+    const full = (await Promise.all(CENTRE.map((p) => go(t, 'GET', p)))).map((r) => JSON.stringify(r.body)).join(' ');
+    assert.ok(full.includes(PHONE) && full.includes(OTHER) && full.includes('TEST street 9'), 'the administrator reads them in their own pages');
+    for (const [who, paths] of [[agent, CENTRE], [branch, ['/api/phone-orders/branch']]]) {
+      assert.equal((await go(t, 'POST', '/api/view-as', { user_id: who.id })).status, 200);
+      let all = '';
+      for (const p of paths) {
+        const r = await go(t, 'GET', p), text = JSON.stringify(r.body);
+        assert.equal(r.status, 200, `${p} ${text}`);
+        assert.ok(!text.includes(PHONE.slice(1)) && !text.includes(OTHER.slice(1)) && !text.includes('TEST street 9'), `${p} shows a customer's number or address`);
+        all += text;
+      }
+      assert.ok(all.includes(`••••••• ${PHONE.slice(-3)}`));
+      assert.equal((await go(t, 'POST', '/api/callers/find', { phone: PHONE })).status, 403, 'finding a caller is refused');
+      await go(t, 'POST', '/api/view-as/stop');
+    }
+  } finally { server.close(); }
+});
