@@ -7269,6 +7269,7 @@ const AR: Record<string, string> = {
   'Give a stamp': 'إعطاء ختم',
   'Stamp given for receipt': 'ختم أُعطي للإيصال',
   'Show the card to the customer': 'عرض البطاقة للعميل',
+  'This card was opened without a cashier, and its number is not confirmed yet. Ask the customer to show the card. If they never opened one, press “Replace a lost card”.': 'فُتحت هذه البطاقة دون كاشير، ولم يتأكد رقمها بعد. اطلب من العميل إظهار البطاقة. إن لم يكن قد فتح بطاقة من قبل فاضغط «استبدال بطاقة مفقودة».',
   'Replace a lost card': 'استبدال بطاقة مفقودة',
   'Stamps given today': 'الأختام المعطاة اليوم',
   'No stamp yet today.': 'لا أختام اليوم بعد.',

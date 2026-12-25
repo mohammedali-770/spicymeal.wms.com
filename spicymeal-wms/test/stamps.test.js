@@ -348,16 +348,16 @@ test('loyalty cards: the Apple Wallet card is signed as Apple asks, and the iPho
     const list = call('GET', '/v1/devices/dev1/registrations/pass.test');
     assert.deepEqual(list.json.serialNumbers, [pass.serialNumber]);
     assert.equal(call('GET', '/v1/devices/dev1/registrations/pass.test', { q: { passesUpdatedSince: list.json.lastUpdated } }).status, 204);
-    const sent = [], toApple = async (t) => { sent.push(...t); return []; };
+    const sent = [], toApple = async (t) => { sent.push(...t); return {}; };
     await W.push(c.db, { env: k.env, toApple });
     T.give(c.db, c.br1, v.id, { receipt: '1' }, plus(1));
-    assert.equal(await W.push(c.db, { env: k.env, toApple }), 1); assert.equal(await W.push(c.db, { env: k.env, toApple }), 0, 'told once');
+    assert.equal((await W.push(c.db, { env: k.env, toApple })).apple, 1); assert.equal((await W.push(c.db, { env: k.env, toApple })).apple, 0, 'told once');
     assert.equal(sent.length, 2);
     const next = call('GET', `/v1/passes/pass.test/${pass.serialNumber}`);
     assert.equal(JSON.parse(unzip(next.file)['pass.json']).storeCard.primaryFields[0].value, '1 / 3');
     // a phone Apple no longer knows is forgotten; a replaced card stops answering
     T.correct(c.db, c.admin, v.id, { n: 1, note: 'TEST' }, plus(2));
-    await W.push(c.db, { env: k.env, toApple: async (t) => t });
+    await W.push(c.db, { env: k.env, toApple: async (t) => ({ gone: t }) });
     assert.equal(c.db.prepare('SELECT COUNT(*) n FROM stamp_devices').get().n, 0);
     T.link(c.db, c.br1, v.id, { fresh: true });
     assert.equal(call('GET', `/v1/passes/pass.test/${pass.serialNumber}`).status, 401);
@@ -382,6 +382,50 @@ test('loyalty cards: the Google Wallet button is a signed link, and later change
   assert.equal(sent.find(([k]) => k === 'loyaltyObject')[1].state, 'INACTIVE');
   // Google not answering: tried again the next minute
   const z = c.card(OTHER); W.googleLink(c.db, c.db.prepare('SELECT * FROM stamp_cards WHERE id=?').get(z.id), 'https://erp.example', env);
-  await assert.rejects(W.push(c.db, { env, toGoogle: async () => { throw new Error('down'); } }));
-  assert.equal(await W.push(c.db, { env, toGoogle }), 1);
+  assert.equal((await W.push(c.db, { env, toGoogle: async () => { throw new Error('down'); } })).google, null);
+  assert.equal((await W.push(c.db, { env, toGoogle })).google, 1);
+});
+
+test('loyalty cards: a wallet that fails keeps its own changes and never holds back the other, nor one card the next', async () => {
+  const c = setup(), pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const env = { APPLE_PASS_TYPE_ID: 'pass.test', APPLE_TEAM_ID: 'TEAM', APPLE_PASS_CERT: pair.privateKey, APPLE_PASS_KEY: pair.privateKey, APPLE_WWDR_CERT: pair.privateKey,
+    GOOGLE_WALLET_ISSUER_ID: '3388', GOOGLE_WALLET_KEY: JSON.stringify({ client_email: 'test@example.com', private_key: pair.privateKey }) };
+  const both = [c.card(), c.card(OTHER)], codes = both.map((v) => c.db.prepare('SELECT code FROM stamp_cards WHERE id=?').get(v.id).code), phone = (i) => String(i).repeat(64);
+  both.forEach((v, i) => { c.db.prepare('UPDATE stamp_cards SET google_at=changed_at WHERE id=?').run(v.id); c.db.prepare("INSERT INTO stamp_devices (device, card_id, push_token, created_at) VALUES (?,?,?,'2026-01-01')").run(`d${i}`, v.id, phone(i)); });
+  const down = async () => { throw new Error('certificate expired'); }, apple = [], google = [];
+  const toApple = async (t) => { apple.push(...t); return {}; }, toGoogle = async (l) => { google.push(...l.filter(([k]) => k === 'loyaltyObject').map(([, o]) => o.id.split('.')[1])); return []; };
+  // Apple's certificate ended: Google still hears, once, and Apple's changes wait
+  assert.deepEqual(await W.push(c.db, { env, toApple: down, toGoogle }), { apple: null, google: 2 });
+  assert.deepEqual(await W.push(c.db, { env, toApple: down, toGoogle }), { apple: null, google: 0 });
+  assert.deepEqual(google.sort(), [...codes].sort());
+  assert.deepEqual(await W.push(c.db, { env, toApple, toGoogle }), { apple: 2, google: 0 });
+  assert.deepEqual(apple.sort(), [phone(0), phone(1)]);
+  // and the other way round
+  both.forEach((v) => T.correct(c.db, c.admin, v.id, { n: 1, note: 'TEST' }, plus(5)));
+  assert.deepEqual(await W.push(c.db, { env, toApple, toGoogle: down }), { apple: 2, google: null });
+  // one card a wallet did not take waits alone
+  assert.deepEqual(await W.push(c.db, { env, toApple, toGoogle: async (l) => l.map(([, o]) => o.id).filter((x) => x.endsWith(codes[0])) }), { apple: 0, google: 1 });
+  google.length = 0; assert.equal((await W.push(c.db, { env, toApple, toGoogle })).google, 1); assert.deepEqual(google, [codes[0]]);
+  both.forEach((v) => T.correct(c.db, c.admin, v.id, { n: 1, note: 'TEST' }, plus(9)));
+  assert.equal((await W.push(c.db, { env, toApple: async () => ({ later: [phone(1)] }), toGoogle })).apple, 1);
+  apple.length = 0; assert.equal((await W.push(c.db, { env, toApple, toGoogle })).apple, 1); assert.deepEqual(apple, [phone(1)]);
+  // the sender itself goes on after an answer of 500, and after no answer
+  const g = { issuer: '3388', email: 'test@example.com', key: pair.privateKey }, asked = [];
+  const later = await W.googleSend([['loyaltyObject', { id: 'a' }], ['loyaltyObject', { id: 'b' }], ['loyaltyObject', { id: 'c' }], ['loyaltyObject', { id: 'd' }]], g, async (url) => {
+    if (url.includes('oauth2')) return { ok: true, status: 200, json: async () => ({ access_token: 'x' }) };
+    const id = url.split('/').pop(); asked.push(id);
+    if (id === 'b') throw new Error('no answer');
+    return { ok: id === 'c', status: { a: 500, c: 200, d: 404 }[id] };
+  });
+  assert.deepEqual(asked, ['a', 'b', 'c', 'd']); assert.deepEqual(later, ['a', 'b']);
+});
+
+test('loyalty cards: a card nobody at a branch has seen carries a warning when it is found by its number', () => {
+  const c = setup(), made = T.join(c.db, { phone: OTHER }, 'ip'), code = c.db.prepare('SELECT code FROM stamp_cards WHERE token=?').get(made.token).code;
+  const find = (b) => T.find(c.db, c.br1, b).card;
+  assert.equal(find({ phone: OTHER }).unproven, true);
+  assert.equal(find({ code }).unproven, false, 'the customer holds the card');
+  T.link(c.db, c.br1, find({ phone: OTHER }).id, { fresh: true });
+  assert.equal(find({ phone: OTHER }).unproven, false, 'the branch gave it to the customer in front of it');
+  assert.equal(find({ phone: (c.card(), PHONE) }).unproven, false, 'opened by the branch');
 });

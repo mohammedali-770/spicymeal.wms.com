@@ -95,6 +95,7 @@ export default function LoyaltyBranch() {
 
           {card ? (
             <Card title={card.name || t('Loyalty card')} right={<T size="sm" muted>{card.phone ?? ''}</T>}>
+              {card.unproven ? <Note tone="warn">{t('This card was opened without a cashier, and its number is not confirmed yet. Ask the customer to show the card. If they never opened one, press “Replace a lost card”.')}</Note> : null}
               <StampRow n={card.stamps} need={card.need} />
               <T weight="600">{`${t('Stamps')}: ${card.stamps} / ${card.need}`}</T>
               {card.rewards.map((x) => (

@@ -42,6 +42,7 @@ async function lcBranch(main) {
     if (!card) return '';
     const c = card;
     return `<div class="card" id="lc-card"><div class="card-h"><h2 tabindex="-1">${c.name ? `<span dir="auto" data-noi18n>${esc(c.name)}</span>` : 'Loyalty card'}</h2><span class="muted">${lcPhone(c.phone)}</span></div><div class="card-b stack">
+      ${c.unproven ? '<div class="note warn">This card was opened without a cashier, and its number is not confirmed yet. Ask the customer to show the card. If they never opened one, press “Replace a lost card”.</div>' : ''}
       ${lcStamps(c.stamps, c.need)}<div><span>Stamps</span>: <b dir="ltr" data-noi18n>${c.stamps} / ${c.need}</b></div>
       ${c.rewards.map((r) => `<div class="note ok lc-ready"><div class="grow"><b>A reward is ready</b><div>${lcText(lcL(r, 'reward'))}</div><div class="muted"><span>Valid until</span> <span data-noi18n>${fmtDate(r.ends_on)}</span></div></div><button class="btn primary" data-use="${r.id}">Give the reward</button></div>`).join('')}
       ${!o.active ? '<div class="note">The loyalty card is switched off: no new stamps. Rewards that are ready can still be given.</div>' : c.day_full ? '<div class="note">This card already has all its stamps for today.</div>'

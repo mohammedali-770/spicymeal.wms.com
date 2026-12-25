@@ -3078,7 +3078,8 @@ CREATE TABLE IF NOT EXISTS stamp_cards (
   created_at TEXT NOT NULL,
   deleted_at TEXT, deleted_by BIGINT REFERENCES users(id),   
   changed_at TEXT NOT NULL,                     
-  pushed_at TEXT,                               
+  apple_told_at TEXT,                           
+  google_told_at TEXT,                          
   google_at TEXT                                
 );
 

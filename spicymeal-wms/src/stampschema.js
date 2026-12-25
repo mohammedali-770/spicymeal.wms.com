@@ -30,12 +30,13 @@ CREATE TABLE IF NOT EXISTS stamp_cards (
   phone_enc TEXT, name TEXT,
   lang TEXT NOT NULL DEFAULT 'ar' CHECK (lang IN ('ar','en')),
   joined_branch_id INTEGER REFERENCES branches(id),
-  joined_by INTEGER REFERENCES users(id),       -- the branch that opened it; empty when the customer did it alone
+  joined_by INTEGER REFERENCES users(id),       -- the branch user who opened or replaced it in front of the customer; empty when the customer did it alone
   confirmed_at TEXT,                            -- a till receipt carried the same number: the card really is this customer's
   created_at TEXT NOT NULL,
   deleted_at TEXT, deleted_by INTEGER REFERENCES users(id),   -- deleted_by empty = the customer did it
   changed_at TEXT NOT NULL,                     -- last change a wallet card must show
-  pushed_at TEXT,                               -- the change the wallets were last told about
+  apple_told_at TEXT,                           -- the change Apple Wallet was last told about
+  google_told_at TEXT,                          -- the change Google Wallet was last told about
   google_at TEXT                                -- the customer asked for the Google Wallet card
 );
 CREATE INDEX IF NOT EXISTS ix_stamp_cards_created ON stamp_cards(created_at);

@@ -33,6 +33,7 @@ const AR = {
   'Enter it on the till the way you enter a free item, then press the button. The reward can be used once.': 'أدخلها في الكاشير كما تُدخل صنفًا مجانيًا، ثم اضغط الزر. تُستخدم المكافأة مرة واحدة.',
   'This card already has all its stamps for today.': 'أخذت هذه البطاقة كل أختامها لهذا اليوم.', 'This card already has all its stamps for today': 'أخذت هذه البطاقة كل أختامها لهذا اليوم',
   'Number on the receipt': 'الرقم على الإيصال', 'Give a stamp': 'إعطاء ختم', 'Stamp given': 'أُعطي الختم', 'The card is full: a reward is ready': 'اكتملت البطاقة: توجد مكافأة جاهزة', 'Stamp given for receipt': 'ختم أُعطي للإيصال',
+  'This card was opened without a cashier, and its number is not confirmed yet. Ask the customer to show the card. If they never opened one, press “Replace a lost card”.': 'فُتحت هذه البطاقة دون كاشير، ولم يتأكد رقمها بعد. اطلب من العميل إظهار البطاقة. إن لم يكن قد فتح بطاقة من قبل فاضغط «استبدال بطاقة مفقودة».',
   'Show the card to the customer': 'عرض البطاقة للعميل', 'Replace a lost card': 'استبدال بطاقة مفقودة', 'Replace the card': 'استبدال البطاقة', 'Replace this card?': 'استبدال هذه البطاقة؟', 'The customer’s card': 'بطاقة العميل',
   'The customer gets a new card with the same stamps and rewards. The old page, its code and its wallet card stop working.': 'يحصل العميل على بطاقة جديدة بالأختام والمكافآت نفسها. تتوقف الصفحة القديمة ورمزها وبطاقتها في المحفظة عن العمل.',
   'Do this only when the customer in front of you owns this mobile number.': 'افعل ذلك فقط إذا كان رقم الجوال هذا للعميل الذي أمامك.',

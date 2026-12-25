@@ -149,13 +149,13 @@ function service(db, { method, path, query, auth, body }, base, env = process.en
   if (m && method === 'GET') { const c = card(m[1], m[2]); return c ? { status: 200, file: passFile(db, c, base, env), changed: c.changed_at } : { status: 401 }; }
   return { status: 404 };
 }
-/** Wakes the iPhones. Returns the push tokens Apple no longer knows. */
+/** Wakes the iPhones. `gone`: the push tokens Apple no longer knows; `later`: those it did not take this time. */
 function apnsSend(tokens, k) {
   const http2 = require('node:http2');
   return new Promise((resolve, reject) => {
-    const c = http2.connect('https://api.push.apple.com', { cert: k.cert, key: k.key }), gone = [];
+    const c = http2.connect('https://api.push.apple.com', { cert: k.cert, key: k.key }), gone = [], later = [];
     let left = tokens.length;
-    const end = (e) => { clearTimeout(timer); c.close(); if (e) reject(e); else resolve(gone); };
+    const end = (e) => { clearTimeout(timer); c.close(); if (e) reject(e); else resolve({ gone, later }); };
     const timer = setTimeout(() => { c.destroy(); reject(new Error('Apple did not answer')); }, 10e3);
     c.on('error', end);
     for (const t of tokens) {
@@ -164,7 +164,11 @@ function apnsSend(tokens, k) {
       r.on('response', (h) => { code = h[':status']; });
       r.on('data', (d) => { text += d; });
       r.on('error', () => {});
-      r.on('close', () => { if (code === 410 || (code === 400 && /BadDeviceToken|DeviceTokenNotForTopic/.test(text))) gone.push(t); else if (code !== 200) console.error('Apple Wallet message refused:', code); if (!--left) end(); });
+      r.on('close', () => {
+        if (code === 410 || (code === 400 && /BadDeviceToken|DeviceTokenNotForTopic/.test(text))) gone.push(t);
+        else if (code !== 200) { console.error('Apple Wallet message refused:', code); if (!code || code === 403 || code === 429 || code >= 500) later.push(t); }   // 403: our certificate
+        if (!--left) end();
+      });
       r.end('{}');
     }
   });
@@ -194,35 +198,51 @@ function googleLink(db, card, base, env = process.env) {
   db.prepare('UPDATE stamp_cards SET google_at=? WHERE id=?').run(now(), card.id);
   return `https://pay.google.com/gp/v/save/${token}`;
 }
+/** Sends [kind, object] pairs. Returns the ids Google could not take this time; one of them does not hold back the others. */
 async function googleSend(list, g, send = fetch) {
-  const at = Math.floor(Date.now() / 1000), wait = () => ({ signal: AbortSignal.timeout(10e3) });
+  const at = Math.floor(Date.now() / 1000), stop = Date.now() + 20e3, later = [], wait = () => ({ signal: AbortSignal.timeout(10e3) });
   const r = await send('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, ...wait(),
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt({ iss: g.email, scope: 'https://www.googleapis.com/auth/wallet_object.issuer', aud: 'https://oauth2.googleapis.com/token', iat: at, exp: at + 3600 }, g.key) }).toString() });
   if (!r.ok) throw new Error(`Google sign-in answered ${r.status}`);
   const key = (await r.json()).access_token;
   for (const [kind, o] of list) {
-    const x = await send(`https://walletobjects.googleapis.com/walletobjects/v1/${kind}/${encodeURIComponent(o.id)}`, { method: 'PATCH', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(o), ...wait() });
-    if (x.status >= 500 || x.status === 429) throw new Error(`Google Wallet answered ${x.status}`);
-    if (!x.ok && x.status !== 404) console.error('Google Wallet refused a change:', x.status);      // 404: the customer never saved the card
+    if (Date.now() > stop) { later.push(o.id); continue; }
+    let status = 0;
+    try { status = (await send(`https://walletobjects.googleapis.com/walletobjects/v1/${kind}/${encodeURIComponent(o.id)}`, { method: 'PATCH', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(o), ...wait() })).status; } catch { /* no answer: 0 */ }
+    if (!status || status === 401 || status === 403 || status === 429 || status >= 500) later.push(o.id);
+    if (status !== 404 && !(status >= 200 && status < 300)) console.error('Google Wallet refused a change:', status);      // 404: the customer never saved the card
   }
+  return later;
 }
 
 /* ---------- every minute: the wallets hear about changed cards ---------- */
+/** Each wallet has its own list and its own mark on the card, so one that fails keeps its changes for the next minute and never
+ *  stops the other. Returns { apple, google }: the cards told, or null for a wallet that failed. */
 async function push(db, { env = process.env, toApple = apnsSend, toGoogle = googleSend, limit = 40 } = {}) {
-  const k = apple(env), g = google(env);
-  if ((!k && !g) || !T.program(db)) return 0;
-  const list = db.prepare(`SELECT c.* FROM stamp_cards c WHERE (c.pushed_at IS NULL OR c.pushed_at < c.changed_at) AND (c.google_at IS NOT NULL OR EXISTS (SELECT 1 FROM stamp_devices d WHERE d.card_id=c.id)) ORDER BY c.changed_at LIMIT ${Number(limit)}`).all();
-  if (!list.length) return 0;
-  if (k) {
-    const tokens = [...new Set(list.flatMap((c) => db.prepare('SELECT push_token FROM stamp_devices WHERE card_id=?').all(c.id).map((d) => d.push_token)))];
-    if (tokens.length) for (const t of await toApple(tokens, k)) db.prepare('DELETE FROM stamp_devices WHERE push_token=?').run(t);
-  }
-  if (g) {
-    const saved = list.filter((c) => c.google_at), p = T.program(db);
-    if (saved.length) await toGoogle([...(p.base ? [['loyaltyClass', googleClass(db, g, p.base)]] : []), ...saved.map((c) => ['loyaltyObject', { ...googleObject(db, c, g), ...(c.deleted_at ? {} : { notifyPreference: 'NOTIFY' }) }])], g);
-  }
-  for (const c of list) db.prepare('UPDATE stamp_cards SET pushed_at=? WHERE id=?').run(c.changed_at, c.id);
-  return list.length;
+  const k = apple(env), g = google(env), p = T.program(db), out = { apple: 0, google: 0 };
+  if ((!k && !g) || !p) return out;
+  const waiting = (mark, holds) => db.prepare(`SELECT c.* FROM stamp_cards c WHERE (c.${mark} IS NULL OR c.${mark} < c.changed_at) AND ${holds} ORDER BY c.changed_at, c.id LIMIT ${Number(limit)}`).all();
+  const told = (mark, list) => { for (const c of list) db.prepare(`UPDATE stamp_cards SET ${mark}=? WHERE id=?`).run(c.changed_at, c.id); return list.length; };
+  const each = async (name, run) => { try { out[name] = await run(); } catch (e) { out[name] = null; console.error(`${name === 'apple' ? 'Apple' : 'Google'} Wallet cards could not be updated:`, e.code || e.message); } };
+  await Promise.all([
+    k && each('apple', async () => {
+      const list = waiting('apple_told_at', 'EXISTS (SELECT 1 FROM stamp_devices d WHERE d.card_id=c.id)');
+      if (!list.length) return 0;
+      const phones = new Map(list.map((c) => [c.id, db.prepare('SELECT push_token FROM stamp_devices WHERE card_id=?').all(c.id).map((d) => d.push_token)]));
+      const { gone = [], later = [] } = await toApple([...new Set([...phones.values()].flat())], k);
+      for (const t of gone) db.prepare('DELETE FROM stamp_devices WHERE push_token=?').run(t);
+      return told('apple_told_at', list.filter((c) => !phones.get(c.id).some((t) => later.includes(t))));
+    }),
+    g && each('google', async () => {
+      const list = waiting('google_told_at', 'c.google_at IS NOT NULL');
+      if (!list.length) return 0;
+      const named = list.map((c) => [c, { ...googleObject(db, c, g), ...(c.deleted_at ? {} : { notifyPreference: 'NOTIFY' }) }]), head = p.base ? googleClass(db, g, p.base) : null;
+      const later = await toGoogle([...(head ? [['loyaltyClass', head]] : []), ...named.map(([, o]) => ['loyaltyObject', o])], g) || [];
+      if (head && later.includes(head.id)) return told('google_told_at', []);      // the name and picture of every card: sent again with these cards
+      return told('google_told_at', named.filter(([, o]) => !later.includes(o.id)).map(([c]) => c));
+    }),
+  ]);
+  return out;
 }
 
-module.exports = { status, passFile, passJson, service, googleLink, googleObject, push, sign, zip };
+module.exports = { status, passFile, passJson, service, googleLink, googleObject, push, googleSend, sign, zip };

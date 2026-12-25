@@ -227,7 +227,8 @@ function branchHome(db, user, at = now()) {
 function find(db, user, b, at = now()) {
   atBranch(user); mustShow(db);
   const c = findCard(db, b);
-  return c ? { card: branchView(db, user, c, at) } : { card: null };
+  // Anyone can open a card with any number on the public page. Found by its number, such a card may not be the customer's own.
+  return c ? { card: { ...branchView(db, user, c, at), unproven: !!b.phone && !c.joined_by && !c.confirmed_at } } : { card: null };
 }
 /** Rewards already earned can still be used after the programme is switched off. */
 function mustShow(db) { if (!program(db)) throw conflict('The loyalty card is switched off'); }
@@ -248,7 +249,7 @@ function link(db, user, id, b = {}, at = now()) {
   db.tx(() => {
     if (b.fresh) {
       token = newToken();
-      db.prepare('UPDATE stamp_cards SET token=?, code=?, pass_key=?, google_at=NULL, changed_at=? WHERE id=?').run(token, newCode(), newToken(), at, c.id);
+      db.prepare('UPDATE stamp_cards SET token=?, code=?, pass_key=?, google_at=NULL, changed_at=?, joined_by=COALESCE(joined_by,?) WHERE id=?').run(token, newCode(), newToken(), at, user.id, c.id);
       db.prepare('DELETE FROM stamp_devices WHERE card_id=?').run(c.id);
     }
     audit(db, user, b.fresh ? 'UPDATE' : 'VIEW', 'stamp_card', c.id, b.fresh ? 'Loyalty card replaced: the old one no longer works' : 'Loyalty card shown again to the customer');

@@ -28,7 +28,7 @@ export interface Overview { days: number; keys: boolean; wallet: { apple: boolea
 export interface Mark { id: number; kind: string; n: number; biz_date: string; receipt: string | null; note: string | null; check_state: string; void_at: string | null; void_why: string | null; void_by_name: string | null; branch_name: string | null; by_name: string | null }
 export interface Reward { id: number; reward_en: string; reward_ar: string; ready_at: string; ends_on: string; used_at: string | null; state: string; branch_name: string | null; by_name: string | null }
 export interface CardView { id: number; code: string; name: string | null; phone: string | null; since: string; confirmed: boolean; stamps: number; owes: number; need: number; joined_branch: string | null; marks: Mark[]; rewards: Reward[] }
-export interface BranchCard { id: number; code: string; name: string | null; phone: string | null; stamps: number; need: number; day_full: boolean; rewards: { id: number; reward_en: string; reward_ar: string; ends_on: string }[];
+export interface BranchCard { id: number; code: string; name: string | null; phone: string | null; stamps: number; need: number; day_full: boolean; unproven?: boolean; rewards: { id: number; reward_en: string; reward_ar: string; ends_on: string }[];
   undo: { kind: 'stamp' | 'reward'; id: number; receipt?: string | null; reward_en?: string; reward_ar?: string; at: string }[] }
 export interface BranchHome { active: boolean; keys: boolean; program: Program | null;
   marks: { id: number; at: string; name: string | null; phone: string | null; receipt: string | null; by_name: string | null; check_state: string; void_at: string | null; void_why: string | null }[];

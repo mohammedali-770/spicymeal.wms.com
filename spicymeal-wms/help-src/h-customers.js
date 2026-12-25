@@ -64,7 +64,8 @@ H("loyalty-cards", "BRANCH", {
   tips: [
     ["The person who gave a wrong stamp or reward can take it back for 10 minutes with **Take back**. After that, marketing can take back a stamp, or add the stamps of a reward again.", "يستطيع من أعطى ختمًا أو مكافأة بالخطأ استرجاعها خلال 10 دقائق بزر **استرجاع**. بعد ذلك يستطيع التسويق استرجاع الختم، أو إضافة أختام المكافأة من جديد."],
     ["Every receipt number is compared with the till. Type it exactly as it is printed.", "يُقارن كل رقم إيصال بالكاشير. اكتبه كما هو مطبوع تمامًا."],
-    ["Use **Replace a lost card** only when the owner of the number is in front of you. The old card stops working.", "استخدم **استبدال بطاقة مفقودة** فقط عندما يكون صاحب الرقم أمامك. تتوقف البطاقة القديمة عن العمل."]
+    ["Use **Replace a lost card** only when the owner of the number is in front of you. The old card stops working.", "استخدم **استبدال بطاقة مفقودة** فقط عندما يكون صاحب الرقم أمامك. تتوقف البطاقة القديمة عن العمل."],
+    ["A warning on a card found by its number means that nobody checked the number yet: somebody else may have opened the card. Ask the customer to show it before you give a stamp.", "التحذير على بطاقة وُجدت بالرقم يعني أن الرقم لم يتأكد بعد: ربما فتح البطاقة شخص آخر. اطلب من العميل إظهارها قبل إعطاء الختم."]
   ],
 });
 H("loyalty-cards", "MARKETING ADMIN", {
