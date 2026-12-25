@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aiChanged, aiForm, aiRoute, aiSaveBody, aiState, aiUsd, briefText, capUsed, dayLabel, askGen, askTurns, clearAsk, keepTurns, storeAsk, type Brief } from '../src/lib/ai-core.ts';
+import { aiChanged, aiForm, aiRoute, aiSaveBody, aiState, aiUsd, briefText, capUsed, dayLabel, askErp, clearAllAsk, newAsk, type Brief } from '../src/lib/ai-core.ts';
 import { nativeRoute } from '../src/lib/route-core.ts';
 
 test('the brief and Ask the ERP open natively for the administrator and the CFO, the AI settings for the administrator only', () => {
@@ -30,11 +30,11 @@ test('the brief shows the chosen language, or English when that one is missing; 
 
 test('the AI settings form sends what the website sends; a switch the server has not stored is on', () => {
   const f = aiForm({ enabled: false, model: 'claude-opus-5-5', monthly_cap_usd: 50, brief_enabled: true, brief_hour: '07' });
-  assert.deepEqual(f, { enabled: false, model: 'claude-opus-5-5', cap: '50', brief_enabled: true, brief_hour: '07', receipts_enabled: true, email_enabled: true, assistant_enabled: true });
+  assert.deepEqual(f, { enabled: false, model: 'claude-opus-5-5', cap: '50', brief_enabled: true, brief_hour: '07', receipts_enabled: true, email_enabled: true, assistant_enabled: true, handbook_enabled: true });
   assert.equal(aiChanged(f, { ...f }), false);
   const g = { ...f, enabled: true, cap: ' 80 ', email_enabled: false };
   assert.equal(aiChanged(f, g), true);
-  assert.deepEqual(aiSaveBody(g), { enabled: true, model: 'claude-opus-5-5', monthly_cap_usd: '80', brief_enabled: true, brief_hour: '07', receipts_enabled: true, email_enabled: false, assistant_enabled: true });
+  assert.deepEqual(aiSaveBody(g), { enabled: true, model: 'claude-opus-5-5', monthly_cap_usd: '80', brief_enabled: true, brief_hour: '07', receipts_enabled: true, email_enabled: false, assistant_enabled: true, handbook_enabled: true });
 });
 
 test('cost in dollars, the cap meter and the status line', () => {
@@ -49,24 +49,22 @@ test('cost in dollars, the cap meter and the status line', () => {
   assert.equal(aiState({ ready: false, key_set: true })[0], 'AI is switched off.');
 });
 
-test('Ask the ERP keeps the newest 20 turns', () => {
-  const h = Array.from({ length: 25 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', text: String(i) }));
-  assert.equal(keepTurns(h).length, 20);
-  assert.equal(keepTurns(h)[0].text, '5');
-});
-
-test('a cleared Ask the ERP conversation never comes back', () => {
-  clearAsk();
-  const g = askGen();
-  assert.equal(storeAsk(g, [{ role: 'user', text: 'Sales today?' }]), true);
-  assert.equal(askTurns().length, 1);
-  // "New conversation" or signing out while the answer is on its way
-  clearAsk();
-  assert.deepEqual(askTurns(), []);
-  assert.equal(storeAsk(g, [{ role: 'user', text: 'Sales today?' }, { role: 'assistant', text: '12,000 SAR' }]), false);
-  assert.deepEqual(askTurns(), []);
+test('a cleared conversation never comes back, and signing out clears every one', () => {
+  const g = askErp.gen();
+  assert.equal(askErp.store(g, [{ role: 'user', text: 'Sales today?' }]), true);
+  assert.equal(askErp.turns().length, 1);
+  // "New conversation" while the answer is on its way
+  askErp.clear();
+  assert.deepEqual(askErp.turns(), []);
+  assert.equal(askErp.store(g, [{ role: 'user', text: 'Sales today?' }, { role: 'assistant', text: '12,000 SAR' }]), false);
+  assert.deepEqual(askErp.turns(), []);
   // the new conversation still stores, and keeps only the newest 20 turns
   const h = Array.from({ length: 25 }, (_, i) => ({ role: 'user' as const, text: String(i) }));
-  assert.equal(storeAsk(askGen(), h), true);
-  assert.equal(askTurns().length, 20);
+  assert.equal(askErp.store(askErp.gen(), h), true);
+  assert.equal(askErp.turns().length, 20);
+  assert.equal(askErp.turns()[0].text, '5');
+  const other = newAsk();
+  other.store(other.gen(), h);
+  clearAllAsk();
+  assert.deepEqual([askErp.turns(), other.turns()], [[], []]);
 });

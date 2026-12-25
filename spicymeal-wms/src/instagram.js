@@ -109,6 +109,8 @@ function listComments(db, user, q = {}) {
   if (COMMENT_STATUS.includes(q.status)) { where.push('c.status=?'); args.push(q.status); }
   if (CHANNELS.includes(q.channel)) { where.push('c.channel=?'); args.push(q.channel); }
   if (q.complaints === '1') where.push(`c.topic IN ${COMPLAINT_SQL}`);
+  // the complaints not settled yet (src/complaints.js): chosen here, before the row limit, so settled ones cannot crowd them out
+  if (q.complaints === '1' && q.follow === 'OPEN') where.push("NOT EXISTS (SELECT 1 FROM complaint_cases k WHERE k.comment_id=c.id AND k.state='SETTLED')");
   const rows = db.prepare(`SELECT c.*, b.branch_name FROM ig_comments c LEFT JOIN branches b ON b.id=c.branch_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY CASE c.status WHEN 'OPEN' THEN 0 ELSE 1 END, c.comment_day DESC, c.id DESC LIMIT 500`).all(...args);
   return { comments: rows };
