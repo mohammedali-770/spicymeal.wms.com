@@ -120,8 +120,8 @@ export function Heat({ rows, cols, vals, fmt, max, head }: { rows: string[]; col
 }
 
 /** A wide table on a phone: one line per row with its main figure, the other figures in small print under it. */
-export function RowList<R extends SiRow>({ rows, title, main, figures, onOpen, empty, limit = 30 }: {
-  rows: R[]; title: (r: R) => string; main?: (r: R) => string; figures: (r: R) => [string, string][]; onOpen?: (r: R) => void; empty?: string; limit?: number;
+export function RowList<R extends SiRow>({ rows, title, main, figures, onOpen, canOpen, empty, limit = 30 }: {
+  rows: R[]; title: (r: R) => string; main?: (r: R) => string; figures: (r: R) => [string, string][]; onOpen?: (r: R) => void; canOpen?: (r: R) => boolean; empty?: string; limit?: number;
 }) {
   const { t } = useSession();
   const [all, setAll] = useState(false);
@@ -130,11 +130,12 @@ export function RowList<R extends SiRow>({ rows, title, main, figures, onOpen, e
   return (
     <View>
       {shown.map((r, i) => {
+        const opens = !!onOpen && (!canOpen || canOpen(r));
         const body = <>
-          <View style={s.rTop}><T weight="600" style={{ flex: 1 }} numberOfLines={2}>{title(r)}</T>{main ? <T weight="700">{main(r)}</T> : null}{onOpen ? <T color={color.ink4}>›</T> : null}</View>
+          <View style={s.rTop}><T weight="600" style={{ flex: 1 }} numberOfLines={2}>{title(r)}</T>{main ? <T weight="700">{main(r)}</T> : null}{opens ? <T color={color.ink4}>›</T> : null}</View>
           <T size="xs" muted>{figures(r).filter(([, v]) => v !== '').map(([k, v]) => (k ? `${t(k)} ${v}` : v)).join(' · ')}</T>
         </>;
-        return onOpen ? <Pressable key={i} onPress={() => onOpen(r)} style={({ pressed }) => [s.rLine, pressed && { opacity: 0.7 }]} accessibilityRole="button">{body}</Pressable>
+        return opens ? <Pressable key={i} onPress={() => onOpen?.(r)} style={({ pressed }) => [s.rLine, pressed && { opacity: 0.7 }]} accessibilityRole="button">{body}</Pressable>
           : <View key={i} style={s.rLine}>{body}</View>;
       })}
       {rows.length > limit && !all ? <Pressable onPress={() => setAll(true)} style={s.more} accessibilityRole="button"><T size="sm" weight="600" color={color.accent}>{t('Show all {n}', { n: rows.length })}</T></Pressable> : null}

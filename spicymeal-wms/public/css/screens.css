@@ -130,6 +130,18 @@
 .lx-hit small { margin-inline-start: auto; color: var(--ink-3); font-size: var(--t-sm); }
 .lx-hit .app-go { width: 26px; height: 26px; margin-inline-start: 0; }
 .lx-none { margin: 0; padding: 48px 0; color: var(--ink-3); text-align: center; }
+/* Fix First: the ranked list on the home page. The group, what it is, how many and how much */
+.ff-l { gap: 14px; min-height: 62px; }
+.ff-lv { flex: none; min-width: 118px; }
+.ff-t { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.ff-d { overflow-wrap: anywhere; color: var(--ink-3); font-size: var(--t-sm); line-height: 1.45; }
+.ff-n { display: flex; flex: none; flex-direction: column; align-items: flex-end; color: var(--ink-2); font-size: var(--t-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-n b { color: var(--ink); font-size: var(--t-lg); font-weight: 650; }
+.ff-none { margin: 0; padding: 18px 16px; color: var(--ink-3); }
+.ff-miss { font-size: var(--t-sm); }
+.ff-wait { min-height: 354px; }  /* the height of five lines and the button, so nothing below jumps when the list comes */
+.ff-all { min-height: 44px; padding: 10px 16px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent-2); font: inherit; font-weight: 550; text-align: center; cursor: pointer; }
+.ff-all:hover, .ff-all:focus-visible { background: var(--gold-tint); }
 /* arriving: the stage settles, the plate drops in and its ring catches the light once, the words rise,
    the dock comes up, then the tiles tip up into place one after another */
 .lx-in .lx-hero { animation: lxStage .7s var(--ease-out) backwards; }
@@ -158,6 +170,12 @@
   .lx-body { gap: var(--sp-6); padding-top: 22px; }
   .lx-chip { height: 40px; }
   .lx-hit small { display: none; }
+  .ff-l { flex-wrap: wrap; gap: 6px 10px; }
+  .ff-wait { min-height: 600px; }
+  .ff-lv { min-width: 0; }
+  .ff-t { order: 3; flex: 1 0 100%; }
+  .ff-n { flex: 1; flex-direction: row; align-items: baseline; justify-content: flex-end; gap: 8px; }
+  .ff-l .app-go { display: none; }
 }
 @media (max-width: 640px) {
   .lx-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -518,6 +536,8 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .si-heat td[style] { background: rgba(212, 175, 55, calc(var(--a) * .75)); }
 .si-heat th:first-child { white-space: nowrap; text-align: start; }
 .si-heat td, .si-heat th { padding: 4px 6px; font-size: var(--t-xs); }
+.si-map td { vertical-align: top; width: 45%; }
+.si-map ul { margin: 6px 0 0; padding-inline-start: 20px; line-height: 1.6; }
 .si-heat caption { text-align: start; font-weight: 600; padding-bottom: 6px; }
 .si-bsel { position: relative; }
 .si-bsel summary { list-style: none; cursor: pointer; display: flex; align-items: center; }
@@ -640,6 +660,15 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .ask-form { gap: 8px; align-items: end; }
 .ask-form > label { flex: 1; min-width: 0; }
 .ask-form textarea { resize: vertical; width: 100%; }
+/* ---------- Staff handbook (handbook.js): the text of a page ---------- */
+.hb-text { max-width: 78ch; line-height: 1.7; overflow-wrap: anywhere; }
+.hb-text > :first-child { margin-top: 0; }
+.hb-text > :last-child { margin-bottom: 0; }
+.hb-text h3 { margin: var(--sp-4) 0 var(--sp-2); padding: 0; font-size: var(--t-md); }
+.hb-text p { margin: 0 0 var(--sp-3); }
+.hb-text ul, .hb-text ol { margin: 0 0 var(--sp-3); padding-inline-start: 1.5em; }
+.hb-text li { margin-bottom: var(--sp-1); }
+.hb-from { margin-top: var(--sp-1); }
 /* QR labels for vehicles and equipment (assets.js): a sheet of labels to print, cut out and stick on */
 .asset-labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .asset-label { display: flex; gap: 10px; align-items: center; padding: 10px; background: #fff; color: #000; border: 1px dashed #999; border-radius: 6px; break-inside: avoid; }
@@ -663,3 +692,21 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .so-mode > span { display: flex; flex-direction: column; gap: 2px; }
 .so-mode input { margin-top: 4px; }
+/* Marketing, short links (public/instagram.js) */
+.lk-to { display: inline-block; max-width: 200px; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lk-qr img { width: 100%; max-width: 280px; border-radius: var(--r-sm); image-rendering: pixelated; }
+.lk-qr b { overflow-wrap: anywhere; }
+/* a rating of 1 to 5 (Marketing → Ratings) */
+.stars { color: var(--gold); white-space: nowrap; }
+
+/* the best branch and the best employee of the month, on the first screen (hr.js awardCards) and on the Staff Awards page */
+.aw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.aw-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px 20px; border-radius: var(--r-2xl); background: linear-gradient(150deg, var(--panel) 40%, var(--gold-tint)); box-shadow: var(--hi), 0 0 0 1px rgba(212, 175, 55, .55), var(--sh-xs); }
+.aw-card .gem { flex: none; width: 48px; height: 48px; }
+.aw-card > div, .aw-won > div { min-width: 0; overflow-wrap: anywhere; }
+.aw-k { color: var(--gold-ink); font-size: var(--t-xs); font-weight: 700; }
+.aw-n { font-size: var(--t-lg); }
+.aw-won { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.aw-won .gem { flex: none; }
+.aw-given { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

@@ -1120,6 +1120,38 @@ CREATE TABLE IF NOT EXISTS shift_swaps (
 );
 CREATE INDEX IF NOT EXISTS ix_shift_swaps_staff ON shift_swaps(staff_id, status);
 CREATE INDEX IF NOT EXISTS ix_shift_swaps_with ON shift_swaps(with_staff_id, status);
+-- The staff handbook: a page keeps its topic, its words are in versions. At most one version is published and at most
+-- one is being written (DRAFT, WAITING for the administrator, or RETURNED to the writer). n is given when published.
+CREATE TABLE IF NOT EXISTS handbook_pages (
+  id INTEGER PRIMARY KEY,
+  topic TEXT NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+  archived_by INTEGER REFERENCES users(id),
+  archived_at TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handbook_versions (
+  id INTEGER PRIMARY KEY,
+  page_id INTEGER NOT NULL REFERENCES handbook_pages(id),
+  n INTEGER,
+  topic TEXT NOT NULL,
+  title_en TEXT NOT NULL DEFAULT '',
+  title_ar TEXT NOT NULL DEFAULT '',
+  body_en TEXT NOT NULL DEFAULT '',
+  body_ar TEXT NOT NULL DEFAULT '',
+  note TEXT,
+  status TEXT NOT NULL CHECK (status IN ('DRAFT','WAITING','RETURNED','PUBLISHED','REPLACED')),
+  stamp INTEGER NOT NULL DEFAULT 1,
+  return_reason TEXT,
+  written_by INTEGER NOT NULL REFERENCES users(id),
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_handbook_live ON handbook_versions(page_id) WHERE status = 'PUBLISHED';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_handbook_working ON handbook_versions(page_id) WHERE status IN ('DRAFT','WAITING','RETURNED');
 -- Messages and requests between people. Only the members of a conversation can read it.
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY,
@@ -1655,6 +1687,60 @@ CREATE INDEX IF NOT EXISTS ix_dsret_sale ON direct_sale_returns(sale_id, item_id
 CREATE INDEX IF NOT EXISTS ix_dsret_credit ON direct_sale_returns(credit_id);
 CREATE TRIGGER IF NOT EXISTS dsret_no_update BEFORE UPDATE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS dsret_no_delete BEFORE DELETE ON direct_sale_returns BEGIN SELECT RAISE(ABORT, 'returned goods are never deleted'); END;
+-- Company Sales (companysales.js): the companies we are trying to sell to, what was said, and the quotes given to them.
+CREATE TABLE IF NOT EXISTS b2b_leads (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- LD-YYYY-NNNN
+  company TEXT NOT NULL, contact_name TEXT, phone TEXT, email TEXT,
+  wants TEXT NOT NULL,                         -- what the company needs, in words
+  source TEXT,                                 -- how they reached us
+  value_h INTEGER,                             -- what they may spend, before VAT; a quote's own total counts instead once there is one
+  owner_id INTEGER NOT NULL REFERENCES users(id),
+  stage TEXT NOT NULL CHECK (stage IN ('NEW','TALKING','QUOTED','WON','LOST')),
+  next_date TEXT, next_step TEXT,              -- the day to follow up; empty once won or lost
+  reminded_for TEXT,                           -- the next_date the owner has already been told about
+  lost_reason TEXT, closed_at TEXT,
+  customer_id INTEGER REFERENCES customers(id),   -- chosen by accounts once a quote is accepted
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_stage ON b2b_leads(stage, next_date);
+CREATE TRIGGER IF NOT EXISTS b2b_lead_no_delete BEFORE DELETE ON b2b_leads BEGIN SELECT RAISE(ABORT, 'leads are never deleted'); END;
+CREATE TABLE IF NOT EXISTS b2b_notes (
+  id INTEGER PRIMARY KEY,
+  lead_id INTEGER NOT NULL REFERENCES b2b_leads(id),
+  kind TEXT NOT NULL,                          -- CALL, VISIT, MESSAGE, NOTE, or a step the ERP writes itself (QUOTE, SENT, WON, LOST...)
+  text TEXT NOT NULL,
+  by_user INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_notes ON b2b_notes(lead_id);
+CREATE TABLE IF NOT EXISTS b2b_quotes (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,                 -- QT-YYYY-NNNN
+  lead_id INTEGER NOT NULL REFERENCES b2b_leads(id),
+  kind TEXT NOT NULL CHECK (kind IN ('MEALS','GOODS')),
+  warehouse_id INTEGER REFERENCES warehouses(id),   -- goods: where they come from
+  branch_id INTEGER REFERENCES branches(id),        -- meals: the branch that cooks, when it is known
+  status TEXT NOT NULL CHECK (status IN ('PRICE_APPROVAL','READY','REJECTED','SENT','ACCEPTED','REFUSED','REPLACED','CANCELLED')),
+  for_date TEXT, valid_until TEXT NOT NULL, note TEXT, price_reason TEXT,
+  vat_rate_bp INTEGER NOT NULL, subtotal_h INTEGER NOT NULL, vat_h INTEGER NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id), decided_at TEXT, decision_note TEXT,
+  sent_at TEXT, accepted_at TEXT,
+  invoice_id INTEGER REFERENCES cust_invoices(id),  -- meals
+  sale_id INTEGER REFERENCES direct_sales(id)       -- goods
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_quotes ON b2b_quotes(lead_id);
+CREATE TABLE IF NOT EXISTS b2b_quote_lines (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES b2b_quotes(id),
+  menu_item_id TEXT, size_key TEXT,            -- a meal of the menu
+  item_id INTEGER REFERENCES items(id),        -- a stock item; neither: typed by hand
+  name TEXT NOT NULL, name_ar TEXT,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  list_price_h INTEGER,                        -- the menu's or the price list's price that day, before VAT
+  unit_price_h INTEGER NOT NULL CHECK (unit_price_h > 0)
+);
+CREATE INDEX IF NOT EXISTS ix_b2b_qlines ON b2b_quote_lines(quote_id);
 -- Every saved recipe is kept as a version; a batch is checked against the version in force when it was recorded.
 CREATE TABLE IF NOT EXISTS recipe_versions (
   id INTEGER PRIMARY KEY,
@@ -1824,6 +1910,49 @@ CREATE TABLE IF NOT EXISTS lw_closings (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_lwc_day ON lw_closings(business_date, lw_branch);
+-- Driver pay (driverpay.js, the Pay tab of Delivery Drivers): who the driver names on the tills are, what each driver earns for a
+-- delivery, and the monthly sheets the CFO approved.
+CREATE TABLE IF NOT EXISTS driver_payees (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  staff_id INTEGER UNIQUE REFERENCES staff(id),   -- an employee is paid with the salary; empty = paid by a due payment
+  rate_h INTEGER NOT NULL CHECK (rate_h >= 0),    -- for one delivery
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS driver_payee_names (
+  lw_branch TEXT NOT NULL, driver_name TEXT NOT NULL,   -- exactly as typed on the till (lw_orders.driver_name)
+  payee_id INTEGER REFERENCES driver_payees(id),        -- empty = left out: not a driver to pay
+  set_by INTEGER NOT NULL REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (lw_branch, driver_name)
+);
+CREATE TABLE IF NOT EXISTS driver_pay_adjust (          -- an amount added to or taken from one driver's month
+  month TEXT NOT NULL, payee_id INTEGER NOT NULL REFERENCES driver_payees(id),
+  amount_h INTEGER NOT NULL, reason TEXT NOT NULL,
+  set_by INTEGER NOT NULL REFERENCES users(id), set_at TEXT NOT NULL,
+  PRIMARY KEY (month, payee_id)
+);
+CREATE TABLE IF NOT EXISTS driver_pay_sheets (
+  id INTEGER PRIMARY KEY,
+  month TEXT NOT NULL,                                  -- YYYY-MM, by business day
+  status TEXT NOT NULL CHECK (status IN ('APPROVED','REOPENED')),
+  deliveries INTEGER NOT NULL, amount_h INTEGER NOT NULL,
+  occurrence_id INTEGER REFERENCES payment_occurrences(id),   -- the due payment of the drivers who are not employees
+  open_names TEXT NOT NULL DEFAULT '[]',                -- JSON [{lw_branch, driver_name, n}]: names not set up that day, so not in the figures
+  approved_by INTEGER NOT NULL REFERENCES users(id), approved_at TEXT NOT NULL,
+  reopened_by INTEGER REFERENCES users(id), reopened_at TEXT, reopen_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_driver_pay_month ON driver_pay_sheets(month) WHERE status='APPROVED';
+CREATE TABLE IF NOT EXISTS driver_pay_lines (           -- as approved; never changed afterwards, except where the payroll took it
+  id INTEGER PRIMARY KEY,
+  sheet_id INTEGER NOT NULL REFERENCES driver_pay_sheets(id),
+  payee_id INTEGER NOT NULL REFERENCES driver_payees(id),
+  name TEXT NOT NULL, staff_id INTEGER REFERENCES staff(id),
+  deliveries INTEGER NOT NULL, rate_h INTEGER NOT NULL,
+  adjust_h INTEGER NOT NULL DEFAULT 0, adjust_reason TEXT, amount_h INTEGER NOT NULL,
+  names TEXT NOT NULL,                                  -- JSON [{lw_branch, driver_name, n}]
+  payrun_item_id INTEGER REFERENCES hr_payrun_items(id)
+);
+CREATE INDEX IF NOT EXISTS ix_driver_pay_lines ON driver_pay_lines(sheet_id);
 -- Tills & Licences (tillwatch.js): the licences and subscriptions the administrator lists with the day each one ends, and
 -- the things to look at that come out of them, of the ERP's own tills (pos_terminals) and of their e-invoices (pos_invoices).
 CREATE TABLE IF NOT EXISTS sys_licences (
@@ -2169,6 +2298,29 @@ CREATE TABLE IF NOT EXISTS ig_branch_info (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ig_comments_channel ON ig_comments(channel, comment_day);
+CREATE TABLE IF NOT EXISTS complaint_cases (     -- the follow-up of one complaint (a row of ig_comments with a complaint subject): owner, deadline, what the customer was given
+  id INTEGER PRIMARY KEY,
+  comment_id INTEGER NOT NULL UNIQUE REFERENCES ig_comments(id),
+  owner_id INTEGER REFERENCES users(id),
+  due_day TEXT,
+  order_ref TEXT,
+  customer_phone TEXT,
+  fault TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK (fault IN ('UNKNOWN','BRANCH','NOT_BRANCH')),
+  comp_kind TEXT NOT NULL DEFAULT 'NONE' CHECK (comp_kind IN ('NONE','REFUND','REPLACEMENT','FREE_ITEM','VOUCHER','OTHER')),
+  comp_cost_h INTEGER NOT NULL DEFAULT 0,
+  comp_note TEXT,
+  branch_note TEXT,
+  branch_note_by INTEGER REFERENCES users(id),
+  branch_note_at TEXT,
+  state TEXT NOT NULL DEFAULT 'OPEN' CHECK (state IN ('OPEN','SETTLED')),
+  outcome TEXT,
+  settled_by INTEGER REFERENCES users(id),
+  settled_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_complaint_cases_state ON complaint_cases(state, due_day);
 CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to compare sales before and during it (LazyWait branch ids)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -2181,6 +2333,31 @@ CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to
   created_at TEXT NOT NULL,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS mkt_links (             -- short links (src/links.js): /go/<code> opens the target; never deleted, because the code may be printed
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,                       -- small letters, digits and dashes; never changes
+  name TEXT NOT NULL,                              -- what the link is for (staff only)
+  target TEXT NOT NULL,                            -- https address, or /info/<subject>
+  last_day TEXT,                                   -- after this day it opens the link page
+  offer_id INTEGER REFERENCES mkt_offers(id),      -- the offer it was made for: its visits show in the Offer check
+  active INTEGER NOT NULL DEFAULT 1,
+  on_page INTEGER NOT NULL DEFAULT 0,              -- 1 = shown on the public link page, /links
+  title_ar TEXT,
+  title_en TEXT,
+  place INTEGER,                                   -- order on the link page, 1 = first
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mkt_link_days (         -- visits per link and day; nothing about the visitor
+  link_id INTEGER NOT NULL,                        -- mkt_links.id, or 0 for the link page
+  day TEXT NOT NULL,                               -- Riyadh date
+  visits INTEGER NOT NULL DEFAULT 0,
+  scans INTEGER NOT NULL DEFAULT 0,                -- of the visits, those from the QR code
+  PRIMARY KEY (link_id, day)
+);
+CREATE INDEX IF NOT EXISTS ix_mkt_link_days_day ON mkt_link_days(day);
 -- Branch POS (iPad tills inside the WMS app). Money in halalas (_h). Each iPad is a terminal of one branch with its own till
 -- letter; it sells offline and sends its shifts and orders later, each identified by the uuid the iPad gave it, so a batch
 -- sent twice is stored once. Orders and shifts are never deleted; an order only moves from PAID to VOIDED or REFUNDED.
@@ -2566,7 +2743,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2797,6 +2974,7 @@ const LATE_COLUMNS = {
   production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
+  sessions: ['view_user_id INTEGER REFERENCES users(id)'],   // the login an administrator is viewing the ERP as (src/viewas.js); empty = themselves
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
   users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
     'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER',   // administrators' authenticator (src/mfa.js)

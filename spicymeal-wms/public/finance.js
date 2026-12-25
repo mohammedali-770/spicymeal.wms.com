@@ -40,7 +40,7 @@ const docHead = (c, title, right = '') => `<div class="doc-head">
 function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
   const input = (f) => f.options
     ? `<select class="input" name="${f.name}" ${f.required ? 'required' : ''}>${f.options.map(([v, l]) => opt(v, l, f.value)).join('')}</select>`
-    : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>`
+    : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''} ${f.attrs || ''}>${esc(f.value ?? '')}</textarea>`
     : `<input class="input" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" ${f.required ? 'required' : ''} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} ${f.attrs || ''}>`;
   return dialog({ title, ok, wide: true, onOpen,
     body: `${note}<div class="form-grid">${fields.map((f) => `<label class="f ${f.full ? 'full' : ''}">${esc(f.label)}${input(f)}</label>`).join('')}</div>`,
@@ -63,6 +63,8 @@ async function FinanceHome(main) {
       ${cfo ? tile(h.requests_to_pay, 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay) : ''}
       ${cfo && h.sales_price_waiting ? tile(h.sales_price_waiting, 'Sales waiting for you to approve the price', '#/direct-sales', true) : ''}
       ${!cfo && h.sales_to_invoice ? tile(h.sales_to_invoice, 'Sales ready for their invoice', '#/direct-sales', true) : ''}
+      ${cfo && h.quotes_price_waiting ? tile(h.quotes_price_waiting, 'Quotes waiting for you to approve the price', '#/company-sales?stage=PRICE', true) : ''}
+      ${!cfo && h.quotes_accepted ? tile(h.quotes_accepted, 'Accepted quotes that need accounts', '#/company-sales?stage=ACCOUNTS', true) : ''}
       ${tile(sar(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count)}
       ${tile(sar(h.due_week_h), 'Due in the next 7 days (SAR)', '#/payables')}
       ${h.over_budget ? tile(h.over_budget, 'Budget areas over budget', '#/budgets', true) : ''}
@@ -678,6 +680,9 @@ async function Periods(main) {
 // ───────────────────────── change log ─────────────────────────
 // What each change log action is called. An action not listed here shows its code in plain words.
 const ACTION_NAME = {
+  REPORT_ADDRESS: 'Email address for reports set', REPORT_MAILBOX: 'Mailbox for scheduled reports chosen', REPORT_SCHEDULE_ADD: 'Scheduled report added', REPORT_SCHEDULE_EDIT: 'Scheduled report changed', REPORT_SCHEDULE_OFF: 'Scheduled report paused',
+  REPORT_SCHEDULE_ON: 'Scheduled report started again', REPORT_SCHEDULE_REMOVE: 'Scheduled report removed', REPORT_SENT_NOW: 'Scheduled report sent to oneself',
+  DRIVER_PAY_ADJUST: 'Driver pay added or taken off', DRIVER_PAY_APPROVED: 'Driver pay approved', DRIVER_PAY_DRIVER: 'Driver and rate saved', DRIVER_PAY_NAME: 'Driver name from the till decided', DRIVER_PAY_REOPENED: 'Driver pay opened again',
   ALLOCATION_RESET: 'Cost-center split reset', ALLOCATION_SET: 'Cost-center split changed', ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed', AMOUNT_ADJUSTED: 'Amount adjusted',
   ASSET_ADDED: 'Fixed asset added', ASSET_CANCELLED: 'Fixed asset cancelled', ASSET_DISPOSED: 'Fixed asset sold or disposed of', ASSET_UPDATED: 'Fixed asset changed',
   BANK_ACCOUNT_ADDED: 'Bank account added', BANK_ACCOUNT_UPDATED: 'Bank account changed', BANK_LINE_ADDED: 'Bank line added', BANK_LINE_BOOKED: 'Bank line booked',
@@ -692,6 +697,7 @@ const ACTION_NAME = {
   CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
+  B2B_LEAD: 'Company lead saved', B2B_LEAD_LOST: 'Company lead lost', B2B_LEAD_WON: 'Company lead won', B2B_QUOTE: 'Quote made', B2B_QUOTE_APPROVED: 'Quote price approved', B2B_QUOTE_REJECTED: 'Quote price rejected', B2B_QUOTE_SENT: 'Quote given to the company', B2B_QUOTE_INVOICED: 'Quote invoiced',
   SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',
   GL_MAPPING: 'Books account link changed', GL_SETTING: 'Books setting changed', INVOICE_CHANGED: 'Invoice changed', INVOICE_MATCHED: 'Invoice checked', INVOICE_RECORDED: 'Invoice recorded',
@@ -715,8 +721,10 @@ const ACTION_NAME = {
   SETTINGS_CHANGED: 'Settings changed', STOCK_COUNT: 'Stock count', SUPPLIER_ADDED: 'Supplier added', SUPPLIERS_IMPORTED: 'Suppliers uploaded from a file', OPENING_DATE: 'Opening balance date set', OPENING_IMPORTED: 'Opening balances uploaded', OPENING_ADDED: 'Opening invoice added', OPENING_CHANGED: 'Opening invoice changed', OPENING_REMOVED: 'Opening invoice removed', SUPPLIER_RECEIPT: 'Delivery received', SUPPLIER_RETURN: 'Return to supplier',
   SUPPLIER_UPDATED: 'Supplier changed', TASK_CANCELLED: 'Driver task cancelled', TASK_CREATED: 'Driver task assigned', TEAM_ADDED: 'Team added', TEAM_CHANGED: 'Team changed',
   TECHNICIAN_ADDED: 'Technician added', TECHNICIAN_UPDATED: 'Technician changed', USER_ADDED: 'User added', USER_CHANGED: 'User changed', USER_PASSWORD_RESET: 'Temporary password issued',
+  VIEW_AS_STARTED: 'Started viewing as another user', VIEW_AS_ENDED: 'Stopped viewing as another user',
   VAT_CANCELLED: 'VAT return cancelled', VAT_FILED: 'VAT return filed', VAT_PAID: 'VAT paid', VAT_SETTING: 'VAT return period changed', WHATSAPP_SETTINGS: 'WhatsApp settings changed',
-  WRITE_OFF: 'Write-off',
+  HANDBOOK_SENT: 'Handbook page sent to be published', HANDBOOK_PUBLISHED: 'Handbook page published', HANDBOOK_RETURNED: 'Handbook page sent back', HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
+  HANDBOOK_TAKEN_OUT: 'Handbook page taken out', HANDBOOK_PUT_BACK: 'Handbook page put back', WRITE_OFF: 'Write-off',
 };
 const ACTION_LABEL = (a) => ACTION_NAME[a] || a.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 // Full old → new values kept with a change (e.g. a supplier's IBAN), under the one-line summary.

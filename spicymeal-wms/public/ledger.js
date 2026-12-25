@@ -134,7 +134,7 @@ async function ProfitLoss(main, _p, q) {
     return `<tr class="sec"><td colspan="${n + 2}"><b>${s.label}</b></td></tr>${s.rows.map((x) => `<tr><td style="padding-inline-start:22px">${accLink(x, from, to)}</td>${x.values.map((v, i) => `<td class="num">${amtOrBlank(v)}</td>${sh(v, i)}`).join('')}${n === 2 && single ? `<td class="num">${amtOrBlank(x.values[0] - x.values[1])}</td>` : ''}</tr>`).join('')}
       <tr class="sub"><td><span>Total ${s.label.toLowerCase()}</span></td>${s.totals.map((v, i) => `<td class="num">${amt(v)}</td>${sh(v, i)}`).join('')}${n === 2 && single ? `<td class="num">${amt(s.totals[0] - s.totals[1])}</td>` : ''}</tr>`;
   }).join('');
-  main.innerHTML = head('Profit & Loss', `<span data-noi18n>${fmtDate(from)} – ${fmtDate(to)}</span>`, refreshBtn() + exportBtns()) + `<div class="stack">
+  main.innerHTML = head('Profit & Loss', `<span data-noi18n>${fmtDate(from)} – ${fmtDate(to)}</span>`, refreshBtn() + mailButton('profit-loss') + exportBtns()) + `<div class="stack">
     ${filterForm('plf', `${periodFields(q, from, to)}
       <label class="f">Show<select class="input" name="by">${opt('', tr('One column'), q.by)}${opt('month', tr('Month by month'), q.by)}${opt('branch', tr('Branch by branch'), q.by)}</select></label>
       <label class="f">Compare with<select class="input" name="compare">${opt('', tr('Nothing'), q.compare)}${opt('previous', tr('The period before'), q.compare)}${opt('last_year', tr('The same period last year'), q.compare)}</select></label>
