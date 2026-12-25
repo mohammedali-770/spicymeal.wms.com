@@ -159,6 +159,17 @@ To have calls appear by themselves, add a webhook in the phone system (Integrati
 `/api/calls/webhook`, method POST, events 30011 and 30012, with a secret, and set the same secret here as
 `YEASTAR_WEBHOOK_SECRET` (sensitive). Messages without the right signature are refused. Then add one extension per phone
 under **Call Centre, Settings**. The reminders run inside `/api/cron/minute`.
+## Loyalty Cards
+The cards need `CUSTOMER_KEY_SECRET` and `CRM_PHONE_ENC_KEY` (the keys of Customers & Campaigns, `docs/CUSTOMERS-GUIDE.md`). Without them
+no card can be opened. Marketing then sets the rules and switches the cards on. The phone wallets are kept up to date from the
+address the rules were saved from, so save them on the live site.
+The phone wallets are optional. Each button stays hidden until all of its keys are set (all sensitive; a certificate or key may be the
+PEM text or base64 of it):
+| `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID` | the Pass Type ID (`pass.…`) made in the company's Apple developer account, and the team's ID |
+| `APPLE_PASS_CERT`, `APPLE_PASS_KEY` | the certificate made for that Pass Type ID and its private key. It ends after about a year: renew it before then |
+| `APPLE_WWDR_CERT` | Apple's own intermediate certificate (Worldwide Developer Relations, G4) |
+| `GOOGLE_WALLET_ISSUER_ID` | the issuer number of the company's Google Wallet issuer account (free; Google approves it before customers can use it) |
+| `GOOGLE_WALLET_KEY` | the JSON key of a Google Cloud service account that was added to that issuer account |
 
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 

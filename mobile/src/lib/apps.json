@@ -12,6 +12,7 @@
    ["#/phone-orders", "Phone Orders", "phone"],
    ["#/stock", "Stock & Waste", "box"],
    ["#/complaints", "Complaints", "chat"],
+   ["#/loyalty-cards", "Loyalty Cards", "star"],
    ["#/checklists", "Checklists", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -233,6 +234,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/loyalty-cards", "Loyalty Cards", "star"],
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
    ["#/company-sales", "Company Sales", "send"],
@@ -289,6 +291,7 @@
    ["#/money-received", "Money Received", "money"],
    ["#/sales-intel", "Sales Intelligence", "report"],
    ["#/customers", "Customers & Campaigns", "users"],
+   ["#/loyalty-cards", "Loyalty Cards", "star"],
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
    ["#/price-check", "Price Check", "tag"],
@@ -565,6 +568,15 @@
    ]
   },
   {
+   "id": "loyalty",
+   "name": "Loyalty Cards",
+   "icon": "star",
+   "desc": "The stamp card of customers who do not use the app: stamps, rewards and results.",
+   "screens": [
+    "loyalty-cards"
+   ]
+  },
+  {
    "id": "ai",
    "name": "AI",
    "icon": "star",
@@ -776,6 +788,7 @@
   "Licenses & Documents": "التراخيص والوثائق",
   "Locate Invoices": "فواتير لوكيت",
   "Losses": "الفاقد",
+  "Loyalty Cards": "بطاقات الولاء",
   "Maintenance": "الصيانة",
   "Maintenance Bills": "فواتير الصيانة",
   "Maintenance Costs": "تكاليف الصيانة",
@@ -857,6 +870,7 @@
   "The daily business brief and Ask the ERP, written by Claude, and the AI settings.": "ملخص الأعمال اليومي واسأل النظام من Claude، وإعدادات الذكاء الاصطناعي.",
   "The factory plan, batches, recipes and yield.": "خطة المصنع والدفعات والوصفات والمردود.",
   "The staff list and the schedules of each branch.": "قائمة الموظفين وجداول كل فرع.",
+  "The stamp card of customers who do not use the app: stamps, rewards and results.": "بطاقة الأختام للعملاء الذين لا يستخدمون التطبيق: الأختام والمكافآت والنتائج.",
   "The test POS on branch iPads: sales, shifts and tills.": "نقاط البيع التجريبية على أجهزة آيباد الفروع: المبيعات والورديات والأجهزة.",
   "Till Closings (LazyWait)": "إغلاقات أجهزة البيع (LazyWait)",
   "Till Sales (LazyWait)": "مبيعات نقاط البيع (LazyWait)",
