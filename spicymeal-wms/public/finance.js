@@ -708,6 +708,7 @@ const ACTION_NAME = {
   PERIOD_LOCKED: 'Month closed', PERIOD_UNLOCKED: 'Month reopened', PETTY_BOX_CREATED: 'Petty cash box added', PETTY_BOX_UPDATED: 'Petty cash box changed',
   PETTY_CANCELLED: 'Petty cash entry cancelled', PETTY_POSTED: 'Petty cash entry posted', PETTY_RETURNED: 'Petty cash entry returned', PETTY_SENT: 'Petty cash entry sent to accounts',
   PO_APPROVED: 'Purchase order approved', PO_CANCELLED: 'Purchase order cancelled', PO_CLOSED: 'Purchase order closed', PO_PLACED: 'Purchase order raised',
+  PRICE_ON_PURPOSE: 'Price difference marked as on purpose', PRICE_ON_PURPOSE_ENDED: 'Price difference looked at again', PRICE_ITEM_MATCHED: 'Delivery app item matched to the till', PRICE_PLACE_ADDED: 'Delivery app added to the price check', PRICE_PLACE_CHANGED: 'Delivery app changed in the price check', PRICE_LIST_SAVED: 'Delivery app price list saved', PRICE_TYPED: 'Delivery app price typed',
   PO_RECEIVED: 'Purchase order received', PO_REJECTED: 'Purchase order rejected', PO_SENT: 'Purchase order sent to the supplier', PRODUCTION: 'Production recorded',
   RECEIPT_PRICED: 'Delivery prices changed', RECIPE_CHANGED: 'Recipe changed', RECURRING_ADDED: 'Recurring payment added', RECURRING_APPROVED: 'Recurring payment approved',
   RECURRING_CHANGED: 'Recurring payment changed', RECURRING_OFF: 'Recurring payment switched off', RECURRING_ON: 'Recurring payment switched on', REORDER_LEVEL: 'Reorder level changed',

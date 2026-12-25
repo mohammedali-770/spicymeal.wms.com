@@ -436,6 +436,30 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   come to the inbox. Setup: `deploy/VERCEL-SUPABASE.md`.
 - Not included yet: publishing posts, TikTok and Snapchat.
 
+## Price Check (administrator and marketing)
+
+Marketing → Price Check (`#/price-check`), and the same on the phone. One table of every item and size on the till, with
+its price in the Spicy Meal App and in each delivery app beside it. All prices include VAT.
+
+- **The till is the base.** Its prices come with the till's menu the ERP already reads every night. Items the till no longer
+  has are left out; those without a price are left out too, and counted.
+- **The Spicy Meal App** is compared by itself when it is connected. If it is not, or cannot be read, the page says so and
+  still compares the rest.
+- **Delivery apps** are added by name in English and Arabic, with the markup their prices should have above the till and a
+  difference that is allowed. Their prices come from an Excel or CSV file (the delivery app's own menu file, or the till's
+  menu downloaded from the page and filled in), or are typed one by one in Details. A file is checked and shown first: new,
+  changed, gone, without a price (not sold there) and rows that cannot be read. Nothing is saved until it is confirmed.
+- **What differs** is on top: another price than it should be, not sold there (or hidden there), and sold there but not
+  found on the till.
+- **On purpose.** One or many differences can be marked as meant, with a reason, who and when. A price difference comes back
+  when either price changes; "not sold there" comes back when the item appears there with another price; an item sold only
+  there stays marked until somebody ends the mark. A price that changed since the page was opened is not marked.
+- **Matching.** Items are matched by the app's own link to the till, then by the same name and size. What was not matched
+  gets a suggestion; a person's choice is remembered for every later list, and a wrong match can be taken apart.
+- Nothing here changes a price on the till or in an app. Every mark, match, list and typed price is in the change log.
+- Excel download of what is shown. On the phone: see, match, mark and type one item's price at a time; delivery apps,
+  files and marking many at once are on the website.
+
 ## Menu Screens (administrator and marketing)
 
 The TV screens in each branch (usually two) that show the menu, instead of a USB stick playing the same file all day.
