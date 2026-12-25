@@ -48,6 +48,76 @@ H("inbox/:id", "*", {
     ["A request with a due date sends a daily reminder from that date.","الطلب الذي له موعد يرسل تذكيرًا يوميًا ابتداءً من موعده."]
   ],
 });
+H("handbook", "*", {
+  title: ["Staff Handbook","دليل الموظف"],
+  what: ["The company’s own rules and ways of working, in English and Arabic. How to use this system is in Help.","أنظمة الشركة وطرق العمل فيها، بالعربية والإنجليزية. أما طريقة استخدام هذا النظام فتجدها في المساعدة."],
+  steps: [
+    ["Press a page to read it. Pages are listed by topic; **New** and **Updated** mark the ones from the last 14 days.","اضغط على صفحة لقراءتها. الصفحات مرتبة حسب الموضوع؛ و**جديدة** و**محدّثة** لصفحات آخر 14 يومًا."],
+    ["Type a word in **Search the handbook** and press **Search**. It looks in both languages.","اكتب كلمة في **ابحث في الدليل** واضغط **بحث**. ويشمل البحث اللغتين.","#hbf"],
+    ["**Ask the handbook** answers a question from the published pages. It shows once questions are switched on and a page is published.","**اسأل الدليل** يجيب عن سؤالك من الصفحات المنشورة. ويظهر عندما تُفعَّل أسئلة الدليل وتوجد صفحة منشورة."],
+    ["Managers press **New page** to write one. **Being written** lists drafts, pages waiting to be published and pages sent back.","يضغط المديرون **صفحة جديدة** لكتابة صفحة. و**قيد الكتابة** تعرض المسودات والصفحات بانتظار النشر والصفحات التي أُرجعت."]
+  ],
+  tips: [
+    ["Staff see only published pages. The administrator publishes.","لا يرى الموظفون إلا الصفحات المنشورة. والنشر لمدير النظام."],
+    ["No page on your topic? Tell HR or the administrator, who can write it.","لا توجد صفحة عن موضوعك؟ أخبر الموارد البشرية أو مدير النظام لكتابتها."]
+  ],
+});
+H("handbook/:id", "*", {
+  title: ["Handbook page","صفحة في الدليل"],
+  what: ["One page of the staff handbook, as it was last published.","صفحة واحدة من دليل الموظف كما نُشرت آخر مرة."],
+  steps: [
+    ["The button at the top shows the page in the other language.","الزر في الأعلى يعرض الصفحة باللغة الأخرى."],
+    ["Managers press **Change this page** (or **Open the draft**) to write a new text. Staff keep seeing this one until the new one is published.","يضغط المديرون **عدّل هذه الصفحة** (أو **فتح المسودة**) لكتابة نص جديد. ويبقى هذا النص ظاهرًا للموظفين إلى أن يُنشر الجديد."],
+    ["**Versions** (managers) keeps every published text: who wrote it, who published it and what changed. **Read the text** opens an earlier one.","**الإصدارات** (للمديرين) تحفظ كل نص نُشر: من كتبه ومن نشره وما الذي تغيّر. و**قراءة النص** تفتح إصدارًا سابقًا."],
+    ["The administrator can press **Take out of the handbook**, and **Put back in the handbook** later.","يستطيع مدير النظام الضغط على **سحبها من الدليل**، ثم **إعادتها إلى الدليل** لاحقًا.","#hb-out"]
+  ],
+  tips: [
+    ["A page that is taken out keeps its text and versions; only managers still see it.","الصفحة المسحوبة يبقى نصها وإصداراتها؛ ولا يراها بعد ذلك إلا المديرون."]
+  ],
+});
+H("handbook/new", "ADMIN CFO HR_MANAGER WAREHOUSE_MANAGER MAINT_SUPERVISOR MARKETING GR_OFFICER", {
+  title: ["Writing a handbook page","كتابة صفحة في الدليل"],
+  what: ["The topic, the title and the text of a page in English and Arabic, before staff see it.","موضوع الصفحة وعنوانها ونصها بالإنجليزية والعربية قبل أن يراها الموظفون."],
+  steps: [
+    ["Choose the **Topic**, then write the title and the text in both languages.","اختر **الموضوع**، ثم اكتب العنوان والنص باللغتين.","#hb-f"],
+    ["Start a line with # for a heading, - for a point, or 1. for a numbered step, each followed by a space.","ابدأ السطر بـ # للعنوان الفرعي، أو - للنقطة، أو 1. للخطوة المرقمة، وبعد كل منها مسافة."],
+    ["**Preview** shows both languages as staff will read them.","**معاينة** تعرض اللغتين كما سيقرؤهما الموظفون.","#hb-look"],
+    ["**Save as a draft** keeps it for later. **Send to be published** sends it to the administrator.","**حفظ كمسودة** يحفظها لوقت لاحق. و**إرسال للنشر** يرسلها إلى مدير النظام."],
+    ["The administrator presses **Publish**, or **Send back** with what should change.","يضغط مدير النظام **نشر**، أو **إرجاع** مع بيان ما يجب تغييره."]
+  ],
+  tips: [
+    ["Do not write passwords, salaries or anyone’s private details: every employee reads the handbook.","لا تكتب كلمات مرور أو رواتب أو بيانات خاصة بأي شخص: كل موظف يقرأ الدليل."],
+    ["Saving a waiting page as a draft takes it back from the administrator.","حفظ صفحة تنتظر النشر كمسودة يسحبها من مدير النظام."]
+  ],
+});
+H("handbook/edit/:id", "ADMIN CFO HR_MANAGER WAREHOUSE_MANAGER MAINT_SUPERVISOR MARKETING GR_OFFICER", {
+  title: ["Writing a handbook page","كتابة صفحة في الدليل"],
+  what: ["The topic, the title and the text of a page in English and Arabic, before staff see it.","موضوع الصفحة وعنوانها ونصها بالإنجليزية والعربية قبل أن يراها الموظفون."],
+  steps: [
+    ["Choose the **Topic**, then write the title and the text in both languages.","اختر **الموضوع**، ثم اكتب العنوان والنص باللغتين.","#hb-f"],
+    ["Start a line with # for a heading, - for a point, or 1. for a numbered step, each followed by a space.","ابدأ السطر بـ # للعنوان الفرعي، أو - للنقطة، أو 1. للخطوة المرقمة، وبعد كل منها مسافة."],
+    ["**Preview** shows both languages as staff will read them.","**معاينة** تعرض اللغتين كما سيقرؤهما الموظفون.","#hb-look"],
+    ["**Save as a draft** keeps it for later. **Send to be published** sends it to the administrator.","**حفظ كمسودة** يحفظها لوقت لاحق. و**إرسال للنشر** يرسلها إلى مدير النظام."],
+    ["The administrator presses **Publish**, or **Send back** with what should change.","يضغط مدير النظام **نشر**، أو **إرجاع** مع بيان ما يجب تغييره."]
+  ],
+  tips: [
+    ["Do not write passwords, salaries or anyone’s private details: every employee reads the handbook.","لا تكتب كلمات مرور أو رواتب أو بيانات خاصة بأي شخص: كل موظف يقرأ الدليل."],
+    ["Saving a waiting page as a draft takes it back from the administrator.","حفظ صفحة تنتظر النشر كمسودة يسحبها من مدير النظام."]
+  ],
+});
+H("handbook/ask", "*", {
+  title: ["Ask the handbook","اسأل الدليل"],
+  what: ["Ask in your own words; the answer comes only from the published handbook pages.","اسأل بكلماتك؛ والإجابة من صفحات الدليل المنشورة فقط."],
+  steps: [
+    ["Type a question in English or Arabic and press **Ask**, or tap one of the suggestions.","اكتب سؤالك بالعربية أو الإنجليزية واضغط **اسأل**، أو اضغط أحد الاقتراحات."],
+    ["Under the answer, **From:** names the pages it came from. Open the page before you act on the answer.","تحت الإجابة، **من:** تذكر الصفحات التي جاءت منها. افتح الصفحة قبل أن تعمل بالإجابة."],
+    ["**New conversation** clears the screen and starts again.","**محادثة جديدة** تمسح الشاشة وتبدأ من جديد."]
+  ],
+  tips: [
+    ["When the pages do not answer your question it says so. Ask your manager.","إذا لم تجب الصفحات عن سؤالك فسيخبرك بذلك. اسأل مديرك."],
+    ["Each person can ask 30 questions a day.","لكل شخص 30 سؤالًا في اليوم."]
+  ],
+});
 H("calendar", "*", {
   title: ["Calendar","التقويم"],
   what: ["Your entries, entries shared with you, company dates, and requests with a due date.","إدخالاتك، وما يُشارَك معك، ومواعيد الشركة، والطلبات التي لها موعد."],
@@ -212,6 +282,7 @@ H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
     ["On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.","في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.","#wf"],
     ["Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.","اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره."],
     ["On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.","في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.","#uf"],
+    ["Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.","قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد."],
     ["For an earlier period, choose a count in **Up to the count of**.","لفترة سابقة اختر جردًا من **حتى جرد يوم**."],
     ["On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.","في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي."]
   ],
@@ -308,7 +379,7 @@ H("dashboard", "CFO ADMIN", {
 });
 H("scorecard", "ACCOUNTANT CFO ADMIN", {
   title: ["Branch Scorecard","تقييم الفروع"],
-  what: ["A score for each branch based on waste, delivery differences, stock counts and rejected orders.","درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد والطلبات المرفوضة."],
+  what: ["A score for each branch based on waste, delivery differences, stock counts and stock use.","درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد واستهلاك المخزون."],
   steps: [
     ["Choose **From** and **To**, then press **Show**.","اختر **من** و**إلى**، ثم اضغط **عرض**.","#scf"],
     ["Read the tiles: **Average score**, what branches received and **Branch waste**.","اقرأ البطاقات: **متوسط التقييم**، وما استلمته الفروع، و**هدر الفروع**."],
@@ -316,7 +387,9 @@ H("scorecard", "ACCOUNTANT CFO ADMIN", {
     ["Press **Excel** or **Print / PDF** to keep a copy.","اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بنسخة."]
   ],
   tips: [
-    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة."],
+    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference and no stock count in 30 days. Rejected orders do not lower the score.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا. والطلبات المرفوضة لا تخفض الدرجة."],
+    ["A branch also loses up to 15 points when it used more than 10% above what its sales explain, between its stock counts at the start and at the end of the period. **Stock use vs expected** shows the percentage; it shows — until the branch has two counts, a linked till and a menu recipe for at least 90% of the portions sold.","ويخسر الفرع أيضًا حتى 15 نقطة إذا زاد استهلاكه أكثر من 10% عما تفسره مبيعاته بين جرد بداية الفترة وجرد نهايتها. ويعرض **الاستهلاك مقارنة بالمتوقع** النسبة، ويظهر — حتى يكون للفرع جردان وجهاز بيع مرتبط ووصفة لـ 90% على الأقل من الحصص المباعة."],
+    ["A branch also loses 2 points for each customer complaint it was at fault for, 10 at most. Marketing decides the fault when it settles the complaint.","يخسر الفرع أيضًا نقطتين عن كل شكوى عميل كان الفرع سببًا فيها، وبحد أقصى 10 نقاط. يحدّد التسويق هل كان الفرع هو السبب عند تسوية الشكوى."],
     ["Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.","بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها."]
   ],
 });
@@ -620,6 +693,18 @@ H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
     ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
   ],
 });
+H("delivery-drivers", "ADMIN", {
+  title: ["Delivery Drivers (LazyWait)","سائقو التوصيل (LazyWait)"],
+  what: ["Orders of the restaurants’ own delivery drivers, by branch and by the name typed on the till, and what the drivers earn for them.","طلبات سائقي التوصيل التابعين للمطاعم، حسب الفرع وحسب الاسم المكتوب على جهاز البيع، وما يكسبونه عنها."],
+  steps: [
+    ["**Daily overview** and **Hourly tracking** show one day; **Driver performance** and **Branches and months** show the days you choose.","**الملخص اليومي** و**المتابعة بالساعة** تعرضان يومًا واحدًا؛ و**أداء السائقين** و**الفروع والأشهر** تعرضان الأيام التي تختارها."],
+    ["**Driver pay** shows what each driver earns in a month and whether the CFO has approved it.","**أجر السائقين** يعرض ما يكسبه كل سائق في الشهر، وهل وافق عليه المدير المالي."],
+    ["**Data quality** and **Collection** show gaps in the figures; **Bring in a file** adds old days.","**جودة البيانات** و**التجميع** يعرضان النواقص في الأرقام؛ و**استيراد ملف** يضيف أيامًا قديمة."]
+  ],
+  tips: [
+    ["Only the CFO sets rates and approves driver pay.","المدير المالي وحده يحدد الأجور ويعتمد أجر السائقين."]
+  ],
+});
 H("assets/:id", "ACCOUNTANT CFO ADMIN", {
   title: ["One vehicle or piece of equipment","مركبة أو معدة واحدة"],
   what: ["One asset as maintenance and the books both see it: what it was bought for, its depreciation and book value, and everything maintenance has spent on it.","أصل واحد كما تراه الصيانة والدفاتر معًا: سعر شرائه وإهلاكه وقيمته الدفترية، وكل ما صرفته الصيانة عليه."],
@@ -688,9 +773,11 @@ H("users", "ADMIN", {
     ["Press **Add user**, fill in **Name**, **Username** and **Role** (and the branch or warehouse when needed), then press **Create user**.","اضغط **إضافة مستخدم**، واملأ **الاسم** و**اسم المستخدم** و**الدور** (والفرع أو المستودع عند الحاجة)، ثم اضغط **إنشاء المستخدم**.","#uadd"],
     ["Give the person the username and temporary password shown; they choose their own at first sign-in.","سلّم الشخص اسم المستخدم وكلمة المرور المؤقتة؛ وسيختار كلمة مروره عند أول دخول."],
     ["Press **Edit** to change the name, or set **Can sign in** to No to switch the login off.","اضغط **تعديل** لتغيير الاسم، أو اجعل **يستطيع الدخول** «لا» لإيقاف الحساب."],
-    ["For an active user, press **Reset password** to give a new temporary password; the person is signed out everywhere.","للمستخدم النشط اضغط **إعادة تعيين كلمة المرور** لإعطائه كلمة مرور مؤقتة جديدة؛ ويُسجَّل خروجه من كل الأجهزة."]
+    ["For an active user, press **Reset password** to give a new temporary password; the person is signed out everywhere.","للمستخدم النشط اضغط **إعادة تعيين كلمة المرور** لإعطائه كلمة مرور مؤقتة جديدة؛ ويُسجَّل خروجه من كل الأجهزة."],
+    ["Press **View as** to see the ERP with that user’s applications and screens. A bar at the top shows whom you view; press **Stop viewing** in it to return to your own screens.","اضغط **العرض كما يراه** لترى النظام بتطبيقات وشاشات ذلك المستخدم. يظهر شريط في الأعلى باسم من تعرض النظام كما يراه؛ اضغط فيه **إيقاف العرض** للعودة إلى شاشاتك."]
   ],
   tips: [
+    ["While you view as another user nothing can be changed. Email, pay and personal files stay closed, and messages, notifications and the calendar stay your own. The change log records when you start and stop.","أثناء العرض كمستخدم آخر لا يمكن تغيير أي شيء. يبقى البريد والرواتب والملفات الشخصية مغلقة، وتبقى الرسائل والإشعارات والتقويم خاصة بك. ويُحفظ وقت البدء والتوقف في سجل التغييرات."],
     ["Users are never deleted, only switched off. You cannot switch off your own login, and one administrator must stay active.","لا يُحذف المستخدمون أبدًا، بل يُوقَفون. لا يمكنك إيقاف حسابك، ويجب أن يبقى مدير نظام واحد نشطًا على الأقل."],
     ["Administrators sign in with a password and a 6-digit code from an authenticator app. If an administrator loses their phone, press **Reset authenticator** on their row: they scan a new QR code at their next sign-in. You cannot reset your own.","يدخل المسؤولون بكلمة مرور ورمز من 6 أرقام من تطبيق المصادقة. إذا فقد مسؤول هاتفه، اضغط **إعادة تعيين تطبيق المصادقة** في صفه: يمسح رمز QR جديدًا عند الدخول التالي. لا يمكنك إعادة تعيين حسابك."],
     ["The temporary password shows only once; a reset also unlocks a locked username.","تظهر كلمة المرور المؤقتة مرة واحدة فقط، وإعادة التعيين تفك أيضًا قفل اسم المستخدم."],
@@ -1367,14 +1454,33 @@ H("till-watch", "CFO ADMIN", {
     ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
   ],
 });
+H("report-mail", "CFO ADMIN", {
+  title: ["Scheduled Reports","التقارير المجدولة"],
+  what: ["The ERP emails a report by itself, as an Excel file, every day, week or month to the people you choose. Each person gets their own email.","يرسل النظام التقرير تلقائيًا بالبريد كملف Excel كل يوم أو أسبوع أو شهر إلى من تختارهم. ويصل إلى كل شخص بريد خاص به."],
+  steps: [
+    ["Once only: the administrator opens the **Email addresses** tab and chooses the shared mailbox the reports are sent from.","مرة واحدة فقط: يفتح مدير النظام تبويب **عناوين البريد** ويختار صندوق البريد المشترك الذي تُرسل منه التقارير.","#rm-box"],
+    ["In the same tab, check that each person has an email address. The ERP uses the person’s own mailbox in **Email**; the administrator can type another address.","في التبويب نفسه تأكد أن لكل شخص عنوان بريد. يستخدم النظام صندوق الشخص الخاص في **البريد الإلكتروني**، ويمكن لمدير النظام كتابة عنوان آخر."],
+    ["In **Email schedules** press **Add a schedule**. Choose the report, the days in it, how often and at what hour it is sent, its language, and who gets it.","في تبويب **مواعيد الإرسال** اضغط **إضافة موعد إرسال**. اختر التقرير وأيامه وكم مرة وفي أي ساعة يُرسل ولغته ومن يصل إليه.","#rm-add"],
+    ["Press **Send it to me now** on a schedule to see the email yourself before the others get it.","اضغط **أرسله إليّ الآن** على أي موعد لترى الرسالة بنفسك قبل أن تصل إلى الآخرين."],
+    ["**Sent** shows the scheduled emails, whether each went out, and if not, why.","يعرض تبويب **تم الإرسال** الرسائل المجدولة وهل أُرسلت كل منها، وإن لم تُرسل فلماذا."]
+  ],
+  tips: [
+    ["Only people who may open a report in the ERP can get it by email. The ERP checks this again just before every email.","لا يصل التقرير بالبريد إلا إلى من يُسمح له بفتحه في النظام. ويتأكد النظام من ذلك من جديد قبل كل إرسال."],
+    ["**Pause** stops a schedule until you start it again. What was due in between is not sent later.","زر **إيقاف مؤقت** يوقف الموعد حتى تستأنفه. وما يفوت خلال الإيقاف لا يُرسل لاحقًا."],
+    ["On the website, the reports that can be emailed have a **Schedule by email** button on their own page.","في الموقع، التقارير التي يمكن إرسالها بالبريد فيها زر **جدولة بالبريد** في صفحتها."]
+  ],
+});
 H("customers", "MARKETING ADMIN CFO", {
   title: ["Customers & Campaigns","العملاء والحملات"],
   what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
   steps: [
     ["**Overview** shows how many customers are in each stage. Revenue is before VAT and is not profit.","تعرض **نظرة عامة** عدد العملاء في كل مرحلة. الإيراد قبل الضريبة وليس ربحًا."],
-    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first. Levels go out in order: decide on one before you get the file of the next.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4. المستويات تُرسل بالترتيب: اتخذ قرار المستوى قبل تنزيل ملف التالي."],
-    ["**Change the code**: when the discount code in LazyWait is different, write it here before you get the file.","**تغيير الرمز**: إذا كان رمز الخصم في LazyWait مختلفًا فاكتبه هنا قبل تنزيل الملف."],
-    ["**Opt-outs**: paste the numbers that asked to stop. They never go in a file again.","**إلغاء الاشتراك**: الصق الأرقام التي طلبت التوقف. لن تدخل أي ملف بعد ذلك."],
+    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first. Levels go out in order: decide on one before you send the next.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4. المستويات تُرسل بالترتيب: اتخذ قرار المستوى قبل إرسال التالي."],
+    ["**Sending from the ERP**: the administrator switches it on and sets the hours and the most messages in 24 hours. Then choose the campaign's WhatsApp template, press **Send me a test**, and press **Send** on the level.","**الإرسال من النظام**: يفعّله مدير النظام ويحدد الساعات وأقصى عدد رسائل في 24 ساعة. ثم اختر قالب واتساب للحملة، واضغط **أرسل لي تجربة**، ثم اضغط **إرسال** على المستوى."],
+    ["**Pause sending** and **Stop sending** are on the level while it goes out. People not reached when you stop can be in another campaign later.","يظهر **أوقف الإرسال مؤقتًا** و**أوقف الإرسال** على المستوى أثناء إرساله. من لم تصلهم الرسالة عند الإيقاف يمكن أن يكونوا في حملة أخرى لاحقًا."],
+    ["**Come-back messages** go out by themselves to a few customers a day: after a first visit, after a second visit, or when a regular stays away. Write the message, press **Send me a test**, then the administrator presses **Switch on**. **Switch off** stops it at once.","**رسائل العودة** تخرج تلقائيًا إلى عدد قليل من العملاء كل يوم: بعد الزيارة الأولى، أو بعد الزيارة الثانية، أو عندما ينقطع عميل دائم. اكتب الرسالة واضغط **أرسل لي تجربة**، ثم يضغط مدير النظام **تشغيل**. ويوقفها **إيقاف** فورًا."],
+    ["**Change the code**: when the discount code in LazyWait is different, write it here before the level goes out.","**تغيير الرمز**: إذا كان رمز الخصم في LazyWait مختلفًا فاكتبه هنا قبل إرسال المستوى."],
+    ["**Opt-outs**: paste the numbers that asked to stop. They never get a campaign again. A customer who writes only “stop” to our WhatsApp is added by itself.","**طلبات الإيقاف**: الصق الأرقام التي طلبت التوقف. لن تصلها أي حملة بعد ذلك. ومن يكتب «إيقاف» فقط على واتساب الشركة يُضاف تلقائيًا."],
     ["**Data health** shows days that do not match LazyWait yet. Lists and results use complete days only.","تعرض **سلامة البيانات** الأيام التي لا تطابق ليزي ويت بعد. القوائم والنتائج تستخدم الأيام المكتملة فقط."]
   ],
   tips: [
@@ -1408,10 +1514,14 @@ H("instagram", "MARKETING ADMIN", {
     ["**Weekly check**: once a week record the followers, what people said and anything urgent.","**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
     ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
     ["**All complaints**: record complaints from Google Maps, delivery apps, calls and WhatsApp too, with the branch. The table shows the last 30 days per branch.","**كل الشكاوى**: سجّل شكاوى خرائط جوجل وتطبيقات التوصيل والمكالمات وواتساب أيضًا، مع الفرع. يعرض الجدول آخر 30 يومًا لكل فرع."],
+    ["**Ratings**: the day after an order the ERP asks some customers how it was, with a link on WhatsApp and one tap. Write the message, press **Send me a test**, then the administrator presses **Switch on**. 3 stars or less opens a complaint by itself.","**التقييمات**: في اليوم التالي للطلب يسأل النظام بعض العملاء عن رأيهم برابط على واتساب وبضغطة واحدة. اكتب الرسالة واضغط **أرسل لي تجربة**، ثم يضغط مدير النظام **تشغيل**. التقييم من 3 نجوم أو أقل يفتح شكوى تلقائيًا."],
+    ["**Follow up** a complaint: choose the **Person responsible** and the **Deadline**, the order number, the **Compensation** and its cost. Set **Follow-up state** to **Settled** once **What was done** is written and, when a branch is named, the fault is decided. **To settle** lists the ones still open.","**متابعة** الشكوى: اختر **المسؤول** و**الموعد النهائي**، ورقم الطلب، و**التعويض** وتكلفته. اجعل **حالة المتابعة** **تمت تسويتها** بعد كتابة **ما الذي تم** وتحديد هل كان الفرع هو السبب إذا ذُكر فرع. تعرض **بانتظار التسوية** الشكاوى المفتوحة."],
     ["**Offer check**: press **Record an offer** with its days and branches. The result compares the offer days so far with the same number of days before, and with the other branches.","**نتيجة العروض**: اضغط **تسجيل عرض** مع أيامه وفروعه. تقارن النتيجة أيام العرض بنفس عدد الأيام قبله وبالفروع الأخرى."],
+    ["**Links**: press **Add a link** for a post, an offer or a printed card. **QR code** gives a picture to print. The table counts the visits of each link; press its name for the visits per day (on the phone, **Day by day**). A link that has ended or is switched off opens the **link page**, the public list of links for the Instagram profile.","**الروابط**: اضغط **أضف رابطًا** لمنشور أو عرض أو بطاقة مطبوعة. يعطيك **رمز QR** صورة للطباعة. يعدّ الجدول زيارات كل رابط، واضغط اسمه لترى الزيارات في اليوم (في الهاتف **يومًا بيوم**). الرابط المنتهي أو المتوقف يفتح **صفحة الروابط**، وهي القائمة العامة لروابط حساب إنستغرام."],
     ["**Phone orders**: see when the call centre is busiest and which branches get phone orders.","**طلبات الهاتف**: اعرف متى يكون مركز الاتصال في أشد أوقاته وأي الفروع تأتيها طلبات الهاتف."]
   ],
   tips: [
+    ["The person responsible is reminded the day before the deadline and on the day; once it has passed, the administrators are told too. The branch sees the complaints about it and can write its answer. Each complaint the branch was at fault for takes 2 points off its Branch Scorecard, 10 at most.","يُذكَّر المسؤول قبل الموعد النهائي بيوم وفي يومه، وبعد تجاوزه يُبلَّغ المديرون أيضًا. يرى الفرع الشكاوى الخاصة به ويستطيع كتابة جوابه. كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفروع، وبحد أقصى 10 نقاط."],
     ["Fill in the offer price where a caption says [..] before posting.","عبّئ سعر العرض حيث يوجد [..] في النص قبل النشر."],
     ["Put the branch on a complaint so the weekly check shows complaints per branch.","حدّد الفرع في الشكوى حتى تُظهر المراجعة الأسبوعية الشكاوى لكل فرع."],
     ["Record an offer only when it really ran; a holiday in the same days also changes sales.","سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]

@@ -5,10 +5,12 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/order", "Daily Order", "order"],
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
    ["#/stock", "Stock & Waste", "box"],
+   ["#/complaints", "Complaints", "chat"],
    ["#/checklists", "Checklists", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -17,6 +19,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/orders", "Daily Orders", "order"],
    ["#/picking", "Drivers & Picking", "truck"],
    ["#/po", "Purchase Orders", "file"],
@@ -39,6 +42,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
    ["#/profit-loss", "Profit & Loss", "report"],
@@ -103,6 +107,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
@@ -140,6 +145,7 @@
    ["#/chart", "Chart of Accounts", "list"],
    ["#/gl-mappings", "Books Settings", "gear"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/requests", "Payment Requests", "money"],
    ["#/payables", "Payables Calendar", "clock"],
@@ -173,6 +179,7 @@
    ["#/home", "Today", "truck"],
    ["#/inbox", "Messages", "chat"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/tasks", "My Tasks", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -181,6 +188,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/jobs", "Jobs", "tool"],
    ["#/schedules", "Schedules", "cal"],
    ["#/documents", "Licenses & Documents", "file"],
@@ -192,32 +200,37 @@
    ["#/home", "My Jobs", "tool"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"]
   ],
   "HR_MANAGER": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/staff", "Staff List", "user"],
    ["#/staff/schedules", "Schedules", "cal"]
   ],
   "EMPLOYEE": [
    ["#/home", "Clock In & Out", "clock"],
    ["#/inbox", "Messages", "chat"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"]
   ],
   "CASH_COLLECTOR": [
    ["#/home", "Cash Collection", "money"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"]
   ],
   "MARKETING": [
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
    ["#/company-sales", "Company Sales", "send"],
@@ -227,17 +240,20 @@
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"]
   ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
+   ["#/handbook", "Staff Handbook", "file"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
@@ -484,6 +500,15 @@
    ]
   },
   {
+   "id": "complaints",
+   "name": "Complaints",
+   "icon": "chat",
+   "desc": "What customers complained about in your branch, and what is being done.",
+   "screens": [
+    "complaints"
+   ]
+  },
+  {
    "id": "pos",
    "name": "Branch POS",
    "icon": "money",
@@ -496,11 +521,8 @@
    "id": "reports",
    "name": "Reports",
    "icon": "grid",
-   "desc": "The company dashboard and the branch scorecard.",
-   "screens": [
-    "dashboard",
-    "scorecard"
-   ]
+   "desc": "The company dashboard, the branch scorecard and the reports sent by email.",
+   "screens": ["dashboard", "scorecard", "report-mail"]
   },
   {
    "id": "checklists",
@@ -509,6 +531,15 @@
    "desc": "Opening, closing and cleaning checklists of each branch, with photos.",
    "screens": [
     "checklists"
+   ]
+  },
+  {
+   "id": "handbook",
+   "name": "Staff Handbook",
+   "icon": "file",
+   "desc": "The company’s rules and ways of working, and answers from them.",
+   "screens": [
+    "handbook"
    ]
   },
   {
@@ -673,6 +704,7 @@
   "Closing": "الإقفال",
   "Company & Suppliers": "الشركة والموردون",
   "Comped Customers": "عملاء الضيافة",
+  "Complaints": "الشكاوى",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
   "Customer Inbox": "رسائل العملاء",
@@ -777,6 +809,7 @@
   "Settings": "الإعدادات",
   "Spicy Meal App": "تطبيق سبايسي ميل",
   "Staff": "الموظفون",
+  "Staff Handbook": "دليل الموظف",
   "Staff Scheduling": "جدولة الموظفين",
   "Statement Check": "مطابقة كشف الحساب",
   "Statements": "القوائم المالية",
@@ -793,7 +826,7 @@
   "Team Requests": "طلبات الفريق",
   "Teams": "الفرق",
   "Technicians": "الفنيون",
-  "The company dashboard and the branch scorecard.": "لوحة الشركة وبطاقة أداء الفروع.",
+  "The company’s rules and ways of working, and answers from them.": "أنظمة الشركة وطرق العمل، وإجابات منها.",
   "The customer ordering app: orders, menu, branches, sales and promotions.": "تطبيق طلبات العملاء: الطلبات والمنيو والفروع والمبيعات والعروض.",
   "The daily business brief and Ask the ERP, written by Claude, and the AI settings.": "ملخص الأعمال اليومي واسأل النظام من Claude، وإعدادات الذكاء الاصطناعي.",
   "The factory plan, batches, recipes and yield.": "خطة المصنع والدفعات والوصفات والمردود.",
@@ -809,6 +842,7 @@
   "Users, branches, items and settings.": "المستخدمون والفروع والأصناف والإعدادات.",
   "VAT Return": "إقرار ضريبة القيمة المضافة",
   "Vehicles & Equipment": "المركبات والمعدات",
+  "What customers complained about in your branch, and what is being done.": "ما اشتكى منه العملاء في فرعك، وما يُتخذ بشأنه.",
   "WhatsApp": "واتساب",
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",

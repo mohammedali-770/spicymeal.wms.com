@@ -48,6 +48,11 @@ export const waBody = (s: WaSettings) => ({ enabled: s.enabled, template: s.temp
 export interface AuditEntry { id: number; at: string; action: string; entity: string; entity_id: number | null; summary: string; details: string | null; user_name: string | null; user_role: string | null }
 export interface AuditPage { from: string; to: string; entries: AuditEntry[]; actions: string[]; users: { id: number; name: string }[] }
 export const ACTION_NAME: Record<string, string> = {
+  DRIVER_PAY_ADJUST: 'Driver pay added or taken off',
+  DRIVER_PAY_APPROVED: 'Driver pay approved',
+  DRIVER_PAY_DRIVER: 'Driver and rate saved',
+  DRIVER_PAY_NAME: 'Driver name from the till decided',
+  DRIVER_PAY_REOPENED: 'Driver pay opened again',
   ALLOCATION_RESET: 'Cost-center split reset',
   ALLOCATION_SET: 'Cost-center split changed',
   ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed',
@@ -207,6 +212,12 @@ export const ACTION_NAME: Record<string, string> = {
   VAT_PAID: 'VAT paid',
   VAT_SETTING: 'VAT return period changed',
   WHATSAPP_SETTINGS: 'WhatsApp settings changed',
+  HANDBOOK_SENT: 'Handbook page sent to be published',
+  HANDBOOK_PUBLISHED: 'Handbook page published',
+  HANDBOOK_RETURNED: 'Handbook page sent back',
+  HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
+  HANDBOOK_TAKEN_OUT: 'Handbook page taken out',
+  HANDBOOK_PUT_BACK: 'Handbook page put back',
   WRITE_OFF: 'Write-off',
 };
 // A known action's name, or the code made readable (to show as it is)
