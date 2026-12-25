@@ -116,3 +116,49 @@ test('view as: what a screen writes while it opens is taken back; its change log
   assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='TEST_OTHER'").get().n, 0);
   assert.throws(() => VA.readOnly(db, admin, cfo, () => { throw new S.AppError(404, 'TEST'); }), /TEST/);
 });
+
+test('view as: complaints, links, campaigns, come-back messages and ratings can be read, and nothing is written, sent or unmasked', async () => {
+  const { server, db, login, call, user } = await start();
+  try {
+    const admin = user("role='ADMIN'"), branch = user("role='BRANCH' AND active=1"), at = new Date().toISOString(), day = at.slice(0, 10), phone = '0551239876';
+    db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) SELECT 'TEST Marketing', 'testmkt', password_hash, 'MARKETING', 0 FROM users WHERE id=?").run(admin.id);
+    const mkt = user("email='testmkt'"), t = await login('admin'), own = await login('testmkt');
+    const cid = Number(db.prepare("INSERT INTO ig_comments (comment_text, comment_day, channel, topic, branch_id, status, created_at) VALUES ('TEST cold meal',?,'GOOGLE','QUALITY',?,'OPEN',?)").run(day, branch.branch_id, at).lastInsertRowid);
+    db.prepare('INSERT INTO complaint_cases (comment_id, customer_phone, created_at, updated_at) VALUES (?,?,?,?)').run(cid, phone, at, at);
+    const link = await call(own, 'POST', '/api/marketing/links', { code: 'test-link', name: 'TEST link', target: 'https://example.test/menu' });
+    assert.equal(link.status, 200, JSON.stringify(link.body));
+    const lid = db.prepare("SELECT id FROM mkt_links WHERE code='test-link'").get().id;
+    db.prepare("INSERT INTO crm_campaigns (id, code, version, name, rule_key, params, split, freeze_day, status, created_by, created_at) VALUES (900,'AUTO-rating',1,'x','rating','{}','{}',?,'auto',?,?)").run(day, admin.id, at);
+    db.prepare("INSERT INTO crm_ratings (token, campaign_id, level, phone_hash, order_ref, lw_branch, order_day, lang, asked_day, stars, rated_at) VALUES ('t1',900,1,'aaaaaaaaaaaa','R1','TB9',?,'en',?,2,?)").run(day, day, at);
+    const rid = db.prepare("SELECT id FROM crm_ratings WHERE token='t1'").get().id;
+
+    const TABLES = ['ig_comments', 'complaint_cases', 'mkt_links', 'mkt_link_days', 'crm_ratings', 'crm_auto', 'crm_auto_picks', 'crm_campaigns', 'crm_messages', 'crm_levels', 'crm_level_sends', 'crm_sends', 'crm_released',
+      'crm_phones', 'crm_shared', 'crm_access', 'notifications', 'app_meta', 'audit_log', 'users'];
+    const kept = () => JSON.stringify(TABLES.map((x) => db.prepare(`SELECT * FROM ${x}`).all().map((r) => JSON.stringify(r)).sort()));
+    const MKT = ['/api/instagram/comments?complaints=1', '/api/instagram/comments?complaints=1&status=FOLLOW', '/api/complaints/owners', '/api/complaints/report', '/api/marketing/links', `/api/marketing/links/${lid}/days`,
+      `/api/marketing/links/${lid}/qr`, '/api/crm/overview', '/api/crm/campaigns', '/api/crm/campaigns/900', '/api/ratings'];
+    for (const [who, paths] of [[mkt, MKT], [user("role='CFO'"), ['/api/crm/overview', '/api/crm/campaigns', '/api/crm/campaigns/900', '/api/si/menu-profit']], [branch, ['/api/complaints']]]) {
+      assert.equal((await call(t, 'POST', '/api/view-as', { user_id: who.id })).status, 200);
+      const before = kept();
+      for (const p of paths) {
+        const r = await call(t, 'GET', p);
+        assert.equal(r.status, 200, `${who.role} ${p} ${JSON.stringify(r.body)}`);
+        assert.ok(!JSON.stringify(r.body).includes('551239876'), `${who.role} ${p} shows a full number`);
+      }
+      assert.equal(kept(), before, `a read as ${who.role} wrote something`);
+      for (const [m, p] of [['PUT', `/api/complaints/${cid}`], ['POST', `/api/complaints/${cid}/answer`], ['POST', '/api/marketing/links'], ['PUT', `/api/marketing/links/${lid}`], ['POST', '/api/crm/reveal'], ['POST', '/api/crm/campaigns/900/levels/1/file'],
+        ['POST', '/api/crm/campaigns/900/levels/1/send'], ['POST', '/api/crm/campaigns/900/test'], ['PUT', '/api/crm/sending'], ['PUT', '/api/crm/come-back/second'], ['POST', '/api/crm/come-back/second/test'], ['POST', '/api/crm/come-back/second/switch'],
+        ['PUT', '/api/ratings/message'], ['POST', '/api/ratings/test'], ['POST', '/api/ratings/switch'], ['POST', `/api/ratings/${rid}/number`]]) {
+        const r = await call(t, m, p, {});
+        assert.equal(r.status, 403, `${who.role} ${m} ${p}`); assert.match(r.body.error, /nothing can be changed/);
+      }
+      assert.equal(kept(), before, `a refused change as ${who.role} wrote something`);
+      await call(t, 'POST', '/api/view-as/stop');
+    }
+    // marketing's own sign-in still reads the number it typed; the view shows it masked
+    const seen = async (token) => (await call(token, 'GET', '/api/instagram/comments?complaints=1')).body.comments.find((c) => c.id === cid).follow.customer_phone;
+    assert.equal(await seen(own), phone);
+    await call(t, 'POST', '/api/view-as', { user_id: mkt.id });
+    assert.equal(await seen(t), '+966 5•• ••• 876');
+  } finally { server.close(); }
+});

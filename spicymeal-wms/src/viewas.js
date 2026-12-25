@@ -5,6 +5,7 @@
 //     while it opens (messages marked as read, a day prepared…) is taken back.
 //   • Private parts are served to the administrator as themselves, never as the other person: messages, notifications and
 //     the calendar are the administrator's own; HR shows only what the administrator may read; email stays closed.
+//   • Customer numbers stay masked: showing one is a change (it is logged), so it is refused; the complaints list masks its own.
 //   • Starting and leaving a view are written in the change log, and so is anything a screen itself writes there.
 const S = require('./services');
 const { AppError, bad, notFound, id, audit } = S;
