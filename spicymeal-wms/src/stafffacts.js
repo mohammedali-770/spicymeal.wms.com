@@ -2,10 +2,10 @@
 // Staffing facts and rules (stage 2 of the staff module): what a schedule needs to know about each
 // person (jobs, shifts, day off, where they can go), about each workplace (one or two shifts, shift
 // times, how many people it needs, how busy each day is) and the rules that apply to everyone.
-// Administrator only. Whatever is not known stays empty; nothing here is worked out or guessed.
+// HR and the administrator only. Whatever is not known stays empty; nothing here is worked out or guessed.
 const S = require('./services');
 const { AppError, audit, id, bad, notFound, conflict, now, today } = S;
-const { admOnly, text, lastId, placeResolver, key, NO_RE } = require('./staff').internal;
+const { admOnly, schedOnly, text, lastId, placeResolver, key, NO_RE } = require('./staff').internal;
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ROLES = ['CASHIER', 'SUPPORT', 'KITCHEN', 'DRIVER', 'AGENT', 'SUPERVISOR', 'OFFICE'];
@@ -97,13 +97,13 @@ function writeFacts(db, user, sid, cur, n, t) {
   n.pref.forEach((p, i) => ins.run(sid, 'PREF', i + 1, p.branch_id, p.workplace)); n.cover.forEach((p, i) => ins.run(sid, 'COVER', i + 1, p.branch_id, p.workplace));
 }
 function getFacts(db, user, sid) {
-  admOnly(user);
+  schedOnly(user);
   const st = db.prepare('SELECT id, staff_no, name, status FROM staff WHERE id=?').get(id(sid, 'person'));
   if (!st) throw notFound('Person not found');
   return { staff: st, facts: factsOf(db, st.id), options: placeOptions(db) };
 }
 function saveFacts(db, user, sid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const st = db.prepare('SELECT id, staff_no FROM staff WHERE id=?').get(id(sid, 'person'));
     if (!st) throw notFound('Person not found');
@@ -154,15 +154,15 @@ function writePlace(db, user, p, n, t) {
   else db.prepare('INSERT INTO place_facts (shift_pattern, day_start, day_end, eve_start, eve_end, hours, needs, busy, ss_rank, note, updated_at, updated_by, branch_id, workplace) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(...args, p.branch_id, p.workplace);
 }
 function listPlaces(db, user) {
-  admOnly(user);
+  schedOnly(user);
   const count = new Map(db.prepare("SELECT branch_id, MIN(workplace) AS workplace, COUNT(*) n FROM staff WHERE status='ACTIVE' GROUP BY branch_id, lower(workplace)").all().map((r) => [(r.branch_id ? `b${r.branch_id}` : `w:${r.workplace}`).toLowerCase(), r.n]));
   const rows = placeOptions(db).places.map((o) => { const p = parseRef(db, o.ref), f = placeRow(db, p); return { ref: o.ref, label: o.label, branch: o.branch, active: o.active, staff: count.get(o.ref.toLowerCase()) || 0, ...f }; })
     .filter((r) => r.active || r.recorded || r.staff);
   return { places: rows, rules: rulesOf(db) };
 }
-function getPlace(db, user, ref) { admOnly(user); const p = parseRef(db, ref); return { ref: refOf(p), label: p.label, branch: !!p.branch_id, ...placeRow(db, p), days: DAYS, need_roles: NEED_ROLES }; }
+function getPlace(db, user, ref) { schedOnly(user); const p = parseRef(db, ref); return { ref: refOf(p), label: p.label, branch: !!p.branch_id, ...placeRow(db, p), days: DAYS, need_roles: NEED_ROLES }; }
 function savePlace(db, user, ref, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const p = parseRef(db, ref), cur = placeRow(db, p), next = cleanPlace(body), changes = placeDiff(cur, next);
     if (!changes.length) return { changed: false };
@@ -188,9 +188,9 @@ function cleanRules(b) {
 }
 const ruleDiff = (cur, next) => RULE_FIELDS.filter(([f]) => JSON.stringify(cur[f] ?? null) !== JSON.stringify(next[f] ?? null)).map(([f, label]) => ({ field: label, from: RULE_TEXT.includes(f) ? cur[f] : say(cur[f]), to: RULE_TEXT.includes(f) ? next[f] : say(next[f]) }));
 const writeRules = (db, r) => db.prepare("INSERT INTO app_meta (key, value) VALUES ('staff.rules', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(r));
-function getRules(db, user) { admOnly(user); return { rules: rulesOf(db), days: DAYS, items: listItems(db) }; }
+function getRules(db, user) { schedOnly(user); return { rules: rulesOf(db), days: DAYS, items: listItems(db) }; }
 function saveRules(db, user, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const cur = rulesOf(db), next = cleanRules(body), changes = ruleDiff(cur, next);
     if (!changes.length) return { changed: false };
@@ -203,9 +203,9 @@ function saveRules(db, user, body) {
 // ───────────────────────── questions waiting for the owner ─────────────────────────
 const listItems = (db) => db.prepare(`SELECT i.*, u.name AS created_by_name, c.name AS closed_by_name FROM staff_open_items i LEFT JOIN users u ON u.id=i.created_by LEFT JOIN users c ON c.id=i.closed_by ORDER BY (i.status='DONE'), i.id`).all();
 const itemText = (v) => { if (typeof v !== 'string') throw bad('Invalid text'); const s = v.trim(); if (!s) throw bad('Write the question'); if (s.length > 1000) throw bad('The text is too long (at most 1000 characters)'); return s; };
-function addItem(db, user, body) { admOnly(user); return db.tx(() => { const iid = lastId(db.prepare('INSERT INTO staff_open_items (text, created_by, created_at) VALUES (?,?,?)').run(itemText(body.text), user.id, now())); audit(db, user, 'STAFF_QUESTION_ADDED', 'staff_item', iid, 'Open staffing question added'); return { id: iid }; }); }
+function addItem(db, user, body) { schedOnly(user); return db.tx(() => { const iid = lastId(db.prepare('INSERT INTO staff_open_items (text, created_by, created_at) VALUES (?,?,?)').run(itemText(body.text), user.id, now())); audit(db, user, 'STAFF_QUESTION_ADDED', 'staff_item', iid, 'Open staffing question added'); return { id: iid }; }); }
 function closeItem(db, user, iid, body) {
-  admOnly(user);
+  schedOnly(user);
   return db.tx(() => {
     const it = db.prepare('SELECT * FROM staff_open_items WHERE id=?').get(id(iid, 'question'));
     if (!it) throw notFound('Question not found');
@@ -221,7 +221,7 @@ function closeItem(db, user, iid, body) {
 // ───────────────────────── facts check: things that do not fit together ─────────────────────────
 // These are pointers for the owner, never corrections: the system changes nothing by itself.
 function factsCheck(db, user) {
-  admOnly(user);
+  schedOnly(user);
   const rules = rulesOf(db), items = [];
   const staff = db.prepare("SELECT s.id, s.staff_no, s.name, s.job_title, s.branch_id, s.workplace, b.branch_name FROM staff s LEFT JOIN branches b ON b.id=s.branch_id WHERE s.status='ACTIVE' ORDER BY s.staff_no COLLATE NOCASE").all();
   const pattern = new Map(db.prepare('SELECT branch_id, shift_pattern FROM place_facts WHERE branch_id IS NOT NULL').all().map((r) => [r.branch_id, r.shift_pattern]));

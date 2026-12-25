@@ -15,6 +15,7 @@ const DEFAULTS = { enabled: false, template: 'spicymeal_notice', lang: 'en', dig
 const API = 'https://graph.facebook.com';
 function env(e = process.env) {
   return { token: e.WHATSAPP_TOKEN || '', phone_id: e.WHATSAPP_PHONE_NUMBER_ID || '', app_secret: e.WHATSAPP_APP_SECRET || '', verify_token: e.WHATSAPP_VERIFY_TOKEN || '',
+    marketing_id: e.WHATSAPP_PHONE_NUMBER_ID_MARKETING || '',   // optional: a number of its own for campaigns to customers (crmsend.js)
     // optional: a number of its own for the warehouse or the factory; otherwise the company number sends for both
     phone_ids: { WH: e.WHATSAPP_PHONE_NUMBER_ID_WAREHOUSE || '', FAC: e.WHATSAPP_PHONE_NUMBER_ID_FACTORY || '' }, version: /^v\d{1,3}\.\d$/.test(e.WHATSAPP_API_VERSION || '') ? e.WHATSAPP_API_VERSION : 'v21.0' };
 }
@@ -69,13 +70,15 @@ async function sendTest(db, user, opts = {}) {
 }
 
 // ───────────────────────── sending (every minute) ─────────────────────────
+const NEVER_LEFT = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'];   // no connection was made
 async function post(fetchImpl, e, phoneId, body) {
   try {
     const res = await fetchImpl(`${API}/${e.version}/${encodeURIComponent(phoneId)}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${e.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
     const j = await res.json().catch(() => ({}));
     if (res.ok && j.messages && j.messages[0]) return { ok: true, wamid: String(j.messages[0].id).slice(0, 200), err: null, retry: false };
-    return { ok: false, wamid: null, err: String(j.error?.message || `HTTP ${res.status}`).slice(0, 300), retry: res.status === 429 || res.status >= 500 };
-  } catch (x) { return { ok: false, wamid: null, err: String(x.message || x).slice(0, 300), retry: true }; }
+    // code: Meta's own error number. lost: nobody can tell whether the message went out.
+    return { ok: false, wamid: null, err: String(j.error?.message || `HTTP ${res.status}`).slice(0, 300), retry: res.status === 429 || res.status >= 500, code: j.error?.code ?? null, lost: res.status >= 500 && !j.error };
+  } catch (x) { return { ok: false, wamid: null, err: String(x.message || x).slice(0, 300), retry: true, code: null, lost: !NEVER_LEFT.includes(x.cause?.code) }; }
 }
 let running = false;
 async function processOutbox(db, { fetchImpl = globalThis.fetch, env: e = env(), at = new Date() } = {}) {
@@ -185,7 +188,7 @@ function receiveHook(db, raw, signature, e = env()) {
       if (typeof st?.id !== 'string' || !['sent', 'delivered', 'read', 'failed'].includes(st.status)) continue;
       out.statuses += db.prepare('UPDATE wa_outbox SET delivery=? WHERE wamid=?').run(st.status, st.id.slice(0, 200)).changes;
       // for a quotation request the reason of a failure is kept too (a "read" is never turned back into "delivered")
-      out.statuses += require('./social').whatsappStatus(db, st);
+      out.statuses += require('./social').whatsappStatus(db, st) + require('./crmsend').report(db, st);
       const why = st.status === 'failed' ? String(st.errors?.[0]?.error_data?.details || st.errors?.[0]?.title || 'WhatsApp could not deliver it').slice(0, 300) : null;
       out.statuses += db.prepare(`UPDATE quote_messages SET delivery=?, status=CASE WHEN ?='failed' THEN 'FAILED' ELSE status END, last_error=COALESCE(?, last_error)
         WHERE wamid=? AND direction='OUT' AND COALESCE(delivery,'')<>'read'`).run(st.status, st.status, why, st.id.slice(0, 200)).changes;
@@ -208,8 +211,17 @@ function receiveHook(db, raw, signature, e = env()) {
       }
       if (!from) continue;
       const who = db.prepare('SELECT c.user_id FROM user_contact c JOIN users u ON u.id=c.user_id WHERE c.phone=? AND c.wa_on=1 AND u.active=1').all(from);
+      const answers = typeof m.context?.id === 'string' ? m.context.id.slice(0, 200) : null, CS = require('./crmsend');
+      if (answers) CS.answered(db, answers);
+      // "stop" and nothing else: no more offers, whether or not the Customer Inbox is on. Someone who works here may be a customer
+      // too; only their answer to a message from the ERP itself is left for the conversation it belongs to.
+      const ours = who.length && answers && db.prepare('SELECT 1 FROM wa_outbox WHERE wamid=?').get(answers);
+      if (typeof body === 'string' && !ours && CS.stopWord(db, from, body)) { out.stopped = (out.stopped || 0) + 1; continue; }
       // nobody who works here: a customer, for the Customer Inbox (when the administrator switched it on)
-      if (!who.length) { if (require('./social').receiveWhatsApp(db, v, m)) out.customers = (out.customers || 0) + 1; continue; }
+      if (!who.length) {
+        if (require('./social').receiveWhatsApp(db, v, m)) out.customers = (out.customers || 0) + 1;
+        continue;
+      }
       if (who.length !== 1 || typeof body !== 'string' || !body.trim()) continue; // a shared number: ignored
       const uid = who[0].user_id;
       const ctx = typeof m.context?.id === 'string' ? db.prepare('SELECT thread_id FROM wa_outbox WHERE wamid=? AND user_id=?').get(m.context.id.slice(0, 200), uid) : null;

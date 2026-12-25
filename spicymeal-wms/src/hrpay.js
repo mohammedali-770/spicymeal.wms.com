@@ -66,6 +66,7 @@ function loadPay(db, month, runId = null) {
     advances: group(db.prepare('SELECT * FROM hr_advances WHERE paid_date IS NOT NULL ORDER BY id').all()), repaid,
     pauses: new Set(db.prepare('SELECT advance_id FROM hr_advance_pauses WHERE month=?').all(month).map((r) => r.advance_id)),
     items: group(runId ? db.prepare('SELECT * FROM hr_payrun_items WHERE run_id=? AND removed_at IS NULL ORDER BY id').all(runId) : []),
+    late: new Map(runId ? db.prepare('SELECT staff_id, deduct FROM hr_payrun_late WHERE run_id=?').all(runId).map((r) => [r.staff_id, !!r.deduct]) : []),
     types: new Map(db.prepare('SELECT * FROM hr_leave_types').all().map((t) => [t.id, t])),
     // an app store reviewer's demo login is never paid
     demo: new Set(db.prepare('SELECT l.staff_id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE u.demo=1').all().map((r) => r.staff_id)),
@@ -134,8 +135,11 @@ function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
   sickH = Math.min(round(sickH), base);
   const nonePaid = absentDays + unpaidDays + sickUnpaid >= daysBetween(from, to) + 1;
   const absence = nonePaid ? base - sickH : Math.min(round([...absent, ...unpaid].reduce((a, d) => a + dailyOn(d), 0)), base - sickH);
-  const lateMin = mv.days.filter(inRange).reduce((a, d) => a + d.late_min, 0);
-  const late = st.late_deduct ? round((Math.max(0, lateMin - st.late_free_min) * base) / paidDays / dayHours / 60) : 0;
+  // lateness: what it is worth, and whether it is taken. HR chooses for each person in the payroll; until then the setting decides
+  const lateDays = mv.days.filter((d) => inRange(d) && d.late_min), lateMin = lateDays.reduce((a, d) => a + d.late_min, 0);
+  const lateWorth = round((Math.max(0, lateMin - st.late_free_min) * base) / paidDays / dayHours / 60);
+  const lateChoice = pay.late.has(sid) ? pay.late.get(sid) : null;
+  const late = (lateChoice ?? !!st.late_deduct) ? lateWorth : 0;
   // approved overtime
   const ot = T.overtimeOf(db, sid, from, to, bulk), otMin = ot.reduce((a, d) => a + (d.minutes_ok || 0), 0);
   const overtime = round(ot.reduce((a, d) => a + (d.minutes_ok || 0) * (totalOf(partOn(d.day)) + ((st.ot_rate_pct - 100) / 100) * partOn(d.day).basic_h), 0) / 30 / dayHours / 60);
@@ -165,7 +169,7 @@ function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
     other_ded_h: otherDed, gosi_emp_h: gosiEmp, gosi_er_h: gosiEr, advance_h: advance, gross_h: gross, net_h: net,
     detail: { paid_days: paidDays, from, to, salary: { basic_h: sal.basic_h, housing_h: sal.housing_h, transport_h: sal.transport_h, food_h: sal.food_h, other_h: sal.other_h },
       housing_h: housing, ...(parts.length > 1 ? { pay_parts: parts.map((x) => ({ from: x.from, days: x.days, total_h: totalOf(x.sal) })) } : {}),
-      absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_free_min: st.late_free_min, overtime_min: otMin, ot_cap_h: st.ot_cap_h, ...(noPunch ? { no_punch: true } : {}), ...(noSchedule ? { no_schedule: true } : {}), ...(advanceCut ? { advance_cut_h: advanceCut } : {}), bank: bankMark(p.iban),
+      absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_days: lateDays.length, late_worth_h: lateWorth, late_choice: lateChoice, late_free_min: st.late_free_min, overtime_min: otMin, ot_cap_h: st.ot_cap_h, ...(noPunch ? { no_punch: true } : {}), ...(noSchedule ? { no_schedule: true } : {}), ...(advanceCut ? { advance_cut_h: advanceCut } : {}), bank: bankMark(p.iban),
       gosi: { ...g, saudi: !!p.saudi }, advances: adv, items: items.map((i) => ({ id: i.id, kind: i.kind, amount_h: i.amount_h, reason: i.reason })), notes },
   };
 }
@@ -220,6 +224,8 @@ function checksOf(bulk, month, lines, prev, run = null) {
     is((l) => old.get(l.staff_id) && bankMark(file(l).iban) !== old.get(l.staff_id)).map((l) => ({ ...l, note: `${old.get(l.staff_id)} → ${bankMark(file(l).iban) || '—'}` })));
   add('NO_PUNCH', 'LOOK', 'attendance', 'On the schedule, but never clocked in all month', 'They are counted as absent and lose that pay. Check that it is true.', is((l) => l.detail.no_punch));
   add('NO_SCHEDULE', 'LOOK', 'attendance', 'No schedule or usual hours: absences cannot be seen', 'They are paid the full month. Put them on a schedule, or set the usual hours in the file.', is((l) => l.detail.no_schedule));
+  if (run?.status === 'DRAFT') add('LATE_CHOOSE', 'LOOK', 'attendance', 'Late this month: choose whether to deduct', 'Choose for each person under Lateness below. Until you choose, the HR setting decides.',
+    is((l) => l.detail.late_worth_h > 0 && l.detail.late_choice == null).map((l) => ({ ...l, note: sar(l.detail.late_worth_h) })));
   add('NO_START', 'LOOK', 'file', 'No start date in the file', 'They are paid the full month, even if they joined during it.', is((l) => !file(l).start_date));
   add('PAY_CHANGED', 'LOOK', 'payslip', 'Pay changed during the month', 'Each part of the month is paid at its own rate.', is((l) => l.detail.pay_parts).map((l) => ({ ...l, note: l.detail.pay_parts.slice(1).map((x) => x.from).join(', ') })));
   add('OVER_HALF', 'LOOK', 'payslip', 'Deductions take more than half of the pay', 'The Labor Law (Article 93) allows at most half, unless the labor court decides otherwise.',
@@ -263,6 +269,8 @@ function payMonth(db, user, { month } = {}) {
   return { ...out, people: lines.length, net_h: total(lines, 'net_h'), prev: prev && { month: prev.month, net_h: prev.net_h, people: prev.people }, checks: checksOf(bulk, m, lines, prev), late: { on: !!bulk.settings.late_deduct, free_min: bulk.settings.late_free_min } };
 }
 const getRun = (db, rid) => { const r = db.prepare('SELECT * FROM hr_payruns WHERE id=?').get(id(rid, 'payroll')); if (!r) throw notFound('Not found'); return r; };
+// Driver pay the CFO approved (driverpay.js) comes in by itself as an addition, for the drivers who are employees in this payroll.
+const withDriverPay = (db, user, r) => { if (require('./driverpay').carry(db, user, r)) writeLines(db, r); };
 function createRun(db, user, body) {
   hrOnly(user);
   const m = reqMonth(body.month);
@@ -275,6 +283,7 @@ function createRun(db, user, body) {
     if (!T.monthClosed(db, m)) T.closeMonth(db, user, { month: m, confirm: body.confirm }); // both in one step
     const x = lastId(db.prepare("INSERT INTO hr_payruns (month, status, pay_date, created_by, created_at) VALUES (?, 'DRAFT', ?, ?, ?)").run(m, payDate, user.id, now()));
     writeLines(db, getRun(db, x));
+    withDriverPay(db, user, getRun(db, x));
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', x, `Payroll for ${m} made`);
     return x;
   });
@@ -288,6 +297,7 @@ function recalcRun(db, user, rid, body = {}) {
   db.tx(() => {
     if (!T.monthClosed(db, r.month)) T.closeMonth(db, user, { month: r.month, confirm: body.confirm });
     writeLines(db, r);
+    withDriverPay(db, user, r);
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Payroll for ${r.month} worked out again`);
   });
   return getPayrun(db, user, r.id);
@@ -307,6 +317,26 @@ function addItem(db, user, rid, body) {
     db.prepare('INSERT INTO hr_payrun_items (run_id, staff_id, kind, amount_h, reason, created_by, created_at) VALUES (?,?,?,?,?,?,?)').run(r.id, sid, kind, amount, reason, user.id, now());
     writeLines(db, r);
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `${kind === 'ADD' ? 'Addition' : 'Deduction'} for ${staffRow(db, sid).staff_no}: ${reason}`);
+  });
+  return getPayrun(db, user, r.id);
+}
+// Take lateness from someone's pay or not, for one person or several at once.
+function setLate(db, user, rid, body) {
+  hrOnly(user);
+  const r = getRun(db, rid);
+  if (r.status !== 'DRAFT') throw conflict('Lateness can be changed on a draft payroll only');
+  if (typeof body.deduct !== 'boolean') throw bad('Deduct the lateness or not?');
+  const ids = [...new Set(S.arr(body.staff_ids, 'people').map((x) => id(x, 'person')))];
+  if (!ids.length) throw bad('Choose at least one person');
+  const lines = new Map(savedLines(db, r.id).map((l) => [l.staff_id, l]));
+  if (ids.some((x) => !lines.has(x))) throw bad('This person is not in this payroll');
+  if (ids.some((x) => !(lines.get(x).detail.late_worth_h > 0))) throw bad('This person has no lateness to deduct');
+  db.tx(() => {
+    const set = db.prepare('INSERT INTO hr_payrun_late (run_id, staff_id, deduct, set_by, set_at) VALUES (?,?,?,?,?) ON CONFLICT(run_id, staff_id) DO UPDATE SET deduct=excluded.deduct, set_by=excluded.set_by, set_at=excluded.set_at');
+    for (const x of ids) set.run(r.id, x, body.deduct ? 1 : 0, user.id, now());
+    writeLines(db, r);
+    const nos = db.prepare(`SELECT staff_no FROM staff WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY staff_no`).all(...ids).map((x) => x.staff_no);
+    audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Lateness ${body.deduct ? 'deducted' : 'not deducted'} for ${nos.join(', ')}`);
   });
   return getPayrun(db, user, r.id);
 }
@@ -454,6 +484,11 @@ function getPayrun(db, user, rid) {
 }
 // The bank file (WPS, uploaded through Mudad or the bank). The columns follow the usual WPS layout; HR checks them
 // against the bank's own template before the first upload.
+const WPS_HEAD = ['Employee Number', 'Employee Name', 'National ID / Iqama', 'IBAN', 'Bank', 'Basic Salary', 'Housing Allowance', 'Other Earnings', 'Deductions', 'Net Salary', 'Payment Month'];
+const wpsText = (rows) => {
+  const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return '\ufeff' + [WPS_HEAD, ...rows].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+};
 // Someone without an IBAN or ID number does not hold up everyone else: without_missing leaves them out, on record.
 function bankFile(db, user, rid, { without_missing } = {}) {
   payOnly(user);
@@ -463,14 +498,26 @@ function bankFile(db, user, rid, { without_missing } = {}) {
     LEFT JOIN hr_profiles p ON p.staff_id=l.staff_id WHERE l.run_id=? AND l.net_h>0 ORDER BY s.staff_no`).all(r.id);
   const missing = all.filter((x) => !x.iban || !x.id_number), rows = all.filter((x) => x.iban && x.id_number);
   if (missing.length && without_missing !== '1') throw conflict(`IBAN or ID number missing for: ${missing.slice(0, 10).map((x) => x.staff_no).join(', ')}${missing.length > 10 ? '…' : ''}`);
-  const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ['Employee Number', 'Employee Name', 'National ID / Iqama', 'IBAN', 'Bank', 'Basic Salary', 'Housing Allowance', 'Other Earnings', 'Deductions', 'Net Salary', 'Payment Month'];
   const lines = rows.map((x) => {
     const d = J(x.detail, {}), housing = d.housing_h ?? round((d.salary.housing_h * d.paid_days) / 30);
-    return [x.staff_no, x.name_en || x.name, x.id_number, x.iban, x.bank_name || '', sar(x.basic_h), sar(housing), sar(x.allowances_h - housing + x.overtime_h + x.additions_h), sar(x.gross_h - x.net_h), sar(x.net_h), r.month].map(q).join(',');
+    return [x.staff_no, x.name_en || x.name, x.id_number, x.iban, x.bank_name || '', sar(x.basic_h), sar(housing), sar(x.allowances_h - housing + x.overtime_h + x.additions_h), sar(x.gross_h - x.net_h), sar(x.net_h), r.month];
   });
   audit(db, user, 'HR_PAY_VIEW', 'hr_payrun', r.id, `Bank file for ${r.month} made${missing.length ? `, without ${missing.map((x) => x.staff_no).join(', ')} (no IBAN or ID number)` : ''}`);
-  return { text: '\ufeff' + [head.join(','), ...lines].join('\r\n') + '\r\n' };
+  return { text: wpsText(lines) };
+}
+// A try-out of the bank file before the first payroll: two or three people, SAR 1 each, in exactly the same columns.
+// It is not a payroll: nothing is saved but the note of who made it.
+function bankTest(db, user, query = {}) {
+  hrOnly(user);
+  const ids = [...new Set(String(query.staff || '').split(',').filter(Boolean).map((x) => id(x, 'person')))];
+  if (ids.length < 2 || ids.length > 3) throw bad('Choose two or three people');
+  const rows = db.prepare(`SELECT s.id, s.staff_no, s.name, s.name_en, p.id_number, p.iban, p.bank_name FROM staff s LEFT JOIN hr_profiles p ON p.staff_id=s.id
+    WHERE s.status='ACTIVE' AND s.id IN (${ids.map(() => '?').join(',')}) ORDER BY s.staff_no`).all(...ids);
+  if (rows.length !== ids.length) throw bad('Choose people who work here now');
+  const poor = rows.filter((x) => !x.id_number || !x.iban || !ibanOk(x.iban));
+  if (poor.length) throw conflict(`The ID number or a correct IBAN is missing for: ${poor.map((x) => x.staff_no).join(', ')}`);
+  audit(db, user, 'HR_PAY_VIEW', 'hr', null, `Test bank file made for ${rows.map((x) => x.staff_no).join(', ')} (SAR 1 each)`);
+  return { text: wpsText(rows.map((x) => [x.staff_no, x.name_en || x.name, x.id_number, x.iban, x.bank_name || '', '1.00', '0.00', '0.00', '0.00', '1.00', today().slice(0, 7)])) };
 }
 // A payslip: the person's own (once approved), or for payroll readers.
 function payslip(db, user, { run_id, staff_id }) {
@@ -715,13 +762,14 @@ function payrollCost(db, user, { from, to } = {}) {
   for (const r of rows) { const x = byMonth.get(r.month) || { month: r.month, gross_h: 0, net_h: 0, gosi_er_h: 0, overtime_h: 0, cost_h: 0 }; x.gross_h += r.gross_h; x.net_h += r.net_h; x.gosi_er_h += r.gosi_er_h; x.overtime_h += r.overtime_h; x.cost_h += r.gross_h + r.gosi_er_h; byMonth.set(r.month, x); }
   return { from: f, to: e, rows, months: [...byMonth.values()] };
 }
-function attendanceReport(db, user, { month } = {}) {
+/** until: count the days up to this one only (a report sent by email covers finished days). */
+function attendanceReport(db, user, { month } = {}, until = null) {
   const m = month ? reqMonth(month) : today().slice(0, 7);
   let ids;
   if (H.internal.canReadFiles(user)) ids = db.prepare("SELECT id FROM staff WHERE status='ACTIVE' ORDER BY staff_no").all().map((r) => r.id);
   else ids = H.internal.teamOf(db, myStaff(db, user));
   const bulk = T.loadDays(db, monthStart(m), monthEnd(m));
-  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
+  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk, until); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
   // best first: fewest absences, then least lateness
   rows.sort((a, b) => a.absent_days - b.absent_days || a.late_min - b.late_min || a.missing_punch - b.missing_punch || a.name.localeCompare(b.name));
   return { month: m, rows };
@@ -798,7 +846,7 @@ function glEntries(ctx) {
 }
 
 module.exports = {
-  computeLine, payMonth, createRun, recalcRun, addItem, addItems, removeItem, stepRun, listPayruns, getPayrun, bankFile, payslip, myPayslips,
+  computeLine, payMonth, createRun, recalcRun, addItem, addItems, removeItem, setLate, stepRun, listPayruns, getPayrun, bankFile, bankTest, payslip, myPayslips,
   askAdvance, startAdvance, listAdvances, payAdvance, pauseAdvance, myAdvances,
   gratuity, eosbReport, settlementPreview, createSettlement, listSettlements, stepSettlement,
   askLetter, issueLetter, getLetter, myLetters, LETTER_KINDS,

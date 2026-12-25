@@ -130,7 +130,7 @@ export default function BankImport() {
             {BK_MODE_FIELDS[mode].map((k) => (
               <Choose key={k} label={t(BK_FIELD_LABEL[k])} required={need(k)} value={has(k) ? String(map[k]) : ''} onChange={set((v: string) => setMap((o) => ({ ...o, [k]: v === '' ? '' : Number(v) })))} options={colOpts} />
             ))}
-            {sh.truncated ? <Note tone="warn">{t('The sheet is very long; only the first 5,000 rows were read.')}</Note> : null}
+            {sh.truncated ? <Note tone="warn">{t('The sheet is very long; only the first 10,000 rows were read.')}</Note> : null}
             <ScrollView horizontal style={{ borderWidth: 1, borderColor: color.line, borderRadius: 8 }}>
               <View style={{ padding: space.sm, gap: 2 }}>
                 {sh.rows.slice(0, 12).map((row, i) => (
