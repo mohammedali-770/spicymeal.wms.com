@@ -478,3 +478,18 @@ H('tasks', 'DRIVER', {
     ['Only the warehouse manager can give or cancel tasks; they see when you finished each one and your note.', 'مدير المستودع فقط يستطيع إسناد المهام أو إلغاءها؛ ويرى متى أنهيت كل مهمة وملاحظتك.'],
   ],
 });
+
+// ───────────────────────── Complaints (the branch's own) ─────────────────────────
+H('complaints', 'BRANCH', {
+  title: ['Complaints', 'الشكاوى'],
+  what: ['What customers complained about in your branch, who is settling each complaint and by when, and what the customer was given.', 'ما اشتكى منه العملاء في فرعك، ومن يسوّي كل شكوى ومتى، وما قُدِّم للعميل.'],
+  steps: [
+    ['Read the tiles: **Complaints to settle** and **Past the deadline**.', 'اقرأ البطاقات: **شكاوى بانتظار التسوية** و**تجاوزت الموعد النهائي**.'],
+    ['Read each complaint. **Follow-up** shows its deadline, the person responsible, the order and what the customer was given.', 'اقرأ كل شكوى. تعرض **المتابعة** الموعد النهائي والمسؤول والطلب وما قُدِّم للعميل.'],
+    ['Press **Write our answer** and write what happened from the branch’s side. The person responsible is told.', 'اضغط **اكتب جوابنا** واكتب ما حدث من جهة الفرع. يُبلَّغ المسؤول بذلك.'],
+  ],
+  tips: [
+    ['You can change your answer until the complaint is settled. A settled complaint stays in the list for 90 days.', 'يمكنك تعديل جوابك إلى أن تُسوّى الشكوى. تبقى الشكوى بعد تسويتها في القائمة 90 يومًا.'],
+    ['Each complaint the branch was at fault for takes 2 points off the branch score, 10 at most.', 'كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفرع، وبحد أقصى 10 نقاط.'],
+  ],
+});

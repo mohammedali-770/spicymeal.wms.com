@@ -473,6 +473,7 @@ H("scorecard", "ACCOUNTANT CFO ADMIN", {
   tips: [
     ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference and no stock count in 30 days. Rejected orders do not lower the score.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا. والطلبات المرفوضة لا تخفض الدرجة."],
     ["A branch also loses up to 15 points when it used more than 10% above what its sales explain, between its stock counts at the start and at the end of the period. **Stock use vs expected** shows the percentage; it shows — until the branch has two counts, a linked till and a menu recipe for at least 90% of the portions sold.","ويخسر الفرع أيضًا حتى 15 نقطة إذا زاد استهلاكه أكثر من 10% عما تفسره مبيعاته بين جرد بداية الفترة وجرد نهايتها. ويعرض **الاستهلاك مقارنة بالمتوقع** النسبة، ويظهر — حتى يكون للفرع جردان وجهاز بيع مرتبط ووصفة لـ 90% على الأقل من الحصص المباعة."],
+    ["A branch also loses 2 points for each customer complaint it was at fault for, 10 at most. Marketing decides the fault when it settles the complaint.","يخسر الفرع أيضًا نقطتين عن كل شكوى عميل كان الفرع سببًا فيها، وبحد أقصى 10 نقاط. يحدّد التسويق هل كان الفرع هو السبب عند تسوية الشكوى."],
     ["Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.","بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها."]
   ],
 });

@@ -665,3 +665,8 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .so-mode > span { display: flex; flex-direction: column; gap: 2px; }
 .so-mode input { margin-top: 4px; }
+/* Marketing, short links (public/instagram.js) */
+.lk-to { display: inline-block; max-width: 200px; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lk-qr img { width: 100%; max-width: 280px; border-radius: var(--r-sm); image-rendering: pixelated; }
+.lk-qr b { overflow-wrap: anywhere; }

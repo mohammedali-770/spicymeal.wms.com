@@ -249,3 +249,12 @@ test('alerts: when only single items stand out, the figures are of those items',
   assert.deepEqual([a.observed.value, a.expected.value, a.variance.abs, a.variance.pct], [7000, 5000, 2000, 40]);
   assert.equal(a.facts.length, 2);
 });
+
+test('Branch Scorecard: stock use and complaints each take their own points, together', () => {
+  const x = useCase();
+  const c = x.db.prepare("INSERT INTO ig_comments (comment_text, comment_day, channel, topic, branch_id, created_at) VALUES ('TEST cold meal', ?, 'GOOGLE', 'QUALITY', ?, '2026-12-01T01:00:00Z')").run(x.D, x.b1.id).lastInsertRowid;
+  x.db.prepare("INSERT INTO complaint_cases (comment_id, fault, created_at, updated_at) VALUES (?, 'BRANCH', '2026-12-01T01:00:00Z', '2026-12-01T01:00:00Z')").run(c);
+  const me = score(x).branches.find((b) => b.branch_id === x.b1.id);
+  assert.deepEqual([me.lost.stock_use, me.lost.complaints], [5, 2]);
+  assert.equal(me.score, 100 - Object.values(me.lost).reduce((a, n) => a + n, 0));
+});
