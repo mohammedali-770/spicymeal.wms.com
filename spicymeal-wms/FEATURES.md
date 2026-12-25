@@ -662,7 +662,7 @@ Marketing → Menu Screens.
   If LazyWait ends the sign-in, the administrator gets a notice at once, the screens say so, and the administrator connects again. If
   LazyWait stays connected but two hourly readings fail one after the other, the administrator is told once. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
-- **Screens:** Overview, Sales, Branches, Products, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+- **Screens:** Overview, Sales, Branches, Products, Menu profit, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
@@ -679,6 +679,14 @@ Marketing → Menu Screens.
   out by the ERP from the orders it already keeps; nothing more is read from LazyWait for it. Two alerts: more zero-total
   orders than usual at a branch, and most of a branch's cancelled, refunded and zero-total orders on one user (the alert
   does not name the user).
+- **Menu profit:** what each menu item and size leaves after its ingredients (menu recipe × cost prices, as on the period's last
+  day, or the first one entered after it) and Locate's commission (the share its saved invoices took, or the agreed deal; only on Locate's own orders). A map puts the
+  items in four groups with what to do about each: popular and profitable, profitable but sells little, popular with low profit, and
+  neither. An item is compared with its own category, or with the whole menu when fewer than 3 items of its category have a result;
+  popular is at least 70% of the average number of portions, profitable at least the average profit per portion and
+  not a loss. Menu items without
+  a recipe or with a stock item without a cost price are listed apart, best sellers first. Salaries, rent, the ingredients of
+  add-ons, Locate's other charges and other delivery apps' commission are not taken off.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
