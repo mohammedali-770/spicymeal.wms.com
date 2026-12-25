@@ -314,6 +314,7 @@ H("supplier", "FACTORY", {
     ["On each line, pick the item and enter the **Quantity received**; **Unit price SAR**, **Expiry date** and **Weight kg** are optional.","في كل بند اختر الصنف وأدخل **الكمية المستلمة**؛ و**سعر الوحدة (ريال)** و**تاريخ الانتهاء** و**الوزن كجم** اختيارية.","#rl"],
     ["**+ Add line** (or Enter in a quantity box) adds an item; **Remove** deletes one.","**+ إضافة بند** (أو Enter في خانة الكمية) يضيف صنفًا؛ و**إزالة** تحذفه.","#addl"],
     ["Add a **Note (optional)** if needed.","أضف **ملاحظة (اختياري)** عند الحاجة.","#rnote"],
+    ["Write **Why is there no purchase order?** It is required, and the CFO is told.","اكتب **لماذا لا يوجد أمر شراء؟** وهو مطلوب، ويُبلَّغ به المدير المالي.","#rwhy"],
     ["Tap **Confirm receipt**, check, then **Confirm & add to stock**.","اضغط **تأكيد الاستلام**، وراجع، ثم **تأكيد وإضافة للمخزون**.","#rsave"],
     ["The list below shows recent purchases and who recorded them.","تعرض القائمة في الأسفل المشتريات الأخيرة ومن سجّلها."]
   ],
@@ -331,6 +332,7 @@ H("supplier", "WAREHOUSE_MANAGER", {
     ["On each line, pick the item and enter the **Quantity received**; **Unit price SAR** and **Expiry date** are optional.","في كل بند اختر الصنف وأدخل **الكمية المستلمة**؛ و**سعر الوحدة (ريال)** و**تاريخ الانتهاء** اختياريان.","#rl"],
     ["**+ Add line** (or Enter in a quantity box) adds an item; **Remove** deletes one.","**+ إضافة بند** (أو Enter في خانة الكمية) يضيف صنفًا؛ و**إزالة** تحذفه.","#addl"],
     ["Add a **Note (optional)** if needed.","أضف **ملاحظة (اختياري)** عند الحاجة.","#rnote"],
+    ["Write **Why is there no purchase order?** It is required, and the CFO is told.","اكتب **لماذا لا يوجد أمر شراء؟** وهو مطلوب، ويُبلَّغ به المدير المالي.","#rwhy"],
     ["Tap **Confirm receipt**, check, then **Confirm & add to stock**.","اضغط **تأكيد الاستلام**، وراجع، ثم **تأكيد وإضافة للمخزون**.","#rsave"],
     ["**Recent receipts** below shows what was recorded and by whom.","**الاستلامات الأخيرة** في الأسفل تعرض ما سُجّل ومن سجّله."]
   ],

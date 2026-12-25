@@ -375,7 +375,7 @@ H('periods', 'ACCOUNTANT', {
     ['Look at the last 12 months and their **Before closing** warnings, or **All clear**.', 'راجع آخر 12 شهرًا وتنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**.'],
     ['Clear the open items first: orders not accepted or received, and invoices not checked.', 'أنهِ البنود المفتوحة أولًا: الطلبات غير المقبولة أو غير المستلمة، والفواتير غير المُدققة.'],
     ['Press **Close month** and confirm.', 'اضغط **إقفال الشهر** وأكّد.'],
-    ['To fix something in a closed month, press **Reopen** and write the reason.', 'لتصحيح شيء في شهر مُقفل، اضغط **إعادة فتح** واكتب السبب.'],
+    ['To fix something in a closed month, press **Ask to reopen** and write the reason. The CFO approves or refuses.', 'لتصحيح شيء في شهر مُقفل، اضغط **طلب إعادة الفتح** واكتب السبب، ويوافق المدير المالي أو يرفض.'],
   ],
   tips: [
     ['A closed month blocks orders, receipts, counts, production, prices and costs dated in it.', 'الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه.'],
@@ -385,11 +385,12 @@ H('periods', 'ACCOUNTANT', {
 
 H('periods', 'CFO', {
   title: ['Month-End', 'إقفال الشهر'],
-  what: ['See which months are closed and what is still open. Only the accountant closes or reopens a month.', 'اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب وحده يقفل الشهر أو يعيد فتحه.'],
+  what: ['See which months are closed and what is still open. The accountant closes a month; reopening one needs your approval.', 'اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب يقفل الشهر، وإعادة فتحه تحتاج موافقتك.'],
   steps: [
     ['Look at the last 12 months and whether each is closed.', 'راجع آخر 12 شهرًا وهل كل منها مُقفل.'],
     ['Read the **Before closing** warnings, or **All clear**.', 'اقرأ تنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**.'],
     ['Ask the accountant to clear open items before the month is closed.', 'اطلب من المحاسب إنهاء البنود المفتوحة قبل إقفال الشهر.'],
+    ['When the accountant asks to reopen a month, read the reason and press **Reopen the month** or **Refuse** (with a reason).', 'عندما يطلب المحاسب إعادة فتح شهر، اقرأ السبب واضغط **إعادة فتح الشهر** أو **رفض** (مع ذكر السبب).'],
   ],
   tips: [
     ['A closed month blocks orders, receipts, counts, production, prices and costs dated in it.', 'الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه.'],

@@ -217,6 +217,19 @@ CREATE TABLE IF NOT EXISTS periods (
   unlocked_at TEXT,
   unlock_reason TEXT
 );
+-- Reopening a closed month: the accountant asks with a reason, the CFO approves (which reopens it) or refuses.
+CREATE TABLE IF NOT EXISTS period_reopen_requests (
+  id INTEGER PRIMARY KEY,
+  month TEXT NOT NULL,                  -- YYYY-MM
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REFUSED','WITHDRAWN')),
+  asked_by INTEGER NOT NULL REFERENCES users(id),
+  asked_at TEXT NOT NULL,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decision_note TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_period_reopen ON period_reopen_requests(month) WHERE status='PENDING';
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,
@@ -2968,7 +2981,8 @@ const LATE_COLUMNS = {
    
     'whatsapp TEXT'],   // the number quotation requests go to, as 9665XXXXXXXX
   supplier_receipts: ['invoice_no TEXT', 'matched_at TEXT', 'matched_by INTEGER REFERENCES users(id)', 'match_note TEXT', 'po_id INTEGER REFERENCES purchase_orders(id)',
-    'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],   // entered by mistake: kept, but counted nowhere
+    'cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT',   // entered by mistake: kept, but counted nowhere
+    'no_po_reason TEXT'],   // why the goods were received without a purchase order
   supplier_receipt_items: ['unit_cost_h INTEGER', 'weight_g INTEGER'],   // weight in grams, optional (stock stays in units)
   production_lines: ['weight_g INTEGER'],
   production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],

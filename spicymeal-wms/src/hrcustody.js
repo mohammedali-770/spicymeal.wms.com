@@ -1,6 +1,7 @@
 'use strict';
 // Cashier custody: the change money each cashier carries. HR records it when it is given at signing and when it comes
 // back on leaving. It is not sales cash, so it is not part of closings or cash collection, and it is not taken from pay.
+// In the books it is cash held by staff: given from head office cash on the day it is given, back into it when returned.
 const S = require('./services');
 const H = require('./hr');
 const { AppError, bad, notFound, conflict, id, audit, now, today } = S;
@@ -79,4 +80,13 @@ function listCustody(db, user) {
 const leftHolding = (db) => db.prepare(`SELECT COUNT(*) n FROM (SELECT c.staff_id FROM hr_custody c JOIN staff s ON s.id=c.staff_id WHERE s.status='LEFT' AND c.cancelled_at IS NULL
   GROUP BY c.staff_id HAVING SUM(CASE WHEN c.kind='GIVEN' THEN c.amount_h ELSE -c.amount_h END) > 0) x`).get().n;
 
-module.exports = { addCustody, cancelCustody, listCustody, custodyOf, heldOf, leftHolding };
+// Each custody record is one entry: money moves between head office cash and "cash held by cashiers". A cancelled record books nothing.
+function glEntries(ctx) {
+  for (const c of ctx.db.prepare('SELECT c.id, c.kind, c.amount_h, c.day, s.name FROM hr_custody c JOIN staff s ON s.id=c.staff_id WHERE c.cancelled_at IS NULL').all()) {
+    const given = c.kind === 'GIVEN';
+    ctx.add({ source: `HC:${c.id}`, date: c.day, ref: `Custody #${c.id}`, memo: `Change money ${given ? 'given to' : 'returned by'} ${c.name}`,
+      lines: [{ a: ctx.acc('CASH_STAFF'), v: given ? c.amount_h : -c.amount_h }, { a: ctx.acc('CASH_HQ'), v: given ? -c.amount_h : c.amount_h }] });
+  }
+}
+
+module.exports = { addCustody, cancelCustody, listCustody, custodyOf, heldOf, leftHolding, glEntries };

@@ -364,7 +364,8 @@ export const pct1 = (x: number) => `${(100 * x).toFixed(1)}%`;
 export const chg = (c: number | null) => (c == null ? '' : `${c > 0 ? '+' : ''}${(100 * c).toFixed(0)}%`);
 
 export interface Period { month: string; future: boolean; current: boolean; locked: boolean; open_orders: number; not_received: number; unchecked_invoices: number;
-  locked_at: string | null; locked_by_name: string | null; unlocked_at: string | null; unlocked_by_name: string | null; unlock_reason: string | null }
+  locked_at: string | null; locked_by_name: string | null; unlocked_at: string | null; unlocked_by_name: string | null; unlock_reason: string | null;
+  reopen?: { id: number; status: 'PENDING' | 'REFUSED'; reason: string; asked_at: string; asked_by_name: string; decided_at: string | null; decided_by_name: string | null; decision_note: string | null } | null }
 // what is still open in a month before closing it
 export const periodWarnings = (p: Period): [string, number][] =>
   ([['{n} order(s) not accepted', p.open_orders], ['{n} order(s) not received', p.not_received], ['{n} invoice(s) not checked', p.unchecked_invoices]] as [string, number][]).filter(([, n]) => n);
