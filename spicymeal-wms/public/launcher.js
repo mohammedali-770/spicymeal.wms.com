@@ -70,7 +70,7 @@ function hiddenPath(me, path, page, table) {
 
 /** Administration → Applications: which applications the others see. */
 async function AdminApps(main) {
-  const people = Object.keys(NAV).filter((r) => r !== 'ADMIN' && r !== 'SCREEN');
+  const people = Object.keys(NAV).filter((r) => r !== 'ADMIN' && r !== 'SCREEN' && r !== 'GENERAL_MANAGER');
   const uses = new Map(); // application → the roles that have at least one of its screens
   for (const role of people) for (const warehouse_code of role === 'WAREHOUSE_MANAGER' ? ['WH', 'FAC'] : [null]) {
     for (const [h] of navAll({ role, warehouse_code, staff_id: 1, team_size: 0 })) { const id = appIdOf(h); if (!uses.has(id)) uses.set(id, new Set()); uses.get(id).add(role); }

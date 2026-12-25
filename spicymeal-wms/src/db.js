@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN','CALL_CENTER')),
+  role TEXT NOT NULL CHECK (role IN ('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN','CALL_CENTER','GENERAL_MANAGER')),
   branch_id INTEGER REFERENCES branches(id),
   active INTEGER NOT NULL DEFAULT 1,
   warehouse_id INTEGER REFERENCES warehouses(id),
@@ -366,6 +366,21 @@ CREATE TABLE IF NOT EXISTS maint_job_notes (
   at TEXT NOT NULL,
   note TEXT NOT NULL
 );
+-- Photos and videos of the problem or the repair (src/maintmedia.js), kept in parts of at most 3 MB in the file store.
+CREATE TABLE IF NOT EXISTS maint_media (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES maint_jobs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('IMAGE','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size > 0),
+  parts INTEGER NOT NULL CHECK (parts > 0),
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  file_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_maint_media_job ON maint_media(job_id);
 -- Where a vehicle or piece of equipment has been and what state it was in: added, moved, status changed. Never changed or deleted.
 CREATE TABLE IF NOT EXISTS maint_asset_log (
   id INTEGER PRIMARY KEY,
@@ -1263,6 +1278,18 @@ CREATE TABLE IF NOT EXISTS user_contact (
   wa_on INTEGER NOT NULL DEFAULT 0,
   wa_kinds TEXT,
   updated_at TEXT
+);
+-- Payment reminders that went out (src/payremind.js): one row per item and step (in the system, e-mail, escalation).
+CREATE TABLE IF NOT EXISTS pay_reminder_log (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('DUE','REQUEST')),
+  ref_id INTEGER NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('APP','EMAIL','ESCALATE')),
+  sent_at TEXT NOT NULL,
+  to_users TEXT,
+  emails TEXT,
+  note TEXT,
+  UNIQUE (kind, ref_id, stage)
 );
 CREATE TABLE IF NOT EXISTS wa_outbox (
   id INTEGER PRIMARY KEY,
@@ -3051,6 +3078,7 @@ const LATE_COLUMNS = {
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
+  user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
 };
 function ensureLateColumns(db) {
@@ -3062,10 +3090,10 @@ function ensureLateColumns(db) {
   return changed;
 }
 
-// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector, marketing, GR (government relations), the menu screens (SCREEN) and the call centre (CALL_CENTER): the users CHECK constraint needs a rebuild; ids kept.
-const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN','CALL_CENTER')";
+// v3 → v4 (CFO), v4 → v5 (maintenance roles), v5 → v6 (ADMIN), HR (HR_MANAGER, EMPLOYEE), then the cash collector, marketing, GR (government relations), the menu screens (SCREEN), the call centre (CALL_CENTER) and the look-only General Manager: the users CHECK constraint needs a rebuild; ids kept.
+const ALL_ROLES = "('BRANCH','WAREHOUSE_MANAGER','ACCOUNTANT','DRIVER','CFO','MAINT_SUPERVISOR','TECHNICIAN','ADMIN','HR_MANAGER','EMPLOYEE','CASH_COLLECTOR','MARKETING','GR_OFFICER','SCREEN','CALL_CENTER','GENERAL_MANAGER')";
 const USER_COLS = ['id', 'name', 'email', 'password_hash', 'role', 'branch_id', 'active', 'warehouse_id', 'driver_id', 'must_change_password', 'login_failures', 'login_failed_since', 'locked_until'];
-const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'") && sql.includes("'GR_OFFICER'") && sql.includes("'SCREEN'") && sql.includes("'CALL_CENTER'");
+const HAS_ALL_ROLES = (sql) => sql.includes("'EMPLOYEE'") && sql.includes("'MARKETING'") && sql.includes("'GR_OFFICER'") && sql.includes("'SCREEN'") && sql.includes("'CALL_CENTER'") && sql.includes("'GENERAL_MANAGER'");
 function migrateUserRoles(db) {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql;
   if (HAS_ALL_ROLES(usersSql)) return;

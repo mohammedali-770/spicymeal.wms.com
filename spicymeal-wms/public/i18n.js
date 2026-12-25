@@ -487,6 +487,30 @@ const AR = {
   // ── Menu screens (menuscreens.js, screen.js and src/menuscreens.js) ──
   'Menu Screens': 'شاشات القائمة',
   'Menu screen': 'شاشة قائمة',
+  // the menu screen setup sheet for a branch (Marketing → Menu Screens → Add screens)
+  'For the branch (print this sheet and keep it by the TV)': 'للفرع (اطبع هذه الورقة واحتفظ بها عند التلفزيون)',
+  "Open the TV's internet browser and go to": 'افتح متصفح الإنترنت في التلفزيون وادخل إلى',
+  'Sign in with the username and password of this screen. Tick "stay signed in" if the browser asks.': 'سجّل الدخول باسم المستخدم وكلمة المرور الخاصين بهذه الشاشة. اختر «ابقَ مسجلاً» إن سأل المتصفح.',
+  'Press any button on the remote once: the menu fills the whole screen. Leave the TV on this page.': 'اضغط أي زر في جهاز التحكم مرة واحدة: تملأ القائمة الشاشة كلها. اترك التلفزيون على هذه الصفحة.',
+  'If the TV shows the sign-in page again, sign in with the same login. If it asks for a password you do not have, call marketing.': 'إذا ظهرت صفحة تسجيل الدخول من جديد سجّل الدخول بالبيانات نفسها. وإذا طُلبت كلمة مرور لا تملكها فاتصل بالتسويق.',
+  // payment reminders in three steps (src/payremind.js)
+  'These reminders show on the Due Payments screen and under the bell.': 'تظهر هذه التذكيرات في شاشة الدفعات المستحقة وتحت الجرس.',
+  'When a payment stays unpaid': 'عندما تبقى دفعة دون سداد',
+  'A due payment that is not paid, or a payment request waiting for the CFO, is first shown in the system. If nothing happens, an e-mail follows, and after that it goes up to the administrator and the General Manager, in the system and by e-mail.': 'الدفعة المستحقة غير المسددة أو طلب الدفع المنتظر عند المدير المالي يظهر أولاً داخل النظام. إن لم يحدث شيء يتبعه بريد إلكتروني، وبعد ذلك يُرفع الأمر إلى مدير النظام والمدير العام داخل النظام وبالبريد.',
+  'Send an e-mail after (hours)': 'إرسال بريد إلكتروني بعد (ساعات)', 'Escalate after (hours in all)': 'التصعيد بعد (إجمالي الساعات)',
+  'Send the e-mails from': 'إرسال البريد من', '— no mailbox: nothing is e-mailed —': '— بلا صندوق بريد: لا يُرسل شيء —',
+  'Set up a shared mailbox first (Email → Settings), then choose it here.': 'أنشئ صندوق بريد مشتركاً أولاً (البريد الإلكتروني ← الإعدادات) ثم اختره هنا.',
+  'Address of the system in the e-mails (optional)': 'عنوان النظام في رسائل البريد (اختياري)',
+  'Each person enters the e-mail address that receives these under My notifications. The e-mail goes to the accountants and the CFO; the escalation to the administrator, the General Manager and the CFO.': 'يُدخل كل شخص بريده الإلكتروني الذي تصله هذه الرسائل في «إشعاراتي». يصل البريد إلى المحاسبين والمدير المالي، والتصعيد إلى مدير النظام والمدير العام والمدير المالي.',
+  'E-mail': 'البريد الإلكتروني', 'My e-mail address': 'بريدي الإلكتروني',
+  'Payment reminders that stay unanswered are e-mailed here (to accountants and the CFO after a day, to the administrator and the General Manager after two). Nothing else is sent to this address.': 'تُرسل إلى هذا العنوان تذكيرات الدفع التي لم يُستجب لها (إلى المحاسبين والمدير المالي بعد يوم، وإلى مدير النظام والمدير العام بعد يومين). لا يُرسل إليه شيء آخر.',
+  'Payments waiting too long': 'دفعات انتظرت طويلاً', 'Escalation must come after the e-mail': 'يجب أن يأتي التصعيد بعد البريد الإلكتروني',
+  'Choose a shared mailbox': 'اختر صندوق بريد مشتركاً', 'The e-mail address does not look right': 'البريد الإلكتروني لا يبدو صحيحاً', 'The e-mail address is too long': 'البريد الإلكتروني طويل جداً',
+  'The system address must look like https://erp.example.com': 'يجب أن يكون عنوان النظام على شكل https://erp.example.com',
+  'Nobody to send to': 'لا يوجد من يُرسل إليه', 'The shared mailbox for system e-mails was not found': 'لم يُعثر على صندوق البريد المشترك لرسائل النظام',
+  // the look-only General Manager login
+  'General Manager': 'المدير العام', 'General Manager (looks only)': 'المدير العام (يطّلع فقط)', 'Look only': 'اطّلاع فقط',
+  'The General Manager login can only look; nothing can be changed from it': 'دخول المدير العام للاطّلاع فقط؛ لا يمكن تغيير أي شيء منه',
   'Playlists': 'قوائم العرض',
   'Pictures & videos': 'الصور والفيديوهات',
   'Not turned': 'غير مُدارة',
@@ -635,6 +659,20 @@ const AR = {
   'Only the maintenance supervisor or the GR officer can do this': 'هذا الإجراء لمشرف الصيانة أو موظف العلاقات الحكومية فقط', 'Add the new document to the employee file.': 'أضف الوثيقة الجديدة إلى ملف الموظف.',
   'A GR task is already open for this document': 'توجد مهمة مفتوحة بالفعل لهذه الوثيقة',
   // ── Equipment register and Asset Register ──
+  // photos and videos on a maintenance request (mediaPicker in maintenance.js, src/maintmedia.js)
+  'Photos and video (optional)': 'صور وفيديو (اختياري)', 'Photos and video': 'الصور والفيديو', 'Add photos': 'إضافة صور', 'Add a video': 'إضافة فيديو', 'Sending': 'جارٍ الإرسال',
+  'Up to 8 photos and 3 videos. Keep a video under half a minute.': 'حتى 8 صور و3 مقاطع فيديو. اجعل الفيديو أقل من نصف دقيقة.',
+  'Play the video': 'تشغيل الفيديو', 'Remove this video?': 'حذف هذا الفيديو؟', 'Remove this photo?': 'حذف هذه الصورة؟', 'Save the video': 'حفظ الفيديو',
+  'This browser cannot play the video.': 'لا يمكن لهذا المتصفح تشغيل الفيديو.', 'The video could not be loaded': 'تعذّر تحميل الفيديو',
+  'This kind of video cannot be sent. Record it with the phone camera.': 'لا يمكن إرسال هذا النوع من الفيديو. صوّره بكاميرا الجوال.',
+  'The video is too large (at most 60 MB). Record a shorter one: half a minute is enough.': 'الفيديو كبير جدًا (الحد 60 ميجابايت). صوّر مقطعًا أقصر: نصف دقيقة تكفي.',
+  'The photo is too large (at most 8 MB)': 'الصورة كبيرة جدًا (الحد 8 ميجابايت)', 'Only photos and videos can be added': 'يمكن إضافة الصور والفيديو فقط',
+  'A job can have at most 3 videos': 'يمكن إضافة 3 مقاطع فيديو كحد أقصى للعمل', 'A job can have at most 8 photos': 'يمكن إضافة 8 صور كحد أقصى للعمل',
+  'Photos and videos cannot be added to this job': 'لا يمكن إضافة صور أو فيديو إلى هذا العمل', 'That file is not a video': 'هذا الملف ليس فيديو',
+  'Only the person who added it or the maintenance supervisor can remove it': 'يمكن لمن أضافه أو لمشرف الصيانة فقط حذفه',
+  'The request was sent, but a photo or video did not arrive. Add it again on the job.': 'أُرسل الطلب، لكن صورة أو فيديو لم يصل. أضفه من جديد في صفحة العمل.',
+  'The report was sent, but a photo or video did not arrive.': 'أُرسل البلاغ، لكن صورة أو فيديو لم يصل.',
+  'photo added': 'أُضيفت صورة', 'video added': 'أُضيف فيديو', 'photo removed': 'حُذفت صورة', 'video removed': 'حُذف فيديو',
   // voice note on a maintenance request (voiceRecorder in maintenance.js)
   'Say what is wrong': 'قل ما المشكلة', 'Or type it': 'أو اكتبها', 'Or type a short description': 'أو اكتب وصفًا مختصرًا', 'Record a voice note': 'سجّل رسالة صوتية',
   'Up to 2 minutes, in any language': 'حتى دقيقتين، بأي لغة', 'Recording… speak now': 'جارٍ التسجيل… تكلّم الآن', 'Delete and record again': 'احذف وسجّل مرة أخرى',
@@ -7101,6 +7139,8 @@ const AR = {
 const CR_VERB = { 'adjust the amount of': 'تعديل مبلغ', 'reverse a payment on': 'عكس دفعة على', cancel: 'إلغاء', 'change the details of': 'تغيير بيانات',
   'switch off': 'إيقاف', 'switch on again': 'إعادة تشغيل', 'change the cost-center split of': 'تغيير توزيع مراكز التكلفة لـ', 'add the new recurring payment': 'إضافة الدفعة المتكررة الجديدة' };
 const CR_VERB_RE = '(adjust the amount of|reverse a payment on|cancel|change the details of|switch off|switch on again|change the cost-center split of|add the new recurring payment)';
+// Lines of the change records (filled by i18n-audit.js). Read whole, before anything splits a line at a dash or a full stop.
+const AUDIT_RULES = [];
 const AR_RULES = [
   // Fix First (the home page)
   [/^and (\d+) more$/, (m) => `و${m[1]} غيرها`],
@@ -7546,6 +7586,7 @@ function look(k) {
   const nums = [];
   const tpl = k.replace(/\d+(?:[.,]\d+)*/g, (m) => { nums.push(m); return '{n}'; });
   if (nums.length && Object.prototype.hasOwnProperty.call(AR, tpl)) { let i = 0; return AR[tpl].replace(/\{n\}/g, () => nums[i++] ?? ''); }
+  for (const [re, fn] of AUDIT_RULES) { const m = k.match(re); if (m) return fn(m); }
   // "A — B" where both halves are known: before the rules, so a rule that cuts at a full stop cannot split B in two
   for (const sep of [' — ', ' · ']) {
     if (!k.includes(sep)) continue;

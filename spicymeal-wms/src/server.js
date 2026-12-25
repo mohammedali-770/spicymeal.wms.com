@@ -27,6 +27,8 @@ const CA = require('./calendar');
 const WA = require('./whatsapp');
 const DB = require('./dashboard');
 const M = require('./maintenance');
+const MM = require('./maintmedia');
+const PRM = require('./payremind');
 const AS = require('./assets');
 const AD = require('./admin');
 const P = require('./purchasing');
@@ -133,7 +135,7 @@ const EMPLOYEE_SESSION_HOURS = 30 * 24;
 // A menu screen (a TV in a branch) signs in once and plays for a year; marketing gives it a new password to sign it out.
 const SCREEN_SESSION_HOURS = 365 * 24;
 const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
-const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN';
+const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN', GM = 'GENERAL_MANAGER';
 
 // ───── tiny router ─────
 const routes = [];
@@ -149,6 +151,16 @@ const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT
 const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 // A menu screen login only plays: it reaches its own routes (those that name SCREEN) and these, nothing open to "everyone".
 const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/logout']);
+// The General Manager login only looks. It may read what the head office reads (anything open to everyone, the
+// administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
+// nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
+const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
+const GM_HIDDEN = new Set(['/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
+const GM_READS = [ADM, CFO, ACC];
+const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
+const GM_OWN = (pattern) => pattern === '/api/me' || pattern.startsWith('/api/me/') || pattern.startsWith('/api/mail/');
+const GM_REFUSED = 'The General Manager login can only look; nothing can be changed from it';
 
 // Public
 // Behind a reverse proxy (TRUST_PROXY=1) the visitor's address is the last X-Forwarded-For entry: the one our proxy
@@ -1489,6 +1501,11 @@ route('GET', '/api/maint/home', SEE, ({ db, user }) => M.supervisorHome(db, user
 route('GET', '/api/maint/jobs', ANY, ({ db, user, query }) => M.listJobs(db, user, query));
 route('POST', '/api/maint/jobs', REQ, ({ db, user, body }) => M.createJob(db, user, body), { maxBody: 3e6 });   // with a voice note
 route('GET', '/api/maint/jobs/:id/voice', ANY, ({ db, user, params }) => M.getVoice(db, user, params.id));
+// photos and videos: also open to an employee for the problem they reported from a label (checked in maintmedia.js)
+route('POST', '/api/maint/jobs/:id/media', EVERYONE, ({ db, user, params, body }) => MM.start(db, user, params.id, body));
+route('POST', '/api/maint/media/:id/parts/:n', EVERYONE, ({ db, user, params, body }) => MM.addPart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
+route('GET', '/api/maint/media/:id/:n', EVERYONE, ({ db, user, params }) => MM.getPart(db, user, params.id, params.n));
+route('POST', '/api/maint/media/:id/remove', EVERYONE, ({ db, user, params }) => MM.remove(db, user, params.id));
 route('GET', '/api/maint/jobs/:id', ANY, ({ db, user, params }) => M.getJob(db, user, params.id));
 route('PUT', '/api/maint/jobs/:id', [SUP], ({ db, user, params, body }) => M.updateJob(db, user, params.id, body));
 route('POST', '/api/maint/jobs/:id/note', [BR, MGR, DRV, SUP, TEC], ({ db, user, params, body }) => M.addNote(db, user, params.id, body));
@@ -1697,7 +1714,7 @@ function createServer({ dbFile, timers = true }) {
   const briefTick = async () => { try { return await AIB.runDue(db); } catch (e) { console.error('Daily brief check failed:', e.message); return null; } };
   if (timers) {
     tick();
-    const timer = setInterval(() => { tick(); changes += 1; briefTick(); }, 3600e3);
+    const timer = setInterval(() => { tick(); changes += 1; briefTick(); PRM.run(db).catch((e) => console.error('Payment reminders failed:', e.message)); }, 3600e3);
     timer.unref();
     const minuteTimer = setInterval(minute, 60e3);
     minuteTimer.unref();
@@ -1707,7 +1724,11 @@ function createServer({ dbFile, timers = true }) {
     const secret = process.env.CRON_SECRET;
     const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!secret || given.length !== secret.length || !require('node:crypto').timingSafeEqual(Buffer.from(given), Buffer.from(secret))) throw new S.AppError(401, 'Not allowed');
-    if (params.job === 'hourly') { tick(); changes += 1; if (await briefTick()) changes += 1; return { ok: true, job: 'hourly' }; }
+    if (params.job === 'hourly') {
+      tick(); changes += 1; if (await briefTick()) changes += 1;
+      try { const r = await PRM.run(db); if (r.app || r.escalate) changes += 1; } catch (e) { console.error('Payment reminders failed:', e.message); }
+      return { ok: true, job: 'hourly' };
+    }
     if (params.job === 'minute') { await minute(); return { ok: true, job: 'minute' }; }
     throw new S.AppError(404, 'Not found');
   });
@@ -1802,9 +1823,12 @@ function createServer({ dbFile, timers = true }) {
         viewed = VA.viewedBy(db, s);
         if (viewed) { admin = s; s = VA.answerFor(admin, viewed, r); }
         if (viewed && s === admin && r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'Pay and other private parts stay closed while you view the ERP as another user.');
-        if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
+        if (s.role === GM) { if (!gmMay(r)) throw new S.AppError(403, r.method === 'GET' ? 'You do not have access to this' : GM_REFUSED); }
+        else if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
-        user = s;
+        // reading, the General Manager is served what the administrator (or, where only accounts read, the CFO) is served;
+        // e-mail stays its own: only a mailbox shared with it by name or role opens (src/mail.js decides by role)
+        user = s.role === GM && r.method === 'GET' && !GM_OWN(r.pattern) ? { ...s, role: GM_READS.find((x) => r.roles.includes(x)) || ADM, look_only: true } : s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
@@ -1836,7 +1860,7 @@ function createServer({ dbFile, timers = true }) {
   return { server, handler, db, seeded, migrated, jobs: { tick, minute } };
 }
 
-module.exports = { createServer };
+module.exports = { createServer, internal: { routes, gmMay, GM_OWN } };
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);

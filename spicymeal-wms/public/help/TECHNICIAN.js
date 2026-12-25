@@ -110,6 +110,7 @@ H("notifications", "*", {
   steps: [
     ["The WhatsApp card says **Connected** or **Not connected yet**.","بطاقة واتساب تقول **متصل** أو **غير متصل بعد**.","#waf"],
     ["Type **My mobile number**, switch on **Send me notifications on WhatsApp**, tick **What to send**, and press **Save**.","اكتب **رقم جوالي**، وفعّل **أرسل لي الإشعارات على واتساب**، واختر **ما يُرسَل**، ثم اضغط **حفظ**."],
+    ["In **E-mail**, type **My e-mail address** and press **Save**: payment reminders that stay unanswered are e-mailed there (accountants and the CFO after a day, the administrator and the General Manager after two).","في **البريد الإلكتروني** اكتب **بريدي الإلكتروني** واضغط **حفظ**: تُرسل إليه تذكيرات الدفع التي لم يُستجب لها (المحاسبون والمدير المالي بعد يوم، ومدير النظام والمدير العام بعد يومين).","#emf"],
     ["**In the app** lists every notification, newest first; tap one to open it.","**داخل النظام** يعرض كل الإشعارات، الأحدث أولًا؛ اضغط أي إشعار لفتحه.",".nt-list"],
     ["**Mark all as read** clears the count on the bell. The gear button under the bell opens this screen.","**تحديد الكل كمقروء** يمسح العدد على الجرس. وزر الترس في لوحة الجرس يفتح هذه الشاشة.","#allread"]
   ],
@@ -143,6 +144,7 @@ H("_intro", "TECHNICIAN", {
     ["Open a job and read the problem, the place and the notes.","افتح العمل واقرأ المشكلة والمكان والملاحظات."],
     ["Tap **Start work** when you begin.","اضغط **بدء العمل** عندما تبدأ."],
     ["Add a note if you need parts or something is stopping you.","أضف ملاحظة إذا احتجت قطع غيار أو كان هناك ما يعيقك."],
+    ["Add photos or a video of the finished repair under **Photos and video**, so the supervisor can check it.","أضف صورًا أو فيديو للإصلاح بعد انتهائه في **الصور والفيديو** ليدققه المشرف."],
     ["When you finish, tap **Mark as done** and write what you did.","عند الانتهاء اضغط **تحديد كمنجز** واكتب ما قمت به."],
     ["A job the supervisor sends back returns to **In progress**, with the reason in its notes.","العمل الذي يرجعه المشرف يعود إلى **قيد التنفيذ**، ويكون السبب في ملاحظاته."]
   ],

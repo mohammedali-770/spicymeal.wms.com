@@ -745,7 +745,34 @@ const ACTION_NAME = {
   HANDBOOK_SENT: 'Handbook page sent to be published', HANDBOOK_PUBLISHED: 'Handbook page published', HANDBOOK_RETURNED: 'Handbook page sent back', HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
   HANDBOOK_TAKEN_OUT: 'Handbook page taken out', HANDBOOK_PUT_BACK: 'Handbook page put back', WRITE_OFF: 'Write-off',
 };
-const ACTION_LABEL = (a) => ACTION_NAME[a] || a.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+Object.assign(ACTION_NAME, {
+  'sma.': 'Spicy Meal App', HR_LEAVE_TYPE: 'Leave type', HR_LEAVE_OPENING: 'Opening leave balance', HR_HOLIDAY: 'Public holiday', LW_CONNECT: 'LazyWait sign-in started', LW_DISCONNECT: 'LazyWait disconnected', LW_CONNECTED: 'LazyWait connected',
+  SI_ALERT: 'Sales alert follow-up', SI_CUTOFF: 'Business-day cut-off', SI_SYNC: 'LazyWait sync', SOCIAL_CONNECT: 'Customer Inbox sign-in started', SOCIAL_DISCONNECT: 'Customer Inbox disconnected', SOCIAL_CONNECTED: 'Customer Inbox connected',
+  CATEGORIES_IMPORTED: 'Expense categories from a file', RECURRING_IMPORTED: 'Recurring payments from a file', SOCIAL_PAGE: 'Public page', LICENCE_ADD: 'Licence added', LICENCE_EDIT: 'Licence changed', LICENCE_REMOVE: 'Licence taken off the list',
+  AI_SETTINGS_CHANGED: 'AI settings changed', MAINT_ASSET_MOVED: 'Vehicle / equipment moved', MAINT_ASSET_STATUS: 'Vehicle / equipment status', CUSTOMER_RECEIPT_BANKED: 'Receipt matched to the bank', CUSTOMER_RECEIPT_UNBANKED: 'Receipt bank match undone',
+  LW_IMPORTED: 'Till sales brought in', CARD_IMPORTED: 'Card settlements brought in', CASH_RECEIVED: 'Branch cash received', CASH_DEPOSITED: 'Cash deposited', CASH_DEPOSIT_UNDONE: 'Cash deposit undone', CASH_RECEIVED_UNDONE: 'Branch cash receipt undone',
+  CARD_MACHINES: 'Card machines placed', LW_BOOKING: 'Till sales booking', LW_SETTINGS: 'LazyWait settings', RECEIPT_CORRECTED: 'Receipt corrected', RECEIPT_CANCELLED: 'Receipt cancelled', CREATE: 'Campaign built', RELEASE: 'Campaign released', UPDATE: 'Campaign changed',
+  PRODUCTION_CANCELLED: 'Production cancelled', BRANCH_WASTE_CANCELLED: 'Branch waste cancelled', ORDER_CANCELLED: 'Order cancelled', STAFF_ADDED: 'Staff added', HR_LOGIN_LINKED: 'Login linked to employee', HR_LOGIN_UNLINKED: 'Login unlinked', COSTING_CHANGED: 'Costing changed',
+  MKT_OFFER_ADD: 'Offer recorded', DT_IMPORT: 'Delivery drivers brought in', HR_PROFILE: 'Employee file changed', DT_IMPORT_LEGACY: 'Old tracker brought in', TRANSFER_PRICE_CHANGED: 'Transfer price changed', HR_DOCUMENT: 'Employee document',
+  GR_TASK_ADDED: 'GR task added', GR_TASK_UPDATED: 'GR task changed', GR_TASK_DONE: 'GR task done', GR_TASK_CANCELLED: 'GR task cancelled', DT_REBUILD: 'Delivery drivers history rebuilt', MAINT_PARTS: 'Parts taken from stock',
+  GR_FEE_RECORDED: 'Government fee recorded', GR_FEE_POSTED: 'Government fee booked', GR_FEE_CANCELLED: 'Government fee cancelled', PETTY_PHOTO: 'Receipt photo', HR_SALARY: 'Pay set', HR_CUSTODY: 'Cashier custody', HR_SITE: 'Map pin', HR_DEVICE: 'Clock-in phone',
+  IG_POST_ADD: 'Instagram post planned', IG_POST_STATUS: 'Instagram post status', STAFF_LEFT: 'Staff left', IG_COMMENT_STATUS: 'Instagram comment status', IG_CHECK: 'Instagram weekly check', HR_SETTLEMENT: 'Final settlement', HR_REQUEST: 'Employee request',
+  IG_STARTER: 'Instagram starter plan', HR_MONTH_CLOSED: 'Attendance month closed', HR_PAYROLL: 'Payroll', HR_PAY_VIEW: 'Payroll opened', HR_ADVANCE: 'Salary advance', LW_BRANCH: 'LazyWait branch matched', LW_PUSH_KEY: 'LazyWait push key', LOCATE_INVOICE: 'Locate invoice',
+  LW_GROUPS: 'LazyWait names regrouped', LW_CLOSING_REVIEW: 'Till closing reviewed', LOCATE_DEAL: 'Locate deal', LOCATE_DEAL_WITHDRAWN: 'Locate deal withdrawn', LOCATE_FOLLOWUP: 'Locate asked', LOCATE_CANCELLED: 'Locate invoice cancelled', HR_MONTH_REOPENED: 'Attendance month reopened',
+  MAILBOX_ADDED: 'Mailbox added', MAILBOX_CHANGED: 'Mailbox changed', MAILBOX_REMOVED: 'Mailbox disconnected', MAINT_MEDIA_ADDED: 'Job photo or video added', MAINT_MEDIA_REMOVED: 'Job photo or video removed', HR_PHOTO: 'Reference photo', MS_SCREEN_ADD: 'Menu screen added',
+  HR_SETTINGS: 'HR settings', MS_MEDIA_ADD: 'Menu screen file added', 'user.authenticator_on': 'Authenticator set up', MS_PLAYLIST_ADD: 'Menu playlist added', MS_SCREEN_EDIT: 'Menu screen changed', MS_SLOT_ADD: 'Menu screen time slot', MS_SLOT_REMOVE: 'Menu screen time slot',
+  MS_PLAYLIST_EDIT: 'Menu playlist changed', MS_MEDIA_REMOVE: 'Menu screen file removed', 'user.authenticator_reset': 'Authenticator reset', MS_SCREEN_PLAYLIST: 'Menu screens playlist set', MONEY_WORDS: 'Money received words', MONEY_LINE: 'Money received line placed',
+  MONEY_ANB_FEE: 'ANB fee', MONEY_WORDS_REMOVED: 'Money received words removed', MS_SCREEN_PASSWORD: 'Menu screen password', MOYASAR_TRANSFER: 'Moyasar transfer', MOYASAR_INVOICE: 'Moyasar invoice', MOYASAR_CANCELLED: 'Moyasar transfer cancelled',
+  POS_CASHIER_ADD: 'POS cashier added', POS_DISCOUNT_ADD: 'POS discount added', POS_TILL_ADD: 'POS till added', POS_TILL_LINK: 'iPad linked to a till', POS_TILL_CODE: 'Till linking code', POS_TILL_OFF: 'Till switched off', POS_VOID: 'Sale voided', POS_ADDONS_FILL: 'POS add-ons filled',
+  POS_ADDONS_ADD: 'POS add-on group added', POS_ADDONS_EDIT: 'POS add-on group changed', POS_REFUND: 'Sale refunded', POS_CASHIER_PIN: 'Cashier PIN', POS_CASHIER_OFF: 'Cashier switched off', POS_CASHIER_ON: 'Cashier switched on', POS_DISCOUNT_FILL: 'POS discounts filled',
+  POS_ZATCA_SETTINGS: 'ZATCA settings', SUPPLIER_CONTACT: 'Supplier contact', ITEM_SUPPLIERS: 'Item suppliers', POS_ZATCA_ONBOARD: 'ZATCA onboarding', POS_ZATCA_READY: 'ZATCA certificate', QUOTE_REQUESTED: 'Quotation requested', QUOTE_SENT: 'Quotation sent', POS_ZATCA_RETRY: 'ZATCA sent again',
+  QUOTE_PRICED: 'Quotation priced', QUOTE_ORDERED: 'Quotation ordered', QUOTE_CLOSED: 'Quotation closed', SECTION_CAR_SET: 'Usual car for a section', SOCIAL_SETTINGS: 'Customer Inbox settings', SOCIAL_REPLY: 'Customer answered', SOCIAL_HIDE: 'Comment hidden',
+  ASSET_PAID_ELSEWHERE: 'Fixed asset paid elsewhere', SOCIAL_KNOWLEDGE: 'AI knowledge', SOCIAL_STATUS: 'Conversation status', STAFF_IMPORTED: 'Staff imported', STAFF_CHANGED: 'Staff changed', STAFF_RETURNED: 'Staff returned', STAFF_FACTS_CHANGED: 'Staff scheduling facts',
+  STAFF_PLACE_CHANGED: 'Workplace facts', STAFF_RULES_CHANGED: 'Scheduling rules', STAFF_QUESTION_ADDED: 'Staffing question added', STAFF_QUESTION_ANSWERED: 'Staffing question answered', STAFF_QUESTION_REOPENED: 'Staffing question reopened', VAT_REFUNDED: 'VAT refund received',
+  SCHEDULE_LOADED: 'Schedule loaded', SCHEDULE_CHANGED: 'Schedule changed', SCHEDULE_SETTINGS: 'Schedule settings', SCHEDULE_PUT_AWAY: 'Schedule put away', SCHEDULE_BROUGHT_BACK: 'Schedule brought back', SCHEDULE_BUILT: 'Schedule built', SCHEDULE_STARTED: 'Schedule taken into use',
+});
+// the customer app's own actions (sma.item_add, sma.banner_off …) all show as one name
+const ACTION_LABEL = (a) => (a.startsWith('sma.') ? ACTION_NAME['sma.'] : null) || ACTION_NAME[a] || a.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 // Full old → new values kept with a change (e.g. a supplier's IBAN), under the one-line summary.
 const changeVal = (v) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? (v.map(acctLabel).join('; ') || '—') : String(v));
 function changeLines(details) {
@@ -769,7 +796,7 @@ async function AuditLog(main, _p, query) {
       </tbody></table></div>${r.entries.length >= 1000 ? '<div class="card-b muted">Showing the latest 1000 — narrow the filter.</div>' : ''}</div></div>`;
   onFilter(main, 'af', '#/audit');
   wireExport(main, `change-log-${r.from}-to-${r.to}`, () => [{ name: 'Change log', header: ['When', 'User', 'Role', 'Action', 'Details'],
-    rows: r.entries.map((a) => [fmtTime(a.at), a.user_name || 'System', ROLE_LABEL[a.user_role] || '', ACTION_LABEL(a.action), a.summary]) }]);
+    rows: r.entries.map((a) => [fmtTime(a.at), a.user_name || 'System', ROLE_LABEL[a.user_role] || '', tr(ACTION_LABEL(a.action)), tr(a.summary)]) }]);
 }
 
 // ───────────────────────── settings: company & suppliers ─────────────────────────

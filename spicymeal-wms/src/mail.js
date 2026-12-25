@@ -466,16 +466,16 @@ async function send(db, user, id, body) {
   } catch (e) { console.error('Email sent; tidying up the mailbox failed:', e.message); }
   return { ok: true, message_id: msg.messageId, ...after };
 }
-/** An email the ERP writes itself (a scheduled report), from a shared mailbox the administrator chose. No copy in Sent. */
-async function sendSystem(db, accountId, { to, subject, html, files }) {
+/** An email the ERP writes itself (a scheduled report as html, a payment reminder as plain text), from a shared mailbox the administrator chose. No copy in Sent. */
+async function sendSystem(db, accountId, { to, subject, html, text, files }) {
   const a = db.prepare("SELECT * FROM mail_accounts WHERE id=? AND kind='SHARED' AND active=1").get(accountId);
   if (!a) throw bad('The mailbox reports are sent from was removed. Choose another one');
-  const [rcpt] = parseAddresses(to, 'To');
-  if (!rcpt) throw bad('Add at least one recipient');
+  const rcpts = parseAddresses(to, 'To');
+  if (!rcpts.length) throw bad('Add at least one recipient');
   const pass = unseal(db, a.secret);
   const t = drivers.smtp({ ...smtpCfg(a, pass), connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 20000 });
   try {
-    await t.sendMail({ from: { name: a.from_name || a.label, address: a.email }, to: [rcpt], subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 300), html, text: toText(html), attachments: files,
+    await t.sendMail({ from: { name: a.from_name || a.label, address: a.email }, to: rcpts, subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 300), ...(html ? { html } : {}), text: html ? toText(html) : String(text || ''), attachments: files,
       messageId: `<${crypto.randomUUID()}@${a.email.split('@')[1]}>`, date: new Date() });
   } catch (e) { throw hostError(e, 'The email was not sent'); } finally { try { t.close(); } catch { /* closed */ } }
 }

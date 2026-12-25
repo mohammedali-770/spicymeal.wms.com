@@ -25,6 +25,7 @@ Each person has their own login and sees only the applications and screens their
 | Marketing | Builds WhatsApp campaign lists, sends one level at a time (from the ERP or as a file), enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Call centre | Sees who is calling and what they ordered before, takes orders on the phone for the branches, rings back missed calls |
 | Administrator | Users, branches, items, settings, staff and schedules |
+| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) stay closed. E-mail opens only for a mailbox shared with it by name or role. Website only: the phone app shows it no menu |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
@@ -636,6 +637,9 @@ Marketing → Menu Screens.
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
   Sound is off. It reloads itself once a night at 04:00 to pick up a newer player.
+- **Setup sheet and rollout.** The logins dialog prints as a setup sheet for the branch, with the website address and the
+  steps in English and Arabic. The plan for putting screens in every branch (pilot one branch, then all, what to check,
+  what goes wrong) is in `deploy/MENU-SCREENS-ROLLOUT.md`.
 
 ## Payments
 
@@ -704,10 +708,21 @@ Marketing → Menu Screens.
   Calendar or a phone.
 - **Reminders and alerts.** Reminders appear inside the system 7, 3 and 1 day before, on the due date and when
   overdue. Expense alerts point out late payments, missing invoices and amounts well above their usual level.
+- **Three-step reminders when a payment stays unpaid.** A due payment that is not paid, or a payment request the CFO has
+  not answered, is shown in the system at once (to the accountants and the CFO, or the CFO alone), e-mailed after
+  24 hours if nothing happened, and after 48 hours in all sent up to the administrator and the General Manager, in the
+  system and by e-mail. The hours and the shared mailbox that sends are set by the administrator under Settings →
+  Recurring payments; each person enters their own e-mail address under My notifications. Each step goes out once per
+  payment (`pay_reminder_log`), from the hourly job. When several steps fall due in one run (the first run, or a job that
+  was down for days) only the latest goes out; nothing is sent for items already older than two weeks.
 
 ## Maintenance
 
 - **Report a problem.** Branches, managers and drivers report a problem and follow it until it is done.
+- **Photos and videos.** Whoever reports a problem can add up to 8 photos and 3 videos (60 MB each, about half a
+  minute) with the report, from the form or from the page a scanned label opens. The branch, the technician and the
+  supervisor can add more on the job until it is closed, for example of the finished repair. Everyone who can open the
+  job sees them; the person who added one, or the supervisor, can remove it, and the job's history keeps a line of it.
 - **Jobs.** The supervisor assigns a technician or an outside contractor, sets a priority and due date, and
   closes the job after checking the work. Technicians see only their own jobs.
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
@@ -1423,8 +1438,6 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   the two levels sent in November from the owner's own files.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
-- A read-only General Manager login.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
 - Sending e-invoices to ZATCA.
-- Photos on maintenance requests.
-- Payment reminders by e-mail or SMS. Reminders appear inside the system only.
+- Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).

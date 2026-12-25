@@ -20,7 +20,7 @@ const categoriesOf = (list) => [...new Set(list.map((i) => i.category))];
 const SOURCE_SHORT = { WH: 'Warehouse', FAC: 'Factory' };
 const srcLabel = (code, name) => SOURCE_SHORT[code] || name || '';
 const srcTag = (code, name) => `<span class="src src-${esc(code || '')}">${esc(srcLabel(code, name))}</span>`;
-const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen', CALL_CENTER: 'Call Centre' };
+const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen', CALL_CENTER: 'Call Centre', GENERAL_MANAGER: 'General Manager' };
 
 function offlineError(sending, cause) {
   const err = new Error(sending ? "Can't reach the server — check the internet connection and try again. Nothing was saved." : "Can't reach the server — check the internet connection and try again.");
@@ -80,6 +80,8 @@ async function busy(btn, fn) {
 }
 
 const ICON = {
+  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+  video: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 6-3.5v9L15 13"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   order: '<path d="M9 4h6v3H9zM6 5h2m8 0h2v16H6V5"/><path d="M9 12h6M9 16h4"/>',
@@ -242,6 +244,12 @@ ROUTES.ADMIN['checklists/list/:id'] = ChecklistEdit;
 ROUTES.BRANCH['loyalty-cards'] = LoyaltyCards;
 for (const r of ['MARKETING', 'ADMIN']) Object.assign(ROUTES[r], { 'loyalty-cards': LoyaltyCards, 'loyalty-cards/:id': LoyaltyCard });
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
+// The General Manager only looks: the administrator's screens without the ones that set things up (users, settings,
+// keys), and without the "new", "edit" and "import" screens. The server refuses every change from this login anyway.
+const GM_HIDE = new Set(['users', 'settings', 'teams', 'whatsapp', 'applications', 'ai', 'social/connections', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-pos', 'sma-staff', 'mail/settings', 'menu-screens', 'report-mail']);
+ROUTES.GENERAL_MANAGER = Object.fromEntries(Object.entries(ROUTES.ADMIN).filter(([k]) => !GM_HIDE.has(k) && !/\/(new|edit|import|build|add)$/.test(k) && !k.endsWith('-import')));
+NAV.GENERAL_MANAGER = NAV.ADMIN.filter(([h]) => !GM_HIDE.has(h.slice(2)));
+const isLookOnly = () => state.me?.role === 'GENERAL_MANAGER';
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */
@@ -750,7 +758,7 @@ function meMenu() {
   const m = document.createElement('div');
   m.className = 'me-menu';
   m.setAttribute('role', 'menu');
-  m.innerHTML = `<div class="me-h"><span class="me-av" data-noi18n aria-hidden="true">${esc(initials(state.me.name))}</span><span><b>${esc(state.me.name)}</b><small>${[state.me.name === roleLabel(state.me) ? '' : esc(roleLabel(state.me)), esc(state.me.branch_name || '')].filter(Boolean).join(' · ')}</small></span></div>
+  m.innerHTML = `<div class="me-h"><span class="me-av" data-noi18n aria-hidden="true">${esc(initials(state.me.name))}</span><span><b>${esc(state.me.name)}</b><small>${[state.me.name === roleLabel(state.me) ? '' : esc(roleLabel(state.me)), esc(state.me.branch_name || ''), isLookOnly() ? 'Look only' : ''].filter(Boolean).join(' · ')}</small></span></div>
     <a role="menuitem" href="#/panel">${icon('grid')}<span>All applications</span></a>
     <a role="menuitem" href="#/account">${icon('lock')}<span>Password</span></a>
     <a role="menuitem" href="#/notifications">${icon('bell')}<span>Notifications</span></a>
