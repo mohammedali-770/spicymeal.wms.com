@@ -338,7 +338,7 @@ Each person has their own login and sees only the applications and screens their
   the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
-## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
+## Marketing: Instagram, complaints, offers, links, phone orders (administrator and marketing)
 
 The menu item is called **Marketing**.
 
@@ -381,6 +381,15 @@ marketing copies the text from here, does it on Instagram, and records what happ
   offer made, and once those days are in, sales after the offer. While an offer is still running, only its days so far are compared, with as many days
   before it. At most 92 days. This is the first screen that shows
   Marketing sales figures (orders and sales per branch); no customer or staff data.
+- **Links.** (Marketing > Links, administrator and marketing.) Short links that the ERP itself redirects:
+  `/go/<short name>` opens any https address or one of the public information pages. Each link has a QR code (PNG for
+  printing here, SVG for a print shop), an optional end date (Works until) and an optional offer. The short name never changes and a
+  link is never deleted, because it may be printed: the address behind it can be changed at any time, and a link that has
+  ended or is switched off opens the link page instead. The **link page** (`/links`, no sign-in, Arabic and English) lists
+  the links marked "Show it on the link page". Visits are counted per link and day, with visits from the QR code counted separately;
+  link previews of chat apps and search engines are not counted, and nothing about the visitor is kept. The Offer check
+  shows the visits of the offer's links on its days. Tables `mkt_links`, `mkt_link_days`; code `src/links.js`.
+  `LINKS_URL` (optional) sets a shorter web address for the links; without it they use the ERP's own address.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.

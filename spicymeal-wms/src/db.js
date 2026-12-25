@@ -2158,6 +2158,31 @@ CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to
   created_at TEXT NOT NULL,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS mkt_links (             -- short links (src/links.js): /go/<code> opens the target; never deleted, because the code may be printed
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,                       -- small letters, digits and dashes; never changes
+  name TEXT NOT NULL,                              -- what the link is for (staff only)
+  target TEXT NOT NULL,                            -- https address, or /info/<subject>
+  last_day TEXT,                                   -- after this day it opens the link page
+  offer_id INTEGER REFERENCES mkt_offers(id),      -- the offer it was made for: its visits show in the Offer check
+  active INTEGER NOT NULL DEFAULT 1,
+  on_page INTEGER NOT NULL DEFAULT 0,              -- 1 = shown on the public link page, /links
+  title_ar TEXT,
+  title_en TEXT,
+  place INTEGER,                                   -- order on the link page, 1 = first
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mkt_link_days (         -- visits per link and day; nothing about the visitor
+  link_id INTEGER NOT NULL,                        -- mkt_links.id, or 0 for the link page
+  day TEXT NOT NULL,                               -- Riyadh date
+  visits INTEGER NOT NULL DEFAULT 0,
+  scans INTEGER NOT NULL DEFAULT 0,                -- of the visits, those from the QR code
+  PRIMARY KEY (link_id, day)
+);
+CREATE INDEX IF NOT EXISTS ix_mkt_link_days_day ON mkt_link_days(day);
 -- Branch POS (iPad tills inside the WMS app). Money in halalas (_h). Each iPad is a terminal of one branch with its own till
 -- letter; it sells offline and sends its shifts and orders later, each identified by the uuid the iPad gave it, so a batch
 -- sent twice is stored once. Orders and shifts are never deleted; an order only moves from PAID to VOIDED or REFUNDED.

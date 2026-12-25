@@ -226,10 +226,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
 - **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
   the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
-- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
-  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
+- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's nine
+  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, links, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
-  from the app. Offers are recorded on `/mkt/offer`.
+  from the app. Offers are recorded on `/mkt/offer`, short links on `/mkt/link` (their QR code is shared as a picture).
 - **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
   one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
