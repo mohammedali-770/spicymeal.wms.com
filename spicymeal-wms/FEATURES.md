@@ -120,7 +120,12 @@ Each person has their own login and sees only the applications and screens their
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
-  - After two counts the system shows what each branch used.
+  - After two counts the system shows what each branch used, beside what its sales should have taken: portions sold on
+    the branch's till between the two counts (paid, not refunded) × the menu recipes in force that day. The difference is
+    shown in quantity and, for head office, in riyals. A note says how many portions sold have no recipe yet.
+  - When a branch used 10% or more (and SAR 300 or more) above what its sales explain, or one item 25% or more, the
+    morning alerts in Sales Intelligence say so, with the items. Nothing is judged until at least 90% of the portions
+    sold have a recipe.
   - Branches see quantities only, never costs.
 - **Reports for head office.** Accepted quantities by branch and dates, an all-branches summary, a printable
   monthly branch statement, stock value on any date, and item costs with their history.
@@ -916,7 +921,7 @@ built in steps.
   bought, written off, branch waste, maintenance, stock value, what is owed, budgets and what is waiting for
   someone.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
-  counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
+  counting stock, and (up to 15) stock used more than 10% above what its sales explain. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
   warehouse or factory that rejected them, with the person's name.
   Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.
 - **Branch Checklists** (`#/checklists`; website and phone app). The ERP's own daily checklists for the branches:
