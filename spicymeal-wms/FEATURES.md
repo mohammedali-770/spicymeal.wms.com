@@ -373,6 +373,28 @@ marketing copies the text from here, does it on Instagram, and records what happ
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
 
+## Loyalty Cards (branches, marketing and administrator)
+
+The ERP's own stamp card, for customers who come to a branch and do not use the Spicy Meal app. It is separate from the app's points.
+
+- **The customer's card.** A customer scans the counter sheet at the branch (or the cashier opens the card), types the mobile number and
+  gets a card as a page on the phone, in Arabic or English. No app and no password. The page shows the stamps, the rewards that are
+  ready with their last day, and a code for the cashier. The customer can delete the card there, and the name and number are erased.
+- **At the branch.** Scan the card or type the number, then type the number on the receipt: one receipt gives one stamp, at most so
+  many a day. A full card becomes a reward, which the branch gives once. A mistake can be taken back for 10 minutes. A lost card is
+  replaced: the old page and its code stop working.
+- **Stamps from the till.** Once a stamped receipt has shown that the number really is the card holder's, later till orders with that
+  number give their stamp by themselves (marketing can switch this off). An order refunded later takes its stamp back.
+- **Checked against the till.** Every hour the receipt numbers typed at the branches are compared with the till's orders the ERP
+  already has. A receipt that does not exist, or an order that was too small, is listed for marketing by branch and by person.
+- **Rules and results (marketing and administrator).** The name, the reward in both languages, stamps needed, smallest order, stamps a
+  day, days to use a reward and what one reward costs. The results show new cards, stamps, rewards given, their cost and the rewards
+  still waiting, for 7, 30 or 90 days. Marketing can find a card, correct its stamps with a reason, or delete it.
+- **Apple Wallet and Google Wallet.** The card can also be kept in the phone's wallet, where it updates by itself. Each button appears
+  only when that wallet's keys are on the server (`deploy/VERCEL-SUPABASE.md`).
+- **Privacy.** Mobile numbers are stored encrypted, shown as the last three digits only, and need the two customer keys on the server.
+- Switched off until marketing saves the rules and presses **Switch on**. Also in the phone app, with the camera as scanner.
+
 ## Customer Inbox (administrator and marketing)
 
 What customers write on Instagram (private chats and comments), Google Maps (reviews) and WhatsApp, in one list, answered

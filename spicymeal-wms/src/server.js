@@ -98,6 +98,9 @@ const MFA = require('./mfa');
 const AV = require('./appvis');
 const POSR = require('./posreport');
 const TW = require('./tillwatch');
+const STAMP = require('./stamps');
+const STAMPP = require('./stamppage');
+const STAMPW = require('./stampwallet');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -968,6 +971,28 @@ route('POST', '/api/gr/documents', [GRO], ({ db, user, body }) => M.saveDocument
 route('PUT', '/api/gr/documents/:id', [GRO], ({ db, user, params, body }) => M.saveDocument(db, user, params.id, body));
 route('POST', '/api/gr/documents/:id/renew', [GRO], ({ db, user, params, body }) => M.renewDocument(db, user, params.id, body));
 
+// Loyalty cards (stamps.js): the stamp card of customers without the app. The customer's own pages are /card and /card/<token>, and Apple
+// Wallet calls /wallet/v1 (stamppage.js, both below); marketing sets the rules, a branch gives stamps and rewards
+const STAMPR = [ADM, MKT];
+const cardBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/$/, '') : publicBase(req));
+const withQr = (req, { path: to, ...o }) => { const url = cardBase(req) + to; return { ...o, url, qr: STAMPP.qr(url), qr_rows: STAMPP.qrRows(url) }; };
+route('GET', '/api/stamps', STAMPR, ({ db, user, query }) => STAMP.overview(db, user, query));
+route('PUT', '/api/stamps/program', STAMPR, ({ db, user, body, req }) => STAMP.saveProgram(db, user, body, cardBase(req)));
+route('POST', '/api/stamps/switch', STAMPR, ({ db, user, body }) => STAMP.switchProgram(db, user, body));
+route('GET', '/api/stamps/poster', STAMPR, ({ db, user, query, req }) => withQr(req, STAMP.poster(db, user, query.branch)));
+route('POST', '/api/stamps/search', STAMPR, ({ db, user, body }) => STAMP.search(db, user, body)); // POST: the number never goes in an address
+route('GET', '/api/stamps/cards/:id', STAMPR, ({ db, user, params }) => STAMP.cardView(db, user, params.id));
+route('POST', '/api/stamps/cards/:id/correct', STAMPR, ({ db, user, params, body }) => STAMP.correct(db, user, params.id, body));
+route('DELETE', '/api/stamps/cards/:id', STAMPR, ({ db, user, params }) => STAMP.removeCard(db, user, params.id));
+route('POST', '/api/stamps/marks/:id/void', STAMPR, ({ db, user, params, body }) => STAMP.voidMark(db, user, params.id, body));
+route('GET', '/api/stamps/branch', [BR], ({ db, user }) => STAMP.branchHome(db, user));
+route('GET', '/api/stamps/branch/poster', [BR], ({ db, user, req }) => withQr(req, STAMP.poster(db, user)));
+route('POST', '/api/stamps/branch/find', [BR], ({ db, user, body }) => STAMP.find(db, user, body));
+route('POST', '/api/stamps/branch/open', [BR], ({ db, user, body, req }) => withQr(req, STAMP.openForCustomer(db, user, body)));
+route('POST', '/api/stamps/branch/cards/:id/link', [BR], ({ db, user, params, body, req }) => { STAMP.mustHold(db, user, { card: params.id, code: body.code }); return withQr(req, STAMP.link(db, user, params.id, body)); });
+route('POST', '/api/stamps/branch/cards/:id/stamp', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { card: params.id, code: body.code }); return STAMP.give(db, user, params.id, body); });
+route('POST', '/api/stamps/branch/rewards/:id/use', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { reward: params.id, code: body.code }); return STAMP.useReward(db, user, params.id); });
+route('POST', '/api/stamps/branch/undo', [BR], ({ db, user, body }) => STAMP.undo(db, user, body));
 // Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
 const IGR = [ADM, MKT];
 route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
@@ -1444,7 +1469,9 @@ function createServer({ dbFile, timers = true }) {
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
-    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
+    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); }
+    // Loyalty cards: the stamps against the till's receipts, and the stamps of till orders that carry a card's number
+    try { STAMP.hourly(db); } catch (e) { console.error('Loyalty card check failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
@@ -1484,6 +1511,8 @@ function createServer({ dbFile, timers = true }) {
     try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { console.error('Review reminder failed:', e.message); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
+    // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
+    try { await STAMPW.push(db); } catch (e) { console.error('Wallet cards could not be updated:', e.code || e.message); }
     await crmAfterNight();
     await social;
   };
@@ -1534,6 +1563,15 @@ function createServer({ dbFile, timers = true }) {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
+      // the loyalty card: the customer's own pages (plain forms, no sign-in, no script), and what Apple Wallet asks
+      if (/^\/(card|wallet)(\/|$)/.test(url.pathname)) {
+        try {
+          const out = await STAMPP.handle(db, { method: req.method, url, auth: req.headers.authorization, base: () => cardBase(req), ip: () => ipHash(db, clientIp(req)),
+            form: async () => new URLSearchParams((await readRaw(req, 1e4)).toString('utf8')), raw: () => readRaw(req, 1e4) });
+          if (out.changed) changes += 1;
+          res.writeHead(out.status, out.headers); return res.end(req.method === 'HEAD' ? undefined : out.body);
+        } catch (e) { if (!e.status) console.error('Loyalty card page failed:', e.message); if (!res.headersSent) res.writeHead(e.status || 500); return res.end(); }
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
       const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);

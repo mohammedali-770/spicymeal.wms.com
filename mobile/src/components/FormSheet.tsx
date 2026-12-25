@@ -84,7 +84,8 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
           <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('Close')}><Ionicons name="close" size={24} color={color.ink2} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
-          {spec.intro ? <T muted>{spec.intro}</T> : null}
+          {/* a line each, so a Latin name in the first one does not turn the Arabic below it */}
+          {spec.intro ? <View>{spec.intro.split('\n').map((x, i) => <T key={i} muted>{x}</T>)}</View> : null}
           {spec.fields.map((f) => {
             const label = <T size="sm" weight="500" color={color.ink2}>{f.label}{f.required ? <T color={color.accent}> *</T> : null}</T>;
             if (f.kind === 'date' || f.kind === 'time') {

@@ -334,6 +334,22 @@ H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLEC
     ["Costs and purchase details are not shown here.","لا تظهر هنا التكاليف وبيانات الشراء."]
   ],
 });
+H("loyalty-cards", "BRANCH", {
+  title: ["Loyalty Cards","بطاقات الولاء"],
+  what: ["The stamp card for customers who do not use the Spicy Meal app. Each order brings a stamp, and a full card brings the reward written at the top of the page.","بطاقة الأختام للعملاء الذين لا يستخدمون تطبيق سبايسي ميل. كل طلب يعطي ختمًا، والبطاقة المكتملة تعطي المكافأة المكتوبة في أعلى الصفحة."],
+  steps: [
+    ["Print the **Counter sheet** once and put it at the till. A customer scans it and opens a card alone.","اطبع **ورقة الكاونتر** مرة واحدة وضعها عند الكاشير. يمسحها العميل ويفتح بطاقته بنفسه."],
+    ["Scan the customer’s card, or type the mobile number, and press **Find**.","امسح بطاقة العميل أو اكتب رقم جواله واضغط **بحث**.","#lc-find"],
+    ["Type the number printed on the receipt and press **Give a stamp**. One receipt gives one stamp.","اكتب الرقم المطبوع على الإيصال واضغط **إعطاء ختم**. كل إيصال يعطي ختمًا واحدًا."],
+    ["When a reward is ready, enter the free item on the till first, then press **Give the reward**. A reward works once.","عندما تكون المكافأة جاهزة، أدخل الصنف المجاني في الكاشير أولًا، ثم اضغط **إعطاء المكافأة**. تُستخدم المكافأة مرة واحدة."],
+    ["A number without a card: ask the customer first, then press **Open a card for this customer** and let the customer scan the code on your screen.","رقم بلا بطاقة: استأذن العميل أولًا، ثم اضغط **فتح بطاقة لهذا العميل** ودع العميل يمسح الرمز على شاشتك."]
+  ],
+  tips: [
+    ["The person who gave a wrong stamp or reward can take it back for 10 minutes with **Take back**. After that, marketing can take back a stamp, or add the stamps of a reward again.","يستطيع من أعطى ختمًا أو مكافأة بالخطأ استرجاعها خلال 10 دقائق بزر **استرجاع**. بعد ذلك يستطيع التسويق استرجاع الختم، أو إضافة أختام المكافأة من جديد."],
+    ["Every receipt number is compared with the till. Type it exactly as it is printed.","يُقارن كل رقم إيصال بالكاشير. اكتبه كما هو مطبوع تمامًا."],
+    ["Use **Replace a lost card** only when the owner of the number is in front of you. The old card stops working.","استخدم **استبدال بطاقة مفقودة** فقط عندما يكون صاحب الرقم أمامك. تتوقف البطاقة القديمة عن العمل."]
+  ],
+});
 H("hr/requests", "*", {
   title: ["Requests","الطلبات"],
   what: ["Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.","الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا."],

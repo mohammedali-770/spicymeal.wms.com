@@ -1417,6 +1417,31 @@ H("instagram", "MARKETING ADMIN", {
     ["Record an offer only when it really ran; a holiday in the same days also changes sales.","سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]
   ],
 });
+H("loyalty-cards", "MARKETING ADMIN", {
+  title: ["Loyalty Cards","بطاقات الولاء"],
+  what: ["The stamp card for customers who do not use the Spicy Meal app: its rules, what it brings and costs, and the stamps that need a look.","بطاقة الأختام للعملاء الذين لا يستخدمون تطبيق سبايسي ميل: قواعدها، وما تجلبه وتكلفه، والأختام التي تحتاج إلى مراجعة."],
+  steps: [
+    ["**Rules**: write the reward in both languages, how many stamps it takes, the smallest order and what one reward costs, then press **Save the rules**.","**القواعد**: اكتب المكافأة باللغتين، وعدد الأختام اللازمة، وأقل طلب، وتكلفة المكافأة الواحدة، ثم اضغط **حفظ القواعد**."],
+    ["Press **Switch on** when the branches know about it. Customers can open a card from then on.","اضغط **تشغيل** بعد إبلاغ الفروع. يستطيع العملاء فتح البطاقات من تلك اللحظة."],
+    ["Print the **Counter sheet** for each branch, so the results show where the new cards came from.","اطبع **ورقة الكاونتر** لكل فرع حتى تُظهر النتائج من أين جاءت البطاقات الجديدة."],
+    ["**Results**: read **Stamps to look at**. These are receipt numbers the till does not have, or orders that were too small.","**النتائج**: راجع **أختام تحتاج إلى مراجعة**. هي أرقام إيصالات غير موجودة في الكاشير أو طلبات أقل من الحد."],
+    ["**Find a card** with a mobile number or a card code to correct its stamps or delete it.","**البحث عن بطاقة** برقم الجوال أو رمز البطاقة لتصحيح أختامها أو حذفها."]
+  ],
+  tips: [
+    ["A change of the rules counts for every card at once. Tell the branches before you ask for more stamps.","يسري تغيير القواعد على كل البطاقات فورًا. أبلغ الفروع قبل زيادة عدد الأختام."],
+    ["The mobile numbers are kept encrypted and only the last three digits are shown.","تُحفظ أرقام الجوال مشفّرة ولا يظهر منها إلا آخر ثلاثة أرقام."]
+  ],
+});
+H("loyalty-cards/:id", "MARKETING ADMIN", {
+  title: ["Loyalty card","بطاقة الولاء"],
+  what: ["One customer’s card: every stamp and reward, who gave it and at which branch.","بطاقة عميل واحد: كل ختم ومكافأة، ومن أعطاها وفي أي فرع."],
+  steps: [
+    ["Press **Take back** on a stamp that should not be there and say why. The stamp stays on the list with who took it back.","اضغط **استرجاع** على ختم لا يجب أن يكون هناك واكتب السبب. يبقى الختم في القائمة مع اسم من استرجعه."],
+    ["**Correct the stamps** adds or takes back stamps when no receipt can show it, for example after the till was down.","**تصحيح الأختام** يضيف أختامًا أو يسترجعها عندما لا يوجد إيصال، مثل فترة تعطل الكاشير."],
+    ["**Delete the card** when the customer asks. The name and the number are erased, and it cannot be undone.","**حذف البطاقة** عندما يطلب العميل ذلك. يُمسح الاسم والرقم ولا يمكن التراجع."]
+  ],
+  tips: [],
+});
 H("sma", "ADMIN", {
   title: ["App Overview","نظرة عامة على التطبيق"],
   what: ["The day's orders from the Spicy Meal customer app: how many, the sales, and the orders still open.","طلبات اليوم من تطبيق سبايسي ميل للعملاء: عددها، والمبيعات، والطلبات التي ما زالت مفتوحة."],

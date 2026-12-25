@@ -51,3 +51,44 @@ H("instagram", "MARKETING ADMIN", {
   ],
   tips: [["Fill in the offer price where a caption says [..] before posting.", "عبّئ سعر العرض حيث يوجد [..] في النص قبل النشر."], ["Put the branch on a complaint so the weekly check shows complaints per branch.", "حدّد الفرع في الشكوى حتى تُظهر المراجعة الأسبوعية الشكاوى لكل فرع."], ["Record an offer only when it really ran; a holiday in the same days also changes sales.", "سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]],
 });
+H("loyalty-cards", "BRANCH", {
+  title: ["Loyalty Cards", "بطاقات الولاء"],
+  what: ["The stamp card for customers who do not use the Spicy Meal app. Each order brings a stamp, and a full card brings the reward written at the top of the page.", "بطاقة الأختام للعملاء الذين لا يستخدمون تطبيق سبايسي ميل. كل طلب يعطي ختمًا، والبطاقة المكتملة تعطي المكافأة المكتوبة في أعلى الصفحة."],
+  steps: [
+    ["Print the **Counter sheet** once and put it at the till. A customer scans it and opens a card alone.", "اطبع **ورقة الكاونتر** مرة واحدة وضعها عند الكاشير. يمسحها العميل ويفتح بطاقته بنفسه."],
+    ["Scan the customer’s card, or type the mobile number, and press **Find**.", "امسح بطاقة العميل أو اكتب رقم جواله واضغط **بحث**.", "#lc-find"],
+    ["Type the number printed on the receipt and press **Give a stamp**. One receipt gives one stamp.", "اكتب الرقم المطبوع على الإيصال واضغط **إعطاء ختم**. كل إيصال يعطي ختمًا واحدًا."],
+    ["When a reward is ready, enter the free item on the till first, then press **Give the reward**. A reward works once.", "عندما تكون المكافأة جاهزة، أدخل الصنف المجاني في الكاشير أولًا، ثم اضغط **إعطاء المكافأة**. تُستخدم المكافأة مرة واحدة."],
+    ["A number without a card: ask the customer first, then press **Open a card for this customer** and let the customer scan the code on your screen.", "رقم بلا بطاقة: استأذن العميل أولًا، ثم اضغط **فتح بطاقة لهذا العميل** ودع العميل يمسح الرمز على شاشتك."]
+  ],
+  tips: [
+    ["The person who gave a wrong stamp or reward can take it back for 10 minutes with **Take back**. After that, marketing can take back a stamp, or add the stamps of a reward again.", "يستطيع من أعطى ختمًا أو مكافأة بالخطأ استرجاعها خلال 10 دقائق بزر **استرجاع**. بعد ذلك يستطيع التسويق استرجاع الختم، أو إضافة أختام المكافأة من جديد."],
+    ["Every receipt number is compared with the till. Type it exactly as it is printed.", "يُقارن كل رقم إيصال بالكاشير. اكتبه كما هو مطبوع تمامًا."],
+    ["Use **Replace a lost card** only when the owner of the number is in front of you. The old card stops working.", "استخدم **استبدال بطاقة مفقودة** فقط عندما يكون صاحب الرقم أمامك. تتوقف البطاقة القديمة عن العمل."]
+  ],
+});
+H("loyalty-cards", "MARKETING ADMIN", {
+  title: ["Loyalty Cards", "بطاقات الولاء"],
+  what: ["The stamp card for customers who do not use the Spicy Meal app: its rules, what it brings and costs, and the stamps that need a look.", "بطاقة الأختام للعملاء الذين لا يستخدمون تطبيق سبايسي ميل: قواعدها، وما تجلبه وتكلفه، والأختام التي تحتاج إلى مراجعة."],
+  steps: [
+    ["**Rules**: write the reward in both languages, how many stamps it takes, the smallest order and what one reward costs, then press **Save the rules**.", "**القواعد**: اكتب المكافأة باللغتين، وعدد الأختام اللازمة، وأقل طلب، وتكلفة المكافأة الواحدة، ثم اضغط **حفظ القواعد**."],
+    ["Press **Switch on** when the branches know about it. Customers can open a card from then on.", "اضغط **تشغيل** بعد إبلاغ الفروع. يستطيع العملاء فتح البطاقات من تلك اللحظة."],
+    ["Print the **Counter sheet** for each branch, so the results show where the new cards came from.", "اطبع **ورقة الكاونتر** لكل فرع حتى تُظهر النتائج من أين جاءت البطاقات الجديدة."],
+    ["**Results**: read **Stamps to look at**. These are receipt numbers the till does not have, or orders that were too small.", "**النتائج**: راجع **أختام تحتاج إلى مراجعة**. هي أرقام إيصالات غير موجودة في الكاشير أو طلبات أقل من الحد."],
+    ["**Find a card** with a mobile number or a card code to correct its stamps or delete it.", "**البحث عن بطاقة** برقم الجوال أو رمز البطاقة لتصحيح أختامها أو حذفها."]
+  ],
+  tips: [
+    ["A change of the rules counts for every card at once. Tell the branches before you ask for more stamps.", "يسري تغيير القواعد على كل البطاقات فورًا. أبلغ الفروع قبل زيادة عدد الأختام."],
+    ["The mobile numbers are kept encrypted and only the last three digits are shown.", "تُحفظ أرقام الجوال مشفّرة ولا يظهر منها إلا آخر ثلاثة أرقام."]
+  ],
+});
+H("loyalty-cards/:id", "MARKETING ADMIN", {
+  title: ["Loyalty card", "بطاقة الولاء"],
+  what: ["One customer’s card: every stamp and reward, who gave it and at which branch.", "بطاقة عميل واحد: كل ختم ومكافأة، ومن أعطاها وفي أي فرع."],
+  steps: [
+    ["Press **Take back** on a stamp that should not be there and say why. The stamp stays on the list with who took it back.", "اضغط **استرجاع** على ختم لا يجب أن يكون هناك واكتب السبب. يبقى الختم في القائمة مع اسم من استرجعه."],
+    ["**Correct the stamps** adds or takes back stamps when no receipt can show it, for example after the till was down.", "**تصحيح الأختام** يضيف أختامًا أو يسترجعها عندما لا يوجد إيصال، مثل فترة تعطل الكاشير."],
+    ["**Delete the card** when the customer asks. The name and the number are erased, and it cannot be undone.", "**حذف البطاقة** عندما يطلب العميل ذلك. يُمسح الاسم والرقم ولا يمكن التراجع."]
+  ],
+  tips: [],
+});
