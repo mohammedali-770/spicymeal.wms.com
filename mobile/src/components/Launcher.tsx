@@ -35,6 +35,7 @@ const NATIVE: Record<string, Record<string, Href>> = {
   HR_MANAGER: { '#/home': '/office' },
   CASH_COLLECTOR: { '#/home': '/cash' },
   GR_OFFICER: { '#/home': '/gr' },
+  CALL_CENTER: { '#/home': '/calls' },
 };
 export const openScreen = (href: string, role?: string) => {
   if (linkHidden(href)) { router.push({ pathname: '/missing', params: { to: href, hidden: '1' } }); return; }

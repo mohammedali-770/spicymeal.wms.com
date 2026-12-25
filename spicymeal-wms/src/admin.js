@@ -9,7 +9,7 @@ const { slug } = require('./db');
 const { bad, notFound, conflict, id, audit } = S;
 // Roles the administrator can give from Users. Drivers come from the warehouse manager's Drivers screen and
 // employee (self-service) logins from HR, because both must be tied to a driver or a staff file.
-const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING', 'HR_MANAGER', 'GR_OFFICER'];
+const ROLES = ['BRANCH', 'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'CFO', 'MAINT_SUPERVISOR', 'TECHNICIAN', 'ADMIN', 'CASH_COLLECTOR', 'MARKETING', 'HR_MANAGER', 'GR_OFFICER', 'CALL_CENTER'];
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
 const flag = (v) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
 const meta = (db, key) => db.prepare('SELECT value FROM app_meta WHERE key=?').get(key)?.value ?? null;

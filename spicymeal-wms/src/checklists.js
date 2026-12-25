@@ -356,5 +356,5 @@ function scorePart(db, f, t) {
   return out;
 }
 
-module.exports = { listTemplates, saveTemplate, today, getRun, saveAnswer, addPhoto, getPhoto, removePhoto, finish, results, runDetail, scorePart,
+module.exports = { businessDay, listTemplates, saveTemplate, today, getRun, saveAnswer, addPhoto, getPhoto, removePhoto, finish, results, runDetail, scorePart,
   KINDS, SCORE_POINTS, internal: { businessDay, dueOn, appliesTo, ruleOn } };

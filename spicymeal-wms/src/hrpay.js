@@ -269,6 +269,8 @@ function payMonth(db, user, { month } = {}) {
   return { ...out, people: lines.length, net_h: total(lines, 'net_h'), prev: prev && { month: prev.month, net_h: prev.net_h, people: prev.people }, checks: checksOf(bulk, m, lines, prev), late: { on: !!bulk.settings.late_deduct, free_min: bulk.settings.late_free_min } };
 }
 const getRun = (db, rid) => { const r = db.prepare('SELECT * FROM hr_payruns WHERE id=?').get(id(rid, 'payroll')); if (!r) throw notFound('Not found'); return r; };
+// Driver pay the CFO approved (driverpay.js) comes in by itself as an addition, for the drivers who are employees in this payroll.
+const withDriverPay = (db, user, r) => { if (require('./driverpay').carry(db, user, r)) writeLines(db, r); };
 function createRun(db, user, body) {
   hrOnly(user);
   const m = reqMonth(body.month);
@@ -281,6 +283,7 @@ function createRun(db, user, body) {
     if (!T.monthClosed(db, m)) T.closeMonth(db, user, { month: m, confirm: body.confirm }); // both in one step
     const x = lastId(db.prepare("INSERT INTO hr_payruns (month, status, pay_date, created_by, created_at) VALUES (?, 'DRAFT', ?, ?, ?)").run(m, payDate, user.id, now()));
     writeLines(db, getRun(db, x));
+    withDriverPay(db, user, getRun(db, x));
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', x, `Payroll for ${m} made`);
     return x;
   });
@@ -294,6 +297,7 @@ function recalcRun(db, user, rid, body = {}) {
   db.tx(() => {
     if (!T.monthClosed(db, r.month)) T.closeMonth(db, user, { month: r.month, confirm: body.confirm });
     writeLines(db, r);
+    withDriverPay(db, user, r);
     audit(db, user, 'HR_PAYROLL', 'hr_payrun', r.id, `Payroll for ${r.month} worked out again`);
   });
   return getPayrun(db, user, r.id);
@@ -758,13 +762,14 @@ function payrollCost(db, user, { from, to } = {}) {
   for (const r of rows) { const x = byMonth.get(r.month) || { month: r.month, gross_h: 0, net_h: 0, gosi_er_h: 0, overtime_h: 0, cost_h: 0 }; x.gross_h += r.gross_h; x.net_h += r.net_h; x.gosi_er_h += r.gosi_er_h; x.overtime_h += r.overtime_h; x.cost_h += r.gross_h + r.gosi_er_h; byMonth.set(r.month, x); }
   return { from: f, to: e, rows, months: [...byMonth.values()] };
 }
-function attendanceReport(db, user, { month } = {}) {
+/** until: count the days up to this one only (a report sent by email covers finished days). */
+function attendanceReport(db, user, { month } = {}, until = null) {
   const m = month ? reqMonth(month) : today().slice(0, 7);
   let ids;
   if (H.internal.canReadFiles(user)) ids = db.prepare("SELECT id FROM staff WHERE status='ACTIVE' ORDER BY staff_no").all().map((r) => r.id);
   else ids = H.internal.teamOf(db, myStaff(db, user));
   const bulk = T.loadDays(db, monthStart(m), monthEnd(m));
-  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
+  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk, until); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
   // best first: fewest absences, then least lateness
   rows.sort((a, b) => a.absent_days - b.absent_days || a.late_min - b.late_min || a.missing_punch - b.missing_punch || a.name.localeCompare(b.name));
   return { month: m, rows };
