@@ -502,17 +502,20 @@ function unlockPeriod(db, user, { month, reason }) {
 }
 
 // ───────────────────────── change log ─────────────────────────
+// Not in this list: staff records (administrator only), and performance reviews and written warnings (HR and the direct manager
+// only, checked by src/hrreview.js). Their entries stay in the audit table.
+const NOT_SHOWN = "entity NOT LIKE 'staff%' AND entity NOT IN ('hr_reviews', 'hr_warnings')";
 function listAudit(db, user, { from, to, action, user_id, q } = {}) {
   readOnly(user);
   const f = from ? reqDate(from, 'from') : addDays(today(), -7);
   const t = to ? reqDate(to, 'to') : today();
-  const where = ['a.at >= ?', 'a.at < ?', "a.entity NOT LIKE 'staff%'"]; const p = [new Date(Date.parse(`${f}T00:00:00+03:00`)).toISOString(), endOfDayUtc(t)]; // staff records are for the administrator only
+  const where = ['a.at >= ?', 'a.at < ?', NOT_SHOWN]; const p = [new Date(Date.parse(`${f}T00:00:00+03:00`)).toISOString(), endOfDayUtc(t)];
   if (action) { const acts = String(action).split(','); where.push(`a.action IN (${IN(acts)})`); p.push(...acts); }
   if (user_id) { where.push('a.user_id=?'); p.push(id(user_id, 'user')); }
   if (q) { where.push('a.summary LIKE ?'); p.push(`%${String(q).slice(0, 60)}%`); }
   const rows = db.prepare(`SELECT a.id, a.at, a.action, a.entity, a.entity_id, a.summary, a.details, u.name AS user_name, u.role AS user_role
     FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE ${where.join(' AND ')} ORDER BY a.id DESC LIMIT 1000`).all(...p);
-  const actions = db.prepare("SELECT DISTINCT action FROM audit_log WHERE entity NOT LIKE 'staff%' ORDER BY action").all().map((r) => r.action);
+  const actions = db.prepare(`SELECT DISTINCT action FROM audit_log WHERE ${NOT_SHOWN} ORDER BY action`).all().map((r) => r.action);
   const users = db.prepare('SELECT DISTINCT u.id, u.name FROM audit_log a JOIN users u ON u.id=a.user_id ORDER BY u.name').all();
   return { from: f, to: t, entries: rows, actions, users };
 }

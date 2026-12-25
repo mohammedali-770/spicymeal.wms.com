@@ -48,6 +48,8 @@ Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_
 if LazyWait must send the browser back to an address other than the one the administrator opened.
 `PUBLIC_URL` is also the address the AI gives customers for the public information pages (`/info/...`); without it the AI
 answers from the pages but gives no link.
+`LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
+page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
 
 ## Scheduled jobs
 

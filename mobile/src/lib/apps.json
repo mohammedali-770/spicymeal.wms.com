@@ -9,6 +9,8 @@
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
    ["#/stock", "Stock & Waste", "box"],
+   ["#/complaints", "Complaints", "chat"],
+   ["#/checklists", "Checklists", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
   "WAREHOUSE_MANAGER": [
@@ -66,6 +68,7 @@
    ["#/chart", "Chart of Accounts", "list"],
    ["#/gl-mappings", "Books Settings", "gear"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/checklists", "Checklists", "check"],
    ["#/invoices", "Supplier Invoices", "file"],
    ["#/requests", "Payment Requests", "money"],
    ["#/payables", "Payables Calendar", "clock"],
@@ -135,6 +138,7 @@
    ["#/chart", "Chart of Accounts", "list"],
    ["#/gl-mappings", "Books Settings", "gear"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/checklists", "Checklists", "check"],
    ["#/requests", "Payment Requests", "money"],
    ["#/payables", "Payables Calendar", "clock"],
    ["#/recurring", "Recurring Payments", "money"],
@@ -192,7 +196,9 @@
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
-   ["#/calendar", "Calendar", "cal"]
+   ["#/calendar", "Calendar", "cal"],
+   ["#/staff", "Staff List", "user"],
+   ["#/staff/schedules", "Schedules", "cal"]
   ],
   "EMPLOYEE": [
    ["#/home", "Clock In & Out", "clock"],
@@ -229,6 +235,7 @@
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/checklists", "Checklists", "check"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
    ["#/profit-loss", "Profit & Loss", "report"],
@@ -473,6 +480,15 @@
    ]
   },
   {
+   "id": "complaints",
+   "name": "Complaints",
+   "icon": "chat",
+   "desc": "What customers complained about in your branch, and what is being done.",
+   "screens": [
+    "complaints"
+   ]
+  },
+  {
    "id": "pos",
    "name": "Branch POS",
    "icon": "money",
@@ -492,6 +508,15 @@
    ]
   },
   {
+   "id": "checklists",
+   "name": "Branch Checklists",
+   "icon": "check",
+   "desc": "Opening, closing and cleaning checklists of each branch, with photos.",
+   "screens": [
+    "checklists"
+   ]
+  },
+  {
    "id": "ai",
    "name": "AI",
    "icon": "star",
@@ -507,6 +532,7 @@
     "me/clock",
     "me/attendance",
     "me/leave",
+    "me/swaps",
     "me/payslips",
     "me/requests"
    ]
@@ -520,7 +546,9 @@
     "hr",
     "hr/board",
     "hr/requests",
+    "hr/swaps",
     "hr/people",
+    "hr/reviews",
     "hr/attendance",
     "hr/leave-setup",
     "hr/payroll",
@@ -547,7 +575,8 @@
    "icon": "cal",
    "desc": "The staff list and the schedules of each branch.",
    "screens": [
-    "staff"
+    "staff",
+    "staff/schedules"
    ]
   },
   {
@@ -627,6 +656,7 @@
   "Books Check": "فحص الدفاتر",
   "Books Dashboard": "لوحة الدفاتر",
   "Books Settings": "إعدادات الدفاتر",
+  "Branch Checklists": "قوائم تحقق الفروع",
   "Branch POS": "نقاط البيع في الفروع",
   "Branch Results": "نتائج الفروع",
   "Branch Scorecard": "تقييم الفروع",
@@ -641,12 +671,14 @@
   "Change Log": "سجل التغييرات",
   "Change Requests": "طلبات التغيير",
   "Chart of Accounts": "دليل الحسابات",
+  "Checklists": "قوائم التحقق",
   "Clock In & Out": "تسجيل الحضور والانصراف",
   "Clock in and out, your attendance, leave, payslips and requests.": "تسجيل الحضور والانصراف، وحضورك وإجازاتك وقسائم راتبك وطلباتك.",
   "Clock-in Phones": "جوالات تسجيل الحضور",
   "Closing": "الإقفال",
   "Company & Suppliers": "الشركة والموردون",
   "Comped Customers": "عملاء الضيافة",
+  "Complaints": "الشكاوى",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
   "Customer Inbox": "رسائل العملاء",
@@ -716,6 +748,7 @@
   "My Team": "فريقي",
   "My Team Today": "فريقي اليوم",
   "Nothing matches — try another word.": "لا توجد نتائج — جرّب كلمة أخرى.",
+  "Opening, closing and cleaning checklists of each branch, with photos.": "قوائم الفتح والإغلاق والنظافة لكل فرع، مع الصور.",
   "Orders & Delivery": "الطلبات والتوصيل",
   "Other screens you can open.": "شاشات أخرى يمكنك فتحها.",
   "Overview": "نظرة عامة",
@@ -782,6 +815,7 @@
   "Users, branches, items and settings.": "المستخدمون والفروع والأصناف والإعدادات.",
   "VAT Return": "إقرار ضريبة القيمة المضافة",
   "Vehicles & Equipment": "المركبات والمعدات",
+  "What customers complained about in your branch, and what is being done.": "ما اشتكى منه العملاء في فرعك، وما يُتخذ بشأنه.",
   "WhatsApp": "واتساب",
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",

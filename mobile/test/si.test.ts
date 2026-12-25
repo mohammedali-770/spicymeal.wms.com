@@ -11,6 +11,8 @@ test('Sales Intelligence opens natively for the CFO and the administrator only, 
   assert.deepEqual(siRoute('#/sales-intel?tab=losses&preset=p_30', 'CFO'), { pathname: '/si', params: { tab: 'losses', preset: 'p_30' } });
   assert.equal(SI_TABS.findIndex(([k]) => k === 'losses'), SI_TABS.findIndex(([k]) => k === 'discounts') + 1);
   assert.ok(SI_GRAN_TABS.includes('losses'));
+  assert.deepEqual(siRoute('#/sales-intel?tab=menu_profit', 'ADMIN'), { pathname: '/si', params: { tab: 'menu_profit' } });
+  assert.deepEqual(SI_TABS.map(([k]) => k).slice(3, 5), ['products', 'menu_profit']);
 });
 
 test('the query sends custom dates only with the custom preset, like the website', () => {
