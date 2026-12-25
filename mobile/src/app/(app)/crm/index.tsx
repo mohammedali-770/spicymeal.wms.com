@@ -14,9 +14,9 @@ import { color } from '@/lib/theme';
 
 const SUB: Record<CrmTab, string> = {
   overview: 'One profile per customer mobile number, built from LazyWait orders. Revenue is before VAT and after discounts. It is not profit.',
-  campaigns: 'WhatsApp campaigns, each cut into levels. One level at a time: download its file, send it from LazyWait, and see who came back after 14 days.',
+  campaigns: 'WhatsApp campaigns, each cut into levels. One level at a time: send it, then see who came back after 14 days.',
   find: 'Look up one customer by their mobile number. The number stays masked.',
-  optouts: 'Customers who asked to stop messages. An opt-out is permanent: the number never goes in a file again.',
+  optouts: 'Customers who asked to stop messages. An opt-out is permanent: the number never gets a campaign again.',
   health: 'Is the LazyWait data complete? Campaign lists and results only use days where every branch matches LazyWait’s own totals.',
 };
 

@@ -10,6 +10,7 @@
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
    ["#/stock", "Stock & Waste", "box"],
+   ["#/complaints", "Complaints", "chat"],
    ["#/checklists", "Checklists", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -141,6 +142,7 @@
    ["#/chart", "Chart of Accounts", "list"],
    ["#/gl-mappings", "Books Settings", "gear"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/requests", "Payment Requests", "money"],
    ["#/payables", "Payables Calendar", "clock"],
@@ -247,6 +249,7 @@
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
    ["#/scorecard", "Branch Scorecard", "grid"],
+   ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
@@ -492,6 +495,15 @@
    ]
   },
   {
+   "id": "complaints",
+   "name": "Complaints",
+   "icon": "chat",
+   "desc": "What customers complained about in your branch, and what is being done.",
+   "screens": [
+    "complaints"
+   ]
+  },
+  {
    "id": "pos",
    "name": "Branch POS",
    "icon": "money",
@@ -504,11 +516,8 @@
    "id": "reports",
    "name": "Reports",
    "icon": "grid",
-   "desc": "The company dashboard and the branch scorecard.",
-   "screens": [
-    "dashboard",
-    "scorecard"
-   ]
+   "desc": "The company dashboard, the branch scorecard and the reports sent by email.",
+   "screens": ["dashboard", "scorecard", "report-mail"]
   },
   {
    "id": "checklists",
@@ -690,6 +699,7 @@
   "Closing": "الإقفال",
   "Company & Suppliers": "الشركة والموردون",
   "Comped Customers": "عملاء الضيافة",
+  "Complaints": "الشكاوى",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
   "Customer Inbox": "رسائل العملاء",
@@ -811,7 +821,6 @@
   "Team Requests": "طلبات الفريق",
   "Teams": "الفرق",
   "Technicians": "الفنيون",
-  "The company dashboard and the branch scorecard.": "لوحة الشركة وبطاقة أداء الفروع.",
   "The company’s rules and ways of working, and answers from them.": "أنظمة الشركة وطرق العمل، وإجابات منها.",
   "The customer ordering app: orders, menu, branches, sales and promotions.": "تطبيق طلبات العملاء: الطلبات والمنيو والفروع والمبيعات والعروض.",
   "The daily business brief and Ask the ERP, written by Claude, and the AI settings.": "ملخص الأعمال اليومي واسأل النظام من Claude، وإعدادات الذكاء الاصطناعي.",
@@ -828,6 +837,7 @@
   "Users, branches, items and settings.": "المستخدمون والفروع والأصناف والإعدادات.",
   "VAT Return": "إقرار ضريبة القيمة المضافة",
   "Vehicles & Equipment": "المركبات والمعدات",
+  "What customers complained about in your branch, and what is being done.": "ما اشتكى منه العملاء في فرعك، وما يُتخذ بشأنه.",
   "WhatsApp": "واتساب",
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",

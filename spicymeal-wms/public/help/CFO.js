@@ -224,6 +224,7 @@ H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
     ["On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.","في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.","#wf"],
     ["Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.","اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره."],
     ["On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.","في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.","#uf"],
+    ["Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.","قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد."],
     ["For an earlier period, choose a count in **Up to the count of**.","لفترة سابقة اختر جردًا من **حتى جرد يوم**."],
     ["On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.","في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي."]
   ],
@@ -541,7 +542,7 @@ H("dashboard", "CFO ADMIN", {
 });
 H("scorecard", "ACCOUNTANT CFO ADMIN", {
   title: ["Branch Scorecard","تقييم الفروع"],
-  what: ["A score for each branch based on waste, delivery differences, stock counts and rejected orders.","درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد والطلبات المرفوضة."],
+  what: ["A score for each branch based on waste, delivery differences, stock counts and stock use.","درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد واستهلاك المخزون."],
   steps: [
     ["Choose **From** and **To**, then press **Show**.","اختر **من** و**إلى**، ثم اضغط **عرض**.","#scf"],
     ["Read the tiles: **Average score**, what branches received and **Branch waste**.","اقرأ البطاقات: **متوسط التقييم**، وما استلمته الفروع، و**هدر الفروع**."],
@@ -549,7 +550,9 @@ H("scorecard", "ACCOUNTANT CFO ADMIN", {
     ["Press **Excel** or **Print / PDF** to keep a copy.","اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بنسخة."]
   ],
   tips: [
-    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة."],
+    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference and no stock count in 30 days. Rejected orders do not lower the score.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا. والطلبات المرفوضة لا تخفض الدرجة."],
+    ["A branch also loses up to 15 points when it used more than 10% above what its sales explain, between its stock counts at the start and at the end of the period. **Stock use vs expected** shows the percentage; it shows — until the branch has two counts, a linked till and a menu recipe for at least 90% of the portions sold.","ويخسر الفرع أيضًا حتى 15 نقطة إذا زاد استهلاكه أكثر من 10% عما تفسره مبيعاته بين جرد بداية الفترة وجرد نهايتها. ويعرض **الاستهلاك مقارنة بالمتوقع** النسبة، ويظهر — حتى يكون للفرع جردان وجهاز بيع مرتبط ووصفة لـ 90% على الأقل من الحصص المباعة."],
+    ["A branch also loses 2 points for each customer complaint it was at fault for, 10 at most. Marketing decides the fault when it settles the complaint.","يخسر الفرع أيضًا نقطتين عن كل شكوى عميل كان الفرع سببًا فيها، وبحد أقصى 10 نقاط. يحدّد التسويق هل كان الفرع هو السبب عند تسوية الشكوى."],
     ["Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.","بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها."]
   ],
 });
@@ -1376,14 +1379,33 @@ H("till-watch", "CFO ADMIN", {
     ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
   ],
 });
+H("report-mail", "CFO ADMIN", {
+  title: ["Scheduled Reports","التقارير المجدولة"],
+  what: ["The ERP emails a report by itself, as an Excel file, every day, week or month to the people you choose. Each person gets their own email.","يرسل النظام التقرير تلقائيًا بالبريد كملف Excel كل يوم أو أسبوع أو شهر إلى من تختارهم. ويصل إلى كل شخص بريد خاص به."],
+  steps: [
+    ["Once only: the administrator opens the **Email addresses** tab and chooses the shared mailbox the reports are sent from.","مرة واحدة فقط: يفتح مدير النظام تبويب **عناوين البريد** ويختار صندوق البريد المشترك الذي تُرسل منه التقارير.","#rm-box"],
+    ["In the same tab, check that each person has an email address. The ERP uses the person’s own mailbox in **Email**; the administrator can type another address.","في التبويب نفسه تأكد أن لكل شخص عنوان بريد. يستخدم النظام صندوق الشخص الخاص في **البريد الإلكتروني**، ويمكن لمدير النظام كتابة عنوان آخر."],
+    ["In **Email schedules** press **Add a schedule**. Choose the report, the days in it, how often and at what hour it is sent, its language, and who gets it.","في تبويب **مواعيد الإرسال** اضغط **إضافة موعد إرسال**. اختر التقرير وأيامه وكم مرة وفي أي ساعة يُرسل ولغته ومن يصل إليه.","#rm-add"],
+    ["Press **Send it to me now** on a schedule to see the email yourself before the others get it.","اضغط **أرسله إليّ الآن** على أي موعد لترى الرسالة بنفسك قبل أن تصل إلى الآخرين."],
+    ["**Sent** shows the scheduled emails, whether each went out, and if not, why.","يعرض تبويب **تم الإرسال** الرسائل المجدولة وهل أُرسلت كل منها، وإن لم تُرسل فلماذا."]
+  ],
+  tips: [
+    ["Only people who may open a report in the ERP can get it by email. The ERP checks this again just before every email.","لا يصل التقرير بالبريد إلا إلى من يُسمح له بفتحه في النظام. ويتأكد النظام من ذلك من جديد قبل كل إرسال."],
+    ["**Pause** stops a schedule until you start it again. What was due in between is not sent later.","زر **إيقاف مؤقت** يوقف الموعد حتى تستأنفه. وما يفوت خلال الإيقاف لا يُرسل لاحقًا."],
+    ["On the website, the reports that can be emailed have a **Schedule by email** button on their own page.","في الموقع، التقارير التي يمكن إرسالها بالبريد فيها زر **جدولة بالبريد** في صفحتها."]
+  ],
+});
 H("customers", "MARKETING ADMIN CFO", {
   title: ["Customers & Campaigns","العملاء والحملات"],
   what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
   steps: [
     ["**Overview** shows how many customers are in each stage. Revenue is before VAT and is not profit.","تعرض **نظرة عامة** عدد العملاء في كل مرحلة. الإيراد قبل الضريبة وليس ربحًا."],
-    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first. Levels go out in order: decide on one before you get the file of the next.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4. المستويات تُرسل بالترتيب: اتخذ قرار المستوى قبل تنزيل ملف التالي."],
-    ["**Change the code**: when the discount code in LazyWait is different, write it here before you get the file.","**تغيير الرمز**: إذا كان رمز الخصم في LazyWait مختلفًا فاكتبه هنا قبل تنزيل الملف."],
-    ["**Opt-outs**: paste the numbers that asked to stop. They never go in a file again.","**إلغاء الاشتراك**: الصق الأرقام التي طلبت التوقف. لن تدخل أي ملف بعد ذلك."],
+    ["**Campaigns**: build a ready-made campaign. Build Campaign 4 first. Levels go out in order: decide on one before you send the next.","**الحملات**: ابنِ حملة جاهزة. ابدأ بالحملة 4. المستويات تُرسل بالترتيب: اتخذ قرار المستوى قبل إرسال التالي."],
+    ["**Sending from the ERP**: the administrator switches it on and sets the hours and the most messages in 24 hours. Then choose the campaign's WhatsApp template, press **Send me a test**, and press **Send** on the level.","**الإرسال من النظام**: يفعّله مدير النظام ويحدد الساعات وأقصى عدد رسائل في 24 ساعة. ثم اختر قالب واتساب للحملة، واضغط **أرسل لي تجربة**، ثم اضغط **إرسال** على المستوى."],
+    ["**Pause sending** and **Stop sending** are on the level while it goes out. People not reached when you stop can be in another campaign later.","يظهر **أوقف الإرسال مؤقتًا** و**أوقف الإرسال** على المستوى أثناء إرساله. من لم تصلهم الرسالة عند الإيقاف يمكن أن يكونوا في حملة أخرى لاحقًا."],
+    ["**Come-back messages** go out by themselves to a few customers a day: after a first visit, after a second visit, or when a regular stays away. Write the message, press **Send me a test**, then the administrator presses **Switch on**. **Switch off** stops it at once.","**رسائل العودة** تخرج تلقائيًا إلى عدد قليل من العملاء كل يوم: بعد الزيارة الأولى، أو بعد الزيارة الثانية، أو عندما ينقطع عميل دائم. اكتب الرسالة واضغط **أرسل لي تجربة**، ثم يضغط مدير النظام **تشغيل**. ويوقفها **إيقاف** فورًا."],
+    ["**Change the code**: when the discount code in LazyWait is different, write it here before the level goes out.","**تغيير الرمز**: إذا كان رمز الخصم في LazyWait مختلفًا فاكتبه هنا قبل إرسال المستوى."],
+    ["**Opt-outs**: paste the numbers that asked to stop. They never get a campaign again. A customer who writes only “stop” to our WhatsApp is added by itself.","**طلبات الإيقاف**: الصق الأرقام التي طلبت التوقف. لن تصلها أي حملة بعد ذلك. ومن يكتب «إيقاف» فقط على واتساب الشركة يُضاف تلقائيًا."],
     ["**Data health** shows days that do not match LazyWait yet. Lists and results use complete days only.","تعرض **سلامة البيانات** الأيام التي لا تطابق ليزي ويت بعد. القوائم والنتائج تستخدم الأيام المكتملة فقط."]
   ],
   tips: [

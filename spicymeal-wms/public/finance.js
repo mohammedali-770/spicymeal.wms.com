@@ -678,6 +678,8 @@ async function Periods(main) {
 // ───────────────────────── change log ─────────────────────────
 // What each change log action is called. An action not listed here shows its code in plain words.
 const ACTION_NAME = {
+  REPORT_ADDRESS: 'Email address for reports set', REPORT_MAILBOX: 'Mailbox for scheduled reports chosen', REPORT_SCHEDULE_ADD: 'Scheduled report added', REPORT_SCHEDULE_EDIT: 'Scheduled report changed', REPORT_SCHEDULE_OFF: 'Scheduled report paused',
+  REPORT_SCHEDULE_ON: 'Scheduled report started again', REPORT_SCHEDULE_REMOVE: 'Scheduled report removed', REPORT_SENT_NOW: 'Scheduled report sent to oneself',
   ALLOCATION_RESET: 'Cost-center split reset', ALLOCATION_SET: 'Cost-center split changed', ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed', AMOUNT_ADJUSTED: 'Amount adjusted',
   ASSET_ADDED: 'Fixed asset added', ASSET_CANCELLED: 'Fixed asset cancelled', ASSET_DISPOSED: 'Fixed asset sold or disposed of', ASSET_UPDATED: 'Fixed asset changed',
   BANK_ACCOUNT_ADDED: 'Bank account added', BANK_ACCOUNT_UPDATED: 'Bank account changed', BANK_LINE_ADDED: 'Bank line added', BANK_LINE_BOOKED: 'Bank line booked',
@@ -714,6 +716,7 @@ const ACTION_NAME = {
   SETTINGS_CHANGED: 'Settings changed', STOCK_COUNT: 'Stock count', SUPPLIER_ADDED: 'Supplier added', SUPPLIERS_IMPORTED: 'Suppliers uploaded from a file', OPENING_DATE: 'Opening balance date set', OPENING_IMPORTED: 'Opening balances uploaded', OPENING_ADDED: 'Opening invoice added', OPENING_CHANGED: 'Opening invoice changed', OPENING_REMOVED: 'Opening invoice removed', SUPPLIER_RECEIPT: 'Delivery received', SUPPLIER_RETURN: 'Return to supplier',
   SUPPLIER_UPDATED: 'Supplier changed', TASK_CANCELLED: 'Driver task cancelled', TASK_CREATED: 'Driver task assigned', TEAM_ADDED: 'Team added', TEAM_CHANGED: 'Team changed',
   TECHNICIAN_ADDED: 'Technician added', TECHNICIAN_UPDATED: 'Technician changed', USER_ADDED: 'User added', USER_CHANGED: 'User changed', USER_PASSWORD_RESET: 'Temporary password issued',
+  VIEW_AS_STARTED: 'Started viewing as another user', VIEW_AS_ENDED: 'Stopped viewing as another user',
   VAT_CANCELLED: 'VAT return cancelled', VAT_FILED: 'VAT return filed', VAT_PAID: 'VAT paid', VAT_SETTING: 'VAT return period changed', WHATSAPP_SETTINGS: 'WhatsApp settings changed',
   HANDBOOK_SENT: 'Handbook page sent to be published', HANDBOOK_PUBLISHED: 'Handbook page published', HANDBOOK_RETURNED: 'Handbook page sent back', HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
   HANDBOOK_TAKEN_OUT: 'Handbook page taken out', HANDBOOK_PUT_BACK: 'Handbook page put back', WRITE_OFF: 'Write-off',

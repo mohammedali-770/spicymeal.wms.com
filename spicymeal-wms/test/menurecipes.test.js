@@ -79,8 +79,9 @@ test('menu recipes: a line is checked, and every change is kept as a version', (
 
   // the recipe in force at a time, for expected stock use and cost
   const K = MR.internal.keyOf('TEST-M1', 'P1');
-  assert.deepEqual(MR.internal.recipesAt(x.db, '').get(K), []);
-  assert.equal(MR.internal.recipesAt(x.db, '2000-01-01T00:00:00.000Z').has(K), false);
+  assert.deepEqual(MR.internal.recipeOn(x.db)(K, '9999-01-01T00:00:00.000Z'), [], 'removed since');
+  assert.deepEqual(MR.internal.recipeOn(x.db)(K, '2000-01-01T00:00:00.000Z').map((l) => l.quantity), [0.2], 'before the first version, the first one');
+  assert.equal(MR.internal.recipeOn(x.db)(MR.internal.keyOf('TEST-M1', 'P2'), '9999-01-01T00:00:00.000Z'), null, 'never had one');
 });
 
 test('menu recipes: a recipe stays with its size when the till adds or removes a size', () => {
