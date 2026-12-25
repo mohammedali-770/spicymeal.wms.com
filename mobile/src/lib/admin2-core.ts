@@ -48,6 +48,11 @@ export const waBody = (s: WaSettings) => ({ enabled: s.enabled, template: s.temp
 export interface AuditEntry { id: number; at: string; action: string; entity: string; entity_id: number | null; summary: string; details: string | null; user_name: string | null; user_role: string | null }
 export interface AuditPage { from: string; to: string; entries: AuditEntry[]; actions: string[]; users: { id: number; name: string }[] }
 export const ACTION_NAME: Record<string, string> = {
+  DRIVER_PAY_ADJUST: 'Driver pay added or taken off',
+  DRIVER_PAY_APPROVED: 'Driver pay approved',
+  DRIVER_PAY_DRIVER: 'Driver and rate saved',
+  DRIVER_PAY_NAME: 'Driver name from the till decided',
+  DRIVER_PAY_REOPENED: 'Driver pay opened again',
   ALLOCATION_RESET: 'Cost-center split reset',
   ALLOCATION_SET: 'Cost-center split changed',
   ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed',

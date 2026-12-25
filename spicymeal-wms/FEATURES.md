@@ -671,6 +671,15 @@ Marketing → Menu Screens.
 - **Screens:** daily overview, hourly tracking, driver performance, branches and months, data quality (flags, similar names to look at,
   check against LazyWait's channel totals), collection monitoring, bring in a file. Daily company, daily branch, monthly / any range
   reports print to A4 (Print / PDF).
+- **Driver pay (tab, by month):** what the restaurants' own drivers earn for each delivery. A delivery is a paid order in the ERP's
+  order store that carries a driver's name, by business day. An order from Deliverect or Locate is delivered by their own driver and
+  never counts. The CFO says once who each till name is (a new driver, a second name of a
+  driver already there, or not paid here), sets the rate for each delivery and may link the driver to an employee; an amount can be added
+  or taken off a month with a reason. Names not set up and days without orders are shown, never guessed.
+- **Approving driver pay** (CFO, after the month is over) keeps the sheet as it stood and pays nothing by itself: employees' part becomes
+  an addition in the next draft payroll (HR checks it, the CFO approves the payroll as always), everyone else's part becomes one due
+  payment for the accountant. It can be opened again, with a reason, while nothing is paid and the payroll has not left HR. The
+  administrator sees it; every step is in the audit log. There are no rates until the CFO types them.
 - **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
   cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
 

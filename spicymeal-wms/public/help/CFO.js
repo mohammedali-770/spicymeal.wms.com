@@ -928,6 +928,22 @@ H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
     ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
   ],
 });
+H("delivery-drivers", "CFO", {
+  title: ["Delivery Drivers (LazyWait)","سائقو التوصيل (LazyWait)"],
+  what: ["Orders of the restaurants’ own delivery drivers, by branch and by the name typed on the till, and what the drivers earn for them.","طلبات سائقي التوصيل التابعين للمطاعم، حسب الفرع وحسب الاسم المكتوب على جهاز البيع، وما يكسبونه عنها."],
+  steps: [
+    ["**Daily overview** and **Hourly tracking** show one day; **Driver performance** and **Branches and months** show the days you choose.","**الملخص اليومي** و**المتابعة بالساعة** تعرضان يومًا واحدًا؛ و**أداء السائقين** و**الفروع والأشهر** تعرضان الأيام التي تختارها."],
+    ["**Driver pay**: choose the month and press **Show**.","**أجر السائقين**: اختر الشهر واضغط **عرض**."],
+    ["Under **Names not set up**, say who each name is: **New driver** with the rate for each delivery, **Already on the list** for a second name of the same person, or **Not paid here**.","تحت **أسماء غير معرّفة** حدّد صاحب كل اسم: **سائق جديد** مع أجر التوصيلة، أو **موجود في القائمة** لاسم ثانٍ للشخص نفسه، أو **لا يُدفع له هنا**."],
+    ["Choose the employee if the driver has a salary with us: their driver pay is then added to the salary.","اختر الموظف إذا كان للسائق راتب لدينا: يُضاف أجر توصيله عندئذ إلى راتبه."],
+    ["**Change** changes the rate; **Add or take off** adds or takes an amount for this month, with a reason.","**تغيير** يعدّل الأجر؛ و**إضافة أو خصم** يضيف مبلغًا لهذا الشهر أو يخصمه مع السبب."],
+    ["When the month is over, press **Approve**. Employees’ pay goes into the next payroll HR prepares; everyone else’s becomes one due payment.","بعد انتهاء الشهر اضغط **موافقة**. يدخل أجر الموظفين في مسير الرواتب القادم الذي تعدّه الموارد البشرية، ويصبح أجر الباقين دفعة مستحقة واحدة."]
+  ],
+  tips: [
+    ["Approving does not pay anybody: the payroll and the due payment are still approved and paid the usual way.","الموافقة لا تدفع لأحد: يُعتمد مسير الرواتب والدفعة المستحقة ويُدفعان بالطريقة المعتادة."],
+    ["**Open again** works until money is paid or the payroll has left HR.","يعمل **إعادة فتح** ما لم يُدفع شيء ولم يخرج مسير الرواتب من الموارد البشرية."]
+  ],
+});
 H("maintenance/:id", "CFO", {
   title: ["Maintenance job","أمر عمل الصيانة"],
   what: ["See the details, cost and bill status of a maintenance job. This screen is view-only for you.","اطّلع على تفاصيل أمر عمل الصيانة وتكلفته وحالة فاتورته. هذه الشاشة للعرض فقط بالنسبة لك."],
