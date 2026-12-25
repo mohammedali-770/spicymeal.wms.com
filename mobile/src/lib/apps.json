@@ -234,7 +234,8 @@
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
    ["#/company-sales", "Company Sales", "send"],
-   ["#/menu-screens", "Menu Screens", "tv"]
+   ["#/menu-screens", "Menu Screens", "tv"],
+   ["#/price-check", "Price Check", "tag"]
   ],
   "GR_OFFICER": [
    ["#/home", "Overview", "home"],
@@ -281,6 +282,7 @@
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
+   ["#/price-check", "Price Check", "tag"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/till-watch", "Tills & Licences", "tool"],
    ["#/cash", "Cash Collection", "money"],
@@ -788,6 +790,7 @@
   "Payments Dashboard": "لوحة المدفوعات",
   "Payroll": "الرواتب",
   "Petty Cash": "العهدة النقدية",
+  "Price Check": "تدقيق الأسعار",
   "Production": "الإنتاج",
   "Production Plan": "خطة الإنتاج",
   "Profit & Loss": "الأرباح والخسائر",

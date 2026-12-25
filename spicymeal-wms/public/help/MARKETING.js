@@ -286,6 +286,22 @@ H("company-sales/:id/quote", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN", {
     ["A new quote takes the place of the last one. The earlier quotes stay under **Earlier quotes**.","العرض الجديد يحل محل السابق، وتبقى العروض القديمة تحت **عروض الأسعار السابقة**."]
   ],
 });
+H("price-check", "MARKETING ADMIN", {
+  title: ["Price Check","تدقيق الأسعار"],
+  what: ["The price of every menu item on the till, in the Spicy Meal App and in each delivery app, size by size, and where they differ. All prices include VAT. Nothing here changes a price on the till or in an app.","سعر كل صنف على جهاز البيع وفي تطبيق سبايسي ميل وفي كل تطبيق توصيل، حجمًا بحجم، وأين تختلف. كل الأسعار شاملة الضريبة. لا شيء هنا يغيّر سعرًا على جهاز البيع أو في أي تطبيق."],
+  steps: [
+    ["On **Delivery apps**, press **Add delivery app** and write its name, its **Markup** (how much higher its prices should be than the till's) and the **Allowed difference**.","من **تطبيقات التوصيل** اضغط **إضافة تطبيق توصيل** واكتب اسمه و**الزيادة** (كم يجب أن تزيد أسعاره على جهاز البيع) و**الفرق المسموح**."],
+    ["Press **Upload prices** and choose the menu file from the delivery app's site, or press **Download the till’s menu to fill in**, write its prices and upload that. Say which column is which, press **Check the prices**, look, then **Save the price list**.","اضغط **رفع الأسعار** واختر ملف القائمة من موقع تطبيق التوصيل، أو اضغط **تنزيل قائمة جهاز البيع لتعبئتها** واكتب أسعاره وارفع الملف. حدد ما يمثله كل عمود واضغط **فحص الأسعار** وراجع ثم **حفظ قائمة الأسعار**."],
+    ["On **Prices**, **To look at** lists what differs: a price in red is not what it should be, and **Not sold there** is on the till but not in that app. Correct the price where it is wrong, on the till or in the app.","في **الأسعار** تعرض **للمراجعة** ما يختلف: السعر بالأحمر ليس كما يجب، و**لا يُباع هناك** موجود على جهاز البيع وليس في ذلك التطبيق. صحح السعر حيث الخطأ، على جهاز البيع أو في التطبيق."],
+    ["When a difference is meant, tick the item and press **Mark as on purpose** with the reason. A different price comes back when the till's price or the other price changes.","إذا كان الفرق مقصودًا فحدد الصنف واضغط **تحديد كمقصود** مع السبب. ويعود السعر المختلف إلى المراجعة عندما يتغير سعر جهاز البيع أو السعر الآخر."],
+    ["Items an app sells that were not found on the till are in the table below. Press **Yes, this one** or **Choose the till item**; the ERP remembers it.","الأصناف التي يبيعها تطبيق ولم يُعثر عليها على جهاز البيع في الجدول أدناه. اضغط **نعم، هو هذا** أو **اختيار صنف جهاز البيع**، ويتذكره النظام."],
+    ["**Details** on a row shows every app for that item. There you can type a delivery app's price, also the first one of an app with no list, or say it is **Not the same item**.","**التفاصيل** في أي سطر تعرض كل التطبيقات لذلك الصنف. ومنها يمكنك كتابة سعر تطبيق توصيل، حتى أول سعر لتطبيق بلا قائمة، أو تحديد أنه **ليس نفس الصنف**."]
+  ],
+  tips: [
+    ["A delivery app's prices are as new as its last upload. Upload the list again after you change prices there.","أسعار تطبيق التوصيل حديثة بقدر آخر رفع لها. ارفع القائمة من جديد بعد تغيير الأسعار هناك."],
+    ["On the phone: see every price, and match, mark or type a price one item at a time. Delivery apps, files and marking many at once are on the website.","على الجوال: ترى كل الأسعار، وتطابق وتحدد وتكتب السعر صنفًا صنفًا. أما تطبيقات التوصيل والملفات وتحديد عدة أصناف معًا فمن الموقع."]
+  ],
+});
 H("hr/requests", "*", {
   title: ["Requests","الطلبات"],
   what: ["Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.","الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا."],

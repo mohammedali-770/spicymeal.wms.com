@@ -1778,6 +1778,52 @@ CREATE TABLE IF NOT EXISTS menu_recipe_versions (
 );
 CREATE TRIGGER IF NOT EXISTS mrver_no_update BEFORE UPDATE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS mrver_no_delete BEFORE DELETE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never deleted'); END;
+-- Price check: the delivery apps, each one's own price list, which till item a line is, and the differences that are on purpose (pricecheck.js).
+-- The till is the shared menu (lw_menu_items). place = 'APP' (the Spicy Meal app, read from the app itself) or a price_places id.
+CREATE TABLE IF NOT EXISTS price_places (
+  id INTEGER PRIMARY KEY,
+  name_en TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  markup_bp INTEGER NOT NULL DEFAULT 0 CHECK (markup_bp BETWEEN 0 AND 20000), -- added to the till's price, in hundredths of a percent
+  allow_h INTEGER NOT NULL DEFAULT 0 CHECK (allow_h BETWEEN 0 AND 10000),     -- a difference this small is fine, halalas
+  active INTEGER NOT NULL DEFAULT 1,
+  file_name TEXT,                              -- the last price file
+  list_by INTEGER REFERENCES users(id),
+  list_at TEXT,
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS price_lines (
+  id INTEGER PRIMARY KEY,
+  place_id INTEGER NOT NULL REFERENCES price_places(id),
+  name_key TEXT NOT NULL,                      -- the name and size made comparable, or t:<till size> for a price typed by hand
+  name_en TEXT, name_ar TEXT, size TEXT,
+  price_h INTEGER NOT NULL CHECK (price_h > 0), -- halalas, with VAT
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (place_id, name_key)
+);
+CREATE TABLE IF NOT EXISTS price_matches (
+  id INTEGER PRIMARY KEY,
+  place TEXT NOT NULL,
+  other_key TEXT NOT NULL,
+  menu_item_id TEXT,                           -- NULL: it is not the till item its name suggests
+  size_key TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (place, other_key)
+);
+CREATE TABLE IF NOT EXISTS price_notes (
+  id INTEGER PRIMARY KEY,
+  place TEXT NOT NULL,
+  row_key TEXT NOT NULL,                       -- t:<till size> or o:<line only there>
+  kind TEXT NOT NULL CHECK (kind IN ('DIFF','MISSING','EXTRA')),
+  till_h INTEGER, other_h INTEGER,             -- the prices it was marked at: a DIFF counts only for these two
+  reason TEXT NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (place, row_key)
+);
 -- The bell has told the manager about a lot that is about to expire (SOON) or has expired (EXPIRED): once per lot and stage.
 CREATE TABLE IF NOT EXISTS lot_alerts (
   id INTEGER PRIMARY KEY,

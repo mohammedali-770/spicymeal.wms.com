@@ -36,6 +36,7 @@ const SUL = require('./setupload');
 const BS = require('./branchstock');
 const FA = require('./factory');
 const MRC = require('./menurecipes');
+const PCK = require('./pricecheck');
 const GL = require('./ledger');
 const GR = require('./glreports');
 const PC = require('./pettycash');
@@ -1082,6 +1083,15 @@ route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.
 route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
+// Price check: the till's prices beside the Spicy Meal app's and the delivery apps' (ADMIN and MARKETING)
+route('GET', '/api/price-check', [ADM, MKT], ({ db, user }) => PCK.view(db, user));
+route('POST', '/api/price-check/marks', [ADM, MKT], ({ db, user, body }) => PCK.mark(db, user, body));
+route('DELETE', '/api/price-check/marks/:id', [ADM, MKT], ({ db, user, params }) => PCK.unmark(db, user, params.id));
+route('POST', '/api/price-check/matches', [ADM, MKT], ({ db, user, body }) => PCK.match(db, user, body));
+route('POST', '/api/price-check/places', [ADM, MKT], ({ db, user, body }) => PCK.savePlace(db, user, null, body));
+route('PUT', '/api/price-check/places/:id', [ADM, MKT], ({ db, user, params, body }) => PCK.savePlace(db, user, params.id, body));
+route('PUT', '/api/price-check/places/:id/list', [ADM, MKT], ({ db, user, params, body }) => PCK.saveList(db, user, params.id, body));
+route('PUT', '/api/price-check/places/:id/price', [ADM, MKT], ({ db, user, params, body }) => PCK.typePrice(db, user, params.id, body));
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
 route('GET', '/api/social', IGR, ({ db, user, query }) => SOC.list(db, user, query));
 route('GET', '/api/social/connections', IGR, ({ db, user, req }) => SOC.connections(db, user, publicBase(req)));
