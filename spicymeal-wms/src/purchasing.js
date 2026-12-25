@@ -248,6 +248,20 @@ function receivePO(db, user, poId, { date, invoice_no, notes, lines, override_re
   });
 }
 
+// Goods that arrived without a purchase order (Supplier Receiving): allowed, with a reason, and the CFO is told each time.
+function receiveWithoutOrder(db, user, body) {
+  mgrOnly(user);
+  const why = text(body.no_po_reason, 300);
+  if (!why) throw bad('Say why there is no purchase order for these goods');
+  return db.tx(() => {
+    const r = S.supplierReceipt(db, user, body);
+    db.prepare('UPDATE supplier_receipts SET no_po_reason=? WHERE id=?').run(why, r.id);
+    audit(db, user, 'RECEIVED_WITHOUT_PO', 'supplier_receipt', r.id, `Receipt #${r.id} was received without a purchase order: ${why}`);
+    N().notify(db, N().roleUsers(db, 'CFO'), { kind: 'REQUEST_UPDATE', title: `Goods received without a purchase order: receipt #${r.id}`, body: `Reason: ${why}`, link: `#/invoices/${r.id}` }, user);
+    return r;
+  });
+}
+
 // ───────────────────────── order / delivery / invoice comparison ─────────────────────────
 // For a receipt made against a purchase order: what differs between what was ordered, what
 // arrived and what the supplier is charging. null when the receipt has no purchase order.
@@ -408,5 +422,5 @@ function lossesReport(db, user, { from, to } = {}) {
     by_reason: group((r) => r.reason, (r) => r.reason), by_item: group((r) => r.item_code, (r) => `${r.item_code} ${r.item_name}`), rows };
 }
 
-module.exports = { settings, setSettings, listPOs, getPO, hints, savePO, approvePO, rejectPO, markSent, closePO, receivePO, poMatch,
+module.exports = { settings, setSettings, listPOs, getPO, hints, savePO, approvePO, rejectPO, markSent, closePO, receivePO, receiveWithoutOrder, poMatch,
   reorderSuggestions, addAdjustment, listAdjustments, lossesReport, REASONS };

@@ -14,11 +14,12 @@ export const officeOf = (role: string | undefined): Office =>
   (role === 'ADMIN' ? 'admin' : role === 'ACCOUNTANT' || role === 'CFO' ? 'finance' : role === 'HR_MANAGER' ? 'hr' : null);
 
 // ── administrator (GET /api/admin/home) ──
-export interface AdminHome { po_pending: number; payments_waiting: number; users: number; waiting_password: number; branches: number; items: number; settings: { cutoff_time: string | null; cutoff_days: number } }
+export interface AdminHome { po_pending: number; payments_waiting: number; transfers_waiting?: number; users: number; waiting_password: number; branches: number; items: number; settings: { cutoff_time: string | null; cutoff_days: number } }
 export function adminTiles(h: AdminHome): Tile[] {
   return [
     { key: 'po', value: String(h.po_pending), phrase: 'Purchase orders waiting for your approval', href: '#/po', hot: h.po_pending > 0 },
     { key: 'pay', value: String(h.payments_waiting), phrase: 'Payments waiting for your approval', href: '#/requests?status=APPROVED', hot: h.payments_waiting > 0 },
+    { key: 'tr', value: String(h.transfers_waiting ?? 0), phrase: 'Stock requests waiting for your approval', href: '#/branch-stock?tab=transfers', hot: (h.transfers_waiting ?? 0) > 0 },
     { key: 'users', value: String(h.users), phrase: 'Active users', href: '#/users', hot: false },
     { key: 'pw', value: String(h.waiting_password), phrase: 'Have not chosen a password yet', href: '#/users', hot: h.waiting_password > 0 },
     { key: 'branches', value: String(h.branches), phrase: 'Branches', href: '#/branches', hot: false },
@@ -35,7 +36,7 @@ export interface FinanceHome {
   month: string; today: string; requests_waiting: number; requests_to_pay: number; overdue_h: number; overdue_count: number; due_week_h: number;
   over_budget: number; waiting_owner: number; change_requests: number; bank_to_match: number; reminders: number;
   month_value_h: number; month_wh_h: number; month_fac_h: number; invoices_to_check: number; invoices_ready: number; maint_bills_ready: number; maint_bills_to_check: number;
-  to_pay_h: number; paid_this_month_h: number; items_without_cost: number; last_closed: string | null; sales_price_waiting?: number; sales_to_invoice?: number;
+  to_pay_h: number; paid_this_month_h: number; items_without_cost: number; last_closed: string | null; sales_price_waiting?: number; sales_to_invoice?: number; quotes_price_waiting?: number; quotes_accepted?: number; reopen_waiting?: number;
   top_branches: { branch_id: number; branch_name: string; wh_value_h: number; fac_value_h: number; returned_qty: number; returned_value_h: number; total_value_h: number }[];
 }
 // The same tiles, in the same order and with the same conditions, as the website.
@@ -45,8 +46,11 @@ export function financeTiles(h: FinanceHome, cfo: boolean, monthWord: (ym: strin
   const sum = `#/summary?from=${h.month}-01&to=${h.today}`;
   add(cfo, 'waiting', String(h.requests_waiting), 'Waiting for your approval', '#/requests?status=SUBMITTED', h.requests_waiting);
   add(cfo, 'topay', String(h.requests_to_pay), 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay);
+  add(cfo && h.reopen_waiting, 'reopen', String(h.reopen_waiting), 'Months waiting for you to reopen', '#/periods', true);
   add(cfo && h.sales_price_waiting, 'dsprice', String(h.sales_price_waiting), 'Sales waiting for you to approve the price', '#/direct-sales', true);
   add(!cfo && h.sales_to_invoice, 'dsinv', String(h.sales_to_invoice), 'Sales ready for their invoice', '#/direct-sales', true);
+  add(cfo && h.quotes_price_waiting, 'qtprice', String(h.quotes_price_waiting), 'Quotes waiting for you to approve the price', '#/company-sales?stage=PRICE', true);
+  add(!cfo && h.quotes_accepted, 'qtacc', String(h.quotes_accepted), 'Accepted quotes that need accounts', '#/company-sales?stage=ACCOUNTS', true);
   add(true, 'overdue', money(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count);
   add(true, 'week', money(h.due_week_h), 'Due in the next 7 days (SAR)', '#/payables', false);
   add(h.over_budget, 'budget', String(h.over_budget), 'Budget areas over budget', '#/budgets', true);

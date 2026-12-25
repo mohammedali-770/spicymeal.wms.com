@@ -58,6 +58,68 @@ H('hr/people/:id', 'HR_MANAGER', {
   tips: [['Each person has one login.', 'لكل موظف حساب دخول واحد.']],
 });
 
+H('hr/reviews', '*', {
+  title: ['Reviews & Warnings', 'التقييمات والإنذارات'],
+  what: ['Performance reviews and written warnings. HR sees everyone; a manager sees only the people who report to them. Nobody else can open them.', 'تقييمات الأداء والإنذارات الكتابية. الموارد البشرية ترى الجميع، والمدير يرى من يتبعون له فقط. لا يفتحها أحد غيرهم.'],
+  steps: [
+    ['The list shows each person\'s last review, its score and the written warnings of the last 12 months. Press a line to open the person.', 'تعرض القائمة آخر تقييم لكل شخص ودرجته وإنذارات آخر 12 شهرًا. اضغط على السطر لفتح صفحة الشخص.'],
+    ['The tiles count the people who were never reviewed and those with a written warning.', 'تعدّ البطاقات من لم يُقيَّموا قط ومن لديهم إنذار.'],
+  ],
+  tips: [['You do not see your own reviews here. Warning letters addressed to you are in **My Requests**.', 'لا ترى تقييماتك هنا. خطابات الإنذار الموجهة إليك تجدها في **طلباتي**.']],
+});
+
+H('hr/awards', 'HR_MANAGER ADMIN', {
+  title: ['Staff Awards', 'جوائز الموظفين'],
+  what: ['The best branch and the best employee of a month. The ERP puts the candidates in order, HR chooses, and everyone sees the newest winners on their first screen.', 'أفضل فرع وأفضل موظف في الشهر. يرتب النظام المرشحين، وتختار الموارد البشرية، ويرى الجميع آخر الفائزين في شاشتهم الأولى.'],
+  steps: [
+    ['Choose the month. Close its attendance first, otherwise the list of employees can still change.', 'اختر الشهر. أقفل حضوره أولًا، وإلا فقد تتغير قائمة الموظفين.'],
+    ['Look at the two lists. Each line shows the score and what cost points, and in which months the same branch or person won before.', 'انظر إلى القائمتين. يعرض كل سطر الدرجة وما خُصم منها، والأشهر التي فاز فيها الفرع أو الموظف نفسه من قبل.'],
+    ['Press **Choose** beside a name, write a few words for everyone if you like, and press **Give the award**. If you do not choose the first in the list you must give a reason; only HR and the administrator read that.', 'اضغط **اختر** بجانب الاسم، واكتب كلمة للجميع إن أردت، ثم اضغط **منح الجائزة**. إذا لم تختر الأول في القائمة فعليك ذكر السبب، ولا يقرؤه إلا الموارد البشرية ومدير النظام.'],
+    ['**Withdraw** takes a wrong award off everyone\'s first screen within about ten minutes. You must give a reason. It stays under **All awards** and you can choose again. The winner is not told.', '**سحب** يزيل الجائزة الخاطئة من شاشات الجميع خلال نحو عشر دقائق، ويجب ذكر السبب. تبقى ضمن **كل الجوائز** ويمكنك الاختيار من جديد. ولا يُبلَّغ الفائز بالسحب.'],
+  ],
+  tips: [
+    ['A branch has its Branch Scorecard score, where one stock count in the month is enough. An employee has 70% their own attendance and 30% the score of their branch, or the average of all branches when their workplace has no score.', 'درجة الفرع هي درجته في صفحة تقييم الفروع، ويكفي فيها جرد واحد في الشهر. ودرجة الموظف 70% من حضوره و30% من درجة فرعه، أو من متوسط كل الفروع إذا لم تكن لمكان عمله درجة.'],
+    ['Employees with fewer than 15 days at work, or with a written warning about that month, are not in the list. Nobody can choose themself.', 'لا يظهر في القائمة من عمل أقل من 15 يومًا أو لديه إنذار كتابي عن ذلك الشهر. ولا يمكن لأحد اختيار نفسه.'],
+    ['Everyone sees only the names and your words, never the scores.', 'يرى الجميع الاسمين وكلمتك فقط، ولا يرون الدرجات أبدًا.'],
+  ],
+});
+
+H('hr/reviews/:id', '*', {
+  title: ['Reviews and warnings of one person', 'تقييمات وإنذارات موظف'],
+  what: ['One person\'s reviews and written warnings, and the buttons to add a new one.', 'تقييمات الموظف وإنذاراته الكتابية، وأزرار إضافة جديد.'],
+  steps: [
+    ['**New review**: choose the period (it must have ended), score the six lines from 1 to 5 and write the strengths, what to improve and the goals. The score is the average.', '**تقييم جديد**: اختر الفترة (يجب أن تكون قد انتهت)، وقيّم البنود الستة من 1 إلى 5 واكتب نقاط القوة وما يحتاج إلى تحسين والأهداف. الدرجة هي المتوسط.'],
+    ['**Open** shows the review with the late, absent and leave days of the period taken from the clock.', '**فتح** يعرض التقييم مع أيام التأخر والغياب والإجازة في الفترة مأخوذة من سجل الحضور.'],
+    ['**Issue a written warning**: choose first, second or final (the page suggests the next one), the reason, the date of the incident and the language, and write what happened. The person is told at once.', '**إصدار إنذار كتابي**: اختر أول أو ثانٍ أو نهائي (تقترح الصفحة التالي)، والسبب وتاريخ الواقعة واللغة، واكتب ما الذي حدث. يُبلَّغ الموظف فورًا.'],
+    ['Press a written warning to open its letter. The status shows whether the person opened it and confirmed reading it.', 'اضغط على الإنذار لفتح خطابه. تبيّن الحالة هل فتحه الموظف وأكّد قراءته.'],
+  ],
+  tips: [
+    ['The person never sees their reviews. They see only the warning letters addressed to them.', 'لا يرى الموظف تقييماته أبدًا. يرى فقط خطابات الإنذار الموجهة إليه.'],
+    ['A review is changed only by the person who wrote it or by HR. A written warning is never deleted: only HR can withdraw it, with a reason, and it stays on file.', 'لا يغيّر التقييم إلا كاتبه أو الموارد البشرية. الإنذار لا يُحذف أبدًا: تسحبه الموارد البشرية فقط مع ذكر السبب ويبقى في الملف.'],
+    ['Every opening of these records is written down. HR sees who opened them at the bottom of the page.', 'كل فتح لهذه السجلات يُسجَّل. ترى الموارد البشرية من فتحها في أسفل الصفحة.'],
+  ],
+});
+
+H('me/warnings/:id', '*', {
+  title: ['Written warning', 'الإنذار الكتابي'],
+  what: ['A written warning addressed to you, as it was issued.', 'إنذار كتابي موجّه إليك كما صدر.'],
+  steps: [
+    ['Read the letter and press **I have read this letter**. This records that you received it, not that you agree with it.', 'اقرأ الخطاب واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه.'],
+    ['**Print / PDF** prints the letter or saves it as a PDF.', '**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF.'],
+  ],
+  tips: [['Your written warnings are listed in **My Requests**.', 'تجد إنذاراتك الكتابية في **طلباتي**.']],
+});
+
+H('hr/warnings/:id', '*', {
+  title: ['Written warning', 'الإنذار الكتابي'],
+  what: ['The warning letter, as it was issued.', 'خطاب الإنذار كما صدر.'],
+  steps: [
+    ['If the letter is addressed to you, read it and press **I have read this letter**. This records that you received it, not that you agree with it.', 'إذا كان الخطاب موجهًا إليك فاقرأه واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه.'],
+    ['**Print / PDF** prints the letter or saves it as a PDF.', '**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF.'],
+    ['HR can press **Withdraw** and write the reason. The letter stays on file marked as withdrawn and no longer counts toward the next warning.', 'يمكن للموارد البشرية الضغط على **سحب** وكتابة السبب. يبقى الخطاب في الملف بعلامة «مسحوب» ولا يُحسب في الإنذار التالي.'],
+  ],
+});
+
 H('hr/attendance', 'HR_MANAGER ACCOUNTANT CFO ADMIN', {
   title: ['Attendance Months', 'أشهر الحضور'],
   what: ['Each person\'s month in one line, and closing the month before payroll.', 'شهر كل موظف في سطر واحد، وإقفال الشهر قبل الرواتب.'],
@@ -75,12 +137,41 @@ H('hr/payroll', 'HR_MANAGER', {
   steps: [
     ['Decide the requests still waiting, and put right what the page lists: no pay, no IBAN, a mistyped IBAN, never clocked in.', 'اتخذ قرار الطلبات المنتظرة، وصحّح ما تعرضه الصفحة: بلا راتب، بلا آيبان، آيبان خاطئ، بلا حضور.'],
     ['Press **Close attendance and make the payroll**. Everyone with pay in their file is included.', 'اضغط **إقفال الحضور وإعداد المسير**. يُضاف كل من له راتب في ملفه.'],
+    ['Under **Lateness**, choose for each late person whether it is taken from their pay (**Deduct** or **Don\'t deduct**, or for everyone at once). Until you choose, the starting choice in HR Settings applies.', 'تحت **التأخير** اختر لكل متأخر هل يُخصم من راتبه (**خصم** أو **لا تخصم**، أو للجميع دفعة واحدة). إلى أن تختار، يسري الخيار الافتراضي في إعدادات الموارد البشرية.'],
     ['Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.', 'أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب.'],
     ['Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.', 'اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد.'],
     ['You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.', 'تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك.'],
   ],
-  tips: [['If something changes after the payroll is made, the page says so. Press **Work out again**.', 'إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**.'],
+  tips: [['Before the first real payroll, press **Try the bank file first**: a file with two or three people and SAR 1 each, in the real layout, for the bank to check. It is not a payroll and must not go to Mudad.', 'قبل أول مسير رواتب حقيقي اضغط **جرّب ملف البنك أولًا**: ملف بموظفَين أو ثلاثة وريال واحد لكل منهم بالتنسيق الحقيقي ليتحقق منه البنك. ليس مسير رواتب ولا يُرفع إلى مُدد.'],
+    ['**Upload pay from Excel** loads salaries, ID numbers and IBANs for many people at once, after a check screen.', '**رفع الرواتب من Excel** يحمّل الرواتب وأرقام الهوية والآيبان لعدة موظفين دفعة واحدة بعد شاشة مراجعة.'],
+    ['If something changes after the payroll is made, the page says so. Press **Work out again**.', 'إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**.'],
     ['After approval nothing changes; a correction goes into the next month as an addition or a deduction.', 'بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم.']],
+});
+
+H('hr/pay-upload', 'HR_MANAGER', {
+  title: ['Upload pay from Excel', 'رفع الرواتب من Excel'],
+  what: ['Salaries, allowances, ID numbers and bank accounts for many people at once, from one Excel file, checked row by row before anything is saved.', 'الرواتب والبدلات وأرقام الهوية والحسابات البنكية لعدة موظفين دفعة واحدة من ملف Excel واحد، تُراجع صفًا صفًا قبل حفظ أي شيء.'],
+  steps: [
+    ['Press **Download Excel form**. It lists everyone working now with their pay and bank details as saved today.', 'اضغط **تنزيل نموذج Excel**. فيه كل من يعمل حاليًا مع رواتبهم وبياناتهم البنكية كما هي محفوظة اليوم.', '#hpform'],
+    ['Fill in what changed. Leave a cell empty to keep what is saved. Set **New pay starts from** to the first day the new pay counts.', 'املأ ما تغيّر. اترك الخلية فارغة للإبقاء على المحفوظ. حدد **يبدأ الراتب الجديد من** بأول يوم يسري فيه الراتب الجديد.', '#hpfrom'],
+    ['Upload the file and read each row: **Will change** shows the old and new values, **Has a problem** says why the row is left out.', 'ارفع الملف واقرأ كل صف: **سيتغير** يعرض القيم القديمة والجديدة، و**فيه مشكلة** يذكر سبب استبعاد الصف.'],
+    ['Press **Save the changes**. The rows with a problem are not saved; correct them and upload again.', 'اضغط **حفظ التغييرات**. الصفوف التي فيها مشكلة لا تُحفظ؛ صحّحها وارفع الملف مرة أخرى.'],
+  ],
+  tips: [
+    ['A mistyped IBAN, an ID number of the wrong shape, a person who has left, or a pay change for a month whose payroll is approved are refused.', 'يُرفض الآيبان المكتوب خطأ، ورقم الهوية بصيغة غير صحيحة، والموظف الذي غادر، وتغيير الراتب لشهر اعتُمد مسيره.'],
+    ['Every download of the form is written down as a look at pay, like opening a file.', 'كل تنزيل للنموذج يُسجَّل كاطلاع على الرواتب، مثل فتح الملف.'],
+  ],
+});
+
+H('hr/sites', 'HR_MANAGER ADMIN', {
+  title: ['Workplaces on the map', 'أماكن العمل على الخريطة'],
+  what: ['The pin of each branch and workplace. People can clock in only within the distance of their workplace\'s pin.', 'موقع كل فرع ومكان عمل. لا يسجل الموظفون حضورهم إلا ضمن المسافة المحددة من موقع مكان عملهم.'],
+  steps: [
+    ['Stand at the workplace and press **Use where I am**, or paste a Google Maps link (or "latitude, longitude") into the latitude box.', 'قف في مكان العمل واضغط **استخدم موقعي**، أو الصق رابط خرائط Google (أو «خط العرض، خط الطول») في خانة خط العرض.'],
+    ['To check many places at once, press **Download Excel form**, fill in the Google Maps link of each place, and **Upload proposed places**. They appear above the list as proposals, with the distance from the saved pin.', 'للتحقق من عدة أماكن دفعة واحدة اضغط **تنزيل نموذج Excel**، واملأ رابط خرائط Google لكل مكان، ثم **رفع الأماكن المقترحة**. تظهر فوق القائمة كمقترحات مع المسافة عن الموقع المحفوظ.', '#hsform'],
+    ['Open **Map** on each proposed row and check it is the right place, then press **Save** on that row. Nothing is saved by itself.', 'افتح **الخريطة** في كل صف مقترح وتحقق أنه المكان الصحيح، ثم اضغط **حفظ** في ذلك الصف. لا يُحفظ شيء من تلقاء نفسه.'],
+  ],
+  tips: [['A wrong pin stops the whole branch from clocking in. When in doubt, go to the place and use **Use where I am**.', 'الموقع الخاطئ يمنع الفرع كله من تسجيل الحضور. عند الشك اذهب إلى المكان واستخدم **استخدم موقعي**.']],
 });
 
 H('hr/payroll', 'ACCOUNTANT CFO', {
@@ -138,6 +229,37 @@ H('me/leave', '*', {
     ['Your manager decides first, then HR. The bell tells you the answer.', 'يقرر مديرك أولًا ثم الموارد البشرية، ويخبرك الجرس بالقرار.'],
   ],
   tips: [['Approved leave shows in the schedule: you get no shifts on those days.', 'تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام.']],
+});
+
+H('me/swaps', '*', {
+  title: ['Shift Swaps', 'تبديل الورديات'],
+  what: ['Swap a coming shift with a colleague who has the same job on your schedule. Managers approve swaps here too.', 'بدّل وردية قادمة مع زميل له الوظيفة نفسها في جدولك. ويوافق المديرون على التبديلات من هنا أيضًا.'],
+  steps: [
+    ['Press **Ask for a swap**, choose your day, then the colleague. The list shows what each colleague has on that day.', 'اضغط **طلب تبديل**، واختر يومك ثم الزميل. تعرض القائمة ما لدى كل زميل في ذلك اليوم.'],
+    ['If you want, choose **a day you give in return**: you both exchange that day too.', 'إن شئت اختر **يومًا تعطيه في المقابل**: تتبادلان ذلك اليوم أيضًا.'],
+    ['Your colleague presses **Agree** or **Refuse** on this page. The bell tells you the answer.', 'يضغط زميلك **موافق** أو **رفض** في هذه الصفحة، ويخبرك الجرس بالرد.'],
+    ['Then a manager approves: the direct manager of one of you, HR or the administrator. Only then the schedule changes, and both of you are told.', 'ثم يوافق المدير: المدير المباشر لأحدكما أو الموارد البشرية أو مدير النظام. عندها فقط يتغير الجدول ويُبلَّغ كلاكما.'],
+    ['**Cancel request** takes it back, as long as it is not decided.', '**إلغاء الطلب** يسحبه ما دام لم يُبتّ فيه.'],
+  ],
+  tips: [
+    ['A swap is for tomorrow up to 30 days ahead. You can swap a shift for a shift, or a shift for a day off.', 'التبديل يكون من الغد حتى 30 يومًا قادمة. يمكنك تبديل وردية بوردية، أو وردية بيوم إجازة.'],
+    ['A swap that would put someone to work during approved leave is refused. If the schedule changes before the approval, send a new request.', 'يُرفض التبديل الذي يجعل شخصًا يعمل أثناء إجازة معتمدة. وإذا تغيّر الجدول قبل الموافقة فأرسل طلبًا جديدًا.'],
+    ['Every approved swap is written in the schedule\'s change log.', 'كل تبديل معتمد يُكتب في سجل تغييرات الجدول.'],
+  ],
+});
+
+H('hr/swaps', '*', {
+  title: ['Shift Swaps', 'تبديل الورديات'],
+  what: ['The shift swaps waiting for your approval. Two colleagues agreed to exchange a coming day; the schedule changes only when you approve.', 'تبديلات الورديات التي تنتظر موافقتك. اتفق زميلان على تبادل يوم قادم، ولا يتغير الجدول إلا بموافقتك.'],
+  steps: [
+    ['Each line shows the day, the two people, what each has now and what each gets.', 'يعرض كل سطر اليوم والشخصين، وما لدى كل منهما الآن وما سيحصل عليه.'],
+    ['Press **Approve**: the schedule changes at once and both people are told.', 'اضغط **موافقة**: يتغير الجدول فورًا ويُبلَّغ الطرفان.'],
+    ['Press **Refuse** and write the reason: the schedule stays as it is.', 'اضغط **رفض** واكتب السبب: يبقى الجدول كما هو.'],
+  ],
+  tips: [
+    ['If the schedule changed since the request, the approval is refused: refuse the request and ask them to send a new one.', 'إذا تغيّر الجدول منذ الطلب تُرفض الموافقة: ارفض الطلب واطلب منهما إرسال طلب جديد.'],
+    ['Every approved swap is written in the schedule\'s change log.', 'كل تبديل معتمد يُكتب في سجل تغييرات الجدول.'],
+  ],
 });
 
 H('me/payslips', '*', {
