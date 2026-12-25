@@ -4,13 +4,14 @@ import { agentPicks, atPlace, buildBody, buildForm, importShifts, byLabel, dayBo
 
 const sh = (x: Partial<Shift>): Shift => ({ job: 'CASHIER', staff_id: 1, day: '2026-12-27', seq: 1, kind: 'N', place: 'b1', place_label: 'Safwa', from: '17:00', to: '01:00', note: null, ...x });
 
-test('schedules: website links open the native screens for the administrator only', () => {
+test('schedules: website links open the native screens for HR and the administrator only', () => {
   assert.deepEqual(schedRoute('#/staff/schedules', 'ADMIN'), { pathname: '/staff/schedules', params: {} });
   assert.deepEqual(schedRoute('#/staff/schedules/3?view=person&person=10&week=1', 'ADMIN'), { pathname: '/staff/schedule/[id]', params: { id: '3', view: 'person', person: '10' } });
   assert.deepEqual(schedRoute('#/staff/schedules/3/print', 'ADMIN'), { pathname: '/staff/schedule/print', params: { id: '3' } });
   assert.deepEqual(schedRoute('#/staff/schedules/import', 'ADMIN'), { pathname: '/staff/schedule/import', params: {} });
   assert.deepEqual(schedRoute('#/staff/schedules/build?kind=CALLCENTER&base=2&x=1', 'ADMIN'), { pathname: '/staff/schedule/build', params: { kind: 'CALLCENTER', base: '2' } });
-  assert.equal(schedRoute('#/staff/schedules', 'HR_MANAGER'), null);
+  assert.deepEqual(schedRoute('#/staff/schedules', 'HR_MANAGER'), { pathname: '/staff/schedules', params: {} });
+  assert.equal(schedRoute('#/staff/schedules', 'ACCOUNTANT'), null);
 });
 
 test('schedules: days, weeks and who works where', () => {

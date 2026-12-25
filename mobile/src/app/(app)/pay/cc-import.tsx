@@ -82,7 +82,7 @@ export default function CcImport() {
               <Choose key={k} label={t(CC_FIELD_LABEL[k])} required={k === 'code' || k === 'name'} value={map[k] === '' || map[k] == null ? '' : String(map[k])}
                 onChange={(v) => { setMap((o) => ({ ...o, [k]: v === '' ? '' : Number(v) })); setRes(null); gen.current += 1; }} options={colOpts} />
             ))}
-            {sh.truncated ? <Note tone="warn">{t('The sheet is very long; only the first 5,000 rows were read.')}</Note> : null}
+            {sh.truncated ? <Note tone="warn">{t('The sheet is very long; only the first 10,000 rows were read.')}</Note> : null}
             <ScrollView horizontal style={{ borderWidth: 1, borderColor: color.line, borderRadius: 8 }}>
               <View style={{ padding: space.sm, gap: 2 }}>
                 {sh.rows.slice(0, 10).map((row, i) => (

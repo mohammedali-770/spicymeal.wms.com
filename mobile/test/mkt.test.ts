@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { captionText, commentsQs, igNum, mkMoney, mkPct, mktRoute, offerBranches, phoneGrid, share } from '../src/lib/mkt-core.ts';
+import { captionText, commentsQs, igNum, lkSum, lkUrl, mkMoney, mkPct, mktRoute, offerBranches, phoneGrid, qrRuns, share, type MkLink } from '../src/lib/mkt-core.ts';
 
 test('marketing: website links open the native screen for the administrator and marketing only', () => {
   assert.deepEqual(mktRoute('#/instagram?tab=comments&status=ALL', 'MARKETING'), { pathname: '/mkt', params: { tab: 'comments', status: 'ALL' } });
@@ -33,4 +33,15 @@ test('marketing: figures, captions and the phone grid', () => {
   assert.equal(g[0][0], 3);    // Sunday, 10 AM comes first
   assert.equal(g[1][23], 2);   // Monday, 9 AM comes last
   assert.equal(g[2][0], null);
+});
+
+test('marketing: short links add up their visits, and a QR row becomes a few strips', () => {
+  const v = (visits: number, scans: number) => ({ visits, scans });
+  const links = [{ week: v(3, 1), month: v(10, 4) }, { week: v(2, 0), month: v(5, 0) }] as MkLink[];
+  assert.equal(lkSum(links, 'week', 'visits'), 5);
+  assert.equal(lkSum(links, 'month', 'scans'), 4);
+  assert.equal(lkSum([], 'month', 'visits'), 0);
+  assert.equal(lkUrl('https://erp.example', 'menu'), 'https://erp.example/go/menu');
+  assert.deepEqual(qrRuns('1110010'), [[true, 3], [false, 2], [true, 1], [false, 1]]);
+  assert.deepEqual(qrRuns(''), []);
 });

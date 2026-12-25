@@ -57,6 +57,90 @@ async function playVoice(box, jobId) {
     box.innerHTML = `<audio controls src="${URL.createObjectURL(await r.blob())}" style="max-width:100%"></audio>`;
   } catch { box.innerHTML = '<span class="muted">The voice note could not be loaded.</span>'; }
 }
+// ───────────── photos and videos of the problem ─────────────
+const MEDIA_MAX_MB = 60;
+const VIDEO_EXT = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp', webm: 'video/webm' };
+const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('The file could not be read')); r.readAsDataURL(blob); });
+// A chosen file made ready to send: a photo is made small, a video is only checked (a browser cannot make it smaller).
+async function readyMedia(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (file.type.startsWith('video/') || (!file.type && VIDEO_EXT[ext])) {
+    const mime = Object.values(VIDEO_EXT).includes(file.type) ? file.type : VIDEO_EXT[ext];
+    if (!mime) throw new Error('This kind of video cannot be sent. Record it with the phone camera.');
+    if (file.size > MEDIA_MAX_MB * 1048576) throw new Error('The video is too large (at most 60 MB). Record a shorter one: half a minute is enough.');
+    return { kind: 'VIDEO', mime, blob: file };
+  }
+  const bytes = Uint8Array.from(atob((await shrinkPhoto(file, 1600)).split(',')[1]), (c) => c.charCodeAt(0));
+  return { kind: 'IMAGE', mime: 'image/jpeg', blob: new Blob([bytes], { type: 'image/jpeg' }) };
+}
+const mediaButtons = () => `<label class="btn lg">${icon('camera')}<span>Add photos</span><input type="file" accept="image/*" multiple hidden data-mm-in></label>
+  <label class="btn lg">${icon('video')}<span>Add a video</span><input type="file" accept="video/*" hidden data-mm-in></label>`;
+/** Draws the two buttons into `box` and shows what was chosen. Returns get(): the files, sent once the job exists. */
+function mediaPicker(box) {
+  let list = [];
+  box.innerHTML = `<div class="photos">${mediaButtons()}<span class="thumbs"></span></div><div class="muted" style="margin-top:6px">Up to 8 photos and 3 videos. Keep a video under half a minute.</div>`;
+  const draw = () => {
+    $('.thumbs', box).innerHTML = list.map((m, i) => `<span class="thumb">${m.kind === 'IMAGE' ? `<img src="${m.url}" alt="">` : `<video src="${m.url}#t=0.1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`}<button type="button" class="thumb-x" data-mm-rm="${i}" aria-label="Remove">×</button></span>`).join('');
+  };
+  box.addEventListener('change', async (e) => {
+    if (!e.target.matches('[data-mm-in]')) return;
+    e.stopPropagation();
+    const files = [...e.target.files]; e.target.value = '';
+    for (const f of files) {
+      try {
+        const m = await readyMedia(f);
+        if (list.filter((x) => x.kind === m.kind).length >= (m.kind === 'VIDEO' ? 3 : 8)) throw new Error(m.kind === 'VIDEO' ? 'A job can have at most 3 videos' : 'A job can have at most 8 photos');
+        list.push({ ...m, url: URL.createObjectURL(m.blob) }); state.dirty = true;
+      } catch (x) { toast(x.message, true); }
+    }
+    draw();
+  });
+  box.addEventListener('click', (e) => { const i = e.target.dataset.mmRm; if (i !== undefined) { URL.revokeObjectURL(list[i].url); list.splice(Number(i), 1); draw(); } });
+  return () => list;
+}
+/** Sends the files to a job one after the other. Returns how many did not arrive; the job itself is already saved. */
+async function sendMedia(jobId, list, say = () => {}) {
+  let failed = 0;
+  for (const [i, m] of list.entries()) {
+    try {
+      const up = await api('POST', `/api/maint/jobs/${jobId}/media`, { mime: m.mime, size: m.blob.size });
+      for (let n = 0; n < up.parts; n += 1) {
+        say(`${tr('Sending')} ${i + 1}/${list.length}${up.parts > 1 ? ` · ${Math.round((n / up.parts) * 100)}%` : ''}`);
+        const data = await dataUrl(m.blob.slice(n * up.part_size, (n + 1) * up.part_size));
+        for (let tries = 0; ; tries += 1) { // a part that fails on a weak connection is sent again
+          try { await api('POST', `/api/maint/media/${up.id}/parts/${n}`, { data }); break; } catch (e) { if (!e.offline || tries >= 2) throw e; }
+        }
+      }
+    } catch (e) { failed += 1; toast(e.message, true); }
+  }
+  say('');
+  return failed;
+}
+const sentMedia = (failed) => { if (failed) toast('The request was sent, but a photo or video did not arrive. Add it again on the job.', true); };
+const mediaUrl = (m) => `/api/maint/media/${m.id}/0`;
+const mediaTiles = (list) => list.map((m) => `<figure class="mm" data-mm="${m.id}">${m.kind === 'IMAGE'
+  ? `<a href="${mediaUrl(m)}" target="_blank" rel="noopener"><img src="${mediaUrl(m)}" alt="Photo" loading="lazy"></a>`
+  : `<button type="button" class="btn" data-mm-play="${m.id}">▶ <span>Play the video</span></button>`}
+  <figcaption class="muted">${esc(m.by_name || '')}<br>${fmtTime(m.created_at)}${m.can_remove ? ` · <button type="button" class="btn sm" data-mm-del="${m.id}">Remove</button>` : ''}</figcaption></figure>`).join('');
+/** Plays a job's video in its place. iPhone films as .mov, which other browsers play when it is called MP4. */
+async function playMedia(btn, m) {
+  const parts = [];
+  for (let n = 0; n < m.parts; n += 1) {
+    if (m.parts > 1) btn.textContent = `${Math.round((n / m.parts) * 100)}%`;
+    const r = await fetch(`/api/maint/media/${m.id}/${n}`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('The video could not be loaded');
+    parts.push(await r.blob());
+  }
+  const type = m.mime === 'video/webm' ? m.mime : 'video/mp4';
+  const url = URL.createObjectURL(new Blob(parts, { type }));
+  const v = Object.assign(document.createElement('video'), { src: url, controls: true, autoplay: true, playsInline: true });
+  v.onerror = () => {
+    const box = document.createElement('div');
+    box.innerHTML = `<div class="muted">This browser cannot play the video.</div><a class="btn sm" href="${url}" download="video-${m.id}.${m.mime === 'video/quicktime' ? 'mov' : m.mime === 'video/webm' ? 'webm' : 'mp4'}">Save the video</a>`;
+    v.replaceWith(box);
+  };
+  btn.replaceWith(v);
+}
 const kindTag = (k) => (k === 'MANDATORY' ? '<span class="badge b-ASSIGNED">Mandatory</span>' : '');
 const DOC_STATE = { VALID: ['Valid', 'b-RECEIVED'], EXPIRING: ['Expiring soon', 'b-REORDER'], EXPIRED: ['Expired', 'b-DIFF'], INACTIVE: ['Inactive', 'b-DRAFT'] };
 const docBadge = (s) => `<span class="badge ${DOC_STATE[s]?.[1] || ''}">${DOC_STATE[s]?.[0] || esc(s)}</span>`;
@@ -112,6 +196,7 @@ async function MaintNew(main, _p, query = {}) {
         ${sup ? '' : '<div class="full"><div class="k-label">Say what is wrong</div><div id="mvoice"></div></div>'}
         <label class="f full">${sup ? 'Short description' : 'Or type a short description'}<input class="input" name="title" maxlength="150" ${sup ? 'required' : ''} placeholder="e.g. Freezer door light not working"></label>
         <label class="f full">Details (optional)<textarea class="input" name="description" rows="3" placeholder="Where exactly, since when, anything already tried"></textarea></label>
+        <div class="full"><div class="k-label">Photos and video (optional)</div><div id="mmedia"></div></div>
         <label class="f">Priority<select class="input" name="priority">${m.priorities.map((p) => opt(p, p === 'URGENT' ? 'Urgent — stops work' : p[0] + p.slice(1).toLowerCase(), 'NORMAL')).join('')}</select></label>
         ${assets.length || drv ? `<label class="f">${drv ? 'Vehicle' : 'Vehicle / equipment (optional)'}<select class="input" name="asset_id" ${drv ? 'required' : ''}>${opt('', drv ? 'Select vehicle ▾' : '—', '')}${assets.map((a) => opt(a.id, `${assetLabel(a)}${a.driver_name ? ` · ${a.driver_name}` : ''}${sup && a.branch_name ? ` · ${a.branch_name}` : ''}`, pre)).join('')}</select></label>
         <label class="row" style="gap:6px;font-weight:600" id="downf"><input type="checkbox" name="asset_down" value="1"> <span>It has stopped working</span></label>` : ''}
@@ -124,7 +209,7 @@ async function MaintNew(main, _p, query = {}) {
         <datalist id="con-dl">${m.contractors.map((c) => `<option value="${esc(c.supplier_name)}">`).join('')}</datalist>
         <label class="f">Due date<input class="input" type="date" name="due_date"></label>` : ''}
       </div>
-      <div class="actionbar"><div class="grow muted">${sup ? 'Assigning a technician or contractor sets the job to Assigned.' : 'You can follow the progress under Maintenance.'}</div><button class="btn primary lg">${sup ? 'Create job' : 'Send request'}</button></div>
+      <div class="actionbar"><div class="grow muted" id="msay">${sup ? 'Assigning a technician or contractor sets the job to Assigned.' : 'You can follow the progress under Maintenance.'}</div><button class="btn primary lg">${sup ? 'Create job' : 'Send request'}</button></div>
     </form>`;
   const f = $('#mf', main);
   if (f.asset_id) { const syncDown = () => { $('#downf', main).hidden = !f.asset_id.value; }; f.asset_id.addEventListener('change', syncDown); syncDown(); }
@@ -133,6 +218,7 @@ async function MaintNew(main, _p, query = {}) {
     f.location_type.onchange = sync; sync();
   }
   const voice = sup ? () => null : voiceRecorder($('#mvoice', main));
+  const media = mediaPicker($('#mmedia', main));
   main.addEventListener('input', () => { state.dirty = true; });
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -142,7 +228,9 @@ async function MaintNew(main, _p, query = {}) {
     const body = { ...Object.fromEntries(new FormData(f)), ...(v || {}) };
     busy(e.submitter, async () => {
       const j = await api('POST', '/api/maint/jobs', body);
-      state.dirty = false; toast(`${j.number} sent`); location.hash = '#/maintenance/' + j.id;
+      state.dirty = false;
+      const failed = await sendMedia(j.id, media(), (t) => { $('#msay', main).textContent = t; });
+      toast(`${j.number} sent`); sentMedia(failed); location.hash = '#/maintenance/' + j.id;
     });
   };
 }
@@ -179,6 +267,8 @@ async function MaintJob(main, { id }) {
       ${j.document ? info('Document', `${esc(j.document.title)}<div class="muted">${esc(j.document.doc_type)} · expires ${fmtDate(j.document.expires_on)}</div>`) : ''}
     </div>
     ${j.voice_file ? `<div class="card card-b"><div class="k">Voice note${j.voice_seconds ? ` <span class="muted" data-noi18n>${mmss(j.voice_seconds)}</span>` : ''}</div><div id="jvoice"></div></div>` : ''}
+    ${j.media.length || j.can.media ? `<div class="card" id="jmedia"><div class="card-h"><h2>Photos and video</h2><span class="muted" id="jmsay"></span></div><div class="card-b stack">
+      ${j.media.length ? `<div class="mm-grid">${mediaTiles(j.media)}</div>` : ''}${j.can.media ? `<div class="photos no-print">${mediaButtons()}</div>` : ''}</div></div>` : ''}
     ${j.description ? `<div class="card card-b"><div class="k">Details</div><div class="pre">${esc(j.description)}</div></div>` : ''}
     ${j.work_note ? `<div class="note ok"><b>Work done:</b> ${esc(j.work_note)}</div>` : ''}
     ${j.can.edit ? `<form class="card" id="ef"><div class="card-h"><h2>Assign &amp; plan</h2></div><div class="card-b form-grid">
@@ -218,6 +308,28 @@ async function MaintJob(main, { id }) {
       ${j.history.map((h) => `<li><div class="muted">${fmtTime(h.at)} · ${esc(h.user_name || 'System')}</div><div>${esc(h.summary.replace(j.number + ' ', '').replace(j.number + ': ', ''))}</div></li>`).join('')}</ul></div></div>
   </div>`;
   if (j.voice_file) playVoice($('#jvoice', main), j.id);
+  const mbox = $('#jmedia', main);
+  mbox?.addEventListener('change', async (e) => {
+    if (!e.target.matches('[data-mm-in]')) return;
+    const label = e.target.closest('label'), files = [...e.target.files]; e.target.value = '';
+    if (!files.length) return;
+    await busy(label, async () => {
+      const list = [];
+      for (const x of files) { try { list.push(await readyMedia(x)); } catch (err) { toast(err.message, true); } }
+      const failed = await sendMedia(j.id, list, (t) => { $('#jmsay', main).textContent = t; });
+      if (list.length > failed) { toast('Added'); await reloadKeeping(); }
+    });
+  });
+  mbox?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mm-play],[data-mm-del]');
+    if (!b) return;
+    const m = j.media.find((x) => x.id === Number(b.dataset.mmPlay || b.dataset.mmDel));
+    if (b.dataset.mmPlay) { busy(b, () => playMedia(b, m)); return; }
+    busy(b, async () => {
+      if (!(await modal({ title: m.kind === 'VIDEO' ? 'Remove this video?' : 'Remove this photo?', ok: 'Remove', okClass: 'danger' }))) return;
+      await api('POST', `/api/maint/media/${m.id}/remove`, {}); toast('Removed'); await reloadKeeping();
+    });
+  });
   const post = (btn, path, body, msg) => busy(btn, async () => { await api('POST', `/api/maint/jobs/${j.id}/${path}`, body); toast(msg); state.dirty = false; await reloadKeeping(); });
   main.addEventListener('click', async (e) => {
     const a = e.target.dataset.a;

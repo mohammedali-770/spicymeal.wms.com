@@ -6,7 +6,7 @@ const S = require('./services');
 const { AppError, bad, now } = S;
 
 const KINDS = ['MESSAGE', 'REQUEST', 'CALENDAR', 'DIGEST'];
-const KIND_OF = { MESSAGE: 'MESSAGE', REQUEST: 'REQUEST', REQUEST_DONE: 'REQUEST', REQUEST_UPDATE: 'REQUEST', REQUEST_DUE: 'REQUEST', EVENT_INVITE: 'CALENDAR', EVENT_CHANGED: 'CALENDAR', EVENT_REMINDER: 'CALENDAR', DIGEST: 'DIGEST' };
+const KIND_OF = { MESSAGE: 'MESSAGE', REQUEST: 'REQUEST', REQUEST_DONE: 'REQUEST', REQUEST_UPDATE: 'REQUEST', REQUEST_DUE: 'REQUEST', EVENT_INVITE: 'CALENDAR', EVENT_CHANGED: 'CALENDAR', EVENT_REMINDER: 'CALENDAR', DIGEST: 'DIGEST', PAYMENT: 'REQUEST' };
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
 // Riyadh is UTC+3 all year. Local time as "YYYY-MM-DDTHH:MM".
@@ -28,7 +28,7 @@ function contactOf(db, userId) {
   const r = db.prepare('SELECT * FROM user_contact WHERE user_id=?').get(userId);
   let kinds = KINDS;
   try { if (r && r.wa_kinds) kinds = JSON.parse(r.wa_kinds).filter((k) => KINDS.includes(k)); } catch { /* keep all */ }
-  return { phone: r?.phone ?? null, wa_on: !!r?.wa_on, kinds, updated_at: r?.updated_at ?? null };
+  return { phone: r?.phone ?? null, wa_on: !!r?.wa_on, kinds, email: r?.email ?? null, updated_at: r?.updated_at ?? null };
 }
 function getMyContact(db, user) {
   const WA = require('./whatsapp');
@@ -40,9 +40,13 @@ function saveMyContact(db, user, b) {
   if (on && !phone) throw bad('Add your phone number to get WhatsApp messages');
   if (b.kinds != null && !Array.isArray(b.kinds)) throw bad('Invalid choice');
   const kinds = b.kinds == null ? KINDS : KINDS.filter((k) => b.kinds.includes(k));
+  // the e-mail address for payment reminders (src/payremind.js); left as it was when the screen does not send one
+  let email = b.email === undefined ? (db.prepare('SELECT email FROM user_contact WHERE user_id=?').get(user.id)?.email ?? null) : String(b.email || '').trim().toLowerCase() || null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('The e-mail address does not look right');
+  if (email && email.length > 200) throw bad('The e-mail address is too long');
   const t = now();
-  db.prepare(`INSERT INTO user_contact (user_id, phone, wa_on, wa_kinds, updated_at) VALUES (?,?,?,?,?)
-    ON CONFLICT(user_id) DO UPDATE SET phone=excluded.phone, wa_on=excluded.wa_on, wa_kinds=excluded.wa_kinds, updated_at=excluded.updated_at`).run(user.id, phone, on ? 1 : 0, JSON.stringify(kinds), t);
+  db.prepare(`INSERT INTO user_contact (user_id, phone, wa_on, wa_kinds, email, updated_at) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET phone=excluded.phone, wa_on=excluded.wa_on, wa_kinds=excluded.wa_kinds, email=excluded.email, updated_at=excluded.updated_at`).run(user.id, phone, on ? 1 : 0, JSON.stringify(kinds), email, t);
   return contactOf(db, user.id);
 }
 
