@@ -3,13 +3,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, Image, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, STAY, type SheetField, type SheetSpec } from '@/components/FormSheet';
 import { CustodyCard, custodyWarning } from '@/components/HrCustody';
 import { Info, Line } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, authSource } from '@/lib/api';
+import { pickPhoto } from '@/lib/pick-file';
 import { sarIn } from '@/lib/buy-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { DEVICE_ST, firstOfMonth, isHrM, LEAVE_REASONS, profileValues, ROLE_LABEL, workDays, type People, type PersonFile, type Settlement } from '@/lib/hr-core';
@@ -61,6 +62,19 @@ export default function HrPerson() {
       });
     } catch (e) { fail(e); }
   };
+  // the reference photo: HR adds, replaces or removes it; the old picture is not kept
+  const photo = async (camera: boolean) => {
+    try {
+      const p = await pickPhoto(camera);
+      if (!p) return;
+      await api('PUT', `/api/hr/people/${s.id}/photo`, { photo: p.data });
+      await r.refetch();
+    } catch (e) { fail(e); }
+  };
+  const removePhoto = () => Alert.alert(t('Remove the reference photo?'), t('Managers will no longer see it beside the clock-in selfies.'), [
+    { text: t('Cancel'), style: 'cancel' },
+    { text: t('Remove'), style: 'destructive', onPress: () => { api('DELETE', `/api/hr/people/${s.id}/photo`).then(() => r.refetch()).catch(fail); } },
+  ]);
   const pay = () => setSheet({
     title: t('Change pay'), ok: t('Save'), done: 'Saved', intro: t('The old pay stays on record. The new pay starts on the date you give.'),
     fields: [
@@ -168,6 +182,19 @@ export default function HrPerson() {
           <Info k={t('Clock in')}>{t(p.geo_free ? 'Anywhere (location recorded)' : 'At the workplace only')}</Info>
         </Card>
 
+        {x.photo_at !== undefined ? (
+          <Card title={t('Reference photo')} bodyStyle={{ flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' }}>
+            {x.photo_at ? <Image source={authSource(`/api/hr/people/${s.id}/photo?v=${encodeURIComponent(x.photo_at)}`)} style={{ width: 96, height: 96, borderRadius: 12 }} accessibilityLabel={t('Reference photo')} />
+              : <T muted style={{ flex: 1 }}>{t('No photo yet. Add one so managers can compare it with the clock-in selfies.')}</T>}
+            {can.photo ? (
+              <View style={{ gap: 6 }}>
+                <Button small kind="plain" icon="camera-outline" label={t(x.photo_at ? 'Replace photo' : 'Add photo')} onPress={() => { void photo(true); }} />
+                <Button small kind="plain" icon="images-outline" label={t('Choose from photos')} onPress={() => { void photo(false); }} />
+                {x.photo_at ? <Button small kind="plain" label={t('Remove')} onPress={removePhoto} /> : null}
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
         {x.salaries ? (
           <Card title={t('Pay')} right={can.pay ? <Button small kind="plain" label={t('Change pay')} onPress={pay} /> : undefined}>
             {sal ? (

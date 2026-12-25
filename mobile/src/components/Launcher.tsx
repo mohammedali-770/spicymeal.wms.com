@@ -21,7 +21,7 @@ const NATIVE: Record<string, Record<string, Href>> = {
   DRIVER: { '#/home': '/driver', '#/tasks': '/driver/tasks', '#/me/clock': '/driver/clock', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   EMPLOYEE: { '#/home': '/home/clock' },
   ALL: { '#/me/clock': '/home/clock', '#/inbox': '/inbox', '#/calendar': '/calendar',
-    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
+    '#/me/attendance': '/me/attendance', '#/me/leave': '/me/leave', '#/me/swaps': '/me/swaps', '#/me/payslips': '/me/payslips', '#/me/requests': '/me/requests' },
   // My Day covers the branch's and the warehouse manager's overview; other roles' overviews still open the website.
   BRANCH: { '#/home': '/home', [POS_HREF]: '/pos', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
   WAREHOUSE_MANAGER: { '#/home': '/home', '#/maintenance': '/maint', '#/maintenance/new': '/maint/new' },
@@ -35,6 +35,7 @@ const NATIVE: Record<string, Record<string, Href>> = {
   HR_MANAGER: { '#/home': '/office' },
   CASH_COLLECTOR: { '#/home': '/cash' },
   GR_OFFICER: { '#/home': '/gr' },
+  CALL_CENTER: { '#/home': '/calls' },
 };
 export const openScreen = (href: string, role?: string) => {
   if (linkHidden(href)) { router.push({ pathname: '/missing', params: { to: href, hidden: '1' } }); return; }

@@ -105,7 +105,7 @@ export function receiveStart(po: Pick<Po, 'lines'>): InLine[] {
 export const isFactory = (u: { role?: string; warehouse_code?: string | null } | null | undefined) => u?.role === 'WAREHOUSE_MANAGER' && u.warehouse_code === 'FAC';
 
 // GET /api/supplier-receipts
-export interface Receipt { id: number; received_date: string; notes: string | null; invoice_no: string | null; supplier_name: string; received_by_name: string; lines: { item_code: string; item_name: string; quantity: number; unit_cost_h: number | null }[] }
+export interface Receipt { id: number; received_date: string; notes: string | null; no_po_reason?: string | null; invoice_no: string | null; supplier_name: string; received_by_name: string; lines: { item_code: string; item_name: string; quantity: number; unit_cost_h: number | null }[] }
 export const receiptTotal = (r: Pick<Receipt, 'lines'>) => (r.lines.every((l) => l.unit_cost_h != null) ? r.lines.reduce((a, l) => a + l.quantity * (l.unit_cost_h ?? 0), 0) : null);
 
 // ── Supplier invoices (GET /api/finance/invoices, /:id) ──
@@ -123,7 +123,7 @@ export interface InvRow {
 export interface InvList { from: string; to: string; receipts: InvRow[]; by_supplier_month: { month: string; supplier_name: string; receipts: number; total_h: number; unpriced: number }[] }
 export interface PoMatchLine { item_id: number; item_code: string; item_name: string; ordered: number | null; received_total: number; po_price_h: number | null; invoice_price_h: number | null; issues: string[] }
 export interface Invoice extends Omit<InvRow, 'state'> {
-  notes: string | null; matched_by_name: string | null; match_note: string | null;
+  notes: string | null; no_po_reason?: string | null; matched_by_name: string | null; match_note: string | null;
   lines: { item_id: number; item_code: string; item_name: string; item_name_ar: string | null; unit: string | null; quantity: number; unit_cost_h: number | null; standard_cost_h: number | null }[];
   po_match: { po_id: number; po_number: string; lines: PoMatchLine[]; issues: number; extra_cost_h: number } | null;
 }
