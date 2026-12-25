@@ -44,7 +44,7 @@ export const DEVICE_ST: Record<string, string> = { APPROVED: 'Approved', PENDING
 export const LEAVE_REASONS: [string, string][] = [['RESIGNED', 'Resigned'], ['ENDED', 'Ended by the company'], ['CONTRACT_END', 'Contract ended'], ['DISMISSED_ART80', 'Dismissed under Article 80'], ['OTHER', 'Other']];
 export const ROLE_LABEL: Record<string, string> = {
   ADMIN: 'Administrator', BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse manager', DRIVER: 'Driver', ACCOUNTANT: 'Accountant', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance supervisor',
-  TECHNICIAN: 'Technician', HR_MANAGER: 'HR manager', EMPLOYEE: 'Employee', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', GR_OFFICER: 'Government relations', SCREEN: 'Menu screen',
+  TECHNICIAN: 'Technician', HR_MANAGER: 'HR manager', EMPLOYEE: 'Employee', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', GR_OFFICER: 'Government relations', CALL_CENTER: 'Call centre', SCREEN: 'Menu screen',
 };
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // "0,1,2" → ['Sun', 'Mon', 'Tue'] (words to translate)

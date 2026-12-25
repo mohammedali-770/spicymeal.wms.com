@@ -23,7 +23,7 @@ const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email and calendar.', screens: ['home', 'inbox', 'mail', 'calendar'] },
   { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
-  { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'picking', 'drivers', 'tasks'] },
+  { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'phone-orders', 'picking', 'drivers', 'tasks'] },
   { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'direct-sales', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },
   { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check'] },
   { id: 'production', name: 'Production', icon: 'cut', desc: 'The factory plan, batches, recipes and yield.', screens: ['plan', 'production', 'recipes', 'yield', 'yield-check'] },
@@ -37,6 +37,7 @@ const APPS = [
   { id: 'complaints', name: 'Complaints', icon: 'chat', desc: 'What customers complained about in your branch, and what is being done.', screens: ['complaints'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
   { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard, the branch scorecard and the reports sent by email.', screens: ['dashboard', 'scorecard', 'report-mail'] },
+  { id: 'calls', name: 'Call Centre', icon: 'phone', desc: 'Who is calling, orders taken on the phone, and missed calls to ring back.', screens: ['calls'] },
   { id: 'checklists', name: 'Branch Checklists', icon: 'check', desc: 'Opening, closing and cleaning checklists of each branch, with photos.', screens: ['checklists'] },
   { id: 'handbook', name: 'Staff Handbook', icon: 'file', desc: 'The company’s rules and ways of working, and answers from them.', screens: ['handbook'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
@@ -121,7 +122,7 @@ function appList(me) {
   return out;
 }
 /** The tone of each application: a class of the jewel (.gem) and of the tile. Crimson when not named. */
-const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', complaints: 'ruby', reports: 'ivory', checklists: 'sand', handbook: 'champagne', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
+const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', complaints: 'ruby', reports: 'ivory', checklists: 'sand', handbook: 'champagne', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby', calls: 'champagne' };
 const toneOf = (id) => (TONE[id] ? ` t-${TONE[id]}` : '');
 const appOf = (me, href) => appList(me).find((a) => a.screens.some((n) => n[0] === href));
 /** The little red counts that ride on a link: messages waiting, items to reorder. */

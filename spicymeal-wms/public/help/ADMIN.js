@@ -2016,6 +2016,35 @@ H("me/requests", "*", {
   ],
   tips: [],
 });
+H("calls", "CALL_CENTER ADMIN", {
+  title: ["Call Centre","مركز الاتصال"],
+  what: ["Who is calling and what they ordered before, the orders taken on the phone, and the missed calls to ring back.","من يتصل وماذا طلب من قبل، والطلبات المأخوذة بالهاتف، والمكالمات الفائتة التي يجب معاودة الاتصال بأصحابها."],
+  steps: [
+    ["**Now** shows the calls of this moment. Press **Show the caller** to see the name, the note, the last orders and the last address.","**الآن** يعرض مكالمات هذه اللحظة. اضغط **عرض المتصل** لترى الاسم والملاحظة وآخر الطلبات وآخر عنوان."],
+    ["When no phone system is connected, type the number under **The caller’s number** and press **Find the caller**.","إذا لم يكن نظام الهاتف متصلًا، اكتب الرقم في **رقم المتصل** واضغط **البحث عن المتصل**."],
+    ["Press **Same again** beside an earlier order to start a new order with the same items. The add-ons and notes of an order made on the till are not copied, so ask for them.","اضغط **نفس الطلب** بجانب طلب سابق لبدء طلب جديد بالأصناف نفسها. إضافات وملاحظات الطلب المسجل في نقطة البيع لا تُنسخ، فاسأل عنها."],
+    ["Under **Orders that need somebody**, ring a branch that has not answered, or open **Details** and press **Send to another branch**. An order a branch refused has **Send it again**.","تحت **طلبات تحتاج إلى متابعة**، اتصل بالفرع الذي لم يرد، أو افتح **التفاصيل** واضغط **إرسال إلى فرع آخر**. وللطلب الذي رفضه فرع زر **إرساله مرة أخرى**."],
+    ["In **Missed calls** ring the customer, then press **Rung back**. **Do not ring back** asks for a reason.","في **المكالمات الفائتة** اتصل بالعميل ثم اضغط **تمت معاودة الاتصال**. أما **عدم معاودة الاتصال** فيطلب سببًا."]
+  ],
+  tips: [
+    ["A caller leaves the missed calls by itself once somebody speaks to them.","يخرج المتصل من المكالمات الفائتة تلقائيًا بعد أن يتحدث معه أحد."],
+    ["A branch gets a reminder when an order has waited 5 minutes.","يصل الفرع تذكير عندما ينتظر الطلب 5 دقائق."],
+    ["Under **Settings** the administrator connects the phone system, sets the delivery fee and adds an extension for each phone.","في **الإعدادات** يربط مدير النظام نظام الهاتف ويحدد رسوم التوصيل ويضيف تحويلة لكل هاتف."]
+  ],
+});
+H("calls/order", "CALL_CENTER ADMIN", {
+  title: ["Take an order","أخذ طلب"],
+  what: ["An order taken on the phone and sent to a branch, which types it into its till.","طلب يُؤخذ بالهاتف ويُرسل إلى فرع يدخله في نقطة البيع."],
+  steps: [
+    ["Fill in the customer’s number, choose pickup or delivery, and choose the branch.","أدخل رقم العميل، واختر الاستلام أو التوصيل، ثم اختر الفرع."],
+    ["Find each item in the menu and press **Add**. Choose the size and the add-ons when asked.","ابحث عن كل صنف في القائمة واضغط **إضافة**. اختر الحجم والإضافات عند الطلب."],
+    ["Tell the customer the total, then press **Send to the branch**.","أخبر العميل بالإجمالي ثم اضغط **إرسال إلى الفرع**."]
+  ],
+  tips: [
+    ["Prices come from the tills and include VAT.","الأسعار من نقاط البيع وتشمل الضريبة."],
+    ["For an order wanted later, choose the day and the time.","للطلب المطلوب لاحقًا، اختر اليوم والوقت."]
+  ],
+});
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
   what: ["Your starting screen: a search box, your favourite and recent screens, and one card for each application you can open.","شاشة البداية: مربع بحث، وشاشاتك المفضلة والأخيرة، وبطاقة لكل تطبيق يمكنك فتحه."],

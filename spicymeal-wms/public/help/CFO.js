@@ -1656,6 +1656,17 @@ H("me/requests", "*", {
   ],
   tips: [],
 });
+H("calls", "CFO", {
+  title: ["Call Centre","مركز الاتصال"],
+  what: ["How calls are answered and what the phone sells, without customer names or numbers.","كيف يُرد على المكالمات وكم يبيع الهاتف، بدون أسماء العملاء أو أرقامهم."],
+  steps: [
+    ["Choose the days with **From** and **To**.","اختر الأيام من **من** و**إلى**."],
+    ["**By person** and **By branch** compare the call centre’s people and the branches.","**حسب الشخص** و**حسب الفرع** يقارنان موظفي مركز الاتصال والفروع."]
+  ],
+  tips: [
+    ["The values are what customers ordered. The sale itself is counted on the till, never twice.","القيم هي ما طلبه العملاء. أما المبيعات فتُحسب في نقطة البيع، ولا تُحسب مرتين."]
+  ],
+});
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
   what: ["Your starting screen: a search box, your favourite and recent screens, and one card for each application you can open.","شاشة البداية: مربع بحث، وشاشاتك المفضلة والأخيرة، وبطاقة لكل تطبيق يمكنك فتحه."],

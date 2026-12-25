@@ -23,6 +23,7 @@ Each person has their own login and sees only the applications and screens their
 | Technician | Sees and finishes their own jobs |
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
 | Marketing | Builds WhatsApp campaign lists, sends one level at a time (from the ERP or as a file), enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
+| Call centre | Sees who is calling and what they ordered before, takes orders on the phone for the branches, rings back missed calls |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
@@ -445,6 +446,34 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
+
+## Call Centre (call centre and administrator; the CFO sees the results only)
+
+The ERP's own call centre. LazyWait is not involved, except that the menu and the customer's earlier orders come from
+the data the ERP already keeps.
+
+- **Now.** Each call shows while it rings, with the caller's name, the note from last time, their last orders and
+  addresses. Without a phone system, type the number and press Find the caller.
+- **Take an order.** The customer, pickup or delivery, the branch, a time if it is for later, and the items with their
+  sizes and add-ons from the menu. Prices include VAT. "Same again" starts from an earlier order and names anything no
+  longer sold; the add-ons and notes of an order made on the till are not copied. The server works the prices out again, so a price cannot be changed on the way.
+- **The branch types it into its till.** It sees the order under **Phone Orders** at once (and by notification), then
+  presses "It is in the till", or "We cannot make it" with a reason. After 5 minutes without an answer the branch and
+  the call centre are reminded once. A phone order is never counted as a sale: the till counts it.
+- **Send to another branch, or cancel** with a reason. If a colleague did so first, the screen says so and nothing moves twice. A branch that already typed it in is told to take it out. An order
+  a branch refused can also be sent to it again. Each refusal is kept and counted for the branch that made it.
+- **Missed calls.** One line per caller, oldest first. A caller leaves the list when somebody speaks to them, when it is
+  marked Rung back, or when somebody writes why not.
+  When the customer rang again themselves it says "Spoken to since", which is not counted as a ring-back.
+- **All calls** and **Write down a call** for a call the phone system did not report. For a call it did report, "Write down
+  this call" adds what it was about to that call, so it is counted once.
+- **Results** (administrator and CFO). Calls answered and missed, the time to ring back, orders and their value by person
+  and by branch, calls by hour, with an Excel file. No customer names or numbers.
+- **Settings** (administrator). The delivery fee, one extension per phone (a person or a branch), and the address for the
+  phone system. It reads a **Yeastar P-Series** phone system; the steps are on the page. Recordings are not kept.
+- **Privacy.** Numbers are kept encrypted and are never put in a web address. A branch stops seeing the number and the
+  address after the day of the order, or after the day it is wanted. A number many people share (staff, a delivery company) does not show old orders.
+- **New role: Call centre.** Added in Administration, Users.
 
 ## Customer Inbox (administrator and marketing)
 
@@ -1275,7 +1304,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   they view and holds Stop viewing. The server refuses every change until then, and takes back anything a screen writes
   while it opens (a message marked as read, for example). Email stays closed. Messages, notifications, the calendar and
   the staff pages stay the administrator's own, so pay and personal files an administrator may not open stay closed. Customer numbers
-  in Customers & Campaigns and Marketing stay masked. It is
+  in Customers & Campaigns, Marketing, the Call Centre and a branch's phone orders stay masked, and phone orders show no address. It is
   not offered for administrators and menu screens. Starting and stopping are written in the change log
   (`src/viewas.js`, `sessions.view_user_id`).
 - **Demo accounts.** For an app store reviewer: under Users, open an employee's login and set Demo account to Yes. A demo
