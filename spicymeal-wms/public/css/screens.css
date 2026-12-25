@@ -130,6 +130,18 @@
 .lx-hit small { margin-inline-start: auto; color: var(--ink-3); font-size: var(--t-sm); }
 .lx-hit .app-go { width: 26px; height: 26px; margin-inline-start: 0; }
 .lx-none { margin: 0; padding: 48px 0; color: var(--ink-3); text-align: center; }
+/* Fix First: the ranked list on the home page. The group, what it is, how many and how much */
+.ff-l { gap: 14px; min-height: 62px; }
+.ff-lv { flex: none; min-width: 118px; }
+.ff-t { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.ff-d { overflow-wrap: anywhere; color: var(--ink-3); font-size: var(--t-sm); line-height: 1.45; }
+.ff-n { display: flex; flex: none; flex-direction: column; align-items: flex-end; color: var(--ink-2); font-size: var(--t-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-n b { color: var(--ink); font-size: var(--t-lg); font-weight: 650; }
+.ff-none { margin: 0; padding: 18px 16px; color: var(--ink-3); }
+.ff-miss { font-size: var(--t-sm); }
+.ff-wait { min-height: 354px; }  /* the height of five lines and the button, so nothing below jumps when the list comes */
+.ff-all { min-height: 44px; padding: 10px 16px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent-2); font: inherit; font-weight: 550; text-align: center; cursor: pointer; }
+.ff-all:hover, .ff-all:focus-visible { background: var(--gold-tint); }
 /* arriving: the stage settles, the plate drops in and its ring catches the light once, the words rise,
    the dock comes up, then the tiles tip up into place one after another */
 .lx-in .lx-hero { animation: lxStage .7s var(--ease-out) backwards; }
@@ -158,6 +170,12 @@
   .lx-body { gap: var(--sp-6); padding-top: 22px; }
   .lx-chip { height: 40px; }
   .lx-hit small { display: none; }
+  .ff-l { flex-wrap: wrap; gap: 6px 10px; }
+  .ff-wait { min-height: 600px; }
+  .ff-lv { min-width: 0; }
+  .ff-t { order: 3; flex: 1 0 100%; }
+  .ff-n { flex: 1; flex-direction: row; align-items: baseline; justify-content: flex-end; gap: 8px; }
+  .ff-l .app-go { display: none; }
 }
 @media (max-width: 640px) {
   .lx-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }

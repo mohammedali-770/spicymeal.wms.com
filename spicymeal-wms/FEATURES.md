@@ -767,6 +767,26 @@ Marketing → Menu Screens.
 - Runs in the existing every-minute job (`/api/cron/minute`), a few emails at a time; two servers at the same minute send one
   email each. Tables: `report_schedules`, `report_people`, `report_addresses`, `report_sends`. Code: `src/reportmail.js`
   (schedules and sending), `src/reportsheets.js` (the reports as sheets).
+## Fix First, CFO and administrator
+
+- **One ranked list at the top of the home page**, and at the top of My Day in the phone app: what needs action today, with
+  how many, how much money, who or which branch it is about, and since when. Each line opens the screen where the work is
+  done, and goes away by itself when it is done there; yesterday's missed checklists stay until the next day, and a till
+  closing nobody reviewed is listed for 14 days. The first five show; the rest open with a press.
+- **The order is always the same.** *Act now*: tills and licences that need action, branch orders the warehouse has
+  not accepted in time (a past day, or today once the ordering time is over), recurring payments and supplier bills past their
+  due date, branch cash not collected for more than 3 days, till closings of the last 14 days whose cash is SAR 100 or more
+  short or over and that nobody has reviewed, complaints past their deadline, expired documents, and late requests to the reader. *Waiting for you*: payments, purchase orders, quote prices and payment changes the reader has to approve (a payment already past its due date moves up to
+  *Act now*), handbook pages to publish, closings that changed after collection, high sales alerts, and yesterday's missed checklists and the problems
+  they found that have no maintenance job. *Coming up*: documents
+  that expire within 7 days and have no GR task yet, other tills and licences to look at, and supplier bills and recurring payments due
+  within 7 days.
+- **Nothing is counted twice**: a payment that waits for the reader's approval is not also in the supplier bills.
+- **Each role sees its own.** Purchase orders, documents, complaints, handbook pages and payments above the limit are the administrator's;
+  payment requests, quote prices and changes to recurring payments are the CFO's. A branch that uses far more stock than its sales explain is in the
+  sales alerts already, so it has no line of its own. An application the administrator has hidden takes its lines with it.
+- **It keeps nothing of its own**: every line is counted from the ERP's own screens at that moment. If one of them cannot be
+  read, the list names it and still shows the others. A new feature joins with one entry in `SOURCES` in `src/fixfirst.js`.
 
 ## Tills & Licences, CFO and administrator
 
