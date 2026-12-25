@@ -228,6 +228,33 @@ H("receive/:id", "BRANCH", {
     ["Every item needs a whole number; enter 0 for an item that did not arrive.","كل صنف يحتاج رقمًا صحيحًا؛ أدخل 0 للصنف الذي لم يصل."]
   ],
 });
+H("checklists", "BRANCH", {
+  title: ["Checklists","قوائم التحقق"],
+  what: ["The checklists your branch fills today, such as opening, closing and cleaning.","قوائم التحقق التي يعبئها فرعك اليوم، مثل الفتح والإغلاق والنظافة."],
+  steps: [
+    ["Under **Today** press **Fill** beside a checklist, or **Continue** if it was started.","تحت **اليوم** اضغط **تعبئة** بجانب القائمة، أو **متابعة** إن كانت قد بدأت."],
+    ["Answer every line, then press **Finish checklist**.","أجب عن كل بند، ثم اضغط **إنهاء القائمة**."],
+    ["**Last 14 days** shows how many checklists were due each day and how many were finished.","**آخر 14 يومًا** يعرض عدد القوائم المستحقة كل يوم وعدد ما انتهى منها."]
+  ],
+  tips: [
+    ["A checklist counts for the day only once it is finished. The day ends at 4:00 in the morning.","تُحسب القائمة لليوم فقط بعد إنهائها. ينتهي اليوم الساعة 4:00 صباحًا."],
+    ["Missed checklists lower your branch’s score.","القوائم الفائتة تخفض درجة فرعك."]
+  ],
+});
+H("checklists/fill/:id", "BRANCH", {
+  title: ["Fill a checklist","تعبئة قائمة تحقق"],
+  what: ["One checklist, answered line by line.","قائمة واحدة، يُجاب عنها بندًا بندًا."],
+  steps: [
+    ["On each line press **OK**, **Problem** or **Not applicable**.","في كل بند اضغط **سليم** أو **مشكلة** أو **لا ينطبق**."],
+    ["On a line that asks for a number, type what you measured and press **Save**. A value outside the allowed range is saved as a problem.","في البند الذي يطلب رقمًا، اكتب ما قسته واضغط **حفظ**. القيمة خارج الحد المسموح تُحفظ كمشكلة."],
+    ["For a problem, write what is wrong. Choose **Open a maintenance request** if something needs repair.","عند وجود مشكلة، اكتب ما الخطأ. اختر **فتح طلب صيانة** إذا كان هناك ما يحتاج إصلاحًا."],
+    ["Press **Add photo** on a line marked **Photo needed**. Up to 3 photos on a line.","اضغط **إضافة صورة** في البند الموسوم **الصورة مطلوبة**. حتى 3 صور للبند."],
+    ["Press **Finish checklist** when every line is answered.","اضغط **إنهاء القائمة** عندما يُجاب عن كل البنود."]
+  ],
+  tips: [
+    ["A finished checklist cannot be changed.","القائمة المنتهية لا يمكن تعديلها."]
+  ],
+});
 H("stock", "BRANCH", {
   title: ["Stock & Waste","المخزون والهدر"],
   what: ["Count your branch’s stock, record waste, move stock between branches, and see what was used.","اجرد مخزون فرعك، وسجّل الهدر، وانقل المخزون بين الفروع، واعرف ما استُهلك."],
@@ -237,12 +264,26 @@ H("stock", "BRANCH", {
     ["**Waste**: fill in the item, **Quantity**, **Reason**, **Date** and an optional **Note** or photo; press **Save waste**.","**الهدر**: أدخل الصنف و**الكمية** و**السبب** و**التاريخ** و**ملاحظة** أو صورة اختيارية؛ ثم اضغط **حفظ الهدر**.","#wf"],
     ["**Transfers**: for stock **Coming to you**, press **Received** or **Refuse**.","**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** أو **رفض**."],
     ["To send stock, choose **To branch**, add lines with **+ Add line**, press **Send transfer**; **Cancel** works while it is on its way.","لإرسال مخزون اختر **إلى الفرع**، وأضف البنود بـ **+ إضافة بند**، واضغط **إرسال التحويل**؛ ويمكن **إلغاء** التحويل ما دام في الطريق.","#tsend"],
-    ["**Usage** shows what the branch used between its last two counts.","**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين."]
+    ["**Usage** shows what the branch used between its last two counts. **Expected from sales** is what the portions sold should have taken by the recipes, and **Difference** is how much more (+) or less was used.","**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين. و**المتوقع من المبيعات** هو ما كان يجب أن تستهلكه الحصص المباعة بحسب الوصفات، و**الفرق** هو الزيادة (+) أو النقص في الاستهلاك."]
   ],
   tips: [
     ["The bell tells you when another branch sends you a transfer, and when yours is received, refused or cancelled.","يخبرك الجرس عندما يرسل إليك فرع آخر تحويلًا، وعندما يُستلم تحويلك أو يُرفض أو يُلغى."],
     ["Saving a count again on the same day replaces it. Usage needs at least two counts.","حفظ الجرد مرة أخرى في اليوم نفسه يستبدله. والاستهلاك يحتاج جردين على الأقل."],
+    ["A difference often means waste, a transfer or a delivery that was not recorded, or a wrong count. Record waste every day so the figure stays right.","الفرق يعني غالبًا هدرًا أو تحويلًا أو استلامًا لم يُسجَّل، أو جردًا غير صحيح. سجّل الهدر كل يوم ليبقى الرقم صحيحًا."],
     ["Waste can be dated up to 7 days back; the reason **Other** needs a note. Refusing a transfer needs a reason.","يمكن تسجيل الهدر بتاريخ حتى 7 أيام سابقة؛ والسبب **أخرى** يحتاج ملاحظة. ورفض التحويل يحتاج سببًا."]
+  ],
+});
+H("complaints", "BRANCH", {
+  title: ["Complaints","الشكاوى"],
+  what: ["What customers complained about in your branch, who is settling each complaint and by when, and what the customer was given.","ما اشتكى منه العملاء في فرعك، ومن يسوّي كل شكوى ومتى، وما قُدِّم للعميل."],
+  steps: [
+    ["Read the tiles: **Complaints to settle** and **Past the deadline**.","اقرأ البطاقات: **شكاوى بانتظار التسوية** و**تجاوزت الموعد النهائي**."],
+    ["Read each complaint. **Follow-up** shows its deadline, the person responsible, the order and what the customer was given.","اقرأ كل شكوى. تعرض **المتابعة** الموعد النهائي والمسؤول والطلب وما قُدِّم للعميل."],
+    ["Press **Write our answer** and write what happened from the branch’s side. The person responsible is told.","اضغط **اكتب جوابنا** واكتب ما حدث من جهة الفرع. يُبلَّغ المسؤول بذلك."]
+  ],
+  tips: [
+    ["You can change your answer until the complaint is settled. A settled complaint stays in the list for 90 days.","يمكنك تعديل جوابك إلى أن تُسوّى الشكوى. تبقى الشكوى بعد تسويتها في القائمة 90 يومًا."],
+    ["Each complaint the branch was at fault for takes 2 points off the branch score, 10 at most.","كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفرع، وبحد أقصى 10 نقاط."]
   ],
 });
 H("maintenance", "BRANCH WAREHOUSE_MANAGER DRIVER", {
@@ -333,6 +374,53 @@ H("hr/board", "*", {
     ["Someone with two shifts in a day is shown once, for both shifts together.","من له فترتان في اليوم يظهر مرة واحدة للفترتين معًا."]
   ],
 });
+H("hr/reviews", "*", {
+  title: ["Reviews & Warnings","التقييمات والإنذارات"],
+  what: ["Performance reviews and written warnings. HR sees everyone; a manager sees only the people who report to them. Nobody else can open them.","تقييمات الأداء والإنذارات الكتابية. الموارد البشرية ترى الجميع، والمدير يرى من يتبعون له فقط. لا يفتحها أحد غيرهم."],
+  steps: [
+    ["The list shows each person's last review, its score and the written warnings of the last 12 months. Press a line to open the person.","تعرض القائمة آخر تقييم لكل شخص ودرجته وإنذارات آخر 12 شهرًا. اضغط على السطر لفتح صفحة الشخص."],
+    ["The tiles count the people who were never reviewed and those with a written warning.","تعدّ البطاقات من لم يُقيَّموا قط ومن لديهم إنذار."]
+  ],
+  tips: [
+    ["You do not see your own reviews here. Warning letters addressed to you are in **My Requests**.","لا ترى تقييماتك هنا. خطابات الإنذار الموجهة إليك تجدها في **طلباتي**."]
+  ],
+});
+H("hr/reviews/:id", "*", {
+  title: ["Reviews and warnings of one person","تقييمات وإنذارات موظف"],
+  what: ["One person's reviews and written warnings, and the buttons to add a new one.","تقييمات الموظف وإنذاراته الكتابية، وأزرار إضافة جديد."],
+  steps: [
+    ["**New review**: choose the period (it must have ended), score the six lines from 1 to 5 and write the strengths, what to improve and the goals. The score is the average.","**تقييم جديد**: اختر الفترة (يجب أن تكون قد انتهت)، وقيّم البنود الستة من 1 إلى 5 واكتب نقاط القوة وما يحتاج إلى تحسين والأهداف. الدرجة هي المتوسط."],
+    ["**Open** shows the review with the late, absent and leave days of the period taken from the clock.","**فتح** يعرض التقييم مع أيام التأخر والغياب والإجازة في الفترة مأخوذة من سجل الحضور."],
+    ["**Issue a written warning**: choose first, second or final (the page suggests the next one), the reason, the date of the incident and the language, and write what happened. The person is told at once.","**إصدار إنذار كتابي**: اختر أول أو ثانٍ أو نهائي (تقترح الصفحة التالي)، والسبب وتاريخ الواقعة واللغة، واكتب ما الذي حدث. يُبلَّغ الموظف فورًا."],
+    ["Press a written warning to open its letter. The status shows whether the person opened it and confirmed reading it.","اضغط على الإنذار لفتح خطابه. تبيّن الحالة هل فتحه الموظف وأكّد قراءته."]
+  ],
+  tips: [
+    ["The person never sees their reviews. They see only the warning letters addressed to them.","لا يرى الموظف تقييماته أبدًا. يرى فقط خطابات الإنذار الموجهة إليه."],
+    ["A review is changed only by the person who wrote it or by HR. A written warning is never deleted: only HR can withdraw it, with a reason, and it stays on file.","لا يغيّر التقييم إلا كاتبه أو الموارد البشرية. الإنذار لا يُحذف أبدًا: تسحبه الموارد البشرية فقط مع ذكر السبب ويبقى في الملف."],
+    ["Every opening of these records is written down. HR sees who opened them at the bottom of the page.","كل فتح لهذه السجلات يُسجَّل. ترى الموارد البشرية من فتحها في أسفل الصفحة."]
+  ],
+});
+H("me/warnings/:id", "*", {
+  title: ["Written warning","الإنذار الكتابي"],
+  what: ["A written warning addressed to you, as it was issued.","إنذار كتابي موجّه إليك كما صدر."],
+  steps: [
+    ["Read the letter and press **I have read this letter**. This records that you received it, not that you agree with it.","اقرأ الخطاب واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه."],
+    ["**Print / PDF** prints the letter or saves it as a PDF.","**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF."]
+  ],
+  tips: [
+    ["Your written warnings are listed in **My Requests**.","تجد إنذاراتك الكتابية في **طلباتي**."]
+  ],
+});
+H("hr/warnings/:id", "*", {
+  title: ["Written warning","الإنذار الكتابي"],
+  what: ["The warning letter, as it was issued.","خطاب الإنذار كما صدر."],
+  steps: [
+    ["If the letter is addressed to you, read it and press **I have read this letter**. This records that you received it, not that you agree with it.","إذا كان الخطاب موجهًا إليك فاقرأه واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه."],
+    ["**Print / PDF** prints the letter or saves it as a PDF.","**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF."],
+    ["HR can press **Withdraw** and write the reason. The letter stays on file marked as withdrawn and no longer counts toward the next warning.","يمكن للموارد البشرية الضغط على **سحب** وكتابة السبب. يبقى الخطاب في الملف بعلامة «مسحوب» ولا يُحسب في الإنذار التالي."]
+  ],
+  tips: [],
+});
 H("me/clock", "*", {
   title: ["Clock In & Out","الحضور والانصراف"],
   what: ["Record when you start and finish. Your location and a selfie are taken when you press the button, not at any other time.","سجّل بداية عملك ونهايته. يُؤخذ موقعك وصورتك عند ضغط الزر فقط، وليس في أي وقت آخر."],
@@ -367,6 +455,35 @@ H("me/leave", "*", {
   ],
   tips: [
     ["Approved leave shows in the schedule: you get no shifts on those days.","تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام."]
+  ],
+});
+H("me/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["Swap a coming shift with a colleague who has the same job on your schedule. Managers approve swaps here too.","بدّل وردية قادمة مع زميل له الوظيفة نفسها في جدولك. ويوافق المديرون على التبديلات من هنا أيضًا."],
+  steps: [
+    ["Press **Ask for a swap**, choose your day, then the colleague. The list shows what each colleague has on that day.","اضغط **طلب تبديل**، واختر يومك ثم الزميل. تعرض القائمة ما لدى كل زميل في ذلك اليوم."],
+    ["If you want, choose **a day you give in return**: you both exchange that day too.","إن شئت اختر **يومًا تعطيه في المقابل**: تتبادلان ذلك اليوم أيضًا."],
+    ["Your colleague presses **Agree** or **Refuse** on this page. The bell tells you the answer.","يضغط زميلك **موافق** أو **رفض** في هذه الصفحة، ويخبرك الجرس بالرد."],
+    ["Then a manager approves: the direct manager of one of you, HR or the administrator. Only then the schedule changes, and both of you are told.","ثم يوافق المدير: المدير المباشر لأحدكما أو الموارد البشرية أو مدير النظام. عندها فقط يتغير الجدول ويُبلَّغ كلاكما."],
+    ["**Cancel request** takes it back, as long as it is not decided.","**إلغاء الطلب** يسحبه ما دام لم يُبتّ فيه."]
+  ],
+  tips: [
+    ["A swap is for tomorrow up to 30 days ahead. You can swap a shift for a shift, or a shift for a day off.","التبديل يكون من الغد حتى 30 يومًا قادمة. يمكنك تبديل وردية بوردية، أو وردية بيوم إجازة."],
+    ["A swap that would put someone to work during approved leave is refused. If the schedule changes before the approval, send a new request.","يُرفض التبديل الذي يجعل شخصًا يعمل أثناء إجازة معتمدة. وإذا تغيّر الجدول قبل الموافقة فأرسل طلبًا جديدًا."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
+  ],
+});
+H("hr/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["The shift swaps waiting for your approval. Two colleagues agreed to exchange a coming day; the schedule changes only when you approve.","تبديلات الورديات التي تنتظر موافقتك. اتفق زميلان على تبادل يوم قادم، ولا يتغير الجدول إلا بموافقتك."],
+  steps: [
+    ["Each line shows the day, the two people, what each has now and what each gets.","يعرض كل سطر اليوم والشخصين، وما لدى كل منهما الآن وما سيحصل عليه."],
+    ["Press **Approve**: the schedule changes at once and both people are told.","اضغط **موافقة**: يتغير الجدول فورًا ويُبلَّغ الطرفان."],
+    ["Press **Refuse** and write the reason: the schedule stays as it is.","اضغط **رفض** واكتب السبب: يبقى الجدول كما هو."]
+  ],
+  tips: [
+    ["If the schedule changed since the request, the approval is refused: refuse the request and ask them to send a new one.","إذا تغيّر الجدول منذ الطلب تُرفض الموافقة: ارفض الطلب واطلب منهما إرسال طلب جديد."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
   ],
 });
 H("me/payslips", "*", {

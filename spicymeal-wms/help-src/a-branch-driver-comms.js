@@ -372,6 +372,35 @@ H('receive/:id', 'BRANCH', {
   ],
 });
 
+// ───────────────────────── Branch checklists ─────────────────────────
+H('checklists', 'BRANCH', {
+  title: ['Checklists', 'قوائم التحقق'],
+  what: ['The checklists your branch fills today, such as opening, closing and cleaning.', 'قوائم التحقق التي يعبئها فرعك اليوم، مثل الفتح والإغلاق والنظافة.'],
+  steps: [
+    ['Under **Today** press **Fill** beside a checklist, or **Continue** if it was started.', 'تحت **اليوم** اضغط **تعبئة** بجانب القائمة، أو **متابعة** إن كانت قد بدأت.'],
+    ['Answer every line, then press **Finish checklist**.', 'أجب عن كل بند، ثم اضغط **إنهاء القائمة**.'],
+    ['**Last 14 days** shows how many checklists were due each day and how many were finished.', '**آخر 14 يومًا** يعرض عدد القوائم المستحقة كل يوم وعدد ما انتهى منها.'],
+  ],
+  tips: [
+    ['A checklist counts for the day only once it is finished. The day ends at 4:00 in the morning.', 'تُحسب القائمة لليوم فقط بعد إنهائها. ينتهي اليوم الساعة 4:00 صباحًا.'],
+    ['Missed checklists lower your branch’s score.', 'القوائم الفائتة تخفض درجة فرعك.'],
+  ],
+});
+H('checklists/fill/:id', 'BRANCH', {
+  title: ['Fill a checklist', 'تعبئة قائمة تحقق'],
+  what: ['One checklist, answered line by line.', 'قائمة واحدة، يُجاب عنها بندًا بندًا.'],
+  steps: [
+    ['On each line press **OK**, **Problem** or **Not applicable**.', 'في كل بند اضغط **سليم** أو **مشكلة** أو **لا ينطبق**.'],
+    ['On a line that asks for a number, type what you measured and press **Save**. A value outside the allowed range is saved as a problem.', 'في البند الذي يطلب رقمًا، اكتب ما قسته واضغط **حفظ**. القيمة خارج الحد المسموح تُحفظ كمشكلة.'],
+    ['For a problem, write what is wrong. Choose **Open a maintenance request** if something needs repair.', 'عند وجود مشكلة، اكتب ما الخطأ. اختر **فتح طلب صيانة** إذا كان هناك ما يحتاج إصلاحًا.'],
+    ['Press **Add photo** on a line marked **Photo needed**. Up to 3 photos on a line.', 'اضغط **إضافة صورة** في البند الموسوم **الصورة مطلوبة**. حتى 3 صور للبند.'],
+    ['Press **Finish checklist** when every line is answered.', 'اضغط **إنهاء القائمة** عندما يُجاب عن كل البنود.'],
+  ],
+  tips: [
+    ['A finished checklist cannot be changed.', 'القائمة المنتهية لا يمكن تعديلها.'],
+  ],
+});
+
 H('stock', 'BRANCH', {
   title: ['Stock & Waste', 'المخزون والهدر'],
   what: [
@@ -384,11 +413,12 @@ H('stock', 'BRANCH', {
     ['**Waste**: fill in the item, **Quantity**, **Reason**, **Date** and an optional **Note** or photo; press **Save waste**.', '**الهدر**: أدخل الصنف و**الكمية** و**السبب** و**التاريخ** و**ملاحظة** أو صورة اختيارية؛ ثم اضغط **حفظ الهدر**.', '#wf'],
     ['**Transfers**: for stock **Coming to you**, press **Received** or **Refuse**.', '**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** أو **رفض**.'],
     ['To send stock, choose **To branch**, add lines with **+ Add line**, press **Send transfer**; **Cancel** works while it is on its way.', 'لإرسال مخزون اختر **إلى الفرع**، وأضف البنود بـ **+ إضافة بند**، واضغط **إرسال التحويل**؛ ويمكن **إلغاء** التحويل ما دام في الطريق.', '#tsend'],
-    ['**Usage** shows what the branch used between its last two counts.', '**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين.'],
+    ['**Usage** shows what the branch used between its last two counts. **Expected from sales** is what the portions sold should have taken by the recipes, and **Difference** is how much more (+) or less was used.', '**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين. و**المتوقع من المبيعات** هو ما كان يجب أن تستهلكه الحصص المباعة بحسب الوصفات، و**الفرق** هو الزيادة (+) أو النقص في الاستهلاك.'],
   ],
   tips: [
     ['The bell tells you when another branch sends you a transfer, and when yours is received, refused or cancelled.', 'يخبرك الجرس عندما يرسل إليك فرع آخر تحويلًا، وعندما يُستلم تحويلك أو يُرفض أو يُلغى.'],
     ['Saving a count again on the same day replaces it. Usage needs at least two counts.', 'حفظ الجرد مرة أخرى في اليوم نفسه يستبدله. والاستهلاك يحتاج جردين على الأقل.'],
+    ['A difference often means waste, a transfer or a delivery that was not recorded, or a wrong count. Record waste every day so the figure stays right.', 'الفرق يعني غالبًا هدرًا أو تحويلًا أو استلامًا لم يُسجَّل، أو جردًا غير صحيح. سجّل الهدر كل يوم ليبقى الرقم صحيحًا.'],
     ['Waste can be dated up to 7 days back; the reason **Other** needs a note. Refusing a transfer needs a reason.', 'يمكن تسجيل الهدر بتاريخ حتى 7 أيام سابقة؛ والسبب **أخرى** يحتاج ملاحظة. ورفض التحويل يحتاج سببًا.'],
   ],
 });
@@ -447,5 +477,20 @@ H('tasks', 'DRIVER', {
   ],
   tips: [
     ['Only the warehouse manager can give or cancel tasks; they see when you finished each one and your note.', 'مدير المستودع فقط يستطيع إسناد المهام أو إلغاءها؛ ويرى متى أنهيت كل مهمة وملاحظتك.'],
+  ],
+});
+
+// ───────────────────────── Complaints (the branch's own) ─────────────────────────
+H('complaints', 'BRANCH', {
+  title: ['Complaints', 'الشكاوى'],
+  what: ['What customers complained about in your branch, who is settling each complaint and by when, and what the customer was given.', 'ما اشتكى منه العملاء في فرعك، ومن يسوّي كل شكوى ومتى، وما قُدِّم للعميل.'],
+  steps: [
+    ['Read the tiles: **Complaints to settle** and **Past the deadline**.', 'اقرأ البطاقات: **شكاوى بانتظار التسوية** و**تجاوزت الموعد النهائي**.'],
+    ['Read each complaint. **Follow-up** shows its deadline, the person responsible, the order and what the customer was given.', 'اقرأ كل شكوى. تعرض **المتابعة** الموعد النهائي والمسؤول والطلب وما قُدِّم للعميل.'],
+    ['Press **Write our answer** and write what happened from the branch’s side. The person responsible is told.', 'اضغط **اكتب جوابنا** واكتب ما حدث من جهة الفرع. يُبلَّغ المسؤول بذلك.'],
+  ],
+  tips: [
+    ['You can change your answer until the complaint is settled. A settled complaint stays in the list for 90 days.', 'يمكنك تعديل جوابك إلى أن تُسوّى الشكوى. تبقى الشكوى بعد تسويتها في القائمة 90 يومًا.'],
+    ['Each complaint the branch was at fault for takes 2 points off the branch score, 10 at most.', 'كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفرع، وبحد أقصى 10 نقاط.'],
   ],
 });

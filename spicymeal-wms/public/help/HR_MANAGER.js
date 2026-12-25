@@ -109,6 +109,199 @@ H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLEC
     ["Costs and purchase details are not shown here.","لا تظهر هنا التكاليف وبيانات الشراء."]
   ],
 });
+H("staff", "ADMIN HR_MANAGER", {
+  title: ["Staff","الموظفون"],
+  what: ["Everyone who works for the company: number, name, job, department and workplace. The administrator adds and changes people; HR reads the list and keeps the scheduling facts.","كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. يضيف مدير النظام الموظفين ويعدّلهم؛ وتقرأ الموارد البشرية القائمة وتحفظ معطيات الجدولة."],
+  steps: [
+    ["Use the tabs at the top to reach **Facts check**, **Workplaces**, **Rules**, **Schedules**, **Import** and **Import history**.","استخدم الأزرار العلوية للوصول إلى **فحص البيانات** و**أماكن العمل** و**القواعد** و**الجداول** و**استيراد** و**سجل الاستيراد**."],
+    ["Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.","صفِّ القائمة حسب **بحث** و**الوظيفة** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**."],
+    ["Press a person's row to open their page.","اضغط على صف الشخص لفتح صفحته."],
+    ["Press **Add a person** to type in someone new.","اضغط **إضافة موظف** لإدخال شخص جديد يدويًا.","a[href=\"#/staff/new\"]"],
+    ["Press **Excel** or **Print / PDF** to take the list out.","اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.","[data-xlsx]"],
+    ["When the list is empty, press **Import from a file** to bring in your own staff file.","إذا كانت القائمة فارغة، اضغط **استيراد من ملف** لإدخال ملف موظفيك."]
+  ],
+  tips: [
+    ["Nobody is ever deleted: people who leave are marked as left and keep all their records.","لا يُحذف أحد أبدًا: من يغادر يُسجَّل كمغادر وتبقى كل سجلاته."],
+    ["People are never invented, and the staff list holds no pay details.","لا تُختلق أسماء أبدًا، ولا تحتوي قائمة الموظفين على أي بيانات رواتب."]
+  ],
+});
+H("staff/:id", "ADMIN HR_MANAGER", {
+  title: ["Staff member","بيانات الموظف"],
+  what: ["Everything recorded about one person: details, scheduling facts, the schedules they are on, and the history of changes.","كل ما سُجّل عن شخص واحد: بياناته، وبيانات الجدولة، والجداول التي يظهر فيها، وسجل التغييرات."],
+  steps: [
+    ["Press **Edit** to change the person's details.","اضغط **تعديل** لتغيير بيانات الشخص."],
+    ["When someone leaves, press **Mark as left**, enter the **Last day** and an optional reason, and confirm.","عند مغادرة شخص اضغط **تسجيل المغادرة**، وأدخل **آخر يوم عمل** وسببًا إن أردت، ثم أكّد.","#left"],
+    ["If they come back, press **Working again** and write the **Reason**.","إذا عاد، اضغط **عاد إلى العمل** واكتب **السبب**.","#back"],
+    ["In **Scheduling facts**, press **Edit facts** to record jobs, shifts, day off and branches.","في **بيانات الجدولة** اضغط **تعديل البيانات** لتسجيل الأعمال والورديات ويوم الإجازة والفروع."],
+    ["Under **Schedules**, press a schedule to see this person's days in it.","في **الجداول** اضغط على جدول لرؤية أيام هذا الشخص فيه."],
+    ["**History** shows every change: when, by whom and what changed.","يعرض **السجل** كل تغيير: متى، ومن قام به، وما الذي تغيّر."],
+    ["Press **Staff list** to go back.","اضغط **قائمة الموظفين** للرجوع."]
+  ],
+  tips: [
+    ["A person marked as left is never deleted: they keep all their records and only stop appearing among the people working now.","لا يُحذف من سُجّل كمغادر أبدًا: تبقى كل سجلاته، ويتوقف فقط عن الظهور ضمن من هم على رأس العمل."],
+    ["The last day cannot be in the future.","لا يمكن أن يكون آخر يوم عمل في المستقبل."]
+  ],
+});
+H("staff/check", "ADMIN HR_MANAGER", {
+  title: ["Facts check","فحص البيانات"],
+  what: ["What is recorded so far about people and workplaces, and what does not fit together. It only points; it changes nothing.","ما سُجّل حتى الآن عن الأشخاص وأماكن العمل، وما لا يتوافق. الصفحة تشير فقط ولا تغيّر شيئًا."],
+  steps: [
+    ["Read the tiles: **Working now**, **Have facts recorded**, **Facts confirmed**, **On the schedule** and **No facts yet**.","راجع البطاقات: **على رأس العمل** و**لهم بيانات مسجَّلة** و**بيانات مؤكَّدة** و**ضمن الجدول** و**بلا بيانات بعد**.",".tiles"],
+    ["Press **Questions waiting for the owner** to open the Rules page.","اضغط **أسئلة بانتظار المالك** لفتح صفحة القواعد."],
+    ["In **People to look at**, read **Why it is listed**, then press the row to open the person.","في **أشخاص للمراجعة** اقرأ **سبب الإدراج**، ثم اضغط الصف لفتح صفحة الشخص."],
+    ["In **Workplaces to look at**, press a workplace to fill in what is not recorded yet.","في **أماكن عمل للمراجعة** اضغط على مكان العمل لإكمال ما لم يُسجَّل بعد."],
+    ["Press **Excel** or **Print / PDF** to take the list out.","اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.","[data-xlsx]"]
+  ],
+  tips: [
+    ["Only people working now whose scheduling is **On the schedule** are checked.","يُفحص فقط من هم على رأس العمل وجدولتهم **ضمن الجدول**."],
+    ["It points at missing or clashing facts, open branches with missing facts, and branches given the same support priority.","تشير إلى البيانات الناقصة أو المتعارضة، والفروع المفتوحة الناقصة بياناتها، والفروع التي لها أولوية الدعم نفسها."]
+  ],
+});
+H("staff/places", "ADMIN HR_MANAGER", {
+  title: ["Workplaces","أماكن العمل"],
+  what: ["What the schedule needs to know about each branch and other workplace.","ما يحتاج الجدول معرفته عن كل فرع ومكان عمل آخر."],
+  steps: [
+    ["Read each row: **People** working there now, **Shifts**, **Own shift times** and **Support priority**.","راجع كل صف: عدد **الأشخاص** العاملين فيه الآن، و**الورديات**، و**أوقات ورديات خاصة**، و**أولوية الدعم**."],
+    ["See whether **Opening hours**, **People needed** and **Busy days** are **Recorded** or **Not recorded**.","تحقّق هل **ساعات العمل** و**العدد المطلوب** و**أيام الازدحام** في حالة **تم التسجيل** أو **غير مسجَّل**."],
+    ["Press a row to open the workplace and fill in its facts.","اضغط على صف لفتح مكان العمل وإدخال بياناته."],
+    ["Press **Excel** or **Print / PDF** to take the list out.","اضغط **إكسل** أو **طباعة / PDF** لإخراج القائمة.","[data-xlsx]"]
+  ],
+  tips: [
+    ["A place that is not a branch shows **(not a branch)** after its name.","المكان الذي ليس فرعًا يظهر بجانب اسمه **(ليس فرعًا)**."]
+  ],
+});
+H("staff/place", "ADMIN HR_MANAGER", {
+  title: ["Workplace","مكان العمل"],
+  what: ["Record the facts a schedule needs about one branch or workplace.","سجّل البيانات التي يحتاجها الجدول عن فرع أو مكان عمل واحد."],
+  steps: [
+    ["Choose **Shifts** (**Day and evening** or **Evening only**) and the **Support services priority (1 = gets support first)**.","اختر **الورديات** (**نهاري ومسائي** أو **مسائي فقط**) و**أولوية خدمات الدعم (1 = يحصل على الدعم أولًا)**.","#spf"],
+    ["Enter shift times only if this place has its own; empty times use the Rules page.","أدخل أوقات الورديات فقط إذا كانت لهذا المكان أوقات خاصة؛ فالأوقات الفارغة تأخذ أوقات صفحة القواعد."],
+    ["In **Opening hours**, enter **Opens** and **Closes** for each day, tick **Closed all day** where needed, and set the **Busy rank (1 = busiest)**.","في **ساعات العمل** أدخل **يفتح** و**يغلق** لكل يوم، وضع علامة على **مغلق طوال اليوم** عند الحاجة، وحدّد **ترتيب الازدحام (1 = الأكثر ازدحامًا)**."],
+    ["In **People needed on each shift**, enter how many of each job are needed on the day and evening shift.","في **العدد المطلوب في كل وردية** أدخل عدد المطلوبين من كل عمل في الوردية النهارية والمسائية."],
+    ["Add a **Note** and press **Save** to return to Workplaces; **Cancel** goes back without saving.","أضف **ملاحظة** واضغط **حفظ** للرجوع إلى أماكن العمل؛ و**إلغاء** يرجع دون حفظ."]
+  ],
+  tips: [
+    ["Empty means not recorded; 0 means nobody is needed.","الفارغ يعني غير مسجَّل، و0 يعني لا حاجة لأحد."],
+    ["A closing time after midnight is fine (for example 01:00). Each open day needs both times.","وقت الإغلاق بعد منتصف الليل مقبول (مثلًا 01:00). وكل يوم عمل يحتاج الوقتين معًا."]
+  ],
+});
+H("staff/rules", "ADMIN HR_MANAGER", {
+  title: ["Scheduling rules","قواعد الجدولة"],
+  what: ["The rules every schedule must follow, and the questions still waiting for your decision.","القواعد التي يجب أن يتبعها كل جدول، والأسئلة التي ما زالت تنتظر قرارك."],
+  steps: [
+    ["Press **Add a question** to note something that needs a decision.","اضغط **إضافة سؤال** لتسجيل أمر يحتاج قرارًا.","#qadd"],
+    ["Under **Waiting for the owner**, press **Record the decision** and write what was decided.","في **بانتظار المالك** اضغط **تسجيل القرار** واكتب ما تقرر."],
+    ["Open **Decided** to see past decisions; press **Reopen** to put a question back on the list.","افتح **تم البتّ فيها** لرؤية القرارات السابقة، واضغط **إعادة فتح** لإرجاع سؤال إلى القائمة."],
+    ["Fill in the rules, such as **Days off per week**, **Most days in a row** and **Two shifts in one day**.","املأ القواعد، مثل **أيام الإجازة في الأسبوع** و**أقصى عدد أيام متتالية** و**ورديتان في يوم واحد**.","#srf"],
+    ["Tick **No days off on**, enter the **Usual shift times**, and fill in the text boxes, such as **Ramadan and holidays**.","حدّد **لا إجازات في**، وأدخل **أوقات الورديات المعتادة**، واملأ مربعات النص، مثل **رمضان والعطلات**."],
+    ["Press **Save the rules**.","اضغط **حفظ القواعد**."]
+  ],
+  tips: [
+    ["Recording a decision does not change any fact or rule; change those on their own pages.","تسجيل القرار لا يغيّر أي بيانات أو قواعد؛ غيّرها من صفحاتها."],
+    ["Anything left empty stays **Not recorded**.","ما يُترك فارغًا يبقى **غير مسجَّل**."]
+  ],
+});
+H("staff/:id/facts", "ADMIN HR_MANAGER", {
+  title: ["Scheduling facts","بيانات الجدولة"],
+  what: ["Record what a schedule needs to know about one person. Fill in only what you know; the system never guesses.","سجّل ما يحتاج الجدول معرفته عن شخص واحد. املأ ما تعرفه فقط؛ فالنظام لا يخمّن أبدًا."],
+  steps: [
+    ["Choose **Scheduling** (**On the schedule**, **Not on branch schedules** or **On leave**) and add a **Status note (optional)**.","اختر **الجدولة** (**ضمن الجدول** أو **خارج جداول الفروع** أو **في إجازة**) وأضف **ملاحظة الحالة (اختياري)**.","#sff"],
+    ["Enter **Daily hours**, **Day off** and **Covers others' days off?**.","أدخل **ساعات العمل اليومية** و**يوم الإجازة** و**هل يغطي أيام إجازة غيره؟**."],
+    ["Tick **Jobs they can do**, **Shifts allowed** and **Days they cannot work**.","حدّد **الأعمال التي يستطيع أداءها** و**الورديات المسموحة** و**أيام لا يستطيع العمل فيها**."],
+    ["Choose up to five preferred branches in order, and tick the **Branches they can cover**.","اختر حتى خمسة فروع مفضلة بالترتيب، وحدّد **الفروع التي يمكنه تغطيتها**."],
+    ["Write a **Scheduling note**, tick **These facts are confirmed** once checked, and press **Save**.","اكتب **ملاحظة الجدولة**، وضع علامة على **هذه البيانات مؤكَّدة** بعد التحقق، ثم اضغط **حفظ**."],
+    ["Press **Cancel** to go back to the person without saving.","اضغط **إلغاء** للرجوع إلى صفحة الشخص دون حفظ."]
+  ],
+  tips: [
+    ["Anything left empty stays **Not recorded**.","ما يُترك فارغًا يبقى **غير مسجَّل**."],
+    ["Every change is kept in the person's **History**.","كل تغيير يُحفظ في **السجل** الخاص بالشخص."]
+  ],
+});
+H("staff/schedules", "ADMIN HR_MANAGER", {
+  title: ["Schedules","الجداول"],
+  what: ["Who works where on which day. A schedule is loaded from your own plan file exactly as it is, or made as a draft by the schedule builder. Every change after that is kept.","من يعمل أين وفي أي يوم. يُحمَّل الجدول من ملف خطتك كما هو تمامًا، أو يُعدّه منشئ الجداول كمسودة. ويُحفظ كل تغيير بعد ذلك."],
+  steps: [
+    ["Press **Load a schedule file** to bring in a new plan.","اضغط **تحميل ملف جدول** لإدخال خطة جديدة.","a[href=\"#/staff/schedules/import\"]"],
+    ["Press **Build the next schedule** to have a draft made for the next period.","اضغط **إنشاء الجدول التالي** ليُعَدّ لك مسودة للفترة التالية.","a[href=\"#/staff/schedules/build\"]"],
+    ["Read each line: who it is for (branches or call center), **Days**, **Version**, **People**, **Shifts**, **Status** and **Last change**.","راجع كل سطر: لمن الجدول (الفروع أو مركز الاتصال)، و**أيام** و**الإصدار** و**الأشخاص** و**الورديات** و**الحالة** و**آخر تغيير**."],
+    ["Press a schedule's name to open it.","اضغط على اسم الجدول لفتحه."]
+  ],
+  tips: [
+    ["A schedule that is **In use** can be changed; one that is **Put away** is kept as it was and cannot be changed.","الجدول الذي حالته **مستخدم** يمكن تغييره؛ أما **مؤرشف** فيبقى كما كان ولا يمكن تغييره."],
+    ["A **Draft** is not in use until you open it and press **Start using it**.","الجدول الذي حالته **مسودة** لا يُستخدم حتى تفتحه وتضغط **ابدأ استخدامه**."],
+    ["Schedules are never deleted, only put away. The system never changes a schedule in use by itself.","لا تُحذف الجداول أبدًا، بل تُؤرشف. والنظام لا يغيّر الجدول المستخدم من تلقاء نفسه."]
+  ],
+});
+H("staff/schedules/import", "ADMIN HR_MANAGER", {
+  title: ["Load a schedule file","تحميل ملف جدول"],
+  what: ["Bring in a schedule exactly as it is in your file. Nothing is worked out, filled in or corrected.","أدخل الجدول كما هو في ملفك تمامًا. لا يُحسب شيء ولا يُكمَل ولا يُصحَّح."],
+  steps: [
+    ["Choose the file in **Schedule file (.json)** (cashier and support services plan, or call center plan) and check the tiles. Nothing is saved yet.","اختر الملف في **ملف الجدول (.json)** (خطة الكاشير وخدمات الدعم، أو خطة مركز الاتصال) وراجع البطاقات. لا يُحفظ شيء بعد.","#scf"],
+    ["If **This must be put right before the file can be loaded** appears, correct your file and choose it again.","إذا ظهر **يجب تصحيح هذا قبل تحميل الملف** فصحّح ملفك واختره مرة أخرى."],
+    ["If **Where do these workplaces belong?** appears, choose the branch for each name, or **Not a branch (keep the name)**.","إذا ظهر **إلى أين تنتمي أماكن العمل هذه؟** فاختر الفرع لكل اسم، أو **ليس فرعًا (احتفظ بالاسم)**."],
+    ["For a call center plan, match each first name to a person; **Use the suggestion ★** picks the suggested one. Check every line.","في خطة مركز الاتصال اربط كل اسم أول بشخص؛ و**استخدم الاقتراح ★** يختار الشخص المقترح. راجع كل سطر."],
+    ["Check the **Name of the schedule**, press **Load** and confirm; the schedule opens.","راجع **اسم الجدول**، واضغط **تحميل** وأكّد؛ فيُفتح الجدول.","#scgo"]
+  ],
+  tips: [
+    ["Everyone in the file must already be in the staff list.","يجب أن يكون كل من في الملف موجودًا في قائمة الموظفين."],
+    ["Only one schedule of each kind can be in use for the same days: put the old one away first.","لا يُستخدم إلا جدول واحد من كل نوع للأيام نفسها: أرشف القديم أولًا."]
+  ],
+});
+H("staff/schedules/build", "ADMIN HR_MANAGER", {
+  title: ["Build the next schedule","إنشاء الجدول التالي"],
+  what: ["Make a draft for the next period from the last schedule, the staffing facts and the rules. Nothing is guessed: what is not recorded is listed.","أعِدّ مسودة للفترة التالية من الجدول السابق وبيانات التوظيف والقواعد. لا شيء يُخمَّن: ما ليس مسجَّلًا يُذكر في قائمة."],
+  steps: [
+    ["Choose **Cashiers and support services** or **Call center** at the top.","اختر **الكاشير وخدمات الدعم** أو **مركز الاتصال** في الأعلى."],
+    ["In **Start from** pick the schedule to carry on from (usually the one in use), or **Nothing earlier: only the facts and the rules**.","في **البدء من** اختر الجدول الذي يُكمَل منه (عادةً الجدول المستخدم)، أو **لا شيء سابق: البيانات والقواعد فقط**.","#sbbase"],
+    ["Check the **First day** and the **Weeks**, and write a **Name of the draft** if you want one.","راجع **اليوم الأول** و**أسابيع**، واكتب **اسم المسودة** إن أردت.","#sbstart"],
+    ["Call center: write the **Agents on the day shift each day** and tick the agents. Branches: tick the standby days.","مركز الاتصال: اكتب **موظفو الوردية النهارية كل يوم** وحدّد الموظفين. الفروع: حدّد أيام الاحتياط."],
+    ["Read **The rules it follows**. If one is wrong, press **Change the rules** first.","راجع **القواعد التي يتبعها**. إذا كانت إحداها خاطئة فاضغط **تغيير القواعد** أولًا."],
+    ["Press **Check the draft**. Nothing is saved yet.","اضغط **مراجعة المسودة**. لا يُحفظ شيء بعد.","#sbcheck"],
+    ["Read the tiles and the lists below them. If **This must be put right before the draft can be made** appears, put it right and check again.","راجع البطاقات والقوائم تحتها. إذا ظهر **يجب تصحيح هذا قبل إعداد المسودة** فصحّحه ثم راجع مرة أخرى."],
+    ["Press **Save as a draft** and confirm. The draft opens.","اضغط **حفظ كمسودة** وأكّد. فتُفتح المسودة."]
+  ],
+  tips: [
+    ["The builder only uses what is recorded. To get a better draft, complete the facts it lists, then check again.","منشئ الجداول يستخدم المسجَّل فقط. لمسودة أفضل أكمل البيانات التي يذكرها، ثم راجع مرة أخرى."],
+    ["It does not read written rules or notes. Check those by hand.","لا يقرأ القواعد المكتوبة نصًّا ولا الملاحظات. راجعها يدويًا."],
+    ["If you change anything on the page, press **Check the draft** again before saving.","إذا غيّرت أي شيء في الصفحة فاضغط **مراجعة المسودة** مرة أخرى قبل الحفظ."]
+  ],
+});
+H("staff/schedules/:id", "ADMIN HR_MANAGER", {
+  title: ["Schedule","الجدول"],
+  what: ["View one schedule, change one day at a time and spot gaps. Every change is logged.","اعرض جدولًا واحدًا، وغيّر يومًا في كل مرة، واكتشف النواقص. كل تغيير يُسجَّل."],
+  steps: [
+    ["Pick a view (**By person**, **By branch**, **One person**, **To look at**, **Change log**), the job and the **Week**.","اختر عرضًا (**حسب الشخص**، **حسب الفرع**، **شخص واحد**، **للمراجعة**، **سجل التغييرات**)، والعمل و**الأسبوع**."],
+    ["While it is in use or a draft, press a day, a name or **Change** to edit that day.","ما دام الجدول مستخدمًا أو مسودة، اضغط على يوم أو اسم أو **تغيير** لتعديل ذلك اليوم."],
+    ["Choose the shift or **Day off**, **Branch**, **From**, **To**, **Note**, any second shift and why, then **Save**.","اختر الوردية أو **يوم الإجازة**، و**الفرع** و**من** و**إلى** و**ملاحظة** وأي وردية ثانية والسبب، ثم **حفظ**."],
+    ["**Add a person** adds someone with every day off.","زر **إضافة موظف** يضيف شخصًا تبدأ كل أيامه إجازة.","#scadd"],
+    ["**To look at** shows missing cashiers, nights without support and shifts after someone left; **Branches that need support** sets their order.","يعرض **للمراجعة** نقص الكاشير، والليالي بلا مساندة، والورديات بعد مغادرة أحدهم؛ وزر **الفروع التي تحتاج مساندة** يحدد ترتيبها."],
+    ["In **Change log**, **Put back** restores a day as a new change.","في **سجل التغييرات** يعيد زر **إرجاع** اليوم كما كان، كتغيير جديد."],
+    ["For a draft from the builder, **How it was built** shows what it found. When the draft is right, press **Start using it** and confirm.","في المسودة التي أعدّها منشئ الجداول يعرض **كيف أُعدّ** ما وجده. عندما تصبح المسودة صحيحة اضغط **ابدأ استخدامه** وأكّد.","#scstart"],
+    ["Use **Print**, **Name** to rename, **Put it away** when finished, or **Bring back into use**.","استخدم **طباعة**، و**الاسم** لتغيير الاسم، و**أرشفة** عند الانتهاء، أو **إعادة للاستخدام**.","#scarch"]
+  ],
+  tips: [
+    ["Each change raises the version; warnings after saving are only pointers.","كل تغيير يرفع رقم الإصدار، والتنبيهات بعد الحفظ مجرد إشارات."],
+    ["**Take off this schedule** works only for someone with no shifts or history in it.","زر **إزالة من هذا الجدول** يعمل فقط لمن ليس له ورديات أو سجل فيه."],
+    ["A put-away schedule cannot be changed; nothing is deleted.","الجدول المؤرشف لا يمكن تغييره، ولا يُحذف شيء."],
+    ["Only one schedule for the same days can be in use. Put the old one away before you start using a draft for the same days.","لا يُستخدم إلا جدول واحد للأيام نفسها. أرشف القديم قبل أن تبدأ استخدام مسودة للأيام نفسها."]
+  ],
+});
+H("staff/schedules/:id/print", "ADMIN HR_MANAGER", {
+  title: ["Print the schedule","طباعة الجدول"],
+  what: ["Prepare paper copies of a schedule, in English or Arabic.","جهّز نسخًا ورقية من الجدول بالعربية أو الإنجليزية."],
+  steps: [
+    ["Choose the **Layout**: **One page for each person**, **One page for each branch** (branch schedules only) or **Everyone, week by week**.","اختر **الشكل**: **صفحة لكل شخص** أو **صفحة لكل فرع** (لجداول الفروع فقط) أو **الجميع، أسبوعًا بأسبوع**.","#pl"],
+    ["Choose **Who** (when there is more than one job) and the **Language of the sheet**.","اختر **من** (عند وجود أكثر من عمل) و**لغة الورقة**.","#pg"],
+    ["Tick or untick **Show the times** and **Show the notes**.","ضع علامة على **إظهار الأوقات** و**إظهار الملاحظات** أو أزلها.","#pt"],
+    ["While the schedule is in use, tick people under **Do not show the days off of these people** to leave their days off blank.","ما دام الجدول مستخدمًا، حدّد الأشخاص في **عدم إظهار أيام إجازة هؤلاء الأشخاص** لتبقى أيام إجازتهم فارغة."],
+    ["Press **Print**, and choose landscape in the printer window if needed.","اضغط **طباعة**، واختر الوضع الأفقي في نافذة الطابعة عند الحاجة.","#scprint"],
+    ["Press **Back** to return to the schedule.","اضغط **رجوع** للعودة إلى الجدول."]
+  ],
+  tips: [
+    ["Hiding days off changes only the sheet, is kept for next time, and leaves out notes that mention those people.","إخفاء أيام الإجازة يغيّر الورقة فقط، ويُحفظ للمرة القادمة، ولا تظهر في الأوراق الملاحظات التي تذكر هؤلاء الأشخاص."],
+    ["Names and notes are printed as they are recorded.","تُطبع الأسماء والملاحظات كما هي مسجلة."]
+  ],
+});
 H("_intro", "HR_MANAGER", {
   title: ["HR manager — how your work goes","مدير الموارد البشرية — كيف يسير عملك"],
   what: ["You keep the employee files, decide requests, look after attendance and leave, and make the monthly payroll.","تحفظ ملفات الموظفين، وتقرر الطلبات، وتتابع الحضور والإجازات، وتعد مسير الرواتب الشهري."],
@@ -169,6 +362,53 @@ H("hr/people/:id", "HR_MANAGER", {
     ["Each person has one login.","لكل موظف حساب دخول واحد."]
   ],
 });
+H("hr/reviews", "*", {
+  title: ["Reviews & Warnings","التقييمات والإنذارات"],
+  what: ["Performance reviews and written warnings. HR sees everyone; a manager sees only the people who report to them. Nobody else can open them.","تقييمات الأداء والإنذارات الكتابية. الموارد البشرية ترى الجميع، والمدير يرى من يتبعون له فقط. لا يفتحها أحد غيرهم."],
+  steps: [
+    ["The list shows each person's last review, its score and the written warnings of the last 12 months. Press a line to open the person.","تعرض القائمة آخر تقييم لكل شخص ودرجته وإنذارات آخر 12 شهرًا. اضغط على السطر لفتح صفحة الشخص."],
+    ["The tiles count the people who were never reviewed and those with a written warning.","تعدّ البطاقات من لم يُقيَّموا قط ومن لديهم إنذار."]
+  ],
+  tips: [
+    ["You do not see your own reviews here. Warning letters addressed to you are in **My Requests**.","لا ترى تقييماتك هنا. خطابات الإنذار الموجهة إليك تجدها في **طلباتي**."]
+  ],
+});
+H("hr/reviews/:id", "*", {
+  title: ["Reviews and warnings of one person","تقييمات وإنذارات موظف"],
+  what: ["One person's reviews and written warnings, and the buttons to add a new one.","تقييمات الموظف وإنذاراته الكتابية، وأزرار إضافة جديد."],
+  steps: [
+    ["**New review**: choose the period (it must have ended), score the six lines from 1 to 5 and write the strengths, what to improve and the goals. The score is the average.","**تقييم جديد**: اختر الفترة (يجب أن تكون قد انتهت)، وقيّم البنود الستة من 1 إلى 5 واكتب نقاط القوة وما يحتاج إلى تحسين والأهداف. الدرجة هي المتوسط."],
+    ["**Open** shows the review with the late, absent and leave days of the period taken from the clock.","**فتح** يعرض التقييم مع أيام التأخر والغياب والإجازة في الفترة مأخوذة من سجل الحضور."],
+    ["**Issue a written warning**: choose first, second or final (the page suggests the next one), the reason, the date of the incident and the language, and write what happened. The person is told at once.","**إصدار إنذار كتابي**: اختر أول أو ثانٍ أو نهائي (تقترح الصفحة التالي)، والسبب وتاريخ الواقعة واللغة، واكتب ما الذي حدث. يُبلَّغ الموظف فورًا."],
+    ["Press a written warning to open its letter. The status shows whether the person opened it and confirmed reading it.","اضغط على الإنذار لفتح خطابه. تبيّن الحالة هل فتحه الموظف وأكّد قراءته."]
+  ],
+  tips: [
+    ["The person never sees their reviews. They see only the warning letters addressed to them.","لا يرى الموظف تقييماته أبدًا. يرى فقط خطابات الإنذار الموجهة إليه."],
+    ["A review is changed only by the person who wrote it or by HR. A written warning is never deleted: only HR can withdraw it, with a reason, and it stays on file.","لا يغيّر التقييم إلا كاتبه أو الموارد البشرية. الإنذار لا يُحذف أبدًا: تسحبه الموارد البشرية فقط مع ذكر السبب ويبقى في الملف."],
+    ["Every opening of these records is written down. HR sees who opened them at the bottom of the page.","كل فتح لهذه السجلات يُسجَّل. ترى الموارد البشرية من فتحها في أسفل الصفحة."]
+  ],
+});
+H("me/warnings/:id", "*", {
+  title: ["Written warning","الإنذار الكتابي"],
+  what: ["A written warning addressed to you, as it was issued.","إنذار كتابي موجّه إليك كما صدر."],
+  steps: [
+    ["Read the letter and press **I have read this letter**. This records that you received it, not that you agree with it.","اقرأ الخطاب واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه."],
+    ["**Print / PDF** prints the letter or saves it as a PDF.","**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF."]
+  ],
+  tips: [
+    ["Your written warnings are listed in **My Requests**.","تجد إنذاراتك الكتابية في **طلباتي**."]
+  ],
+});
+H("hr/warnings/:id", "*", {
+  title: ["Written warning","الإنذار الكتابي"],
+  what: ["The warning letter, as it was issued.","خطاب الإنذار كما صدر."],
+  steps: [
+    ["If the letter is addressed to you, read it and press **I have read this letter**. This records that you received it, not that you agree with it.","إذا كان الخطاب موجهًا إليك فاقرأه واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه."],
+    ["**Print / PDF** prints the letter or saves it as a PDF.","**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF."],
+    ["HR can press **Withdraw** and write the reason. The letter stays on file marked as withdrawn and no longer counts toward the next warning.","يمكن للموارد البشرية الضغط على **سحب** وكتابة السبب. يبقى الخطاب في الملف بعلامة «مسحوب» ولا يُحسب في الإنذار التالي."]
+  ],
+  tips: [],
+});
 H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
   title: ["Attendance Months","أشهر الحضور"],
   what: ["Each person's month in one line, and closing the month before payroll.","شهر كل موظف في سطر واحد، وإقفال الشهر قبل الرواتب."],
@@ -185,13 +425,42 @@ H("hr/payroll", "HR_MANAGER", {
   steps: [
     ["Decide the requests still waiting, and put right what the page lists: no pay, no IBAN, a mistyped IBAN, never clocked in.","اتخذ قرار الطلبات المنتظرة، وصحّح ما تعرضه الصفحة: بلا راتب، بلا آيبان، آيبان خاطئ، بلا حضور."],
     ["Press **Close attendance and make the payroll**. Everyone with pay in their file is included.","اضغط **إقفال الحضور وإعداد المسير**. يُضاف كل من له راتب في ملفه."],
+    ["Under **Lateness**, choose for each late person whether it is taken from their pay (**Deduct** or **Don't deduct**, or for everyone at once). Until you choose, the starting choice in HR Settings applies.","تحت **التأخير** اختر لكل متأخر هل يُخصم من راتبه (**خصم** أو **لا تخصم**، أو للجميع دفعة واحدة). إلى أن تختار، يسري الخيار الافتراضي في إعدادات الموارد البشرية."],
     ["Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.","أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب."],
     ["Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.","اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد."],
     ["You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.","تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك."]
   ],
   tips: [
+    ["Before the first real payroll, press **Try the bank file first**: a file with two or three people and SAR 1 each, in the real layout, for the bank to check. It is not a payroll and must not go to Mudad.","قبل أول مسير رواتب حقيقي اضغط **جرّب ملف البنك أولًا**: ملف بموظفَين أو ثلاثة وريال واحد لكل منهم بالتنسيق الحقيقي ليتحقق منه البنك. ليس مسير رواتب ولا يُرفع إلى مُدد."],
+    ["**Upload pay from Excel** loads salaries, ID numbers and IBANs for many people at once, after a check screen.","**رفع الرواتب من Excel** يحمّل الرواتب وأرقام الهوية والآيبان لعدة موظفين دفعة واحدة بعد شاشة مراجعة."],
     ["If something changes after the payroll is made, the page says so. Press **Work out again**.","إذا تغيّر شيء بعد إعداد المسير تنبهك الصفحة. اضغط **إعادة الحساب**."],
     ["After approval nothing changes; a correction goes into the next month as an addition or a deduction.","بعد الاعتماد لا يتغير شيء؛ التصحيح يكون في الشهر التالي كإضافة أو خصم."]
+  ],
+});
+H("hr/pay-upload", "HR_MANAGER", {
+  title: ["Upload pay from Excel","رفع الرواتب من Excel"],
+  what: ["Salaries, allowances, ID numbers and bank accounts for many people at once, from one Excel file, checked row by row before anything is saved.","الرواتب والبدلات وأرقام الهوية والحسابات البنكية لعدة موظفين دفعة واحدة من ملف Excel واحد، تُراجع صفًا صفًا قبل حفظ أي شيء."],
+  steps: [
+    ["Press **Download Excel form**. It lists everyone working now with their pay and bank details as saved today.","اضغط **تنزيل نموذج Excel**. فيه كل من يعمل حاليًا مع رواتبهم وبياناتهم البنكية كما هي محفوظة اليوم.","#hpform"],
+    ["Fill in what changed. Leave a cell empty to keep what is saved. Set **New pay starts from** to the first day the new pay counts.","املأ ما تغيّر. اترك الخلية فارغة للإبقاء على المحفوظ. حدد **يبدأ الراتب الجديد من** بأول يوم يسري فيه الراتب الجديد.","#hpfrom"],
+    ["Upload the file and read each row: **Will change** shows the old and new values, **Has a problem** says why the row is left out.","ارفع الملف واقرأ كل صف: **سيتغير** يعرض القيم القديمة والجديدة، و**فيه مشكلة** يذكر سبب استبعاد الصف."],
+    ["Press **Save the changes**. The rows with a problem are not saved; correct them and upload again.","اضغط **حفظ التغييرات**. الصفوف التي فيها مشكلة لا تُحفظ؛ صحّحها وارفع الملف مرة أخرى."]
+  ],
+  tips: [
+    ["A mistyped IBAN, an ID number of the wrong shape, a person who has left, or a pay change for a month whose payroll is approved are refused.","يُرفض الآيبان المكتوب خطأ، ورقم الهوية بصيغة غير صحيحة، والموظف الذي غادر، وتغيير الراتب لشهر اعتُمد مسيره."],
+    ["Every download of the form is written down as a look at pay, like opening a file.","كل تنزيل للنموذج يُسجَّل كاطلاع على الرواتب، مثل فتح الملف."]
+  ],
+});
+H("hr/sites", "HR_MANAGER ADMIN", {
+  title: ["Workplaces on the map","أماكن العمل على الخريطة"],
+  what: ["The pin of each branch and workplace. People can clock in only within the distance of their workplace's pin.","موقع كل فرع ومكان عمل. لا يسجل الموظفون حضورهم إلا ضمن المسافة المحددة من موقع مكان عملهم."],
+  steps: [
+    ["Stand at the workplace and press **Use where I am**, or paste a Google Maps link (or \"latitude, longitude\") into the latitude box.","قف في مكان العمل واضغط **استخدم موقعي**، أو الصق رابط خرائط Google (أو «خط العرض، خط الطول») في خانة خط العرض."],
+    ["To check many places at once, press **Download Excel form**, fill in the Google Maps link of each place, and **Upload proposed places**. They appear above the list as proposals, with the distance from the saved pin.","للتحقق من عدة أماكن دفعة واحدة اضغط **تنزيل نموذج Excel**، واملأ رابط خرائط Google لكل مكان، ثم **رفع الأماكن المقترحة**. تظهر فوق القائمة كمقترحات مع المسافة عن الموقع المحفوظ.","#hsform"],
+    ["Open **Map** on each proposed row and check it is the right place, then press **Save** on that row. Nothing is saved by itself.","افتح **الخريطة** في كل صف مقترح وتحقق أنه المكان الصحيح، ثم اضغط **حفظ** في ذلك الصف. لا يُحفظ شيء من تلقاء نفسه."]
+  ],
+  tips: [
+    ["A wrong pin stops the whole branch from clocking in. When in doubt, go to the place and use **Use where I am**.","الموقع الخاطئ يمنع الفرع كله من تسجيل الحضور. عند الشك اذهب إلى المكان واستخدم **استخدم موقعي**."]
   ],
 });
 H("me/clock", "*", {
@@ -228,6 +497,35 @@ H("me/leave", "*", {
   ],
   tips: [
     ["Approved leave shows in the schedule: you get no shifts on those days.","تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام."]
+  ],
+});
+H("me/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["Swap a coming shift with a colleague who has the same job on your schedule. Managers approve swaps here too.","بدّل وردية قادمة مع زميل له الوظيفة نفسها في جدولك. ويوافق المديرون على التبديلات من هنا أيضًا."],
+  steps: [
+    ["Press **Ask for a swap**, choose your day, then the colleague. The list shows what each colleague has on that day.","اضغط **طلب تبديل**، واختر يومك ثم الزميل. تعرض القائمة ما لدى كل زميل في ذلك اليوم."],
+    ["If you want, choose **a day you give in return**: you both exchange that day too.","إن شئت اختر **يومًا تعطيه في المقابل**: تتبادلان ذلك اليوم أيضًا."],
+    ["Your colleague presses **Agree** or **Refuse** on this page. The bell tells you the answer.","يضغط زميلك **موافق** أو **رفض** في هذه الصفحة، ويخبرك الجرس بالرد."],
+    ["Then a manager approves: the direct manager of one of you, HR or the administrator. Only then the schedule changes, and both of you are told.","ثم يوافق المدير: المدير المباشر لأحدكما أو الموارد البشرية أو مدير النظام. عندها فقط يتغير الجدول ويُبلَّغ كلاكما."],
+    ["**Cancel request** takes it back, as long as it is not decided.","**إلغاء الطلب** يسحبه ما دام لم يُبتّ فيه."]
+  ],
+  tips: [
+    ["A swap is for tomorrow up to 30 days ahead. You can swap a shift for a shift, or a shift for a day off.","التبديل يكون من الغد حتى 30 يومًا قادمة. يمكنك تبديل وردية بوردية، أو وردية بيوم إجازة."],
+    ["A swap that would put someone to work during approved leave is refused. If the schedule changes before the approval, send a new request.","يُرفض التبديل الذي يجعل شخصًا يعمل أثناء إجازة معتمدة. وإذا تغيّر الجدول قبل الموافقة فأرسل طلبًا جديدًا."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
+  ],
+});
+H("hr/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["The shift swaps waiting for your approval. Two colleagues agreed to exchange a coming day; the schedule changes only when you approve.","تبديلات الورديات التي تنتظر موافقتك. اتفق زميلان على تبادل يوم قادم، ولا يتغير الجدول إلا بموافقتك."],
+  steps: [
+    ["Each line shows the day, the two people, what each has now and what each gets.","يعرض كل سطر اليوم والشخصين، وما لدى كل منهما الآن وما سيحصل عليه."],
+    ["Press **Approve**: the schedule changes at once and both people are told.","اضغط **موافقة**: يتغير الجدول فورًا ويُبلَّغ الطرفان."],
+    ["Press **Refuse** and write the reason: the schedule stays as it is.","اضغط **رفض** واكتب السبب: يبقى الجدول كما هو."]
+  ],
+  tips: [
+    ["If the schedule changed since the request, the approval is refused: refuse the request and ask them to send a new one.","إذا تغيّر الجدول منذ الطلب تُرفض الموافقة: ارفض الطلب واطلب منهما إرسال طلب جديد."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
   ],
 });
 H("me/payslips", "*", {

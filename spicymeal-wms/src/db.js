@@ -1109,6 +1109,32 @@ CREATE TABLE IF NOT EXISTS schedule_changes (
   details TEXT
 );
 CREATE INDEX IF NOT EXISTS schedule_changes_s ON schedule_changes(schedule_id, version);
+-- Shift swaps: one person asks another of the same schedule and job to exchange what they have on a day (and, if they
+-- like, on a second day in return). The other person says yes or no; then a manager approves, and only then the
+-- schedule changes. "snapshot" keeps what each had when it was asked, so a swap is refused if the schedule moved since.
+CREATE TABLE IF NOT EXISTS shift_swaps (
+  id INTEGER PRIMARY KEY,
+  schedule_id INTEGER NOT NULL REFERENCES schedules(id),
+  job TEXT NOT NULL,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  with_staff_id INTEGER NOT NULL REFERENCES staff(id),
+  day TEXT NOT NULL,
+  day2 TEXT,
+  snapshot TEXT NOT NULL,
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'ASKED' CHECK (status IN ('ASKED','ACCEPTED','APPROVED','REFUSED','REJECTED','CANCELLED')),
+  answer_note TEXT,
+  answered_at TEXT,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decide_note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (staff_id <> with_staff_id)
+);
+CREATE INDEX IF NOT EXISTS ix_shift_swaps_staff ON shift_swaps(staff_id, status);
+CREATE INDEX IF NOT EXISTS ix_shift_swaps_with ON shift_swaps(with_staff_id, status);
 -- Messages and requests between people. Only the members of a conversation can read it.
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY,
@@ -1668,6 +1694,31 @@ CREATE TABLE IF NOT EXISTS recipe_versions (
 );
 CREATE TRIGGER IF NOT EXISTS rver_no_update BEFORE UPDATE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never changed'); END;
 CREATE TRIGGER IF NOT EXISTS rver_no_delete BEFORE DELETE ON recipe_versions BEGIN SELECT RAISE(ABORT, 'recipe versions are never deleted'); END;
+-- Menu recipes: what ONE portion of a menu item (and size) takes from the stock items. The menu items are the till's
+-- (lw_menu_items, kept by the sync); the recipes are the ERP's own. size_key is the size's price id in the till, or '' when the menu gives none.
+CREATE TABLE IF NOT EXISTS menu_recipes (
+  id INTEGER PRIMARY KEY,
+  menu_item_id TEXT NOT NULL,
+  size_key TEXT NOT NULL DEFAULT '',
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (menu_item_id, size_key, item_id)
+);
+-- Every saved menu recipe is kept as a version, so what was sold is always worked out with the recipe in force that day.
+CREATE TABLE IF NOT EXISTS menu_recipe_versions (
+  id INTEGER PRIMARY KEY,
+  menu_item_id TEXT NOT NULL,
+  size_key TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL,
+  lines TEXT NOT NULL,                         -- JSON: [{"item_id": 1, "quantity": 0.25}]
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (menu_item_id, size_key, version)
+);
+CREATE TRIGGER IF NOT EXISTS mrver_no_update BEFORE UPDATE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS mrver_no_delete BEFORE DELETE ON menu_recipe_versions BEGIN SELECT RAISE(ABORT, 'menu recipe versions are never deleted'); END;
 -- The bell has told the manager about a lot that is about to expire (SOON) or has expired (EXPIRED): once per lot and stage.
 CREATE TABLE IF NOT EXISTS lot_alerts (
   id INTEGER PRIMARY KEY,
@@ -2099,6 +2150,29 @@ CREATE TABLE IF NOT EXISTS ig_branch_info (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ig_comments_channel ON ig_comments(channel, comment_day);
+CREATE TABLE IF NOT EXISTS complaint_cases (     -- the follow-up of one complaint (a row of ig_comments with a complaint subject): owner, deadline, what the customer was given
+  id INTEGER PRIMARY KEY,
+  comment_id INTEGER NOT NULL UNIQUE REFERENCES ig_comments(id),
+  owner_id INTEGER REFERENCES users(id),
+  due_day TEXT,
+  order_ref TEXT,
+  customer_phone TEXT,
+  fault TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK (fault IN ('UNKNOWN','BRANCH','NOT_BRANCH')),
+  comp_kind TEXT NOT NULL DEFAULT 'NONE' CHECK (comp_kind IN ('NONE','REFUND','REPLACEMENT','FREE_ITEM','VOUCHER','OTHER')),
+  comp_cost_h INTEGER NOT NULL DEFAULT 0,
+  comp_note TEXT,
+  branch_note TEXT,
+  branch_note_by INTEGER REFERENCES users(id),
+  branch_note_at TEXT,
+  state TEXT NOT NULL DEFAULT 'OPEN' CHECK (state IN ('OPEN','SETTLED')),
+  outcome TEXT,
+  settled_by INTEGER REFERENCES users(id),
+  settled_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_complaint_cases_state ON complaint_cases(state, due_day);
 CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to compare sales before and during it (LazyWait branch ids)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -2111,6 +2185,31 @@ CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to
   created_at TEXT NOT NULL,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS mkt_links (             -- short links (src/links.js): /go/<code> opens the target; never deleted, because the code may be printed
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,                       -- small letters, digits and dashes; never changes
+  name TEXT NOT NULL,                              -- what the link is for (staff only)
+  target TEXT NOT NULL,                            -- https address, or /info/<subject>
+  last_day TEXT,                                   -- after this day it opens the link page
+  offer_id INTEGER REFERENCES mkt_offers(id),      -- the offer it was made for: its visits show in the Offer check
+  active INTEGER NOT NULL DEFAULT 1,
+  on_page INTEGER NOT NULL DEFAULT 0,              -- 1 = shown on the public link page, /links
+  title_ar TEXT,
+  title_en TEXT,
+  place INTEGER,                                   -- order on the link page, 1 = first
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mkt_link_days (         -- visits per link and day; nothing about the visitor
+  link_id INTEGER NOT NULL,                        -- mkt_links.id, or 0 for the link page
+  day TEXT NOT NULL,                               -- Riyadh date
+  visits INTEGER NOT NULL DEFAULT 0,
+  scans INTEGER NOT NULL DEFAULT 0,                -- of the visits, those from the QR code
+  PRIMARY KEY (link_id, day)
+);
+CREATE INDEX IF NOT EXISTS ix_mkt_link_days_day ON mkt_link_days(day);
 -- Branch POS (iPad tills inside the WMS app). Money in halalas (_h). Each iPad is a terminal of one branch with its own till
 -- letter; it sells offline and sends its shifts and orders later, each identified by the uuid the iPad gave it, so a batch
 -- sent twice is stored once. Orders and shifts are never deleted; an order only moves from PAID to VOIDED or REFUNDED.
@@ -2413,6 +2512,89 @@ CREATE TABLE IF NOT EXISTS ms_slots (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_ms_slots_screen ON ms_slots(screen_id);
+-- Branch checklists (opening, closing, cleaning, food safety): the office writes the lists, each branch fills its
+-- lists once per business day (a day ends at 04:00 Riyadh). A line is a tick, or a number that must stay in a range
+-- (a fridge temperature); a line can ask for a photo. A line answered "Problem" can open a maintenance request.
+CREATE TABLE IF NOT EXISTS chk_templates (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_ar TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('OPENING','CLOSING','CLEANING','FOOD_SAFETY','OTHER')),
+  days TEXT NOT NULL DEFAULT '0123456',
+  all_branches INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  starts_on TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chk_template_branches (
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  PRIMARY KEY (template_id, branch_id)
+);
+-- From which business day a checklist's days, branches and on/off state apply. A change counts from the day it is made:
+-- earlier days keep the rule they had, so a branch added today did not miss yesterday.
+CREATE TABLE IF NOT EXISTS chk_template_periods (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  from_day TEXT NOT NULL,
+  days TEXT NOT NULL,
+  all_branches INTEGER NOT NULL DEFAULT 1,
+  branch_ids TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (template_id, from_day)
+);
+CREATE TABLE IF NOT EXISTS chk_items (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  position INTEGER NOT NULL DEFAULT 0,
+  text_en TEXT NOT NULL,
+  text_ar TEXT,
+  answer TEXT NOT NULL DEFAULT 'CHECK' CHECK (answer IN ('CHECK','NUMBER')),
+  min_value REAL,
+  max_value REAL,
+  needs_photo INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_chk_items_tpl ON chk_items(template_id);
+CREATE TABLE IF NOT EXISTS chk_runs (
+  id INTEGER PRIMARY KEY,
+  template_id INTEGER NOT NULL REFERENCES chk_templates(id),
+  branch_id INTEGER NOT NULL REFERENCES branches(id),
+  run_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE')),
+  started_by INTEGER REFERENCES users(id),
+  started_at TEXT NOT NULL,
+  done_by INTEGER REFERENCES users(id),
+  done_at TEXT,
+  UNIQUE (template_id, branch_id, run_date)
+);
+CREATE INDEX IF NOT EXISTS ix_chk_runs_day ON chk_runs(run_date, branch_id);
+CREATE TABLE IF NOT EXISTS chk_answers (
+  id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES chk_runs(id),
+  item_id INTEGER NOT NULL REFERENCES chk_items(id),
+  result TEXT NOT NULL CHECK (result IN ('OK','FAIL','NA')),
+  value REAL,
+  note TEXT,
+  maint_job_id INTEGER REFERENCES maint_jobs(id),
+  answered_by INTEGER REFERENCES users(id),
+  answered_at TEXT NOT NULL,
+  UNIQUE (run_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS chk_photos (
+  id INTEGER PRIMARY KEY,
+  answer_id INTEGER NOT NULL REFERENCES chk_answers(id),
+  file_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
 ` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
@@ -2644,6 +2826,7 @@ const LATE_COLUMNS = {
   production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
+  sessions: ['view_user_id INTEGER REFERENCES users(id)'],   // the login an administrator is viewing the ERP as (src/viewas.js); empty = themselves
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
   users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
     'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER',   // administrators' authenticator (src/mfa.js)
