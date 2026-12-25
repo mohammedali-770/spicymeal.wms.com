@@ -35,13 +35,13 @@ export const ionFor = (name: string): Ion => ICONS[name] ?? 'apps';
 const TONE: Record<string, [string, string]> = {
   day: ['#B3122E', '#6E0A1B'], orders: ['#7A1430', '#3E0815'], inventory: ['#2A2622', '#0E0C0B'], purchasing: ['#C9A24A', '#8A6A22'],
   production: ['#9A6A3A', '#5A3A1A'], finance: ['#D8C08A', '#A68A4E'], payments: ['#C2183A', '#7A0B22'],
-  maintenance: ['#4A4E55', '#22252A'], reports: ['#E9E2D4', '#C9BFA9'], staff: ['#D9C7A6', '#A9946E'],
+  maintenance: ['#4A4E55', '#22252A'], reports: ['#E9E2D4', '#C9BFA9'], staff: ['#D9C7A6', '#A9946E'], checklists: ['#D9C7A6', '#A9946E'],
   admin: ['#5C6B7A', '#2F3A46'], hr: ['#9A6A3A', '#5A3A1A'], me: ['#E9E2D4', '#C9BFA9'], spicy: ['#7A1430', '#3E0815'],
-  pos: ['#7A1430', '#3E0815'], more: ['#E9E2D4', '#C9BFA9'],
+  pos: ['#7A1430', '#3E0815'], more: ['#E9E2D4', '#C9BFA9'], complaints: ['#C2183A', '#7A0B22'],
 };
 export const toneFor = (id: string): [string, string] => TONE[id] ?? TONE.day;
 // light jewels carry dark pictures
-export const inkFor = (id: string) => (['finance', 'reports', 'staff', 'more', 'purchasing', 'me'].includes(id) ? '#2A1A0E' : '#fff');
+export const inkFor = (id: string) => (['finance', 'reports', 'staff', 'checklists', 'more', 'purchasing', 'me'].includes(id) ? '#2A1A0E' : '#fff');
 
 // The website's own Arabic for these names (copied into apps.json with the lists).
 const AR = data.ar as Record<string, string>;

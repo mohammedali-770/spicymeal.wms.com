@@ -127,8 +127,12 @@ export const TRANSFER_STATE: Record<string, [string, Tone]> = { SENT: ['On its w
 export interface WasteRow { id: number; waste_date: string; quantity: number; reason: string; note: string | null; unit_cost_h?: number | null; branch_id?: number; branch_name?: string; item_code: string; item_name: string; item_name_ar: string | null; created_by_name: string; photo_ids: number[] }
 export interface Transfer { id: number; status: string; from_branch_id: number; to_branch_id: number; from_name: string; to_name: string; note: string | null; decide_note: string | null; created_at: string; lines: { item_code: string; item_name: string; quantity: number }[] }
 export interface BranchCount { id: number; count_date: string; items: number; created_by_name: string }
-export interface UsageLine { item_code: string; item_name: string; opening: number; received: number; transfers_in: number; transfers_out: number; waste: number; returned: number; closing: number; used: number; used_value_h?: number | null }
-export interface Usage { branch: { id: number; branch_name: string }; counts: { id: number; count_date: string }[]; ready: boolean; count_id?: number; from?: string; to?: string; lines?: UsageLine[]; negative?: number; not_comparable?: number; used_value_h?: number; waste_value_h?: number }
+export interface UsageLine { item_code: string; item_name: string; opening: number; received: number; transfers_in: number; transfers_out: number; waste: number; returned: number; closing: number; used: number; used_value_h?: number | null; expected?: number | null; gap?: number | null; gap_value_h?: number | null }
+export interface UsageSales { linked: boolean; orders?: number; orders_unread?: number; portions: number; without_recipe: number; missing: { name: string | null; name_ar: string | null; size: string | null; portions: number }[]; compared?: number; enough?: boolean }
+export interface Usage { branch: { id: number; branch_name: string }; counts: { id: number; count_date: string }[]; ready: boolean; count_id?: number; from?: string; to?: string; lines?: UsageLine[]; negative?: number; not_comparable?: number; used_value_h?: number; waste_value_h?: number; sales?: UsageSales; over_value_h?: number; under_value_h?: number }
+// The mark in front (U+200E) keeps the sign before the number in an Arabic sentence.
+export const signed = (v: number, text = Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })) => `\u200E${v > 0 ? '+' : ''}${text}`;
+export const qty = (v: number) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 export const incomingOf = (rows: Transfer[], me: number | null | undefined) => rows.filter((t) => t.status === 'SENT' && t.to_branch_id === me);
 // A branch count: only the items typed in; whole numbers.
 export function readBranchCount(q: Record<number, string>) {

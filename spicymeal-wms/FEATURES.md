@@ -120,7 +120,12 @@ Each person has their own login and sees only the applications and screens their
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
-  - After two counts the system shows what each branch used.
+  - After two counts the system shows what each branch used, beside what its sales should have taken: portions sold on
+    the branch's till between the two counts (paid, not refunded) × the menu recipes in force that day. The difference is
+    shown in quantity and, for head office, in riyals. A note says how many portions sold have no recipe yet.
+  - When a branch used 10% or more (and SAR 300 or more) above what its sales explain, or one item 25% or more, the
+    morning alerts in Sales Intelligence say so, with the items. Nothing is judged until at least 90% of the portions
+    sold have a recipe.
   - Branches see quantities only, never costs.
 - **Reports for head office.** Accepted quantities by branch and dates, an all-branches summary, a printable
   monthly branch statement, stock value on any date, and item costs with their history.
@@ -168,6 +173,10 @@ Each person has their own login and sees only the applications and screens their
 - **Recipes.** For each product, what one unit should take (for example a quarter of a whole chicken).
 - **Recipe versions.** Every change to a recipe is kept as a new version. A batch is always checked against the
   version that was in force on its day, so changing a recipe never changes past yield checks.
+- **Menu recipes.** A second tab in Recipes, "Menu items": for every menu item and size on the till's menu, the
+  stock items one portion takes and how much (in the stock item's own unit, up to 4 decimals). The
+  administrator and the CFO type them; the factory manager and the accountants can read them. Every save is kept
+  as a version, and a recipe stays with its size when the till adds or removes another size. Expected stock use per branch and the cost of a menu item are worked out from these recipes.
 - **Production.** Record a batch: what was used and what was produced, in units and optionally in kg. The
   screen warns straight away when a batch uses more than the recipe expects.
 - **Yield Check.** Every batch against its recipe. Batches more than 5% over are flagged.
@@ -199,7 +208,8 @@ Each person has their own login and sees only the applications and screens their
   and is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
-- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text.
+- **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text. Staff records, performance reviews
+  and written warnings are kept but not shown there.
 
 **The books (general ledger)**
 
@@ -344,7 +354,7 @@ Each person has their own login and sees only the applications and screens their
   the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
-## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
+## Marketing: Instagram, complaints, offers, links, phone orders (administrator and marketing)
 
 The menu item is called **Marketing**.
 
@@ -369,12 +379,33 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **All complaints.** One list for complaints from Instagram, Google Maps, delivery apps, phone calls and WhatsApp, with
   the branch on each (subjects: delivery, food, slow or late order, could not reach us by phone, staff). The last 30 days
   per branch and channel, how many are still waiting, and by subject. Recorded by hand; nothing is read from Google or the apps.
+- **Complaint follow-up.** Each complaint has a person responsible (the administrator or a marketing user) and a deadline, three days
+  after the complaint unless another day is set. **Follow up** records the order number, the customer's phone, what the
+  customer was given (money back, meal replaced, free item, voucher, something else) with its cost, whether the branch was
+  at fault, and what was done; then the complaint is settled (it can be re-opened). **To settle** lists the open ones. A
+  card shows the last 30 days per branch: still to settle, past the deadline, branch at fault, compensated and
+  the cost. That person is told when a complaint is given to them, the day before the deadline, on the day, and once it has
+  passed (then the administrators too). Settling, re-opening and compensation are in the change log.
+- **The branch's own complaints** (branch login, **Complaints**). The branch sees the complaints that name it, without the
+  customer's phone: the deadline, the person responsible, the order, what was given and what was done. It writes its own answer, which
+  the person responsible is told about, until the complaint is settled. Settled complaints stay for 90 days.
+- **Branch Scorecard.** A branch loses 2 points for each complaint of the period it was at fault for, 10 at most. The
+  scorecard shows the column once a complaint names a branch in the period.
 - **Offer check.** Marketing records an offer (name, first and last day, code, branches or every branch). The check reads
   the LazyWait sales already in the ERP: orders and sales a day per branch during the offer against the same number of days
   before it, average order, share of discounted orders, the change in the branches without the offer, the difference the
   offer made, and once those days are in, sales after the offer. While an offer is still running, only its days so far are compared, with as many days
   before it. At most 92 days. This is the first screen that shows
   Marketing sales figures (orders and sales per branch); no customer or staff data.
+- **Links.** (Marketing > Links, administrator and marketing.) Short links that the ERP itself redirects:
+  `/go/<short name>` opens any https address or one of the public information pages. Each link has a QR code (PNG for
+  printing here, SVG for a print shop), an optional end date (Works until) and an optional offer. The short name never changes and a
+  link is never deleted, because it may be printed: the address behind it can be changed at any time, and a link that has
+  ended or is switched off opens the link page instead. The **link page** (`/links`, no sign-in, Arabic and English) lists
+  the links marked "Show it on the link page". Visits are counted per link and day, with visits from the QR code counted separately;
+  link previews of chat apps and search engines are not counted, and nothing about the visitor is kept. The Offer check
+  shows the visits of the offer's links on its days. Tables `mkt_links`, `mkt_link_days`; code `src/links.js`.
+  `LINKS_URL` (optional) sets a shorter web address for the links; without it they use the ERP's own address.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
@@ -632,7 +663,8 @@ Marketing → Menu Screens.
   and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
   and checked file by file against its manifest; it reproduces the old dashboard's control figures exactly.
 - **Sync from LazyWait, read only:** every hour the order list for yesterday and today; every night each new order's detail,
-  a check of the last 3 days against LazyWait's own daily totals, the menu, then the alerts.
+  a check of the last 3 days against LazyWait's own daily totals, a second read of any branch-day that no longer matches them
+  (a refund or void recorded days after the sale), the menu, then the alerts.
   On Vercel each minute's call works for up to 40 seconds and the next minute goes on where it stopped, so the first history
   (from 1 Oct 2026) and each night's detail are read over many minutes. Data quality lists each run with its status.
 - **Connect LazyWait (Settings, administrator).** LazyWait gives no fixed key, so the administrator signs the WMS in to LazyWait once
@@ -641,7 +673,7 @@ Marketing → Menu Screens.
   If LazyWait ends the sign-in, the administrator gets a notice at once, the screens say so, and the administrator connects again. If
   LazyWait stays connected but two hourly readings fail one after the other, the administrator is told once. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
-- **Screens:** Overview, Sales, Branches, Products, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+- **Screens:** Overview, Sales, Branches, Products, Menu profit, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
@@ -658,6 +690,14 @@ Marketing → Menu Screens.
   out by the ERP from the orders it already keeps; nothing more is read from LazyWait for it. Two alerts: more zero-total
   orders than usual at a branch, and most of a branch's cancelled, refunded and zero-total orders on one user (the alert
   does not name the user).
+- **Menu profit:** what each menu item and size leaves after its ingredients (menu recipe × cost prices, as on the period's last
+  day, or the first one entered after it) and Locate's commission (the share its saved invoices took, or the agreed deal; only on Locate's own orders). A map puts the
+  items in four groups with what to do about each: popular and profitable, profitable but sells little, popular with low profit, and
+  neither. An item is compared with its own category, or with the whole menu when fewer than 3 items of its category have a result;
+  popular is at least 70% of the average number of portions, profitable at least the average profit per portion and
+  not a loss. Menu items without
+  a recipe or with a stock item without a cost price are listed apart, best sellers first. Salaries, rent, the ingredients of
+  add-ons, Locate's other charges and other delivery apps' commission are not taken off.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
@@ -695,8 +735,10 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
 - **Selling offline.** The iPad keeps its shifts and orders and sends them in batches. Each has the id the iPad gave it, so
   a batch sent twice is stored once, and a receipt number (till letter + number) is never used twice. Every order is checked:
   lines add up, VAT is 15/115 of the VAT-inclusive total, payments (cash, card, other, split) add up to the total. A wrong
-  order is refused on its own and the rest of the batch is kept. An order can only move from Paid to Voided or Refunded, with
-  a reason; sales are never deleted.
+  order is refused on its own and the rest of the batch is kept. A discount is checked the way the till checks it: never more
+  than its rule gives on the order, the minimum spend reached, valid on the sale's day and open to the branch. An order can
+  only move from Paid to Voided or Refunded, with a reason, and only on the sale's business day (04:00 to 04:00) as the till
+  recorded it; an older sale is undone by the office. Sales are never deleted.
 - **Cashiers.** The administrator or the CFO adds each cashier of a branch; the server makes a 4-digit PIN (never a weak
   one like 1234 or 5555, and never the same as another active cashier of that branch) and shows it once. On the iPad the
   cashier taps their name and types the PIN; the iPad checks it itself, so it works offline. Every order, void and shift
@@ -898,13 +940,34 @@ built in steps.
   bought, written off, branch waste, maintenance, stock value, what is owed, budgets and what is waiting for
   someone.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
-  counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
+  counting stock, and (up to 15) stock used more than 10% above what its sales explain. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
   warehouse or factory that rejected them, with the person's name.
+  Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.
+- **Branch Checklists** (`#/checklists`; website and phone app). The ERP's own daily checklists for the branches:
+  opening, closing, cleaning, food safety or any other.
+  - **The administrator writes the lists** (website): name in English and Arabic, kind, the days of the week, all
+    branches or chosen ones, and the lines. A line is a tick or a measured number with a lowest and highest value
+    allowed, and may need a photo. A list is due from the day it is written; a line taken off a list stays on the days
+    already filled; a list is switched off, never deleted. **A change counts from the day it is made**: a branch or a
+    weekday added today was not missed on earlier days, and a branch, a weekday or a whole list taken off today keeps
+    its earlier days in the results and in the score (table `chk_template_periods`). **A finished checklist is never
+    rewritten**: changing a line that was already answered makes a new line and keeps the old one, with its question
+    and its allowed range, on the days it was answered.
+  - **The branch fills today's lists** (branch account, website or phone): OK, Problem or Not applicable on each
+    line, or the measured value, which the server judges against the range. A problem takes a note and can open a
+    maintenance request in one step (one request per line). Up to 3 photos on a line. "Finish checklist" needs every
+    line answered and every needed photo, and a finished list cannot be changed. The day ends at 4:00 in the morning,
+    Riyadh time.
+  - **The office reads the results** (administrator, CFO, accounts): finished, missed and problems for any period up
+    to 92 days, by branch, the problems with their notes, photos and maintenance request numbers, and each day's
+    lists, with Excel export. Today's lists are counted only once finished.
+  - Nothing here reads LazyWait. No reminders are sent yet.
 
-## Staff Scheduling (administrator only)
+## Staff Scheduling (administrator and HR)
 
-No other login sees the staff screens, the data or the staff entries in the change log. No pay information is
-stored.
+The administrator keeps the staff list (add, change, mark as left, import). HR reads the list, keeps the scheduling
+facts, workplaces and rules, and makes and changes the schedules. No other login sees the staff screens, the data or
+the staff entries in the change log. No pay information is stored.
 
 - **Staff list.** Number, name, job, department and workplace, with search, filters, Excel and print.
 - **Import from a file.** A preview shows new people, changes and rows that cannot be imported, before anything
@@ -936,6 +999,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
+- **Workplace pins.** HR pins each branch and workplace on the Workplaces page: standing there ("Use where I am"), by
+  typing the coordinates, or by pasting a Google Maps link. Many places at once: download the Excel form, fill in the
+  Google Maps link (or latitude and longitude) of each place and upload it; the places appear as proposals with a map
+  link and the distance from the saved pin, and HR saves each one after checking it. Nothing is saved by itself.
 - **Clock in and out.** On the person's own phone, within about 100 m of their workplace's pin, with a live
   selfie. A new phone waits for HR to approve it. The time is always the
   real time from the server; changing the phone's clock has no effect. Clocking works offline and is sent when the
@@ -945,7 +1012,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Reference photo.** HR keeps one face photo in each employee file (JPEG or PNG, up to 1.5 MB; Add, Replace,
   Remove on the file page, written in the file's history). It is shown above the clock-in selfies in the punches list,
   so the manager can check the right person clocked in. Only the people who may see the selfies see it: HR, the
-  person's direct manager and the person. Admin, CFO and Accounts do not. Website only for now; the phone app does not show it yet.
+  person's direct manager and the person. Admin, CFO and Accounts do not. The phone app shows it too, in the employee
+  file (HR adds, replaces or removes it there) and beside the selfies in the punches list.
 - **Attendance.** Each day is judged against the person's shift in the schedules (or their usual hours) with a
   grace period: on time, late, left early, extra time, absent, missing punch, on leave, holiday, day off. A live
   board shows who is in today. Two shifts in one day are judged together, as one long day. Missed punches are fixed by a request.
@@ -953,6 +1021,16 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   unpaid; maternity, paternity, marriage, bereavement, Hajj, exam, unpaid). HR can change them. Balances build
   up daily. Public holidays are kept by HR. HR Settings say how many unused annual days a person carries into the
   next service year. Days above that stay due: the person can't ask for them, HR can grant them, and the final settlement pays them.
+- **Shift swaps.** A person on a schedule in use asks a colleague with the same job on that schedule to exchange a
+  coming day (tomorrow up to 30 days ahead): a shift for a shift, or a shift for a day off, and if they want a second
+  day given in return. The colleague agrees or refuses. Then a manager approves: the direct manager of either person,
+  HR or the administrator, never one of the two. Only on approval the schedule changes, and each change is written in
+  the schedule's change log with the swap's number. Refused when both have the same on the day, when another swap is
+  already waiting for that person and day, when it would put someone to work on approved leave, and at approval when
+  the schedule changed since the request. Each step tells the people concerned through the bell. Page: Me, Shift Swaps
+  (website and phone app).
+  A swap is over on the earlier of its two days, whether that is the day asked for or the day given in return: from then
+  on nobody can answer or approve it, it reads "Swap expired", and it no longer holds its other day.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
   a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
   when the only HR login may not decide (their own request), the CFO does.
@@ -960,8 +1038,20 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
   approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
   absence and unpaid leave, sick-leave tiers, a pay change in the middle of the month (each part at its own rate),
-  approved overtime, one-off additions and deductions, GOSI and advance instalments. Lateness is taken only when HR
-  switches it on in HR settings. Bonuses and deductions can be pasted from Excel, all or none.
+  approved overtime, one-off additions and deductions, GOSI and advance instalments. Bonuses and deductions can be
+  pasted from Excel, all or none.
+- **Lateness, chosen per person.** The payroll lists everyone who was late, with the days, minutes and what it would
+  cost them, and HR chooses for each (or for everyone at once) whether it is taken from this month's pay. Until HR
+  chooses, the starting choice in HR Settings applies (off by default). The choices are kept with the payroll and shown
+  to accounts and the CFO; the checks list the late people not yet decided.
+- **Pay from Excel.** HR downloads a form with everyone's pay, ID number, start date, bank and IBAN as saved, fills in
+  what changed and uploads it. A check screen shows each row (will change, no change, has a problem) with old and new
+  values before anything is saved. An empty cell never erases what is saved; a mistyped IBAN, a shared IBAN, a
+  different name, a leaver or a pay change for an approved month are flagged. Changes are saved through the same rules as
+  the file page, in one go; every form download is logged as a look at pay.
+- **Bank file try-out.** Before the first real payroll, HR can make a test bank file with two or three people and SAR 1
+  each, in exactly the real WPS layout, for the bank to check. It is not a payroll, is not in the books, is logged, and
+  must not be uploaded to Mudad.
 - **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
   pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
   never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
@@ -981,6 +1071,16 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
+- **Reviews and written warnings.** HR and a person's direct manager (nobody else, and never the person about
+  themself) write performance reviews: a period that has ended, six lines scored 1 to 5 (attendance, quality, speed,
+  teamwork, customer service, rules and hygiene), strengths, what to improve and goals. The score is the average, and
+  the late, absent and leave days of the period are taken from the clock and kept with the review. The person does not
+  see their reviews. A written warning (first, second or final; the page suggests the next one from the warnings of the
+  last 12 months) is a letter in English or Arabic with a reference number (HRW-year-number). The person is told at
+  once, reads it under My Requests and confirms reading it; the issuer is told. Only HR withdraws a warning, with a
+  reason; it stays on file and no longer counts. Every opening of a review, a warning or the person's page by anyone
+  but the person is recorded, and HR sees the list. Pages `#/hr/reviews`, `#/hr/reviews/:id`, `#/hr/warnings/:id` (and `#/me/warnings/:id` for the person);
+  tables `hr_reviews`, `hr_warnings`, `hr_record_views`.
 - **Reports.** Headcount, payroll cost, attendance and leave.
 
 ## Messages, requests and the calendar

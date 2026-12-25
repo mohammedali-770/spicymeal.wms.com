@@ -212,6 +212,7 @@ H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
     ["On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.","في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.","#wf"],
     ["Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.","اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره."],
     ["On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.","في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.","#uf"],
+    ["Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.","قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد."],
     ["For an earlier period, choose a count in **Up to the count of**.","لفترة سابقة اختر جردًا من **حتى جرد يوم**."],
     ["On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.","في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي."]
   ],
@@ -222,14 +223,32 @@ H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
 });
 H("recipes", "ACCOUNTANT CFO ADMIN", {
   title: ["Recipes","الوصفات"],
-  what: ["What one unit of each factory product should take. Read-only: only the factory manager changes recipes.","ما تحتاجه الوحدة الواحدة من كل منتج في المصنع. للاطلاع فقط: مدير المصنع وحده يغيّر الوصفات."],
+  what: ["What one unit of each factory product should take, and what one portion of each menu item takes from stock. Only the factory manager changes the factory recipes; the administrator and the CFO type the menu recipes.","ما تحتاجه الوحدة الواحدة من كل منتج في المصنع، وما تحتاجه الحصة الواحدة من كل صنف في القائمة من المخزون. مدير المصنع وحده يغيّر وصفات المصنع؛ ومدير النظام والمدير المالي يكتبان وصفات القائمة."],
   steps: [
     ["Each product shows what one unit takes, or **No recipe yet**.","يظهر لكل منتج ما تحتاجه الوحدة الواحدة، أو **لا توجد وصفة بعد**."],
     ["A warning at the top counts the products without a recipe.","يظهر تنبيه في الأعلى بعدد المنتجات التي ليس لها وصفة."],
-    ["Compare batches with these recipes in **Yield Check**.","قارن الدفعات بهذه الوصفات في **فحص الإنتاجية**."]
+    ["Compare batches with these recipes in **Yield Check**.","قارن الدفعات بهذه الوصفات في **فحص الإنتاجية**."],
+    ["**Menu items** lists every menu item and size from the till with its price and what one portion takes. Search by menu item or ingredient, or tick **Only menu items without a recipe**.","**أصناف القائمة** تعرض كل صنف وحجم من قائمة نقطة البيع مع سعره وما تحتاجه الحصة الواحدة. ابحث باسم الصنف أو المكوّن، أو فعّل **أصناف القائمة بدون وصفة فقط**.",".seg"],
+    ["The administrator and the CFO tap **Set recipe** or **Edit** on a menu item. **Version** shows every earlier recipe and who saved it.","يضغط مدير النظام والمدير المالي **تحديد الوصفة** أو **تعديل** عند صنف القائمة. و**الإصدار** يعرض كل وصفة سابقة ومن حفظها."]
   ],
   tips: [
-    ["Batches of products without a recipe cannot be checked.","لا يمكن فحص دفعات المنتجات التي ليس لها وصفة."]
+    ["Batches of products without a recipe cannot be checked.","لا يمكن فحص دفعات المنتجات التي ليس لها وصفة."],
+    ["Menu recipe quantities are in the ingredient’s own stock unit: 0.15 of an item stocked by the kilogram means 150 grams.","كميات وصفات القائمة بوحدة تخزين المكوّن نفسه: 0.15 من صنف يُخزَّن بالكيلوجرام تعني 150 جرامًا."]
+  ],
+});
+H("recipes/menu", "CFO ADMIN", {
+  title: ["Menu recipe","وصفة صنف القائمة"],
+  what: ["Set what ONE portion of this menu item (and size) takes from stock.","حدّد ما تحتاجه حصة واحدة من هذا الصنف (والحجم) من المخزون."],
+  steps: [
+    ["On each line, choose the **Ingredient** and type the **Quantity for one portion**, in the ingredient’s own stock unit (shown in brackets).","في كل بند اختر **المكوّن** واكتب **الكمية للحصة الواحدة** بوحدة تخزين المكوّن نفسه (تظهر بين قوسين).","#rc"],
+    ["Tap **+ Add ingredient** for another line; **Remove** deletes one.","اضغط **+ إضافة مكوّن** لبند آخر؛ و**إزالة** تحذف البند.","#radd"],
+    ["Tap **Save recipe**.","اضغط **حفظ الوصفة**.","#rsave"],
+    ["Tap **Back** to return to the menu items.","اضغط **رجوع** للعودة إلى أصناف القائمة."]
+  ],
+  tips: [
+    ["Quantities must be above 0, with up to 4 decimals: 0.15 of an item stocked by the kilogram means 150 grams.","يجب أن تكون الكميات أكبر من صفر، وبأربع خانات عشرية كحد أقصى: 0.15 من صنف يُخزَّن بالكيلوجرام تعني 150 جرامًا."],
+    ["Each size of a menu item has its own recipe.","لكل حجم من الصنف وصفته الخاصة."],
+    ["Every save is kept as a version, so earlier days keep the recipe they had.","كل حفظ يبقى كإصدار، فتحتفظ الأيام السابقة بالوصفة التي كانت لها."]
   ],
 });
 H("yield-check", "FACTORY ACCOUNTANT CFO ADMIN", {
@@ -290,7 +309,7 @@ H("dashboard", "CFO ADMIN", {
 });
 H("scorecard", "ACCOUNTANT CFO ADMIN", {
   title: ["Branch Scorecard","تقييم الفروع"],
-  what: ["A score for each branch based on waste, delivery differences, stock counts and rejected orders.","درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد والطلبات المرفوضة."],
+  what: ["A score for each branch based on waste, delivery differences, stock counts and stock use.","درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد واستهلاك المخزون."],
   steps: [
     ["Choose **From** and **To**, then press **Show**.","اختر **من** و**إلى**، ثم اضغط **عرض**.","#scf"],
     ["Read the tiles: **Average score**, what branches received and **Branch waste**.","اقرأ البطاقات: **متوسط التقييم**، وما استلمته الفروع، و**هدر الفروع**."],
@@ -298,7 +317,42 @@ H("scorecard", "ACCOUNTANT CFO ADMIN", {
     ["Press **Excel** or **Print / PDF** to keep a copy.","اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بنسخة."]
   ],
   tips: [
-    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة."]
+    ["Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference and no stock count in 30 days. Rejected orders do not lower the score.","يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا. والطلبات المرفوضة لا تخفض الدرجة."],
+    ["A branch also loses up to 15 points when it used more than 10% above what its sales explain, between its stock counts at the start and at the end of the period. **Stock use vs expected** shows the percentage; it shows — until the branch has two counts, a linked till and a menu recipe for at least 90% of the portions sold.","ويخسر الفرع أيضًا حتى 15 نقطة إذا زاد استهلاكه أكثر من 10% عما تفسره مبيعاته بين جرد بداية الفترة وجرد نهايتها. ويعرض **الاستهلاك مقارنة بالمتوقع** النسبة، ويظهر — حتى يكون للفرع جردان وجهاز بيع مرتبط ووصفة لـ 90% على الأقل من الحصص المباعة."],
+    ["A branch also loses 2 points for each customer complaint it was at fault for, 10 at most. Marketing decides the fault when it settles the complaint.","يخسر الفرع أيضًا نقطتين عن كل شكوى عميل كان الفرع سببًا فيها، وبحد أقصى 10 نقاط. يحدّد التسويق هل كان الفرع هو السبب عند تسوية الشكوى."],
+    ["Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.","بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها."]
+  ],
+});
+H("checklists", "ACCOUNTANT CFO ADMIN", {
+  title: ["Checklists","قوائم التحقق"],
+  what: ["What each branch finished and missed from its daily checklists, and the problems the branches reported.","ما أنهاه كل فرع وما فاته من قوائم التحقق اليومية، والمشاكل التي أبلغت بها الفروع."],
+  steps: [
+    ["Choose **From**, **To** and a **Branch**, then press **Show**.","اختر **من** و**إلى** و**الفرع**، ثم اضغط **عرض**.","#ckf"],
+    ["Read the tiles: **Checklists finished**, **Finished**, **Missed** and **Problems reported**.","اقرأ البطاقات: **القوائم المنتهية** و**منتهي** و**فائتة** و**المشاكل المبلّغ عنها**."],
+    ["In **Problems reported** read what the branch wrote, open its photos, and see the maintenance request it opened.","في **المشاكل المبلّغ عنها** اقرأ ما كتبه الفرع، وافتح صوره، وشاهد طلب الصيانة الذي فتحه."],
+    ["In **Day by day** press **Open** to read one filled checklist line by line.","في **يومًا بيوم** اضغط **فتح** لقراءة قائمة معبأة بندًا بندًا."],
+    ["Press **The lists** at the top to see the lists themselves. The administrator writes and changes them there.","اضغط **القوائم** في الأعلى لرؤية القوائم نفسها. مدير النظام يكتبها ويعدّلها هناك."]
+  ],
+  tips: [
+    ["A checklist counts as finished only when the branch presses **Finish checklist** before 4:00 in the morning.","تُحسب القائمة منتهية فقط عندما يضغط الفرع **إنهاء القائمة** قبل الساعة 4:00 صباحًا."],
+    ["Missed checklists lower the branch’s score on the Branch Scorecard, by up to 15 points.","القوائم الفائتة تخفض درجة الفرع في تقييم الفروع، حتى 15 نقطة."]
+  ],
+});
+H("checklists/list/:id", "ADMIN", {
+  title: ["Write a checklist","كتابة قائمة تحقق"],
+  what: ["The name of a checklist, its days and branches, and the lines the branch answers.","اسم القائمة وأيامها وفروعها والبنود التي يجيب عنها الفرع."],
+  steps: [
+    ["Type the **Name** in English and, if you wish, in Arabic, and choose the **Kind**.","اكتب **الاسم** بالإنجليزية، وبالعربية إن أردت، واختر **النوع**."],
+    ["Tick the days of the week the checklist is due.","ضع علامة على أيام الأسبوع التي تُستحق فيها القائمة."],
+    ["Leave **All branches** ticked, or untick it and choose the branches.","اترك **كل الفروع** محددًا، أو ألغِ التحديد واختر الفروع."],
+    ["Press **+ Add line** for each thing to check. Choose a tick or a measured number; for a number give the lowest or highest value allowed.","اضغط **+ إضافة بند** لكل شيء يُتحقق منه. اختر علامة أو رقمًا مقاسًا؛ وللرقم حدّد أدنى أو أعلى قيمة مسموحة."],
+    ["Tick **Photo needed** on a line the branch must photograph.","ضع علامة **الصورة مطلوبة** على البند الذي يجب أن يصوّره الفرع."],
+    ["Press **Save checklist**.","اضغط **حفظ القائمة**."]
+  ],
+  tips: [
+    ["A new checklist is due from the day it is written. Earlier days are not counted as missed.","القائمة الجديدة تُستحق من يوم كتابتها. الأيام السابقة لا تُحسب فائتة."],
+    ["A line you remove stays on the days that were already filled.","البند الذي تزيله يبقى في الأيام التي عُبئت من قبل."],
+    ["Switch a checklist off instead of deleting it. A switched-off checklist is not counted.","أوقف القائمة بدل حذفها. القائمة الموقوفة لا تُحسب."]
   ],
 });
 H("recurring", "ADMIN", {
@@ -610,7 +664,7 @@ H("_intro", "ADMIN", {
     ["When something changes, use **Users**, **Branches**, **Items** and **Settings**.","عند أي تغيير استخدم **المستخدمون** و**الفروع** و**الأصناف** و**الإعدادات**."]
   ],
   tips: [
-    ["Only the administrator can open the Staff screens.","شاشات الموظفين لا يفتحها إلا مدير النظام."],
+    ["HR opens the Staff screens too, to keep the scheduling facts and make the schedules; adding, changing and importing people stays with you.","تفتح الموارد البشرية شاشات الموظفين أيضًا لحفظ معطيات الجدولة وإعداد الجداول؛ أما إضافة الموظفين وتعديلهم واستيرادهم فيبقى لك."],
     ["Nothing with history is deleted: users and items are switched off, branches closed, staff marked as left and schedules put away.","لا يُحذف شيء له سجل: يُوقف المستخدم والصنف، ويُغلق الفرع، ويُسجَّل الموظف كمغادر، ويُؤرشف الجدول."]
   ],
 });
@@ -708,9 +762,9 @@ H("settings", "ADMIN", {
     ["The CFO approves every supplier payment first; you approve only those above your amount.","يعتمد المدير المالي كل دفعة للموردين أولًا، وأنت تعتمد فقط ما يتجاوز مبلغك."]
   ],
 });
-H("staff", "ADMIN", {
+H("staff", "ADMIN HR_MANAGER", {
   title: ["Staff","الموظفون"],
-  what: ["Everyone who works for the company: number, name, job, department and workplace. Only the administrator can open it.","كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. لا يفتحها إلا مدير النظام."],
+  what: ["Everyone who works for the company: number, name, job, department and workplace. The administrator adds and changes people; HR reads the list and keeps the scheduling facts.","كل من يعمل في الشركة: الرقم والاسم والوظيفة والقسم ومكان العمل. يضيف مدير النظام الموظفين ويعدّلهم؛ وتقرأ الموارد البشرية القائمة وتحفظ معطيات الجدولة."],
   steps: [
     ["Use the tabs at the top to reach **Facts check**, **Workplaces**, **Rules**, **Schedules**, **Import** and **Import history**.","استخدم الأزرار العلوية للوصول إلى **فحص البيانات** و**أماكن العمل** و**القواعد** و**الجداول** و**استيراد** و**سجل الاستيراد**."],
     ["Filter by **Search**, **Job**, **Department**, **Workplace** and **Status** (people working now by default), then press **Show**.","صفِّ القائمة حسب **بحث** و**الوظيفة** و**القسم** و**مكان العمل** و**الحالة** (من هم على رأس العمل افتراضيًا)، ثم اضغط **عرض**."],
@@ -753,7 +807,7 @@ H("staff/:id/edit", "ADMIN", {
     ["Emptying a box clears that detail; nothing is filled in for you.","إفراغ أي مربع يمسح تلك المعلومة، ولا يُملأ شيء نيابةً عنك."]
   ],
 });
-H("staff/:id", "ADMIN", {
+H("staff/:id", "ADMIN HR_MANAGER", {
   title: ["Staff member","بيانات الموظف"],
   what: ["Everything recorded about one person: details, scheduling facts, the schedules they are on, and the history of changes.","كل ما سُجّل عن شخص واحد: بياناته، وبيانات الجدولة، والجداول التي يظهر فيها، وسجل التغييرات."],
   steps: [
@@ -799,7 +853,7 @@ H("staff/imports", "ADMIN", {
     ["This page only shows; nothing here can be changed or undone.","هذه الصفحة للعرض فقط؛ لا يمكن تغيير شيء فيها أو التراجع عنه."]
   ],
 });
-H("staff/check", "ADMIN", {
+H("staff/check", "ADMIN HR_MANAGER", {
   title: ["Facts check","فحص البيانات"],
   what: ["What is recorded so far about people and workplaces, and what does not fit together. It only points; it changes nothing.","ما سُجّل حتى الآن عن الأشخاص وأماكن العمل، وما لا يتوافق. الصفحة تشير فقط ولا تغيّر شيئًا."],
   steps: [
@@ -814,7 +868,7 @@ H("staff/check", "ADMIN", {
     ["It points at missing or clashing facts, open branches with missing facts, and branches given the same support priority.","تشير إلى البيانات الناقصة أو المتعارضة، والفروع المفتوحة الناقصة بياناتها، والفروع التي لها أولوية الدعم نفسها."]
   ],
 });
-H("staff/places", "ADMIN", {
+H("staff/places", "ADMIN HR_MANAGER", {
   title: ["Workplaces","أماكن العمل"],
   what: ["What the schedule needs to know about each branch and other workplace.","ما يحتاج الجدول معرفته عن كل فرع ومكان عمل آخر."],
   steps: [
@@ -827,7 +881,7 @@ H("staff/places", "ADMIN", {
     ["A place that is not a branch shows **(not a branch)** after its name.","المكان الذي ليس فرعًا يظهر بجانب اسمه **(ليس فرعًا)**."]
   ],
 });
-H("staff/place", "ADMIN", {
+H("staff/place", "ADMIN HR_MANAGER", {
   title: ["Workplace","مكان العمل"],
   what: ["Record the facts a schedule needs about one branch or workplace.","سجّل البيانات التي يحتاجها الجدول عن فرع أو مكان عمل واحد."],
   steps: [
@@ -842,7 +896,7 @@ H("staff/place", "ADMIN", {
     ["A closing time after midnight is fine (for example 01:00). Each open day needs both times.","وقت الإغلاق بعد منتصف الليل مقبول (مثلًا 01:00). وكل يوم عمل يحتاج الوقتين معًا."]
   ],
 });
-H("staff/rules", "ADMIN", {
+H("staff/rules", "ADMIN HR_MANAGER", {
   title: ["Scheduling rules","قواعد الجدولة"],
   what: ["The rules every schedule must follow, and the questions still waiting for your decision.","القواعد التي يجب أن يتبعها كل جدول، والأسئلة التي ما زالت تنتظر قرارك."],
   steps: [
@@ -874,7 +928,7 @@ H("staff/facts-import", "ADMIN", {
     ["Questions in the files go to **Waiting for the owner** on the Rules page.","الأسئلة الموجودة في الملفات تُضاف إلى **بانتظار المالك** في صفحة القواعد."]
   ],
 });
-H("staff/:id/facts", "ADMIN", {
+H("staff/:id/facts", "ADMIN HR_MANAGER", {
   title: ["Scheduling facts","بيانات الجدولة"],
   what: ["Record what a schedule needs to know about one person. Fill in only what you know; the system never guesses.","سجّل ما يحتاج الجدول معرفته عن شخص واحد. املأ ما تعرفه فقط؛ فالنظام لا يخمّن أبدًا."],
   steps: [
@@ -890,7 +944,7 @@ H("staff/:id/facts", "ADMIN", {
     ["Every change is kept in the person's **History**.","كل تغيير يُحفظ في **السجل** الخاص بالشخص."]
   ],
 });
-H("staff/schedules", "ADMIN", {
+H("staff/schedules", "ADMIN HR_MANAGER", {
   title: ["Schedules","الجداول"],
   what: ["Who works where on which day. A schedule is loaded from your own plan file exactly as it is, or made as a draft by the schedule builder. Every change after that is kept.","من يعمل أين وفي أي يوم. يُحمَّل الجدول من ملف خطتك كما هو تمامًا، أو يُعدّه منشئ الجداول كمسودة. ويُحفظ كل تغيير بعد ذلك."],
   steps: [
@@ -905,7 +959,7 @@ H("staff/schedules", "ADMIN", {
     ["Schedules are never deleted, only put away. The system never changes a schedule in use by itself.","لا تُحذف الجداول أبدًا، بل تُؤرشف. والنظام لا يغيّر الجدول المستخدم من تلقاء نفسه."]
   ],
 });
-H("staff/schedules/import", "ADMIN", {
+H("staff/schedules/import", "ADMIN HR_MANAGER", {
   title: ["Load a schedule file","تحميل ملف جدول"],
   what: ["Bring in a schedule exactly as it is in your file. Nothing is worked out, filled in or corrected.","أدخل الجدول كما هو في ملفك تمامًا. لا يُحسب شيء ولا يُكمَل ولا يُصحَّح."],
   steps: [
@@ -920,7 +974,7 @@ H("staff/schedules/import", "ADMIN", {
     ["Only one schedule of each kind can be in use for the same days: put the old one away first.","لا يُستخدم إلا جدول واحد من كل نوع للأيام نفسها: أرشف القديم أولًا."]
   ],
 });
-H("staff/schedules/build", "ADMIN", {
+H("staff/schedules/build", "ADMIN HR_MANAGER", {
   title: ["Build the next schedule","إنشاء الجدول التالي"],
   what: ["Make a draft for the next period from the last schedule, the staffing facts and the rules. Nothing is guessed: what is not recorded is listed.","أعِدّ مسودة للفترة التالية من الجدول السابق وبيانات التوظيف والقواعد. لا شيء يُخمَّن: ما ليس مسجَّلًا يُذكر في قائمة."],
   steps: [
@@ -939,7 +993,7 @@ H("staff/schedules/build", "ADMIN", {
     ["If you change anything on the page, press **Check the draft** again before saving.","إذا غيّرت أي شيء في الصفحة فاضغط **مراجعة المسودة** مرة أخرى قبل الحفظ."]
   ],
 });
-H("staff/schedules/:id", "ADMIN", {
+H("staff/schedules/:id", "ADMIN HR_MANAGER", {
   title: ["Schedule","الجدول"],
   what: ["View one schedule, change one day at a time and spot gaps. Every change is logged.","اعرض جدولًا واحدًا، وغيّر يومًا في كل مرة، واكتشف النواقص. كل تغيير يُسجَّل."],
   steps: [
@@ -959,7 +1013,7 @@ H("staff/schedules/:id", "ADMIN", {
     ["Only one schedule for the same days can be in use. Put the old one away before you start using a draft for the same days.","لا يُستخدم إلا جدول واحد للأيام نفسها. أرشف القديم قبل أن تبدأ استخدام مسودة للأيام نفسها."]
   ],
 });
-H("staff/schedules/:id/print", "ADMIN", {
+H("staff/schedules/:id/print", "ADMIN HR_MANAGER", {
   title: ["Print the schedule","طباعة الجدول"],
   what: ["Prepare paper copies of a schedule, in English or Arabic.","جهّز نسخًا ورقية من الجدول بالعربية أو الإنجليزية."],
   steps: [
@@ -1359,10 +1413,13 @@ H("instagram", "MARKETING ADMIN", {
     ["**Weekly check**: once a week record the followers, what people said and anything urgent.","**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
     ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
     ["**All complaints**: record complaints from Google Maps, delivery apps, calls and WhatsApp too, with the branch. The table shows the last 30 days per branch.","**كل الشكاوى**: سجّل شكاوى خرائط جوجل وتطبيقات التوصيل والمكالمات وواتساب أيضًا، مع الفرع. يعرض الجدول آخر 30 يومًا لكل فرع."],
+    ["**Follow up** a complaint: choose the **Person responsible** and the **Deadline**, the order number, the **Compensation** and its cost. Set **Follow-up state** to **Settled** once **What was done** is written and, when a branch is named, the fault is decided. **To settle** lists the ones still open.","**متابعة** الشكوى: اختر **المسؤول** و**الموعد النهائي**، ورقم الطلب، و**التعويض** وتكلفته. اجعل **حالة المتابعة** **تمت تسويتها** بعد كتابة **ما الذي تم** وتحديد هل كان الفرع هو السبب إذا ذُكر فرع. تعرض **بانتظار التسوية** الشكاوى المفتوحة."],
     ["**Offer check**: press **Record an offer** with its days and branches. The result compares the offer days so far with the same number of days before, and with the other branches.","**نتيجة العروض**: اضغط **تسجيل عرض** مع أيامه وفروعه. تقارن النتيجة أيام العرض بنفس عدد الأيام قبله وبالفروع الأخرى."],
+    ["**Links**: press **Add a link** for a post, an offer or a printed card. **QR code** gives a picture to print. The table counts the visits of each link; press its name for the visits per day (on the phone, **Day by day**). A link that has ended or is switched off opens the **link page**, the public list of links for the Instagram profile.","**الروابط**: اضغط **أضف رابطًا** لمنشور أو عرض أو بطاقة مطبوعة. يعطيك **رمز QR** صورة للطباعة. يعدّ الجدول زيارات كل رابط، واضغط اسمه لترى الزيارات في اليوم (في الهاتف **يومًا بيوم**). الرابط المنتهي أو المتوقف يفتح **صفحة الروابط**، وهي القائمة العامة لروابط حساب إنستغرام."],
     ["**Phone orders**: see when the call centre is busiest and which branches get phone orders.","**طلبات الهاتف**: اعرف متى يكون مركز الاتصال في أشد أوقاته وأي الفروع تأتيها طلبات الهاتف."]
   ],
   tips: [
+    ["The person responsible is reminded the day before the deadline and on the day; once it has passed, the administrators are told too. The branch sees the complaints about it and can write its answer. Each complaint the branch was at fault for takes 2 points off its Branch Scorecard, 10 at most.","يُذكَّر المسؤول قبل الموعد النهائي بيوم وفي يومه، وبعد تجاوزه يُبلَّغ المديرون أيضًا. يرى الفرع الشكاوى الخاصة به ويستطيع كتابة جوابه. كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفروع، وبحد أقصى 10 نقاط."],
     ["Fill in the offer price where a caption says [..] before posting.","عبّئ سعر العرض حيث يوجد [..] في النص قبل النشر."],
     ["Put the branch on a complaint so the weekly check shows complaints per branch.","حدّد الفرع في الشكوى حتى تُظهر المراجعة الأسبوعية الشكاوى لكل فرع."],
     ["Record an offer only when it really ran; a holiday in the same days also changes sales.","سجّل العرض فقط إذا طُبّق فعلًا؛ العطلة في نفس الأيام تغيّر المبيعات أيضًا."]
@@ -1633,6 +1690,53 @@ H("hr/board", "*", {
     ["Someone with two shifts in a day is shown once, for both shifts together.","من له فترتان في اليوم يظهر مرة واحدة للفترتين معًا."]
   ],
 });
+H("hr/reviews", "*", {
+  title: ["Reviews & Warnings","التقييمات والإنذارات"],
+  what: ["Performance reviews and written warnings. HR sees everyone; a manager sees only the people who report to them. Nobody else can open them.","تقييمات الأداء والإنذارات الكتابية. الموارد البشرية ترى الجميع، والمدير يرى من يتبعون له فقط. لا يفتحها أحد غيرهم."],
+  steps: [
+    ["The list shows each person's last review, its score and the written warnings of the last 12 months. Press a line to open the person.","تعرض القائمة آخر تقييم لكل شخص ودرجته وإنذارات آخر 12 شهرًا. اضغط على السطر لفتح صفحة الشخص."],
+    ["The tiles count the people who were never reviewed and those with a written warning.","تعدّ البطاقات من لم يُقيَّموا قط ومن لديهم إنذار."]
+  ],
+  tips: [
+    ["You do not see your own reviews here. Warning letters addressed to you are in **My Requests**.","لا ترى تقييماتك هنا. خطابات الإنذار الموجهة إليك تجدها في **طلباتي**."]
+  ],
+});
+H("hr/reviews/:id", "*", {
+  title: ["Reviews and warnings of one person","تقييمات وإنذارات موظف"],
+  what: ["One person's reviews and written warnings, and the buttons to add a new one.","تقييمات الموظف وإنذاراته الكتابية، وأزرار إضافة جديد."],
+  steps: [
+    ["**New review**: choose the period (it must have ended), score the six lines from 1 to 5 and write the strengths, what to improve and the goals. The score is the average.","**تقييم جديد**: اختر الفترة (يجب أن تكون قد انتهت)، وقيّم البنود الستة من 1 إلى 5 واكتب نقاط القوة وما يحتاج إلى تحسين والأهداف. الدرجة هي المتوسط."],
+    ["**Open** shows the review with the late, absent and leave days of the period taken from the clock.","**فتح** يعرض التقييم مع أيام التأخر والغياب والإجازة في الفترة مأخوذة من سجل الحضور."],
+    ["**Issue a written warning**: choose first, second or final (the page suggests the next one), the reason, the date of the incident and the language, and write what happened. The person is told at once.","**إصدار إنذار كتابي**: اختر أول أو ثانٍ أو نهائي (تقترح الصفحة التالي)، والسبب وتاريخ الواقعة واللغة، واكتب ما الذي حدث. يُبلَّغ الموظف فورًا."],
+    ["Press a written warning to open its letter. The status shows whether the person opened it and confirmed reading it.","اضغط على الإنذار لفتح خطابه. تبيّن الحالة هل فتحه الموظف وأكّد قراءته."]
+  ],
+  tips: [
+    ["The person never sees their reviews. They see only the warning letters addressed to them.","لا يرى الموظف تقييماته أبدًا. يرى فقط خطابات الإنذار الموجهة إليه."],
+    ["A review is changed only by the person who wrote it or by HR. A written warning is never deleted: only HR can withdraw it, with a reason, and it stays on file.","لا يغيّر التقييم إلا كاتبه أو الموارد البشرية. الإنذار لا يُحذف أبدًا: تسحبه الموارد البشرية فقط مع ذكر السبب ويبقى في الملف."],
+    ["Every opening of these records is written down. HR sees who opened them at the bottom of the page.","كل فتح لهذه السجلات يُسجَّل. ترى الموارد البشرية من فتحها في أسفل الصفحة."]
+  ],
+});
+H("me/warnings/:id", "*", {
+  title: ["Written warning","الإنذار الكتابي"],
+  what: ["A written warning addressed to you, as it was issued.","إنذار كتابي موجّه إليك كما صدر."],
+  steps: [
+    ["Read the letter and press **I have read this letter**. This records that you received it, not that you agree with it.","اقرأ الخطاب واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه."],
+    ["**Print / PDF** prints the letter or saves it as a PDF.","**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF."]
+  ],
+  tips: [
+    ["Your written warnings are listed in **My Requests**.","تجد إنذاراتك الكتابية في **طلباتي**."]
+  ],
+});
+H("hr/warnings/:id", "*", {
+  title: ["Written warning","الإنذار الكتابي"],
+  what: ["The warning letter, as it was issued.","خطاب الإنذار كما صدر."],
+  steps: [
+    ["If the letter is addressed to you, read it and press **I have read this letter**. This records that you received it, not that you agree with it.","إذا كان الخطاب موجهًا إليك فاقرأه واضغط **قرأت هذا الخطاب**. هذا يسجّل أنك استلمته، لا أنك موافق عليه."],
+    ["**Print / PDF** prints the letter or saves it as a PDF.","**طباعة / PDF** يطبع الخطاب أو يحفظه بصيغة PDF."],
+    ["HR can press **Withdraw** and write the reason. The letter stays on file marked as withdrawn and no longer counts toward the next warning.","يمكن للموارد البشرية الضغط على **سحب** وكتابة السبب. يبقى الخطاب في الملف بعلامة «مسحوب» ولا يُحسب في الإنذار التالي."]
+  ],
+  tips: [],
+});
 H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
   title: ["Attendance Months","أشهر الحضور"],
   what: ["Each person's month in one line, and closing the month before payroll.","شهر كل موظف في سطر واحد، وإقفال الشهر قبل الرواتب."],
@@ -1642,6 +1746,18 @@ H("hr/attendance", "HR_MANAGER ACCOUNTANT CFO ADMIN", {
     ["A mistake? **Reopen month** works until the payroll is with the CFO.","هل يوجد خطأ؟ **إعادة فتح الشهر** متاحة قبل أن يصل المسير إلى المدير المالي."]
   ],
   tips: [],
+});
+H("hr/sites", "HR_MANAGER ADMIN", {
+  title: ["Workplaces on the map","أماكن العمل على الخريطة"],
+  what: ["The pin of each branch and workplace. People can clock in only within the distance of their workplace's pin.","موقع كل فرع ومكان عمل. لا يسجل الموظفون حضورهم إلا ضمن المسافة المحددة من موقع مكان عملهم."],
+  steps: [
+    ["Stand at the workplace and press **Use where I am**, or paste a Google Maps link (or \"latitude, longitude\") into the latitude box.","قف في مكان العمل واضغط **استخدم موقعي**، أو الصق رابط خرائط Google (أو «خط العرض، خط الطول») في خانة خط العرض."],
+    ["To check many places at once, press **Download Excel form**, fill in the Google Maps link of each place, and **Upload proposed places**. They appear above the list as proposals, with the distance from the saved pin.","للتحقق من عدة أماكن دفعة واحدة اضغط **تنزيل نموذج Excel**، واملأ رابط خرائط Google لكل مكان، ثم **رفع الأماكن المقترحة**. تظهر فوق القائمة كمقترحات مع المسافة عن الموقع المحفوظ.","#hsform"],
+    ["Open **Map** on each proposed row and check it is the right place, then press **Save** on that row. Nothing is saved by itself.","افتح **الخريطة** في كل صف مقترح وتحقق أنه المكان الصحيح، ثم اضغط **حفظ** في ذلك الصف. لا يُحفظ شيء من تلقاء نفسه."]
+  ],
+  tips: [
+    ["A wrong pin stops the whole branch from clocking in. When in doubt, go to the place and use **Use where I am**.","الموقع الخاطئ يمنع الفرع كله من تسجيل الحضور. عند الشك اذهب إلى المكان واستخدم **استخدم موقعي**."]
+  ],
 });
 H("me/clock", "*", {
   title: ["Clock In & Out","الحضور والانصراف"],
@@ -1677,6 +1793,35 @@ H("me/leave", "*", {
   ],
   tips: [
     ["Approved leave shows in the schedule: you get no shifts on those days.","تظهر الإجازة المعتمدة في الجدول: لا تُعطى فترات في تلك الأيام."]
+  ],
+});
+H("me/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["Swap a coming shift with a colleague who has the same job on your schedule. Managers approve swaps here too.","بدّل وردية قادمة مع زميل له الوظيفة نفسها في جدولك. ويوافق المديرون على التبديلات من هنا أيضًا."],
+  steps: [
+    ["Press **Ask for a swap**, choose your day, then the colleague. The list shows what each colleague has on that day.","اضغط **طلب تبديل**، واختر يومك ثم الزميل. تعرض القائمة ما لدى كل زميل في ذلك اليوم."],
+    ["If you want, choose **a day you give in return**: you both exchange that day too.","إن شئت اختر **يومًا تعطيه في المقابل**: تتبادلان ذلك اليوم أيضًا."],
+    ["Your colleague presses **Agree** or **Refuse** on this page. The bell tells you the answer.","يضغط زميلك **موافق** أو **رفض** في هذه الصفحة، ويخبرك الجرس بالرد."],
+    ["Then a manager approves: the direct manager of one of you, HR or the administrator. Only then the schedule changes, and both of you are told.","ثم يوافق المدير: المدير المباشر لأحدكما أو الموارد البشرية أو مدير النظام. عندها فقط يتغير الجدول ويُبلَّغ كلاكما."],
+    ["**Cancel request** takes it back, as long as it is not decided.","**إلغاء الطلب** يسحبه ما دام لم يُبتّ فيه."]
+  ],
+  tips: [
+    ["A swap is for tomorrow up to 30 days ahead. You can swap a shift for a shift, or a shift for a day off.","التبديل يكون من الغد حتى 30 يومًا قادمة. يمكنك تبديل وردية بوردية، أو وردية بيوم إجازة."],
+    ["A swap that would put someone to work during approved leave is refused. If the schedule changes before the approval, send a new request.","يُرفض التبديل الذي يجعل شخصًا يعمل أثناء إجازة معتمدة. وإذا تغيّر الجدول قبل الموافقة فأرسل طلبًا جديدًا."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
+  ],
+});
+H("hr/swaps", "*", {
+  title: ["Shift Swaps","تبديل الورديات"],
+  what: ["The shift swaps waiting for your approval. Two colleagues agreed to exchange a coming day; the schedule changes only when you approve.","تبديلات الورديات التي تنتظر موافقتك. اتفق زميلان على تبادل يوم قادم، ولا يتغير الجدول إلا بموافقتك."],
+  steps: [
+    ["Each line shows the day, the two people, what each has now and what each gets.","يعرض كل سطر اليوم والشخصين، وما لدى كل منهما الآن وما سيحصل عليه."],
+    ["Press **Approve**: the schedule changes at once and both people are told.","اضغط **موافقة**: يتغير الجدول فورًا ويُبلَّغ الطرفان."],
+    ["Press **Refuse** and write the reason: the schedule stays as it is.","اضغط **رفض** واكتب السبب: يبقى الجدول كما هو."]
+  ],
+  tips: [
+    ["If the schedule changed since the request, the approval is refused: refuse the request and ask them to send a new one.","إذا تغيّر الجدول منذ الطلب تُرفض الموافقة: ارفض الطلب واطلب منهما إرسال طلب جديد."],
+    ["Every approved swap is written in the schedule's change log.","كل تبديل معتمد يُكتب في سجل تغييرات الجدول."]
   ],
 });
 H("me/payslips", "*", {
