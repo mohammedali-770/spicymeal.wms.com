@@ -61,6 +61,7 @@ function ownerDashboard(db, user) {
 // it reported differences on, not counting its stock, and (once the office has written checklists) checklists it missed. A rejected order is the responsibility of the department that
 // rejected it (Ahmed, 2026-12-22): it costs the branch nothing and is listed under the warehouse or factory instead.
 const WASTE_FREE_PCT = 2;
+const BST = require('./branchstock');
 function branchScorecard(db, user, { from, to } = {}) {
   if (![ADM, CFO, ACC].includes(user.role)) throw new AppError(403, 'You do not have access to this');
   const t = to ? reqDate(to, 'to') : today();
@@ -93,15 +94,19 @@ function branchScorecard(db, user, { from, to } = {}) {
       checklists_due: lists.get(b.id)?.expected || 0, checklists_done: lists.get(b.id)?.done || 0 };
     r.waste_pct = r.value_h ? Math.round((r.waste_h / r.value_h) * 1000) / 10 : null;
     r.active = r.orders > 0 || r.deliveries > 0 || r.waste_qty > 0 || r.counts > 0;
+    const use = BST.useScore(db, b.id, f, t);     // stock used against what the sales explain (null: no two counts to compare)
+    r.use_pct = use && use.judged ? use.gap_pct : null;
+    r.use_gap_h = use && use.judged ? use.gap_h : null;
     const lost = {
       waste: r.waste_pct == null ? 0 : Math.min(30, Math.round(Math.max(0, r.waste_pct - WASTE_FREE_PCT) * 5)),
       differences: r.deliveries ? Math.round((r.deliveries_with_diff / r.deliveries) * 30) : 0,
       no_count: r.counts >= Math.ceil(days / 30) ? 0 : 20,
+      stock_use: use ? use.lost : 0,
       complaints: complaints.get(b.id)?.points || 0,
       checklists: lists.get(b.id)?.lost || 0,
     };
     r.lost = lost;
-    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.complaints - lost.checklists) : null;
+    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.stock_use - lost.complaints - lost.checklists) : null;
     return r;
   });
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.value_h - a.value_h);
@@ -111,7 +116,7 @@ function branchScorecard(db, user, { from, to } = {}) {
   const by = db.prepare(`SELECT u.name, COUNT(*) AS n FROM orders o JOIN users u ON u.id=o.accepted_by WHERE o.status='REJECTED' AND o.warehouse_id=? AND o.order_date BETWEEN ? AND ?
     GROUP BY u.id, u.name ORDER BY n DESC, u.name`);
   for (const d of departments) d.rejected_by = by.all(d.id, f, t);
-  return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, checklist_points: lists.size ? require('./checklists').SCORE_POINTS : 0, branches: rows, departments,
+  return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, use_free_pct: BST.USE_FREE_PCT, checklist_points: lists.size ? require('./checklists').SCORE_POINTS : 0, use_points: rows.some((r) => r.use_pct != null) ? BST.USE_POINTS : 0, branches: rows, departments,
     average: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     totals: { value_h: rows.reduce((a, r) => a + r.value_h, 0), waste_h: rows.reduce((a, r) => a + r.waste_h, 0) } };
 }

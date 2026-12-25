@@ -227,7 +227,7 @@ export function SiProductsTab({ f, meta, params, go, onPeriod }: SiTabProps) {
   if (r.isError) return <Failed error={r.error} retry={() => { void r.refetch(); }} />;
   const d = r.data, P = d.period, cov = d.coverage;
   const share = cov.paid ? cov.with_items / cov.paid : null;
-  const note = <Note tone={share != null && share < 0.99 ? 'warn' : 'info'}>{t('Menu lines are read from LazyWait order by order (the night pass). In this period {a} of {b} paid orders have their lines ({p}). Products figures cover only those orders. The archive before December 2026 has no menu lines. Cost and profit are not available.', { a: num(cov.with_items), b: num(cov.paid), p: pct(share) })}</Note>;
+  const note = <Note tone={share != null && share < 0.99 ? 'warn' : 'info'}>{t('Menu lines are read from LazyWait order by order (the night pass). In this period {a} of {b} paid orders have their lines ({p}). Products figures cover only those orders. The archive before December 2026 has no menu lines. Cost and profit are on the Menu profit tab.', { a: num(cov.with_items), b: num(cov.paid), p: pct(share) })}</Note>;
   if (!cov.with_items) return <>{note}<T muted>{t('No menu lines for this period yet.')}</T></>;
   const nm = (x: { name: string; name_ar: string | null }) => (lang === 'ar' && x.name_ar) || x.name;
   const cols: [string, (x: SiRow) => string | number | null][] = [['Product', (x) => String(x.name)], ['Units', (x) => Number(x.qty_m) / 1000], ['Sales ex VAT (SAR)', (x) => csvSar(x.sales_ex_vat_h)],

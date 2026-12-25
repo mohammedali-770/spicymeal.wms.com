@@ -120,7 +120,12 @@ Each person has their own login and sees only the applications and screens their
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
     to another branch, which confirms it.
-  - After two counts the system shows what each branch used.
+  - After two counts the system shows what each branch used, beside what its sales should have taken: portions sold on
+    the branch's till between the two counts (paid, not refunded) × the menu recipes in force that day. The difference is
+    shown in quantity and, for head office, in riyals. A note says how many portions sold have no recipe yet.
+  - When a branch used 10% or more (and SAR 300 or more) above what its sales explain, or one item 25% or more, the
+    morning alerts in Sales Intelligence say so, with the items. Nothing is judged until at least 90% of the portions
+    sold have a recipe.
   - Branches see quantities only, never costs.
 - **Reports for head office.** Accepted quantities by branch and dates, an all-branches summary, a printable
   monthly branch statement, stock value on any date, and item costs with their history.
@@ -356,7 +361,7 @@ Each person has their own login and sees only the applications and screens their
   the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
-## Marketing: Instagram, complaints, offers, phone orders (administrator and marketing)
+## Marketing: Instagram, complaints, offers, links, phone orders (administrator and marketing)
 
 The menu item is called **Marketing**.
 
@@ -409,6 +414,15 @@ marketing copies the text from here, does it on Instagram, and records what happ
   offer made, and once those days are in, sales after the offer. While an offer is still running, only its days so far are compared, with as many days
   before it. At most 92 days. This is the first screen that shows
   Marketing sales figures (orders and sales per branch); no customer or staff data.
+- **Links.** (Marketing > Links, administrator and marketing.) Short links that the ERP itself redirects:
+  `/go/<short name>` opens any https address or one of the public information pages. Each link has a QR code (PNG for
+  printing here, SVG for a print shop), an optional end date (Works until) and an optional offer. The short name never changes and a
+  link is never deleted, because it may be printed: the address behind it can be changed at any time, and a link that has
+  ended or is switched off opens the link page instead. The **link page** (`/links`, no sign-in, Arabic and English) lists
+  the links marked "Show it on the link page". Visits are counted per link and day, with visits from the QR code counted separately;
+  link previews of chat apps and search engines are not counted, and nothing about the visitor is kept. The Offer check
+  shows the visits of the offer's links on its days. Tables `mkt_links`, `mkt_link_days`; code `src/links.js`.
+  `LINKS_URL` (optional) sets a shorter web address for the links; without it they use the ERP's own address.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
@@ -676,7 +690,7 @@ Marketing → Menu Screens.
   If LazyWait ends the sign-in, the administrator gets a notice at once, the screens say so, and the administrator connects again. If
   LazyWait stays connected but two hourly readings fail one after the other, the administrator is told once. A fixed key (LW_MCP_URL and LW_MCP_TOKEN)
   still works if LazyWait ever gives one.
-- **Screens:** Overview, Sales, Branches, Products, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
+- **Screens:** Overview, Sales, Branches, Products, Menu profit, Discounts, Losses, Delivery, Customers, Orders, Payments, Alerts, Data quality.
   Period presets end on the last complete business day (04:00 to 04:00, set per branch by the administrator; a day the sync
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
@@ -693,6 +707,14 @@ Marketing → Menu Screens.
   out by the ERP from the orders it already keeps; nothing more is read from LazyWait for it. Two alerts: more zero-total
   orders than usual at a branch, and most of a branch's cancelled, refunded and zero-total orders on one user (the alert
   does not name the user).
+- **Menu profit:** what each menu item and size leaves after its ingredients (menu recipe × cost prices, as on the period's last
+  day, or the first one entered after it) and Locate's commission (the share its saved invoices took, or the agreed deal; only on Locate's own orders). A map puts the
+  items in four groups with what to do about each: popular and profitable, profitable but sells little, popular with low profit, and
+  neither. An item is compared with its own category, or with the whole menu when fewer than 3 items of its category have a result;
+  popular is at least 70% of the average number of portions, profitable at least the average profit per portion and
+  not a loss. Menu items without
+  a recipe or with a stock item without a cost price are listed apart, best sellers first. Salaries, rent, the ingredients of
+  add-ons, Locate's other charges and other delivery apps' commission are not taken off.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
 
@@ -935,7 +957,7 @@ built in steps.
   bought, written off, branch waste, maintenance, stock value, what is owed, budgets and what is waiting for
   someone.
 - **Branch Scorecard.** Every branch starts at 100 and loses points for waste, deliveries with differences, not
-  counting stock. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
+  counting stock, and (up to 15) stock used more than 10% above what its sales explain. Best first, with Excel export. Rejected orders do not lower a branch's score; they are listed under the
   warehouse or factory that rejected them, with the person's name.
   Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.
 - **Branch Checklists** (`#/checklists`; website and phone app). The ERP's own daily checklists for the branches:

@@ -25,6 +25,8 @@
 .pub .card-b a { overflow-wrap: anywhere; }
 .pub-more { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
 .pub-more .btn { min-height: 44px; }
+.pub-links { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-4); }
+.pub-links .btn { height: auto; min-height: 52px; font-size: var(--t-md); white-space: normal; }
 /* /rate/<link>: a customer rates an order with one tap (src/ratings.js) */
 .rate-stars { display: flex; justify-content: space-between; gap: var(--sp-1); max-width: 380px; margin: 0 0 var(--sp-3); }
 .rate-stars button { flex: 1; min-width: 48px; min-height: 60px; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--ink-4); font-size: 44px; line-height: 1; cursor: pointer; }

@@ -593,7 +593,6 @@ for (const [k, v] of Object.entries({
   'This level is still being sent': 'ما زال هذا المستوى قيد الإرسال',
   // one-tap ratings (Marketing → Ratings)
   'Ratings': 'التقييمات',
-  'Rating': 'التقييم',
   'Customer rating': 'تقييم العملاء',
   'Customer rating is the average of 5 stars, with the number of ratings. It takes no points by itself: a rating of 3 stars or less opens a complaint.': 'تقييم العملاء هو المتوسط من 5 نجوم، ومعه عدد التقييمات. لا يخصم نقاطًا بنفسه: التقييم من 3 نجوم أو أقل يفتح شكوى.',
   'The day after an order a few customers are asked on WhatsApp how it was. One tap is enough. 3 stars or less opens a complaint with the order on it.': 'في اليوم التالي للطلب يُسأل بعض العملاء على واتساب عن رأيهم. ضغطة واحدة تكفي. التقييم من 3 نجوم أو أقل يفتح شكوى وعليها رقم الطلب.',

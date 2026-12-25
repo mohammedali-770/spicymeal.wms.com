@@ -60,6 +60,7 @@ const LY = require('./lwsync');
 const LD = require('./lwdays');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
+const MENUPROFIT = require('./menuprofit');
 const SIA = require('./sialerts');
 const CC = require('./cashcollect');
 const CRM = require('./crmcampaigns');
@@ -73,6 +74,7 @@ const IG = require('./instagram');
 const CP = require('./complaints');
 const RATE = require('./ratings');
 const MR = require('./mktresults');
+const LK = require('./links');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
@@ -893,6 +895,7 @@ route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
 route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
 route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
 route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
+route('GET', '/api/si/menu-profit', SI_SEE, siQ(MENUPROFIT.menuProfit));
 route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
 route('GET', '/api/si/losses', SI_SEE, siQ(SIM.losses));
 route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
@@ -1013,6 +1016,13 @@ route('GET', '/api/marketing/offers', IGR, ({ db, user }) => MR.listOffers(db, u
 route('POST', '/api/marketing/offers', IGR, ({ db, user, body }) => MR.saveOffer(db, user, null, body));
 route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => MR.saveOffer(db, user, params.id, body));
 route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
+// short links, QR codes and the link page (src/links.js). LINKS_URL: a shorter address for them, when there is one
+const linksBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/+$/, '') : publicBase(req));
+route('GET', '/api/marketing/links', IGR, ({ db, user, req }) => LK.list(db, user, linksBase(req)));
+route('POST', '/api/marketing/links', IGR, ({ db, user, body }) => LK.save(db, user, null, body));
+route('PUT', '/api/marketing/links/:id', IGR, ({ db, user, params, body }) => LK.save(db, user, params.id, body));
+route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.days(db, user, params.id));
+route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
@@ -1584,6 +1594,16 @@ function createServer({ dbFile, timers = true }) {
       if (info) {
         try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
         catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      }
+      // short links and the link page (src/links.js), opened by anyone
+      const short = /^\/go\/([A-Za-z0-9-]{1,40})\/?$/.exec(url.pathname);
+      if (short || /^\/links\/?$/.test(url.pathname)) {
+        try {
+          const visit = { scan: url.searchParams.has('q'), agent: String(req.headers['user-agent'] || ''), head: req.method === 'HEAD' };
+          const out = short ? LK.go(db, short[1], visit) : LK.page(db, visit);
+          res.writeHead(out.status, out.location ? { Location: out.location, 'Cache-Control': 'no-store' } : { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end(visit.head || out.location ? undefined : out.html);
+        } catch (e) { console.error('Short link failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
       }
       try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }

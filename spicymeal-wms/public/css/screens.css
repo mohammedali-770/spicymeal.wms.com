@@ -518,6 +518,8 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .si-heat td[style] { background: rgba(212, 175, 55, calc(var(--a) * .75)); }
 .si-heat th:first-child { white-space: nowrap; text-align: start; }
 .si-heat td, .si-heat th { padding: 4px 6px; font-size: var(--t-xs); }
+.si-map td { vertical-align: top; width: 45%; }
+.si-map ul { margin: 6px 0 0; padding-inline-start: 20px; line-height: 1.6; }
 .si-heat caption { text-align: start; font-weight: 600; padding-bottom: 6px; }
 .si-bsel { position: relative; }
 .si-bsel summary { list-style: none; cursor: pointer; display: flex; align-items: center; }
@@ -663,5 +665,10 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .so-mode > span { display: flex; flex-direction: column; gap: 2px; }
 .so-mode input { margin-top: 4px; }
+/* Marketing, short links (public/instagram.js) */
+.lk-to { display: inline-block; max-width: 200px; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lk-qr img { width: 100%; max-width: 280px; border-radius: var(--r-sm); image-rendering: pixelated; }
+.lk-qr b { overflow-wrap: anywhere; }
 /* a rating of 1 to 5 (Marketing → Ratings) */
 .stars { color: var(--gold); white-space: nowrap; }

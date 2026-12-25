@@ -316,4 +316,5 @@ export function MktWeek() {
 }
 
 export const openAccount = (url: string) => { void Linking.openURL(url); };
+export const goLink = (id?: number) => router.push(id ? { pathname: '/mkt/link', params: { id: String(id) } } : '/mkt/link');
 export const goOffer = (id?: number) => router.push(id ? { pathname: '/mkt/offer', params: { id: String(id) } } : '/mkt/offer');
