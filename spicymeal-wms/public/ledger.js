@@ -37,10 +37,10 @@ function sourceLink(e) {
   const [k, a] = String(e.source || '').split(':');
   return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, ROS: `#/due-payments/${a}`, RPO: `#/recurring/${a}`, RPS: `#/recurring/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
     CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', CF: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
-    GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' })[k] || '';
+    GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', BTL: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' })[k] || '';
 }
 const SOURCE_LABEL = { SOI: 'Supplier opening balance', SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
-  BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROS: 'Month of a bill paid ahead', RPO: 'Paid before the books started', RPS: 'Month of a bill paid ahead', ROP: 'Recurring payment', ROPX: 'Payment reversed',
+  BW: 'Branch waste', BT: 'Branch transfer', BTL: 'Stock lost between branches', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROS: 'Month of a bill paid ahead', RPO: 'Paid before the books started', RPS: 'Month of a bill paid ahead', ROP: 'Recurring payment', ROPX: 'Payment reversed',
   BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', CF: 'Money paid back to a customer', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid' };
 const sourceLabel = (e) => (e.journal_id || e.kind !== 'AUTO' ? GL_KIND_LABEL[e.kind] : SOURCE_LABEL[String(e.source || '').split(':')[0]] || 'Automatic');
 
@@ -134,7 +134,7 @@ async function ProfitLoss(main, _p, q) {
     return `<tr class="sec"><td colspan="${n + 2}"><b>${s.label}</b></td></tr>${s.rows.map((x) => `<tr><td style="padding-inline-start:22px">${accLink(x, from, to)}</td>${x.values.map((v, i) => `<td class="num">${amtOrBlank(v)}</td>${sh(v, i)}`).join('')}${n === 2 && single ? `<td class="num">${amtOrBlank(x.values[0] - x.values[1])}</td>` : ''}</tr>`).join('')}
       <tr class="sub"><td><span>Total ${s.label.toLowerCase()}</span></td>${s.totals.map((v, i) => `<td class="num">${amt(v)}</td>${sh(v, i)}`).join('')}${n === 2 && single ? `<td class="num">${amt(s.totals[0] - s.totals[1])}</td>` : ''}</tr>`;
   }).join('');
-  main.innerHTML = head('Profit & Loss', `<span data-noi18n>${fmtDate(from)} – ${fmtDate(to)}</span>`, refreshBtn() + exportBtns()) + `<div class="stack">
+  main.innerHTML = head('Profit & Loss', `<span data-noi18n>${fmtDate(from)} – ${fmtDate(to)}</span>`, refreshBtn() + mailButton('profit-loss') + exportBtns()) + `<div class="stack">
     ${filterForm('plf', `${periodFields(q, from, to)}
       <label class="f">Show<select class="input" name="by">${opt('', tr('One column'), q.by)}${opt('month', tr('Month by month'), q.by)}${opt('branch', tr('Branch by branch'), q.by)}</select></label>
       <label class="f">Compare with<select class="input" name="compare">${opt('', tr('Nothing'), q.compare)}${opt('previous', tr('The period before'), q.compare)}${opt('last_year', tr('The same period last year'), q.compare)}</select></label>

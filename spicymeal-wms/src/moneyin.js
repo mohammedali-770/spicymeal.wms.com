@@ -32,7 +32,12 @@ const SHOWN = 300;
 
 // ───────────────────────── whose money a bank line is ─────────────────────────
 // Words that usually say whose money it is. They only make a suggestion: what our bank really writes has to be confirmed by a person.
-const HINTS = { MOYASAR: ['moyasar', 'ميسر'], LOCATE: ['locate', 'لوكيت'], HALA: ['hala', 'هلا'], ANB: ['pos', 'mada', 'نقاط البيع', 'مدى'], CASH: ['cash deposit', 'cdm', 'ايداع نقدي'] };
+const HINTS = { MOYASAR: ['moyasar', 'ميسر'], LOCATE: ['locate', 'لوكيت', 'تحديد لنقل الطرود'], HALA: ['hala', 'هلا'], ANB: ['pos', 'mada', 'نقاط البيع', 'مدى'], CASH: ['cash deposit', 'cdm', 'ايداع نقدي'] };
+// How ANB itself writes its card machine lines, seen on real statements (December 2026): the money of each settlement as
+// "POS MD_<n>_SPICY MEAL <merchant>_<machine>_<ddmmyy> Mada_…", its fee as "POS MD_MR_FEE_<n> …" and the VAT on the fee as
+// "POS MD_VAT_<n> …". Such lines are placed by themselves; a person's own words or a line placed by hand still go first.
+const BANK_WORDS = [{ words: 'POS MD_MR_FEE', direction: 'DEBIT', channel: 'ANB' }, { words: 'POS MD_VAT', direction: 'DEBIT', channel: 'ANB' }, { words: 'POS MD', direction: 'CREDIT', channel: 'ANB' }]
+  .map((w) => ({ ...w, text: normText(w.words) }));
 const has = (text, words) => ` ${text} `.includes(` ${words} `);
 function hint(text) {
   for (const [channel, list] of Object.entries(HINTS)) for (const w of list) if (has(text, normText(w))) return { channel, words: w };
@@ -44,14 +49,14 @@ const rulesOf = (db) => db.prepare('SELECT r.*, u.name AS by_name FROM mr_rules 
 /** The statement's lines from a day on, each with its channel: placed by hand, else by the longest rule that fits. Money matched to a customer is left out. */
 function bankLines(db, from, rules) {
   const ready = rules.map((r) => ({ ...r, text: normText(r.words) })).sort((a, b) => b.text.length - a.text.length);
-  const debits = rules.some((r) => r.direction === 'DEBIT');
   return db.prepare(`SELECT l.id, l.code, l.account_id, a.name AS account_name, l.txn_date, l.description, l.beneficiary, l.reference, l.amount_h, l.direction, m.channel AS placed
     FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id LEFT JOIN mr_lines m ON m.line_id=l.id
-    WHERE l.void_at IS NULL AND l.txn_date>=? ${debits ? '' : "AND l.direction='CREDIT'"}
+    WHERE l.void_at IS NULL AND l.txn_date>=?
       AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED') ORDER BY l.txn_date, l.id`).all(from).map((l) => {
     const text = textOf(l), rule = l.placed ? null : ready.find((r) => r.direction === l.direction && has(text, r.text)) || null;
-    const channel = l.placed || rule?.channel || null;
-    return { ...l, channel, rule_id: rule?.id ?? null, hint: channel || l.direction === 'DEBIT' ? null : hint(text), payout: null };
+    const bank = l.placed || rule ? null : BANK_WORDS.find((r) => r.direction === l.direction && has(text, r.text)) || null;
+    const channel = l.placed || rule?.channel || bank?.channel || null;
+    return { ...l, channel, rule_id: rule?.id ?? null, bank: !!bank, hint: channel || l.direction === 'DEBIT' ? null : hint(text), payout: null };
   });
 }
 
@@ -152,9 +157,11 @@ function view(db, user, q = {}) {
   const settled = new Map(db.prepare('SELECT business_date AS d, SUM(b_net_h) AS h FROM card_settlements WHERE business_date BETWEEN ? AND ? GROUP BY business_date').all(from, to).map((r) => [r.d, r.h]));
   const own = lines.filter((l) => l.channel === 'ANB' && l.txn_date > from && l.txn_date <= addDays(to, 1));
   const rate = meta(db, 'mr.anb_fee_bp'), fee_bp = rate ? Number(rate) : null, anb = cards.get('ANB');
-  const taken_h = sum(own.filter((l) => l.direction === 'DEBIT'), 'amount_h'), anbFee = anb && fee_bp !== null ? Math.round((anb.net_h * fee_bp) / 10000) : null;
+  // the fee: from the rate when it is known, else the fee lines the bank took (then "should arrive" and "reached" are both after the fee)
+  const taken_h = sum(own.filter((l) => l.direction === 'DEBIT'), 'amount_h'), credits_h = sum(own.filter((l) => l.direction === 'CREDIT'), 'amount_h');
+  const anbFee = anb && fee_bp !== null ? Math.round((anb.net_h * fee_bp) / 10000) : anb && taken_h ? taken_h : null;
   const rows = [row('ANB', { tills_h: t.MACHINES, sold_h: anb?.net_h ?? null, fees_h: anbFee, expected_h: anb ? anb.net_h - (anbFee || 0) : null,
-    banked_h: own.length ? sum(own.filter((l) => l.direction === 'CREDIT'), 'amount_h') - taken_h : null, up_to: files.get('ANB') || null, taken_h, fee_bp,
+    banked_h: own.length ? credits_h - (fee_bp !== null ? taken_h : 0) : null, up_to: files.get('ANB') || null, taken_h, fee_bp,
     against: files.has('ANB') ? against(t, 'MACHINES', settled, starts[starts.length - 1], stops[0]) : null })];
 
   const hala = cards.get('HALA'), hSent = sent.filter((p) => p.channel === 'HALA' && p.day >= from && p.day <= to);
@@ -194,7 +201,7 @@ function view(db, user, q = {}) {
 
   const known = rows.filter((r) => r.expected_h !== null), totals = Object.fromEntries(['sold_h', 'fees_h', 'expected_h', 'banked_h', 'left_h'].map((k) => [k, sum(known, k)]));
   const show = (l) => ({ id: l.id, code: l.code, txn_date: l.txn_date, account_name: l.account_name, description: l.description, reference: l.reference, amount_h: l.amount_h, direction: l.direction, channel: l.payout?.channel || l.channel,
-    by: l.payout ? 'TRANSFER' : l.placed ? 'HAND' : l.rule_id ? 'WORDS' : null, hint: l.hint });
+    by: l.payout ? 'TRANSFER' : l.placed ? 'HAND' : l.rule_id ? 'WORDS' : l.bank ? 'BANK' : null, hint: l.hint });
   const here = lines.filter((l) => l.txn_date >= from && l.txn_date <= addDays(to, 1)), open = here.filter((l) => l.direction === 'CREDIT' && !l.payout && !l.channel), placed = here.filter((l) => l.payout || l.channel);
   return { month, from, to, rows, totals, tills: { n: t.closings, first: t.first, last: t.last }, statements,
     transfers: sent.filter(inMonth).map(({ line, ...p }) => ({ channel: p.channel, day: p.day, period: p.period || null, branch_name: p.branch_name || null, invoice_id: p.invoice_id || null, amount_h: p.amount_h, ref: p.ref, state: p.state, bank: line ? { date: line.txn_date, account: line.account_name, code: line.code } : null }))
@@ -233,7 +240,7 @@ function placeLine(db, user, lineId, body = {}) {
       if (!has(textOf(l), w.text)) throw bad('These words are not in this bank line');
       addRule(db, user, w, channel, 'CREDIT');
     }
-    // a longer rule can still say something else about this line
+    // a longer rule, or the bank's own wording, can still say something else about this line
     if (bankLines(db, l.txn_date, rulesOf(db)).find((x) => x.id === l.id)?.channel === channel) return { ok: true };
     db.prepare('INSERT INTO mr_lines (line_id, channel, set_by, set_at) VALUES (?,?,?,?)').run(l.id, channel, user.id, now());
     audit(db, user, 'MONEY_LINE', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)}, ${l.txn_date}) placed at ${NAMES[channel]}`);

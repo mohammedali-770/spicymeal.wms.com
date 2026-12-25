@@ -50,7 +50,7 @@ export default function NewRequest() {
     const m = new Map<string, number>();
     for (const x of open.data?.rec ?? []) m.set(`r${x.id}`, x.total_h ?? 0);
     for (const j of open.data?.jobs ?? []) m.set(`j${j.id}`, j.cost_h ?? 0);
-    for (const o of open.data?.old ?? []) m.set(`o${o.id}`, o.amount_h);
+    for (const o of open.data?.old ?? []) m.set(`o${o.id}`, o.left_h ?? o.amount_h);
     return m;
   }, [open.data]);
   // goods returned come off the invoices; a return without a known price is credited on the website, where its amount is typed
@@ -118,10 +118,10 @@ export default function NewRequest() {
                 {open.data.old.length ? (
                   <Card title={t('Owed from before the books started')}>
                     {open.data.old.map((o) => tick(`o${o.id}`, true, <>
-                      <View style={os.row}><T weight="600" style={{ flex: 1 }}>{o.invoice_no}</T><T weight="700">{sar(o.amount_h)}</T></View>
+                      <View style={os.row}><T weight="600" style={{ flex: 1 }}>{o.invoice_no}</T><T weight="700">{sar(o.left_h ?? o.amount_h)}</T></View>
                       <T size="xs" muted>{fmtDate(o.invoice_date)}{o.due_date ? ` · ${t('Due')} ${fmtDate(o.due_date)}` : ''}</T>
                     </>))}
-                    <T size="xs" muted style={{ marginTop: space.sm }}>{t('These amounts already include VAT, so no VAT is added to them.')}</T>
+                    <T size="xs" muted style={{ marginTop: space.sm }}>{t('These amounts already include VAT, so no VAT is added to them.')} {t('To pay part of an invoice, make the request on the website.')}</T>
                   </Card>
                 ) : null}
                 {open.data.assets.length ? (
