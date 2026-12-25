@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { campaignNow, crmCanNumbers, crmNum, crmPct, crmRoute, crmSar, fileNameOf, levelActions, liftText, optOutLines, verdictText } from '../src/lib/crm-core.ts';
+import { campaignNow, crmCanNumbers, crmNum, crmPct, crmRoute, crmSar, crmSay, fileNameOf, levelActions, liftText, optOutLines, sentDay, verdictText } from '../src/lib/crm-core.ts';
 
 test('crm: website links open the native screens for the right roles', () => {
   assert.deepEqual(crmRoute('#/customers?tab=campaigns', 'CFO'), { pathname: '/crm', params: { tab: 'campaigns' } });
@@ -21,6 +21,19 @@ test('crm: only the administrator and marketing get numbers and files', () => {
   assert.deepEqual(levelActions({ status: 'sent', released_at: 'x' }, false), ['measure']);
   assert.deepEqual(levelActions({ status: 'measured', released_at: 'x' }, true), ['again', 'measure', 'decide']);
   assert.deepEqual(levelActions({ status: 'waiting' }, true), []);
+  // sent from the ERP: Send first, the file stays possible; while it goes out only stopping, pausing or going on
+  assert.deepEqual(levelActions({ status: 'next' }, true, true), ['file', 'send']);
+  assert.deepEqual(levelActions({ status: 'next' }, false, true), []);
+  assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'sending' } }, true, true), ['stop', 'pause']);
+  assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'paused' } }, true, true), ['stop', 'continue']);
+  assert.deepEqual(levelActions({ status: 'sending', released_at: 'x', send: { state: 'sending' } }, false, true), []);
+  assert.deepEqual(levelActions({ status: 'sent', released_at: 'x', send: { state: 'done' } }, true, true), ['measure']);
+  const send = { state: 'sending' as const, pause_reason: null, next_day: null, full: false, waiting: 5, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, skipped: 0, reasons: [] };
+  assert.equal(sentDay({ send_day: '2026-12-25', send }), null);
+  assert.equal(sentDay({ send_day: '2026-12-25', send: { ...send, sent: 1 } }), '2026-12-25');
+  assert.equal(sentDay({ send_day: '2026-12-25' }), '2026-12-25');
+  assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 2, status: 'sending', sending: 'paused' }] }), ['Level {n}: {s}', { n: 2, s: 'Sending paused' }]);
+  assert.equal(crmSay((x) => x.toUpperCase(), 'The test did not go out. WhatsApp answered: no such name'), 'THE TEST DID NOT GO OUT. WHATSAPP ANSWERED: no such name');
 });
 
 test('crm: figures, campaign state and results read like the website', () => {
@@ -30,6 +43,7 @@ test('crm: figures, campaign state and results read like the website', () => {
   assert.equal(crmSar(-3), '-3.00');
   assert.equal(crmPct(12.345), '12.3%');
   assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'done' }, { level: 2, status: 'file_ready' }] }), ['Level {n}: {s}', { n: 2, s: 'File ready' }]);
+  assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'sending' }] }), ['Level {n}: {s}', { n: 1, s: 'Being sent' }]);
   assert.deepEqual(campaignNow({ status: 'active', levels: [{ level: 1, status: 'done' }] }), ['All levels done']);
   assert.deepEqual(campaignNow({ status: 'replaced', levels: [] }), ['Replaced by a newer version']);
   assert.equal(liftText({ lift: 2.04, low: -0.5, high: 4.6 } as never), '+2.0 (-0.5 … 4.6)');

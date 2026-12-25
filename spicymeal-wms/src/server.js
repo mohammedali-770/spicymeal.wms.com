@@ -64,6 +64,7 @@ const MENUPROFIT = require('./menuprofit');
 const SIA = require('./sialerts');
 const CC = require('./cashcollect');
 const CRM = require('./crmcampaigns');
+const CRMSEND = require('./crmsend');
 const CRMV = require('./crmview');
 const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
@@ -942,10 +943,15 @@ route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.custome
 route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
 route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
 route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOuts(db, user, crmKeys(), body), { maxBody: 2e6 });
+route('PUT', '/api/crm/sending', [ADM], ({ db, user, body }) => CRMSEND.saveSettings(db, user, body));
 route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
 route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
 route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
 route('PUT', '/api/crm/campaigns/:id/code', CRM_NUM, ({ db, user, params, body }) => CRM.setCode(db, user, { ...body, ...params }));
+route('PUT', '/api/crm/campaigns/:id/message', CRM_NUM, ({ db, user, params, body }) => CRMSEND.saveMessage(db, user, { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/test', CRM_NUM, ({ db, user, params }) => CRMSEND.sendTest(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/send', CRM_NUM, ({ db, user, params }) => CRMSEND.start(db, user, crmKeys(), params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/sending', CRM_NUM, ({ db, user, params, body }) => CRMSEND.control(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
@@ -1473,6 +1479,8 @@ function createServer({ dbFile, timers = true }) {
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
+    // campaign levels a person pressed Send for: the next customers in line
+    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { console.error('Campaign sending failed:', e.code || e.message); }
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
     const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));

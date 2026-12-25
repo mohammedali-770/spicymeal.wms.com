@@ -86,7 +86,7 @@ CREATE INDEX IF NOT EXISTS ix_crmm_level ON crm_members(campaign_id, level);
 CREATE TABLE IF NOT EXISTS crm_levels (
   campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
   level INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'waiting',        -- waiting | next | file_ready | sent | measured | done | stopped
+  status TEXT NOT NULL DEFAULT 'waiting',        -- waiting | next | file_ready | sending | sent | measured | done | stopped
   drawn INTEGER NOT NULL,                        -- members drawn into the level when the campaign was built
   file_rows INTEGER,                             -- rows in the released file
   dropped TEXT,                                  -- JSON counts: ordered since, opted out, shared, already released
@@ -106,11 +106,45 @@ CREATE TABLE IF NOT EXISTS crm_released (        -- every number put in a releas
   PRIMARY KEY (phone_hash, campaign_id)
 );
 CREATE INDEX IF NOT EXISTS ix_crmr_phone ON crm_released(phone_hash);
+CREATE TABLE IF NOT EXISTS crm_messages (        -- the Meta template a campaign is sent with from the ERP (crmsend.js)
+  campaign_id INTEGER PRIMARY KEY REFERENCES crm_campaigns(id),
+  template TEXT NOT NULL,
+  lang TEXT NOT NULL,                            -- ar | en | en_US
+  tested_at TEXT,                                -- a test with exactly this template reached WhatsApp
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS crm_level_sends (     -- a level sent by the ERP itself
+  campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
+  level INTEGER NOT NULL,
+  state TEXT NOT NULL,                           -- sending | paused | done
+  pause_reason TEXT,                             -- NULL when a person paused it
+  template TEXT NOT NULL, lang TEXT NOT NULL,
+  words_day TEXT,                                -- the last send day the offer's date in the messages was worked out for
+  started_by INTEGER REFERENCES users(id), started_at TEXT NOT NULL, finished_at TEXT,
+  PRIMARY KEY (campaign_id, level)
+);
+CREATE TABLE IF NOT EXISTS crm_sends (           -- one message to one customer (by customer key, never the number)
+  id INTEGER PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
+  level INTEGER NOT NULL,
+  phone_hash TEXT NOT NULL,
+  vars TEXT NOT NULL DEFAULT '[]',               -- JSON: the words filled into the template
+  status TEXT NOT NULL DEFAULT 'QUEUED',         -- QUEUED | SENDING | SENT | FAILED | SKIPPED
+  reason TEXT,                                   -- why it failed or was left out (crmsend.REASONS)
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, tried_at TEXT,
+  claim TEXT,                                    -- the run that took it; 'out' from the moment it is handed to WhatsApp
+  wamid TEXT, delivery TEXT,                     -- Meta's message id, and sent | delivered | read | failed
+  created_at TEXT NOT NULL, sent_at TEXT, replied_at TEXT,
+  UNIQUE (campaign_id, level, phone_hash)
+);
+CREATE INDEX IF NOT EXISTS ix_crmsend_line ON crm_sends(status, id);
+CREATE INDEX IF NOT EXISTS ix_crmsend_wamid ON crm_sends(wamid);
+CREATE INDEX IF NOT EXISTS ix_crmsend_tried ON crm_sends(tried_at);
 CREATE TABLE IF NOT EXISTS crm_access (          -- every reveal, file download and opt-out entry (who, what, how many; never the number)
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,
   user_id INTEGER REFERENCES users(id),
-  action TEXT NOT NULL,                          -- reveal | download | optout
+  action TEXT NOT NULL,                          -- reveal | download | send | optout
   campaign_id INTEGER, level INTEGER,
   phone_hash TEXT, rows INTEGER
 );

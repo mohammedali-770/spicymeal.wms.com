@@ -22,7 +22,7 @@ Each person has their own login and sees only the applications and screens their
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
 | Technician | Sees and finishes their own jobs |
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
-| Marketing | Builds WhatsApp campaign lists, downloads one level's contact file at a time, enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
+| Marketing | Builds WhatsApp campaign lists, sends one level at a time (from the ERP or as a file), enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
@@ -333,11 +333,22 @@ Each person has their own login and sees only the applications and screens their
   into 10 equal levels (Campaign 4: 500 and the rest; Al-Zuhur: one list). Building again makes a new version.
 - **One level at a time.** Getting a level's file checks it again: people who ordered since, opted out, are in
   another released file or are shared numbers are left out; a number twice stops the release. The file is Excel
-  (.xlsx) with the phone column as text (9665XXXXXXXX) and the message variables. Nothing is sent by the system:
-  the owner sends the file from LazyWait.
+  (.xlsx) with the phone column as text (9665XXXXXXXX) and the message variables, to be sent from LazyWait. It stays
+  possible next to sending from the ERP.
+- **Sending from the ERP.** The administrator switches it on in the Campaigns tab after confirming that the customers agreed to receive
+  offers, and sets the most messages in 24 hours and the sending hours (12:00 to 21:00 at first). Each campaign has its approved
+  WhatsApp template (name, language, words), and nothing can be sent before the person sent themselves a test. Then marketing
+  or the administrator presses **Send** on a level: the people are checked again as for the file, and the messages go out
+  minute by minute inside the hours and the limit, each person once. A level can be paused, continued or stopped; people not reached
+  when it is stopped can be in another campaign later. When WhatsApp refuses everybody (template, payment, number blocked or key), the level
+  pauses by itself and the screen says what to do. After a refused template the campaign can get another one (same language), which is tested again
+  before the level continues. An answer that never came counts as not sent and is not tried again, so nobody gets it twice.
+- **What happened to each send.** In line, sent, delivered, read, answered and not sent, with the reasons (no WhatsApp on the number, held
+  back by WhatsApp, offers switched off, and so on). Counts only; the CFO sees the same. A customer who writes only "stop" (Arabic or English), or
+  switches offers off in WhatsApp, is opted out for good. Code `src/crmsend.js`; tables `crm_messages`, `crm_level_sends`, `crm_sends`.
 - **Results after 14 days.** Who came back among the people messaged, against the same campaign's people not
   messaged yet, with the difference and its range, spend incl. VAT and revenue before VAT. Then: run the next level,
-  change one thing, or stop. Levels go out in order: the next one opens after the decision on the one before. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
+  change one thing, or stop. When a level took several days to send, the 14 days are counted for the last person too. Levels go out in order: the next one opens after the decision on the one before. If the LazyWait campaign is named with the level's code (SM-C3-L02), its send day and
   delivery counts are filled in by themselves, for the version of the campaign that was live on that day.
 - **Change the code.** When the discount code made in LazyWait is different from the ready-made one, it can be changed on
   the campaign; files made from then on carry the new code.
