@@ -280,8 +280,8 @@ function overtimeOf(db, sid, from, to, bulk = null) {
   if (bulk) return (bulk.overtime.get(sid) || []).filter((d) => d.day >= from && d.day <= to);
   return db.prepare("SELECT data FROM hr_requests WHERE kind='OVERTIME' AND staff_id=? AND status='APPROVED'").all(sid).map((r) => J(r.data, {})).filter((d) => d.day >= from && d.day <= to);
 }
-function monthView(db, sid, month, bulk = null) {
-  const from = monthStart(month), to = monthEnd(month);
+function monthView(db, sid, month, bulk = null, until = null) {
+  const from = monthStart(month), end = monthEnd(month), to = until && until < end ? until : end;
   const pre = bulk ? preOf(bulk, sid) : { settings: H.settings(db), punches: punchesOf(db, sid, from, to), leaves: leavesOf(db, sid, from, to),
     holidays: new Map(db.prepare('SELECT day, name FROM hr_holidays WHERE day>=? AND day<=?').all(from, to).map((h) => [h.day, h.name])), cache: {} };
   const t = today();

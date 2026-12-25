@@ -221,15 +221,17 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   only: the switches, model, monthly cap, this month's cost and the last calls; the API key is a server setting, never typed here).
 - **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
   `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
-  release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
+  choose the WhatsApp template, test it, send a level, pause, continue or stop it; or release and download its Excel file to the share
+  sheet and mark it as sent; measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
-  files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+  files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The administrator switches sending from the ERP on or off here too.
+  The come-back messages (`components/CrmBack.tsx`) are written, tested, switched on (administrator) and off here as well.
 - **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
   the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
-- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
-  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
+- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`, `components/MktRatings.tsx`): the website's ten
+  tabs (overview, post plan, comments, all complaints, ratings, weekly check, branches post, offer check, links, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
-  from the app. Offers are recorded on `/mkt/offer`.
+  from the app. Offers are recorded on `/mkt/offer`, short links on `/mkt/link` (their QR code is shared as a picture).
 - **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
   one playlist for many screens, a time slot or closed hours (`/msc/assign`), playlists in order (`/msc/playlist`), and

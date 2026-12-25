@@ -1,17 +1,19 @@
 // Head office and warehouse "Branch Stock" (the website's #/branch-stock): what branches waste (by branch, reason,
-// item, every entry with photos), what a branch used between its last two counts, and transfers between branches.
-import { useQuery } from '@tanstack/react-query';
+// item, every entry with photos), what a branch used between its last two counts, and transfers and stock requests
+// between branches (the administrator and the CFO approve the requests here).
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { Choose } from '@/components/Choose';
+import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
-import { DateRange, GroupCard, Photos, TransferCard, UsageCard } from '@/components/StockUi';
-import { Card, Loading, Screen, T, TopBar } from '@/components/ui';
+import { DateRange, GroupCard, Photos, RequestCard, TransferCard, UsageCard } from '@/components/StockUi';
+import { Button, Card, Loading, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
-import { monthStart, sar, WASTE_REASON, type Group, type Transfer, type Usage, type WasteRow } from '@/lib/stock-core';
+import { monthStart, sar, WASTE_REASON, type Group, type StockRequest, type Transfer, type Usage, type WasteRow } from '@/lib/stock-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -87,12 +89,62 @@ function UsageTab({ branch: start }: { branch?: string }) {
 }
 
 function Transfers() {
-  const { t } = useSession();
+  const { t, user } = useSession();
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: ['transfers'], queryFn: () => api<Transfer[]>('GET', '/api/branch-stock/transfers') });
+  const reqs = useQuery({ queryKey: ['stock-requests'], queryFn: () => api<StockRequest[]>('GET', '/api/branch-stock/requests') });
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
+  const [busy, setBusy] = useState(0);
+  const management = user?.role === 'ADMIN' || user?.role === 'CFO';
+  const waiting = (reqs.data ?? []).filter((r) => r.status === 'WAITING');
+  const refresh = async () => { await qc.invalidateQueries({ queryKey: ['stock-requests'] }); await qc.invalidateQueries({ queryKey: ['transfers'] }); };
+
+  // Management approves: picks the sending branch when the branch only asked for stock, and may approve less.
+  const approve = async (r: StockRequest) => {
+    setBusy(r.id);
+    try {
+      const options = await api<{ id: number; branch_name: string; most: Record<string, number> }[]>('GET', `/api/branch-stock/requests/${r.id}/options`);
+      const first = r.lines[0]?.item_id;
+      setSheet({
+        title: t('Approve this request'), ok: t('Approve'),
+        intro: r.from_branch_id ? `${r.from_name} ${t('asks to send this.')} ${t('Lower a quantity to approve less.')}` : t('Choose the branch that sends it. Beside each branch: the most it can have of the first item asked for.'),
+        fields: [
+          ...(r.from_branch_id ? [] : [{ name: 'from', label: t('Sending branch'), kind: 'choose' as const, required: true, placeholder: t('Select branch'), options: options.map((o) => ({ value: String(o.id), label: o.branch_name, sub: first != null ? `${t('Sender can have')} ${o.most[String(first)] ?? 0}` : undefined })) }]),
+          ...r.lines.map((l) => ({ name: 'q' + l.item_id, label: `${l.item_code} ${l.item_name} · ${t('Asked')} ${l.quantity}`, kind: 'number' as const, value: String(l.quantity) })),
+          { name: 'note', label: t('Note for the branches') },
+        ],
+        save: async (v) => {
+          await api('POST', '/api/branch-stock/requests/' + r.id, { action: 'approve', from_branch_id: r.from_branch_id ?? Number(v.from), note: v.note?.trim() || null, lines: r.lines.map((l) => ({ item_id: l.item_id, quantity: (v['q' + l.item_id] ?? '').trim() === '' ? l.quantity : Number(v['q' + l.item_id]) })) });
+          await refresh();
+        },
+        done: 'Approved — the sending branch is told',
+      });
+    } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(0); }
+  };
+  const refuse = (r: StockRequest) => setSheet({
+    title: t('Refuse this request?'), ok: t('Refuse'), danger: true, fields: [{ name: 'note', label: t('Reason'), kind: 'long', required: true }],
+    save: async (v) => { await api('POST', '/api/branch-stock/requests/' + r.id, { action: 'refuse', note: v.note.trim() }); await refresh(); }, done: 'Request refused',
+  });
   return (
-    <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={color.accent} />}>
-      {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} />
-        : q.data?.length ? q.data.map((x) => <TransferCard key={x.id} x={x} />) : <Empty icon="swap-horizontal" text={t('No transfers yet.')} />}
-    </ScrollView>
+    <>
+      <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} refreshControl={<RefreshControl refreshing={q.isRefetching || reqs.isRefetching} onRefresh={() => { void q.refetch(); void reqs.refetch(); }} tintColor={color.accent} />}>
+        {management && waiting.length ? <T size="md" weight="700">{t('Waiting for approval')}</T> : null}
+        {management ? waiting.map((r) => (
+          <RequestCard key={r.id} r={r}>
+            <View style={os.row}>
+              <Button small kind="plain" label={t('Refuse')} style={{ flex: 1 }} disabled={!!busy} onPress={() => refuse(r)} />
+              <Button small label={t('Approve')} style={{ flex: 1 }} busy={busy === r.id} disabled={!!busy} onPress={() => { void approve(r); }} />
+            </View>
+          </RequestCard>
+        )) : null}
+        <T size="md" weight="700">{t('Transfers')}</T>
+        {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} />
+          : q.data?.length ? q.data.map((x) => <TransferCard key={x.id} x={x} />) : <Empty icon="swap-horizontal" text={t('No transfers yet.')} />}
+        <T size="md" weight="700">{t('Requests')}</T>
+        {reqs.isPending ? <Loading /> : reqs.isError ? <Failed error={reqs.error} retry={() => { void reqs.refetch(); }} />
+          : reqs.data?.length ? reqs.data.map((r) => <RequestCard key={r.id} r={r} />) : <T muted>{t('No requests yet.')}</T>}
+      </ScrollView>
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />
+    </>
   );
 }
