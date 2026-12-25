@@ -720,7 +720,7 @@ const ACTION_NAME = {
   MAINT_DOC_ADDED: 'Maintenance document added', MAINT_DOC_RENEWED: 'Maintenance document renewed', MAINT_DOC_UPDATED: 'Maintenance document changed', MAINT_DONE: 'Maintenance work done',
   MAINT_REJECTED: 'Maintenance request rejected', MAINT_REQUESTED: 'Maintenance requested', MAINT_SCHEDULED: 'Mandatory maintenance job raised',
   MAINT_SCHEDULE_ADDED: 'Maintenance schedule added', MAINT_SCHEDULE_UPDATED: 'Maintenance schedule changed', MAINT_SENT_BACK: 'Maintenance job sent back',
-  MAINT_STARTED: 'Maintenance work started', MAINT_UPDATED: 'Maintenance job changed', ORDER_ACCEPTED: 'Order accepted', ORDER_REJECTED: 'Order rejected',
+  MAINT_STARTED: 'Maintenance work started', MAINT_UPDATED: 'Maintenance job changed', MENU_RECIPE_CHANGED: 'Menu recipe changed', ORDER_ACCEPTED: 'Order accepted', ORDER_REJECTED: 'Order rejected',
   ORDER_REVISED: 'Accepted order changed', PAYMENT_APPROVED: 'Payment approved', PAYMENT_CANCELLED: 'Payment request withdrawn',
   PAYMENT_OWNER_APPROVED: 'Payment approved by the administrator', PAYMENT_PAID: 'Payment made', PAYMENT_REJECTED: 'Payment returned to accounts', PAYMENT_REQUESTED: 'Payment requested',
   PERIOD_LOCKED: 'Month closed', PERIOD_UNLOCKED: 'Month reopened', PERIOD_REOPEN_ASKED: 'CFO asked to reopen a month', PERIOD_REOPEN_REFUSED: 'Reopening a month refused', PERIOD_REOPEN_WITHDRAWN: 'Request to reopen a month withdrawn', RECEIVED_WITHOUT_PO: 'Goods received without a purchase order', PETTY_BOX_CREATED: 'Petty cash box added', PETTY_BOX_UPDATED: 'Petty cash box changed',
@@ -732,6 +732,7 @@ const ACTION_NAME = {
   SETTINGS_CHANGED: 'Settings changed', STOCK_COUNT: 'Stock count', SUPPLIER_ADDED: 'Supplier added', SUPPLIERS_IMPORTED: 'Suppliers uploaded from a file', OPENING_DATE: 'Opening balance date set', OPENING_IMPORTED: 'Opening balances uploaded', OPENING_ADDED: 'Opening invoice added', OPENING_CHANGED: 'Opening invoice changed', OPENING_REMOVED: 'Opening invoice removed', SUPPLIER_RECEIPT: 'Delivery received', SUPPLIER_RETURN: 'Return to supplier',
   SUPPLIER_UPDATED: 'Supplier changed', TASK_CANCELLED: 'Driver task cancelled', TASK_CREATED: 'Driver task assigned', TEAM_ADDED: 'Team added', TEAM_CHANGED: 'Team changed',
   TECHNICIAN_ADDED: 'Technician added', TECHNICIAN_UPDATED: 'Technician changed', USER_ADDED: 'User added', USER_CHANGED: 'User changed', USER_PASSWORD_RESET: 'Temporary password issued',
+  VIEW_AS_STARTED: 'Started viewing as another user', VIEW_AS_ENDED: 'Stopped viewing as another user',
   VAT_CANCELLED: 'VAT return cancelled', VAT_FILED: 'VAT return filed', VAT_PAID: 'VAT paid', VAT_SETTING: 'VAT return period changed', WHATSAPP_SETTINGS: 'WhatsApp settings changed',
   WRITE_OFF: 'Write-off',
 };

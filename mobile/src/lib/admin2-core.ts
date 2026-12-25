@@ -176,7 +176,7 @@ export const ACTION_NAME: Record<string, string> = {
   PO_SENT: 'Purchase order sent to the supplier',
   PRODUCTION: 'Production recorded',
   RECEIPT_PRICED: 'Delivery prices changed',
-  RECIPE_CHANGED: 'Recipe changed',
+  RECIPE_CHANGED: 'Recipe changed', MENU_RECIPE_CHANGED: 'Menu recipe changed',
   RECURRING_ADDED: 'Recurring payment added',
   RECURRING_APPROVED: 'Recurring payment approved',
   RECURRING_CHANGED: 'Recurring payment changed',

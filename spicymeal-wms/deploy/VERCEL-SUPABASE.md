@@ -38,6 +38,9 @@ WhatsApp (optional, for notifications and quotation requests to suppliers): `WHA
 `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. To send quotation requests from separate numbers, add
 `WHATSAPP_PHONE_NUMBER_ID_WAREHOUSE` and/or `WHATSAPP_PHONE_NUMBER_ID_FACTORY` (numbers of the same WhatsApp Business
 account). Then switch each use on under Administration, WhatsApp.
+Campaigns are sent from `WHATSAPP_PHONE_NUMBER_ID_MARKETING` when it is set, otherwise from the company number. A separate number is safer:
+if customers block or report offers, the number that carries staff and supplier messages is not touched. They also need `CRM_PHONE_ENC_KEY`,
+the `/api/cron/minute` job, and the administrator's switch in Customers & Campaigns, Campaigns.
 
 LazyWait needs no environment variable: the administrator presses **Connect LazyWait** in Settings once, and the sign-in is kept
 encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
@@ -45,6 +48,8 @@ Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_
 if LazyWait must send the browser back to an address other than the one the administrator opened.
 `PUBLIC_URL` is also the address the AI gives customers for the public information pages (`/info/...`); without it the AI
 answers from the pages but gives no link.
+`LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
+page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
 
 ## Scheduled jobs
 
@@ -99,6 +104,22 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 4. Set on the ERP server, all sensitive: `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD`, `SMA_ERP_TOTP_SECRET`.
 
 Without these the Spicy Meal App screens stay view only.
+
+## Menu screens file storage
+
+The pictures and videos of the menu screens can be kept in Supabase Storage instead of the database, so the TVs download
+them straight from Supabase and videos pass through neither Postgres nor the Vercel function. Set, on the server only
+(never in code), for Production:
+
+- `MS_STORAGE_URL`: the ERP project's own address, `https://<ref>.supabase.co` (Supabase → Project Settings → Data API).
+- `MS_STORAGE_KEY`: a secret key of that project (Supabase → Project Settings → API keys → secret key, or the legacy
+  `service_role` key). Mark it sensitive.
+- `MS_STORAGE_BUCKET` (optional): the bucket's name; `menu-screens` when left out.
+
+Then deploy. The server makes the bucket itself, private, the first time a file is uploaded; nothing has to be created in
+Supabase by hand. Without the two settings nothing changes: files stay in the `file_store` table. Files uploaded before
+the settings were added stay where they are and keep playing; new uploads go to the storage. If the settings are
+removed later, files kept in the storage cannot be read until they are back.
 
 ## AI (Claude)
 

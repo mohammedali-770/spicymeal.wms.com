@@ -17,6 +17,10 @@ const canSee = (u) => { if (![MGR, ADM].includes(u.role)) throw new AppError(403
 const WA = () => require('./whatsapp');
 const N = () => require('./notify');
 const phoneOf = (v) => N().internal.normPhone(v);
+// The number a supplier is asked on: its WhatsApp number, or else the Saudi mobile Accounts saved for it (05…),
+// since a Saudi mobile is almost always on WhatsApp. A landline or a foreign number is not assumed to be.
+const mobileOf = (phone) => { try { const d = phoneOf(phone); return d && /^9665\d{8}$/.test(d) ? d : null; } catch { return null; } };
+const waOf = (s) => s.whatsapp || mobileOf(s.phone);
 
 // ───────────────────────── who sells what ─────────────────────────
 function listItemSuppliers(db, user) {
@@ -26,13 +30,13 @@ function listItemSuppliers(db, user) {
       (SELECT s.supplier_name FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL JOIN suppliers s ON s.id=r.supplier_id
         WHERE ri.item_id=i.id ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_bought_from
     FROM items i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.active=1 ${mine ? 'AND i.warehouse_id=?' : ''} ORDER BY i.warehouse_id, i.sort_order`).all(...(mine ? [whOf(user)] : []));
-  const links = db.prepare(`SELECT l.item_id, l.supplier_id, l.position, s.supplier_name, s.whatsapp, s.contact_name FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id
+  const links = db.prepare(`SELECT l.item_id, l.supplier_id, l.position, s.supplier_name, s.whatsapp, s.phone, s.contact_name FROM item_suppliers l JOIN suppliers s ON s.id=l.supplier_id
     WHERE s.active=1 ORDER BY l.item_id, l.position, l.supplier_id`).all();
   const by = new Map(items.map((i) => [i.id, i]));
   for (const i of items) i.suppliers = [];
-  for (const l of links) by.get(l.item_id)?.suppliers.push({ supplier_id: l.supplier_id, supplier_name: l.supplier_name, whatsapp: l.whatsapp, contact_name: l.contact_name });
+  for (const l of links) by.get(l.item_id)?.suppliers.push({ supplier_id: l.supplier_id, supplier_name: l.supplier_name, whatsapp: waOf(l), contact_name: l.contact_name });
   const suppliers = db.prepare(`SELECT s.id, s.supplier_name, s.contact_name, s.whatsapp, s.phone, (SELECT COUNT(*) FROM item_suppliers l WHERE l.supplier_id=s.id) AS items
-    FROM suppliers s WHERE s.active=1 ORDER BY s.supplier_name`).all();
+    FROM suppliers s WHERE s.active=1 ORDER BY s.supplier_name`).all().map((s) => ({ ...s, whatsapp: waOf(s) }));
   return { items, suppliers, scores: require('./supplierscore').scoreMap(db, user) };
 }
 
@@ -177,8 +181,9 @@ async function askSuppliers(db, user, { lines, supplier_ids, note, again }, opts
     const source = db.prepare('SELECT id, code, name FROM warehouses WHERE id=?').get(wh);
     const items = new Map(db.prepare(`SELECT id, item_code, item_name, item_name_ar, unit FROM items WHERE id IN (${S.IN(itemIds)})`).all(...itemIds).map((i) => [i.id, i]));
     const plan = sids.map((sid) => {
-      const s = db.prepare('SELECT id, supplier_name, whatsapp FROM suppliers WHERE id=? AND active=1').get(sid);
+      const s = db.prepare('SELECT id, supplier_name, whatsapp, phone FROM suppliers WHERE id=? AND active=1').get(sid);
       if (!s) throw bad('Unknown supplier');
+      s.whatsapp = waOf(s);
       if (!s.whatsapp) throw bad(`Add a WhatsApp number for ${s.supplier_name} first`);
       const sells = new Set(db.prepare('SELECT item_id FROM item_suppliers WHERE supplier_id=?').all(sid).map((r) => r.item_id));
       const mine = itemIds.filter((i) => sells.has(i));
@@ -233,10 +238,11 @@ function listQuotes(db, user, { status } = {}) {
 }
 function getQuote(db, user, quoteId) {
   canSee(user);
-  const q = db.prepare(`SELECT q.*, s.supplier_name, s.contact_name, s.whatsapp, w.code AS source_code, w.name AS source_name, u.name AS created_by_name, po.number AS po_number
+  const q = db.prepare(`SELECT q.*, s.supplier_name, s.contact_name, s.whatsapp, s.phone, w.code AS source_code, w.name AS source_name, u.name AS created_by_name, po.number AS po_number
     FROM quote_requests q JOIN suppliers s ON s.id=q.supplier_id JOIN warehouses w ON w.id=q.warehouse_id JOIN users u ON u.id=q.created_by
     LEFT JOIN purchase_orders po ON po.id=q.po_id WHERE q.id=?`).get(id(quoteId, 'request'));
   if (!q || (user.role === MGR && q.warehouse_id !== whOf(user))) throw notFound('Quotation request not found');
+  q.whatsapp = waOf(q); delete q.phone;
   q.lines = db.prepare(`SELECT x.item_id, i.item_code, i.item_name, i.item_name_ar, i.unit, x.quantity, x.unit_price_h,
       (SELECT ri.unit_cost_h FROM supplier_receipt_items ri JOIN supplier_receipts r ON r.id=ri.receipt_id AND r.cancelled_at IS NULL WHERE ri.item_id=x.item_id AND ri.unit_cost_h IS NOT NULL ORDER BY r.received_date DESC, r.id DESC LIMIT 1) AS last_price_h
     FROM quote_request_items x JOIN items i ON i.id=x.item_id WHERE x.quote_id=? ORDER BY x.id`).all(q.id);

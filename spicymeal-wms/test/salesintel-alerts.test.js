@@ -78,3 +78,28 @@ test('robust z-score: median and MAD with a 5% floor, like the old dashboard', (
   assert.ok(Math.abs(r.z - (-50 / (1.4826 * 5))) < 1e-9);
   assert.equal(A.robust(1, [null, NaN]), null);
 });
+
+test('the serious alerts go to the administrator and the CFO once each morning', () => {
+  const db = fixture();
+  A.run(db, D, { nowIso: '2026-11-30T03:00:00Z', backtest: false });
+  const told = () => db.prepare("SELECT u.role, n.title, n.body, n.link FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.title LIKE 'Serious sales alerts%' ORDER BY u.role").all().map((r) => ({ ...r }));
+  const morning = new Date('2026-11-30T04:30:00Z');   // 07:30 in Riyadh
+  assert.equal(A.tellMorning(db, new Date('2026-11-30T03:30:00Z')), 0, 'not before the hour of the morning summary');
+  assert.equal(A.tellMorning(db, new Date('2026-12-01T04:30:00Z')), 0, 'the alerts of that day are not ready');
+  db.prepare("UPDATE si_alerts SET severity='High' WHERE rule='net_sales'").run();
+  const n = A.tellMorning(db, morning);
+  assert.deepEqual([...new Set(told().map((r) => r.role))], ['ADMIN', 'CFO']); assert.equal(told().length, n);
+  assert.equal(told()[0].title, 'Serious sales alerts for 2026-11-29: 1');
+  assert.match(told()[0].body, /^TEST Branch: sales 68% below normal on 2026-11-29$/);
+  assert.equal(told()[0].link, '#/sales-intel?tab=alerts&severity=High');
+  assert.equal(A.tellMorning(db, new Date('2026-11-30T09:00:00Z')), 0); assert.equal(told().length, n, 'once a day');
+});
+
+test('a morning without an open serious alert sends nothing', () => {
+  const db = fixture();
+  A.run(db, D, { nowIso: '2026-11-30T03:00:00Z', backtest: false });
+  db.prepare("UPDATE si_alerts SET severity='High' WHERE rule='net_sales'").run();
+  A.setTriage(db, A.keyOf('net_sales', B), { status: 'dismissed' }, 'TEST CFO');
+  assert.equal(A.tellMorning(db, new Date('2026-11-30T04:30:00Z')), 0);
+  assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM notifications WHERE title LIKE 'Serious%'").get().n), 0);
+});

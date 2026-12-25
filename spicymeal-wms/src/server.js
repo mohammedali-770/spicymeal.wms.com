@@ -35,6 +35,7 @@ const SPL = require('./supplierload');
 const SUL = require('./setupload');
 const BS = require('./branchstock');
 const FA = require('./factory');
+const MRC = require('./menurecipes');
 const GL = require('./ledger');
 const GR = require('./glreports');
 const PC = require('./pettycash');
@@ -46,8 +47,11 @@ const CO = require('./costing');
 const FIX = require('./corrections');
 const HRC = require('./hr');
 const HT = require('./hrtime');
+const SW = require('./shiftswap');
 const HP = require('./hrpay');
+const HRV = require('./hrreview');
 const HCU = require('./hrcustody');
+const HPU = require('./hrpayload');
 const SL = require('./sales');
 const DT = require('./drivertrack');
 const DC = require('./dtcollect');
@@ -56,15 +60,21 @@ const LY = require('./lwsync');
 const LD = require('./lwdays');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
+const MENUPROFIT = require('./menuprofit');
 const SIA = require('./sialerts');
 const CC = require('./cashcollect');
 const CRM = require('./crmcampaigns');
+const CRMSEND = require('./crmsend');
+const CRMAUTO = require('./crmauto');
 const CRMV = require('./crmview');
 const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
+const CP = require('./complaints');
+const RATE = require('./ratings');
 const MR = require('./mktresults');
+const LK = require('./links');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
@@ -94,6 +104,7 @@ const MFA = require('./mfa');
 const AV = require('./appvis');
 const POSR = require('./posreport');
 const TW = require('./tillwatch');
+const VA = require('./viewas');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -227,7 +238,10 @@ route('POST', '/api/logout', [], ({ db, token, res }) => {
   res.setHeader('Set-Cookie', 'wms_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
-route('GET', '/api/me', [], ({ db, user }) => ({ ...publicUser(db, user), today: S.today() }));
+route('GET', '/api/me', [], ({ db, user, viewed }) => ({ ...publicUser(db, user), ...(viewed ? viewedUser(db, user, viewed) : {}), today: S.today() }));
+// The administrator opens the ERP as another login sees it, without being able to change anything (viewas.js)
+route('POST', '/api/view-as', [ADM], ({ db, user, token, body }) => VA.start(db, user, token, body));
+route('POST', '/api/view-as/stop', [ADM], ({ db, user, token, viewed }) => VA.stop(db, user, token, viewed));
 // An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
 route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
 route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
@@ -410,6 +424,10 @@ const FAC_SEE = [MGR, ACC, CFO, ADM];
 route('GET', '/api/factory/recipes', FAC_SEE, ({ db, user }) => FA.listRecipes(db, user));
 route('PUT', '/api/factory/recipes/:id', [MGR], ({ db, user, params, body }) => FA.saveRecipe(db, user, params.id, body));
 route('GET', '/api/factory/recipes/:id/versions', FAC_SEE, ({ db, user, params }) => FA.recipeVersions(db, user, params.id));
+// Menu recipes: what one portion of each menu item takes from the stock items (the ERP's own; the menu items are the till's)
+route('GET', '/api/menu-recipes', FAC_SEE, ({ db, user }) => MRC.list(db, user));
+route('PUT', '/api/menu-recipes/:id', [ADM, CFO], ({ db, user, params, body }) => MRC.save(db, user, params.id, body));
+route('GET', '/api/menu-recipes/:id/versions', FAC_SEE, ({ db, user, params, query }) => MRC.versions(db, user, params.id, query));
 route('GET', '/api/factory/yield-check', FAC_SEE, ({ db, user, query }) => FA.yieldCheck(db, user, query));
 route('GET', '/api/factory/batches/:id', FAC_SEE, ({ db, user, params }) => FA.getBatch(db, user, params.id));
 route('GET', '/api/factory/plan', [MGR], ({ db, user, query }) => FA.productionPlan(db, user, query));
@@ -516,6 +534,20 @@ route('POST', '/api/finance/requests/:id/reject', [CFO, ADM], ({ db, user, param
 route('POST', '/api/finance/requests/:id/owner-approve', [ADM], ({ db, user, params }) => F.ownerApprove(db, user, params.id));
 route('GET', '/api/dashboard', [ADM, CFO], ({ db, user }) => DB.ownerDashboard(db, user));
 route('GET', '/api/scorecard', [ADM, CFO, ACC], ({ db, user, query }) => DB.branchScorecard(db, user, query));
+// Branch checklists: the office writes the lists and reads the results, the branch fills today's lists.
+const CK = require('./checklists');
+route('GET', '/api/checklists/templates', [ADM, CFO, ACC], ({ db, user }) => CK.listTemplates(db, user));
+route('POST', '/api/checklists/templates', [ADM], ({ db, user, body }) => CK.saveTemplate(db, user, null, body));
+route('PUT', '/api/checklists/templates/:id', [ADM], ({ db, user, params, body }) => CK.saveTemplate(db, user, params.id, body));
+route('GET', '/api/checklists/results', [ADM, CFO, ACC], ({ db, user, query }) => CK.results(db, user, query));
+route('GET', '/api/checklists/runs/:id', [BR, ADM, CFO, ACC], ({ db, user, params }) => CK.runDetail(db, user, params.id));
+route('GET', '/api/checklists/today', [BR], ({ db, user }) => CK.today(db, user));
+route('GET', '/api/checklists/today/:id', [BR], ({ db, user, params }) => CK.getRun(db, user, params.id));
+route('POST', '/api/checklists/today/:id/answer', [BR], ({ db, user, params, body }) => CK.saveAnswer(db, user, params.id, body));
+route('POST', '/api/checklists/today/:id/finish', [BR], ({ db, user, params }) => CK.finish(db, user, params.id));
+route('POST', '/api/checklists/answers/:id/photos', [BR], ({ db, user, params, body }) => CK.addPhoto(db, user, params.id, body), { maxBody: 2.8e6 });
+route('GET', '/api/checklists/photos/:id', [BR, ADM, CFO, ACC], ({ db, user, params }) => CK.getPhoto(db, user, params.id));
+route('DELETE', '/api/checklists/photos/:id', [BR], ({ db, user, params }) => CK.removePhoto(db, user, params.id));
 route('GET', '/api/scan', [BR, MGR, ACC, CFO, ADM, DRV], ({ db, user, query }) => DB.scanLookup(db, user, query));
 route('GET', '/api/admin/payments', [ADM], ({ db }) => PY.paymentSettings(db));
 route('PUT', '/api/admin/payments', [ADM], ({ db, user, body }) => PY.setPaymentSettings(db, user, body));
@@ -869,6 +901,7 @@ route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
 route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
 route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
 route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
+route('GET', '/api/si/menu-profit', SI_SEE, siQ(MENUPROFIT.menuProfit));
 route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
 route('GET', '/api/si/losses', SI_SEE, siQ(SIM.losses));
 route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
@@ -918,10 +951,18 @@ route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.custome
 route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
 route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
 route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOuts(db, user, crmKeys(), body), { maxBody: 2e6 });
+route('PUT', '/api/crm/sending', [ADM], ({ db, user, body }) => CRMSEND.saveSettings(db, user, body));
+route('PUT', '/api/crm/come-back/:key', CRM_NUM, ({ db, user, params, body }) => CRMAUTO.save(db, user, { ...body, ...params }));
+route('POST', '/api/crm/come-back/:key/test', CRM_NUM, ({ db, user, params }) => CRMAUTO.test(db, user, params));
+route('POST', '/api/crm/come-back/:key/switch', CRM_NUM, ({ db, user, params, body }) => CRMAUTO.control(db, user, { ...body, ...params }));
 route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
 route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
 route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
 route('PUT', '/api/crm/campaigns/:id/code', CRM_NUM, ({ db, user, params, body }) => CRM.setCode(db, user, { ...body, ...params }));
+route('PUT', '/api/crm/campaigns/:id/message', CRM_NUM, ({ db, user, params, body }) => CRMSEND.saveMessage(db, user, { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/test', CRM_NUM, ({ db, user, params }) => CRMSEND.sendTest(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/send', CRM_NUM, ({ db, user, params }) => CRMSEND.start(db, user, crmKeys(), params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/sending', CRM_NUM, ({ db, user, params, body }) => CRMSEND.control(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
@@ -955,7 +996,8 @@ route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db
 route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
-route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => IG.listComments(db, user, query));
+// the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
+route('GET', '/api/instagram/comments', IGR, ({ db, user, viewed, query }) => CP.list(db, user, query, { masked: !!viewed }));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
 route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
 route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));
@@ -964,10 +1006,29 @@ route('GET', '/api/instagram/branches', IGR, ({ db, user }) => IG.branchesPost(d
 route('PUT', '/api/instagram/branches/:id', IGR, ({ db, user, params, body }) => IG.saveBranchInfo(db, user, params.id, body));
 route('POST', '/api/instagram/branches/plan', IGR, ({ db, user, body }) => IG.planBranchesPost(db, user, body));
 route('GET', '/api/marketing/complaints', IGR, ({ db, user, query }) => IG.complaintsSummary(db, user, query));
+// Complaint follow-up: owner, deadline, compensation and its cost. The administrator and marketing manage; a branch sees its own.
+// one-tap ratings after an order (src/ratings.js); the page the customer opens is /rate/<token>, below
+route('GET', '/api/ratings', IGR, ({ db, user, query }) => RATE.list(db, user, query));
+route('PUT', '/api/ratings/message', IGR, ({ db, user, body, req }) => RATE.save(db, user, body, publicBase(req)));
+route('POST', '/api/ratings/test', IGR, ({ db, user, req }) => RATE.test(db, user, publicBase(req)));
+route('POST', '/api/ratings/switch', IGR, ({ db, user, body }) => RATE.control(db, user, body));
+route('POST', '/api/ratings/:id/number', IGR, ({ db, user, params }) => RATE.number(db, user, crmKeys(), params.id));
+route('GET', '/api/complaints', [BR], ({ db, user }) => CP.mine(db, user));
+route('GET', '/api/complaints/owners', IGR, ({ db, user }) => CP.owners(db, user));
+route('GET', '/api/complaints/report', IGR, ({ db, user, query }) => CP.report(db, user, query));
+route('PUT', '/api/complaints/:id', IGR, ({ db, user, params, body }) => CP.save(db, user, params.id, body));
+route('POST', '/api/complaints/:id/answer', [BR], ({ db, user, params, body }) => CP.branchNote(db, user, params.id, body));
 route('GET', '/api/marketing/offers', IGR, ({ db, user }) => MR.listOffers(db, user));
 route('POST', '/api/marketing/offers', IGR, ({ db, user, body }) => MR.saveOffer(db, user, null, body));
 route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => MR.saveOffer(db, user, params.id, body));
 route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
+// short links, QR codes and the link page (src/links.js). LINKS_URL: a shorter address for them, when there is one
+const linksBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/+$/, '') : publicBase(req));
+route('GET', '/api/marketing/links', IGR, ({ db, user, req }) => LK.list(db, user, linksBase(req)));
+route('POST', '/api/marketing/links', IGR, ({ db, user, body }) => LK.save(db, user, null, body));
+route('PUT', '/api/marketing/links/:id', IGR, ({ db, user, params, body }) => LK.save(db, user, params.id, body));
+route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.days(db, user, params.id));
+route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
@@ -1128,36 +1189,37 @@ route('GET', '/api/whatsapp/webhook', null, ({ query }) => WA.verifyHook(query))
 route('POST', '/api/whatsapp/webhook', null, ({ db, body, req }) => WA.receiveHook(db, body, req.headers['x-hub-signature-256']), { raw: true, maxBody: 512 * 1024 });
 
 // Schedules (administrator only; checked again inside schedules.js)
-route('GET', '/api/schedules', [ADM], ({ db, user, query }) => SC.listSchedules(db, user, query));
-route('GET', '/api/schedules/build/options', [ADM], ({ db, user, query }) => SB.buildOptions(db, user, query));
-route('POST', '/api/schedules/build', [ADM], ({ db, user, body }) => SB.buildSchedule(db, user, body));
-route('POST', '/api/schedules/:id/start', [ADM], ({ db, user, params }) => SC.startUsing(db, user, params.id));
-route('POST', '/api/schedules/import', [ADM], ({ db, user, body }) => SC.importSchedule(db, user, body), { maxBody: 4 * 1024 * 1024 });
-route('GET', '/api/schedules/:id', [ADM], ({ db, user, params }) => SC.getSchedule(db, user, params.id));
-route('PUT', '/api/schedules/:id', [ADM], ({ db, user, params, body }) => SC.saveSettings(db, user, params.id, body));
-route('GET', '/api/schedules/:id/changes', [ADM], ({ db, user, params }) => SC.listChanges(db, user, params.id));
-route('PUT', '/api/schedules/:id/day', [ADM], ({ db, user, params, body }) => SC.saveDay(db, user, params.id, body));
-route('POST', '/api/schedules/:id/people', [ADM], ({ db, user, params, body }) => SC.addPerson(db, user, params.id, body));
-route('POST', '/api/schedules/:id/people/remove', [ADM], ({ db, user, params, body }) => SC.removePerson(db, user, params.id, body));
-route('POST', '/api/schedules/:id/archive', [ADM], ({ db, user, params, body }) => SC.setArchived(db, user, params.id, body));
+const SCHED = [ADM, 'HR_MANAGER']; // who makes the schedules
+route('GET', '/api/schedules', SCHED, ({ db, user, query }) => SC.listSchedules(db, user, query));
+route('GET', '/api/schedules/build/options', SCHED, ({ db, user, query }) => SB.buildOptions(db, user, query));
+route('POST', '/api/schedules/build', SCHED, ({ db, user, body }) => SB.buildSchedule(db, user, body));
+route('POST', '/api/schedules/:id/start', SCHED, ({ db, user, params }) => SC.startUsing(db, user, params.id));
+route('POST', '/api/schedules/import', SCHED, ({ db, user, body }) => SC.importSchedule(db, user, body), { maxBody: 4 * 1024 * 1024 });
+route('GET', '/api/schedules/:id', SCHED, ({ db, user, params }) => SC.getSchedule(db, user, params.id));
+route('PUT', '/api/schedules/:id', SCHED, ({ db, user, params, body }) => SC.saveSettings(db, user, params.id, body));
+route('GET', '/api/schedules/:id/changes', SCHED, ({ db, user, params }) => SC.listChanges(db, user, params.id));
+route('PUT', '/api/schedules/:id/day', SCHED, ({ db, user, params, body }) => SC.saveDay(db, user, params.id, body));
+route('POST', '/api/schedules/:id/people', SCHED, ({ db, user, params, body }) => SC.addPerson(db, user, params.id, body));
+route('POST', '/api/schedules/:id/people/remove', SCHED, ({ db, user, params, body }) => SC.removePerson(db, user, params.id, body));
+route('POST', '/api/schedules/:id/archive', SCHED, ({ db, user, params, body }) => SC.setArchived(db, user, params.id, body));
 // Staff list (administrator only; the role is checked again inside staff.js)
-route('GET', '/api/staff', [ADM], ({ db, user, query }) => ST.listStaff(db, user, query));
-route('GET', '/api/staff/options', [ADM], ({ db, user }) => ST.staffOptions(db, user));
+route('GET', '/api/staff', SCHED, ({ db, user, query }) => ST.listStaff(db, user, query));
+route('GET', '/api/staff/options', SCHED, ({ db, user }) => ST.staffOptions(db, user));
 route('GET', '/api/staff/imports', [ADM], ({ db, user }) => ST.listImports(db, user));
 route('POST', '/api/staff/import', [ADM], ({ db, user, body }) => ST.importStaff(db, user, body), { maxBody: 2 * 1024 * 1024 });
-route('GET', '/api/staff/check', [ADM], ({ db, user }) => SF.factsCheck(db, user));
-route('GET', '/api/staff/places', [ADM], ({ db, user }) => SF.listPlaces(db, user));
-route('GET', '/api/staff/place', [ADM], ({ db, user, query }) => SF.getPlace(db, user, query.ref));
-route('PUT', '/api/staff/place', [ADM], ({ db, user, query, body }) => SF.savePlace(db, user, query.ref, body));
-route('GET', '/api/staff/rules', [ADM], ({ db, user }) => SF.getRules(db, user));
-route('PUT', '/api/staff/rules', [ADM], ({ db, user, body }) => SF.saveRules(db, user, body));
-route('POST', '/api/staff/questions', [ADM], ({ db, user, body }) => SF.addItem(db, user, body));
-route('POST', '/api/staff/questions/:id', [ADM], ({ db, user, params, body }) => SF.closeItem(db, user, params.id, body));
+route('GET', '/api/staff/check', SCHED, ({ db, user }) => SF.factsCheck(db, user));
+route('GET', '/api/staff/places', SCHED, ({ db, user }) => SF.listPlaces(db, user));
+route('GET', '/api/staff/place', SCHED, ({ db, user, query }) => SF.getPlace(db, user, query.ref));
+route('PUT', '/api/staff/place', SCHED, ({ db, user, query, body }) => SF.savePlace(db, user, query.ref, body));
+route('GET', '/api/staff/rules', SCHED, ({ db, user }) => SF.getRules(db, user));
+route('PUT', '/api/staff/rules', SCHED, ({ db, user, body }) => SF.saveRules(db, user, body));
+route('POST', '/api/staff/questions', SCHED, ({ db, user, body }) => SF.addItem(db, user, body));
+route('POST', '/api/staff/questions/:id', SCHED, ({ db, user, params, body }) => SF.closeItem(db, user, params.id, body));
 route('POST', '/api/staff/facts/import', [ADM], ({ db, user, body }) => SF.importFacts(db, user, body), { maxBody: 3 * 1024 * 1024 });
-route('GET', '/api/staff/:id/facts', [ADM], ({ db, user, params }) => SF.getFacts(db, user, params.id));
-route('PUT', '/api/staff/:id/facts', [ADM], ({ db, user, params, body }) => SF.saveFacts(db, user, params.id, body));
+route('GET', '/api/staff/:id/facts', SCHED, ({ db, user, params }) => SF.getFacts(db, user, params.id));
+route('PUT', '/api/staff/:id/facts', SCHED, ({ db, user, params, body }) => SF.saveFacts(db, user, params.id, body));
 route('POST', '/api/staff', [ADM], ({ db, user, body }) => ST.createStaff(db, user, body));
-route('GET', '/api/staff/:id', [ADM], ({ db, user, params }) => ST.getStaff(db, user, params.id));
+route('GET', '/api/staff/:id', SCHED, ({ db, user, params }) => ST.getStaff(db, user, params.id));
 route('PUT', '/api/staff/:id', [ADM], ({ db, user, params, body }) => ST.updateStaff(db, user, params.id, body));
 route('POST', '/api/staff/:id/leave', [ADM], ({ db, user, params, body }) => ST.markLeft(db, user, params.id, body));
 route('POST', '/api/staff/:id/return', [ADM], ({ db, user, params, body }) => ST.returnStaff(db, user, params.id, body));
@@ -1168,6 +1230,13 @@ const EVERYONE = [];
 // me: clocking in, my attendance, leave, payslips, advances, letters
 route('GET', '/api/hr/me/today', EVERYONE, ({ db, user }) => HT.myToday(db, user));
 route('POST', '/api/hr/me/punch', EVERYONE, ({ db, user, body }) => HT.punch(db, user, body), { maxBody: 3 * 1024 * 1024 });
+// shift swaps: ask a colleague, the colleague answers, a manager approves; only then the schedule changes
+route('GET', '/api/hr/me/swaps', EVERYONE, ({ db, user }) => SW.mine(db, user));
+route('GET', '/api/hr/me/swaps/options', EVERYONE, ({ db, user, query }) => SW.options(db, user, query));
+route('POST', '/api/hr/me/swaps', EVERYONE, ({ db, user, body }) => SW.ask(db, user, body));
+route('POST', '/api/hr/swaps/:id/answer', EVERYONE, ({ db, user, params, body }) => SW.answer(db, user, params.id, body));
+route('POST', '/api/hr/swaps/:id/decide', EVERYONE, ({ db, user, params, body }) => SW.decide(db, user, params.id, body));
+route('POST', '/api/hr/swaps/:id/cancel', EVERYONE, ({ db, user, params }) => SW.cancel(db, user, params.id));
 route('GET', '/api/hr/attendance', EVERYONE, ({ db, user, query }) => HT.myAttendance(db, user, query));
 route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches(db, user, query));
 route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));
@@ -1184,6 +1253,17 @@ route('POST', '/api/hr/advances', EVERYONE, ({ db, user, body }) => HP.askAdvanc
 route('GET', '/api/hr/me/letters', EVERYONE, ({ db, user }) => HP.myLetters(db, user));
 route('POST', '/api/hr/letters', EVERYONE, ({ db, user, body }) => HP.askLetter(db, user, body));
 route('GET', '/api/hr/letters/:id', EVERYONE, ({ db, user, params }) => HP.getLetter(db, user, params.id));
+// performance reviews and written warnings: HR and the direct manager; the person opens only the warnings addressed to them
+route('GET', '/api/hr/reviews', EVERYONE, ({ db, user }) => HRV.list(db, user));
+route('GET', '/api/hr/reviews/person/:id', EVERYONE, ({ db, user, params }) => HRV.getPerson(db, user, params.id));
+route('POST', '/api/hr/reviews', EVERYONE, ({ db, user, body }) => HRV.addReview(db, user, body));
+route('GET', '/api/hr/reviews/:id', EVERYONE, ({ db, user, params }) => HRV.getReview(db, user, params.id));
+route('PUT', '/api/hr/reviews/:id', EVERYONE, ({ db, user, params, body }) => HRV.saveReview(db, user, params.id, body));
+route('GET', '/api/hr/me/warnings', EVERYONE, ({ db, user }) => HRV.myWarnings(db, user));
+route('POST', '/api/hr/warnings', EVERYONE, ({ db, user, body }) => HRV.issueWarning(db, user, body));
+route('GET', '/api/hr/warnings/:id', EVERYONE, ({ db, user, params }) => HRV.getWarning(db, user, params.id));
+route('POST', '/api/hr/warnings/:id/read', EVERYONE, ({ db, user, params }) => HRV.confirmRead(db, user, params.id));
+route('POST', '/api/hr/warnings/:id/withdraw', EVERYONE, ({ db, user, params, body }) => HRV.withdrawWarning(db, user, params.id, body));
 // requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
 route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
 route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
@@ -1200,6 +1280,8 @@ route('GET', '/api/hr/people/:id/photo', EVERYONE, ({ db, user, params }) => HRC
 route('PUT', '/api/hr/people/:id/photo', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.setPhoto(db, user, params.id, body), { maxBody: 3 * 1024 * 1024 });
 route('DELETE', '/api/hr/people/:id/photo', ['HR_MANAGER'], ({ db, user, params }) => HRC.removePhoto(db, user, params.id));
 route('PUT', '/api/hr/people/:id', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.saveProfile(db, user, params.id, body));
+route('GET', '/api/hr/pay-upload', ['HR_MANAGER'], ({ db, user }) => HPU.payForm(db, user));
+route('POST', '/api/hr/pay-upload', ['HR_MANAGER'], ({ db, user, body }) => HPU.importPay(db, user, body), { maxBody: 2 * 1024 * 1024 });
 route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.addSalary(db, user, params.id, body));
 route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
 route('DELETE', '/api/hr/people/:id/login/:uid', ['HR_MANAGER', ADM], ({ db, user, params }) => HRC.unlinkLogin(db, user, params.id, params.uid));
@@ -1231,11 +1313,13 @@ route('GET', '/api/hr/reports/leave', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user
 const PAYR = ['HR_MANAGER', ACC, CFO];
 route('GET', '/api/hr/payroll', PAYR, ({ db, user }) => HP.listPayruns(db, user));
 route('POST', '/api/hr/payroll', ['HR_MANAGER'], ({ db, user, body }) => HP.createRun(db, user, body));
+route('GET', '/api/hr/payroll/bank-test', ['HR_MANAGER'], ({ db, user, query }) => HP.bankTest(db, user, query));
 route('GET', '/api/hr/payroll/month', PAYR, ({ db, user, query }) => HP.payMonth(db, user, query));
 route('GET', '/api/hr/payroll/:id', PAYR, ({ db, user, params }) => HP.getPayrun(db, user, params.id));
 route('POST', '/api/hr/payroll/:id/recalc', ['HR_MANAGER'], ({ db, user, params, body }) => HP.recalcRun(db, user, params.id, body));
 route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItem(db, user, params.id, body));
 route('POST', '/api/hr/payroll/:id/items/paste', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItems(db, user, params.id, body));
+route('POST', '/api/hr/payroll/:id/late', ['HR_MANAGER'], ({ db, user, params, body }) => HP.setLate(db, user, params.id, body));
 route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
 route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
 route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params, query }) => HP.bankFile(db, user, params.id, query));
@@ -1338,6 +1422,9 @@ function publicUser(db, u) {
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
+// While viewing as another login: that login's screens, under the administrator's own id and language.
+const viewedUser = (db, admin, viewed) => ({ ...publicUser(db, viewed), id: admin.id, lang: publicUser(db, admin).lang, must_change_password: false, needs_authenticator: false, viewing: VA.banner(db, viewed) });
+
 function cookie(req, name) {
   const m = (req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
   return m ? m[1] : null;
@@ -1401,7 +1488,8 @@ function createServer({ dbFile, timers = true }) {
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
-    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
+    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); }
+    try { CP.reminders(db); } catch (e) { console.error('Complaint reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
@@ -1411,6 +1499,9 @@ function createServer({ dbFile, timers = true }) {
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
+    // campaign levels a person pressed Send for: the next customers in line
+    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { console.error('Campaign sending failed:', e.code || e.message); }
+    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { console.error('Ratings failed:', e.code || e.message); }
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
     const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
@@ -1435,6 +1526,10 @@ function createServer({ dbFile, timers = true }) {
       }
       try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
     }
+    // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
+    try { if (LWA.watch(db)) changes += 1; } catch (e) { console.error('LazyWait check failed:', e.message); }
+    try { if (SIA.tellMorning(db)) changes += 1; } catch (e) { console.error('Morning sales alerts failed:', e.message); }
+    try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { console.error('Review reminder failed:', e.message); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
     await crmAfterNight();
@@ -1487,12 +1582,37 @@ function createServer({ dbFile, timers = true }) {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
+      // the page a customer opens from the WhatsApp message to rate an order: plain forms, no sign-in, no script
+      const rate = /^\/rate\/([A-Za-z0-9_-]{1,40})$/.exec(url.pathname);
+      if (rate) {
+        try {
+          const l = url.searchParams.get('l') === 'en' ? 'en' : url.searchParams.get('l') === 'ar' ? 'ar' : null;
+          if (req.method === 'POST') {
+            const f = new URLSearchParams((await readRaw(req, 1e4)).toString('utf8'));
+            if (RATE.answer(db, rate[1], Object.fromEntries(['stars', 'reason', 'comment', 'send'].filter((k) => f.has(k)).map((k) => [k, f.get(k)])))) changes += 1;
+            res.writeHead(303, { Location: `/rate/${rate[1]}${l ? `?l=${l}` : ''}`, 'Cache-Control': 'no-store' }); return res.end();
+          }
+          if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+          const out = RATE.page(db, rate[1], { l });
+          res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : out.html);
+        } catch (e) { if (!e.status) console.error('Rating page failed:', e.message); if (!res.headersSent) res.writeHead(e.status || 500); return res.end(); }
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
       const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);
       if (info) {
         try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
         catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      }
+      // short links and the link page (src/links.js), opened by anyone
+      const short = /^\/go\/([A-Za-z0-9-]{1,40})\/?$/.exec(url.pathname);
+      if (short || /^\/links\/?$/.test(url.pathname)) {
+        try {
+          const visit = { scan: url.searchParams.has('q'), agent: String(req.headers['user-agent'] || ''), head: req.method === 'HEAD' };
+          const out = short ? LK.go(db, short[1], visit) : LK.page(db, visit);
+          res.writeHead(out.status, out.location ? { Location: out.location, 'Cache-Control': 'no-store' } : { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end(visit.head || out.location ? undefined : out.html);
+        } catch (e) { console.error('Short link failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
       }
       try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
@@ -1525,20 +1645,24 @@ function createServer({ dbFile, timers = true }) {
       }
       const cookieToken = bearer ?? cookie(req, 'wms_session');
       const token = cookieToken ? hashToken(cookieToken) : null; // sessions are stored by the hash of the cookie's token
-      let user = null;
+      let user = null, admin = null, viewed = null;
       if (r.roles !== null) {
-        const s = token && db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
+        let s = token && db.prepare(`SELECT u.*, s.view_user_id FROM sessions s JOIN users u ON u.id=s.user_id
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
+        viewed = VA.viewedBy(db, s);
+        if (viewed) { admin = s; s = VA.answerFor(admin, viewed, r); }
+        if (viewed && s === admin && r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'Pay and other private parts stay closed while you view the ERP as another user.');
         if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
         user = s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
-      const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
+      const ctx = { db, user, viewed, body, query, params, token, req, res, failedLogins };
+      const out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx));
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON

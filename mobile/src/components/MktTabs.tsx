@@ -8,6 +8,7 @@ import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
 import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Field, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
+import { CP_COMP, CP_FAULT, CP_SETTLED, cpSar, followBody, followLines, followState, reportLine, type CpOwner, type CpReport } from '@/lib/complaints-core';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { IG_CHANNEL, IG_CSTATUS, IG_CTONE, IG_KIND, IG_PSTATUS, IG_PTONE, IG_THEME, IG_TOPIC, captionText, commentsQs, igNum,
@@ -167,13 +168,36 @@ export function MktComments({ all, status, go }: { all: boolean; status: string;
   const r = useQuery({ queryKey: ['mkt', 'comments', qs], queryFn: () => api<{ comments: IgComment[] }>('GET', `/api/instagram/comments?${qs}`) });
   const br = useQuery({ queryKey: ['mkt', 'branches'], queryFn: () => api<{ rows: IgBranch[] }>('GET', '/api/instagram/branches') });
   const sum = useQuery({ queryKey: ['mkt', 'complaints'], enabled: all, queryFn: () => api<MkComplaints>('GET', '/api/marketing/complaints?days=30') });
+  const rep = useQuery({ queryKey: ['mkt', 'complaints-report'], enabled: all, queryFn: () => api<CpReport>('GET', '/api/complaints/report') });
+  const own = useQuery({ queryKey: ['mkt', 'complaint-owners'], enabled: all, queryFn: () => api<{ owners: CpOwner[] }>('GET', '/api/complaints/owners') });
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const answered = (c: IgComment) => setSheet({
     title: t('How was it answered?'), ok: t('Save'), done: 'Saved',
     fields: [{ name: 'status', label: t('Status'), kind: 'choose', required: true, value: 'REPLIED', options: ['REPLIED', 'DM', 'HIDDEN', 'NO_REPLY'].map((k) => ({ value: k, label: t(IG_CSTATUS[k]) })) }],
     save: async (v) => { await api('PUT', `/api/instagram/comments/${c.id}`, { status: v.status }); },
   });
+  // the follow-up of one complaint: owner, deadline, order, what the customer was given and its cost, settled or not
+  const followUp = (c: IgComment) => {
+    const f = c.follow!;
+    setSheet({
+      title: t('Complaint follow-up'), ok: t('Save'), done: 'Saved',
+      fields: [
+        { name: 'owner_id', label: t('Person responsible'), kind: 'choose', value: f.owner_id == null ? '' : String(f.owner_id), options: [{ value: '', label: t('Nobody yet') }, ...(own.data?.owners ?? []).map((o) => ({ value: String(o.id), label: o.name }))] },
+        { name: 'due_day', label: t('Deadline'), kind: 'date', required: true, value: f.due_day },
+        { name: 'order_ref', label: t('Order number'), max: 40, value: f.order_ref ?? undefined },
+        { name: 'customer_phone', label: t('Customer phone'), max: 30, value: f.customer_phone ?? undefined },
+        { name: 'comp_kind', label: t('Compensation'), kind: 'choose', required: true, value: f.comp_kind, options: opts(CP_COMP, t) },
+        { name: 'comp_cost', label: t('Compensation cost (SAR)'), kind: 'decimal', value: f.comp_kind === 'NONE' ? undefined : (f.comp_cost_h / 100).toFixed(2) },
+        { name: 'comp_note', label: t('Compensation details'), max: 200, value: f.comp_note ?? undefined },
+        { name: 'fault', label: t('Was the branch at fault?'), kind: 'choose', required: true, value: f.fault, options: opts(CP_FAULT, t) },
+        { name: 'settle', label: t('Follow-up state'), kind: 'choose', required: true, value: f.state === 'SETTLED' ? '1' : '0', options: [{ value: '0', label: t('To settle') }, { value: '1', label: t(CP_SETTLED) }] },
+        { name: 'outcome', label: t('What was done'), kind: 'long', max: 600, value: f.outcome ?? undefined },
+      ],
+      save: async (v) => { await api('PUT', `/api/complaints/${c.id}`, followBody(v)); },
+    });
+  };
   const s = sum.data;
+  const cp = rep.data;
   return <>
     {all && s ? (
       <Card title={t('Complaints in the last 30 days, by branch')} bodyStyle={{ gap: 6 }}>
@@ -189,24 +213,48 @@ export function MktComments({ all, status, go }: { all: boolean; status: string;
         {s.topics.length ? <T size="xs" muted>{s.topics.map((x) => `${t(IG_TOPIC[x.topic] ?? x.topic)}: ${igNum(x.n)}`).join(' · ')}</T> : null}
       </Card>
     ) : null}
+    {all && cp ? (
+      <Card title={t('Follow-up and compensation in the last 30 days, by branch')} bodyStyle={{ gap: 6 }}>
+        <Stats>
+          <Stat label={t('Complaints to settle')} value={String(cp.totals.open)} />
+          <Stat label={t('Past the deadline')} value={String(cp.totals.late)} hot={cp.totals.late > 0} />
+          <Stat label={t('Nobody responsible')} value={String(cp.totals.no_owner)} />
+          <Stat label={t('Compensation cost (SAR)')} value={cpSar(cp.totals.cost_h)} />
+        </Stats>
+        {cp.branches.length ? cp.branches.map((b, i) => (
+          <View key={i} style={{ gap: 2 }}>
+            <View style={os.line}>
+              <T size="sm" weight="500" style={{ flex: 1 }}>{b.branch_name || t('No branch named')}</T>
+              <T size="sm" weight="600">{igNum(b.complaints)}</T>
+            </View>
+            <T size="xs" muted>{reportLine(b, t)}</T>
+          </View>
+        )) : <T size="sm" muted>{t('No complaints recorded')}</T>}
+        {cp.kinds.length ? <T size="xs" muted>{cp.kinds.map((k) => `${t(CP_COMP[k.kind] ?? k.kind)}: ${igNum(k.n)} · ${cpSar(k.cost_h)} ${t('SAR')}`).join(' · ')}</T> : null}
+      </Card>
+    ) : null}
     <View style={os.row}>
-      <View style={{ flex: 1 }}><Chips items={[['OPEN', t('Waiting for a reply')], ['ALL', t('All')]]} value={st === 'ALL' ? 'ALL' : 'OPEN'} onChange={(v) => go({ status: v })} /></View>
+      <View style={{ flex: 1 }}><Chips items={all ? [['OPEN', t('Waiting for a reply')], ['FOLLOW', t('To settle')], ['ALL', t('All')]] : [['OPEN', t('Waiting for a reply')], ['ALL', t('All')]]} value={st === 'ALL' ? 'ALL' : all && st === 'FOLLOW' ? 'FOLLOW' : 'OPEN'} onChange={(v) => go({ status: v })} /></View>
       <Button small label={t(all ? 'Add a complaint' : 'Add a comment')} icon="add" disabled={!br.data} onPress={() => setSheet(commentSheet(t, null, all, br.data?.rows ?? []))} />
     </View>
     <Note tone="info">{t('Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.')}</Note>
+    {all ? <Note>{t('Each complaint has a person responsible and a deadline: press “Follow up” to set them, to record the compensation and its cost, and to settle it. The branch sees the complaints about it and writes its answer.')}</Note> : null}
     {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : r.data.comments.length ? r.data.comments.map((c) => (
       <Card key={c.id} title={t(IG_TOPIC[c.topic] ?? c.topic)} right={<Badge label={t(IG_CSTATUS[c.status] ?? c.status)} tone={IG_CTONE[c.status] ?? 'plain'} />} bodyStyle={{ gap: 4 }}>
         <T size="xs" muted>{[day(c.comment_day), all ? t(IG_CHANNEL[c.channel] ?? c.channel) : '', c.branch_name ?? ''].filter(Boolean).join(' · ')}</T>
         <T size="sm">{c.author ? `${c.author}: ${c.comment_text}` : c.comment_text}</T>
         {c.reply_draft ? <T size="sm" color={color.ink2}>{`${t('Reply')}: ${c.reply_draft}`}</T> : null}
+        {c.follow ? <View style={[os.row, { flexWrap: 'wrap', gap: space.sm }]}><Badge label={t(followState(c.follow)[0])} tone={followState(c.follow)[1]} /><T size="xs" muted style={{ flex: 1 }}>{followLines(c.follow, t, day).join(' · ')}</T></View> : null}
+        {c.follow?.branch_note ? <T size="sm" color={color.ink2}>{`${t('The branch’s answer')}: ${c.follow.branch_note}`}</T> : null}
         <View style={[os.row, { flexWrap: 'wrap', gap: space.sm, marginTop: 4 }]}>
           {c.reply_draft ? <Button small kind="plain" icon="share-outline" label={t('Share the reply')} onPress={() => shareText(c.reply_draft!)} /> : null}
           {c.post_url ? <Button small kind="plain" icon="open-outline" label={t('Open link')} onPress={() => { void Linking.openURL(c.post_url!); }} /> : null}
           {c.status === 'OPEN' ? <Button small icon="checkmark" label={t('Done')} onPress={() => answered(c)} /> : null}
+          {c.follow ? <Button small kind="plain" icon="flag-outline" label={t('Follow up')} disabled={!own.data} onPress={() => followUp(c)} /> : null}
           <Button small kind="plain" icon="create-outline" label={t('Edit')} disabled={!br.data} onPress={() => setSheet(commentSheet(t, c, all, br.data?.rows ?? []))} />
         </View>
       </Card>
-    )) : <Empty icon="chatbubbles-outline" text={t('No comments waiting')} />}
+    )) : <Empty icon="chatbubbles-outline" text={t(all && st === 'FOLLOW' ? 'No complaints to settle' : 'No comments waiting')} />}
     <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); done(msg); }} />
   </>;
 }
@@ -268,4 +316,5 @@ export function MktWeek() {
 }
 
 export const openAccount = (url: string) => { void Linking.openURL(url); };
+export const goLink = (id?: number) => router.push(id ? { pathname: '/mkt/link', params: { id: String(id) } } : '/mkt/link');
 export const goOffer = (id?: number) => router.push(id ? { pathname: '/mkt/offer', params: { id: String(id) } } : '/mkt/offer');

@@ -12,7 +12,7 @@ import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { deductions, type Payrun } from '@/lib/hr-core';
+import { deductions, lateChoice, type Payrun } from '@/lib/hr-core';
 import { hrStatus, monthName, sar } from '@/lib/me-core';
 import { useSession } from '@/lib/session';
 import { shareText } from '@/lib/share-html';
@@ -66,6 +66,9 @@ export default function HrPayrun() {
     const out = await api<{ text: string }>('GET', `/api/hr/payroll/${x.id}/bank-file`);
     await shareText(out.text, `wps-${x.month}.csv`, 'text/csv', 'public.comma-separated-values-text');
   });
+  // lateness: who was late, and HR's choice for each (until then the HR setting decides)
+  const late = r.data.lines.filter((l) => (l.detail.late_worth_h ?? 0) > 0);
+  const setLate = (ids: number[], deduct: boolean, key: string) => run(key, () => api('POST', `/api/hr/payroll/${x.id}/late`, { staff_ids: ids, deduct }), deduct ? 'Lateness deducted' : 'Lateness not deducted');
   const [w, tone] = hrStatus(x.status);
   const by = [`${t('Made by')} ${x.created_by_name}`, x.checked_by_name ? `${t('sent to the CFO by')} ${x.checked_by_name}` : '', x.approved_by_name ? `${t('approved by')} ${x.approved_by_name}` : '', x.paid_date ? `${t('paid')} ${fmtDate(x.paid_date)}` : ''].filter(Boolean).join(' · ');
   return (
@@ -104,6 +107,22 @@ export default function HrPayrun() {
               right={<T weight="700">{sar(l.net_h)}</T>} />
           ))}
         </Card>
+        {late.length ? (
+          <Card title={t('Lateness')} right={c.edit ? <View style={[os.row, { gap: 6 }]}>
+            <Button small kind="plain" label={t('Deduct for everyone')} busy={busy === 'late-all-1'} disabled={!!busy} onPress={() => setLate(late.map((l) => l.staff_id), true, 'late-all-1')} />
+            <Button small kind="plain" label={t('Deduct for nobody')} busy={busy === 'late-all-0'} disabled={!!busy} onPress={() => setLate(late.map((l) => l.staff_id), false, 'late-all-0')} />
+          </View> : undefined}>
+            <T size="sm" muted>{t('Choose for each person whether their lateness is taken from this month’s pay.')} {t('Taken in this payroll (SAR):')} {sar(late.reduce((a, l) => a + l.late_h, 0))}</T>
+            {late.map((l) => (
+              <Line key={l.id} title={<>{l.name}  <T size="xs" muted>{l.staff_no}</T></>}
+                sub={`${t('Days late')} ${l.detail.late_days ?? 0} · ${t('Minutes late')} ${l.detail.late_min ?? 0} · ${t('Would take (SAR)')} ${sar(l.detail.late_worth_h ?? 0)} · ${t(lateChoice(l, !!r.data.late?.on))}`}
+                right={c.edit ? <View style={[os.row, { gap: 6 }]}>
+                  {l.detail.late_choice === true ? null : <Button small kind="plain" label={t('Deduct')} busy={busy === `late${l.staff_id}1`} disabled={!!busy} onPress={() => setLate([l.staff_id], true, `late${l.staff_id}1`)} />}
+                  {l.detail.late_choice === false ? null : <Button small kind="plain" label={t('Don’t deduct')} busy={busy === `late${l.staff_id}0`} disabled={!!busy} onPress={() => setLate([l.staff_id], false, `late${l.staff_id}0`)} />}
+                </View> : <T weight="600">{sar(l.late_h)}</T>} />
+            ))}
+          </Card>
+        ) : null}
         {r.data.items.length ? (
           <Card title={t('Bonuses and deductions')}>
             {r.data.items.map((i) => (
