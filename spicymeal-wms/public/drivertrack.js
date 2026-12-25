@@ -4,7 +4,7 @@
    not a warehouse truck driver. Driver names are shown exactly as typed in LazyWait (data-noi18n), never merged or corrected.
    Every number comes from the server's snapshots; a missing hour or branch is shown as missing, never as zero. */
 
-const DT_TABS = [['day', 'Daily overview'], ['hourly', 'Hourly tracking'], ['drivers', 'Driver performance'], ['range', 'Branches and months'],
+const DT_TABS = [['day', 'Daily overview'], ['hourly', 'Hourly tracking'], ['drivers', 'Driver performance'], ['range', 'Branches and months'], ['pay', 'Driver pay'],
   ['quality', 'Data quality'], ['monitor', 'Collection'], ['import', 'Bring in a file']];
 const DT_CH = [['DRV', 'Own drivers (named)'], ['LWA', 'LazyWait app'], ['LOC', 'Locate app'], ['UNK', 'Delivery, source unknown'], ['OTH', 'Other']];
 const DT_STATE = { live: 'On time', late: 'Late', recovered: 'Recovered', manual: 'Manual', missing: 'Missing' };
@@ -45,6 +45,7 @@ async function DeliveryDrivers(main, _p, q) {
   const tab = DT_TABS.some(([k]) => k === q.tab) ? q.tab : 'day';
   const tabs = `<div class="seg no-print">${DT_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/delivery-drivers?${qs({ tab: k, date: q.date || '', from: q.from || '', to: q.to || '', branch: q.branch || '' })}">${l}</a>`).join('')}</div>`;
   const top = (sub) => head('Delivery Drivers (LazyWait)', sub, ['day', 'hourly', 'drivers', 'range'].includes(tab) ? dtPrintBtn : '') + tabs;
+  if (tab === 'pay') return dtPay(main, q, head('Delivery Drivers (LazyWait)', 'What our own drivers earn for each delivery, month by month. Nothing is paid before the CFO approves.', exportBtns()) + tabs);
   if (tab === 'import') return dtImport(main, top('Bring in LazyWait orders from a file (history rebuild). Customer and staff details in the file are dropped before anything is saved.'));
   if (tab === 'monitor') return dtMonitor(main, q, top('Each collection from LazyWait: when it ran, how late, which branches answered'));
   if (tab === 'quality') return dtQuality(main, q, top('Flags, similar driver names to look at, and checks against LazyWait’s own totals'));
@@ -188,5 +189,124 @@ async function dtImport(main, top) {
       $('#dtres', main).innerHTML = `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Hour</th><th>Result</th><th class="num">Orders</th><th class="num">Snapshots</th></tr></thead><tbody>
         ${r.results.map((x) => `<tr class="${x.error ? 'warnrow' : ''}"><td data-noi18n>${fmtDate(x.op_date)}</td><td data-noi18n>${esc(x.slot || '')}</td><td>${x.error ? `<span class="neg">${esc(x.error)}</span>` : esc(x.outcome)}</td><td class="num">${dtN(x.orders)}</td><td class="num">${dtN(x.snapshots)}</td></tr>`).join('')}</tbody></table></div>`;
     } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ───────────────────────── driver pay, month by month ─────────────────────────
+const DT_PAY_STATE = { WAITING: ['Waits for the next payroll', ''], IN_PAYROLL: ['In the payroll', 'b-OPEN'], PAID: ['Paid', 'b-DONE'], REMOVED: ['Taken off by HR', 'b-REJECTED'] };
+const dtMoney = (h) => `<span data-noi18n class="${h < 0 ? 'neg' : ''}">${sar(h)}</span>`;
+async function dtPay(main, q, top) {
+  const r = await GET('/api/drivers/pay?' + qs({ month: q.month || '' })), s = r.sheet, t = r.totals, cfo = isCfo();
+  const base = '/api/drivers/pay', again = () => router();
+  const nDel = (rows) => rows.reduce((a, x) => a + x.n, 0), where = (x) => dtBranch(r.names, x.lw_branch);
+  const names = (l) => l.names.map((x) => `<div class="muted">${dtName(x.driver_name)} · ${where(x)} · ${dtN(x.n)}</div>`).join('');
+  const tile = (v, l, hot) => `<div class="card tile money-t ${hot ? 'hot' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  const stands = (l) => (!l.staff_id ? (l.amount_h && s.due ? `<a href="#/due-payments/${s.due.id}" data-noi18n>${esc(s.due.code)}</a>` : '')
+    : l.pay ? `<span class="badge ${DT_PAY_STATE[l.pay.state][1]}">${DT_PAY_STATE[l.pay.state][0]}</span>${l.pay.month ? `<div class="muted">${locMonth(l.pay.month)}</div>` : ''}` : '');
+  const state = s ? `<div class="note"><span>Approved by</span> <b data-noi18n>${esc(s.approved_by_name || '')}</b> · <span data-noi18n>${fmtTime(s.approved_at)}</span>.
+      ${s.due ? `<span>Due payment</span> <a href="#/due-payments/${s.due.id}" data-noi18n>${esc(s.due.code)}</a> · ${s.due.cancelled ? '<b>It was cancelled, so nobody pays it. The CFO can restore it on its own page.</b>' : `<span>to pay by</span> <span data-noi18n>${fmtDate(s.due.due_date)}</span>`}${s.due.paid_h ? ` · <span>paid so far</span>: ${dtMoney(s.due.paid_h)}` : ''}${s.due.cancelled ? '' : '.'}` : ''}
+      ${cfo && s.locked ? `<div>${esc(s.locked)}</div>` : ''}</div>`
+    : !r.over ? '<div class="note">This month is not over yet, so the figures still grow. It can be approved from the first day of the next month.</div>' : '';
+  const holes = r.empty_days.length ? `<div class="note warn"><span>There are no orders from the tills for these days, so the count may be too low</span>: <span data-noi18n>${r.empty_days.map(fmtDate).join(', ')}</span></div>` : '';
+  const missed = s ? s.open_names : r.open_names; // an approved month keeps the names that were not in it
+  const openNote = missed.length ? `<div class="note warn"><span>${s ? 'Names that were not set up when this month was approved are not in the figures.' : 'Some names are not set up yet, so their deliveries are not in the figures.'}</span> <span>Names</span>: ${dtN(missed.length)} · <span>Deliveries</span>: ${dtN(nDel(missed))}</div>` : '';
+  const stop = r.stop ? `<div class="note warn">${esc(r.stop)}</div>` : '';
+  const edit = cfo && r.can.edit;
+  const act = [r.can.approve ? '<button class="btn primary no-print" id="dpok">Approve</button>' : '', r.can.reopen ? '<button class="btn no-print" id="dpre">Open again</button>' : ''].join('');
+  const lines = hrCard(`<span>Drivers</span> · ${locMonth(r.month)}`, r.lines.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Driver</th><th>Paid through</th><th class="num">Deliveries</th><th class="num">Rate for each</th><th class="num">Added or taken off</th><th class="num">Amount SAR</th>${s ? '<th>Where it stands</th>' : ''}${edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
+      ${r.lines.map((l) => `<tr><td style="min-width:200px"><b data-noi18n>${esc(l.name)}</b>${names(l)}</td>
+        <td>${l.staff_id ? `<span>With the salary</span><div class="muted" data-noi18n>${esc(l.staff_no)} ${esc(l.staff_name)}</div>` : 'Due payment'}</td>
+        <td class="num">${dtN(l.deliveries)}</td><td class="num">${dtMoney(l.rate_h)}</td><td class="num">${l.adjust_h ? `${dtMoney(l.adjust_h)}<div class="muted" data-noi18n>${esc(l.adjust_reason)}</div>` : '<span class="muted">—</span>'}</td>
+        <td class="num"><b>${dtMoney(l.amount_h)}</b></td>${s ? `<td>${stands(l)}</td>` : ''}
+        ${edit ? `<td class="no-print nowrap"><button class="btn sm" data-dpedit="${l.payee_id}">Change</button> <button class="btn sm" data-dpadj="${l.payee_id}">Add or take off</button></td>` : ''}</tr>`).join('')}
+      <tr class="total"><td><b>Total</b></td><td></td><td class="num"><b>${dtN(t.deliveries)}</b></td><td></td><td></td><td class="num"><b>${dtMoney(t.amount_h)}</b></td>${s ? '<td></td>' : ''}${edit ? '<td class="no-print"></td>' : ''}</tr></tbody></table></div>`
+    : `<div class="empty">${r.open_names.length ? 'No driver is set up for this month yet. Start with the names below.' : 'No order of this month carries a driver name.'}</div>`, act);
+  const tillTable = (rows) => `<div class="tbl-wrap"><table class="t"><thead><tr><th>Name on the till</th><th class="num">Deliveries</th>${cfo ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const idle = edit ? r.payees.filter((p) => !r.lines.some((l) => l.payee_id === p.id)) : [];
+  const rest = idle.length ? hrCard('Drivers with no deliveries this month', `<div class="tbl-wrap"><table class="t"><thead><tr><th>Driver</th><th class="num">Rate for each</th><th class="no-print"></th></tr></thead><tbody>${idle.map((p) => `<tr><td data-noi18n>${esc(p.name)}</td><td class="num">${dtMoney(p.rate_h)}</td>
+        <td class="no-print nowrap"><button class="btn sm" data-dpedit="${p.id}">Change</button> <button class="btn sm" data-dpadj="${p.id}">Add or take off</button></td></tr>`).join('')}</tbody></table></div>`) : '';
+  const open = r.open_names.length ? hrCard('Names not set up', `<div class="card-b muted">Each name is written here exactly as it was typed on the till. Say who it is once, and the next months count by themselves.</div>
+      ${tillTable(r.open_names.map((x, i) => `<tr><td>${dtName(x.driver_name)}<div class="muted">${where(x)}</div></td><td class="num">${dtN(x.n)}</td>
+        ${cfo ? `<td class="no-print nowrap"><button class="btn sm" data-dpnew="${i}">New driver</button>${r.payees.length ? ` <button class="btn sm" data-dpold="${i}">Already on the list</button>` : ''} <button class="btn sm" data-dpout="${i}">Not paid here</button></td>` : ''}</tr>`))}`) : '';
+  const out = r.left_out.length ? hrCard('Names not paid here', tillTable(r.left_out.map((x, i) => `<tr><td>${dtName(x.driver_name)}<div class="muted">${where(x)}</div></td><td class="num">${dtN(x.n)}</td>
+        ${cfo ? `<td class="no-print"><button class="btn sm" data-dpback="${i}">Bring back</button></td>` : ''}</tr>`))) : '';
+  main.innerHTML = top + `<div class="stack">
+    ${filterForm('dpf', `<input type="hidden" name="tab" value="pay"><label class="f">Month<input class="input" type="month" name="month" value="${esc(r.month)}" max="${esc(r.today.slice(0, 7))}" required></label>`)}
+    <div class="print-only">${docHead({}, 'Driver pay', locMonth(r.month))}</div>
+    ${state}${stop}${holes}${openNote}
+    <div class="tiles">${tile(dtN(t.deliveries), 'Deliveries counted')}${tile(dtMoney(t.amount_h), 'Driver pay (SAR)')}${tile(dtMoney(t.payroll_h), 'Goes with the salaries (SAR)')}${tile(dtMoney(t.payment_h), 'Goes into one due payment (SAR)')}</div>
+    ${lines}${rest}${open}${out}
+    <div class="muted"><span>A delivery is a paid order with a driver’s name on it. Refunded, cancelled and unpaid orders are not counted, nor are orders the delivery apps carry themselves.</span>
+      <span>Days are business days, so the figures can differ a little from the other tabs, which count from midnight to midnight.</span></div></div>`;
+  onFilter(main, 'dpf', '#/delivery-drivers');
+  wireExport(main, `driver-pay-${r.month}`, () => [{ name: 'Driver pay', header: ['Driver', 'Paid through', 'Employee number', 'Deliveries', 'Rate SAR', 'Added or taken off SAR', 'Reason', 'Amount SAR'],
+    rows: r.lines.map((l) => [l.name, l.staff_id ? 'With the salary' : 'Due payment', l.staff_no || '', l.deliveries, sarNum(l.rate_h), sarNum(l.adjust_h), l.adjust_reason || '', sarNum(l.amount_h)]) },
+  { name: 'Names on the till', header: ['Name on the till', 'Branch', 'Driver', 'Deliveries'], rows: [...r.lines.flatMap((l) => l.names.map((x) => [x, l.name])), ...missed.map((x) => [x, 'Not set up']), ...r.left_out.map((x) => [x, 'Not paid here'])]
+    .map(([x, who]) => [x.driver_name, r.names[x.lw_branch]?.name_en || x.lw_branch, who, x.n]) }]);
+  if (!cfo) return;
+
+  const on = (sel, fn) => $$(`[${sel}]`, main).forEach((b) => { b.onclick = () => fn(b.getAttribute(sel), b); });
+  const lineOf = (id) => r.lines.find((x) => String(x.payee_id) === id) || { payee_id: Number(id), name: r.payees.find((x) => String(x.id) === id).name, names: [], adjust_h: 0 };
+  const said = (x) => `<p>${dtName(x.driver_name)} · ${where(x)} · <span>Deliveries</span>: ${dtN(x.n)}</p>`;
+  const driverFields = (p = {}, name = '') => [
+    { name: 'name', label: 'Driver’s name', value: p.name || name, required: true, attrs: 'maxlength="120" dir="auto"' },
+    { name: 'rate', label: 'SAR for each delivery', value: p.rate_h != null ? sarIn(p.rate_h) : r.usual_rate_h ? sarIn(r.usual_rate_h) : '', required: true, attrs: 'inputmode="decimal"' },
+    { name: 'staff_id', label: 'Employee (their driver pay is added to the salary)', full: true, value: p.staff_id || '',
+      options: [['', 'Not an employee: paid through the due payment'], ...(p.staff_id && !r.staff.some((x) => x.id === p.staff_id) ? [[p.staff_id, `${p.staff_no} · ${p.staff_name}`]] : []), ...r.staff.map((x) => [x.id, `${x.staff_no} · ${x.name}`])] }];
+  const done = (text) => { toast(text); again(); };
+  on('data-dpnew', async (i) => {
+    const x = r.open_names[i];
+    const v = await formModal({ title: 'New driver', ok: 'Add driver', note: said(x), fields: driverFields({}, x.driver_name.trim().replace(/\s+/g, ' ')),
+      save: (y) => api('POST', `${base}/drivers`, { ...y, lw_branch: x.lw_branch, driver_name: x.driver_name }) });
+    if (v) done('Driver added');
+  });
+  on('data-dpold', async (i) => {
+    const x = r.open_names[i];
+    const v = await formModal({ title: 'Which driver is this?', note: said(x), fields: [{ name: 'payee_id', label: 'Driver', required: true, full: true, options: [['', 'Choose'], ...r.payees.map((p) => [p.id, p.name])] }],
+      save: (y) => api('PUT', `${base}/names`, { payee_id: Number(y.payee_id), lw_branch: x.lw_branch, driver_name: x.driver_name }) });
+    if (v) done('Saved');
+  });
+  const setName = async (x, body, text) => { try { await api('PUT', `${base}/names`, { ...body, lw_branch: x.lw_branch, driver_name: x.driver_name }); done(text); } catch (e) { toast(e.message, true); } };
+  on('data-dpout', async (i) => {
+    const x = r.open_names[i];
+    if (await modal({ title: 'Leave this name out of driver pay?', body: `${said(x)}<p>Its deliveries are not paid here, this month or later. You can bring it back at any time.</p>`, ok: 'Leave out' })) setName(x, { leave_out: true }, 'Left out');
+  });
+  on('data-dpback', (i) => setName(r.left_out[i], {}, 'Brought back'));
+  on('data-dpedit', async (id) => {
+    const l = lineOf(id), p = r.payees.find((x) => String(x.id) === id);
+    const v = await formModal({ title: 'Change the driver', ok: 'Save', note: `<p data-noi18n>${esc(p.name)}</p><p class="muted">The rate counts for every month that is not approved yet.</p>`,
+      fields: [...driverFields(p), ...(l.names.length ? [{ name: 'off', label: 'Take a name away from this driver', full: true, value: '', options: [['', 'None'], ...l.names.map((x, i) => [i, `${x.driver_name} · ${(LANG === 'ar' && r.names[x.lw_branch]?.name_ar) || r.names[x.lw_branch]?.name_en || x.lw_branch}`])] }] : [])],
+      save: async ({ off, ...y }) => {
+        await api('PUT', `${base}/drivers/${id}`, y);
+        if (off !== undefined && off !== '') { const x = l.names[off]; await api('PUT', `${base}/names`, { lw_branch: x.lw_branch, driver_name: x.driver_name }); }
+      } });
+    if (v) done('Saved');
+  });
+  on('data-dpadj', async (id) => {
+    const l = lineOf(id);
+    const v = await formModal({ title: 'Add or take off an amount', ok: 'Save', note: `<p><b data-noi18n>${esc(l.name)}</b> · ${locMonth(r.month)}</p>`, fields: [
+      { name: 'way', label: 'Add or take off', value: l.adjust_h < 0 ? '-' : '', options: [['', 'Add to the pay'], ['-', 'Take off the pay']] },
+      { name: 'amount', label: 'SAR (0 for none)', value: l.adjust_h ? sarIn(Math.abs(l.adjust_h)) : '', required: true, attrs: 'inputmode="decimal"' },
+      { name: 'reason', label: 'Reason', value: l.adjust_reason || '', full: true, attrs: 'maxlength="200" dir="auto"' }],
+    save: ({ way, amount, reason }) => api('PUT', `${base}/adjust`, { amount: way + amount.trim(), reason, month: r.month, payee_id: l.payee_id }) });
+    if (v) done('Saved');
+  });
+  const ok = $('#dpok', main), re = $('#dpre', main);
+  if (ok) ok.onclick = async () => {
+    const pays = t.payment_h > 0;
+    const v = await formModal({ title: 'Approve driver pay', ok: 'Approve', note: `<p><b>${locMonth(r.month)}</b> · <span>Deliveries</span>: ${dtN(t.deliveries)} · <b>${dtMoney(t.amount_h)}</b> <span>SAR</span></p>
+        ${r.open_names.length ? `<div class="note warn"><span>Names not set up are left out</span>: ${dtN(r.open_names.length)} · <span>Deliveries</span>: ${dtN(nDel(r.open_names))}</div>` : ''}
+        ${t.payroll_h ? `<p>${dtMoney(t.payroll_h)} <span>SAR goes into the draft payroll, or the next one HR prepares, for you to approve as always.</span></p>` : ''}
+        ${pays ? `<p>${dtMoney(t.payment_h)} <span>SAR becomes one due payment for the accountant.</span></p>` : ''}`,
+      fields: pays ? [{ name: 'due_date', label: 'Pay by', type: 'date', required: true, value: dtDaysBack(-5), attrs: `min="${esc(r.today)}" max="${dtDaysBack(-31)}"` },
+        ...(r.payment ? [{ name: 'category_id', label: 'Category of the due payment', required: true, options: [['', 'Choose'], ...r.payment.categories.map((c) => [c.id, catText(c.name_en, c.name_ar)])] },
+          { name: 'payment_method', label: 'Payment method', required: true, value: 'BANK_TRANSFER', options: r.payment.methods.map((m) => [m, RC_METHOD[m] || m]) }] : [])] : [],
+      save: (y) => api('POST', `${base}/approve`, { ...y, ...(y.category_id ? { category_id: Number(y.category_id) } : {}), month: r.month, amount_h: t.amount_h }) });
+    if (v) done('Driver pay approved');
+  };
+  if (re) re.onclick = async () => {
+    const v = await formModal({ title: 'Open driver pay again', ok: 'Open again', note: `<p><b>${locMonth(r.month)}</b></p><p class="muted">${!s.due ? 'Its amounts are taken out of the draft payroll, until you approve it again.' : t.payroll_h ? 'Its due payment is cancelled and its amounts are taken out of the draft payroll, until you approve it again.' : 'Its due payment is cancelled, until you approve it again.'}</p>`,
+      fields: [{ name: 'reason', label: 'Reason', required: true, full: true, attrs: 'maxlength="200" dir="auto"' }], save: (y) => api('POST', `${base}/reopen`, { ...y, month: r.month }) });
+    if (v) done('Opened again');
   };
 }

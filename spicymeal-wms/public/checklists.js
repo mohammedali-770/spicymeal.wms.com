@@ -131,7 +131,7 @@ async function ChecklistResults(main, query) {
   const r = await GET('/api/checklists/results?' + qs({ from: query.from || '', to: query.to || '', branch_id: query.branch_id || '' }));
   const pct = (v) => (v == null ? '<span class="muted">—</span>' : `<span data-noi18n>${v}%</span>`);
   const noLists = !r.has_templates ? `<div class="note">No checklist has been written yet. ${r.can_edit ? 'Write the first one under “The lists”.' : 'The administrator writes them under “The lists”.'}</div>` : '';
-  main.innerHTML = head('Checklists', `${fmtDate(r.from)} – ${fmtDate(r.to)} · what the branches finished and missed`, exportBtns()) + chkTabs('results') + `<div class="stack">
+  main.innerHTML = head('Checklists', `${fmtDate(r.from)} – ${fmtDate(r.to)} · what the branches finished and missed`, mailButton('checklists') + exportBtns()) + chkTabs('results') + `<div class="stack">
     ${filterForm('ckf', `<label class="f">From<input class="input" type="date" name="from" value="${r.from}" max="${r.today}"></label><label class="f">To<input class="input" type="date" name="to" value="${r.to}" max="${r.today}"></label>
       <label class="f">Branch<select class="input" name="branch_id" data-noi18n>${opt('', tr('All branches'), query.branch_id)}${r.all_branches.map((b) => opt(b.id, b.branch_name, query.branch_id)).join('')}</select></label>`)}
     ${noLists}

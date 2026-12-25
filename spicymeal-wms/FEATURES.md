@@ -23,6 +23,7 @@ Each person has their own login and sees only the applications and screens their
 | Technician | Sees and finishes their own jobs |
 | GR Officer (government relations) | Watches every government paper that expires (employees' Iqamas and passports, branch licences, vehicle papers), works the GR to-do list and records government fees |
 | Marketing | Builds WhatsApp campaign lists, sends one level at a time (from the ERP or as a file), enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
+| Call centre | Sees who is calling and what they ordered before, takes orders on the phone for the branches, rings back missed calls |
 | Administrator | Users, branches, items, settings, staff and schedules |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
@@ -174,11 +175,18 @@ Each person has their own login and sees only the applications and screens their
   **Supplier Accounts**. A warehouse or factory manager sees the score from their own department's orders only; accounts,
   the CFO and the administrator see all of them.
 - **Receive delivery.** Goods are received against the order, at the order price unless the delivery shows
-  another. A repeated invoice number for the same supplier is stopped unless a reason is given.
+  another. A repeated invoice number for the same supplier is stopped unless a reason is given. The same invoice number
+  under another supplier that shares the VAT number (one company with two bank accounts) is pointed out the same way:
+  the accountant can continue with a reason.
+- **Receiving without a purchase order.** Allowed, but the receiver must say why there is no order (for example an urgent
+  same-day purchase). The reason stays on the invoice and the CFO is told each time. Also on the phone app.
 - **Order, delivery and invoice check.** Accounts see what was ordered, what arrived and what is being charged.
   A higher price or extra quantity must be explained before the invoice can be checked.
 - **Supplier Invoices.** Each delivery's invoice moves through: needs details, to check, checked, in a payment
-  request, paid.
+  request, paid. Its VAT enters the books on the invoice date, as soon as the invoice is entered with its prices (not
+  when the payment request is made), so the VAT return shows the month the supplier invoiced. A supplier whose request
+  is made without VAT gets none booked. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
+  twice.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
 
@@ -218,8 +226,9 @@ Each person has their own login and sees only the applications and screens their
 - **CFO approval.** The CFO approves and marks a request as paid (which bank account, date and reference), or
   returns it with a reason.
 - **Second approval.** Optionally, payments above an amount also need the administrator's approval.
-- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening needs a reason,
-  and is refused while a VAT return covering the month is recorded as filed.
+- **Month-End.** Once a month is closed, nothing dated in it can be added or changed. Reopening takes two people: the
+  accountant asks with a reason and the CFO approves (which reopens the month) or refuses with a reason; both are told, and
+  it is refused while a VAT return covering the month is recorded as filed.
   A branch can still confirm receiving an order that was on the road when its month closed; any difference is booked in
   the open month.
 - **Change Log.** A permanent record of who did what and when, searchable by date, action, user and text. Staff records, performance reviews
@@ -375,6 +384,25 @@ Each person has their own login and sees only the applications and screens their
   the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
+## Company Sales (marketing, warehouse and factory managers, CFO and administrator; accounts for the customer and the invoice)
+
+- **Companies we are trying to sell to**, from the first contact to the invoice (website and phone app). Each one has who follows
+  up, what the company needs, an expected value, a stage (New, Talking, Quote given, Won, Lost) and a next day to follow
+  up. The person who follows up gets a message on that day; the list shows what is due today or late, the value of the
+  open ones, what was won this month and the share won in the last 90 days. Excel export.
+- **History.** Every call, visit, message and note, with each step of the quote, who did it and when.
+- **Quotes** of cooked meals or of goods. Meals come from the menu with its prices, and anything else (delivery,
+  waiters) can be typed. Goods come from the selling prices of the warehouse or factory. A price that is not the list
+  price needs a reason and the CFO's approval before the quote can be given to the company. A new quote takes the place
+  of the last one; the earlier ones stay to be read. The quote prints, or is shared from the phone as a PDF, in the language in use.
+- **After the company accepts**, accounts choose the customer or add a new one. For meals they issue the customer
+  invoice with the lines and prices of the quote; no warehouse stock moves. For goods the manager records a Direct Sale
+  from the quote at the agreed prices, and accounts invoice it there, which takes the goods out of stock.
+- An answer recorded by mistake can be taken back until the order is invoiced or recorded as a sale.
+- A manager sees the companies they added or follow up and those with a quote for goods from their warehouse or factory.
+- A lost company keeps its reason and can be opened again. Quotes waiting for a price and accepted quotes waiting for
+  accounts show on the finance home. The administrator sees everything but does not approve prices or issue invoices.
+
 ## Marketing: Instagram, complaints, offers, links, phone orders (administrator and marketing)
 
 The menu item is called **Marketing**.
@@ -441,6 +469,57 @@ marketing copies the text from here, does it on Instagram, and records what happ
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
   for SpicyMeal yet, so missed calls appear only once the 920031495 line is connected to it in LazyWait.
 
+## Call Centre (call centre and administrator; the CFO sees the results only)
+
+The ERP's own call centre. LazyWait is not involved, except that the menu and the customer's earlier orders come from
+the data the ERP already keeps.
+
+- **Now.** Each call shows while it rings, with the caller's name, the note from last time, their last orders and
+  addresses. Without a phone system, type the number and press Find the caller.
+- **Take an order.** The customer, pickup or delivery, the branch, a time if it is for later, and the items with their
+  sizes and add-ons from the menu. Prices include VAT. "Same again" starts from an earlier order and names anything no
+  longer sold; the add-ons and notes of an order made on the till are not copied. The server works the prices out again, so a price cannot be changed on the way.
+- **The branch types it into its till.** It sees the order under **Phone Orders** at once (and by notification), then
+  presses "It is in the till", or "We cannot make it" with a reason. After 5 minutes without an answer the branch and
+  the call centre are reminded once. A phone order is never counted as a sale: the till counts it.
+- **Send to another branch, or cancel** with a reason. If a colleague did so first, the screen says so and nothing moves twice. A branch that already typed it in is told to take it out. An order
+  a branch refused can also be sent to it again. Each refusal is kept and counted for the branch that made it.
+- **Missed calls.** One line per caller, oldest first. A caller leaves the list when somebody speaks to them, when it is
+  marked Rung back, or when somebody writes why not.
+  When the customer rang again themselves it says "Spoken to since", which is not counted as a ring-back.
+- **All calls** and **Write down a call** for a call the phone system did not report. For a call it did report, "Write down
+  this call" adds what it was about to that call, so it is counted once.
+- **Results** (administrator and CFO). Calls answered and missed, the time to ring back, orders and their value by person
+  and by branch, calls by hour, with an Excel file. No customer names or numbers.
+- **Settings** (administrator). The delivery fee, one extension per phone (a person or a branch), and the address for the
+  phone system. It reads a **Yeastar P-Series** phone system; the steps are on the page. Recordings are not kept.
+- **Privacy.** Numbers are kept encrypted and are never put in a web address. A branch stops seeing the number and the
+  address after the day of the order, or after the day it is wanted. A number many people share (staff, a delivery company) does not show old orders.
+- **New role: Call centre.** Added in Administration, Users.
+## Loyalty Cards (branches, marketing and administrator)
+
+The ERP's own stamp card, for customers who come to a branch and do not use the Spicy Meal app. It is separate from the app's points.
+
+- **The customer's card.** A customer scans the counter sheet at the branch (or the cashier opens the card), types the mobile number and
+  gets a card as a page on the phone, in Arabic or English. No app and no password. The page shows the stamps, the rewards that are
+  ready with their last day, and a code for the cashier. The customer can delete the card there, and the name and number are erased.
+- **At the branch.** Scan the card or type the number, then type the number on the receipt: one receipt gives one stamp, at most so
+  many a day. A full card becomes a reward, which the branch gives once. A mistake can be taken back for 10 minutes. A lost card is
+  replaced: the old page and its code stop working. A card that was opened without a cashier, found by its number before that number is
+  confirmed, carries a warning: the cashier asks to see it, because anyone can open a card with any number.
+- **Stamps from the till.** Once a stamped receipt has shown that the number really is the card holder's, later till orders with that
+  number give their stamp by themselves (marketing can switch this off). An order refunded later takes its stamp back.
+- **Checked against the till.** Every hour the receipt numbers typed at the branches are compared with the till's orders the ERP
+  already has. A receipt that does not exist, or an order that was too small, is listed for marketing by branch and by person.
+- **Rules and results (marketing and administrator).** The name, the reward in both languages, stamps needed, smallest order, stamps a
+  day, days to use a reward and what one reward costs. The results show new cards, stamps, rewards given, their cost and the rewards
+  still waiting, for 7, 30 or 90 days. Marketing can find a card, correct its stamps with a reason, or delete it.
+- **Apple Wallet and Google Wallet.** The card can also be kept in the phone's wallet, where it updates by itself. Each button appears
+  only when that wallet's keys are on the server (`deploy/VERCEL-SUPABASE.md`). The two are told about changes separately: when one of
+  them fails, its changes wait and are sent again, and the other goes on.
+- **Privacy.** Mobile numbers are stored encrypted, shown as the last three digits only, and need the two customer keys on the server.
+- Switched off until marketing saves the rules and presses **Switch on**. Also in the phone app, with the camera as scanner.
+
 ## Customer Inbox (administrator and marketing)
 
 What customers write on Instagram (private chats and comments), Google Maps (reviews) and WhatsApp, in one list, answered
@@ -503,6 +582,30 @@ from the ERP or the phone app. It starts empty and does nothing until the admini
   WhatsApp chats on, and choose the AI mode. Staff and suppliers on WhatsApp keep working as before; only unknown numbers
   come to the inbox. Setup: `deploy/VERCEL-SUPABASE.md`.
 - Not included yet: publishing posts, TikTok and Snapchat.
+
+## Price Check (administrator and marketing)
+
+Marketing → Price Check (`#/price-check`), and the same on the phone. One table of every item and size on the till, with
+its price in the Spicy Meal App and in each delivery app beside it. All prices include VAT.
+
+- **The till is the base.** Its prices come with the till's menu the ERP already reads every night. Items the till no longer
+  has are left out; those without a price are left out too, and counted.
+- **The Spicy Meal App** is compared by itself when it is connected. If it is not, or cannot be read, the page says so and
+  still compares the rest.
+- **Delivery apps** are added by name in English and Arabic, with the markup their prices should have above the till and a
+  difference that is allowed. Their prices come from an Excel or CSV file (the delivery app's own menu file, or the till's
+  menu downloaded from the page and filled in), or are typed one by one in Details. A file is checked and shown first: new,
+  changed, gone, without a price (not sold there) and rows that cannot be read. Nothing is saved until it is confirmed.
+- **What differs** is on top: another price than it should be, not sold there (or hidden there), and sold there but not
+  found on the till.
+- **On purpose.** One or many differences can be marked as meant, with a reason, who and when. A price difference comes back
+  when either price changes; "not sold there" comes back when the item appears there with another price; an item sold only
+  there stays marked until somebody ends the mark. A price that changed since the page was opened is not marked.
+- **Matching.** Items are matched by the app's own link to the till, then by the same name and size. What was not matched
+  gets a suggestion; a person's choice is remembered for every later list, and a wrong match can be taken apart.
+- Nothing here changes a price on the till or in an app. Every mark, match, list and typed price is in the change log.
+- Excel download of what is shown. On the phone: see, match, mark and type one item's price at a time; delivery apps,
+  files and marking many at once are on the website.
 
 ## Menu Screens (administrator and marketing)
 
@@ -586,7 +689,9 @@ Marketing → Menu Screens.
 - **Supplier Opening Balances.** The unpaid invoices from before the books started, typed in or uploaded from Excel, as
   at one date. They enter the books as money owed against Opening balances, without VAT, and are paid through payment
   requests like any other invoice. The same debt cannot also come from an opening journal or a recorded delivery with
-  the same invoice number. The accountant keeps the list; the CFO sees it. Also on the phone app, except the upload.
+  the same invoice number. An old invoice can be paid in parts: on the website the accountant types the amount to pay
+  now and the rest stays open for a later request (the phone app requests the whole remaining amount). The accountant
+  keeps the list; the CFO sees it. Also on the phone app, except the upload.
 - **Supplier Accounts.** One page per supplier for accounts: what we owe them in the books, invoices still to check
   or to request, payment requests and the bank line that paid each one, recurring bills, and a statement with a
   running balance that prints or exports to Excel. The paid figures include recurring bills paid to the supplier.
@@ -685,6 +790,15 @@ Marketing → Menu Screens.
 - **Screens:** daily overview, hourly tracking, driver performance, branches and months, data quality (flags, similar names to look at,
   check against LazyWait's channel totals), collection monitoring, bring in a file. Daily company, daily branch, monthly / any range
   reports print to A4 (Print / PDF).
+- **Driver pay (tab, by month):** what the restaurants' own drivers earn for each delivery. A delivery is a paid order in the ERP's
+  order store that carries a driver's name, by business day. An order from Deliverect or Locate is delivered by their own driver and
+  never counts. The CFO says once who each till name is (a new driver, a second name of a
+  driver already there, or not paid here), sets the rate for each delivery and may link the driver to an employee; an amount can be added
+  or taken off a month with a reason. Names not set up and days without orders are shown, never guessed.
+- **Approving driver pay** (CFO, after the month is over) keeps the sheet as it stood and pays nothing by itself: employees' part becomes
+  an addition in the next draft payroll (HR checks it, the CFO approves the payroll as always), everyone else's part becomes one due
+  payment for the accountant. It can be opened again, with a reason, while nothing is paid and the payroll has not left HR. The
+  administrator sees it; every step is in the audit log. There are no rates until the CFO types them.
 - **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
   cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
 
@@ -731,6 +845,48 @@ Marketing → Menu Screens.
   add-ons, Locate's other charges and other delivery apps' commission are not taken off.
 - **Privacy:** customer names and phones never enter these tables; a customer is a one-way key. Staff (cashier) names are
   shown to the CFO and administrator only. See `docs/SALES-INTELLIGENCE.md`.
+
+## Scheduled Reports, CFO and administrator
+
+- **Reports the ERP emails by itself**, as an Excel file, every day, week or month at a chosen hour (Riyadh time) to a list
+  of ERP users. Ten reports: Branch Scorecard, sales by branch, voids, refunds and free orders, profit and loss, branch results,
+  write-offs and returns, branch waste, payments of the week, attendance and branch checklists. Each of their pages has a **Schedule by
+  email** button that opens a new schedule for that report.
+- **A report never reaches somebody who may not open it.** Who may get a report is read from the server's own list of who may
+  open its page, when the schedule is saved and again just before every email. The Excel file is built as the person who gets
+  it, by the same function as the page. Each person gets a separate email. No report holds a customer's number, and nothing can
+  be scheduled or sent while the administrator views the ERP as another user.
+- **The administrator sets it up once:** the shared mailbox (from Email) the reports are sent from, and an address for
+  anybody without a mailbox of their own in Email. Both changes are in the audit log.
+- **Sent** lists the newest 200 scheduled emails with their time, person and result, and the reason when it did not go. A failed email is tried
+  twice more, 15 minutes apart, then the administrator and whoever made the schedule are told. A sales report waits up to
+  6 hours for the last day of sales. A pause does not send later what was due in between.
+- **Send it to me now** sends the same email to the person who pressed it only; it is in the audit log, not in Sent.
+- **Somebody already on a schedule stays on it** when it is edited and its report stays the same, even while they have no address: the email skips them and
+  Sent says why, until somebody takes them off.
+- Runs in the existing every-minute job (`/api/cron/minute`), a few emails at a time; two servers at the same minute send one
+  email each. Tables: `report_schedules`, `report_people`, `report_addresses`, `report_sends`. Code: `src/reportmail.js`
+  (schedules and sending), `src/reportsheets.js` (the reports as sheets).
+## Fix First, CFO and administrator
+
+- **One ranked list at the top of the home page**, and at the top of My Day in the phone app: what needs action today, with
+  how many, how much money, who or which branch it is about, and since when. Each line opens the screen where the work is
+  done, and goes away by itself when it is done there; yesterday's missed checklists stay until the next day, and a till
+  closing nobody reviewed is listed for 14 days. The first five show; the rest open with a press.
+- **The order is always the same.** *Act now*: tills and licences that need action, branch orders the warehouse has
+  not accepted in time (a past day, or today once the ordering time is over), recurring payments and supplier bills past their
+  due date, branch cash not collected for more than 3 days, till closings of the last 14 days whose cash is SAR 100 or more
+  short or over and that nobody has reviewed, complaints past their deadline, expired documents, and late requests to the reader. *Waiting for you*: payments, purchase orders, quote prices and payment changes the reader has to approve (a payment already past its due date moves up to
+  *Act now*), handbook pages to publish, closings that changed after collection, high sales alerts, and yesterday's missed checklists and the problems
+  they found that have no maintenance job. *Coming up*: documents
+  that expire within 7 days and have no GR task yet, other tills and licences to look at, and supplier bills and recurring payments due
+  within 7 days.
+- **Nothing is counted twice**: a payment that waits for the reader's approval is not also in the supplier bills.
+- **Each role sees its own.** Purchase orders, documents, complaints, handbook pages and payments above the limit are the administrator's;
+  payment requests, quote prices and changes to recurring payments are the CFO's. A branch that uses far more stock than its sales explain is in the
+  sales alerts already, so it has no line of its own. An application the administrator has hidden takes its lines with it.
+- **It keeps nothing of its own**: every line is counted from the ERP's own screens at that moment. If one of them cannot be
+  read, the list names it and still shows the others. A new feature joins with one entry in `SOURCES` in `src/fixfirst.js`.
 
 ## Tills & Licences, CFO and administrator
 
@@ -994,6 +1150,20 @@ built in steps.
     lists, with Excel export. Today's lists are counted only once finished.
   - Nothing here reads LazyWait. No reminders are sent yet.
 
+## Staff Handbook
+
+- **The company's own rules and ways of working**, in English and Arabic, for everybody who signs in, on the website and in the
+  phone app: nine topics, a search in both languages, and a mark on pages that are new or changed in the last 14 days.
+- **Managers write, the administrator publishes.** The CFO, HR manager, warehouse and factory managers, maintenance supervisor,
+  marketing and government relations officer write pages and changes. The administrator publishes them or sends them back
+  with what should change. Staff keep reading the published text until the new one is published.
+- **Every published text is kept** with who wrote it, who published it and what changed. A manager can start a change from an
+  earlier text. The administrator can take a page out of the handbook and put it back.
+- **Ask the handbook.** Claude answers a question from the published pages only and names the pages it came from; when they do
+  not answer it, it says so. Each person can ask 30 questions a day. It has its own switch in AI Settings, and its cost counts
+  in the monthly cap. **Ask the ERP** reads the same pages.
+- The handbook starts empty: its text is written by the company.
+
 ## Staff Scheduling (administrator and HR)
 
 The administrator keeps the staff list (add, change, mark as left, import). HR reads the list, keeps the scheduling
@@ -1098,7 +1268,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
   can read it; employees see their own. The final settlement warns when custody is still out, but does not deduct it. It
-  is separate from sales cash and is not posted to the books. A mistake is cancelled with a reason, never deleted.
+  is separate from sales cash. In the books it is cash held by staff (account 1112, Change money held by cashiers):
+  giving it moves cash from the head office cash account there, and handing it back moves it back. A mistake is
+  cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
   full month after; less on resignation), and a final settlement when someone leaves.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
@@ -1112,6 +1284,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   reason; it stays on file and no longer counts. Every opening of a review, a warning or the person's page by anyone
   but the person is recorded, and HR sees the list. Pages `#/hr/reviews`, `#/hr/reviews/:id`, `#/hr/warnings/:id` (and `#/me/warnings/:id` for the person);
   tables `hr_reviews`, `hr_warnings`, `hr_record_views`.
+- **Staff awards.** The best branch and the best employee of a month (page `#/hr/awards`, HR chooses, the administrator
+  reads; the last three finished months). The ERP puts the candidates in order: a branch by its Branch Scorecard score
+  of that month (one stock count in the month is enough), an employee by 70 % their own attendance (100 minus 5 for a late day, 3 for leaving early, 20 for an
+  absent day, 2 for a missing punch) and 30 % the score of their branch (the average of all branches when their workplace has none). With the same score, the better last review
+  comes first, then more days worked; branches with the same score are in the order of the goods they received. People with fewer than 15 days at work or a written warning about that month are
+  left out. Choosing somebody below the first score needs a reason, which only HR and the administrator read. Once
+  chosen, everyone sees the newest award of each kind, the name and HR's words, on their first screen (`GET /api/awards`, no scores), and a winner with
+  a login gets a notification. An award can be withdrawn with a reason; it stays in the list and leaves the first screens within about ten minutes. HR is reminded once a
+  month. Table `hr_awards`; server `src/awards.js`.
 - **Reports.** Headcount, payroll cost, attendance and leave.
 
 ## Messages, requests and the calendar
@@ -1172,7 +1353,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   they view and holds Stop viewing. The server refuses every change until then, and takes back anything a screen writes
   while it opens (a message marked as read, for example). Email stays closed. Messages, notifications, the calendar and
   the staff pages stay the administrator's own, so pay and personal files an administrator may not open stay closed. Customer numbers
-  in Customers & Campaigns and Marketing stay masked. It is
+  in Customers & Campaigns, Marketing, the Call Centre and a branch's phone orders stay masked, and phone orders show no address. It is
   not offered for administrators and menu screens. Starting and stopping are written in the change log
   (`src/viewas.js`, `sessions.view_user_id`).
 - **Demo accounts.** For an app store reviewer: under Users, open an employee's login and set Demo account to Yes. A demo

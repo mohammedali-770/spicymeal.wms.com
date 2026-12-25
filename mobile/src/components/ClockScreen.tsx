@@ -13,6 +13,7 @@ import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AwardCards } from '@/components/AwardCards';
 import { openScreen } from '@/components/Launcher';
 import { ScanButton } from '@/components/MaintRegUi';
 import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
@@ -169,6 +170,7 @@ export function ClockScreen() {
         </View>
       ) : null}
 
+      <AwardCards />
       <Card title={t('Next two weeks')}>
         {r.next.map((x, i) => (
           <View key={x.day}>

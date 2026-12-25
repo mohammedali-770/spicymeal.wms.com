@@ -5,11 +5,11 @@ import type { NativeRoute } from './orders-core';
 // The roles an administrator may give a new user, in the website's order.
 export const ADMIN_ROLES: [string, string][] = [['BRANCH', 'Branch'], ['WAREHOUSE_MANAGER', 'Warehouse / Factory Manager'], ['ACCOUNTANT', 'Accountant'], ['CFO', 'CFO'],
   ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'],
-  ['GR_OFFICER', 'GR Officer (government relations)'], ['ADMIN', 'Administrator']];
+  ['GR_OFFICER', 'GR Officer (government relations)'], ['CALL_CENTER', 'Call Centre'], ['ADMIN', 'Administrator']];
 // Every role a user can have, as the website's user list shows it
 export const ROLE_WORD: Record<string, string> = {
   BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician',
-  CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen',
+  CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', CALL_CENTER: 'Call Centre', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen',
 };
 export const CUTOFF_CHOICES: [string, string][] = [['1', 'The day before delivery'], ['0', 'On the delivery day'], ['2', 'Two days before delivery']];
 export const WEEK_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
