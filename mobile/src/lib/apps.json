@@ -9,6 +9,7 @@
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
    ["#/stock", "Stock & Waste", "box"],
+   ["#/complaints", "Complaints", "chat"],
    ["#/checklists", "Checklists", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -481,6 +482,15 @@
    ]
   },
   {
+   "id": "complaints",
+   "name": "Complaints",
+   "icon": "chat",
+   "desc": "What customers complained about in your branch, and what is being done.",
+   "screens": [
+    "complaints"
+   ]
+  },
+  {
    "id": "pos",
    "name": "Branch POS",
    "icon": "money",
@@ -667,6 +677,7 @@
   "Closing": "الإقفال",
   "Company & Suppliers": "الشركة والموردون",
   "Comped Customers": "عملاء الضيافة",
+  "Complaints": "الشكاوى",
   "Cost Centers": "مراكز التكلفة",
   "Costs": "التكاليف",
   "Customer Inbox": "رسائل العملاء",
@@ -802,6 +813,7 @@
   "Users, branches, items and settings.": "المستخدمون والفروع والأصناف والإعدادات.",
   "VAT Return": "إقرار ضريبة القيمة المضافة",
   "Vehicles & Equipment": "المركبات والمعدات",
+  "What customers complained about in your branch, and what is being done.": "ما اشتكى منه العملاء في فرعك، وما يُتخذ بشأنه.",
   "WhatsApp": "واتساب",
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",

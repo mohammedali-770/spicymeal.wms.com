@@ -1,7 +1,7 @@
 'use strict';
 // The reports the ERP can send by email (Scheduled Reports, reportmail.js), written as Excel sheets on the server.
 // Each one reads the same function as its page, as the person who receives it, so it can never hold more than that person
-// sees on the page. `path` is the address the page reads: whoever may open that address may receive the report.
+// sees on the page. No report holds a customer's number: numbers stay on their own pages, where showing one is logged. `path` is the address the page reads: whoever may open that address may receive the report.
 // Headings come in the language of the schedule; names typed by people (items, branches, suppliers) stay as they are.
 
 const S = require('./services');
@@ -87,10 +87,12 @@ const REPORTS = [
     } },
   { id: 'scorecard', name: ['Branch Scorecard', 'تقييم الفروع'], path: '/api/scorecard', periods: LONG, usual: 'last_30', href: ({ from, to }) => `#/scorecard?from=${from}&to=${to}`,
     build(db, user, { from, to }, w) {
-      const s = require('./dashboard').branchScorecard(db, user, { from, to }), ck = !!s.checklist_points;
+      const s = require('./dashboard').branchScorecard(db, user, { from, to }), ck = !!s.checklist_points, cmp = s.branches.some((r) => r.complaints), rat = s.branches.some((r) => r.rated);
       return { sheets: [{ name: w('Scorecard', 'التقييم'), header: [w('Rank', 'الترتيب'), w('Branch', 'الفرع'), w('Score', 'التقييم'), w('Received SAR', 'المستلم (ريال)'), w('Waste SAR', 'الهدر (ريال)'), w('Waste %', 'نسبة الهدر'), w('Deliveries', 'التوصيلات'),
-        w('Deliveries with a difference', 'توصيلات فيها فرق'), w('Stock counts', 'مرات الجرد'), ...(ck ? [w('Checklists due', 'القوائم المستحقة'), w('Checklists finished', 'القوائم المنتهية')] : []), w('Rejected orders', 'طلبات مرفوضة'), w('Maintenance requests', 'طلبات صيانة')],
-      rows: s.branches.map((r, i) => [r.score == null ? '' : i + 1, r.branch_name, r.score ?? '', sar(r.value_h), sar(r.waste_h), r.waste_pct ?? '', r.deliveries, r.deliveries_with_diff, r.counts, ...(ck ? [r.checklists_due, r.checklists_done] : []), r.rejected, r.maintenance]) }] };
+        w('Deliveries with a difference', 'توصيلات فيها فرق'), w('Stock counts', 'مرات الجرد'), ...(ck ? [w('Checklists due', 'القوائم المستحقة'), w('Checklists finished', 'القوائم المنتهية')] : []), w('Stock use vs expected %', 'الاستهلاك مقارنة بالمتوقع %'), w('Rejected orders', 'طلبات مرفوضة'), w('Maintenance requests', 'طلبات صيانة'),
+        ...(cmp ? [w('Complaints', 'الشكاوى'), w('Complaints at fault', 'شكاوى بسبب الفرع')] : []), ...(rat ? [w('Customer rating', 'تقييم العملاء'), w('Ratings received', 'التقييمات المستلمة')] : [])],
+      rows: s.branches.map((r, i) => [r.score == null ? '' : i + 1, r.branch_name, r.score ?? '', sar(r.value_h), sar(r.waste_h), r.waste_pct ?? '', r.deliveries, r.deliveries_with_diff, r.counts, ...(ck ? [r.checklists_due, r.checklists_done] : []), r.use_pct ?? '', r.rejected, r.maintenance,
+        ...(cmp ? [r.complaints, r.complaints_fault] : []), ...(rat ? [r.rating ?? '', r.rated] : [])]) }] };
     } },
   { id: 'checklists', name: ['Branch checklists', 'قوائم تحقق الفروع'], path: '/api/checklists/results', periods: LONG.concat('yesterday'), usual: 'last_week', href: ({ from, to }) => `#/checklists?from=${from}&to=${to}`,
     build(db, user, { from, to }, w) {

@@ -60,15 +60,21 @@ const LY = require('./lwsync');
 const LD = require('./lwdays');
 const LS = require('./lwstore');
 const SIM = require('./simetrics');
+const MENUPROFIT = require('./menuprofit');
 const SIA = require('./sialerts');
 const CC = require('./cashcollect');
 const CRM = require('./crmcampaigns');
+const CRMSEND = require('./crmsend');
+const CRMAUTO = require('./crmauto');
 const CRMV = require('./crmview');
 const CRMK = require('./crmdata');
 const CRMS = require('./crmsource');
 const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
+const CP = require('./complaints');
+const RATE = require('./ratings');
 const MR = require('./mktresults');
+const LK = require('./links');
 const SOC = require('./social');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
@@ -98,6 +104,7 @@ const MFA = require('./mfa');
 const AV = require('./appvis');
 const POSR = require('./posreport');
 const TW = require('./tillwatch');
+const VA = require('./viewas');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -231,7 +238,10 @@ route('POST', '/api/logout', [], ({ db, token, res }) => {
   res.setHeader('Set-Cookie', 'wms_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
-route('GET', '/api/me', [], ({ db, user }) => ({ ...publicUser(db, user), today: S.today() }));
+route('GET', '/api/me', [], ({ db, user, viewed }) => ({ ...publicUser(db, user), ...(viewed ? viewedUser(db, user, viewed) : {}), today: S.today() }));
+// The administrator opens the ERP as another login sees it, without being able to change anything (viewas.js)
+route('POST', '/api/view-as', [ADM], ({ db, user, token, body }) => VA.start(db, user, token, body));
+route('POST', '/api/view-as/stop', [ADM], ({ db, user, token, viewed }) => VA.stop(db, user, token, viewed));
 // An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
 route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
 route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
@@ -701,8 +711,6 @@ route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, u
 route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
 route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
 route('GET', '/api/pos/report', POS_SEE, ({ db, user, query }) => POSR.daily(db, user, query));
-// Tills & Licences (tillwatch.js): the ERP's own tills, the e-invoices they send to ZATCA, and the licences the administrator
-// lists with the day each one ends. The administrator and the CFO read it; only the administrator changes the licence list.
 // Scheduled Reports: a report's own address decides who may receive it by email (reportmail.js)
 const RM = require('./reportmail');
 RM.setGate((role, path) => routes.some((r) => r.method === 'GET' && r.pattern === path && r.roles !== null && (!r.roles.length || r.roles.includes(role))));
@@ -715,6 +723,8 @@ route('POST', '/api/report-mail/schedules/:id/send-me', RMAIL, ({ db, user, para
 route('DELETE', '/api/report-mail/schedules/:id', RMAIL, ({ db, user, params }) => RM.remove(db, user, params.id));
 route('PUT', '/api/report-mail/mailbox', [ADM], ({ db, user, body }) => RM.setMailbox(db, user, body));
 route('PUT', '/api/report-mail/addresses/:id', [ADM], ({ db, user, params, body }) => RM.setAddress(db, user, params.id, body));
+// Tills & Licences (tillwatch.js): the ERP's own tills, the e-invoices they send to ZATCA, and the licences the administrator
+// lists with the day each one ends. The administrator and the CFO read it; only the administrator changes the licence list.
 route('GET', '/api/till-watch', TILLS, ({ db, user }) => TW.overview(db, user));
 route('POST', '/api/till-watch/licences', [ADM], ({ db, user, body }) => TW.saveLicence(db, user, null, body));
 route('PUT', '/api/till-watch/licences/:id', [ADM], ({ db, user, params, body }) => TW.saveLicence(db, user, params.id, body));
@@ -901,6 +911,7 @@ route('GET', '/api/si/overview', SI_SEE, siQ(SIM.overview));
 route('GET', '/api/si/sales', SI_SEE, siQ(SIM.sales));
 route('GET', '/api/si/branches', SI_SEE, siQ(SIM.branchesSection));
 route('GET', '/api/si/products', SI_SEE, siQ(SIM.products));
+route('GET', '/api/si/menu-profit', SI_SEE, siQ(MENUPROFIT.menuProfit));
 route('GET', '/api/si/discounts', SI_SEE, siQ(SIM.discounts));
 route('GET', '/api/si/losses', SI_SEE, siQ(SIM.losses));
 route('GET', '/api/si/delivery', SI_SEE, siQ(SIM.delivery));
@@ -950,10 +961,18 @@ route('POST', '/api/crm/customer', CRM_SEE, ({ db, user, body }) => CRMV.custome
 route('POST', '/api/crm/reveal', CRM_NUM, ({ db, user, body }) => CRMV.reveal(db, user, crmKeys(), body));
 route('PUT', '/api/crm/shared', [ADM], ({ db, user, body }) => CRMV.setShared(db, user, crmKeys(), body));
 route('POST', '/api/crm/optouts', CRM_NUM, ({ db, user, body }) => CRM.addOptOuts(db, user, crmKeys(), body), { maxBody: 2e6 });
+route('PUT', '/api/crm/sending', [ADM], ({ db, user, body }) => CRMSEND.saveSettings(db, user, body));
+route('PUT', '/api/crm/come-back/:key', CRM_NUM, ({ db, user, params, body }) => CRMAUTO.save(db, user, { ...body, ...params }));
+route('POST', '/api/crm/come-back/:key/test', CRM_NUM, ({ db, user, params }) => CRMAUTO.test(db, user, params));
+route('POST', '/api/crm/come-back/:key/switch', CRM_NUM, ({ db, user, params, body }) => CRMAUTO.control(db, user, { ...body, ...params }));
 route('GET', '/api/crm/campaigns', CRM_SEE, ({ db, user }) => CRM.list(db, user));
 route('POST', '/api/crm/campaigns', CRM_NUM, ({ db, user, body }) => CRM.build(db, user, body));
 route('GET', '/api/crm/campaigns/:id', CRM_SEE, ({ db, user, params }) => CRM.get(db, user, params));
 route('PUT', '/api/crm/campaigns/:id/code', CRM_NUM, ({ db, user, params, body }) => CRM.setCode(db, user, { ...body, ...params }));
+route('PUT', '/api/crm/campaigns/:id/message', CRM_NUM, ({ db, user, params, body }) => CRMSEND.saveMessage(db, user, { ...body, ...params }));
+route('POST', '/api/crm/campaigns/:id/test', CRM_NUM, ({ db, user, params }) => CRMSEND.sendTest(db, user, params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/send', CRM_NUM, ({ db, user, params }) => CRMSEND.start(db, user, crmKeys(), params));
+route('POST', '/api/crm/campaigns/:id/levels/:level/sending', CRM_NUM, ({ db, user, params, body }) => CRMSEND.control(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/file', CRM_NUM, ({ db, user, params, body }) => CRM.levelFile(db, user, crmKeys(), { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/sent', CRM_NUM, ({ db, user, params, body }) => CRM.markSent(db, user, { ...body, ...params }));
 route('POST', '/api/crm/campaigns/:id/levels/:level/measure', CRM_SEE, ({ db, user, params }) => CRM.measure(db, user, params));
@@ -987,7 +1006,8 @@ route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db
 route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
-route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => IG.listComments(db, user, query));
+// the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
+route('GET', '/api/instagram/comments', IGR, ({ db, user, viewed, query }) => CP.list(db, user, query, { masked: !!viewed }));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
 route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
 route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));
@@ -996,10 +1016,29 @@ route('GET', '/api/instagram/branches', IGR, ({ db, user }) => IG.branchesPost(d
 route('PUT', '/api/instagram/branches/:id', IGR, ({ db, user, params, body }) => IG.saveBranchInfo(db, user, params.id, body));
 route('POST', '/api/instagram/branches/plan', IGR, ({ db, user, body }) => IG.planBranchesPost(db, user, body));
 route('GET', '/api/marketing/complaints', IGR, ({ db, user, query }) => IG.complaintsSummary(db, user, query));
+// Complaint follow-up: owner, deadline, compensation and its cost. The administrator and marketing manage; a branch sees its own.
+// one-tap ratings after an order (src/ratings.js); the page the customer opens is /rate/<token>, below
+route('GET', '/api/ratings', IGR, ({ db, user, query }) => RATE.list(db, user, query));
+route('PUT', '/api/ratings/message', IGR, ({ db, user, body, req }) => RATE.save(db, user, body, publicBase(req)));
+route('POST', '/api/ratings/test', IGR, ({ db, user, req }) => RATE.test(db, user, publicBase(req)));
+route('POST', '/api/ratings/switch', IGR, ({ db, user, body }) => RATE.control(db, user, body));
+route('POST', '/api/ratings/:id/number', IGR, ({ db, user, params }) => RATE.number(db, user, crmKeys(), params.id));
+route('GET', '/api/complaints', [BR], ({ db, user }) => CP.mine(db, user));
+route('GET', '/api/complaints/owners', IGR, ({ db, user }) => CP.owners(db, user));
+route('GET', '/api/complaints/report', IGR, ({ db, user, query }) => CP.report(db, user, query));
+route('PUT', '/api/complaints/:id', IGR, ({ db, user, params, body }) => CP.save(db, user, params.id, body));
+route('POST', '/api/complaints/:id/answer', [BR], ({ db, user, params, body }) => CP.branchNote(db, user, params.id, body));
 route('GET', '/api/marketing/offers', IGR, ({ db, user }) => MR.listOffers(db, user));
 route('POST', '/api/marketing/offers', IGR, ({ db, user, body }) => MR.saveOffer(db, user, null, body));
 route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => MR.saveOffer(db, user, params.id, body));
 route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
+// short links, QR codes and the link page (src/links.js). LINKS_URL: a shorter address for them, when there is one
+const linksBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/+$/, '') : publicBase(req));
+route('GET', '/api/marketing/links', IGR, ({ db, user, req }) => LK.list(db, user, linksBase(req)));
+route('POST', '/api/marketing/links', IGR, ({ db, user, body }) => LK.save(db, user, null, body));
+route('PUT', '/api/marketing/links/:id', IGR, ({ db, user, params, body }) => LK.save(db, user, params.id, body));
+route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.days(db, user, params.id));
+route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
@@ -1393,6 +1432,9 @@ function publicUser(db, u) {
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
+// While viewing as another login: that login's screens, under the administrator's own id and language.
+const viewedUser = (db, admin, viewed) => ({ ...publicUser(db, viewed), id: admin.id, lang: publicUser(db, admin).lang, must_change_password: false, needs_authenticator: false, viewing: VA.banner(db, viewed) });
+
 function cookie(req, name) {
   const m = (req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
   return m ? m[1] : null;
@@ -1456,7 +1498,8 @@ function createServer({ dbFile, timers = true }) {
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
-    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };
+    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); }
+    try { CP.reminders(db); } catch (e) { console.error('Complaint reminders failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
@@ -1466,6 +1509,9 @@ function createServer({ dbFile, timers = true }) {
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
+    // campaign levels a person pressed Send for: the next customers in line
+    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { console.error('Campaign sending failed:', e.code || e.message); }
+    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { console.error('Ratings failed:', e.code || e.message); }
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
     const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
@@ -1549,12 +1595,37 @@ function createServer({ dbFile, timers = true }) {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
+      // the page a customer opens from the WhatsApp message to rate an order: plain forms, no sign-in, no script
+      const rate = /^\/rate\/([A-Za-z0-9_-]{1,40})$/.exec(url.pathname);
+      if (rate) {
+        try {
+          const l = url.searchParams.get('l') === 'en' ? 'en' : url.searchParams.get('l') === 'ar' ? 'ar' : null;
+          if (req.method === 'POST') {
+            const f = new URLSearchParams((await readRaw(req, 1e4)).toString('utf8'));
+            if (RATE.answer(db, rate[1], Object.fromEntries(['stars', 'reason', 'comment', 'send'].filter((k) => f.has(k)).map((k) => [k, f.get(k)])))) changes += 1;
+            res.writeHead(303, { Location: `/rate/${rate[1]}${l ? `?l=${l}` : ''}`, 'Cache-Control': 'no-store' }); return res.end();
+          }
+          if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+          const out = RATE.page(db, rate[1], { l });
+          res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : out.html);
+        } catch (e) { if (!e.status) console.error('Rating page failed:', e.message); if (!res.headersSent) res.writeHead(e.status || 500); return res.end(); }
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
       const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);
       if (info) {
         try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
         catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      }
+      // short links and the link page (src/links.js), opened by anyone
+      const short = /^\/go\/([A-Za-z0-9-]{1,40})\/?$/.exec(url.pathname);
+      if (short || /^\/links\/?$/.test(url.pathname)) {
+        try {
+          const visit = { scan: url.searchParams.has('q'), agent: String(req.headers['user-agent'] || ''), head: req.method === 'HEAD' };
+          const out = short ? LK.go(db, short[1], visit) : LK.page(db, visit);
+          res.writeHead(out.status, out.location ? { Location: out.location, 'Cache-Control': 'no-store' } : { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end(visit.head || out.location ? undefined : out.html);
+        } catch (e) { console.error('Short link failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
       }
       try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
@@ -1587,20 +1658,24 @@ function createServer({ dbFile, timers = true }) {
       }
       const cookieToken = bearer ?? cookie(req, 'wms_session');
       const token = cookieToken ? hashToken(cookieToken) : null; // sessions are stored by the hash of the cookie's token
-      let user = null;
+      let user = null, admin = null, viewed = null;
       if (r.roles !== null) {
-        const s = token && db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
+        let s = token && db.prepare(`SELECT u.*, s.view_user_id FROM sessions s JOIN users u ON u.id=s.user_id
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
+        viewed = VA.viewedBy(db, s);
+        if (viewed) { admin = s; s = VA.answerFor(admin, viewed, r); }
+        if (viewed && s === admin && r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'Pay and other private parts stay closed while you view the ERP as another user.');
         if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
         user = s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
-      const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
+      const ctx = { db, user, viewed, body, query, params, token, req, res, failedLogins };
+      const out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx));
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON

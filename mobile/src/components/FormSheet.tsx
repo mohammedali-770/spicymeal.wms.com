@@ -22,6 +22,7 @@ export interface SheetSpec {
   title: string; ok: string; intro?: string; danger?: boolean; fields: SheetField[];
   save: (v: Record<string, string>, files: Record<string, Picked>) => Promise<string | void>; // a returned string is shown after saving (a warning)
   done: string;
+  change?: (name: string, value: string, v: Record<string, string>) => Record<string, string>; // other fields that follow this one
 }
 
 // Thrown by save() to keep the sheet open without a message.
@@ -38,7 +39,7 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
     setFiles({});
   }, [spec]);
   if (!spec) return null;
-  const set = (k: string) => (x: string) => setV((o) => ({ ...o, [k]: x }));
+  const set = (k: string) => (x: string) => setV((o) => ({ ...o, [k]: x, ...spec.change?.(k, x, o) }));
   const ok = spec.fields.every((f) => !f.required || (f.kind === 'file' ? !!files[f.name] : (v[f.name] ?? '').trim()));
 
   const attach = (name: string) => {

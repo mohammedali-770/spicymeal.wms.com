@@ -20,6 +20,12 @@ const user = (db, email) => db.prepare('SELECT * FROM users WHERE email=?').get(
 const sends = (db) => db.prepare('SELECT u.email AS who, x.status, x.tries, x.reason, x.email FROM report_sends x JOIN users u ON u.id=x.user_id ORDER BY x.due_at, u.email').all();
 const WASTE = { report: 'branch-waste', period: 'yesterday', lang: 'en', every: 'DAY', hour: 9 };
 
+const DAILY = ('lw_branch biz_date rows_n paid_n gross_h paid_tax_n refund_n refund_h voidrev_n voidrev_h cancel_n cancel_h vat_n disc_p discounted_n zero_n pickup_n delivery_n driver_n '
+  + 'pos_h cc_h apps_h api_h pay_cash_h pay_card_h pay_online_h pay_coupon_h customers_n').split(' ');
+/** One whole day of sales of the made-up branch. */
+const salesDay = (db, day, n, gross) => db.prepare(`INSERT INTO si_daily (${DAILY.join(',')}) VALUES (${DAILY.map(() => '?').join(',')})`)
+  .run(...DAILY.map((c) => ({ lw_branch: 'TEST-B1', biz_date: day, rows_n: n, paid_n: n, gross_h: gross })[c] ?? 0));
+
 async function setup() {
   const { db } = openDb(':memory:'), host = fakeHost();
   Object.assign(ML.internal.drivers, host.drivers);
@@ -179,15 +185,11 @@ test('scheduled reports: a sales report waits for the night’s sales, up to six
 
 test('scheduled reports: a sales report goes out as soon as the day it covers is whole, and says which days it holds', async () => {
   const { db, host, cfo } = await setup();
-  const cols = ('lw_branch biz_date rows_n paid_n gross_h paid_tax_n refund_n refund_h voidrev_n voidrev_h cancel_n cancel_h vat_n disc_p discounted_n zero_n pickup_n delivery_n driver_n '
-    + 'pos_h cc_h apps_h api_h pay_cash_h pay_card_h pay_online_h pay_coupon_h customers_n').split(' ');
-  const row = (day, n, gross) => db.prepare(`INSERT INTO si_daily (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`)
-    .run(...cols.map((c) => ({ lw_branch: 'TEST-B1', biz_date: day, rows_n: n, paid_n: n, gross_h: gross })[c] ?? 0));
-  row('2026-12-22', 3, 11500);
+  salesDay(db, '2026-12-22', 3, 11500);
   RM.save(db, cfo, null, { ...WASTE, report: 'sales-branches', people: [cfo.id] }, NOW);
   await RM.tick(db, NOW + HOUR);
   assert.equal(host.sent.length, 0, 'yesterday has not arrived');
-  row('2026-12-23', 2, 4600);
+  salesDay(db, '2026-12-23', 2, 4600);
   await RM.tick(db, NOW + 2 * HOUR);
   assert.equal(host.sent.length, 1);
   assert.equal(host.sent[0].subject, 'Sales by branch · 23/12/2026');
@@ -246,5 +248,44 @@ test('scheduled reports: the pages answer the administrator and the CFO; only th
     assert.equal(o.reports.length, RS.REPORTS.length, 'the CFO opens every one of these reports');
     assert.equal((await cfo('POST', `/schedules/${id}/active`, { active: false })).status, 200);
     assert.equal((await cfo('DELETE', `/schedules/${id}`)).status, 200);
+  } finally { server.close(); }
+});
+
+test('scheduled reports: the scorecard holds complaints and ratings as its page does, and no report holds a customer’s number', async () => {
+  const { db, admin } = await setup(), b = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY id LIMIT 1').get(), day = '2026-12-22', at = `${day}T10:00:00.000Z`, KEY = 'feedbeef0001';
+  const c = Number(db.prepare("INSERT INTO ig_comments (comment_text, comment_day, channel, topic, branch_id, status, created_at) VALUES ('TEST cold meal',?,'GOOGLE','QUALITY',?,'OPEN',?)").run(day, b.id, at).lastInsertRowid);
+  db.prepare("INSERT INTO complaint_cases (comment_id, customer_phone, fault, created_at, updated_at) VALUES (?,'0551239876','BRANCH',?,?)").run(c, at, at);
+  db.prepare("INSERT INTO lw_branches (lw_id, name_en, branch_id, ignored, seen_at) VALUES ('TEST-B1','TEST one',?,0,?)").run(b.id, at);
+  db.prepare("INSERT INTO crm_campaigns (id, code, version, name, rule_key, params, split, freeze_day, status, created_by, created_at) VALUES (900,'AUTO-rating',1,'x','rating','{}','{}',?,'auto',?,?)").run(day, admin.id, at);
+  db.prepare("INSERT INTO crm_ratings (token, campaign_id, level, phone_hash, order_ref, lw_branch, order_day, lang, asked_day, stars, rated_at) VALUES ('t1',900,1,?,'R1','TEST-B1',?,'en',?,4,?)").run(KEY, day, day, at);
+  for (const d of ['2026-11-01', '2026-12-22', '2026-12-23']) salesDay(db, d, 1, 4600);
+  const card = RS.build(db, admin, 'scorecard', 'last_7', 'en', '2026-12-24').sheets[0], row = card.rows.find((r) => r[1] === b.branch_name), v = (h) => row[card.header.indexOf(h)];
+  assert.deepEqual([v('Complaints'), v('Complaints at fault'), v('Customer rating'), v('Ratings received')], [1, 1, 4, 1]);
+  for (const r of RS.REPORTS) for (const p of r.periods) assert.doesNotMatch(JSON.stringify(RS.build(db, admin, r.id, p, 'en', '2026-12-24', NOW)), /551239876|feedbeef0001/, `${r.id} ${p}`);
+});
+
+test('scheduled reports: nothing can be scheduled, changed or sent while the administrator views the ERP as the CFO', async () => {
+  const { server, db } = createServer({ dbFile: ':memory:', timers: false }), host = fakeHost();
+  Object.assign(ML.internal.drivers, host.drivers);
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const admin = user(db, 'admin'), cfo = user(db, 'cfo'), token = crypto.randomBytes(32).toString('hex');
+    db.prepare('UPDATE users SET must_change_password=0').run();
+    db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(crypto.createHash('sha256').update(token).digest('hex'), admin.id, new Date(Date.now() + HOUR).toISOString());
+    const call = (method, path, body) => fetch(`http://localhost:${server.address().port}/api${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body || {}) }) });
+    const box = await ML.saveAccount(db, admin, BOX);
+    RM.setMailbox(db, admin, { account_id: box.id });
+    for (const u of [admin, cfo]) RM.setAddress(db, admin, u.id, { email: `test.${u.email}@example.com` });
+    const { id } = RM.save(db, admin, null, { ...WASTE, people: [cfo.id] });
+    const kept = () => JSON.stringify(['report_schedules', 'report_people', 'report_sends', 'report_addresses', 'app_meta'].map((t) => db.prepare(`SELECT * FROM ${t}`).all()));
+    assert.equal((await call('POST', '/view-as', { user_id: cfo.id })).status, 200);
+    const before = kept(), o = await (await call('GET', '/report-mail')).json();
+    assert.deepEqual([o.schedules.length, o.can.admin], [1, false], 'the list as the CFO reads it');
+    for (const [m, p, b] of [['POST', '/schedules', { ...WASTE, people: [cfo.id] }], ['PUT', `/schedules/${id}`, { ...WASTE, hour: 10, people: [cfo.id] }], ['POST', `/schedules/${id}/active`, { active: false }], ['POST', `/schedules/${id}/send-me`],
+      ['DELETE', `/schedules/${id}`], ['PUT', '/mailbox', { account_id: box.id }], ['PUT', `/addresses/${cfo.id}`, { email: 'test.other@example.com' }]]) {
+      const r = await call(m, `/report-mail${p}`, b);
+      assert.equal(r.status, 403, `${m} ${p}`); assert.match((await r.json()).error, /nothing can be changed/);
+    }
+    assert.equal(kept(), before); assert.equal(host.sent.length, 0);
   } finally { server.close(); }
 });
