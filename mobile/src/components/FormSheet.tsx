@@ -123,7 +123,7 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
               );
             }
             return (
-              <Field key={f.name} label={f.label} required={f.required} value={v[f.name] ?? ''} onChangeText={set(f.name)} placeholder={f.placeholder}
+              <Field key={f.name} label={f.label} required={f.required} value={v[f.name] ?? ''} onChangeText={set(f.name)} placeholder={f.placeholder} maxLength={f.max}
                 inputMode={f.kind === 'number' ? 'numeric' : f.kind === 'decimal' ? 'decimal' : f.kind === 'email' ? 'email' : undefined}
                 {...(f.kind === 'email' ? { autoCapitalize: 'none' as const, autoCorrect: false } : {})} />
             );

@@ -777,6 +777,44 @@ H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLEC
     ["Costs and purchase details are not shown here.","لا تظهر هنا التكاليف وبيانات الشراء."]
   ],
 });
+H("company-sales", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN", {
+  title: ["Company Sales","مبيعات الشركات"],
+  what: ["Companies that may order meals or goods from us, from the first contact to the invoice. Each one has a person who follows up and a next day to do it.","الشركات التي قد تطلب منا وجبات أو بضاعة، من أول تواصل حتى الفاتورة. لكل شركة شخص يتابعها ويوم محدد للمتابعة القادمة."],
+  steps: [
+    ["Press **New lead** and write the company, what it needs and the day to follow up.","اضغط **فرصة جديدة** واكتب الشركة وما تحتاجه ويوم المتابعة.","#cb-new"],
+    ["Start with **To follow up today or late**. The person who follows up gets a message on that day.","ابدأ بـ **للمتابعة اليوم أو متأخرة**. تصل رسالة إلى المسؤول عن المتابعة في ذلك اليوم.",".tiles"],
+    ["Open a company to add a note, make a quote or close it.","افتح الشركة لإضافة ملاحظة أو إعداد عرض سعر أو إغلاقها.","table.t"]
+  ],
+  tips: [
+    ["The amount is the last quote, or the expected value while there is no quote. It is before VAT.","المبلغ هو آخر عرض سعر، أو القيمة المتوقعة ما دام لا يوجد عرض. وهو قبل الضريبة."]
+  ],
+});
+H("company-sales/:id", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN ACCOUNTANT", {
+  title: ["One company","شركة واحدة"],
+  what: ["What the company needs, its quote, and everything said with it so far.","ما تحتاجه الشركة، وعرض السعر، وكل ما قيل معها حتى الآن."],
+  steps: [
+    ["The line at the top says when to follow up and what to do.","السطر في الأعلى يخبرك متى تتابع وماذا تفعل."],
+    ["After each call or visit press **Add a note** and set the next day.","بعد كل مكالمة أو زيارة اضغط **إضافة ملاحظة** وحدّد اليوم القادم."],
+    ["The box **The quote** says what comes next: the CFO's approval, giving it to the company, the answer, the customer, the invoice.","مربع **عرض السعر** يخبرك بالخطوة التالية: موافقة المدير المالي، ثم تقديمه للشركة، ثم ردها، ثم العميل، ثم الفاتورة."],
+    ["When the company says yes press **The company accepted**. Pressed by mistake? **Take back the answer** puts the quote back with the company, until it is invoiced or recorded as a sale.","عندما توافق الشركة اضغط **قبلت الشركة**. ضغطتها بالخطأ؟ يعيد **التراجع عن رد الشركة** العرض إلى الشركة، ما لم تصدر فاتورته أو يُسجَّل بيعًا."]
+  ],
+  tips: [
+    ["A company that said no is closed with **Close as lost** and a reason. It can be opened again.","الشركة التي رفضت تُغلق بـ **إغلاق كخاسرة** مع ذكر السبب، ويمكن فتحها من جديد."]
+  ],
+});
+H("company-sales/:id/quote", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN", {
+  title: ["A quote","عرض سعر"],
+  what: ["The meals or goods we offer the company, with prices before VAT.","الوجبات أو البضاعة التي نعرضها على الشركة، بأسعار قبل الضريبة."],
+  steps: [
+    ["Choose **Cooked meals** or **Goods from the warehouse or factory**.","اختر **وجبات مطبوخة** أو **بضاعة من المستودع أو المصنع**.",".seg"],
+    ["Pick each line and its quantity. An empty price means the list price.","اختر كل بند وكميته. السعر الفارغ يعني سعر القائمة.","#cq-lines"],
+    ["With another price, or something that is not on the menu, say why. The CFO approves the quote before the company gets it.","إذا كان السعر مختلفًا أو كان البند خارج قائمة الطعام فاذكر السبب. يوافق المدير المالي على العرض قبل تقديمه للشركة."],
+    ["Press **Save quote**, then print it or save it as a PDF.","اضغط **حفظ عرض السعر** ثم اطبعه أو احفظه كملف PDF.","#cq-save"]
+  ],
+  tips: [
+    ["A new quote takes the place of the last one. The earlier quotes stay under **Earlier quotes**.","العرض الجديد يحل محل السابق، وتبقى العروض القديمة تحت **عروض الأسعار السابقة**."]
+  ],
+});
 H("hr/requests", "*", {
   title: ["Requests","الطلبات"],
   what: ["Leave, attendance fixes, overtime, advances and letters. The direct manager decides first, then HR. Big advances also need the CFO.","الإجازات وتصحيحات الحضور والعمل الإضافي والسلف والخطابات. يقرر المدير المباشر أولًا ثم الموارد البشرية، والسلف الكبيرة تحتاج المدير المالي أيضًا."],

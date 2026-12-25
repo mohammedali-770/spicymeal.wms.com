@@ -361,6 +361,25 @@ Each person has their own login and sees only the applications and screens their
   the campaign; files made from then on carry the new code.
 - **Opt-outs.** Pasted numbers are stored as a keyed code and never go in a file again.
 
+## Company Sales (marketing, warehouse and factory managers, CFO and administrator; accounts for the customer and the invoice)
+
+- **Companies we are trying to sell to**, from the first contact to the invoice (website and phone app). Each one has who follows
+  up, what the company needs, an expected value, a stage (New, Talking, Quote given, Won, Lost) and a next day to follow
+  up. The person who follows up gets a message on that day; the list shows what is due today or late, the value of the
+  open ones, what was won this month and the share won in the last 90 days. Excel export.
+- **History.** Every call, visit, message and note, with each step of the quote, who did it and when.
+- **Quotes** of cooked meals or of goods. Meals come from the menu with its prices, and anything else (delivery,
+  waiters) can be typed. Goods come from the selling prices of the warehouse or factory. A price that is not the list
+  price needs a reason and the CFO's approval before the quote can be given to the company. A new quote takes the place
+  of the last one; the earlier ones stay to be read. The quote prints, or is shared from the phone as a PDF, in the language in use.
+- **After the company accepts**, accounts choose the customer or add a new one. For meals they issue the customer
+  invoice with the lines and prices of the quote; no warehouse stock moves. For goods the manager records a Direct Sale
+  from the quote at the agreed prices, and accounts invoice it there, which takes the goods out of stock.
+- An answer recorded by mistake can be taken back until the order is invoiced or recorded as a sale.
+- A manager sees the companies they added or follow up and those with a quote for goods from their warehouse or factory.
+- A lost company keeps its reason and can be opened again. Quotes waiting for a price and accepted quotes waiting for
+  accounts show on the finance home. The administrator sees everything but does not approve prices or issue invoices.
+
 ## Marketing: Instagram, complaints, offers, links, phone orders (administrator and marketing)
 
 The menu item is called **Marketing**.
