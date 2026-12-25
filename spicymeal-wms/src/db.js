@@ -2123,6 +2123,29 @@ CREATE TABLE IF NOT EXISTS ig_branch_info (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ig_comments_channel ON ig_comments(channel, comment_day);
+CREATE TABLE IF NOT EXISTS complaint_cases (     -- the follow-up of one complaint (a row of ig_comments with a complaint subject): owner, deadline, what the customer was given
+  id INTEGER PRIMARY KEY,
+  comment_id INTEGER NOT NULL UNIQUE REFERENCES ig_comments(id),
+  owner_id INTEGER REFERENCES users(id),
+  due_day TEXT,
+  order_ref TEXT,
+  customer_phone TEXT,
+  fault TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK (fault IN ('UNKNOWN','BRANCH','NOT_BRANCH')),
+  comp_kind TEXT NOT NULL DEFAULT 'NONE' CHECK (comp_kind IN ('NONE','REFUND','REPLACEMENT','FREE_ITEM','VOUCHER','OTHER')),
+  comp_cost_h INTEGER NOT NULL DEFAULT 0,
+  comp_note TEXT,
+  branch_note TEXT,
+  branch_note_by INTEGER REFERENCES users(id),
+  branch_note_at TEXT,
+  state TEXT NOT NULL DEFAULT 'OPEN' CHECK (state IN ('OPEN','SETTLED')),
+  outcome TEXT,
+  settled_by INTEGER REFERENCES users(id),
+  settled_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_complaint_cases_state ON complaint_cases(state, due_day);
 CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to compare sales before and during it (LazyWait branch ids)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,

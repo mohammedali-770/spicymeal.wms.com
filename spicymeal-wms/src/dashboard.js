@@ -78,6 +78,7 @@ function branchScorecard(db, user, { from, to } = {}) {
   const counts = map(`SELECT branch_id, COUNT(*) AS n, MAX(count_date) AS last FROM branch_counts WHERE count_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const maint = map(`SELECT branch_id, COUNT(*) AS n FROM maint_jobs WHERE location_type='BRANCH' AND ${RIYADH('requested_at')} BETWEEN ? AND ? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY branch_id`, f, t);
+  const complaints = require('./complaints').scorePart(db, f, t); // complaints of the period, and the ones the branch was at fault for
   const lists = require('./checklists').scorePart(db, f, t);   // checklists due and finished; nothing while the office has written none
   const rows = db.prepare('SELECT id, branch_code, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all().map((b) => {
     const v = value.get(b.id) || {}, rc = recv.get(b.id) || {}, w = waste.get(b.id) || {}, c = counts.get(b.id) || {};
@@ -86,6 +87,7 @@ function branchScorecard(db, user, { from, to } = {}) {
       deliveries: rc.deliveries || 0, deliveries_with_diff: rc.with_diff || 0,
       waste_qty: w.qty || 0, waste_h: w.h || 0, counts: c.n || 0, last_count: c.last || null,
       rejected: rejected.get(b.id)?.n || 0, maintenance: maint.get(b.id)?.n || 0,
+      complaints: complaints.get(b.id)?.complaints || 0, complaints_fault: complaints.get(b.id)?.fault || 0,
       checklists_due: lists.get(b.id)?.expected || 0, checklists_done: lists.get(b.id)?.done || 0 };
     r.waste_pct = r.value_h ? Math.round((r.waste_h / r.value_h) * 1000) / 10 : null;
     r.active = r.orders > 0 || r.deliveries > 0 || r.waste_qty > 0 || r.counts > 0;
@@ -93,10 +95,11 @@ function branchScorecard(db, user, { from, to } = {}) {
       waste: r.waste_pct == null ? 0 : Math.min(30, Math.round(Math.max(0, r.waste_pct - WASTE_FREE_PCT) * 5)),
       differences: r.deliveries ? Math.round((r.deliveries_with_diff / r.deliveries) * 30) : 0,
       no_count: r.counts >= Math.ceil(days / 30) ? 0 : 20,
+      complaints: complaints.get(b.id)?.points || 0,
       checklists: lists.get(b.id)?.lost || 0,
     };
     r.lost = lost;
-    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.checklists) : null;
+    r.score = r.active ? Math.max(0, 100 - lost.waste - lost.differences - lost.no_count - lost.complaints - lost.checklists) : null;
     return r;
   });
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.value_h - a.value_h);

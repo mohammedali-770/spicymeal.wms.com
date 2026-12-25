@@ -27,8 +27,9 @@ export default function ScorecardScreen() {
   const r = useQuery({ queryKey: ['reports', 'scorecard', qs], placeholderData: keepPreviousData, queryFn: () => api<Scorecard>('GET', `/api/scorecard?${qs}`) });
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const d = r.data;
-  const csv = () => d ? csvOf(['#', t('Branch'), t('Score'), t('Received SAR'), t('Waste SAR'), t('Waste %'), t('Deliveries'), t('With a difference'), t('Stock counts'), t('Rejected orders'), t('Maintenance requests')],
-    d.branches.map((x, i) => [x.score == null ? '' : i + 1, x.branch_name, x.score ?? '', sarNum(x.value_h), sarNum(x.waste_h), x.waste_pct ?? '', x.deliveries, x.deliveries_with_diff, x.counts, x.rejected, x.maintenance])) : '';
+  const cmp = !!d?.branches.some((x) => x.complaints); // shown once a complaint names a branch in the period
+  const csv = () => d ? csvOf(['#', t('Branch'), t('Score'), t('Received SAR'), t('Waste SAR'), t('Waste %'), t('Deliveries'), t('With a difference'), t('Stock counts'), t('Rejected orders'), t('Maintenance requests'), ...(cmp ? [t('Complaints'), t('Complaints at fault')] : [])],
+    d.branches.map((x, i) => [x.score == null ? '' : i + 1, x.branch_name, x.score ?? '', sarNum(x.value_h), sarNum(x.waste_h), x.waste_pct ?? '', x.deliveries, x.deliveries_with_diff, x.counts, x.rejected, x.maintenance, ...(cmp ? [x.complaints ?? 0, x.complaints_fault ?? 0] : [])])) : '';
   return (
     <Screen>
       <TopBar title={t('Branch Scorecard')} icon="podium" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
@@ -55,6 +56,7 @@ export default function ScorecardScreen() {
                 {d.checklist_points ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Checklists finished')}</T><T size="sm" color={(x.checklists_done ?? 0) < (x.checklists_due ?? 0) ? color.bad : undefined}>{`${x.checklists_done ?? 0} / ${x.checklists_due ?? 0}`}</T></View> : null}
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Rejected orders')}</T><T size="sm">{x.rejected ? String(x.rejected) : '—'}</T></View>
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Maintenance requests')}</T><T size="sm">{x.maintenance ? String(x.maintenance) : '—'}</T></View>
+                {cmp ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Complaints at fault')}</T><T size="sm" color={x.complaints_fault ? color.bad : undefined}>{`${x.complaints_fault ?? 0} / ${x.complaints ?? 0}`}</T></View> : null}
               </Card>
             );
           }) : <Empty icon="podium-outline" text={t('No branches.')} />}
@@ -69,6 +71,7 @@ export default function ScorecardScreen() {
             </Card>
           ) : null}
           <T size="xs" muted>{t('How the score works: every branch starts at 100. It loses up to 30 points for waste above {p}% of what it received, up to 30 for deliveries where it reported a difference, and 20 if it did not count its stock at least once every 30 days. Rejected orders do not lower the branch score: they are the responsibility of the department that rejected them.', { p: d.waste_free_pct })}</T>
+          {cmp ? <T size="xs" muted>{t('A branch also loses 2 points for each customer complaint it was at fault for, 10 at most.')}</T> : null}
           {d.checklist_points ? <T size="xs" muted>{t('A branch also loses up to {n} points for checklists it did not finish.', { n: d.checklist_points })}</T> : null}
         </> : null}
       </ScrollView>
