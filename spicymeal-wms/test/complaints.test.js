@@ -123,6 +123,16 @@ test('complaints: a branch sees its own complaints without the phone number and 
   assert.equal(ids.includes(old.id), false);
   assert.equal(ids[0], oldOpen.id);
   assert.equal(CP.mine(db, br1).late, 1);
+  // a pile of newer settled complaints pushes neither the open one out of the list nor out of the counts
+  const put = db.prepare("INSERT INTO ig_comments (comment_day, channel, topic, branch_id, comment_text, status, created_by, created_at) VALUES (?,'INSTAGRAM','SLOW',?,'TEST pile','OPEN',?,?)");
+  const done = db.prepare("INSERT INTO complaint_cases (comment_id, state, settled_at, created_by, created_at, updated_at) VALUES (?,'SETTLED',?,?,?,?)"), t = S.now();
+  db.tx(() => { for (let i = 0; i < 510; i++) done.run(Number(put.run(S.today(), br1.branch_id, mkt.id, t).lastInsertRowid), t, mkt.id, t, t); });
+  const full = CP.mine(db, br1);
+  assert.deepEqual([full.complaints.length, full.complaints[0].id, full.open, full.late], [500, oldOpen.id, 1, 1]);
+  // more open ones than the list holds are still all counted, the most overdue first
+  db.tx(() => { for (let i = 0; i < 505; i++) put.run(S.addDays(S.today(), -5), br1.branch_id, mkt.id, t); });
+  const many = CP.mine(db, br1);
+  assert.deepEqual([many.complaints.length, many.complaints[0].id, many.open, many.late], [500, oldOpen.id, 506, 506]);
 });
 
 test('complaints: the report by branch, the reminders and the Branch Scorecard', () => {
