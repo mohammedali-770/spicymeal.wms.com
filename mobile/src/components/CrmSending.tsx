@@ -15,7 +15,7 @@ import { space } from '@/lib/theme';
 export function templateFields(t: (s: string) => string, m: { template: string; lang: string } | null | undefined, ar: string | null, en: string | null, vars: string[]): Pick<SheetSpec, 'intro' | 'fields' | 'change'> {
   const lang = m?.lang ?? 'ar';
   const words: Record<string, string> = { ar: ar ?? '', en: en ?? '', en_US: en ?? '' };
-  const fills: Record<string, string> = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal' };
+  const fills: Record<string, string> = { code: 'the discount code', valid_until: 'the last day', favourite: 'the favourite meal', branch: 'the name of the branch', rate_link: 'the link to the rating page' };
   return {
     intro: [t('Write the message in Meta as a marketing template and wait until Meta approves it. Then write its name and words here exactly as they are in Meta.'),
       vars.length ? `${t('Filled in for each customer')}: ${vars.map((v, i) => `{{${i + 1}}} ${t(fills[v] ?? v)}`).join(' · ')}` : ''].filter(Boolean).join('\n\n'),

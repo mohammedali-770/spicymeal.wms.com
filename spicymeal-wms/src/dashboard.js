@@ -79,6 +79,7 @@ function branchScorecard(db, user, { from, to } = {}) {
   const counts = map(`SELECT branch_id, COUNT(*) AS n, MAX(count_date) AS last FROM branch_counts WHERE count_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const maint = map(`SELECT branch_id, COUNT(*) AS n FROM maint_jobs WHERE location_type='BRANCH' AND ${RIYADH('requested_at')} BETWEEN ? AND ? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY branch_id`, f, t);
+  const ratings = require('./ratings').scorePart(db, f, t); // what customers answered when asked about their order
   const complaints = require('./complaints').scorePart(db, f, t); // complaints of the period, and the ones the branch was at fault for
   const lists = require('./checklists').scorePart(db, f, t);   // checklists due and finished; nothing while the office has written none
   const rows = db.prepare('SELECT id, branch_code, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all().map((b) => {
@@ -89,6 +90,7 @@ function branchScorecard(db, user, { from, to } = {}) {
       waste_qty: w.qty || 0, waste_h: w.h || 0, counts: c.n || 0, last_count: c.last || null,
       rejected: rejected.get(b.id)?.n || 0, maintenance: maint.get(b.id)?.n || 0,
       complaints: complaints.get(b.id)?.complaints || 0, complaints_fault: complaints.get(b.id)?.fault || 0,
+      rating: ratings.get(b.id)?.average ?? null, rated: ratings.get(b.id)?.n || 0,
       checklists_due: lists.get(b.id)?.expected || 0, checklists_done: lists.get(b.id)?.done || 0 };
     r.waste_pct = r.value_h ? Math.round((r.waste_h / r.value_h) * 1000) / 10 : null;
     r.active = r.orders > 0 || r.deliveries > 0 || r.waste_qty > 0 || r.counts > 0;

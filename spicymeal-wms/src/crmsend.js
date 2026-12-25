@@ -67,8 +67,8 @@ function saveSettings(db, user, b = {}, env = process.env) {
 /* ---------- the message of one campaign ---------- */
 const LANGS = ['ar', 'en', 'en_US'];
 const campOf = (db, id) => { const c = db.prepare('SELECT * FROM crm_campaigns WHERE id=?').get(Number(id)); if (!c) throw new AppError(404, 'Campaign not found'); return c; };
-// A come-back message is changed and switched only on its own card (crmauto), which has its own rules: off before a change, the administrator to switch on.
-const own = (c, comeBack = false) => { if (c.status === 'auto' && !comeBack) throw new AppError(409, 'This is a come-back message. Change it on its own card in Campaigns.'); return c; };
+// A message that goes out by itself (come-back, rating request) is changed and switched only on its own card (crmauto, ratings), which has its own rules: off before a change, the administrator to switch on.
+const own = (c, comeBack = false) => { if (c.status === 'auto' && !comeBack) throw new AppError(409, 'This message goes out by itself. Change it on its own card.'); return c; };
 const messageOf = (db, id) => db.prepare('SELECT template, lang, tested_at FROM crm_messages WHERE campaign_id=?').get(Number(id)) || null;
 const slots = (text) => [...new Set([...String(text).matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
 
@@ -206,7 +206,7 @@ function tell(db, x, title, text) {
   N.notify(db, people, { kind: 'REQUEST', title, body: text, link: `#/customers/campaign/${x.campaign_id}` });
 }
 const labelOf = (db, x) => { const c = db.prepare('SELECT code FROM crm_campaigns WHERE id=?').get(x.campaign_id); return require('./crmcampaigns').codeName(c, x.level); };
-const isAuto = (db, id) => db.prepare('SELECT status FROM crm_campaigns WHERE id=?').get(id)?.status === 'auto';   // a come-back message (crmauto.js): each day is a level
+const isAuto = (db, id) => db.prepare('SELECT status FROM crm_campaigns WHERE id=?').get(id)?.status === 'auto';   // a come-back message (crmauto.js) or the rating request (ratings.js): each day is a level
 function pause(db, campaign_id, level, reason) {
   const auto = isAuto(db, campaign_id);
   if (auto) require('./crmauto').paused(db, campaign_id, reason);   // also when that day was already finished: tomorrow would fail as well
@@ -248,7 +248,7 @@ async function minute(db, { fetchImpl = globalThis.fetch, env = process.env, at 
   db.prepare("UPDATE crm_sends SET status='QUEUED', claim=NULL, tries=tries-1, tried_at=NULL WHERE status='SENDING' AND COALESCE(claim,'')<>'out' AND tried_at<?").run(old);
   const s = settings(db), h = riyadhHour(at);
   const open = ready(db, env) && h >= s.from && h < s.to;
-  if (open) require('./crmauto').daily(db, { at });   // come-back messages: today's people join the line
+  if (open) { require('./crmauto').daily(db, { at }); require('./ratings').daily(db, { at }); }   // come-back messages and rating requests: today's people join the line
   if (open && db.prepare("SELECT 1 FROM crm_level_sends WHERE state='sending' LIMIT 1").get()) { newDates(db, s, at); await batch(db, s, envOf(env), { fetchImpl, at, deadline, out, on: () => ready(db, env) }); }
   out.finished = finish(db);
   return out;

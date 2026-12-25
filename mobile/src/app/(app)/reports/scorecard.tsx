@@ -14,6 +14,7 @@ import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { sar } from '@/lib/me-core';
 import { daysBefore, lostPoints, scoreTone, type Scorecard } from '@/lib/report-core';
+import { rtAvg } from '@/lib/ratings-core';
 import { useSession } from '@/lib/session';
 import { signed } from '@/lib/stock-core';
 import { color } from '@/lib/theme';
@@ -29,8 +30,9 @@ export default function ScorecardScreen() {
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const d = r.data;
   const cmp = !!d?.branches.some((x) => x.complaints); // shown once a complaint names a branch in the period
-  const csv = () => d ? csvOf(['#', t('Branch'), t('Score'), t('Received SAR'), t('Waste SAR'), t('Waste %'), t('Deliveries'), t('With a difference'), t('Stock counts'), t('Stock use vs expected %'), t('Rejected orders'), t('Maintenance requests'), ...(cmp ? [t('Complaints'), t('Complaints at fault')] : [])],
-    d.branches.map((x, i) => [x.score == null ? '' : i + 1, x.branch_name, x.score ?? '', sarNum(x.value_h), sarNum(x.waste_h), x.waste_pct ?? '', x.deliveries, x.deliveries_with_diff, x.counts, x.use_pct ?? '', x.rejected, x.maintenance, ...(cmp ? [x.complaints ?? 0, x.complaints_fault ?? 0] : [])])) : '';
+  const rated = !!d?.branches.some((x) => x.rated); // shown once customers rated an order in the period
+  const csv = () => d ? csvOf(['#', t('Branch'), t('Score'), t('Received SAR'), t('Waste SAR'), t('Waste %'), t('Deliveries'), t('With a difference'), t('Stock counts'), t('Stock use vs expected %'), t('Rejected orders'), t('Maintenance requests'), ...(cmp ? [t('Complaints'), t('Complaints at fault')] : []), ...(rated ? [t('Customer rating'), t('Ratings received')] : [])],
+    d.branches.map((x, i) => [x.score == null ? '' : i + 1, x.branch_name, x.score ?? '', sarNum(x.value_h), sarNum(x.waste_h), x.waste_pct ?? '', x.deliveries, x.deliveries_with_diff, x.counts, x.use_pct ?? '', x.rejected, x.maintenance, ...(cmp ? [x.complaints ?? 0, x.complaints_fault ?? 0] : []), ...(rated ? [x.rating ?? '', x.rated ?? 0] : [])])) : '';
   return (
     <Screen>
       <TopBar title={t('Branch Scorecard')} icon="podium" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
@@ -59,6 +61,7 @@ export default function ScorecardScreen() {
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Rejected orders')}</T><T size="sm">{x.rejected ? String(x.rejected) : '—'}</T></View>
                 <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Maintenance requests')}</T><T size="sm">{x.maintenance ? String(x.maintenance) : '—'}</T></View>
                 {cmp ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Complaints at fault')}</T><T size="sm" color={x.complaints_fault ? color.bad : undefined}>{`${x.complaints_fault ?? 0} / ${x.complaints ?? 0}`}</T></View> : null}
+                {rated ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Customer rating')}</T><T size="sm">{x.rated ? `${rtAvg(x.rating)} / 5 (${x.rated})` : '—'}</T></View> : null}
               </Card>
             );
           }) : <Empty icon="podium-outline" text={t('No branches.')} />}
@@ -75,6 +78,7 @@ export default function ScorecardScreen() {
           <T size="xs" muted>{t('How the score works: every branch starts at 100. It loses up to 30 points for waste above {p}% of what it received, up to 30 for deliveries where it reported a difference, and 20 if it did not count its stock at least once every 30 days. Rejected orders do not lower the branch score: they are the responsibility of the department that rejected them.', { p: d.waste_free_pct })
             + (d.use_points ? ' ' + t('A branch also loses up to {n} points when it used more than {p}% above what its sales and the menu recipes explain, between its stock counts at the start and at the end of the period. This is judged only when at least 90% of the portions sold have a recipe.', { n: d.use_points, p: d.use_free_pct ?? 0 }) : '')}</T>
           {cmp ? <T size="xs" muted>{t('A branch also loses 2 points for each customer complaint it was at fault for, 10 at most.')}</T> : null}
+          {rated ? <T size="xs" muted>{t('Customer rating is the average of 5 stars, with the number of ratings. It takes no points by itself: a rating of 3 stars or less opens a complaint.')}</T> : null}
           {d.checklist_points ? <T size="xs" muted>{t('A branch also loses up to {n} points for checklists it did not finish.', { n: d.checklist_points })}</T> : null}
         </> : null}
       </ScrollView>

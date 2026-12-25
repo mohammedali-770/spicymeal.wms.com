@@ -30,6 +30,8 @@ const MESSAGES = {
 };
 const defOf = (key) => { const d = Object.hasOwn(MESSAGES, key) ? MESSAGES[key] : null; if (!d) throw new AppError(404, 'Message not found'); return d; };
 const rowOf = (db, key) => db.prepare('SELECT * FROM crm_auto WHERE key=?').get(key);
+const NAMES = { rating: 'Rate your order' };   // sent the same way, but not a come-back message: ratings.js
+const nameOf = (key) => MESSAGES[key]?.name || NAMES[key];
 const campOf = (db, r) => db.prepare('SELECT * FROM crm_campaigns WHERE id=?').get(r.campaign_id);
 const whole = (v, lo, hi, text) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw bad(text); return n; };
 
@@ -69,16 +71,24 @@ function save(db, user, { key, template, lang, text, discount_code, days, max_aw
 async function test(db, user, { key } = {}, opts = {}) {
   must(user, [ADM, MKT], 'the administrator or marketing');
   defOf(key);
+  await trial(db, user, key, opts);
+  return list(db, user, opts.env);
+}
+async function trial(db, user, key, opts) {
   const r = rowOf(db, key);
   if (!r) throw new AppError(409, 'Write the message first');
   await SEND.sendTest(db, user, { id: r.campaign_id }, { ...opts, comeBack: true });
-  return list(db, user, opts.env);
 }
 
 /** on: the administrator only. off: at once, and the people still in line do not get it. continue: after WhatsApp refused it. */
 function control(db, user, { key, action } = {}, { env = process.env } = {}) {
   must(user, [ADM, MKT], 'the administrator or marketing');
-  const d = defOf(key), r = rowOf(db, key);
+  defOf(key);
+  flip(db, user, key, action, env);
+  return list(db, user, env);
+}
+function flip(db, user, key, action, env) {
+  const name = nameOf(key), r = rowOf(db, key);
   if (!['on', 'off', 'continue'].includes(action)) throw bad('Choose switch on, switch off or continue');
   if (action === 'on') must(user, [ADM], 'the administrator');
   if (!r) throw new AppError(409, 'Write the message first');
@@ -91,12 +101,11 @@ function control(db, user, { key, action } = {}, { env = process.env } = {}) {
     const n = db.prepare('UPDATE crm_auto SET state=?, pause_reason=NULL, on_by=CASE WHEN ?=1 THEN ? ELSE on_by END, on_at=CASE WHEN ?=1 THEN ? ELSE on_at END WHERE key=? AND state=?')
       .run(action === 'off' ? 'off' : 'on', action === 'on' ? 1 : 0, user.id, action === 'on' ? 1 : 0, nowIso(), key, r.state).changes;
     if (n && action === 'continue') db.prepare("UPDATE crm_level_sends SET state='sending', pause_reason=NULL WHERE campaign_id=? AND state='paused'").run(r.campaign_id);
-    if (n) audit(db, user, 'UPDATE', 'crm_auto', r.campaign_id, `Come-back message "${d.name}": ${{ on: 'switched on', off: 'switched off', continue: 'continued' }[action]}`);
+    if (n) audit(db, user, 'UPDATE', 'crm_auto', r.campaign_id, `WhatsApp message "${name}": ${{ on: 'switched on', off: 'switched off', continue: 'continued' }[action]}`);
     return n;
   });
   if (!done) throw new AppError(409, 'This message has changed. Open the page again.');
   if (action === 'off') clearLine(db, r);
-  return list(db, user, env);
 }
 
 /** Takes the people still in line out again, as if they had never been picked: another day may pick them. */
@@ -106,6 +115,7 @@ function clearLine(db, r, before = null) {
   db.tx(() => {
     for (const l of days) {
       db.prepare(`DELETE FROM crm_auto_picks WHERE campaign_id=? AND level=? AND phone_hash IN (SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND ${SEND.internal.NOT_OUT})`).run(r.campaign_id, l, r.campaign_id, l);
+      db.prepare(`DELETE FROM crm_ratings WHERE campaign_id=? AND level=? AND phone_hash IN (SELECT phone_hash FROM crm_sends WHERE campaign_id=? AND level=? AND ${SEND.internal.NOT_OUT})`).run(r.campaign_id, l, r.campaign_id, l);
       db.prepare(`DELETE FROM crm_sends WHERE campaign_id=? AND level=? AND ${SEND.internal.NOT_OUT}`).run(r.campaign_id, l);
       db.prepare("UPDATE crm_level_sends SET state='sending', pause_reason=NULL WHERE campaign_id=? AND level=? AND state='paused'").run(r.campaign_id, l);
     }
@@ -117,7 +127,7 @@ function clearLine(db, r, before = null) {
 function paused(db, campaign_id, reason) {
   const r = db.prepare('SELECT * FROM crm_auto WHERE campaign_id=?').get(campaign_id);
   if (!r || !db.prepare("UPDATE crm_auto SET state='paused', pause_reason=? WHERE key=? AND state='on'").run(reason, r.key).changes) return;
-  N.notify(db, [...new Set([r.on_by, ...N.roleUsers(db, MKT)])].filter(Boolean), { kind: 'REQUEST', title: `The come-back message "${MESSAGES[r.key].name}" was paused`, body: 'WhatsApp refused the messages. Open Campaigns to see why.', link: '#/customers?tab=campaigns' });
+  N.notify(db, [...new Set([r.on_by, ...N.roleUsers(db, MKT)])].filter(Boolean), { kind: 'REQUEST', title: r.key === 'rating' ? 'Asking customers for a rating was paused' : `The come-back message "${nameOf(r.key)}" was paused`, body: `WhatsApp refused the messages. Open ${r.key === 'rating' ? 'Ratings' : 'Campaigns'} to see why.`, link: r.key === 'rating' ? '#/instagram?tab=ratings' : '#/customers?tab=campaigns' });
 }
 
 /* ---------- once a day ---------- */
@@ -147,7 +157,7 @@ function due(db, r, day) {
 function daily(db, { at = new Date() } = {}) {
   const day = C.riyadhDay(at.toISOString()), level = Number(day.replaceAll('-', '')), t = at.toISOString();
   let n = 0;
-  const rows = db.prepare("SELECT * FROM crm_auto WHERE state='on' AND (last_day IS NULL OR last_day<?) ORDER BY key").all(day);
+  const rows = db.prepare("SELECT * FROM crm_auto WHERE state='on' AND key<>'rating' AND (last_day IS NULL OR last_day<?) ORDER BY key").all(day);
   for (const r of rows) clearLine(db, r, level);   // whoever did not get it yesterday: the words filled in for them name a day that has moved
   if (!rows.length || !fresh(db, day)) return 0;
   for (const r of rows) {
@@ -214,4 +224,4 @@ function list(db, user, env = process.env, at = new Date()) {
   };
 }
 
-module.exports = { MESSAGES, GAP, save, test, control, paused, daily, list, internal: { leftOut, due } };
+module.exports = { MESSAGES, GAP, save, test, control, paused, daily, list, shared: { rowOf, trial, flip, clearLine }, internal: { leftOut, due } };

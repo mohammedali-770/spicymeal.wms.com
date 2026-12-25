@@ -140,12 +140,12 @@ CREATE TABLE IF NOT EXISTS crm_sends (           -- one message to one customer 
 CREATE INDEX IF NOT EXISTS ix_crmsend_line ON crm_sends(status, id);
 CREATE INDEX IF NOT EXISTS ix_crmsend_wamid ON crm_sends(wamid);
 CREATE INDEX IF NOT EXISTS ix_crmsend_tried ON crm_sends(tried_at);
-CREATE TABLE IF NOT EXISTS crm_auto (            -- come-back messages: one row per message (crmauto.MESSAGES)
+CREATE TABLE IF NOT EXISTS crm_auto (            -- come-back messages: one row per message (crmauto.MESSAGES), and 'rating' (ratings.js)
   key TEXT PRIMARY KEY,
   campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
   state TEXT NOT NULL DEFAULT 'off',             -- off | on | paused
   pause_reason TEXT,
-  days INTEGER,                                  -- days since the visit (second visit only)
+  days INTEGER,                                  -- second visit: days since the visit; rating: days before the same customer is asked again
   max_away INTEGER NOT NULL,                     -- nobody away longer than this
   daily INTEGER NOT NULL,                        -- people a day
   last_day TEXT,                                 -- Riyadh day its people were last picked
@@ -164,6 +164,26 @@ CREATE TABLE IF NOT EXISTS crm_auto_picks (      -- who was due on a day: messag
 );
 CREATE INDEX IF NOT EXISTS ix_crmap_phone ON crm_auto_picks(phone_hash, day);
 CREATE INDEX IF NOT EXISTS ix_crmap_key ON crm_auto_picks(key, until);
+CREATE TABLE IF NOT EXISTS crm_ratings (         -- one customer asked to rate one order, and the answer (ratings.js)
+  id INTEGER PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,                    -- the secret part of the link in the message
+  campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
+  level INTEGER NOT NULL,                        -- the day asked as a number, 20261224
+  phone_hash TEXT NOT NULL,
+  order_ref TEXT NOT NULL UNIQUE, order_number TEXT,
+  lw_branch TEXT NOT NULL, order_day TEXT NOT NULL,
+  lang TEXT NOT NULL,                            -- ar | en
+  asked_day TEXT NOT NULL,
+  stars INTEGER CHECK (stars BETWEEN 1 AND 5),
+  reason TEXT,                                   -- FOOD | WRONG | SLOW | STAFF | DELIVERY
+  comment TEXT,
+  rated_at TEXT,
+  closed INTEGER NOT NULL DEFAULT 0,             -- 1: the stars can no longer change; 2: the comment was sent too
+  comment_id INTEGER REFERENCES ig_comments(id)  -- the complaint a low rating opened
+);
+CREATE INDEX IF NOT EXISTS ix_crmrate_phone ON crm_ratings(phone_hash, asked_day);
+CREATE INDEX IF NOT EXISTS ix_crmrate_rated ON crm_ratings(rated_at);
+CREATE INDEX IF NOT EXISTS ix_crmrate_day ON crm_ratings(campaign_id, level);
 CREATE TABLE IF NOT EXISTS crm_access (          -- every reveal, file download and opt-out entry (who, what, how many; never the number)
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,

@@ -5,8 +5,8 @@
 import type { NativeRoute } from './orders-core';
 
 export const MKT_ROLES = ['ADMIN', 'MARKETING'];
-export type MktTab = 'overview' | 'plan' | 'comments' | 'complaints' | 'week' | 'branches' | 'offers' | 'links' | 'phone';
-export const MKT_TABS: [MktTab, string][] = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'],
+export type MktTab = 'overview' | 'plan' | 'comments' | 'complaints' | 'ratings' | 'week' | 'branches' | 'offers' | 'links' | 'phone';
+export const MKT_TABS: [MktTab, string][] = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['ratings', 'Ratings'],
   ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['links', 'Links'], ['phone', 'Phone orders']];
 export const IG_KIND: Record<string, string> = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
 export const IG_THEME: Record<string, string> = { OFFER: 'Offer', QUIZ: 'Question or quiz', PRODUCT: 'Product', BRAND: 'Brand story', BRANCHES: 'Branches', OCCASION: 'Occasion', OTHER: 'Other' };

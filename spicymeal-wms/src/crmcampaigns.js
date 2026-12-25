@@ -195,6 +195,8 @@ function wordsFor(db, camp, vars, sendDay, lang) {
   const valid = sendDay ? C.validUntil(sendDay) : null;
   return (m) => vars.map((v) => {
     if (v === 'code') return camp.discount_code;
+    if (v === 'branch') return m?.branch || (lang === 'en' ? 'Olaya' : 'العليا');
+    if (v === 'rate_link') return m?.link || require('./ratings').sampleLink(db);
     if (v === 'valid_until') return lang === 'en' ? valid.en : valid.ar;
     const it = m?.favourite_item ? menu.get(m.favourite_item) : null;
     return lang === 'en' ? (it?.name_en || 'your favourite meal') : (it?.name_ar || 'وجبتك المفضلة');
