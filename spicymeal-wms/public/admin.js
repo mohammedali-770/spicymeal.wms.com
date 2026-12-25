@@ -22,6 +22,7 @@ async function AdminHome(main) {
     <div class="tiles">
       ${tile(h.po_pending, 'Purchase orders waiting for your approval', '#/po', h.po_pending > 0)}
       ${tile(h.payments_waiting, 'Payments waiting for your approval', '#/requests?status=APPROVED', h.payments_waiting > 0)}
+      ${tile(h.transfers_waiting, 'Stock requests waiting for your approval', '#/branch-stock?tab=transfers', h.transfers_waiting > 0)}
       ${tile(h.users, 'Active users', '#/users')}
       ${tile(h.waiting_password, 'Have not chosen a password yet', '#/users', h.waiting_password > 0)}
       ${tile(h.branches, 'Branches', '#/branches')}

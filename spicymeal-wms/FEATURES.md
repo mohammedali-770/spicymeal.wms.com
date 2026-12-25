@@ -119,8 +119,7 @@ Each person has their own login and sees only the applications and screens their
   branch.
 - **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
 - **Branch stock, waste and transfers.**
-  - Branches count their stock at closing time, log waste with a reason and an optional photo, and send stock
-    to another branch, which confirms it.
+  - Branches count their stock at closing time and log waste with a reason and an optional photo.
   - After two counts the system shows what each branch used, beside what its sales should have taken: portions sold on
     the branch's till between the two counts (paid, not refunded) × the menu recipes in force that day. The difference is
     shown in quantity and, for head office, in riyals. A note says how many portions sold have no recipe yet.
@@ -128,6 +127,21 @@ Each person has their own login and sees only the applications and screens their
     morning alerts in Sales Intelligence say so, with the items. Nothing is judged until at least 90% of the portions
     sold have a recipe.
   - Branches see quantities only, never costs.
+- **Stock requests between branches (management approves every move).** On the branch's Stock & Waste > Transfers tab
+  (website and phone app) a branch asks to move stock: either to a named branch, or "For my branch" when it needs stock
+  and does not know who has it. The administrator and the CFO see the request on Branch Stock > Transfers (and a tile on
+  their home page), approve or refuse it, pick the sending branch for a general ask (beside each branch: the most it can
+  have, by its counts and deliveries) and can approve less than was asked. The sending branch then presses Sent, which
+  makes the transfer, or sends the request back to management with a reason.
+  - If a branch asks to send more than it can have, it gets a warning and may still send.
+  - The receiving branch types what arrived (filled in with what was sent). When less arrived, the sending branch says how
+    much came back to it; the rest counts as lost, management is told, and the loss is booked to the sending branch
+    (Stock lost between branches, account 5230) at cost on the day it was settled. Usage and costing use what actually
+    arrived.
+  - Reminders: from the next morning, whoever must act (receive, say what happened to the rest, send an approved request,
+    or approve a waiting one) is reminded each day at 08:00; after two days management is told once.
+  - Database: tables `stock_requests` and `stock_request_items`; `branch_transfer_items` gains `received_quantity` and
+    `lost_quantity`; `branch_transfers` gains `settled_by`, `settled_at`, `settle_note`, `reminded_on`, `told_on`.
 - **Reports for head office.** Accepted quantities by branch and dates, an all-branches summary, a printable
   monthly branch statement, stock value on any date, and item costs with their history.
 - **Barcode scanning.** On phones and tablets a scan button sits beside every item box. A handheld scanner also

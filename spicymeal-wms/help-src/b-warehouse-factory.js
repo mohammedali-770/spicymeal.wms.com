@@ -493,14 +493,16 @@ H('expiry', 'FACTORY WAREHOUSE_MANAGER', {
 
 H('branch-stock', 'FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN', {
   title: ['Branch Stock', 'مخزون الفروع'],
-  what: ['What branches waste, use and pass to each other, from what they record. Read-only.', 'ما تهدره الفروع وتستهلكه وتتبادله، بحسب ما تسجّله. للاطلاع فقط.'],
+  what: ['What branches waste, use and pass to each other, from what they record. The administrator and the CFO approve every move of stock between branches here.', 'ما تهدره الفروع وتستهلكه وتتبادله، بحسب ما تسجّله. ومن هنا يوافق مدير النظام والمدير المالي على كل نقل مخزون بين الفروع.'],
   steps: [
     ['On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.', 'في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.', '#wf'],
     ['Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.', 'اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره.'],
     ['On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.', 'في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.', '#uf'],
     ['Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.', 'قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد.'],
     ['For an earlier period, choose a count in **Up to the count of**.', 'لفترة سابقة اختر جردًا من **حتى جرد يوم**.'],
-    ['On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.', 'في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي.'],
+    ['On **Transfers**, requests **Waiting for approval** come first: **Approve** (choose the sending branch when the branch only asked for stock, and lower a quantity if needed) or **Refuse** with a reason.', 'في **التحويلات** تأتي الطلبات **بانتظار الموافقة** أولًا: **موافقة** (اختر الفرع المرسل عندما يطلب الفرع مخزونًا فقط، وخفّض الكمية عند الحاجة) أو **رفض** مع السبب.'],
+    ['Beside each branch you see the most it can have of the item, from its last count and what came in and went out since.', 'بجانب كل فرع ترى أقصى ما يمكن أن يكون لديه من الصنف، بحسب آخر جرد وما دخل وخرج منذ ذلك.'],
+    ['Below, every transfer shows what was sent, what arrived, what came back and what was lost. A loss is booked to the sending branch.', 'في الأسفل يعرض كل تحويل ما أُرسل وما وصل وما رجع وما فُقد. ويُقيَّد المفقود على الفرع المرسل.'],
   ],
   tips: [
     ['Usage needs two saved counts and covers only items counted both times. A negative figure usually means a wrong count or receipt.', 'الاستهلاك يحتاج جردين محفوظين ويشمل فقط الأصناف المجرودة في المرتين. والرقم السالب يعني غالبًا خطأ في الجرد أو الاستلام.'],
