@@ -266,12 +266,15 @@ function newDates(db, s, at) {
 }
 
 async function batch(db, s, e, { fetchImpl, at, deadline, out, on }) {
-  const room = Math.min(BATCH, s.daily - used(db, at));
-  if (room <= 0) return;
   const t = at.toISOString(), mark = crypto.randomBytes(8).toString('hex');
-  // taken in one step, so that two servers never send to the same person
-  db.prepare(`UPDATE crm_sends SET status='SENDING', claim=?, tried_at=?, tries=tries+1 WHERE status='QUEUED' AND id IN (SELECT q.id FROM crm_sends q JOIN crm_level_sends l ON l.campaign_id=q.campaign_id AND l.level=q.level
-    WHERE q.status='QUEUED' AND l.state='sending' AND (q.next_try_at IS NULL OR q.next_try_at<=?) ORDER BY q.id LIMIT ${Number(room)})`).run(mark, t, t);
+  // What is left of the day and the messages it is used for are settled in one transaction, and transactions run one after the other
+  // (on Postgres too, see db.tx): two servers never send to the same person, nor use the same part of the daily limit twice.
+  const took = db.tx(() => {
+    const room = Math.min(BATCH, s.daily - used(db, at));
+    return room <= 0 ? 0 : db.prepare(`UPDATE crm_sends SET status='SENDING', claim=?, tried_at=?, tries=tries+1 WHERE status='QUEUED' AND id IN (SELECT q.id FROM crm_sends q JOIN crm_level_sends l ON l.campaign_id=q.campaign_id AND l.level=q.level
+      WHERE q.status='QUEUED' AND l.state='sending' AND (q.next_try_at IS NULL OR q.next_try_at<=?) ORDER BY q.id LIMIT ${Number(room)})`).run(mark, t, t).changes;
+  });
+  if (!took) return;
   const rows = db.prepare(`SELECT q.id, q.campaign_id, q.level, q.phone_hash, q.vars, q.tries, l.template, l.lang, p.phone_enc FROM crm_sends q
     JOIN crm_level_sends l ON l.campaign_id=q.campaign_id AND l.level=q.level JOIN crm_phones p ON p.phone_hash=q.phone_hash WHERE q.claim=? AND q.status='SENDING' ORDER BY q.id`).all(mark);
   if (!rows.length) return;
