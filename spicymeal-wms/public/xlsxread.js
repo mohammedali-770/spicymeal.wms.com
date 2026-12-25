@@ -3,7 +3,7 @@
    Text is returned exactly as stored, so codes keep their leading zeros; a number cell formatted in Excel
    as 0000 is padded the same way. Nothing is sent anywhere by this file. */
 const SheetReader = (() => {
-  const MAX_ROWS = 5000, MAX_COLS = 60, MAX_BYTES = 8e6;
+  const MAX_ROWS = 10000, MAX_COLS = 60, MAX_BYTES = 8e6;
   const fail = (m) => { throw new Error(m); };
 
   // ── zip ──
@@ -158,8 +158,14 @@ const SheetReader = (() => {
         mapping[k] = col < 0 ? '' : col;
         if (col >= 0) { used.add(col); score++; }
       }
-      if (score > best.score) best = { header_row: ri, mapping, score };
+    if (score > best.score) best = { header_row: ri, mapping, score };
     });
+    // A heading over a merged cell (some banks join two columns): its values sit in the empty-headed column to its right.
+    const under = (c) => rows.slice(best.header_row + 1, best.header_row + 40).some((r) => r[c]);
+    for (const [k, c] of Object.entries(best.mapping)) {
+      if (c === '' || under(c) || rows[best.header_row][c + 1] || !under(c + 1) || Object.values(best.mapping).includes(c + 1)) continue;
+      best.mapping[k] = c + 1;
+    }
     return best;
   }
   return { read, detect, parseCsv };

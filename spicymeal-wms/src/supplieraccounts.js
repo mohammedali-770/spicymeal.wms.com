@@ -30,10 +30,11 @@ function unrequested(db) {
     if (r.checked) { x.ready_count += r.n; x.ready_h += r.h; } else { x.to_check_count += r.n; x.to_check_h += r.h; }
   }
   // still owed from before the books started: ready to request, amounts with VAT
-  for (const o of require('./supplierload').openInvoices(db)) {
-    if (o.state !== 'MATCHED') continue;
+  const SPL = require('./supplierload');
+  for (const o of SPL.openInvoices(db)) {
+    if (!SPL.STILL_OPEN.includes(o.state)) continue;
     if (!m.has(o.supplier_id)) m.set(o.supplier_id, { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 });
-    m.get(o.supplier_id).ready_count++; m.get(o.supplier_id).ready_h += o.amount_h;
+    m.get(o.supplier_id).ready_count++; m.get(o.supplier_id).ready_h += o.left_h;
   }
   // equipment bought on credit is ready to request too; goods returned come off
   const at = (sid) => { if (!m.has(sid)) m.set(sid, { ready_count: 0, ready_h: 0, to_check_count: 0, to_check_h: 0 }); return m.get(sid); };
@@ -105,7 +106,7 @@ function getSupplierAccount(db, user, supplierId, q = {}) {
       address: s.address, bank_name: s.bank_name, iban: s.iban, payment_terms_days: s.payment_terms_days, payment_terms_day: s.payment_terms_day },
     today: t, from, to,
     summary: { owed_h: owed, open_invoices: openInv.length, to_check_h: sum(openInv.filter((r) => ['TO_CHECK', 'INCOMPLETE'].includes(r.state)), 'total_h') + sum(assets.filter((a) => !a.ready), 'amount_h'),
-      ready_h: sum(openInv.filter((r) => r.state === 'MATCHED'), 'total_h') + sum(assets.filter((a) => a.ready), 'amount_h') - sum(returns, 'amount_h') + sum(opening.filter((o) => o.state === 'MATCHED'), 'amount_h'), waiting_h: sum(requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status)), 'total_h'),
+      ready_h: sum(openInv.filter((r) => r.state === 'MATCHED'), 'total_h') + sum(assets.filter((a) => a.ready), 'amount_h') - sum(returns, 'amount_h') + sum(opening.filter((o) => require('./supplierload').STILL_OPEN.includes(o.state)), 'left_h'), waiting_h: sum(requests.filter((r) => ['SUBMITTED', 'APPROVED'].includes(r.status)), 'total_h'),
       overdue_h: sum(overdue, 'total_h'), paid_in_range_h: db.prepare(`SELECT COALESCE(SUM(h),0) s FROM (${PAID_SQL}) x WHERE supplier_id=? AND d BETWEEN ? AND ?`).get(s.id, from, to).s,
       bills_due_h: sum(bills.filter((b) => b.status !== 'PAID'), 'outstanding_h') },
     invoices, opening, returns, assets, requests, bills,

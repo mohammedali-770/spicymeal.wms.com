@@ -597,7 +597,7 @@ async function calForm(existing, dayStr) {
 }
 
 // ───────────────────────── my notification settings ─────────────────────────
-const KIND_SAY = { MESSAGE: 'Messages to me', REQUEST: 'Requests to me, and news about requests I am in', CALENDAR: 'Calendar invitations and reminders', DIGEST: 'A morning summary of what is waiting for me' };
+const KIND_SAY = { PAYMENT: 'Payments waiting too long', MESSAGE: 'Messages to me', REQUEST: 'Requests to me, and news about requests I am in', CALENDAR: 'Calendar invitations and reminders', DIGEST: 'A morning summary of what is waiting for me' };
 async function MyNotifications(main) {
   const [c, n] = await Promise.all([GET('/api/me/contact'), GET('/api/notifications')]);
   applyCounts(n);
@@ -611,6 +611,11 @@ async function MyNotifications(main) {
         <fieldset class="kinds"><legend>What to send</legend>${c.kinds_all.map((k) => `<label class="chk"><input type="checkbox" name="kind" value="${k}" ${c.kinds.includes(k) ? 'checked' : ''}> <span>${KIND_SAY[k] || k}</span></label>`).join('')}</fieldset>
         <div class="muted small">Your number is only used to send you these notifications. Other people cannot see it; the administrator sees only its first and last digits. Reply to a WhatsApp message to answer the conversation it came from.</div>
         <div class="row"><button class="btn primary">Save</button></div></div></form>
+      <form class="card" id="emf"><div class="card-h"><h3>E-mail</h3></div>
+        <div class="card-b stack">
+          <label class="f">My e-mail address<input class="input" name="email" type="email" autocomplete="email" value="${esc(c.email || '')}" placeholder="name@company.com" data-noi18n></label>
+          <div class="muted small">Payment reminders that stay unanswered are e-mailed here (to accountants and the CFO after a day, to the administrator and the General Manager after two). Nothing else is sent to this address.</div>
+          <div class="row"><button class="btn primary">Save</button></div></div></form>
       <div class="card"><div class="card-h"><h3>In the app</h3><button class="btn sm" id="allread">Mark all as read</button></div>
         <div class="card-b muted small">Everything also shows under the bell <span style="display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em">${icon('bell')}</span> at the top. The newest are first.</div>
         <div class="nt-list">${n.notifications.map(ntRow).join('') || '<div class="empty">Nothing yet</div>'}</div></div></div>`;
@@ -624,6 +629,12 @@ async function MyNotifications(main) {
       f.phone.value = r.phone ? '+' + r.phone : '';
       toast(r.wa_on ? 'Saved — WhatsApp notifications are on' : 'Saved');
     });
+  };
+  const ef = $('#emf', main);
+  ef.addEventListener('input', () => { state.dirty = true; });
+  ef.onsubmit = (e) => {
+    e.preventDefault();
+    busy($('button.primary', ef), async () => { await api('PUT', '/api/me/contact', { email: ef.email.value }); state.dirty = false; toast('Saved'); });
   };
   $('#allread', main).onclick = (e) => busy(e.currentTarget, async () => { applyCounts(await api('POST', '/api/notifications/read', { all: true })); router(); });
   main.addEventListener('click', (e) => { const a = e.target.closest('[data-nid]'); if (a) api('POST', '/api/notifications/read', { id: Number(a.dataset.nid) }).then(applyCounts).catch(() => {}); });

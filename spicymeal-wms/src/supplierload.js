@@ -205,14 +205,21 @@ function suggestedDate(db) {
   const t = today(); // the month end closest to today
   return Number(t.slice(8)) <= 15 ? addDays(`${t.slice(0, 7)}-01`, -1) : GL.internal.monthEnd(t.slice(0, 7));
 }
+// An old invoice can be paid in parts: each live request takes an amount off it. requested_h = in live requests (waiting or paid),
+// paid_h = in paid requests, left_h = still to request. The request shown is the latest live one.
 const REQ = (col) => `(SELECT pr.${col} FROM payment_request_opening x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.opening_id=o.id AND pr.status IN ${LIVE} ORDER BY pr.id DESC LIMIT 1)`;
-const SELECT = `SELECT o.id, o.supplier_id, s.supplier_name, s.payment_terms_days, s.payment_terms_day, o.invoice_no, o.invoice_date, o.due_date, o.amount_h, o.created_at, ${REQ('id')} AS request_id, ${REQ('number')} AS request_number, ${REQ('status')} AS request_status
+const SUM = (st) => `COALESCE((SELECT SUM(x.amount_h) FROM payment_request_opening x JOIN payment_requests pr ON pr.id=x.request_id WHERE x.opening_id=o.id AND pr.status IN ${st}), 0)`;
+const SELECT = `SELECT o.id, o.supplier_id, s.supplier_name, s.payment_terms_days, s.payment_terms_day, o.invoice_no, o.invoice_date, o.due_date, o.amount_h, o.created_at, ${REQ('id')} AS request_id, ${REQ('number')} AS request_number, ${REQ('status')} AS request_status,
+    ${SUM(LIVE)} AS requested_h, ${SUM("('PAID')")} AS paid_h
   FROM supplier_opening_invoices o JOIN suppliers s ON s.id=o.supplier_id WHERE o.removed_at IS NULL`;
-const decorate = (o) => ({ ...o, due_date: o.due_date || S.dueFrom(o.invoice_date, o),
-  due_from_terms: !o.due_date && !!S.dueFrom(o.invoice_date, o), state: o.request_status === 'PAID' ? 'PAID' : o.request_status ? 'IN_REQUEST' : 'MATCHED' });
+// state: PAID (all of it paid) · IN_REQUEST (all of it requested, some still to pay) · PARTLY (part requested, the rest still to request) · MATCHED (nothing requested yet)
+const decorate = (o) => ({ ...o, requested_h: Number(o.requested_h), paid_h: Number(o.paid_h), left_h: o.amount_h - Number(o.requested_h), due_date: o.due_date || S.dueFrom(o.invoice_date, o),
+  due_from_terms: !o.due_date && !!S.dueFrom(o.invoice_date, o),
+  state: Number(o.paid_h) >= o.amount_h ? 'PAID' : Number(o.requested_h) >= o.amount_h ? 'IN_REQUEST' : Number(o.requested_h) > 0 ? 'PARTLY' : 'MATCHED' });
 const openInvoices = (db, supplierId) => (supplierId ? db.prepare(`${SELECT} AND o.supplier_id=? ORDER BY o.invoice_date, o.id`).all(id(supplierId, 'supplier'))
   : db.prepare(`${SELECT} ORDER BY s.supplier_name, o.invoice_date, o.id`).all()).map(decorate);
-const payableOpening = (db, supplierId) => openInvoices(db, supplierId).filter((o) => o.state === 'MATCHED');
+const STILL_OPEN = ['MATCHED', 'PARTLY'];
+const payableOpening = (db, supplierId) => openInvoices(db, supplierId).filter((o) => STILL_OPEN.includes(o.state));
 
 // The same money must not also be in an opening journal: a journal line on "Suppliers" naming one of these suppliers, or
 // naming nobody (one total for all of them), is the same debt a second time.
@@ -280,7 +287,7 @@ function planOpening(db, rows, asAt) {
       out.changes = changesOf(cur, v);
       if (!out.changes.length) return { ...out, action: 'SAME' };
       const live = byId.get(cur.id);
-      if (live.request_number) throw bad(`It is already in payment request ${live.request_number}, so it cannot change`);
+      if (live.requested_h) throw bad(`It is already in payment request ${live.request_number}, so it cannot change`);
       return { ...out, action: 'UPDATE' };
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
@@ -341,7 +348,7 @@ function saveOpening(db, user, openingId, body) {
   return db.tx(() => {
     const cur = openingId ? openInvoices(db).find((o) => o.id === id(openingId)) : null;
     if (openingId && !cur) throw notFound('Invoice not found');
-    if (cur?.request_number) throw conflict(`It is already in payment request ${cur.request_number}, so it cannot change`);
+    if (cur?.requested_h) throw conflict(`It is already in payment request ${cur.request_number}, so it cannot change`);
     const asAt = openingDate(db) || useDate(db, user, body.as_at || suggestedDate(db));
     S.assertOpen(db, asAt);
     const v = readInvoice(body, asAt), sid = cur ? cur.supplier_id : id(body.supplier_id, 'supplier');
@@ -362,7 +369,7 @@ function removeOpening(db, user, openingId) {
   return db.tx(() => {
     const cur = openInvoices(db).find((o) => o.id === id(openingId));
     if (!cur) throw notFound('Invoice not found');
-    if (cur.request_number) throw conflict(`It is already in payment request ${cur.request_number}, so it cannot be removed`);
+    if (cur.requested_h) throw conflict(`It is already in payment request ${cur.request_number}, so it cannot be removed`);
     S.assertOpen(db, openingDate(db));
     db.prepare('UPDATE supplier_opening_invoices SET removed_at=?, removed_by=? WHERE id=?').run(now(), user.id, cur.id);
     audit(db, user, 'OPENING_REMOVED', 'supplier_opening', cur.id, `Opening invoice ${cur.invoice_no} of ${cur.supplier_name} removed: SAR ${sar(cur.amount_h)}`);
@@ -377,12 +384,12 @@ function listOpening(db, user) {
   for (const o of rows) {
     if (!sup.has(o.supplier_id)) sup.set(o.supplier_id, { supplier_id: o.supplier_id, supplier_name: o.supplier_name, invoices: 0, total_h: 0, paid_h: 0 });
     const x = sup.get(o.supplier_id);
-    x.invoices++; x.total_h += o.amount_h; if (o.state === 'PAID') x.paid_h += o.amount_h;
+    x.invoices++; x.total_h += o.amount_h; x.paid_h += o.paid_h;
   }
   // deliveries recorded up to that day without an invoice number: one of them may be on the list too, and only a person can tell
   const maybe = sup.size ? db.prepare(`SELECT r.supplier_id, COUNT(*) n FROM supplier_receipts r WHERE r.cancelled_at IS NULL AND r.received_date<=? AND r.invoice_no IS NULL GROUP BY r.supplier_id`).all(asAt).filter((r) => sup.has(r.supplier_id))
     .map((r) => ({ supplier_id: r.supplier_id, supplier_name: sup.get(r.supplier_id).supplier_name, deliveries: r.n })) : [];
-  const total = rows.reduce((a, o) => a + o.amount_h, 0), paid = rows.filter((o) => o.state === 'PAID').reduce((a, o) => a + o.amount_h, 0);
+  const total = rows.reduce((a, o) => a + o.amount_h, 0), paid = rows.reduce((a, o) => a + o.paid_h, 0);
   return { as_at: asAt, date_saved: !!saved, today: today(), closed: S.isLocked(db, asAt), can_edit: user.role === 'ACCOUNTANT', rows, by_supplier: [...sup.values()], maybe_twice: maybe,
     totals: { invoices: rows.length, total_h: total, paid_h: paid, left_h: total - paid } };
 }
@@ -402,5 +409,5 @@ function checkPaidDate(db, prId, paidDate) {
   if (d && paidDate <= d && db.prepare('SELECT 1 FROM payment_request_opening WHERE request_id=? LIMIT 1').get(prId)) throw bad(`These invoices were still owed on ${d}, so the payment must be dated after that day`);
 }
 
-module.exports = { importSuppliers, importOpening, listOpening, saveOpening, removeOpening, setOpeningDate, openInvoices, payableOpening, openingWith, checkOpeningJournal, checkPaidDate, glEntries,
-  internal: { alike, words, readDate, readAmount, ibanOk, invKey } };
+module.exports = { importSuppliers, importOpening, listOpening, saveOpening, removeOpening, setOpeningDate, openInvoices, payableOpening, STILL_OPEN, openingWith, checkOpeningJournal, checkPaidDate, glEntries,
+  internal: { alike, words, readDate, readAmount, ibanOk, invKey, plain } };

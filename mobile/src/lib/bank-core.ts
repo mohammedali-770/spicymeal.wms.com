@@ -10,11 +10,11 @@ export const BK_KIND: Record<string, [string, Tone]> = { PAYMENT: ['Payment alre
 export const BK_FIELDS: Record<string, string[]> = {
   date: ['transaction date', 'txn date', 'trans date', 'posting date', 'booking date', 'date', 'value date', 'تاريخ العملية', 'تاريخ الحركة', 'التاريخ', 'تاريخ'],
   description: ['description', 'transaction description', 'details', 'transaction details', 'narration', 'narrative', 'particulars', 'remarks', 'البيان', 'الوصف', 'التفاصيل', 'تفاصيل العملية', 'الشرح'],
-  debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'dr', 'money out', 'paid out', 'مدين', 'المدين', 'سحب', 'السحوبات', 'مبلغ مدين'],
-  credit: ['credit', 'credit amount', 'deposit', 'deposits', 'cr', 'money in', 'paid in', 'دائن', 'الدائن', 'ايداع', 'إيداع', 'الإيداعات', 'مبلغ دائن'],
+  debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'dr', 'money out', 'paid out', 'مدين', 'المدين', 'سحب', 'السحوبات', 'مبلغ مدين', 'الخصم', 'خصم'],
+  credit: ['credit', 'credit amount', 'deposit', 'deposits', 'cr', 'money in', 'paid in', 'دائن', 'الدائن', 'ايداع', 'إيداع', 'الإيداع', 'الإيداعات', 'مبلغ دائن'],
   amount: ['amount', 'transaction amount', 'txn amount', 'المبلغ', 'مبلغ', 'مبلغ العملية'],
   type: ['type', 'dr cr', 'dr/cr', 'debit credit', 'transaction type', 'cr dr', 'نوع العملية', 'النوع', 'نوع'],
-  reference: ['reference', 'reference number', 'reference no', 'ref', 'ref no', 'transaction reference', 'bank reference', 'transaction id', 'cheque no', 'المرجع', 'رقم المرجع', 'الرقم المرجعي', 'مرجع'],
+  reference: ['reference', 'reference number', 'reference no', 'ref', 'ref no', 'transaction reference', 'bank reference', 'transaction id', 'cheque no', 'المرجع', 'رقم المرجع', 'الرقم المرجعي', 'مرجع', 'معرف العملية', 'رقم العملية'],
   beneficiary: ['beneficiary', 'beneficiary name', 'payee', 'counterparty', 'party', 'المستفيد', 'اسم المستفيد', 'الطرف المقابل'],
   balance: ['balance', 'running balance', 'available balance', 'closing balance', 'الرصيد', 'رصيد'],
 };
@@ -93,7 +93,7 @@ export function statementRows(rows: string[][], header: number, map: Record<stri
     out.push(o);
   });
   if (!out.length) return { problem: 'The file has no rows to import' };
-  if (out.length > 3000) return { problem: 'The file has too many rows (at most 3000). Split it into shorter periods.' };
+  if (out.length > 8000) return { problem: 'The file has too many rows (at most 8000). Split it into shorter periods.' };
   return { rows: out };
 }
 // The layout to keep with the account, so the next statement from the same bank is read the same way.

@@ -715,8 +715,8 @@ test('finance: factory yield, month-end lock, change log', () => {
   // today still works
   S.confirmStockCount(db, mgr, { date: D, reason: 'ok', lines: [{ item_id: FF, physical_quantity: 12 }] });
   // reopen needs a reason
-  assert.throws(() => F.unlockPeriod(db, acc, { month: lastMonth }), /reason/);
-  F.unlockPeriod(db, acc, { month: lastMonth, reason: 'Late supplier invoice' });
+  assert.throws(() => F.askReopen(db, acc, { month: lastMonth }), /reason/);
+  F.decideReopen(db, cfo, F.askReopen(db, acc, { month: lastMonth, reason: 'Late supplier invoice' }).id, { approve: true }); // the accountant asks, the CFO reopens
   S.confirmStockCount(db, mgr, { date: inLast, reason: 'late', lines: [{ item_id: FF, physical_quantity: 11 }] });
 
   const log = F.listAudit(db, cfo, { from: S.addDays(D, -60), to: D });
@@ -1325,6 +1325,13 @@ test('write-offs and returns move stock and feed the losses report', () => {
   assert.throws(() => P.lossesReport(db, user('jish'), {}), /access/);
 });
 
+// a branch asks to send stock, the administrator approves, the branch sends it
+function sentTransfer(db, sender, body) {
+  const SQ = require('../src/stockrequests'), admin = db.prepare("SELECT * FROM users WHERE role='ADMIN' AND active=1 LIMIT 1").get();
+  const r = SQ.askToSend(db, sender, body);
+  SQ.actOnRequest(db, admin, r.id, { action: 'approve' });
+  return { id: SQ.actOnRequest(db, sender, r.id, { action: 'send' }).transfer_id };
+}
 test('branch stock: counts, waste, transfers and the usage between two counts', () => {
   const BS = require('../src/branchstock');
   const { db, mgr, acc, user, item, branch } = setup();
@@ -1346,8 +1353,8 @@ test('branch stock: counts, waste, transfers and the usage between two counts', 
   assert.throws(() => BS.addWaste(db, jish, { date: T, item_id: FF, quantity: 1, reason: 'OTHER' }), /short note/);
   assert.throws(() => BS.addWaste(db, jish, { date: S.addDays(T, -30), item_id: FF, quantity: 1, reason: 'EXPIRED' }), /more than 7 days/);
   assert.throws(() => BS.addWaste(db, mgr, { date: T, item_id: FF, quantity: 1, reason: 'EXPIRED' }), /branch/);
-  const tr = BS.createTransfer(db, jish, { to_branch_id: branch('Awjam'), lines: [{ item_id: FF, quantity: 3 }] });
-  assert.throws(() => BS.createTransfer(db, jish, { to_branch_id: branch('Jish'), lines: [{ item_id: FF, quantity: 1 }] }), /another branch/);
+  const tr = sentTransfer(db, jish, { to_branch_id: branch('Awjam'), lines: [{ item_id: FF, quantity: 3 }] });
+  assert.throws(() => require('../src/stockrequests').askToSend(db, jish, { to_branch_id: branch('Jish'), lines: [{ item_id: FF, quantity: 1 }] }), /another branch/);
   assert.throws(() => BS.decideTransfer(db, jish, tr.id, { action: 'receive' }), /receiving branch/);
   assert.throws(() => BS.decideTransfer(db, user('safwa'), tr.id, { action: 'receive' }), /not found/i);
   assert.equal(BS.decideTransfer(db, awjam, tr.id, { action: 'receive' }).status, 'RECEIVED');
@@ -3001,7 +3008,7 @@ test('branch stock counts are refused in a month closed by accounts', () => {
   F.lockPeriod(db, acc, { month });
   assert.throws(() => BS.saveCount(db, jish, { date: D, lines: [{ item_id: FF, quantity: 7 }] }), /closed by accounts/);
   assert.equal(BS.listCounts(db, jish).length, 0);
-  F.unlockPeriod(db, acc, { month, reason: 'TEST late branch count' });
+  F.decideReopen(db, user('cfo'), F.askReopen(db, acc, { month, reason: 'TEST late branch count' }).id, { approve: true });
   assert.ok(BS.saveCount(db, jish, { date: D, lines: [{ item_id: FF, quantity: 7 }] }).id);
 });
 
@@ -3378,7 +3385,15 @@ test('notifications: every approval reaches the right people, and finance ones n
   assert.deepEqual(to(fresh()), ['jish']);
 
   // transfers between branches, and the warehouse's answer to an order
-  const tr = BS.createTransfer(db, jish, { to_branch_id: branch('Awjam'), lines: [{ item_id: FF, quantity: 3 }] });
+  const SQ = require('../src/stockrequests');
+  const rq = SQ.askToSend(db, jish, { to_branch_id: branch('Awjam'), lines: [{ item_id: FF, quantity: 3 }] });
+  n = fresh();
+  assert.deepEqual(to(n), ['admin', 'cfo'], 'management approves every transfer');
+  assert.equal(n[0].link, '#/branch-stock?tab=transfers');
+  SQ.actOnRequest(db, adm, rq.id, { action: 'approve' });
+  n = fresh();
+  assert.deepEqual(to(n), ['jish'], 'the sending branch is told to send it');
+  const tr = { id: SQ.actOnRequest(db, jish, rq.id, { action: 'send' }).transfer_id };
   n = fresh();
   assert.deepEqual(to(n), ['awjam']);
   assert.equal(n[0].link, '#/stock?tab=transfers');
