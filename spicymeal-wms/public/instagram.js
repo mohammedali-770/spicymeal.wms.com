@@ -3,7 +3,7 @@
    The plan of posts, comments waiting for a reply, the weekly check and the branches post.
    Nothing is posted or replied to from here: copy the text, do it on Instagram, then record it here. */
 
-const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['phone', 'Phone orders']];
+const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['links', 'Links'], ['phone', 'Phone orders']];
 const IG_KIND = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
 const IG_THEME = { OFFER: 'Offer', QUIZ: 'Question or quiz', PRODUCT: 'Product', BRAND: 'Brand story', BRANCHES: 'Branches', OCCASION: 'Occasion', OTHER: 'Other' };
 const IG_PSTATUS = { PLANNED: 'Planned', READY: 'Ready to post', POSTED: 'Posted on Instagram', SKIPPED: 'Skipped' };
@@ -26,6 +26,7 @@ async function Instagram(main, p, q) {
   if (tab === 'comments') return igComments(main, top('Every question and complaint gets an answer within a day. Copy the reply, answer on Instagram, then mark it done. Complaints go to private messages.'), q, false);
   if (tab === 'complaints') return igComments(main, top('One list of complaints from Instagram, Google Maps, delivery apps, calls and WhatsApp, with the branch on each. Record every complaint here, then answer it where it was made.'), q, true);
   if (tab === 'offers') return mkOffers(main, top('Record each offer with its days and branches. The check compares sales during the offer with the same number of days before it, and with the branches that did not have it.'), q);
+  if (tab === 'links') return mkLinks(main, top('Short links for posts, offers and printed QR codes. A link’s short name never changes, but you can change the address it opens, even after it is printed.'), q);
   if (tab === 'phone') return mkPhone(main, top('Orders taken by the call centre, from LazyWait. LazyWait records no calls yet, so missed calls cannot be counted here.'));
   if (tab === 'week') return igWeek(main, top('Once a week: look through the account, record the followers and what people said, and note anything urgent.'), q);
   if (tab === 'branches') return igBranches(main, top('One pinned post listing every branch, its hours and which delivery apps serve it. Fill in each branch once; the text is built for you.'));
@@ -118,8 +119,9 @@ async function igComments(main, top, q, all) {
   const tabName = all ? 'complaints' : 'comments';
   const qs = new URLSearchParams(all ? { complaints: '1' } : { channel: 'INSTAGRAM' });
   if (status !== 'ALL') qs.set('status', status);
-  const [r, br, sum] = await Promise.all([GET(`/api/instagram/comments?${qs}`), GET('/api/instagram/branches'), all ? GET('/api/marketing/complaints?days=30') : null]);
-  const filt = `<div class="seg no-print">${[['OPEN', 'Waiting'], ['ALL', 'All']].map(([k, l]) => `<a class="${status === k ? 'on' : ''}" href="#/instagram?tab=${tabName}&status=${k}">${l}</a>`).join('')}</div>`;
+  const [r, br, sum, rep, own] = await Promise.all([GET(`/api/instagram/comments?${qs}`), GET('/api/instagram/branches'), all ? GET('/api/marketing/complaints?days=30') : null,
+    all ? GET('/api/complaints/report') : null, all ? GET('/api/complaints/owners') : null]);
+  const filt = `<div class="seg no-print">${[['OPEN', 'Waiting'], ...(all ? [['FOLLOW', 'To settle']] : []), ['ALL', 'All']].map(([k, l]) => `<a class="${status === k ? 'on' : ''}" href="#/instagram?tab=${tabName}&status=${k}">${l}</a>`).join('')}</div>`;
   const chans = Object.keys(IG_CHANNEL);
   const summary = sum ? `<div class="card"><div class="card-h"><h2>Complaints in the last 30 days, by branch</h2></div><div class="tbl-wrap"><table class="t">
     <thead><tr><th>Branch</th>${chans.map((c) => `<th class="num">${esc(IG_CHANNEL[c])}</th>`).join('')}<th class="num">Total</th><th class="num">Waiting</th></tr></thead><tbody>
@@ -129,13 +131,14 @@ async function igComments(main, top, q, all) {
   const rows = r.comments.map((c) => `<tr><td data-noi18n>${c.comment_day ? fmtDate(c.comment_day) : '—'}</td><td>${esc(IG_TOPIC[c.topic])}${all ? `<div class="muted">${esc(IG_CHANNEL[c.channel] || c.channel)}</div>` : ''}${c.branch_name ? `<div class="muted" data-noi18n>${esc(c.branch_name)}</div>` : ''}</td>
     <td><b data-noi18n>${esc(c.author || '')}</b> <span dir="auto" data-noi18n>${esc(c.comment_text)}</span>${c.post_url ? ` <a href="${esc(c.post_url)}" target="_blank" rel="noopener">Open link</a>` : ''}
       ${c.reply_draft ? `<div class="muted"><span>Reply</span>: <span dir="auto" data-noi18n>${esc(c.reply_draft)}</span></div>` : ''}</td>
-    <td><span class="badge ${IG_CBADGE[c.status]}">${esc(IG_CSTATUS[c.status])}</span></td>
-    <td class="no-print">${c.reply_draft ? `<button class="btn" data-copy="${c.id}">Copy reply</button> ` : ''}${c.status === 'OPEN' ? `<button class="btn" data-done="${c.id}">Done</button> ` : ''}<button class="btn" data-edit="${c.id}">Edit</button></td></tr>`).join('');
-  main.innerHTML = top + `<div class="stack">${summary}
+    <td><span class="badge ${IG_CBADGE[c.status]}">${esc(IG_CSTATUS[c.status])}</span></td>${all ? `<td>${c.follow ? cpFollowCell(c.follow) : ''}</td>` : ''}
+    <td class="no-print">${c.follow ? `<button class="btn" data-follow="${c.id}">Follow up</button> ` : ''}${c.reply_draft ? `<button class="btn" data-copy="${c.id}">Copy reply</button> ` : ''}${c.status === 'OPEN' ? `<button class="btn" data-done="${c.id}">Done</button> ` : ''}<button class="btn" data-edit="${c.id}">Edit</button></td></tr>`).join('');
+  const cols = all ? 6 : 5;
+  main.innerHTML = top + `<div class="stack">${summary}${rep ? cpReportCard(rep) : ''}
     <div class="row no-print">${filt}<div class="grow"></div><button class="btn primary" id="ig-addc">${all ? 'Add a complaint' : 'Add a comment'}</button></div>
-    <div class="note">Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.</div>
-    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Subject</th><th>Comment</th><th>Status</th><th></th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="5" class="empty">${status !== 'ALL' ? 'No comments waiting' : all ? 'No complaints recorded' : 'No comments recorded yet'}</td></tr>`}</tbody></table></div></div></div>`;
+    <div class="note">Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.${all ? ' <span>Each complaint has a person responsible and a deadline: press “Follow up” to set them, to record the compensation and its cost, and to settle it. The branch sees the complaints about it and writes its answer.</span>' : ''}</div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Subject</th><th>Comment</th><th>Status</th>${all ? '<th>Follow-up</th>' : ''}<th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="${cols}" class="empty">${status === 'FOLLOW' ? 'No complaints to settle' : status !== 'ALL' ? 'No comments waiting' : all ? 'No complaints recorded' : 'No comments recorded yet'}</td></tr>`}</tbody></table></div></div></div>`;
   const edit = async (x) => {
     const ans = await dialog({ title: x ? 'Edit comment' : (all ? 'Add a complaint' : 'Add a comment'), wide: true,
       body: igCommentForm(x || (all ? { channel: 'GOOGLE', topic: 'QUALITY' } : {}), br.rows), onOk: igCommentBody });
@@ -145,6 +148,9 @@ async function igComments(main, top, q, all) {
   $('#ig-addc').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(r.comments.find((x) => String(x.id) === b.dataset.edit)))));
   main.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => igCopy(r.comments.find((x) => String(x.id) === b.dataset.copy).reply_draft)));
+  main.querySelectorAll('[data-follow]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    if (await cpFollowDialog(r.comments.find((x) => String(x.id) === b.dataset.follow), own.owners)) { toast('Saved'); router(); }
+  })));
   main.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const ans = await dialog({ title: 'How was it answered?', ok: 'Save', body: `<label class="f">Status${igSel('status', { REPLIED: IG_CSTATUS.REPLIED, DM: IG_CSTATUS.DM, HIDDEN: IG_CSTATUS.HIDDEN, NO_REPLY: IG_CSTATUS.NO_REPLY }, 'REPLIED')}</label>`,
       onOk: (f) => ({ status: f.elements.status.value }) });
@@ -247,6 +253,7 @@ async function mkOffers(main, top, q) {
         ${c.others ? `<div class="card tile"><div class="v" data-noi18n>${mkPct(c.others.sales_change)}</div><div class="l">Sales change, other branches</div></div>
         <div class="card tile"><div class="v" data-noi18n>${mkPct(c.lift)}</div><div class="l">Difference made by the offer</div></div>` : ''}
         ${c.after_ready ? `<div class="card tile"><div class="v" data-noi18n>${mkPct(c.total.after_sales_change)}</div><div class="l">Sales after the offer, against before</div></div>` : ''}</div>
+      ${c.links.length ? `<div class="muted"><span>Visits to this offer’s links on its days</span>: ${c.links.map((l) => `<a href="#/instagram?tab=links&link=${l.id}" data-noi18n dir="auto">${esc(l.name)}</a> <b data-noi18n>${igNum(l.visits)}</b>${l.scans ? ` (<span>from the QR code</span> <span data-noi18n>${igNum(l.scans)}</span>)` : ''}`).join(' · ')}</div>` : ''}
       ${c.all_branches ? '<div class="muted">Every branch had this offer, so there is nothing to compare it with. A season or holiday can look like an offer effect.</div>' : ''}
       </div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th class="num">Orders a day before</th><th class="num">Orders a day during</th><th class="num">Orders change</th>
         <th class="num">Sales a day before (SAR)</th><th class="num">Sales a day during (SAR)</th><th class="num">Sales change</th><th class="num">Average order during (SAR)</th><th class="num">Discounted orders during</th>${c.after_ready ? '<th class="num">Sales after, against before</th>' : ''}</tr></thead><tbody>
@@ -267,6 +274,79 @@ async function mkOffers(main, top, q) {
   };
   $('#mk-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(r.offers.find((o) => String(o.id) === b.dataset.edit)))));
+}
+
+/* ---------- Short links, QR codes and the link page (src/links.js) ---------- */
+const LK_STATE = { ON: ['In use', 'b-RECEIVED'], ENDED: ['Ended', 'b-ACCEPTED'], OFF: ['Switched off', 'b-DRAFT'] };
+const lkCopy = async (url) => { try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast('Copy did not work. Select the link and copy it by hand.', true); } };
+
+function lkForm(x, r) {
+  return `<div class="stack"><label class="f">Link name (only staff see it)<input class="input" name="name" dir="auto" value="${esc(x.name || '')}" maxlength="120" required></label>
+    <label class="f">Address it opens<input class="input" name="target" dir="ltr" value="${esc(x.target || '')}" maxlength="1000" placeholder="https://" required></label>
+    ${r.pages.length ? `<label class="f">Or one of our information pages<select class="input" name="info" data-noi18n>${opt('', '—', x.target || '')}${r.pages.map((p) => opt(p.path, LANG === 'ar' ? p.title_ar : p.title_en, x.target || '')).join('')}</select></label>` : ''}
+    <div class="form-grid">
+      ${x.id ? `<div class="f"><span>Short name</span><b data-noi18n dir="ltr">${esc(x.code)}</b></div>` : '<label class="f">Short name (empty = made for you)<input class="input" name="code" dir="ltr" maxlength="30" autocapitalize="none" spellcheck="false"></label>'}
+      <label class="f">Works until (empty = no end)<input class="input" type="date" name="last_day" value="${esc(x.last_day || '')}"></label>
+      <label class="f">Offer it belongs to<select class="input" name="offer_id" data-noi18n>${opt('', '—', x.offer_id || '')}${r.offers.map((o) => opt(o.id, `${o.name} (${fmtDate(o.start_day)})`, x.offer_id || '')).join('')}</select></label></div>
+    <div><label class="switch"><input type="checkbox" name="on_page" ${x.on_page ? 'checked' : ''}><span></span><b>Show it on the link page</b></label></div>
+    <div class="form-grid" data-page ${x.on_page ? '' : 'hidden'}>
+      <label class="f">Arabic title on the page<input class="input" name="title_ar" dir="rtl" value="${esc(x.title_ar || '')}" maxlength="80" required></label>
+      <label class="f">English title on the page<input class="input" name="title_en" dir="ltr" value="${esc(x.title_en || '')}" maxlength="80" required></label>
+      <label class="f">Place on the page (1 = first)<input class="input" name="place" type="number" min="1" max="99" value="${x.place || ''}"></label></div>
+    ${x.id ? `<div><label class="switch"><input type="checkbox" name="active" ${x.active ? 'checked' : ''}><span></span><b>The link is switched on</b></label></div>` : ''}
+    <div class="muted">A link that has ended or is switched off opens the link page. Links are never deleted, because a printed QR code may still be scanned.</div></div>`;
+}
+const lkBody = (f) => { const e = f.elements, b = { name: e.name.value, target: e.target.value, last_day: e.last_day.value, offer_id: e.offer_id.value, on_page: e.on_page.checked, title_ar: e.title_ar.value, title_en: e.title_en.value, place: e.place.value };
+  if (e.code) b.code = e.code.value; if (e.active) b.active = e.active.checked; return b; };
+
+/** The QR code as a PNG, 24 pixels to a square with the white margin scanners need. */
+function lkPng(rows) {
+  const px = 24, m = 4, n = rows.length, c = document.createElement('canvas');
+  c.width = c.height = (n + 2 * m) * px;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+  rows.forEach((row, y) => [...row].forEach((d, x) => { if (d === '1') g.fillRect((x + m) * px, (y + m) * px, px, px); }));
+  return c.toDataURL('image/png');
+}
+async function lkQr(id) {
+  const q = await GET(`/api/marketing/links/${id}/qr`), png = lkPng(q.rows);
+  await dialog({ title: q.name, rawTitle: true, ok: '', cancel: 'Close', body: `<div class="stack"><div class="lk-qr"><img src="${png}" alt="${esc(tr('QR code'))}"><b data-noi18n dir="ltr">${esc(q.url)}</b></div>
+      <div class="muted">Scan it once with your phone before you print it. Visits from the QR code are counted separately.</div>
+      <div class="row"><a class="btn" download="qr-${esc(q.code)}.png" href="${png}">Download the picture (PNG)</a><a class="btn" download="qr-${esc(q.code)}.svg" href="data:image/svg+xml;base64,${btoa(q.svg)}">Download for a print shop (SVG)</a></div></div>` });
+}
+
+async function mkLinks(main, top, q) {
+  const r = await GET('/api/marketing/links');
+  const sel = q.link === 'page' ? 0 : r.links.find((l) => String(l.id) === q.link)?.id ?? null;
+  const one = sel === null ? null : await GET(`/api/marketing/links/${sel}/days`);
+  const sum = (k, f) => r.links.reduce((t, l) => t + l[k][f], 0);
+  const tile = (v, l, href) => `<${href ? `a href="${href}"` : 'div'} class="card tile"><div class="v" data-noi18n>${igNum(v)}</div><div class="l">${l}</div></${href ? 'a' : 'div'}>`;
+  const rows = r.links.map((l) => `<tr class="${l.id === sel ? 'sel' : ''}"><td><a href="#/instagram?tab=links&link=${l.id}" data-noi18n dir="auto">${esc(l.name)}</a><div class="muted small"><bdi data-noi18n dir="ltr">${esc(`${r.base}/go/${l.code}`)}</bdi></div>
+      <div class="small"><span class="muted">Opens</span> <a class="lk-to" href="${esc(l.target)}" target="_blank" rel="noopener" data-noi18n dir="ltr">${esc(l.target)}</a></div></td>
+    <td>${l.offer_name ? `<a href="#/instagram?tab=offers&offer=${l.offer_id}" data-noi18n dir="auto">${esc(l.offer_name)}</a>` : '<span data-noi18n>—</span>'}</td>
+    <td><span class="badge ${LK_STATE[l.state][1]}">${LK_STATE[l.state][0]}</span>${l.state === 'ON' && l.last_day ? `<div class="muted small"><span>works until</span> <span data-noi18n>${fmtDate(l.last_day)}</span></div>` : ''}${l.on_page ? '<div class="muted small">On the link page</div>' : ''}</td>
+    <td class="num" data-noi18n>${igNum(l.week.visits)}</td><td class="num" data-noi18n>${igNum(l.month.visits)}</td><td class="num" data-noi18n>${igNum(l.month.scans)}</td>
+    <td class="no-print"><div class="row"><button class="btn sm" data-copy="${l.id}">Copy link</button><button class="btn sm" data-qr="${l.id}">QR code</button><button class="btn sm" data-edit="${l.id}">Edit</button></div></td></tr>`).join('');
+  main.innerHTML = top + `<div class="stack">
+    <div class="row no-print"><a class="btn" href="/links" target="_blank" rel="noopener">Open the link page</a><button class="btn" id="lk-pagecopy">Copy the link page’s link</button><div class="grow"></div><button class="btn primary" id="lk-add">Add a link</button></div>
+    <div class="tiles">${tile(sum('week', 'visits'), 'Link visits, last 7 days')}${tile(sum('month', 'visits'), 'Link visits, last 30 days')}${tile(sum('month', 'scans'), 'Of these, from QR codes')}${tile(r.page.month.visits, 'Link page visits, last 30 days', '#/instagram?tab=links&link=page')}</div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Short link</th><th>Offer</th><th>Status</th><th class="num">Visits, 7 days</th><th class="num">Visits, 30 days</th><th class="num">QR visits, 30 days</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="7" class="empty">No links yet. Add one for the Instagram profile, an offer or a printed QR code.</td></tr>'}</tbody></table></div>
+      <div class="card-b muted">A visit is one opening of the link. Nothing about the visitor is kept, so one person who opens a link twice counts twice.</div></div>
+    ${one ? `<div class="card"><div class="card-h">${sel ? `<h2 data-noi18n dir="auto">${esc(r.links.find((l) => l.id === sel).name)}</h2>` : '<h2>The link page</h2>'}<span class="muted">Visits per day, last 30 days</span></div><div class="card-b" id="lk-days"></div></div>` : ''}</div>`;
+  if (one) vizColumns($('#lk-days', main), { label: 'Visits per day, last 30 days', fmt: igNum, cats: one.days.map((d) => ({ label: fmtDate(d.day), short: d.day.slice(8), notes: [['From the QR code', igNum(d.scans)]] })), bars: [{ name: 'Visits', values: one.days.map((d) => d.visits) }] });
+  const edit = async (x) => {
+    const ans = await dialog({ title: x ? 'Edit link' : 'Add a link', wide: true, body: lkForm(x || {}, r), onOpen: (f) => { const p = f.querySelector('[data-page]'), e = f.elements; e.on_page.addEventListener('change', () => { p.hidden = !e.on_page.checked; }); if (!e.info) return; const own = (v) => r.pages.some((p) => p.path === v);
+        e.info.addEventListener('change', () => { if (e.info.value || own(e.target.value)) e.target.value = e.info.value; }); e.target.addEventListener('input', () => { e.info.value = own(e.target.value) ? e.target.value : ''; }); },
+      onOk: (f) => api(x ? 'PUT' : 'POST', x ? `/api/marketing/links/${x.id}` : '/api/marketing/links', lkBody(f)) });
+    if (!ans) return;
+    toast('Saved'); const to = `#/instagram?tab=links&link=${ans.id}`; if (location.hash === to) router(); else location.hash = to;
+  };
+  const link = (b, k) => r.links.find((l) => String(l.id) === b.dataset[k]);
+  $('#lk-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
+  $('#lk-pagecopy').addEventListener('click', () => lkCopy(`${r.base}/links`));
+  main.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => lkCopy(`${r.base}/go/${link(b, 'copy').code}`)));
+  main.querySelectorAll('[data-qr]').forEach((b) => b.addEventListener('click', () => busy(b, () => lkQr(b.dataset.qr))));
+  main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(link(b, 'edit')))));
 }
 
 async function mkPhone(main, top) {
