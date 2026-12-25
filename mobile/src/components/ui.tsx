@@ -175,15 +175,19 @@ export function CardDivider() {
   return <View style={{ height: 1, backgroundColor: color.line, marginHorizontal: -space.xl }} />;
 }
 
-export function Field({ label, required, ...props }: TextInputProps & { label: string; required?: boolean }) {
+// dir: a text of one language keeps its own direction whatever the app's language is (an English and an Arabic field side by side).
+// tall: a long text, several lines high from the start.
+export function Field({ label, required, dir, tall, ...props }: TextInputProps & { label: string; required?: boolean; dir?: 'ltr' | 'rtl'; tall?: boolean }) {
   const { lang } = useSession();
+  const rtl = dir ? dir === 'rtl' : lang === 'ar';
   return (
     <View style={{ gap: 6 }}>
       <T size="sm" weight="500" color={color.ink2}>{label}{required ? <Text style={{ color: color.accent }}> *</Text> : null}</T>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={color.ink4}
-        style={[s.input, { textAlign: lang === 'ar' ? 'right' : 'left', fontFamily: font(lang) }]}
+        style={[s.input, { textAlign: rtl ? 'right' : 'left', fontFamily: font(dir ? (rtl ? 'ar' : 'en') : lang) }, dir ? { writingDirection: dir } : null, tall ? s.tall : null]}
+        multiline={tall}
         {...props}
       />
     </View>
@@ -265,6 +269,7 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 54, paddingVertical: 13, paddingHorizontal: space.xl, borderBottomWidth: 1, borderBottomColor: color.line },
   cardBody: { paddingVertical: space.lg, paddingHorizontal: space.xl, gap: space.md },
   input: { minHeight: 42, borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, paddingHorizontal: 11, fontSize: text.base, color: color.ink, backgroundColor: '#fff', boxShadow: 'inset 0 1px 2px rgba(52,38,22,0.07)' },
+  tall: { minHeight: 180, paddingVertical: 10, textAlignVertical: 'top' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 22, paddingHorizontal: 9, borderRadius: radius.full, alignSelf: 'flex-start' },
   note: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12, paddingHorizontal: 14, borderStartWidth: 3, borderRadius: radius.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

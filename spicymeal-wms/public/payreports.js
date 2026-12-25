@@ -87,7 +87,7 @@ async function PayReports(main, _p, query) {
   if (tab === 'weekly') {
     const r = await GET('/api/pay/weekly?' + qs({ date: query.date || '', ...fq })), w = r.week;
     const step = (n) => `#/pay-reports?${qs({ tab, date: new Date(Date.parse(w.from) + n * 864e5).toISOString().slice(0, 10), ...fq })}`;
-    main.innerHTML = head('Payment Reports', `<span>Week</span> <span data-noi18n>${fmtDate(w.from)} – ${fmtDate(w.to)}</span>`, prNav('#/pay-reports') + exportBtns()) + `<div class="stack">${prTabs(tab)}
+    main.innerHTML = head('Payment Reports', `<span>Week</span> <span data-noi18n>${fmtDate(w.from)} – ${fmtDate(w.to)}</span>`, prNav('#/pay-reports') + mailButton('payments-week') + exportBtns()) + `<div class="stack">${prTabs(tab)}
       ${filterForm('prf', prFilters(r, `${hidden}<label class="f">Any day of the week<input class="input" type="date" name="date" value="${esc(query.date || r.today)}" required></label>`))}
       <div class="row no-print"><a class="btn sm" href="${step(-7)}">The week before</a><a class="btn sm" href="${step(7)}">The week after</a></div>${prFiltered(r)}
       ${prFigures(r.totals, r.previous, ['This week', 'The week before'])}

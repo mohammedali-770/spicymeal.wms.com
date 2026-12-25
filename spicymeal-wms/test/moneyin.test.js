@@ -180,6 +180,32 @@ test('money received: a transfer is late only when every account it could be in 
   assert.deepEqual(state(), [true, true], 'an account switched off is not waited for');
 });
 
+test('money received: ANB’s own card machine lines are placed by themselves, and the fee is read from them', () => {
+  const { db, cfo, acc, line, see, idOf } = setup();
+  tills(db, cfo, [closing('C1', '2026-11-10', 0, [['Mada', 1000]])]);
+  CM.importReport(db, acc, { confirm: true, rows: [ANB_HEAD, anb('T001', '11/11/2026', '00:30:00', 1000)] });
+  line('2026-11-11', 1000, 'POS MD_117864418_SPICY MEAL 301128594742_T001_101126 Mada_1.2_8_TX_43');
+  line('2026-11-11', 8, 'POS MD_MR_FEE_117864418 301128594742_T001_101126 Mada_1000_TX_43', 'DEBIT');
+  line('2026-11-11', 1.2, 'POS MD_VAT_117864418 301128594742_T001_101126 Mada_1000_TX_43', 'DEBIT');
+  line('2026-11-12', 50, 'POS MD_REFUND_1 something new');   // the bank's words, but not one of the three kinds: still ANB's
+  let o = see(), r = o.by.ANB;
+  assert.deepEqual(o.placed.rows.map((l) => [l.channel, l.by]), [['ANB', 'BANK'], ['ANB', 'BANK'], ['ANB', 'BANK'], ['ANB', 'BANK']]);
+  assert.deepEqual([r.sold_h, r.fees_h, r.expected_h, r.banked_h, r.left_h, r.taken_h], [100000, 920, 99080, 105000, -5920, 920], 'with no rate, the fee is what the bank took, and both sides are after it');
+  M.saveFee(db, cfo, { percent: '0.92' });
+  r = see().by.ANB;
+  assert.deepEqual([r.fees_h, r.expected_h, r.banked_h], [920, 99080, 104080], 'with a rate, the fee lines come off what reached the bank');
+  // a person's word goes before the bank's, and by hand before both
+  M.saveRule(db, acc, { words: 'POS MD_REFUND', channel: 'NONE' });
+  assert.equal(see().by.ANB.banked_h, 99080);
+  M.placeLine(db, acc, idOf('POS MD_REFUND_1 something new'), { channel: 'ANB' });
+  assert.deepEqual(see().placed.rows.find((l) => l.description.includes('REFUND')).by, 'HAND');
+  // the other providers' lines, as ANB writes them, are only suggested
+  line('2026-11-13', 7, 'Incoming Transfer-SARIE at Arab National Bank . Remitter: شركة تحديد لنقل الطرود, AC-SA78. Purpose:Rem:5703 /Ref:32/Purp:');
+  line('2026-11-13', 9, 'Incoming Transfer-SARIE at Arab National Bank . Remitter: Moyasar Financial Company, AC-SA87');
+  line('2026-11-13', 11, 'Cash Deposit - Bank Branch at Arab National Bank SAFWA, SAFWA. Depositor:TEST. Currency:SAR.');
+  assert.deepEqual(see().open.rows.map((l) => l.hint?.channel), ['LOCATE', 'MOYASAR', 'CASH']);
+});
+
 test('money received: an empty system, and who may see and change it', async () => {
   const { db, cfo, acc, admin, jish, see } = setup();
   const o = see();

@@ -2,7 +2,7 @@
 /* SpicyMeal ERP — administrator screens: users, branches, items, settings. */
 
 const ADMIN_ROLES = [['BRANCH', 'Branch'], ['WAREHOUSE_MANAGER', 'Warehouse / Factory Manager'], ['ACCOUNTANT', 'Accountant'], ['CFO', 'CFO'],
-  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['GR_OFFICER', 'GR Officer (government relations)'], ['ADMIN', 'Administrator']];
+  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['GR_OFFICER', 'GR Officer (government relations)'], ['CALL_CENTER', 'Call Centre'], ['GENERAL_MANAGER', 'General Manager (looks only)'], ['ADMIN', 'Administrator']];
 const YES_NO = [['1', 'Yes'], ['0', 'No']];
 const CUTOFF_DAYS = [['1', 'The day before delivery'], ['0', 'On the delivery day'], ['2', 'Two days before delivery']];
 const cutoffText = (s) => (s.cutoff_time ? `${s.cutoff_time} · ${CUTOFF_DAYS.find((d) => Number(d[0]) === s.cutoff_days)[1].toLowerCase()}` : 'No cut-off');
@@ -22,6 +22,7 @@ async function AdminHome(main) {
     <div class="tiles">
       ${tile(h.po_pending, 'Purchase orders waiting for your approval', '#/po', h.po_pending > 0)}
       ${tile(h.payments_waiting, 'Payments waiting for your approval', '#/requests?status=APPROVED', h.payments_waiting > 0)}
+      ${tile(h.transfers_waiting, 'Stock requests waiting for your approval', '#/branch-stock?tab=transfers', h.transfers_waiting > 0)}
       ${tile(h.users, 'Active users', '#/users')}
       ${tile(h.waiting_password, 'Have not chosen a password yet', '#/users', h.waiting_password > 0)}
       ${tile(h.branches, 'Branches', '#/branches')}
@@ -32,6 +33,9 @@ async function AdminHome(main) {
   clickRows(main);
 }
 
+// View as (src/viewas.js): not for an administrator (sees everything already) or a menu screen (has no pages).
+const canView = (u) => u.active && !['ADMIN', 'SCREEN'].includes(u.role);
+
 async function AdminUsers(main) {
   const [list, branches, srcs] = await Promise.all([GET('/api/admin/users'), GET('/api/admin/branches'), sources()]);
   const where = (u) => (u.branch_name ? esc(u.branch_name) : u.role === 'WAREHOUSE_MANAGER' ? esc(srcLabel(u.source_code, u.source_name)) : '<span class="muted">—</span>');
@@ -41,7 +45,7 @@ async function AdminUsers(main) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Branch / source</th><th>Status</th><th></th></tr></thead><tbody>
     ${list.map((u) => `<tr class="${u.active ? '' : 'dim'}" data-s="${esc((u.name + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.name)}</b></td><td class="code" data-noi18n>${esc(u.username)}</td>
       <td>${esc(u.role === 'WAREHOUSE_MANAGER' ? 'Manager' : ROLE_LABEL[u.role] || u.role)}</td><td>${where(u)}</td><td>${status(u)}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}${u.has_authenticator ? ` <button class="btn sm" data-mfa="${u.id}">Reset authenticator</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}${u.has_authenticator ? ` <button class="btn sm" data-mfa="${u.id}">Reset authenticator</button>` : ''}${canView(u) ? ` <button class="btn sm" data-view="${u.id}">View as</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="card-b muted">Drivers are added by the warehouse manager under Drivers, and technicians by the maintenance supervisor. You can reset their passwords here.</div></div></div>`;
   $('#usearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
@@ -57,7 +61,13 @@ async function AdminUsers(main) {
     await showTempPassword('User created', made); router();
   };
   main.addEventListener('click', async (e) => {
-    const ed = e.target.dataset.edit, rs = e.target.dataset.reset, mf = e.target.dataset.mfa;
+    const ed = e.target.dataset.edit, rs = e.target.dataset.reset, mf = e.target.dataset.mfa, vw = e.target.dataset.view;
+    if (vw) {
+      const u = list.find((x) => x.id === Number(vw));
+      if (!await modal({ title: `View the ERP as ${u.name}?`, body: '<p>You see the applications and screens this user sees, on this device only. Nothing can be changed until you stop viewing.</p><p class="muted">Email, pay and personal files stay closed. The change log records when you start and stop.</p>', ok: 'View as this user' })) return;
+      try { await api('POST', '/api/view-as', { user_id: u.id }); switchView('#/panel'); } catch (err) { toast(err.message, true); }
+      return;
+    }
     if (mf) {
       const u = list.find((x) => x.id === Number(mf));
       if (!await modal({ title: `Reset authenticator for ${u.name}?`, body: '<p>Use this when they lost their phone. They are signed out everywhere and scan a new QR code at their next sign-in.</p>', ok: 'Reset authenticator' })) return;
@@ -195,13 +205,24 @@ async function AdminSettings(main, _p, q = {}) {
     <label class="f">Create due periods this many days ahead<input class="input" name="horizon_days" type="number" min="35" max="400" value="${rc.horizon_days}" required></label>
     <label class="f">The week in the weekly report starts on<select class="input" name="week_start">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => opt(i, d, rc.week_start)).join('')}</select></label>
     <div><div class="k">Show a reminder</div><div class="row" style="flex-wrap:wrap;gap:6px 18px">${[['d7', '7 days before'], ['d3', '3 days before'], ['d1', '1 day before'], ['d0', 'On the due date'], ['overdue', 'When overdue']].map(([k, l]) => `<label class="row" style="gap:6px"><input type="checkbox" name="rem_${k}" ${rc.reminders[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-      <div class="muted" style="margin-top:6px">Reminders appear inside the system only. Nothing is sent by e-mail, SMS or WhatsApp.</div></div>
+      <div class="muted" style="margin-top:6px">These reminders show on the Due Payments screen and under the bell.</div></div>
+    <div><div class="k">When a payment stays unpaid</div>
+      <div class="muted" style="margin:0 0 8px">A due payment that is not paid, or a payment request waiting for the CFO, is first shown in the system. If nothing happens, an e-mail follows, and after that it goes up to the administrator and the General Manager, in the system and by e-mail.</div>
+      <div class="grid2">
+        <label class="f">Send an e-mail after (hours)<input class="input" name="email_hours" type="number" min="1" max="720" value="${rc.escalation.email_hours}" required></label>
+        <label class="f">Escalate after (hours in all)<input class="input" name="escalate_hours" type="number" min="1" max="720" value="${rc.escalation.escalate_hours}" required></label>
+      </div>
+      <label class="f">Send the e-mails from<select class="input" name="mail_account_id"><option value="">— no mailbox: nothing is e-mailed —</option>${(rc.mailboxes || []).map((m) => opt(m.id, `${m.label} (${m.email})`, rc.escalation.mail_account_id)).join('')}</select></label>
+      ${(rc.mailboxes || []).length ? '' : '<div class="note warn">Set up a shared mailbox first (Email → Settings), then choose it here.</div>'}
+      <label class="f">Address of the system in the e-mails (optional)<input class="input" name="site_url" type="url" value="${esc(rc.escalation.site_url || '')}" placeholder="https://erp.example.com" data-noi18n></label>
+      <div class="muted small">Each person enters the e-mail address that receives these under My notifications. The e-mail goes to the accountants and the CFO; the escalation to the administrator, the General Manager and the CFO.</div></div>
     <div class="row"><a href="#/cost-centers">Cost Centers</a><a href="#/expense-categories">Expense Categories</a><div class="grow"></div><button class="btn primary">Save</button></div></form>`;
   // Each box saves on its own. Saving one keeps what is typed in the others (the page is not reloaded).
   const forms = ['#sf', '#pf2', '#pf3', '#pf4'].map((id) => $(id, main));
   const guard = guardForms(...forms);
   const saveForm = (f, send) => { f.onsubmit = (e) => { e.preventDefault(); busy(e.submitter || $('button.primary', f), async () => { await send(new FormData(f)); guard.saved(f); toast('Settings saved'); }); }; };
-  saveForm(forms[3], (fd) => api('PUT', '/api/recurring/settings', { horizon_days: Number(fd.get('horizon_days')), week_start: Number(fd.get('week_start')), reminders: Object.fromEntries(['d7', 'd3', 'd1', 'd0', 'overdue'].map((k) => [k, fd.get('rem_' + k) === 'on'])) }));
+  saveForm(forms[3], (fd) => api('PUT', '/api/recurring/settings', { horizon_days: Number(fd.get('horizon_days')), week_start: Number(fd.get('week_start')), reminders: Object.fromEntries(['d7', 'd3', 'd1', 'd0', 'overdue'].map((k) => [k, fd.get('rem_' + k) === 'on'])),
+    escalation: { email_hours: Number(fd.get('email_hours')), escalate_hours: Number(fd.get('escalate_hours')), mail_account_id: fd.get('mail_account_id') || null, site_url: fd.get('site_url') } }));
   saveForm(forms[2], (fd) => api('PUT', '/api/admin/payments', Object.fromEntries(fd)));
   saveForm(forms[1], (fd) => api('PUT', '/api/admin/purchasing', Object.fromEntries(fd)));
   saveForm(forms[0], (fd) => api('PUT', '/api/admin/settings', Object.fromEntries(fd)));

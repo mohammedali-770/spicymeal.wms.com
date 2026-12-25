@@ -1,7 +1,7 @@
 'use strict';
 // General ledger. Every figure on the balance sheet, profit and loss and the other statements comes from here.
 //
-//   • Automatic entries are built from the records the system already keeps (deliveries, payment requests, maintenance
+//   • Automatic entries are built from the records the system already keeps (deliveries and the VAT on their invoices, payment requests, maintenance
 //     bills, recurring bills and their payments, stock sent to branches, counts, waste, production, cost price changes,
 //     petty cash, customer invoices, equipment and depreciation, VAT returns, bank lines given an account). Nobody types them.
 //     They are rebuilt from those records whenever something changes, so the books always agree with the screens.
@@ -46,6 +46,7 @@ const TEMPLATE = [
   ['1115', 'CLEARING', 'ASSET', 'CASH', 'Payments not yet tied to a bank account', 'مدفوعات لم تُربط بحساب بنكي بعد'],
   ['1116', 'LW_CARDS', 'ASSET', 'RECEIVABLE', 'Card payments at the tills, awaiting the bank', 'مدفوعات الشبكة في نقاط البيع بانتظار البنك'],
   ['1118', 'CASH_COLLECTOR', 'ASSET', 'CASH', 'Branch cash with the cash collector', 'نقدية الفروع لدى محصّل النقدية'],
+  ['1112', 'CASH_STAFF', 'ASSET', 'CASH', 'Change money held by cashiers (custody)', 'نقدية الفكّة لدى الكاشيرين (عهدة)'],
   ['1119', 'CASH_TRANSIT', 'ASSET', 'CASH', 'Cash deposited, not yet on the bank statement', 'نقدية مودعة لم تظهر في كشف البنك بعد'],
   ['1117', 'LW_OTHER', 'ASSET', 'RECEIVABLE', 'Other till payments awaiting settlement (apps, devices)', 'مدفوعات أخرى في نقاط البيع بانتظار التسوية (تطبيقات، أجهزة)'],
   ['1210', 'AR', 'ASSET', 'RECEIVABLE', 'Customers (money owed to us)', 'العملاء (الذمم المدينة)'],
@@ -278,8 +279,23 @@ function buildStock(ctx) {
     if (r.unit_cost_h == null) x.unpriced++;
     ctx.moves.push([r.item_id, r.d, r.quantity]);
   }
+  // the VAT on a supplier invoice, on the day the goods came, once the invoice is entered (its number and every price):
+  // from then on it is owed to the supplier and claimable. A supplier whose request says "no VAT" charges none: the receipts
+  // in such a request get no VAT, and nor do a supplier's new receipts while their latest request says so.
+  const rate = require('./finance').getCompany(db).vat_rate_bp;
+  const inReq = new Map(db.prepare(`SELECT x.receipt_id, pr.add_vat FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE pr.status IN ('SUBMITTED','APPROVED','PAID')`).all().map((r) => [r.receipt_id, r.add_vat]));
+  const noVat = new Set(db.prepare(`SELECT supplier_id FROM payment_requests p WHERE p.status IN ('SUBMITTED','APPROVED','PAID') AND p.add_vat=0
+      AND p.id=(SELECT MAX(q.id) FROM payment_requests q WHERE q.supplier_id=p.supplier_id AND q.status IN ('SUBMITTED','APPROVED','PAID'))`).all().map((r) => r.supplier_id));
+  ctx.receiptVat = new Map(); // receipt id → { v: VAT booked, base: the amount it is on }
   for (const x of rec.values()) {
     if (x.unpriced) ctx.notes.unpriced_receipts++;
+    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : !noVat.has(x.supplier_id);
+    const v = x.invoice_no && !x.unpriced && withVat && rate ? Math.round((x.price * rate) / 10000) : 0;
+    if (v) {
+      ctx.receiptVat.set(x.id, { v, base: x.price });
+      ctx.add({ source: `SRV:${x.id}`, date: x.d, ref: `Delivery #${x.id}`, memo: `VAT on invoice ${x.invoice_no} — ${x.supplier_name}`,
+        lines: [{ a: ctx.acc('VAT_INPUT'), v, vb: 'PURCHASES', base: x.price }, { a: ctx.acc('AP'), v: -v, p: `S:${x.supplier_id}` }] });
+    }
     ctx.add({ source: `SR:${x.id}`, date: x.d, ref: `Delivery #${x.id}`, memo: `Supplier delivery — ${x.supplier_name}${x.invoice_no ? ` (invoice ${x.invoice_no})` : ''}${x.unpriced ? ' — prices missing, valued at cost price' : ''}`,
       lines: [{ a: inv(x.warehouse_id), v: x.std, w: x.warehouse_id }, { a: ctx.acc('PPV'), v: x.price - x.std, w: x.warehouse_id },
         { a: ctx.acc('AP'), v: -x.price, p: `S:${x.supplier_id}` }] });
@@ -412,10 +428,16 @@ function buildBranches(ctx) {
       lines: [{ a: ctx.acc('WASTE'), v: e.v, b: e.b }, { a: ctx.acc('COGS_FOOD'), v: -e.v, b: e.b }] });
   }
   // stock passed between branches: the cost moves with it
-  for (const t of db.prepare(`SELECT t.id, t.from_branch_id f, t.to_branch_id tb, t.decided_at, i.item_id, i.quantity q FROM branch_transfers t JOIN branch_transfer_items i ON i.transfer_id=t.id
+  for (const t of db.prepare(`SELECT t.id, t.from_branch_id f, t.to_branch_id tb, t.decided_at, i.item_id, COALESCE(i.received_quantity, i.quantity) q FROM branch_transfers t JOIN branch_transfer_items i ON i.transfer_id=t.id
       WHERE t.status='RECEIVED'`).all().reduce((m, r) => { if (!m.has(r.id)) m.set(r.id, { ...r, v: 0, d: riyadhDay(r.decided_at) }); m.get(r.id).v += r.q * cost.at(r.item_id, riyadhDay(r.decided_at)); return m; }, new Map()).values()) {
     ctx.add({ source: `BT:${t.id}`, date: t.d, ref: `Transfer #${t.id}`, memo: `Stock passed from ${bname.get(t.f) || ''} to ${bname.get(t.tb) || ''}`,
       lines: [{ a: ctx.acc('COGS_FOOD'), v: t.v, b: t.tb }, { a: ctx.acc('COGS_FOOD'), v: -t.v, b: t.f }] });
+  }
+  // lost on the way between two branches: a loss of the branch that sent it, on the day it said so
+  for (const t of db.prepare(`SELECT t.id, t.from_branch_id f, t.to_branch_id tb, t.settled_at, i.item_id, i.lost_quantity q FROM branch_transfers t JOIN branch_transfer_items i ON i.transfer_id=t.id
+      WHERE t.status='RECEIVED' AND t.settled_at IS NOT NULL AND i.lost_quantity>0`).all().reduce((m, r) => { if (!m.has(r.id)) m.set(r.id, { ...r, v: 0, d: riyadhDay(r.settled_at) }); m.get(r.id).v += r.q * cost.at(r.item_id, riyadhDay(r.settled_at)); return m; }, new Map()).values()) {
+    ctx.add({ source: `BTL:${t.id}`, date: t.d, ref: `Transfer #${t.id}`, memo: `Stock lost on the way from ${bname.get(t.f) || ''} to ${bname.get(t.tb) || ''}`,
+      lines: [{ a: ctx.acc('TRANSIT_LOSS'), v: t.v, b: t.f }, { a: ctx.acc('COGS_FOOD'), v: -t.v, b: t.f }] });
   }
   // stock on branch shelves: each ended month takes the branch's last count in that month (a month without a count keeps
   // the earlier figure, and is listed in the books check)
@@ -448,16 +470,22 @@ function buildBranches(ctx) {
 
 function buildPayables(ctx) {
   const { db } = ctx;
-  // payment requests: the VAT on them from the day they are made, the payment on the day it is paid
+  // payment requests: the VAT still to book on them from the day they are made (deliveries whose invoice was entered had
+  // their VAT booked on the day they came, see buildStock), the payment on the day it is paid
   // (invoices owed since before the books started carry no VAT here: their amounts are not part of what the VAT is on)
   // (equipment in a request had its VAT booked with the asset, so it is not part of what this VAT is on)
+  const prReceipts = new Map();
+  for (const r of db.prepare('SELECT request_id, receipt_id FROM payment_request_receipts').all()) { if (!prReceipts.has(r.request_id)) prReceipts.set(r.request_id, []); prReceipts.get(r.request_id).push(r.receipt_id); }
   for (const p of db.prepare(`SELECT id, number, supplier_id, status, subtotal_h, vat_h, total_h, created_at, paid_date, paid_from, pay_supplier_name,
       COALESCE((SELECT SUM(x.amount_h) FROM payment_request_opening x WHERE x.request_id=payment_requests.id), 0) AS opening_h,
       COALESCE((SELECT SUM(x.amount_h) FROM payment_request_assets x WHERE x.request_id=payment_requests.id), 0) AS asset_h FROM payment_requests`).all()) {
     const live = ['SUBMITTED', 'APPROVED', 'PAID'].includes(p.status);
-    if (live && p.vat_h) {
-      ctx.add({ source: `PRV:${p.id}`, date: riyadhDay(p.created_at), ref: p.number, memo: `VAT on payment request ${p.number} — ${p.pay_supplier_name || ''}`,
-        lines: [{ a: ctx.acc('VAT_INPUT'), v: p.vat_h, vb: 'PURCHASES', base: p.subtotal_h - p.opening_h - p.asset_h }, { a: ctx.acc('AP'), v: -p.vat_h, p: `S:${p.supplier_id}` }] });
+    if (live) {
+      let bv = 0, bb = 0;
+      for (const rid of prReceipts.get(p.id) || []) { const x = ctx.receiptVat.get(rid); if (x) { bv += x.v; bb += x.base; } }
+      const vat = p.vat_h - bv, base = p.vat_h ? p.subtotal_h - p.opening_h - p.asset_h - bb : 0;
+      if (vat || base) ctx.add({ source: `PRV:${p.id}`, date: riyadhDay(p.created_at), ref: p.number, memo: `VAT on payment request ${p.number} — ${p.pay_supplier_name || ''}${bv ? ' (the VAT on its deliveries was booked when they came)' : ''}`,
+        lines: [{ a: ctx.acc('VAT_INPUT'), v: vat, vb: 'PURCHASES', base }, { a: ctx.acc('AP'), v: -vat, p: `S:${p.supplier_id}` }] });
     }
     if (p.status === 'PAID') {
       const bank = ctx.prBank.get(p.id) || paidFromAccount(db, ctx, p.paid_from);
@@ -591,7 +619,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);

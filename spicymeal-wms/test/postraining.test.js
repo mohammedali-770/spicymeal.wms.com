@@ -46,7 +46,7 @@ test('postraining: a real till practises on its own shift; nothing mixes with re
   assert.match(err(POS.sync(db, br1, req(key), { shifts: [{ ...practice, ...close, training: false }] })), /training shift in training mode/);
   assert.equal(POS.sync(db, br1, req(key), { shifts: [{ ...practice, ...close, training: true }] }).rejected.length, 0);
   // a void must match the kind too
-  assert.match(err(POS.sync(db, br1, req(key), { orders: [{ ...p, status: 'VOIDED', status_reason: 'TEST', status_cashier_id: cashier.id, training: false }] })), /training sale in training mode/);
+  assert.match(err(POS.sync(db, br1, req(key), { orders: [{ ...p, status: 'VOIDED', status_reason: 'TEST', status_cashier_id: cashier.id, status_at: '2026-12-20T10:00:00.000Z', training: false }] })), /training sale in training mode/);
   // refunds: a practice sale is refunded in training mode only
   const refund = (o, over = {}) => ({ uuid: crypto.randomUUID(), order_uuid: o.uuid, number: `A${o.seq}-R1`, reason: 'TEST', cashier_id: cashier.id, created_at: '2026-12-20T09:30:00.000Z',
     amount_h: 115, vat_h: 15, lines: [{ line_seq: 1, qty: 1 }], payments: [{ method: 'CASH', amount_h: 115 }], ...over });

@@ -124,11 +124,36 @@ export interface Losses { from: string; to: string; written_off: { quantity: num
 // Branch stock & waste.
 export const WASTE_REASON: Record<string, string> = { EXPIRED: 'Expired', DAMAGED: 'Damaged', SPILLED: 'Spilled or dropped', OVERCOOKED: 'Overcooked or badly prepared', RETURNED: 'Returned by a customer', OTHER: 'Other' };
 export const TRANSFER_STATE: Record<string, [string, Tone]> = { SENT: ['On its way', 'info'], RECEIVED: ['Received', 'ok'], REJECTED: ['Refused', 'bad'], CANCELLED: ['Cancelled', 'bad'] };
+// A stock request: a branch asks to send stock to another branch, or asks for stock for itself; management approves
+// every one and, for a general ask, picks the branch that sends. The sending branch then presses Sent, which makes the transfer.
+export const REQUEST_STATE: Record<string, [string, Tone]> = { WAITING: ['Waiting for approval', 'info'], APPROVED: ['Approved — to send', 'warn'], SENT: ['Sent', 'ok'], REFUSED: ['Refused', 'bad'], CANCELLED: ['Cancelled', 'bad'] };
+export interface RequestLine { item_id: number; item_code: string; item_name: string; item_name_ar?: string | null; quantity: number; approved_quantity: number | null }
+export interface StockRequest {
+  id: number; status: string; note: string | null; decide_note: string | null; created_at: string; decided_at: string | null; asked_by_branch: number; from_branch_id: number | null; to_branch_id: number;
+  transfer_id: number | null; from_name: string | null; to_name: string; created_by_name: string; lines: RequestLine[];
+}
+// Who must act on a request or a transfer, seen from branch `me`.
+export const toSend = (rows: StockRequest[], me: number | null | undefined) => rows.filter((r) => r.status === 'APPROVED' && r.from_branch_id === me);
+export const myOpenRequests = (rows: StockRequest[], me: number | null | undefined) => rows.filter((r) => r.asked_by_branch === me && (r.status === 'WAITING' || r.status === 'APPROVED'));
+export const toSettle = (rows: Transfer[], me: number | null | undefined) => rows.filter((t) => t.status === 'RECEIVED' && t.from_branch_id === me && !!t.to_settle);
+// How much of a transfer line is still unaccounted for: sent, less what arrived, less what the sender said came back or was lost.
+export const missingOf = (l: TransferLine) => (l.received_quantity == null ? 0 : Math.max(0, l.quantity - l.received_quantity - (l.lost_quantity ?? 0)));
+// Lines whose quantity is more than the branch can have (by its counts and deliveries); the person may still send.
+export const overMost = (lines: { item_id: number; quantity: number }[], most: Record<string, number>) =>
+  lines.filter((l) => most[String(l.item_id)] != null && l.quantity > most[String(l.item_id)]).map((l) => ({ item_id: l.item_id, quantity: l.quantity, most: most[String(l.item_id)] }));
 export interface WasteRow { id: number; waste_date: string; quantity: number; reason: string; note: string | null; unit_cost_h?: number | null; branch_id?: number; branch_name?: string; item_code: string; item_name: string; item_name_ar: string | null; created_by_name: string; photo_ids: number[] }
-export interface Transfer { id: number; status: string; from_branch_id: number; to_branch_id: number; from_name: string; to_name: string; note: string | null; decide_note: string | null; created_at: string; lines: { item_code: string; item_name: string; quantity: number }[] }
+export interface TransferLine { item_id?: number; item_code: string; item_name: string; item_name_ar?: string | null; quantity: number; received_quantity?: number | null; lost_quantity?: number | null }
+export interface Transfer {
+  id: number; status: string; from_branch_id: number; to_branch_id: number; from_name: string; to_name: string; note: string | null; decide_note: string | null; created_at: string;
+  settled_at?: string | null; settle_note?: string | null; missing?: number; to_settle?: boolean; lines: TransferLine[];
+}
 export interface BranchCount { id: number; count_date: string; items: number; created_by_name: string }
-export interface UsageLine { item_code: string; item_name: string; opening: number; received: number; transfers_in: number; transfers_out: number; waste: number; returned: number; closing: number; used: number; used_value_h?: number | null }
-export interface Usage { branch: { id: number; branch_name: string }; counts: { id: number; count_date: string }[]; ready: boolean; count_id?: number; from?: string; to?: string; lines?: UsageLine[]; negative?: number; not_comparable?: number; used_value_h?: number; waste_value_h?: number }
+export interface UsageLine { item_code: string; item_name: string; opening: number; received: number; transfers_in: number; transfers_out: number; waste: number; returned: number; closing: number; used: number; used_value_h?: number | null; expected?: number | null; gap?: number | null; gap_value_h?: number | null }
+export interface UsageSales { linked: boolean; orders?: number; orders_unread?: number; portions: number; without_recipe: number; missing: { name: string | null; name_ar: string | null; size: string | null; portions: number }[]; compared?: number; enough?: boolean }
+export interface Usage { branch: { id: number; branch_name: string }; counts: { id: number; count_date: string }[]; ready: boolean; count_id?: number; from?: string; to?: string; lines?: UsageLine[]; negative?: number; not_comparable?: number; used_value_h?: number; waste_value_h?: number; sales?: UsageSales; over_value_h?: number; under_value_h?: number }
+// The mark in front (U+200E) keeps the sign before the number in an Arabic sentence.
+export const signed = (v: number, text = Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })) => `\u200E${v > 0 ? '+' : ''}${text}`;
+export const qty = (v: number) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 export const incomingOf = (rows: Transfer[], me: number | null | undefined) => rows.filter((t) => t.status === 'SENT' && t.to_branch_id === me);
 // A branch count: only the items typed in; whole numbers.
 export function readBranchCount(q: Record<number, string>) {

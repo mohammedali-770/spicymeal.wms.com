@@ -158,6 +158,7 @@ export default function MoneyReceived() {
             {o.can.fee ? <Button small kind="plain" icon="create-outline" label={t('Set the fee')} onPress={setFee} /> : null}
           </Card>
           <T size="xs" muted>{[
+            'ANB’s own card machine lines are placed by themselves.',
             'A transfer has reached the bank when a statement line of the same amount follows it within ten days.',
             'It is marked as not seen only when the statements of all our accounts have gone past that day.',
             'Card machine money of a month is looked for from the 2nd to the 1st of the next month, because the tills settle after midnight.',

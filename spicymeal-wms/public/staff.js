@@ -1,14 +1,16 @@
 'use strict';
-/* SpicyMeal ERP — staff list (administrator only): people, where they work, who has left, and import from the owner's file. */
+/* SpicyMeal ERP — staff list: people, where they work, who has left, and import from the owner's file. The administrator keeps
+   the list; HR reads it, keeps the scheduling facts and makes the schedules. */
 
 const stStatus = (s) => (s.status === 'LEFT' ? '<span class="badge b-DRAFT">Has left</span>' : '<span class="badge b-RECEIVED">Active</span>');
-const stNav = (cur) => `<div class="seg no-print" style="margin-bottom:14px;flex-wrap:wrap">${[['#/staff', 'Staff list'], ['#/staff/check', 'Facts check'], ['#/staff/places', 'Workplaces'], ['#/staff/rules', 'Rules'], ['#/staff/schedules', 'Schedules'], ['#/staff/import', 'Import'], ['#/staff/imports', 'Import history']].map(([h, l]) => `<a href="${h}" class="${cur === h ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+const stAdm = () => state.me?.role === 'ADMIN'; // HR opens these screens too; adding, changing and importing people stays with the administrator
+const stNav = (cur) => `<div class="seg no-print" style="margin-bottom:14px;flex-wrap:wrap">${[['#/staff', 'Staff list'], ['#/staff/check', 'Facts check'], ['#/staff/places', 'Workplaces'], ['#/staff/rules', 'Rules'], ['#/staff/schedules', 'Schedules'], ...(stAdm() ? [['#/staff/import', 'Import'], ['#/staff/imports', 'Import history']] : [])].map(([h, l]) => `<a href="${h}" class="${cur === h ? 'on' : ''}">${l}</a>`).join('')}</div>`;
 const stCount = (title, list) => `<div class="card"><div class="card-h"><h2>${title}</h2></div><div class="tbl-wrap"><table class="t"><tbody>${list.map((x) => `<tr><td>${x.name ? esc(x.name) : '<span class="muted">Not recorded</span>'}</td><td class="num"><b>${x.n}</b></td></tr>`).join('')}</tbody></table></div></div>`;
 
 async function Staff(main, _p, query) {
   const r = await GET('/api/staff?' + qs({ search: query.search || '', status: query.status || '', job: query.job || '', department: query.department || '', place: query.place || '' }));
   const s = r.summary, o = r.options;
-  main.innerHTML = head('Staff', 'Everyone who works for the company. Only the administrator can open this.', `<a class="btn primary" href="#/staff/new">Add a person</a>${exportBtns()}`) + stNav('#/staff') + `<div class="stack">
+  main.innerHTML = head('Staff', stAdm() ? 'Everyone who works for the company. HR reads this list for the schedules.' : 'Everyone who works for the company. The administrator adds and changes people; HR keeps the scheduling facts.', `${stAdm() ? '<a class="btn primary" href="#/staff/new">Add a person</a>' : ''}${exportBtns()}`) + stNav('#/staff') + `<div class="stack">
     ${!s.total ? '<div class="note warn"><b>The staff list is empty.</b> <span>People are never invented: import your own staff file, or add each person by hand.</span> <a href="#/staff/import">Import from a file</a></div>' : `
     <div class="tiles">
       <div class="card tile"><div class="v">${s.active}</div><div class="l">Working now</div></div>
@@ -34,7 +36,7 @@ async function Staff(main, _p, query) {
 async function StaffDetail(main, { id }) {
   const p = await GET('/api/staff/' + id);
   const kv = (l, v) => `<div><div class="k">${l}</div><div class="v">${v || '<span class="muted">Not recorded</span>'}</div></div>`;
-  main.innerHTML = head(`<span data-noi18n>${esc(p.name)}</span>`, `<span class="code" data-noi18n>${esc(p.staff_no)}</span> · ${stStatus(p)}`, `<a class="btn" href="#/staff">Staff list</a><a class="btn" href="#/staff/${p.id}/edit">Edit</a>${p.status === 'LEFT' ? '<button class="btn" id="back">Working again</button>' : '<button class="btn danger" id="left">Mark as left</button>'}`) + `<div class="stack">
+  main.innerHTML = head(`<span data-noi18n>${esc(p.name)}</span>`, `<span class="code" data-noi18n>${esc(p.staff_no)}</span> · ${stStatus(p)}`, `<a class="btn" href="#/staff">Staff list</a>${stAdm() ? `<a class="btn" href="#/staff/${p.id}/edit">Edit</a>${p.status === 'LEFT' ? '<button class="btn" id="back">Working again</button>' : '<button class="btn danger" id="left">Mark as left</button>'}` : ''}`) + `<div class="stack">
     ${p.status === 'LEFT' ? `<div class="note warn"><b><span>Left on</span> ${fmtDate(p.left_on)}.</b> ${p.left_reason ? `<span data-noi18n>${esc(p.left_reason)}</span>` : ''} <span>The record is kept and is never deleted.</span></div>` : ''}
     <div class="card card-b doc"><div class="form-grid">${kv('Number', `<span class="code" data-noi18n>${esc(p.staff_no)}</span>`)}${kv('Name', `<span data-noi18n>${esc(p.name)}</span>`)}${kv('Name in English', p.name_en ? `<span data-noi18n>${esc(p.name_en)}</span>` : '')}
       ${kv('Job', esc(p.job_title || ''))}${kv('Department', esc(p.department || ''))}${kv('Workplace', p.place ? `${esc(p.place)}${p.branch_id ? ' <span class="muted">(branch)</span>' : ''}` : '')}${kv('Note', p.note ? `<span data-noi18n>${esc(p.note)}</span>` : '')}</div></div>
