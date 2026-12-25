@@ -104,6 +104,7 @@ const MFA = require('./mfa');
 const AV = require('./appvis');
 const POSR = require('./posreport');
 const TW = require('./tillwatch');
+const VA = require('./viewas');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -237,7 +238,10 @@ route('POST', '/api/logout', [], ({ db, token, res }) => {
   res.setHeader('Set-Cookie', 'wms_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
-route('GET', '/api/me', [], ({ db, user }) => ({ ...publicUser(db, user), today: S.today() }));
+route('GET', '/api/me', [], ({ db, user, viewed }) => ({ ...publicUser(db, user), ...(viewed ? viewedUser(db, user, viewed) : {}), today: S.today() }));
+// The administrator opens the ERP as another login sees it, without being able to change anything (viewas.js)
+route('POST', '/api/view-as', [ADM], ({ db, user, token, body }) => VA.start(db, user, token, body));
+route('POST', '/api/view-as/stop', [ADM], ({ db, user, token, viewed }) => VA.stop(db, user, token, viewed));
 // An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
 route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
 route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
@@ -991,7 +995,7 @@ route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
 // the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
-route('GET', '/api/instagram/comments', IGR, ({ db, user, query }) => CP.list(db, user, query));
+route('GET', '/api/instagram/comments', IGR, ({ db, user, viewed, query }) => CP.list(db, user, query, { masked: !!viewed }));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
 route('PUT', '/api/instagram/comments/:id', IGR, ({ db, user, params, body }) => IG.updateComment(db, user, params.id, body));
 route('GET', '/api/instagram/checks', IGR, ({ db, user, query }) => IG.listChecks(db, user, query));
@@ -1416,6 +1420,9 @@ function publicUser(db, u) {
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
 
+// While viewing as another login: that login's screens, under the administrator's own id and language.
+const viewedUser = (db, admin, viewed) => ({ ...publicUser(db, viewed), id: admin.id, lang: publicUser(db, admin).lang, must_change_password: false, needs_authenticator: false, viewing: VA.banner(db, viewed) });
+
 function cookie(req, name) {
   const m = (req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
   return m ? m[1] : null;
@@ -1636,20 +1643,24 @@ function createServer({ dbFile, timers = true }) {
       }
       const cookieToken = bearer ?? cookie(req, 'wms_session');
       const token = cookieToken ? hashToken(cookieToken) : null; // sessions are stored by the hash of the cookie's token
-      let user = null;
+      let user = null, admin = null, viewed = null;
       if (r.roles !== null) {
-        const s = token && db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
+        let s = token && db.prepare(`SELECT u.*, s.view_user_id FROM sessions s JOIN users u ON u.id=s.user_id
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
+        viewed = VA.viewedBy(db, s);
+        if (viewed) { admin = s; s = VA.answerFor(admin, viewed, r); }
+        if (viewed && s === admin && r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'Pay and other private parts stay closed while you view the ERP as another user.');
         if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
         user = s;
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
-      const out = await r.handler({ db, user, body, query, params, token, req, res, failedLogins });
+      const ctx = { db, user, viewed, body, query, params, token, req, res, failedLogins };
+      const out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx));
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON

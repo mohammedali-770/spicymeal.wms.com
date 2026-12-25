@@ -2799,6 +2799,7 @@ const LATE_COLUMNS = {
   production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
+  sessions: ['view_user_id INTEGER REFERENCES users(id)'],   // the login an administrator is viewing the ERP as (src/viewas.js); empty = themselves
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
   users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
     'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER',   // administrators' authenticator (src/mfa.js)

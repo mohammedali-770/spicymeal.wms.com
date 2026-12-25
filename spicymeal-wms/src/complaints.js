@@ -6,6 +6,7 @@
 // complaints about itself and writes its answer. Nothing here talks to a customer or reads another system.
 const S = require('./services');
 const N = require('./notify');
+const { normalizePhone, maskPhone } = require('./crmcore');
 const { AppError, bad, notFound, now } = S;
 
 const ADM = 'ADMIN', MKT = 'MARKETING', BR = 'BRANCH';
@@ -70,13 +71,15 @@ function attach(db, user, comments) {
 
 /** The marketing comments list. With complaints=1 each complaint carries its follow-up; status=FOLLOW keeps the complaints
  *  that are not settled yet. That choice is made in the query itself, before its row limit: settling a complaint does not
- *  change the comment's own status, so many settled complaints could otherwise fill the list and hide an open one. */
-function list(db, user, query = {}) {
+ *  change the comment's own status, so many settled complaints could otherwise fill the list and hide an open one.
+ *  masked: the customer numbers typed on the complaints are shown masked (the administrator is viewing as marketing). */
+function list(db, user, query = {}, { masked = false } = {}) {
   const IG = require('./instagram');
   const all = query.complaints === '1', open = all && query.status === 'FOLLOW';
   const r = IG.listComments(db, user, open ? { ...query, status: null, follow: 'OPEN' } : { ...query, follow: null });
   if (all) attach(db, user, r.comments);
   if (open) r.comments = r.comments.filter((c) => c.follow && c.follow.state === 'OPEN');
+  if (masked) for (const c of r.comments) if (c.follow?.customer_phone) c.follow.customer_phone = maskPhone(normalizePhone(c.follow.customer_phone).e164);
   return r;
 }
 
