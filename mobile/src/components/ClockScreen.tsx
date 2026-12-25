@@ -189,7 +189,7 @@ export function ClockScreen() {
       </Card>
 
       <View style={s.links}>
-        {([['#/me/attendance', 'My attendance', 'calendar-outline'], ['#/me/leave', 'My leave', 'airplane-outline'], ['#/me/payslips', 'My payslips', 'cash-outline'], ['#/me/requests', 'Advances, letters and documents', 'document-text-outline']] as const).map(([href, label, icon]) => (
+        {([['#/me/attendance', 'My attendance', 'calendar-outline'], ['#/me/leave', 'My leave', 'airplane-outline'], ['#/me/swaps', 'Shift swaps', 'swap-horizontal-outline'], ['#/me/payslips', 'My payslips', 'cash-outline'], ['#/me/requests', 'Advances, letters and documents', 'document-text-outline']] as const).map(([href, label, icon]) => (
           <Pressable key={href} onPress={() => openScreen(href, user?.role)} style={({ pressed }) => [s.link, pressed && { opacity: 0.7 }]} accessibilityRole="button">
             <Ionicons name={icon} size={20} color={color.accent} />
             <T weight="600" style={{ flex: 1 }}>{t(label)}</T>

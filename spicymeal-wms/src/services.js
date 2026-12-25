@@ -61,9 +61,17 @@ function money(v, field = 'price') {
 }
 
 // ───── change log (append-only) ─────
+let heard = null;
+/** Runs fn (not async) and gives the numbers of the change log lines written while it ran, by this server only. */
+function hearAudit(fn) {
+  const before = heard, mine = heard = [];
+  try { fn(); } finally { heard = before; }
+  return mine;
+}
 function audit(db, user, action, entity, entityId, summary, details) {
-  db.prepare('INSERT INTO audit_log (at, user_id, action, entity, entity_id, summary, details) VALUES (?,?,?,?,?,?,?)')
+  const r = db.prepare('INSERT INTO audit_log (at, user_id, action, entity, entity_id, summary, details) VALUES (?,?,?,?,?,?,?)')
     .run(now(), user?.id ?? null, action, entity, entityId ?? null, String(summary).slice(0, 500), details === undefined ? null : JSON.stringify(details));
+  if (heard) heard.push(Number(r.lastInsertRowid));
 }
 
 // ───── month-end lock: no quantity / stock / price changes dated in a locked month ─────
@@ -1590,7 +1598,7 @@ function driverProfile(db, user, driverId, range = {}) {
 }
 
 module.exports = {
-  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
+  money, grams, audit, hearAudit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,

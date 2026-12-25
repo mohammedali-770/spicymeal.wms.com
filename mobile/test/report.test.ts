@@ -45,6 +45,7 @@ test('scorecard: tone and points lost', () => {
   assert.equal(scoreTone(40), 'bad');
   assert.equal(scoreTone(null), 'plain');
   assert.deepEqual(lostPoints({ lost: { waste: 4, differences: 0, no_count: 20 } } as ScoreRow), [['Waste', 4], ['No stock count', 20]]);
+  assert.deepEqual(lostPoints({ lost: { waste: 0, differences: 0, no_count: 0, stock_use: 5 } } as ScoreRow), [['Stock use above expected', 5]]);
   assert.equal(daysBefore('2026-12-22', 29), '2026-11-23');
 });
 

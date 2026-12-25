@@ -27,7 +27,7 @@ export interface Profile {
 export interface PersonFile {
   team_view?: boolean;
   staff: { id: number; name: string; staff_no: string; job_title: string | null; place: string | null; status: string };
-  profile: Profile | null; can: { edit: boolean; pay: boolean }; salaries?: Salary[];
+  profile: Profile | null; can: { edit: boolean; pay: boolean; photo?: boolean }; salaries?: Salary[]; photo_at?: string | null;
   logins: { id: number; name: string; username: string; role: string }[]; documents: StaffDoc[]; team: { id: number; name: string }[];
   devices?: { label: string | null; status: string; decided_at: string | null; created_at: string }[]; history: { at: string; by_name: string | null; summary: string }[];
   custody?: Custody;
@@ -81,14 +81,18 @@ export const firstOfMonth = (today: string) => `${today.slice(0, 8)}01`;
 export const PAY_KEYS = ['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'advance_h'] as const;
 export interface PayLine {
   id: number; staff_id: number; staff_no: string; name: string; place: string | null; basic_h: number; allowances_h: number; overtime_h: number; additions_h: number; absence_h: number;
-  late_h: number; sick_h: number; other_ded_h: number; gosi_emp_h: number; gosi_er_h: number; advance_h: number; gross_h: number; net_h: number; detail: { paid_days: number; notes?: string[] };
+  late_h: number; sick_h: number; other_ded_h: number; gosi_emp_h: number; gosi_er_h: number; advance_h: number; gross_h: number; net_h: number;
+  detail: { paid_days: number; notes?: string[]; late_min?: number; late_days?: number; late_worth_h?: number; late_choice?: boolean | null };
 }
 export interface Payrun {
   run: { id: number; month: string; status: string; people: number; pay_date: string | null; paid_date: string | null; created_by_name: string; checked_by_name: string | null; approved_by_name: string | null };
   lines: PayLine[]; items: { id: number; staff_no: string; name: string; kind: 'ADD' | 'DEDUCT'; amount_h: number; reason: string }[];
   totals: Record<string, number>; notes: { staff_no: string; name: string; notes: string[] }[]; redo?: boolean;
   can: { edit: boolean; check: boolean; approve: boolean; paid: boolean; cancel: boolean; send_back: boolean; bank_file: boolean };
+  late?: { on: boolean; free_min: number };
 }
+// What the lateness card says about a person: HR's choice, or the setting that applies until HR chooses.
+export const lateChoice = (l: PayLine, on: boolean) => (l.detail.late_choice === true ? 'Deducted' : l.detail.late_choice === false ? 'Not deducted' : on ? 'Not chosen: deducted by the setting' : 'Not chosen: not deducted by the setting');
 export interface PayrunRow { id: number; month: string; people: number; gross_h: number; net_h: number; gosi_er_h: number; status: string; paid_date: string | null }
 export interface Advance { id: number; staff_no: string; name: string; amount_h: number; months: number; paid_date: string | null; repaid_h: number; left_h: number; pauses: { month: string; reason: string }[] }
 export interface SettlementRow { id: number; staff_no: string; name: string; last_day: string; gratuity_h: number; leave_pay_h: number; advances_h: number; total_h: number; status: string; custody_h?: number }
@@ -104,7 +108,7 @@ export const SETTINGS_FORM: [string, [string, string, 'number' | 'decimal' | 'te
   ['Attendance', [['grace_min', 'Late after (minutes)', 'number'], ['early_min', 'Left early when out before the end by (minutes)', 'number'], ['missing_after_h', 'Missing punch when not out this many hours after the shift', 'number'],
     ['extra_min', 'Extra time after (minutes)', 'number'], ['radius_m', 'Default distance from the pin (m)', 'number'], ['fix_days', 'Fixes can be asked within (days)', 'number']]],
   ['Pay', [['day_hours', 'Working hours a day', 'number'], ['ot_rate_pct', 'Overtime rate (% of the hourly wage; 150 = hourly + 50% of basic)', 'number'], ['ot_cap_h', 'Overtime warning above (hours a month)', 'number'],
-    ['late_deduct', 'Deduct lateness', 'yesno'], ['late_free_min', 'Minutes late a month not deducted', 'number'], ['advance_cfo_over', 'Advances above this need the CFO (SAR)', 'number'], ['advance_max_months', 'Advance repaid over at most (months)', 'number']]],
+    ['late_deduct', 'Deduct lateness (the starting choice; HR chooses for each person in the payroll)', 'yesno'], ['late_free_min', 'Minutes late a month not deducted', 'number'], ['advance_cfo_over', 'Advances above this need the CFO (SAR)', 'number'], ['advance_max_months', 'Advance repaid over at most (months)', 'number']]],
   ['Annual leave', [['carry_max_days', 'Unused days carried into the next service year, at most', 'number']]],
   ['GOSI', [['gosi_saudi_emp_pct', 'Saudi: employee %', 'decimal'], ['gosi_saudi_er_pct', 'Saudi: company %', 'decimal'], ['gosi_other_emp_pct', 'Non-Saudi: employee %', 'decimal'], ['gosi_other_er_pct', 'Non-Saudi: company %', 'decimal'],
     ['gosi_min_wage', 'Lowest wage counted (SAR)', 'number'], ['gosi_max_wage', 'Highest wage counted (SAR)', 'number']]],
@@ -141,7 +145,11 @@ export function hrRoute(href: string, role: string | undefined): NativeRoute | n
   if ((m = path.match(/^#\/hr\/letters\/(\d+)$/))) return { pathname: '/me/letter/[id]', params: { id: m[1] } };
   if (path === '#/hr/payslip' && query.run) return { pathname: '/me/payslips', params: { run: query.run, ...(query.staff ? { staff: query.staff } : {}) } };
   if (path === '#/me/leave' && query.staff) return { pathname: '/me/leave', params: { staff: query.staff } };
+  if ((m = path.match(/^#\/hr\/reviews\/(\d+)$/))) return { pathname: '/hr/review/[id]', params: { id: m[1] } };
+  if ((m = path.match(/^#\/(?:hr|me)\/warnings\/(\d+)$/))) return { pathname: '/hr/warning/[id]', params: { id: m[1] } };
+  if (path === '#/hr/reviews') return { pathname: '/hr/reviews' };
   if (path === '#/hr') return { pathname: '/office', params: { view: 'hr' } };
+  if (path === '#/hr/swaps') return { pathname: '/me/swaps' };
   if (path === '#/hr/board') return { pathname: '/hr/board', params: query };
   if (path === '#/hr/requests') return { pathname: '/hr/requests', params: query };
   if (path === '#/hr/people') return { pathname: '/hr/people', params: query };
