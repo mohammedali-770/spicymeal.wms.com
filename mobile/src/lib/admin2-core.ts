@@ -204,6 +204,12 @@ export const ACTION_NAME: Record<string, string> = {
   VAT_PAID: 'VAT paid',
   VAT_SETTING: 'VAT return period changed',
   WHATSAPP_SETTINGS: 'WhatsApp settings changed',
+  HANDBOOK_SENT: 'Handbook page sent to be published',
+  HANDBOOK_PUBLISHED: 'Handbook page published',
+  HANDBOOK_RETURNED: 'Handbook page sent back',
+  HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
+  HANDBOOK_TAKEN_OUT: 'Handbook page taken out',
+  HANDBOOK_PUT_BACK: 'Handbook page put back',
   WRITE_OFF: 'Write-off',
 };
 // A known action's name, or the code made readable (to show as it is)

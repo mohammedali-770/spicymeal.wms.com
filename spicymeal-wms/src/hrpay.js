@@ -762,13 +762,14 @@ function payrollCost(db, user, { from, to } = {}) {
   for (const r of rows) { const x = byMonth.get(r.month) || { month: r.month, gross_h: 0, net_h: 0, gosi_er_h: 0, overtime_h: 0, cost_h: 0 }; x.gross_h += r.gross_h; x.net_h += r.net_h; x.gosi_er_h += r.gosi_er_h; x.overtime_h += r.overtime_h; x.cost_h += r.gross_h + r.gosi_er_h; byMonth.set(r.month, x); }
   return { from: f, to: e, rows, months: [...byMonth.values()] };
 }
-function attendanceReport(db, user, { month } = {}) {
+/** until: count the days up to this one only (a report sent by email covers finished days). */
+function attendanceReport(db, user, { month } = {}, until = null) {
   const m = month ? reqMonth(month) : today().slice(0, 7);
   let ids;
   if (H.internal.canReadFiles(user)) ids = db.prepare("SELECT id FROM staff WHERE status='ACTIVE' ORDER BY staff_no").all().map((r) => r.id);
   else ids = H.internal.teamOf(db, myStaff(db, user));
   const bulk = T.loadDays(db, monthStart(m), monthEnd(m));
-  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
+  const rows = ids.map((sid) => { const s = bulk.staff.get(sid); const v = T.monthView(db, sid, m, bulk, until); return { staff_id: sid, staff_no: s.staff_no, name: s.name, place: s.branch_name || s.workplace, ...v.totals, worked_h: Math.round(v.totals.worked_min / 6) / 10 }; });
   // best first: fewest absences, then least lateness
   rows.sort((a, b) => a.absent_days - b.absent_days || a.late_min - b.late_min || a.missing_punch - b.missing_punch || a.name.localeCompare(b.name));
   return { month: m, rows };

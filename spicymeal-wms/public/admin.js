@@ -32,6 +32,9 @@ async function AdminHome(main) {
   clickRows(main);
 }
 
+// View as (src/viewas.js): not for an administrator (sees everything already) or a menu screen (has no pages).
+const canView = (u) => u.active && !['ADMIN', 'SCREEN'].includes(u.role);
+
 async function AdminUsers(main) {
   const [list, branches, srcs] = await Promise.all([GET('/api/admin/users'), GET('/api/admin/branches'), sources()]);
   const where = (u) => (u.branch_name ? esc(u.branch_name) : u.role === 'WAREHOUSE_MANAGER' ? esc(srcLabel(u.source_code, u.source_name)) : '<span class="muted">—</span>');
@@ -41,7 +44,7 @@ async function AdminUsers(main) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Branch / source</th><th>Status</th><th></th></tr></thead><tbody>
     ${list.map((u) => `<tr class="${u.active ? '' : 'dim'}" data-s="${esc((u.name + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.name)}</b></td><td class="code" data-noi18n>${esc(u.username)}</td>
       <td>${esc(u.role === 'WAREHOUSE_MANAGER' ? 'Manager' : ROLE_LABEL[u.role] || u.role)}</td><td>${where(u)}</td><td>${status(u)}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}${u.has_authenticator ? ` <button class="btn sm" data-mfa="${u.id}">Reset authenticator</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Edit</button> ${u.active ? `<button class="btn sm" data-reset="${u.id}">Reset password</button>` : ''}${u.has_authenticator ? ` <button class="btn sm" data-mfa="${u.id}">Reset authenticator</button>` : ''}${canView(u) ? ` <button class="btn sm" data-view="${u.id}">View as</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="card-b muted">Drivers are added by the warehouse manager under Drivers, and technicians by the maintenance supervisor. You can reset their passwords here.</div></div></div>`;
   $('#usearch', main).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('tbody tr', main).forEach((r) => { r.hidden = !!q && !r.dataset.s.includes(q); }); };
@@ -57,7 +60,13 @@ async function AdminUsers(main) {
     await showTempPassword('User created', made); router();
   };
   main.addEventListener('click', async (e) => {
-    const ed = e.target.dataset.edit, rs = e.target.dataset.reset, mf = e.target.dataset.mfa;
+    const ed = e.target.dataset.edit, rs = e.target.dataset.reset, mf = e.target.dataset.mfa, vw = e.target.dataset.view;
+    if (vw) {
+      const u = list.find((x) => x.id === Number(vw));
+      if (!await modal({ title: `View the ERP as ${u.name}?`, body: '<p>You see the applications and screens this user sees, on this device only. Nothing can be changed until you stop viewing.</p><p class="muted">Email, pay and personal files stay closed. The change log records when you start and stop.</p>', ok: 'View as this user' })) return;
+      try { await api('POST', '/api/view-as', { user_id: u.id }); switchView('#/panel'); } catch (err) { toast(err.message, true); }
+      return;
+    }
     if (mf) {
       const u = list.find((x) => x.id === Number(mf));
       if (!await modal({ title: `Reset authenticator for ${u.name}?`, body: '<p>Use this when they lost their phone. They are signed out everywhere and scan a new QR code at their next sign-in.</p>', ok: 'Reset authenticator' })) return;

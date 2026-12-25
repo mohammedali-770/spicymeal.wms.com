@@ -455,7 +455,7 @@ H('dashboard', 'CFO ADMIN', {
 
 H('scorecard', 'ACCOUNTANT CFO ADMIN', {
   title: ['Branch Scorecard', 'تقييم الفروع'],
-  what: ['A score for each branch based on waste, delivery differences, stock counts and rejected orders.', 'درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد والطلبات المرفوضة.'],
+  what: ['A score for each branch based on waste, delivery differences, stock counts and stock use.', 'درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد واستهلاك المخزون.'],
   steps: [
     ['Choose **From** and **To**, then press **Show**.', 'اختر **من** و**إلى**، ثم اضغط **عرض**.', '#scf'],
     ['Read the tiles: **Average score**, what branches received and **Branch waste**.', 'اقرأ البطاقات: **متوسط التقييم**، وما استلمته الفروع، و**هدر الفروع**.'],
@@ -463,7 +463,9 @@ H('scorecard', 'ACCOUNTANT CFO ADMIN', {
     ['Press **Excel** or **Print / PDF** to keep a copy.', 'اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بنسخة.'],
   ],
   tips: [
-    ['Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.', 'يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة.'],
+    ['Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference and no stock count in 30 days. Rejected orders do not lower the score.', 'يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا. والطلبات المرفوضة لا تخفض الدرجة.'],
+    ['A branch also loses up to 15 points when it used more than 10% above what its sales explain, between its stock counts at the start and at the end of the period. **Stock use vs expected** shows the percentage; it shows — until the branch has two counts, a linked till and a menu recipe for at least 90% of the portions sold.', 'ويخسر الفرع أيضًا حتى 15 نقطة إذا زاد استهلاكه أكثر من 10% عما تفسره مبيعاته بين جرد بداية الفترة وجرد نهايتها. ويعرض **الاستهلاك مقارنة بالمتوقع** النسبة، ويظهر — حتى يكون للفرع جردان وجهاز بيع مرتبط ووصفة لـ 90% على الأقل من الحصص المباعة.'],
+    ['A branch also loses 2 points for each customer complaint it was at fault for, 10 at most. Marketing decides the fault when it settles the complaint.', 'يخسر الفرع أيضًا نقطتين عن كل شكوى عميل كان الفرع سببًا فيها، وبحد أقصى 10 نقاط. يحدّد التسويق هل كان الفرع هو السبب عند تسوية الشكوى.'],
     ['Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.', 'بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها.'],
   ],
 });

@@ -496,6 +496,7 @@ H('branch-stock', 'FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN', {
     ['On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.', 'في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.', '#wf'],
     ['Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.', 'اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره.'],
     ['On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.', 'في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.', '#uf'],
+    ['Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.', 'قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد.'],
     ['For an earlier period, choose a count in **Up to the count of**.', 'لفترة سابقة اختر جردًا من **حتى جرد يوم**.'],
     ['On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.', 'في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي.'],
   ],

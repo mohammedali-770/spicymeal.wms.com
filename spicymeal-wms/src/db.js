@@ -1120,6 +1120,38 @@ CREATE TABLE IF NOT EXISTS shift_swaps (
 );
 CREATE INDEX IF NOT EXISTS ix_shift_swaps_staff ON shift_swaps(staff_id, status);
 CREATE INDEX IF NOT EXISTS ix_shift_swaps_with ON shift_swaps(with_staff_id, status);
+-- The staff handbook: a page keeps its topic, its words are in versions. At most one version is published and at most
+-- one is being written (DRAFT, WAITING for the administrator, or RETURNED to the writer). n is given when published.
+CREATE TABLE IF NOT EXISTS handbook_pages (
+  id INTEGER PRIMARY KEY,
+  topic TEXT NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+  archived_by INTEGER REFERENCES users(id),
+  archived_at TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handbook_versions (
+  id INTEGER PRIMARY KEY,
+  page_id INTEGER NOT NULL REFERENCES handbook_pages(id),
+  n INTEGER,
+  topic TEXT NOT NULL,
+  title_en TEXT NOT NULL DEFAULT '',
+  title_ar TEXT NOT NULL DEFAULT '',
+  body_en TEXT NOT NULL DEFAULT '',
+  body_ar TEXT NOT NULL DEFAULT '',
+  note TEXT,
+  status TEXT NOT NULL CHECK (status IN ('DRAFT','WAITING','RETURNED','PUBLISHED','REPLACED')),
+  stamp INTEGER NOT NULL DEFAULT 1,
+  return_reason TEXT,
+  written_by INTEGER NOT NULL REFERENCES users(id),
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_handbook_live ON handbook_versions(page_id) WHERE status = 'PUBLISHED';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_handbook_working ON handbook_versions(page_id) WHERE status IN ('DRAFT','WAITING','RETURNED');
 -- Messages and requests between people. Only the members of a conversation can read it.
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY,
@@ -2166,6 +2198,29 @@ CREATE TABLE IF NOT EXISTS ig_branch_info (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ig_comments_channel ON ig_comments(channel, comment_day);
+CREATE TABLE IF NOT EXISTS complaint_cases (     -- the follow-up of one complaint (a row of ig_comments with a complaint subject): owner, deadline, what the customer was given
+  id INTEGER PRIMARY KEY,
+  comment_id INTEGER NOT NULL UNIQUE REFERENCES ig_comments(id),
+  owner_id INTEGER REFERENCES users(id),
+  due_day TEXT,
+  order_ref TEXT,
+  customer_phone TEXT,
+  fault TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK (fault IN ('UNKNOWN','BRANCH','NOT_BRANCH')),
+  comp_kind TEXT NOT NULL DEFAULT 'NONE' CHECK (comp_kind IN ('NONE','REFUND','REPLACEMENT','FREE_ITEM','VOUCHER','OTHER')),
+  comp_cost_h INTEGER NOT NULL DEFAULT 0,
+  comp_note TEXT,
+  branch_note TEXT,
+  branch_note_by INTEGER REFERENCES users(id),
+  branch_note_at TEXT,
+  state TEXT NOT NULL DEFAULT 'OPEN' CHECK (state IN ('OPEN','SETTLED')),
+  outcome TEXT,
+  settled_by INTEGER REFERENCES users(id),
+  settled_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_complaint_cases_state ON complaint_cases(state, due_day);
 CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to compare sales before and during it (LazyWait branch ids)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -2178,6 +2233,31 @@ CREATE TABLE IF NOT EXISTS mkt_offers (            -- an offer marketing ran, to
   created_at TEXT NOT NULL,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS mkt_links (             -- short links (src/links.js): /go/<code> opens the target; never deleted, because the code may be printed
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,                       -- small letters, digits and dashes; never changes
+  name TEXT NOT NULL,                              -- what the link is for (staff only)
+  target TEXT NOT NULL,                            -- https address, or /info/<subject>
+  last_day TEXT,                                   -- after this day it opens the link page
+  offer_id INTEGER REFERENCES mkt_offers(id),      -- the offer it was made for: its visits show in the Offer check
+  active INTEGER NOT NULL DEFAULT 1,
+  on_page INTEGER NOT NULL DEFAULT 0,              -- 1 = shown on the public link page, /links
+  title_ar TEXT,
+  title_en TEXT,
+  place INTEGER,                                   -- order on the link page, 1 = first
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mkt_link_days (         -- visits per link and day; nothing about the visitor
+  link_id INTEGER NOT NULL,                        -- mkt_links.id, or 0 for the link page
+  day TEXT NOT NULL,                               -- Riyadh date
+  visits INTEGER NOT NULL DEFAULT 0,
+  scans INTEGER NOT NULL DEFAULT 0,                -- of the visits, those from the QR code
+  PRIMARY KEY (link_id, day)
+);
+CREATE INDEX IF NOT EXISTS ix_mkt_link_days_day ON mkt_link_days(day);
 -- Branch POS (iPad tills inside the WMS app). Money in halalas (_h). Each iPad is a terminal of one branch with its own till
 -- letter; it sells offline and sends its shifts and orders later, each identified by the uuid the iPad gave it, so a batch
 -- sent twice is stored once. Orders and shifts are never deleted; an order only moves from PAID to VOIDED or REFUNDED.
@@ -2563,7 +2643,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -2794,6 +2874,7 @@ const LATE_COLUMNS = {
   production_batches: ['cancelled_at TEXT', 'cancelled_by INTEGER REFERENCES users(id)', 'cancel_reason TEXT'],
   payment_requests: ['paid_from TEXT', 'needs_owner INTEGER NOT NULL DEFAULT 0', 'owner_approved_by INTEGER REFERENCES users(id)', 'owner_approved_at TEXT',
     'pay_supplier_name TEXT', 'pay_bank_name TEXT', 'pay_iban TEXT'],   // supplier name and bank details as they were when the request was made
+  sessions: ['view_user_id INTEGER REFERENCES users(id)'],   // the login an administrator is viewing the ERP as (src/viewas.js); empty = themselves
   // wrong passwords for this username from any address: 20 in 15 minutes lock it until locked_until
   users: ['must_change_password INTEGER NOT NULL DEFAULT 0', 'login_failures INTEGER NOT NULL DEFAULT 0', 'login_failed_since TEXT', 'locked_until TEXT',
     'totp_secret TEXT', 'totp_pending TEXT', 'totp_enabled_at TEXT', 'totp_last_step INTEGER',   // administrators' authenticator (src/mfa.js)
