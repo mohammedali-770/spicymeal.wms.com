@@ -56,7 +56,7 @@ export interface ScoreRow { branch_id: number; branch_code: string; branch_name:
 export interface RejectingDept { id: number; code: string; name: string; orders: number; rejected: number; rejected_by: { name: string; n: number }[] }
 export interface Scorecard { from: string; to: string; days: number; waste_free_pct: number; use_free_pct?: number; use_points?: number; checklist_points?: number; branches: ScoreRow[]; departments?: RejectingDept[]; average: number | null; totals: { value_h: number; waste_h: number } }
 export const scoreTone = (s: number | null): 'ok' | 'warn' | 'bad' | 'plain' => (s == null ? 'plain' : s >= 85 ? 'ok' : s >= 65 ? 'warn' : 'bad');
-export function lostPoints(r: ScoreRow): [string, number][] {
+export function lostPoints(r: Pick<ScoreRow, 'lost'>): [string, number][] {
   const o: [string, number][] = [];
   if (r.lost.waste) o.push(['Waste', r.lost.waste]);
   if (r.lost.differences) o.push(['Delivery differences', r.lost.differences]);
