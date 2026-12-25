@@ -496,6 +496,7 @@ H('branch-stock', 'FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN', {
     ['On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.', 'في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.', '#wf'],
     ['Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.', 'اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره.'],
     ['On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.', 'في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.', '#uf'],
+    ['Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.', 'قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد.'],
     ['For an earlier period, choose a count in **Up to the count of**.', 'لفترة سابقة اختر جردًا من **حتى جرد يوم**.'],
     ['On **Transfers**, requests **Waiting for approval** come first: **Approve** (choose the sending branch when the branch only asked for stock, and lower a quantity if needed) or **Refuse** with a reason.', 'في **التحويلات** تأتي الطلبات **بانتظار الموافقة** أولًا: **موافقة** (اختر الفرع المرسل عندما يطلب الفرع مخزونًا فقط، وخفّض الكمية عند الحاجة) أو **رفض** مع السبب.'],
     ['Beside each branch you see the most it can have of the item, from its last count and what came in and went out since.', 'بجانب كل فرع ترى أقصى ما يمكن أن يكون لديه من الصنف، بحسب آخر جرد وما دخل وخرج منذ ذلك.'],
@@ -548,6 +549,7 @@ H('recipes', 'FACTORY', {
     ['Each product shows what one unit takes, or **No recipe yet**.', 'يظهر لكل منتج ما تحتاجه الوحدة الواحدة، أو **لا توجد وصفة بعد**.'],
     ['Tap **Edit** or **Set recipe** to change a product’s recipe.', 'اضغط **تعديل** أو **تحديد الوصفة** لتغيير وصفة المنتج.'],
     ['A warning at the top counts the products without a recipe.', 'يظهر تنبيه في الأعلى بعدد المنتجات التي ليس لها وصفة.'],
+    ['**Menu items** shows what one portion of each menu item takes from stock. You can read it; the administrator and the CFO type it.', '**أصناف القائمة** تعرض ما تحتاجه الحصة الواحدة من كل صنف في القائمة من المخزون. يمكنك الاطلاع عليها؛ ويكتبها مدير النظام والمدير المالي.', '.seg'],
   ],
   tips: [
     ['If one raw item makes 4 units, the recipe is 0.25 of that raw item.', 'إذا كانت المادة الخام الواحدة تُنتج 4 وحدات، فالوصفة 0.25 من تلك المادة.'],
@@ -557,14 +559,33 @@ H('recipes', 'FACTORY', {
 
 H('recipes', 'ACCOUNTANT CFO ADMIN', {
   title: ['Recipes', 'الوصفات'],
-  what: ['What one unit of each factory product should take. Read-only: only the factory manager changes recipes.', 'ما تحتاجه الوحدة الواحدة من كل منتج في المصنع. للاطلاع فقط: مدير المصنع وحده يغيّر الوصفات.'],
+  what: ['What one unit of each factory product should take, and what one portion of each menu item takes from stock. Only the factory manager changes the factory recipes; the administrator and the CFO type the menu recipes.', 'ما تحتاجه الوحدة الواحدة من كل منتج في المصنع، وما تحتاجه الحصة الواحدة من كل صنف في القائمة من المخزون. مدير المصنع وحده يغيّر وصفات المصنع؛ ومدير النظام والمدير المالي يكتبان وصفات القائمة.'],
   steps: [
     ['Each product shows what one unit takes, or **No recipe yet**.', 'يظهر لكل منتج ما تحتاجه الوحدة الواحدة، أو **لا توجد وصفة بعد**.'],
     ['A warning at the top counts the products without a recipe.', 'يظهر تنبيه في الأعلى بعدد المنتجات التي ليس لها وصفة.'],
     ['Compare batches with these recipes in **Yield Check**.', 'قارن الدفعات بهذه الوصفات في **فحص الإنتاجية**.'],
+    ['**Menu items** lists every menu item and size from the till with its price and what one portion takes. Search by menu item or ingredient, or tick **Only menu items without a recipe**.', '**أصناف القائمة** تعرض كل صنف وحجم من قائمة نقطة البيع مع سعره وما تحتاجه الحصة الواحدة. ابحث باسم الصنف أو المكوّن، أو فعّل **أصناف القائمة بدون وصفة فقط**.', '.seg'],
+    ['The administrator and the CFO tap **Set recipe** or **Edit** on a menu item. **Version** shows every earlier recipe and who saved it.', 'يضغط مدير النظام والمدير المالي **تحديد الوصفة** أو **تعديل** عند صنف القائمة. و**الإصدار** يعرض كل وصفة سابقة ومن حفظها.'],
   ],
   tips: [
     ['Batches of products without a recipe cannot be checked.', 'لا يمكن فحص دفعات المنتجات التي ليس لها وصفة.'],
+    ['Menu recipe quantities are in the ingredient’s own stock unit: 0.15 of an item stocked by the kilogram means 150 grams.', 'كميات وصفات القائمة بوحدة تخزين المكوّن نفسه: 0.15 من صنف يُخزَّن بالكيلوجرام تعني 150 جرامًا.'],
+  ],
+});
+
+H('recipes/menu', 'CFO ADMIN', {
+  title: ['Menu recipe', 'وصفة صنف القائمة'],
+  what: ['Set what ONE portion of this menu item (and size) takes from stock.', 'حدّد ما تحتاجه حصة واحدة من هذا الصنف (والحجم) من المخزون.'],
+  steps: [
+    ['On each line, choose the **Ingredient** and type the **Quantity for one portion**, in the ingredient’s own stock unit (shown in brackets).', 'في كل بند اختر **المكوّن** واكتب **الكمية للحصة الواحدة** بوحدة تخزين المكوّن نفسه (تظهر بين قوسين).', '#rc'],
+    ['Tap **+ Add ingredient** for another line; **Remove** deletes one.', 'اضغط **+ إضافة مكوّن** لبند آخر؛ و**إزالة** تحذف البند.', '#radd'],
+    ['Tap **Save recipe**.', 'اضغط **حفظ الوصفة**.', '#rsave'],
+    ['Tap **Back** to return to the menu items.', 'اضغط **رجوع** للعودة إلى أصناف القائمة.'],
+  ],
+  tips: [
+    ['Quantities must be above 0, with up to 4 decimals: 0.15 of an item stocked by the kilogram means 150 grams.', 'يجب أن تكون الكميات أكبر من صفر، وبأربع خانات عشرية كحد أقصى: 0.15 من صنف يُخزَّن بالكيلوجرام تعني 150 جرامًا.'],
+    ['Each size of a menu item has its own recipe.', 'لكل حجم من الصنف وصفته الخاصة.'],
+    ['Every save is kept as a version, so earlier days keep the recipe they had.', 'كل حفظ يبقى كإصدار، فتحتفظ الأيام السابقة بالوصفة التي كانت لها.'],
   ],
 });
 
