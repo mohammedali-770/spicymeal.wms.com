@@ -115,20 +115,28 @@ function glReturns(ctx) {
 
 // ───────────────────────── one invoice number, used twice ─────────────────────────
 const norm = (s) => String(s || '').toUpperCase().replace(/[\s\-_/.]/g, '').replace(/^0+(?=\d)/, '');
-/** For one supplier: (invoice number, kind, id) → where else that number is recorded. It warns and never blocks: one invoice can
- *  rightly cover two maintenance jobs. */
+/** The other suppliers on the list that share this supplier's VAT number: one company entered twice (two bank accounts,
+ *  two branches). An invoice of one of them may be entered under the other. */
+const siblings = (db, supplierId) => db.prepare(`SELECT id, supplier_name FROM suppliers WHERE id<>? AND vat_number IS NOT NULL AND TRIM(vat_number)<>''
+  AND TRIM(vat_number)=(SELECT TRIM(vat_number) FROM suppliers WHERE id=?) ORDER BY id`).all(supplierId, supplierId);
+/** For one supplier: (invoice number, kind, id) → where else that number is recorded, under this supplier or under another supplier
+ *  with the same VAT number. It warns and never blocks: one invoice can rightly cover two maintenance jobs. */
 function usesOf(db, supplierId) {
   const m = new Map();
+  const put = (r) => {
+    const k = norm(r.invoice_no);
+    if (!k) return;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push({ kind: r.kind, id: r.id, date: r.d, supplier_name: r.supplier_name || null, href: `${{ INVOICE: 'invoices', MAINTENANCE: 'maintenance', RECURRING: 'due-payments', ASSET: 'fixed-assets' }[r.kind]}/${r.id}` });
+  };
   for (const r of db.prepare(`SELECT 'INVOICE' AS kind, id, received_date AS d, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND invoice_no IS NOT NULL
       UNION ALL SELECT 'MAINTENANCE', id, substr(COALESCE(done_at, requested_at),1,10), invoice_no FROM maint_jobs WHERE contractor_id=? AND invoice_no IS NOT NULL AND status NOT IN ('CANCELLED','REJECTED')
       UNION ALL SELECT 'RECURRING', o.id, o.due_date, o.invoice_no FROM payment_occurrences o JOIN recurring_payments rp ON rp.id=o.recurring_payment_id WHERE rp.supplier_id=? AND o.invoice_no IS NOT NULL AND o.cancelled=0
-      UNION ALL SELECT 'ASSET', id, acquired_date, invoice_no FROM fa_assets WHERE supplier_id=? AND invoice_no IS NOT NULL AND status<>'CANCELLED'`).all(supplierId, supplierId, supplierId, supplierId)) {
-    const k = norm(r.invoice_no);
-    if (!k) continue;
-    if (!m.has(k)) m.set(k, []);
-    m.get(k).push({ kind: r.kind, id: r.id, date: r.d, href: `${{ INVOICE: 'invoices', MAINTENANCE: 'maintenance', RECURRING: 'due-payments', ASSET: 'fixed-assets' }[r.kind]}/${r.id}` });
+      UNION ALL SELECT 'ASSET', id, acquired_date, invoice_no FROM fa_assets WHERE supplier_id=? AND invoice_no IS NOT NULL AND status<>'CANCELLED'`).all(supplierId, supplierId, supplierId, supplierId)) put(r);
+  for (const s of siblings(db, supplierId)) {
+    for (const r of db.prepare("SELECT 'INVOICE' AS kind, id, received_date AS d, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND invoice_no IS NOT NULL").all(s.id)) put({ ...r, supplier_name: s.supplier_name });
   }
   return (no, kind, recId) => (m.get(norm(no)) || []).filter((x) => x.kind !== kind || x.id !== recId);
 }
 
-module.exports = { openReturns, openAssets, payableMore, chooseReturns, chooseAssets, requestReturns, requestAssets, assetRequest, assetPaidElsewhere, glReturns, usesOf };
+module.exports = { openReturns, openAssets, payableMore, chooseReturns, chooseAssets, requestReturns, requestAssets, assetRequest, assetPaidElsewhere, glReturns, usesOf, siblings };

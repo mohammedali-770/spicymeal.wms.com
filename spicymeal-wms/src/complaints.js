@@ -226,6 +226,13 @@ function scorePart(db, from, to) {
   return out;
 }
 
+/** The complaints past their deadline that are not settled yet, the longest wait first: the ones the complaints list marks late. */
+function late(db) {
+  const today = S.today();
+  return db.prepare(`${SELECT} AND (k.state IS NULL OR k.state<>'SETTLED')`).all().map((r) => ({ branch_name: r.branch_name, due_day: follow(r, today).due_day }))
+    .filter((r) => r.due_day < today).sort((a, b) => (a.due_day < b.due_day ? -1 : 1));
+}
+
 /** Hourly: tells the owner the day before the deadline, on the day, and once when it has passed (then the administrators too). */
 function reminders(db) {
   const today = S.today(), sent = [];
@@ -247,4 +254,4 @@ function reminders(db) {
   return sent;
 }
 
-module.exports = { attach, list, owners, mine, save, branchNote, report, scorePart, reminders, COMPLAINTS, FAULT, COMP, DUE_DAYS, SCORE_EACH, SCORE_MAX };
+module.exports = { attach, list, owners, mine, save, branchNote, report, scorePart, late, LINK, reminders, COMPLAINTS, FAULT, COMP, DUE_DAYS, SCORE_EACH, SCORE_MAX };

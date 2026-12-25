@@ -12,7 +12,7 @@ export const GRP_LABEL: Record<string, string> = {
 export const GL_KIND_LABEL: Record<string, string> = { AUTO: 'Automatic', MANUAL: 'Manual journal', OPENING: 'Opening balance' };
 export const SOURCE_LABEL: Record<string, string> = {
   SR: 'Supplier delivery', GI: 'Branch orders', RS: 'Receiving difference', SC: 'Stock count', SCO: 'Opening stock count', ADJ: 'Write-off or return', PB: 'Production', RV: 'Cost price change',
-  SOI: 'Supplier opening balance', BW: 'Branch waste', BT: 'Branch transfer', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROS: 'Month of a bill paid ahead', RPO: 'Paid before the books started', RPS: 'Month of a bill paid ahead', ROP: 'Recurring payment', ROPX: 'Payment reversed',
+  SOI: 'Supplier opening balance', BW: 'Branch waste', BT: 'Branch transfer', BTL: 'Stock lost between branches', BSM: 'Branch shelf stock', PRV: 'VAT on a payment request', PRP: 'Supplier payment', MJ: 'Maintenance bill', MP: 'Maintenance parts', RO: 'Recurring bill', ROS: 'Month of a bill paid ahead', RPO: 'Paid before the books started', RPS: 'Month of a bill paid ahead', ROP: 'Recurring payment', ROPX: 'Payment reversed',
   BL: 'Bank line', PC: 'Petty cash', CI: 'Customer invoice', CR: 'Money received', CF: 'Money paid back to a customer', FAA: 'Asset bought', FAD: 'Depreciation', FAX: 'Asset sold or written off', VATS: 'VAT return filed', VATP: 'VAT paid',
 };
 // the profit and loss, top to bottom: sections and the subtotals between them
@@ -68,7 +68,7 @@ export function sourceLink(e: { journal_id: number | null; source: string | null
   const [k, a] = String(e.source ?? '').split(':');
   return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, ROS: `#/due-payments/${a}`, RPO: `#/recurring/${a}`, RPS: `#/recurring/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
     CI: `#/cust-invoices/${a}`, CR: '#/receivables?tab=receipts', CF: '#/receivables?tab=receipts', FAA: `#/fixed-assets/${a}`, FAX: `#/fixed-assets/${a}`, FAD: '#/fixed-assets', VATS: '#/vat', VATP: '#/vat', LWD: '#/lazywait', LWC: '#/lazywait?tab=closings',
-    GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' } as Record<string, string>)[k] ?? '';
+    GI: '#/summary', BSM: '#/branch-stock', BW: '#/branch-stock?tab=waste', BT: '#/branch-stock?tab=transfers', BTL: '#/branch-stock?tab=transfers', SC: '#/inventory', SCO: '#/inventory', PB: '#/yield', ADJ: '#/losses', RS: '#/losses', RV: '#/costs' } as Record<string, string>)[k] ?? '';
 }
 
 // a table as CSV (Excel opens it), amounts in riyals with two decimals
@@ -364,7 +364,8 @@ export const pct1 = (x: number) => `${(100 * x).toFixed(1)}%`;
 export const chg = (c: number | null) => (c == null ? '' : `${c > 0 ? '+' : ''}${(100 * c).toFixed(0)}%`);
 
 export interface Period { month: string; future: boolean; current: boolean; locked: boolean; open_orders: number; not_received: number; unchecked_invoices: number;
-  locked_at: string | null; locked_by_name: string | null; unlocked_at: string | null; unlocked_by_name: string | null; unlock_reason: string | null }
+  locked_at: string | null; locked_by_name: string | null; unlocked_at: string | null; unlocked_by_name: string | null; unlock_reason: string | null;
+  reopen?: { id: number; status: 'PENDING' | 'REFUSED'; reason: string; asked_at: string; asked_by_name: string; decided_at: string | null; decided_by_name: string | null; decision_note: string | null } | null }
 // what is still open in a month before closing it
 export const periodWarnings = (p: Period): [string, number][] =>
   ([['{n} order(s) not accepted', p.open_orders], ['{n} order(s) not received', p.not_received], ['{n} invoice(s) not checked', p.unchecked_invoices]] as [string, number][]).filter(([, n]) => n);

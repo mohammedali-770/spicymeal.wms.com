@@ -1,5 +1,5 @@
 // The website's formModal as a sheet: a title, a short note, a few fields, and one button that saves.
-// Field kinds: text, long (several lines), number, decimal, date, time, choose (a list) and file (photo or PDF).
+// Field kinds: text, email, long (several lines), number, decimal, date, time, choose (a list) and file (photo or PDF).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session';
 import { color, font, radius, space, text } from '@/lib/theme';
 
 export interface SheetField {
-  name: string; label: string; kind?: 'text' | 'long' | 'number' | 'decimal' | 'date' | 'time' | 'choose' | 'file';
+  name: string; label: string; kind?: 'text' | 'long' | 'number' | 'decimal' | 'date' | 'time' | 'choose' | 'file' | 'email';
   required?: boolean; value?: string; placeholder?: string; options?: ChoiceOption[]; min?: string; max?: number; // max: longest text (long fields default to 2,000)
 }
 export interface SheetSpec {
@@ -85,7 +85,8 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
           <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('Close')}><Ionicons name="close" size={24} color={color.ink2} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
-          {spec.intro ? <T muted>{spec.intro}</T> : null}
+          {/* a line each, so a Latin name in the first one does not turn the Arabic below it */}
+          {spec.intro ? <View>{spec.intro.split('\n').map((x, i) => <T key={i} muted>{x}</T>)}</View> : null}
           {spec.fields.map((f) => {
             const label = <T size="sm" weight="500" color={color.ink2}>{f.label}{f.required ? <T color={color.accent}> *</T> : null}</T>;
             if (f.kind === 'date' || f.kind === 'time') {
@@ -123,8 +124,9 @@ export function FormSheet({ spec, onClose, onDone }: { spec: SheetSpec | null; o
               );
             }
             return (
-              <Field key={f.name} label={f.label} required={f.required} value={v[f.name] ?? ''} onChangeText={set(f.name)} placeholder={f.placeholder}
-                inputMode={f.kind === 'number' ? 'numeric' : f.kind === 'decimal' ? 'decimal' : undefined} />
+              <Field key={f.name} label={f.label} required={f.required} value={v[f.name] ?? ''} onChangeText={set(f.name)} placeholder={f.placeholder} maxLength={f.max}
+                inputMode={f.kind === 'number' ? 'numeric' : f.kind === 'decimal' ? 'decimal' : f.kind === 'email' ? 'email' : undefined}
+                {...(f.kind === 'email' ? { autoCapitalize: 'none' as const, autoCorrect: false } : {})} />
             );
           })}
           <Button label={spec.ok} onPress={go} busy={busy} disabled={!ok} kind={spec.danger ? 'dark' : 'primary'} />

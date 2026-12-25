@@ -2,7 +2,7 @@
 /* SpicyMeal ERP — administrator screens: users, branches, items, settings. */
 
 const ADMIN_ROLES = [['BRANCH', 'Branch'], ['WAREHOUSE_MANAGER', 'Warehouse / Factory Manager'], ['ACCOUNTANT', 'Accountant'], ['CFO', 'CFO'],
-  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['GR_OFFICER', 'GR Officer (government relations)'], ['GENERAL_MANAGER', 'General Manager (looks only)'], ['ADMIN', 'Administrator']];
+  ['MAINT_SUPERVISOR', 'Maintenance Supervisor'], ['TECHNICIAN', 'Technician'], ['HR_MANAGER', 'HR Manager'], ['CASH_COLLECTOR', 'Cash Collector'], ['MARKETING', 'Marketing'], ['GR_OFFICER', 'GR Officer (government relations)'], ['CALL_CENTER', 'Call Centre'], ['GENERAL_MANAGER', 'General Manager (looks only)'], ['ADMIN', 'Administrator']];
 const YES_NO = [['1', 'Yes'], ['0', 'No']];
 const CUTOFF_DAYS = [['1', 'The day before delivery'], ['0', 'On the delivery day'], ['2', 'Two days before delivery']];
 const cutoffText = (s) => (s.cutoff_time ? `${s.cutoff_time} · ${CUTOFF_DAYS.find((d) => Number(d[0]) === s.cutoff_days)[1].toLowerCase()}` : 'No cut-off');
@@ -22,6 +22,7 @@ async function AdminHome(main) {
     <div class="tiles">
       ${tile(h.po_pending, 'Purchase orders waiting for your approval', '#/po', h.po_pending > 0)}
       ${tile(h.payments_waiting, 'Payments waiting for your approval', '#/requests?status=APPROVED', h.payments_waiting > 0)}
+      ${tile(h.transfers_waiting, 'Stock requests waiting for your approval', '#/branch-stock?tab=transfers', h.transfers_waiting > 0)}
       ${tile(h.users, 'Active users', '#/users')}
       ${tile(h.waiting_password, 'Have not chosen a password yet', '#/users', h.waiting_password > 0)}
       ${tile(h.branches, 'Branches', '#/branches')}

@@ -417,6 +417,27 @@ CREATE TABLE IF NOT EXISTS hr_photos (
   set_by INTEGER NOT NULL REFERENCES users(id),
   set_at TEXT NOT NULL
 );
+-- Best branch and best employee of a month, chosen by HR from the ERP's own numbers. An award is withdrawn, never removed.
+CREATE TABLE IF NOT EXISTS hr_awards (
+  id INTEGER PRIMARY KEY,
+  month TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('BRANCH','EMPLOYEE')),
+  branch_id INTEGER REFERENCES branches(id),
+  staff_id INTEGER REFERENCES staff(id),
+  score INTEGER,
+  place INTEGER,
+  facts TEXT NOT NULL DEFAULT '{}',
+  message TEXT,
+  why TEXT,
+  status TEXT NOT NULL DEFAULT 'GIVEN' CHECK (status IN ('GIVEN','WITHDRAWN')),
+  given_by INTEGER NOT NULL REFERENCES users(id),
+  given_at TEXT NOT NULL,
+  withdrawn_by INTEGER REFERENCES users(id),
+  withdrawn_at TEXT,
+  withdrawn_reason TEXT,
+  CHECK ((kind='BRANCH' AND branch_id IS NOT NULL AND staff_id IS NULL) OR (kind='EMPLOYEE' AND staff_id IS NOT NULL AND branch_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_hr_awards_given ON hr_awards(month, kind) WHERE status='GIVEN';
 `;
 
 module.exports = { SQL };

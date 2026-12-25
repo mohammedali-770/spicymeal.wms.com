@@ -466,17 +466,18 @@ async function send(db, user, id, body) {
   } catch (e) { console.error('Email sent; tidying up the mailbox failed:', e.message); }
   return { ok: true, message_id: msg.messageId, ...after };
 }
-/** A plain e-mail the system itself sends from a shared mailbox (payment reminders): no screen, no copy in Sent. */
-async function sendSystem(db, accountId, { to, subject, text }) {
+/** An email the ERP writes itself (a scheduled report as html, a payment reminder as plain text), from a shared mailbox the administrator chose. No copy in Sent. */
+async function sendSystem(db, accountId, { to, subject, html, text, files }) {
   const a = db.prepare("SELECT * FROM mail_accounts WHERE id=? AND kind='SHARED' AND active=1").get(accountId);
-  if (!a) throw new AppError(404, 'The shared mailbox for system e-mails was not found');
-  const addresses = parseAddresses(to, 'To');
-  if (!addresses.length) throw bad('Nobody to send to');
-  const msg = { from: { name: a.from_name || 'SpicyMeal ERP', address: a.email }, to: addresses, subject: String(subject || '').replace(/[\r\n]+/g, ' ').slice(0, 300),
-    text: String(text || ''), messageId: `<${crypto.randomUUID()}@${a.email.split('@')[1]}>`, date: new Date() };
-  const t = drivers.smtp(smtpCfg(a, unseal(db, a.secret)));
-  try { await t.sendMail(msg); } catch (e) { throw hostError(e, 'The e-mail was not sent'); } finally { try { t.close(); } catch { /* closed */ } }
-  return { ok: true, to: addresses.length };
+  if (!a) throw bad('The mailbox reports are sent from was removed. Choose another one');
+  const rcpts = parseAddresses(to, 'To');
+  if (!rcpts.length) throw bad('Add at least one recipient');
+  const pass = unseal(db, a.secret);
+  const t = drivers.smtp({ ...smtpCfg(a, pass), connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 20000 });
+  try {
+    await t.sendMail({ from: { name: a.from_name || a.label, address: a.email }, to: rcpts, subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 300), ...(html ? { html } : {}), text: html ? toText(html) : String(text || ''), attachments: files,
+      messageId: `<${crypto.randomUUID()}@${a.email.split('@')[1]}>`, date: new Date() });
+  } catch (e) { throw hostError(e, 'The email was not sent'); } finally { try { t.close(); } catch { /* closed */ } }
 }
 /** Saves the email being written in the Drafts folder (replacing the previous copy of the same draft). */
 async function saveDraft(db, user, id, body) {
@@ -493,4 +494,4 @@ async function saveDraft(db, user, id, body) {
 }
 
 module.exports = { myAccounts, sharedAccounts, saveAccount, testSettings, removeAccount, listMessages, getMessage, getAttachment, setFlags, moveMessages, send, sendSystem, saveDraft,
-  internal: { drivers, seal, unseal, cleanHtml, parseAddresses, compose, toText } };
+  internal: { drivers, seal, unseal, cleanHtml, parseAddresses, compose, toText, EMAIL_RE } };

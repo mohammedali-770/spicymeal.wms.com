@@ -90,7 +90,7 @@ test('general manager: e-mail stays its own — a shared mailbox opens only when
 
 test('general manager: every settings, users, key and mailbox-setup route is refused, including ones added later', () => {
   // GM_HIDDEN is a list of what is refused, so this guards the shape of future routes: anything that reads like a setup screen must be in it
-  const SETUP = /settings$|\/users$|\/whatsapp|\/teams|\/ai$|\/connections$|\/admin\/lazywait$|\/lazywait\/settings$|\/shared$|\/logins$|\/phones$|\/payment$|\/messaging$|\/sma\/pos$|secret|token|password/;
+  const SETUP = /settings$|\/users$|\/whatsapp|\/teams|\/ai$|\/connections$|\/admin\/lazywait$|\/lazywait\/settings$|\/shared$|\/logins$|\/phones$|\/payment$|\/messaging$|\/sma\/pos$|\/report-mail$|secret|token|password/;
   const open = SRV.routes.filter((r) => r.method === 'GET' && r.roles !== null && SETUP.test(r.pattern) && SRV.gmMay(r)).map((r) => r.pattern);
   assert.deepEqual(open, [], 'setup routes open to the General Manager');
   assert.ok(SRV.routes.some((r) => r.method === 'GET' && r.pattern === '/api/admin/settings'), 'the list of routes is the real one');

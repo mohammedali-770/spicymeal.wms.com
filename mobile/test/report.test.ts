@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barHeights, dashTiles, daysBefore, riyadhClock, delta, dtBranch, dtBranchChoices, dtNum, dtPct, dtSigned, dtTab, lostPoints, readDriversFile, reportRoute, scoreTone, waitingRows, type Dashboard, type ScoreRow } from '../src/lib/report-core.ts';
+import { adjustAmount, barHeights, deliveriesOf, driverStaff, dashTiles, daysBefore, riyadhClock, delta, dtBranch, dtBranchChoices, dtNum, dtPct, dtSigned, dtTab, lostPoints, readDriversFile, reportRoute, scoreTone, waitingRows, type Dashboard, type ScoreRow } from '../src/lib/report-core.ts';
 import { booksRoute } from '../src/lib/books-core.ts';
 import { finStockRoute } from '../src/lib/finstock-core.ts';
 import { stockRoute } from '../src/lib/stock-core.ts';
@@ -72,4 +72,15 @@ test('driver report: collection times in Riyadh time', () => {
   assert.equal(riyadhClock('2026-12-22T21:05:00Z'), '00:05');
   assert.equal(riyadhClock('2026-12-22T09:30:00.000Z'), '12:30');
   assert.equal(riyadhClock(null), '—');
+});
+
+test('driver pay: the tab, the amount sent and who a driver can be linked to', () => {
+  assert.equal(dtTab('pay'), 'pay');
+  assert.equal(adjustAmount('-', ' 50 '), '-50');
+  assert.equal(adjustAmount('+', '50.5'), '50.5');
+  assert.equal(deliveriesOf([{ lw_branch: 'A', driver_name: 'x', n: 3 }, { lw_branch: 'B', driver_name: 'x', n: 4 }]), 7);
+  const staff = [{ id: 1, staff_no: 'T-1', name: 'TEST One' }], left = { id: 9, name: 'TEST Driver', staff_id: 5, staff_no: 'T-5', staff_name: 'TEST Left', rate_h: 500 };
+  assert.deepEqual(driverStaff({ staff }).map((x) => x.id), [1]);
+  assert.deepEqual(driverStaff({ staff }, left).map((x) => x.id), [5, 1]);
+  assert.deepEqual(driverStaff({ staff }, { ...left, staff_id: 1 }).map((x) => x.id), [1]);
 });
