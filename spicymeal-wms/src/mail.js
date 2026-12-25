@@ -466,6 +466,19 @@ async function send(db, user, id, body) {
   } catch (e) { console.error('Email sent; tidying up the mailbox failed:', e.message); }
   return { ok: true, message_id: msg.messageId, ...after };
 }
+/** An email the ERP writes itself (a scheduled report as html, a payment reminder as plain text), from a shared mailbox the administrator chose. No copy in Sent. */
+async function sendSystem(db, accountId, { to, subject, html, text, files }) {
+  const a = db.prepare("SELECT * FROM mail_accounts WHERE id=? AND kind='SHARED' AND active=1").get(accountId);
+  if (!a) throw bad('The mailbox reports are sent from was removed. Choose another one');
+  const rcpts = parseAddresses(to, 'To');
+  if (!rcpts.length) throw bad('Add at least one recipient');
+  const pass = unseal(db, a.secret);
+  const t = drivers.smtp({ ...smtpCfg(a, pass), connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 20000 });
+  try {
+    await t.sendMail({ from: { name: a.from_name || a.label, address: a.email }, to: rcpts, subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 300), ...(html ? { html } : {}), text: html ? toText(html) : String(text || ''), attachments: files,
+      messageId: `<${crypto.randomUUID()}@${a.email.split('@')[1]}>`, date: new Date() });
+  } catch (e) { throw hostError(e, 'The email was not sent'); } finally { try { t.close(); } catch { /* closed */ } }
+}
 /** Saves the email being written in the Drafts folder (replacing the previous copy of the same draft). */
 async function saveDraft(db, user, id, body) {
   const a = accountFor(db, user, id);
@@ -480,5 +493,5 @@ async function saveDraft(db, user, id, body) {
   });
 }
 
-module.exports = { myAccounts, sharedAccounts, saveAccount, testSettings, removeAccount, listMessages, getMessage, getAttachment, setFlags, moveMessages, send, saveDraft,
-  internal: { drivers, seal, unseal, cleanHtml, parseAddresses, compose, toText } };
+module.exports = { myAccounts, sharedAccounts, saveAccount, testSettings, removeAccount, listMessages, getMessage, getAttachment, setFlags, moveMessages, send, sendSystem, saveDraft,
+  internal: { drivers, seal, unseal, cleanHtml, parseAddresses, compose, toText, EMAIL_RE } };

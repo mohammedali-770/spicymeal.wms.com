@@ -14,7 +14,7 @@ async function DirectSales(main, _p, query) {
   const tab = tabs[query.tab] ? query.tab : 'open';
   const list = await GET('/api/direct-sales?status=' + tabs[tab][1]);
   main.innerHTML = head('Direct Sales', 'Goods sold from the warehouse or factory straight to a customer',
-    `${dsIsMgr() ? '<a class="btn primary" href="#/direct-sales/new">New sale</a>' : '<a class="btn" href="#/selling-prices">Selling prices</a>'}${exportBtns(false)}`) + `
+    `${dsIsMgr() ? '<a class="btn primary" href="#/direct-sales/new">New sale</a>' : '<a class="btn" href="#/selling-prices">Selling prices</a>'}<a class="btn" href="#/company-sales">Company Sales</a>${exportBtns(false)}`) + `
     <div class="card"><div class="card-h no-print"><div class="seg">${Object.entries(tabs).map(([k, v]) => `<a class="${k === tab ? 'on' : ''}" href="#/direct-sales?tab=${k}">${v[0]}</a>`).join('')}</div></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Date</th><th>Customer</th><th>Items</th><th class="num">Before VAT (SAR)</th><th>Status</th><th>Invoice</th></tr></thead><tbody>
     ${list.map((d) => `<tr class="click" data-href="#/direct-sales/${d.id}"><td><b class="code">${esc(d.number)}</b>${dsIsMgr() ? '' : ` ${srcTag(d.source_code, d.source_name)}`}</td><td class="nowrap" data-noi18n>${fmtDate(d.sale_date)}</td><td>${dsName(d.customer_name)}</td>
@@ -97,7 +97,7 @@ async function DirectSaleView(main, { id }) {
   if (d.can.reject) acts.push('<button class="btn" data-a="stop">Turn down</button>');
   if (d.can.decide) acts.push('<button class="btn" data-a="no">Reject price</button><button class="btn primary" data-a="yes">Approve price</button>');
   if (d.can.invoice) acts.push('<button class="btn primary" data-a="invoice">Issue invoice</button>');
-  if (dsIsMgr() && ['REJECTED', 'CANCELLED'].includes(d.status)) acts.push(`<a class="btn" href="#/direct-sales/new?from=${d.id}">Record again</a>`);
+  if (dsIsMgr() && ['REJECTED', 'CANCELLED'].includes(d.status)) acts.push(d.from_lead_id ? `<a class="btn" href="#/company-sales/${d.from_lead_id}">Open the quote</a>` : `<a class="btn" href="#/direct-sales/new?from=${d.id}">Record again</a>`);
   if (d.invoice_id && books) acts.push(`<a class="btn" href="#/cust-invoices/${d.invoice_id}">Open invoice</a>`);
   if (d.status === 'INVOICED') acts.push('<button class="btn" data-print>Print / PDF</button>');
   const NOTE = { PRICE_APPROVAL: ['warn', 'Waiting for the CFO to approve the price. Do not hand over the goods yet.'], READY: ['warn', 'Waiting for accounts to issue the invoice. Do not hand over the goods yet.'], INVOICED: ['ok', 'Invoiced and taken out of stock. The goods can be handed over.'],

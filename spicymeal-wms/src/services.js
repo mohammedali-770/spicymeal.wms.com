@@ -61,9 +61,17 @@ function money(v, field = 'price') {
 }
 
 // ───── change log (append-only) ─────
+let heard = null;
+/** Runs fn (not async) and gives the numbers of the change log lines written while it ran, by this server only. */
+function hearAudit(fn) {
+  const before = heard, mine = heard = [];
+  try { fn(); } finally { heard = before; }
+  return mine;
+}
 function audit(db, user, action, entity, entityId, summary, details) {
-  db.prepare('INSERT INTO audit_log (at, user_id, action, entity, entity_id, summary, details) VALUES (?,?,?,?,?,?,?)')
+  const r = db.prepare('INSERT INTO audit_log (at, user_id, action, entity, entity_id, summary, details) VALUES (?,?,?,?,?,?,?)')
     .run(now(), user?.id ?? null, action, entity, entityId ?? null, String(summary).slice(0, 500), details === undefined ? null : JSON.stringify(details));
+  if (heard) heard.push(Number(r.lastInsertRowid));
 }
 
 // ───── month-end lock: no quantity / stock / price changes dated in a locked month ─────
@@ -1186,11 +1194,16 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
     const dups = inv ? db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 10').all(s.id, inv) : sameDelivery(db, s.id, whOf(user), date, { clean, prices, expiry });
     const old = inv ? require('./supplierload').openingWith(db, s.id, inv) : null; // or it is on the list of what was owed when the books started
     if (old) dups.push({ opening: true, invoice_no: old.invoice_no, received_date: old.invoice_date });
+    // or the same number is under another supplier with the same VAT number (one company on the list twice): a warning, the reason lets it through
+    if (inv) for (const sib of require('./supplierowed').siblings(db, s.id)) {
+      for (const d of db.prepare('SELECT id, received_date, invoice_no FROM supplier_receipts WHERE cancelled_at IS NULL AND supplier_id=? AND TRIM(invoice_no)=? COLLATE NOCASE ORDER BY id LIMIT 10').all(sib.id, inv)) dups.push({ ...d, other: sib.supplier_name });
+    }
     if (dups.length) {
       dupReason = override_reason ? String(override_reason).trim().slice(0, 300) || null : null;
       if (!dupReason) {
-        throw new AppError(409, inv ? 'This invoice number is already recorded for this supplier' : 'The same goods from this supplier are already recorded for this day', {
-          duplicate: true, duplicates: dups.map((d) => ({ what: d.opening ? `Supplier Opening Balances · ${sname}` : `Receipt #${d.id} · ${sname}`, detail: `${d.invoice_no || '—'} · ${d.received_date}` })) });
+        const onlyOther = dups.every((d) => d.other);
+        throw new AppError(409, onlyOther ? 'This invoice number is already recorded under another supplier with the same VAT number' : inv ? 'This invoice number is already recorded for this supplier' : 'The same goods from this supplier are already recorded for this day', {
+          duplicate: true, duplicates: dups.map((d) => ({ what: d.opening ? `Supplier Opening Balances · ${sname}` : `Receipt #${d.id} · ${d.other || sname}`, detail: `${d.invoice_no || '—'} · ${d.received_date}` })) });
       }
     }
     const rid = Number(db.prepare('INSERT INTO supplier_receipts (supplier_id, received_date, received_by, created_at, notes, warehouse_id, invoice_no) VALUES (?,?,?,?,?,?,?)')
@@ -1214,7 +1227,7 @@ function supplierReceipt(db, user, { supplier_id, supplier_name, date, lines, no
 function listReceipts(db, user, { from, to } = {}) {
   const f = from ? reqDate(from, 'from') : '0000-01-01';
   const t = to ? reqDate(to, 'to') : '9999-12-31';
-  const rows = db.prepare(`SELECT r.id, r.received_date, r.created_at, r.notes, r.invoice_no, r.cancelled_at, r.cancel_reason, s.supplier_name, u.name AS received_by_name
+  const rows = db.prepare(`SELECT r.id, r.received_date, r.created_at, r.notes, r.invoice_no, r.no_po_reason, r.cancelled_at, r.cancel_reason, s.supplier_name, u.name AS received_by_name
     FROM supplier_receipts r JOIN suppliers s ON s.id=r.supplier_id JOIN users u ON u.id=r.received_by
     WHERE r.warehouse_id=? AND r.received_date BETWEEN ? AND ? ORDER BY r.received_date DESC, r.id DESC LIMIT 200`).all(whOf(user), f, t);
   const lines = db.prepare(`SELECT i.item_code, i.item_name, ri.quantity, ri.unit_cost_h FROM supplier_receipt_items ri JOIN items i ON i.id=ri.item_id
@@ -1590,7 +1603,7 @@ function driverProfile(db, user, driverId, range = {}) {
 }
 
 module.exports = {
-  money, grams, audit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
+  money, grams, audit, hearAudit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
