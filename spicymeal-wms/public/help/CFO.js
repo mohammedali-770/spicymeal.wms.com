@@ -48,6 +48,76 @@ H("inbox/:id", "*", {
     ["A request with a due date sends a daily reminder from that date.","الطلب الذي له موعد يرسل تذكيرًا يوميًا ابتداءً من موعده."]
   ],
 });
+H("handbook", "*", {
+  title: ["Staff Handbook","دليل الموظف"],
+  what: ["The company’s own rules and ways of working, in English and Arabic. How to use this system is in Help.","أنظمة الشركة وطرق العمل فيها، بالعربية والإنجليزية. أما طريقة استخدام هذا النظام فتجدها في المساعدة."],
+  steps: [
+    ["Press a page to read it. Pages are listed by topic; **New** and **Updated** mark the ones from the last 14 days.","اضغط على صفحة لقراءتها. الصفحات مرتبة حسب الموضوع؛ و**جديدة** و**محدّثة** لصفحات آخر 14 يومًا."],
+    ["Type a word in **Search the handbook** and press **Search**. It looks in both languages.","اكتب كلمة في **ابحث في الدليل** واضغط **بحث**. ويشمل البحث اللغتين.","#hbf"],
+    ["**Ask the handbook** answers a question from the published pages. It shows once questions are switched on and a page is published.","**اسأل الدليل** يجيب عن سؤالك من الصفحات المنشورة. ويظهر عندما تُفعَّل أسئلة الدليل وتوجد صفحة منشورة."],
+    ["Managers press **New page** to write one. **Being written** lists drafts, pages waiting to be published and pages sent back.","يضغط المديرون **صفحة جديدة** لكتابة صفحة. و**قيد الكتابة** تعرض المسودات والصفحات بانتظار النشر والصفحات التي أُرجعت."]
+  ],
+  tips: [
+    ["Staff see only published pages. The administrator publishes.","لا يرى الموظفون إلا الصفحات المنشورة. والنشر لمدير النظام."],
+    ["No page on your topic? Tell HR or the administrator, who can write it.","لا توجد صفحة عن موضوعك؟ أخبر الموارد البشرية أو مدير النظام لكتابتها."]
+  ],
+});
+H("handbook/:id", "*", {
+  title: ["Handbook page","صفحة في الدليل"],
+  what: ["One page of the staff handbook, as it was last published.","صفحة واحدة من دليل الموظف كما نُشرت آخر مرة."],
+  steps: [
+    ["The button at the top shows the page in the other language.","الزر في الأعلى يعرض الصفحة باللغة الأخرى."],
+    ["Managers press **Change this page** (or **Open the draft**) to write a new text. Staff keep seeing this one until the new one is published.","يضغط المديرون **عدّل هذه الصفحة** (أو **فتح المسودة**) لكتابة نص جديد. ويبقى هذا النص ظاهرًا للموظفين إلى أن يُنشر الجديد."],
+    ["**Versions** (managers) keeps every published text: who wrote it, who published it and what changed. **Read the text** opens an earlier one.","**الإصدارات** (للمديرين) تحفظ كل نص نُشر: من كتبه ومن نشره وما الذي تغيّر. و**قراءة النص** تفتح إصدارًا سابقًا."],
+    ["The administrator can press **Take out of the handbook**, and **Put back in the handbook** later.","يستطيع مدير النظام الضغط على **سحبها من الدليل**، ثم **إعادتها إلى الدليل** لاحقًا.","#hb-out"]
+  ],
+  tips: [
+    ["A page that is taken out keeps its text and versions; only managers still see it.","الصفحة المسحوبة يبقى نصها وإصداراتها؛ ولا يراها بعد ذلك إلا المديرون."]
+  ],
+});
+H("handbook/new", "ADMIN CFO HR_MANAGER WAREHOUSE_MANAGER MAINT_SUPERVISOR MARKETING GR_OFFICER", {
+  title: ["Writing a handbook page","كتابة صفحة في الدليل"],
+  what: ["The topic, the title and the text of a page in English and Arabic, before staff see it.","موضوع الصفحة وعنوانها ونصها بالإنجليزية والعربية قبل أن يراها الموظفون."],
+  steps: [
+    ["Choose the **Topic**, then write the title and the text in both languages.","اختر **الموضوع**، ثم اكتب العنوان والنص باللغتين.","#hb-f"],
+    ["Start a line with # for a heading, - for a point, or 1. for a numbered step, each followed by a space.","ابدأ السطر بـ # للعنوان الفرعي، أو - للنقطة، أو 1. للخطوة المرقمة، وبعد كل منها مسافة."],
+    ["**Preview** shows both languages as staff will read them.","**معاينة** تعرض اللغتين كما سيقرؤهما الموظفون.","#hb-look"],
+    ["**Save as a draft** keeps it for later. **Send to be published** sends it to the administrator.","**حفظ كمسودة** يحفظها لوقت لاحق. و**إرسال للنشر** يرسلها إلى مدير النظام."],
+    ["The administrator presses **Publish**, or **Send back** with what should change.","يضغط مدير النظام **نشر**، أو **إرجاع** مع بيان ما يجب تغييره."]
+  ],
+  tips: [
+    ["Do not write passwords, salaries or anyone’s private details: every employee reads the handbook.","لا تكتب كلمات مرور أو رواتب أو بيانات خاصة بأي شخص: كل موظف يقرأ الدليل."],
+    ["Saving a waiting page as a draft takes it back from the administrator.","حفظ صفحة تنتظر النشر كمسودة يسحبها من مدير النظام."]
+  ],
+});
+H("handbook/edit/:id", "ADMIN CFO HR_MANAGER WAREHOUSE_MANAGER MAINT_SUPERVISOR MARKETING GR_OFFICER", {
+  title: ["Writing a handbook page","كتابة صفحة في الدليل"],
+  what: ["The topic, the title and the text of a page in English and Arabic, before staff see it.","موضوع الصفحة وعنوانها ونصها بالإنجليزية والعربية قبل أن يراها الموظفون."],
+  steps: [
+    ["Choose the **Topic**, then write the title and the text in both languages.","اختر **الموضوع**، ثم اكتب العنوان والنص باللغتين.","#hb-f"],
+    ["Start a line with # for a heading, - for a point, or 1. for a numbered step, each followed by a space.","ابدأ السطر بـ # للعنوان الفرعي، أو - للنقطة، أو 1. للخطوة المرقمة، وبعد كل منها مسافة."],
+    ["**Preview** shows both languages as staff will read them.","**معاينة** تعرض اللغتين كما سيقرؤهما الموظفون.","#hb-look"],
+    ["**Save as a draft** keeps it for later. **Send to be published** sends it to the administrator.","**حفظ كمسودة** يحفظها لوقت لاحق. و**إرسال للنشر** يرسلها إلى مدير النظام."],
+    ["The administrator presses **Publish**, or **Send back** with what should change.","يضغط مدير النظام **نشر**، أو **إرجاع** مع بيان ما يجب تغييره."]
+  ],
+  tips: [
+    ["Do not write passwords, salaries or anyone’s private details: every employee reads the handbook.","لا تكتب كلمات مرور أو رواتب أو بيانات خاصة بأي شخص: كل موظف يقرأ الدليل."],
+    ["Saving a waiting page as a draft takes it back from the administrator.","حفظ صفحة تنتظر النشر كمسودة يسحبها من مدير النظام."]
+  ],
+});
+H("handbook/ask", "*", {
+  title: ["Ask the handbook","اسأل الدليل"],
+  what: ["Ask in your own words; the answer comes only from the published handbook pages.","اسأل بكلماتك؛ والإجابة من صفحات الدليل المنشورة فقط."],
+  steps: [
+    ["Type a question in English or Arabic and press **Ask**, or tap one of the suggestions.","اكتب سؤالك بالعربية أو الإنجليزية واضغط **اسأل**، أو اضغط أحد الاقتراحات."],
+    ["Under the answer, **From:** names the pages it came from. Open the page before you act on the answer.","تحت الإجابة، **من:** تذكر الصفحات التي جاءت منها. افتح الصفحة قبل أن تعمل بالإجابة."],
+    ["**New conversation** clears the screen and starts again.","**محادثة جديدة** تمسح الشاشة وتبدأ من جديد."]
+  ],
+  tips: [
+    ["When the pages do not answer your question it says so. Ask your manager.","إذا لم تجب الصفحات عن سؤالك فسيخبرك بذلك. اسأل مديرك."],
+    ["Each person can ask 30 questions a day.","لكل شخص 30 سؤالًا في اليوم."]
+  ],
+});
 H("calendar", "*", {
   title: ["Calendar","التقويم"],
   what: ["Your entries, entries shared with you, company dates, and requests with a due date.","إدخالاتك، وما يُشارَك معك، ومواعيد الشركة، والطلبات التي لها موعد."],
@@ -149,14 +219,16 @@ H("losses", "ACCOUNTANT CFO ADMIN", {
 });
 H("branch-stock", "FACTORY WAREHOUSE_MANAGER ACCOUNTANT CFO ADMIN", {
   title: ["Branch Stock","مخزون الفروع"],
-  what: ["What branches waste, use and pass to each other, from what they record. Read-only.","ما تهدره الفروع وتستهلكه وتتبادله، بحسب ما تسجّله. للاطلاع فقط."],
+  what: ["What branches waste, use and pass to each other, from what they record. The administrator and the CFO approve every move of stock between branches here.","ما تهدره الفروع وتستهلكه وتتبادله، بحسب ما تسجّله. ومن هنا يوافق مدير النظام والمدير المالي على كل نقل مخزون بين الفروع."],
   steps: [
     ["On **Branch waste**, choose **From** and **To** and tap **Show**; the total value appears beside it.","في **هدر الفروع** اختر **من** و**إلى** واضغط **عرض**؛ يظهر إجمالي القيمة بجانبها.","#wf"],
     ["Read the waste **By branch**, **By reason** and **By item**; **Every entry** shows each line with its photos.","اقرأ الهدر **حسب الفرع** و**حسب السبب** و**حسب الصنف**؛ و**كل القيود** تعرض كل بند مع صوره."],
     ["On **Branch usage**, choose the branch and tap **Show** to see what it used between its last two stock counts.","في **استهلاك الفروع** اختر الفرع واضغط **عرض** لترى ما استهلكه بين آخر جردين.","#uf"],
     ["Compare **Used** with **Expected from sales** (portions sold × the menu recipes). **Difference** in red means more was used than the sales explain; the note under the table says how many portions sold have no recipe yet.","قارن **المستخدم** مع **المتوقع من المبيعات** (الحصص المباعة × وصفات القائمة). **الفرق** بالأحمر يعني استهلاكًا أكثر مما تفسره المبيعات، والملاحظة أسفل الجدول تذكر عدد الحصص المباعة التي ليس لها وصفة بعد."],
     ["For an earlier period, choose a count in **Up to the count of**.","لفترة سابقة اختر جردًا من **حتى جرد يوم**."],
-    ["On **Transfers**, see stock sent between branches and whether it was received, refused or cancelled.","في **التحويلات** ترى المخزون المرسل بين الفروع وهل استُلم أو رُفض أو أُلغي."]
+    ["On **Transfers**, requests **Waiting for approval** come first: **Approve** (choose the sending branch when the branch only asked for stock, and lower a quantity if needed) or **Refuse** with a reason.","في **التحويلات** تأتي الطلبات **بانتظار الموافقة** أولًا: **موافقة** (اختر الفرع المرسل عندما يطلب الفرع مخزونًا فقط، وخفّض الكمية عند الحاجة) أو **رفض** مع السبب."],
+    ["Beside each branch you see the most it can have of the item, from its last count and what came in and went out since.","بجانب كل فرع ترى أقصى ما يمكن أن يكون لديه من الصنف، بحسب آخر جرد وما دخل وخرج منذ ذلك."],
+    ["Below, every transfer shows what was sent, what arrived, what came back and what was lost. A loss is booked to the sending branch.","في الأسفل يعرض كل تحويل ما أُرسل وما وصل وما رجع وما فُقد. ويُقيَّد المفقود على الفرع المرسل."]
   ],
   tips: [
     ["Usage needs two saved counts and covers only items counted both times. A negative figure usually means a wrong count or receipt.","الاستهلاك يحتاج جردين محفوظين ويشمل فقط الأصناف المجرودة في المرتين. والرقم السالب يعني غالبًا خطأ في الجرد أو الاستلام."],
@@ -423,11 +495,12 @@ H("statement-check", "ACCOUNTANT CFO", {
 });
 H("periods", "CFO", {
   title: ["Month-End","إقفال الشهر"],
-  what: ["See which months are closed and what is still open. Only the accountant closes or reopens a month.","اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب وحده يقفل الشهر أو يعيد فتحه."],
+  what: ["See which months are closed and what is still open. The accountant closes a month; reopening one needs your approval.","اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب يقفل الشهر، وإعادة فتحه تحتاج موافقتك."],
   steps: [
     ["Look at the last 12 months and whether each is closed.","راجع آخر 12 شهرًا وهل كل منها مُقفل."],
     ["Read the **Before closing** warnings, or **All clear**.","اقرأ تنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**."],
-    ["Ask the accountant to clear open items before the month is closed.","اطلب من المحاسب إنهاء البنود المفتوحة قبل إقفال الشهر."]
+    ["Ask the accountant to clear open items before the month is closed.","اطلب من المحاسب إنهاء البنود المفتوحة قبل إقفال الشهر."],
+    ["When the accountant asks to reopen a month, read the reason and press **Reopen the month** or **Refuse** (with a reason).","عندما يطلب المحاسب إعادة فتح شهر، اقرأ السبب واضغط **إعادة فتح الشهر** أو **رفض** (مع ذكر السبب)."]
   ],
   tips: [
     ["A closed month blocks orders, receipts, counts, production, prices and costs dated in it.","الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه."]
@@ -856,6 +929,22 @@ H("supplier-accounts/:id", "ACCOUNTANT CFO ADMIN", {
   ],
   tips: [
     ["A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.","يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد."]
+  ],
+});
+H("delivery-drivers", "CFO", {
+  title: ["Delivery Drivers (LazyWait)","سائقو التوصيل (LazyWait)"],
+  what: ["Orders of the restaurants’ own delivery drivers, by branch and by the name typed on the till, and what the drivers earn for them.","طلبات سائقي التوصيل التابعين للمطاعم، حسب الفرع وحسب الاسم المكتوب على جهاز البيع، وما يكسبونه عنها."],
+  steps: [
+    ["**Daily overview** and **Hourly tracking** show one day; **Driver performance** and **Branches and months** show the days you choose.","**الملخص اليومي** و**المتابعة بالساعة** تعرضان يومًا واحدًا؛ و**أداء السائقين** و**الفروع والأشهر** تعرضان الأيام التي تختارها."],
+    ["**Driver pay**: choose the month and press **Show**.","**أجر السائقين**: اختر الشهر واضغط **عرض**."],
+    ["Under **Names not set up**, say who each name is: **New driver** with the rate for each delivery, **Already on the list** for a second name of the same person, or **Not paid here**.","تحت **أسماء غير معرّفة** حدّد صاحب كل اسم: **سائق جديد** مع أجر التوصيلة، أو **موجود في القائمة** لاسم ثانٍ للشخص نفسه، أو **لا يُدفع له هنا**."],
+    ["Choose the employee if the driver has a salary with us: their driver pay is then added to the salary.","اختر الموظف إذا كان للسائق راتب لدينا: يُضاف أجر توصيله عندئذ إلى راتبه."],
+    ["**Change** changes the rate; **Add or take off** adds or takes an amount for this month, with a reason.","**تغيير** يعدّل الأجر؛ و**إضافة أو خصم** يضيف مبلغًا لهذا الشهر أو يخصمه مع السبب."],
+    ["When the month is over, press **Approve**. Employees’ pay goes into the next payroll HR prepares; everyone else’s becomes one due payment.","بعد انتهاء الشهر اضغط **موافقة**. يدخل أجر الموظفين في مسير الرواتب القادم الذي تعدّه الموارد البشرية، ويصبح أجر الباقين دفعة مستحقة واحدة."]
+  ],
+  tips: [
+    ["Approving does not pay anybody: the payroll and the due payment are still approved and paid the usual way.","الموافقة لا تدفع لأحد: يُعتمد مسير الرواتب والدفعة المستحقة ويُدفعان بالطريقة المعتادة."],
+    ["**Open again** works until money is paid or the payroll has left HR.","يعمل **إعادة فتح** ما لم يُدفع شيء ولم يخرج مسير الرواتب من الموارد البشرية."]
   ],
 });
 H("maintenance/:id", "CFO", {
@@ -1309,6 +1398,22 @@ H("till-watch", "CFO ADMIN", {
     ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
   ],
 });
+H("report-mail", "CFO ADMIN", {
+  title: ["Scheduled Reports","التقارير المجدولة"],
+  what: ["The ERP emails a report by itself, as an Excel file, every day, week or month to the people you choose. Each person gets their own email.","يرسل النظام التقرير تلقائيًا بالبريد كملف Excel كل يوم أو أسبوع أو شهر إلى من تختارهم. ويصل إلى كل شخص بريد خاص به."],
+  steps: [
+    ["Once only: the administrator opens the **Email addresses** tab and chooses the shared mailbox the reports are sent from.","مرة واحدة فقط: يفتح مدير النظام تبويب **عناوين البريد** ويختار صندوق البريد المشترك الذي تُرسل منه التقارير.","#rm-box"],
+    ["In the same tab, check that each person has an email address. The ERP uses the person’s own mailbox in **Email**; the administrator can type another address.","في التبويب نفسه تأكد أن لكل شخص عنوان بريد. يستخدم النظام صندوق الشخص الخاص في **البريد الإلكتروني**، ويمكن لمدير النظام كتابة عنوان آخر."],
+    ["In **Email schedules** press **Add a schedule**. Choose the report, the days in it, how often and at what hour it is sent, its language, and who gets it.","في تبويب **مواعيد الإرسال** اضغط **إضافة موعد إرسال**. اختر التقرير وأيامه وكم مرة وفي أي ساعة يُرسل ولغته ومن يصل إليه.","#rm-add"],
+    ["Press **Send it to me now** on a schedule to see the email yourself before the others get it.","اضغط **أرسله إليّ الآن** على أي موعد لترى الرسالة بنفسك قبل أن تصل إلى الآخرين."],
+    ["**Sent** shows the scheduled emails, whether each went out, and if not, why.","يعرض تبويب **تم الإرسال** الرسائل المجدولة وهل أُرسلت كل منها، وإن لم تُرسل فلماذا."]
+  ],
+  tips: [
+    ["Only people who may open a report in the ERP can get it by email. The ERP checks this again just before every email.","لا يصل التقرير بالبريد إلا إلى من يُسمح له بفتحه في النظام. ويتأكد النظام من ذلك من جديد قبل كل إرسال."],
+    ["**Pause** stops a schedule until you start it again. What was due in between is not sent later.","زر **إيقاف مؤقت** يوقف الموعد حتى تستأنفه. وما يفوت خلال الإيقاف لا يُرسل لاحقًا."],
+    ["On the website, the reports that can be emailed have a **Schedule by email** button on their own page.","في الموقع، التقارير التي يمكن إرسالها بالبريد فيها زر **جدولة بالبريد** في صفحتها."]
+  ],
+});
 H("customers", "MARKETING ADMIN CFO", {
   title: ["Customers & Campaigns","العملاء والحملات"],
   what: ["One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels.","ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات."],
@@ -1324,6 +1429,44 @@ H("customers", "MARKETING ADMIN CFO", {
   ],
   tips: [
     ["Numbers are masked. Only the administrator and marketing can show one, and every time is logged.","الأرقام مخفية جزئيًا. فقط المدير والتسويق يمكنهم إظهار رقم، وكل مرة تُسجَّل."]
+  ],
+});
+H("company-sales", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN", {
+  title: ["Company Sales","مبيعات الشركات"],
+  what: ["Companies that may order meals or goods from us, from the first contact to the invoice. Each one has a person who follows up and a next day to do it.","الشركات التي قد تطلب منا وجبات أو بضاعة، من أول تواصل حتى الفاتورة. لكل شركة شخص يتابعها ويوم محدد للمتابعة القادمة."],
+  steps: [
+    ["Press **New lead** and write the company, what it needs and the day to follow up.","اضغط **فرصة جديدة** واكتب الشركة وما تحتاجه ويوم المتابعة.","#cb-new"],
+    ["Start with **To follow up today or late**. The person who follows up gets a message on that day.","ابدأ بـ **للمتابعة اليوم أو متأخرة**. تصل رسالة إلى المسؤول عن المتابعة في ذلك اليوم.",".tiles"],
+    ["Open a company to add a note, make a quote or close it.","افتح الشركة لإضافة ملاحظة أو إعداد عرض سعر أو إغلاقها.","table.t"]
+  ],
+  tips: [
+    ["The amount is the last quote, or the expected value while there is no quote. It is before VAT.","المبلغ هو آخر عرض سعر، أو القيمة المتوقعة ما دام لا يوجد عرض. وهو قبل الضريبة."]
+  ],
+});
+H("company-sales/:id", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN ACCOUNTANT", {
+  title: ["One company","شركة واحدة"],
+  what: ["What the company needs, its quote, and everything said with it so far.","ما تحتاجه الشركة، وعرض السعر، وكل ما قيل معها حتى الآن."],
+  steps: [
+    ["The line at the top says when to follow up and what to do.","السطر في الأعلى يخبرك متى تتابع وماذا تفعل."],
+    ["After each call or visit press **Add a note** and set the next day.","بعد كل مكالمة أو زيارة اضغط **إضافة ملاحظة** وحدّد اليوم القادم."],
+    ["The box **The quote** says what comes next: the CFO's approval, giving it to the company, the answer, the customer, the invoice.","مربع **عرض السعر** يخبرك بالخطوة التالية: موافقة المدير المالي، ثم تقديمه للشركة، ثم ردها، ثم العميل، ثم الفاتورة."],
+    ["When the company says yes press **The company accepted**. Pressed by mistake? **Take back the answer** puts the quote back with the company, until it is invoiced or recorded as a sale.","عندما توافق الشركة اضغط **قبلت الشركة**. ضغطتها بالخطأ؟ يعيد **التراجع عن رد الشركة** العرض إلى الشركة، ما لم تصدر فاتورته أو يُسجَّل بيعًا."]
+  ],
+  tips: [
+    ["A company that said no is closed with **Close as lost** and a reason. It can be opened again.","الشركة التي رفضت تُغلق بـ **إغلاق كخاسرة** مع ذكر السبب، ويمكن فتحها من جديد."]
+  ],
+});
+H("company-sales/:id/quote", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN", {
+  title: ["A quote","عرض سعر"],
+  what: ["The meals or goods we offer the company, with prices before VAT.","الوجبات أو البضاعة التي نعرضها على الشركة، بأسعار قبل الضريبة."],
+  steps: [
+    ["Choose **Cooked meals** or **Goods from the warehouse or factory**.","اختر **وجبات مطبوخة** أو **بضاعة من المستودع أو المصنع**.",".seg"],
+    ["Pick each line and its quantity. An empty price means the list price.","اختر كل بند وكميته. السعر الفارغ يعني سعر القائمة.","#cq-lines"],
+    ["With another price, or something that is not on the menu, say why. The CFO approves the quote before the company gets it.","إذا كان السعر مختلفًا أو كان البند خارج قائمة الطعام فاذكر السبب. يوافق المدير المالي على العرض قبل تقديمه للشركة."],
+    ["Press **Save quote**, then print it or save it as a PDF.","اضغط **حفظ عرض السعر** ثم اطبعه أو احفظه كملف PDF.","#cq-save"]
+  ],
+  tips: [
+    ["A new quote takes the place of the last one. The earlier quotes stay under **Earlier quotes**.","العرض الجديد يحل محل السابق، وتبقى العروض القديمة تحت **عروض الأسعار السابقة**."]
   ],
 });
 H("gr/fees", "GR_OFFICER ADMIN ACCOUNTANT CFO", {
@@ -1516,12 +1659,24 @@ H("me/requests", "*", {
   ],
   tips: [],
 });
+H("calls", "CFO", {
+  title: ["Call Centre","مركز الاتصال"],
+  what: ["How calls are answered and what the phone sells, without customer names or numbers.","كيف يُرد على المكالمات وكم يبيع الهاتف، بدون أسماء العملاء أو أرقامهم."],
+  steps: [
+    ["Choose the days with **From** and **To**.","اختر الأيام من **من** و**إلى**."],
+    ["**By person** and **By branch** compare the call centre’s people and the branches.","**حسب الشخص** و**حسب الفرع** يقارنان موظفي مركز الاتصال والفروع."]
+  ],
+  tips: [
+    ["The values are what customers ordered. The sale itself is counted on the till, never twice.","القيم هي ما طلبه العملاء. أما المبيعات فتُحسب في نقطة البيع، ولا تُحسب مرتين."]
+  ],
+});
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
   what: ["Your starting screen: a search box, your favourite and recent screens, and one card for each application you can open.","شاشة البداية: مربع بحث، وشاشاتك المفضلة والأخيرة، وبطاقة لكل تطبيق يمكنك فتحه."],
   steps: [
     ["At the top you see your name and today’s date (Gregorian and Hijri).","في الأعلى ترى اسمك وتاريخ اليوم (ميلادي وهجري).",".lx-hero"],
     ["Type in **Search applications and screens** to find an application or any screen of yours by name. Press Enter to open the first result. On a keyboard, **/** puts you in the box.","اكتب في **ابحث في التطبيقات والشاشات** لتجد تطبيقًا أو أي شاشة من شاشاتك بالاسم. اضغط Enter لفتح أول نتيجة. وعلى لوحة المفاتيح، **/** ينقلك إلى المربع.","#lx-q"],
+    ["Administrator and CFO: **Fix First** lists what needs action, the most urgent first. **Act now** is already late or broken, **Waiting for you** waits for a decision or happened yesterday, and **Coming up** falls due soon. Tap a line to open the screen where the work is done; the line goes away when it is done there, and yesterday’s missed checklists stay until the next day. A till closing that nobody reviewed is listed for 14 days. **Show all** opens the lines after the first five.","لمدير النظام والمدير المالي: **ابدأ بهذا** تعرض ما يحتاج إجراءً، والأكثر إلحاحًا أولًا. **عاجل الآن** أمر متأخر أو متعطل، و**بانتظارك** أمر ينتظر قرارًا أو حدث أمس، و**القادم** أمر يستحق قريبًا. اضغط أي سطر لفتح الشاشة التي يُنجز فيها العمل، ويختفي السطر عند إنجازه هناك، وتبقى قوائم التحقق الفائتة أمس حتى اليوم التالي. ويبقى إغلاق جهاز البيع الذي لم يراجعه أحد 14 يومًا. و**عرض الكل** يفتح ما بعد الأسطر الخمسة الأولى.","#lx-ff"],
     ["Under **Applications**, each card is one part of the system (for example **Inventory** or **Payments**). Tap a card to open it. You only see the applications your account is allowed to use.","تحت **التطبيقات**، كل بطاقة هي جزء من النظام (مثل **المخزون** أو **المدفوعات**). اضغط البطاقة لفتحها. وترى فقط التطبيقات المسموح بها لحسابك.",".lx-grid"],
     ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance) has sections: the button at the start of the row changes section.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية) له أقسام: الزر في أول الصف يغيّر القسم.","#nav"],
     ["The name of the open application in the top bar is a menu: use it to change to another application, or choose **All applications** to come back here. The logo also brings you back here.","اسم التطبيق المفتوح في الشريط العلوي قائمة: استخدمها للانتقال إلى تطبيق آخر، أو اختر **كل التطبيقات** للعودة إلى هنا. والشعار يعيدك إلى هنا أيضًا.","#app-btn"],
@@ -1530,7 +1685,7 @@ H("panel", "*", {
     ["The round button with your initials opens your account: password, notifications, the manual, language and **Sign out**.","الزر الدائري الذي يحمل الأحرف الأولى من اسمك يفتح حسابك: كلمة المرور، والإشعارات، والدليل، واللغة، و**تسجيل الخروج**.","#me-btn"]
   ],
   tips: [
-    ["The numbers of your day (what is waiting, today’s totals) are on **Overview**, in **My Day**. This screen stays a way in: it has no numbers of its own.","أرقام يومك (ما ينتظر، ومجاميع اليوم) موجودة في **نظرة عامة** ضمن **يومي**. وهذه الشاشة مدخل فقط: لا تعرض أرقامًا خاصة بها."],
+    ["The numbers of your day (what is waiting, today’s totals) are on **Overview**, in **My Day**. Here you find the way in to each application.","أرقام يومك (ما ينتظر، ومجاميع اليوم) موجودة في **نظرة عامة** ضمن **يومي**. ومن هنا تدخل إلى كل تطبيق."],
     ["On a phone, the logo at the top brings you back here, and the name of the application next to it is the menu of applications.","على الجوال، الشعار في الأعلى يعيدك إلى هنا، واسم التطبيق بجانبه هو قائمة التطبيقات."],
     ["Screens slide in a little: forward when you open something, back when you return. If your device is set to reduce motion, the changes between screens stay still.","تنزلق الشاشات قليلًا: للأمام عندما تفتح شيئًا، وللخلف عندما تعود. إذا كان جهازك مضبوطًا على تقليل الحركة، يبقى الانتقال بين الشاشات بلا حركة."],
     ["In every table: tap a column heading to sort by it (again for the other way, a third time for the first order); on a keyboard, hold Shift and click a second heading to sort by both. Long tables have a **Find in this table** box and are shown in pages.","في كل جدول: اضغط عنوان أي عمود للترتيب حسبه (مرة ثانية للعكس، ومرة ثالثة للترتيب الأصلي)، ومع لوحة المفاتيح اضغط Shift وعنوانًا ثانيًا للترتيب حسب الاثنين. والجداول الطويلة فيها مربع **ابحث في هذا الجدول** وتُعرض على صفحات."],

@@ -105,7 +105,7 @@ test('supplier accounts: one page per supplier — owed, open invoices, requests
   const sup = db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST Meat Co'").get().id;
   let list = SA.listSupplierAccounts(db, acc, {});
   let row = list.rows.find((x) => x.id === sup);
-  assert.equal(row.owed_h, 60000, 'owed at the invoice prices');
+  assert.equal(row.owed_h, 69000, 'owed at the invoice prices plus the VAT booked on the invoice date');
   assert.deepEqual([row.to_check_count, row.ready_count], [2, 0]);
   F.setInvoiceMatched(db, acc, r1.id, { matched: true });
   F.setInvoiceMatched(db, acc, r2.id, { matched: true });

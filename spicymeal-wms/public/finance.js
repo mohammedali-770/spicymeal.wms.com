@@ -40,7 +40,7 @@ const docHead = (c, title, right = '') => `<div class="doc-head">
 function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
   const input = (f) => f.options
     ? `<select class="input" name="${f.name}" ${f.required ? 'required' : ''}>${f.options.map(([v, l]) => opt(v, l, f.value)).join('')}</select>`
-    : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>`
+    : f.type === 'textarea' ? `<textarea class="input" name="${f.name}" rows="2" ${f.required ? 'required' : ''} ${f.attrs || ''}>${esc(f.value ?? '')}</textarea>`
     : `<input class="input" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" ${f.required ? 'required' : ''} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} ${f.attrs || ''}>`;
   return dialog({ title, ok, wide: true, onOpen,
     body: `${note}<div class="form-grid">${fields.map((f) => `<label class="f ${f.full ? 'full' : ''}">${esc(f.label)}${input(f)}</label>`).join('')}</div>`,
@@ -61,8 +61,12 @@ async function FinanceHome(main) {
     <div class="tiles">
       ${cfo ? tile(h.requests_waiting, 'Waiting for your approval', '#/requests?status=SUBMITTED', h.requests_waiting) : ''}
       ${cfo ? tile(h.requests_to_pay, 'Approved — to pay', '#/requests?status=APPROVED', h.requests_to_pay) : ''}
+      ${cfo && h.transfers_waiting ? tile(h.transfers_waiting, 'Stock requests waiting for your approval', '#/branch-stock?tab=transfers', true) : ''}
+      ${cfo && h.reopen_waiting ? tile(h.reopen_waiting, 'Months waiting for you to reopen', '#/periods', true) : ''}
       ${cfo && h.sales_price_waiting ? tile(h.sales_price_waiting, 'Sales waiting for you to approve the price', '#/direct-sales', true) : ''}
       ${!cfo && h.sales_to_invoice ? tile(h.sales_to_invoice, 'Sales ready for their invoice', '#/direct-sales', true) : ''}
+      ${cfo && h.quotes_price_waiting ? tile(h.quotes_price_waiting, 'Quotes waiting for you to approve the price', '#/company-sales?stage=PRICE', true) : ''}
+      ${!cfo && h.quotes_accepted ? tile(h.quotes_accepted, 'Accepted quotes that need accounts', '#/company-sales?stage=ACCOUNTS', true) : ''}
       ${tile(sar(h.overdue_h), 'Overdue to suppliers (SAR)', '#/payables', h.overdue_count)}
       ${tile(sar(h.due_week_h), 'Due in the next 7 days (SAR)', '#/payables')}
       ${h.over_budget ? tile(h.over_budget, 'Budget areas over budget', '#/budgets', true) : ''}
@@ -289,7 +293,7 @@ async function Invoices(main, _p, query) {
       <label class="f">Status<select class="input" name="status">${stOpts.map(([v, l]) => opt(v, l, f.status)).join('')}</select></label>`)}
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Received</th><th>Supplier</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th><th>Request</th></tr></thead>
-      <tbody>${r.receipts.map((x) => `<tr class="click" data-href="#/invoices/${x.id}"><td>${fmtDate(x.received_date)}<div class="muted">#${x.id}</div></td><td><b>${esc(x.supplier_name)}</b><div class="muted">by ${esc(x.received_by_name)}</div></td>
+      <tbody>${r.receipts.map((x) => `<tr class="click" data-href="#/invoices/${x.id}"><td>${fmtDate(x.received_date)}<div class="muted">#${x.id}</div></td><td><b>${esc(x.supplier_name)}</b><div class="muted">by ${esc(x.received_by_name)}</div>${x.no_po_reason ? '<span class="badge b-REORDER">No purchase order</span>' : ''}</td>
         <td>${x.invoice_no ? esc(x.invoice_no) : '<span class="neg">missing</span>'}</td><td>${srcTag(x.source_code, x.source_name)}</td><td>${invBadge(x.state)}</td>
         <td class="num">${x.unpriced ? `<span class="neg">${x.unpriced} line(s) unpriced</span>${x.total_h ? `<div>${sar(x.total_h)}</div>` : ''}` : `<b>${sar(x.total_h)}</b>`}</td>
         <td>${x.request_number ? `<a href="#/requests/${x.request_id}">${esc(x.request_number)}</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No receipts in this period.</td></tr>'}</tbody></table></div></div>
@@ -320,7 +324,7 @@ function poMatchCard(m) {
 
 // one invoice number recorded in more than one place for the same supplier: a warning, never a block
 const USE_KIND = { INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment', ASSET: 'Equipment' };
-const sameNumber = (list, cls = 'note warn') => (list?.length ? `<div class="${cls}"><b>The same invoice number is also recorded here:</b> ${list.map((u) => `<a href="#/${u.href}"><span>${USE_KIND[u.kind]}</span> <span data-noi18n>${fmtDate(u.date)}</span></a>`).join(' · ')}. <span>Check that it is not paid twice.</span></div>` : '');
+const sameNumber = (list, cls = 'note warn') => (list?.length ? `<div class="${cls}"><b>The same invoice number is also recorded here:</b> ${list.map((u) => `<a href="#/${u.href}"><span>${USE_KIND[u.kind]}</span> <span data-noi18n>${fmtDate(u.date)}</span>${u.supplier_name ? ` <span>under</span> <span data-noi18n>${esc(u.supplier_name)}</span> <span>(same VAT number)</span>` : ''}</a>`).join(' · ')}. <span>Check that it is not paid twice.</span></div>` : '');
 async function InvoiceDetail(main, { id }) {
   const r = await GET('/api/finance/invoices/' + id);
   const state_ = r.cancelled_at ? 'CANCELLED' : r.request_status === 'PAID' ? 'PAID' : r.request_status ? 'IN_REQUEST' : r.matched_at ? 'MATCHED' : r.unpriced || !r.invoice_no ? 'INCOMPLETE' : 'TO_CHECK';
@@ -335,6 +339,7 @@ async function InvoiceDetail(main, { id }) {
       ${r.matched_at ? `<div><div class="k">Checked</div><div class="v" style="font-size:14px">${esc(r.matched_by_name)} · ${fmtTime(r.matched_at)}${r.match_note ? `<div class="muted">${esc(r.match_note)}</div>` : ''}</div></div>` : ''}</div>
     ${r.cancelled_at ? `<div class="note bad"><b>This delivery was cancelled.</b> <span>Its stock was taken back and it counts in no report.</span> <span data-noi18n>${esc(r.cancelled_by_name || '')} · ${fmtTime(r.cancelled_at)} · ${esc(r.cancel_reason || '')}</span></div>` : ''}
     ${r.notes ? `<div class="note">Receiving note: ${esc(r.notes)}</div>` : ''}
+    ${r.no_po_reason ? `<div class="note warn"><b>Received without a purchase order.</b> <span>Reason:</span> <span data-noi18n>${esc(r.no_po_reason)}</span></div>` : ''}
     ${sameNumber(r.same_number)}
     ${canFix ? `<div class="card card-b row"><div class="grow"><b>Entered by mistake?</b><div class="muted">Correct a quantity, or cancel the delivery. Stock, the purchase order and the books follow.</div></div>
       <button class="btn" id="ifix">Correct quantities</button><button class="btn danger" id="icancel">Cancel this delivery</button></div>` : ''}
@@ -477,9 +482,10 @@ async function NewRequest(main, _p, query) {
         <td><a href="#/maintenance/${j.id}">${esc(j.number)}</a><div class="muted">${j.done_at ? fmtDate(dayOf(j.done_at)) : ''}</div></td><td>${esc(j.invoice_no || '—')}${dup(j)}</td>
         <td>${esc(j.title)}<div class="muted">${esc(j.location_name)}</div></td><td><a href="#/maintenance/${j.id}">${billBadge(j.bill_state)}</a></td><td class="num"><b>${sar(j.cost_h)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${old.length ? `<div class="card"><div class="card-h"><h2>Owed from before the books started</h2></div><div class="tbl-wrap"><table class="t">
-      <thead><tr><th></th><th>Invoice date</th><th>Invoice no.</th><th>Due date</th><th class="num">Amount with VAT (SAR)</th></tr></thead>
-      <tbody>${old.map((o) => `<tr><td><input type="checkbox" class="pick" data-kind="o" data-due="${o.due_date || ''}" value="${o.id}" data-amt="${o.amount_h}"></td><td>${fmtDate(o.invoice_date)}</td><td data-noi18n>${esc(o.invoice_no)}</td><td>${o.due_date ? fmtDate(o.due_date) : '—'}</td><td class="num"><b>${sar(o.amount_h)}</b></td></tr>`).join('')}</tbody></table></div>
-      <div class="card-b muted">These amounts already include VAT, so no VAT is added to them.</div></div>` : ''}
+      <thead><tr><th></th><th>Invoice date</th><th>Invoice no.</th><th>Due date</th><th class="num">Still to pay (SAR)</th><th class="num">Pay now (SAR)</th></tr></thead>
+      <tbody>${old.map((o) => `<tr><td><input type="checkbox" class="pick" data-kind="o" data-due="${o.due_date || ''}" value="${o.id}" data-amt="${o.left_h}"></td><td>${fmtDate(o.invoice_date)}</td><td data-noi18n>${esc(o.invoice_no)}</td><td>${o.due_date ? fmtDate(o.due_date) : '—'}</td>
+        <td class="num"><b>${sar(o.left_h)}</b>${o.paid_h || o.requested_h ? `<div class="muted">of ${sar(o.amount_h)}</div>` : ''}</td><td class="num"><input class="input num oldamt" style="max-width:140px" inputmode="decimal" value="${sarIn(o.left_h)}" data-max="${o.left_h}" placeholder="0.00"></td></tr>`).join('')}</tbody></table></div>
+      <div class="card-b muted">These amounts already include VAT, so no VAT is added to them. Lower the amount to pay part of an invoice; the rest stays on the list.</div></div>` : ''}
     ${more.assets.length ? `<div class="card"><div class="card-h"><h2>Equipment bought on credit</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th></th><th>Equipment</th><th>Invoice no.</th><th>Bought on</th><th class="num">Amount with VAT (SAR)</th></tr></thead>
       <tbody>${more.assets.map((a) => `<tr><td><input type="checkbox" class="pick" data-kind="a" data-due="${a.due_date || ''}" value="${a.id}" data-amt="${a.amount_h}" ${a.ready ? '' : 'disabled'}></td>
@@ -501,23 +507,25 @@ async function NewRequest(main, _p, query) {
     const picked = $$('.pick:checked', main);
     if (sup.payment_terms_day && !dueTyped) $('#pdue', main).value = picked.map((c) => c.dataset.due).filter(Boolean).sort()[0] || '';
     const add = (list) => list.reduce((a, c) => a + Number(c.dataset.amt), 0);
+    // an old invoice can be paid in part: the amount typed on its line (what is left of it when nothing is typed)
+    for (const c of picked.filter((c) => c.dataset.kind === 'o')) { const inp = c.closest('tr').querySelector('.oldamt'); const v = parseSar(inp.value); inp.classList.toggle('err', Number.isNaN(v) || (v != null && v > Number(inp.dataset.max))); c.dataset.amt = v == null || Number.isNaN(v) ? inp.dataset.max : v; }
     const equip = add(picked.filter((c) => ['a', 'o'].includes(c.dataset.kind))); // has its VAT already
     const returns = picked.some((c) => !['a', 'o'].includes(c.dataset.kind)) ? $$('.ret:checked', main).map((c) => ({ id: Number(c.value), amount: c.closest('tr').querySelector('.retamt').value })) : [];
     const back = returns.reduce((a, x) => a + Math.round((Number(String(x.amount).replace(/,/g, '')) || 0) * 100), 0);
     const goods = add(picked) - equip - back;
     const vat = $('#pvat', main).checked ? Math.round((goods * company.vat_rate_bp) / 10000) : 0, sub = goods + equip;
     $('#ptot', main).innerHTML = `<b>${picked.length}</b> invoice(s)${back ? ` · <span>Goods returned</span> <span data-noi18n>−${sar(back)}</span>` : ''} · Subtotal ${sar(sub)} · VAT ${sar(vat)} · <b>Total SAR ${sar(sub + vat)}</b>`;
-    $('#psend', main).disabled = !picked.length;
-    return { ids: picked.filter((c) => c.dataset.kind === 'r').map((c) => Number(c.value)), jids: picked.filter((c) => c.dataset.kind === 'j').map((c) => Number(c.value)), oids: picked.filter((c) => c.dataset.kind === 'o').map((c) => Number(c.value)), aids: picked.filter((c) => c.dataset.kind === 'a').map((c) => Number(c.value)), returns, total: sub + vat };
+    $('#psend', main).disabled = !picked.length || !!$('.oldamt.err', main);
+    return { opening: picked.filter((c) => c.dataset.kind === 'o').map((c) => ({ id: Number(c.value), amount: c.closest('tr').querySelector('.oldamt').value })), ids: picked.filter((c) => c.dataset.kind === 'r').map((c) => Number(c.value)), jids: picked.filter((c) => c.dataset.kind === 'j').map((c) => Number(c.value)), oids: picked.filter((c) => c.dataset.kind === 'o').map((c) => Number(c.value)), aids: picked.filter((c) => c.dataset.kind === 'a').map((c) => Number(c.value)), returns, total: sub + vat };
   };
   main.addEventListener('change', calc);
-  main.addEventListener('input', (e) => { if (e.target.matches('#pnote, #pdue, .retamt')) state.dirty = true; if (e.target.matches('.retamt')) calc(); }); // a note typed and not sent yet
+  main.addEventListener('input', (e) => { if (e.target.matches('#pnote, #pdue, .retamt, .oldamt')) state.dirty = true; if (e.target.matches('.retamt, .oldamt')) calc(); }); // a note typed and not sent yet
   $('#pall', main).onclick = () => { $$('.pick:not(:disabled)', main).forEach((c) => { c.checked = true; }); calc(); };
   $('#psend', main).onclick = async (e) => {
-    const { ids, jids, oids, aids, returns, total } = calc();
+    const { ids, jids, oids, aids, returns, total, opening } = calc();
     if (!(await modal({ title: `Send ${ids.length + jids.length + oids.length + aids.length} invoice(s) to the CFO?`, body: `${esc(sup.supplier_name)} — <b>SAR ${sar(total)}</b>`, ok: 'Send to CFO' }))) return;
     await busy(e.target, async () => {
-      const pr = await api('POST', '/api/finance/requests', { supplier_id: sup.id, receipt_ids: ids, job_ids: jids, opening_ids: oids, asset_ids: aids, returns, add_vat: $('#pvat', main).checked, due_date: $('#pdue', main).value || null, notes: $('#pnote', main).value });
+      const pr = await api('POST', '/api/finance/requests', { supplier_id: sup.id, receipt_ids: ids, job_ids: jids, opening_ids: oids, opening, asset_ids: aids, returns, add_vat: $('#pvat', main).checked, due_date: $('#pdue', main).value || null, notes: $('#pnote', main).value });
       state.dirty = false; toast(`${pr.number} sent to the CFO`); location.hash = '#/requests/' + pr.id;
     });
   };
@@ -555,7 +563,7 @@ async function RequestDetail(main, { id }) {
       <table class="t compact" style="margin-top:14px"><thead><tr><th>Received</th><th>Supplier invoice</th><th>Reference</th><th>For</th><th class="num">Amount SAR</th></tr></thead><tbody>
         ${p.receipts.map((r) => `<tr><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.invoice_no || '—')}</b></td><td>#${r.id} · ${esc(r.received_by_name)}</td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">${sar(r.amount_h)}</td></tr>`).join('')}
         ${p.jobs.map((j) => `<tr><td>${j.done_at ? fmtDate(dayOf(j.done_at)) : '—'}</td><td><b>${esc(j.invoice_no || '—')}</b></td><td>${isAdm() ? esc(j.number) : `<a href="#/maintenance/${j.id}">${esc(j.number)}</a>`} · maintenance</td><td>${esc(j.location_name)}</td><td class="num">${sar(j.amount_h)}</td></tr>`).join('')}
-        ${p.opening.map((o) => `<tr><td>${fmtDate(o.invoice_date)}</td><td><b data-noi18n>${esc(o.invoice_no)}</b></td><td>Owed from before the books started</td><td class="muted">No delivery in the system</td><td class="num">${sar(o.amount_h)}<div class="muted">with VAT</div></td></tr>`).join('')}
+        ${p.opening.map((o) => `<tr><td>${fmtDate(o.invoice_date)}</td><td><b data-noi18n>${esc(o.invoice_no)}</b></td><td>Owed from before the books started${o.invoice_h && o.amount_h !== o.invoice_h ? ` <span class="muted">(part of ${sar(o.invoice_h)})</span>` : ''}</td><td class="muted">No delivery in the system</td><td class="num">${sar(o.amount_h)}<div class="muted">with VAT</div></td></tr>`).join('')}
         ${p.assets.map((a) => `<tr><td>${fmtDate(a.acquired_date)}</td><td><b>${esc(a.invoice_no || '—')}</b></td><td data-noi18n>${esc(a.code)} · ${esc(a.name)}</td><td>Equipment, VAT included</td><td class="num">${sar(a.amount_h)}</td></tr>`).join('')}
         ${p.returns.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td>Goods returned</td><td><span class="code">${esc(x.item_code)}</span> ${itemCell(x)} × <span data-noi18n>${x.quantity}</span></td><td></td><td class="num neg">−${sar(x.amount_h)}</td></tr>`).join('')}
       </tbody></table>
@@ -650,6 +658,9 @@ async function Yield(main, _p, query) {
 }
 
 // ───────────────────────── month-end ─────────────────────────
+const reopenNote = (q) => (!q ? '' : q.status === 'PENDING'
+  ? `<div class="note warn"><b>Waiting for the CFO to reopen it</b><div data-noi18n>${esc(q.asked_by_name)} · ${fmtTime(q.asked_at)}: ${esc(q.reason)}</div></div>`
+  : `<div class="neg"><b>The CFO refused to reopen it</b><div data-noi18n>${esc(q.decided_by_name)} · ${fmtTime(q.decided_at)}: ${esc(q.decision_note)}</div></div>`);
 async function Periods(main) {
   const list = await GET('/api/finance/periods');
   main.innerHTML = head('Month-End', 'A closed month cannot be changed: no orders, receipts, counts, production, prices or costs dated in it') + `<div class="stack">
@@ -660,8 +671,9 @@ async function Periods(main) {
         return `<tr><td><b>${monthName(p.month)}</b>${p.current ? ' <span class="muted">(current)</span>' : ''}</td>
           <td>${p.locked ? '<span class="badge b-RECEIVED">Closed</span>' : '<span class="badge b-DRAFT">Open</span>'}</td>
           <td>${warn.length ? warn.map((w) => `<div class="neg">${w}</div>`).join('') : '<span class="muted">All clear</span>'}</td>
-          <td class="muted">${p.locked_at ? `Closed by ${esc(p.locked_by_name)} · ${fmtTime(p.locked_at)}` : ''}${p.unlocked_at ? `<div>Reopened by ${esc(p.unlocked_by_name)} · ${fmtTime(p.unlocked_at)}: ${esc(p.unlock_reason)}</div>` : ''}</td>
-          <td>${isAcc() ? (p.locked ? `<button class="btn sm" data-unlock="${p.month}">Reopen</button>` : `<button class="btn sm primary" data-lock="${p.month}" data-warn="${warn.length}">Close month</button>`) : ''}</td></tr>`;
+          <td class="muted">${p.locked_at ? `Closed by ${esc(p.locked_by_name)} · ${fmtTime(p.locked_at)}` : ''}${p.unlocked_at ? `<div>Reopened by ${esc(p.unlocked_by_name)} · ${fmtTime(p.unlocked_at)}: ${esc(p.unlock_reason)}</div>` : ''}${reopenNote(p.reopen)}</td>
+          <td>${isCfo() && p.reopen?.status === 'PENDING' ? `<div class="row"><button class="btn sm primary" data-reopen="${p.reopen.id}" data-month="${p.month}">Reopen the month</button><button class="btn sm" data-refuse="${p.reopen.id}" data-month="${p.month}">Refuse</button></div>`
+            : isAcc() ? (p.locked ? (p.reopen?.status === 'PENDING' ? `<button class="btn sm" data-withdraw="${p.reopen.id}">Withdraw the request</button>` : `<button class="btn sm" data-unlock="${p.month}">Ask to reopen</button>`) : `<button class="btn sm primary" data-lock="${p.month}" data-warn="${warn.length}">Close month</button>`) : ''}</td></tr>`;
       }).join('')}</tbody></table></div></div></div>`;
   main.addEventListener('click', async (e) => {
     const l = e.target.dataset.lock, u = e.target.dataset.unlock;
@@ -669,15 +681,27 @@ async function Periods(main) {
       busy(e.target, async () => { await api('POST', '/api/finance/periods/lock', { month: l }); toast(`${monthName(l)} closed`); router(); });
     }
     if (u) {
-      const why = await modal({ title: `Reopen ${monthName(u)}?`, input: 'Reason (required, kept in the change log)', ok: 'Reopen', okClass: 'danger' });
-      if (why) busy(e.target, async () => { await api('POST', '/api/finance/periods/unlock', { month: u, reason: why }); toast(`${monthName(u)} reopened`); router(); });
+      const why = await modal({ title: `Ask the CFO to reopen ${monthName(u)}?`, body: 'The month stays closed until the CFO approves.', input: 'Reason (required, kept in the change log)', ok: 'Send to the CFO' });
+      if (why) busy(e.target, async () => { await api('POST', '/api/finance/periods/reopen', { month: u, reason: why }); toast('Sent to the CFO'); router(); });
     }
+    const { reopen, refuse, withdraw, month } = e.target.dataset;
+    if (reopen && await modal({ title: `Reopen ${monthName(month)}?`, body: 'Accounts can change what is dated in it until they close it again.', ok: 'Reopen the month', okClass: 'danger' })) {
+      busy(e.target, async () => { await api('POST', `/api/finance/periods/reopen/${reopen}/decide`, { approve: true }); toast(`${monthName(month)} reopened`); router(); });
+    }
+    if (refuse) {
+      const why = await modal({ title: `Refuse to reopen ${monthName(month)}?`, input: 'Reason (required, kept in the change log)', ok: 'Refuse', okClass: 'danger' });
+      if (why) busy(e.target, async () => { await api('POST', `/api/finance/periods/reopen/${refuse}/decide`, { approve: false, note: why }); toast('Refused. The accountant is told why.'); router(); });
+    }
+    if (withdraw) busy(e.target, async () => { await api('POST', `/api/finance/periods/reopen/${withdraw}/withdraw`); toast('Request withdrawn'); router(); });
   });
 }
 
 // ───────────────────────── change log ─────────────────────────
 // What each change log action is called. An action not listed here shows its code in plain words.
 const ACTION_NAME = {
+  REPORT_ADDRESS: 'Email address for reports set', REPORT_MAILBOX: 'Mailbox for scheduled reports chosen', REPORT_SCHEDULE_ADD: 'Scheduled report added', REPORT_SCHEDULE_EDIT: 'Scheduled report changed', REPORT_SCHEDULE_OFF: 'Scheduled report paused',
+  REPORT_SCHEDULE_ON: 'Scheduled report started again', REPORT_SCHEDULE_REMOVE: 'Scheduled report removed', REPORT_SENT_NOW: 'Scheduled report sent to oneself',
+  DRIVER_PAY_ADJUST: 'Driver pay added or taken off', DRIVER_PAY_APPROVED: 'Driver pay approved', DRIVER_PAY_DRIVER: 'Driver and rate saved', DRIVER_PAY_NAME: 'Driver name from the till decided', DRIVER_PAY_REOPENED: 'Driver pay opened again',
   ALLOCATION_RESET: 'Cost-center split reset', ALLOCATION_SET: 'Cost-center split changed', ALLOCATION_TEMPLATE_SET: 'Standing cost-center split changed', AMOUNT_ADJUSTED: 'Amount adjusted',
   ASSET_ADDED: 'Fixed asset added', ASSET_CANCELLED: 'Fixed asset cancelled', ASSET_DISPOSED: 'Fixed asset sold or disposed of', ASSET_UPDATED: 'Fixed asset changed',
   BANK_ACCOUNT_ADDED: 'Bank account added', BANK_ACCOUNT_UPDATED: 'Bank account changed', BANK_LINE_ADDED: 'Bank line added', BANK_LINE_BOOKED: 'Bank line booked',
@@ -692,6 +716,7 @@ const ACTION_NAME = {
   CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
+  B2B_LEAD: 'Company lead saved', B2B_LEAD_LOST: 'Company lead lost', B2B_LEAD_WON: 'Company lead won', B2B_QUOTE: 'Quote made', B2B_QUOTE_APPROVED: 'Quote price approved', B2B_QUOTE_REJECTED: 'Quote price rejected', B2B_QUOTE_SENT: 'Quote given to the company', B2B_QUOTE_INVOICED: 'Quote invoiced',
   SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',
   GL_MAPPING: 'Books account link changed', GL_SETTING: 'Books setting changed', INVOICE_CHANGED: 'Invoice changed', INVOICE_MATCHED: 'Invoice checked', INVOICE_RECORDED: 'Invoice recorded',
@@ -705,9 +730,10 @@ const ACTION_NAME = {
   MAINT_STARTED: 'Maintenance work started', MAINT_UPDATED: 'Maintenance job changed', MENU_RECIPE_CHANGED: 'Menu recipe changed', ORDER_ACCEPTED: 'Order accepted', ORDER_REJECTED: 'Order rejected',
   ORDER_REVISED: 'Accepted order changed', PAYMENT_APPROVED: 'Payment approved', PAYMENT_CANCELLED: 'Payment request withdrawn',
   PAYMENT_OWNER_APPROVED: 'Payment approved by the administrator', PAYMENT_PAID: 'Payment made', PAYMENT_REJECTED: 'Payment returned to accounts', PAYMENT_REQUESTED: 'Payment requested',
-  PERIOD_LOCKED: 'Month closed', PERIOD_UNLOCKED: 'Month reopened', PETTY_BOX_CREATED: 'Petty cash box added', PETTY_BOX_UPDATED: 'Petty cash box changed',
+  PERIOD_LOCKED: 'Month closed', PERIOD_UNLOCKED: 'Month reopened', PERIOD_REOPEN_ASKED: 'CFO asked to reopen a month', PERIOD_REOPEN_REFUSED: 'Reopening a month refused', PERIOD_REOPEN_WITHDRAWN: 'Request to reopen a month withdrawn', RECEIVED_WITHOUT_PO: 'Goods received without a purchase order', PETTY_BOX_CREATED: 'Petty cash box added', PETTY_BOX_UPDATED: 'Petty cash box changed',
   PETTY_CANCELLED: 'Petty cash entry cancelled', PETTY_POSTED: 'Petty cash entry posted', PETTY_RETURNED: 'Petty cash entry returned', PETTY_SENT: 'Petty cash entry sent to accounts',
   PO_APPROVED: 'Purchase order approved', PO_CANCELLED: 'Purchase order cancelled', PO_CLOSED: 'Purchase order closed', PO_PLACED: 'Purchase order raised',
+  PRICE_ON_PURPOSE: 'Price difference marked as on purpose', PRICE_ON_PURPOSE_ENDED: 'Price difference looked at again', PRICE_ITEM_MATCHED: 'Delivery app item matched to the till', PRICE_PLACE_ADDED: 'Delivery app added to the price check', PRICE_PLACE_CHANGED: 'Delivery app changed in the price check', PRICE_LIST_SAVED: 'Delivery app price list saved', PRICE_TYPED: 'Delivery app price typed',
   PO_RECEIVED: 'Purchase order received', PO_REJECTED: 'Purchase order rejected', PO_SENT: 'Purchase order sent to the supplier', PRODUCTION: 'Production recorded',
   RECEIPT_PRICED: 'Delivery prices changed', RECIPE_CHANGED: 'Recipe changed', RECURRING_ADDED: 'Recurring payment added', RECURRING_APPROVED: 'Recurring payment approved',
   RECURRING_CHANGED: 'Recurring payment changed', RECURRING_OFF: 'Recurring payment switched off', RECURRING_ON: 'Recurring payment switched on', REORDER_LEVEL: 'Reorder level changed',
@@ -716,7 +742,8 @@ const ACTION_NAME = {
   TECHNICIAN_ADDED: 'Technician added', TECHNICIAN_UPDATED: 'Technician changed', USER_ADDED: 'User added', USER_CHANGED: 'User changed', USER_PASSWORD_RESET: 'Temporary password issued',
   VIEW_AS_STARTED: 'Started viewing as another user', VIEW_AS_ENDED: 'Stopped viewing as another user',
   VAT_CANCELLED: 'VAT return cancelled', VAT_FILED: 'VAT return filed', VAT_PAID: 'VAT paid', VAT_SETTING: 'VAT return period changed', WHATSAPP_SETTINGS: 'WhatsApp settings changed',
-  WRITE_OFF: 'Write-off',
+  HANDBOOK_SENT: 'Handbook page sent to be published', HANDBOOK_PUBLISHED: 'Handbook page published', HANDBOOK_RETURNED: 'Handbook page sent back', HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
+  HANDBOOK_TAKEN_OUT: 'Handbook page taken out', HANDBOOK_PUT_BACK: 'Handbook page put back', WRITE_OFF: 'Write-off',
 };
 const ACTION_LABEL = (a) => ACTION_NAME[a] || a.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 // Full old → new values kept with a change (e.g. a supplier's IBAN), under the one-line summary.

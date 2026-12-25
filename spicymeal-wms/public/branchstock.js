@@ -186,25 +186,67 @@ async function BranchWaste(main) {
   };
 }
 
+const REQUEST_STATE = { WAITING: ['Waiting for approval', 'SUBMITTED'], APPROVED: ['Approved — to send', 'ACCEPTED'], SENT: ['Sent', 'RECEIVED'], REFUSED: ['Refused', 'REJECTED'], CANCELLED: ['Cancelled', 'REJECTED'] };
+const rqBadge = (s) => `<span class="badge b-${REQUEST_STATE[s][1]}">${REQUEST_STATE[s][0]}</span>`;
+// One line of a transfer: what was sent, and when less arrived, what arrived, came back and was lost
+function trLine(l) {
+  const short = l.received_quantity != null && l.received_quantity < l.quantity;
+  const back = l.lost_quantity == null ? null : l.quantity - l.received_quantity - l.lost_quantity;
+  return `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b>${short ? `<span class="muted"> · <span>arrived</span> ${l.received_quantity}${l.lost_quantity == null ? '' : `, <span>came back</span> ${back}, <span>lost</span> ${l.lost_quantity}`}</span>` : ''}</div>`;
+}
+const rqLine = (l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.approved_quantity ?? l.quantity}</b>${l.approved_quantity != null && l.approved_quantity !== l.quantity ? `<span class="muted"> · <span>asked</span> ${l.quantity}</span>` : ''}</div>`;
+const rqWho = (r) => (r.from_name ? `${esc(r.from_name)} → ${esc(r.to_name)}` : `<span>For</span> ${esc(r.to_name)} · <span class="muted">from any branch</span>`);
+// A table of quantities to type, one per line: { html, read(form) → [{ item_id, [key]: n }] }
+function qtyRows(lines, key, label, most) {
+  return { html: `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">${label}</th></tr></thead><tbody>
+      ${lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}<div class="muted">${most.label} ${most.of(l)}</div></td>
+        <td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" required min="0" max="${most.of(l)}" type="number" value="${most.start(l)}" aria-label="${esc(l.item_name)}"></td></tr>`).join('')}</tbody></table></div>`,
+    read: (form) => lines.map((l) => ({ item_id: l.item_id, [key]: Number(form.elements[`q${l.item_id}`].value) })) };
+}
+// Warns when a branch is about to send more than it can have (its last count plus what came in since, less what went out).
+async function overMost(lines, most, list) {
+  const over = lines.filter((l) => most && most[l.item_id] !== undefined && l.quantity > most[l.item_id]);
+  if (!over.length) return true;
+  const name = (id) => { const it = list.find((i) => i.id === id); return it ? `${it.item_code} ${it.item_name}` : id; };
+  return modal({ title: 'More than the branch has?', ok: 'Send anyway', cancel: 'Go back',
+    body: `<p>By your counts and deliveries, your branch cannot have this much:</p><ul>${over.map((l) => `<li>${esc(name(l.item_id))}: <b>${l.quantity}</b> — <span>at most</span> ${most[l.item_id]}</li>`).join('')}</ul><p class="muted">Check the quantities, or send anyway if your count is out of date.</p>` });
+}
+
 async function BranchTransfers(main) {
-  const [list, rows, branches] = await Promise.all([bothSources(), GET('/api/branch-stock/transfers'), GET('/api/branch-list')]);
+  const [list, rows, reqs, branches, most] = await Promise.all([bothSources(), GET('/api/branch-stock/transfers'), GET('/api/branch-stock/requests'), GET('/api/branch-list'), GET('/api/branch-stock/most')]);
   const me = state.me.branch_id;
   const incoming = rows.filter((t) => t.status === 'SENT' && t.to_branch_id === me);
-  const lineText = (t) => t.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('');
+  const toSettle = rows.filter((t) => t.to_settle && t.from_branch_id === me);
+  const toSend = reqs.filter((r) => r.status === 'APPROVED' && r.from_branch_id === me);
+  const mine = reqs.filter((r) => r.asked_by_branch === me && ['WAITING', 'APPROVED'].includes(r.status));
+  const lineText = (t) => t.lines.map(trLine).join('');
+  const when = (t) => `<div class="muted">${fmtTime(t.created_at)}${t.note ? ' · ' + esc(t.note) : ''}</div>`;
   main.innerHTML = head('Stock & Waste', 'Count what is in the branch, record waste, and move stock between branches') + stockTabs('transfers') + `<div class="stack">
     ${incoming.length ? `<div class="card"><div class="card-h"><h2>Coming to you</h2></div><div class="tbl-wrap"><table class="t"><tbody>
-      ${incoming.map((t) => `<tr><td><b>From ${esc(t.from_name)}</b><div class="muted">${fmtTime(t.created_at)}${t.note ? ' · ' + esc(t.note) : ''}</div></td><td>${lineText(t)}</td>
+      ${incoming.map((t) => `<tr><td><b>From ${esc(t.from_name)}</b>${when(t)}</td><td>${lineText(t)}</td>
         <td style="white-space:nowrap"><button class="btn primary sm" data-tr="${t.id}" data-a="receive">Received</button> <button class="btn sm" data-tr="${t.id}" data-a="refuse">Refuse</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
-    <div class="card"><div class="card-h"><h2>Send stock to another branch</h2></div>${itemPicker(list)}
-      <div class="card-b filters"><label class="f grow">To branch<select class="input" id="tto">${opt('', 'Select branch ▾')}${branches.filter((b) => b.id !== me).map((b) => opt(b.id, b.branch_name)).join('')}</select></label>
-        <label class="f grow">Note<input class="input" id="tnote" placeholder="e.g. Who is carrying it"></label></div>
+    ${toSettle.length ? `<div class="card"><div class="card-h"><h2>Arrived short: what happened to the rest?</h2></div><div class="tbl-wrap"><table class="t"><tbody>
+      ${toSettle.map((t) => `<tr><td><b>To ${esc(t.to_name)}</b>${when(t)}</td><td>${lineText(t)}</td>
+        <td style="white-space:nowrap"><button class="btn primary sm" data-tr="${t.id}" data-a="settle">Came back or lost</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${toSend.length ? `<div class="card"><div class="card-h"><h2>Approved: send it</h2></div><div class="tbl-wrap"><table class="t"><tbody>
+      ${toSend.map((r) => `<tr><td><b>To ${esc(r.to_name)}</b>${when(r)}${r.decide_note ? `<div class="muted">${esc(r.decide_note)}</div>` : ''}</td><td>${r.lines.map(rqLine).join('')}</td>
+        <td style="white-space:nowrap"><button class="btn primary sm" data-rq="${r.id}" data-a="send">Sent</button> ${r.asked_by_branch !== me ? `<button class="btn sm" data-rq="${r.id}" data-a="cannot">Can’t send</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card"><div class="card-h"><h2>Ask to move stock</h2></div>${itemPicker(list)}
+      <div class="card-b"><div class="note">Management approves every move. To send stock, choose the branch; to ask for stock, choose <b>For my branch</b> and management picks who sends it.</div></div>
+      <div class="card-b filters"><label class="f grow">To branch<select class="input" id="tto">${opt('', 'Select branch ▾')}${opt('ASK', 'For my branch (ask for stock)')}${branches.filter((b) => b.id !== me).map((b) => opt(b.id, b.branch_name)).join('')}</select></label>
+        <label class="f grow">Note<input class="input" id="tnote" placeholder="e.g. Who is carrying it, or why you need it"></label></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th style="width:60%">Item</th><th class="num">Quantity</th><th></th></tr></thead><tbody id="tl"></tbody></table></div>
-      <div class="card-b row"><button class="btn" id="tadd">+ Add line</button><span class="grow"></span><button class="btn primary" id="tsend">Send transfer</button></div></div>
+      <div class="card-b row"><button class="btn" id="tadd">+ Add line</button><span class="grow"></span><button class="btn primary" id="tsend">Send for approval</button></div></div>
+    ${mine.length ? `<div class="card"><div class="card-h"><h2>Your requests</h2></div><div class="tbl-wrap"><table class="t"><tbody>
+      ${mine.map((r) => `<tr><td><b>${rqWho(r)}</b>${when(r)}</td><td>${r.lines.map(rqLine).join('')}</td><td>${rqBadge(r.status)}${r.decide_note ? `<div class="muted">${esc(r.decide_note)}</div>` : ''}</td>
+        <td><button class="btn sm" data-rq="${r.id}" data-a="cancel">Cancel</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="card"><div class="card-h"><h2>Transfers</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>From → To</th><th>Items</th><th>Status</th><th></th></tr></thead><tbody>
     ${rows.map((t) => `<tr><td>${fmtTime(t.created_at)}</td><td><b>${esc(t.from_name)} → ${esc(t.to_name)}</b>${t.note ? `<div class="muted">${esc(t.note)}</div>` : ''}</td><td>${lineText(t)}</td>
-      <td>${trBadge(t.status)}${t.decide_note ? `<div class="muted">${esc(t.decide_note)}</div>` : ''}</td>
+      <td>${trBadge(t.status)}${t.missing ? `<div class="muted"><span>${t.missing}</span> <span>missing</span>${t.to_settle ? ' · <span>not answered yet</span>' : ''}</div>` : ''}${t.decide_note ? `<div class="muted">${esc(t.decide_note)}</div>` : ''}${t.settle_note ? `<div class="muted">${esc(t.settle_note)}</div>` : ''}</td>
       <td>${t.status === 'SENT' && t.from_branch_id === me ? `<button class="btn sm" data-tr="${t.id}" data-a="cancel">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No transfers yet.</td></tr>'}
-    </tbody></table></div></div></div>`;
+    </tbody></table></div></div>
+    ${reqs.length ? `<div class="card"><div class="card-h"><h2>Requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>From → To</th><th>Items</th><th>Status</th></tr></thead><tbody>
+      ${reqs.map((r) => `<tr><td>${fmtTime(r.created_at)}</td><td><b>${rqWho(r)}</b>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td><td>${r.lines.map(rqLine).join('')}</td><td>${rqBadge(r.status)}${r.decide_note ? `<div class="muted">${esc(r.decide_note)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
   const addLine = () => {
     const tr = document.createElement('tr');
     tr.innerHTML = '<td><input class="input it" list="items-dl" placeholder="Type code or name…" style="width:100%"></td><td class="num"><input class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0"></td><td><button class="btn sm ghost rm">Remove</button></td>';
@@ -212,14 +254,41 @@ async function BranchTransfers(main) {
   };
   addLine();
   $('#tadd', main).onclick = () => $('.it', addLine()).focus();
+  const act = (btn, url, body, done) => busy(btn, async () => { await api('POST', url, body); toast(done); router(); });
   main.addEventListener('click', async (e) => {
     if (e.target.matches('.rm')) return e.target.closest('tr').remove();
-    const a = e.target.dataset.a, tid = e.target.dataset.tr;
-    if (!tid) return;
-    let note = null;
-    if (a === 'refuse') { note = await modal({ title: 'Refuse this transfer?', input: 'Reason', ok: 'Refuse' }); if (!note) return; }
-    if (a === 'cancel' && !await modal({ title: 'Cancel this transfer?', ok: 'Cancel transfer', cancel: 'Keep' })) return;
-    busy(e.target, async () => { await api('POST', '/api/branch-stock/transfers/' + tid, { action: a, note }); toast({ receive: 'Marked as received', refuse: 'Transfer refused', cancel: 'Transfer cancelled' }[a]); router(); });
+    const a = e.target.dataset.a, tid = e.target.dataset.tr, rid = e.target.dataset.rq;
+    if (tid) {
+      const t = rows.find((x) => x.id === Number(tid));
+      if (a === 'receive') {
+        const q = qtyRows(t.lines, 'received_quantity', 'Arrived', { label: 'Sent', of: (l) => l.quantity, start: (l) => l.quantity });
+        const v = await dialog({ title: 'What arrived?', ok: 'Received', body: `<p class="muted">Already filled with what was sent. Change only what is different; the sending branch then says what happened to the rest.</p>${q.html}`, onOk: (f) => q.read(f) });
+        if (!v) return;
+        return act(e.target, '/api/branch-stock/transfers/' + tid, { action: 'receive', lines: v }, 'Marked as received');
+      }
+      if (a === 'settle') {
+        const short = t.lines.filter((l) => l.received_quantity != null && l.received_quantity < l.quantity);
+        const q = qtyRows(short, 'back_quantity', 'Came back', { label: 'Missing', of: (l) => l.quantity - l.received_quantity, start: () => 0 });
+        const v = await dialog({ title: 'What happened to the missing stock?', ok: 'Save', body: `<p class="muted">Type how much came back to your branch. The rest counts as lost, and management is told.</p>${q.html}<label class="f" style="margin-top:10px">What happened<textarea class="input" rows="2" name="why"></textarea></label>`,
+          onOk: (f) => ({ lines: q.read(f), note: f.elements.why.value.trim() || null }) });
+        if (!v) return;
+        return act(e.target, '/api/branch-stock/transfers/' + tid, { action: 'settle', ...v }, 'Saved');
+      }
+      let note = null;
+      if (a === 'refuse') { note = await modal({ title: 'Refuse this transfer?', input: 'Reason', ok: 'Refuse' }); if (!note) return; }
+      if (a === 'cancel' && !await modal({ title: 'Cancel this transfer?', ok: 'Cancel transfer', cancel: 'Keep' })) return;
+      return act(e.target, '/api/branch-stock/transfers/' + tid, { action: a, note }, { refuse: 'Transfer refused', cancel: 'Transfer cancelled' }[a]);
+    }
+    if (!rid) return;
+    const r = reqs.find((x) => x.id === Number(rid));
+    if (a === 'send') {
+      const q = qtyRows(r.lines, 'quantity', 'Sending', { label: 'Approved', of: (l) => l.approved_quantity, start: (l) => l.approved_quantity });
+      const v = await dialog({ title: `Send to ${r.to_name}`, ok: 'Sent', body: `<p class="muted">Lower a quantity if you cannot send all of it.</p>${q.html}<label class="f" style="margin-top:10px">Note<input class="input" name="why" placeholder="e.g. Who is carrying it"></label>`, onOk: (f) => ({ lines: q.read(f), note: f.elements.why.value.trim() || null }) });
+      if (!v || !await overMost(v.lines, most, list)) return;
+      return act(e.target, '/api/branch-stock/requests/' + rid, { action: 'send', ...v }, 'Transfer sent — the other branch must confirm it');
+    }
+    if (a === 'cannot') { const note = await modal({ title: 'You cannot send this?', body: '<p>Management will choose another branch.</p>', input: 'Why not', ok: 'Send back' }); if (!note) return; return act(e.target, '/api/branch-stock/requests/' + rid, { action: 'cannot', note }, 'Sent back to management'); }
+    if (a === 'cancel') { if (!await modal({ title: 'Cancel this request?', ok: 'Cancel request', cancel: 'Keep' })) return; return act(e.target, '/api/branch-stock/requests/' + rid, { action: 'cancel' }, 'Request cancelled'); }
   });
   $('#tsend', main).onclick = (e) => busy(e.target, async () => {
     const lines = [];
@@ -230,8 +299,12 @@ async function BranchTransfers(main) {
       if (!it || !(Number.isInteger(Number(q)) && Number(q) > 0)) throw new Error('Complete or remove incomplete lines');
       lines.push({ item_id: it.id, quantity: Number(q) });
     }
-    await api('POST', '/api/branch-stock/transfers', { to_branch_id: $('#tto', main).value, note: $('#tnote', main).value, lines });
-    toast('Transfer sent — the other branch must confirm it'); router();
+    const to = $('#tto', main).value, note = $('#tnote', main).value;
+    if (!to) throw new Error('Choose the branch');
+    if (to === 'ASK') { await api('POST', '/api/branch-stock/requests', { note, lines }); toast('Sent for approval — management chooses who sends it'); return router(); }
+    if (!await overMost(lines, most, list)) return;
+    await api('POST', '/api/branch-stock/transfers', { to_branch_id: to, note, lines });
+    toast('Sent for approval — you can send it once management approves'); router();
   });
 }
 
@@ -273,7 +346,7 @@ async function BranchUsage(main, query) {
 async function BranchStockReport(main, params, query) {
   const tab = ['waste', 'usage', 'transfers'].includes(query.tab) ? query.tab : 'waste';
   const tabs = `<div class="seg" style="margin-bottom:14px">${[['waste', 'Branch waste'], ['usage', 'Branch usage'], ['transfers', 'Transfers']].map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/branch-stock?tab=${k}">${l}</a>`).join('')}</div>`;
-  const top = head('Branch Stock', 'What branches waste, use and pass to each other');
+  const top = head('Branch Stock', 'What branches waste, use and pass to each other', tab === 'waste' ? mailButton('branch-waste') : '');
   if (tab === 'waste') {
     const f = { from: query.from || state.me.today.slice(0, 8) + '01', to: query.to || state.me.today };
     const r = await GET('/api/reports/branch-waste?' + qs(f));
@@ -299,11 +372,45 @@ async function BranchStockReport(main, params, query) {
     $('#uf', main).onsubmit = (e) => { e.preventDefault(); location.hash = '#/branch-stock?' + qs({ tab: 'usage', ...Object.fromEntries(new FormData(e.target)) }); };
     return;
   }
-  const rows = await GET('/api/branch-stock/transfers');
-  main.innerHTML = top + tabs + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>From → To</th><th>Items</th><th>Status</th></tr></thead><tbody>
+  const [rows, reqs] = await Promise.all([GET('/api/branch-stock/transfers'), GET('/api/branch-stock/requests')]);
+  const boss = ['ADMIN', 'CFO'].includes(state.me.role);
+  const waiting = reqs.filter((r) => r.status === 'WAITING');
+  main.innerHTML = top + tabs + `<div class="stack">
+    ${waiting.length ? `<div class="card"><div class="card-h"><h2>Waiting for approval</h2></div><div class="tbl-wrap"><table class="t"><tbody>
+      ${waiting.map((r) => `<tr><td><b>${rqWho(r)}</b><div class="muted">${fmtTime(r.created_at)} · ${esc(r.created_by_name)}${r.note ? ' · ' + esc(r.note) : ''}</div>${r.decide_note ? `<div class="muted">${esc(r.decide_note)}</div>` : ''}</td><td>${r.lines.map(rqLine).join('')}</td>
+        <td style="white-space:nowrap">${boss ? `<button class="btn primary sm" data-rq="${r.id}" data-a="approve">Approve</button> <button class="btn sm" data-rq="${r.id}" data-a="refuse">Refuse</button>` : rqBadge(r.status)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card"><div class="card-h"><h2>Transfers</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>From → To</th><th>Items</th><th>Status</th></tr></thead><tbody>
     ${rows.map((t) => `<tr><td>${fmtTime(t.created_at)}</td><td><b>${esc(t.from_name)} → ${esc(t.to_name)}</b>${t.note ? `<div class="muted">${esc(t.note)}</div>` : ''}</td>
-      <td>${t.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td><td>${trBadge(t.status)}${t.decide_note ? `<div class="muted">${esc(t.decide_note)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No transfers yet.</td></tr>'}
-    </tbody></table></div></div>`;
+      <td>${t.lines.map(trLine).join('')}</td><td>${trBadge(t.status)}${t.missing ? `<div class="muted"><span>${t.missing}</span> <span>missing</span>${t.to_settle ? ' · <span>not answered yet</span>' : ''}</div>` : ''}${t.decide_note ? `<div class="muted">${esc(t.decide_note)}</div>` : ''}${t.settle_note ? `<div class="muted">${esc(t.settle_note)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No transfers yet.</td></tr>'}
+    </tbody></table></div></div>
+    <div class="card"><div class="card-h"><h2>Requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>When</th><th>From → To</th><th>Items</th><th>Status</th></tr></thead><tbody>
+    ${reqs.map((r) => `<tr><td>${fmtTime(r.created_at)}</td><td><b>${rqWho(r)}</b>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td><td>${r.lines.map(rqLine).join('')}</td><td>${rqBadge(r.status)}${r.decide_note ? `<div class="muted">${esc(r.decide_note)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No requests yet.</td></tr>'}
+    </tbody></table></div></div></div>`;
+  main.addEventListener('click', async (e) => {
+    const a = e.target.dataset.a, rid = e.target.dataset.rq;
+    if (!rid) return;
+    const r = reqs.find((x) => x.id === Number(rid));
+    if (a === 'refuse') {
+      const note = await modal({ title: 'Refuse this request?', input: 'Reason', ok: 'Refuse' });
+      if (!note) return;
+      return busy(e.target, async () => { await api('POST', '/api/branch-stock/requests/' + rid, { action: 'refuse', note }); toast('Request refused'); router(); });
+    }
+    if (a !== 'approve') return;
+    const options = await GET(`/api/branch-stock/requests/${rid}/options`);
+    const asks = !r.from_branch_id;
+    const mostOf = (b, l) => (b ? b.most[l.item_id] ?? 0 : '—');
+    const body = `${asks ? `<p class="muted">Choose the branch that sends it. Beside each branch: the most it can have of the first item asked for.</p>
+      <label class="f">Sending branch<select class="input" name="from" required>${opt('', 'Select branch ▾')}${options.map((b) => opt(b.id, `${b.branch_name} — ${mostOf(b, r.lines[0])}`)).join('')}</select></label>` : `<p class="muted"><span>${esc(r.from_name)}</span> <span>asks to send this.</span> <span>Lower a quantity to approve less.</span></p>`}
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Asked</th><th class="num">Sender can have</th><th class="num">Approve</th></tr></thead><tbody>
+      ${r.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num">${l.quantity}</td><td class="num" data-most="${l.item_id}">${mostOf(asks ? null : options[0], l)}</td>
+        <td class="num"><input class="qty" type="number" name="q${l.item_id}" min="0" max="${l.quantity}" value="${l.quantity}" required aria-label="${esc(l.item_name)}"></td></tr>`).join('')}</tbody></table></div>
+      <label class="f" style="margin-top:10px">Note for the branches<input class="input" name="why"></label>`;
+    const v = await dialog({ title: 'Approve this request', ok: 'Approve', body, wide: true,
+      onOpen: (form) => { const sel = form.elements.from; if (sel) sel.onchange = () => { const b = options.find((x) => x.id === Number(sel.value)); for (const td of $$('[data-most]', form)) td.textContent = mostOf(b, { item_id: Number(td.dataset.most) }); }; },
+      onOk: (f) => ({ from_branch_id: f.elements.from ? Number(f.elements.from.value) : undefined, note: f.elements.why.value.trim() || null, lines: r.lines.map((l) => ({ item_id: l.item_id, quantity: Number(f.elements[`q${l.item_id}`].value) })) }) });
+    if (!v) return;
+    busy(e.target, async () => { await api('POST', '/api/branch-stock/requests/' + rid, { action: 'approve', ...v }); toast('Approved — the sending branch is told'); router(); });
+  });
 }
 
 // ───────────────────────── warehouse / factory: expiry list ─────────────────────────

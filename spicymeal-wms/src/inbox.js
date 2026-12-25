@@ -10,8 +10,8 @@ const { AppError, audit, id, bad, notFound, conflict, now, today } = S;
 const N = require('./notify');
 const { clip } = N.internal;
 
-const ROLE_SAY = { BRANCH: 'Branches', WAREHOUSE_MANAGER: 'Warehouse managers', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Drivers', MAINT_SUPERVISOR: 'Maintenance supervisors', CASH_COLLECTOR: 'Cash collectors', MARKETING: 'Marketing', GR_OFFICER: 'GR officers', TECHNICIAN: 'Technicians', ADMIN: 'Administrators' };
-const ROLE_ONE = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse manager', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Driver', MAINT_SUPERVISOR: 'Maintenance supervisor', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', GR_OFFICER: 'GR officer', TECHNICIAN: 'Technician', ADMIN: 'Administrator' };
+const ROLE_SAY = { BRANCH: 'Branches', WAREHOUSE_MANAGER: 'Warehouse managers', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Drivers', MAINT_SUPERVISOR: 'Maintenance supervisors', CASH_COLLECTOR: 'Cash collectors', MARKETING: 'Marketing', GR_OFFICER: 'GR officers', CALL_CENTER: 'Call centre', TECHNICIAN: 'Technicians', ADMIN: 'Administrators' };
+const ROLE_ONE = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse manager', ACCOUNTANT: 'Accounts', CFO: 'CFO', DRIVER: 'Driver', MAINT_SUPERVISOR: 'Maintenance supervisor', CASH_COLLECTOR: 'Cash collector', MARKETING: 'Marketing', GR_OFFICER: 'GR officer', CALL_CENTER: 'Call centre', TECHNICIAN: 'Technician', ADMIN: 'Administrator' };
 const LINK_RE = /^#\/[A-Za-z0-9/_\-?=&.%]{0,200}$/;
 const text = (v, field, max, required = false) => {
   if (v != null && typeof v !== 'string' && typeof v !== 'number') throw bad(`Invalid ${field}`);

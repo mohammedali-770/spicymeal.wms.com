@@ -63,6 +63,77 @@ H('inbox/:id', '*', {
   ],
 });
 
+H('handbook', '*', {
+  title: ['Staff Handbook', 'دليل الموظف'],
+  what: [
+    'The company’s own rules and ways of working, in English and Arabic. How to use this system is in Help.',
+    'أنظمة الشركة وطرق العمل فيها، بالعربية والإنجليزية. أما طريقة استخدام هذا النظام فتجدها في المساعدة.',
+  ],
+  steps: [
+    ['Press a page to read it. Pages are listed by topic; **New** and **Updated** mark the ones from the last 14 days.', 'اضغط على صفحة لقراءتها. الصفحات مرتبة حسب الموضوع؛ و**جديدة** و**محدّثة** لصفحات آخر 14 يومًا.'],
+    ['Type a word in **Search the handbook** and press **Search**. It looks in both languages.', 'اكتب كلمة في **ابحث في الدليل** واضغط **بحث**. ويشمل البحث اللغتين.', '#hbf'],
+    ['**Ask the handbook** answers a question from the published pages. It shows once questions are switched on and a page is published.', '**اسأل الدليل** يجيب عن سؤالك من الصفحات المنشورة. ويظهر عندما تُفعَّل أسئلة الدليل وتوجد صفحة منشورة.'],
+    ['Managers press **New page** to write one. **Being written** lists drafts, pages waiting to be published and pages sent back.', 'يضغط المديرون **صفحة جديدة** لكتابة صفحة. و**قيد الكتابة** تعرض المسودات والصفحات بانتظار النشر والصفحات التي أُرجعت.'],
+  ],
+  tips: [
+    ['Staff see only published pages. The administrator publishes.', 'لا يرى الموظفون إلا الصفحات المنشورة. والنشر لمدير النظام.'],
+    ['No page on your topic? Tell HR or the administrator, who can write it.', 'لا توجد صفحة عن موضوعك؟ أخبر الموارد البشرية أو مدير النظام لكتابتها.'],
+  ],
+});
+
+H('handbook/:id', '*', {
+  title: ['Handbook page', 'صفحة في الدليل'],
+  what: [
+    'One page of the staff handbook, as it was last published.',
+    'صفحة واحدة من دليل الموظف كما نُشرت آخر مرة.',
+  ],
+  steps: [
+    ['The button at the top shows the page in the other language.', 'الزر في الأعلى يعرض الصفحة باللغة الأخرى.'],
+    ['Managers press **Change this page** (or **Open the draft**) to write a new text. Staff keep seeing this one until the new one is published.', 'يضغط المديرون **عدّل هذه الصفحة** (أو **فتح المسودة**) لكتابة نص جديد. ويبقى هذا النص ظاهرًا للموظفين إلى أن يُنشر الجديد.'],
+    ['**Versions** (managers) keeps every published text: who wrote it, who published it and what changed. **Read the text** opens an earlier one.', '**الإصدارات** (للمديرين) تحفظ كل نص نُشر: من كتبه ومن نشره وما الذي تغيّر. و**قراءة النص** تفتح إصدارًا سابقًا.'],
+    ['The administrator can press **Take out of the handbook**, and **Put back in the handbook** later.', 'يستطيع مدير النظام الضغط على **سحبها من الدليل**، ثم **إعادتها إلى الدليل** لاحقًا.', '#hb-out'],
+  ],
+  tips: [
+    ['A page that is taken out keeps its text and versions; only managers still see it.', 'الصفحة المسحوبة يبقى نصها وإصداراتها؛ ولا يراها بعد ذلك إلا المديرون.'],
+  ],
+});
+
+for (const p of ['handbook/new', 'handbook/edit/:id']) H(p, 'ADMIN CFO HR_MANAGER WAREHOUSE_MANAGER MAINT_SUPERVISOR MARKETING GR_OFFICER', {
+  title: ['Writing a handbook page', 'كتابة صفحة في الدليل'],
+  what: [
+    'The topic, the title and the text of a page in English and Arabic, before staff see it.',
+    'موضوع الصفحة وعنوانها ونصها بالإنجليزية والعربية قبل أن يراها الموظفون.',
+  ],
+  steps: [
+    ['Choose the **Topic**, then write the title and the text in both languages.', 'اختر **الموضوع**، ثم اكتب العنوان والنص باللغتين.', '#hb-f'],
+    ['Start a line with # for a heading, - for a point, or 1. for a numbered step, each followed by a space.', 'ابدأ السطر بـ # للعنوان الفرعي، أو - للنقطة، أو 1. للخطوة المرقمة، وبعد كل منها مسافة.'],
+    ['**Preview** shows both languages as staff will read them.', '**معاينة** تعرض اللغتين كما سيقرؤهما الموظفون.', '#hb-look'],
+    ['**Save as a draft** keeps it for later. **Send to be published** sends it to the administrator.', '**حفظ كمسودة** يحفظها لوقت لاحق. و**إرسال للنشر** يرسلها إلى مدير النظام.'],
+    ['The administrator presses **Publish**, or **Send back** with what should change.', 'يضغط مدير النظام **نشر**، أو **إرجاع** مع بيان ما يجب تغييره.'],
+  ],
+  tips: [
+    ['Do not write passwords, salaries or anyone’s private details: every employee reads the handbook.', 'لا تكتب كلمات مرور أو رواتب أو بيانات خاصة بأي شخص: كل موظف يقرأ الدليل.'],
+    ['Saving a waiting page as a draft takes it back from the administrator.', 'حفظ صفحة تنتظر النشر كمسودة يسحبها من مدير النظام.'],
+  ],
+});
+
+H('handbook/ask', '*', {
+  title: ['Ask the handbook', 'اسأل الدليل'],
+  what: [
+    'Ask in your own words; the answer comes only from the published handbook pages.',
+    'اسأل بكلماتك؛ والإجابة من صفحات الدليل المنشورة فقط.',
+  ],
+  steps: [
+    ['Type a question in English or Arabic and press **Ask**, or tap one of the suggestions.', 'اكتب سؤالك بالعربية أو الإنجليزية واضغط **اسأل**، أو اضغط أحد الاقتراحات.', '#ask-f'],
+    ['Under the answer, **From:** names the pages it came from. Open the page before you act on the answer.', 'تحت الإجابة، **من:** تذكر الصفحات التي جاءت منها. افتح الصفحة قبل أن تعمل بالإجابة.'],
+    ['**New conversation** clears the screen and starts again.', '**محادثة جديدة** تمسح الشاشة وتبدأ من جديد.', '#ask-new'],
+  ],
+  tips: [
+    ['When the pages do not answer your question it says so. Ask your manager.', 'إذا لم تجب الصفحات عن سؤالك فسيخبرك بذلك. اسأل مديرك.'],
+    ['Each person can ask 30 questions a day.', 'لكل شخص 30 سؤالًا في اليوم.'],
+  ],
+});
+
 H('calendar', '*', {
   title: ['Calendar', 'التقويم'],
   what: [
@@ -410,11 +481,15 @@ H('stock', 'BRANCH', {
     ['Choose a tab: **Stock count**, **Waste**, **Transfers** or **Usage**.', 'اختر تبويبًا: **جرد المخزون**، **الهدر**، **التحويلات**، **الاستهلاك**.', '.seg'],
     ['**Stock count**: at closing time, enter only the items you counted and press **Save today’s count**.', '**جرد المخزون**: عند الإغلاق أدخل الأصناف التي جردتها فقط واضغط **حفظ جرد اليوم**.', '#csave'],
     ['**Waste**: fill in the item, **Quantity**, **Reason**, **Date** and an optional **Note** or photo; press **Save waste**.', '**الهدر**: أدخل الصنف و**الكمية** و**السبب** و**التاريخ** و**ملاحظة** أو صورة اختيارية؛ ثم اضغط **حفظ الهدر**.', '#wf'],
-    ['**Transfers**: for stock **Coming to you**, press **Received** or **Refuse**.', '**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** أو **رفض**.'],
-    ['To send stock, choose **To branch**, add lines with **+ Add line**, press **Send transfer**; **Cancel** works while it is on its way.', 'لإرسال مخزون اختر **إلى الفرع**، وأضف البنود بـ **+ إضافة بند**، واضغط **إرسال التحويل**؛ ويمكن **إلغاء** التحويل ما دام في الطريق.', '#tsend'],
+    ['**Transfers**: for stock **Coming to you**, press **Received** and type what arrived (it is filled with what was sent), or **Refuse** with a reason.', '**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** واكتب ما وصل (معبأ بما أُرسل)، أو **رفض** مع السبب.'],
+    ['If your transfer **arrived short**, press **Came back or lost** and say how much came back; the rest counts as lost and management is told.', 'إذا **وصل تحويلك ناقصًا** اضغط **رجع أو فُقد** ووضّح كم رجع؛ الباقي يُحسب مفقودًا وتُبلَّغ الإدارة.'],
+    ['To move stock, choose **To branch** (or **For my branch** to ask for stock from any branch), add lines and press **Send for approval**. Management approves every move.', 'لنقل مخزون اختر **إلى الفرع** (أو **لفرعي** لطلب مخزون من أي فرع)، وأضف البنود واضغط **إرسال للموافقة**. الإدارة توافق على كل نقل.'],
+    ['Once approved, the sending branch presses **Sent** when it leaves; **Can’t send** hands it back to management to choose another branch.', 'بعد الموافقة يضغط الفرع المرسل **أُرسل** عند خروجه؛ و**لا أستطيع الإرسال** يعيده إلى الإدارة لاختيار فرع آخر.'],
     ['**Usage** shows what the branch used between its last two counts. **Expected from sales** is what the portions sold should have taken by the recipes, and **Difference** is how much more (+) or less was used.', '**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين. و**المتوقع من المبيعات** هو ما كان يجب أن تستهلكه الحصص المباعة بحسب الوصفات، و**الفرق** هو الزيادة (+) أو النقص في الاستهلاك.'],
   ],
   tips: [
+    ['The bell reminds you every morning about a transfer you have not confirmed, a missing quantity you have not explained, or an approved request you have not sent. After two days management is told too.', 'يذكّرك الجرس كل صباح بتحويل لم تؤكده، أو نقص لم توضحه، أو طلب معتمد لم ترسله. وبعد يومين تُبلَّغ الإدارة أيضًا.'],
+    ['A warning appears when you send more than your branch can have by its last count and deliveries; you can still send it.', 'يظهر تنبيه عند إرسال أكثر مما يمكن أن يكون لدى فرعك بحسب آخر جرد وتوريدات؛ ويمكنك الإرسال رغم ذلك.'],
     ['The bell tells you when another branch sends you a transfer, and when yours is received, refused or cancelled.', 'يخبرك الجرس عندما يرسل إليك فرع آخر تحويلًا، وعندما يُستلم تحويلك أو يُرفض أو يُلغى.'],
     ['Saving a count again on the same day replaces it. Usage needs at least two counts.', 'حفظ الجرد مرة أخرى في اليوم نفسه يستبدله. والاستهلاك يحتاج جردين على الأقل.'],
     ['A difference often means waste, a transfer or a delivery that was not recorded, or a wrong count. Record waste every day so the figure stays right.', 'الفرق يعني غالبًا هدرًا أو تحويلًا أو استلامًا لم يُسجَّل، أو جردًا غير صحيح. سجّل الهدر كل يوم ليبقى الرقم صحيحًا.'],

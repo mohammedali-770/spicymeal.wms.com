@@ -83,7 +83,7 @@ function getCount(db, user, countId) {
 // Has the branch received, counted or been passed this item at any time?
 const everHad = (db, branchId, itemId) => !!db.prepare(`SELECT 1 FROM receiving_items ri JOIN receivings r ON r.id=ri.receiving_id WHERE r.branch_id=? AND ri.item_id=? AND ri.received_quantity>0
   UNION ALL SELECT 1 FROM branch_count_items ci JOIN branch_counts c ON c.id=ci.count_id WHERE c.branch_id=? AND ci.item_id=? AND ci.quantity>0
-  UNION ALL SELECT 1 FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id WHERE t.to_branch_id=? AND ti.item_id=? AND t.status='RECEIVED' LIMIT 1`).get(branchId, itemId, branchId, itemId, branchId, itemId);
+  UNION ALL SELECT 1 FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id WHERE t.to_branch_id=? AND ti.item_id=? AND t.status='RECEIVED' AND COALESCE(ti.received_quantity, ti.quantity)>0 LIMIT 1`).get(branchId, itemId, branchId, itemId, branchId, itemId);
 function addWaste(db, user, { date, item_id, quantity, reason, note }) {
   branchOnly(user);
   recentDate(date);
@@ -142,11 +142,12 @@ function wasteReport(db, user, { from, to } = {}) {
 }
 
 // ───────────────────────── transfers between branches ─────────────────────────
-function createTransfer(db, user, { to_branch_id, note, lines }) {
-  branchOnly(user);
-  const to = id(to_branch_id, 'branch');
-  if (to === user.branch_id) throw bad('Choose another branch');
-  if (!db.prepare('SELECT 1 FROM branches WHERE id=? AND active=1').get(to)) throw bad('Choose the branch');
+// Every transfer is approved first (src/stockrequests.js): a branch asks, the administrator or the CFO approves, the sending
+// branch sends. From there the receiving branch says what arrived, and the sending branch what happened to the rest.
+const MANAGEMENT = ['ADMIN', 'CFO'];
+const TRANSFERS_TAB = '#/stock?tab=transfers', OFFICE_TAB = '#/branch-stock?tab=transfers';
+const nameOf = (db, branchId) => db.prepare('SELECT branch_name FROM branches WHERE id=?').get(branchId).branch_name;
+function pickLines(db, lines) {
   const clean = new Map();
   for (const l of S.arr(lines)) {
     const q = qty(l.quantity);
@@ -156,60 +157,111 @@ function createTransfer(db, user, { to_branch_id, note, lines }) {
     clean.set(it.id, q);
   }
   if (!clean.size) throw bad('Add at least one item with a quantity');
-  return db.tx(() => {
-    const tid = Number(db.prepare("INSERT INTO branch_transfers (from_branch_id, to_branch_id, status, note, created_by, created_at) VALUES (?,?,'SENT',?,?,?)")
-      .run(user.branch_id, to, text(note, 300), user.id, S.now()).lastInsertRowid);
-    const ins = db.prepare('INSERT INTO branch_transfer_items (transfer_id, item_id, quantity) VALUES (?,?,?)');
-    for (const [itemId, q] of clean) ins.run(tid, itemId, q);
-    const names = db.prepare('SELECT (SELECT branch_name FROM branches WHERE id=?) f, (SELECT branch_name FROM branches WHERE id=?) t').get(user.branch_id, to);
-    audit(db, user, 'BRANCH_TRANSFER', 'branch_transfer', tid, `Transfer #${tid}: ${names.f} → ${names.t}, ${clean.size} item(s)`);
-    tellBranch(db, user, to, `Transfer #${tid} from ${names.f} is on its way`, 'Confirm it on the Transfers tab when it arrives.');
-    return { id: tid };
-  });
+  return clean;
+}
+// Puts an approved transfer on its way. Called inside a transaction.
+function sendTransfer(db, user, { from, to, note, lines }) {
+  const tid = Number(db.prepare("INSERT INTO branch_transfers (from_branch_id, to_branch_id, status, note, created_by, created_at) VALUES (?,?,'SENT',?,?,?)")
+    .run(from, to, text(note, 300), user.id, S.now()).lastInsertRowid);
+  const ins = db.prepare('INSERT INTO branch_transfer_items (transfer_id, item_id, quantity) VALUES (?,?,?)');
+  for (const [itemId, q] of lines) ins.run(tid, itemId, q);
+  const f = nameOf(db, from);
+  audit(db, user, 'BRANCH_TRANSFER', 'branch_transfer', tid, `Transfer #${tid}: ${f} → ${nameOf(db, to)}, ${lines.size} item(s)`);
+  tellBranch(db, user, to, `Transfer #${tid} from ${f} is on its way`, 'Confirm it on the Transfers tab when it arrives.');
+  return tid;
 }
 
 // Tell the people of a branch about a transfer — they find it on the Transfers tab of Stock.
-function tellBranch(db, user, branchId, title, body) {
+function tellBranch(db, user, branchId, title, body, kind = 'REQUEST_UPDATE') {
   const N = require('./notify');
-  N.notify(db, N.roleUsers(db, 'BRANCH', { branch_id: branchId }), { kind: 'REQUEST_UPDATE', title, body, link: '#/stock?tab=transfers' }, user);
+  N.notify(db, N.roleUsers(db, 'BRANCH', { branch_id: branchId }), { kind, title, body, link: TRANSFERS_TAB }, user);
+}
+function tellManagement(db, user, title, body, kind = 'REQUEST') {
+  const N = require('./notify');
+  N.notify(db, MANAGEMENT.flatMap((r) => N.roleUsers(db, r)), { kind, title, body, link: OFFICE_TAB }, user);
 }
 
-// The receiving branch confirms or refuses; the sending branch can cancel while it is still on its way.
-function decideTransfer(db, user, transferId, { action, note }) {
+// The receiving branch says what arrived, or refuses; the sending branch can cancel while it is on its way, and after a short
+// receipt says how much of the rest came back (what did not come back is lost).
+function decideTransfer(db, user, transferId, { action, note, lines }) {
   branchOnly(user);
   return db.tx(() => {
     const t = db.prepare('SELECT * FROM branch_transfers WHERE id=?').get(id(transferId, 'transfer'));
     if (!t || (t.from_branch_id !== user.branch_id && t.to_branch_id !== user.branch_id)) throw notFound('Transfer not found');
+    const rows = db.prepare('SELECT id, item_id, quantity, received_quantity, lost_quantity FROM branch_transfer_items WHERE transfer_id=?').all(t.id);
+    const mine = t.to_branch_id === user.branch_id, why = text(note, 300);
+    if (action === 'settle') return settle(db, user, t, rows, mine, why, lines);
     if (t.status !== 'SENT') throw conflict('This transfer is already closed');
-    const mine = t.to_branch_id === user.branch_id;
     const status = { receive: 'RECEIVED', refuse: 'REJECTED', cancel: 'CANCELLED' }[action];
     if (!status) throw bad('Unknown action');
     if ((action === 'cancel') === mine) throw new AppError(403, action === 'cancel' ? 'Only the sending branch can cancel' : 'Only the receiving branch can confirm or refuse');
-    const why = text(note, 300);
     if (action === 'refuse' && !why) throw bad('A reason is required');
-    db.prepare('UPDATE branch_transfers SET status=?, decided_by=?, decided_at=?, decide_note=? WHERE id=?').run(status, user.id, S.now(), why, t.id);
-    audit(db, user, 'BRANCH_TRANSFER', 'branch_transfer', t.id, `Transfer #${t.id} ${status.toLowerCase()}${why ? ': ' + why : ''}`);
-    const other = mine ? t.from_branch_id : t.to_branch_id;
-    const here = db.prepare('SELECT branch_name FROM branches WHERE id=?').get(user.branch_id).branch_name;
-    tellBranch(db, user, other, `Transfer #${t.id} was ${{ RECEIVED: 'received', REJECTED: 'refused', CANCELLED: 'cancelled' }[status]} by ${here}`, why);
-    return { ok: true, status };
+    let missing = 0;
+    if (action === 'receive') {
+      // no lines = everything arrived (also what an older phone app sends)
+      const got = amounts(rows, lines, 'received_quantity', (r) => r.quantity, 'More arrived than was sent — check the quantity');
+      if (!rows.some((r) => (got.get(r.item_id) ?? r.quantity) > 0)) throw bad('Nothing arrived? Press Refuse and write the reason');
+      const set = db.prepare('UPDATE branch_transfer_items SET received_quantity=? WHERE id=?');
+      for (const r of rows) { const q = got.get(r.item_id) ?? r.quantity; set.run(q, r.id); missing += r.quantity - q; }
+    }
+    db.prepare('UPDATE branch_transfers SET status=?, decided_by=?, decided_at=?, decide_note=?, reminded_on=NULL, told_on=NULL WHERE id=?').run(status, user.id, S.now(), why, t.id);
+    audit(db, user, 'BRANCH_TRANSFER', 'branch_transfer', t.id, `Transfer #${t.id} ${status.toLowerCase()}${missing ? `, ${missing} missing` : ''}${why ? ': ' + why : ''}`);
+    const other = mine ? t.from_branch_id : t.to_branch_id, here = nameOf(db, user.branch_id);
+    if (missing) tellBranch(db, user, other, `Transfer #${t.id} reached ${here} with ${missing} missing`, 'Say on the Transfers tab whether the rest came back or was lost.', 'REQUEST');
+    else tellBranch(db, user, other, `Transfer #${t.id} was ${{ RECEIVED: 'received', REJECTED: 'refused', CANCELLED: 'cancelled' }[status]} by ${here}`, why);
+    return { ok: true, status, missing };
   });
+}
+// { item → quantity } from what was typed, each between 0 and what is possible for that line
+function amounts(rows, lines, key, most, tooMuch) {
+  const out = new Map(), left = new Set(rows.map((r) => r.item_id));
+  for (const l of S.arr(lines ?? [])) {
+    const r = rows.find((x) => x.item_id === Number(l.item_id));
+    if (!r || !left.delete(r.item_id)) throw bad('This item is not on the transfer');
+    const q = qty(l[key]);
+    if (q > most(r)) throw bad(tooMuch);
+    out.set(r.item_id, q);
+  }
+  return out;
+}
+const missingOf = (r) => (r.received_quantity == null ? 0 : r.quantity - r.received_quantity);
+function settle(db, user, t, rows, mine, why, lines) {
+  if (mine) throw new AppError(403, 'Only the sending branch can say what happened to the rest');
+  const short = rows.filter((r) => missingOf(r) > 0);
+  if (t.status !== 'RECEIVED' || !short.length) throw conflict('Nothing is missing from this transfer');
+  if (short.every((r) => r.lost_quantity != null)) throw conflict('This was already answered');
+  const back = amounts(short, lines, 'back_quantity', missingOf, 'More came back than was missing — check the quantity');
+  if (short.some((r) => !back.has(r.item_id))) throw bad('Say for every item how much came back');
+  let lost = 0;
+  const set = db.prepare('UPDATE branch_transfer_items SET lost_quantity=? WHERE id=?');
+  for (const r of short) { const q = missingOf(r) - back.get(r.item_id); set.run(q, r.id); lost += q; }
+  if (lost && !why) throw bad('Write what happened to what was lost');
+  db.prepare('UPDATE branch_transfers SET settled_by=?, settled_at=?, settle_note=? WHERE id=?').run(user.id, S.now(), why, t.id);
+  audit(db, user, 'BRANCH_TRANSFER', 'branch_transfer', t.id, `Transfer #${t.id}: ${lost ? `${lost} lost` : 'the rest came back'}${why ? ': ' + why : ''}`);
+  if (lost) tellManagement(db, user, `Transfer #${t.id}: ${lost} lost between ${nameOf(db, t.from_branch_id)} and ${nameOf(db, t.to_branch_id)}`, why, 'REQUEST_UPDATE');
+  return { ok: true, lost };
 }
 
 function listTransfers(db, user, { branch_id } = {}) {
   const b = scope(user, branch_id);
-  const rows = db.prepare(`SELECT t.id, t.status, t.note, t.created_at, t.decided_at, t.decide_note, t.from_branch_id, t.to_branch_id,
+  const rows = db.prepare(`SELECT t.id, t.status, t.note, t.created_at, t.decided_at, t.decide_note, t.settled_at, t.settle_note, t.from_branch_id, t.to_branch_id,
       f.branch_name AS from_name, tb.branch_name AS to_name, u.name AS created_by_name
     FROM branch_transfers t JOIN branches f ON f.id=t.from_branch_id JOIN branches tb ON tb.id=t.to_branch_id JOIN users u ON u.id=t.created_by
     ${b ? 'WHERE t.from_branch_id=? OR t.to_branch_id=?' : ''} ORDER BY t.id DESC LIMIT 200`).all(...(b ? [b, b] : []));
-  const lines = db.prepare(`SELECT ti.item_id, i.item_code, i.item_name, i.item_name_ar, ti.quantity FROM branch_transfer_items ti JOIN items i ON i.id=ti.item_id WHERE ti.transfer_id=? ORDER BY i.sort_order`);
-  for (const r of rows) r.lines = lines.all(r.id);
+  const lines = db.prepare(`SELECT ti.item_id, i.item_code, i.item_name, i.item_name_ar, ti.quantity, ti.received_quantity, ti.lost_quantity FROM branch_transfer_items ti JOIN items i ON i.id=ti.item_id WHERE ti.transfer_id=? ORDER BY i.sort_order`);
+  for (const r of rows) {
+    r.lines = lines.all(r.id);
+    r.missing = r.lines.reduce((a, l) => a + missingOf(l), 0);
+    r.to_settle = r.missing > 0 && r.lines.some((l) => missingOf(l) > 0 && l.lost_quantity == null);
+  }
   return rows;
 }
 
 // ───────────────────────── usage between two counts ─────────────────────────
 // used = opening count + received + transfers in − transfers out − waste − returned to the warehouse/factory − closing count.
 // Only items counted in both counts can be worked out.
+// What a transfer took from the sending branch
+const GONE = 'CASE WHEN ti.lost_quantity IS NULL THEN ti.quantity ELSE ti.received_quantity + ti.lost_quantity END';
 function usage(db, user, { branch_id, count_id } = {}) {
   const b = scope(user, branch_id);
   if (!b) throw bad('Choose the branch');
@@ -244,9 +296,10 @@ function between(db, user, b, open, close) {
   const days = [open.count_date, S.addDays(close.count_date, 1)];
   const received = sum(db.prepare(`SELECT ri.item_id, SUM(ri.received_quantity) n FROM receiving_items ri JOIN receivings r ON r.id=ri.receiving_id
     WHERE r.branch_id=? AND r.received_at > ? AND r.received_at <= ? GROUP BY ri.item_id`).all(b, after, upto));
-  const tin = sum(db.prepare(`SELECT ti.item_id, SUM(ti.quantity) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
+  const tin = sum(db.prepare(`SELECT ti.item_id, SUM(COALESCE(ti.received_quantity, ti.quantity)) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
     WHERE t.to_branch_id=? AND t.status='RECEIVED' AND t.decided_at > ? AND t.decided_at <= ? GROUP BY ti.item_id`).all(b, after, upto));
-  const tout = sum(db.prepare(`SELECT ti.item_id, SUM(ti.quantity) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
+  // what came back never left; what is missing counts as gone until the sending branch answers
+  const tout = sum(db.prepare(`SELECT ti.item_id, SUM(${GONE}) n FROM branch_transfer_items ti JOIN branch_transfers t ON t.id=ti.transfer_id
     WHERE t.from_branch_id=? AND t.status='RECEIVED' AND t.decided_at > ? AND t.decided_at <= ? GROUP BY ti.item_id`).all(b, after, upto));
   const waste = dated(db.prepare('SELECT item_id, quantity, waste_date AS day, created_at FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND branch_id=? AND waste_date BETWEEN ? AND ?').all(b, ...days));
   const returned = dated(db.prepare("SELECT item_id, quantity, adj_date AS day, created_at FROM stock_adjustments WHERE kind='BRANCH_RETURN' AND branch_id=? AND adj_date BETWEEN ? AND ?").all(b, ...days));
@@ -357,5 +410,5 @@ function useLatest(db, b, day) {
   return open ? { open, close } : null;
 }
 
-module.exports = { useScore, useLatest, useSummary, useBetween: (db, b, open, close) => useSummary(between(db, OFFICE_VIEW, b, open, close)), USE_FREE_PCT, USE_POINTS, USE_MIN_COVER, saveCount, listCounts, getCount, addWaste, listWaste, wasteReport, createTransfer, decideTransfer, listTransfers, usage,
-  addPhoto, listPhotos, getPhoto, WASTE_REASONS, riyadhDay };
+module.exports = { useScore, useLatest, useSummary, useBetween: (db, b, open, close) => useSummary(between(db, OFFICE_VIEW, b, open, close)), USE_FREE_PCT, USE_POINTS, USE_MIN_COVER, saveCount, listCounts, getCount, addWaste, listWaste, wasteReport, decideTransfer, listTransfers, usage,
+  addPhoto, listPhotos, getPhoto, WASTE_REASONS, riyadhDay, internal: { sendTransfer, pickLines, tellBranch, tellManagement, nameOf, branchOnly, text, MANAGEMENT, SEE_ALL, GONE } };

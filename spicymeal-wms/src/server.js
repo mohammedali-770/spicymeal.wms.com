@@ -34,13 +34,16 @@ const QT = require('./quotes');
 const SPL = require('./supplierload');
 const SUL = require('./setupload');
 const BS = require('./branchstock');
+const SQ = require('./stockrequests');
 const FA = require('./factory');
 const MRC = require('./menurecipes');
+const PCK = require('./pricecheck');
 const GL = require('./ledger');
 const GR = require('./glreports');
 const PC = require('./pettycash');
 const AR = require('./receivables');
 const DS = require('./directsales');
+const CS = require('./companysales');
 const FX = require('./fixedassets');
 const VT = require('./vat');
 const CO = require('./costing');
@@ -50,9 +53,12 @@ const HT = require('./hrtime');
 const SW = require('./shiftswap');
 const HP = require('./hrpay');
 const HRV = require('./hrreview');
+const HB = require('./handbook');
+const AW = require('./awards');
 const HCU = require('./hrcustody');
 const HPU = require('./hrpayload');
 const SL = require('./sales');
+const DP = require('./driverpay');
 const DT = require('./drivertrack');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
@@ -105,6 +111,9 @@ const AV = require('./appvis');
 const POSR = require('./posreport');
 const TW = require('./tillwatch');
 const VA = require('./viewas');
+const STAMP = require('./stamps');
+const STAMPP = require('./stamppage');
+const STAMPW = require('./stampwallet');
 const AI = require('./ai');
 const AIB = require('./aibrief');
 const AIR = require('./aireceipt');
@@ -114,6 +123,7 @@ const MS = require('./menuscreens');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
+const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -408,7 +418,12 @@ route('GET', '/api/branch-stock/waste', BSEE, ({ db, user, query }) => BS.listWa
 route('POST', '/api/branch-stock/waste/:id/cancel', [BR, ACC, CFO], ({ db, user, params, body }) => FIX.cancelWaste(db, user, params.id, body));
 route('POST', '/api/branch-stock/waste', [BR], ({ db, user, body }) => BS.addWaste(db, user, body));
 route('GET', '/api/branch-stock/transfers', BSEE, ({ db, user, query }) => BS.listTransfers(db, user, query));
-route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => BS.createTransfer(db, user, body));
+route('POST', '/api/branch-stock/transfers', [BR], ({ db, user, body }) => SQ.askToSend(db, user, body));   // waits for approval, then the branch sends it
+route('GET', '/api/branch-stock/requests', BSEE, ({ db, user }) => SQ.listRequests(db, user));
+route('POST', '/api/branch-stock/requests', [BR], ({ db, user, body }) => SQ.askForStock(db, user, body));
+route('GET', '/api/branch-stock/requests/:id/options', [CFO, ADM], ({ db, user, params }) => SQ.requestOptions(db, user, params.id));
+route('POST', '/api/branch-stock/requests/:id', [BR, CFO, ADM], ({ db, user, params, body }) => SQ.actOnRequest(db, user, params.id, body));
+route('GET', '/api/branch-stock/most', [BR], ({ db, user }) => SQ.mostHere(db, user));
 route('POST', '/api/branch-stock/transfers/:id', [BR], ({ db, user, params, body }) => BS.decideTransfer(db, user, params.id, body));
 route('GET', '/api/branch-stock/usage', BSEE, ({ db, user, query }) => BS.usage(db, user, query));
 route('GET', '/api/reports/branch-waste', [MGR, ACC, CFO, ADM], ({ db, user, query }) => BS.wasteReport(db, user, query));
@@ -450,7 +465,7 @@ route('GET', '/api/drivers/:id/tasks', [MGR], ({ db, user, params }) => { whOnly
 route('PUT', '/api/branches/:id/route', [MGR], ({ db, user, params, body }) => S.setBranchRoute(db, user, params.id, body));
 route('GET', '/api/suppliers', [MGR], ({ db }) => S.listSuppliers(db));
 route('GET', '/api/supplier-receipts', [MGR], ({ db, user, query }) => S.listReceipts(db, user, query));
-route('POST', '/api/supplier-receipts', [MGR], ({ db, user, body }) => S.supplierReceipt(db, user, body));
+route('POST', '/api/supplier-receipts', [MGR], ({ db, user, body }) => P.receiveWithoutOrder(db, user, body));
 route('GET', '/api/inventory', [MGR], ({ db, user }) => S.inventory(db, user));
 route('PUT', '/api/items/:id/reorder', [MGR], ({ db, user, params, body }) => S.setReorderLevel(db, user, params.id, body));
 route('GET', '/api/reorder-count', [MGR], ({ db, user }) => ({ count: S.managerHome(db, user).counts.to_reorder }));
@@ -511,7 +526,9 @@ route('POST', '/api/finance/invoices/:id/check', [ACC], ({ db, user, params, bod
 route('GET', '/api/finance/yield', FIN, ({ db, user, query }) => F.factoryYield(db, user, query));
 route('GET', '/api/finance/periods', FIN, ({ db, user }) => F.listPeriods(db, user));
 route('POST', '/api/finance/periods/lock', [ACC], ({ db, user, body }) => F.lockPeriod(db, user, body));
-route('POST', '/api/finance/periods/unlock', [ACC], ({ db, user, body }) => F.unlockPeriod(db, user, body));
+route('POST', '/api/finance/periods/reopen', [ACC], ({ db, user, body }) => F.askReopen(db, user, body));
+route('POST', '/api/finance/periods/reopen/:id/withdraw', [ACC], ({ db, user, params }) => F.withdrawReopen(db, user, params.id));
+route('POST', '/api/finance/periods/reopen/:id/decide', [CFO], ({ db, user, params, body }) => F.decideReopen(db, user, params.id, body));
 route('GET', '/api/finance/audit', FIN, ({ db, user, query }) => F.listAudit(db, user, query));
 route('GET', '/api/finance/payable', [ACC], ({ db, user, query }) => F.payableReceipts(db, user, query));
 route('GET', '/api/finance/payable-opening', [ACC], ({ db, user, query }) => F.payableOpening(db, user, query));
@@ -531,6 +548,7 @@ route('POST', '/api/finance/requests/:id/approve', [CFO], ({ db, user, params })
 route('POST', '/api/finance/requests/:id/reject', [CFO, ADM], ({ db, user, params, body }) => F.rejectRequest(db, user, params.id, body));
 route('POST', '/api/finance/requests/:id/owner-approve', [ADM], ({ db, user, params }) => F.ownerApprove(db, user, params.id));
 route('GET', '/api/dashboard', [ADM, CFO], ({ db, user }) => DB.ownerDashboard(db, user));
+route('GET', '/api/fix-first', [ADM, CFO], ({ db, user }) => require('./fixfirst').list(db, user));
 route('GET', '/api/scorecard', [ADM, CFO, ACC], ({ db, user, query }) => DB.branchScorecard(db, user, query));
 // Branch checklists: the office writes the lists and reads the results, the branch fills today's lists.
 const CK = require('./checklists');
@@ -634,6 +652,24 @@ route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getS
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
 route('POST', '/api/direct-sales/:id/invoice', [ACC], ({ db, user, params, body }) => DS.invoiceSale(db, user, params.id, body));
+// Company Sales: leads, quotes, and the order an accepted quote becomes
+const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
+route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));
+route('POST', '/api/company-sales', B2BW, ({ db, user, body }) => CS.create(db, user, body));
+route('GET', '/api/company-sales/options', B2BW, ({ db, user }) => CS.options(db, user));
+route('GET', '/api/company-sales/:id', B2B, ({ db, user, params }) => CS.get(db, user, params.id));
+route('PUT', '/api/company-sales/:id', B2BW, ({ db, user, params, body }) => CS.update(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/notes', B2BW, ({ db, user, params, body }) => CS.addNote(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/lose', B2BW, ({ db, user, params, body }) => CS.lose(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/reopen', B2BW, ({ db, user, params, body }) => CS.reopen(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/customer', [ACC], ({ db, user, params, body }) => CS.setCustomer(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/quotes', B2BW, ({ db, user, params, body }) => CS.saveQuote(db, user, params.id, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/price', [CFO], ({ db, user, params, body }) => CS.decide(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/sent', B2BW, ({ db, user, params, body }) => CS.sent(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/accept', B2BW, ({ db, user, params }) => CS.accept(db, user, params.id, params.qid));
+route('POST', '/api/company-sales/:id/quotes/:qid/unaccept', B2BW, ({ db, user, params, body }) => CS.unaccept(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/invoice', [ACC], ({ db, user, params, body }) => CS.invoice(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/sale', [MGR], ({ db, user, params }) => CS.recordSale(db, user, params.id, params.qid));
 // fixed assets and their monthly depreciation
 route('GET', '/api/assets', BOOKS, ({ db, user, query }) => FX.listAssets(db, user, query));
 route('POST', '/api/assets', [ACC], ({ db, user, body }) => FX.createAsset(db, user, body));
@@ -711,6 +747,18 @@ route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, u
 route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
 route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
 route('GET', '/api/pos/report', POS_SEE, ({ db, user, query }) => POSR.daily(db, user, query));
+// Scheduled Reports: a report's own address decides who may receive it by email (reportmail.js)
+const RM = require('./reportmail');
+RM.setGate((role, path) => routes.some((r) => r.method === 'GET' && r.pattern === path && r.roles !== null && (!r.roles.length || r.roles.includes(role))));
+const RMAIL = [ADM, CFO];
+route('GET', '/api/report-mail', RMAIL, ({ db, user }) => RM.overview(db, user));
+route('POST', '/api/report-mail/schedules', RMAIL, ({ db, user, body }) => RM.save(db, user, null, body));
+route('PUT', '/api/report-mail/schedules/:id', RMAIL, ({ db, user, params, body }) => RM.save(db, user, params.id, body));
+route('POST', '/api/report-mail/schedules/:id/active', RMAIL, ({ db, user, params, body }) => RM.setActive(db, user, params.id, body.active));
+route('POST', '/api/report-mail/schedules/:id/send-me', RMAIL, ({ db, user, params }) => RM.sendMe(db, user, params.id));
+route('DELETE', '/api/report-mail/schedules/:id', RMAIL, ({ db, user, params }) => RM.remove(db, user, params.id));
+route('PUT', '/api/report-mail/mailbox', [ADM], ({ db, user, body }) => RM.setMailbox(db, user, body));
+route('PUT', '/api/report-mail/addresses/:id', [ADM], ({ db, user, params, body }) => RM.setAddress(db, user, params.id, body));
 // Tills & Licences (tillwatch.js): the ERP's own tills, the e-invoices they send to ZATCA, and the licences the administrator
 // lists with the day each one ends. The administrator and the CFO read it; only the administrator changes the licence list.
 route('GET', '/api/till-watch', TILLS, ({ db, user }) => TW.overview(db, user));
@@ -865,6 +913,14 @@ route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.rang
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
 route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
+// what the drivers earn per delivery, month by month: the CFO sets and approves, the administrator sees
+route('GET', '/api/drivers/pay', DRIVERS_SEE, ({ db, user, query }) => DP.sheet(db, user, query));
+route('POST', '/api/drivers/pay/drivers', [CFO], ({ db, user, body }) => DP.savePayee(db, user, null, body));
+route('PUT', '/api/drivers/pay/drivers/:id', [CFO], ({ db, user, params, body }) => DP.savePayee(db, user, params.id, body));
+route('PUT', '/api/drivers/pay/names', [CFO], ({ db, user, body }) => DP.linkName(db, user, body));
+route('PUT', '/api/drivers/pay/adjust', [CFO], ({ db, user, body }) => DP.adjust(db, user, body));
+route('POST', '/api/drivers/pay/approve', [CFO], ({ db, user, body }) => DP.approve(db, user, body));
+route('POST', '/api/drivers/pay/reopen', [CFO], ({ db, user, body }) => DP.reopen(db, user, body));
 route('POST', '/api/drivers/import', DRIVERS_SEE, ({ db, user, body }) => DT.importFile(db, user, body), { maxBody: 40e6 });
 route('POST', '/api/drivers/run', DRIVERS_SEE, async ({ db, user, body }) => {
   const src = dtSource(db);
@@ -888,6 +944,16 @@ route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
 route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
 route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
 route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
+// The staff handbook: everyone who signs in reads it and may ask it; managers write (src/handbook.js checks who), the administrator publishes
+route('GET', '/api/handbook', [], ({ db, user, query }) => HB.list(db, user, query));
+route('POST', '/api/handbook', [], ({ db, user, body }) => HB.save(db, user, null, body));
+route('POST', '/api/handbook/ask', [], ({ db, user, body }) => HB.ask(db, user, body));
+route('GET', '/api/handbook/:id', [], ({ db, user, params }) => HB.getPage(db, user, params.id));
+route('PUT', '/api/handbook/:id', [], ({ db, user, params, body }) => HB.save(db, user, params.id, body));
+route('GET', '/api/handbook/:id/versions/:vid', [], ({ db, user, params }) => HB.getVersion(db, user, params.id, params.vid));
+route('POST', '/api/handbook/:id/return', [], ({ db, user, params, body }) => HB.giveBack(db, user, params.id, body));
+route('POST', '/api/handbook/:id/archive', [], ({ db, user, params, body }) => HB.setArchived(db, user, params.id, body));
+route('DELETE', '/api/handbook/:id/draft', [], ({ db, user, params }) => HB.dropDraft(db, user, params.id));
 route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
 route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
@@ -987,6 +1053,28 @@ route('POST', '/api/gr/documents', [GRO], ({ db, user, body }) => M.saveDocument
 route('PUT', '/api/gr/documents/:id', [GRO], ({ db, user, params, body }) => M.saveDocument(db, user, params.id, body));
 route('POST', '/api/gr/documents/:id/renew', [GRO], ({ db, user, params, body }) => M.renewDocument(db, user, params.id, body));
 
+// Loyalty cards (stamps.js): the stamp card of customers without the app. The customer's own pages are /card and /card/<token>, and Apple
+// Wallet calls /wallet/v1 (stamppage.js, both below); marketing sets the rules, a branch gives stamps and rewards
+const STAMPR = [ADM, MKT];
+const cardBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/$/, '') : publicBase(req));
+const withQr = (req, { path: to, ...o }) => { const url = cardBase(req) + to; return { ...o, url, qr: STAMPP.qr(url), qr_rows: STAMPP.qrRows(url) }; };
+route('GET', '/api/stamps', STAMPR, ({ db, user, query }) => STAMP.overview(db, user, query));
+route('PUT', '/api/stamps/program', STAMPR, ({ db, user, body, req }) => STAMP.saveProgram(db, user, body, cardBase(req)));
+route('POST', '/api/stamps/switch', STAMPR, ({ db, user, body }) => STAMP.switchProgram(db, user, body));
+route('GET', '/api/stamps/poster', STAMPR, ({ db, user, query, req }) => withQr(req, STAMP.poster(db, user, query.branch)));
+route('POST', '/api/stamps/search', STAMPR, ({ db, user, body }) => STAMP.search(db, user, body)); // POST: the number never goes in an address
+route('GET', '/api/stamps/cards/:id', STAMPR, ({ db, user, params }) => STAMP.cardView(db, user, params.id));
+route('POST', '/api/stamps/cards/:id/correct', STAMPR, ({ db, user, params, body }) => STAMP.correct(db, user, params.id, body));
+route('DELETE', '/api/stamps/cards/:id', STAMPR, ({ db, user, params }) => STAMP.removeCard(db, user, params.id));
+route('POST', '/api/stamps/marks/:id/void', STAMPR, ({ db, user, params, body }) => STAMP.voidMark(db, user, params.id, body));
+route('GET', '/api/stamps/branch', [BR], ({ db, user }) => STAMP.branchHome(db, user));
+route('GET', '/api/stamps/branch/poster', [BR], ({ db, user, req }) => withQr(req, STAMP.poster(db, user)));
+route('POST', '/api/stamps/branch/find', [BR], ({ db, user, body }) => STAMP.find(db, user, body));
+route('POST', '/api/stamps/branch/open', [BR], ({ db, user, body, req }) => withQr(req, STAMP.openForCustomer(db, user, body)));
+route('POST', '/api/stamps/branch/cards/:id/link', [BR], ({ db, user, params, body, req }) => { STAMP.mustHold(db, user, { card: params.id, code: body.code }); return withQr(req, STAMP.link(db, user, params.id, body)); });
+route('POST', '/api/stamps/branch/cards/:id/stamp', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { card: params.id, code: body.code }); return STAMP.give(db, user, params.id, body); });
+route('POST', '/api/stamps/branch/rewards/:id/use', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { reward: params.id, code: body.code }); return STAMP.useReward(db, user, params.id); });
+route('POST', '/api/stamps/branch/undo', [BR], ({ db, user, body }) => STAMP.undo(db, user, body));
 // Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
 const IGR = [ADM, MKT];
 route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
@@ -1029,6 +1117,15 @@ route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.
 route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
 route('GET', '/api/marketing/phone-orders', IGR, ({ db, user }) => MR.phoneOrders(db, user));
 
+// Price check: the till's prices beside the Spicy Meal app's and the delivery apps' (ADMIN and MARKETING)
+route('GET', '/api/price-check', [ADM, MKT], ({ db, user }) => PCK.view(db, user));
+route('POST', '/api/price-check/marks', [ADM, MKT], ({ db, user, body }) => PCK.mark(db, user, body));
+route('DELETE', '/api/price-check/marks/:id', [ADM, MKT], ({ db, user, params }) => PCK.unmark(db, user, params.id));
+route('POST', '/api/price-check/matches', [ADM, MKT], ({ db, user, body }) => PCK.match(db, user, body));
+route('POST', '/api/price-check/places', [ADM, MKT], ({ db, user, body }) => PCK.savePlace(db, user, null, body));
+route('PUT', '/api/price-check/places/:id', [ADM, MKT], ({ db, user, params, body }) => PCK.savePlace(db, user, params.id, body));
+route('PUT', '/api/price-check/places/:id/list', [ADM, MKT], ({ db, user, params, body }) => PCK.saveList(db, user, params.id, body));
+route('PUT', '/api/price-check/places/:id/price', [ADM, MKT], ({ db, user, params, body }) => PCK.typePrice(db, user, params.id, body));
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
 route('GET', '/api/social', IGR, ({ db, user, query }) => SOC.list(db, user, query));
 route('GET', '/api/social/connections', IGR, ({ db, user, req }) => SOC.connections(db, user, publicBase(req)));
@@ -1090,6 +1187,32 @@ route('PUT', '/api/menu-screens/media/:id', IGR, ({ db, user, params, body }) =>
 route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) => MS.removeMedia(db, user, params.id));
 route('GET', '/api/screen/feed', [ADM, MKT, 'SCREEN'], ({ db, user, query }) => MS.feed(db, user, query));
 route('GET', '/api/screen/media/:key/:n', [ADM, MKT, 'SCREEN'], ({ db, user, params }) => MS.getPart(db, user, params.key, params.n));
+
+// ───── Call Centre: who is calling, orders taken on the phone, missed calls to ring back (src/calls.js) ─────
+const CALLR = [CALLS.AGENT, ADM];
+const telSeen = (viewed, out) => (viewed ? CALLS.forView(out) : out); // viewing as another person: numbers masked, no addresses
+route('POST', '/api/calls/webhook', null, ({ db, body, req }) => CALLS.receive(db, body, req.headers['x-signature']), { raw: true, maxBody: 512 * 1024 }); // the phone system, signed
+route('GET', '/api/calls/now', CALLR, ({ db, user, viewed }) => telSeen(viewed, CALLS.live(db, user)));
+route('GET', '/api/calls/missed', CALLR, ({ db, user, viewed }) => telSeen(viewed, CALLS.missed(db, user)));
+route('GET', '/api/calls/log', CALLR, ({ db, user, query, viewed }) => telSeen(viewed, CALLS.callLog(db, user, query)));
+route('POST', '/api/calls', CALLR, ({ db, user, body }) => CALLS.addCall(db, user, body));
+route('POST', '/api/calls/:id/note', CALLR, ({ db, user, params, body }) => CALLS.noteCall(db, user, params.id, body));
+route('POST', '/api/calls/:id/back', CALLR, ({ db, user, params, body }) => CALLS.ringBack(db, user, params.id, body));
+route('POST', '/api/callers/find', CALLR, ({ db, user, body }) => CALLS.caller(db, user, body)); // POST: the number never goes in an address
+route('PUT', '/api/callers', CALLR, ({ db, user, body }) => CALLS.saveCaller(db, user, body));
+route('GET', '/api/calls/results', [ADM, CFO], ({ db, user, query }) => CALLS.results(db, user, query));
+route('GET', '/api/calls/settings', [ADM], ({ db, user }) => CALLS.settings(db, user));
+route('PUT', '/api/calls/settings', [ADM], ({ db, user, body }) => CALLS.saveSettings(db, user, body));
+route('POST', '/api/calls/extensions', [ADM], ({ db, user, body }) => CALLS.saveExtension(db, user, null, body));
+route('PUT', '/api/calls/extensions/:id', [ADM], ({ db, user, params, body }) => CALLS.saveExtension(db, user, params.id, body));
+route('GET', '/api/phone-orders/menu', CALLR, ({ db, user }) => CALLS.menu(db, user));
+route('GET', '/api/phone-orders', CALLR, ({ db, user, query, viewed }) => telSeen(viewed, CALLS.orders(db, user, query)));
+route('POST', '/api/phone-orders', CALLR, ({ db, user, body }) => CALLS.takeOrder(db, user, body));
+route('POST', '/api/phone-orders/:id/move', CALLR, ({ db, user, params, body }) => CALLS.moveOrder(db, user, params.id, body));
+route('POST', '/api/phone-orders/:id/cancel', CALLR, ({ db, user, params, body }) => CALLS.cancelOrder(db, user, params.id, body));
+route('GET', '/api/phone-orders/branch', [BR], ({ db, user, viewed }) => telSeen(viewed, CALLS.branchOrders(db, user)));
+route('POST', '/api/phone-orders/:id/till', [BR], ({ db, user, params, body }) => CALLS.inTill(db, user, params.id, body));
+route('POST', '/api/phone-orders/:id/refuse', [BR], ({ db, user, params, body }) => CALLS.refuse(db, user, params.id, body));
 
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
@@ -1263,6 +1386,11 @@ route('GET', '/api/hr/warnings/:id', EVERYONE, ({ db, user, params }) => HRV.get
 route('POST', '/api/hr/warnings/:id/read', EVERYONE, ({ db, user, params }) => HRV.confirmRead(db, user, params.id));
 route('POST', '/api/hr/warnings/:id/withdraw', EVERYONE, ({ db, user, params, body }) => HRV.withdrawWarning(db, user, params.id, body));
 // requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
+// the best branch and the best employee of a month: HR chooses, everyone sees the result on the first screen
+route('GET', '/api/hr/awards', ['HR_MANAGER', ADM], ({ db, user, query }) => AW.page(db, user, query));
+route('POST', '/api/hr/awards', ['HR_MANAGER'], ({ db, user, body }) => AW.give(db, user, body));
+route('POST', '/api/hr/awards/:id/withdraw', ['HR_MANAGER'], ({ db, user, params, body }) => AW.withdraw(db, user, params.id, body));
+route('GET', '/api/awards', EVERYONE, ({ db }) => AW.latest(db));
 route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
 route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
 route('POST', '/api/hr/requests/:id/decide', EVERYONE, ({ db, user, params, body }) => HRC.decideRequest(db, user, params.id, body));
@@ -1483,17 +1611,24 @@ function createServer({ dbFile, timers = true }) {
     try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
+    try { SQ.reminders(db); } catch (e) { console.error('Transfer reminders failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
+    try { CS.reminders(db); } catch (e) { console.error('Company Sales reminders failed:', e.message); }
+    try { AW.reminder(db); } catch (e) { console.error('Staff awards reminder failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
     try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); }
-    try { CP.reminders(db); } catch (e) { console.error('Complaint reminders failed:', e.message); } };
+    try { CP.reminders(db); } catch (e) { console.error('Complaint reminders failed:', e.message); }
+    // Loyalty cards: the stamps against the till's receipts, and the stamps of till orders that carry a card's number
+    try { STAMP.hourly(db); } catch (e) { console.error('Loyalty card check failed:', e.message); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
   // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
+    // Call Centre: calls that never got an end, and phone orders no branch has answered
+    try { if (CALLS.minute(db)) changes += 1; } catch (e) { console.error('Call centre check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
@@ -1503,6 +1638,8 @@ function createServer({ dbFile, timers = true }) {
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
     const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
+    // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
+    const mailed = RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Scheduled reports failed:', e.message));
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
@@ -1530,8 +1667,11 @@ function createServer({ dbFile, timers = true }) {
     try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { console.error('Review reminder failed:', e.message); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
+    // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
+    try { await STAMPW.push(db); } catch (e) { console.error('Wallet cards could not be updated:', e.code || e.message); }
     await crmAfterNight();
     await social;
+    await mailed;
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
   const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
@@ -1594,6 +1734,15 @@ function createServer({ dbFile, timers = true }) {
           const out = RATE.page(db, rate[1], { l });
           res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : out.html);
         } catch (e) { if (!e.status) console.error('Rating page failed:', e.message); if (!res.headersSent) res.writeHead(e.status || 500); return res.end(); }
+      }
+      // the loyalty card: the customer's own pages (plain forms, no sign-in, no script), and what Apple Wallet asks
+      if (/^\/(card|wallet)(\/|$)/.test(url.pathname)) {
+        try {
+          const out = await STAMPP.handle(db, { method: req.method, url, auth: req.headers.authorization, base: () => cardBase(req), ip: () => ipHash(db, clientIp(req)),
+            form: async () => new URLSearchParams((await readRaw(req, 1e4)).toString('utf8')), raw: () => readRaw(req, 1e4) });
+          if (out.changed) changes += 1;
+          res.writeHead(out.status, out.headers); return res.end(req.method === 'HEAD' ? undefined : out.body);
+        } catch (e) { if (!e.status) console.error('Loyalty card page failed:', e.message); if (!res.headersSent) res.writeHead(e.status || 500); return res.end(); }
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
