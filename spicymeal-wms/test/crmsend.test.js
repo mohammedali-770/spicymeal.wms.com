@@ -224,6 +224,17 @@ test('pause, stop, the switch and an opt-out count for every message that was no
   assert.deepEqual([r.failed, r.sent], [0, 6]);
 });
 
+test('two runs at the same time share the daily limit', async () => {
+  const x = setup(), m = await readyToSend(x);
+  CS.saveSettings(x.db, x.admin, { daily: 4 }, env);
+  CS.start(x.db, x.mkt, keys, { id: x.id, level: 1 }, { env, at: NOON });
+  // the test message counts too: three are left of the four
+  const left = 4 - CS.internal.used(x.db, NOON);
+  const [a, b] = await Promise.all([1, 2].map(() => CS.minute(x.db, { fetchImpl: m.fetchImpl, env, at: NOON })));
+  assert.equal(a.sent + b.sent, left);
+  assert.equal(Number(x.db.prepare("SELECT COUNT(*) n FROM crm_sends WHERE status='QUEUED'").get().n), 6 - left);
+});
+
 test('messages that wait longer than planned say a new last day, and the sender is told', async () => {
   const x = setup(), m = await readyToSend(x);
   CS.saveSettings(x.db, x.admin, { daily: 4 }, env);
@@ -255,6 +266,12 @@ test('from WhatsApp: delivered, read, failed later, an answer, and the word stop
   assert.deepEqual(s.reasons, [{ reason: 'meta_limit', n: 1 }]);
   hook(x, { messages: [{ id: 'in1', from: phone(1).slice(1), type: 'text', text: { body: 'شكرا' }, context: { id: ids[1] } }] });
   assert.equal(level(x).send.replied, 1);
+  // someone who works here and is a customer too: "stop" counts for them, but not as an answer to a message from the ERP
+  const works = x.admin.id, own = phone(3).slice(1);
+  x.db.prepare('INSERT INTO user_contact (user_id, phone, wa_on, wa_kinds, updated_at) VALUES (?,?,1,?,?)').run(works, own, '[]', NOON.toISOString());
+  x.db.prepare("INSERT INTO wa_outbox (user_id, phone, text, status, tries, wamid, created_at) VALUES (?,?,'TEST','SENT',1,'TEST-erp',?)").run(works, own, NOON.toISOString());
+  assert.equal(hook(x, { messages: [{ id: 'st1', from: own, type: 'text', text: { body: 'stop' }, context: { id: 'TEST-erp' } }] }).stopped, undefined);
+  assert.equal(hook(x, { messages: [{ id: 'st2', from: own, type: 'text', text: { body: 'stop' } }] }).stopped, 1);
   const out = hook(x, { messages: [{ id: 'in2', from: phone(4).slice(1), type: 'text', text: { body: ' إيقاف. ' } }, { id: 'in3', from: phone(5).slice(1), type: 'text', text: { body: 'stop the delay please' } }, { id: 'in4', from: '966572000001', type: 'button', button: { text: 'Stop promotions' } }] });
   assert.equal(out.stopped, 2);
   const opted = (h) => !!x.db.prepare('SELECT opted_out_at FROM crm_phones WHERE phone_hash=?').get(h)?.opted_out_at;

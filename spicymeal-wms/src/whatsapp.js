@@ -211,12 +211,14 @@ function receiveHook(db, raw, signature, e = env()) {
       }
       if (!from) continue;
       const who = db.prepare('SELECT c.user_id FROM user_contact c JOIN users u ON u.id=c.user_id WHERE c.phone=? AND c.wa_on=1 AND u.active=1').all(from);
+      const answers = typeof m.context?.id === 'string' ? m.context.id.slice(0, 200) : null, CS = require('./crmsend');
+      if (answers) CS.answered(db, answers);
+      // "stop" and nothing else: no more offers, whether or not the Customer Inbox is on. Someone who works here may be a customer
+      // too; only their answer to a message from the ERP itself is left for the conversation it belongs to.
+      const ours = who.length && answers && db.prepare('SELECT 1 FROM wa_outbox WHERE wamid=?').get(answers);
+      if (typeof body === 'string' && !ours && CS.stopWord(db, from, body)) { out.stopped = (out.stopped || 0) + 1; continue; }
       // nobody who works here: a customer, for the Customer Inbox (when the administrator switched it on)
       if (!who.length) {
-        const CS = require('./crmsend');
-        if (typeof m.context?.id === 'string') CS.answered(db, m.context.id.slice(0, 200));
-        // "stop" and nothing else: no more offers, whether or not the Customer Inbox is on
-        if (typeof body === 'string' && CS.stopWord(db, from, body)) { out.stopped = (out.stopped || 0) + 1; continue; }
         if (require('./social').receiveWhatsApp(db, v, m)) out.customers = (out.customers || 0) + 1;
         continue;
       }
