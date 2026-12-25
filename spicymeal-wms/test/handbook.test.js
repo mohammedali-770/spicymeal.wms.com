@@ -74,6 +74,12 @@ test('handbook: a change is a new version and the published text stays until it 
   assert.deepEqual(H.dropDraft(db, hr, p.id), { ok: true, page_left: true });
   assert.ok(d3.working);
   assert.equal(H.getPage(db, br, p.id).live.version, 2);
+  // a form still open on the dropped draft cannot save over the draft that took its place
+  const d4 = H.save(db, cfo, p.id, page({ body_en: 'Fourth' }));
+  assert.throws(() => H.save(db, hr, p.id, page({ body_en: 'Third again', stamp: d3.working.stamp })), is(409));
+  assert.equal(H.getPage(db, cfo, p.id).working.body_en, 'Fourth');
+  H.save(db, cfo, p.id, page({ body_en: 'Fourth, better', stamp: d4.working.stamp }));
+  H.dropDraft(db, cfo, p.id);
   const only = H.save(db, hr, null, page({ title_en: 'New one' }));
   assert.deepEqual(H.dropDraft(db, adm, only.id), { ok: true, page_left: false });
   assert.throws(() => H.getPage(db, hr, only.id), is(404));
@@ -95,6 +101,9 @@ test('handbook: taken out and put back; search in both languages', () => {
   assert.throws(() => H.save(db, hr, a.id, page({ body_en: 'x' })), is(409, /Put it back/));
   H.setArchived(db, adm, a.id, { archived: false });
   assert.equal(H.getPage(db, br, a.id).live.version, 1);
+  const leave = H.save(db, adm, null, page({ topic: 'WORK', title_ar: 'الإجازة والآداب', action: 'publish' }));
+  assert.deepEqual(H.list(db, br, { q: 'الاجازة' }).pages.map((p) => p.id), [leave.id], 'the hamza and the madda do not matter either');
+  assert.deepEqual(H.list(db, br, { q: 'الأداب' }).pages.map((p) => p.id), [leave.id]);
 });
 
 test('handbook: a draft keeps its own topic and its writer, and waits while the page is taken out', () => {

@@ -3,6 +3,7 @@
 // administrator publishes them, and everyone who signs in reads them. A published text is never changed: a change is a new
 // version, and the earlier versions stay. "Ask the handbook" answers a question from the published pages only and names
 // the pages it used; it has no tools, so it never reads a figure or a person's data.
+const crypto = require('node:crypto');
 const S = require('./services');
 const N = require('./notify');
 const AI = require('./ai');
@@ -32,7 +33,7 @@ const LIVE = `SELECT p.id, p.topic, p.created_at, v.id version_id, v.n, v.title_
 const byTopic = (a, b) => TOPICS.indexOf(a.topic) - TOPICS.indexOf(b.topic) || String(a.title_en || a.title_ar).localeCompare(String(b.title_en || b.title_ar));
 const livePages = (db) => db.prepare(LIVE).all().sort(byTopic);
 // letters compared without case, Arabic marks and the different forms of alef, yeh and teh marbuta
-const plain = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const plain = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u0655\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 
 function list(db, user, { q } = {}) {
   const words = plain(String(q || '').slice(0, 100)).split(/\s+/).filter(Boolean);
@@ -103,6 +104,7 @@ function save(db, user, pid, body) {
     if (!p) p = { id: lastId(db.prepare('INSERT INTO handbook_pages (topic, archived, created_by, created_at) VALUES (?,0,?,?)').run(b.topic, user.id, at)), topic: b.topic };
     const k = workingOf(db, p.id);
     // two people writing the same page: the second one is told instead of overwriting the first
+    // (each draft starts at a random stamp, so a form left open on a dropped draft never passes for the draft that took its place)
     if (k ? Number(b.stamp || 0) !== Number(k.stamp) : pid != null && b.stamp) throw conflict('Someone else changed this page in the meantime. Open it again to see the new text.');
     const live = liveOf(db, p.id);
     if (action !== 'draft' && live && p.topic === b.topic && ['title_en', 'title_ar', 'body_en', 'body_ar'].every((x) => live[x] === f[x])) throw bad('Nothing changed: the text is the same as the published page');
@@ -112,8 +114,8 @@ function save(db, user, pid, body) {
       db.prepare('UPDATE handbook_versions SET topic=?, title_en=?, title_ar=?, body_en=?, body_ar=?, note=?, status=?, written_by=?, updated_at=?, stamp=stamp+1, decided_by=NULL, decided_at=NULL, return_reason=NULL WHERE id=?')
         .run(b.topic, f.title_en, f.title_ar, f.body_en, f.body_ar, f.note || null, status, user.role === 'ADMIN' ? k.written_by : user.id, at, k.id);
     } else {
-      vid = lastId(db.prepare('INSERT INTO handbook_versions (page_id, topic, title_en, title_ar, body_en, body_ar, note, status, stamp, written_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,1,?,?,?)')
-        .run(p.id, b.topic, f.title_en, f.title_ar, f.body_en, f.body_ar, f.note || null, status, user.id, at, at));
+      vid = lastId(db.prepare('INSERT INTO handbook_versions (page_id, topic, title_en, title_ar, body_en, body_ar, note, status, stamp, written_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(p.id, b.topic, f.title_en, f.title_ar, f.body_en, f.body_ar, f.note || null, status, crypto.randomInt(1, 2 ** 30), user.id, at, at));
     }
     const title = f.title_en || f.title_ar;
     if (action === 'publish') publishNow(db, user, p.id, vid, b.topic, title, at);
