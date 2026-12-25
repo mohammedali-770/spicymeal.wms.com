@@ -27,9 +27,9 @@ function setup(db = openDb(':memory:').db) {
   LS.touchBranch(db, B2, 'TEST Two', 'فرع ثان', '2026-01-01T00:00:00Z');
   const rules = LS.loadRules(db), cutoffOf = LS.cutoffs(db), w = LS.writer(db);
   let k = 0;
-  c.order = (branch, name, n, { day = `${M}-10`, st = 'paid' } = {}) => {
+  c.order = (branch, name, n, { day = `${M}-10`, st = 'paid', source = 'LAZYWAITPOS', payments } = {}) => {
     for (let i = 0; i < n; i++) {
-      const m = LY.mapOrder({ order_ref: `TEST-${++k}`, order_number: `#${k}`, branch_id: branch, date: `${day}T15:00:00Z`, status: st, order_type: name, source: 'LAZYWAITPOS', total: 50, subtotal: 50, vat: 0, discount: 0 }, { rules, cutoffOf, secret: null, nowIso: S.now() });
+      const m = LY.mapOrder({ order_ref: `TEST-${++k}`, order_number: `#${k}`, branch_id: branch, date: `${day}T15:00:00Z`, status: st, order_type: name, source, total: 50, subtotal: 50, vat: 0, discount: 0 }, { rules, cutoffOf, secret: null, nowIso: S.now(), detail: payments ? { payments } : null });
       w.write(m.row, m.payments, m.items, S.now());
     }
   };
@@ -60,6 +60,10 @@ test('driver pay: paid deliveries of the month are counted by exact name and bra
   c.order(B1, 'علي', 4); c.order(B2, 'علي', 2);
   c.order(B1, 'علي', 5, { day: `${BEFORE}-10` }); c.order(B1, 'علي', 3, { st: 'refunded' }); c.order(B1, 'علي', 3, { st: 'cancelled' });
   c.order(B1, 'pickup', 9);
+  // delivered by the app's own driver, whatever name the order carries
+  c.order(B1, 'علي', 6, { source: 'DELIVERECT' }); c.order(B1, 'علي', 5, { source: 'Locate' });
+  c.order(B1, 'علي', 2, { payments: [{ method: 'Online - Locate', amount: 50 }] });
+  assert.equal(db.prepare("SELECT count(*) n FROM lw_order_payments WHERE method='Online - Locate'").get().n, 2);
   let s = c.sheet();
   assert.deepEqual([s.month, s.lines.length, s.totals.amount_h], [M, 0, 0], 'the month before is the usual one, and no driver is set up');
   assert.deepEqual(s.open_names.map((x) => [x.lw_branch, x.driver_name, x.n]), [[B1, 'علي', 4], [B2, 'علي', 2]], 'the same name at two branches is two names');

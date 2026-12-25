@@ -44,9 +44,13 @@ function halalas(v, field, { max, negative = false } = {}) {
 }
 
 // ───────────────────────── reading ─────────────────────────
-/** Paid orders of the month per branch and exact name. */
-const countsOf = (db, m) => db.prepare(`SELECT lw_branch, driver_name, count(*) n FROM lw_orders
-  WHERE status='PAID' AND order_type_class='Driver-named' AND driver_name IS NOT NULL AND biz_date BETWEEN ? AND ? GROUP BY lw_branch, driver_name`).all(firstDay(m), lastDay(m));
+/** Paid orders of the month per branch and exact name. An order from Deliverect or Locate is delivered by their own driver,
+ *  whatever name it carries, so it is never counted (the same rule as Delivery Drivers, see dtrules.js). */
+const countsOf = (db, m) => db.prepare(`SELECT o.lw_branch, o.driver_name, count(*) n FROM lw_orders o
+  WHERE o.status='PAID' AND o.order_type_class='Driver-named' AND o.driver_name IS NOT NULL AND o.biz_date BETWEEN ? AND ?
+    AND coalesce(o.source, '') NOT IN ('DELIVERECT','Locate')
+    AND NOT EXISTS (SELECT 1 FROM lw_order_payments p WHERE p.order_ref=o.order_ref AND lower(p.method) LIKE '%locate%')
+  GROUP BY o.lw_branch, o.driver_name`).all(firstDay(m), lastDay(m));
 const sheetOf = (db, m) => db.prepare("SELECT * FROM driver_pay_sheets WHERE month=? AND status='APPROVED'").get(m);
 const branchNames = (db) => Object.fromEntries(db.prepare('SELECT lw_id, name_en, name_ar, ignored FROM lw_branches').all().map((b) => [b.lw_id, { name_en: b.name_en, name_ar: b.name_ar, ignored: !!b.ignored }]));
 const payees = (db) => db.prepare(`SELECT p.id, p.name, p.staff_id, p.rate_h, s.staff_no, s.name AS staff_name, s.status AS staff_status
