@@ -1036,6 +1036,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   reason; it stays on file and no longer counts. Every opening of a review, a warning or the person's page by anyone
   but the person is recorded, and HR sees the list. Pages `#/hr/reviews`, `#/hr/reviews/:id`, `#/hr/warnings/:id` (and `#/me/warnings/:id` for the person);
   tables `hr_reviews`, `hr_warnings`, `hr_record_views`.
+- **Staff awards.** The best branch and the best employee of a month (page `#/hr/awards`, HR chooses, the administrator
+  reads; the last three finished months). The ERP puts the candidates in order: a branch by its Branch Scorecard score
+  of that month (one stock count in the month is enough), an employee by 70 % their own attendance (100 minus 5 for a late day, 3 for leaving early, 20 for an
+  absent day, 2 for a missing punch) and 30 % the score of their branch (the average of all branches when their workplace has none). With the same score, the better last review
+  comes first, then more days worked; branches with the same score are in the order of the goods they received. People with fewer than 15 days at work or a written warning about that month are
+  left out. Choosing somebody below the first score needs a reason, which only HR and the administrator read. Once
+  chosen, everyone sees the newest award of each kind, the name and HR's words, on their first screen (`GET /api/awards`, no scores), and a winner with
+  a login gets a notification. An award can be withdrawn with a reason; it stays in the list and leaves the first screens within about ten minutes. HR is reminded once a
+  month. Table `hr_awards`; server `src/awards.js`.
 - **Reports.** Headcount, payroll cost, attendance and leave.
 
 ## Messages, requests and the calendar

@@ -134,6 +134,7 @@ async function Launcher(main) {
   const greg = now.toLocaleDateString(ar ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const hijri = now.toLocaleDateString(ar ? 'ar-SA-u-ca-islamic-umalqura-nu-latn' : 'en-GB-u-ca-islamic-umalqura', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric' });
   const who = [me.name === roleLabel(me) ? '' : tr(roleLabel(me)), me.branch_name || ''].filter(Boolean);
+  const awards = awardCards(await awardsNow());
   const pins = pinnedScreens(), recent = recentScreens().filter((n) => !pins.some((p) => p[0] === n[0])).slice(0, 6);
   // a tile: its light and its mark lie on a layer of their own (clipped to the tile); the jewel, the words
   // and the arrow stand above it, so they can lift off the surface when the tile leans
@@ -158,6 +159,7 @@ async function Launcher(main) {
           ${pins.length ? `<section class="lx-sec"><h2 class="lx-h">Favourites</h2><div class="lx-chips">${pins.map((n) => chip(n, true)).join('')}</div></section>` : ''}
           ${recent.length ? `<section class="lx-sec"><h2 class="lx-h">Recent</h2><div class="lx-chips">${recent.map((n) => chip(n, false)).join('')}</div></section>` : ''}
         </div>` : ''}
+        ${awards}
         <section class="lx-sec"><h2 class="lx-h">Applications</h2><div class="lx-grid">${apps.map(card).join('')}</div></section>
       </div>
       <div class="lx-body" id="lx-found" hidden></div>

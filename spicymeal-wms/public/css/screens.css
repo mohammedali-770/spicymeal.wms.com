@@ -663,3 +663,14 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .so-mode { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .so-mode > span { display: flex; flex-direction: column; gap: 2px; }
 .so-mode input { margin-top: 4px; }
+
+/* the best branch and the best employee of the month, on the first screen (hr.js awardCards) and on the Staff Awards page */
+.aw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.aw-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px 20px; border-radius: var(--r-2xl); background: linear-gradient(150deg, var(--panel) 40%, var(--gold-tint)); box-shadow: var(--hi), 0 0 0 1px rgba(212, 175, 55, .55), var(--sh-xs); }
+.aw-card .gem { flex: none; width: 48px; height: 48px; }
+.aw-card > div, .aw-won > div { min-width: 0; overflow-wrap: anywhere; }
+.aw-k { color: var(--gold-ink); font-size: var(--t-xs); font-weight: 700; }
+.aw-n { font-size: var(--t-lg); }
+.aw-won { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.aw-won .gem { flex: none; }
+.aw-given { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

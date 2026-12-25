@@ -50,6 +50,7 @@ const HT = require('./hrtime');
 const SW = require('./shiftswap');
 const HP = require('./hrpay');
 const HRV = require('./hrreview');
+const AW = require('./awards');
 const HCU = require('./hrcustody');
 const HPU = require('./hrpayload');
 const SL = require('./sales');
@@ -1224,6 +1225,11 @@ route('GET', '/api/hr/warnings/:id', EVERYONE, ({ db, user, params }) => HRV.get
 route('POST', '/api/hr/warnings/:id/read', EVERYONE, ({ db, user, params }) => HRV.confirmRead(db, user, params.id));
 route('POST', '/api/hr/warnings/:id/withdraw', EVERYONE, ({ db, user, params, body }) => HRV.withdrawWarning(db, user, params.id, body));
 // requests: leave, fixes, overtime, advances, letters — manager, then HR (then the CFO for big advances)
+// the best branch and the best employee of a month: HR chooses, everyone sees the result on the first screen
+route('GET', '/api/hr/awards', ['HR_MANAGER', ADM], ({ db, user, query }) => AW.page(db, user, query));
+route('POST', '/api/hr/awards', ['HR_MANAGER'], ({ db, user, body }) => AW.give(db, user, body));
+route('POST', '/api/hr/awards/:id/withdraw', ['HR_MANAGER'], ({ db, user, params, body }) => AW.withdraw(db, user, params.id, body));
+route('GET', '/api/awards', EVERYONE, ({ db }) => AW.latest(db));
 route('GET', '/api/hr/requests', EVERYONE, ({ db, user, query }) => HRC.listRequests(db, user, query));
 route('GET', '/api/hr/requests/:id', EVERYONE, ({ db, user, params }) => HRC.getRequest(db, user, params.id));
 route('POST', '/api/hr/requests/:id/decide', EVERYONE, ({ db, user, params, body }) => HRC.decideRequest(db, user, params.id, body));
@@ -1442,6 +1448,7 @@ function createServer({ dbFile, timers = true }) {
     try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
+    try { AW.reminder(db); } catch (e) { console.error('Staff awards reminder failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
     try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); } };

@@ -148,6 +148,7 @@ export function hrRoute(href: string, role: string | undefined): NativeRoute | n
   if ((m = path.match(/^#\/hr\/reviews\/(\d+)$/))) return { pathname: '/hr/review/[id]', params: { id: m[1] } };
   if ((m = path.match(/^#\/(?:hr|me)\/warnings\/(\d+)$/))) return { pathname: '/hr/warning/[id]', params: { id: m[1] } };
   if (path === '#/hr/reviews') return { pathname: '/hr/reviews' };
+  if (path === '#/hr/awards') return { pathname: '/hr/awards', params: query };
   if (path === '#/hr') return { pathname: '/office', params: { view: 'hr' } };
   if (path === '#/hr/swaps') return { pathname: '/me/swaps' };
   if (path === '#/hr/board') return { pathname: '/hr/board', params: query };
