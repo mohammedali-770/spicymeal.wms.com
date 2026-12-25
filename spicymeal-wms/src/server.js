@@ -711,6 +711,18 @@ route('GET', '/api/pos/sales', POS_SEE, ({ db, user, query }) => POS.sales(db, u
 route('GET', '/api/pos/orders/:id', POS_SEE, ({ db, user, params }) => POS.orderDetail(db, user, params.id));
 route('GET', '/api/pos/shifts', POS_SEE, ({ db, user, query }) => POS.shifts(db, user, query));
 route('GET', '/api/pos/report', POS_SEE, ({ db, user, query }) => POSR.daily(db, user, query));
+// Scheduled Reports: a report's own address decides who may receive it by email (reportmail.js)
+const RM = require('./reportmail');
+RM.setGate((role, path) => routes.some((r) => r.method === 'GET' && r.pattern === path && r.roles !== null && (!r.roles.length || r.roles.includes(role))));
+const RMAIL = [ADM, CFO];
+route('GET', '/api/report-mail', RMAIL, ({ db, user }) => RM.overview(db, user));
+route('POST', '/api/report-mail/schedules', RMAIL, ({ db, user, body }) => RM.save(db, user, null, body));
+route('PUT', '/api/report-mail/schedules/:id', RMAIL, ({ db, user, params, body }) => RM.save(db, user, params.id, body));
+route('POST', '/api/report-mail/schedules/:id/active', RMAIL, ({ db, user, params, body }) => RM.setActive(db, user, params.id, body.active));
+route('POST', '/api/report-mail/schedules/:id/send-me', RMAIL, ({ db, user, params }) => RM.sendMe(db, user, params.id));
+route('DELETE', '/api/report-mail/schedules/:id', RMAIL, ({ db, user, params }) => RM.remove(db, user, params.id));
+route('PUT', '/api/report-mail/mailbox', [ADM], ({ db, user, body }) => RM.setMailbox(db, user, body));
+route('PUT', '/api/report-mail/addresses/:id', [ADM], ({ db, user, params, body }) => RM.setAddress(db, user, params.id, body));
 // Tills & Licences (tillwatch.js): the ERP's own tills, the e-invoices they send to ZATCA, and the licences the administrator
 // lists with the day each one ends. The administrator and the CFO read it; only the administrator changes the licence list.
 route('GET', '/api/till-watch', TILLS, ({ db, user }) => TW.overview(db, user));
@@ -1503,6 +1515,8 @@ function createServer({ dbFile, timers = true }) {
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
     const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
+    // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
+    const mailed = RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Scheduled reports failed:', e.message));
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
@@ -1532,6 +1546,7 @@ function createServer({ dbFile, timers = true }) {
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
     await crmAfterNight();
     await social;
+    await mailed;
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
   const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
