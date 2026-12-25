@@ -363,6 +363,18 @@ marketing copies the text from here, does it on Instagram, and records what happ
 - **All complaints.** One list for complaints from Instagram, Google Maps, delivery apps, phone calls and WhatsApp, with
   the branch on each (subjects: delivery, food, slow or late order, could not reach us by phone, staff). The last 30 days
   per branch and channel, how many are still waiting, and by subject. Recorded by hand; nothing is read from Google or the apps.
+- **Complaint follow-up.** Each complaint has a person responsible (the administrator or a marketing user) and a deadline, three days
+  after the complaint unless another day is set. **Follow up** records the order number, the customer's phone, what the
+  customer was given (money back, meal replaced, free item, voucher, something else) with its cost, whether the branch was
+  at fault, and what was done; then the complaint is settled (it can be re-opened). **To settle** lists the open ones. A
+  card shows the last 30 days per branch: still to settle, past the deadline, branch at fault, compensated and
+  the cost. That person is told when a complaint is given to them, the day before the deadline, on the day, and once it has
+  passed (then the administrators too). Settling, re-opening and compensation are in the change log.
+- **The branch's own complaints** (branch login, **Complaints**). The branch sees the complaints that name it, without the
+  customer's phone: the deadline, the person responsible, the order, what was given and what was done. It writes its own answer, which
+  the person responsible is told about, until the complaint is settled. Settled complaints stay for 90 days.
+- **Branch Scorecard.** A branch loses 2 points for each complaint of the period it was at fault for, 10 at most. The
+  scorecard shows the column once a complaint names a branch in the period.
 - **Offer check.** Marketing records an offer (name, first and last day, code, branches or every branch). The check reads
   the LazyWait sales already in the ERP: orders and sales a day per branch during the offer against the same number of days
   before it, average order, share of discounted orders, the change in the branches without the offer, the difference the

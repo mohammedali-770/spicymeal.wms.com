@@ -118,8 +118,9 @@ async function igComments(main, top, q, all) {
   const tabName = all ? 'complaints' : 'comments';
   const qs = new URLSearchParams(all ? { complaints: '1' } : { channel: 'INSTAGRAM' });
   if (status !== 'ALL') qs.set('status', status);
-  const [r, br, sum] = await Promise.all([GET(`/api/instagram/comments?${qs}`), GET('/api/instagram/branches'), all ? GET('/api/marketing/complaints?days=30') : null]);
-  const filt = `<div class="seg no-print">${[['OPEN', 'Waiting'], ['ALL', 'All']].map(([k, l]) => `<a class="${status === k ? 'on' : ''}" href="#/instagram?tab=${tabName}&status=${k}">${l}</a>`).join('')}</div>`;
+  const [r, br, sum, rep, own] = await Promise.all([GET(`/api/instagram/comments?${qs}`), GET('/api/instagram/branches'), all ? GET('/api/marketing/complaints?days=30') : null,
+    all ? GET('/api/complaints/report') : null, all ? GET('/api/complaints/owners') : null]);
+  const filt = `<div class="seg no-print">${[['OPEN', 'Waiting'], ...(all ? [['FOLLOW', 'To settle']] : []), ['ALL', 'All']].map(([k, l]) => `<a class="${status === k ? 'on' : ''}" href="#/instagram?tab=${tabName}&status=${k}">${l}</a>`).join('')}</div>`;
   const chans = Object.keys(IG_CHANNEL);
   const summary = sum ? `<div class="card"><div class="card-h"><h2>Complaints in the last 30 days, by branch</h2></div><div class="tbl-wrap"><table class="t">
     <thead><tr><th>Branch</th>${chans.map((c) => `<th class="num">${esc(IG_CHANNEL[c])}</th>`).join('')}<th class="num">Total</th><th class="num">Waiting</th></tr></thead><tbody>
@@ -129,13 +130,14 @@ async function igComments(main, top, q, all) {
   const rows = r.comments.map((c) => `<tr><td data-noi18n>${c.comment_day ? fmtDate(c.comment_day) : '—'}</td><td>${esc(IG_TOPIC[c.topic])}${all ? `<div class="muted">${esc(IG_CHANNEL[c.channel] || c.channel)}</div>` : ''}${c.branch_name ? `<div class="muted" data-noi18n>${esc(c.branch_name)}</div>` : ''}</td>
     <td><b data-noi18n>${esc(c.author || '')}</b> <span dir="auto" data-noi18n>${esc(c.comment_text)}</span>${c.post_url ? ` <a href="${esc(c.post_url)}" target="_blank" rel="noopener">Open link</a>` : ''}
       ${c.reply_draft ? `<div class="muted"><span>Reply</span>: <span dir="auto" data-noi18n>${esc(c.reply_draft)}</span></div>` : ''}</td>
-    <td><span class="badge ${IG_CBADGE[c.status]}">${esc(IG_CSTATUS[c.status])}</span></td>
-    <td class="no-print">${c.reply_draft ? `<button class="btn" data-copy="${c.id}">Copy reply</button> ` : ''}${c.status === 'OPEN' ? `<button class="btn" data-done="${c.id}">Done</button> ` : ''}<button class="btn" data-edit="${c.id}">Edit</button></td></tr>`).join('');
-  main.innerHTML = top + `<div class="stack">${summary}
+    <td><span class="badge ${IG_CBADGE[c.status]}">${esc(IG_CSTATUS[c.status])}</span></td>${all ? `<td>${c.follow ? cpFollowCell(c.follow) : ''}</td>` : ''}
+    <td class="no-print">${c.follow ? `<button class="btn" data-follow="${c.id}">Follow up</button> ` : ''}${c.reply_draft ? `<button class="btn" data-copy="${c.id}">Copy reply</button> ` : ''}${c.status === 'OPEN' ? `<button class="btn" data-done="${c.id}">Done</button> ` : ''}<button class="btn" data-edit="${c.id}">Edit</button></td></tr>`).join('');
+  const cols = all ? 6 : 5;
+  main.innerHTML = top + `<div class="stack">${summary}${rep ? cpReportCard(rep) : ''}
     <div class="row no-print">${filt}<div class="grow"></div><button class="btn primary" id="ig-addc">${all ? 'Add a complaint' : 'Add a comment'}</button></div>
-    <div class="note">Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.</div>
-    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Subject</th><th>Comment</th><th>Status</th><th></th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="5" class="empty">${status !== 'ALL' ? 'No comments waiting' : all ? 'No complaints recorded' : 'No comments recorded yet'}</td></tr>`}</tbody></table></div></div></div>`;
+    <div class="note">Complaints: apologise in public, ask for the order number in a private message, and pass it to the branch manager the same day.${all ? ' <span>Each complaint has a person responsible and a deadline: press “Follow up” to set them, to record the compensation and its cost, and to settle it. The branch sees the complaints about it and writes its answer.</span>' : ''}</div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Subject</th><th>Comment</th><th>Status</th>${all ? '<th>Follow-up</th>' : ''}<th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="${cols}" class="empty">${status === 'FOLLOW' ? 'No complaints to settle' : status !== 'ALL' ? 'No comments waiting' : all ? 'No complaints recorded' : 'No comments recorded yet'}</td></tr>`}</tbody></table></div></div></div>`;
   const edit = async (x) => {
     const ans = await dialog({ title: x ? 'Edit comment' : (all ? 'Add a complaint' : 'Add a comment'), wide: true,
       body: igCommentForm(x || (all ? { channel: 'GOOGLE', topic: 'QUALITY' } : {}), br.rows), onOk: igCommentBody });
@@ -145,6 +147,9 @@ async function igComments(main, top, q, all) {
   $('#ig-addc').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(r.comments.find((x) => String(x.id) === b.dataset.edit)))));
   main.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => igCopy(r.comments.find((x) => String(x.id) === b.dataset.copy).reply_draft)));
+  main.querySelectorAll('[data-follow]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    if (await cpFollowDialog(r.comments.find((x) => String(x.id) === b.dataset.follow), own.owners)) { toast('Saved'); router(); }
+  })));
   main.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const ans = await dialog({ title: 'How was it answered?', ok: 'Save', body: `<label class="f">Status${igSel('status', { REPLIED: IG_CSTATUS.REPLIED, DM: IG_CSTATUS.DM, HIDDEN: IG_CSTATUS.HIDDEN, NO_REPLY: IG_CSTATUS.NO_REPLY }, 'REPLIED')}</label>`,
       onOk: (f) => ({ status: f.elements.status.value }) });

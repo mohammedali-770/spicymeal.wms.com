@@ -43,7 +43,7 @@ export interface IgWeek { week_start: string; week_end: string; topics: { topic:
   open_complaints: number; posted: number; likes: number; planned: number }
 export interface IgOverview { today: string; last_posted: string | null; days_since_post: number | null; next: IgPost[]; overdue: number; open_comments: number;
   open_by_topic: { topic: string; n: number }[]; open_complaints: number; last_check: { week_start: string } | null; starter_loaded: boolean; week: IgWeek }
-export interface IgComment { id: number; post_url: string | null; author: string | null; comment_text: string; comment_day: string | null; channel: string; topic: string;
+export interface IgComment { follow?: import('./complaints-core').Follow; id: number; post_url: string | null; author: string | null; comment_text: string; comment_day: string | null; channel: string; topic: string;
   branch_id: number | null; branch_name: string | null; reply_draft: string | null; status: string }
 export interface IgBranch { branch_id: number; branch_name: string; name_ar: string | null; area: string | null; hours: string | null; delivery_apps: string | null; map_url: string | null; show_in_post: number }
 export interface IgCheck { week_start: string; followers: number | null; posts_in_week: number | null; summary: string; urgent: string | null }
