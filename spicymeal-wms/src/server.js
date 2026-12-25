@@ -50,6 +50,7 @@ const HT = require('./hrtime');
 const SW = require('./shiftswap');
 const HP = require('./hrpay');
 const HRV = require('./hrreview');
+const HB = require('./handbook');
 const HCU = require('./hrcustody');
 const HPU = require('./hrpayload');
 const SL = require('./sales');
@@ -900,6 +901,16 @@ route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
 route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
 route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
 route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
+// The staff handbook: everyone who signs in reads it and may ask it; managers write (src/handbook.js checks who), the administrator publishes
+route('GET', '/api/handbook', [], ({ db, user, query }) => HB.list(db, user, query));
+route('POST', '/api/handbook', [], ({ db, user, body }) => HB.save(db, user, null, body));
+route('POST', '/api/handbook/ask', [], ({ db, user, body }) => HB.ask(db, user, body));
+route('GET', '/api/handbook/:id', [], ({ db, user, params }) => HB.getPage(db, user, params.id));
+route('PUT', '/api/handbook/:id', [], ({ db, user, params, body }) => HB.save(db, user, params.id, body));
+route('GET', '/api/handbook/:id/versions/:vid', [], ({ db, user, params }) => HB.getVersion(db, user, params.id, params.vid));
+route('POST', '/api/handbook/:id/return', [], ({ db, user, params, body }) => HB.giveBack(db, user, params.id, body));
+route('POST', '/api/handbook/:id/archive', [], ({ db, user, params, body }) => HB.setArchived(db, user, params.id, body));
+route('DELETE', '/api/handbook/:id/draft', [], ({ db, user, params }) => HB.dropDraft(db, user, params.id));
 route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
 route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)

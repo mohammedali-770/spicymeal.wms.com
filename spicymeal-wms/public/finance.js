@@ -718,7 +718,8 @@ const ACTION_NAME = {
   TECHNICIAN_ADDED: 'Technician added', TECHNICIAN_UPDATED: 'Technician changed', USER_ADDED: 'User added', USER_CHANGED: 'User changed', USER_PASSWORD_RESET: 'Temporary password issued',
   VIEW_AS_STARTED: 'Started viewing as another user', VIEW_AS_ENDED: 'Stopped viewing as another user',
   VAT_CANCELLED: 'VAT return cancelled', VAT_FILED: 'VAT return filed', VAT_PAID: 'VAT paid', VAT_SETTING: 'VAT return period changed', WHATSAPP_SETTINGS: 'WhatsApp settings changed',
-  WRITE_OFF: 'Write-off',
+  HANDBOOK_SENT: 'Handbook page sent to be published', HANDBOOK_PUBLISHED: 'Handbook page published', HANDBOOK_RETURNED: 'Handbook page sent back', HANDBOOK_DRAFT_REMOVED: 'Handbook draft removed',
+  HANDBOOK_TAKEN_OUT: 'Handbook page taken out', HANDBOOK_PUT_BACK: 'Handbook page put back', WRITE_OFF: 'Write-off',
 };
 const ACTION_LABEL = (a) => ACTION_NAME[a] || a.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 // Full old → new values kept with a change (e.g. a supplier's IBAN), under the one-line summary.
