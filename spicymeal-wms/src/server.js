@@ -107,6 +107,7 @@ const MS = require('./menuscreens');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
+const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -1052,6 +1053,31 @@ route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) 
 route('GET', '/api/screen/feed', [ADM, MKT, 'SCREEN'], ({ db, user, query }) => MS.feed(db, user, query));
 route('GET', '/api/screen/media/:key/:n', [ADM, MKT, 'SCREEN'], ({ db, user, params }) => MS.getPart(db, user, params.key, params.n));
 
+// ───── Call Centre: who is calling, orders taken on the phone, missed calls to ring back (src/calls.js) ─────
+const CALLR = [CALLS.AGENT, ADM];
+route('POST', '/api/calls/webhook', null, ({ db, body, req }) => CALLS.receive(db, body, req.headers['x-signature']), { raw: true, maxBody: 512 * 1024 }); // the phone system, signed
+route('GET', '/api/calls/now', CALLR, ({ db, user }) => CALLS.live(db, user));
+route('GET', '/api/calls/missed', CALLR, ({ db, user }) => CALLS.missed(db, user));
+route('GET', '/api/calls/log', CALLR, ({ db, user, query }) => CALLS.callLog(db, user, query));
+route('POST', '/api/calls', CALLR, ({ db, user, body }) => CALLS.addCall(db, user, body));
+route('POST', '/api/calls/:id/note', CALLR, ({ db, user, params, body }) => CALLS.noteCall(db, user, params.id, body));
+route('POST', '/api/calls/:id/back', CALLR, ({ db, user, params, body }) => CALLS.ringBack(db, user, params.id, body));
+route('POST', '/api/callers/find', CALLR, ({ db, user, body }) => CALLS.caller(db, user, body)); // POST: the number never goes in an address
+route('PUT', '/api/callers', CALLR, ({ db, user, body }) => CALLS.saveCaller(db, user, body));
+route('GET', '/api/calls/results', [ADM, CFO], ({ db, user, query }) => CALLS.results(db, user, query));
+route('GET', '/api/calls/settings', [ADM], ({ db, user }) => CALLS.settings(db, user));
+route('PUT', '/api/calls/settings', [ADM], ({ db, user, body }) => CALLS.saveSettings(db, user, body));
+route('POST', '/api/calls/extensions', [ADM], ({ db, user, body }) => CALLS.saveExtension(db, user, null, body));
+route('PUT', '/api/calls/extensions/:id', [ADM], ({ db, user, params, body }) => CALLS.saveExtension(db, user, params.id, body));
+route('GET', '/api/phone-orders/menu', CALLR, ({ db, user }) => CALLS.menu(db, user));
+route('GET', '/api/phone-orders', CALLR, ({ db, user, query }) => CALLS.orders(db, user, query));
+route('POST', '/api/phone-orders', CALLR, ({ db, user, body }) => CALLS.takeOrder(db, user, body));
+route('POST', '/api/phone-orders/:id/move', CALLR, ({ db, user, params, body }) => CALLS.moveOrder(db, user, params.id, body));
+route('POST', '/api/phone-orders/:id/cancel', CALLR, ({ db, user, params, body }) => CALLS.cancelOrder(db, user, params.id, body));
+route('GET', '/api/phone-orders/branch', [BR], ({ db, user }) => CALLS.branchOrders(db, user));
+route('POST', '/api/phone-orders/:id/till', [BR], ({ db, user, params, body }) => CALLS.inTill(db, user, params.id, body));
+route('POST', '/api/phone-orders/:id/refuse', [BR], ({ db, user, params, body }) => CALLS.refuse(db, user, params.id, body));
+
 // Recurring payments: cost centers, expense categories, the register and its due periods (role checks are inside recurring.js)
 const RSEE = [ACC, CFO, ADM];
 route('GET', '/api/expense-categories', RSEE, ({ db, user }) => RC.listCategories(db, user));
@@ -1451,6 +1477,8 @@ function createServer({ dbFile, timers = true }) {
   // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
   const minute = async () => {
     try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
+    // Call Centre: calls that never got an end, and phone orders no branch has answered
+    try { if (CALLS.minute(db)) changes += 1; } catch (e) { console.error('Call centre check failed:', e.message); }
     try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
     try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }

@@ -491,6 +491,19 @@ H("me/requests", "*", {
   ],
   tips: [],
 });
+H("phone-orders", "BRANCH", {
+  title: ["Phone Orders","طلبات الهاتف"],
+  what: ["Orders the call centre took for your branch. You type each one into the till.","طلبات أخذها مركز الاتصال لفرعك. تدخل كل طلب في نقطة البيع."],
+  steps: [
+    ["Type the order into the till, with its sizes, add-ons and notes.","أدخل الطلب في نقطة البيع بأحجامه وإضافاته وملاحظاته."],
+    ["Press **It is in the till**. You can write the order’s number on the till.","اضغط **تم إدخاله في نقطة البيع**. يمكنك كتابة رقم الطلب في نقطة البيع."],
+    ["If you cannot make it, press **We cannot make it** and write why. The call centre is told at once.","إذا لم تستطع تحضيره، اضغط **لا نستطيع تحضيره** واكتب السبب. يُبلغ مركز الاتصال فورًا."]
+  ],
+  tips: [
+    ["Answer within 5 minutes: after that you get a reminder.","رد خلال 5 دقائق: بعدها يصلك تذكير."],
+    ["A customer’s number and address are hidden after the day of the order, or after the day it is wanted.","يُخفى رقم العميل وعنوانه بعد يوم الطلب، أو بعد اليوم المطلوب فيه."]
+  ],
+});
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
   what: ["Your starting screen: a search box, your favourite and recent screens, and one card for each application you can open.","شاشة البداية: مربع بحث، وشاشاتك المفضلة والأخيرة، وبطاقة لكل تطبيق يمكنك فتحه."],

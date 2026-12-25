@@ -8,6 +8,7 @@
    ["#/order", "Daily Order", "order"],
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
+   ["#/phone-orders", "Phone Orders", "phone"],
    ["#/stock", "Stock & Waste", "box"],
    ["#/checklists", "Checklists", "check"],
    ["#/maintenance", "Maintenance", "tool"]
@@ -130,6 +131,7 @@
    ["#/customers", "Customers & Campaigns", "users"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/till-watch", "Tills & Licences", "tool"],
+   ["#/calls", "Call Centre", "phone"],
    ["#/cash", "Cash Collection", "money"],
    ["#/pos", "Branch POS", "money"],
    ["#/bank-book", "Bank Lines to Book", "check"],
@@ -225,6 +227,12 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"]
   ],
+  "CALL_CENTER": [
+   ["#/calls", "Call Centre", "phone"],
+   ["#/inbox", "Messages", "chat"],
+   ["#/mail", "Email", "mail"],
+   ["#/calendar", "Calendar", "cal"]
+  ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
    ["#/inbox", "Messages", "chat"],
@@ -262,6 +270,7 @@
    ["#/social", "Customer Inbox", "chat"],
    ["#/delivery-drivers", "Delivery Drivers (LazyWait)", "car"],
    ["#/till-watch", "Tills & Licences", "tool"],
+   ["#/calls", "Call Centre", "phone"],
    ["#/cash", "Cash Collection", "money"],
    ["#/pos", "Branch POS", "money"],
    ["#/books-check", "Books Check", "check"],
@@ -341,6 +350,7 @@
     "order",
     "orders",
     "receiving",
+    "phone-orders",
     "picking",
     "drivers",
     "tasks"
@@ -495,6 +505,15 @@
    "screens": [
     "dashboard",
     "scorecard"
+   ]
+  },
+  {
+   "id": "calls",
+   "name": "Call Centre",
+   "icon": "phone",
+   "desc": "Who is calling, orders taken on the phone, and missed calls to ring back.",
+   "screens": [
+    "calls"
    ]
   },
   {
@@ -655,6 +674,7 @@
   "Branches": "الفروع",
   "Budgets": "الميزانيات",
   "Calendar": "التقويم",
+  "Call Centre": "مركز الاتصال",
   "Cash Collection": "تحصيل النقدية",
   "Cash Flow": "التدفقات النقدية",
   "Cashier Custody": "عهدة الكاشير",
@@ -750,6 +770,7 @@
   "Payments Dashboard": "لوحة المدفوعات",
   "Payroll": "الرواتب",
   "Petty Cash": "العهدة النقدية",
+  "Phone Orders": "طلبات الهاتف",
   "Production": "الإنتاج",
   "Production Plan": "خطة الإنتاج",
   "Profit & Loss": "الأرباح والخسائر",
@@ -805,6 +826,7 @@
   "VAT Return": "إقرار ضريبة القيمة المضافة",
   "Vehicles & Equipment": "المركبات والمعدات",
   "WhatsApp": "واتساب",
+  "Who is calling, orders taken on the phone, and missed calls to ring back.": "من يتصل، والطلبات المأخوذة بالهاتف، والمكالمات الفائتة التي يجب معاودة الاتصال بها.",
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",
   "Yield Check": "فحص المردود",

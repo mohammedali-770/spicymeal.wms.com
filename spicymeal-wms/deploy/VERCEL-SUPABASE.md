@@ -145,6 +145,16 @@ shows the exact addresses to enter at Meta and Google.
 - Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
 - Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
 
+## Call Centre (Yeastar P-Series phone system)
+
+Works without any key: calls are then written down by hand. It needs the customer keys `CUSTOMER_KEY_SECRET` and
+`CRM_PHONE_ENC_KEY` (the same ones Customers & Campaigns uses).
+
+To have calls appear by themselves, add a webhook in the phone system (Integrations, API, Webhook) to
+`/api/calls/webhook`, method POST, events 30011 and 30012, with a secret, and set the same secret here as
+`YEASTAR_WEBHOOK_SECRET` (sensitive). Messages without the right signature are refused. Then add one extension per phone
+under **Call Centre, Settings**. The reminders run inside `/api/cron/minute`.
+
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
