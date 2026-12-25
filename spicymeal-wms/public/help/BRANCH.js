@@ -48,6 +48,46 @@ H("inbox/:id", "*", {
     ["A request with a due date sends a daily reminder from that date.","الطلب الذي له موعد يرسل تذكيرًا يوميًا ابتداءً من موعده."]
   ],
 });
+H("handbook", "*", {
+  title: ["Staff Handbook","دليل الموظف"],
+  what: ["The company’s own rules and ways of working, in English and Arabic. How to use this system is in Help.","أنظمة الشركة وطرق العمل فيها، بالعربية والإنجليزية. أما طريقة استخدام هذا النظام فتجدها في المساعدة."],
+  steps: [
+    ["Press a page to read it. Pages are listed by topic; **New** and **Updated** mark the ones from the last 14 days.","اضغط على صفحة لقراءتها. الصفحات مرتبة حسب الموضوع؛ و**جديدة** و**محدّثة** لصفحات آخر 14 يومًا."],
+    ["Type a word in **Search the handbook** and press **Search**. It looks in both languages.","اكتب كلمة في **ابحث في الدليل** واضغط **بحث**. ويشمل البحث اللغتين.","#hbf"],
+    ["**Ask the handbook** answers a question from the published pages. It shows once questions are switched on and a page is published.","**اسأل الدليل** يجيب عن سؤالك من الصفحات المنشورة. ويظهر عندما تُفعَّل أسئلة الدليل وتوجد صفحة منشورة."],
+    ["Managers press **New page** to write one. **Being written** lists drafts, pages waiting to be published and pages sent back.","يضغط المديرون **صفحة جديدة** لكتابة صفحة. و**قيد الكتابة** تعرض المسودات والصفحات بانتظار النشر والصفحات التي أُرجعت."]
+  ],
+  tips: [
+    ["Staff see only published pages. The administrator publishes.","لا يرى الموظفون إلا الصفحات المنشورة. والنشر لمدير النظام."],
+    ["No page on your topic? Tell HR or the administrator, who can write it.","لا توجد صفحة عن موضوعك؟ أخبر الموارد البشرية أو مدير النظام لكتابتها."]
+  ],
+});
+H("handbook/:id", "*", {
+  title: ["Handbook page","صفحة في الدليل"],
+  what: ["One page of the staff handbook, as it was last published.","صفحة واحدة من دليل الموظف كما نُشرت آخر مرة."],
+  steps: [
+    ["The button at the top shows the page in the other language.","الزر في الأعلى يعرض الصفحة باللغة الأخرى."],
+    ["Managers press **Change this page** (or **Open the draft**) to write a new text. Staff keep seeing this one until the new one is published.","يضغط المديرون **عدّل هذه الصفحة** (أو **فتح المسودة**) لكتابة نص جديد. ويبقى هذا النص ظاهرًا للموظفين إلى أن يُنشر الجديد."],
+    ["**Versions** (managers) keeps every published text: who wrote it, who published it and what changed. **Read the text** opens an earlier one.","**الإصدارات** (للمديرين) تحفظ كل نص نُشر: من كتبه ومن نشره وما الذي تغيّر. و**قراءة النص** تفتح إصدارًا سابقًا."],
+    ["The administrator can press **Take out of the handbook**, and **Put back in the handbook** later.","يستطيع مدير النظام الضغط على **سحبها من الدليل**، ثم **إعادتها إلى الدليل** لاحقًا.","#hb-out"]
+  ],
+  tips: [
+    ["A page that is taken out keeps its text and versions; only managers still see it.","الصفحة المسحوبة يبقى نصها وإصداراتها؛ ولا يراها بعد ذلك إلا المديرون."]
+  ],
+});
+H("handbook/ask", "*", {
+  title: ["Ask the handbook","اسأل الدليل"],
+  what: ["Ask in your own words; the answer comes only from the published handbook pages.","اسأل بكلماتك؛ والإجابة من صفحات الدليل المنشورة فقط."],
+  steps: [
+    ["Type a question in English or Arabic and press **Ask**, or tap one of the suggestions.","اكتب سؤالك بالعربية أو الإنجليزية واضغط **اسأل**، أو اضغط أحد الاقتراحات."],
+    ["Under the answer, **From:** names the pages it came from. Open the page before you act on the answer.","تحت الإجابة، **من:** تذكر الصفحات التي جاءت منها. افتح الصفحة قبل أن تعمل بالإجابة."],
+    ["**New conversation** clears the screen and starts again.","**محادثة جديدة** تمسح الشاشة وتبدأ من جديد."]
+  ],
+  tips: [
+    ["When the pages do not answer your question it says so. Ask your manager.","إذا لم تجب الصفحات عن سؤالك فسيخبرك بذلك. اسأل مديرك."],
+    ["Each person can ask 30 questions a day.","لكل شخص 30 سؤالًا في اليوم."]
+  ],
+});
 H("calendar", "*", {
   title: ["Calendar","التقويم"],
   what: ["Your entries, entries shared with you, company dates, and requests with a due date.","إدخالاتك، وما يُشارَك معك، ومواعيد الشركة، والطلبات التي لها موعد."],
@@ -263,12 +303,26 @@ H("stock", "BRANCH", {
     ["**Waste**: fill in the item, **Quantity**, **Reason**, **Date** and an optional **Note** or photo; press **Save waste**.","**الهدر**: أدخل الصنف و**الكمية** و**السبب** و**التاريخ** و**ملاحظة** أو صورة اختيارية؛ ثم اضغط **حفظ الهدر**.","#wf"],
     ["**Transfers**: for stock **Coming to you**, press **Received** or **Refuse**.","**التحويلات**: للمخزون **قادم إليك** اضغط **مُستلم** أو **رفض**."],
     ["To send stock, choose **To branch**, add lines with **+ Add line**, press **Send transfer**; **Cancel** works while it is on its way.","لإرسال مخزون اختر **إلى الفرع**، وأضف البنود بـ **+ إضافة بند**، واضغط **إرسال التحويل**؛ ويمكن **إلغاء** التحويل ما دام في الطريق.","#tsend"],
-    ["**Usage** shows what the branch used between its last two counts.","**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين."]
+    ["**Usage** shows what the branch used between its last two counts. **Expected from sales** is what the portions sold should have taken by the recipes, and **Difference** is how much more (+) or less was used.","**الاستهلاك** يعرض ما استهلكه الفرع بين آخر جردين. و**المتوقع من المبيعات** هو ما كان يجب أن تستهلكه الحصص المباعة بحسب الوصفات، و**الفرق** هو الزيادة (+) أو النقص في الاستهلاك."]
   ],
   tips: [
     ["The bell tells you when another branch sends you a transfer, and when yours is received, refused or cancelled.","يخبرك الجرس عندما يرسل إليك فرع آخر تحويلًا، وعندما يُستلم تحويلك أو يُرفض أو يُلغى."],
     ["Saving a count again on the same day replaces it. Usage needs at least two counts.","حفظ الجرد مرة أخرى في اليوم نفسه يستبدله. والاستهلاك يحتاج جردين على الأقل."],
+    ["A difference often means waste, a transfer or a delivery that was not recorded, or a wrong count. Record waste every day so the figure stays right.","الفرق يعني غالبًا هدرًا أو تحويلًا أو استلامًا لم يُسجَّل، أو جردًا غير صحيح. سجّل الهدر كل يوم ليبقى الرقم صحيحًا."],
     ["Waste can be dated up to 7 days back; the reason **Other** needs a note. Refusing a transfer needs a reason.","يمكن تسجيل الهدر بتاريخ حتى 7 أيام سابقة؛ والسبب **أخرى** يحتاج ملاحظة. ورفض التحويل يحتاج سببًا."]
+  ],
+});
+H("complaints", "BRANCH", {
+  title: ["Complaints","الشكاوى"],
+  what: ["What customers complained about in your branch, who is settling each complaint and by when, and what the customer was given.","ما اشتكى منه العملاء في فرعك، ومن يسوّي كل شكوى ومتى، وما قُدِّم للعميل."],
+  steps: [
+    ["Read the tiles: **Complaints to settle** and **Past the deadline**.","اقرأ البطاقات: **شكاوى بانتظار التسوية** و**تجاوزت الموعد النهائي**."],
+    ["Read each complaint. **Follow-up** shows its deadline, the person responsible, the order and what the customer was given.","اقرأ كل شكوى. تعرض **المتابعة** الموعد النهائي والمسؤول والطلب وما قُدِّم للعميل."],
+    ["Press **Write our answer** and write what happened from the branch’s side. The person responsible is told.","اضغط **اكتب جوابنا** واكتب ما حدث من جهة الفرع. يُبلَّغ المسؤول بذلك."]
+  ],
+  tips: [
+    ["You can change your answer until the complaint is settled. A settled complaint stays in the list for 90 days.","يمكنك تعديل جوابك إلى أن تُسوّى الشكوى. تبقى الشكوى بعد تسويتها في القائمة 90 يومًا."],
+    ["Each complaint the branch was at fault for takes 2 points off the branch score, 10 at most.","كل شكوى كان الفرع سببًا فيها تخصم نقطتين من تقييم الفرع، وبحد أقصى 10 نقاط."]
   ],
 });
 H("maintenance", "BRANCH WAREHOUSE_MANAGER DRIVER", {
@@ -508,12 +562,26 @@ H("me/requests", "*", {
   ],
   tips: [],
 });
+H("phone-orders", "BRANCH", {
+  title: ["Phone Orders","طلبات الهاتف"],
+  what: ["Orders the call centre took for your branch. You type each one into the till.","طلبات أخذها مركز الاتصال لفرعك. تدخل كل طلب في نقطة البيع."],
+  steps: [
+    ["Type the order into the till, with its sizes, add-ons and notes.","أدخل الطلب في نقطة البيع بأحجامه وإضافاته وملاحظاته."],
+    ["Press **It is in the till**. You can write the order’s number on the till.","اضغط **تم إدخاله في نقطة البيع**. يمكنك كتابة رقم الطلب في نقطة البيع."],
+    ["If you cannot make it, press **We cannot make it** and write why. The call centre is told at once.","إذا لم تستطع تحضيره، اضغط **لا نستطيع تحضيره** واكتب السبب. يُبلغ مركز الاتصال فورًا."]
+  ],
+  tips: [
+    ["Answer within 5 minutes: after that you get a reminder.","رد خلال 5 دقائق: بعدها يصلك تذكير."],
+    ["A customer’s number and address are hidden after the day of the order, or after the day it is wanted.","يُخفى رقم العميل وعنوانه بعد يوم الطلب، أو بعد اليوم المطلوب فيه."]
+  ],
+});
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
   what: ["Your starting screen: a search box, your favourite and recent screens, and one card for each application you can open.","شاشة البداية: مربع بحث، وشاشاتك المفضلة والأخيرة، وبطاقة لكل تطبيق يمكنك فتحه."],
   steps: [
     ["At the top you see your name and today’s date (Gregorian and Hijri).","في الأعلى ترى اسمك وتاريخ اليوم (ميلادي وهجري).",".lx-hero"],
     ["Type in **Search applications and screens** to find an application or any screen of yours by name. Press Enter to open the first result. On a keyboard, **/** puts you in the box.","اكتب في **ابحث في التطبيقات والشاشات** لتجد تطبيقًا أو أي شاشة من شاشاتك بالاسم. اضغط Enter لفتح أول نتيجة. وعلى لوحة المفاتيح، **/** ينقلك إلى المربع.","#lx-q"],
+    ["Administrator and CFO: **Fix First** lists what needs action, the most urgent first. **Act now** is already late or broken, **Waiting for you** waits for a decision or happened yesterday, and **Coming up** falls due soon. Tap a line to open the screen where the work is done; the line goes away when it is done there, and yesterday’s missed checklists stay until the next day. A till closing that nobody reviewed is listed for 14 days. **Show all** opens the lines after the first five.","لمدير النظام والمدير المالي: **ابدأ بهذا** تعرض ما يحتاج إجراءً، والأكثر إلحاحًا أولًا. **عاجل الآن** أمر متأخر أو متعطل، و**بانتظارك** أمر ينتظر قرارًا أو حدث أمس، و**القادم** أمر يستحق قريبًا. اضغط أي سطر لفتح الشاشة التي يُنجز فيها العمل، ويختفي السطر عند إنجازه هناك، وتبقى قوائم التحقق الفائتة أمس حتى اليوم التالي. ويبقى إغلاق جهاز البيع الذي لم يراجعه أحد 14 يومًا. و**عرض الكل** يفتح ما بعد الأسطر الخمسة الأولى.","#lx-ff"],
     ["Under **Applications**, each card is one part of the system (for example **Inventory** or **Payments**). Tap a card to open it. You only see the applications your account is allowed to use.","تحت **التطبيقات**، كل بطاقة هي جزء من النظام (مثل **المخزون** أو **المدفوعات**). اضغط البطاقة لفتحها. وترى فقط التطبيقات المسموح بها لحسابك.",".lx-grid"],
     ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance) has sections: the button at the start of the row changes section.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية) له أقسام: الزر في أول الصف يغيّر القسم.","#nav"],
     ["The name of the open application in the top bar is a menu: use it to change to another application, or choose **All applications** to come back here. The logo also brings you back here.","اسم التطبيق المفتوح في الشريط العلوي قائمة: استخدمها للانتقال إلى تطبيق آخر، أو اختر **كل التطبيقات** للعودة إلى هنا. والشعار يعيدك إلى هنا أيضًا.","#app-btn"],
@@ -522,7 +590,7 @@ H("panel", "*", {
     ["The round button with your initials opens your account: password, notifications, the manual, language and **Sign out**.","الزر الدائري الذي يحمل الأحرف الأولى من اسمك يفتح حسابك: كلمة المرور، والإشعارات، والدليل، واللغة، و**تسجيل الخروج**.","#me-btn"]
   ],
   tips: [
-    ["The numbers of your day (what is waiting, today’s totals) are on **Overview**, in **My Day**. This screen stays a way in: it has no numbers of its own.","أرقام يومك (ما ينتظر، ومجاميع اليوم) موجودة في **نظرة عامة** ضمن **يومي**. وهذه الشاشة مدخل فقط: لا تعرض أرقامًا خاصة بها."],
+    ["The numbers of your day (what is waiting, today’s totals) are on **Overview**, in **My Day**. Here you find the way in to each application.","أرقام يومك (ما ينتظر، ومجاميع اليوم) موجودة في **نظرة عامة** ضمن **يومي**. ومن هنا تدخل إلى كل تطبيق."],
     ["On a phone, the logo at the top brings you back here, and the name of the application next to it is the menu of applications.","على الجوال، الشعار في الأعلى يعيدك إلى هنا، واسم التطبيق بجانبه هو قائمة التطبيقات."],
     ["Screens slide in a little: forward when you open something, back when you return. If your device is set to reduce motion, the changes between screens stay still.","تنزلق الشاشات قليلًا: للأمام عندما تفتح شيئًا، وللخلف عندما تعود. إذا كان جهازك مضبوطًا على تقليل الحركة، يبقى الانتقال بين الشاشات بلا حركة."],
     ["In every table: tap a column heading to sort by it (again for the other way, a third time for the first order); on a keyboard, hold Shift and click a second heading to sort by both. Long tables have a **Find in this table** box and are shown in pages.","في كل جدول: اضغط عنوان أي عمود للترتيب حسبه (مرة ثانية للعكس، ومرة ثالثة للترتيب الأصلي)، ومع لوحة المفاتيح اضغط Shift وعنوانًا ثانيًا للترتيب حسب الاثنين. والجداول الطويلة فيها مربع **ابحث في هذا الجدول** وتُعرض على صفحات."],

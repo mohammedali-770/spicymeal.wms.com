@@ -429,3 +429,28 @@ test('loyalty cards: a card nobody at a branch has seen carries a warning when i
   assert.equal(find({ phone: OTHER }).unproven, false, 'the branch gave it to the customer in front of it');
   assert.equal(find({ phone: (c.card(), PHONE) }).unproven, false, 'opened by the branch');
 });
+
+test('loyalty cards: an administrator viewing as marketing or a branch sees no full number and gets no link to a customer’s card', async () => {
+  const s = await site();
+  try {
+    const one = (w) => s.db.prepare(`SELECT * FROM users WHERE ${w} LIMIT 1`).get(), admin = one("role='ADMIN'"), branch = one("role='BRANCH' AND active=1");
+    s.db.prepare("INSERT INTO users (name, email, password_hash, role, must_change_password) SELECT 'TEST Marketing', 'testmkt', password_hash, 'MARKETING', 0 FROM users WHERE id=?").run(admin.id);
+    const id = T.openForCustomer(s.db, branch, { phone: PHONE, name: 'TEST Customer' }).card.id;
+    T.give(s.db, branch, id, { receipt: 'A-1' });
+    const { token, code: cardCode } = s.db.prepare('SELECT token, code FROM stamp_cards WHERE id=?').get(id), json = { 'Content-Type': 'application/json' };
+    const t = (await (await s.get('/api/app/login', { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin', password: '1234' }) })).json()).token;
+    const go = (method, p, body) => s.get(p, { method, headers: { ...json, Authorization: `Bearer ${t}` }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) });
+    for (const [who, reads, writes] of [
+      [one("email='testmkt'"), ['/api/stamps', `/api/stamps/cards/${id}`, '/api/stamps/poster'], [['POST', '/api/stamps/search', { phone: PHONE }], ['POST', `/api/stamps/cards/${id}/correct`], ['DELETE', `/api/stamps/cards/${id}`]]],
+      [branch, ['/api/stamps/branch', '/api/stamps/branch/poster'], [['POST', '/api/stamps/branch/find', { phone: PHONE }], ['POST', '/api/stamps/branch/open', { phone: OTHER }], ['POST', `/api/stamps/branch/cards/${id}/link`, { code: cardCode }]]]]) {
+      assert.equal((await go('POST', '/api/view-as', { user_id: who.id })).status, 200);
+      let all = '';
+      for (const p of reads) { const r = await go('GET', p), text = await r.text(); assert.equal(r.status, 200, `${p} ${text}`); all += text; }
+      assert.ok(all.includes('TEST Customer') && all.includes(PHONE.slice(-3)), 'the card is in what they read');
+      assert.equal(all.includes(PHONE.slice(1)), false, `a full number shown to ${who.role}`);
+      assert.equal(all.includes(token), false, `a card's own link shown to ${who.role}`);
+      for (const [m, p, body] of writes) { const r = await go(m, p, body); assert.equal(r.status, 403, `${m} ${p}`); assert.equal((await r.text()).includes(token), false); }
+      assert.equal((await go('POST', '/api/view-as/stop')).status, 200);
+    }
+  } finally { await s.close(); }
+});
