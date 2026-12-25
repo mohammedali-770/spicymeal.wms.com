@@ -6,7 +6,7 @@
 const MI_CHANNEL = { ANB: 'ANB card machines', HALA: 'Hala card machines', MOYASAR: 'LazyWait app (Moyasar)', LOCATE: 'Locate', CASH: 'Cash', NONE: 'Not sales money' };
 const MI_LINK = { ANB: '#/lazywait?tab=cards', HALA: '#/lazywait?tab=cards', MOYASAR: '#/lazywait?tab=app', LOCATE: '#/locate', CASH: '#/cash' };
 const MI_STATE = { AT_BANK: ['At the bank', 'b-DONE'], NOT_SEEN: ['Not seen at the bank', 'b-REJECTED'], NO_STATEMENT: ['No bank statement yet', ''] };
-const MI_BY = { TRANSFER: 'Same amount as a transfer', HAND: 'Placed by hand', WORDS: 'Placed by its words' };
+const MI_BY = { TRANSFER: 'Same amount as a transfer', HAND: 'Placed by hand', WORDS: 'Placed by its words', BANK: 'ANB’s own wording for its card machines' };
 const miDay = (d) => `<span data-noi18n>${d ? fmtDate(String(d).slice(0, 10)) : '—'}</span>`;
 const miSar = (h) => `<span data-noi18n>${sar(h)}</span>`;
 const miChannels = () => Object.entries(MI_CHANNEL);
@@ -17,8 +17,9 @@ function miNotes(r) {
   const none = { ANB: 'The bank’s card machine report is not here for this month', HALA: 'Hala’s statement is not here for this month', MOYASAR: 'Moyasar’s files are not here for this month', LOCATE: 'Locate’s invoices are not here for this month', CASH: 'No till closings in this month' };
   if (r.sold_h === null) add(none[r.channel], null, !!r.tills_h);
   if (r.channel === 'ANB' && r.sold_h !== null) {
-    if (r.fee_bp === null) add('The bank’s fee is not known, so “should arrive” is before the fee');
-    if (r.taken_h) add('Fees the bank took in lines of their own', r.taken_h);
+    if (r.fee_bp === null && !r.taken_h) add('The bank’s fee is not known, so “should arrive” is before the fee');
+    if (r.fee_bp === null && r.taken_h) add('Fees as the bank took them on the statement', r.taken_h);
+    if (r.fee_bp !== null && r.taken_h) add('Fees the bank took in lines of their own', r.taken_h);
     if (r.banked_h === null) add('No bank lines are placed here yet. Place them below.', null, true);
   }
   if (r.channel === 'HALA') {
@@ -79,7 +80,7 @@ async function MoneyReceived(main, _p, q) {
     ${hrCard('Words that place a line', hrTable(['Words in the line', 'Whose money', 'Kind', 'Added by', ''], o.rules.map((r) => `<tr><td data-noi18n>${esc(r.words)}</td><td>${MI_CHANNEL[r.channel]}</td><td>${r.direction === 'DEBIT' ? 'Fee taken out' : 'Money in'}</td><td data-noi18n>${esc(r.by_name)}</td><td class="no-print"><button class="btn sm ghost" data-gone="${r.id}">Remove</button></td></tr>`),
       'No words saved yet.'), `<button class="btn sm no-print" id="miwords">Add words</button>`)}
     ${hrCard('The bank’s fee on ANB card machines', `<div class="card-b row"><span>${o.fee_bp === null ? 'Not known. The bank’s card machine report does not show it.' : `${locRate(o.fee_bp)} <span>of card sales, VAT included</span>`}</span><div class="grow"></div>${o.can.fee ? '<button class="btn sm no-print" id="mifee">Set the fee</button>' : ''}</div>`)}
-    <div class="muted"><span>A transfer has reached the bank when a statement line of the same amount follows it within ten days.</span> <span>It is marked as not seen only when the statements of all our accounts have gone past that day.</span> <span>Card machine money of a month is looked for from the 2nd to the 1st of the next month, because the tills settle after midnight.</span> <span>Nothing here is booked into the books.</span></div></div>`;
+    <div class="muted"><span>ANB’s own card machine lines are placed by themselves.</span> <span>A transfer has reached the bank when a statement line of the same amount follows it within ten days.</span> <span>It is marked as not seen only when the statements of all our accounts have gone past that day.</span> <span>Card machine money of a month is looked for from the 2nd to the 1st of the next month, because the tills settle after midnight.</span> <span>Nothing here is booked into the books.</span></div></div>`;
 
   onFilter(main, 'mif', '#/money-received');
   const num = (h) => (h === null ? '' : sarNum(h));

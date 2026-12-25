@@ -209,6 +209,20 @@ test('bank statement: money in pays customer invoices, a receipt typed in by han
   assert.equal(tb.balanced, true);
 });
 
+test('bank statement: a file as ANB exports it: negative debits, repeated rows, thousands of lines', () => {
+  const { db, acc, cfo } = setup();
+  const bank = BK.saveAccount(db, cfo, null, { name: 'TEST cards', bank_name: 'TEST Bank', last4: '0021' });
+  const rows = [], day = D;
+  for (let i = 1; i <= 3200; i++) rows.push({ row_number: i + 13, date: day, description: `POS MD_${i}_SPICY MEAL 3011_6433${i}_011226 Mada_1_8_TX_1`, credit: String(100 + i), reference: `SD${i}`, balance: String(1000 + (101 + i) * (i + 1) / 2) });
+  rows.push({ row_number: 4000, date: day, description: 'POS MD_MR_FEE_1 3011_64331_011226 Mada_101_TX_1', debit: '-8', reference: 'SDF1', balance: '0' });
+  rows.push({ row_number: 4001, date: day, description: 'POS MD_1_SPICY MEAL 3011_64331_011226 Mada_1_8_TX_1', credit: '101', reference: 'SD1', balance: '1101' });   // the export repeated this row
+  const r = BK.importStatement(db, acc, { account_id: bank.id, file_name: 'TEST anb.xlsx', options: { amount_mode: 'SEPARATE' }, rows, confirm: true });
+  assert.deepEqual([r.summary.imported, r.summary.duplicate, r.summary.rejected, r.summary.debit_h], [3201, 1, 0, 800]);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM bank_import_rows WHERE import_id=?').get(r.import_id).n, 3202);
+  assert.equal(db.prepare("SELECT direction FROM bank_lines WHERE reference='SDF1'").get().direction, 'DEBIT', 'a minus in the debit column is still money out');
+  assert.throws(() => BK.importStatement(db, acc, { account_id: bank.id, options: {}, rows: Array.from({ length: 8001 }, (_, i) => ({ date: day, description: 'x', credit: '1', reference: String(i) })) }), /at most 8000/);
+});
+
 test('bank statement: the column layout of the last import is kept per bank account', () => {
   const { db, acc, cfo } = setup();
   const bank = BK.saveAccount(db, cfo, null, { name: 'TEST Main' });
