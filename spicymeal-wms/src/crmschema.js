@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS crm_campaigns (
   offer TEXT,                                    -- plain words; e.g. "10 SAR off pickup >= 40 SAR, code BACK10"
   discount_code TEXT,                            -- the LazyWait discount record name, when there is one
   file_vars TEXT NOT NULL DEFAULT '[]',          -- JSON: what goes in var1, var2 … ("code", "valid_until", "favourite")
-  status TEXT NOT NULL DEFAULT 'active',         -- active | stopped | replaced
+  status TEXT NOT NULL DEFAULT 'active',         -- active | stopped | replaced | auto (a come-back message, crmauto.js)
   created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL,
   UNIQUE (code, version)
@@ -140,6 +140,30 @@ CREATE TABLE IF NOT EXISTS crm_sends (           -- one message to one customer 
 CREATE INDEX IF NOT EXISTS ix_crmsend_line ON crm_sends(status, id);
 CREATE INDEX IF NOT EXISTS ix_crmsend_wamid ON crm_sends(wamid);
 CREATE INDEX IF NOT EXISTS ix_crmsend_tried ON crm_sends(tried_at);
+CREATE TABLE IF NOT EXISTS crm_auto (            -- come-back messages: one row per message (crmauto.MESSAGES)
+  key TEXT PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
+  state TEXT NOT NULL DEFAULT 'off',             -- off | on | paused
+  pause_reason TEXT,
+  days INTEGER,                                  -- days since the visit (second visit only)
+  max_away INTEGER NOT NULL,                     -- nobody away longer than this
+  daily INTEGER NOT NULL,                        -- people a day
+  last_day TEXT,                                 -- Riyadh day its people were last picked
+  on_by INTEGER REFERENCES users(id), on_at TEXT,
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS crm_auto_picks (      -- who was due on a day: messaged, or left out on purpose to compare
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL,
+  campaign_id INTEGER NOT NULL REFERENCES crm_campaigns(id),
+  level INTEGER NOT NULL,                        -- the day as a number, 20261224
+  phone_hash TEXT NOT NULL,
+  day TEXT NOT NULL, until TEXT NOT NULL,        -- the 14 days in which an order counts as coming back
+  held INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (campaign_id, level, phone_hash)
+);
+CREATE INDEX IF NOT EXISTS ix_crmap_phone ON crm_auto_picks(phone_hash, day);
+CREATE INDEX IF NOT EXISTS ix_crmap_key ON crm_auto_picks(key, until);
 CREATE TABLE IF NOT EXISTS crm_access (          -- every reveal, file download and opt-out entry (who, what, how many; never the number)
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Choose } from '@/components/Choose';
+import { CrmBackCard } from '@/components/CrmBack';
 import { CrmSendingCard } from '@/components/CrmSending';
 import { Empty, Failed, os } from '@/components/OrdersUi';
 import { Stat, Stats } from '@/components/StockUi';
@@ -85,6 +86,7 @@ export function CrmCampaignsTab() {
       </Card>
     ) : null}
     <CrmSendingCard s={o.sending} />
+    <CrmBackCard b={o.come_back} s={o.sending} />
     {o.campaigns.length ? o.campaigns.map((c) => {
       const [now, vars] = campaignNow(c);
       return (
