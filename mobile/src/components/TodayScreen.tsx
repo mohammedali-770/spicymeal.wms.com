@@ -7,12 +7,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { FixFirst } from '@/components/FixFirst';
 import { openScreen } from '@/components/Launcher';
 import { Badge, Card, Screen, T, TopBar, ui, type IconName } from '@/components/ui';
 import { api } from '@/lib/api';
 import { isHidden, trApp } from '@/lib/apps';
 import { timeOf, colorOf, type CalRange } from '@/lib/calendar-core';
 import { inNowWith, statusOf, type MyToday } from '@/lib/clock-core';
+import { ffSees } from '@/lib/fixfirst-core';
 import { fmtDate } from '@/lib/format';
 import { ago, riyadhToday } from '@/lib/inbox-core';
 import { useSession } from '@/lib/session';
@@ -87,6 +89,8 @@ export function TodayScreen() {
           <Tile icon="chatbubbles" value={c?.unread_threads} label={t('Unread conversations')} onPress={() => router.navigate('/inbox')} />
           <Tile icon="checkmark-done" value={c?.open_requests_for_me} label={t('Requests waiting for you')} hot onPress={() => router.navigate('/inbox')} />
         </View>
+
+        {ffSees(user?.role) ? <FixFirst /> : null}
 
         {home === 'branch' && branch.data ? (
           <Card title={t('To do today')}>

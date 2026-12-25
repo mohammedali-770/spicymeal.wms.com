@@ -521,6 +521,7 @@ route('POST', '/api/finance/requests/:id/approve', [CFO], ({ db, user, params })
 route('POST', '/api/finance/requests/:id/reject', [CFO, ADM], ({ db, user, params, body }) => F.rejectRequest(db, user, params.id, body));
 route('POST', '/api/finance/requests/:id/owner-approve', [ADM], ({ db, user, params }) => F.ownerApprove(db, user, params.id));
 route('GET', '/api/dashboard', [ADM, CFO], ({ db, user }) => DB.ownerDashboard(db, user));
+route('GET', '/api/fix-first', [ADM, CFO], ({ db, user }) => require('./fixfirst').list(db, user));
 route('GET', '/api/scorecard', [ADM, CFO, ACC], ({ db, user, query }) => DB.branchScorecard(db, user, query));
 // Branch checklists: the office writes the lists and reads the results, the branch fills today's lists.
 const CK = require('./checklists');
