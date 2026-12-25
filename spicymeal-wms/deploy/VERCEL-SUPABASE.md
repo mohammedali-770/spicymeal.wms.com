@@ -38,6 +38,9 @@ WhatsApp (optional, for notifications and quotation requests to suppliers): `WHA
 `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. To send quotation requests from separate numbers, add
 `WHATSAPP_PHONE_NUMBER_ID_WAREHOUSE` and/or `WHATSAPP_PHONE_NUMBER_ID_FACTORY` (numbers of the same WhatsApp Business
 account). Then switch each use on under Administration, WhatsApp.
+Campaigns are sent from `WHATSAPP_PHONE_NUMBER_ID_MARKETING` when it is set, otherwise from the company number. A separate number is safer:
+if customers block or report offers, the number that carries staff and supplier messages is not touched. They also need `CRM_PHONE_ENC_KEY`,
+the `/api/cron/minute` job, and the administrator's switch in Customers & Campaigns, Campaigns.
 
 LazyWait needs no environment variable: the administrator presses **Connect LazyWait** in Settings once, and the sign-in is kept
 encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
@@ -45,6 +48,8 @@ Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_
 if LazyWait must send the browser back to an address other than the one the administrator opened.
 `PUBLIC_URL` is also the address the AI gives customers for the public information pages (`/info/...`); without it the AI
 answers from the pages but gives no link.
+`LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
+page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
 
 ## Scheduled jobs
 

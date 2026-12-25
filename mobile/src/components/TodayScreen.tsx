@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AwardCards } from '@/components/AwardCards';
 import { FixFirst } from '@/components/FixFirst';
 import { openScreen } from '@/components/Launcher';
 import { Badge, Card, Screen, T, TopBar, ui, type IconName } from '@/components/ui';
@@ -125,6 +126,8 @@ export function TodayScreen() {
             <Ionicons name={chev} size={18} color={color.ink3} />
           </Pressable>
         ) : null}
+
+        <AwardCards />
 
         <Card title={t('Calendar')} right={<Pressable onPress={() => router.navigate('/calendar')} hitSlop={8}><T size="sm" weight="600" color={color.accent}>{t('Open##link')}</T></Pressable>}>
           {cal.isLoading ? <T muted>…</T> : !items.length ? <T muted>{t('Nothing on your calendar today.')}</T> : items.slice(0, 6).map((i, k) => (

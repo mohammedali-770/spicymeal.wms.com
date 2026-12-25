@@ -12,8 +12,9 @@ export const FF_LEVEL: Record<FfLevel, [string, 'bad' | 'warn' | 'plain']> = { N
 export const FF_TITLE: Record<string, string> = {
   TILLS: 'Tills and licences that need action now', ORDERS_LATE: 'Branch orders the warehouse has not accepted in time', RECURRING_LATE: 'Recurring payments past their due date',
   BILLS_LATE: 'Supplier bills past their due date', CASH_LATE: 'Branches with cash not collected for more than 3 days', TILL_DIFF: 'Till closings with cash short or over by SAR 100 or more, not reviewed yet',
-  PAPERS_ENDED: 'Documents that have expired', MY_REQUESTS_LATE: 'Requests to you past their due date', PAY_APPROVE: 'Payment requests waiting for your approval',
-  PO_APPROVE: 'Purchase orders waiting for your approval', CHANGES: 'Changes to recurring payments waiting for your decision', CASH_CHANGED: 'Till closings that changed after their cash was collected',
+  COMPLAINTS_LATE: 'Complaints past their deadline', PAPERS_ENDED: 'Documents that have expired', MY_REQUESTS_LATE: 'Requests to you past their due date', PAY_APPROVE: 'Payment requests waiting for your approval',
+  PO_APPROVE: 'Purchase orders waiting for your approval', QUOTE_PRICES: 'Quotes waiting for you to approve the price', HANDBOOK: 'Handbook pages waiting for you to publish them',
+  CHANGES: 'Changes to recurring payments waiting for your decision', CASH_CHANGED: 'Till closings that changed after their cash was collected',
   SALES_ALERTS: 'High sales alerts still open', LISTS_MISSED: 'Checklists missed yesterday', LISTS_PROBLEMS: 'Problems from yesterday’s checklists, with no maintenance job',
   PAPERS_SOON: 'Documents that expire within 7 days, with no GR task yet', TILLS_WATCH: 'Tills and licences to look at', BILLS_WEEK: 'Supplier bills due within 7 days', RECURRING_WEEK: 'Recurring payments due within 7 days',
 };

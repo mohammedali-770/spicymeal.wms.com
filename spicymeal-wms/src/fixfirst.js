@@ -83,6 +83,10 @@ const SOURCES = [
       AND NOT EXISTS (SELECT 1 FROM lw_closing_reviews v WHERE v.closing_id=c.closing_id) ORDER BY ABS(c.cash_counted_h - c.cash_system_h) DESC, c.id`).all(from, DIFF_H);
     return some(rows, { amount_h: rows.reduce((a, x) => a + Math.abs(x.diff_h), 0), names: uniq(rows.map((x) => x.branch_name)), date: oldest(rows.map((x) => x.business_date)), href: `#/lazywait?tab=closings&from=${from}&to=${r.t}&review=todo` });
   } },
+  { key: 'COMPLAINTS_LATE', level: 'NOW', roles: [ADM], at: require('./complaints').LINK, find: (db) => {
+    const rows = require('./complaints').late(db);
+    return some(rows, { names: uniq(rows.map((x) => x.branch_name)), date: rows[0]?.due_day });
+  } },
   { key: 'PAPERS_ENDED', level: 'NOW', roles: [ADM], at: '#/gr', find: (db, user, r) => paperLine(r.papers().filter((x) => x.days_left < 0), 'EXPIRED') },
   { key: 'MY_REQUESTS_LATE', level: 'NOW', roles: [ADM, CFO], at: '#/inbox', find: (db, user, r) => {
     // the same requests as To do in the inbox: given to the reader, or to a group the reader is in and nobody took it yet
@@ -101,6 +105,14 @@ const SOURCES = [
   { key: 'PO_APPROVE', level: 'TODAY', roles: [ADM], at: '#/po', find: (db) => {
     const rows = db.prepare("SELECT s.supplier_name FROM purchase_orders p JOIN suppliers s ON s.id=p.supplier_id WHERE p.status='PENDING_APPROVAL' ORDER BY p.id").all();
     return some(rows, { names: uniq(rows.map((x) => x.supplier_name)) });
+  } },
+  { key: 'QUOTE_PRICES', level: 'TODAY', roles: [CFO], at: '#/company-sales?stage=PRICE', find: (db) => {
+    const rows = db.prepare("SELECT q.subtotal_h, l.company FROM b2b_quotes q JOIN b2b_leads l ON l.id=q.lead_id WHERE q.status='PRICE_APPROVAL' ORDER BY q.id").all();
+    return some(rows, { amount_h: sum(rows, 'subtotal_h'), names: uniq(rows.map((x) => x.company)) });
+  } },
+  { key: 'HANDBOOK', level: 'TODAY', roles: [ADM], at: '#/handbook', find: (db) => {
+    const rows = db.prepare("SELECT v.title_en, v.title_ar FROM handbook_versions v JOIN handbook_pages p ON p.id=v.page_id WHERE v.status='WAITING' AND p.archived=0 ORDER BY v.updated_at, v.id").all();
+    return some(rows, { title_en: rows[0]?.title_en || rows[0]?.title_ar, title_ar: rows[0]?.title_ar });
   } },
   { key: 'CHANGES', level: 'TODAY', roles: [CFO], at: '#/change-requests', find: (db) => some(db.prepare("SELECT id FROM change_requests WHERE status='PENDING'").all(), {}) },
   { key: 'CASH_CHANGED', level: 'TODAY', roles: [ADM, CFO], at: '#/cash', find: (db) => {

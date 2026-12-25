@@ -115,6 +115,38 @@ test('fix first: before the first cash handover, cash collection is not in use a
   assert.equal(line(FF.list(db, c.adm), 'CASH_LATE'), undefined);
 });
 
+test('fix first: complaints past their deadline, quote prices for the CFO and handbook pages to publish, each gone once it is handled', () => {
+  const { db } = openDb(':memory:');
+  const u = (role) => db.prepare('SELECT * FROM users WHERE role=? ORDER BY id LIMIT 1').get(role), adm = u('ADMIN'), cfo = u('CFO');
+  const IG = require('../src/instagram'), CP = require('../src/complaints'), CS = require('../src/companysales'), HB = require('../src/handbook');
+  const b = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY id LIMIT 2').all(), day = (n) => S.addDays(S.today(), n);
+  const says = (branch, d) => IG.addComment(db, adm, { comment_day: day(d), channel: 'INSTAGRAM', topic: 'QUALITY', branch_id: branch.id, comment_text: 'TEST cold meal' }).id;
+  const old = says(b[0], -9); says(b[1], -4); says(b[1], -1);          // three days to settle one: the first two are late
+  const a = () => FF.list(db, adm), f = () => FF.list(db, cfo);
+  assert.deepEqual([keys(a()), keys(f()), a().failed], [['NOW COMPLAINTS_LATE 2'], [], []]);
+  assert.deepEqual([line(a(), 'COMPLAINTS_LATE').names, line(a(), 'COMPLAINTS_LATE').date], [[b[0].branch_name, b[1].branch_name], day(-6)]);
+  // the line opens the complaints list, which marks the same ones late
+  const q = Object.fromEntries(new URLSearchParams(line(a(), 'COMPLAINTS_LATE').href.split('?')[1]));
+  assert.equal(CP.list(db, adm, { complaints: '1', status: q.status }).comments.filter((c) => c.follow.late).length, 2);
+  CP.save(db, adm, old, { settle: true, fault: 'BRANCH', outcome: 'TEST new meal sent' });
+  assert.deepEqual(keys(a()), ['NOW COMPLAINTS_LATE 1']);
+
+  const lead = CS.create(db, adm, { company: 'TEST Dammam Port', wants: 'TEST lunch', next_date: day(1) });
+  const l = CS.saveQuote(db, adm, lead.id, { kind: 'MEALS', valid_until: day(2), price_reason: 'TEST volume', lines: [{ name: 'TEST meal', quantity: 10, unit_price: '12.00' }] });
+  assert.deepEqual([keys(f()), line(f(), 'QUOTE_PRICES').names, line(f(), 'QUOTE_PRICES').amount_h], [['TODAY QUOTE_PRICES 1'], ['TEST Dammam Port'], 12000]);
+  assert.equal(line(a(), 'QUOTE_PRICES'), undefined);                    // the administrator does not approve prices
+  CS.decide(db, cfo, lead.id, l.quotes[0].id, { approve: true });
+  assert.deepEqual(keys(f()), []);
+
+  const page = { topic: 'FOOD', title_en: 'TEST Uniform', title_ar: 'تجربة الزي', body_en: 'TEST text', body_ar: 'نص تجربة' };
+  const h = HB.save(db, cfo, null, page);
+  assert.equal(line(a(), 'HANDBOOK'), undefined);                        // a draft waits for its writer
+  const w = HB.save(db, cfo, h.id, { ...page, action: 'send', stamp: h.working.stamp });
+  assert.deepEqual([keys(a()), line(a(), 'HANDBOOK').title_en, line(f(), 'HANDBOOK')], [['NOW COMPLAINTS_LATE 1', 'TODAY HANDBOOK 1'], 'TEST Uniform', undefined]);
+  HB.save(db, adm, h.id, { ...page, action: 'publish', stamp: w.working.stamp });
+  assert.deepEqual(keys(a()), ['NOW COMPLAINTS_LATE 1']);
+});
+
 test('fix first: a source that cannot be read is named and the others still show', () => {
   const { db } = openDb(':memory:');
   const c = seed(db), TW = require('../src/tillwatch'), was = TW.openIssues, err = console.error;

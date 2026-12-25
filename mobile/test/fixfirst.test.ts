@@ -28,6 +28,6 @@ test('fix first: a hidden application takes its lines with it', () => {
 test('fix first: every word has Arabic, and every line opens a screen of the app', () => {
   for (const w of [...Object.values(FF_TITLE), ...Object.values(FF_LEVEL).map(([l]) => l), 'Fix First', 'Since {d}', 'First on {d}', 'and {n} more', 'Show all {n}']) assert.notEqual(translate('ar', w), w, w);
   const both = ['#/till-watch', '#/dashboard', '#/due-payments?view=OVERDUE', '#/cash', '#/lazywait?tab=closings&from=2026-12-22&to=2026-12-25&review=todo', '#/due-payments', '#/sales-intel?tab=alerts&severity=High', '#/checklists?from=2026-12-23&to=2026-12-23', '#/inbox', '#/inbox/4'];
-  for (const [role, hrefs] of [['ADMIN', [...both, '#/gr?status=EXPIRED', '#/gr?status=EXPIRING', '#/supplier-accounts', '#/supplier-accounts/3', '#/po', '#/requests?status=APPROVED']], ['CFO', [...both, '#/payables', '#/change-requests', '#/requests?status=SUBMITTED']]] as const)
+  for (const [role, hrefs] of [['ADMIN', [...both, '#/gr?status=EXPIRED', '#/gr?status=EXPIRING', '#/supplier-accounts', '#/supplier-accounts/3', '#/po', '#/requests?status=APPROVED', '#/instagram?tab=complaints&status=FOLLOW', '#/handbook']], ['CFO', [...both, '#/company-sales?stage=PRICE', '#/payables', '#/change-requests', '#/requests?status=SUBMITTED']]] as const)
     for (const h of hrefs) assert.ok(nativeRoute(h, role), `${role} ${h}`);
 });

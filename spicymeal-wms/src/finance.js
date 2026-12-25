@@ -785,6 +785,7 @@ function financeHome(db, user) {
     requests_to_pay: c("SELECT COUNT(*) n FROM payment_requests WHERE status='APPROVED'"),
     sales_price_waiting: require('./directsales').waitingCount(db, 'PRICE_APPROVAL'),
     sales_to_invoice: require('./directsales').waitingCount(db, 'READY'),
+    ...(({ price, accounts }) => ({ quotes_price_waiting: price, quotes_accepted: accounts }))(require('./companysales').waiting(db)),
     to_pay_h: db.prepare("SELECT COALESCE(SUM(total_h),0) n FROM payment_requests WHERE status IN ('SUBMITTED','APPROVED')").get().n,
     paid_this_month_h: db.prepare("SELECT COALESCE(SUM(total_h),0) n FROM payment_requests WHERE status='PAID' AND substr(paid_date,1,7)=?").get(m).n,
     ...(() => { const PY = require('./payables'); const pb = PY.payables(db, user).buckets;

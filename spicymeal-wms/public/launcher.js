@@ -34,9 +34,11 @@ const APPS = [
   ] },
   { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
+  { id: 'complaints', name: 'Complaints', icon: 'chat', desc: 'What customers complained about in your branch, and what is being done.', screens: ['complaints'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
-  { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard and the branch scorecard.', screens: ['dashboard', 'scorecard'] },
+  { id: 'reports', name: 'Reports', icon: 'grid', desc: 'The company dashboard, the branch scorecard and the reports sent by email.', screens: ['dashboard', 'scorecard', 'report-mail'] },
   { id: 'checklists', name: 'Branch Checklists', icon: 'check', desc: 'Opening, closing and cleaning checklists of each branch, with photos.', screens: ['checklists'] },
+  { id: 'handbook', name: 'Staff Handbook', icon: 'file', desc: 'The company’s rules and ways of working, and answers from them.', screens: ['handbook'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
   { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
@@ -119,7 +121,7 @@ function appList(me) {
   return out;
 }
 /** The tone of each application: a class of the jewel (.gem) and of the tile. Crimson when not named. */
-const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', reports: 'ivory', checklists: 'sand', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
+const TONE = { orders: 'wine', inventory: 'onyx', purchasing: 'gold', production: 'bronze', finance: 'champagne', payments: 'ruby', maintenance: 'graphite', complaints: 'ruby', reports: 'ivory', checklists: 'sand', handbook: 'champagne', staff: 'sand', spicy: 'wine', hr: 'bronze', gr: 'gold', pos: 'wine', me: 'ivory', admin: 'steel', more: 'ivory', social: 'ruby' };
 const toneOf = (id) => (TONE[id] ? ` t-${TONE[id]}` : '');
 const appOf = (me, href) => appList(me).find((a) => a.screens.some((n) => n[0] === href));
 /** The little red counts that ride on a link: messages waiting, items to reorder. */
@@ -134,6 +136,7 @@ async function Launcher(main) {
   const greg = now.toLocaleDateString(ar ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const hijri = now.toLocaleDateString(ar ? 'ar-SA-u-ca-islamic-umalqura-nu-latn' : 'en-GB-u-ca-islamic-umalqura', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric' });
   const who = [me.name === roleLabel(me) ? '' : tr(roleLabel(me)), me.branch_name || ''].filter(Boolean);
+  const awards = awardCards(await awardsNow());
   const pins = pinnedScreens(), recent = recentScreens().filter((n) => !pins.some((p) => p[0] === n[0])).slice(0, 6);
   // a tile: its light and its mark lie on a layer of their own (clipped to the tile); the jewel, the words
   // and the arrow stand above it, so they can lift off the surface when the tile leans
@@ -158,6 +161,7 @@ async function Launcher(main) {
           ${pins.length ? `<section class="lx-sec"><h2 class="lx-h">Favourites</h2><div class="lx-chips">${pins.map((n) => chip(n, true)).join('')}</div></section>` : ''}
           ${recent.length ? `<section class="lx-sec"><h2 class="lx-h">Recent</h2><div class="lx-chips">${recent.map((n) => chip(n, false)).join('')}</div></section>` : ''}
         </div>` : ''}
+        ${awards}
         ${ffSees(me) ? `<section class="lx-sec" id="lx-ff">${ffCard(me)}</section>` : ''}
         <section class="lx-sec"><h2 class="lx-h">Applications</h2><div class="lx-grid">${apps.map(card).join('')}</div></section>
       </div>
@@ -196,8 +200,9 @@ const FF_LEVEL = { NOW: ['Act now', 'REJECTED'], TODAY: ['Waiting for you', 'ACC
 const FF_TITLE = {
   TILLS: 'Tills and licences that need action now', ORDERS_LATE: 'Branch orders the warehouse has not accepted in time', RECURRING_LATE: 'Recurring payments past their due date',
   BILLS_LATE: 'Supplier bills past their due date', CASH_LATE: 'Branches with cash not collected for more than 3 days', TILL_DIFF: 'Till closings with cash short or over by SAR 100 or more, not reviewed yet',
-  PAPERS_ENDED: 'Documents that have expired', MY_REQUESTS_LATE: 'Requests to you past their due date', PAY_APPROVE: 'Payment requests waiting for your approval',
-  PO_APPROVE: 'Purchase orders waiting for your approval', CHANGES: 'Changes to recurring payments waiting for your decision', CASH_CHANGED: 'Till closings that changed after their cash was collected',
+  COMPLAINTS_LATE: 'Complaints past their deadline', PAPERS_ENDED: 'Documents that have expired', MY_REQUESTS_LATE: 'Requests to you past their due date', PAY_APPROVE: 'Payment requests waiting for your approval',
+  PO_APPROVE: 'Purchase orders waiting for your approval', QUOTE_PRICES: 'Quotes waiting for you to approve the price', HANDBOOK: 'Handbook pages waiting for you to publish them',
+  CHANGES: 'Changes to recurring payments waiting for your decision', CASH_CHANGED: 'Till closings that changed after their cash was collected',
   SALES_ALERTS: 'High sales alerts still open', LISTS_MISSED: 'Checklists missed yesterday', LISTS_PROBLEMS: 'Problems from yesterday’s checklists, with no maintenance job',
   PAPERS_SOON: 'Documents that expire within 7 days, with no GR task yet', TILLS_WATCH: 'Tills and licences to look at', BILLS_WEEK: 'Supplier bills due within 7 days', RECURRING_WEEK: 'Recurring payments due within 7 days',
 };

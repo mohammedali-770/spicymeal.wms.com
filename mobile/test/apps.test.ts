@@ -41,8 +41,8 @@ test('every screen of every person sits in exactly one application; Arabic where
 
 test('the role decides the applications', () => {
   const ids = (me: object) => appList(data.nav, data.apps, me as never).map((a) => a.id);
-  assert.deepEqual(ids({ role: 'DRIVER' }), ['day', 'orders', 'maintenance']);
-  assert.deepEqual(ids({ role: 'DRIVER', staff_id: 4 }), ['day', 'orders', 'maintenance', 'me']);
+  assert.deepEqual(ids({ role: 'DRIVER' }), ['day', 'orders', 'maintenance', 'handbook']);
+  assert.deepEqual(ids({ role: 'DRIVER', staff_id: 4 }), ['day', 'orders', 'maintenance', 'handbook', 'me']);
   assert.ok(ids({ role: 'HR_MANAGER' }).includes('hr'));
   assert.ok(ids({ role: 'ADMIN' }).includes('admin'));
   assert.ok(!ids({ role: 'BRANCH' }).includes('admin'));

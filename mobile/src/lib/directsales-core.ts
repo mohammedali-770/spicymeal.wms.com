@@ -22,6 +22,7 @@ export interface DsLine {
   amount_h: number; returned: number; stock: number; short: boolean; unit_cost_h?: number | null;
 }
 export interface DsSale extends Omit<DsRow, 'items'> {
+  from_lead_id?: number | null; // recorded from a quote of Company Sales
   note: string | null; price_reason: string | null; created_by_name: string; created_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
   vat_h: number; total_h: number; lines: DsLine[]; cost_h?: number | null; customer_owed_h?: number; customer_overdue_h?: number; credit_limit_h?: number | null; over_limit?: boolean;
   can: { decide: boolean; invoice: boolean; reject: boolean; withdraw: boolean };
