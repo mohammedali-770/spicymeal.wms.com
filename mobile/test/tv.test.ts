@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_SAVED, TvEngine, TvError, checkFeed, downloadError, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
+import { EMPTY_SAVED, TvEngine, TvError, checkFeed, closedNow, downloadError, duePlaylist, fileName, fresh, noticeSize, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn, urgentNow, wordsLang } from '../src/lib/tv-core.ts';
 import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
 
 const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
@@ -127,7 +127,7 @@ function rig(saved: TvSaved | null = null) {
   };
   return { deps, tv, state, calls, beats, disk, views, run, settle, answers, get restarts() { return restarts; }, get now() { return now; } };
 }
-const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : `pairing ${v.code}`);
+const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : v.kind === 'text' ? `text ${v.title}` : `pairing ${v.code}`);
 
 test('tv: a new TV shows a code, is linked, downloads its files and plays', async () => {
   const r = rig();
@@ -470,6 +470,130 @@ test('tv: unlinked on the TV and linked again, it fetches its files again before
   r.tv.stop();
 });
 
+test('tv: a campaign plays ahead of a time slot, the higher priority first, and nothing plays in the closed hours', () => {
+  const slot = { id: 5, playlist_id: 2, days: '0123456', start_time: '11:00', end_time: '14:00', from_day: null, to_day: null };
+  const lists = { 1: { name: 'Menu', items: [] }, 2: { name: 'Lunch', items: [] }, 3: { name: 'Offer', items: [] }, 4: { name: 'Big offer', items: [] } };
+  const low = { ...slot, id: 900, rank: 1, playlist_id: 3, start_time: '00:00', end_time: '24:00' };
+  const high = { ...slot, id: 800, rank: 3, playlist_id: 4, start_time: '12:00', end_time: '13:00' };
+  const f = feedOf('v1', { slots: [slot, low, high], playlists: lists });
+  assert.equal(duePlaylist(f, NOON), '4');               // the higher priority, though it was added first
+  assert.equal(duePlaylist(f, NOON + 3600e3), '3');      // 13:00: the other campaign, ahead of the time slot
+  assert.equal(duePlaylist({ ...f, slots: [slot, { ...low, from_day: '2027-01-04' }] }, NOON), '2'); // a campaign that starts tomorrow
+  assert.equal(duePlaylist({ ...f, slots: [slot, { ...low, playlist_id: 99 }] }, NOON), '2');        // its playlist is not in the feed
+  // closed from 23:00 to 08:00, every day
+  const shut = { ...f, closed: { start_time: '23:00', end_time: '08:00' } };
+  assert.equal(closedNow(shut, NOON), false);
+  assert.equal(duePlaylist(shut, NOON), '4');
+  assert.equal(closedNow(shut, NOON + 11 * 3600e3), true);  // 23:00
+  assert.equal(duePlaylist(shut, NOON + 11 * 3600e3), null);
+  assert.equal(closedNow(shut, NOON + 19.5 * 3600e3), true); // 07:30 the next morning
+  assert.equal(closedNow(shut, NOON + 20 * 3600e3), false);  // 08:00
+  assert.equal(closedNow({ ...f, closed: { start_time: '09:00', end_time: '09:00' } }, NOON), false); // the same time twice is no closed hours
+  assert.equal(closedNow({ ...f, closed: null }, NOON), false);
+});
+
+test('tv: in the closed hours the screen is black, keeps reporting, and plays again when they end', async () => {
+  const f = feedOf('v1', { closed: { start_time: '12:10', end_time: '12:20' }, playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = f;
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  const before = r.beats.length;
+  await r.run(10 * 60e3 + 30e3);                 // 12:10:30
+  assert.equal(playing(r.tv.view), 'closed');
+  assert.ok(r.disk.has('aaaaaaaa1'));            // the files stay on the TV
+  await r.run(6 * 60e3);                         // 12:16:30, one report later
+  assert.ok(r.beats.length > before);
+  assert.equal(playing(r.tv.view), 'closed');
+  await r.run(4 * 60e3);                         // 12:20:30
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+});
+
+test('tv: an urgent message goes ahead of everything until its end time, but not into the closed hours', () => {
+  const lists = { 1: { name: 'Menu', items: [] }, 3: { name: 'Offer', items: [] }, 7: { name: 'Notice', items: [] }, u9: { name: 'Urgent message', items: [] } };
+  const offer = { id: 900, rank: 3, playlist_id: 3, days: '0123456', start_time: '00:00', end_time: '24:00', from_day: null, to_day: null };
+  const until = new Date(NOON + 30 * 60e3).toISOString();
+  const f = feedOf('v1', { slots: [offer], playlists: lists });
+  assert.equal(duePlaylist(f, NOON), '3');
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, playlist: '7' } }, NOON), '7');             // a playlist
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, playlist: 'u9' } }, NOON), 'u9');           // a picture, as a playlist of one
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, title: 'Closed today', body: '' } }, NOON), 'u9'); // a text has a key of its own
+  assert.equal(duePlaylist({ ...f, urgent: { id: 9, until, playlist: '7' } }, NOON + 30 * 60e3), '3'); // over at its end time
+  assert.equal(urgentNow({ ...f, urgent: { id: 9, until, playlist: '55' } }, NOON), null);              // its playlist is not in the feed
+  assert.equal(urgentNow({ ...f, urgent: { id: 9, until, title: '', body: '' } }, NOON), null);         // nothing to show
+  assert.equal(urgentNow({ ...f, urgent: { id: 9, until: 'soon', title: 'x' } }, NOON), null);          // no end time that can be read
+  assert.equal(urgentNow({ ...f, urgent: null }, NOON), null);
+  const shut = { ...f, closed: { start_time: '11:00', end_time: '13:00' }, urgent: { id: 9, until, title: 'Closed today' } };
+  assert.equal(urgentNow(shut, NOON), null);
+  assert.equal(duePlaylist(shut, NOON), null);
+});
+
+test('tv: an urgent text shows at once, is what the TV reports, and gives way at its end time with no internet', async () => {
+  const menu = { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } };
+  const f = feedOf('v2', { playlists: menu, urgent: { id: 4, until: new Date(NOON + 10 * 60e3).toISOString(), title: 'Closed today', body: 'We open again tomorrow' } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1', { playlists: menu }) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = feedOf('v1', { playlists: menu });
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.state.serverFeed = f;                       // marketing sends the message
+  await r.run(61e3);                            // the next look
+  assert.deepEqual(r.tv.view.kind === 'text' && [r.tv.view.title, r.tv.view.body, r.tv.view.rotate], ['Closed today', 'We open again tomorrow', 0]);
+  assert.equal(r.tv.playingLabel(), 'Closed today');
+  const shown = r.views.length;
+  await r.run(4 * 60e3);
+  assert.equal(r.views.filter((v, i) => i >= shown && v.kind === 'text').length, 0, 'it is not drawn again while it stays');
+  assert.ok(r.beats.some((b) => b.playing === 'Closed today'));
+  r.state.offline = true;
+  await r.run(6 * 60e3);                        // past its end time (the TV follows the server's clock)
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.equal(r.tv.playingLabel(), 'Menu');
+  r.tv.stop();
+});
+
+test('tv: an urgent picture is fetched first and then plays; a screen in its closed hours stays black', async () => {
+  const menu = { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } };
+  const until = new Date(NOON + 30 * 60e3).toISOString();
+  const withPic = (over: Partial<TvFeed> = {}) => feedOf('v2', { playlists: { ...menu, u6: { name: 'Urgent message', items: [{ media_id: 9, seconds: 3600 }] } },
+    media: { 1: media('aaaaaaaa1'), 9: media('cccccccc9') }, urgent: { id: 6, until, playlist: 'u6' }, ...over });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1', { playlists: menu }) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = feedOf('v1', { playlists: menu });
+  await r.tv.start(); await r.settle();
+  r.state.serverFeed = withPic();
+  await r.run(61e3);
+  assert.ok(r.calls.includes('fetch cccccccc9 1'));
+  assert.equal(playing(r.tv.view), 'cccccccc9');
+  assert.equal(r.tv.playingLabel(), 'Urgent message');
+  await r.run(30 * 60e3);                       // its time is over
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+
+  const shut = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1', { playlists: menu }) });
+  shut.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  shut.state.serverFeed = withPic({ closed: { start_time: '11:00', end_time: '12:10' } });
+  await shut.tv.start(); await shut.run(61e3);
+  assert.equal(playing(shut.tv.view), 'closed');
+  await shut.run(10 * 60e3);                    // 12:11, the closed hours are over and the message still runs
+  assert.equal(playing(shut.tv.view), 'cccccccc9');
+  shut.tv.stop();
+});
+
+test('tv: an urgent text is large, and a long one is drawn smaller so it fits, also on a screen standing up', () => {
+  assert.deepEqual(noticeSize(1920, 1080, 'Closed today', 'We open again tomorrow'), { title: 108, body: 63, pad: 86, gap: 54 });
+  const long = 'x'.repeat(400);
+  for (const [w, h] of [[1920, 1080], [1080, 1920], [960, 540]]) {
+    const s = noticeSize(w, h, 'x'.repeat(80), long);
+    const rows = (n: number, size: number) => Math.ceil((n * size * 0.6) / (w - 2 * s.pad));
+    assert.ok(rows(80, s.title) * s.title * 1.3 + rows(400, s.body) * s.body * 1.5 + 2 * s.gap <= (h - 2 * s.pad) * 1.02, `${w}x${h}`);
+    assert.ok(s.body >= Math.min(w, h) * 0.03, 'still readable');
+  }
+  assert.equal(wordsLang('مغلق today'), 'ar');
+  assert.equal(wordsLang('Closed'), 'en');
+});
+
 test('tv: every request handed over is done, also the ones beside a restart and the ones that come while another is being done', async () => {
   const r = rig();
   r.state.storage = true; r.state.linkAfter = 1;
@@ -509,4 +633,54 @@ test('tv: reading the content again, or clearing the files, says so when it did 
   r.state.fetchFails = false;
   await r.run(121e3);
   assert.equal(playing(r.tv.current()) === 'loading', false, 'the files come again at a later look');
+});
+
+test('tv: started in its closed hours with a file missing and no internet, the screen is black, and says it is loading when they end', async () => {
+  const f = feedOf('v1', { closed: { start_time: '11:00', end_time: '12:05' }, playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });
+  r.state.serverFeed = f; r.state.fetchFails = true;
+  const seen = new Set<string>();
+  const look = () => { const v = r.tv.current(); seen.add(v.kind === 'idle' ? v.why : v.kind); };
+  await r.tv.start(); await r.settle(); look();
+  for (let i = 0; i < 8; i += 1) { await r.run(30e3); look(); }     // until 12:04
+  assert.equal(seen.has('loading'), false, [...seen].join());
+  assert.equal(playing(r.tv.current()), 'closed');
+  await r.run(90e3);                                                // 12:05:30
+  assert.equal(playing(r.tv.current()), 'loading');
+  r.state.fetchFails = false;
+  await r.run(3 * 60e3);
+  assert.equal(playing(r.tv.current()), 'aaaaaaaa1');
+  r.tv.stop();
+});
+test('tv: an urgent text, and stopping it, does not wait for files that will not come', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = feedOf('v1');
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  const more = { 1: media('aaaaaaaa1'), 9: media('cccccccc9') };
+  const urgent = { id: 4, until: new Date(NOON + 60 * 60e3).toISOString(), title: 'Closed today', body: '' };
+  r.state.fetchFails = true;
+  r.state.serverFeed = feedOf('v2', { media: more, urgent });
+  await r.run(61e3);
+  assert.equal(r.tv.view.kind, 'text');
+  r.state.serverFeed = feedOf('v3', { media: more });   // marketing stops it
+  await r.run(61e3);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.ok(r.beats.every((b) => b.version !== 'v2' && b.version !== 'v3'), 'the new content is not reported before its files are there');
+  r.state.fetchFails = false;
+  r.state.serverFeed = feedOf('v4', { media: more, urgent });
+  await r.run(61e3);
+  assert.equal(r.tv.view.kind, 'text');
+  r.tv.stop();
+});
+test('tv: started with a file missing and no internet, an urgent text still shows until its end time', async () => {
+  const f = feedOf('v1', { urgent: { id: 4, until: new Date(NOON + 2 * 60e3).toISOString(), title: 'Closed today', body: '' } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });
+  r.state.serverFeed = f; r.state.fetchFails = true;
+  await r.tv.start(); await r.settle();
+  assert.equal(r.tv.current().kind, 'text');
+  await r.run(150e3);
+  assert.equal(playing(r.tv.current()), 'loading');
+  r.tv.stop();
 });

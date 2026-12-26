@@ -12,7 +12,7 @@ import { captureRef } from 'react-native-view-shot';
 import { Note, T, Wordmark } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color as brand, company, font, radius, space, text, TAP } from '@/lib/theme';
-import { TvEngine, screenLabel, showCode, type TvView } from '@/lib/tv-core';
+import { TvEngine, noticeSize, screenLabel, showCode, wordsLang, type TvView } from '@/lib/tv-core';
 import { tvFiles } from '@/lib/tv-files';
 import { startAtBoot } from '@/lib/tv-boot';
 import { IS_TV, setTvMode } from '@/lib/tv-mode';
@@ -34,6 +34,7 @@ const SURE_WAIT_MS = 1500; // a second press right after the first (a held OK bu
 const SHOT_SIDE = 960;     // the longer side of the picture of the screen that marketing can ask for
 
 type Playing = Extract<TvView, { kind: 'playing' }>;
+type Words = Extract<TvView, { kind: 'text' }>;
 
 // If drawing the screen ever fails, stay black for a moment and start again: nobody is there to press anything.
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
@@ -117,11 +118,11 @@ export default function Tv() {
           : <Pairing view={view} t={t} lang={lang} onLang={() => setLang(lang === 'ar' ? 'en' : 'ar')} onSample={() => setSample(true)} onLeave={() => { void setTvMode(false); }} />
       ) : (
         <Pressable style={s.fill} onLongPress={() => setMenu(true)} delayLongPress={MENU_HOLD_MS} accessible={false} focusable={false}>
-          {view.kind === 'playing' ? <Stage key={round} view={view} engine={engine} /> : <Idle view={view} t={t} lang={lang} />}
+          {view.kind === 'playing' ? <Stage key={round} view={view} engine={engine} /> : view.kind === 'text' ? <Notice view={view} /> : <Idle view={view} t={t} lang={lang} />}
         </Pressable>
       )}
       {menu && linked ? (
-        <Menu t={t} lang={lang} label={screenLabel(view.kind === 'playing' ? view.screen : view.kind === 'idle' ? view.screen : null)} playing={engine.playingLabel()}
+        <Menu t={t} lang={lang} label={screenLabel(view.screen)} playing={engine.playingLabel()}
           version={Constants.expoConfig?.version ?? ''} onClose={() => setMenu(false)} onUnlink={() => { void unlink(); }} />
       ) : null}
     </View>
@@ -181,6 +182,7 @@ function Pairing({ view, t, lang, onLang, onSample, onLeave }: { view: Extract<T
 
 // ── linked, but nothing on the screen (yet) ──
 function Idle({ view, t, lang }: { view: Extract<TvView, { kind: 'idle' }>; t: Tr; lang: 'en' | 'ar' }) {
+  if (view.why === 'closed') return <View style={s.closed} />;   // closed hours: nothing but black
   const say = view.why === 'off' ? 'This screen is switched off. Ask marketing.'
     : view.why === 'empty' ? 'Nothing to play yet. Marketing chooses what this screen shows.'
     : view.why === 'loading' ? 'Getting the pictures and videos…' : '';
@@ -236,13 +238,33 @@ function Stage({ view, engine }: { view: Playing; engine: TvEngine }) {
     const h = setTimeout(() => setLayers((l) => l.slice(-1)), FADE_MS + 200);
     return () => clearTimeout(h);
   }, [view]);
-  // a screen mounted on its side: the picture is turned to match (as the website's player does)
-  const side = view.rotate === 90 || view.rotate === 270;
+  return (
+    <View style={[s.stage, turned(width, height, view.rotate)]}>
+      {layers.map((l) => <Layer key={l.turn} item={l} engine={engine} />)}
+    </View>
+  );
+}
+// a screen mounted on its side: what it shows is turned to match (as the website's player does)
+function turned(width: number, height: number, rotate: number) {
+  const side = rotate === 90 || rotate === 270;
   const w = side ? height : width;
   const h = side ? width : height;
+  return { left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ rotate: `${rotate || 0}deg` }] };
+}
+
+// ── an urgent message in words: a title and a few lines, read from across the room ──
+function Notice({ view }: { view: Words }) {
+  const { width, height } = useWindowDimensions();
+  const box = turned(width, height, view.rotate);
+  const size = noticeSize(box.width, box.height, view.title, view.body);
+  const lang = wordsLang(`${view.title} ${view.body}`);
   return (
-    <View style={[s.stage, { left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ rotate: `${view.rotate || 0}deg` }] }]}>
-      {layers.map((l) => <Layer key={l.turn} item={l} engine={engine} />)}
+    <View style={[s.stage, box]} accessible accessibilityRole="alert" accessibilityLabel={`${view.title} ${view.body}`.trim()}>
+      <LinearGradient colors={grad.stage.colors} locations={grad.stage.locations} start={{ x: 0.1, y: 0 }} end={{ x: 0.6, y: 1 }} style={[s.notice, { padding: size.pad, gap: size.gap }]}>
+        {view.title ? <Text style={[s.noticeTitle, { fontFamily: font(lang, '700'), fontSize: size.title, lineHeight: Math.round(size.title * 1.3) }]}>{view.title}</Text> : null}
+        {view.title && view.body ? <View style={[s.noticeRule, { width: size.title * 2 }]} /> : null}
+        {view.body ? <Text style={[s.noticeBody, { fontFamily: font(lang, '500'), fontSize: size.body, lineHeight: Math.round(size.body * 1.5) }]}>{view.body}</Text> : null}
+      </LinearGradient>
     </View>
   );
 }
@@ -312,9 +334,14 @@ const s = StyleSheet.create({
   choice: { minHeight: TAP, paddingHorizontal: 24, borderRadius: radius.lg, borderWidth: 1, borderColor: brand.line2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   choiceOn: { borderColor: color.gold400, backgroundColor: color.goldTint, boxShadow: `0 0 0 3px ${color.gold400}` },
   idle: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xxl },
+  closed: { flex: 1, backgroundColor: '#000' },
   idleMark: { width: 72, height: 72, opacity: 0.9 },
   idleName: { color: '#fff', fontSize: text.xxl, textAlign: 'center' },
   idleSay: { color: 'rgba(255,255,255,0.72)', fontSize: text.lg, textAlign: 'center' },
   sample: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xxl },
+  notice: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  noticeTitle: { color: '#fff', textAlign: 'center' },
+  noticeRule: { height: 4, borderRadius: radius.full, backgroundColor: color.gold400 },
+  noticeBody: { color: color.gold200, textAlign: 'center' },
   veil: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
 });

@@ -227,7 +227,7 @@ test('Screens watch: a branch account sees its own screens, to look at only', as
   assert.equal(s.state, 'warning');
   assert.deepEqual(s.warnings, ['STORAGE']);
   assert.deepEqual(s.tv, { problem: null });
-  assert.deepEqual(Object.keys(s).sort(), ['branch_name', 'id', 'in_sync', 'last_playing', 'last_seen_at', 'name', 'now_playlist_name', 'online', 'slot', 'state', 'tv', 'warnings'],
+  assert.deepEqual(Object.keys(s).sort(), ['branch_name', 'closed_from', 'closed_now', 'closed_to', 'id', 'in_sync', 'last_playing', 'last_seen_at', 'name', 'now_playlist_name', 'now_urgent', 'online', 'slot', 'state', 'tv', 'warnings'],
     'no login name and no TV details');
   assert.deepEqual(MS.mine(db, other).screens.map((x) => x.id), [b.id]);
   assert.throws(() => MS.mine(db, cfo), (e) => e.status === 403);

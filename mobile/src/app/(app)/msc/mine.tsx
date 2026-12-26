@@ -8,7 +8,7 @@ import { Empty, Failed, os } from '@/components/OrdersUi';
 import { Badge, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { STATE_LABEL, msSync, msWhy, type MsMine } from '@/lib/msc-core';
+import { STATE_LABEL, msNow, msSync, msWhy, type MsMine } from '@/lib/msc-core';
 import { useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
 
@@ -27,10 +27,18 @@ export default function MyScreens() {
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : list.length ? list.map((x) => {
           const [label, tone] = STATE_LABEL[x.state] ?? STATE_LABEL.never;
           const sync = msSync(x);
+          const now = msNow(x);
           return (
             <Card key={x.id} title={`${t('Screen')} ${x.slot}`} right={<Badge label={t(label)} tone={tone} />} bodyStyle={{ gap: 4 }}>
               {x.name ? <T size="xs" muted>{x.name}</T> : null}
-              <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Plays now')}</T><T size="sm" weight="600">{x.now_playlist_name ?? t('Nothing')}</T></View>
+              <View style={os.line}>
+                <T size="sm" muted style={{ flex: 1 }}>{t('Plays now')}</T>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <T size="sm" weight="600">{now.name ?? t(now.say ?? 'Nothing')}</T>
+                  {now.why ? <T size="xs" muted>{t(now.why)}</T> : null}
+                </View>
+              </View>
+              {x.closed_from && x.closed_to ? <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Closed hours')}</T><T size="sm">{`${x.closed_from} – ${x.closed_to}`}</T></View> : null}
               {x.state === 'offline' && x.last_seen_at ? <T size="xs" color={color.warn}>{`${t('Last seen')} ${fmtDateTime(x.last_seen_at)}`}</T> : null}
               {sync ? <T size="xs" muted>{t(sync)}</T> : null}
               {msWhy(x).map((w) => <T key={w} size="xs" color={color.warn}>{t(w)}</T>)}

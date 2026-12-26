@@ -5,7 +5,10 @@
 //   - watch: run every minute by the server. A screen that was silent for twenty minutes is reported once, in the bell,
 //     to marketing, the administrators and the screen's own branch; the next alert comes only after it was back.
 // A TV that staff switch off looks the same as a TV that lost its internet: both are "offline".
+// In a screen's closed hours (a stretch every day in which it is black) silence is expected: the screen shows as
+// "closed", no alert goes out, and after opening it gets the full twenty minutes again before one does.
 const N = require('./notify');
+const { riyadhNow, closedAt, openSince } = require('./mstime');
 
 const ONLINE_MS = 3 * 60e3;       // a screen in a browser asks every minute; three minutes without a word means it is off or offline
 const TV_ONLINE_MS = 12 * 60e3;   // a linked TV reports every five minutes; two missed reports mean it is off or offline
@@ -17,7 +20,7 @@ const PROBLEMS = ['NO_ROOM', 'DAMAGED', 'MISSING', 'DOWNLOAD', 'CANNOT_SHOW'];
 /**
  * One screen's state. `s` is its row, `d` its linked TV (if any), `version` what it should be playing now.
  * state: off (switched off) · never (nobody signed in) · waiting (a TV is linked and has not reported yet) ·
- *        online · warning (online, with something to look at) · offline.
+ *        online · warning (online, with something to look at) · offline · closed (silent, in its closed hours).
  * in_sync: the TV plays the current version (null = not known: no TV, or it has not said yet).
  * warnings: PENDING (a change has not reached the TV) · PROBLEM (a file could not be fetched or shown) · STORAGE (little room).
  */
@@ -32,7 +35,7 @@ function stateOf(s, d, version, t = Date.now()) {
     if (d.problem) warnings.push('PROBLEM');
     if (d.free_mb != null && d.free_mb < LOW_MB) warnings.push('STORAGE');
   }
-  const state = !s.active ? 'off' : silent == null ? (d ? 'waiting' : 'never') : !online ? 'offline' : warnings.length ? 'warning' : 'online';
+  const state = !s.active ? 'off' : silent == null ? (d ? 'waiting' : 'never') : !online ? (closedAt(s, riyadhNow(t)) ? 'closed' : 'offline') : warnings.length ? 'warning' : 'online';
   return { state, online, in_sync, warnings: s.active ? warnings : [] };
 }
 
@@ -50,9 +53,14 @@ function tell(db, to, list) {
  */
 function watch(db, { nowMs = Date.now() } = {}) {
   const at = new Date(nowMs).toISOString();
-  const rows = db.prepare(`SELECT s.id, s.branch_id, s.slot, s.name, s.active, s.last_seen_at, s.offline_alert_at, b.branch_name
+  const rows = db.prepare(`SELECT s.id, s.branch_id, s.slot, s.name, s.active, s.last_seen_at, s.offline_alert_at, s.closed_from, s.closed_to, b.branch_name
     FROM ms_screens s JOIN branches b ON b.id=s.branch_id WHERE s.last_seen_at IS NOT NULL OR s.offline_alert_at IS NOT NULL ORDER BY b.branch_name, s.slot`).all();
-  const silent = (s) => !!s.active && !!s.last_seen_at && nowMs - Date.parse(s.last_seen_at) >= ALERT_MS;
+  // silence counts from the last word of the screen or from the end of its closed hours, whichever is later
+  const silent = (s) => {
+    if (!s.active || !s.last_seen_at) return false;
+    const open = openSince(s, nowMs);
+    return open != null && nowMs - Math.max(Date.parse(s.last_seen_at), open) >= ALERT_MS;
+  };
   const gone = rows.filter((s) => silent(s) && !s.offline_alert_at), back = rows.filter((s) => !silent(s) && s.offline_alert_at);
   if (!gone.length && !back.length) return { offline: 0, back: 0 };
   return db.tx(() => {
