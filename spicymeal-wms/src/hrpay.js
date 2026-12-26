@@ -845,11 +845,13 @@ function glEntries(ctx) {
   }
 }
 
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
 module.exports = {
-  computeLine, payMonth, createRun, recalcRun, addItem, addItems, removeItem, setLate, stepRun, listPayruns, getPayrun, bankFile, bankTest, payslip, myPayslips,
-  askAdvance, startAdvance, listAdvances, payAdvance, pauseAdvance, myAdvances,
-  gratuity, eosbReport, settlementPreview, createSettlement, listSettlements, stepSettlement,
-  askLetter, issueLetter, getLetter, myLetters, LETTER_KINDS,
+  computeLine, payMonth, createRun: locked(createRun), recalcRun: locked(recalcRun), addItem: locked(addItem), addItems: locked(addItems), removeItem: locked(removeItem), setLate: locked(setLate), stepRun: locked(stepRun), listPayruns, getPayrun, bankFile, bankTest, payslip, myPayslips,
+  askAdvance: locked(askAdvance), startAdvance, listAdvances, payAdvance: locked(payAdvance), pauseAdvance: locked(pauseAdvance), myAdvances,
+  gratuity, eosbReport, settlementPreview, createSettlement: locked(createSettlement), listSettlements, stepSettlement: locked(stepSettlement),
+  askLetter: locked(askLetter), issueLetter, getLetter, myLetters, LETTER_KINDS,
   headcount, payrollCost, attendanceReport, leaveReport, hrHome, glEntries,
   internal: { gosiOf, repaidOf, liabilityOn },
 };

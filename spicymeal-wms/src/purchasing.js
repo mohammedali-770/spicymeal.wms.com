@@ -422,5 +422,7 @@ function lossesReport(db, user, { from, to } = {}) {
     by_reason: group((r) => r.reason, (r) => r.reason), by_item: group((r) => r.item_code, (r) => `${r.item_code} ${r.item_name}`), rows };
 }
 
-module.exports = { settings, setSettings, listPOs, getPO, hints, savePO, approvePO, rejectPO, markSent, closePO, receivePO, receiveWithoutOrder, poMatch,
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
+module.exports = { settings, setSettings, listPOs, getPO, hints, savePO, approvePO, rejectPO, markSent: locked(markSent), closePO, receivePO, receiveWithoutOrder, poMatch,
   reorderSuggestions, addAdjustment, listAdjustments, lossesReport, REASONS };

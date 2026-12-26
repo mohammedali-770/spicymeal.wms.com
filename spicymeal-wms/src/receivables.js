@@ -479,4 +479,6 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { nextNumber, listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated, invoiceOpen, glEntries };
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
+module.exports = { nextNumber, listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated: locked(applyUnallocated), invoiceOpen, glEntries };

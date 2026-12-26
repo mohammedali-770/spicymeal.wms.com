@@ -1541,7 +1541,8 @@ function completeTask(db, user, taskId, { note } = {}) {
   const t = db.prepare('SELECT * FROM driver_tasks WHERE id=?').get(id(taskId));
   if (!t || t.driver_id !== did) throw notFound('Task not found');
   if (t.status !== 'OPEN') throw conflict(`Task is already ${t.status.toLowerCase()}`);
-  db.prepare("UPDATE driver_tasks SET status='DONE', done_at=?, done_note=? WHERE id=?").run(now(), note ? String(note).slice(0, 500) : null, t.id);
+  const done = db.prepare("UPDATE driver_tasks SET status='DONE', done_at=?, done_note=? WHERE id=? AND status='OPEN'").run(now(), note ? String(note).slice(0, 500) : null, t.id);
+  if (!Number(done.changes)) throw conflict(`Task is already ${db.prepare('SELECT status FROM driver_tasks WHERE id=?').get(t.id).status.toLowerCase()}`);
   return { ok: true };
 }
 

@@ -410,5 +410,7 @@ function useLatest(db, b, day) {
   return open ? { open, close } : null;
 }
 
-module.exports = { useScore, useLatest, useSummary, useBetween: (db, b, open, close) => useSummary(between(db, OFFICE_VIEW, b, open, close)), USE_FREE_PCT, USE_POINTS, USE_MIN_COVER, saveCount, listCounts, getCount, addWaste, listWaste, wasteReport, decideTransfer, listTransfers, usage,
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
+module.exports = { useScore, useLatest, useSummary, useBetween: (db, b, open, close) => useSummary(between(db, OFFICE_VIEW, b, open, close)), USE_FREE_PCT, USE_POINTS, USE_MIN_COVER, saveCount, listCounts, getCount, addWaste: locked(addWaste), listWaste, wasteReport, decideTransfer, listTransfers, usage,
   addPhoto, listPhotos, getPhoto, WASTE_REASONS, riyadhDay, internal: { sendTransfer, pickLines, tellBranch, tellManagement, nameOf, branchOnly, text, MANAGEMENT, SEE_ALL, GONE } };
