@@ -874,12 +874,12 @@ function renderLogin() {
   };
 }
 
-// An administrator's first sign-in without an authenticator: scan a QR code, then type the first code.
+// First sign-in of a login that needs an authenticator (src/mfa.js) and has none: scan a QR code, then type the first code.
 async function renderAuthenticatorSetup() {
   $('#app').innerHTML = `<div class="login">
     <div class="login-art">
       <span class="login-medal"><img class="login-logo" src="/logo.png" alt="SpicyMeal logo"></span>
-      <div><h1><span>SpicyMeal</span><br>ERP System</h1><p>Welcome, ${esc(state.me.name)}. Administrators sign in with a password and a code from an authenticator app. Set it up once to continue.</p></div>
+      <div><h1><span>SpicyMeal</span><br>ERP System</h1><p>Welcome, ${esc(state.me.name)}. You sign in with a password and a code from an authenticator app. Set it up once to continue.</p></div>
     </div>
     <div class="login-form">${langSwitch()}<form id="af" autocomplete="off">
       <div><h2 style="margin:0 0 4px">Set up your authenticator</h2><div class="muted">Open Google Authenticator or Microsoft Authenticator on your phone, add an account and scan this code.</div></div>

@@ -83,10 +83,10 @@ SQLite lets one write transaction run at a time. On Postgres every app transacti
 same transaction lock (`pg_advisory_xact_lock(727002)`, added in `src/pgsync.js`), so two Vercel functions that change stock at the
 same moment run one after the other instead of both reading the old quantity. The lock ends with the transaction.
 
-## Administrator authenticator
+## Authenticator codes
 
-Administrators need an authenticator code at sign-in (`src/mfa.js`). Right after this is deployed, each administrator
-should sign in and scan the QR code at once: until they do, their password alone opens the setup screen.
+Administrators, the CFO, the HR manager and accountants need an authenticator code at sign-in (`src/mfa.js`; the last
+three since 26 December 2026). Right after this is deployed, each of them should sign in on the website and scan the QR code at once: until they do, their password alone opens the setup screen.
 
 Locked out (lost phone, and no other administrator to reset it): set `ADMIN_MFA=off` on the server, sign in, have the
 authenticator reset or set up again, then remove `ADMIN_MFA` at once. The tests run with it off (`test/setup.js`),
