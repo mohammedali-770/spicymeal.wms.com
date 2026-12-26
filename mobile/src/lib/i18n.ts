@@ -84,6 +84,9 @@ const AR: Record<string, string> = {
   'Refresh': 'تحديث',
   'Loading…': 'جارٍ التحميل…',
   'Something went wrong': 'حدث خطأ ما',
+  'No answer from the server, so it may not be saved. Check the internet and press again: it is never saved twice.': 'لم يصل رد من الخادم، لذلك قد لا يكون محفوظًا. تحقق من الإنترنت واضغط مرة أخرى: لن يُحفظ مرتين أبدًا.',
+  'This was already saved the first time. Refresh to see it.': 'تم حفظ هذا في المرة الأولى. حدّث الصفحة لرؤيته.',
+  'The first try got no answer and may have been saved. Wait a minute, refresh and check before you try again.': 'لم يصل رد على المحاولة الأولى وقد تكون حُفظت. انتظر دقيقة ثم حدّث الصفحة وتأكد قبل أن تحاول مرة أخرى.',
   'Could not reach the server. Check the internet and try again.': 'تعذّر الوصول إلى الخادم. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.',
   'Your session has ended. Please sign in again.': 'انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.',
   // unlock

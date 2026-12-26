@@ -127,3 +127,22 @@ function autoGrow(ta, max = 260) {
   const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(max, ta.scrollHeight + 2) + 'px'; };
   ta.addEventListener('input', fit); fit();
 }
+
+// Every save carries a key. Pressed again after no answer, the same save carries the same key, so the server never does it
+// twice (src/repeats.js). A save that was answered, or anything typed differently, gets a new key. The answer "already
+// saved" keeps the key, so a third press is not a new save either; "may have been saved" keeps it for the minute the person is
+// asked to wait (the server has stopped by then), after which pressing again is a new save.
+const pressKeys = new Map();
+function pressKey(method, path, body, now = Date.now()) {
+  for (const [k, v] of pressKeys) if (now - v.at > 15 * 60e3 || now > v.until) pressKeys.delete(k);
+  const what = `${method} ${path} ${JSON.stringify(body)}`, old = pressKeys.get(what);
+  const key = old?.key || Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+  if (!/login|password/.test(path)) pressKeys.set(what, { ...old, key, at: now }); // a password is not kept
+  const answered = (repeat, at = Date.now()) => {
+    const mine = pressKeys.get(what);
+    if (mine?.key !== key) return;
+    if (repeat === 'SAVED') mine.until = undefined;
+    else if (repeat === 'UNKNOWN') mine.until ??= at + 60e3; else pressKeys.delete(what);
+  };
+  return { key, answered };
+}
