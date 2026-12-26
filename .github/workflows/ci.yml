@@ -28,3 +28,53 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
+
+  # The live system runs on Postgres: the same tests again on it, in four parts at once.
+  postgres:
+    name: postgres ${{ matrix.part }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: only-for-this-test
+          POSTGRES_DB: wms_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: spicymeal-wms
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:only-for-this-test@localhost:5432/wms_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f pg/compat.sql
+      - name: pg/schema.sql is the one the code makes
+        run: npm run pg:schema && git diff --exit-code pg/schema.sql
+      - run: node --disable-warning=ExperimentalWarning --require ./test/setup.js --test --test-concurrency=2 --test-shard=${{ matrix.part }}/4 test/*.test.js
+
+  mobile:
+    name: mobile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
