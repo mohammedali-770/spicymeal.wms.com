@@ -173,6 +173,7 @@ function punch(db, user, body) {
     ms -= Math.round(waited); late = 1;
   }
   const iso = new Date(ms).toISOString();
+  const newest = () => db.prepare('SELECT MAX(id) AS n FROM hr_punches WHERE staff_id=?').get(sid).n, seen = newest();
   const open = openIn(db, sid, ms);
   if (kind === 'IN' && open) throw conflict(`You are already clocked in since ${riyadhTime(open.at)}. Clock out first.`);
   if (kind === 'OUT' && !open) throw conflict('You are not clocked in. If you forgot to clock in, ask for a fix.');
@@ -199,8 +200,11 @@ function punch(db, user, body) {
   const name = `hr-selfie-${sid}-${crypto.randomBytes(8).toString('hex')}.${selfie.ext}`;
   putFile(db, name, selfie.buf);
   const pid = db.tx(() => {
-    const still = openIn(db, sid, ms); // two presses at the same moment make one punch
-    if ((still?.id ?? null) !== (open?.id ?? null)) throw conflict(still ? `You are already clocked in since ${riyadhTime(still.at)}. Clock out first.` : 'You are not clocked in. If you forgot to clock in, ask for a fix.');
+    if (newest() !== seen) { // another press was saved while this one was being checked: two at the same moment make one punch
+      const still = openIn(db, sid, Date.now());
+      if (kind === 'IN' && still) throw conflict(`You are already clocked in since ${riyadhTime(still.at)}. Clock out first.`);
+      if (kind === 'OUT' && !still) throw conflict('You are not clocked in. If you forgot to clock in, ask for a fix.');
+    }
     assertMonthOpen(db, day);
     const x = lastId(db.prepare(`INSERT INTO hr_punches (staff_id, kind, at, day, source, device_time, sent_late, lat, lng, accuracy_m, distance_m, site_id, selfie, flags, created_by, created_at)
       VALUES (?,?,?,?,'APP',?,?,?,?,?,?,?,?,?,?,?)`).run(sid, kind, iso, day, body.device_time ? String(body.device_time).slice(0, 40) : null, late, lat, lng, acc, best ? Math.round(best.d) : null, best?.site.id ?? null, name, flags.join(',') || null, user.id, now()));
