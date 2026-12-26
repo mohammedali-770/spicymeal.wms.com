@@ -221,19 +221,30 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   only: the switches, model, monthly cap, this month's cost and the last calls; the API key is a server setting, never typed here).
 - **Customers & Campaigns** (`/crm`, administrator, marketing and CFO; marketing's home; `lib/crm-core.ts`,
   `components/CrmTabs.tsx`): overview of customer profiles, WhatsApp campaigns and their levels (`/crm/campaign/[id]`:
-  release and download a level's Excel file to the share sheet, mark as sent, measure, decide), finding one customer by
+  choose the WhatsApp template, test it, send a level, pause, continue or stop it; or release and download its Excel file to the share
+  sheet and mark it as sent; measure, decide), finding one customer by
   number (sent in the request body, never in a link), opt-outs and data health. Only the administrator and marketing get
-  files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The app never sends a message itself.
+  files, full numbers (logged) and opt-outs; the CFO sees masked numbers. The administrator switches sending from the ERP on or off here too.
+  The come-back messages (`components/CrmBack.tsx`) are written, tested, switched on (administrator) and off here as well.
 - **Customer Inbox** (`/social`, administrator and marketing): the conversations from Instagram, Google Maps and WhatsApp, answering them,
   the AI's prepared answers, the facts it may use and (administrator) its mode. Accounts are connected on the website.
-- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`): the website's eight
-  Instagram tabs (overview, post plan, comments, all complaints, weekly check, branches post, offer check, phone orders).
+- **Marketing** (`/mkt`, administrator and marketing; `lib/mkt-core.ts`, `components/MktTabs*.tsx`, `components/MktRatings.tsx`): the website's ten
+  tabs (overview, post plan, comments, all complaints, ratings, weekly check, branches post, offer check, links, phone orders).
   Captions and replies go to Instagram through the phone's share sheet (no copy-paste module needed); nothing is posted
-  from the app. Offers are recorded on `/mkt/offer`.
+  from the app. Offers are recorded on `/mkt/offer`, short links on `/mkt/link` (their QR code is shared as a picture).
 - **Menu Screens** (`/msc`, administrator and marketing; `lib/msc-core.ts`, `lib/msc-upload.ts`, `components/Msc*.tsx`):
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
-  one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
-  videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
+  one playlist for many screens, a time slot or closed hours (`/msc/assign`), playlists in order (`/msc/playlist`), and
+  pictures and videos uploaded from the phone in the server's 3 MB parts. **Link a TV** takes the 8 digits the TV shows;
+  a linked TV has its details and the remote control on `/msc/tv` (while a request is open the page looks again every 6
+  seconds). An **urgent message** is sent from `/msc/urgent` and shows above the screens until it ends or is stopped.
+  Campaigns and groups are tabs (`components/MscPlan.tsx`) with their pages `/msc/campaign` and `/msc/group`; the **play
+  log** is a tab too (`components/MscPlays.tsx`), and a line opens to where or what was shown. Only on the website: the
+  Excel file of the play log, text slides, PDF pages and the **Look** preview. The TVs run this app in TV mode (`/tv`).
+  Each screen shows how it is doing (online, needs a look with the reason, offline with when it was last seen, in sync
+  or update pending) and the tiles count them, with why it plays what it plays now (an urgent message, a campaign, a time
+  slot, the default playlist; `msNow()`), its campaigns and its closed hours. A branch account opens `/msc/mine` instead: its own screens, to look at
+  only. The TV mode sends its health with each report (`TvEngine.health()` in `lib/tv-core.ts`).
 - **Spicy Meal App** (`/sma`, administrator only; `lib/sma-core.ts`, `components/SmaTabs*.tsx`): the customer ordering
   app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
   one order on `/sma/order/[id]`. Moving or cancelling an order, closing an item or size at a branch for a while, pausing
@@ -281,6 +292,25 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
+- **TV mode** (`app/tv.tsx`, `lib/tv-core.ts`, `lib/tv-net.ts`, `lib/tv-files.ts`, `lib/tv-mode.ts`): on a branch TV the
+  app is a menu screen, with nobody signed in. It shows a code, marketing links it in the website's Menu Screens, and it
+  then plays that screen's pictures and videos from its own disk, also with no internet. A TV opens this way by itself;
+  a tablet or phone does after **Use this device as a menu screen** on the sign-in. `tv-core.ts` holds every rule (what
+  is due when, when to fetch, what a refusal means) with the network, the files and the clock handed in, so
+  `test/tv.test.ts` runs it in node; `tv.tsx` only draws.
+  Requests from Menu Screens (`TvEngine.run()`): the number in the version file tells the TV to report at once; the
+  answer carries the requests (read the content again, clear the files, start the player again, a picture of the screen
+  taken with `react-native-view-shot` in `tv.tsx`), and the TV answers each on `POST /api/tv/commands/:id`.
+  The feed's entries carry a rank (`TvSlot.rank`): a campaign plays ahead of a time slot and a higher priority ahead of
+  a lower one (`duePlaylist()`); in the screen's closed hours (`TvFeed.closed`, `closedNow()`) the TV shows black, keeps
+  its files and goes on reporting.
+  An urgent message (`TvFeed.urgent`, `urgentNow()`) goes ahead of all of that until its end time, by the TV's own
+  clock: a picture or a playlist plays as usual, a text is drawn by `Notice` in `tv.tsx` (`noticeSize()` picks the size).
+- **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
+  banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
+  a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged
+  `tvapk-…`) builds the install file for a TV that cannot use the Play Store yet. TV.md has the Play Console steps,
+  how to install and link a TV, and what a smart TV does not allow.
 - Every screen is native; the app has no website view (see "Every feature of the website" below).
 
 ## Run it
@@ -326,6 +356,8 @@ Play Console, and a Google service account key added on expo.dev under Credentia
 Android permissions are listed in `app.json`. "Nearby devices" (Bluetooth) is there because the Epson printer library
 asks for it before any printer search on Android 12 and newer, even on the network; without it "Find printers" fails.
 Microphone and "draw over other apps" are blocked because the app does not use them.
+"Run at startup" is there for menu screens only (`modules/tv-boot`): its receiver is switched off in the manifest and
+the app switches it on when a device is linked as a menu screen.
 
 ## Every feature of the website
 

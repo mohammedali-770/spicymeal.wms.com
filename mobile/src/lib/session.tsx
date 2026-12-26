@@ -8,7 +8,7 @@ import { setAppsUser } from './apps';
 import { api, ApiError, setOnSignedOut, setToken, type User } from './api';
 import { translate, type Lang } from './i18n';
 import { enqueue, flush, mine, type QueuedAction } from './queue';
-import { clearAsk } from './ai-core';
+import { clearAllAsk } from './ai-core';
 import { sendBody } from './real-time';
 import { steadyNow } from './steady-clock';
 import { cache, prefs, queueStore, secure } from './storage';
@@ -30,6 +30,7 @@ interface Session {
   unlock(): Promise<boolean>;
   setLang(lang: Lang): Promise<void>;
   setBiometricOn(on: boolean): Promise<void>;
+  viewAs(userId: number | null): Promise<void>; // the administrator sees the app as another user (null = stop)
   setHiddenApps(ids: string[]): void; // the administrator changed which applications the others see
   passwordChanged(): void;
   // Sends a driver action now, or keeps it on the phone when there is no signal. Returns 'queued' in that case.
@@ -58,6 +59,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   langRef.current = lang;
   const userRef = useRef<number | undefined>(undefined);
   userRef.current = user?.id;
+  const viewRef = useRef<number | undefined>(undefined);
+  viewRef.current = user?.viewing?.id;
   setAppsUser(user);
   const qc = useQueryClient();
 
@@ -68,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await secure.clearToken();
     await cache.clear();
     await prefs.set('user', '');
-    clearAsk(); // nor their Ask the ERP conversation
+    clearAllAsk(); // nor their conversations with Ask the ERP and Ask the handbook
     qc.clear(); // the next person to sign in on this phone must not see this person's screens
     setPending([]);
     setUser(null);
@@ -76,11 +79,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const loadMe = useCallback(async () => {
     const me = await api<User>('GET', '/api/me');
+    if (me.needs_authenticator) { // signed in before this login needed one: the website sets it up, then they sign in here again
+      await api('POST', '/api/logout', {}).catch(() => undefined);
+      await clearLocal();
+      setNotice('Set up your authenticator on the website first, then sign in here.');
+      setStatus('signedOut');
+      throw new ApiError(401, 'Set up your authenticator on the website first, then sign in here.');
+    }
+    if (me.viewing?.id !== viewRef.current) { // seen as another user from here on: nothing read as the last one is kept
+      viewRef.current = me.viewing?.id;
+      await cache.clear();
+      clearAllAsk();
+      qc.clear();
+    }
     setUser(me);
     await prefs.set('user', JSON.stringify(me)); // shown when the app opens with no signal
     if (me.lang === 'ar' || me.lang === 'en') { setLangState(me.lang); await prefs.set('lang', me.lang); }
     return me;
-  }, []);
+  }, [qc, clearLocal]);
 
   // Start: language and lock settings, then the saved token.
   useEffect(() => {
@@ -130,7 +146,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [status, loadMe]);
 
   const syncNow = useCallback(async () => {
-    if (syncing.current) return;
+    if (syncing.current || viewRef.current) return; // while viewing as another user nothing is sent; it waits
     syncing.current = true;
     try {
       const r = await flush(queueStore, (a) => api(a.method, a.path, sendBody(a.path, a.body, steadyNow())).then(() => undefined), userRef.current);
@@ -155,7 +171,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     status, user, lang, t, notice, biometricAvailable, biometricOn, online, pending,
     async signIn(email, password, code) {
       const r = await api<{ token: string; user: User }>('POST', '/api/app/login', { email, password, ...(code ? { code } : {}) }, { auth: false });
-      // an administrator without an authenticator yet sets it up on the website (it shows the QR code to scan)
+      // someone who needs an authenticator and has none yet sets it up on the website (it shows the QR code to scan)
       if (r.user.needs_authenticator) {
         setToken(r.token);
         await api('POST', '/api/logout', {}).catch(() => undefined);
@@ -201,9 +217,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setBioOn(on);
       await prefs.set('biometric', on ? '1' : '0');
     },
+    async viewAs(userId) {
+      await api('POST', userId ? '/api/view-as' : '/api/view-as/stop', userId ? { user_id: userId } : {});
+      await loadMe();
+      if (!userId) void syncNow();
+    },
     setHiddenApps(ids) { setUser((u) => (u ? { ...u, hidden_apps: ids } : u)); },
     passwordChanged() { setUser((u) => (u ? { ...u, must_change_password: 0 } : u)); },
     async send(a) {
+      if (user?.viewing) { await api(a.method, a.path, a.body); return 'sent'; } // refused by the server, and never kept for later
       // Keep order: when something is already waiting, this waits behind it.
       if (mine(await queueStore.get(), user?.id).length === 0) {
         try { await api(a.method, a.path, sendBody(a.path, a.body, steadyNow())); return 'sent'; } catch (e) {

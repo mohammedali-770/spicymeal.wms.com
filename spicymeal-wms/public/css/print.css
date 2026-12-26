@@ -58,6 +58,15 @@
   body.print-labels .labels { gap: 0; }
   body.print-labels .label { border: 0; border-radius: 0; break-inside: avoid; page-break-inside: avoid; }
 
+  /* the counter sheet of the loyalty card (stamps.js): only the sheet, not the window around it */
+  body:has(.lc-poster) .shell, .modal:has(.lc-poster) > :is(h3, .mf) { display: none !important; }
+  .modal-bg:has(.lc-poster) { position: static; display: block; padding: 0; background: none; backdrop-filter: none; }
+  .modal:has(.lc-poster) { max-width: none; max-height: none; border: 0; box-shadow: none; animation: none; overflow: visible; }
+  .modal:has(.lc-poster) .mb { overflow: visible; max-height: none; }
+  .lc-poster { font-size: 20pt; }
+  .lc-poster h2 { font-size: 34pt; }
+  .lc-poster img { width: 10cm; height: 10cm; }
+
   /* staff schedules: the printed sheet, one person a page */
   .sc-wrap { max-height: none; overflow: visible; }
   .sp-page { margin: 0; padding: 0; border: 0; border-radius: 0; break-after: page; page-break-after: always; }

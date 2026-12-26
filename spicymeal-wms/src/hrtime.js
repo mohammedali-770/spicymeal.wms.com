@@ -173,6 +173,7 @@ function punch(db, user, body) {
     ms -= Math.round(waited); late = 1;
   }
   const iso = new Date(ms).toISOString();
+  const newest = () => db.prepare('SELECT MAX(id) AS n FROM hr_punches WHERE staff_id=?').get(sid).n, seen = newest();
   const open = openIn(db, sid, ms);
   if (kind === 'IN' && open) throw conflict(`You are already clocked in since ${riyadhTime(open.at)}. Clock out first.`);
   if (kind === 'OUT' && !open) throw conflict('You are not clocked in. If you forgot to clock in, ask for a fix.');
@@ -199,6 +200,12 @@ function punch(db, user, body) {
   const name = `hr-selfie-${sid}-${crypto.randomBytes(8).toString('hex')}.${selfie.ext}`;
   putFile(db, name, selfie.buf);
   const pid = db.tx(() => {
+    if (newest() !== seen) { // another press was saved while this one was being checked: two at the same moment make one punch
+      const still = openIn(db, sid, Date.now());
+      if (kind === 'IN' && still) throw conflict(`You are already clocked in since ${riyadhTime(still.at)}. Clock out first.`);
+      if (kind === 'OUT' && !still) throw conflict('You are not clocked in. If you forgot to clock in, ask for a fix.');
+    }
+    assertMonthOpen(db, day);
     const x = lastId(db.prepare(`INSERT INTO hr_punches (staff_id, kind, at, day, source, device_time, sent_late, lat, lng, accuracy_m, distance_m, site_id, selfie, flags, created_by, created_at)
       VALUES (?,?,?,?,'APP',?,?,?,?,?,?,?,?,?,?,?)`).run(sid, kind, iso, day, body.device_time ? String(body.device_time).slice(0, 40) : null, late, lat, lng, acc, best ? Math.round(best.d) : null, best?.site.id ?? null, name, flags.join(',') || null, user.id, now()));
     if (kind === 'OUT') autoOvertime(db, user, sid, day);
@@ -280,8 +287,8 @@ function overtimeOf(db, sid, from, to, bulk = null) {
   if (bulk) return (bulk.overtime.get(sid) || []).filter((d) => d.day >= from && d.day <= to);
   return db.prepare("SELECT data FROM hr_requests WHERE kind='OVERTIME' AND staff_id=? AND status='APPROVED'").all(sid).map((r) => J(r.data, {})).filter((d) => d.day >= from && d.day <= to);
 }
-function monthView(db, sid, month, bulk = null) {
-  const from = monthStart(month), to = monthEnd(month);
+function monthView(db, sid, month, bulk = null, until = null) {
+  const from = monthStart(month), end = monthEnd(month), to = until && until < end ? until : end;
   const pre = bulk ? preOf(bulk, sid) : { settings: H.settings(db), punches: punchesOf(db, sid, from, to), leaves: leavesOf(db, sid, from, to),
     holidays: new Map(db.prepare('SELECT day, name FROM hr_holidays WHERE day>=? AND day<=?').all(from, to).map((h) => [h.day, h.name])), cache: {} };
   const t = today();
@@ -693,9 +700,11 @@ function reopenMonth(db, user, body) {
   return { ok: true };
 }
 
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
 module.exports = {
-  shiftsOf, dayView, monthView, loadDays, overtimeOf, myAttendance, myToday, board, punch, getSelfie, dayPunches, askFix, applyFix, planOvertime, otWarning,
-  leaveTypes, saveLeaveType, countDays, balanceOf, sickTiers, askLeave, checkLeave, myLeave, leaveContext, getLeaveDoc, setOpening, leavesOf,
-  listHolidays, saveHolidays, removeHoliday, monthStatus, closeMonth, reopenMonth, monthClosed, assertMonthOpen, isDayOff, isHoliday,
+  shiftsOf, dayView, monthView, loadDays, overtimeOf, myAttendance, myToday, board, punch, getSelfie, dayPunches, askFix: locked(askFix), applyFix, planOvertime: locked(planOvertime), otWarning,
+  leaveTypes, saveLeaveType: locked(saveLeaveType), countDays, balanceOf, sickTiers, askLeave: locked(askLeave), checkLeave, myLeave, leaveContext, getLeaveDoc, setOpening: locked(setOpening), leavesOf,
+  listHolidays, saveHolidays: locked(saveHolidays), removeHoliday: locked(removeHoliday), monthStatus, closeMonth: locked(closeMonth), reopenMonth: locked(reopenMonth), monthClosed, assertMonthOpen, isDayOff, isHoliday,
   internal: { distanceM, serviceYear, profileOf, KIND_SAY },
 };

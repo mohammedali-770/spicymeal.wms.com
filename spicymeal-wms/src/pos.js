@@ -325,6 +325,28 @@ function checkOrder(o) {
     status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null, training: flag(o.training) };
 }
 
+// The till may undo (void or refund) a sale only on the sale's business day, like a refund of chosen items; older sales go
+// to the office. The moment that counts is when the till did it (status_at), not when the batch arrived, so a till that was
+// offline is not punished.
+function sameDayOnly(status, at, saleAt) {
+  if (businessDay(at) !== businessDay(saleAt)) throw bad(`The till ${status === 'VOIDED' ? 'voids' : 'refunds'} only sales of the same business day: ask the office`);
+}
+
+// The discount is checked the way the till checks it before giving it (posmenu.discountAmount, and the app's discountProblem):
+// never more than its rule gives on this subtotal, the minimum spend reached, valid on the sale's Riyadh day, and open to
+// this branch. Less than the rule gives is accepted (the cashier may give less). An unknown or inactive discount is still
+// refused above / accepted here, because an iPad may have sold offline before it heard that the list changed.
+function checkDiscount(d, o, t) {
+  const most = PM.discountAmount(d, o.subtotal_h);
+  if (o.discount_h > most) throw bad(`The discount is more than ${d.name_en} gives on this order`);
+  if (o.subtotal_h < (d.min_spend_h || 0)) throw bad(`${d.name_en} needs an order of at least ${(d.min_spend_h / 100).toFixed(2)} SAR`);
+  const day = riyadhDay(o.created_at);
+  if ((d.valid_from && day < d.valid_from) || (d.valid_to && day > d.valid_to)) throw bad(`${d.name_en} is not valid on ${day}`);
+  let branches = [];
+  try { branches = JSON.parse(d.branch_ids || '[]'); } catch { branches = []; }
+  if (branches.length && !branches.includes(t.branch_id)) throw bad(`${d.name_en} is not for this branch`);
+}
+
 // Training (stage 7): a training till is always in training; any other till can switch into training mode for a
 // practice session. The till marks each shift, sale and refund it makes in that mode, and they stay apart from real ones.
 const kindOf = (t, x) => (t.training || x.training ? 1 : 0);
@@ -344,6 +366,7 @@ function saveOrder(db, user, t, o) {
     if (have.status !== 'PAID') throw conflict(`This order is already ${have.status.toLowerCase()}`);
     if (!o.status_reason) throw bad('Write why the order was voided or refunded');
     if (db.prepare('SELECT 1 FROM pos_refunds WHERE order_id=?').get(have.id)) throw conflict('This sale has refunds and can no longer be voided');
+    sameDayOnly(o.status, o.status_at || now(), have.created_at);
     cashierOf(db, t, o.status_cashier_id);
     db.prepare('UPDATE pos_orders SET status=?, status_at=?, status_by=?, status_cashier_id=?, status_reason=? WHERE id=?').run(o.status, o.status_at || now(), user.id, o.status_cashier_id, o.status_reason, have.id);
     audit(db, user, o.status === 'VOIDED' ? 'POS_VOID' : 'POS_REFUND', 'pos_order', have.id, `${have.order_no} ${o.status.toLowerCase()}: ${o.status_reason}`);
@@ -351,6 +374,7 @@ function saveOrder(db, user, t, o) {
   }
   if (db.prepare('SELECT 1 FROM pos_orders WHERE terminal_id=? AND seq=?').get(t.id, o.seq)) throw conflict(`Receipt number ${t.letter}${o.seq} is already used on this till`);
   if (o.status !== 'PAID' && !o.status_reason) throw bad('Write why the order was voided or refunded');
+  if (o.status !== 'PAID' && o.status_at) sameDayOnly(o.status, o.status_at, o.created_at);
   cashierOf(db, t, o.cashier_id);
   if (o.status_cashier_id) cashierOf(db, t, o.status_cashier_id);
   if (o.shift_uuid) {
@@ -360,8 +384,9 @@ function saveOrder(db, user, t, o) {
     if (sh.branch_id !== t.branch_id || sh.cashier_id !== o.cashier_id || sh.training !== kindOf(t, o)) throw bad('This order does not belong to that shift');
   }
   if (o.discount_id) {
-    const d = db.prepare('SELECT name_en FROM pos_discounts WHERE id=?').get(o.discount_id);
+    const d = db.prepare('SELECT * FROM pos_discounts WHERE id=?').get(o.discount_id);
     if (!d) throw bad('Unknown discount');
+    checkDiscount(d, o, t);
     if (!o.discount_name) o.discount_name = d.name_en;
   }
   const orderNo = `${t.letter}${o.seq}`;
@@ -399,6 +424,7 @@ function saveShift(db, user, t, s) {
     if (have.closed_at || !s.closed_at) return 'duplicate';
     if (s.closed_cashier_id !== have.cashier_id) throw new AppError(403, 'Only the cashier who opened this shift can close it');
     if (have.training !== kindOf(t, s)) throw conflict('Close a training shift in training mode, and a real shift out of it');
+    if (s.closed_at < have.opened_at) throw bad('The shift ends before it starts');
     db.prepare('UPDATE pos_shifts SET closed_at=?, closed_by=?, closed_cashier_id=?, cash_counted_h=?, note=? WHERE id=?').run(s.closed_at, user.id, s.closed_cashier_id, s.cash_counted_h, s.note, have.id);
     return 'updated';
   }

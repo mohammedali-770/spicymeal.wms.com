@@ -10,7 +10,7 @@ import { KV } from '@/components/StaffUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { SF_DAY, SF_NEVER, SF_RELIEF, SF_ROLE, SF_SCHED, SF_SHIFT, listOf, riyadhToday, type Person } from '@/lib/staff-core';
+import { SF_DAY, SF_NEVER, SF_RELIEF, SF_ROLE, SF_SCHED, SF_SHIFT, listOf, riyadhToday, staffKeeper, type Person } from '@/lib/staff-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -18,7 +18,8 @@ interface Sched { id: number; name: string; start_date: string; end_date: string
 
 export default function StaffPerson() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, lang } = useSession();
+  const { t, lang, user } = useSession();
+  const keeper = staffKeeper(user?.role);
   const qc = useQueryClient();
   const r = useQuery({ queryKey: ['staff', 'person', id], queryFn: () => api<Person>('GET', `/api/staff/${encodeURIComponent(id)}`) });
   const sc = useQuery({ queryKey: ['staff', 'schedules', id], queryFn: () => api<{ schedules: Sched[] }>('GET', `/api/schedules?staff=${encodeURIComponent(id)}`) });
@@ -45,8 +46,8 @@ export default function StaffPerson() {
           <PageHead title={p.name} sub={p.staff_no} icon="person-outline" />
           <View style={[os.row, { gap: space.sm, flexWrap: 'wrap' }]}>
             {p.status === 'LEFT' ? <Badge label={t('Has left')} tone="plain" /> : <Badge label={t('Active')} tone="ok" />}
-            <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} />
-            {p.status === 'LEFT' ? <Button small kind="plain" label={t('Working again')} onPress={back} /> : <Button small kind="plain" label={t('Mark as left')} onPress={leave} />}
+            {keeper ? <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} /> : null}
+            {!keeper ? null : p.status === 'LEFT' ? <Button small kind="plain" label={t('Working again')} onPress={back} /> : <Button small kind="plain" label={t('Mark as left')} onPress={leave} />}
           </View>
           {p.status === 'LEFT' ? <Note tone="warn">{`${t('Left on')} ${p.left_on ? fmtDate(p.left_on) : '—'}.${p.left_reason ? ` ${p.left_reason}` : ''} ${t('The record is kept and is never deleted.')}`}</Note> : null}
           <Card>

@@ -21,10 +21,10 @@ function setup() {
   const branches = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY id LIMIT 2').all();
   return { db, mkt, cfo, branches };
 }
-function upload(db, user, title, mime, buf) {
+async function upload(db, user, title, mime, buf) {
   const u = MS.startUpload(db, user, { title, mime, size: buf.length });
   let r;
-  for (let n = 0; n < u.parts; n += 1) r = MS.addPart(db, user, u.id, n, { data: buf.subarray(n * u.part_size, (n + 1) * u.part_size).toString('base64') });
+  for (let n = 0; n < u.parts; n += 1) r = await MS.addPart(db, user, u.id, n, { data: buf.subarray(n * u.part_size, (n + 1) * u.part_size).toString('base64') });
   assert.equal(r.status, 'READY');
   return u.id;
 }
@@ -52,29 +52,29 @@ test('menu screens: two screen logins per branch, made once, with their own pass
   assert.equal(o.totals.empty, 4);
 });
 
-test('menu screens: a video is sent in parts, checked, and played back part by part', () => {
+test('menu screens: a video is sent in parts, checked, and played back part by part', async () => {
   const { db, mkt } = setup();
   assert.throws(() => MS.startUpload(db, mkt, { title: 'x', mime: 'application/pdf', size: 10 }), /JPEG, PNG or WebP/);
   assert.throws(() => MS.startUpload(db, mkt, { title: 'x', mime: 'video/mp4', size: 61 * 1024 * 1024 }), /at most 60 MB/);
   const bad = MS.startUpload(db, mkt, { title: 'x', mime: 'image/png', size: 10 });
-  assert.throws(() => MS.addPart(db, mkt, bad.id, 0, { data: Buffer.alloc(10).toString('base64') }), /not a JPEG, PNG or WebP/);
+  await assert.rejects(MS.addPart(db, mkt, bad.id, 0, { data: Buffer.alloc(10).toString('base64') }), /not a JPEG, PNG or WebP/);
   const vid = mp4(MS.PART + 1000);
   const u = MS.startUpload(db, mkt, { title: 'TEST video', mime: 'video/mp4', size: vid.length });
   assert.equal(u.parts, 2);
-  assert.throws(() => MS.addPart(db, mkt, u.id, 1, { data: vid.subarray(MS.PART).toString('base64') }), /in order/);
-  MS.addPart(db, mkt, u.id, 0, { data: vid.subarray(0, MS.PART).toString('base64') });
-  assert.equal(MS.addPart(db, mkt, u.id, 0, { data: vid.subarray(0, MS.PART).toString('base64') }).status, 'UPLOADING', 'a retry of a part is fine');
-  assert.equal(MS.addPart(db, mkt, u.id, 1, { data: vid.subarray(MS.PART).toString('base64') }).status, 'READY');
-  const m = MS.listMedia(db, mkt).media.find((x) => x.id === u.id);
-  const back = Buffer.concat([0, 1].map((n) => { const f = MS.getPart(db, mkt, m.file_key, n); return f.data || require('node:fs').readFileSync(f.file); }));
+  await assert.rejects(MS.addPart(db, mkt, u.id, 1, { data: vid.subarray(MS.PART).toString('base64') }), /in order/);
+  await MS.addPart(db, mkt, u.id, 0, { data: vid.subarray(0, MS.PART).toString('base64') });
+  assert.equal((await MS.addPart(db, mkt, u.id, 0, { data: vid.subarray(0, MS.PART).toString('base64') })).status, 'UPLOADING', 'a retry of a part is fine');
+  assert.equal((await MS.addPart(db, mkt, u.id, 1, { data: vid.subarray(MS.PART).toString('base64') })).status, 'READY');
+  const m = (await MS.listMedia(db, mkt)).media.find((x) => x.id === u.id);
+  const back = Buffer.concat(await Promise.all([0, 1].map(async (n) => { const f = await MS.getPart(db, mkt, m.file_key, n); return f.data || require('node:fs').readFileSync(f.file); })));
   assert.ok(back.equals(vid));
 });
 
-test('menu screens: playlists, the usual playlist and time slots decide what plays', () => {
+test('menu screens: playlists, the usual playlist and time slots decide what plays', async () => {
   const { db, mkt, branches } = setup();
   const [scr] = MS.addScreens(db, mkt, { branch_ids: [branches[0].id], slots: [1] }).made;
-  const pic = upload(db, mkt, 'TEST menu', 'image/png', PNG);
-  const vid = upload(db, mkt, 'TEST promo', 'video/mp4', mp4(5000));
+  const pic = await upload(db, mkt, 'TEST menu', 'image/png', PNG);
+  const vid = await upload(db, mkt, 'TEST promo', 'video/mp4', mp4(5000));
   assert.throws(() => MS.savePlaylist(db, mkt, null, { name: 'x', items: [{ media_id: pic, seconds: 1 }] }), /3 to 3600/);
   const day = MS.savePlaylist(db, mkt, null, { name: 'TEST all day', items: [{ media_id: pic, seconds: 15 }, { media_id: vid }] }).id;
   const night = MS.savePlaylist(db, mkt, null, { name: 'TEST late night', items: [{ media_id: pic, seconds: 20 }] }).id;
@@ -100,11 +100,11 @@ test('menu screens: playlists, the usual playlist and time slots decide what pla
   assert.equal(f.slots.length, 2);
   // a used playlist cannot be switched off, a used file cannot be removed
   assert.throws(() => MS.savePlaylist(db, mkt, night, { active: false }), /still use this playlist/);
-  assert.throws(() => MS.removeMedia(db, mkt, vid), /playlist uses this/);
+  await assert.rejects(MS.removeMedia(db, mkt, vid), /playlist uses this/);
   MS.savePlaylist(db, mkt, day, { items: [{ media_id: pic, seconds: 15 }] });
-  MS.removeMedia(db, mkt, vid);
-  assert.equal(MS.listMedia(db, mkt).media.some((m) => m.id === vid), false);
-  assert.throws(() => MS.getPart(db, mkt, f.media[vid].key, 0), /Not found/);
+  await MS.removeMedia(db, mkt, vid);
+  assert.equal((await MS.listMedia(db, mkt)).media.some((m) => m.id === vid), false);
+  await assert.rejects(MS.getPart(db, mkt, f.media[vid].key, 0), /Not found/);
   // many screens at once
   const more = MS.addScreens(db, mkt, { branch_ids: [branches[1].id], slots: [1, 2] }).made;
   assert.equal(MS.setPlaylistMany(db, mkt, { screen_ids: more.map((x) => x.id), playlist_id: day }).changed, 2);

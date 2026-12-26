@@ -5,7 +5,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 
 export interface Sheet { name: string; hidden: boolean; rows: string[][]; truncated: boolean; width?: number }
-const MAX_ROWS = 5000, MAX_COLS = 60, MAX_BYTES = 8e6;
+const MAX_ROWS = 10000, MAX_COLS = 60, MAX_BYTES = 8e6;
 const fail = (m: string): never => { throw new Error(m); };
 
 // ── tiny XML reading (the parts of the Excel format these files use) ──
@@ -141,8 +141,14 @@ export function detect(rows: string[][], fields: Record<string, string[]>) {
       mapping[k] = col < 0 ? '' : col;
       if (col >= 0) { used.add(col); score++; }
     }
-    if (score > best.score) best = { header_row: ri, mapping, score };
+  if (score > best.score) best = { header_row: ri, mapping, score };
   });
+  // A heading over a merged cell (some banks join two columns): its values sit in the empty-headed column to its right.
+  const under = (c: number) => rows.slice(best.header_row + 1, best.header_row + 40).some((r) => r[c]);
+  for (const [k, c] of Object.entries(best.mapping)) {
+    if (c === '' || under(c) || rows[best.header_row]?.[c + 1] || !under(c + 1) || Object.values(best.mapping).includes(c + 1)) continue;
+    best.mapping[k] = c + 1;
+  }
   return best;
 }
 export const colName = (i: number) => { let s = ''; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };

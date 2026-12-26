@@ -47,40 +47,47 @@ const ASK_EXAMPLES = ['How did sales do last week compared with the week before?
   'What are the 5 best selling items in the last 30 days?', 'What is waiting for approval?', 'Which suppliers do we owe the most?'];
 async function AskErp(main) {
   const av = await aiAvail();
+  askChat(main, { title: 'Ask the ERP', sub: 'Ask about sales, menu items, approvals and supplier balances. Answers come from the figures in the system.', key: ASK_KEY, examples: ASK_EXAMPLES, on: !!av.assistant,
+    off: 'AI is not switched on yet. The administrator sets it up under AI Settings.',
+    foot: 'Claude can only read; it cannot change, approve or send anything. Check a figure on its own screen before acting on it.',
+    send: async (question, history) => ({ text: (await api('POST', '/api/ai/ask', { question, history })).answer }) });
+}
+/** A conversation with the AI on one screen (Ask the ERP, Ask the handbook). send(question, history) gives { text, … };
+    under(m) adds a line under an answer. The conversation is kept in this browser tab under `key`. */
+function askChat(main, o) {
   let hist = [];
-  try { hist = JSON.parse(sessionStorage.getItem(ASK_KEY) || '[]'); } catch { hist = []; }
-  main.innerHTML = head('Ask the ERP', 'Ask about sales, menu items, approvals and supplier balances. Answers come from the figures in the system.',
-    '<button class="btn" id="ask-new" type="button">New conversation</button>') + `<div class="stack ask-wrap">
-    ${av.assistant ? '' : '<div class="note bad">AI is not switched on yet. The administrator sets it up under AI Settings.</div>'}
+  try { hist = JSON.parse(sessionStorage.getItem(o.key) || '[]'); } catch { hist = []; }
+  main.innerHTML = head(o.title, o.sub, `${o.actions || ''}<button class="btn" id="ask-new" type="button">New conversation</button>`) + `<div class="stack ask-wrap">
+    ${o.on ? '' : `<div class="note bad">${o.off}</div>`}
     <div class="card"><div class="card-b ask-log" id="ask-log" aria-live="polite"></div></div>
-    <div class="row ask-ex" id="ask-ex">${ASK_EXAMPLES.map((x) => `<button type="button" class="chip" data-ex="${esc(x)}">${esc(tr(x))}</button>`).join('')}</div>
-    <form class="card card-b row ask-form" id="ask-f"><label class="grow"><span class="sr-only">Your question</span><textarea class="input" name="q" rows="2" maxlength="2000" dir="auto" placeholder="${esc(tr('Type a question'))}" ${av.assistant ? '' : 'disabled'}></textarea></label>
-      <button class="btn primary" ${av.assistant ? '' : 'disabled'}>${icon('send')}<span>Ask</span></button></form>
-    <div class="muted small">Claude can only read; it cannot change, approve or send anything. Check a figure on its own screen before acting on it.</div></div>`;
+    ${o.examples.length ? `<div class="row ask-ex" id="ask-ex">${o.examples.map((x) => `<button type="button" class="chip" data-ex="${esc(x)}">${esc(tr(x))}</button>`).join('')}</div>` : ''}
+    <form class="card card-b row ask-form" id="ask-f"><label class="grow"><span class="sr-only">Your question</span><textarea class="input" name="q" rows="2" maxlength="${o.max || 2000}" dir="auto" placeholder="${esc(tr('Type a question'))}" ${o.on ? '' : 'disabled'}></textarea></label>
+      <button class="btn primary" ${o.on ? '' : 'disabled'}>${icon('send')}<span>Ask</span></button></form>
+    <div class="muted small">${o.foot}</div></div>`;
   const log = $('#ask-log', main), f = $('#ask-f', main);
   const draw = () => {
-    log.innerHTML = hist.length ? hist.map((m) => `<div class="ask-msg ${m.role === 'user' ? 'me' : 'ai'}"><div class="ask-b" data-noi18n dir="auto">${esc(m.text).replace(/\n/g, '<br>')}</div></div>`).join('')
+    log.innerHTML = hist.length ? hist.map((m) => `<div class="ask-msg ${m.role === 'user' ? 'me' : 'ai'}"><div class="ask-b" data-noi18n dir="auto">${esc(m.text).replace(/\n/g, '<br>')}${m.role !== 'user' && o.under ? o.under(m) : ''}</div></div>`).join('')
       : `<div class="empty">${icon('star')}<b>Ask a question to start</b></div>`;
-    $('#ask-ex', main).hidden = hist.length > 0;
+    if ($('#ask-ex', main)) $('#ask-ex', main).hidden = hist.length > 0;
     log.scrollTop = log.scrollHeight;
   };
   draw();
   const send = (q) => busy($('button.primary', f), async () => {
     q = q.trim(); if (!q) return;
-    const past = hist.slice();
+    const past = hist.map((m) => ({ role: m.role, text: m.text }));
     hist.push({ role: 'user', text: q }); draw();
     f.q.value = '';
     log.insertAdjacentHTML('beforeend', '<div class="ask-msg ai" id="ask-wait"><div class="ask-b"><span class="spin"></span></div></div>');
+    log.scrollTop = log.scrollHeight;
     try {
-      const r = await api('POST', '/api/ai/ask', { question: q, history: past });
-      hist.push({ role: 'assistant', text: r.answer });
+      hist.push({ role: 'assistant', ...await o.send(q, past) });
     } catch (e) { hist.pop(); f.q.value = q; throw e; } finally { draw(); }
-    sessionStorage.setItem(ASK_KEY, JSON.stringify(hist.slice(-20)));
+    sessionStorage.setItem(o.key, JSON.stringify(hist.slice(-20)));
   });
   f.onsubmit = (e) => { e.preventDefault(); send(f.q.value); };
   f.q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(f.q.value); } });
-  main.addEventListener('click', (e) => { const x = e.target.closest('[data-ex]'); if (x && av.assistant) send(tr(x.dataset.ex)); });
-  $('#ask-new', main).onclick = () => { hist = []; sessionStorage.removeItem(ASK_KEY); draw(); f.q.focus(); };
+  main.addEventListener('click', (e) => { const x = e.target.closest('[data-ex]'); if (x && o.on) send(tr(x.dataset.ex)); });
+  $('#ask-new', main).onclick = () => { hist = []; sessionStorage.removeItem(o.key); draw(); f.q.focus(); };
 }
 
 // ───────────────────────── administrator: AI settings and usage ─────────────────────────
@@ -88,7 +95,7 @@ async function AdminAI(main) {
   const s = await GET('/api/ai');
   const st = s.settings, used = s.cap_micro ? Math.min(100, Math.round((s.spent_micro / s.cap_micro) * 100)) : 100;
   const key = (ok, name, what) => `<li class="${ok ? 'ok' : 'miss'}"><span class="ck">${icon(ok ? 'check' : 'x')}</span><span><code data-noi18n>${name}</code> — <span>${what}</span></span></li>`;
-  const featureName = { brief: 'Daily Brief', receipts: 'Reading receipts', email: 'Email helper', assistant: 'Ask the ERP', social: 'Customer Inbox' };
+  const featureName = { brief: 'Daily Brief', receipts: 'Reading receipts', email: 'Email helper', assistant: 'Ask the ERP', social: 'Customer Inbox', handbook: 'Ask the handbook' };
   main.innerHTML = head('AI Settings', 'Claude (Anthropic) inside the system: which model, how much it may spend, and what it has cost.')
     + `<div class="stack"><div class="note ${s.ready ? 'ok' : 'warn'}">${s.ready ? 'AI is connected and switched on.' : !s.key_set ? 'AI is not working yet: the key is not on the server.' : 'AI is switched off.'}</div>
     <div class="grid2"><div class="card"><div class="card-h"><h3>1. Key on the server</h3></div><div class="card-b stack">
@@ -104,6 +111,7 @@ async function AdminAI(main) {
         <label class="switch"><input type="checkbox" name="email_enabled" ${st.email_enabled !== false ? 'checked' : ''}><span></span><b>Email helper: summary and draft reply (everyone with email)</b></label>
         <label class="switch"><input type="checkbox" name="assistant_enabled" ${st.assistant_enabled !== false ? 'checked' : ''}><span></span><b>Ask the ERP assistant (administrator and CFO)</b></label>
         <label class="switch"><input type="checkbox" name="social_enabled" ${st.social_enabled !== false ? 'checked' : ''}><span></span><b>Customer Inbox: answers to customers (what it may do is set under Connections)</b></label>
+        <label class="switch"><input type="checkbox" name="handbook_enabled" ${st.handbook_enabled !== false ? 'checked' : ''}><span></span><b>Ask the handbook (all staff, from the published handbook pages only)</b></label>
         <div class="row"><button class="btn primary">Save</button></div></div></form></div>
     <div class="card"><div class="card-h"><h3>This month</h3><span class="badge" data-noi18n>${esc(s.month)}</span></div><div class="card-b stack">
       <div><b data-noi18n dir="ltr">${aiUsd(s.spent_micro)}</b> <span class="muted">of</span> <b data-noi18n dir="ltr">${aiUsd(s.cap_micro)}</b></div>
@@ -116,7 +124,7 @@ async function AdminAI(main) {
   const f = $('#aiset', main);
   f.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', f), async () => {
     await api('PUT', '/api/ai', { enabled: f.enabled.checked, model: f.model.value, monthly_cap_usd: f.cap.value, brief_enabled: f.brief_enabled.checked, brief_hour: f.brief_hour.value,
-      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked, social_enabled: f.social_enabled.checked });
+      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked, social_enabled: f.social_enabled.checked, handbook_enabled: f.handbook_enabled.checked });
     aiAvailCache = null;
     toast('Saved'); router(); }); };
 }

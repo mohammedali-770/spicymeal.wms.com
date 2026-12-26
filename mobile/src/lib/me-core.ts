@@ -10,6 +10,8 @@ export const HR_ST: Record<string, [string, Tone]> = {
   MANAGER: ['With the manager', 'info'], HR: ['With HR', 'gold'], CFO: ['With the CFO', 'gold'], APPROVED: ['Approved', 'ok'], REFUSED: ['Refused', 'bad'],
   CANCELLED: ['Cancelled', 'plain'], DRAFT: ['Draft', 'plain'], CHECKED: ['With the CFO', 'info'], PAID: ['Paid', 'ok'], PENDING: ['Waiting for HR', 'info'],
   ACTIVE: ['In the file', 'ok'], REPLACED: ['Replaced', 'plain'], REMOVED: ['Removed', 'plain'],
+  // a shift swap
+  ASKED: ['Waiting for the colleague', 'info'], YOUR_ANSWER: ['Waiting for your answer', 'info'], ACCEPTED: ['With the manager', 'info'], COLLEAGUE_NO: ['Refused by the colleague', 'bad'], REJECTED: ['Refused by the manager', 'bad'], EXPIRED: ['Swap expired', 'bad'],
 };
 export const hrStatus = (s: string): [string, Tone] => HR_ST[s] ?? [s, 'plain'];
 
@@ -46,7 +48,7 @@ export function sar(h: number | null | undefined): string {
 
 // ── shapes ──
 export interface Attendance {
-  staff: { id: number; name: string; staff_no: string }; month: string; closed: boolean;
+  staff: { id: number; name: string; staff_no: string; photo_at?: string | null }; month: string; closed: boolean;
   totals: { worked_min: number; late_days: number; late_min: number; absent_days: number; missing_punch: number; leave_days: number; overtime_min: number };
   days: (DayView & { leave: { id: number; type: string; code: string } | null })[];
 }

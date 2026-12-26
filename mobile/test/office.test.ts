@@ -20,9 +20,10 @@ test('which overview each role gets', () => {
 });
 
 test('administrator: tiles go red when something waits, and the order cut-off', () => {
-  const t = adminTiles({ po_pending: 2, payments_waiting: 0, users: 30, waiting_password: 1, branches: 16, items: 400, settings: { cutoff_time: '16:00', cutoff_days: 1 } });
-  assert.deepEqual(t.map((x) => [x.key, x.value, x.hot]), [['po', '2', true], ['pay', '0', false], ['users', '30', false], ['pw', '1', true], ['branches', '16', false], ['items', '400', false]]);
+  const t = adminTiles({ po_pending: 2, payments_waiting: 0, transfers_waiting: 3, users: 30, waiting_password: 1, branches: 16, items: 400, settings: { cutoff_time: '16:00', cutoff_days: 1 } });
+  assert.deepEqual(t.map((x) => [x.key, x.value, x.hot]), [['po', '2', true], ['pay', '0', false], ['tr', '3', true], ['users', '30', false], ['pw', '1', true], ['branches', '16', false], ['items', '400', false]]);
   assert.equal(t[1].href, '#/requests?status=APPROVED');
+  assert.equal(t[2].href, '#/branch-stock?tab=transfers', 'stock requests open the office Branch Stock transfers tab');
   assert.deepEqual(cutoff({ cutoff_time: '16:00', cutoff_days: 1 }), { time: '16:00', phrase: 'The day before delivery' });
   assert.deepEqual(cutoff({ cutoff_time: null, cutoff_days: 1 }), { time: null, phrase: 'No cut-off' });
 });

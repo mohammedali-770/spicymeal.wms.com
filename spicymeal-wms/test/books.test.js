@@ -39,9 +39,10 @@ test('books: a delivery, a branch order and a supplier payment are booked by the
   const r1 = S.supplierReceipt(db, mgr, { supplier_name: 'ABC Food', invoice_no: 'TEST-INV-1', date: D, lines: [{ item_id: FF, quantity: 10, unit_price: '42' }] });
   assert.equal(bal('INV:1'), 40000, 'stock at the standard cost');
   assert.equal(bal('PPV'), 2000, 'paid 2 SAR a unit over the standard cost');
-  assert.equal(bal('AP'), -42000, 'owed to the supplier at the invoice price');
+  assert.equal(bal('AP'), -48300, 'owed to the supplier at the invoice price plus VAT, booked on the invoice date');
+  assert.equal(bal('VAT_INPUT'), 6300, 'input VAT is booked when the invoice is entered, not when it is paid');
   const abc = db.prepare("SELECT id FROM suppliers WHERE supplier_name='ABC Food'").get().id;
-  assert.equal(GR.partyBalances(db, acc, {}).suppliers.find((p) => p.party === `S:${abc}`).owed_by_us_h, 42000);
+  assert.equal(GR.partyBalances(db, acc, {}).suppliers.find((p) => p.party === `S:${abc}`).owed_by_us_h, 48300);
 
   const jish = user('jish');
   const o = S.saveBranchOrder(db, jish, { date: D, submit: true, lines: [{ item_id: FF, quantity: 5 }] });

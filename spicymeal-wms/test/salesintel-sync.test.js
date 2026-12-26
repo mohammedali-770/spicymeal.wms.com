@@ -161,12 +161,15 @@ test('sync scheduler: the hourly pass first, then the backfill, then the night p
   await tick(t);                                                       // the hourly pass of 05:00
   await tick(t + 60e3);                                                // the night detail pass
   assert.ok(db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status='OK'").get());
-  await tick(t + 120e3);                                               // the day check
+  await tick(t + 120e3);                                               // the day check (the made-up LazyWait gives every branch the same totals, so the spare branch differs)
   assert.ok(db.prepare('SELECT 1 FROM lw_reconcile').get());
   assert.equal(after, 0);
-  await tick(t + 180e3);                                               // the menu and the alerts
+  await tick(t + 180e3);                                               // the days that differ are listed again
+  assert.ok(db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='MANUAL' AND status='OK'").get());
+  assert.equal(after, 0);
+  await tick(t + 240e3);                                               // the menu and the alerts
   assert.equal(after, 1);
-  assert.equal(await tick(t + 240e3), null);                          // nothing more
+  assert.equal(await tick(t + 300e3), null);                          // nothing more
 });
 
 test('sync: a pass stops at its deadline and the next call goes on from where it stopped (Vercel: 60 s a call)', async () => {
@@ -291,4 +294,27 @@ test('sync: a branch-day that fails is recorded by branch; listed orders carry t
   assert.equal(run.status, 'PARTIAL');
   assert.deepEqual(JSON.parse(run.failed_branches), [{ lw_branch: 'TEST-B1', day: S.addDays(DAY, 1) }]);
   assert.equal(db.prepare("SELECT last_listed_at FROM lw_orders WHERE order_ref='TEST-POS-1'").get().last_listed_at, '2026-12-12T03:00:00.000Z');
+});
+
+test('sync scheduler: a branch-day that stopped matching LazyWait (a refund recorded days later) is listed again after the night check', async () => {
+  const { db } = openDb(':memory:');
+  const { source } = fakeLazyWait();
+  // LazyWait's totals for 10 Dec no longer agree with what the list pass stored
+  const src = Object.freeze({ ...source, salesSummary: async (from, to, branchId) => ({ daily: [{ date: DAY, order_count: 1, gross_sales: 20, vat: 2.61 }] }) });
+  const tick = Y.scheduler(db, src, { env: { SI_SYNC_FROM: '2026-12-10' }, log: { error() {} } });
+  let t = Date.parse('2026-12-12T00:10:00Z');
+  for (let i = 0; i < 3; i++) { await tick(t); t += 60e3; }            // hourly, backfill (10 Dec), nothing
+  t = Date.parse('2026-12-12T02:35:00Z');
+  await tick(t);                                                       // the hourly pass of 05:00
+  await tick(t + 60e3);                                                // the night detail pass
+  const r = await tick(t + 120e3);                                     // the day check: 10 Dec differs
+  assert.ok(r.mismatched.some((m) => m.cal_date === DAY));
+  const again = await tick(t + 180e3);                                 // the mismatched days are listed again
+  assert.equal(db.prepare("SELECT kind, date_from, date_to, status FROM lw_sync_runs WHERE id=?").get(again.run).kind, 'MANUAL');
+  const run = db.prepare('SELECT date_from, date_to, status FROM lw_sync_runs WHERE id=?').get(again.run);
+  assert.equal(run.date_from, DAY);
+  assert.ok(run.date_to >= DAY && run.date_to <= '2026-12-11', 'only the days that differed, never the whole history');
+  assert.equal(run.status, 'OK');
+  assert.equal((await tick(t + 240e3)).night_done, true, 'then the menu, as before');
+  assert.equal(await tick(t + 300e3), null);
 });

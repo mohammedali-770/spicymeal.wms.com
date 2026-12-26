@@ -1,9 +1,12 @@
-// Staff, native (the website's #/staff screens, administrator only): the staff list, each person with their scheduling
-// facts, adding and editing people, marking who has left, the facts check, and importing the owner's staff file.
+// Staff, native (the website's #/staff screens): the staff list, each person with their scheduling facts, adding and
+// editing people, marking who has left, the facts check, and importing the owner's staff file. HR reads the list and
+// keeps the facts; adding, changing, importing and marking people as left is the administrator's.
 // Pure functions only, so node can test them without a phone.
 import type { NativeRoute } from './orders-core';
 
-export const STAFF_SEE = ['ADMIN'];
+export const STAFF_SEE = ['ADMIN', 'HR_MANAGER'];
+/** Who may add, change, import or mark people as left (HR only reads them and keeps the scheduling facts). */
+export const staffKeeper = (role: string | undefined) => role === 'ADMIN';
 
 // Website links that open these screens natively. Schedules come in their own step.
 export function staffRoute(href: string, role: string | undefined): NativeRoute | null {

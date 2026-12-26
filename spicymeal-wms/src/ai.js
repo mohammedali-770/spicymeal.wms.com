@@ -18,9 +18,9 @@ const MODELS = {
   'claude-haiku-5-5': { label: 'Claude Haiku 5.5', in: 0.1, out: 0.5 },
 };
 const DEFAULTS = { enabled: false, model: 'claude-opus-5-5', monthly_cap_usd: 50, brief_enabled: true, brief_hour: '07',
-  receipts_enabled: true, email_enabled: true, assistant_enabled: true, social_enabled: true };
+  receipts_enabled: true, email_enabled: true, assistant_enabled: true, social_enabled: true, handbook_enabled: true };
 // Each feature can be switched off on its own on the AI screen.
-const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled', social: 'social_enabled' };
+const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled', social: 'social_enabled', handbook: 'handbook_enabled' };
 const KEY = 'ai.settings';
 
 function settings(db) {
@@ -132,12 +132,25 @@ function readDocument(data) {
 }
 
 // Which AI buttons this person may see. The server checks again on every call.
-const FEATURE_ROLES = { receipts: ['ACCOUNTANT'], email: null, assistant: ['ADMIN', 'CFO'] };
+const FEATURE_ROLES = { receipts: ['ACCOUNTANT'], email: null, assistant: ['ADMIN', 'CFO'], handbook: null };
 function available(db, user, env = process.env) {
   const s = settings(db), on = s.enabled && (keySet(env) || clientKey === 'test');
   const out = {};
   for (const [f, roles] of Object.entries(FEATURE_ROLES)) out[f] = on && s[FEATURE_KEY[f]] !== false && (!roles || roles.includes(user.role));
   return out;
+}
+
+/** The last turns of a conversation the browser sent back, as text only, starting with the person and taking turns. */
+function pastTurns(history, max = 12, maxChars = 4000) {
+  const past = (Array.isArray(history) ? history : []).slice(-max)
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .map((m) => ({ role: m.role, content: m.text.slice(0, maxChars) }));
+  while (past.length && past[0].role !== 'user') past.shift();
+  const clean = [];
+  for (const m of past) { if (clean.length && clean[clean.length - 1].role === m.role) clean.pop(); clean.push(m); }
+  // a question left without an answer is dropped
+  if (clean.length && clean[clean.length - 1].role === 'user') clean.pop();
+  return clean;
 }
 
 /** AI is on, its key is there and this feature is switched on. */
@@ -169,7 +182,7 @@ function setSettings(db, user, b, env = process.env) {
     if (!Number.isFinite(v) || v < 0 || v > 1000) throw bad('Monthly cap: a number of dollars from 0 to 1000');
     next.monthly_cap_usd = Math.round(v * 100) / 100;
   }
-  for (const k of ['brief_enabled', 'receipts_enabled', 'email_enabled', 'assistant_enabled', 'social_enabled']) if (b[k] != null) next[k] = b[k] === true;
+  for (const k of ['brief_enabled', 'receipts_enabled', 'email_enabled', 'assistant_enabled', 'social_enabled', 'handbook_enabled']) if (b[k] != null) next[k] = b[k] === true;
   if (b.brief_hour != null) { if (!/^([01]\d|2[0-3])$/.test(String(b.brief_hour))) throw bad('Choose an hour'); next.brief_hour = String(b.brief_hour); }
   db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY, JSON.stringify(next));
   const said = [];
@@ -182,5 +195,5 @@ function setSettings(db, user, b, env = process.env) {
   return getStatus(db, user, env);
 }
 
-module.exports = { ask, usable, readDocument, available, settings, ready, keySet, getStatus, setSettings, setClient, MODELS,
+module.exports = { ask, usable, readDocument, available, pastTurns, settings, ready, keySet, getStatus, setSettings, setClient, MODELS,
   internal: { costMicro, monthSpendMicro, riyadhMonth, monthStartUtc, nextMonth } };

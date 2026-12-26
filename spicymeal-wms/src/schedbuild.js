@@ -5,10 +5,10 @@
 // schedule. The builder never changes the facts, the rules or another schedule.
 // Where a fact is not recorded it uses what the last schedule shows for that person and says so;
 // where neither says anything the shift is left open and listed. Nothing is guessed.
-// Administrator only. No branch or person is named in this code: everything comes from the data.
+// HR and the administrator only. No branch or person is named in this code: everything comes from the data.
 const S = require('./services');
 const { audit, id, bad, notFound, now, reqDate, addDays } = S;
-const { admOnly, text, lastId } = require('./staff').internal;
+const { schedOnly, text, lastId } = require('./staff').internal;
 const { factsOf, rulesOf } = require('./stafffacts').internal;
 const SC = require('./schedules');
 
@@ -74,7 +74,7 @@ function agentCandidates(db, base, start) {
   return out;
 }
 function buildOptions(db, user, q = {}) {
-  admOnly(user);
+  schedOnly(user);
   const kind = q.kind === 'CALLCENTER' ? 'CALLCENTER' : 'BRANCH';
   const bases = basesOf(db, kind), rules = rulesOf(db);
   const def = bases.find((b) => b.status === 'ACTIVE' && !b.draft) || bases.find((b) => b.status === 'ACTIVE') || null;
@@ -650,7 +650,7 @@ function matchNight(avail, need) {
 
 // ───────────────────────── build, check, save ─────────────────────────
 function buildSchedule(db, user, body = {}) {
-  admOnly(user);
+  schedOnly(user);
   const kind = body.kind === 'CALLCENTER' ? 'CALLCENTER' : body.kind === 'BRANCH' ? 'BRANCH' : null;
   if (!kind) throw bad('Choose what to build');
   const base = pickBase(db, kind, body.base_id ?? null);

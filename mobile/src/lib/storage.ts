@@ -56,3 +56,17 @@ export const posOutbox: OutboxStore = {
   async get() { return (await posData.get<Outbox>('outbox')) ?? { shifts: [], orders: [], refused: [] }; },
   async set(o) { await posData.set('outbox', o); },
 };
+
+// TV mode (this app playing a menu screen on a branch TV). The TV's key goes in the keychain; what it plays and
+// its settings are kept under tv.*, which signing out does not touch.
+const TV_KEY = 'spicymeal.tv.key';
+export const tvKey = {
+  get: () => SecureStore.getItemAsync(TV_KEY),
+  set: (k: string) => SecureStore.setItemAsync(TV_KEY, k),
+  clear: () => SecureStore.deleteItemAsync(TV_KEY),
+};
+export const tvData = {
+  async get<T>(key: string): Promise<T | null> { const v = await Storage.getItemAsync(`tv.${key}`); return v ? (JSON.parse(v) as T) : null; },
+  async set(key: string, value: unknown) { await Storage.setItemAsync(`tv.${key}`, JSON.stringify(value)); },
+  async remove(key: string) { await Storage.removeItemAsync(`tv.${key}`); },
+};

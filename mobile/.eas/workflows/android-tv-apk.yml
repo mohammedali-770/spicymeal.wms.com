@@ -1,0 +1,26 @@
+# Builds the Android install file (APK) that is put on a branch TV by hand, for the time before the app
+# can be installed from the Play Store on the TV. See TV.md.
+#
+# No command line needed. To start it from the browser:
+#   GitHub -> Releases -> "Draft a new release" -> "Choose a tag",
+#   type a new tag that starts with "tvapk-" (for example tvapk-1.0.0-1),
+#   target main -> "Publish release".
+# Expo then builds with the preview profile. Nothing is sent to Google Play. When the build is done,
+# its page on expo.dev has the download link and a QR code for the file.
+#
+# With the CLI it can also be started by: eas workflow:run .eas/workflows/android-tv-apk.yml
+name: Android install file for TVs
+
+on:
+  push:
+    tags:
+      - tvapk-*
+  workflow_dispatch: {}
+
+jobs:
+  build_apk:
+    name: Build Android install file (preview)
+    type: build
+    params:
+      platform: android
+      profile: preview

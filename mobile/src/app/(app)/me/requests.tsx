@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import type { Custody } from '@/lib/hr-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { DOC_KIND, hrStatus, LETTER_KIND, sar, type MyAdvances, type MyDoc, type MyLetters } from '@/lib/me-core';
+import { warnStatus, type MyWarning } from '@/lib/review-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
@@ -22,11 +23,11 @@ export default function MyRequests() {
   const r = useQuery({
     queryKey: ['me', 'requests', staffId],
     queryFn: async () => {
-      const [a, l, me] = await Promise.all([
-        api<MyAdvances>('GET', '/api/hr/me/advances'), api<MyLetters>('GET', '/api/hr/me/letters'),
+      const [a, l, mw, me] = await Promise.all([
+        api<MyAdvances>('GET', '/api/hr/me/advances'), api<MyLetters>('GET', '/api/hr/me/letters'), api<{ warnings: MyWarning[] }>('GET', '/api/hr/me/warnings'),
         staffId ? api<{ documents?: MyDoc[]; custody?: Custody }>('GET', `/api/hr/people/${staffId}`) : Promise.resolve({ documents: [] as MyDoc[], custody: undefined }),
       ]);
-      return { a, l, docs: me.documents ?? [], custody: me.custody };
+      return { a, l, warnings: mw.warnings, docs: me.documents ?? [], custody: me.custody };
     },
   });
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -96,6 +97,21 @@ export default function MyRequests() {
               ))}
               {!r.data.l.requests.length && !r.data.l.letters.length ? <T muted>{t('No letters yet.')}</T> : null}
             </Card>
+            {r.data.warnings.length ? (
+              <Card title={t('Written warnings')} bodyStyle={{ gap: 0 }}>
+                {r.data.warnings.map((x) => {
+                  const [w, tone] = warnStatus(x);
+                  return (
+                    <Pressable key={x.id} onPress={() => router.push({ pathname: '/hr/warning/[id]', params: { id: String(x.id) } })} style={({ pressed }) => [s.line, pressed && { backgroundColor: color.sunk }]} accessibilityRole="button">
+                      <Ionicons name="document-text-outline" size={20} color={color.accent} />
+                      <View style={{ flex: 1, gap: 2 }}><T weight="600">{t(x.level_label)}</T><T size="xs" muted>{x.ref_no} · {fmtDateTime(x.issued_at)}</T></View>
+                      <Badge label={t(w)} tone={tone} />
+                      <Ionicons name={chev} size={16} color={color.ink4} />
+                    </Pressable>
+                  );
+                })}
+              </Card>
+            ) : null}
             <Card title={t('My documents')} bodyStyle={{ gap: 0 }}>
               {r.data.docs.length ? r.data.docs.map((d, i) => {
                 const [w, tone] = hrStatus(d.status);

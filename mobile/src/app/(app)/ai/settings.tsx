@@ -73,6 +73,7 @@ export default function AiSettings() {
             <Toggle on={v.receipts_enabled} onChange={set('receipts_enabled')} label={t('Read receipts and supplier invoices (accounts)')} />
             <Toggle on={v.email_enabled} onChange={set('email_enabled')} label={t('Email helper: summary and draft reply (everyone with email)')} />
             <Toggle on={v.assistant_enabled} onChange={set('assistant_enabled')} label={t('Ask the ERP assistant (administrator and CFO)')} />
+            <Toggle on={v.handbook_enabled} onChange={set('handbook_enabled')} label={t('Ask the handbook (all staff, from the published handbook pages only)')} />
             <Button icon="checkmark" label={t('Save')} onPress={() => { void save(); }} busy={busy} disabled={!changed} />
           </Card>
 

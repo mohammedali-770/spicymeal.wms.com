@@ -156,11 +156,14 @@ function page(db, slug) {
   }
   const part = (lang) => {
     const text = lang === 'ar' ? p.body_ar : p.body_en, auto = p.auto_list ? autoLines(db, p.slug, lang) : [];
-    if (!text && !auto.length) return '';
+    // a language with no text of its own is left out, unless the page shows only the ERP list: then both languages stay,
+    // and say so when that list is empty today (for example after the last offer ended)
+    if (!text && !auto.length && !(p.auto_list && !p.body_ar && !p.body_en)) return '';
+    const none = !text && !auto.length ? `<p class="muted">${lang === 'ar' ? 'لا يوجد ما يُعرض حاليًا. يُحدَّث هذا القسم باستمرار.' : 'Nothing to show at the moment. This page is kept up to date.'}</p>` : '';
     return `<section id="${lang}" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
     <h1>${esc(lang === 'ar' ? p.title_ar : p.title_en)}</h1>
     <p class="muted">${lang === 'ar' ? 'آخر تحديث' : 'Last updated'}: ${esc(day(p.updated_at, lang))}</p>
-    <div class="card"><div class="card-b">${toHtml(text)}${autoHtml(auto)}</div></div>
+    <div class="card"><div class="card-b">${toHtml(text)}${autoHtml(auto)}${none}</div></div>
     ${others(pages, p.slug, lang)}
   </section>`;
   };
@@ -172,4 +175,4 @@ function page(db, slug) {
   </main>`) };
 }
 
-module.exports = { list, save, forAi, page, toHtml, TOPICS };
+module.exports = { list, save, forAi, page, toHtml, shell, TOPICS };

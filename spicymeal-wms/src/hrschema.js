@@ -269,6 +269,15 @@ CREATE TABLE IF NOT EXISTS hr_payrun_items (
   removed_at TEXT,
   removed_by INTEGER REFERENCES users(id)
 );
+-- Lateness in a run: whether HR takes it from this person's pay. No row: the HR setting decides.
+CREATE TABLE IF NOT EXISTS hr_payrun_late (
+  run_id INTEGER NOT NULL REFERENCES hr_payruns(id),
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  deduct INTEGER NOT NULL CHECK (deduct IN (0,1)),
+  set_by INTEGER NOT NULL REFERENCES users(id),
+  set_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, staff_id)
+);
 -- Salary advances: paid out once, repaid by monthly deduction. A paused month is recorded.
 CREATE TABLE IF NOT EXISTS hr_advances (
   id INTEGER PRIMARY KEY,
@@ -349,6 +358,57 @@ CREATE TABLE IF NOT EXISTS hr_pay_views (
 );
 CREATE TRIGGER IF NOT EXISTS hr_pay_views_no_delete BEFORE DELETE ON hr_pay_views
 BEGIN SELECT RAISE(ABORT, 'the pay view log is never deleted'); END;
+-- Performance reviews: one for a person and a period, written by HR or the direct manager. The person does not see them.
+CREATE TABLE IF NOT EXISTS hr_reviews (
+  id INTEGER PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  period_from TEXT NOT NULL,
+  period_to TEXT NOT NULL,
+  scores TEXT NOT NULL DEFAULT '{}',
+  overall_x10 INTEGER NOT NULL,
+  facts TEXT NOT NULL DEFAULT '{}',
+  strengths TEXT,
+  improve TEXT,
+  goals TEXT,
+  by_user INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hr_reviews_staff ON hr_reviews(staff_id, period_to);
+-- Written warnings. The letter is kept as it was issued; a warning is withdrawn, never removed.
+CREATE TABLE IF NOT EXISTS hr_warnings (
+  id INTEGER PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  level TEXT NOT NULL CHECK (level IN ('FIRST','SECOND','FINAL')),
+  reason_kind TEXT NOT NULL CHECK (reason_kind IN ('LATE','ABSENCE','CONDUCT','PERFORMANCE','HYGIENE','CASH','RULES','OTHER')),
+  incident_date TEXT NOT NULL,
+  details TEXT NOT NULL,
+  expected TEXT,
+  lang TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en','ar')),
+  ref_no TEXT NOT NULL UNIQUE,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED','WITHDRAWN')),
+  issued_by INTEGER NOT NULL REFERENCES users(id),
+  issued_at TEXT NOT NULL,
+  seen_at TEXT,
+  read_at TEXT,
+  withdrawn_by INTEGER REFERENCES users(id),
+  withdrawn_at TEXT,
+  withdraw_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS hr_warnings_staff ON hr_warnings(staff_id, issued_at);
+-- Who opened whose reviews and warnings (anyone other than the employee themself).
+CREATE TABLE IF NOT EXISTS hr_record_views (
+  id INTEGER PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  what TEXT NOT NULL CHECK (what IN ('FILE','REVIEW','WARNING')),
+  record_id INTEGER,
+  by_user INTEGER NOT NULL REFERENCES users(id),
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hr_record_views_staff ON hr_record_views(staff_id, at);
+CREATE TRIGGER IF NOT EXISTS hr_record_views_no_delete BEFORE DELETE ON hr_record_views
+BEGIN SELECT RAISE(ABORT, 'the log of who opened reviews and warnings is never deleted'); END;
 -- The reference photo HR keeps in each employee file, shown beside the clock-in selfies so a manager can tell
 -- whether the right person clocked in. Seen only by those who may see the selfies: HR, the direct manager, the person.
 CREATE TABLE IF NOT EXISTS hr_photos (
@@ -357,6 +417,27 @@ CREATE TABLE IF NOT EXISTS hr_photos (
   set_by INTEGER NOT NULL REFERENCES users(id),
   set_at TEXT NOT NULL
 );
+-- Best branch and best employee of a month, chosen by HR from the ERP's own numbers. An award is withdrawn, never removed.
+CREATE TABLE IF NOT EXISTS hr_awards (
+  id INTEGER PRIMARY KEY,
+  month TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('BRANCH','EMPLOYEE')),
+  branch_id INTEGER REFERENCES branches(id),
+  staff_id INTEGER REFERENCES staff(id),
+  score INTEGER,
+  place INTEGER,
+  facts TEXT NOT NULL DEFAULT '{}',
+  message TEXT,
+  why TEXT,
+  status TEXT NOT NULL DEFAULT 'GIVEN' CHECK (status IN ('GIVEN','WITHDRAWN')),
+  given_by INTEGER NOT NULL REFERENCES users(id),
+  given_at TEXT NOT NULL,
+  withdrawn_by INTEGER REFERENCES users(id),
+  withdrawn_at TEXT,
+  withdrawn_reason TEXT,
+  CHECK ((kind='BRANCH' AND branch_id IS NOT NULL AND staff_id IS NULL) OR (kind='EMPLOYEE' AND staff_id IS NOT NULL AND branch_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_hr_awards_given ON hr_awards(month, kind) WHERE status='GIVEN';
 `;
 
 module.exports = { SQL };

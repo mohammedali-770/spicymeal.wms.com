@@ -233,4 +233,4 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { view, acceptChange, handoverClosings, receive, undoReceive, deposit, undoDeposit, glEntries, canSee, internal: { closingCash } };
+module.exports = { view, acceptChange, handoverClosings, receive, undoReceive, deposit, undoDeposit, glEntries, canSee, internal: { closingCash, changedClosings } };
