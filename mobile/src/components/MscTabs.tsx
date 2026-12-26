@@ -10,7 +10,7 @@ import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { MS_ROTATE, STATE_LABEL, msMB, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlaylist } from '@/lib/msc-core';
+import { MS_ROTATE, STATE_LABEL, msMB, msSync, msWhy, screenState, type MsLogin, type MsMedia, type MsOverview, type MsPlaylist } from '@/lib/msc-core';
 import { checkPick, pickMenuFiles, readPick, uploadMenuFile } from '@/lib/msc-upload';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
@@ -61,6 +61,8 @@ export function MscScreens() {
     <Stats>
       <Stat value={String(tot.screens)} label={t('Screens')} />
       <Stat value={String(tot.online)} label={t('Online now')} hot />
+      {tot.offline == null ? null : <Stat value={String(tot.offline)} label={t('Offline now')} />}
+      {tot.warning == null ? null : <Stat value={String(tot.warning)} label={t('Need a look')} />}
       <Stat value={String(tot.empty)} label={t('With nothing to play')} />
       <Stat value={msMB(tot.storage_bytes)} label={t('Pictures and videos kept')} />
     </Stats>
@@ -84,7 +86,9 @@ export function MscScreens() {
             </View>
           </View>
           <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{t('Usual playlist')}</T><T size="sm">{`${x.playlist_name ?? '—'}${x.slots ? ` · ${t('Time slots')}: ${x.slots}` : ''}`}</T></View>
-          {screenState(x) === 'away' && x.last_seen_at ? <T size="xs" color={color.warn}>{`${t('Last seen')} ${fmtDateTime(x.last_seen_at)}`}</T> : null}
+          {screenState(x) === 'offline' && x.last_seen_at ? <T size="xs" color={color.warn}>{`${t('Last seen')} ${fmtDateTime(x.last_seen_at)}`}</T> : null}
+          {msSync(x) ? <T size="xs" muted>{t(msSync(x)!)}</T> : null}
+          {msWhy(x).map((w) => <T key={w} size="xs" color={color.warn}>{t(w)}</T>)}
           <View style={[os.row, { flexWrap: 'wrap', gap: space.sm, marginTop: 4 }]}>
             <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => edit(x.id)} />
             <Button small kind="plain" icon="time-outline" label={t('Times')} onPress={() => router.push({ pathname: '/msc/times', params: { id: String(x.id) } })} />

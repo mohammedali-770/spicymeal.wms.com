@@ -3050,7 +3050,12 @@ const LATE_COLUMNS = {
   ms_media: ["store TEXT NOT NULL DEFAULT 'FILES'", 'sums TEXT'],
   // menu screens with a linked TV: the name of the screen's content file in the file storage (new at every link, so an
   // unlinked TV's address stops working), the version last written there, and a counter that moves with every change
-  ms_screens: ['feed_key TEXT', 'feed_hash TEXT', 'feed_dirty INTEGER NOT NULL DEFAULT 1'],
+  // offline_alert_at: when the offline alert of this outage went out (empty again once the screen is back), so it goes out once
+  ms_screens: ['feed_key TEXT', 'feed_hash TEXT', 'feed_dirty INTEGER NOT NULL DEFAULT 1', 'offline_alert_at TEXT'],
+  // what a linked TV says about itself with each report (src/mstv.js): free room in MB, how many files of its content are on
+  // the TV, the last thing that went wrong with a file (a word the screens translate) and since when, since when the app is
+  // running, and when it last reported the version it should have
+  ms_devices: ['free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed

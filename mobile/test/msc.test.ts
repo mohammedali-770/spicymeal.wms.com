@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { base64Parts, base64Size, loginsText, moveItem, msDays, msMB, mscRoute, pickScreens, screenState, splitDataUrl, titleOf } from '../src/lib/msc-core.ts';
+import { STATE_LABEL, base64Parts, base64Size, loginsText, moveItem, msDays, msMB, msSync, msWhy, mscRoute, pickScreens, screenState, splitDataUrl, titleOf } from '../src/lib/msc-core.ts';
 
 test('menu screens: website links open the native screen for the administrator and marketing only', () => {
   assert.deepEqual(mscRoute('#/menu-screens?tab=files', 'MARKETING'), { pathname: '/msc', params: { tab: 'files' } });
   assert.deepEqual(mscRoute('#/menu-screens', 'ADMIN'), { pathname: '/msc', params: {} });
   assert.equal(mscRoute('#/menu-screens', 'CFO'), null);
+  assert.deepEqual(mscRoute('#/menu-screens', 'BRANCH'), { pathname: '/msc/mine' }); // a branch account looks at its own screens
   assert.equal(mscRoute('#/instagram', 'ADMIN'), null);
 });
 
@@ -16,8 +17,17 @@ test('menu screens: words, sizes and a screen’s state', () => {
   assert.deepEqual(msDays('56'), ['Fri', 'Sat']);
   assert.equal(screenState({ active: 0, online: true, last_seen_at: 'x' }), 'off');
   assert.equal(screenState({ active: 1, online: true, last_seen_at: 'x' }), 'online');
-  assert.equal(screenState({ active: 1, online: false, last_seen_at: 'x' }), 'away');
+  assert.equal(screenState({ active: 1, online: false, last_seen_at: 'x' }), 'offline');
   assert.equal(screenState({ active: 1, online: false, last_seen_at: null }), 'never');
+  // the server's own word wins (it knows about a linked TV); every state has a label
+  assert.equal(screenState({ active: 1, online: true, last_seen_at: 'x', state: 'warning' }), 'warning');
+  assert.equal(screenState({ active: 1, online: false, last_seen_at: null, state: 'waiting' }), 'waiting');
+  for (const k of ['off', 'never', 'waiting', 'online', 'warning', 'offline'] as const) assert.ok(STATE_LABEL[k][0]);
+  assert.deepEqual(msWhy({ warnings: ['PENDING', 'PROBLEM', 'STORAGE'], tv: { problem: 'DAMAGED' } }), ['A change has not reached the TV yet', 'A file arrived damaged', 'The TV is almost full']);
+  assert.deepEqual(msWhy({ warnings: ['PROBLEM'], tv: { problem: 'SOMETHING_NEW' } }), ['The TV reported a problem with a file']);
+  assert.deepEqual(msWhy({}), []);
+  assert.deepEqual([msSync({ state: 'online', in_sync: true }), msSync({ state: 'warning', in_sync: false }), msSync({ state: 'online', in_sync: null }), msSync({ state: 'offline', in_sync: true }), msSync({})],
+    ['In sync', 'Update pending', null, null, null]);
   assert.equal(titleOf('Main menu.v2.jpg'), 'Main menu.v2');
   assert.match(loginsText([{ branch_name: 'Alsaif', slot: 1, username: 'scr-alsaif-1', password: 'abc' }], { screen: 'Screen', user: 'Username', pass: 'Password' }), /Alsaif · Screen 1\nUsername: scr-alsaif-1\nPassword: abc/);
 });

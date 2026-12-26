@@ -236,6 +236,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
   one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
   videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
+  Each screen shows how it is doing (online, needs a look with the reason, offline with when it was last seen, in sync
+  or update pending) and the tiles count them. A branch account opens `/msc/mine` instead: its own screens, to look at
+  only. The TV mode sends its health with each report (`TvEngine.health()` in `lib/tv-core.ts`).
 - **Spicy Meal App** (`/sma`, administrator only; `lib/sma-core.ts`, `components/SmaTabs*.tsx`): the customer ordering
   app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
   one order on `/sma/order/[id]`. Moving or cancelling an order, closing an item or size at a branch for a while, pausing

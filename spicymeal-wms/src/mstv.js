@@ -15,6 +15,7 @@ const { newToken, hashToken } = require('./crypto');
 const { readFile } = require('./filestore');
 const MS = require('./menuscreens');
 const MSS = require('./msstore');
+const { PROBLEMS } = require('./mswatch');
 
 const CODE_MINUTES = 15;          // how long a code on the TV can be used
 const CHECK_SECONDS = 5;          // how often a waiting TV asks whether it was linked
@@ -99,7 +100,8 @@ async function unlinkTv(db, user, screenId, store = MSS.fromEnv()) {
   if (!d) throw bad('No TV is linked to this screen');
   db.tx(() => {
     db.prepare("UPDATE ms_devices SET status='UNLINKED', token_hash=NULL, poll_hash=NULL WHERE id=?").run(d.id);
-    db.prepare('UPDATE ms_screens SET feed_key=NULL, feed_hash=NULL WHERE id=?').run(s.id);
+    // the screen has no TV any more: it is not "offline", and nobody is alerted about it
+    db.prepare('UPDATE ms_screens SET feed_key=NULL, feed_hash=NULL, last_seen_at=NULL, last_playing=NULL, offline_alert_at=NULL WHERE id=?').run(s.id);
     audit(db, user, 'MS_TV_UNLINK', 'ms_screens', s.id, `TV${d.model ? ` (${d.model})` : ''} unlinked from menu screen ${s.slot} of ${s.branch_name}`);
   });
   await dropFeed(store, s.feed_key);
@@ -155,6 +157,22 @@ function seen(db, d, s, query = {}) {
     .run(at, playing, short(query.version, 32), short(query.app_version, 40), d.id);
   if (says) db.prepare('UPDATE ms_screens SET last_seen_at=?, last_playing=? WHERE id=?').run(at, playing, s.id);
   else db.prepare('UPDATE ms_screens SET last_seen_at=? WHERE id=?').run(at, s.id);
+  health(db, d, query, at);
+}
+// How the TV is doing, said with its report (an older app does not say, and what is kept stays): free room, the files of
+// its content it has, what last went wrong with a file, and how long the app has been running.
+const count = (v, max) => { const n = Number(v); return v !== undefined && v !== '' && Number.isFinite(n) && n >= 0 ? Math.min(Math.round(n), max) : null; };
+function health(db, d, query, at) {
+  if (query.up === undefined) return;
+  const problem = PROBLEMS.includes(query.problem) ? query.problem : null;
+  const up = count(query.up, 1e9);
+  db.prepare('UPDATE ms_devices SET free_mb=?, files_ready=?, files_total=?, problem=?, problem_at=?, up_since=? WHERE id=?')
+    .run(count(query.free, 1e8), count(query.ready, 1e5), count(query.total, 1e5), problem, problem ? (problem === d.problem && d.problem_at ? d.problem_at : at) : null,
+      up == null ? null : new Date(Date.parse(at) - up * 1e3).toISOString(), d.id);
+}
+// the TV says it plays the version it should: remembered, so a change that does not arrive can be told from one just made
+function inSync(db, d, query, version) {
+  if (short(query.version, 32) === version) db.prepare('UPDATE ms_devices SET synced_at=? WHERE id=?').run(now(), d.id);
 }
 const off = () => new AppError(403, 'This screen is switched off', { code: 'OFF' });
 const timing = { poll_seconds: POLL_SECONDS, beat_seconds: BEAT_SECONDS };
@@ -165,6 +183,7 @@ async function beat(db, tokenHash, query = {}, store = MSS.fromEnv()) {
   seen(db, d, s, query);
   if (!s.active) throw off();
   const f = MS.feedBody(db, s);
+  inSync(db, d, query, f.version);
   const out = { screen: f.screen, version: f.version, ...timing, feed_url: null, version_url: null, server_time: new Date().toISOString() };
   if (store && s.feed_key) {
     try {
@@ -185,7 +204,9 @@ function feed(db, tokenHash, query = {}) {
   const { d, s } = deviceOf(db, tokenHash);
   seen(db, d, s, query);
   if (!s.active) throw off();
-  return { ...MS.feedBody(db, s), ...timing, server_time: new Date().toISOString() };
+  const f = MS.feedBody(db, s);
+  inSync(db, d, query, f.version);
+  return { ...f, ...timing, server_time: new Date().toISOString() };
 }
 
 // the files this screen plays, by their key

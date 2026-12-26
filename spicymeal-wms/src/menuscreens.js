@@ -28,8 +28,7 @@ const TYPES = {
 };
 const MAX_ITEMS = 100;
 const MAX_SLOTS = 20;
-const ONLINE_MS = 3 * 60e3; // a screen asks every minute; three minutes without a word means it is off or offline
-const TV_ONLINE_MS = 12 * 60e3; // a linked TV reports every five minutes; two missed reports mean it is off or offline
+const { ONLINE_MS, TV_ONLINE_MS, stateOf } = require('./mswatch'); // when a screen counts as online, and its state for the list
 
 const text = (v, max, field) => { const t = String(v ?? '').trim(); if (t.length > max) throw bad(`${field} is too long`); return t; };
 const partName = (key, n) => `ms-${key}-${n}`;          // a part kept with the other uploads
@@ -73,29 +72,49 @@ function screenRows(db) {
     ORDER BY s.active DESC, b.branch_name, s.slot`).all();
 }
 
-function overview(db, user) {
-  must(user);
+// Every screen with what it plays now and how it is doing (src/mswatch.js). A linked TV's content version is worked out
+// here, to tell whether the TV has taken the latest change.
+function screenList(db) {
   const at = riyadhNow();
   const slots = db.prepare('SELECT * FROM ms_slots ORDER BY id').all();
   const names = new Map(db.prepare('SELECT id, name FROM ms_playlists').all().map((p) => [p.id, p.name]));
   const t = Date.now();
-  const tvs = new Map(db.prepare(`SELECT d.screen_id, d.model, d.os, d.app_version, d.linked_at, d.last_seen_at, u.name AS linked_by_name
-    FROM ms_devices d LEFT JOIN users u ON u.id=d.linked_by WHERE d.status='LINKED'`).all().map((d) => [d.screen_id, d]));
-  const screens = screenRows(db).map((s) => {
+  const tvs = new Map(db.prepare(`SELECT d.*, u.name AS linked_by_name FROM ms_devices d LEFT JOIN users u ON u.id=d.linked_by WHERE d.status='LINKED'`).all().map((d) => [d.screen_id, d]));
+  return screenRows(db).map((s) => {
     const mine = slots.filter((x) => x.screen_id === s.id);
     const pid = playlistAt(s, mine, at);
     const d = tvs.get(s.id);
+    const how = stateOf(s, d, d && s.active ? feedBody(db, s).version : null, t);
     return { id: s.id, branch_id: s.branch_id, branch_name: s.branch_name, slot: s.slot, name: s.name, username: s.username, active: s.active, rotate: s.rotate,
       playlist_id: s.playlist_id, playlist_name: s.playlist_name, slots: mine.length,
       now_playlist_id: pid, now_playlist_name: pid ? names.get(pid) ?? null : null, now_from_slot: !!pid && pid !== s.playlist_id,
-      last_seen_at: s.last_seen_at, last_playing: s.last_playing, online: !!s.last_seen_at && t - Date.parse(s.last_seen_at) < (d ? TV_ONLINE_MS : ONLINE_MS),
-      tv: d ? { model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, linked_by_name: d.linked_by_name, last_seen_at: d.last_seen_at } : null };
+      last_seen_at: s.last_seen_at, last_playing: s.last_playing, ...how,
+      tv: d ? { model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, linked_by_name: d.linked_by_name, last_seen_at: d.last_seen_at,
+        free_mb: d.free_mb, files_ready: d.files_ready, files_total: d.files_total, problem: d.problem, problem_at: d.problem_at, up_since: d.up_since, synced_at: d.synced_at } : null };
   });
+}
+const totalsOf = (screens) => {
+  const on = screens.filter((s) => s.active);
+  return { screens: on.length, online: on.filter((s) => s.state === 'online').length, warning: on.filter((s) => s.state === 'warning').length,
+    offline: on.filter((s) => s.state === 'offline').length, empty: on.filter((s) => !s.now_playlist_id).length };
+};
+
+function overview(db, user) {
+  must(user);
+  const screens = screenList(db);
   const branches = db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all();
   const used = db.prepare("SELECT COALESCE(SUM(size),0) n FROM ms_media WHERE status='READY'").get().n;
-  const on = screens.filter((s) => s.active);
-  return { screens, branches, now: at,
-    totals: { screens: on.length, online: on.filter((s) => s.online).length, empty: on.filter((s) => !s.now_playlist_id).length, storage_bytes: Number(used) } };
+  return { screens, branches, now: riyadhNow(), totals: { ...totalsOf(screens), storage_bytes: Number(used) } };
+}
+
+/** A branch account's own screens, to look at only: what each plays and whether it is on. No logins, nothing to change;
+ *  of the TV only what went wrong with a file, so the branch reads the same reason as the office. */
+function mine(db, user) {
+  if (!user || user.role !== 'BRANCH') throw new AppError(403, 'Only a branch account can do this');
+  const screens = screenList(db).filter((s) => s.active && user.branch_id != null && s.branch_id === user.branch_id)
+    .map((s) => ({ id: s.id, branch_name: s.branch_name, slot: s.slot, name: s.name, now_playlist_name: s.now_playlist_name, last_playing: s.last_playing,
+      last_seen_at: s.last_seen_at, state: s.state, online: s.online, in_sync: s.in_sync, warnings: s.warnings, tv: s.tv ? { problem: s.tv.problem } : null }));
+  return { screens };
 }
 
 function uniqueUsername(db, base) {
@@ -457,6 +476,6 @@ function feedBody(db, s) {
   return { ...body, version };
 }
 
-module.exports = { overview, addScreens, updateScreen, setPlaylistMany, newPassword, listSlots, addSlots, removeSlot,
+module.exports = { overview, mine, addScreens, updateScreen, setPlaylistMany, newPassword, listSlots, addSlots, removeSlot,
   listPlaylists, savePlaylist, listMedia, startUpload, addPart, renameMedia, removeMedia, getPart, feed,
   feedBody, getScreen, must, partName, slotMatches, playlistAt, riyadhNow, PART, objectName, TV_ONLINE_MS };
