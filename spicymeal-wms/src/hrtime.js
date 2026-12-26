@@ -199,6 +199,9 @@ function punch(db, user, body) {
   const name = `hr-selfie-${sid}-${crypto.randomBytes(8).toString('hex')}.${selfie.ext}`;
   putFile(db, name, selfie.buf);
   const pid = db.tx(() => {
+    const still = openIn(db, sid, ms); // two presses at the same moment make one punch
+    if ((still?.id ?? null) !== (open?.id ?? null)) throw conflict(still ? `You are already clocked in since ${riyadhTime(still.at)}. Clock out first.` : 'You are not clocked in. If you forgot to clock in, ask for a fix.');
+    assertMonthOpen(db, day);
     const x = lastId(db.prepare(`INSERT INTO hr_punches (staff_id, kind, at, day, source, device_time, sent_late, lat, lng, accuracy_m, distance_m, site_id, selfie, flags, created_by, created_at)
       VALUES (?,?,?,?,'APP',?,?,?,?,?,?,?,?,?,?,?)`).run(sid, kind, iso, day, body.device_time ? String(body.device_time).slice(0, 40) : null, late, lat, lng, acc, best ? Math.round(best.d) : null, best?.site.id ?? null, name, flags.join(',') || null, user.id, now()));
     if (kind === 'OUT') autoOvertime(db, user, sid, day);
@@ -693,9 +696,11 @@ function reopenMonth(db, user, body) {
   return { ok: true };
 }
 
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
 module.exports = {
-  shiftsOf, dayView, monthView, loadDays, overtimeOf, myAttendance, myToday, board, punch, getSelfie, dayPunches, askFix, applyFix, planOvertime, otWarning,
-  leaveTypes, saveLeaveType, countDays, balanceOf, sickTiers, askLeave, checkLeave, myLeave, leaveContext, getLeaveDoc, setOpening, leavesOf,
-  listHolidays, saveHolidays, removeHoliday, monthStatus, closeMonth, reopenMonth, monthClosed, assertMonthOpen, isDayOff, isHoliday,
+  shiftsOf, dayView, monthView, loadDays, overtimeOf, myAttendance, myToday, board, punch, getSelfie, dayPunches, askFix: locked(askFix), applyFix, planOvertime: locked(planOvertime), otWarning,
+  leaveTypes, saveLeaveType: locked(saveLeaveType), countDays, balanceOf, sickTiers, askLeave: locked(askLeave), checkLeave, myLeave, leaveContext, getLeaveDoc, setOpening: locked(setOpening), leavesOf,
+  listHolidays, saveHolidays: locked(saveHolidays), removeHoliday: locked(removeHoliday), monthStatus, closeMonth: locked(closeMonth), reopenMonth: locked(reopenMonth), monthClosed, assertMonthOpen, isDayOff, isHoliday,
   internal: { distanceM, serviceYear, profileOf, KIND_SAY },
 };

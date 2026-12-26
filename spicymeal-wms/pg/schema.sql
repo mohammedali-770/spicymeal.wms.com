@@ -4650,6 +4650,90 @@ CREATE TRIGGER hr_pay_views_no_delete BEFORE DELETE ON hr_pay_views FOR EACH ROW
 DROP TRIGGER IF EXISTS hr_record_views_no_delete ON hr_record_views;
 CREATE TRIGGER hr_record_views_no_delete BEFORE DELETE ON hr_record_views FOR EACH ROW EXECUTE FUNCTION wms_refuse('the log of who opened reviews and warnings is never deleted');
 
+DROP TRIGGER IF EXISTS keep_payment_requests ON payment_requests;
+CREATE TRIGGER keep_payment_requests BEFORE DELETE ON payment_requests FOR EACH ROW EXECUTE FUNCTION wms_refuse('payment requests are never deleted');
+
+DROP TRIGGER IF EXISTS keep_change_requests ON change_requests;
+CREATE TRIGGER keep_change_requests BEFORE DELETE ON change_requests FOR EACH ROW EXECUTE FUNCTION wms_refuse('requests to the CFO are never deleted');
+
+DROP TRIGGER IF EXISTS keep_supplier_receipts ON supplier_receipts;
+CREATE TRIGGER keep_supplier_receipts BEFORE DELETE ON supplier_receipts FOR EACH ROW EXECUTE FUNCTION wms_refuse('supplier deliveries are never deleted');
+
+DROP TRIGGER IF EXISTS keep_supplier_opening_invoices ON supplier_opening_invoices;
+CREATE TRIGGER keep_supplier_opening_invoices BEFORE DELETE ON supplier_opening_invoices FOR EACH ROW EXECUTE FUNCTION wms_refuse('opening invoices are never deleted');
+
+DROP TRIGGER IF EXISTS keep_purchase_orders ON purchase_orders;
+CREATE TRIGGER keep_purchase_orders BEFORE DELETE ON purchase_orders FOR EACH ROW EXECUTE FUNCTION wms_refuse('purchase orders are never deleted');
+
+DROP TRIGGER IF EXISTS keep_bank_closings ON bank_closings;
+CREATE TRIGGER keep_bank_closings BEFORE DELETE ON bank_closings FOR EACH ROW EXECUTE FUNCTION wms_refuse('bank closings are never deleted');
+
+DROP TRIGGER IF EXISTS keep_periods ON periods;
+CREATE TRIGGER keep_periods BEFORE DELETE ON periods FOR EACH ROW EXECUTE FUNCTION wms_refuse('month closings are never deleted');
+
+DROP TRIGGER IF EXISTS keep_branch_transfers ON branch_transfers;
+CREATE TRIGGER keep_branch_transfers BEFORE DELETE ON branch_transfers FOR EACH ROW EXECUTE FUNCTION wms_refuse('branch transfers are never deleted');
+
+DROP TRIGGER IF EXISTS keep_branch_counts ON branch_counts;
+CREATE TRIGGER keep_branch_counts BEFORE DELETE ON branch_counts FOR EACH ROW EXECUTE FUNCTION wms_refuse('branch counts are never deleted');
+
+DROP TRIGGER IF EXISTS keep_card_settlements ON card_settlements;
+CREATE TRIGGER keep_card_settlements BEFORE DELETE ON card_settlements FOR EACH ROW EXECUTE FUNCTION wms_refuse('card settlements are never deleted');
+
+DROP TRIGGER IF EXISTS keep_loc_invoices ON loc_invoices;
+CREATE TRIGGER keep_loc_invoices BEFORE DELETE ON loc_invoices FOR EACH ROW EXECUTE FUNCTION wms_refuse('delivery company invoices are never deleted');
+
+DROP TRIGGER IF EXISTS keep_moy_transfers ON moy_transfers;
+CREATE TRIGGER keep_moy_transfers BEFORE DELETE ON moy_transfers FOR EACH ROW EXECUTE FUNCTION wms_refuse('online payment transfers are never deleted');
+
+DROP TRIGGER IF EXISTS keep_driver_pay_sheets ON driver_pay_sheets;
+CREATE TRIGGER keep_driver_pay_sheets BEFORE DELETE ON driver_pay_sheets FOR EACH ROW EXECUTE FUNCTION wms_refuse('driver pay sheets are never deleted');
+
+DROP TRIGGER IF EXISTS keep_pos_invoices ON pos_invoices;
+CREATE TRIGGER keep_pos_invoices BEFORE DELETE ON pos_invoices FOR EACH ROW EXECUTE FUNCTION wms_refuse('till invoices are never deleted');
+
+DROP TRIGGER IF EXISTS keep_hr_payruns ON hr_payruns;
+CREATE TRIGGER keep_hr_payruns BEFORE DELETE ON hr_payruns FOR EACH ROW EXECUTE FUNCTION wms_refuse('payrolls are never deleted');
+
+DROP TRIGGER IF EXISTS keep_hr_payrun_items ON hr_payrun_items;
+CREATE TRIGGER keep_hr_payrun_items BEFORE DELETE ON hr_payrun_items FOR EACH ROW EXECUTE FUNCTION wms_refuse('additions and deductions are never deleted');
+
+DROP TRIGGER IF EXISTS keep_hr_settlements ON hr_settlements;
+CREATE TRIGGER keep_hr_settlements BEFORE DELETE ON hr_settlements FOR EACH ROW EXECUTE FUNCTION wms_refuse('final settlements are never deleted');
+
+DROP TRIGGER IF EXISTS keep_hr_advances ON hr_advances;
+CREATE TRIGGER keep_hr_advances BEFORE DELETE ON hr_advances FOR EACH ROW EXECUTE FUNCTION wms_refuse('salary advances are never deleted');
+
+DROP TRIGGER IF EXISTS keep_hr_requests ON hr_requests;
+CREATE TRIGGER keep_hr_requests BEFORE DELETE ON hr_requests FOR EACH ROW EXECUTE FUNCTION wms_refuse('staff requests are never deleted');
+
+DROP TRIGGER IF EXISTS keep_hr_letters ON hr_letters;
+CREATE TRIGGER keep_hr_letters BEFORE DELETE ON hr_letters FOR EACH ROW EXECUTE FUNCTION wms_refuse('letters are never deleted');
+
+CREATE OR REPLACE FUNCTION keep_hr_payrun_lines_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM hr_payruns r WHERE r.id=OLD.run_id AND r.status<>'DRAFT') THEN RAISE EXCEPTION 'the lines of a payroll that was sent on are never deleted'; END IF;
+  RETURN OLD;
+END $$;
+DROP TRIGGER IF EXISTS keep_hr_payrun_lines ON hr_payrun_lines;
+CREATE TRIGGER keep_hr_payrun_lines BEFORE DELETE ON hr_payrun_lines FOR EACH ROW EXECUTE FUNCTION keep_hr_payrun_lines_check();
+
+CREATE OR REPLACE FUNCTION keep_cash_handovers_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM periods WHERE month=substr(OLD.received_on,1,7) AND locked=1) THEN RAISE EXCEPTION 'branch cash in a closed month is never deleted'; END IF;
+  RETURN OLD;
+END $$;
+DROP TRIGGER IF EXISTS keep_cash_handovers ON cash_handovers;
+CREATE TRIGGER keep_cash_handovers BEFORE DELETE ON cash_handovers FOR EACH ROW EXECUTE FUNCTION keep_cash_handovers_check();
+
+CREATE OR REPLACE FUNCTION keep_cash_deposits_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM periods WHERE month=substr(OLD.deposit_date,1,7) AND locked=1) THEN RAISE EXCEPTION 'bank deposits in a closed month are never deleted'; END IF;
+  RETURN OLD;
+END $$;
+DROP TRIGGER IF EXISTS keep_cash_deposits ON cash_deposits;
+CREATE TRIGGER keep_cash_deposits BEFORE DELETE ON cash_deposits FOR EACH ROW EXECUTE FUNCTION keep_cash_deposits_check();
+
 DROP TRIGGER IF EXISTS crm_access_no_update ON crm_access;
 CREATE TRIGGER crm_access_no_update BEFORE UPDATE ON crm_access FOR EACH ROW EXECUTE FUNCTION wms_refuse('crm_access is append-only');
 

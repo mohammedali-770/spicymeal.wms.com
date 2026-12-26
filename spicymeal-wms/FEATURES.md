@@ -1529,7 +1529,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   a role may not see or do.
 - **Nothing is deleted.** Orders, payments, journals, staff and schedules are kept. Mistakes are reversed or
   cancelled with a reason, and the original stays on record. The database itself refuses to change or delete
-  stock counts, deliveries, write-offs, production, cost prices and receipt photos.
+  stock counts, deliveries, write-offs, production, cost prices and receipt photos. It also refuses to delete payment
+  requests, purchase orders, supplier deliveries, bank and month closings, payrolls that were sent on, staff requests,
+  advances and final settlements.
+- **Two people at the same moment.** If two people act on the same record in the same second, the first one counts and
+  the second is told what changed: one settlement, one advance, one decision on a request.
 - **Secret scan.** Every change sent to GitHub is checked for passwords and keys.
 - **All or nothing.** If the connection to the database drops in the middle of saving, nothing of that action is saved and
   the person is told to try again.
