@@ -54,9 +54,9 @@ test('authenticator: two sign-ins that read the same record cannot both use one 
 });
 
 test('database certificate: checked first, and only a failed check may go on without it', async () => {
-  const url = 'postgresql://u:p@db.example.com:5432/x';
+  const url = 'postgresql://wms_app@db.example.com:5432/x';
   assert.equal(new X509Certificate(fs.readFileSync(TLS.CA_FILE)).fingerprint256, '80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
-  assert.deepEqual(TLS.attempts('postgresql://u:p@localhost/x', {}), [false]);
+  assert.deepEqual(TLS.attempts('postgresql://wms_app@localhost/x', {}), [false]);
   assert.deepEqual(TLS.attempts(url, {}).map((x) => x.rejectUnauthorized), [true, false]);
   assert.deepEqual(TLS.attempts(url, { DATABASE_SSL: 'verify' }).map((x) => x.rejectUnauthorized), [true]);
   assert.deepEqual(TLS.attempts(url, { DATABASE_SSL: 'no-verify' }).map((x) => x.rejectUnauthorized), [false]);
