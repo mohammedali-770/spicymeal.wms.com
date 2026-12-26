@@ -1,5 +1,5 @@
 'use strict';
-/* SpicyMeal ERP — Menu screens. Administrator and Marketing.
+/* SpicyMeal ERP — Menu screens. Administrator and Marketing; a branch account looks at its own screens.
    The TV screens in each branch that show the menu: their logins, what each one plays and when,
    the playlists, and the pictures and videos they play. A TV runs the ERP app and is linked to its screen by a code;
    a TV without the app opens screen.html and signs in with the screen's login. */
@@ -25,6 +25,104 @@ async function msFileUrl(m) {
   const url = URL.createObjectURL(new Blob(parts, { type: m.mime }));
   msBlobs.set(m.file_key, url);
   return url;
+}
+
+// How a screen is doing (src/mswatch.js). "Online" and "Offline" mean something else on other pages, so their Arabic is said here.
+const MS_PROBLEM = { NO_ROOM: 'The TV has no room for a file', DAMAGED: 'A file arrived damaged', MISSING: 'A file could not be found',
+  DOWNLOAD: 'A file could not be downloaded', CANNOT_SHOW: 'The TV cannot show one of the files' };
+const msWhy = (s, w) => (w === 'PENDING' ? 'A change has not reached the TV yet' : w === 'STORAGE' ? 'The TV is almost full' : MS_PROBLEM[s.tv && s.tv.problem] || 'The TV reported a problem with a file');
+const msLastSeen = (s) => (s.last_seen_at ? `<div class="muted"><span>Last seen</span> <span data-noi18n>${fmtTime(s.last_seen_at)}</span></div>` : '');
+function msStatus(s) {
+  if (s.state === 'off') return '<span class="badge b-DRAFT">Switched off</span>';
+  if (s.state === 'waiting') return '<span class="badge b-DRAFT">Waiting for the TV</span>';
+  if (s.state === 'offline') return `<span class="badge b-REJECTED">${say('Offline', 'غير متصلة')}</span>${msLastSeen(s)}`;
+  const sync = s.in_sync == null ? '' : s.in_sync ? ' <span class="badge b-DRAFT">In sync</span>' : ' <span class="badge b-SUBMITTED">Update pending</span>';
+  if (s.state === 'warning') return `<span class="badge b-ACCEPTED">${say('Needs a look', 'تحتاج نظرة')}</span>${sync}${s.warnings.map((w) => `<div class="muted">${esc(msWhy(s, w))}</div>`).join('')}`;
+  if (s.state === 'online') return `<span class="badge b-RECEIVED">${say('Online', 'متصلة')}</span>${sync}`;
+  return '<span class="badge b-DRAFT">Never signed in</span>';
+}
+const msRoom = (mb) => (mb == null ? '—' : mb >= 1024 ? `${(mb / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })} GB` : `${n0(mb)} MB`);
+
+// What marketing can ask a linked TV to do, and how a request went (src/msremote.js).
+const MS_CMD = { SYNC: 'Read the content again', SHOT: 'Take a picture of the screen', RESTART: 'Start the player again', CLEAR: 'Clear the files on the TV' };
+const MS_CMD_WHY = { NOT_PICKED_UP: 'The TV did not pick it up in half an hour', NO_ANSWER: 'The TV did not answer', UNLINKED: 'The TV was unlinked',
+  NOT_SUPPORTED: 'This TV cannot do it', BAD_PICTURE: 'The picture did not arrive whole', ERROR: 'It failed on the TV' };
+const MS_CMD_SURE = {
+  RESTART: 'The TV stops playing for a moment and starts again, as if the app had just been opened. Use it when a screen is stuck.',
+  CLEAR: 'The TV deletes its pictures and videos and downloads all of them again. The screen is empty until they have arrived, which can take several minutes on a slow line.',
+};
+function msCmdStatus(c) {
+  if (c.status === 'DONE') return '<span class="badge b-RECEIVED">Done</span>';
+  if (c.status === 'FAILED') return `<span class="badge b-REJECTED">Failed</span><div class="muted">${MS_CMD_WHY[c.note] || MS_CMD_WHY.ERROR}</div>`;
+  if (c.status === 'SENT') return '<span class="badge b-SUBMITTED">The TV is doing it</span>';
+  return '<span class="badge b-DRAFT">Waiting for the TV</span>';
+}
+// the remote control part of "TV details": the buttons, what was asked lately, and the last picture of the screen
+function msRemote(s, form, first) {
+  const box = $('#ms-remote', form), time = (v) => (v ? `<span data-noi18n>${fmtTime(v)}</span>` : '—');
+  let timer = null;
+  const draw = (r) => {
+    const open = r.commands.some((c) => c.status === 'WAITING' || c.status === 'SENT');
+    box.innerHTML = `${r.shot_at ? `<div><div style="aspect-ratio:16/9;max-width:480px;background:#111;display:grid;place-items:center">
+        <img src="/api/menu-screens/screens/${s.id}/shot?v=${encodeURIComponent(r.shot_at)}" alt="${say('Picture of the screen', 'صورة الشاشة')}" style="width:100%;height:100%;object-fit:contain"></div>
+        <div class="muted"><span>Picture taken</span> ${time(r.shot_at)}</div></div>` : ''}
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>When</th><th>By</th><th>Result</th></tr></thead><tbody>
+      ${r.commands.map((c) => `<tr><td>${MS_CMD[c.kind] || esc(c.kind)}</td><td>${time(c.created_at)}</td><td data-noi18n>${esc(c.by_name || '—')}</td><td>${msCmdStatus(c)}</td></tr>`).join('')
+        || '<tr><td colspan="4" class="empty">Nothing was asked of this TV yet</td></tr>'}</tbody></table></div>`;
+    // while a request is open, look again every few seconds, as long as this dialog is open
+    clearTimeout(timer);
+    if (open) timer = setTimeout(() => { if (form.isConnected) load(); }, 6000);
+  };
+  const load = () => GET(`/api/menu-screens/screens/${s.id}/remote`).then((r) => { if (form.isConnected) draw(r); }).catch(() => {});
+  $$('[data-cmd]', form).forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const kind = b.dataset.cmd;
+    if (MS_CMD_SURE[kind] && !await modal({ title: MS_CMD[kind], body: `<p>${MS_CMD_SURE[kind]}</p>`, ok: MS_CMD[kind] })) return;
+    const r = await api('POST', `/api/menu-screens/screens/${s.id}/commands`, { kind });
+    toast(r.again ? 'This was already asked. The TV has not done it yet.' : 'Asked. The TV does it within a minute or two.');
+    await load();
+  })));
+  draw(first);
+}
+
+// What a linked TV last said about itself, and the remote control.
+async function msTvDetails(s) {
+  // read first, as msTimes does: a failure is told before any dialog opens
+  const remote = await GET(`/api/menu-screens/screens/${s.id}/remote`);
+  const d = s.tv, time = (v) => (v ? `<span data-noi18n>${fmtTime(v)}</span>` : '—'), plain = (v) => (v ? `<span data-noi18n>${esc(v)}</span>` : '—');
+  const rows = [
+    ['Status', msStatus({ ...s, last_seen_at: null })],
+    ['Last report', time(d.last_seen_at)],
+    ['The TV says it plays', s.last_playing ? plain(s.last_playing) : 'Nothing'],
+    ['Files on the TV', d.files_total == null ? '—' : `<span data-noi18n>${n0(d.files_ready ?? 0)} / ${n0(d.files_total)}</span>`],
+    ['Free room on the TV', `<span data-noi18n>${msRoom(d.free_mb)}</span>`],
+    ['Problem', d.problem ? `${esc(MS_PROBLEM[d.problem] || 'The TV reported a problem with a file')}<div class="muted"><span>Since</span> ${time(d.problem_at)}</div>` : 'None'],
+    ['App running since', time(d.up_since)],
+    ['TV', plain(d.model)], ['System', plain(d.os)], ['App', plain(d.app_version)],
+    ['Linked on', `${time(d.linked_at)}${d.linked_by_name ? ` · <span data-noi18n>${esc(d.linked_by_name)}</span>` : ''}`],
+  ];
+  return dialog({ title: 'TV details', ok: 'Close', cancel: null, wide: true,
+    body: `<div class="muted" style="margin-bottom:8px" data-noi18n>${esc(s.branch_name)} · ${s.slot}</div>
+      <div class="stack"><div><div class="tbl-wrap"><table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table></div>
+      <div class="muted">The TV reports every five minutes. A TV that is switched off shows as offline.</div></div>
+      <div><h4 style="margin:12px 0 4px">Remote control</h4><div class="stack">
+        ${s.active ? `<div class="row">${Object.keys(MS_CMD).map((k) => `<button type="button" class="btn" data-cmd="${k}">${MS_CMD[k]}</button>`).join('')}</div>
+        <div class="muted">The TV does what you ask within a minute or two. A TV that is switched off or has no internet does not get it, and the request is dropped after half an hour.</div>`
+    : '<div class="note">This screen is switched off. Switch it on to use the remote control.</div>'}
+        <div id="ms-remote" class="stack"></div></div></div></div>`,
+    onOpen: (form) => { msRemote(s, form, remote); } });
+}
+
+// A branch account: its own screens, to look at only. Marketing sets them up and chooses what they play.
+async function MenuScreensMine(main) {
+  const o = await GET('/api/menu-screens/mine');
+  const rows = o.screens.map((s) => `<tr><td><span>Screen</span> <span data-noi18n>${s.slot}</span>${s.name ? `<div class="muted" data-noi18n>${esc(s.name)}</div>` : ''}</td>
+    <td>${s.now_playlist_name ? `<b data-noi18n>${esc(s.now_playlist_name)}</b>` : '<span class="muted">Nothing</span>'}</td>
+    <td>${msStatus(s)}</td></tr>`).join('');
+  main.innerHTML = head('Menu Screens', 'The TV screens in your branch: what each one plays, and whether it is on. Marketing chooses what they play.') + `<div class="stack">
+    ${o.screens.some((s) => s.state === 'offline') ? '<div class="note warn">A screen is offline. Check that the TV is switched on and connected to the internet. If it stays offline, tell Marketing.</div>' : ''}
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Screen</th><th>Plays now</th><th>Status</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="3" class="empty">No screens in this branch yet</td></tr>'}</tbody></table></div></div>
+    <div class="note">You get a notification when one of these screens goes offline. A TV that is switched off shows as offline too.</div></div>`;
 }
 
 async function MenuScreens(main, p, q) {
@@ -86,22 +184,20 @@ async function msShowLogins(made) {
 async function msScreens(main, top) {
   const [o, pl] = await Promise.all([GET('/api/menu-screens'), GET('/api/menu-screens/playlists')]);
   const t = o.totals;
-  const status = (s) => (!s.active ? '<span class="badge b-DRAFT">Switched off</span>'
-    : s.online ? '<span class="badge b-RECEIVED">Connected</span>'
-      : s.last_seen_at ? `<span class="badge b-ACCEPTED">Not connected</span><div class="muted"><span>Last seen</span> <span data-noi18n>${fmtTime(s.last_seen_at)}</span></div>`
-        : s.tv ? '<span class="badge b-DRAFT">Waiting for the TV</span>' : '<span class="badge b-DRAFT">Never signed in</span>');
   const tvLine = (s) => (s.tv ? `<div class="muted"><span>TV linked</span>${s.tv.model ? ` · <span data-noi18n>${esc(s.tv.model)}</span>` : ''}${s.tv.app_version ? ` · <span>App</span> <span data-noi18n>${esc(s.tv.app_version)}</span>` : ''}</div>` : '');
   const rows = o.screens.map((s) => `<tr class="${s.active ? '' : 'dim'}"><td data-noi18n>${esc(s.branch_name)}</td>
     <td><span>Screen</span> <span data-noi18n>${s.slot}</span>${s.name ? `<div class="muted" data-noi18n>${esc(s.name)}</div>` : ''}${s.rotate ? `<div class="muted">${esc(MS_ROTATE[s.rotate])}</div>` : ''}</td>
     <td data-noi18n><code>${esc(s.username)}</code></td>
     <td>${s.now_playlist_name ? `<b data-noi18n>${esc(s.now_playlist_name)}</b>${s.now_from_slot ? '<div class="muted">From a time slot</div>' : ''}` : '<span class="muted">Nothing</span>'}</td>
     <td>${s.playlist_name ? `<span data-noi18n>${esc(s.playlist_name)}</span>` : '—'}${s.slots ? `<div class="muted"><span>Time slots</span>: <span data-noi18n>${s.slots}</span></div>` : ''}</td>
-    <td>${status(s)}${tvLine(s)}</td>
-    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${s.id}">Edit</button> <button class="btn" data-times="${s.id}">Times</button> <a class="btn" href="/screen.html?preview=${s.id}" target="_blank" rel="noopener">Look</a> ${s.tv ? `<button class="btn" data-unlink="${s.id}">Unlink TV</button>` : s.active ? `<button class="btn" data-link="${s.id}">Link a TV</button>` : ''} <button class="btn" data-pw="${s.id}">New password</button></td></tr>`).join('');
+    <td>${msStatus(s)}${tvLine(s)}</td>
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${s.id}">Edit</button> <button class="btn" data-times="${s.id}">Times</button> <a class="btn" href="/screen.html?preview=${s.id}" target="_blank" rel="noopener">Look</a> ${s.tv ? `<button class="btn" data-info="${s.id}">Details</button> <button class="btn" data-unlink="${s.id}">Unlink TV</button>` : s.active ? `<button class="btn" data-link="${s.id}">Link a TV</button>` : ''} <button class="btn" data-pw="${s.id}">New password</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="tiles">
       <div class="card tile"><div class="v" data-noi18n>${n0(t.screens)}</div><div class="l">Screens</div></div>
       <div class="card tile"><div class="v" data-noi18n>${n0(t.online)}</div><div class="l">Online now</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${n0(t.offline)}</div><div class="l">Offline now</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${n0(t.warning)}</div><div class="l">Need a look</div></div>
       <div class="card tile"><div class="v" data-noi18n>${n0(t.empty)}</div><div class="l">With nothing to play</div></div>
       <div class="card tile"><div class="v" data-noi18n>${msMB(t.storage_bytes)}</div><div class="l">Pictures and videos kept</div></div></div>
     <div class="row no-print" style="flex-wrap:wrap"><div class="grow"></div>
@@ -168,6 +264,8 @@ async function msScreens(main, top) {
     onOk: (form) => api('POST', `/api/menu-screens/screens/${s.id}/link`, { code: form.elements.code.value }) });
     if (ans) { toast('TV linked. It starts playing in a few seconds.'); router(); }
   })));
+
+  main.querySelectorAll('[data-info]').forEach((b) => b.addEventListener('click', () => busy(b, () => msTvDetails(o.screens.find((x) => String(x.id) === b.dataset.info)))));
 
   main.querySelectorAll('[data-unlink]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const s = o.screens.find((x) => String(x.id) === b.dataset.unlink);

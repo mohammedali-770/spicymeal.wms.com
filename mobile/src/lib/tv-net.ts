@@ -37,6 +37,7 @@ export const tvNet: TvNet = {
   beat: (token, q) => erp('/api/tv/beat', token, q),
   feed: (token, q) => erp('/api/tv/feed', token, q),
   links: (token, keys) => erp('/api/tv/links', token, { keys: keys.join(',') }),
+  done: (token, id, r) => erp(`/api/tv/commands/${id}`, token, {}, r),
   text: async (url) => (await plain(url)).text(),
   json: async (url) => (await plain(url)).json().catch(() => null),
 };

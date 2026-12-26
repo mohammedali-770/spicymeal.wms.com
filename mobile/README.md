@@ -236,6 +236,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   the branch TV screens (add screens with their logins shown once, edit, new password, time slots on `/msc/times`),
   one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
   videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
+  Each screen shows how it is doing (online, needs a look with the reason, offline with when it was last seen, in sync
+  or update pending) and the tiles count them. A branch account opens `/msc/mine` instead: its own screens, to look at
+  only. The TV mode sends its health with each report (`TvEngine.health()` in `lib/tv-core.ts`).
 - **Spicy Meal App** (`/sma`, administrator only; `lib/sma-core.ts`, `components/SmaTabs*.tsx`): the customer ordering
   app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
   one order on `/sma/order/[id]`. Moving or cancelling an order, closing an item or size at a branch for a while, pausing
@@ -289,6 +292,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   a tablet or phone does after **Use this device as a menu screen** on the sign-in. `tv-core.ts` holds every rule (what
   is due when, when to fetch, what a refusal means) with the network, the files and the clock handed in, so
   `test/tv.test.ts` runs it in node; `tv.tsx` only draws.
+  Requests from Menu Screens (`TvEngine.run()`): the number in the version file tells the TV to report at once; the
+  answer carries the requests (read the content again, clear the files, start the player again, a picture of the screen
+  taken with `react-native-view-shot` in `tv.tsx`), and the TV answers each on `POST /api/tv/commands/:id`.
 - **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
   banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
   a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged

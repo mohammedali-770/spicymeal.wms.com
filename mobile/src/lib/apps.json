@@ -14,7 +14,8 @@
    ["#/complaints", "Complaints", "chat"],
    ["#/loyalty-cards", "Loyalty Cards", "star"],
    ["#/checklists", "Checklists", "check"],
-   ["#/maintenance", "Maintenance", "tool"]
+   ["#/maintenance", "Maintenance", "tool"],
+   ["#/menu-screens", "Menu Screens", "tv"]
   ],
   "WAREHOUSE_MANAGER": [
    ["#/home", "Overview", "home"],

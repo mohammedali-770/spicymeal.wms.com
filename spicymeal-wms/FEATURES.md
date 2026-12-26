@@ -609,7 +609,7 @@ its price in the Spicy Meal App and in each delivery app beside it. All prices i
 - Excel download of what is shown. On the phone: see, match, mark and type one item's price at a time; delivery apps,
   files and marking many at once are on the website.
 
-## Menu Screens (administrator and marketing)
+## Menu Screens (administrator and marketing; a branch looks at its own)
 
 The TV screens in each branch (usually two) that show the menu, instead of a USB stick playing the same file all day.
 Marketing → Menu Screens.
@@ -617,7 +617,7 @@ Marketing → Menu Screens.
 - **Screens.** Add screens for one or all branches at once (screen 1 and 2, up to 9). Each screen gets its own login
   (`screen-<branch>-<n>`) and a password that is shown once, to print or write down. A screen does not have to change its
   password and stays signed in for a year. The list shows what every screen plays now, its usual playlist, its time slots,
-  and whether it is connected (it checks in every minute) or when it was last seen. Edit a screen to give it a name, its usual
+  and how it is doing: online, needs a look, or offline with when it was last seen. Edit a screen to give it a name, its usual
   playlist, how the TV is mounted (turned for a standing-up screen) or to switch it off. **New password** signs the TV out at
   once. **Look** opens the screen as the TV shows it.
 - **One playlist for many screens.** For example every screen 1 in every branch plays the main menu, every screen 2 the offers.
@@ -664,6 +664,32 @@ Marketing → Menu Screens.
   screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
   that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
   cut. If drawing ever fails, the screen starts again after 5 seconds.
+- **Watching the screens** (`src/mswatch.js`). A screen in a browser is offline after 3 silent minutes, a linked TV after
+  two missed reports (12 minutes). With each report the TV app also says how it is doing: free room, how many files of
+  its content it has, what last went wrong with a file (no room, damaged, missing, could not be downloaded, cannot be
+  shown) and since when the app is running. The list shows **In sync** when the TV plays the latest content and
+  **Update pending** when a change has not arrived; a change still missing after 15 minutes, a file problem, or less
+  than 300 MB of free room turn the screen to **Needs a look**, with the reason under it. **Details** on a linked
+  screen's row shows the TV's last report. The tiles count the screens that are online, offline and need a look.
+- **Offline alert.** The minute job tells, in the bell, when a screen has been silent for 20 minutes: marketing and the
+  administrators (several screens in one notification) and the branch accounts of the screen's own branch. Each outage
+  is told once; the next alert comes only after the screen was back. A screen that is switched off, never used, or
+  whose TV was unlinked is not alerted. A TV that staff switch off looks the same as one that lost its internet.
+- **Remote control of a TV** (`src/msremote.js`, table `ms_commands`). **Details** on a linked screen's row has four
+  buttons for marketing and the administrators: **Read the content again** (the TV checks its files and fetches what is
+  missing), **Take a picture of the screen**, **Start the player again** and **Clear the files on the TV** (it deletes
+  and downloads everything again; the last two ask first). A request waits for the TV: the number beside the version
+  in the screen's small version file moves, the TV reads that file every minute and then reports at once, so a request
+  is usually carried out within a minute or two, with no extra calls to the server while nothing is asked. The table
+  under the buttons shows the last eight requests, who asked and how each ended. A request the TV did not pick up in
+  30 minutes, or did not answer in 10, ends as failed; the same request is not queued twice, and unlinking the TV ends
+  the open ones. One picture is kept per screen (the newest, at most 600 KB, in the file storage with the media) and
+  goes when the TV is unlinked. A picture shows what the app draws; some TVs give a black picture while a video plays.
+  "Start the player again" starts the player inside the app, not the TV. A screen that is switched off takes no
+  requests. Routes: `GET /api/menu-screens/screens/:id/remote`, `POST …/commands`, `GET …/shot`, and the TV's answer
+  `POST /api/tv/commands/:id`.
+- **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
+  plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.

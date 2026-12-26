@@ -13,7 +13,12 @@ export interface TvFeed {
   playlists: Record<string, { name: string; items: { media_id: number; seconds: number }[] }>;
   media: Record<string, TvMedia>; version: string;
 }
-export interface TvBeat { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string }
+/** What marketing asked this TV to do (spicymeal-wms/src/msremote.js): read its content again, start the player again,
+ *  clear the kept files, or send a picture of the screen. */
+export type TvCommandKind = 'SYNC' | 'RESTART' | 'CLEAR' | 'SHOT';
+export interface TvCommand { id: number; kind: TvCommandKind }
+export interface TvAsked { commands?: TvCommand[]; cmd_seq?: number }
+export interface TvBeat extends TvAsked { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string }
 export interface TvPairStart { code: string; key: string; expires_in: number; check_seconds: number }
 export type TvPairCheck = { waiting: true; expires_in: number; check_seconds: number } | { linked: true; token: string; screen: TvScreen };
 export interface TvLinks { links: Record<string, string[]>; expires_in: number }
@@ -82,11 +87,32 @@ export interface TvSaved {
 }
 export const EMPTY_SAVED: TvSaved = { token: null, pairKey: null, code: null, codeUntil: 0, feed: null, feedUrl: null, versionUrl: null, clockOffset: 0 };
 
+/** How the TV is doing, said with each report: seconds the app has been running, free room in MB ('' = not known), how many
+ *  files of its newest content are on the TV, and what last went wrong with a file ('' = nothing). All as text: it travels in the address. */
+export type TvHealth = { up: string; free: string; ready: string; total: string; problem: TvProblem | '' };
+export type TvProblem = 'NO_ROOM' | 'DAMAGED' | 'MISSING' | 'DOWNLOAD' | 'CANNOT_SHOW';
+/** What a failed download means for the ERP's list. No internet, and a refusal of this TV itself, are not file problems. */
+export function problemOf(e: unknown): TvProblem | '' {
+  if (!(e instanceof TvError) || e.offline || e.status === 401 || e.status === 403) return '';
+  return e.status === 507 ? 'NO_ROOM' : e.status === 422 ? 'DAMAGED' : e.status === 404 ? 'MISSING' : 'DOWNLOAD';
+}
+
+/** A download that failed, from what the file system said about it. A server that answered with a refusal keeps its number
+ *  ("HTTP 404" on Android, "status 404" on an iPhone), so the ERP hears of a missing or refused file; anything else (no
+ *  connection, a time-out, a connection that broke) counts as no internet, and is tried again without a word. */
+export function downloadError(e: unknown): TvError {
+  const said = e instanceof Error ? e.message : String(e ?? '');
+  const m = /\b(?:HTTP|status)\s+([45]\d\d)\b/i.exec(said);
+  return new TvError(m ? Number(m[1]) : 0, 'The file could not be downloaded');
+}
+
 export interface TvNet {
   pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
   pairCheck(key: string): Promise<TvPairCheck>;
-  beat(token: string, q: { playing: string; version: string; app_version: string }): Promise<TvBeat>;
-  feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
+  beat(token: string, q: { playing: string; version: string; app_version: string } & TvHealth): Promise<TvBeat>;
+  feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & TvAsked & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
+  /** How a request went. A picture of the screen (a JPEG, as base64) goes with it. */
+  done(token: string, id: number, r: { ok: boolean; note?: string; shot?: string }): Promise<unknown>;
   links(token: string, keys: string[]): Promise<TvLinks>;
   text(url: string): Promise<string>;   // a file in the file storage
   json(url: string): Promise<unknown>;
@@ -100,6 +126,8 @@ export interface TvFiles {
   drop(m: TvMedia): Promise<void>;
   /** Deletes every kept file that is not in the list. */
   tidy(keep: TvMedia[]): Promise<void>;
+  /** Free room on the TV in MB, when the TV tells. */
+  freeMb?(): number | null;
 }
 export interface TvStore { load(): Promise<TvSaved | null>; save(s: TvSaved): Promise<void>; clear(): Promise<void> }
 export interface TvDeps {
@@ -108,6 +136,10 @@ export interface TvDeps {
   later(fn: () => void, ms: number): unknown;
   cancel(handle: unknown): void;
   info: { model: string | null; os: string | null; app_version: string | null };
+  /** A picture of what the screen shows now: a JPEG as base64. Missing where the device cannot take one. */
+  shot?(): Promise<string>;
+  /** Starts the player again, as if the app had just been opened. */
+  restart?(): void;
 }
 
 export type TvIdle = 'starting' | 'loading' | 'empty' | 'off';
@@ -134,8 +166,15 @@ export class TvEngine {
   private off = false;
   private preparing = false;
   private waiting: TvFeed | null = null;   // a newer feed that arrived while files were still coming
+  private getting: Promise<boolean> | null = null; // the set of files being fetched now
   private pollS = 60; private beatS = 300;
   private lastBeat = 0;
+  private since: number | null = null;      // when the app started
+  private problem: TvProblem | '' = '';     // what last went wrong with a file
+  private want = { ready: 0, total: 0 };    // the files of the newest content, and how many of them are on the TV
+  private cmdSeq: string | null = null;     // the number of the last request the ERP knows this TV has asked about
+  private doing = false;                    // requests are done one after the other
+  private todo: TvCommand[] = [];           // the ones handed over and not done yet: the ERP hands each over only once
   private stopped = true;
   private timers: Record<string, unknown> = {};
 
@@ -157,7 +196,15 @@ export class TvEngine {
   get linked() { return !!this.s.token; }
   playingLabel() { return this.pid && this.s.feed?.playlists[this.pid] ? this.s.feed.playlists[this.pid].name : ''; }
 
+  /** How the TV is doing, for its report. */
+  health(): TvHealth {
+    const free = this.d.files.freeMb?.() ?? null;
+    return { up: String(Math.max(0, Math.round((this.d.now() - (this.since ?? this.d.now())) / 1e3))), free: free == null ? '' : String(free),
+      ready: String(this.want.ready), total: String(this.want.total), problem: this.problem };
+  }
+
   async start() {
+    this.since ??= this.d.now();
     this.stopped = false;
     const saved = await this.d.store.load().catch(() => null);
     this.s = { ...EMPTY_SAVED, ...(saved ?? {}) };
@@ -241,7 +288,7 @@ export class TvEngine {
     this.at('beat', this.beatS * 1e3, () => { void this.beat(); });
     try {
       const sent = this.d.now();
-      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '' });
+      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '', ...this.health() });
       if (this.stopped || this.s.token !== token) return;
       const server = Date.parse(b.server_time);
       if (Number.isFinite(server)) this.s.clockOffset = Math.round(server - (sent + this.d.now()) / 2);
@@ -251,6 +298,8 @@ export class TvEngine {
       await this.save();
       if (this.off) { this.off = false; this.pid = undefined; this.next(); }
       if (b.version !== this.ready) await this.loadFeed();
+      if (b.cmd_seq !== undefined) this.cmdSeq = String(b.cmd_seq);
+      await this.run(b.commands, token);
     } catch (e) { await this.refused(e, token); }
   }
   // what the ERP's refusal means for the TV. Anything else (no internet, the server busy) changes nothing: it goes on playing.
@@ -265,6 +314,7 @@ export class TvEngine {
   private async unlinked() {
     for (const k of ['beat', 'poll', 'slot', 'item']) this.drop(k);
     this.uris.clear(); this.bad.clear(); this.ready = null; this.waiting = null;
+    this.problem = ''; this.want = { ready: 0, total: 0 }; this.cmdSeq = null; this.todo = [];
     this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset };
     await this.d.store.clear().catch(() => {});
     await this.d.files.tidy([]).catch(() => {});
@@ -284,46 +334,108 @@ export class TvEngine {
         if (this.stopped || this.s.token !== token) return;
         const feed = checkFeed(f);
         if (feed && feed.version !== this.ready) await this.adopt(feed, false);
+        if (f.cmd_seq !== undefined) this.cmdSeq = String(f.cmd_seq);
+        await this.run(f.commands, token);
       } catch (e) { await this.refused(e, token); }
       return;
     }
     try {
-      const v = (await this.d.net.text(fresh(this.s.versionUrl, this.d.now()))).trim();
+      // the file holds the content's version and, after it, a number that moves when marketing asks this TV to do something
+      const [v, seq] = (await this.d.net.text(fresh(this.s.versionUrl, this.d.now()))).trim().split(/\s+/);
       if (this.stopped || this.s.token !== token) return;
       if (v && v !== this.ready) await this.loadFeed();
+      // asked to do something: report now (the answer holds the request), but not more than once in ten seconds
+      if (seq && this.cmdSeq !== null && seq !== this.cmdSeq && this.d.now() - this.lastBeat > 10e3 && !this.stopped && this.s.token === token) await this.beat();
     } catch (e) {
       // the address stopped working (the TV was unlinked, or the link ran out): ask the ERP, but not more than once a minute
       if (e instanceof TvError && !e.offline && this.d.now() - this.lastBeat > 55e3) await this.beat();
     }
   }
-  private async loadFeed() {
+  // Says whether the content, with all its files, is on the TV afterwards.
+  private async loadFeed(again = false): Promise<boolean> {
     const token = this.s.token;
-    if (!token) return;
+    if (!token) return false;
     let raw: unknown = null;
+    let asked: TvCommand[] | undefined;
     try {
       if (this.s.feedUrl) raw = await this.d.net.json(fresh(this.s.feedUrl, this.d.now()));
     } catch { raw = null; }
     try {
-      if (!checkFeed(raw)) raw = await this.d.net.feed(token, { playing: this.playingLabel(), version: this.version });
-    } catch (e) { return this.refused(e, token); }
-    if (this.stopped || this.s.token !== token) return;
+      if (!checkFeed(raw)) {
+        const f = await this.d.net.feed(token, { playing: this.playingLabel(), version: this.version });
+        raw = f; asked = f.commands;   // the ERP's own answer hands requests over too
+      }
+    } catch (e) { await this.refused(e, token); return false; }
+    if (this.stopped || this.s.token !== token) return false;
     const feed = checkFeed(raw);
-    if (feed && feed.version !== this.ready) await this.adopt(feed, false);
+    const ok = !!feed && (again || feed.version !== this.ready ? await this.adopt(feed, false, again) : true);
+    await this.run(asked, token);
+    return ok;
+  }
+
+  // ── what marketing asked this TV to do ──
+  private async run(cmds: TvCommand[] | undefined, token: string) {
+    if (this.stopped || this.s.token !== token) return;
+    if (Array.isArray(cmds)) for (const c of cmds) if (!this.todo.some((x) => x.id === c.id)) this.todo.push(c);
+    if (this.doing) return;             // the ones just added are done after the one that is being done
+    this.doing = true;
+    let restart = false;
+    try {
+      while (this.todo.length) {
+        // starting the player again comes last: it would take the other requests with it
+        const at = this.todo.findIndex((c) => c.kind !== 'RESTART');
+        const [c] = this.todo.splice(Math.max(0, at), 1);
+        let ok = true; let note = ''; let shot: string | undefined;
+        try {
+          if (c.kind === 'SYNC') ok = await this.again(false);
+          else if (c.kind === 'CLEAR') ok = await this.again(true);
+          else if (c.kind === 'SHOT' && this.d.shot) shot = await this.d.shot();
+          else if (c.kind !== 'RESTART' || !this.d.restart) { ok = false; note = 'NOT_SUPPORTED'; }
+          if (!ok && !note) note = 'ERROR';
+        } catch { ok = false; note = 'ERROR'; }
+        if (this.stopped || this.s.token !== token) return;
+        // the answer goes out before the player starts again, or it would never be given
+        await this.d.net.done(token, c.id, { ok, ...(note ? { note } : {}), ...(shot ? { shot } : {}) }).catch(() => {});
+        if (this.stopped || this.s.token !== token) return;
+        if (ok && c.kind === 'RESTART') restart = true;
+      }
+      if (restart) this.d.restart?.();
+    } finally { this.doing = false; }
+  }
+  // Reads the content again and checks every file on the TV; with `clear` the kept files are deleted first and all come again.
+  // Says whether everything is on the TV afterwards.
+  private async again(clear: boolean): Promise<boolean> {
+    await this.getting?.catch(() => false); // files are coming: let that end first
+    if (clear) {
+      this.drop('item');
+      this.uris.clear(); this.bad.clear(); this.ready = null; this.showing = null; this.pid = undefined;
+      await this.d.files.tidy([]);
+      this.show({ kind: 'idle', why: 'loading', screen: this.s.feed?.screen ?? null, done: 0, total: 0 });
+    }
+    return this.loadFeed(true);
   }
 
   // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
-  private async adopt(feed: TvFeed, saved: boolean): Promise<void> {
-    if (this.preparing) { this.waiting = feed; return; } // one set at a time; the newest one waits
+  // Says whether the feed is what the TV has now.
+  private adopt(feed: TvFeed, saved: boolean, recheck = false): Promise<boolean> {
+    if (this.preparing) { this.waiting = feed; return recheck && this.getting ? this.getting : Promise.resolve(false); } // one set at a time; the newest one waits
     this.preparing = true;
+    this.getting = this.prepare(feed, saved, recheck);
+    return this.getting;
+  }
+  private async prepare(feed: TvFeed, saved: boolean, recheck: boolean): Promise<boolean> {
     const token = this.s.token;
+    let ok = false;
     try {
       const all = Object.values(feed.media);
       const missing: TvMedia[] = [];
       const uris = new Map<string, string>();
       for (const m of all) {
-        const uri = this.uris.get(m.key) ?? await this.d.files.have(m).catch(() => null);
+        // asked to check again: the TV's memory of a file is not enough, the file itself is looked at
+        const uri = (recheck ? null : this.uris.get(m.key)) ?? await this.d.files.have(m).catch(() => null);
         if (uri) uris.set(m.key, uri); else missing.push(m);
       }
+      this.want = { ready: all.length - missing.length, total: all.length };
       if (missing.length && token) {
         const quiet = this.view.kind === 'playing';
         const progress = (done: number) => { if (!quiet && !this.off) this.show({ kind: 'idle', why: 'loading', screen: feed.screen, done, total: missing.length }); };
@@ -335,27 +447,32 @@ export class TvEngine {
           const urls = links.links[m.key];
           if (!urls || urls.length !== m.parts) throw new TvError(404, 'The file is not offered');
           uris.set(m.key, await this.d.files.fetch(m, urls, token));
-          if (this.stopped || this.s.token !== token) return;
+          if (this.stopped || this.s.token !== token) return false;
+          this.want.ready += 1;
           progress(i + 1);
         }
-      } else if (missing.length) return;
-      if (this.stopped || this.s.token !== token) return;
+      } else if (missing.length) return false;
+      if (this.stopped || this.s.token !== token) return false;
       const changed = this.ready !== feed.version || this.pid === undefined;
       if (this.ready !== feed.version) this.bad.clear();
+      this.problem = [...this.bad.values()].some((n) => n > 1) ? 'CANNOT_SHOW' : '';
       this.s.feed = feed; this.ready = feed.version;
       for (const [k, u] of uris) this.uris.set(k, u);
       for (const k of [...this.uris.keys()]) if (!uris.has(k)) this.uris.delete(k);
       if (!saved) await this.save();
       if (changed || this.view.kind !== 'playing') { this.pid = undefined; if (!this.off) this.next(); }
       if (!saved) this.d.files.tidy(all).catch(() => {});
+      ok = true;
     } catch (e) {
       // a file did not arrive: keep playing what there is, and try again at the next look
+      this.problem = problemOf(e) || this.problem;
       if (e instanceof TvError && token) await this.refused(e, token);
     } finally {
       this.preparing = false;
       const w = this.waiting; this.waiting = null;
-      if (w && !this.stopped && this.s.token === token && w.version !== this.ready) await this.adopt(w, false);
+      if (w && !this.stopped && this.s.token === token && w.version !== this.ready) ok = await this.adopt(w, false);
     }
+    return ok;
   }
 
   // ── playing ──
@@ -399,6 +516,7 @@ export class TvEngine {
     const m = this.view.media;
     const times = (this.bad.get(m.key) ?? 0) + 1;
     this.bad.set(m.key, times);
+    if (times > 1) this.problem = 'CANNOT_SHOW';
     this.uris.delete(m.key);
     this.showing = null;
     this.at('item', 1e3, () => this.next());

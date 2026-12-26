@@ -2,7 +2,7 @@
 // A file comes in parts of 3 MB (as the ERP stores it); each part is checked against its fingerprint before it is kept.
 import { Directory, File, Paths } from 'expo-file-system';
 import { API_URL } from './api';
-import { TvError, fileName, type TvFiles, type TvMedia } from './tv-core';
+import { TvError, downloadError, fileName, type TvFiles, type TvMedia } from './tv-core';
 
 function folder(): Directory {
   const d = new Directory(Paths.document, 'tv');
@@ -16,9 +16,9 @@ async function part(dir: Directory, m: TvMedia, n: number, url: string, token: s
   const own = url.startsWith('/'); // a link into the ERP itself needs the TV's key; a signed storage link must not get it
   try {
     await File.downloadFileAsync(own ? API_URL + url : url, into, { headers: own ? { Authorization: `Bearer ${token}` } : undefined, idempotent: true });
-  } catch {
+  } catch (e) {
     gone(into);
-    throw new TvError(0, 'The file could not be downloaded');
+    throw downloadError(e);
   }
   const sum = m.sums?.[n];
   if (sum && (await into.digest('SHA-256')).toLowerCase() !== sum.toLowerCase()) {
@@ -28,6 +28,7 @@ async function part(dir: Directory, m: TvMedia, n: number, url: string, token: s
 }
 
 export const tvFiles: TvFiles = {
+  freeMb() { const b = Paths.availableDiskSpace; return b > 0 ? Math.floor(b / 1048576) : null; },
   async have(m) {
     const f = new File(folder(), fileName(m));
     return f.exists && f.size === m.size ? f.uri : null;
