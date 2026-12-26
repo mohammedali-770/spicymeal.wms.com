@@ -195,4 +195,4 @@ async function unmatch(db, user, body, s = A.fromEnv()) {
   return { ok: true };
 }
 
-module.exports = { overview, saveSettings, pull, importMenu, match, unmatch, normalizeName, suggest, KINDS };
+module.exports = { overview, saveSettings, pull, importMenu, match, unmatch, normalizeName, pairScore, suggest, KINDS };

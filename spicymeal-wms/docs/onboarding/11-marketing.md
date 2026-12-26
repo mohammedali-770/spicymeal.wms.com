@@ -31,7 +31,7 @@ You prepare WhatsApp campaign files one level at a time, record when each was se
 | **Customers & Campaigns** | One profile per customer mobile number, built from LazyWait orders, and WhatsApp campaigns cut into levels. |
 | **Marketing** | The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram. |
 | **Customer Inbox** | Customers' chats, comments and reviews from Instagram, Google Maps and WhatsApp in one list. The AI prepares the simple answers, and a person answers the rest. |
-| **Menu Screens** | The TV screens in each branch: what each one plays, its playlists and time slots, and its login. |
+| **Menu Screens** | The TV screens in each branch: what each one plays and when, campaigns, urgent messages, whether each TV is working, and a log of what was shown. |
 | **Email** | Your work mailbox inside the system: read, reply and forward, with the AI summary of long emails. |
 | **Messages & requests** | Your conversations. A request stays open until it is marked done; a message just tells or asks. |
 | **Calendar** | Your entries, entries shared with you, company dates, and requests with a due date. |
@@ -42,6 +42,7 @@ You prepare WhatsApp campaign files one level at a time, record when each was se
 1. Open **Customers & Campaigns** and the **Campaigns** tab.
 2. **Instagram** holds the post plan and the comments waiting for a reply.
 3. Get the file of the level marked **Up next**, send it from LazyWait named with the level's code, then measure it after 14 days.
+4. Look at **Menu Screens**: a screen that is offline or needs a look is shown there, and you get a notification.
 
 ### Good to know
 
@@ -84,7 +85,7 @@ You prepare WhatsApp campaign files one level at a time, record when each was se
 | **العملاء والحملات** | ملف لكل رقم جوال عميل، مبني من طلبات ليزي ويت، وحملات واتساب مقسّمة إلى مستويات. |
 | **التسويق** | خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام. |
 | **رسائل العملاء** | محادثات العملاء وتعليقاتهم وتقييماتهم من إنستغرام وخرائط جوجل وواتساب في قائمة واحدة. يُعد الذكاء الاصطناعي الردود البسيطة، ويرد الموظف على الباقي. |
-| **شاشات القائمة** | شاشات التلفزيون في كل فرع: ما تعرضه كل شاشة، وقوائم التشغيل والأوقات، وحسابها. |
+| **شاشات القائمة** | شاشات التلفاز في كل فرع: ما تعرضه كل شاشة ومتى، والحملات والرسائل العاجلة، وهل يعمل كل تلفاز، وسجل ما عُرض. |
 | **البريد الإلكتروني** | بريدك الوظيفي داخل النظام: اقرأ وردّ وأعد التوجيه، مع ملخص الذكاء الاصطناعي للرسائل الطويلة. |
 | **الرسائل والطلبات** | محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط. |
 | **التقويم** | إدخالاتك، وما يُشارَك معك، ومواعيد الشركة، والطلبات التي لها موعد. |
@@ -95,6 +96,7 @@ You prepare WhatsApp campaign files one level at a time, record when each was se
 1. افتح **العملاء والحملات** ثم تبويب **الحملات**.
 2. في **إنستغرام** خطة المنشورات والتعليقات التي تنتظر الرد.
 3. نزّل ملف المستوى المعلَّم **التالي**، وأرسله من ليزي ويت باسم يحمل رمز المستوى، ثم قِس نتيجته بعد 14 يومًا.
+4. انظر إلى **شاشات القائمة**: الشاشة غير المتصلة أو التي تحتاج نظرة تظهر هناك، ويصلك إشعار.
 
 ### معلومات مهمة
 

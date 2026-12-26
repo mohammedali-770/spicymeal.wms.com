@@ -58,8 +58,9 @@ function payables(db, user) {
       amount_h: withVat(j.cost_h, bp), estimated: true, stage: j.matched_at ? 'CHECKED' : !j.invoice_no ? 'NEEDS_DETAILS' : 'TO_CHECK' });
   }
   // still owed from before the books started: the amount is known, VAT included
-  for (const o of require('./supplierload').openInvoices(db).filter((x) => x.state === 'MATCHED')) {
-    rows.push({ kind: 'OPENING', ref: o.invoice_no, href: `supplier-accounts/${o.supplier_id}`, supplier_id: o.supplier_id, supplier_name: o.supplier_name, date: o.invoice_date, due_date: o.due_date, amount_h: o.amount_h, estimated: false, stage: 'CHECKED' });
+  const SPL = require('./supplierload');
+  for (const o of SPL.openInvoices(db).filter((x) => SPL.STILL_OPEN.includes(x.state))) {
+    rows.push({ kind: 'OPENING', ref: o.invoice_no, href: `supplier-accounts/${o.supplier_id}`, supplier_id: o.supplier_id, supplier_name: o.supplier_name, date: o.invoice_date, due_date: o.due_date, amount_h: o.left_h, estimated: false, stage: 'CHECKED' });
   }
   // equipment bought on credit (its amount has its VAT already), and goods returned, which come off what we pay
   for (const a of OW.openAssets(db)) {

@@ -33,6 +33,7 @@ You order from the warehouse and the factory, receive deliveries, and keep track
 | **Receiving** | Deliveries on their way to your branch, and the ones you received recently. |
 | **My Orders** | All your branch’s orders, with requested, accepted and received quantities. |
 | **Stock & Waste** | Count your branch’s stock, record waste, move stock between branches, and see what was used. |
+| **Menu Screens** | The TV screens in your branch: what each one plays, and whether it is on. To look at only. |
 | **Maintenance** | Report anything that needs repair at your place or on your vehicle, and follow it until it is fixed. |
 | **Email** | Your work mailbox inside the system: read, reply and forward, with the AI summary of long emails. |
 | **Messages & requests** | Your conversations. A request stays open until it is marked done; a message just tells or asks. |
@@ -91,6 +92,7 @@ You order from the warehouse and the factory, receive deliveries, and keep track
 | **الاستلام** | التوريدات التي في طريقها إلى فرعك، وما استلمته مؤخرًا. |
 | **طلباتي** | كل طلبات فرعك، مع الكميات المطلوبة والمقبولة والمستلمة. |
 | **المخزون والهدر** | اجرد مخزون فرعك، وسجّل الهدر، وانقل المخزون بين الفروع، واعرف ما استُهلك. |
+| **شاشات القائمة** | شاشات التلفاز في فرعك: ما تعرضه كل شاشة، وهل تعمل. للاطلاع فقط. |
 | **الصيانة** | أبلغ عن أي شيء يحتاج إلى إصلاح في موقعك أو في مركبتك، وتابعه حتى يُصلح. |
 | **البريد الإلكتروني** | بريدك الوظيفي داخل النظام: اقرأ وردّ وأعد التوجيه، مع ملخص الذكاء الاصطناعي للرسائل الطويلة. |
 | **الرسائل والطلبات** | محادثاتك. الطلب يبقى مفتوحًا حتى يُعلَّم كمنجَز، أما الرسالة فللإخبار أو السؤال فقط. |

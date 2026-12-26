@@ -6,6 +6,7 @@
 
 const S = require('./services');
 const DT = require('./daytags');
+const LK = require('./links');
 const { AppError, bad, notFound, now } = S;
 
 const ADM = 'ADMIN', MKT = 'MARKETING';
@@ -142,7 +143,7 @@ function offerCheck(db, user, oid) {
   const bName = new Map(all.map((b) => [b.lw_id, b]));
   const dayTags = runs.slice(0, 30).map((r) => ({ ...r, name_en: r.branch ? bName.get(r.branch)?.name_en || null : null, name_ar: r.branch ? bName.get(r.branch)?.name_ar || null : null }));
   return { offer: o, days: planned, days_in: started ? n : 0, last_day: last, before, during: { from: o.start_day, to: until }, after, after_ready: afterReady, during_complete: duringComplete,
-    all_branches: !chosen, total: offer, others, lift, branches: rows, day_tags: dayTags };
+    all_branches: !chosen, total: offer, others, lift, branches: rows, day_tags: dayTags, links: LK.ofOffer(db, o) };
 }
 
 /* ---------- Phone orders (call centre) ---------- */

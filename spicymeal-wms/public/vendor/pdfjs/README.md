@@ -1,5 +1,9 @@
-# pdf.js (Mozilla), Apache 2.0
+# pdf.js (Mozilla), version 5.4.296, Apache-2.0
 
-Used by the Signatures screen (public/esign.js) to draw the pages of an uploaded PDF so a signature can be placed on them.
-Files copied unchanged from the `pdfjs-dist` package (`legacy/build/` and `standard_fonts/`). The version is in the first line of `pdf.min.mjs`.
-To update: `npm pack pdfjs-dist@latest`, copy the same files here, and open a PDF on the Signatures screen to check.
+Copied unchanged from the npm package `pdfjs-dist` (`legacy/build`, `standard_fonts`, and the plain JavaScript JPEG 2000 reader from `wasm`).
+Used only by `public/menuslides.js`, which turns the pages of a PDF into pictures for the branch TV screens. It is loaded
+when someone picks a PDF, not with the page. No wasm file is kept here because the site's security rules do not allow wasm.
+
+To update: `npm pack pdfjs-dist@<version>`, copy the same files, change the version above, and try a PDF at Menu Screens.
+
+Also used by the Signatures screen (`public/esign.js`), which draws the pages of an uploaded PDF so a signature can be placed on them.

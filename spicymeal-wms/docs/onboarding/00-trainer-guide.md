@@ -10,7 +10,7 @@ help text the system shows when someone presses **?**, so they match the screens
 | **The address of the system** | Every guide has a blank for it. | Fill in the live address once, in every guide, before you send them. |
 | **The data accounts need** | Payment requests, bank matching and the books only work once suppliers, bank accounts and opening balances are in. | Do section 4 before the first accountant session. |
 | **Employee logins are per person** | All other logins are per job and place. The Employee login is personal and needs the person's own phone, approved once by HR. | Decide whether to start employee self-service with HR, or later. |
-| **Menu screens** | Each branch TV has its own login (`screen-<branch>-<n>`), made by marketing, that only plays the menu. | No training needed. Marketing sets them up from Menu Screens. |
+| **Menu screens** | Each branch TV runs the First Taste Co app in TV mode and is linked to its screen with a code. A TV without the app can sign in with its screen's login (`screen-<branch>-<n>`) in the browser. | No training needed. Marketing sets them up from Menu Screens. |
 
 ## 2. Who creates which login
 
@@ -20,7 +20,7 @@ help text the system shows when someone presses **?**, so they match the screens
 | Driver | Warehouse Manager | **Drivers → Add driver** (with a login). Switching a driver off also switches off their login. |
 | Technician (more of them) | Maintenance Supervisor | **Technicians** |
 | Employee (self-service) | HR Manager | From the person's file in **Employees** |
-| Menu screen (TV) | Marketing | **Menu Screens → Add screens** |
+| Menu screen (TV) | Marketing | **Menu Screens → Add screens**, then **Link a TV** |
 | Forgotten or locked password | Administrator | **Users → reset password**. A reset also unlocks a blocked login. |
 
 Every new login must choose its own password at the first sign-in. Hand temporary passwords over in person, never in a group chat.
@@ -91,7 +91,7 @@ Do this with every person, on their own phone or computer:
 | **Maintenance Supervisor** | 45 min | Overview, Jobs, Schedules, Licenses & Documents, Vehicles & Equipment, Asset labels, Technicians, Costs | Assign a new job with a due date. Check & close one, send one back. Enter a cost and invoice number. Print a sheet of QR labels and scan one with a phone. | Empty the "new" tile each morning and close finished jobs. |
 | **Technician** | 15 min, on their phone | My Jobs | Start a job, add a note (or a voice note), mark it done with what was done. | Work through their list and report each job. |
 | **GR Officer** | 30 min | Government Relations (the expiry board), GR Tasks, Government Fees | Start a task from an expiring paper, mark it waiting for the government, record a fee with its SADAD number, finish a licence task with the new expiry date. | Keep the board free of red and record every fee. |
-| **Marketing** | 45 min | Customers & Campaigns → Campaigns, Marketing (Instagram plan), Customer Inbox, Menu Screens | Download the file of the level marked **Up next** and record the send. Answer one customer in the inbox. Add a screen for a branch and set its playlist. | Run one campaign level and keep the inbox empty. Knows contact files are private and must be deleted after sending. |
+| **Marketing** | 45 min | Customers & Campaigns → Campaigns, Marketing (Instagram plan), Customer Inbox, Menu Screens | Download the file of the level marked **Up next** and record the send. Answer one customer in the inbox. Add a screen for a branch, set its playlist and link its TV with the code. | Run one campaign level and keep the inbox empty. Knows contact files are private and must be deleted after sending. |
 | **HR Manager** | 90 min | HR Overview, Attendance today, Requests, Employees, Clock-in Phones, Attendance Months, Payroll, Employee Documents, Workplaces | Approve a phone, approve a leave request, open a file and add a document, give one person an employee login. Walk through the payroll steps on the demo. | Clear requests and phones daily and know the month-end payroll steps. |
 | **Employee** | 10 min each, on their phone at the workplace | Clock In & Out, My Attendance, My Leave, My Payslips, My Requests | Clock in with the selfie (after HR approves the phone). Ask for a fix for a day. | Clock in and out alone. |
 

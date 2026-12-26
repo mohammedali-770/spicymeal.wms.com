@@ -4,8 +4,8 @@
 import type { NativeRoute } from './orders-core';
 
 export const SI_ROLES = ['CFO', 'ADMIN'];
-export type SiTab = 'overview' | 'sales' | 'branches' | 'products' | 'discounts' | 'losses' | 'delivery' | 'customers' | 'orders' | 'payments' | 'alerts' | 'quality';
-export const SI_TABS: [SiTab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['discounts', 'Discounts'],
+export type SiTab = 'overview' | 'sales' | 'branches' | 'products' | 'menu_profit' | 'discounts' | 'losses' | 'delivery' | 'customers' | 'orders' | 'payments' | 'alerts' | 'quality';
+export const SI_TABS: [SiTab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['menu_profit', 'Menu profit'], ['discounts', 'Discounts'],
   ['losses', 'Losses'], ['delivery', 'Delivery'], ['customers', 'Customers'], ['orders', 'Orders'], ['payments', 'Payments'], ['alerts', 'Alerts'], ['quality', 'Data quality']];
 export const SI_PRESETS: [string, string][] = [['p_last_day', 'Last complete day'], ['p_7', 'Last 7 days'], ['p_30', 'Last 30 days'], ['p_mtd', 'Month to date'],
   ['p_last_month', 'Last month'], ['p_90', 'Last 90 days'], ['p_ytd', 'Year to date'], ['p_12m', 'Last 12 months'], ['p_all', 'All history'], ['p_custom', 'Custom dates']];
@@ -194,3 +194,24 @@ export function siCsv(cols: CsvCol[], rows: SiRow[], tr: (p: string) => string =
   return '\uFEFF' + [cols.map(([h]) => cell(tr(h))).join(','), ...rows.map((r) => cols.map(([, f]) => cell(f(r))).join(','))].join('\r\n');
 }
 export const fileStem = (name: string, p?: { from: string; to: string } | null) => `${name}${p ? `_${p.from}_${p.to}` : ''}`.replace(/[^A-Za-z0-9_.-]+/g, '_');
+
+// ── Menu profit ──
+export type MpGroup = 'BOTH' | 'PROFITABLE' | 'POPULAR' | 'NEITHER';
+interface MpItem extends SiRow { menu_item_id: string | null; size_key: string | null; name: string | null; name_ar: string | null; size: string | null; category_en: string | null; category_ar: string | null; portions: number; sales_h: number }
+export interface MpRow extends MpItem { group: MpGroup | null; cost_h: number; commission_h: number | null; profit_h: number; unit_price_h: number; unit_cost_h: number; unit_commission_h: number | null; unit_profit_h: number; cost_share: number | null; margin: number | null }
+export interface MpLeft extends MpItem { reason: 'NO_RECIPE' | 'NO_COST' | 'NOT_ON_MENU'; uncosted: { item_code: string; item_name: string; item_name_ar: string | null }[] }
+export interface MenuProfit {
+  period: SiPeriod; coverage: { paid: number; with_items: number }; all_sales_h: number; sales_share: number | null;
+  total: { items: number; portions: number; sales_h: number; cost_h: number; commission_h: number | null; profit_h: number; cost_share: number | null; margin: number | null };
+  groups: { group: MpGroup; items: number; profit_h: number }[];
+  commission: { rate: number | null; from: 'INVOICES' | 'DEAL' | null; month_from: string | null; month_to: string | null };
+  rows: MpRow[]; left: MpLeft[];
+}
+/** The four groups in the map's order: key, name, what to do. */
+export const MP_GROUPS: [MpGroup, string, string][] = [
+  ['BOTH', 'Popular and profitable', 'Keep it as it is, and never run out of it.'],
+  ['PROFITABLE', 'Profitable, sells little', 'Show it more: photos, offers, a better place on the menu.'],
+  ['POPULAR', 'Popular, low profit', 'Raise the price a little, or lower what its ingredients cost.'],
+  ['NEITHER', 'Sells little, low profit', 'Change it, or take it off the menu.']];
+export const MP_LEFT = { NO_RECIPE: 'No recipe', NO_COST: 'A stock item has no cost price', NOT_ON_MENU: 'Not found on the till’s menu' };
+export const mpName = (x: { name: string | null; name_ar: string | null; size: string | null }, lang: string) => ((lang === 'ar' && x.name_ar) || x.name || '—') + (x.size ? ` (${x.size})` : '');

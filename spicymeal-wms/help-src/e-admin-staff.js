@@ -43,10 +43,12 @@ H('users', 'ADMIN', {
     ['Give the person the username and temporary password shown; they choose their own at first sign-in.', 'سلّم الشخص اسم المستخدم وكلمة المرور المؤقتة؛ وسيختار كلمة مروره عند أول دخول.'],
     ['Press **Edit** to change the name, or set **Can sign in** to No to switch the login off.', 'اضغط **تعديل** لتغيير الاسم، أو اجعل **يستطيع الدخول** «لا» لإيقاف الحساب.'],
     ['For an active user, press **Reset password** to give a new temporary password; the person is signed out everywhere.', 'للمستخدم النشط اضغط **إعادة تعيين كلمة المرور** لإعطائه كلمة مرور مؤقتة جديدة؛ ويُسجَّل خروجه من كل الأجهزة.'],
+    ['Press **View as** to see the ERP with that user’s applications and screens. A bar at the top shows whom you view; press **Stop viewing** in it to return to your own screens.', 'اضغط **العرض كما يراه** لترى النظام بتطبيقات وشاشات ذلك المستخدم. يظهر شريط في الأعلى باسم من تعرض النظام كما يراه؛ اضغط فيه **إيقاف العرض** للعودة إلى شاشاتك.'],
   ],
   tips: [
+    ['While you view as another user nothing can be changed. Email, pay and personal files stay closed, and messages, notifications and the calendar stay your own. The change log records when you start and stop.', 'أثناء العرض كمستخدم آخر لا يمكن تغيير أي شيء. يبقى البريد والرواتب والملفات الشخصية مغلقة، وتبقى الرسائل والإشعارات والتقويم خاصة بك. ويُحفظ وقت البدء والتوقف في سجل التغييرات.'],
     ['Users are never deleted, only switched off. You cannot switch off your own login, and one administrator must stay active.', 'لا يُحذف المستخدمون أبدًا، بل يُوقَفون. لا يمكنك إيقاف حسابك، ويجب أن يبقى مدير نظام واحد نشطًا على الأقل.'],
-    ['Administrators sign in with a password and a 6-digit code from an authenticator app. If an administrator loses their phone, press **Reset authenticator** on their row: they scan a new QR code at their next sign-in. You cannot reset your own.', 'يدخل المسؤولون بكلمة مرور ورمز من 6 أرقام من تطبيق المصادقة. إذا فقد مسؤول هاتفه، اضغط **إعادة تعيين تطبيق المصادقة** في صفه: يمسح رمز QR جديدًا عند الدخول التالي. لا يمكنك إعادة تعيين حسابك.'],
+    ['Administrators, the CFO, HR and accountants sign in with a password and a 6-digit code from an authenticator app. If one of them loses their phone, press **Reset authenticator** on their row: they scan a new QR code at their next sign-in. You cannot reset your own.', 'يدخل المسؤولون والمدير المالي والموارد البشرية والمحاسبون بكلمة مرور ورمز من 6 أرقام من تطبيق المصادقة. إذا فقد أحدهم هاتفه، اضغط **إعادة تعيين تطبيق المصادقة** في صفه: يمسح رمز QR جديدًا عند الدخول التالي. لا يمكنك إعادة تعيين حسابك.'],
     ['The temporary password shows only once; a reset also unlocks a locked username.', 'تظهر كلمة المرور المؤقتة مرة واحدة فقط، وإعادة التعيين تفك أيضًا قفل اسم المستخدم.'],
     ['The role and branch cannot be changed later. Drivers are added by the warehouse manager, technicians by the maintenance supervisor.', 'لا يمكن تغيير الدور أو الفرع لاحقًا. يضيف مدير المستودع السائقين، ويضيف مشرف الصيانة الفنيين.'],
   ],
@@ -108,12 +110,14 @@ H('settings', 'ADMIN', {
     ['In **Order cut-off**, set the time and **On which day** (no time means no cut-off), then **Save settings**.', 'في **موعد إغلاق الطلبات** حدّد الوقت و**في أي يوم** (بلا وقت يعني بلا إغلاق)، ثم **حفظ الإعدادات**.', '#sf'],
     ['In **Purchase orders**, set your approval amount, delivery days and days of stock, then **Save purchasing settings**.', 'في **أوامر الشراء** حدّد مبلغ موافقتك وأيام التوريد وأيام المخزون، ثم **حفظ إعدادات الشراء**.', '#pf2'],
     ['In **Payments to suppliers**, set the amount above which you also approve (empty switches it off), then **Save payment settings**.', 'في **المدفوعات للموردين** حدّد المبلغ الذي تعتمد فوقه أيضًا (الفارغ يوقف ذلك)، ثم **حفظ إعدادات المدفوعات**.', '#pf3'],
+    ['In **Recurring payments**, under **When a payment stays unpaid**, set the hours before the e-mail and before the escalation, choose the shared mailbox that sends, and type the system address for the links, then **Save**.', 'في **المدفوعات المتكررة** تحت **عندما تبقى دفعة دون سداد** حدّد الساعات قبل البريد الإلكتروني وقبل التصعيد، واختر صندوق البريد المشترك الذي يرسل، واكتب عنوان النظام للروابط، ثم **حفظ**.', '[name=email_hours]'],
     ['In **Recurring payments**, set the days ahead, the week start and the reminders, then **Save**.', 'في **المدفوعات المتكررة** حدّد الأيام مسبقًا وبداية الأسبوع والتذكيرات، ثم **حفظ**.', '#pf4'],
     ['Use the **Cost Centers** and **Expense Categories** links to open those lists.', 'استخدم رابطي **مراكز التكلفة** و**فئات المصروفات** لفتح هاتين القائمتين.'],
   ],
   tips: [
     ['Each box saves on its own; what you typed in the others is kept.', 'كل مربع يُحفظ وحده، ويبقى ما كتبته في المربعات الأخرى.'],
     ['After the cut-off, branches cannot send or change that day\'s order; the warehouse can still adjust accepted quantities.', 'بعد موعد الإغلاق لا تستطيع الفروع إرسال طلب ذلك اليوم أو تعديله، ويبقى بإمكان المستودع تعديل الكميات المقبولة.'],
+    ['A due payment that stays unpaid, or a payment request the CFO has not answered, is shown in the system at once, e-mailed after 24 hours and sent up to you and the General Manager after 48 hours. People enter their e-mail address under My notifications.', 'الدفعة المستحقة التي تبقى دون سداد، أو طلب الدفع الذي لم يرد عليه المدير المالي، يظهر في النظام فورًا، ويُرسل بالبريد بعد 24 ساعة، ويُرفع إليك وإلى المدير العام بعد 48 ساعة. يُدخل كل شخص بريده الإلكتروني في «إشعاراتي».'],
     ['The CFO approves every supplier payment first; you approve only those above your amount.', 'يعتمد المدير المالي كل دفعة للموردين أولًا، وأنت تعتمد فقط ما يتجاوز مبلغك.'],
   ],
 });

@@ -3,6 +3,7 @@
 // which waits for each answer before the app goes on (so the app's code can stay synchronous).
 const { workerData, parentPort } = require('node:worker_threads');
 const pg = require('pg');
+const { connectWith } = require('./pgtls');
 
 // numbers come back as numbers (as SQLite gives them), true/false as 1/0
 pg.types.setTypeParser(20, Number);                       // bigint
@@ -15,16 +16,15 @@ let client = null, schema = null;
 let inTx = false; // between BEGIN and COMMIT/ROLLBACK
 
 
-function sslFor(url) {
-  if (/sslmode=disable/.test(url) || /@(localhost|127\.0\.0\.1)[:/]/.test(url) || /host=\/|@\/|%2F/.test(url)) return false;
-  return { rejectUnauthorized: false }; // Supabase serves its own certificate; the connection is still encrypted
-}
 
 async function connect() {
   const url = workerData.url;
-  const c = new pg.Client({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), ssl: sslFor(url), application_name: 'spicymeal-wms' });
-  c.on('error', () => { if (client === c) client = null; }); // a dropped connection is opened again on the next query (never in the middle of a transaction, see handle)
-  await c.connect();
+  const c = await connectWith(url, async (ssl) => {
+    const x = new pg.Client({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), ssl, application_name: 'spicymeal-wms' });
+    x.on('error', () => { if (client === x) client = null; }); // a dropped connection is opened again on the next query (never in the middle of a transaction, see handle)
+    await x.connect();
+    return x;
+  });
   if (schema) await c.query(`SET search_path TO ${schema}, public`);
   client = c;
 }

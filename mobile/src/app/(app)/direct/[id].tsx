@@ -60,7 +60,8 @@ export default function DirectSale() {
             {d.can.decide ? <Button small kind="plain" icon="close-outline" label={t('Reject price')} onPress={reject} /> : null}
             {d.can.invoice ? <Button small icon="document-text-outline" label={t('Issue invoice')} onPress={invoice} /> : null}
             {d.can.reject || d.can.withdraw ? <Button small kind="plain" icon="close-outline" label={t(mgr ? 'Withdraw sale' : 'Turn down')} onPress={stop} /> : null}
-            {mgr && (d.status === 'REJECTED' || d.status === 'CANCELLED') ? <Button small kind="plain" icon="refresh" label={t('Record again')} onPress={() => router.push({ pathname: '/direct/new', params: { from: String(d.id) } })} /> : null}
+            {mgr && d.from_lead_id && (d.status === 'REJECTED' || d.status === 'CANCELLED') ? <Button small kind="plain" icon="document-text-outline" label={t('Open the quote')} onPress={() => router.push({ pathname: '/company/[id]', params: { id: String(d.from_lead_id) } })} />
+              : mgr && (d.status === 'REJECTED' || d.status === 'CANCELLED') ? <Button small kind="plain" icon="refresh" label={t('Record again')} onPress={() => router.push({ pathname: '/direct/new', params: { from: String(d.id) } })} /> : null}
             {!mgr && d.invoice_id ? <Button small kind="plain" icon="document-text-outline" label={t('Open invoice')} onPress={() => router.push({ pathname: '/books/cust-invoice/[id]', params: { id: String(d.invoice_id) } })} /> : null}
           </View>
           <Card title={t('What is sold')} right={<T size="xs" muted>{t('Prices before VAT')}</T>} bodyStyle={{ gap: space.sm }}>

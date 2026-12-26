@@ -375,7 +375,7 @@ H('periods', 'ACCOUNTANT', {
     ['Look at the last 12 months and their **Before closing** warnings, or **All clear**.', 'راجع آخر 12 شهرًا وتنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**.'],
     ['Clear the open items first: orders not accepted or received, and invoices not checked.', 'أنهِ البنود المفتوحة أولًا: الطلبات غير المقبولة أو غير المستلمة، والفواتير غير المُدققة.'],
     ['Press **Close month** and confirm.', 'اضغط **إقفال الشهر** وأكّد.'],
-    ['To fix something in a closed month, press **Reopen** and write the reason.', 'لتصحيح شيء في شهر مُقفل، اضغط **إعادة فتح** واكتب السبب.'],
+    ['To fix something in a closed month, press **Ask to reopen** and write the reason. The CFO approves or refuses.', 'لتصحيح شيء في شهر مُقفل، اضغط **طلب إعادة الفتح** واكتب السبب، ويوافق المدير المالي أو يرفض.'],
   ],
   tips: [
     ['A closed month blocks orders, receipts, counts, production, prices and costs dated in it.', 'الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه.'],
@@ -385,11 +385,12 @@ H('periods', 'ACCOUNTANT', {
 
 H('periods', 'CFO', {
   title: ['Month-End', 'إقفال الشهر'],
-  what: ['See which months are closed and what is still open. Only the accountant closes or reopens a month.', 'اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب وحده يقفل الشهر أو يعيد فتحه.'],
+  what: ['See which months are closed and what is still open. The accountant closes a month; reopening one needs your approval.', 'اطّلع على الأشهر المُقفلة وما زال مفتوحًا. المحاسب يقفل الشهر، وإعادة فتحه تحتاج موافقتك.'],
   steps: [
     ['Look at the last 12 months and whether each is closed.', 'راجع آخر 12 شهرًا وهل كل منها مُقفل.'],
     ['Read the **Before closing** warnings, or **All clear**.', 'اقرأ تنبيهات **قبل الإقفال**، أو **لا يوجد ما يقلق**.'],
     ['Ask the accountant to clear open items before the month is closed.', 'اطلب من المحاسب إنهاء البنود المفتوحة قبل إقفال الشهر.'],
+    ['When the accountant asks to reopen a month, read the reason and press **Reopen the month** or **Refuse** (with a reason).', 'عندما يطلب المحاسب إعادة فتح شهر، اقرأ السبب واضغط **إعادة فتح الشهر** أو **رفض** (مع ذكر السبب).'],
   ],
   tips: [
     ['A closed month blocks orders, receipts, counts, production, prices and costs dated in it.', 'الشهر المُقفل يمنع الطلبات والاستلامات والجرد والإنتاج والأسعار والتكاليف المؤرخة فيه.'],
@@ -455,7 +456,7 @@ H('dashboard', 'CFO ADMIN', {
 
 H('scorecard', 'ACCOUNTANT CFO ADMIN', {
   title: ['Branch Scorecard', 'تقييم الفروع'],
-  what: ['A score for each branch based on waste, delivery differences, stock counts and rejected orders.', 'درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد والطلبات المرفوضة.'],
+  what: ['A score for each branch based on waste, delivery differences, stock counts and stock use.', 'درجة لكل فرع حسب الهدر وفروقات الاستلام والجرد واستهلاك المخزون.'],
   steps: [
     ['Choose **From** and **To**, then press **Show**.', 'اختر **من** و**إلى**، ثم اضغط **عرض**.', '#scf'],
     ['Read the tiles: **Average score**, what branches received and **Branch waste**.', 'اقرأ البطاقات: **متوسط التقييم**، وما استلمته الفروع، و**هدر الفروع**.'],
@@ -463,7 +464,9 @@ H('scorecard', 'ACCOUNTANT CFO ADMIN', {
     ['Press **Excel** or **Print / PDF** to keep a copy.', 'اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بنسخة.'],
   ],
   tips: [
-    ['Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference, no stock count in 30 days and rejected orders.', 'يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة.'],
+    ['Each branch starts at 100. It loses points for waste above 2%, deliveries with a difference and no stock count in 30 days. Rejected orders do not lower the score.', 'يبدأ كل فرع من 100. ويخسر نقاطًا للهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا. والطلبات المرفوضة لا تخفض الدرجة.'],
+    ['A branch also loses up to 15 points when it used more than 10% above what its sales explain, between its stock counts at the start and at the end of the period. **Stock use vs expected** shows the percentage; it shows — until the branch has two counts, a linked till and a menu recipe for at least 90% of the portions sold.', 'ويخسر الفرع أيضًا حتى 15 نقطة إذا زاد استهلاكه أكثر من 10% عما تفسره مبيعاته بين جرد بداية الفترة وجرد نهايتها. ويعرض **الاستهلاك مقارنة بالمتوقع** النسبة، ويظهر — حتى يكون للفرع جردان وجهاز بيع مرتبط ووصفة لـ 90% على الأقل من الحصص المباعة.'],
+    ['A branch also loses 2 points for each customer complaint it was at fault for, 10 at most. Marketing decides the fault when it settles the complaint.', 'يخسر الفرع أيضًا نقطتين عن كل شكوى عميل كان الفرع سببًا فيها، وبحد أقصى 10 نقاط. يحدّد التسويق هل كان الفرع هو السبب عند تسوية الشكوى.'],
     ['Once a checklist has been written, a branch also loses up to 15 points for the checklists it did not finish.', 'بعد كتابة أي قائمة تحقق، يخسر الفرع أيضًا حتى 15 نقطة عن القوائم التي لم يُنهها.'],
   ],
 });
@@ -1160,5 +1163,35 @@ H('supplier-accounts/:id', 'ACCOUNTANT CFO ADMIN', {
   ],
   tips: [
     ['A paid request shows the bank line it was matched to. “Not matched yet” means it is not on an imported bank statement yet.', 'يظهر للطلب المدفوع الحركة البنكية المطابقة له. و«لم تُطابق بعد» تعني أنه لم يظهر في كشف بنكي مستورد بعد.'],
+  ],
+});
+
+H('delivery-drivers', 'CFO', {
+  title: ['Delivery Drivers (LazyWait)', 'سائقو التوصيل (LazyWait)'],
+  what: ['Orders of the restaurants’ own delivery drivers, by branch and by the name typed on the till, and what the drivers earn for them.', 'طلبات سائقي التوصيل التابعين للمطاعم، حسب الفرع وحسب الاسم المكتوب على جهاز البيع، وما يكسبونه عنها.'],
+  steps: [
+    ['**Daily overview** and **Hourly tracking** show one day; **Driver performance** and **Branches and months** show the days you choose.', '**الملخص اليومي** و**المتابعة بالساعة** تعرضان يومًا واحدًا؛ و**أداء السائقين** و**الفروع والأشهر** تعرضان الأيام التي تختارها.'],
+    ['**Driver pay**: choose the month and press **Show**.', '**أجر السائقين**: اختر الشهر واضغط **عرض**.'],
+    ['Under **Names not set up**, say who each name is: **New driver** with the rate for each delivery, **Already on the list** for a second name of the same person, or **Not paid here**.', 'تحت **أسماء غير معرّفة** حدّد صاحب كل اسم: **سائق جديد** مع أجر التوصيلة، أو **موجود في القائمة** لاسم ثانٍ للشخص نفسه، أو **لا يُدفع له هنا**.'],
+    ['Choose the employee if the driver has a salary with us: their driver pay is then added to the salary.', 'اختر الموظف إذا كان للسائق راتب لدينا: يُضاف أجر توصيله عندئذ إلى راتبه.'],
+    ['**Change** changes the rate; **Add or take off** adds or takes an amount for this month, with a reason.', '**تغيير** يعدّل الأجر؛ و**إضافة أو خصم** يضيف مبلغًا لهذا الشهر أو يخصمه مع السبب.'],
+    ['When the month is over, press **Approve**. Employees’ pay goes into the next payroll HR prepares; everyone else’s becomes one due payment.', 'بعد انتهاء الشهر اضغط **موافقة**. يدخل أجر الموظفين في مسير الرواتب القادم الذي تعدّه الموارد البشرية، ويصبح أجر الباقين دفعة مستحقة واحدة.'],
+  ],
+  tips: [
+    ['Approving does not pay anybody: the payroll and the due payment are still approved and paid the usual way.', 'الموافقة لا تدفع لأحد: يُعتمد مسير الرواتب والدفعة المستحقة ويُدفعان بالطريقة المعتادة.'],
+    ['**Open again** works until money is paid or the payroll has left HR.', 'يعمل **إعادة فتح** ما لم يُدفع شيء ولم يخرج مسير الرواتب من الموارد البشرية.'],
+  ],
+});
+
+H('delivery-drivers', 'ADMIN', {
+  title: ['Delivery Drivers (LazyWait)', 'سائقو التوصيل (LazyWait)'],
+  what: ['Orders of the restaurants’ own delivery drivers, by branch and by the name typed on the till, and what the drivers earn for them.', 'طلبات سائقي التوصيل التابعين للمطاعم، حسب الفرع وحسب الاسم المكتوب على جهاز البيع، وما يكسبونه عنها.'],
+  steps: [
+    ['**Daily overview** and **Hourly tracking** show one day; **Driver performance** and **Branches and months** show the days you choose.', '**الملخص اليومي** و**المتابعة بالساعة** تعرضان يومًا واحدًا؛ و**أداء السائقين** و**الفروع والأشهر** تعرضان الأيام التي تختارها.'],
+    ['**Driver pay** shows what each driver earns in a month and whether the CFO has approved it.', '**أجر السائقين** يعرض ما يكسبه كل سائق في الشهر، وهل وافق عليه المدير المالي.'],
+    ['**Data quality** and **Collection** show gaps in the figures; **Bring in a file** adds old days.', '**جودة البيانات** و**التجميع** يعرضان النواقص في الأرقام؛ و**استيراد ملف** يضيف أيامًا قديمة.'],
+  ],
+  tips: [
+    ['Only the CFO sets rates and approves driver pay.', 'المدير المالي وحده يحدد الأجور ويعتمد أجر السائقين.'],
   ],
 });

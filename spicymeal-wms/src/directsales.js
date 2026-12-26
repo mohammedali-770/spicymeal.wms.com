@@ -88,7 +88,8 @@ function options(db, user) {
   };
 }
 
-function createSale(db, user, { customer_id, lines, note, price_reason }) {
+/** agreed: the lines and prices of a quote the customer accepted (companysales.js); the CFO has already agreed its prices. */
+function createSale(db, user, { customer_id, lines, note, price_reason }, { agreed = false } = {}) {
   only(user, [MGR], 'Only the warehouse or factory manager can record a sale');
   const wh = whOf(user), d = today();
   const input = S.arr(lines);
@@ -114,15 +115,15 @@ function createSale(db, user, { customer_id, lines, note, price_reason }) {
     if (!clean.length) throw bad('Add at least one item with a quantity');
     const special = clean.filter((l) => l.price !== l.list), why = text(price_reason, 300);
     if (special.length && !why) throw bad('Say why the price is not the list price: the CFO has to approve it');
-    const status = special.length ? 'PRICE_APPROVAL' : 'READY';
+    const asks = special.length > 0 && !agreed, status = asks ? 'PRICE_APPROVAL' : 'READY';
     const number = AR().nextNumber(db, 'direct_sales', 'DS');
     const sid = Number(db.prepare(`INSERT INTO direct_sales (number, warehouse_id, customer_id, status, sale_date, note, price_reason, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
       .run(number, wh, c.id, status, d, text(note, 300), special.length ? why : null, user.id, now()).lastInsertRowid);
     const ins = db.prepare('INSERT INTO direct_sale_lines (sale_id, item_id, quantity, list_price_h, unit_price_h) VALUES (?,?,?,?,?)');
     for (const l of clean) ins.run(sid, l.it.id, l.q, l.list, l.price);
     const total = clean.reduce((s, l) => s + l.q * l.price, 0);
-    audit(db, user, 'DIRECT_SALE', 'direct_sale', sid, `${number} for ${c.name}: ${clean.slice(0, 8).map((l) => `${l.it.item_code} ${l.q} × ${sar(l.price)}`).join(', ')} — SAR ${sar(total)} before VAT${special.length ? ', price waiting for the CFO' : ''}`);
-    if (special.length) tell(db, user, N().roleUsers(db, CFO), `Sale ${number} needs your approval of its price`, 'Open it to approve or reject the price.', sid);
+    audit(db, user, 'DIRECT_SALE', 'direct_sale', sid, `${number} for ${c.name}: ${clean.slice(0, 8).map((l) => `${l.it.item_code} ${l.q} × ${sar(l.price)}`).join(', ')} — SAR ${sar(total)} before VAT${asks ? ', price waiting for the CFO' : ''}`);
+    if (asks) tell(db, user, N().roleUsers(db, CFO), `Sale ${number} needs your approval of its price`, 'Open it to approve or reject the price.', sid);
     else tell(db, user, N().roleUsers(db, ACC), `Sale ${number} is ready for its invoice`, 'Open it to issue the invoice.', sid);
     return getSale(db, user, sid);
   });
@@ -165,6 +166,8 @@ function getSale(db, user, saleId) {
     if (money_) out.unit_cost_h = waiting ? cost.get(l.item_id, today())?.unit_cost_h ?? null : l.unit_cost_h; else delete out.unit_cost_h;
     return out;
   });
+  // recorded from a quote of Company Sales: a stopped sale is recorded again there, at the agreed prices
+  d.from_lead_id = db.prepare("SELECT lead_id FROM b2b_notes WHERE kind='SALE' AND text=?").get(d.number)?.lead_id ?? null;
   const rate = require('./finance').getCompany(db).vat_rate_bp;
   d.vat_rate_bp = rate;
   d.vat_h = d.lines.reduce((s, l) => s + Math.round((l.amount_h * rate) / 10000), 0);

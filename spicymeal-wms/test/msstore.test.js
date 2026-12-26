@@ -135,3 +135,17 @@ test('menu screens: files from before the storage stay readable, and a stored fi
   await MS.removeMedia(db, mkt, old.id, store);
   assert.equal(db.prepare('SELECT status FROM ms_media WHERE id=?').get(old.id).status, 'REMOVED');
 });
+
+test('menu screens: a file that is being removed cannot be put into a playlist meanwhile', async () => {
+  const { db, mkt, store } = setup();
+  const m = await upload(db, mkt, 'TEST going away', mp4(4096), store);
+  // the storage answers slowly: the delete has asked it and is still waiting
+  let go; const wait = new Promise((r) => { go = r; });
+  const slow = { ...store, remove: async (names) => { await wait; return store.remove(names); } };
+  const removing = MS.removeMedia(db, mkt, m.id, slow);
+  assert.throws(() => MS.savePlaylist(db, mkt, null, { name: `Late list ${Date.now()}`, items: [{ media_id: m.id, seconds: 10 }] }), /not ready or was removed/);
+  go();
+  await removing;
+  assert.equal(db.prepare('SELECT status FROM ms_media WHERE id=?').get(m.id).status, 'REMOVED');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ms_playlist_items WHERE media_id=?').get(m.id).n, 0);
+});

@@ -27,6 +27,8 @@ const TOOLS = [
     input_schema: { type: 'object', additionalProperties: false, properties: {} } },
   { name: 'supplier_balances', description: 'What the company owes suppliers: approved payment requests not yet paid, by supplier, with due dates; and overdue totals.',
     input_schema: { type: 'object', additionalProperties: false, properties: {} } },
+  { name: 'handbook', description: 'The company staff handbook: written rules and ways of working (shifts, food safety, service, cash, leave and behaviour). Give the question; it returns the pages that fit best. Name the page in the answer.',
+    input_schema: { type: 'object', additionalProperties: false, required: ['question'], properties: { question: { type: 'string', description: 'what to look for, in the words and language of the person' } } } },
 ];
 
 function branchIds(db, name) {
@@ -88,6 +90,7 @@ const RUN = {
       WHERE p.status='APPROVED' GROUP BY s.id ORDER BY total_h DESC LIMIT 30`).all(t);
     return { today: t, approved_not_paid: rows.map((r) => ({ supplier: r.supplier, requests: r.requests, total_sar: sar(r.total_h), overdue_sar: sar(r.overdue_h), first_due: r.first_due })) };
   },
+  handbook: (db, { question }) => require('./handbook').forAssistant(db, question),
 };
 
 function systemPrompt(db, user) {
@@ -106,15 +109,8 @@ async function askErp(db, user, { question, history } = {}, env = process.env) {
   if (!SEE.includes(user.role)) throw new AppError(403, 'Only the administrator and the CFO can use the assistant');
   const q = String(question || '').trim().slice(0, 2000);
   if (!q) throw bad('Type a question');
-  const past = (Array.isArray(history) ? history : []).slice(-MAX_HISTORY)
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
-    .map((m) => ({ role: m.role, content: m.text.slice(0, 4000) }));
-  while (past.length && past[0].role !== 'user') past.shift();
-  // keep turns alternating: drop a user turn left without an answer
-  const clean = [];
-  for (const m of past) { if (clean.length && clean[clean.length - 1].role === m.role) clean.pop(); clean.push(m); }
-  if (clean.length && clean[clean.length - 1].role === 'user') clean.pop();
-  const messages = [...clean, { role: 'user', content: q }];
+  const past = AI.pastTurns(history, MAX_HISTORY);
+  const messages = [...past, { role: 'user', content: q }];
   const system = systemPrompt(db, user), started = Date.now(), used = [];
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const r = await AI.ask(db, { feature: 'assistant', user, system, messages, tools: TOOLS, maxTokens: 4000, effort: 'low' }, env);

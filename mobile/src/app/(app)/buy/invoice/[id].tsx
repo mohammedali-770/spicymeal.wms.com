@@ -83,6 +83,7 @@ export default function InvoiceDetail() {
               {r.matched_at ? <T size="sm" muted>{t('Checked by {name} · {at}', { name: r.matched_by_name ?? '', at: fmtDateTime(r.matched_at) }) + (r.match_note ? ' — ' + r.match_note : '')}</T> : null}
             </Card>
             {r.notes ? <Note tone="gold">{t('Receiving note: {note}', { note: r.notes })}</Note> : null}
+            {r.no_po_reason ? <Note tone="warn">{t('Received without a purchase order.') + ' ' + t('Reason') + ': ' + r.no_po_reason}</Note> : null}
             {r.po_match ? (
               <Card title={t('Compared with purchase order {n}', { n: r.po_match.po_number })}
                 right={r.po_match.issues ? <Badge tone="bad" label={t('{n} difference(s)', { n: r.po_match.issues })} /> : <Badge tone="ok" label={t('Matches the order')} />}>

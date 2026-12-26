@@ -113,7 +113,8 @@
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "./plugins/with-tv"
     ],
     "scheme": "spicymeal",
     "experiments": {

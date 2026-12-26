@@ -28,7 +28,9 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | Name | Value |
 |---|---|
 | `DATABASE_URL` | `postgresql://wms_app.<project-ref>:<password>@<pooler-host>:5432/postgres` |
+| `DATABASE_SSL` | optional. Not set: the database server's certificate is checked, and if the check fails the server still connects and says so in the log. `verify`: only a valid certificate is accepted (recommended once the log shows no such line). `no-verify`: not checked |
 | `CRON_SECRET` | a long random value |
+| `PUBLIC_URL` | the address people open, for example `https://erp.example.com`: links the system sends always use it |
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
@@ -38,6 +40,9 @@ WhatsApp (optional, for notifications and quotation requests to suppliers): `WHA
 `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. To send quotation requests from separate numbers, add
 `WHATSAPP_PHONE_NUMBER_ID_WAREHOUSE` and/or `WHATSAPP_PHONE_NUMBER_ID_FACTORY` (numbers of the same WhatsApp Business
 account). Then switch each use on under Administration, WhatsApp.
+Campaigns are sent from `WHATSAPP_PHONE_NUMBER_ID_MARKETING` when it is set, otherwise from the company number. A separate number is safer:
+if customers block or report offers, the number that carries staff and supplier messages is not touched. They also need `CRM_PHONE_ENC_KEY`,
+the `/api/cron/minute` job, and the administrator's switch in Customers & Campaigns, Campaigns.
 
 LazyWait needs no environment variable: the administrator presses **Connect LazyWait** in Settings once, and the sign-in is kept
 encrypted in the database with a key derived from `CRON_SECRET` (so changing `CRON_SECRET` means connecting LazyWait again).
@@ -45,6 +50,8 @@ Optional: `LW_TOKEN_KEY` (64 hex characters) to use a separate key, and `PUBLIC_
 if LazyWait must send the browser back to an address other than the one the administrator opened.
 `PUBLIC_URL` is also the address the AI gives customers for the public information pages (`/info/...`); without it the AI
 answers from the pages but gives no link.
+`LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
+page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
 
 ## Scheduled jobs
 
@@ -76,10 +83,10 @@ SQLite lets one write transaction run at a time. On Postgres every app transacti
 same transaction lock (`pg_advisory_xact_lock(727002)`, added in `src/pgsync.js`), so two Vercel functions that change stock at the
 same moment run one after the other instead of both reading the old quantity. The lock ends with the transaction.
 
-## Administrator authenticator
+## Authenticator codes
 
-Administrators need an authenticator code at sign-in (`src/mfa.js`). Right after this is deployed, each administrator
-should sign in and scan the QR code at once: until they do, their password alone opens the setup screen.
+Administrators, the CFO, the HR manager and accountants need an authenticator code at sign-in (`src/mfa.js`; the last
+three since 26 December 2026). Right after this is deployed, each of them should sign in on the website and scan the QR code at once: until they do, their password alone opens the setup screen.
 
 Locked out (lost phone, and no other administrator to reset it): set `ADMIN_MFA=off` on the server, sign in, have the
 authenticator reset or set up again, then remove `ADMIN_MFA` at once. The tests run with it off (`test/setup.js`),
@@ -116,6 +123,11 @@ Supabase by hand. Without the two settings nothing changes: files stay in the `f
 the settings were added stay where they are and keep playing; new uploads go to the storage. If the settings are
 removed later, files kept in the storage cannot be read until they are back.
 
+The same bucket holds what each linked TV plays, as two small files per screen under `feeds/` (the feed and its version).
+A TV reads the version file once a minute straight from Supabase and reports to the ERP every 5 minutes, which keeps the
+ERP inside Vercel's free function calls: about 8,640 calls a month per TV. Without the two settings a linked TV asks
+the ERP every minute instead (about 43,200 calls a month per TV), so set them before many TVs are linked.
+
 ## AI (Claude)
 
 The AI features (Daily Brief, reading receipts, email helper, Ask the ERP) call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude
@@ -144,6 +156,27 @@ shows the exact addresses to enter at Meta and Google.
   "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
 - Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
 - Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
+
+## Call Centre (Yeastar P-Series phone system)
+
+Works without any key: calls are then written down by hand. It needs the customer keys `CUSTOMER_KEY_SECRET` and
+`CRM_PHONE_ENC_KEY` (the same ones Customers & Campaigns uses).
+
+To have calls appear by themselves, add a webhook in the phone system (Integrations, API, Webhook) to
+`/api/calls/webhook`, method POST, events 30011 and 30012, with a secret, and set the same secret here as
+`YEASTAR_WEBHOOK_SECRET` (sensitive). Messages without the right signature are refused. Then add one extension per phone
+under **Call Centre, Settings**. The reminders run inside `/api/cron/minute`.
+## Loyalty Cards
+The cards need `CUSTOMER_KEY_SECRET` and `CRM_PHONE_ENC_KEY` (the keys of Customers & Campaigns, `docs/CUSTOMERS-GUIDE.md`). Without them
+no card can be opened. Marketing then sets the rules and switches the cards on. The phone wallets are kept up to date from the
+address the rules were saved from, so save them on the live site.
+The phone wallets are optional. Each button stays hidden until all of its keys are set (all sensitive; a certificate or key may be the
+PEM text or base64 of it):
+| `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID` | the Pass Type ID (`pass.…`) made in the company's Apple developer account, and the team's ID |
+| `APPLE_PASS_CERT`, `APPLE_PASS_KEY` | the certificate made for that Pass Type ID and its private key. It ends after about a year: renew it before then |
+| `APPLE_WWDR_CERT` | Apple's own intermediate certificate (Worldwide Developer Relations, G4) |
+| `GOOGLE_WALLET_ISSUER_ID` | the issuer number of the company's Google Wallet issuer account (free; Google approves it before customers can use it) |
+| `GOOGLE_WALLET_KEY` | the JSON key of a Google Cloud service account that was added to that issuer account |
 
 ## LazyWait jobs (Delivery drivers, Sales Intelligence, Customers & Campaigns)
 

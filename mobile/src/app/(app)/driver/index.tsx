@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AwardCards } from '@/components/AwardCards';
 import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, SectionTitle, SourceTag, T, TopBar, ui } from '@/components/ui';
 import type { DriverRoute, Line, Pickup, Stop } from '@/lib/api';
 
@@ -122,6 +123,7 @@ export default function DriverToday() {
             ))}
           </Card>
         ) : null}
+        <AwardCards />
       </ScrollView>
     );
   };

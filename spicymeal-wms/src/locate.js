@@ -81,6 +81,16 @@ function figures(inv) {
   return { ...f, all_in_bp: share(f.fees_h, net), commission_bp: share(f.sales_h + f.paid_h, net), delivery_bp: share(f.delivery_h, net), other_bp: share(f.other_h, net) };
 }
 
+/** Locate's commission (on sales and on orders paid in the app) as a share of its orders before VAT, over the saved invoices of
+ *  these months: { share, from, to } with the months that have an invoice; null without one. Used by the menu profit map. */
+function commissionShare(db, fromMonth, toMonth) {
+  const list = load(db, "WHERE i.status='SAVED' AND i.period BETWEEN ? AND ?", fromMonth, toMonth);   // the newest month first
+  const t = list.map(figures).reduce((a, f) => ({ fee: a.fee + f.sales_h + f.paid_h, net: a.net + f.net_h }), { fee: 0, net: 0 });
+  return t.net > 0 ? { share: t.fee / t.net, from: list[list.length - 1].period, to: list[0].period } : null;
+}
+/** The commission on sales agreed with Locate for a month, as a share; null without a deal. */
+const dealRate = (db, month) => { const d = dealFor(deals(db), month); return d ? d.sales_bp / 10000 : null; };
+
 // Our own tills: the Locate orders LazyWait recorded, by branch, for one month. A branch whose month is not fully read is left out.
 function tillOrders(db, period) {
   const end = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5)), 0)).toISOString().slice(0, 10);
@@ -294,4 +304,4 @@ function getFile(db, user, invoiceId) {
   return { ...got, mime: 'application/pdf', name: i.file_name };
 }
 
-module.exports = { overview, get, readPdf, create, followUp, cancel, getFile, saveDeal, withdrawDeal, check, figures, guessBranch };
+module.exports = { overview, get, readPdf, create, followUp, cancel, getFile, saveDeal, withdrawDeal, check, figures, guessBranch, commissionShare, dealRate };
