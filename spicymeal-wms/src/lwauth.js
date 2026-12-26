@@ -71,8 +71,9 @@ function save(db, fields) {
 const connected = (db) => { const r = row(db); return !!(r && r.refresh_enc); };
 
 /* ---------- talking to LazyWait's sign-in server ---------- */
+const WAIT = () => AbortSignal.timeout(15e3);   // a sign-in server that does not answer must not hold up the jobs
 async function getJson(fetchImpl, url) {
-  const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
+  const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: WAIT() });
   if (!res.ok) throw new LwAuthError(`LazyWait sign-in setup could not be read (${res.status})`, 'LW_DISCOVERY');
   return res.json();
 }
@@ -94,7 +95,7 @@ async function discover(fetchImpl, resource) {
     register: as.registration_endpoint ? httpsOnly(as.registration_endpoint) : null, revoke: as.revocation_endpoint ? httpsOnly(as.revocation_endpoint) : null };
 }
 async function postForm(fetchImpl, url, form) {
-  const res = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(form).toString() });
+  const res = await fetchImpl(url, { signal: WAIT(), method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(form).toString() });
   let body = null;
   try { body = await res.json(); } catch { /* no JSON */ }
   return { status: res.status, ok: res.ok, body: body || {} };
@@ -110,7 +111,7 @@ async function start(db, user, { redirectUri, env = process.env, fetchImpl = glo
   let clientId = r && r.auth_server === ep.issuer && r.redirect_uri === redirectUri ? r.client_id : null;
   if (!clientId) {
     if (!ep.register) throw new LwAuthError('LazyWait does not let the WMS register itself', 'LW_DISCOVERY');
-    const res = await fetchImpl(ep.register, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const res = await fetchImpl(ep.register, { signal: WAIT(), method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ client_name: 'SpicyMeal WMS', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'], token_endpoint_auth_method: 'none', scope: SCOPE }) });
     const out = res.ok ? await res.json().catch(() => ({})) : {};

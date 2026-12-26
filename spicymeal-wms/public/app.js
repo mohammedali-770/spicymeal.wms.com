@@ -78,7 +78,7 @@ async function busy(btn, fn) {
   const lit = btn?.classList?.contains('btn') ? btn : null; // a button also shows the band of light; a list or a tick box is only locked
   if (btn) btn.disabled = true;
   lit?.classList.add('is-busy');
-  try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; lit?.classList.remove('is-busy'); }
+  try { return await fn(); } catch (e) { reportProblem(e); toast(e.message, true); } finally { if (btn) btn.disabled = false; lit?.classList.remove('is-busy'); }
 }
 
 const ICON = {
@@ -319,7 +319,7 @@ async function router(quiet) {
     main.innerHTML = SKELETON;
     $('#hud')?.classList.add('busy'); // the thin moving line under the top bar while the screen loads
     window.scrollTo(0, 0);
-    done = (async () => { try { await page(main, params, query); stampUpdated(main); } catch (e) { main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
+    done = (async () => { try { await page(main, params, query); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
     return done;
   };
   const vt = glideStart(path, () => { swap(); return Promise.race([done.then(() => 'ready'), wait(GLIDE_WAIT)]).then((w) => { covered = w === 'ready'; }); });
@@ -423,7 +423,7 @@ async function peekShow(page, params, query, path, seq) {
   const body = $('.peek-body', box), old = $('#main', box), main = old.cloneNode(false);
   if (first) { main.innerHTML = SKELETON; old.replaceWith(main); } else { old.id = 'main-old'; main.hidden = true; old.after(main); }
   $('#hud')?.classList.add('busy');
-  try { await page(main, params, query); stampUpdated(main); } catch (e) { main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
+  try { await page(main, params, query); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
   if (seq !== live.seq || !main.isConnected) return;
   // "Back" / "All requests" buttons that lead to the list itself: × does that here
   for (const a of main.querySelectorAll('.page-head a.btn[href]')) if (a.getAttribute('href').split('?')[0] === '#/' + peek.list) a.hidden = true;

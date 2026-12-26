@@ -65,7 +65,7 @@ test('addresses that answer a repeat by themselves are left to it', () => {
 function website() {
   const src = fs.readFileSync(path.join(__dirname, '../public/ui.js'), 'utf8');
   const box = { crypto: require('node:crypto').webcrypto, Map, Date, JSON, Array, Uint8Array };
-  vm.runInNewContext(src.slice(src.indexOf('const pressKeys')) + ';this.k = pressKey;', box);
+  vm.runInNewContext(src.slice(src.indexOf('const pressKeys'), src.indexOf('// A fault in our own code')) + ';this.k = pressKey;', box);
   return box;
 }
 test('website: no answer keeps the key, an answer or another text gives a new one', () => {

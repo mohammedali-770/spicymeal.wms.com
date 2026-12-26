@@ -6,11 +6,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { watchProblems } from '@/lib/problem';
 import { SessionProvider, useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
 import { loadTvMode, useTvMode } from '@/lib/tv-mode';
 
 void SplashScreen.preventAutoHideAsync();
+watchProblems();
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } });
 
 // The website's fonts: Inter for English, IBM Plex Sans Arabic for Arabic.
