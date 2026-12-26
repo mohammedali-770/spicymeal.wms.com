@@ -121,6 +121,11 @@ Supabase by hand. Without the two settings nothing changes: files stay in the `f
 the settings were added stay where they are and keep playing; new uploads go to the storage. If the settings are
 removed later, files kept in the storage cannot be read until they are back.
 
+The same bucket holds what each linked TV plays, as two small files per screen under `feeds/` (the feed and its version).
+A TV reads the version file once a minute straight from Supabase and reports to the ERP every 5 minutes, which keeps the
+ERP inside Vercel's free function calls: about 8,640 calls a month per TV. Without the two settings a linked TV asks
+the ERP every minute instead (about 43,200 calls a month per TV), so set them before many TVs are linked.
+
 ## AI (Claude)
 
 The AI features (Daily Brief, reading receipts, email helper, Ask the ERP) call the Claude API from the server only. Set `ANTHROPIC_API_KEY` (from the Claude

@@ -1,7 +1,8 @@
 'use strict';
 /* SpicyMeal ERP — Menu screens. Administrator and Marketing.
    The TV screens in each branch that show the menu: their logins, what each one plays and when,
-   the playlists, and the pictures and videos they play. The TVs themselves open screen.html. */
+   the playlists, and the pictures and videos they play. A TV runs the ERP app and is linked to its screen by a code;
+   a TV without the app opens screen.html and signs in with the screen's login. */
 
 const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['files', 'Pictures & videos']];
 const MS_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
@@ -88,14 +89,15 @@ async function msScreens(main, top) {
   const status = (s) => (!s.active ? '<span class="badge b-DRAFT">Switched off</span>'
     : s.online ? '<span class="badge b-RECEIVED">Connected</span>'
       : s.last_seen_at ? `<span class="badge b-ACCEPTED">Not connected</span><div class="muted"><span>Last seen</span> <span data-noi18n>${fmtTime(s.last_seen_at)}</span></div>`
-        : '<span class="badge b-DRAFT">Never signed in</span>');
+        : s.tv ? '<span class="badge b-DRAFT">Waiting for the TV</span>' : '<span class="badge b-DRAFT">Never signed in</span>');
+  const tvLine = (s) => (s.tv ? `<div class="muted"><span>TV linked</span>${s.tv.model ? ` · <span data-noi18n>${esc(s.tv.model)}</span>` : ''}${s.tv.app_version ? ` · <span>App</span> <span data-noi18n>${esc(s.tv.app_version)}</span>` : ''}</div>` : '');
   const rows = o.screens.map((s) => `<tr class="${s.active ? '' : 'dim'}"><td data-noi18n>${esc(s.branch_name)}</td>
     <td><span>Screen</span> <span data-noi18n>${s.slot}</span>${s.name ? `<div class="muted" data-noi18n>${esc(s.name)}</div>` : ''}${s.rotate ? `<div class="muted">${esc(MS_ROTATE[s.rotate])}</div>` : ''}</td>
     <td data-noi18n><code>${esc(s.username)}</code></td>
     <td>${s.now_playlist_name ? `<b data-noi18n>${esc(s.now_playlist_name)}</b>${s.now_from_slot ? '<div class="muted">From a time slot</div>' : ''}` : '<span class="muted">Nothing</span>'}</td>
     <td>${s.playlist_name ? `<span data-noi18n>${esc(s.playlist_name)}</span>` : '—'}${s.slots ? `<div class="muted"><span>Time slots</span>: <span data-noi18n>${s.slots}</span></div>` : ''}</td>
-    <td>${status(s)}</td>
-    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${s.id}">Edit</button> <button class="btn" data-times="${s.id}">Times</button> <a class="btn" href="/screen.html?preview=${s.id}" target="_blank" rel="noopener">Look</a> <button class="btn" data-pw="${s.id}">New password</button></td></tr>`).join('');
+    <td>${status(s)}${tvLine(s)}</td>
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${s.id}">Edit</button> <button class="btn" data-times="${s.id}">Times</button> <a class="btn" href="/screen.html?preview=${s.id}" target="_blank" rel="noopener">Look</a> ${s.tv ? `<button class="btn" data-unlink="${s.id}">Unlink TV</button>` : s.active ? `<button class="btn" data-link="${s.id}">Link a TV</button>` : ''} <button class="btn" data-pw="${s.id}">New password</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="tiles">
       <div class="card tile"><div class="v" data-noi18n>${n0(t.screens)}</div><div class="l">Screens</div></div>
@@ -109,7 +111,8 @@ async function msScreens(main, top) {
     ${o.screens.length ? '' : '<div class="note">Start by adding the screens: choose the branches, and each branch gets a login for screen 1 and screen 2. Then upload the menu pictures, make a playlist, and give it to the screens.</div>'}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Screen</th><th>Login</th><th>Plays now</th><th>Usual playlist</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="7" class="empty">No screens yet</td></tr>'}</tbody></table></div></div>
-    <div class="note">Setting up a TV: open the ERP website in the TV's browser (or on a small Android TV box plugged into it) and sign in with the screen's login. It then plays by itself, keeps the pictures and videos on the TV so it goes on playing when the internet is down, and checks for changes every minute. Times follow Riyadh time.</div></div>`;
+    <div class="note">Setting up a TV: install the First Taste Co app on the TV and open it. The TV shows a code of 8 digits: press Link a TV on its screen here and type the code. It then plays by itself, keeps the pictures and videos on the TV so it goes on playing when the internet is down, and picks up changes within a few minutes. Times follow Riyadh time.</div>
+    <div class="note">A TV without the app: open the ERP website in the TV's browser and sign in with the screen's login.</div></div>`;
 
   $('#ms-add').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const ans = await dialog({ title: 'Add screens', wide: true,
@@ -156,6 +159,22 @@ async function msScreens(main, top) {
   })));
 
   main.querySelectorAll('[data-times]').forEach((b) => b.addEventListener('click', () => busy(b, () => msTimes(o.screens, pl.playlists, Number(b.dataset.times)))));
+
+  main.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const s = o.screens.find((x) => String(x.id) === b.dataset.link);
+    const ans = await dialog({ title: 'Link a TV', ok: 'Link the TV', body: `<div class="muted" style="margin-bottom:8px" data-noi18n>${esc(s.branch_name)} · ${s.slot}</div>
+      <label class="f">Code shown on the TV<input class="input" name="code" inputmode="numeric" autocomplete="off" maxlength="9" pattern="[0-9]{4} ?[0-9]{4}" placeholder="1234 5678" required></label>
+      <div class="muted">Open the First Taste Co app on the TV: it shows the code. A code works for 15 minutes.</div>`,
+    onOk: (form) => api('POST', `/api/menu-screens/screens/${s.id}/link`, { code: form.elements.code.value }) });
+    if (ans) { toast('TV linked. It starts playing in a few seconds.'); router(); }
+  })));
+
+  main.querySelectorAll('[data-unlink]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const s = o.screens.find((x) => String(x.id) === b.dataset.unlink);
+    if (!await modal({ title: 'Unlink TV', body: '<p>The TV stops playing this screen within a few minutes and shows a code again. Use this when the TV is replaced or moved to another screen.</p>', ok: 'Unlink TV', okClass: 'danger' })) return;
+    await api('POST', `/api/menu-screens/screens/${s.id}/unlink`);
+    toast('TV unlinked'); router();
+  })));
 
   main.querySelectorAll('[data-pw]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const s = o.screens.find((x) => String(x.id) === b.dataset.pw);
