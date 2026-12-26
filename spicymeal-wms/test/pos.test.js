@@ -90,11 +90,14 @@ test('pos: a batch sent twice is stored once; a wrong order is refused on its ow
   assert.match(err({ created_at: 'yesterday' }), /order time/);
   // void: needs a reason, only from PAID, and only once
   assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_cashier_id: 1 }] }).rejected[0].error, /Write why/);
-  r = POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_cashier_id: 1, status_reason: 'TEST customer left' }] });
+  // only on the sale's business day (04:00 to 04:00): a void at 05:00 Riyadh the next day goes to the office
+  assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_cashier_id: 1, status_reason: 'TEST late', status_at: '2026-12-21T02:00:00.000Z' }] }).rejected[0].error, /same business day/);
+  r = POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'VOIDED', status_cashier_id: 1, status_reason: 'TEST customer left', status_at: '2026-12-20T10:00:00.000Z' }] });
   assert.equal(r.accepted[0].result, 'updated');
   assert.match(POS.sync(db, br1, req(key), { orders: [{ ...o1, status: 'REFUNDED', status_cashier_id: 1, status_reason: 'TEST' }] }).rejected[0].error, /already voided/);
   assert.throws(() => db.prepare('DELETE FROM pos_orders').run(), /never deleted/);
   // the shift closes; the screens add it up
+  assert.match(POS.sync(db, br1, req(key), { shifts: [{ ...shift, opened_at: '2026-12-20T02:00:00.000Z', closed_at: '2026-12-20T05:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 0 }] }).rejected[0].error, /ends before it starts/, 'against the stored start, not the one sent');
   POS.sync(db, br1, req(key), { shifts: [{ ...shift, closed_at: '2026-12-20T16:00:00.000Z', closed_cashier_id: 1, cash_counted_h: 51900, note: 'TEST 1 short' }] });
   const sales = POS.sales(db, acc, { from: '2026-12-20', to: '2026-12-20' });
   assert.equal(sales.totals.orders, 1, 'the voided order is not a sale');
@@ -106,6 +109,25 @@ test('pos: a batch sent twice is stored once; a wrong order is refused on its ow
   const d = POS.orderDetail(db, acc, sales.orders.find((x) => x.status === 'PAID').id);
   assert.equal(d.lines[0].addons[0].name, 'TEST cheese');
   assert.throws(() => POS.sales(db, br1, {}), /accountants can see/);
+});
+
+test('pos: a discount is checked like the till checks it: never more than its rule gives, minimum spend, its days and its branches', () => {
+  const { db, admin, br1, b1, b2 } = setup();
+  const PM = require('../src/posmenu');
+  const { key } = linked(db, admin, br1, b1.id);
+  const pct = PM.saveDiscount(db, admin, { name_en: 'TEST 10%', kind: 'PERCENT', percent_bp: 1000 }).id;
+  const spend = PM.saveDiscount(db, admin, { name_en: 'TEST 5 off 50', kind: 'AMOUNT', amount_h: 500, min_spend_h: 5000 }).id;
+  const dated = PM.saveDiscount(db, admin, { name_en: 'TEST January', kind: 'PERCENT', percent_bp: 500, valid_from: '2027-01-01', valid_to: '2027-01-31' }).id;
+  const other = PM.saveDiscount(db, admin, { name_en: 'TEST branch two', kind: 'PERCENT', percent_bp: 500, branch_ids: [b2.id] }).id;
+  const err = (over) => POS.sync(db, br1, req(key), { orders: [order(1, over)] }).rejected[0]?.error;
+  const with_ = (discount_id, discount_h, over = {}) => ({ discount_id, discount_h, total_h: 2700 - discount_h, vat_h: POS.internal.vatOf(2700 - discount_h), payments: [{ method: 'CASH', amount_h: 2700 - discount_h }], ...over });
+  assert.match(err(with_(pct, 300)), /more than TEST 10% gives/, '10% of 27.00 is 2.70, not 3.00');
+  assert.match(err(with_(spend, 500)), /at least 50.00 SAR/);
+  assert.match(err(with_(dated, 135)), /not valid on 2026-12-20/);
+  assert.match(err(with_(other, 135)), /not for this branch/);
+  assert.equal(err(with_(pct, 200)), undefined, 'less than the rule gives is the cashier’s choice');
+  assert.equal(err(with_(pct, 270, { uuid: crypto.randomUUID(), seq: 2 })), undefined);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM pos_orders').get().n, 2);
 });
 
 test('pos: VAT is 15/115 of the VAT-inclusive total', () => {

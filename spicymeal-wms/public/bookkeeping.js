@@ -417,7 +417,7 @@ async function BranchResults(main, _p, q) {
   const r = await GET('/api/gl/branches?' + qs({ from, to }));
   const C = [['food_h', 'Food sent'], ['stock_change_h', 'Shelf stock change'], ['waste_h', 'Waste'], ['short_h', 'Short on delivery'], ['maintenance_h', 'Maintenance'], ['depreciation_h', 'Depreciation'], ['other_h', 'Other costs']];
   const tot = (k) => r.rows.reduce((s, x) => s + (x[k] || 0), 0);
-  main.innerHTML = head('Branch Results', `<span>What each branch costs, from the books</span> · <span data-noi18n>${fmtDate(from)} – ${fmtDate(to)}</span>`, exportBtns()) + `<div class="stack">
+  main.innerHTML = head('Branch Results', `<span>What each branch costs, from the books</span> · <span data-noi18n>${fmtDate(from)} – ${fmtDate(to)}</span>`, mailButton('branch-results') + exportBtns()) + `<div class="stack">
     ${filterForm('brf', periodFields(q, from, to))}
     ${salesNote(r.sales_link)}
     ${r.rows.length > 1 ? '<div class="card no-print"><div class="card-h"><h2>Total costs by branch (SAR)</h2><span class="muted">Point at a branch for what its costs are made of; click it for its Profit &amp; Loss.</span></div><div class="card-b"><div id="br-viz"></div></div></div>' : ''}

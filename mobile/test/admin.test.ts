@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adminRoute, categoriesFor, changedBoxes, itemBody, matches, sarField, settingsForm, settingsSave, userBody, userStatus } from '../src/lib/admin-core.ts';
+import { adminRoute, canViewAs, categoriesFor, changedBoxes, itemBody, matches, sarField, settingsForm, settingsSave, userBody, userStatus } from '../src/lib/admin-core.ts';
 
 test('administration: website links open the native screens for the administrator only', () => {
   assert.deepEqual(adminRoute('#/users', 'ADMIN'), { pathname: '/admin/users', params: {} });
@@ -40,4 +40,12 @@ test('administration: settings save one box at a time', () => {
   assert.deepEqual(settingsSave('cutoff', g), { path: '/api/admin/settings', body: { cutoff_time: '22:00', cutoff_days: '1' } });
   assert.deepEqual(settingsSave('payments', { ...g, owner_approval_above: ' 2000 ' }), { path: '/api/admin/payments', body: { owner_approval_above: '2000' } });
   assert.deepEqual(settingsSave('recurring', g).body, { horizon_days: 90, week_start: 0, reminders: { d7: true, d3: true, d1: true, d0: true, overdue: true } });
+});
+
+test('administration: "View as" is offered for anybody who signs in, except an administrator or a menu screen', () => {
+  assert.equal(canViewAs({ active: 1, role: 'BRANCH' }), true);
+  assert.equal(canViewAs({ active: 1, role: 'CFO' }), true);
+  assert.equal(canViewAs({ active: 0, role: 'BRANCH' }), false);
+  assert.equal(canViewAs({ active: 1, role: 'ADMIN' }), false);
+  assert.equal(canViewAs({ active: 1, role: 'SCREEN' }), false);
 });

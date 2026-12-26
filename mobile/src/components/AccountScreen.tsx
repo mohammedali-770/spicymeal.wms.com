@@ -5,7 +5,7 @@ import { color, space } from '@/lib/theme';
 import { Button, Card, PageHead, Screen, T, TopBar, ui } from './ui';
 
 const ROLE: Record<string, string> = { DRIVER: 'Driver', BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', ADMIN: 'Administrator',
-  HR_MANAGER: 'HR Manager', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', EMPLOYEE: 'Employee' };
+  HR_MANAGER: 'HR Manager', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', CALL_CENTER: 'Call Centre', EMPLOYEE: 'Employee' };
 
 export function AccountBody() {
   const { user, t, lang, setLang, biometricAvailable, biometricOn, setBiometricOn, signOut } = useSession();

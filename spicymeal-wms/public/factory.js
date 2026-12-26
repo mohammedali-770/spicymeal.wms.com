@@ -6,13 +6,16 @@ const q3 = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }
 const recipeText = (lines) => lines.map((l) => `${q3(l.quantity)} × ${esc(l.item_name)}`).join(' + ');
 
 // ───────────────────────── recipes ─────────────────────────
-async function Recipes(main) {
+const recipeTabs = (tab, extra = '') => `<div class="card-h no-print"><div class="seg"><a class="${tab === 'menu' ? '' : 'on'}" href="#/recipes">Factory products</a><a class="${tab === 'menu' ? 'on' : ''}" href="#/recipes?tab=menu">Menu items</a></div>${extra}</div>`;
+
+async function Recipes(main, _p, query = {}) {
+  if (query.tab === 'menu') return MenuRecipes(main);
   const r = await GET('/api/factory/recipes');
   const can = isFactoryMgr();
   const missing = r.products.filter((p) => !p.lines.length).length;
   main.innerHTML = head('Recipes', 'What one unit of each product should take — used to check every batch and to plan production') + `<div class="stack">
     ${missing ? `<div class="note warn"><b>${missing} product${missing > 1 ? 's' : ''} without a recipe.</b> Batches of those products cannot be checked, and the production plan cannot work out their raw material.</div>` : ''}
-    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>One unit takes</th><th></th></tr></thead><tbody>
+    <div class="card">${recipeTabs('products')}<div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>One unit takes</th><th></th></tr></thead><tbody>
     ${r.products.map((p) => `<tr><td class="code">${esc(p.item_code)}</td><td>${itemCell(p)}</td><td>${p.lines.length ? recipeText(p.lines) : '<span class="neg">No recipe yet</span>'}</td>
       <td class="nowrap">${can ? `<a class="btn sm" href="#/recipes/${p.id}">${p.lines.length ? 'Edit' : 'Set recipe'}</a> ` : ''}${p.version ? `<button class="btn sm ghost" data-ver="${p.id}">Version ${p.version}</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
@@ -28,6 +31,7 @@ async function Recipes(main) {
 }
 
 async function RecipeEdit(main, { id }) {
+  if (id === 'menu') { location.replace('#/recipes?tab=menu'); return; } // a menu recipe's address, opened by someone who only reads them
   const r = await GET('/api/factory/recipes');
   const p = r.products.find((x) => x.id === Number(id));
   if (!p) { location.replace('#/recipes'); return; }
@@ -60,6 +64,74 @@ async function RecipeEdit(main, { id }) {
   main.addEventListener('change', read);
   main.addEventListener('click', (e) => { if (e.target.matches('.rm')) { e.target.closest('tr').remove(); read(); } });
   $('#rsave', main).onclick = (e) => busy(e.target, async () => { await api('PUT', '/api/factory/recipes/' + p.id, { lines: read() }); state.dirty = false; state.recipes = null; toast('Recipe saved'); location.hash = '#/recipes'; });
+  read();
+}
+
+// ───────────────────────── menu recipes ─────────────────────────
+// What ONE portion of each menu item (and of each of its sizes) takes from the stock items. The menu items are
+// the till's; the recipes are typed here (menurecipes.js). Quantities are in the ingredient's own stock unit.
+const menuName = (m) => `<div class="iname" data-noi18n dir="auto">${esc(m.name_en || m.name_ar || m.menu_item_id)}</div>${m.name_en && m.name_ar ? `<div class="ar" data-noi18n>${esc(m.name_ar)}</div>` : ''}`;
+const menuRecipeText = (lines) => lines.map((l) => `<span data-noi18n dir="auto" style="display:inline-block">${Number(l.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 })} × ${esc(l.item_name || '')}</span>`).join(' + ');
+const menuRecipeHref = (m, z) => `#/recipes/menu?item=${encodeURIComponent(m.menu_item_id)}&size=${encodeURIComponent(z.size_key)}`;
+
+async function MenuRecipes(main) {
+  const r = await GET('/api/menu-recipes');
+  const rows = r.items.flatMap((m, mi) => m.sizes.map((z, zi) => ({ m, z, k: `${mi}:${zi}` })));
+  main.innerHTML = head('Recipes', 'What one portion of each menu item takes from stock') + `<div class="stack">
+    ${r.without_recipe ? `<div class="note warn"><b>${r.without_recipe} menu item${r.without_recipe > 1 ? 's' : ''} or size${r.without_recipe > 1 ? 's' : ''} without a recipe.</b> <span>The stock a branch should have used, and the cost of a menu item, can only be worked out for menu items with a recipe.</span></div>` : ''}
+    <div class="card">${recipeTabs('menu', `<input class="input grow" id="s" placeholder="Search menu item or ingredient…" style="min-width:180px"><label class="row" style="gap:6px;font-weight:600"><input type="checkbox" id="only"> <span>Only menu items without a recipe</span></label>`)}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Menu item</th><th>Category</th><th>Size</th><th class="num">Price SAR</th><th>One portion takes</th><th></th></tr></thead><tbody>
+    ${rows.map(({ m, z, k }) => `<tr data-none="${z.lines.length ? '' : 1}" data-s="${esc([m.name_en, m.name_ar, m.category_en, m.category_ar, z.size, ...z.lines.flatMap((l) => [l.item_code, l.item_name, l.item_name_ar])].filter(Boolean).join(' ').toLowerCase())}">
+      <td>${menuName(m)}</td><td><span data-noi18n dir="auto">${esc((LANG === 'ar' && m.category_ar) || m.category_en || m.category_ar || '—')}</span></td><td>${z.size ? `<span data-noi18n dir="auto">${esc(z.size)}</span>` : '—'}</td><td class="num">${sar(z.price_h)}</td>
+      <td>${z.lines.length ? menuRecipeText(z.lines) : '<span class="neg">No recipe yet</span>'}</td>
+      <td class="nowrap">${r.can_edit ? `<a class="btn sm" href="${menuRecipeHref(m, z)}">${z.lines.length ? 'Edit' : 'Set recipe'}</a> ` : ''}${z.version ? `<button class="btn sm ghost" data-mver="${k}">Version ${z.version}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No menu items yet. They arrive with the till’s menu.</td></tr>'}
+    </tbody></table></div>
+    <div class="card-b muted">Example: if a meal takes 150 grams of chicken and chicken is stocked by the kilogram, its recipe is 0.15 × Chicken. Quantities are in the ingredient’s own stock unit. Prices include VAT. Every saved recipe is kept as a version.</div></div></div>`;
+  const filter = () => { const s = $('#s', main).value.trim().toLowerCase(), only = $('#only', main).checked; $$('tbody tr[data-s]', main).forEach((tr) => { tr.hidden = (s && !tr.dataset.s.includes(s)) || (only && !tr.dataset.none); }); };
+  $('#s', main).oninput = filter; $('#only', main).onchange = filter;
+  main.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mver]');
+    if (!b) return;
+    const { m, z } = rows.find((x) => x.k === b.dataset.mver);
+    const v = await GET(`/api/menu-recipes/${encodeURIComponent(m.menu_item_id)}/versions?size=${encodeURIComponent(z.size_key)}`);
+    modal({ title: `${m.name_en || m.name_ar || ''}${z.size ? ` · ${z.size}` : ''}`, ok: 'Close', cancel: null,
+      body: `<table class="t compact"><thead><tr><th>Version</th><th>One portion takes</th><th>Saved</th></tr></thead><tbody>${v.map((x) => `<tr><td><b>${x.version}</b></td><td>${menuRecipeText(x.lines) || '<span class="muted">No recipe</span>'}</td><td class="muted"><span data-noi18n>${esc(x.created_by_name || '')}</span><div>${fmtTime(x.created_at)}</div></td></tr>`).join('')}</tbody></table>` });
+  });
+}
+
+async function MenuRecipeEdit(main, _p, query = {}) {
+  const r = await GET('/api/menu-recipes');
+  const m = r.items.find((x) => x.menu_item_id === query.item);
+  const z = m && m.sizes.find((x) => x.size_key === (query.size || ''));
+  if (!z || !r.can_edit) { location.replace('#/recipes?tab=menu'); return; }
+  main.innerHTML = head('Menu recipe', `<b data-noi18n dir="auto">${esc(m.name_en || m.name_ar || '')}</b>${z.size ? ` · <span data-noi18n dir="auto">${esc(z.size)}</span>` : ''} · <span>what ONE portion takes</span>`, '<a class="btn" href="#/recipes?tab=menu">Back</a>') + `<div class="stack">
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th style="width:60%">Ingredient</th><th class="num">Quantity for one portion</th><th></th></tr></thead><tbody id="rc"></tbody></table></div>
+    <div class="card-b row"><button class="btn" id="radd">+ Add ingredient</button><span class="grow"></span><span class="muted">Quantities are in the ingredient’s own stock unit: 0.15 of an item stocked by the kilogram means 150 grams.</span></div></div>
+    <div class="actionbar"><div class="grow" id="rsum"></div><button class="btn primary lg" id="rsave">Save recipe</button></div></div>`;
+  const addLine = (l) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><select class="input sel" style="width:100%">${opt('', 'Select ingredient ▾')}${r.inputs.map((i) => opt(i.id, `${i.item_code} · ${i.item_name}${i.unit ? ` (${i.unit})` : ''}`, l?.item_id)).join('')}</select></td>
+      <td class="num"><input class="money q" inputmode="decimal" placeholder="0.00" value="${l ? l.quantity : ''}"></td><td><button class="btn sm ghost rm">Remove</button></td>`;
+    $('#rc', main).appendChild(tr); return tr;
+  };
+  const read = () => {
+    const lines = []; let bad = 0;
+    for (const tr of $$('#rc tr', main)) {
+      const s = $('.sel', tr).value, v = $('.q', tr).value.trim();
+      const ok = (!s && !v) || (s && /^\d+(\.\d{1,4})?$/.test(v) && Number(v) > 0);
+      $('.q', tr).classList.toggle('err', !ok);
+      if (!ok) bad++; else if (s) lines.push({ item_id: Number(s), quantity: v });
+    }
+    $('#rsum', main).innerHTML = bad ? '<span class="note bad">Choose an ingredient and a quantity above 0 on every line</span>' : `<b>${lines.length}</b> ingredient${lines.length === 1 ? '' : 's'}`;
+    $('#rsave', main).disabled = !!bad;
+    return lines;
+  };
+  if (z.lines.length) z.lines.forEach(addLine); else addLine();
+  $('#radd', main).onclick = () => addLine();
+  main.addEventListener('input', () => { state.dirty = true; read(); });
+  main.addEventListener('change', read);
+  main.addEventListener('click', (e) => { if (e.target.matches('.rm')) { e.target.closest('tr').remove(); state.dirty = true; read(); } });
+  $('#rsave', main).onclick = (e) => busy(e.target, async () => { await api('PUT', '/api/menu-recipes/' + encodeURIComponent(m.menu_item_id), { size_key: z.size_key, lines: read() }); state.dirty = false; toast('Recipe saved'); location.hash = '#/recipes?tab=menu'; });
   read();
 }
 

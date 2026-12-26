@@ -103,14 +103,14 @@ export default function MyAttendance() {
           </>
         )}
       </ScrollView>
-      <Punches day={day} staffId={r.data?.staff.id} onClose={() => setDay(null)} />
+      <Punches day={day} staffId={r.data?.staff.id} photoAt={r.data?.staff.photo_at} onClose={() => setDay(null)} />
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); void r.refetch(); Alert.alert(t(msg)); }} />
     </Screen>
   );
 }
 
-// The punches of one day, with the selfie of each.
-function Punches({ day, staffId, onClose }: { day: string | null; staffId?: number; onClose: () => void }) {
+// The punches of one day, with the selfie of each, and the reference photo from the file to compare them with.
+function Punches({ day, staffId, photoAt, onClose }: { day: string | null; staffId?: number; photoAt?: string | null; onClose: () => void }) {
   const { t } = useSession();
   const insets = useSafeAreaInsets();
   const list = useQuery({ queryKey: ['me', 'punches', day, staffId], queryFn: () => api<Punch[]>('GET', `/api/hr/punches?day=${day}${staffId ? `&staff_id=${staffId}` : ''}`), enabled: !!day });
@@ -122,6 +122,12 @@ function Punches({ day, staffId, onClose }: { day: string | null; staffId?: numb
           <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('Close')}><Ionicons name="close" size={24} color={color.ink2} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: insets.bottom + 30 }}>
+          {photoAt && staffId ? (
+            <View style={s.punch}>
+              <Image source={authSource(`/api/hr/people/${staffId}/photo?v=${encodeURIComponent(photoAt)}`)} style={s.selfie} accessibilityLabel={t('Reference photo')} />
+              <View style={{ flex: 1, justifyContent: 'center' }}><T weight="600">{t('Reference photo')}</T><T size="xs" muted>{t('Reference photo from the employee file. Compare it with each selfie.')}</T></View>
+            </View>
+          ) : null}
           {list.isPending ? <Loading /> : list.isError ? <Note tone="bad">{t(list.error.message)}</Note> : list.data.map((p) => (
             <View key={p.id} style={[s.punch, p.void_at ? { opacity: 0.5 } : null]}>
               {p.has_selfie ? <Image source={authSource(`/api/hr/punches/${p.id}/selfie`)} style={s.selfie} accessibilityLabel={t('Selfie')} /> : <View style={[s.selfie, s.noSelfie]}><Ionicons name="person" size={24} color={color.line3} /></View>}

@@ -207,9 +207,37 @@ async function accessToken(db, { env = process.env, fetchImpl = globalThis.fetch
 /** The access token was refused: make the next call renew it. */
 function invalidate(db) { if (row(db)) save(db, { expires_at: new Date(0).toISOString() }); }
 
+// The administrators hear about it at once: nothing new comes in from LazyWait until it is connected again. A notice that cannot
+// be written never stops the sign-in work itself.
+function tellAdmins(db, title, body) {
+  try { const N = require('./notify'); N.notify(db, N.roleUsers(db, 'ADMIN'), { kind: 'REQUEST', title, body, link: '#/settings' }); } catch (e) { console.error('LazyWait notice failed:', e.message); }
+}
+
+/**
+ * Called every minute. A sign-in that LazyWait ended is announced by forget() the moment it is seen. This covers the other case: LazyWait
+ * is connected but does not answer. Two hourly readings failing one after the other are announced once; the next good one ends it.
+ */
+const DOWN = 'lw.down_told';
+function watch(db, env = process.env) {
+  if (!status(db, env).connected) return false;
+  // a reading that was only slow (replaced by the next one, or not finished in time) says nothing about the connection
+  const last = db.prepare(`SELECT status FROM lw_sync_runs WHERE kind='HOURLY' AND (status IN ('OK','PARTIAL') OR (status='FAILED'
+    AND COALESCE(note,'') NOT IN ('Replaced by a later hourly pass','Not finished in time'))) ORDER BY id DESC LIMIT 2`).all();
+  if (last[0] && last[0].status !== 'FAILED') { db.prepare('DELETE FROM app_meta WHERE key=?').run(DOWN); return false; }
+  if (last.length < 2 || last.some((r) => r.status !== 'FAILED')) return false;
+  if (!db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').run(DOWN, new Date().toISOString()).changes) return false;
+  tellAdmins(db, 'LazyWait is not answering', 'The last two hourly readings failed, so new sales are not coming in. The system keeps trying by itself.');
+  return true;
+}
+
 function forget(db, why) {
+  const was = connected(db);
   save(db, { access_enc: null, refresh_enc: null, expires_at: null, scope: null, connected_by: null, connected_at: null,
     refresh_lock_until: null, last_error: why || null });
+  if (was && why) {   // not when the administrator disconnected it
+    try { db.prepare('DELETE FROM app_meta WHERE key=?').run(DOWN); } catch { /* the notice matters more */ }
+    tellAdmins(db, 'LazyWait is disconnected', 'New sales are not coming in. Open Settings and press Connect LazyWait.');
+  }
 }
 
 async function disconnect(db, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -242,4 +270,4 @@ function status(db, env = process.env) {
   };
 }
 
-module.exports = { DEFAULT_MCP_URL, SCOPE, LwAuthError, mcpUrl, start, finish, accessToken, invalidate, disconnect, status, connected, discover, _seal: seal, _open: open, _keyOf: keyOf };
+module.exports = { watch, DEFAULT_MCP_URL, SCOPE, LwAuthError, mcpUrl, start, finish, accessToken, invalidate, disconnect, status, connected, discover, _seal: seal, _open: open, _keyOf: keyOf };

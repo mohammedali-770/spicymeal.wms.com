@@ -1,5 +1,5 @@
 // Month-End, native (the website's #/periods): each month, open or closed, with what is still open in it. Accounts close
-// a month (nothing dated in it can then be added or changed) and reopen one with a reason kept in the change log.
+// a month (nothing dated in it can then be added or changed) and ask the CFO to reopen one, with a reason; the CFO approves or refuses here.
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -16,7 +16,7 @@ import { color } from '@/lib/theme';
 
 export default function MonthEndScreen() {
   const { t, lang, user } = useSession();
-  const acc = user?.role === 'ACCOUNTANT';
+  const acc = user?.role === 'ACCOUNTANT', cfo = user?.role === 'CFO';
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const r = useQuery({ queryKey: ['books', 'periods'], queryFn: () => api<Period[]>('GET', '/api/finance/periods') });
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -28,10 +28,19 @@ export default function MonthEndScreen() {
     save: async () => { await api('POST', '/api/finance/periods/lock', { month: p.month }); },
   });
   const reopen = (p: Period) => setSheet({
-    title: t('Reopen {m}?', { m: monthName(p.month, lang) }), ok: t('Reopen'), danger: true, done: 'Month reopened',
+    title: t('Ask the CFO to reopen {m}?', { m: monthName(p.month, lang) }), ok: t('Send to the CFO'), done: 'Sent to the CFO', intro: t('The month stays closed until the CFO approves.'),
     fields: [{ name: 'reason', label: t('Reason (required, kept in the change log)'), kind: 'long', required: true }],
-    save: async (v) => { await api('POST', '/api/finance/periods/unlock', { month: p.month, reason: v.reason }); },
+    save: async (v) => { await api('POST', '/api/finance/periods/reopen', { month: p.month, reason: v.reason }); },
   });
+  const decide = (p: Period, approve: boolean) => setSheet({
+    title: t(approve ? 'Reopen {m}?' : 'Refuse to reopen {m}?', { m: monthName(p.month, lang) }), ok: t(approve ? 'Reopen the month' : 'Refuse'), danger: true, done: approve ? 'Month reopened' : 'Refused. The accountant is told why.',
+    intro: approve ? t('Accounts can change what is dated in it until they close it again.') : undefined,
+    fields: approve ? [] : [{ name: 'note', label: t('Reason (required, kept in the change log)'), kind: 'long', required: true }],
+    save: async (v) => { await api('POST', `/api/finance/periods/reopen/${p.reopen!.id}/decide`, { approve, note: v.note }); },
+  });
+  const withdraw = async (p: Period) => {
+    try { await api('POST', `/api/finance/periods/reopen/${p.reopen!.id}/withdraw`); void r.refetch(); Alert.alert(t('Request withdrawn')); } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); }
+  };
   const list = (r.data ?? []).filter((p) => !p.future);
   return (
     <Screen>
@@ -45,8 +54,15 @@ export default function MonthEndScreen() {
               {warn.length ? warn.map(([w, n]) => <T key={w} size="sm" weight="600" color={color.bad}>{t(w, { n })}</T>) : <T size="sm" muted>{t('All clear')}</T>}
               {p.locked_at ? <T size="sm" muted>{`${t('Closed by')} ${p.locked_by_name ?? ''} · ${when(p.locked_at)}`}</T> : null}
               {p.unlocked_at ? <T size="sm" muted>{`${t('Reopened by')} ${p.unlocked_by_name ?? ''} · ${when(p.unlocked_at)}: ${p.unlock_reason ?? ''}`}</T> : null}
+              {p.reopen ? <T size="sm" weight="600" color={p.reopen.status === 'PENDING' ? color.ink2 : color.bad}>{p.reopen.status === 'PENDING'
+                ? `${t('Waiting for the CFO to reopen it')} · ${p.reopen.asked_by_name}: ${p.reopen.reason}`
+                : `${t('The CFO refused to reopen it')} · ${p.reopen.decided_by_name ?? ''}: ${p.reopen.decision_note ?? ''}`}</T> : null}
+              {cfo && p.reopen?.status === 'PENDING' ? <View style={os.row}>
+                <Button small icon="lock-open-outline" label={t('Reopen the month')} onPress={() => decide(p, true)} />
+                <Button small kind="plain" label={t('Refuse')} onPress={() => decide(p, false)} /></View> : null}
               {acc ? <View style={os.row}>{p.locked
-                ? <Button small kind="plain" icon="lock-open-outline" label={t('Reopen')} onPress={() => reopen(p)} />
+                ? p.reopen?.status === 'PENDING' ? <Button small kind="plain" label={t('Withdraw the request')} onPress={() => { void withdraw(p); }} />
+                  : <Button small kind="plain" icon="lock-open-outline" label={t('Ask to reopen')} onPress={() => reopen(p)} />
                 : <Button small icon="lock-closed-outline" label={t('Close month')} onPress={() => close(p, warn.length)} />}</View> : null}
             </Card>
           );

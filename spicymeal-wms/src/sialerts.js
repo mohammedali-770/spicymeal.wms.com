@@ -13,6 +13,7 @@ const { addDays } = require('./lwstore');
 const { SUM_COLS, kpi, freeOrders } = require('./simetrics');
 const { AppError } = require('./services');
 const DT = require('./daytags');
+const BST = require('./branchstock');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS si_alerts (
@@ -67,6 +68,7 @@ function sev(z, impact, hi, med) {
 const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
 const r1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
 const sar = (v, d = 2) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const qn = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const keyOf = (rule, b, subject = '') => crypto.createHash('sha1').update(`${rule}|${b || ''}|${subject}`).digest('hex').slice(0, 16);
 
 // ───────────────────────── the data, per run ─────────────────────────
@@ -389,6 +391,35 @@ function evaluate(db, D, ctx = {}) {
   }
 
 
+  // 14. a branch used clearly more stock than its sales explain (portions sold × menu recipes) between its last two counts.
+  //     Our own counts, receipts and recipes; the till gives only what was sold. Judged only when nearly all portions sold have a recipe.
+  const useOf = ctx.use || (ctx.use = new Map());
+  const ours = ctx.ours || (ctx.ours = db.prepare('SELECT branch_id, MIN(lw_id) AS lw_id FROM lw_branches WHERE branch_id IS NOT NULL AND ignored=0 GROUP BY branch_id').all());
+  for (const o of ours) {
+    const pair = BST.useLatest(db, o.branch_id, D);
+    if (!pair) continue;
+    const k = `${pair.open.id}|${pair.close.id}`;
+    if (!useOf.has(k)) useOf.set(k, BST.useBetween(db, o.branch_id, pair.open, pair.close));
+    const u = useOf.get(k);
+    if (!u.judged) continue;
+    const over = u.lines.filter((l) => l.gap_value_h > 0).sort((x, y) => y.gap_value_h - x.gap_value_h);
+    const pctOf = (l) => (l.expected ? (l.gap / l.expected) * 100 : 100);
+    const big = over.filter((l) => l.gap_value_h >= 30000 && pctOf(l) >= 25);
+    const whole = u.gap_pct >= 10 && u.gap_h >= 30000;
+    if (!whole && !big.length) continue;
+    const gapH = whole ? u.gap_h : big.reduce((a, l) => a + l.gap_value_h, 0);
+    const expH = whole ? u.expected_h : big.reduce((a, l) => a + l.expected * l.unit_cost_h, 0);   // the figures are of the whole branch, or of those items only
+    const [en, ar] = bn(o.lw_id);
+    add({ rule: 'stock_use', category: 'Stock use', lw_branch: o.lw_id, severity: gapH >= 200000 ? 'High' : gapH >= 80000 ? 'Medium' : 'Low', period: { from: u.from, to: u.to, baseline: 'Portions sold × the menu recipes' },
+      title_en: whole ? `${en}: stock used ${r1(u.gap_pct)}% above what the sales explain (SAR ${sar(gapH / 100, 0)})` : `${en}: ${big.length} item(s) used well above what the sales explain (SAR ${sar(gapH / 100, 0)})`,
+      title_ar: whole ? `${ar}: استهلاك المخزون أعلى بنسبة ${r1(u.gap_pct)}% مما تفسره المبيعات (${sar(gapH / 100, 0)} ريال)` : `${ar}: أصناف استُهلكت بأكثر بكثير مما تفسره المبيعات: ${big.length} (${sar(gapH / 100, 0)} ريال)`,
+      observed: { value: r2((expH + gapH) / 100), unit: 'SAR of stock used' }, expected: { value: r2(expH / 100) }, variance: { abs: r2(gapH / 100), pct: expH ? r1((gapH / expH) * 100) : null, z: null },
+      facts: [`Between the counts of ${u.from} and ${u.to}, ${qn(u.portions)} portions were sold; ${u.cover_pct}% of them have a menu recipe.`,
+        ...(whole ? over : big).slice(0, 5).map((l) => `${l.item_code} ${l.item_name}: used ${qn(l.used)}, expected ${qn(l.expected)}, SAR ${sar(l.gap_value_h / 100, 0)} above.`)],
+      evidence: ev(o.lw_id, { from: u.from, to: u.to }), hypotheses: ['A wrong count, or a delivery or transfer that was not recorded.', 'Waste that was not recorded.', 'Portions larger than the recipe, or a recipe that is out of date.', 'Stock taken without a sale.'],
+      recommended: ['Open Branch Stock, Branch usage for the branch and look at the items with the largest difference.', 'Count those items again before drawing conclusions.'] });
+  }
+
   // Sales day tags (src/daytags.js): a day known to be different is said so in the facts, and a sales, average-order or (for an offer)
   // discount alert of that day is one level less severe. Comparison days that were tagged are named too. Nothing is hidden.
   if (!ctx.tags || ctx.tagsFrom > base[7] || ctx.tagsTo < D) { ctx.tags = DT.between(db, ctx.from, ctx.to); ctx.tagsFrom = ctx.from; ctx.tagsTo = ctx.to; }
@@ -510,4 +541,29 @@ function setTriage(db, key, { status, note }, userName, nowIso = new Date().toIS
   return { ok: true };
 }
 
-module.exports = { SCHEMA, ensure, evaluate, run, list, setTriage, robust, keyOf, METHOD };
+/**
+ * The morning notice (Ahmed, 24 Dec 2026): the serious (High) alerts of the day that just ended go to the administrator and the CFO,
+ * in the bell and, for those who switched it on, on WhatsApp with their morning summary. Called every minute; sent once per
+ * business day, from the hour of the morning summary, or as soon as the night's alerts are ready when they are late.
+ * Alerts already marked resolved or dismissed are left out, and a morning without a serious alert sends nothing.
+ */
+const TOLD = 'si.alerts_told';
+function tellMorning(db, at = new Date()) {
+  const N = require('./notify');
+  const local = N.internal.riyadh(at), day = local.slice(0, 10);
+  if (local.slice(11, 16) < require('./whatsapp').settings(db).digest_hour) return 0;
+  const target = addDays(day, -1);
+  // several servers may ask at the same minute: the notice and its mark are written together, by one of them
+  if (db.prepare('SELECT 1 FROM app_meta WHERE key=? AND value>=?').get(TOLD, target)) return 0;
+  if (!db.prepare('SELECT 1 FROM si_alert_runs WHERE target_biz_date=?').get(target)) return 0;   // not ready, or LazyWait is behind
+  return db.tx(() => {
+    if (!db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE app_meta.value<excluded.value').run(TOLD, target).changes) return 0;
+    const serious = list(db, { status: 'active', severity: 'High' }).alerts;
+    if (!serious.length) return 0;
+    const n = serious.length, more = n - 3;
+    return N.notify(db, [...N.roleUsers(db, 'ADMIN'), ...N.roleUsers(db, 'CFO')], { kind: 'DIGEST', title: `Serious sales alerts for ${target}: ${n}`,
+      body: serious.slice(0, 3).map((a) => a.title_en).join(' · ') + (more > 0 ? ` · +${more}` : ''), link: '#/sales-intel?tab=alerts&severity=High' }).length;
+  });
+}
+
+module.exports = { SCHEMA, ensure, evaluate, run, list, tellMorning, setTriage, robust, keyOf, METHOD };

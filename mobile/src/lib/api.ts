@@ -51,6 +51,7 @@ export interface User {
   warehouse_code?: string | null; staff_id?: number | null; team_size?: number;
   hidden_apps?: string[]; // applications the administrator keeps out of the menus
   branch_id?: number | null; branch_name?: string | null; driver_id?: number | null;
+  viewing?: { id: number; name: string; place: string; role: Role }; // an administrator looking at the app as this user: nothing can be changed
 }
 export interface Line { item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number }
 // One section of an order in the driver's car (frozen from the warehouse, chicken from the factory...).

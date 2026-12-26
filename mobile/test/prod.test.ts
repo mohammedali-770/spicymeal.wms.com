@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barcode39, batchLabelsHtml, expectFor, isFactoryMgr, labelCount, plainDigits, prodRoute, readRecipe, readSide, signedPct, type Batch, type RecipeLine } from '../src/lib/prod-core.ts';
+import { barcode39, batchLabelsHtml, expectFor, isFactoryMgr, labelCount, menuRecipeText, menuRows, plainDigits, prodRoute, q4, readRecipe, readSide, signedPct, type Batch, type MenuItem, type RecipeLine } from '../src/lib/prod-core.ts';
 import { booksRoute } from '../src/lib/books-core.ts';
 import { finStockRoute } from '../src/lib/finstock-core.ts';
 import { stockRoute } from '../src/lib/stock-core.ts';
@@ -73,4 +73,35 @@ test('labels: barcode, counts and one label per copy', () => {
   assert.equal(html.match(/class="l"/g)?.length, 2);
   assert.ok(html.includes('NUG-9') && !html.includes('WNG-9'));
   assert.ok(html.includes('Spicy &#60;Meal&#62;'), 'names are escaped');
+});
+
+test('menu recipes: the links, the rows and quantities up to 4 decimals', () => {
+  // the tab opens for everyone who sees recipes; the edit screen only for the administrator and the CFO
+  assert.deepEqual(prodRoute('#/recipes?tab=menu', 'ACCOUNTANT'), { pathname: '/prod/recipes', params: { tab: 'menu' } });
+  assert.deepEqual(prodRoute('#/recipes/menu?item=a%20b&size=L', 'CFO'), { pathname: '/prod/menu-recipe', params: { item: 'a b', size: 'L' } });
+  assert.equal(prodRoute('#/recipes/menu?item=m1', 'ADMIN')?.pathname, '/prod/menu-recipe');
+  assert.deepEqual(prodRoute('#/recipes/menu?item=m1', 'WAREHOUSE_MANAGER'), { pathname: '/prod/recipes', params: { tab: 'menu' } }, 'the others land on the list');
+  assert.equal(prodRoute('#/recipes/menu?item=m1', 'BRANCH'), null);
+
+  const items: MenuItem[] = [
+    { menu_item_id: 'm1', name_en: 'Chicken Meal', name_ar: 'وجبة دجاج', category_en: 'Meals', category_ar: null, sizes: [
+      { size_key: 'r', size: 'Regular', price_h: 2300, version: 2, lines: [{ item_id: 5, quantity: 0.15, item_code: 'CH', item_name: 'Chicken', item_name_ar: 'دجاج', unit: 'kg' }, { item_id: 6, quantity: 1, item_code: 'BX', item_name: 'Box', unit: 'pc' }] },
+      { size_key: 'l', size: 'Large', price_h: 2900, version: null, lines: [] },
+    ] },
+    { menu_item_id: 'm2', name_en: 'Hummus', name_ar: null, category_en: 'Sides', category_ar: null, sizes: [{ size_key: 'h', size: null, price_h: 700, version: null, lines: [] }] },
+  ];
+  assert.deepEqual(menuRows({ items }).map((x) => x.key), ['m1|r', 'm1|l', 'm2|h']);
+  assert.deepEqual(menuRows({ items }, '', true).map((x) => x.key), ['m1|l', 'm2|h'], 'only the ones without a recipe');
+  assert.deepEqual(menuRows({ items }, 'chicken').map((x) => x.key), ['m1|r', 'm1|l'], 'by the menu item');
+  assert.deepEqual(menuRows({ items }, 'box').map((x) => x.key), ['m1|r'], 'by an ingredient');
+  assert.deepEqual(menuRows({ items }, 'دجاج').map((x) => x.key), ['m1|r', 'm1|l'], 'by the Arabic name');
+  assert.deepEqual(menuRows({ items }, ' sides ').map((x) => x.key), ['m2|h']);
+  assert.equal(menuRecipeText(items[0].sizes[0].lines), '0.15 × Chicken + 1 × Box');
+  assert.equal(q4(0.0125), '0.0125');
+  assert.equal(q4(2), '2');
+
+  const r = readRecipe([{ key: 1, item: '5', qty: '0.0125' }, { key: 2, item: '6', qty: '0.12345' }, { key: 3, item: '', qty: '' }], 4);
+  assert.deepEqual(r.lines, [{ item_id: 5, quantity: '0.0125' }]);
+  assert.deepEqual(r.bad, [2], 'a fifth decimal is refused');
+  assert.deepEqual(readRecipe([{ key: 1, item: '5', qty: '0.0125' }]).bad, [1], 'a factory recipe still stops at 3 decimals');
 });

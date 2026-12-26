@@ -1,13 +1,13 @@
 // Marketing, native (the website's #/instagram, administrator and marketing): the Instagram post plan, comments and
-// complaints waiting for a reply, the weekly check, the branches post, the offer check and phone orders.
+// complaints waiting for a reply, the weekly check, the branches post, the offer check, short links and phone orders.
 // Nothing is posted or answered from here: the person shares the text to Instagram, does it there, then records it.
 // Pure functions only, so node can test them without a phone.
 import type { NativeRoute } from './orders-core';
 
 export const MKT_ROLES = ['ADMIN', 'MARKETING'];
-export type MktTab = 'overview' | 'plan' | 'comments' | 'complaints' | 'week' | 'branches' | 'offers' | 'phone';
-export const MKT_TABS: [MktTab, string][] = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'],
-  ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['phone', 'Phone orders']];
+export type MktTab = 'overview' | 'plan' | 'comments' | 'complaints' | 'ratings' | 'week' | 'branches' | 'offers' | 'links' | 'phone';
+export const MKT_TABS: [MktTab, string][] = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['ratings', 'Ratings'],
+  ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['links', 'Links'], ['phone', 'Phone orders']];
 export const IG_KIND: Record<string, string> = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
 export const IG_THEME: Record<string, string> = { OFFER: 'Offer', QUIZ: 'Question or quiz', PRODUCT: 'Product', BRAND: 'Brand story', BRANCHES: 'Branches', OCCASION: 'Occasion', OTHER: 'Other' };
 // 'Posted' alone reads as a posted journal in Arabic, so the app says where it was posted.
@@ -43,14 +43,21 @@ export interface IgWeek { week_start: string; week_end: string; topics: { topic:
   open_complaints: number; posted: number; likes: number; planned: number }
 export interface IgOverview { today: string; last_posted: string | null; days_since_post: number | null; next: IgPost[]; overdue: number; open_comments: number;
   open_by_topic: { topic: string; n: number }[]; open_complaints: number; last_check: { week_start: string } | null; starter_loaded: boolean; week: IgWeek }
-export interface IgComment { id: number; post_url: string | null; author: string | null; comment_text: string; comment_day: string | null; channel: string; topic: string;
+export interface IgComment { follow?: import('./complaints-core').Follow; id: number; post_url: string | null; author: string | null; comment_text: string; comment_day: string | null; channel: string; topic: string;
   branch_id: number | null; branch_name: string | null; reply_draft: string | null; status: string }
 export interface IgBranch { branch_id: number; branch_name: string; name_ar: string | null; area: string | null; hours: string | null; delivery_apps: string | null; map_url: string | null; show_in_post: number }
 export interface IgCheck { week_start: string; followers: number | null; posts_in_week: number | null; summary: string; urgent: string | null }
 export interface MkComplaints { branches: { branch_id: number | null; branch_name: string | null; total: number; open: number; channels: Record<string, number> }[]; topics: { topic: string; n: number }[] }
 export interface MkOffer { id: number; name: string; start_day: string; end_day: string; lw_branches: string | null; code: string | null; notes: string | null }
 export interface MkSide { orders_per_day: number; sales_per_day_h: number | null; avg_ticket_h: number | null; discounted_share: number | null }
-export interface MkOfferCheck { offer: MkOffer; last_day: string | null; before: { from: string; to: string }; during: { from: string; to: string }; after: { from: string; to: string };
+export interface LkVisits { visits: number; scans: number }
+export interface MkLink { id: number; code: string; name: string; target: string; last_day: string | null; offer_id: number | null; offer_name: string | null; active: number; on_page: number;
+  title_ar: string | null; title_en: string | null; place: number | null; state: 'ON' | 'ENDED' | 'OFF'; week: LkVisits; month: LkVisits; all: LkVisits }
+export interface MkLinks { base: string; today: string; links: MkLink[]; page: { week: LkVisits; month: LkVisits; all: LkVisits };
+  offers: { id: number; name: string; start_day: string; end_day: string }[]; pages: { slug: string; title_ar: string; title_en: string; path: string }[] }
+export interface MkLinkDays { id: number; days: { day: string; visits: number; scans: number }[] }
+export interface MkQr { id: number; code: string; name: string; url: string; rows: string[] }
+export interface MkOfferCheck { offer: MkOffer; links?: ({ id: number; name: string; code: string } & LkVisits)[]; last_day: string | null; before: { from: string; to: string }; during: { from: string; to: string }; after: { from: string; to: string };
   after_ready: boolean; during_complete: boolean; all_branches: boolean; lift: number | null;
   total: { sales_change: number | null; orders_change: number | null; after_sales_change: number | null }; others: { sales_change: number | null } | null;
   branches: { lw_branch: string; name_en: string | null; new_branch?: boolean; before: MkSide; during: MkSide; orders_change: number | null; sales_change: number | null; after_sales_change: number | null }[] }
@@ -70,6 +77,16 @@ export const offerBranches = (o: { lw_branches: string | null }): string[] => { 
 /** The phone-orders grid as rows (Sunday first) and columns (10 AM first). */
 export function phoneGrid(grid: { weekday: number; hour: number; avg_n: number }[]): (number | null)[][] {
   return WEEK_ORDER.map((wd) => PHONE_HOURS.map((h) => grid.find((g) => g.weekday === wd && g.hour === h)?.avg_n || null));
+}
+// ── short links (src/links.js) ──
+export const LK_STATE: Record<MkLink['state'], [string, 'ok' | 'warn' | 'plain']> = { ON: ['In use', 'ok'], ENDED: ['Ended', 'warn'], OFF: ['Switched off', 'plain'] };
+export const lkUrl = (base: string, code: string) => `${base}/go/${code}`;
+export const lkSum = (links: MkLink[], when: 'week' | 'month', what: keyof LkVisits) => links.reduce((n, l) => n + l[when][what], 0);
+/** One row of a QR code as [dark?, how many squares], so a row is a few strips rather than one view a square. */
+export function qrRuns(row: string): [boolean, number][] {
+  const out: [boolean, number][] = [];
+  for (const c of row) { const dark = c === '1', last = out[out.length - 1]; if (last && last[0] === dark) last[1] += 1; else out.push([dark, 1]); }
+  return out;
 }
 /** The comments list's query, like the website's. */
 export function commentsQs(all: boolean, status: string): string {

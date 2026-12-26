@@ -68,7 +68,7 @@ H("money-received", "ACCOUNTANT CFO ADMIN", {
   steps: [
     ["Bring in the files first: the card machine reports and Moyasar's files in Till Sales, Locate's invoices, and the bank statement.", "استورد الملفات أولًا: تقارير أجهزة الشبكة وملفات ميسر من مبيعات الصناديق، وفواتير لوكيت، وكشف البنك."],
     ["Choose the **Month** and press **Show**. **Still to arrive** is what has not been seen at the bank; the lines under each name say where it is.", "اختر **الشهر** واضغط **عرض**. **لم يصل بعد** هو ما لم يظهر في البنك، والأسطر تحت كل اسم توضح أين هو."],
-    ["Under **Bank lines and whose money they are**, press **Say whose it is**. Give words that are always in that provider's lines, and the next ones are placed by themselves.", "في **حركات البنك ولمن هي** اضغط **حدّد لمن هو**. اكتب كلمات تظهر دائمًا في حركات ذلك المزوّد، وستُحدد الحركات التالية تلقائيًا."],
+    ["ANB's own card machine lines (money in, its fee and the VAT on it) are placed by themselves. Under **Bank lines and whose money they are**, press **Say whose it is** for the rest. Give words that are always in that provider's lines, and the next ones are placed by themselves.", "في **حركات البنك ولمن هي** اضغط **حدّد لمن هو** للباقي؛ أما حركات أجهزة الشبكة التي يكتبها البنك العربي الوطني (الوارد ورسومه وضريبتها) فتُحدد تلقائيًا. اكتب كلمات تظهر دائمًا في حركات ذلك المزوّد، وستُحدد الحركات التالية تلقائيًا."],
     ["The CFO or the administrator sets the bank's fee on ANB card machines with **Set the fee**.", "يحدد المدير المالي أو مدير النظام رسوم البنك على أجهزة شبكة البنك العربي الوطني من **تحديد الرسوم**."]
   ],
   tips: [
@@ -102,5 +102,21 @@ H("till-watch", "CFO ADMIN", {
   tips: [
     ["To send an e-invoice again, open **Branch POS**, then the **ZATCA** tab, and press **Send again** on the invoice.", "لإعادة إرسال فاتورة إلكترونية، افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **إرسال مرة أخرى** على الفاتورة."],
     ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.", "تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
+  ],
+});
+H("report-mail", "CFO ADMIN", {
+  title: ["Scheduled Reports", "التقارير المجدولة"],
+  what: ["The ERP emails a report by itself, as an Excel file, every day, week or month to the people you choose. Each person gets their own email.", "يرسل النظام التقرير تلقائيًا بالبريد كملف Excel كل يوم أو أسبوع أو شهر إلى من تختارهم. ويصل إلى كل شخص بريد خاص به."],
+  steps: [
+    ["Once only: the administrator opens the **Email addresses** tab and chooses the shared mailbox the reports are sent from.", "مرة واحدة فقط: يفتح مدير النظام تبويب **عناوين البريد** ويختار صندوق البريد المشترك الذي تُرسل منه التقارير.", "#rm-box"],
+    ["In the same tab, check that each person has an email address. The ERP uses the person’s own mailbox in **Email**; the administrator can type another address.", "في التبويب نفسه تأكد أن لكل شخص عنوان بريد. يستخدم النظام صندوق الشخص الخاص في **البريد الإلكتروني**، ويمكن لمدير النظام كتابة عنوان آخر."],
+    ["In **Email schedules** press **Add a schedule**. Choose the report, the days in it, how often and at what hour it is sent, its language, and who gets it.", "في تبويب **مواعيد الإرسال** اضغط **إضافة موعد إرسال**. اختر التقرير وأيامه وكم مرة وفي أي ساعة يُرسل ولغته ومن يصل إليه.", "#rm-add"],
+    ["Press **Send it to me now** on a schedule to see the email yourself before the others get it.", "اضغط **أرسله إليّ الآن** على أي موعد لترى الرسالة بنفسك قبل أن تصل إلى الآخرين."],
+    ["**Sent** shows the scheduled emails, whether each went out, and if not, why.", "يعرض تبويب **تم الإرسال** الرسائل المجدولة وهل أُرسلت كل منها، وإن لم تُرسل فلماذا."]
+  ],
+  tips: [
+    ["Only people who may open a report in the ERP can get it by email. The ERP checks this again just before every email.", "لا يصل التقرير بالبريد إلا إلى من يُسمح له بفتحه في النظام. ويتأكد النظام من ذلك من جديد قبل كل إرسال."],
+    ["**Pause** stops a schedule until you start it again. What was due in between is not sent later.", "زر **إيقاف مؤقت** يوقف الموعد حتى تستأنفه. وما يفوت خلال الإيقاف لا يُرسل لاحقًا."],
+    ["On the website, the reports that can be emailed have a **Schedule by email** button on their own page.", "في الموقع، التقارير التي يمكن إرسالها بالبريد فيها زر **جدولة بالبريد** في صفحتها."]
   ],
 });

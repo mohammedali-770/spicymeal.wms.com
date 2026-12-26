@@ -62,15 +62,18 @@ export function Info({ k, children }: { k: string; children: ReactNode }) {
 
 // One line of a small list: words on the left, a figure or badge on the right; pressable when it opens something.
 export function Line({ title, sub, right, onPress, dim }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; onPress?: () => void; dim?: boolean }) {
-  return (
-    <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.line, dim && { opacity: 0.6 }, pressed && { opacity: 0.75 }]} accessibilityRole={onPress ? 'button' : undefined}>
+  const body = (
+    <>
       <View style={{ flex: 1, gap: 2 }}>
         <T weight="600">{title}</T>
         {sub ? <T size="xs" muted>{sub}</T> : null}
       </View>
       {right ? <View style={{ alignItems: 'flex-end', gap: 3 }}>{right}</View> : null}
-    </Pressable>
+    </>
   );
+  // a line that opens nothing is a plain box, so a button inside it stays reachable for a screen reader
+  if (!onPress) return <View style={[s.line, dim && { opacity: 0.6 }]}>{body}</View>;
+  return <Pressable onPress={onPress} style={({ pressed }) => [s.line, dim && { opacity: 0.6 }, pressed && { opacity: 0.75 }]} accessibilityRole="button">{body}</Pressable>;
 }
 
 // "Scan label": the camera reads the QR label (or a barcode); a code can be typed too.
