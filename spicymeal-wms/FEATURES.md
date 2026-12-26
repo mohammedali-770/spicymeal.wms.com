@@ -654,7 +654,16 @@ Marketing → Menu Screens.
   and end on time, from the server's clock as the TV last heard it. A file that cannot be shown is fetched once more and
   otherwise left out. A screen that is switched off shows that; an unlinked TV forgets its key and files and shows a new
   code. The remote's Back button (a long press on a tablet) shows which screen it is, what plays, and **Unlink this TV**.
-  The screen stays awake. The older way, the TV's browser on the screen page with a login, still works.
+  A linked screen stays awake; the code screen lets the TV start its screen saver. Pressing Back a second time closes
+  the app, and on the code screen Back closes it at once. **Show a sample** on the code screen plays three sample
+  pictures, to try a TV before it is linked. The older way, the TV's browser on the screen page with a login, still works.
+- **The app on Android TVs** (`mobile/TV.md`, `mobile/plugins/with-tv.js`, `mobile/modules/tv-boot`). The Android build
+  shows in a TV's home row with its own banner and can be installed from the Play Store on the TV once Google has
+  reviewed it for Android TV; `mobile/TV.md` lists the Play Console steps, with the banner, TV screenshots and texts
+  ready. Until then a release tagged `tvapk-…` builds an install file that is put on the TV with a USB stick. A linked
+  screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
+  that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
+  cut. If drawing ever fails, the screen starts again after 5 seconds.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.

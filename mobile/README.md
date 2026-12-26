@@ -289,6 +289,11 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   a tablet or phone does after **Use this device as a menu screen** on the sign-in. `tv-core.ts` holds every rule (what
   is due when, when to fetch, what a refusal means) with the network, the files and the clock handed in, so
   `test/tv.test.ts` runs it in node; `tv.tsx` only draws.
+- **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
+  banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
+  a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged
+  `tvapk-…`) builds the install file for a TV that cannot use the Play Store yet. TV.md has the Play Console steps,
+  how to install and link a TV, and what a smart TV does not allow.
 - Every screen is native; the app has no website view (see "Every feature of the website" below).
 
 ## Run it
@@ -334,6 +339,8 @@ Play Console, and a Google service account key added on expo.dev under Credentia
 Android permissions are listed in `app.json`. "Nearby devices" (Bluetooth) is there because the Epson printer library
 asks for it before any printer search on Android 12 and newer, even on the network; without it "Find printers" fails.
 Microphone and "draw over other apps" are blocked because the app does not use them.
+"Run at startup" is there for menu screens only (`modules/tv-boot`): its receiver is switched off in the manifest and
+the app switches it on when a device is linked as a menu screen.
 
 ## Every feature of the website
 

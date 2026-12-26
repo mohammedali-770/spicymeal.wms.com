@@ -1,0 +1,96 @@
+# The app on branch TVs
+
+The same First Taste Co app that staff use on their phones runs on a branch's Android TV as a menu screen
+("TV mode", `src/app/tv.tsx`). This page says what the build does for a TV, how the app gets onto a TV,
+and what a smart TV does and does not allow.
+
+## What the build does for a TV
+
+- **Shows in the TV's home row.** `plugins/with-tv.js` adds the Android TV launcher entry and the banner
+  (`assets/tv-banner.png`, 320 x 180) to the Android manifest.
+- **Can be installed on a TV from Google Play.** The same plugin marks the touch screen, camera, microphone, GPS,
+  Bluetooth and Wi-Fi as optional. Without that, Google Play hides the app from every TV. Phones are not affected.
+- **Opens straight into TV mode.** On a TV there is no sign-in: the app shows a code, and Marketing links it in
+  Menu Screens on the website.
+- **Works with the remote.** Every button can be reached with the arrows and OK. Back opens a small menu (which
+  screen this is, what is playing, unlink); Back again closes the app. On the code screen Back closes the app at once.
+- **Stays awake while it plays.** A linked screen keeps the TV from dimming or starting its screen saver. The code
+  screen does not, because nothing moves on it.
+- **Opens by itself after a restart, where Android allows it** (`modules/tv-boot`). See "What a smart TV does not allow".
+- **Starts again after a drawing error.** The screen goes black for 5 seconds and TV mode starts again.
+- **Has a sample.** "Show a sample" on the code screen plays three sample pictures, so a TV can be tried before it is
+  linked. Google's reviewers use it too, because they cannot link a TV.
+
+Nothing changes for the phone app, except one more line in its Android permission list: "run at startup". The app
+uses it only on a device that was linked as a menu screen.
+
+## Getting the app onto a TV
+
+### From the Play Store on the TV (the way chosen)
+
+Google reviews the app once for Android TV. Until that passes, a TV does not find it in the Play Store.
+
+1. **Make a build that has the TV support.** Publish a GitHub release with a tag that starts with `android-`, as for
+   every Android build. Start the rollout of that build in Play Console as usual.
+2. **Add the TV pictures to the store listing.** In the store listing (Play Console > Grow users > Store presence), in both
+   Arabic and English: under Android TV add the banner (1280 x 720) and at least one TV screenshot.
+3. **Mention Android TV in the description.** Google asks for it. One sentence is enough:
+   - English: "On Android TV, the app turns a branch TV into a menu screen."
+   - Arabic: «على Android TV يحوّل التطبيق تلفاز الفرع إلى شاشة قائمة.»
+4. **Opt in.** Play Console > Test and release > Advanced settings > Form factors > Add form factor > Android TV.
+   Agree to the review. Keep serving TVs from the same release as phones; a separate Android TV track is optional and
+   cannot be undone once chosen.
+5. **Tell the reviewers how to try it.** In Play Console under App content > App access (the sign-in details for reviewers), add to the
+   instructions: "On Android TV the app needs no sign-in. It shows a code that our office types into our internal
+   system to link the TV. To see playback without linking, press Show a sample on the code screen."
+6. **Send for review.** Google emails the result. If they ask for a change, fix it and send again.
+
+Then, on each TV: sign in to a Google account (the app is published in Saudi Arabia only, so a Saudi account), open
+the Play Store, find First Taste Co, install and open it. The Play Store keeps it up to date from then on.
+
+### With the install file, until Google has approved
+
+1. **Make the file.** Publish a GitHub release with a tag that starts with `tvapk-` (for example `tvapk-1.0.0-1`).
+   `.eas/workflows/android-tv-apk.yml` builds it with the `preview` profile and sends nothing to Google Play. The
+   build's page on expo.dev has the download link.
+2. **Put it on the TV.** Copy the `.apk` file to a USB stick, open it on the TV with the TV's file manager, and allow
+   "install unknown apps" for that file manager when the TV asks. (Settings > Apps > Security & restrictions on most
+   Android TVs.)
+3. **When moving that TV to the Play Store version later:** uninstall the app first, then install it from the Play
+   Store and link the TV again. Google signs the Play Store version with its own key, so the TV refuses to update one
+   with the other.
+
+A TV with the install file does not update by itself. Each new version is a new file and a visit.
+
+## Linking a TV
+
+1. Open the app on the TV. It shows an 8-digit code.
+2. On the website: Menu Screens > Screens > "Link a TV" beside the screen, type the code.
+3. Within a minute the TV shows the screen's name and starts downloading its pictures and videos.
+
+To take a TV out of use: "Unlink TV" on the website, or Back on the remote and "Unlink this TV".
+
+## What a smart TV does not allow
+
+A TV is not a locked kiosk. The app does what Android lets an ordinary app do.
+
+- **Opening by itself when the TV starts.** The app asks Android to open it after a restart, once the TV is linked.
+  Android 9 and older do it. Android 10 and newer only do it for an app that may "display over other apps", and this
+  app deliberately does not ask for that permission (`blockedPermissions` in `app.json`). On those TVs, after a power
+  cut, someone opens the app once with the remote.
+- **Staying in front.** Most TVs go to standby when switched off with the remote, and come back to the app that was in
+  front. Switch branch TVs off and on with the remote, not at the wall socket.
+- **Settings on the TV that help** (names differ by maker):
+  - Sleep, "turn off when idle" and energy saving timers: off or "never".
+  - Power on behaviour: "last used app" or "last input", where the TV has it.
+  - Automatic system updates at night are fine; the TV restarts and the first point above applies.
+- **Sound.** Videos play muted.
+
+## Checking the build without a TV
+
+- `npm test` runs `test/tv-build.test.ts`: the manifest changes, the banner size, the install-file workflow and the
+  start-up receiver being off by default.
+- `npx expo prebuild --platform android --no-install` in a throwaway copy of `mobile/` writes the real
+  `android/app/src/main/AndroidManifest.xml`; look there for `LEANBACK_LAUNCHER`, `android:banner` and the
+  `uses-feature` lines. Never commit the `android/` folder.
+- The first real check is on a TV: the home row shows the banner, the remote reaches every button, a video plays.
