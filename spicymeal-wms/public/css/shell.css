@@ -21,6 +21,18 @@
 [dir="rtl"] .hud::before { transform: scaleX(-1); }
 .hud::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 1px; pointer-events: none; background: var(--gold-edge); opacity: .9; }
 .hud :focus-visible { outline-color: var(--p-gold-300); }
+/* View as: a strip inside the bar, above everything else, for as long as the administrator looks at the ERP as another user */
+body.viewing { --view-h: 48px; --hud-h: calc(60px + var(--view-h)); }
+body.viewing .hud { padding-top: calc(env(safe-area-inset-top, 0px) + var(--view-h)); }
+.viewbar { position: absolute; inset-inline: 0; top: env(safe-area-inset-top, 0px); display: flex; align-items: center; gap: var(--sp-3); height: var(--view-h);
+  padding-inline: max(12px, calc((100% - var(--main-max)) / 2 + var(--main-pad))); background: var(--warn-soft); border-bottom: 1px solid var(--warn); color: var(--ink); font-size: var(--t-sm); }
+.viewbar svg { flex: none; width: 18px; height: 18px; color: var(--warn); }
+.viewbar-t { flex: 1; min-width: 0; line-height: 1.35; }
+.viewbar-t b, .viewbar-t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewbar-t small { color: var(--ink-2); font-size: var(--t-xs); }
+.viewbar .btn { flex: none; }
+@media (max-width: 860px) { body.viewing { --hud-h: calc(54px + env(safe-area-inset-top, 0px) + var(--view-h)); } }
+@media print { .viewbar { display: none; } }
 .hud-logo { display: flex; align-items: center; gap: 10px; flex: none; height: 44px; padding-inline: 4px 12px; border-radius: var(--r-full); color: var(--on-onyx); text-decoration: none; transition: background-color var(--dur-1); }
 .hud-logo:hover { background: var(--onyx-hover); }
 .hud-mark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1.5px solid transparent; border-radius: 50%; background: linear-gradient(#fff, #f6f0e6) padding-box, var(--gold-metal) border-box; box-shadow: 0 2px 8px rgba(0, 0, 0, .5), 0 0 14px -2px rgba(212, 175, 55, .45); transition: transform var(--dur-3) var(--ease-bounce), box-shadow var(--dur-2); }

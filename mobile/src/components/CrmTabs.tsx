@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Choose } from '@/components/Choose';
+import { CrmBackCard } from '@/components/CrmBack';
+import { CrmSendingCard } from '@/components/CrmSending';
 import { Empty, Failed, os } from '@/components/OrdersUi';
 import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Field, Loading, Note, T } from '@/components/ui';
@@ -83,6 +85,8 @@ export function CrmCampaignsTab() {
         <Button label={t('Build')} icon="construct-outline" busy={busy} onPress={() => { void build(); }} />
       </Card>
     ) : null}
+    <CrmSendingCard s={o.sending} />
+    <CrmBackCard b={o.come_back} s={o.sending} />
     {o.campaigns.length ? o.campaigns.map((c) => {
       const [now, vars] = campaignNow(c);
       return (

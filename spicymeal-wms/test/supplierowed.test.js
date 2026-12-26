@@ -75,9 +75,10 @@ test('equipment bought on credit is paid through a payment request, and its VAT 
   assert.equal(a.owed, true);
   assert.ok(PY.payables(x.db, x.acc).rows.some((r) => r.kind === 'ASSET' && r.amount_h === 1150000));
   const before = x.bal('VAT_INPUT');
+  assert.equal(before, 165000, 'VAT on the delivery (150) and on the asset (1,500) is booked on the invoice date');
   const pr = F.createPaymentRequest(x.db, x.acc, { supplier_id: x.sid, receipt_ids: [x.r1], asset_ids: [a.id] });
   assert.deepEqual([pr.subtotal_h, pr.vat_h, pr.total_h], [1250000, 15000, 1265000]);
-  assert.equal(x.bal('VAT_INPUT') - before, 15000);
+  assert.equal(x.bal('VAT_INPUT'), before, 'the payment request adds no VAT a second time');
   assert.equal(VAT.vatReturn(x.db, x.acc, { from: D.slice(0, 8) + '01', to: T }).figures.purch_std_base_h, 1100000, 'the amount the VAT is on: 10,000 and 1,000');
   assert.throws(() => FX.updateAsset(x.db, x.acc, a.id, { cost: '9000' }), /payment request PR-/);
   assert.throws(() => FX.cancelAsset(x.db, x.cfo, a.id, { reason: 'TEST' }), /cannot be cancelled/);

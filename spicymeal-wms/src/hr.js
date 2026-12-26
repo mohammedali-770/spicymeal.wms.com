@@ -744,12 +744,14 @@ function cancelRequest(db, user, ridRaw, body) {
   return { ok: true };
 }
 
+// what checks first and then saves runs under the write lock from start to end (locked.js)
+const { locked } = require('./locked');
 module.exports = {
   ensureHr, settings, getSettings, saveSettings, SETTING_DEFAULTS, LEAVE_DEFAULTS,
-  listEmployees, getEmployee, saveProfile, addSalary, linkLogin, unlinkLogin, linkableLogins,
-  addDocument, decideDocument, getDocument, expiringDocuments, documentAlerts, reachedStep, DOC_KINDS, DOC_LABEL,
-  listSites, saveSite, decideDevice, pendingDevices, setPhoto, removePhoto, getPhoto,
-  newRequest, listRequests, getRequest, decideRequest, cancelRequest, KIND_LABEL,
+  listEmployees, getEmployee, saveProfile, addSalary: locked(addSalary), linkLogin: locked(linkLogin), unlinkLogin: locked(unlinkLogin), linkableLogins,
+  addDocument, decideDocument: locked(decideDocument), getDocument, expiringDocuments, documentAlerts, reachedStep, DOC_KINDS, DOC_LABEL,
+  listSites, saveSite, decideDevice: locked(decideDevice), pendingDevices, setPhoto, removePhoto, getPhoto,
+  newRequest, listRequests, getRequest, decideRequest: locked(decideRequest), cancelRequest: locked(cancelRequest), KIND_LABEL,
   internal: { HR, CFO, ACC, ADM, EMP, isHr, hrOnly, canReadFiles, maySeePhoto, hasPhoto, canReadPay, txt, isDate, optDate, reqDay, isMonth, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, weekday,
     riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, assertSameSide, hrUsers, canSeePerson, assertSee, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
 };

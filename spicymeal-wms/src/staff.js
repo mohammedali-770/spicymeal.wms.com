@@ -1,12 +1,14 @@
 'use strict';
 // Staff: the list of people who work for the company (stage 1 of the staff module).
-// Only the administrator can open it. People are never deleted: someone who leaves is marked as
+// The administrator keeps it and HR reads it for the schedules. People are never deleted: someone who leaves is marked as
 // left and keeps their record. Nothing here is invented — every person comes from the owner's own
 // file or is typed in by the administrator. No pay information is stored.
 const S = require('./services');
 const { AppError, audit, id, reqDate, bad, notFound, conflict, now, today } = S;
 
 const admOnly = (u) => { if (u.role !== 'ADMIN') throw new AppError(403, 'Only the administrator can do this'); };
+// HR makes the schedules too: it reads the staff list and keeps the scheduling facts. Adding, changing and importing people stays with the administrator.
+const schedOnly = (u) => { if (u.role !== 'ADMIN' && u.role !== 'HR_MANAGER') throw new AppError(403, 'Only the administrator or HR can do this'); };
 const lastId = (r) => Number(r.lastInsertRowid);
 const text = (v, field, max, required = false) => {
   if (v !== undefined && v !== null && typeof v !== 'string' && typeof v !== 'number') throw bad(`Invalid ${field}`);
@@ -49,7 +51,7 @@ function clean(db, b, cur) {
 }
 
 function listStaff(db, user, f = {}) {
-  admOnly(user);
+  schedOnly(user);
   const where = [], p = [];
   const status = f.status === 'left' ? 'LEFT' : f.status === 'all' ? null : 'ACTIVE';
   if (status) { where.push('s.status=?'); p.push(status); }
@@ -72,12 +74,12 @@ function listStaff(db, user, f = {}) {
   };
 }
 function staffOptions(db, user) {
-  admOnly(user);
+  schedOnly(user);
   const d = (col) => db.prepare(`SELECT DISTINCT ${col} AS v FROM staff WHERE ${col} IS NOT NULL ORDER BY 1`).all().map((r) => r.v);
   return { branches: branches(db), jobs: d('job_title'), departments: d('department'), workplaces: d('workplace') };
 }
 function getStaff(db, user, sid) {
-  admOnly(user);
+  schedOnly(user);
   const r = db.prepare(`${SELECT} WHERE s.id=?`).get(id(sid, 'person'));
   if (!r) throw notFound('Person not found');
   const history = db.prepare(`SELECT a.at, a.action, a.summary, a.details, u.name AS by_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity='staff' AND a.entity_id=? ORDER BY a.id DESC LIMIT 200`).all(r.id)
@@ -244,4 +246,4 @@ function placeResolver(db, choices) {
   return { resolve, remember, unknown: () => [...unknown.values()], branches: br, byId };
 }
 
-module.exports = { internal: { admOnly, text, lastId, branches, placeResolver, key, NO_RE, SELECT, view }, listStaff, staffOptions, getStaff, createStaff, updateStaff, markLeft, returnStaff, importStaff, listImports };
+module.exports = { internal: { admOnly, schedOnly, text, lastId, branches, placeResolver, key, NO_RE, SELECT, view }, listStaff, staffOptions, getStaff, createStaff, updateStaff, markLeft, returnStaff, importStaff, listImports };

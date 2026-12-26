@@ -13,6 +13,7 @@ import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AwardCards } from '@/components/AwardCards';
 import { openScreen } from '@/components/Launcher';
 import { ScanButton } from '@/components/MaintRegUi';
 import { Badge, Button, Card, CardDivider, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
@@ -169,6 +170,7 @@ export function ClockScreen() {
         </View>
       ) : null}
 
+      <AwardCards />
       <Card title={t('Next two weeks')}>
         {r.next.map((x, i) => (
           <View key={x.day}>
@@ -189,7 +191,7 @@ export function ClockScreen() {
       </Card>
 
       <View style={s.links}>
-        {([['#/me/attendance', 'My attendance', 'calendar-outline'], ['#/me/leave', 'My leave', 'airplane-outline'], ['#/me/payslips', 'My payslips', 'cash-outline'], ['#/me/requests', 'Advances, letters and documents', 'document-text-outline']] as const).map(([href, label, icon]) => (
+        {([['#/me/attendance', 'My attendance', 'calendar-outline'], ['#/me/leave', 'My leave', 'airplane-outline'], ['#/me/swaps', 'Shift swaps', 'swap-horizontal-outline'], ['#/me/payslips', 'My payslips', 'cash-outline'], ['#/me/requests', 'Advances, letters and documents', 'document-text-outline']] as const).map(([href, label, icon]) => (
           <Pressable key={href} onPress={() => openScreen(href, user?.role)} style={({ pressed }) => [s.link, pressed && { opacity: 0.7 }]} accessibilityRole="button">
             <Ionicons name={icon} size={20} color={color.accent} />
             <T weight="600" style={{ flex: 1 }}>{t(label)}</T>

@@ -2,12 +2,13 @@
 // orders per branch and per exact driver name. One day (overview and hour by hour), a date range (branches, drivers),
 // data quality, the hourly collection, and bringing in a file. Driver names are shown exactly as LazyWait has them,
 // never merged or corrected; a missing hour or day is shown as missing, never as zero.
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Choose } from '@/components/Choose';
 import { DateTimeField } from '@/components/DateTimeField';
+import { DriverPayTab } from '@/components/DriverPay';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
 import { DateRange, Stat, Stats } from '@/components/StockUi';
@@ -27,6 +28,7 @@ const SUB: Record<string, string> = {
   hourly: 'The 13 collections of the day (13:00 to 01:00): cumulative and new in each hour',
   drivers: 'Each driver by exact name, per branch, for the days you choose',
   range: 'Each branch for the days you choose: monthly or any range',
+  pay: 'What our own drivers earn for each delivery, month by month. Nothing is paid before the CFO approves.',
   quality: 'Flags, similar driver names to look at, and checks against LazyWait’s own totals',
   monitor: 'Each collection from LazyWait: when it ran, how late, which branches answered',
   import: 'Bring in LazyWait orders from a file (history rebuild). Customer and staff details in the file are dropped before anything is saved.',
@@ -41,7 +43,7 @@ function Row({ label, value, bold, tone }: { label: string; value: string; bold?
 const Name = ({ s }: { s: string }) => <T weight="600" style={{ writingDirection: /[\u0600-\u06ff]/.test(s) ? 'rtl' : 'ltr' }}>{s}</T>;
 
 export default function DeliveryDriversScreen() {
-  const p = useLocalSearchParams<{ tab?: string; date?: string; from?: string; to?: string; branch?: string; driver?: string }>();
+  const p = useLocalSearchParams<{ tab?: string; date?: string; from?: string; to?: string; branch?: string; driver?: string; month?: string }>();
   const { t, lang, user } = useSession();
   const today = user?.today ?? riyadhToday();
   const [tab, setTab] = useState(dtTab(p.tab));
@@ -52,14 +54,16 @@ export default function DeliveryDriversScreen() {
   const [driver, setDriver] = useState(p.driver ?? '');
   const [typed, setTyped] = useState(p.driver ?? '');
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
+  const qc = useQueryClient();
   const [imported, setImported] = useState<{ op_date: string; slot?: string; outcome?: string; error?: string; orders?: number; snapshots?: number }[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const own = tab === 'import' || tab === 'pay'; // no report of this screen's own to read
   const isDay = tab === 'day' || tab === 'hourly', isRange = tab === 'range' || tab === 'drivers';
   const q = new URLSearchParams(isDay ? { date, branch } : isRange ? { from, to, branch, driver: tab === 'drivers' ? driver : '' } : { from, to }).toString();
-  const r = useQuery({ queryKey: ['reports', 'drivers', tab, q], enabled: tab !== 'import', placeholderData: keepPreviousData, queryFn: () => api<unknown>('GET', `${API[tab]}?${q}`) });
+  const r = useQuery({ queryKey: ['reports', 'drivers', tab, q], enabled: !own, placeholderData: keepPreviousData, queryFn: () => api<unknown>('GET', `${API[tab]}?${q}`) });
   // the branch names for the quality tab come from the day report
   const names = useQuery({ queryKey: ['reports', 'drivers', 'names'], enabled: tab === 'quality' || tab === 'import', queryFn: () => api<DtDay>('GET', '/api/drivers/day'), staleTime: 10 * 60e3 });
-  useFocusEffect(useCallback(() => { if (tab !== 'import') void r.refetch(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
+  useFocusEffect(useCallback(() => { if (tab === 'pay') void qc.refetchQueries({ queryKey: ['reports', 'driver-pay'], type: 'active' }); else if (!own) void r.refetch(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
   // placeholder data is the last tab's answer, which may have another shape
   const same = (x: unknown) => !!x && typeof x === 'object' && (isDay ? 'slots' in x : isRange ? 'days' in x && 'branches' in x : tab === 'quality' ? 'flags' in x : tab === 'monitor' ? 'runs' in x : false);
   const data = same(r.data) ? r.data : undefined;
@@ -331,11 +335,11 @@ export default function DeliveryDriversScreen() {
   return (
     <Screen>
       <TopBar title={t('Delivery Drivers (LazyWait)')} icon="bicycle" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { if (tab !== 'import') void r.refetch(); }} tintColor={color.accent} />}>
+      <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { if (tab === 'pay') void qc.refetchQueries({ queryKey: ['reports', 'driver-pay'], type: 'active' }); else if (!own) void r.refetch(); }} tintColor={color.accent} />}>
         <PageHead title={t('Delivery Drivers (LazyWait)')} sub={t(SUB[tab])} icon="bicycle" />
         <Chips items={DT_TABS.map(([k, l]) => [k, t(l)] as [string, string])} value={tab} onChange={(k) => go(k)} />
-        {tab !== 'import' && tab !== 'monitor' ? filters : null}
-        {body()}
+        {own || tab === 'monitor' ? null : filters}
+        {tab === 'pay' ? <DriverPayTab month={p.month} /> : body()}
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); void r.refetch(); Alert.alert(t(msg)); }} />
     </Screen>

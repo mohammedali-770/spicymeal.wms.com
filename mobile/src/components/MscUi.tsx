@@ -1,27 +1,33 @@
 // Menu Screens building blocks: a picture's thumbnail (fetched with the person's sign-in), the screens picker with its
-// quick buttons, and the sheet that shows new screen logins once.
+// quick buttons, an optional date or time, and the sheet that shows new screen logins once.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DateTimeField } from '@/components/DateTimeField';
 import { Toggle } from '@/components/StockUi';
 import { Button, Note, T } from '@/components/ui';
 import { API_URL, authHeaders } from '@/lib/api';
-import { loginsText, pickScreens, type MsLogin, type MsMedia, type MsScreen } from '@/lib/msc-core';
+import { fmtDate } from '@/lib/format';
+import { loginsText, pickScreens, type MsGroup, type MsLogin, type MsMedia, type MsScreen } from '@/lib/msc-core';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
 const cache = new Map<string, string>();
+/** A picture of the ERP, fetched with the person's sign-in; null when it cannot be had. */
+export async function erpPicture(path: string): Promise<string | null> {
+  const r = await fetch(`${API_URL}${path}`, { headers: authHeaders() });
+  if (!r.ok) return null;
+  const blob = await r.blob();
+  return Platform.OS === 'web' ? URL.createObjectURL(blob)
+    : new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); });
+}
 async function pictureUri(m: MsMedia): Promise<string | null> {
   if (m.kind !== 'IMAGE' || m.parts !== 1) return null; // a picture over 3 MB is kept in parts: no thumbnail
   const hit = cache.get(m.file_key);
   if (hit) return hit;
-  const r = await fetch(`${API_URL}/api/screen/media/${m.file_key}/0`, { headers: authHeaders() });
-  if (!r.ok) return null;
-  const blob = await r.blob();
-  const uri = Platform.OS === 'web' ? URL.createObjectURL(blob)
-    : await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); });
-  cache.set(m.file_key, uri);
+  const uri = await erpPicture(`/api/screen/media/${m.file_key}/0`);
+  if (uri) cache.set(m.file_key, uri);
   return uri;
 }
 
@@ -37,7 +43,35 @@ export function MsThumb({ m, w = 96 }: { m: MsMedia | undefined; w?: number }) {
   );
 }
 
-export function ScreenPicker({ screens, value, onChange }: { screens: MsScreen[]; value: number[]; onChange: (ids: number[]) => void }) {
+/** One screen as people say it: the branch and the screen's number. */
+export function useScreenName() {
+  const { t } = useSession();
+  return (x: { branch_name?: string; slot?: number }) => `${x.branch_name ?? ''} · ${t('Screen')} ${x.slot ?? ''}`;
+}
+
+/** The screens with these ids by name, six at most. */
+export function WhichScreens({ ids, screens }: { ids: number[]; screens: MsScreen[] }) {
+  const { t } = useSession();
+  const name = useScreenName();
+  const list = ids.map((id) => screens.find((x) => x.id === id)).filter((x): x is MsScreen => !!x);
+  return <View>{list.slice(0, 6).map((x) => <T key={x.id} size="sm">{name(x)}</T>)}{ids.length > 6 ? <T size="xs" muted>{`+ ${ids.length - 6} ${t('more')}`}</T> : null}</View>;
+}
+
+/** A date or a time that may stay empty: its label with the value, the phone's picker, and a button that empties it. */
+export function MsWhen({ mode, label, value, onChange, min }: { mode: 'date' | 'time'; label: string; value: string; onChange: (v: string) => void; min?: string }) {
+  const { t } = useSession();
+  return (
+    <View style={{ gap: 6 }}>
+      <T size="sm" weight="500" color={color.ink2}>{`${label}${value ? ` · ${mode === 'date' ? fmtDate(value) : value}` : ''}`}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <DateTimeField mode={mode} value={value} min={min} onChange={onChange} label={label} />
+        {value ? <Button small kind="plain" label={t('Clear')} onPress={() => onChange('')} /> : null}
+      </View>
+    </View>
+  );
+}
+
+export function ScreenPicker({ screens, value, onChange, groups = [] }: { screens: MsScreen[]; value: number[]; onChange: (ids: number[]) => void; groups?: MsGroup[] }) {
   const { t } = useSession();
   const on = screens.filter((x) => x.active);
   const slots = [...new Set(on.map((x) => x.slot))].sort();
@@ -46,6 +80,7 @@ export function ScreenPicker({ screens, value, onChange }: { screens: MsScreen[]
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         <Button small kind="plain" label={t('All screens')} onPress={() => onChange(pickScreens(screens, value, 'all'))} />
         {slots.map((n) => <Button key={n} small kind="plain" label={`${t('Every screen')} ${n}`} onPress={() => onChange(pickScreens(screens, value, n))} />)}
+        {groups.map((g) => <Button key={`g${g.id}`} small kind="plain" label={g.name} onPress={() => onChange(pickScreens(screens, value, g.screen_ids))} />)}
         <Button small kind="plain" label={t('None')} onPress={() => onChange(pickScreens(screens, value, 'none'))} />
       </View>
       {on.length ? on.map((x) => (

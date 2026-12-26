@@ -15,7 +15,7 @@ export interface MiRow {
 }
 export interface MiLine {
   id: number; code: string; txn_date: string; account_name: string; description: string; reference: string | null; amount_h: number; direction: 'CREDIT' | 'DEBIT';
-  channel: MiPlace | null; by: 'TRANSFER' | 'HAND' | 'WORDS' | null; hint: { channel: MiChannel; words: string } | null;
+  channel: MiPlace | null; by: 'TRANSFER' | 'HAND' | 'WORDS' | 'BANK' | null; hint: { channel: MiChannel; words: string } | null;
 }
 export interface MiTransfer {
   channel: MiChannel; day: string | null; period: string | null; branch_name: string | null; invoice_id: number | null; amount_h: number; ref: string | null; state: MiState;
@@ -30,7 +30,7 @@ export interface MiMonth {
 
 export const MI_CHANNEL: Record<MiPlace, string> = { ANB: 'ANB card machines', HALA: 'Hala card machines', MOYASAR: 'LazyWait app (Moyasar)', LOCATE: 'Locate', CASH: 'Cash', NONE: 'Not sales money' };
 export const MI_STATE: Record<MiState, [string, Tone]> = { AT_BANK: ['At the bank', 'ok'], NOT_SEEN: ['Not seen at the bank', 'bad'], NO_STATEMENT: ['No bank statement yet', 'plain'] };
-export const MI_BY = { TRANSFER: 'Same amount as a transfer', HAND: 'Placed by hand', WORDS: 'Placed by its words' };
+export const MI_BY = { TRANSFER: 'Same amount as a transfer', HAND: 'Placed by hand', WORDS: 'Placed by its words', BANK: 'ANB’s own wording for its card machines' };
 const NOT_HERE: Record<MiChannel, string> = {
   ANB: 'The bank’s card machine report is not here for this month', HALA: 'Hala’s statement is not here for this month', MOYASAR: 'Moyasar’s files are not here for this month',
   LOCATE: 'Locate’s invoices are not here for this month', CASH: 'No till closings in this month',
@@ -42,8 +42,9 @@ export function miNotes(r: MiRow): MiNote[] {
   const out: MiNote[] = [], add = (text: string, h?: number, warn = false) => { out.push({ text, h, warn }); };
   if (r.sold_h === null) add(NOT_HERE[r.channel], undefined, !!r.tills_h);
   if (r.channel === 'ANB' && r.sold_h !== null) {
-    if (r.fee_bp == null) add('The bank’s fee is not known, so “should arrive” is before the fee');
-    if (r.taken_h) add('Fees the bank took in lines of their own', r.taken_h);
+    if (r.fee_bp == null && !r.taken_h) add('The bank’s fee is not known, so “should arrive” is before the fee');
+    if (r.fee_bp == null && r.taken_h) add('Fees as the bank took them on the statement', r.taken_h);
+    if (r.fee_bp != null && r.taken_h) add('Fees the bank took in lines of their own', r.taken_h);
     if (r.banked_h === null) add('No bank lines are placed here yet. Place them below.', undefined, true);
   }
   if (r.channel === 'HALA') {

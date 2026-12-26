@@ -13,9 +13,10 @@ const PAGES: [StaffPage, string][] = [['/staff', 'Staff list'], ['/staff/check',
   ['/staff/schedules', 'Schedules'], ['/staff/import', 'Import'], ['/staff/imports', 'Import history']];
 
 export function StaffNav({ cur }: { cur: StaffPage }) {
-  const { t } = useSession();
+  const { t, user } = useSession();
   const go = (v: StaffPage) => { if (v !== cur) router.replace(v); };
-  return <Chips items={PAGES.map(([k, l]) => [k, t(l)] as [StaffPage, string])} value={cur} onChange={go} />;
+  const pages = PAGES.filter(([k]) => user?.role === 'ADMIN' || !k.startsWith('/staff/import')); // importing people is the administrator's
+  return <Chips items={pages.map(([k, l]) => [k, t(l)] as [StaffPage, string])} value={cur} onChange={go} />;
 }
 
 /** Several choices at once, as chips that turn on and off. */

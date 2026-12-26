@@ -9,14 +9,14 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Empty, Failed, os } from '@/components/OrdersUi';
 import { SearchBox } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
-import { ADMIN_ROLES, ROLE_WORD, matches, userBody, userStatus, type AdminBranch, type AdminUser, type TempLogin } from '@/lib/admin-core';
+import { ADMIN_ROLES, ROLE_WORD, canViewAs, matches, userBody, userStatus, type AdminBranch, type AdminUser, type TempLogin } from '@/lib/admin-core';
 import { api } from '@/lib/api';
 import { srcWord, type Source } from '@/lib/orders-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
 export default function AdminUsers() {
-  const { t } = useSession();
+  const { t, viewAs } = useSession();
   const qc = useQueryClient();
   const r = useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<AdminUser[]>('GET', '/api/admin/users') });
   const br = useQuery({ queryKey: ['admin', 'branches'], queryFn: () => api<AdminBranch[]>('GET', '/api/admin/branches') });
@@ -75,6 +75,14 @@ export default function AdminUsers() {
       save: async () => { await api('POST', `/api/admin/users/${u.id}/reset-authenticator`, {}); },
     });
   };
+  const view = (u: AdminUser) => {
+    afterSave.current = () => { reloadOnClose.current = true; router.replace('/'); };
+    setSheet({
+      title: t('View the ERP as {name}?', { name: u.name }), ok: t('View as this user'), done: '', fields: [],
+      intro: `${t('You see the applications and screens this user sees, on this device only. Nothing can be changed until you stop viewing.')}\n\n${t('Email, pay and personal files stay closed. The change log records when you start and stop.')}`,
+      save: async () => { await viewAs(u.id); },
+    });
+  };
 
   return (
     <Screen>
@@ -100,6 +108,7 @@ export default function AdminUsers() {
                     <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => edit(u)} />
                     {u.active ? <Button small kind="plain" icon="key-outline" label={t('Reset password')} onPress={() => reset(u)} /> : null}
                     {u.has_authenticator ? <Button small kind="plain" icon="phone-portrait-outline" label={t('Reset authenticator')} onPress={() => resetMfa(u)} /> : null}
+                    {canViewAs(u) ? <Button small kind="plain" icon="eye-outline" label={t('View as')} onPress={() => view(u)} /> : null}
                   </View>
                 </View>
               );

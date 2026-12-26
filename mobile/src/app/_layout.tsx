@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
+import { loadTvMode, useTvMode } from '@/lib/tv-mode';
 
 void SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } });
@@ -27,20 +28,26 @@ const FONTS = {
 function Gate() {
   const { status, lang } = useSession();
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const ready = status !== 'loading' && (fontsLoaded || !!fontError);
+  // A branch TV plays a menu screen instead of asking anybody to sign in (src/app/tv.tsx).
+  const tv = useTvMode();
+  useEffect(() => { void loadTvMode(); }, []);
+  const ready = status !== 'loading' && tv !== null && (fontsLoaded || !!fontError);
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   if (!ready) return null;
   // Arabic lays out everything right to left, the tab bar included, without restarting the app.
   return (
     <View style={{ flex: 1, direction: lang === 'ar' ? 'rtl' : 'ltr' }}>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
-      <Stack.Protected guard={status === 'signedIn'}>
+      <Stack.Protected guard={tv === true}>
+        <Stack.Screen name="tv" />
+      </Stack.Protected>
+      <Stack.Protected guard={!tv && status === 'signedIn'}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
-      <Stack.Protected guard={status === 'locked'}>
+      <Stack.Protected guard={!tv && status === 'locked'}>
         <Stack.Screen name="unlock" />
       </Stack.Protected>
-      <Stack.Protected guard={status === 'signedOut'}>
+      <Stack.Protected guard={!tv && status === 'signedOut'}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
     </Stack>

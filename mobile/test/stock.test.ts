@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  acceptedQuery, addDays, adjReady, expiryBadge, filterInv, incomingOf, invAlert, monthStart, parseLevel, pct, readBranchCount, readCount, readPickLines,
-  sar, stockRoute, subtotalsBySource, taskBadge, txLabel, txRef, type AcceptedItem, type InvRow, type LedgerTx, type Transfer,
+  acceptedQuery, addDays, adjReady, expiryBadge, filterInv, incomingOf, invAlert, missingOf, monthStart, myOpenRequests, overMost, parseLevel, pct, readBranchCount, readCount, readPickLines, REQUEST_STATE, toSend, toSettle,
+  sar, stockRoute, subtotalsBySource, taskBadge, txLabel, txRef, type AcceptedItem, type InvRow, type LedgerTx, type StockRequest, type Transfer,
 } from '../src/lib/stock-core.ts';
 
 const inv = (id: number, stock: number, extra: Partial<InvRow> = {}): InvRow => ({
@@ -113,4 +113,19 @@ test('inventory links open natively for the right roles only', () => {
   assert.equal(stockRoute('#/report', 'ACCOUNTANT')?.pathname, '/stock/accepted');
   assert.equal(stockRoute('#/report', 'ADMIN'), null);
   assert.equal(stockRoute('#/costs', 'ACCOUNTANT'), null);
+});
+
+test('stock requests between branches: who must act, what is missing, what is more than the branch has', () => {
+  const rq = (id: number, status: string, asked: number, from: number | null, to: number) => ({ id, status, asked_by_branch: asked, from_branch_id: from, to_branch_id: to } as unknown as StockRequest);
+  const rows = [rq(1, 'APPROVED', 5, 17, 5), rq(2, 'APPROVED', 17, 17, 5), rq(3, 'WAITING', 17, null, 17), rq(4, 'SENT', 17, 17, 5), rq(5, 'APPROVED', 5, 9, 17)];
+  assert.deepEqual(toSend(rows, 17).map((x) => x.id), [1, 2], 'the sending branch sends what management approved');
+  assert.deepEqual(myOpenRequests(rows, 17).map((x) => x.id), [2, 3], 'open requests of the branch that asked');
+  const line = (quantity: number, received_quantity: number | null, lost_quantity: number | null) => ({ item_code: 'W1', item_name: 'x', quantity, received_quantity, lost_quantity });
+  assert.equal(missingOf(line(10, null, null)), 0, 'nothing is missing before it arrives');
+  assert.equal(missingOf(line(10, 7, null)), 3);
+  assert.equal(missingOf(line(10, 7, 1)), 2, 'one lost, two came back');
+  const tr = (id: number, status: string, from: number, to_settle: boolean) => ({ id, status, from_branch_id: from, to_branch_id: 5, to_settle, lines: [] } as unknown as Transfer);
+  assert.deepEqual(toSettle([tr(1, 'RECEIVED', 17, true), tr(2, 'RECEIVED', 17, false), tr(3, 'RECEIVED', 9, true), tr(4, 'SENT', 17, true)], 17).map((x) => x.id), [1]);
+  assert.deepEqual(overMost([{ item_id: 1, quantity: 5 }, { item_id: 2, quantity: 5 }, { item_id: 3, quantity: 5 }], { 1: 3, 2: 5 }), [{ item_id: 1, quantity: 5, most: 3 }], 'only lines above what the branch can have; unknown items pass');
+  assert.equal(REQUEST_STATE.APPROVED[0], 'Approved — to send');
 });

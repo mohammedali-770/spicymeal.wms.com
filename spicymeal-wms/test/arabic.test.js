@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const PUB = path.join(__dirname, '..', 'public');
 const read = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
 const ctx = vm.createContext({ localStorage: { getItem: () => 'ar' }, document: { documentElement: {}, addEventListener() {} }, window: {}, navigator: {} });
-vm.runInContext(`${read('i18n.js').split('function translateNode(')[0]}\n${read('i18n-people.js').replace("'use strict';", '')}\n;globalThis.__tr = tr; globalThis.__AR = AR;`, ctx);
+vm.runInContext(`${read('i18n.js').split('function translateNode(')[0]}\n${read('i18n-people.js').replace("'use strict';", '')}\n${read('i18n-audit.js').replace("'use strict';", '')}\n;globalThis.__tr = tr; globalThis.__AR = AR;`, ctx);
 const tr = ctx.__tr;
 
 test('arabic: the fixed text of every screen is translated in full', () => {
@@ -58,6 +58,7 @@ test('arabic: the word after a number agrees with it', () => {
 
 test('arabic: one name for each thing', () => {
   for (const [en, ar] of [['Day', 'اليوم'], ['Day shift', 'الوردية النهارية'], ['Till', 'جهاز البيع'], ['Administrator', 'مدير النظام'], ['Balance Sheet', 'قائمة المركز المالي'], ['Close the month', 'إقفال الشهر']]) assert.equal(tr(en), ar);
-  const old = Object.entries(ctx.__AR).filter(([, v]) => /زاتكا|المدير العام|مسؤول النظام|الميزانية العمومية|إتلاف|كاشيرات|ر\.س/.test(v)).map(([k]) => k);
+  // "المدير العام" is the General Manager (a login of its own since Dec 2026), never the administrator (مدير النظام)
+  const old = Object.entries(ctx.__AR).filter(([k, v]) => !/General Manager/.test(k) && /زاتكا|المدير العام|مسؤول النظام|الميزانية العمومية|إتلاف|كاشيرات|ر\.س/.test(v)).map(([k]) => k);
   assert.deepEqual(old, []);
 });

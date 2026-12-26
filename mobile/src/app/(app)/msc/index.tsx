@@ -1,9 +1,12 @@
 // Menu Screens, native (the website's #/menu-screens, administrator and marketing): the TV screens in each branch,
-// what each plays and when, the playlists, and the pictures and videos. The TVs themselves open the website.
+// what each plays and when, the playlists, campaigns and groups, the pictures and videos, and the play log. The TVs
+// themselves run this app in TV mode (or open the website).
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
+import { MscCampaigns, MscGroups } from '@/components/MscPlan';
+import { MscPlays } from '@/components/MscPlays';
 import { MscFiles, MscPlaylists, MscScreens } from '@/components/MscTabs';
 import { Chips, os } from '@/components/OrdersUi';
 import { PageHead, Screen, TopBar } from '@/components/ui';
@@ -14,6 +17,9 @@ import { color } from '@/lib/theme';
 const SUB: Record<MscTab, string> = {
   screens: 'The two TV screens in each branch. Choose what each one plays and at which times; a screen picks up a change within a minute.',
   playlists: 'A playlist is the pictures and videos a screen plays, in order, again and again. Pictures show for the seconds you choose; videos play to the end.',
+  campaigns: 'A campaign plays a playlist on many screens for some days, for example a Ramadan offer. While it runs it plays instead of what the screens usually play, and stops by itself after its last day.',
+  groups: 'A group is a set of screens with a name, for example the screens of one city. Use it to choose many screens with one click and to aim a campaign.',
+  plays: 'What the screens showed: which picture or video, on which screens, how many times and for how long.',
   files: 'Upload the menu pictures and videos here once, then put them in playlists. Make them the size of the TV: 1920 × 1080, or 1080 × 1920 for a screen standing up.',
 };
 
@@ -30,7 +36,7 @@ export default function MenuScreens() {
       <ScrollView contentContainerStyle={os.wrap} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={color.accent} />}>
         <PageHead title={t('Menu Screens')} sub={t(SUB[tab])} icon="tv-outline" />
         <Chips items={MSC_TABS.map(([k, l]) => [k, t(l)] as [MscTab, string])} value={tab} onChange={(v) => router.setParams({ tab: v })} />
-        {tab === 'screens' ? <MscScreens /> : tab === 'playlists' ? <MscPlaylists /> : <MscFiles />}
+        {tab === 'screens' ? <MscScreens /> : tab === 'playlists' ? <MscPlaylists /> : tab === 'campaigns' ? <MscCampaigns /> : tab === 'groups' ? <MscGroups /> : tab === 'plays' ? <MscPlays /> : <MscFiles />}
       </ScrollView>
     </Screen>
   );

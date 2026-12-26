@@ -5,6 +5,8 @@
 //   DRAFT   the answer waits in the inbox until Marketing presses Send
 //   AUTO    simple questions are answered at once; everything else goes to a person, and the AI stays out of that chat
 //
+// A Google review is always DRAFT, with its own switch (social.js modeOf): Marketing approves every answer to a review.
+//
 // What the AI may never do is decided here, not left to the model: complaints, low ratings, photos and voice messages, a number or a
 // link that is not in the facts, and a chat that goes on and on always go to a person. The customer's name and number are not sent
 // to Claude. What customers write is outside text: Claude is told to treat it as data.
@@ -134,18 +136,22 @@ function handover(set, last, at = Date.now()) {
 /** Works through the conversations waiting for the AI. Each is taken by one server only. */
 async function run(db, { fetchImpl = globalThis.fetch, env = process.env, deadline = Date.now() + 40e3, lookClient = null } = {}) {
   const SOC = require('./social');
-  if (SOC.aiMode(db) === 'OFF') return 0;
+  const chats = SOC.aiMode(db) !== 'OFF', reviews = SOC.modeOf(db, { kind: 'REVIEW' }) !== 'OFF';
+  if (!chats && !reviews) return 0;
+  // reviews that were already waiting when the drafts were switched on get one too
+  if (reviews) db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE kind='REVIEW' AND status='OPEN' AND ai_state IS NULL").run();
+  const kinds = chats && reviews ? '' : reviews ? "AND kind='REVIEW'" : "AND kind<>'REVIEW'";
   const ago = (ms) => new Date(Date.now() - ms).toISOString();
   let n = 0;
   // we asked about a complaint and the customer did not answer: a person is told
   for (const t of db.prepare("SELECT id, ai_at FROM social_threads WHERE status='OPEN' AND ai_state='ASKED' AND ai_at<?").all(ago(ASK_WAIT_MS))) {
     db.tx(() => { if (db.prepare("UPDATE social_threads SET ai_state='PERSON', ai_reason='COMPLAINT', ai_hold=1 WHERE id=? AND ai_state='ASKED' AND ai_at=?").run(t.id, t.ai_at).changes) { SOC.tellPeople(db, t.id); K.log(db, t.id, 'PERSON', { reason: 'COMPLAINT' }); } });
   }
-  const due = db.prepare(`SELECT * FROM social_threads WHERE status='OPEN' AND ((ai_state='PENDING' AND (ai_at IS NULL OR ai_at<?)) OR (ai_state='WORKING' AND ai_at<?)) ORDER BY last_at LIMIT ${PER_MINUTE}`).all(ago(60e3), ago(3 * 60e3));
+  const due = db.prepare(`SELECT * FROM social_threads WHERE status='OPEN' ${kinds} AND ((ai_state='PENDING' AND (ai_at IS NULL OR ai_at<?)) OR (ai_state='WORKING' AND ai_at<?)) ORDER BY last_at LIMIT ${PER_MINUTE}`).all(ago(60e3), ago(3 * 60e3));
   for (const t of due) {
     if (deadline - Date.now() < 12e3) break; // an answer needs a few seconds
-    const mode = SOC.aiMode(db);
-    if (mode === 'OFF') break;
+    const mode = SOC.modeOf(db, t);
+    if (mode === 'OFF') continue;
     const at = now();
     if (!db.prepare("UPDATE social_threads SET ai_state='WORKING', ai_at=?, ai_tries=ai_tries+1 WHERE id=? AND ai_state=? AND COALESCE(ai_at,'')=?").run(at, t.id, t.ai_state, t.ai_at || '').changes) continue;
     n++;
@@ -161,12 +167,12 @@ async function run(db, { fetchImpl = globalThis.fetch, env = process.env, deadli
     }
     if (!classify(db, t.id, at, a)) continue; // the customer wrote again meanwhile, or a person answered
     // off or back to drafts while Claude was writing: the setting of this moment counts
-    const auto = SOC.aiMode(db) === 'AUTO' && !t.ai_hold;
+    const auto = SOC.modeOf(db, t) === 'AUTO' && !t.ai_hold;
     if (a.note || a.action === 'ask') db.prepare(`UPDATE social_threads SET intake_note=COALESCE(?, intake_note), intake_asks=intake_asks+? WHERE ${MINE}`).run(a.note ? JSON.stringify(a.note) : null, a.action === 'ask' ? 1 : 0, t.id, at);
     if (a.action === 'ask' && auto) {
       // the question goes out, the conversation stays open and comes back to the AI with the customer's answer
       let r;
-      try { r = await SOC.send(db, null, t.id, { text: a.reply, keepOpen: true, onlyIf: (x) => x.status === 'OPEN' && x.ai_state === 'WORKING' && x.ai_at === at && !x.ai_hold && SOC.aiMode(db) === 'AUTO' }, { fetchImpl, env }); } catch { r = { ok: false }; }
+      try { r = await SOC.send(db, null, t.id, { text: a.reply, keepOpen: true, onlyIf: (x) => x.status === 'OPEN' && x.ai_state === 'WORKING' && x.ai_at === at && !x.ai_hold && SOC.modeOf(db, x) === 'AUTO' }, { fetchImpl, env }); } catch { r = { ok: false }; }
       if (r.ok) finish(db, t.id, at, 'ASKED', null, null);
       else if (r.skipped) finish(db, t.id, at, 'DRAFT', a.reply, null);
       else toPerson(db, t.id, at, { reason: 'COMPLAINT', reply: a.reply }, true);
@@ -178,7 +184,7 @@ async function run(db, { fetchImpl = globalThis.fetch, env = process.env, deadli
       if (auto) close(db, SOC, t.id, at); else finish(db, t.id, at, 'NONE', null, null);
     } else if (auto && AUTO_TOPICS.includes(a.topic)) {
       let r;
-      try { r = await SOC.send(db, null, t.id, { text: a.reply, onlyIf: (x) => x.status === 'OPEN' && x.ai_state === 'WORKING' && x.ai_at === at && !x.ai_hold && SOC.aiMode(db) === 'AUTO' }, { fetchImpl, env }); } catch { r = { ok: false }; }
+      try { r = await SOC.send(db, null, t.id, { text: a.reply, onlyIf: (x) => x.status === 'OPEN' && x.ai_state === 'WORKING' && x.ai_at === at && !x.ai_hold && SOC.modeOf(db, x) === 'AUTO' }, { fetchImpl, env }); } catch { r = { ok: false }; }
       if (r.ok) K.log(db, t.id, 'AUTO_SENT', { final: a.reply });
       if (!r.ok && !r.skipped) toPerson(db, t.id, at, { reason: 'FAILED', reply: a.reply }, true);
       else if (r.skipped) finish(db, t.id, at, 'DRAFT', a.reply, null);

@@ -161,11 +161,11 @@ async function BankLine(main, { id }, query) {
 const BK_FIELDS = {
   date: ['transaction date', 'txn date', 'trans date', 'posting date', 'booking date', 'date', 'value date', 'تاريخ العملية', 'تاريخ الحركة', 'التاريخ', 'تاريخ'],
   description: ['description', 'transaction description', 'details', 'transaction details', 'narration', 'narrative', 'particulars', 'remarks', 'البيان', 'الوصف', 'التفاصيل', 'تفاصيل العملية', 'الشرح'],
-  debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'dr', 'money out', 'paid out', 'مدين', 'المدين', 'سحب', 'السحوبات', 'مبلغ مدين'],
-  credit: ['credit', 'credit amount', 'deposit', 'deposits', 'cr', 'money in', 'paid in', 'دائن', 'الدائن', 'ايداع', 'إيداع', 'الإيداعات', 'مبلغ دائن'],
+  debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'dr', 'money out', 'paid out', 'مدين', 'المدين', 'سحب', 'السحوبات', 'مبلغ مدين', 'الخصم', 'خصم'],
+  credit: ['credit', 'credit amount', 'deposit', 'deposits', 'cr', 'money in', 'paid in', 'دائن', 'الدائن', 'ايداع', 'إيداع', 'الإيداع', 'الإيداعات', 'مبلغ دائن'],
   amount: ['amount', 'transaction amount', 'txn amount', 'المبلغ', 'مبلغ', 'مبلغ العملية'],
   type: ['type', 'dr cr', 'dr/cr', 'debit credit', 'transaction type', 'cr dr', 'نوع العملية', 'النوع', 'نوع'],
-  reference: ['reference', 'reference number', 'reference no', 'ref', 'ref no', 'transaction reference', 'bank reference', 'transaction id', 'cheque no', 'المرجع', 'رقم المرجع', 'الرقم المرجعي', 'مرجع'],
+  reference: ['reference', 'reference number', 'reference no', 'ref', 'ref no', 'transaction reference', 'bank reference', 'transaction id', 'cheque no', 'المرجع', 'رقم المرجع', 'الرقم المرجعي', 'مرجع', 'معرف العملية', 'رقم العملية'],
   beneficiary: ['beneficiary', 'beneficiary name', 'payee', 'counterparty', 'party', 'المستفيد', 'اسم المستفيد', 'الطرف المقابل'],
   balance: ['balance', 'running balance', 'available balance', 'closing balance', 'الرصيد', 'رصيد'],
 };
@@ -225,7 +225,7 @@ async function BankImport(main, _p, query) {
           ${st.mode === 'SIGNED' ? `<label class="f">A minus amount means<select class="input" id="bkneg">${opt('DEBIT', 'Money out of the account', st.negative)}${opt('CREDIT', 'Money into the account', st.negative)}</select></label>` : ''}
           <label class="f">Dates like 03/04/2026 are<select class="input" id="bkorder">${opt('AUTO', 'Work it out from the file', st.order)}${opt('DMY', 'Day first (3 April)', st.order)}${opt('MDY', 'Month first (4 March)', st.order)}</select></label>
           ${BK_MODE_FIELDS[st.mode].map((k) => `<label class="f"><span><span>${BK_FIELD_LABEL[k]}</span>${need(k) ? ' <span data-noi18n>*</span>' : ''}</span><select class="input bkmap" data-k="${k}">${colOpts(st.map[k])}</select></label>`).join('')}</div>
-        ${sh.truncated ? '<div class="note warn">The sheet is very long; only the first 5,000 rows were read.</div>' : ''}
+        ${sh.truncated ? '<div class="note warn">The sheet is very long; only the first 10,000 rows were read.</div>' : ''}
         <div class="tbl-wrap" style="max-height:260px;overflow:auto"><table class="t" data-noi18n><thead><tr><th>#</th>${(sh.rows[0] || []).map((_, i) => `<th>${colName(i)}</th>`).join('')}</tr></thead><tbody>
           ${sh.rows.slice(0, 12).map((row, i) => `<tr class="${i === st.header ? 'warnrow' : ''}"><td class="muted">${i + 1}</td>${row.map((c) => `<td>${esc(String(c).slice(0, 60))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <div class="row"><div class="grow muted">${sh.rows.length ? `<span data-noi18n>${Math.max(0, sh.rows.length - st.header - 1)}</span> row(s) under the headings` : 'This sheet is empty.'}</div><button class="btn primary" id="bkcheck">Check the file</button></div></div>` : ''}
@@ -278,7 +278,7 @@ async function BankImport(main, _p, query) {
       st.sheets[st.sheet].rows.forEach((row, i) => { if (i <= st.header || row.every((c) => !c)) return; const o = { row_number: i + 1 };
         for (const k of fields) if (has(k)) o[k] = String(row[Number(st.map[k])] ?? '').slice(0, 600); st.rows.push(o); });
       if (!st.rows.length) return toast('The file has no rows to import', true);
-      if (st.rows.length > 3000) return toast('The file has too many rows (at most 3000). Split it into shorter periods.', true);
+      if (st.rows.length > 8000) return toast('The file has too many rows (at most 8000). Split it into shorter periods.', true);
       check(ck, false);
     };
     $$('.bkskip', main).forEach((e) => { e.onchange = () => { st.rows[Number(e.dataset.i)].decision = e.checked ? 'skip' : undefined; }; });

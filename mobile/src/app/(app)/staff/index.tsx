@@ -11,12 +11,13 @@ import { SearchBox, Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { STAFF_STATUS, type Named, type StaffList } from '@/lib/staff-core';
+import { STAFF_STATUS, staffKeeper, type Named, type StaffList } from '@/lib/staff-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
 export default function Staff() {
-  const { t } = useSession();
+  const { t, user } = useSession();
+  const keeper = staffKeeper(user?.role);
   const p = useLocalSearchParams<{ search?: string; status?: string; job?: string; department?: string; place?: string }>();
   const q = { search: p.search ?? '', status: p.status ?? '', job: p.job ?? '', department: p.department ?? '', place: p.place ?? '' };
   const qs = new URLSearchParams(q).toString();
@@ -39,14 +40,14 @@ export default function Staff() {
     <Screen>
       <TopBar title={t('Staff')} icon="people-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={r.isRefetching} onRefresh={() => { void r.refetch(); }} tintColor={color.accent} />}>
-        <PageHead title={t('Staff')} sub={t('Everyone who works for the company. Only the administrator can open this.')} icon="people-outline" />
+        <PageHead title={t('Staff')} sub={t(keeper ? 'Everyone who works for the company. HR reads this list for the schedules.' : 'Everyone who works for the company. The administrator adds and changes people; HR keeps the scheduling facts.')} icon="people-outline" />
         <StaffNav cur="/staff" />
         <View style={[os.row, { gap: space.sm }]}>
-          <Button small icon="person-add-outline" label={t('Add a person')} onPress={() => router.push('/staff/edit')} />
+          {keeper ? <Button small icon="person-add-outline" label={t('Add a person')} onPress={() => router.push('/staff/edit')} /> : null}
           {d?.staff.length ? <Button small kind="plain" icon="share-outline" label={t('Share the list')} onPress={share} /> : null}
         </View>
         {r.isPending ? <Loading /> : r.isError ? <Failed error={r.error} retry={() => { void r.refetch(); }} /> : !d!.summary.total ? (
-          <Note tone="warn" action={<Button small label={t('Import from a file')} onPress={() => router.push('/staff/import')} />}>
+          <Note tone="warn" action={keeper ? <Button small label={t('Import from a file')} onPress={() => router.push('/staff/import')} /> : undefined}>
             {`${t('The staff list is empty.')} ${t('People are never invented: import your own staff file, or add each person by hand.')}`}
           </Note>
         ) : <>

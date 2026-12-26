@@ -175,6 +175,7 @@ const note = (db, user, jobId, text) => db.prepare('INSERT INTO maint_job_notes 
 // ───────────────────────── notifications ─────────────────────────
 // Job notifications carry the job number and its short title (what the requester typed) — never a cost.
 const N = () => require('./notify');
+const MM = () => require('./maintmedia');
 const sups = (db) => N().roleUsers(db, SUP);
 // Roles that open maintenance jobs on the website. Anyone else (an employee who reported a problem by scanning an
 // equipment label) is sent to the equipment's own page instead, where their report and its progress show.
@@ -340,6 +341,7 @@ function getJob(db, user, jobId) {
   j.history = db.prepare(`SELECT a.at, a.summary, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
     WHERE a.entity='maint_job' AND a.entity_id=?${seesBills(user) ? '' : ` AND a.action NOT IN (${IN(BILL_ACTIONS)})`} ORDER BY a.id`).all(j.id, ...(seesBills(user) ? [] : BILL_ACTIONS));
   if (j.document_id) j.document = db.prepare('SELECT id, doc_type, title, reference_no, expires_on FROM maint_documents WHERE id=?').get(j.document_id);
+  j.media = MM().listFor(db, user, j);
   j.parts = jobParts(db, j.id);
   j.parts_h = j.parts.reduce((a, p) => a + p.quantity * (p.unit_cost_h || 0), 0);
   j.receipts = jobReceipts(db, j.id);
@@ -356,6 +358,7 @@ function getJob(db, user, jobId) {
     reject: sup && ['OPEN', 'ASSIGNED'].includes(j.status),
     cancel: !locked && ((sup && ['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(j.status)) || (j.requested_by === user.id && j.status === 'OPEN')),
     note: !['REJECTED', 'CANCELLED'].includes(j.status) && ![ACC, CFO].includes(user.role),
+    media: MM().canAdd(user, j),
     parts: sup && ['ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(j.status),
     cost: (sup || user.role === ACC) && !['REJECTED', 'CANCELLED'].includes(j.status) && !locked,
     paid: user.role === ACC && !j.contractor_id && j.cost_h != null && !['REJECTED', 'CANCELLED'].includes(j.status),
@@ -891,7 +894,7 @@ function payableJobs(db, supplierId) {
 }
 
 module.exports = {
-  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, reportScanned, getVoice, listJobs, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
+  bookLoc, paidChoices, setJobPaid, CATEGORIES, DOC_TYPES, meta, createJob, reportScanned, getVoice, listJobs, loadJob, getJob, updateJob, addNote, startJob, finishJob, closeJob, sendBack, rejectJob, cancelJob,
   setJobCost, checkJobBill, generateDue, listSchedules, saveSchedule, listDocuments, saveDocument, renewDocument, renewalJob,
   listAssets, saveAsset, assetsFor, listTechnicians, addTechnician, setTechnicianActive, supervisorHome, costReport, issueParts, partItems, contractorBills, payableJobs, addInterval,
 };

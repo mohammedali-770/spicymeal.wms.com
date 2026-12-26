@@ -13,7 +13,7 @@ export const PAY_STAGE: Record<string, [string, Tone]> = {
   TO_CHECK: ['To check', 'gold'], NEEDS_DETAILS: ['Needs details', 'plain'], ESTIMATE: ['Estimate', 'plain'], PART_PAID: ['Partly paid', 'gold'], TO_TAKE_OFF: ['To take off', 'info'],
 };
 export const PAY_KIND: Record<string, string> = { REQUEST: 'Payment request', INVOICE: 'Supplier invoice', MAINTENANCE: 'Maintenance bill', RECURRING: 'Recurring payment', ASSET: 'Equipment', RETURN: 'Goods returned', OPENING: 'Owed from before' };
-export const openingState = (s: string): [string, Tone] => (s === 'PAID' ? ['Paid', 'ok'] : s === 'IN_REQUEST' ? ['In payment request', 'warn'] : ['To pay', 'gold']);
+export const openingState = (s: string): [string, Tone] => (s === 'PAID' ? ['Paid', 'ok'] : s === 'IN_REQUEST' ? ['In payment request', 'warn'] : s === 'PARTLY' ? ['Partly paid', 'info'] : ['To pay', 'gold']);
 export const RC_STATUS: Record<string, [string, Tone]> = {
   UPCOMING: ['Upcoming', 'plain'], DUE: ['Due', 'info'], PARTIALLY_PAID: ['Partly paid', 'gold'], INVOICE_RECEIVED: ['Invoice received', 'gold'], PAID: ['Paid', 'ok'], OVERDUE: ['Overdue', 'bad'], CANCELLED: ['Cancelled', 'plain'],
 };
@@ -31,7 +31,7 @@ export interface Company { company_name: string; vat_rate_bp: number; bank_accou
 export interface PayableReceipt { id: number; received_date: string; invoice_no: string | null; source_name: string; source_code: string; total_h: number | null; unpriced: number; ready: boolean; due_date?: string | null }
 export interface PayableJob { id: number; number: string; done_at: string | null; invoice_no: string | null; title: string; location_name: string; bill_state: string; cost_h: number | null; ready: boolean; due_date?: string | null }
 // an invoice owed from before the books started: its amount already includes VAT
-export interface OpeningInvoice { id: number; invoice_no: string; invoice_date: string; due_date: string | null; amount_h: number }
+export interface OpeningInvoice { id: number; invoice_no: string; invoice_date: string; due_date: string | null; amount_h: number; requested_h?: number; paid_h?: number; left_h?: number }
 export interface OpeningRow extends OpeningInvoice { supplier_id: number; supplier_name: string; due_from_terms: boolean; state: string; request_id: number | null; request_number: string | null }
 export interface OpeningBalances {
   as_at: string; can_edit: boolean; closed: boolean; totals: { total_h: number; paid_h: number; left_h: number }; rows: OpeningRow[];

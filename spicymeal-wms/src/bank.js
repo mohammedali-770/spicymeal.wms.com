@@ -15,7 +15,7 @@ const { getOcc, payInto, norm, resolveDuplicate, sar, text, oneOf, canSee, finOn
 const ACC = 'ACCOUNTANT', CFO = 'CFO';
 const cfoOnly = (u, what) => { if (u.role !== CFO) throw new AppError(403, `Only the CFO can ${what}`); };
 const lastId = (r) => Number(r.lastInsertRowid);
-const MAX_ROWS = 3000;
+const MAX_ROWS = 8000;   // ANB's card machine account has about 135 lines a day
 const DATE_WINDOW = 7;      // days either side that still count as "near" when suggesting a match
 const isMonth = (m) => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`; };
@@ -245,7 +245,8 @@ function evaluate(db, account, body, user) {
 // With a running balance in the file, each balance must equal the one before plus the movement.
 // When it does not, debit and credit are almost always mapped the wrong way round.
 function balanceCheck(rows) {
-  const usable = rows.filter((r) => r.balance_h !== null && r.amount_h && !r.errors.length);
+  // a row the bank's export repeated (left out as a duplicate) carries the balance of its twin, so it is not counted
+  const usable = rows.filter((r) => r.balance_h !== null && r.amount_h && !r.errors.length && r.outcome !== 'DUPLICATE');
   if (usable.length < 2) return null;
   const signed = (r) => (r.direction === 'CREDIT' ? r.amount_h : -r.amount_h);
   let asc = 0, desc = 0;
@@ -284,14 +285,19 @@ function importStatement(db, user, body) {
     const impId = lastId(db.prepare(`INSERT INTO bank_imports (account_id, file_name, sheet_name, total_rows, imported_count, duplicate_count, rejected_count, skipped_count, date_from, date_to, debit_h, credit_h, imported_by, imported_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(account.id, fileName, text(body.sheet_name, 'Sheet', 200), summary.total, summary.imported + summary.duplicate_kept, summary.duplicate, summary.rejected, summary.skipped,
       summary.date_from, summary.date_to, summary.debit_h, summary.credit_h, user.id, now()));
-    const insRow = db.prepare('INSERT INTO bank_import_rows (import_id, row_number, outcome, txn_date, description, amount_h, direction, message, line_id) VALUES (?,?,?,?,?,?,?,?,?)');
+    const ROW_COLS = ['import_id', 'row_number', 'outcome', 'txn_date', 'description', 'amount_h', 'direction', 'message', 'line_id'], recorded = [];
     for (const r of rows) {
       let lineId = null;
       const keptAgain = r.outcome === 'DUPLICATE_KEPT' && r.duplicate.kind === 'EXISTING';
       if (r.outcome === 'IMPORT' || r.outcome === 'DUPLICATE_KEPT')
         lineId = insertLine(db, user, { ...r, account_id: account.id, source: 'IMPORT', import_id: impId, import_row: r.row_number, kept_duplicate: r.outcome === 'DUPLICATE_KEPT', dup_reason: keptAgain ? dupReason : null }).id;
       const msg = r.errors.length ? r.errors.join('; ') : r.duplicate ? (r.duplicate.kind === 'EXISTING' ? `Same as ${r.duplicate.code}${keptAgain ? ` — imported again: ${dupReason}` : ''}` : `Same as row ${r.duplicate.row_number}`) : null;
-      insRow.run(impId, r.row_number, r.outcome, r.txn_date, r.description ? r.description.slice(0, 500) : null, r.amount_h, r.direction, msg ? msg.slice(0, 500) : null, lineId);
+      recorded.push([impId, r.row_number, r.outcome, r.txn_date, r.description ? r.description.slice(0, 500) : null, r.amount_h, r.direction, msg ? msg.slice(0, 500) : null, lineId]);
+    }
+    // a month of the card machine account is thousands of rows: written a few hundred at a time
+    for (let i = 0; i < recorded.length; i += 500) {
+      const part = recorded.slice(i, i + 500);
+      db.prepare(`INSERT INTO bank_import_rows (${ROW_COLS.join(', ')}) VALUES ${part.map(() => `(${ROW_COLS.map(() => '?').join(',')})`).join(',')}`).run(...part.flat());
     }
     saveLayout(db, account.id, body.layout);
     audit(db, user, 'BANK_STATEMENT_IMPORTED', 'bank_import', impId, `Bank statement ${fileName} imported into ${account.name}: ${summary.imported + summary.duplicate_kept} line(s), ${summary.duplicate} duplicate(s) left out, ${summary.rejected} rejected, ${summary.skipped} skipped`);

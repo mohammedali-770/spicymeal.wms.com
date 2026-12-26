@@ -405,7 +405,18 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
         if (meta('lw.night_checked') !== today) {
           const r = await reconcile(db, source, S.addDays(today, -3), yesterday, { nowMs });
           setMeta('lw.night_checked', today);
+          // a branch-day that no longer matches LazyWait's totals (a refund or void recorded days after the sale, which the
+          // hourly pass of yesterday and today never sees) is listed again before the menu, so the figures follow LazyWait
+          const days = r.mismatched.map((m) => m.cal_date).filter(Boolean).sort();
+          setMeta('lw.night_relist', days.length ? JSON.stringify({ from: days[0], to: days[days.length - 1] }) : '');
           return r;
+        }
+        const relist = meta('lw.night_relist');
+        if (relist && !busy('MANUAL')) {
+          setMeta('lw.night_relist', '');
+          let range = null;
+          try { range = JSON.parse(relist); } catch { range = null; }
+          if (range && range.from && range.to) return await listPass(db, source, range.from, range.to, { kind: 'MANUAL', nowMs, deadline });
         }
         if (meta('lw.night_after') !== today) {
           setMeta('lw.night_after', today);
