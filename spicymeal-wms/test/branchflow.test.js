@@ -85,6 +85,8 @@ test('the branch is told every time its accepted order changes, and the manager 
 test('the branch is reminded in the evening while a delivery is not confirmed', () => {
   const c = setup();
   const o = delivered(c, c.jish, [[c.FF, 3]]);
+  // the car left at noon, whatever the clock says while the test runs
+  c.db.prepare('UPDATE orders SET dispatched_at=? WHERE id=?').run(new Date(Date.parse(`${D}T12:00:00+03:00`)).toISOString(), o.id);
   const evening = new Date(Date.parse(`${D}T18:30:00+03:00`));
   assert.equal(OA.run(c.db, new Date(Date.parse(`${D}T17:00:00+03:00`))).evening, 0);
   assert.equal(OA.run(c.db, evening).evening, 1);

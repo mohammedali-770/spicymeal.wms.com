@@ -94,6 +94,12 @@ test('branches: orders, counts, waste, photos, transfers, requests, checklists a
   const po = ins('cc_orders', { uuid: 'TEST', content: 'TEST', branch_id: a.branch_id, kind: 'PICKUP', customer_key: 'TEST', phone_enc: 'TEST', items_h: 100, total_h: 100, created_by: admin.id, created_at: S.now(), sent_at: S.now() });
   await refuse(b, 'POST', `/api/phone-orders/${po}/till`, { till_no: '1' });
   await refuse(b, 'POST', `/api/phone-orders/${po}/refuse`, { reason: 'TEST' });
+
+  // a short delivery and a return belong to the store that sent or receives the goods: the factory cannot answer the warehouse's
+  ins('delivery_shortages', { order_id: o.id, item_id: W, branch_id: a.branch_id, warehouse_id: wh.warehouse_id, sent: 5, received: 3, reported_at: S.now() });
+  await refuse(fac, 'PUT', `/api/short-deliveries/${o.id}`, { reasons: [{ item_id: W, reason: 'LOADING' }] }, 'the factory');
+  const ret = ins('branch_returns', { branch_id: a.branch_id, warehouse_id: wh.warehouse_id, status: 'SENT', reason: 'DAMAGED', created_by: a.id, created_at: S.now() });
+  await refuse(fac, 'POST', `/api/branch-stock/returns/${ret}`, { action: 'refuse', note: 'TEST' }, 'the factory');
 });
 
 test('stores: orders to suppliers, quotations, sales, stock cards and batches of the other store', async () => {
