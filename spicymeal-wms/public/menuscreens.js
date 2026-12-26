@@ -4,11 +4,12 @@
    the playlists, and the pictures and videos they play. A TV runs the ERP app and is linked to its screen by a code;
    a TV without the app opens screen.html and signs in with the screen's login. */
 
-const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['files', 'Pictures & videos']];
+const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['campaigns', 'Campaigns'], ['groups', 'Groups'], ['files', 'Pictures & videos']];
 const MS_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
 const MS_ROTATE = { 0: 'Not turned', 90: 'Turned right (portrait)', 180: 'Upside down', 270: 'Turned left (portrait)' };
 const msMB = (b) => `${(Number(b || 0) / 1048576).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`;
-const msDays = (d) => (d === '0123456' ? 'Every day' : MS_DAYS.filter(([k]) => String(d).includes(k)).map(([, l]) => l).join(', '));
+// each day is an element of its own, so the Arabic names are found
+const msDays = (d) => (d === '0123456' ? 'Every day' : MS_DAYS.filter(([k]) => String(d).includes(k)).map(([, l]) => `<span>${l}</span>`).join(', '));
 const msScreenName = (s) => `${esc(s.branch_name)} · <span>Screen</span> ${s.slot}${s.name ? ` · ${esc(s.name)}` : ''}`;
 
 // Pictures and videos are kept in parts; small files open straight from their address, larger ones are put together here.
@@ -35,6 +36,7 @@ const msLastSeen = (s) => (s.last_seen_at ? `<div class="muted"><span>Last seen<
 function msStatus(s) {
   if (s.state === 'off') return '<span class="badge b-DRAFT">Switched off</span>';
   if (s.state === 'waiting') return '<span class="badge b-DRAFT">Waiting for the TV</span>';
+  if (s.state === 'closed') return `<span class="badge b-DRAFT">Closed hours</span>${msLastSeen(s)}`;
   if (s.state === 'offline') return `<span class="badge b-REJECTED">${say('Offline', 'غير متصلة')}</span>${msLastSeen(s)}`;
   const sync = s.in_sync == null ? '' : s.in_sync ? ' <span class="badge b-DRAFT">In sync</span>' : ' <span class="badge b-SUBMITTED">Update pending</span>';
   if (s.state === 'warning') return `<span class="badge b-ACCEPTED">${say('Needs a look', 'تحتاج نظرة')}</span>${sync}${s.warnings.map((w) => `<div class="muted">${esc(msWhy(s, w))}</div>`).join('')}`;
@@ -112,11 +114,21 @@ async function msTvDetails(s) {
     onOpen: (form) => { msRemote(s, form, remote); } });
 }
 
+// What a screen plays now, and why: a campaign, one of its time slots, the default playlist; black in its closed hours.
+function msPlaysNow(s) {
+  if (s.closed_now) return '<span class="muted">Closed hours (black screen)</span>';
+  if (!s.now_playlist_name) return '<span class="muted">Nothing</span>';
+  const why = s.now_from === 'campaign' ? `<div class="muted"><span>Campaign</span>: <span data-noi18n>${esc(s.now_campaign_name || '')}</span></div>`
+    : s.now_from === 'slot' ? '<div class="muted">From a time slot</div>' : s.now_from === 'default' ? '<div class="muted">The default playlist</div>' : '';
+  return `<b data-noi18n>${esc(s.now_playlist_name)}</b>${why}`;
+}
+const msClosedLine = (s) => (s.closed_from ? `<div class="muted"><span>Closed</span> <span data-noi18n>${esc(s.closed_from)} – ${esc(s.closed_to)}</span></div>` : '');
+
 // A branch account: its own screens, to look at only. Marketing sets them up and chooses what they play.
 async function MenuScreensMine(main) {
   const o = await GET('/api/menu-screens/mine');
   const rows = o.screens.map((s) => `<tr><td><span>Screen</span> <span data-noi18n>${s.slot}</span>${s.name ? `<div class="muted" data-noi18n>${esc(s.name)}</div>` : ''}</td>
-    <td>${s.now_playlist_name ? `<b data-noi18n>${esc(s.now_playlist_name)}</b>` : '<span class="muted">Nothing</span>'}</td>
+    <td>${msPlaysNow(s)}</td>
     <td>${msStatus(s)}</td></tr>`).join('');
   main.innerHTML = head('Menu Screens', 'The TV screens in your branch: what each one plays, and whether it is on. Marketing chooses what they play.') + `<div class="stack">
     ${o.screens.some((s) => s.state === 'offline') ? '<div class="note warn">A screen is offline. Check that the TV is switched on and connected to the internet. If it stays offline, tell Marketing.</div>' : ''}
@@ -130,26 +142,29 @@ async function MenuScreens(main, p, q) {
   const tabs = `<div class="seg no-print">${MS_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/menu-screens?tab=${k}">${l}</a>`).join('')}</div>`;
   const top = (sub) => head('Menu Screens', sub) + tabs;
   if (tab === 'playlists') return msPlaylists(main, top('A playlist is the pictures and videos a screen plays, in order, again and again. Pictures show for the seconds you choose; videos play to the end.'));
+  if (tab === 'campaigns') return msCampaigns(main, top('A campaign plays a playlist on many screens for some days, for example a Ramadan offer. While it runs it plays instead of what the screens usually play, and stops by itself after its last day.'));
+  if (tab === 'groups') return msGroups(main, top('A group is a set of screens with a name, for example the screens of one city. Use it to choose many screens with one click and to aim a campaign.'));
   if (tab === 'files') return msFiles(main, top('Upload the menu pictures and videos here once, then put them in playlists. Make them the size of the TV: 1920 × 1080, or 1080 × 1920 for a screen standing up.'));
   return msScreens(main, top('The two TV screens in each branch. Choose what each one plays and at which times; a screen picks up a change within a minute.'));
 }
 
 // ───────────────────────── screens ─────────────────────────
-function msScreenPicker(screens, chosen = []) {
+function msScreenPicker(screens, chosen = [], groups = []) {
   const on = screens.filter((s) => s.active);
   const slots = [...new Set(on.map((s) => s.slot))].sort();
   return `<div class="f"><span>Screens</span>
     <div class="row" style="flex-wrap:wrap;gap:6px;margin:4px 0">
       <button type="button" class="btn" data-pick="all">All screens</button>
       ${slots.map((n) => `<button type="button" class="btn" data-pick="${n}"><span>Every screen</span> <span data-noi18n>${n}</span></button>`).join('')}
+      ${groups.map((g) => `<button type="button" class="btn" data-pick="g" data-ids="${g.screen_ids.join(',')}" data-noi18n>${esc(g.name)}</button>`).join('')}
       <button type="button" class="btn" data-pick="none">None</button></div>
     <div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px">
       ${on.map((s) => `<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" name="scr" value="${s.id}" data-slot="${s.slot}" ${chosen.includes(s.id) ? 'checked' : ''}> <span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></label>`).join('') || '<div class="muted">No screens yet</div>'}</div></div>`;
 }
 function msWirePicker(form) {
   form.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.pick;
-    form.querySelectorAll('input[name=scr]').forEach((c) => { c.checked = k === 'all' ? true : k === 'none' ? false : c.dataset.slot === k ? true : c.checked; });
+    const k = b.dataset.pick, ids = (b.dataset.ids || '').split(',');
+    form.querySelectorAll('input[name=scr]').forEach((c) => { c.checked = k === 'all' ? true : k === 'none' ? false : (k === 'g' ? ids.includes(c.value) : c.dataset.slot === k) ? true : c.checked; });
     form.dataset.touched = '1';
   }));
 }
@@ -182,14 +197,14 @@ async function msShowLogins(made) {
 }
 
 async function msScreens(main, top) {
-  const [o, pl] = await Promise.all([GET('/api/menu-screens'), GET('/api/menu-screens/playlists')]);
-  const t = o.totals;
+  const [o, pl, plan] = await Promise.all([GET('/api/menu-screens'), GET('/api/menu-screens/playlists'), GET('/api/menu-screens/plan')]);
+  const t = o.totals, groups = plan.groups;
   const tvLine = (s) => (s.tv ? `<div class="muted"><span>TV linked</span>${s.tv.model ? ` · <span data-noi18n>${esc(s.tv.model)}</span>` : ''}${s.tv.app_version ? ` · <span>App</span> <span data-noi18n>${esc(s.tv.app_version)}</span>` : ''}</div>` : '');
   const rows = o.screens.map((s) => `<tr class="${s.active ? '' : 'dim'}"><td data-noi18n>${esc(s.branch_name)}</td>
     <td><span>Screen</span> <span data-noi18n>${s.slot}</span>${s.name ? `<div class="muted" data-noi18n>${esc(s.name)}</div>` : ''}${s.rotate ? `<div class="muted">${esc(MS_ROTATE[s.rotate])}</div>` : ''}</td>
     <td data-noi18n><code>${esc(s.username)}</code></td>
-    <td>${s.now_playlist_name ? `<b data-noi18n>${esc(s.now_playlist_name)}</b>${s.now_from_slot ? '<div class="muted">From a time slot</div>' : ''}` : '<span class="muted">Nothing</span>'}</td>
-    <td>${s.playlist_name ? `<span data-noi18n>${esc(s.playlist_name)}</span>` : '—'}${s.slots ? `<div class="muted"><span>Time slots</span>: <span data-noi18n>${s.slots}</span></div>` : ''}</td>
+    <td>${msPlaysNow(s)}</td>
+    <td>${s.playlist_name ? `<span data-noi18n>${esc(s.playlist_name)}</span>` : '—'}${s.slots ? `<div class="muted"><span>Time slots</span>: <span data-noi18n>${s.slots}</span></div>` : ''}${s.campaigns ? `<div class="muted"><span>Campaigns</span>: <span data-noi18n>${s.campaigns}</span></div>` : ''}${msClosedLine(s)}</td>
     <td>${msStatus(s)}${tvLine(s)}</td>
     <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${s.id}">Edit</button> <button class="btn" data-times="${s.id}">Times</button> <a class="btn" href="/screen.html?preview=${s.id}" target="_blank" rel="noopener">Look</a> ${s.tv ? `<button class="btn" data-info="${s.id}">Details</button> <button class="btn" data-unlink="${s.id}">Unlink TV</button>` : s.active ? `<button class="btn" data-link="${s.id}">Link a TV</button>` : ''} <button class="btn" data-pw="${s.id}">New password</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
@@ -203,6 +218,7 @@ async function msScreens(main, top) {
     <div class="row no-print" style="flex-wrap:wrap"><div class="grow"></div>
       <button class="btn" id="ms-many">One playlist for many screens</button>
       <button class="btn" id="ms-slot">Add a time slot</button>
+      <button class="btn" id="ms-closed">Closed hours</button>
       <button class="btn primary" id="ms-add">Add screens</button></div>
     ${o.screens.length ? '' : '<div class="note">Start by adding the screens: choose the branches, and each branch gets a login for screen 1 and screen 2. Then upload the menu pictures, make a playlist, and give it to the screens.</div>'}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Screen</th><th>Login</th><th>Plays now</th><th>Usual playlist</th><th>Status</th><th></th></tr></thead>
@@ -230,8 +246,8 @@ async function msScreens(main, top) {
 
   $('#ms-many').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const ans = await dialog({ title: 'One playlist for many screens', wide: true,
-      body: `<label class="f">Usual playlist${msPlaylistSelect(pl.playlists, '')}</label>${msScreenPicker(o.screens)}
-        <div class="muted">The usual playlist plays whenever no time slot says otherwise.</div>`,
+      body: `<label class="f">Usual playlist${msPlaylistSelect(pl.playlists, '')}</label>${msScreenPicker(o.screens, [], groups)}
+        <div class="muted">The usual playlist plays whenever no time slot or campaign says otherwise.</div>`,
       onOpen: msWirePicker,
       onOk: (form) => {
         const screen_ids = msPicked(form);
@@ -241,7 +257,23 @@ async function msScreens(main, top) {
     if (ans) { toast('Saved'); router(); }
   }));
 
-  $('#ms-slot').addEventListener('click', (e) => busy(e.currentTarget, () => msAddSlot(o.screens, pl.playlists, [])));
+  $('#ms-slot').addEventListener('click', (e) => busy(e.currentTarget, () => msAddSlot(o.screens, pl.playlists, [], groups)));
+
+  $('#ms-closed').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const ans = await dialog({ title: 'Closed hours', wide: true,
+      body: `<div class="note">In its closed hours a screen is black, every day, and is not reported as offline. Use it for the hours the branch is shut. Leave both times empty to take the closed hours away.</div>
+        <div class="form-grid"><label class="f">Closed from<input class="input" type="time" name="closed_from"></label>
+        <label class="f">Closed until<input class="input" type="time" name="closed_to"></label></div>
+        <div class="muted" style="margin-bottom:8px">The hours can pass midnight, for example 01:00 to 06:00 or 23:30 to 05:00. Times follow Riyadh time.</div>
+        ${msScreenPicker(o.screens, [], groups)}`,
+      onOpen: msWirePicker,
+      onOk: (form) => {
+        const screen_ids = msPicked(form);
+        if (!screen_ids.length) throw new Error('Choose at least one screen');
+        return api('POST', '/api/menu-screens/closed-many', { screen_ids, closed_from: form.elements.closed_from.value, closed_to: form.elements.closed_to.value });
+      } });
+    if (ans) { toast('Saved'); router(); }
+  }));
 
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const s = o.screens.find((x) => String(x.id) === b.dataset.edit);
@@ -249,12 +281,16 @@ async function msScreens(main, top) {
       <label class="f">Name (optional, for example "Left of the counter")<input class="input" name="name" maxlength="60" value="${esc(s.name || '')}"></label>
       <label class="f">Usual playlist${msPlaylistSelect(pl.playlists, s.playlist_id)}</label>
       <label class="f">How the TV is mounted<select class="input" name="rotate">${Object.entries(MS_ROTATE).map(([k, l]) => opt(k, l, s.rotate)).join('')}</select></label>
+      <div class="form-grid"><label class="f">Closed from (optional)<input class="input" type="time" name="closed_from" value="${esc(s.closed_from || '')}"></label>
+      <label class="f">Closed until (optional)<input class="input" type="time" name="closed_to" value="${esc(s.closed_to || '')}"></label></div>
+      <div class="muted" style="margin-bottom:8px">In its closed hours the screen is black and is not reported as offline.</div>
       <label class="chk"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> <span>Switched on (switched off: the screen is signed out and cannot sign in)</span></label>`,
-    onOk: (form) => api('PUT', `/api/menu-screens/screens/${s.id}`, { name: form.elements.name.value, playlist_id: form.elements.playlist_id.value || null, rotate: Number(form.elements.rotate.value), active: form.elements.active.checked }) });
+    onOk: (form) => api('PUT', `/api/menu-screens/screens/${s.id}`, { name: form.elements.name.value, playlist_id: form.elements.playlist_id.value || null, rotate: Number(form.elements.rotate.value), active: form.elements.active.checked,
+      closed_from: form.elements.closed_from.value, closed_to: form.elements.closed_to.value }) });
     if (ans) { toast('Saved'); router(); }
   })));
 
-  main.querySelectorAll('[data-times]').forEach((b) => b.addEventListener('click', () => busy(b, () => msTimes(o.screens, pl.playlists, Number(b.dataset.times)))));
+  main.querySelectorAll('[data-times]').forEach((b) => b.addEventListener('click', () => busy(b, () => msTimes(o.screens, pl.playlists, Number(b.dataset.times), groups))));
 
   main.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const s = o.screens.find((x) => String(x.id) === b.dataset.link);
@@ -282,23 +318,23 @@ async function msScreens(main, top) {
   })));
 }
 
-async function msTimes(screens, playlists, screenId) {
+async function msTimes(screens, playlists, screenId, groups = []) {
   const r = await GET(`/api/menu-screens/screens/${screenId}/slots`);
   const body = `<div class="muted" style="margin-bottom:8px" data-noi18n>${esc(r.screen.branch_name)} · ${r.screen.slot}</div>
-    <div class="note">In a time slot the screen plays another playlist, for example breakfast in the morning or an offer on the weekend. Outside every time slot it plays its usual playlist. When two time slots meet, the one added last wins.</div>
+    <div class="note">In a time slot the screen plays another playlist, for example breakfast in the morning or an offer on the weekend. Outside every time slot it plays its usual playlist. When two time slots meet, the one added last wins. A campaign that reaches this screen plays ahead of its time slots.</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Playlist</th><th>Days</th><th>Time</th><th>Dates</th><th></th></tr></thead><tbody>
-    ${r.slots.map((x) => `<tr><td data-noi18n>${esc(x.playlist_name)}</td><td>${esc(msDays(x.days))}</td><td data-noi18n>${esc(x.start_time)} – ${esc(x.end_time)}</td>
+    ${r.slots.map((x) => `<tr><td data-noi18n>${esc(x.playlist_name)}</td><td>${msDays(x.days)}</td><td data-noi18n>${esc(x.start_time)} – ${esc(x.end_time)}</td>
       <td>${x.from_day || x.to_day ? `<span data-noi18n>${fmtDate(x.from_day)} – ${fmtDate(x.to_day)}</span>` : 'Always'}</td><td><button type="button" class="btn" data-rm="${x.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No time slots: the usual playlist plays all day</td></tr>'}</tbody></table></div>`;
   const ans = await dialog({ title: 'Times', wide: true, body, ok: 'Add a time slot', cancel: 'Close',
     onOpen: (form, { close }) => form.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
       await api('POST', `/api/menu-screens/slots/${b.dataset.rm}/remove`); toast('Removed'); close('again');
     }))) });
-  if (ans === 'again') return msTimes(screens, playlists, screenId).then(() => router());
-  if (ans) { await msAddSlot(screens, playlists, [screenId]); return; }
+  if (ans === 'again') return msTimes(screens, playlists, screenId, groups).then(() => router());
+  if (ans) { await msAddSlot(screens, playlists, [screenId], groups); return; }
   router();
 }
 
-async function msAddSlot(screens, playlists, chosen) {
+async function msAddSlot(screens, playlists, chosen, groups = []) {
   if (!playlists.some((x) => x.active)) { toast('Make a playlist first', true); return; }
   const ans = await dialog({ title: 'Add a time slot', wide: true,
     body: `<label class="f">Playlist${msPlaylistSelect(playlists, '', null)}</label>
@@ -308,7 +344,7 @@ async function msAddSlot(screens, playlists, chosen) {
       <label class="f">First day (optional)<input class="input" type="date" name="from_day"></label>
       <label class="f">Last day (optional)<input class="input" type="date" name="to_day"></label></div>
       <div class="muted" style="margin-bottom:8px">A time slot can pass midnight, for example 22:00 to 02:00. Leave the dates empty for every week.</div>
-      ${msScreenPicker(screens, chosen)}`,
+      ${msScreenPicker(screens, chosen, groups)}`,
     onOpen: msWirePicker,
     onOk: (form) => {
       const screen_ids = msPicked(form);
@@ -323,17 +359,126 @@ async function msAddSlot(screens, playlists, chosen) {
 // ───────────────────────── playlists ─────────────────────────
 async function msPlaylists(main, top) {
   const [r, f] = await Promise.all([GET('/api/menu-screens/playlists'), GET('/api/menu-screens/media')]);
-  const rows = r.playlists.map((x) => `<tr class="${x.active ? '' : 'dim'}"><td><b data-noi18n>${esc(x.name)}</b>${x.active ? '' : ' <span class="badge b-DRAFT">Switched off</span>'}</td>
+  const rows = r.playlists.map((x) => `<tr class="${x.active ? '' : 'dim'}"><td><b data-noi18n>${esc(x.name)}</b>${x.active ? '' : ' <span class="badge b-DRAFT">Switched off</span>'}${x.is_default ? ` <span class="badge b-SUBMITTED">${say('Default', 'الافتراضية')}</span>` : ''}</td>
     <td class="num" data-noi18n>${x.pictures}</td><td class="num" data-noi18n>${x.videos}</td>
     <td class="num"><span data-noi18n>${x.picture_seconds}</span> <span>seconds</span>${x.videos ? ' <span class="muted">+ videos</span>' : ''}</td>
     <td class="num" data-noi18n>${x.screens}${x.slot_screens ? ` + ${x.slot_screens}` : ''}</td>
-    <td class="no-print"><button class="btn" data-edit="${x.id}">Edit</button></td></tr>`).join('');
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${x.id}">Edit</button>${x.active ? ` <button class="btn" data-def="${x.id}" data-on="${x.is_default ? 0 : 1}">${x.is_default ? 'Stop using as default' : 'Use as default'}</button>` : ''}</td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="row no-print"><div class="grow"></div><button class="btn primary" id="ms-addp">New playlist</button></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Playlist</th><th class="num">Pictures</th><th class="num">Videos</th><th class="num">Pictures play for</th><th class="num">Screens (usual + time slots)</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="empty">No playlists yet</td></tr>'}</tbody></table></div></div></div>`;
+      <tbody>${rows || '<tr><td colspan="6" class="empty">No playlists yet</td></tr>'}</tbody></table></div></div>
+    <div class="note">The default playlist plays on every screen that has no usual playlist of its own, so a new screen never stays empty.</div></div>`;
   $('#ms-addp').addEventListener('click', (e) => busy(e.currentTarget, () => msPlaylistEditor(null, f.media)));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => msPlaylistEditor(r.playlists.find((x) => String(x.id) === b.dataset.edit), f.media))));
+  main.querySelectorAll('[data-def]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    await api('POST', '/api/menu-screens/default-playlist', { playlist_id: b.dataset.on === '1' ? Number(b.dataset.def) : null });
+    toast('Saved'); router();
+  })));
+}
+
+// ───────────────────────── campaigns ─────────────────────────
+const MS_PRIORITY = { 1: 'Low', 2: 'Normal', 3: 'High' };
+const MS_CAMPAIGN_STATE = { running: ['b-RECEIVED', 'Playing now'], waiting: ['b-SUBMITTED', 'Waiting for its time'], ended: ['b-DRAFT', say('Ended', 'انتهت')], off: ['b-DRAFT', 'Switched off'] };
+async function msCampaigns(main, top) {
+  const [plan, o, pl] = await Promise.all([GET('/api/menu-screens/plan'), GET('/api/menu-screens'), GET('/api/menu-screens/playlists')]);
+  const groupName = new Map(plan.groups.map((g) => [g.id, g.name]));
+  const where = (c) => (c.everywhere ? say('Every screen', 'كل الشاشات') : `${c.group_ids.map((g) => `<span data-noi18n>${esc(groupName.get(g) || '')}</span>`).join(', ')}${c.group_ids.length && c.screen_ids.length ? ' + ' : ''}${c.screen_ids.length ? `<span data-noi18n>${c.screen_ids.length}</span> <span>${c.screen_ids.length === 1 ? 'single screen' : 'single screens'}</span>` : ''}`);
+  const rows = plan.campaigns.map((c) => {
+    const [cls, label] = MS_CAMPAIGN_STATE[c.state] || MS_CAMPAIGN_STATE.off;
+    return `<tr class="${c.state === 'ended' || c.state === 'off' ? 'dim' : ''}"><td><b data-noi18n>${esc(c.name)}</b></td>
+    <td data-noi18n>${esc(c.playlist_name)}</td>
+    <td>${where(c)}<div class="muted"><span>Screens</span>: <span data-noi18n>${c.screens}</span></div></td>
+    <td>${c.from_day || c.to_day ? `<span data-noi18n>${fmtDate(c.from_day)} – ${fmtDate(c.to_day)}</span>` : 'Always'}<div class="muted"><span>${msDays(c.days)}</span>${c.start_time ? ` · <span data-noi18n>${esc(c.start_time)} – ${esc(c.end_time)}</span>` : ' · <span>All day</span>'}</div></td>
+    <td>${MS_PRIORITY[c.priority]}</td><td><span class="badge ${cls}">${label}</span></td>
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${c.id}">Edit</button> ${c.state === 'ended' ? '' : `<button class="btn" data-switch="${c.id}" data-on="${c.active ? 0 : 1}">${c.active ? 'Switch off' : 'Switch on'}</button>`} <button class="btn" data-del="${c.id}">Remove</button></td></tr>`;
+  }).join('');
+  main.innerHTML = top + `<div class="stack">
+    <div class="row no-print"><div class="grow"></div><button class="btn primary" id="ms-addc">New campaign</button></div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Campaign</th><th>Playlist</th><th>${say('Where', 'أين')}</th><th>${say('When', 'متى')}</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="7" class="empty">No campaigns yet</td></tr>'}</tbody></table></div></div>
+    <div class="note">While a campaign runs it plays instead of a screen's usual playlist and time slots. When two campaigns meet on a screen, the higher priority plays; with the same priority, the one made last. Closed hours stay black. Times follow Riyadh time.</div></div>`;
+  $('#ms-addc').addEventListener('click', (e) => busy(e.currentTarget, () => msCampaignEditor(null, plan, o.screens, pl.playlists)));
+  main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => msCampaignEditor(plan.campaigns.find((c) => String(c.id) === b.dataset.edit), plan, o.screens, pl.playlists))));
+  main.querySelectorAll('[data-switch]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    await api('POST', `/api/menu-screens/campaigns/${b.dataset.switch}/switch`, { active: b.dataset.on === '1' });
+    toast('Saved'); router();
+  })));
+  main.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    if (!await modal({ title: 'Remove campaign', body: '<p>The campaign stops playing at once and is taken off this list. Its playlist stays.</p>', ok: 'Remove campaign', okClass: 'danger' })) return;
+    await api('POST', `/api/menu-screens/campaigns/${b.dataset.del}/remove`);
+    toast('Removed'); router();
+  })));
+}
+
+async function msCampaignEditor(c, plan, screens, playlists) {
+  if (!playlists.some((x) => x.active)) { toast('Make a playlist first', true); return; }
+  const days = c ? c.days : '0123456';
+  const ans = await dialog({ title: c ? 'Edit campaign' : 'New campaign', wide: true,
+    body: `<div class="form-grid"><label class="f">Name<input class="input" name="name" maxlength="60" required value="${esc(c ? c.name : '')}"></label>
+      <label class="f">Playlist${msPlaylistSelect(playlists, c ? c.playlist_id : '', null)}</label></div>
+      <label class="f">Priority<select class="input" name="priority">${Object.entries(MS_PRIORITY).map(([k, l]) => opt(k, l, c ? c.priority : 2)).join('')}</select></label>
+      <div class="f"><span>Days</span><div>${MS_DAYS.map(([k, l]) => `<label class="chk"><input type="checkbox" name="day" value="${k}" ${days.includes(k) ? 'checked' : ''}> <span>${l}</span></label>`).join('')}</div></div>
+      <div class="form-grid"><label class="f">From (optional)<input class="input" type="time" name="start_time" value="${esc(c?.start_time || '')}"></label>
+      <label class="f">To (optional)<input class="input" type="time" name="end_time" value="${esc(c?.end_time || '')}"></label>
+      <label class="f">First day (optional)<input class="input" type="date" name="from_day" value="${esc(c?.from_day || '')}"></label>
+      <label class="f">Last day (optional)<input class="input" type="date" name="to_day" value="${esc(c?.to_day || '')}"></label></div>
+      <div class="muted" style="margin-bottom:8px">Leave the two times empty to play all day. The hours can pass midnight, for example 22:00 to 02:00.</div>
+      <div class="f"><span>Where it plays</span><div><label class="chk"><input type="checkbox" name="everywhere" ${c?.everywhere ? 'checked' : ''}> <span>Every screen, also the ones added later</span></label></div></div>
+      <div id="ms-where">${plan.groups.length ? `<div class="f"><span>Groups</span><div>${plan.groups.map((g) => `<label class="chk"><input type="checkbox" name="grp" value="${g.id}" ${c?.group_ids.includes(g.id) ? 'checked' : ''}> <span data-noi18n>${esc(g.name)}</span></label>`).join('')}</div></div>
+        <div class="muted" style="margin-bottom:8px">A campaign on a group follows the group: a screen added to the group later plays it too.</div>` : ''}
+      ${msScreenPicker(screens, c ? c.screen_ids : [])}</div>
+      <label class="chk"><input type="checkbox" name="active" ${!c || c.active ? 'checked' : ''}> <span>Switched on</span></label>`,
+    onOpen: (form) => {
+      msWirePicker(form);
+      const every = form.elements.everywhere, show = () => { $('#ms-where', form).hidden = every.checked; };
+      every.addEventListener('change', show); show();
+    },
+    onOk: (form) => {
+      const everywhere = form.elements.everywhere.checked;
+      const group_ids = [...form.querySelectorAll('input[name=grp]:checked')].map((x) => Number(x.value)), screen_ids = msPicked(form);
+      if (!everywhere && !group_ids.length && !screen_ids.length) throw new Error('Choose where the campaign plays: every screen, a group, or single screens');
+      const body = { name: form.elements.name.value, playlist_id: form.elements.playlist_id.value, priority: Number(form.elements.priority.value), active: form.elements.active.checked, everywhere, group_ids, screen_ids,
+        days: [...form.querySelectorAll('input[name=day]:checked')].map((x) => x.value).join(''), start_time: form.elements.start_time.value || null, end_time: form.elements.end_time.value || null,
+        from_day: form.elements.from_day.value || null, to_day: form.elements.to_day.value || null };
+      return c ? api('PUT', `/api/menu-screens/campaigns/${c.id}`, body) : api('POST', '/api/menu-screens/campaigns', body);
+    } });
+  if (ans) { toast('Saved'); router(); }
+}
+
+// ───────────────────────── groups ─────────────────────────
+async function msGroups(main, top) {
+  const [plan, o] = await Promise.all([GET('/api/menu-screens/plan'), GET('/api/menu-screens')]);
+  const byId = new Map(o.screens.map((s) => [s.id, s]));
+  const rows = plan.groups.map((g) => `<tr><td><b data-noi18n>${esc(g.name)}</b></td><td class="num" data-noi18n>${g.screen_ids.length}</td>
+    <td>${g.screen_ids.map((id) => byId.get(id)).filter(Boolean).slice(0, 6).map((s) => `<div><span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></div>`).join('')}${g.screen_ids.length > 6 ? `<div class="muted"><span data-noi18n>+ ${g.screen_ids.length - 6}</span> <span>more</span></div>` : ''}</td>
+    <td class="num" data-noi18n>${plan.campaigns.filter((c) => c.state !== 'ended' && c.group_ids.includes(g.id)).length}</td>
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${g.id}">Edit</button> <button class="btn" data-del="${g.id}">Remove</button></td></tr>`).join('');
+  main.innerHTML = top + `<div class="stack">
+    <div class="row no-print"><div class="grow"></div><button class="btn primary" id="ms-addg">New group</button></div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Group</th><th class="num">Screens</th><th>Which screens</th><th class="num">Campaigns</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" class="empty">No groups yet</td></tr>'}</tbody></table></div></div>
+    <div class="note">A screen can be in several groups. Each group shows as a button where screens are chosen for a playlist, a time slot or closed hours, and a campaign can be aimed at the group itself.</div></div>`;
+  const edit = async (g) => {
+    if (!o.screens.some((s) => s.active)) { toast('Add screens first', true); return; }
+    const ans = await dialog({ title: g ? 'Edit group' : 'New group', wide: true,
+      body: `<label class="f">Name<input class="input" name="name" maxlength="60" required value="${esc(g ? g.name : '')}"></label>${msScreenPicker(o.screens, g ? g.screen_ids : [])}`,
+      onOpen: msWirePicker,
+      onOk: (form) => {
+        const screen_ids = msPicked(form);
+        if (!screen_ids.length) throw new Error('Choose at least one screen');
+        const body = { name: form.elements.name.value, screen_ids };
+        return g ? api('PUT', `/api/menu-screens/groups/${g.id}`, body) : api('POST', '/api/menu-screens/groups', body);
+      } });
+    if (ans) { toast('Saved'); router(); }
+  };
+  $('#ms-addg').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
+  main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(plan.groups.find((g) => String(g.id) === b.dataset.edit)))));
+  main.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    if (!await modal({ title: 'Remove group', body: '<p>The screens stay as they are; only the group is removed. A campaign that plays on this group and elsewhere loses the group.</p>', ok: 'Remove group', okClass: 'danger' })) return;
+    await api('POST', `/api/menu-screens/groups/${b.dataset.del}/remove`);
+    toast('Removed'); router();
+  })));
 }
 
 async function msPlaylistEditor(pl, media) {

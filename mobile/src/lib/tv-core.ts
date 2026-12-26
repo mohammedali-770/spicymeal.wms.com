@@ -6,10 +6,14 @@
 
 // ── shapes (spicymeal-wms/src/menuscreens.js feedBody, src/mstv.js) ──
 export interface TvMedia { kind: 'IMAGE' | 'VIDEO'; mime: string; size: number; parts: number; key: string; sums?: string[] }
-export interface TvSlot { id: number; playlist_id: number; days: string; start_time: string; end_time: string; from_day: string | null; to_day: string | null }
+/** Something that plays instead of the usual playlist while it matches: one of the screen's own time slots (rank 0, or none)
+ *  or a campaign (rank 1 to 3, with its name). */
+export interface TvSlot { id: number; rank?: number; name?: string; playlist_id: number; days: string; start_time: string; end_time: string; from_day: string | null; to_day: string | null }
 export interface TvScreen { id: number; slot: number; name: string | null; branch_name?: string; rotate: number }
 export interface TvFeed {
   screen: TvScreen; playlist_id: number | null; slots: TvSlot[];
+  /** Closed hours: between these two times, every day, the screen is black. */
+  closed?: { start_time: string; end_time: string } | null;
   playlists: Record<string, { name: string; items: { media_id: number; seconds: number }[] }>;
   media: Record<string, TvMedia>; version: string;
 }
@@ -45,11 +49,19 @@ export function slotMatches(s: TvSlot, at: { day: string; dow: number; time: str
   const before = new Date(Date.parse(`${at.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
   return (inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time) || (inDates(before) && days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
 }
-/** The playlist that is due at time t: the time slot added last that matches, otherwise the usual playlist. */
+/** Is the screen in its closed hours at time t? */
+export function closedNow(f: TvFeed | null, t: number): boolean {
+  const c = f?.closed;
+  if (!c || typeof c.start_time !== 'string' || typeof c.end_time !== 'string' || c.start_time === c.end_time) return false;
+  return slotMatches({ id: 0, playlist_id: 0, days: '0123456', start_time: c.start_time, end_time: c.end_time, from_day: null, to_day: null }, riyadhNow(t));
+}
+/** The playlist that is due at time t. Of the entries that match, the highest rank plays (a campaign before a time slot,
+ *  a higher priority before a lower one) and of two alike the one added last; with none, the usual playlist. Nothing
+ *  is due in the closed hours. */
 export function duePlaylist(f: TvFeed | null, t: number): string | null {
-  if (!f) return null;
+  if (!f || closedNow(f, t)) return null;
   const at = riyadhNow(t);
-  const hit = [...f.slots].sort((a, b) => b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
+  const hit = [...f.slots].sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
   const pid = hit ? hit.playlist_id : f.playlist_id;
   return pid && f.playlists[pid] ? String(pid) : null;
 }
@@ -142,7 +154,7 @@ export interface TvDeps {
   restart?(): void;
 }
 
-export type TvIdle = 'starting' | 'loading' | 'empty' | 'off';
+export type TvIdle = 'starting' | 'loading' | 'empty' | 'off' | 'closed';   // closed: its closed hours, a black screen
 export type TvView =
   | { kind: 'pairing'; code: string | null; problem: 'offline' | 'busy' | null }
   | { kind: 'idle'; why: TvIdle; screen: TvScreen | null; done: number; total: number }
@@ -410,9 +422,17 @@ export class TvEngine {
       this.drop('item');
       this.uris.clear(); this.bad.clear(); this.ready = null; this.showing = null; this.pid = undefined;
       await this.d.files.tidy([]);
-      this.show({ kind: 'idle', why: 'loading', screen: this.s.feed?.screen ?? null, done: 0, total: 0 });
+      if (this.s.feed) this.waitWith(this.s.feed, 0, 0); else this.show({ kind: 'idle', why: 'loading', screen: null, done: 0, total: 0 });
     }
     return this.loadFeed(true);
+  }
+
+  // Files are still to come: the screen says so, but in its closed hours it stays black. While nothing can play yet this
+  // is looked at again now and then, for the hours may begin or end before the files are there.
+  private waitWith(feed: TvFeed, done: number, total: number) {
+    const why = closedNow(feed, this.clock()) ? 'closed' : 'loading';
+    if (why === 'loading' || !(this.view.kind === 'idle' && this.view.why === 'closed')) this.show({ kind: 'idle', why, screen: feed.screen, done, total });
+    if (!this.ready) this.at('item', 15e3, () => { if (!this.ready && !this.off) this.waitWith(feed, done, total); });
   }
 
   // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
@@ -437,8 +457,8 @@ export class TvEngine {
       }
       this.want = { ready: all.length - missing.length, total: all.length };
       if (missing.length && token) {
-        const quiet = this.view.kind === 'playing';
-        const progress = (done: number) => { if (!quiet && !this.off) this.show({ kind: 'idle', why: 'loading', screen: feed.screen, done, total: missing.length }); };
+        const quiet = !!this.ready && (this.view.kind === 'playing' || (this.view.kind === 'idle' && this.view.why === 'closed')); // closed hours stay black while files come
+        const progress = (done: number) => { if (!quiet && !this.off) this.waitWith(feed, done, missing.length); };
         progress(0);
         let links: TvLinks | null = null;
         for (let i = 0; i < missing.length; i += 1) {
@@ -482,6 +502,12 @@ export class TvEngine {
     if (!f || !this.ready || this.off) return;
     const pid = duePlaylist(f, this.clock());
     if (pid !== this.pid) { this.pid = pid; this.idx = 0; }
+    if (closedNow(f, this.clock())) {
+      // closed hours: black, and the files stay where they are; the report goes on, so the office sees the TV is alive
+      this.showing = null;
+      if (!(this.view.kind === 'idle' && this.view.why === 'closed')) this.show({ kind: 'idle', why: 'closed', screen: f.screen, done: 0, total: 0 });
+      return this.at('item', 15e3, () => this.next());
+    }
     const pl = pid ? f.playlists[pid] : null;
     if (!pl || !pl.items.length) {
       this.showing = null;

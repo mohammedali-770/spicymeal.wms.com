@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_SAVED, TvEngine, TvError, checkFeed, downloadError, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
+import { EMPTY_SAVED, TvEngine, TvError, checkFeed, closedNow, downloadError, duePlaylist, fileName, fresh, problemOf, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
 import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
 
 const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
@@ -470,6 +470,47 @@ test('tv: unlinked on the TV and linked again, it fetches its files again before
   r.tv.stop();
 });
 
+test('tv: a campaign plays ahead of a time slot, the higher priority first, and nothing plays in the closed hours', () => {
+  const slot = { id: 5, playlist_id: 2, days: '0123456', start_time: '11:00', end_time: '14:00', from_day: null, to_day: null };
+  const lists = { 1: { name: 'Menu', items: [] }, 2: { name: 'Lunch', items: [] }, 3: { name: 'Offer', items: [] }, 4: { name: 'Big offer', items: [] } };
+  const low = { ...slot, id: 900, rank: 1, playlist_id: 3, start_time: '00:00', end_time: '24:00' };
+  const high = { ...slot, id: 800, rank: 3, playlist_id: 4, start_time: '12:00', end_time: '13:00' };
+  const f = feedOf('v1', { slots: [slot, low, high], playlists: lists });
+  assert.equal(duePlaylist(f, NOON), '4');               // the higher priority, though it was added first
+  assert.equal(duePlaylist(f, NOON + 3600e3), '3');      // 13:00: the other campaign, ahead of the time slot
+  assert.equal(duePlaylist({ ...f, slots: [slot, { ...low, from_day: '2027-01-04' }] }, NOON), '2'); // a campaign that starts tomorrow
+  assert.equal(duePlaylist({ ...f, slots: [slot, { ...low, playlist_id: 99 }] }, NOON), '2');        // its playlist is not in the feed
+  // closed from 23:00 to 08:00, every day
+  const shut = { ...f, closed: { start_time: '23:00', end_time: '08:00' } };
+  assert.equal(closedNow(shut, NOON), false);
+  assert.equal(duePlaylist(shut, NOON), '4');
+  assert.equal(closedNow(shut, NOON + 11 * 3600e3), true);  // 23:00
+  assert.equal(duePlaylist(shut, NOON + 11 * 3600e3), null);
+  assert.equal(closedNow(shut, NOON + 19.5 * 3600e3), true); // 07:30 the next morning
+  assert.equal(closedNow(shut, NOON + 20 * 3600e3), false);  // 08:00
+  assert.equal(closedNow({ ...f, closed: { start_time: '09:00', end_time: '09:00' } }, NOON), false); // the same time twice is no closed hours
+  assert.equal(closedNow({ ...f, closed: null }, NOON), false);
+});
+
+test('tv: in the closed hours the screen is black, keeps reporting, and plays again when they end', async () => {
+  const f = feedOf('v1', { closed: { start_time: '12:10', end_time: '12:20' }, playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = f;
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  const before = r.beats.length;
+  await r.run(10 * 60e3 + 30e3);                 // 12:10:30
+  assert.equal(playing(r.tv.view), 'closed');
+  assert.ok(r.disk.has('aaaaaaaa1'));            // the files stay on the TV
+  await r.run(6 * 60e3);                         // 12:16:30, one report later
+  assert.ok(r.beats.length > before);
+  assert.equal(playing(r.tv.view), 'closed');
+  await r.run(4 * 60e3);                         // 12:20:30
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+});
+
 test('tv: every request handed over is done, also the ones beside a restart and the ones that come while another is being done', async () => {
   const r = rig();
   r.state.storage = true; r.state.linkAfter = 1;
@@ -509,4 +550,22 @@ test('tv: reading the content again, or clearing the files, says so when it did 
   r.state.fetchFails = false;
   await r.run(121e3);
   assert.equal(playing(r.tv.current()) === 'loading', false, 'the files come again at a later look');
+});
+
+test('tv: started in its closed hours with a file missing and no internet, the screen is black, and says it is loading when they end', async () => {
+  const f = feedOf('v1', { closed: { start_time: '11:00', end_time: '12:05' }, playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] } } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f });
+  r.state.serverFeed = f; r.state.fetchFails = true;
+  const seen = new Set<string>();
+  const look = () => { const v = r.tv.current(); seen.add(v.kind === 'idle' ? v.why : v.kind); };
+  await r.tv.start(); await r.settle(); look();
+  for (let i = 0; i < 8; i += 1) { await r.run(30e3); look(); }     // until 12:04
+  assert.equal(seen.has('loading'), false, [...seen].join());
+  assert.equal(playing(r.tv.current()), 'closed');
+  await r.run(90e3);                                                // 12:05:30
+  assert.equal(playing(r.tv.current()), 'loading');
+  r.state.fetchFails = false;
+  await r.run(3 * 60e3);
+  assert.equal(playing(r.tv.current()), 'aaaaaaaa1');
+  r.tv.stop();
 });

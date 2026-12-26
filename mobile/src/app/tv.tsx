@@ -181,6 +181,7 @@ function Pairing({ view, t, lang, onLang, onSample, onLeave }: { view: Extract<T
 
 // ── linked, but nothing on the screen (yet) ──
 function Idle({ view, t, lang }: { view: Extract<TvView, { kind: 'idle' }>; t: Tr; lang: 'en' | 'ar' }) {
+  if (view.why === 'closed') return <View style={s.closed} />;   // closed hours: nothing but black
   const say = view.why === 'off' ? 'This screen is switched off. Ask marketing.'
     : view.why === 'empty' ? 'Nothing to play yet. Marketing chooses what this screen shows.'
     : view.why === 'loading' ? 'Getting the pictures and videos…' : '';
@@ -312,6 +313,7 @@ const s = StyleSheet.create({
   choice: { minHeight: TAP, paddingHorizontal: 24, borderRadius: radius.lg, borderWidth: 1, borderColor: brand.line2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   choiceOn: { borderColor: color.gold400, backgroundColor: color.goldTint, boxShadow: `0 0 0 3px ${color.gold400}` },
   idle: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xxl },
+  closed: { flex: 1, backgroundColor: '#000' },
   idleMark: { width: 72, height: 72, opacity: 0.9 },
   idleName: { color: '#fff', fontSize: text.xxl, textAlign: 'center' },
   idleSay: { color: 'rgba(255,255,255,0.72)', fontSize: text.lg, textAlign: 'center' },

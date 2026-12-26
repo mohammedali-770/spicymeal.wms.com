@@ -36,28 +36,47 @@ const objectName = (key, n) => `media/${key}/${n}`;     // a part kept in the fi
 const STORED = 'STORAGE';
 const noStore = () => new AppError(503, 'The file storage is not set up on this server, so this file cannot be reached');
 const sumsOf = (m) => { try { const a = JSON.parse(m.sums || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const { TIME, riyadhNow, slotMatches, closedAt, closedOf } = require('./mstime');
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const validDay = (d) => DAY.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
 
 // ───────────────────────── what plays when ─────────────────────────
-// Riyadh is UTC+3 all year. Days are 0 = Sunday … 6 = Saturday.
-function riyadhNow(t = Date.now()) {
-  const d = new Date(t + 3 * 3600e3);
-  return { day: d.toISOString().slice(0, 10), dow: d.getUTCDay(), time: d.toISOString().slice(11, 16) };
+// The clock rules are in src/mstime.js. Besides its usual playlist a screen has its own time slots and the campaigns that
+// reach it (src/msplan.js). Each of those is an entry with a rank: a time slot 0, a campaign its priority (1 to 3). Of the
+// entries that match the moment, the highest rank plays, and of two with the same rank the one added last. With no
+// entry the screen plays its usual playlist, and a screen without one plays the default playlist. In its closed hours a
+// screen is black whatever else says. The players run the same rule on the same entries, so they need no internet for it.
+const ALL_DAY = { start_time: '00:00', end_time: '24:00' };
+/** Everything that decides what the screens play, read once: time slots, campaigns with the screens they reach, the default. */
+function planData(db) {
+  const slots = db.prepare('SELECT id, screen_id, playlist_id, days, start_time, end_time, from_day, to_day FROM ms_slots ORDER BY id DESC').all();
+  const campaigns = db.prepare(`SELECT c.id, c.name, c.playlist_id, c.priority, c.everywhere, c.days, c.start_time, c.end_time, c.from_day, c.to_day
+    FROM ms_campaigns c JOIN ms_playlists p ON p.id=c.playlist_id AND p.active=1 WHERE c.active=1 AND c.ended_at IS NULL ORDER BY c.id DESC`).all();
+  const reach = new Map(campaigns.map((c) => [c.id, new Set()]));
+  for (const t of db.prepare(`SELECT t.campaign_id, t.screen_id FROM ms_campaign_targets t WHERE t.screen_id IS NOT NULL
+    UNION SELECT t.campaign_id, g.screen_id FROM ms_campaign_targets t JOIN ms_group_screens g ON g.group_id=t.group_id`).all()) reach.get(t.campaign_id)?.add(Number(t.screen_id));
+  const def = db.prepare('SELECT id FROM ms_playlists WHERE is_default=1 AND active=1 ORDER BY id LIMIT 1').get();
+  return { slots, campaigns, reach, default_id: def ? def.id : null };
 }
-// The same rule runs on the screen (public/screen.js), so a screen without internet still switches on time.
-function slotMatches(s, at) {
-  const inDates = (d) => !(s.from_day && d < s.from_day) && !(s.to_day && d > s.to_day);
-  const days = String(s.days || '');
-  if (s.start_time < s.end_time) return inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
-  // past midnight (22:00 to 02:00): the evening of a chosen day, and the early hours of the day after it. Those early hours
-  // belong to the evening before, for the first and last day too: an offer whose last day is the 10th plays until 02:00 on the 11th.
-  const before = new Date(Date.parse(`${at.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
-  return (inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time) || (inDates(before) && days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
+/** One screen's entries, the winner first within what matches: campaigns by priority, then its own time slots. */
+function entriesOf(plan, s) {
+  const mine = plan.slots.filter((x) => x.screen_id === s.id).map((x) => ({ id: x.id, rank: 0, playlist_id: x.playlist_id, days: x.days,
+    start_time: x.start_time, end_time: x.end_time, from_day: x.from_day, to_day: x.to_day }));
+  const camps = plan.campaigns.filter((c) => c.everywhere || plan.reach.get(c.id).has(s.id)).map((c) => ({ id: c.id, rank: c.priority, name: c.name,
+    playlist_id: c.playlist_id, days: c.days, ...(c.start_time ? { start_time: c.start_time, end_time: c.end_time } : ALL_DAY), from_day: c.from_day, to_day: c.to_day }));
+  return [...camps, ...mine].sort((a, b) => b.rank - a.rank || b.id - a.id);
 }
+/** What a screen plays at a moment: { playlist_id, from: 'campaign' | 'slot' | 'usual' | 'default' | null, name (of the campaign), closed }. */
+function playsAt(plan, s, at, entries = entriesOf(plan, s)) {
+  if (closedAt(s, at)) return { playlist_id: null, from: null, name: null, closed: true };
+  const hit = entries.find((e) => slotMatches(e, at));
+  if (hit) return { playlist_id: hit.playlist_id, from: hit.rank ? 'campaign' : 'slot', name: hit.name ?? null, closed: false };
+  if (s.playlist_id) return { playlist_id: s.playlist_id, from: 'usual', name: null, closed: false };
+  return { playlist_id: plan.default_id, from: plan.default_id ? 'default' : null, name: null, closed: false };
+}
+// the older, narrower question (a screen and its own time slots), still asked by tests and tools
 function playlistAt(screen, slots, at) {
-  const hit = [...slots].sort((a, b) => b.id - a.id).find((s) => slotMatches(s, at));
+  const hit = [...slots].sort((a, b) => b.id - a.id).find((x) => slotMatches(x, at));
   return hit ? hit.playlist_id : screen.playlist_id;
 }
 
@@ -76,18 +95,19 @@ function screenRows(db) {
 // here, to tell whether the TV has taken the latest change.
 function screenList(db) {
   const at = riyadhNow();
-  const slots = db.prepare('SELECT * FROM ms_slots ORDER BY id').all();
+  const plan = planData(db);
   const names = new Map(db.prepare('SELECT id, name FROM ms_playlists').all().map((p) => [p.id, p.name]));
   const t = Date.now();
   const tvs = new Map(db.prepare(`SELECT d.*, u.name AS linked_by_name FROM ms_devices d LEFT JOIN users u ON u.id=d.linked_by WHERE d.status='LINKED'`).all().map((d) => [d.screen_id, d]));
   return screenRows(db).map((s) => {
-    const mine = slots.filter((x) => x.screen_id === s.id);
-    const pid = playlistAt(s, mine, at);
+    const entries = entriesOf(plan, s);
+    const now_ = playsAt(plan, s, at, entries), pid = now_.playlist_id;
     const d = tvs.get(s.id);
-    const how = stateOf(s, d, d && s.active ? feedBody(db, s).version : null, t);
+    const how = stateOf(s, d, d && s.active ? feedBody(db, s, plan).version : null, t);
     return { id: s.id, branch_id: s.branch_id, branch_name: s.branch_name, slot: s.slot, name: s.name, username: s.username, active: s.active, rotate: s.rotate,
-      playlist_id: s.playlist_id, playlist_name: s.playlist_name, slots: mine.length,
-      now_playlist_id: pid, now_playlist_name: pid ? names.get(pid) ?? null : null, now_from_slot: !!pid && pid !== s.playlist_id,
+      playlist_id: s.playlist_id, playlist_name: s.playlist_name, slots: entries.filter((e) => !e.rank).length, campaigns: entries.filter((e) => e.rank).length,
+      closed_from: s.closed_from || null, closed_to: s.closed_to || null, closed_now: now_.closed,
+      now_playlist_id: pid, now_playlist_name: pid ? names.get(pid) ?? null : null, now_from: now_.from, now_campaign_name: now_.name, now_from_slot: now_.from === 'slot',
       last_seen_at: s.last_seen_at, last_playing: s.last_playing, ...how,
       tv: d ? { model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, linked_by_name: d.linked_by_name, last_seen_at: d.last_seen_at,
         free_mb: d.free_mb, files_ready: d.files_ready, files_total: d.files_total, problem: d.problem, problem_at: d.problem_at, up_since: d.up_since, synced_at: d.synced_at } : null };
@@ -96,7 +116,7 @@ function screenList(db) {
 const totalsOf = (screens) => {
   const on = screens.filter((s) => s.active);
   return { screens: on.length, online: on.filter((s) => s.state === 'online').length, warning: on.filter((s) => s.state === 'warning').length,
-    offline: on.filter((s) => s.state === 'offline').length, empty: on.filter((s) => !s.now_playlist_id).length };
+    offline: on.filter((s) => s.state === 'offline').length, empty: on.filter((s) => !s.now_playlist_id && !s.closed_now).length };
 };
 
 function overview(db, user) {
@@ -113,7 +133,7 @@ function mine(db, user) {
   if (!user || user.role !== 'BRANCH') throw new AppError(403, 'Only a branch account can do this');
   const screens = screenList(db).filter((s) => s.active && user.branch_id != null && s.branch_id === user.branch_id)
     .map((s) => ({ id: s.id, branch_name: s.branch_name, slot: s.slot, name: s.name, now_playlist_name: s.now_playlist_name, last_playing: s.last_playing,
-      last_seen_at: s.last_seen_at, state: s.state, online: s.online, in_sync: s.in_sync, warnings: s.warnings, tv: s.tv ? { problem: s.tv.problem } : null }));
+      last_seen_at: s.last_seen_at, state: s.state, online: s.online, in_sync: s.in_sync, warnings: s.warnings, closed_now: s.closed_now, closed_from: s.closed_from, closed_to: s.closed_to, tv: s.tv ? { problem: s.tv.problem } : null }));
   return { screens };
 }
 
@@ -171,8 +191,9 @@ function updateScreen(db, user, screenId, body) {
   const rotate = body.rotate === undefined ? s.rotate : Number(body.rotate);
   if (![0, 90, 180, 270].includes(rotate)) throw bad('Turn the picture by 0, 90, 180 or 270 degrees');
   const active = body.active === undefined ? s.active : body.active ? 1 : 0;
+  const closed = body.closed_from === undefined && body.closed_to === undefined ? { from: s.closed_from || null, to: s.closed_to || null } : closedHours(body);
   return db.tx(() => {
-    db.prepare('UPDATE ms_screens SET name=?, playlist_id=?, rotate=?, active=? WHERE id=?').run(name, playlistId, rotate, active, s.id);
+    db.prepare('UPDATE ms_screens SET name=?, playlist_id=?, rotate=?, active=?, closed_from=?, closed_to=? WHERE id=?').run(name, playlistId, rotate, active, closed.from, closed.to, s.id);
     touchFeeds(db);
     if (active !== s.active) {
       db.prepare('UPDATE users SET active=? WHERE id=?').run(active, s.user_id);
@@ -180,6 +201,27 @@ function updateScreen(db, user, screenId, body) {
     }
     audit(db, user, 'MS_SCREEN_EDIT', 'ms_screens', s.id, `Menu screen ${s.slot} of ${s.branch_name} changed${active !== s.active ? (active ? ' (switched on)' : ' (switched off)') : ''}`);
     return { ok: true };
+  });
+}
+
+// Closed hours: one stretch a day in which the screen is black (and is not reported as offline). Both times, or neither.
+function closedHours(body) {
+  const from = String(body.closed_from || ''), to = String(body.closed_to || '');
+  if (!from && !to) return { from: null, to: null };
+  if (!TIME.test(from) || !TIME.test(to)) throw bad('Times are written like 06:00 or 23:30');
+  if (from === to) throw bad('The start and end times must be different');
+  return { from, to };
+}
+function setClosedMany(db, user, body) {
+  must(user);
+  const ids = [...new Set(S.arr(body.screen_ids, 'screens').map((x) => id(x, 'screen')))];
+  if (!ids.length) throw bad('Choose at least one screen');
+  const c = closedHours(body);
+  return db.tx(() => {
+    for (const sid of ids) { getScreen(db, sid); db.prepare('UPDATE ms_screens SET closed_from=?, closed_to=? WHERE id=?').run(c.from, c.to, sid); }
+    touchFeeds(db);
+    audit(db, user, 'MS_SCREEN_CLOSED', 'ms_screens', null, c.from ? `Closed hours ${c.from}–${c.to} set on ${ids.length} menu screen(s)` : `Closed hours removed from ${ids.length} menu screen(s)`);
+    return { changed: ids.length };
   });
 }
 
@@ -270,11 +312,13 @@ function listPlaylists(db, user) {
   const items = db.prepare(`SELECT i.*, m.title, m.kind, m.status FROM ms_playlist_items i JOIN ms_media m ON m.id=i.media_id ORDER BY i.playlist_id, i.position`).all();
   const screens = db.prepare('SELECT playlist_id, COUNT(*) n FROM ms_screens WHERE active=1 AND playlist_id IS NOT NULL GROUP BY playlist_id').all();
   const slots = db.prepare('SELECT playlist_id, COUNT(DISTINCT screen_id) n FROM ms_slots GROUP BY playlist_id').all();
+  const camps = db.prepare('SELECT playlist_id, COUNT(*) n FROM ms_campaigns WHERE ended_at IS NULL GROUP BY playlist_id').all();
   return { playlists: rows.map((p) => {
     const mine = items.filter((i) => i.playlist_id === p.id);
     return { ...p, items: mine, pictures: mine.filter((i) => i.kind === 'IMAGE').length, videos: mine.filter((i) => i.kind === 'VIDEO').length,
       picture_seconds: mine.filter((i) => i.kind === 'IMAGE').reduce((a, i) => a + i.seconds, 0),
-      screens: Number(screens.find((x) => x.playlist_id === p.id)?.n || 0), slot_screens: Number(slots.find((x) => x.playlist_id === p.id)?.n || 0) };
+      screens: Number(screens.find((x) => x.playlist_id === p.id)?.n || 0), slot_screens: Number(slots.find((x) => x.playlist_id === p.id)?.n || 0),
+      campaigns: Number(camps.find((x) => x.playlist_id === p.id)?.n || 0), is_default: p.is_default ? 1 : 0 };
   }) };
 }
 
@@ -297,6 +341,8 @@ function savePlaylist(db, user, pid, body) {
   if (old && old.active && !active) {
     const n = db.prepare('SELECT COUNT(*) n FROM ms_screens WHERE playlist_id=?').get(old.id).n + db.prepare('SELECT COUNT(*) n FROM ms_slots WHERE playlist_id=?').get(old.id).n;
     if (n) throw conflict('Screens still use this playlist. Give them another one first.');
+    if (db.prepare('SELECT 1 FROM ms_campaigns WHERE playlist_id=? AND ended_at IS NULL').get(old.id)) throw conflict('A campaign still uses this playlist. Change or delete the campaign first.');
+    if (old.is_default) throw conflict('This is the default playlist. Choose another default first.');
   }
   return db.tx(() => {
     let plid = old?.id;
@@ -310,6 +356,19 @@ function savePlaylist(db, user, pid, body) {
     touchFeeds(db);
     audit(db, user, old ? 'MS_PLAYLIST_EDIT' : 'MS_PLAYLIST_ADD', 'ms_playlists', plid, `Menu playlist "${name}" ${old ? 'changed' : 'added'}`);
     return { id: plid };
+  });
+}
+
+// The default playlist: what a screen without a usual playlist plays. One at most; null takes it away.
+function setDefaultPlaylist(db, user, body) {
+  must(user);
+  const p = body.playlist_id ? activePlaylist(db, body.playlist_id) : null;
+  return db.tx(() => {
+    db.prepare('UPDATE ms_playlists SET is_default=0 WHERE is_default=1').run();
+    if (p) db.prepare('UPDATE ms_playlists SET is_default=1 WHERE id=?').run(p.id);
+    touchFeeds(db);
+    audit(db, user, 'MS_DEFAULT_PLAYLIST', 'ms_playlists', p ? p.id : null, p ? `"${p.name}" is now the default menu playlist` : 'The menu screens have no default playlist any more');
+    return { ok: true };
   });
 }
 
@@ -454,10 +513,11 @@ function feed(db, user, query = {}) {
 }
 
 // What one screen plays, with a version that moves only when something in it changes.
-function feedBody(db, s) {
+function feedBody(db, s, plan = planData(db)) {
   const b = db.prepare('SELECT branch_name FROM branches WHERE id=?').get(s.branch_id);
-  const slots = db.prepare('SELECT id, playlist_id, days, start_time, end_time, from_day, to_day FROM ms_slots WHERE screen_id=? ORDER BY id DESC').all(s.id);
-  const pids = [...new Set([s.playlist_id, ...slots.map((x) => x.playlist_id)].filter(Boolean))];
+  const slots = entriesOf(plan, s), usual = s.playlist_id || plan.default_id;
+  const closed = closedOf(s);
+  const pids = [...new Set([usual, ...slots.map((x) => x.playlist_id)].filter(Boolean))];
   const playlists = {}, media = {};
   for (const pid of pids) {
     const p = db.prepare('SELECT id, name FROM ms_playlists WHERE id=? AND active=1').get(pid);
@@ -471,11 +531,11 @@ function feedBody(db, s) {
     }
   }
   const body = { screen: { id: s.id, slot: s.slot, name: s.name, branch_name: b?.branch_name, rotate: s.rotate },
-    playlist_id: s.playlist_id, slots, playlists, media };
+    playlist_id: usual, slots, ...(closed ? { closed } : {}), playlists, media };
   const version = crypto.createHash('sha1').update(JSON.stringify(body)).digest('hex').slice(0, 16);
   return { ...body, version };
 }
 
-module.exports = { overview, mine, addScreens, updateScreen, setPlaylistMany, newPassword, listSlots, addSlots, removeSlot,
-  listPlaylists, savePlaylist, listMedia, startUpload, addPart, renameMedia, removeMedia, getPart, feed,
+module.exports = { overview, mine, addScreens, updateScreen, setPlaylistMany, setClosedMany, newPassword, listSlots, addSlots, removeSlot,
+  listPlaylists, savePlaylist, setDefaultPlaylist, activePlaylist, touchFeeds, screenList, planData, entriesOf, playsAt, validDay, text, listMedia, startUpload, addPart, renameMedia, removeMedia, getPart, feed,
   feedBody, getScreen, must, partName, slotMatches, playlistAt, riyadhNow, PART, objectName, TV_ONLINE_MS };
