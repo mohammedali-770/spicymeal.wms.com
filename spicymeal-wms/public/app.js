@@ -23,11 +23,11 @@ const srcTag = (code, name) => `<span class="src src-${esc(code || '')}">${esc(s
 const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen', CALL_CENTER: 'Call Centre', GENERAL_MANAGER: 'General Manager' };
 
 function offlineError(sending, cause) {
-  const err = new Error(sending ? "Can't reach the server — check the internet connection and try again. Nothing was saved." : "Can't reach the server — check the internet connection and try again.");
+  const err = new Error(sending ? "No answer from the server, so it may not be saved. Check the internet connection and press again: it is never saved twice." : "Can't reach the server — check the internet connection and try again.");
   err.offline = true; err.cause = cause; return err;
 }
 async function api(method, path, body) {
-  const sending = method !== 'GET';
+  const sending = method !== 'GET', press = sending ? pressKey(method, path, body) : null;
   if (sending) live.sending += 1;
   let res;
   try {
@@ -35,16 +35,18 @@ async function api(method, path, body) {
       method, credentials: 'same-origin',
       // the server refuses anything that changes data unless it is sent as JSON (other websites cannot do that),
       // so a request with nothing to say still sends an empty object
-      headers: sending ? { 'Content-Type': 'application/json' } : {},
+      headers: sending ? { 'Content-Type': 'application/json', 'X-Request-Key': press.key } : {},
       body: sending ? JSON.stringify(body === undefined ? {} : body) : undefined,
+      signal: AbortSignal.timeout?.(sending ? 180e3 : 70e3), // the server stops at 60 seconds; a big photo needs time to go up
     });
   } catch (x) {
     // no answer at all: the connection or the server is down (not a refusal by the server)
-    throw offlineError(sending, x);
+    throw offlineError(sending && path !== '/api/login', x);
   } finally { if (sending) live.sending -= 1; }
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
-  if ([502, 503, 504].includes(res.status) && !data?.error) throw offlineError(sending); // the server behind the web address is not running
+  if ([502, 503, 504].includes(res.status) && !data?.error) throw offlineError(sending && path !== '/api/login'); // the server behind the web address is not running
+  if (sending && (res.status < 500 || data?.error)) press.answered();
   if (res.status === 401 && path !== '/api/login') { state.me = null; renderLogin(); throw new Error('Please sign in'); }
   if (!res.ok) { const err = new Error(data?.error || `Request failed (${res.status})`); err.data = data; throw err; }
   return data;

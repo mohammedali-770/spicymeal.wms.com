@@ -81,6 +81,7 @@ const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
 const CP = require('./complaints');
 const RATE = require('./ratings');
+const RPT = require('./repeats');
 const MR = require('./mktresults');
 const LK = require('./links');
 const SOC = require('./social');
@@ -1691,6 +1692,7 @@ function createServer({ dbFile, timers = true }) {
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
     try { SQ.reminders(db); } catch (e) { console.error('Transfer reminders failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
+    try { RPT.prune(db); } catch (e) { console.error('Request key clean-up failed:', e.message); }
     try { MSL.prune(db); } catch (e) { console.error('Menu screens play log clean-up failed:', e.message); }
     try { CS.reminders(db); } catch (e) { console.error('Company Sales reminders failed:', e.message); }
     try { AW.reminder(db); } catch (e) { console.error('Staff awards reminder failed:', e.message); }
@@ -1905,7 +1907,10 @@ function createServer({ dbFile, timers = true }) {
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
       const ctx = { db, user, viewed, body, query, params, token, req, res, failedLogins };
-      const out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx));
+      const press = RPT.claim(db, user, r, req.headers['x-request-key']);
+      let out;
+      try { out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx)); } catch (e) { RPT.release(db, press); throw e; }
+      RPT.done(db, press);
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout' && !r.quiet) changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON

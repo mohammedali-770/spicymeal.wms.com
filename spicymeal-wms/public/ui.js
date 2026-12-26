@@ -127,3 +127,14 @@ function autoGrow(ta, max = 260) {
   const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(max, ta.scrollHeight + 2) + 'px'; };
   ta.addEventListener('input', fit); fit();
 }
+
+// Every save carries a key. Pressed again after no answer, the same save carries the same key, so the server never does it
+// twice (src/repeats.js). A save that was answered, or anything typed differently, gets a new key.
+const pressKeys = new Map();
+function pressKey(method, path, body, now = Date.now()) {
+  for (const [k, v] of pressKeys) if (now - v.at > 15 * 60e3) pressKeys.delete(k);
+  const what = `${method} ${path} ${JSON.stringify(body)}`, id = pressKeys.get(what)?.key;
+  const key = id || Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+  if (!/login|password/.test(path)) pressKeys.set(what, { key, at: now }); // a password is not kept
+  return { key, answered: () => { if (pressKeys.get(what)?.key === key) pressKeys.delete(what); } };
+}

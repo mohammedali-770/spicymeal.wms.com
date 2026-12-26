@@ -3618,7 +3618,9 @@ const AR = {
   'Nothing falls due in the next {n} days.': 'لا توجد مبالغ مستحقة خلال الأيام الـ{n} القادمة.',
   '(current)': '(الحالي)',
   // messages shown when the server cannot be reached, and leaving a screen with unsaved typing
-  "Can't reach the server — check the internet connection and try again. Nothing was saved.": 'تعذّر الوصول إلى الخادم — تحقّق من اتصال الإنترنت وحاول مرة أخرى. لم يُحفظ شيء.',
+  'No answer from the server, so it may not be saved. Check the internet connection and press again: it is never saved twice.': 'لم يصل رد من الخادم، لذلك قد لا يكون محفوظًا. تحقّق من اتصال الإنترنت واضغط مرة أخرى: لن يُحفظ مرتين أبدًا.',
+  'This was already saved the first time. Refresh to see it.': 'تم حفظ هذا في المرة الأولى. حدّث الصفحة لرؤيته.',
+  'The first try got no answer and may have been saved. Wait a minute, refresh and check before you try again.': 'لم يصل رد على المحاولة الأولى وقد تكون حُفظت. انتظر دقيقة ثم حدّث الصفحة وتأكّد قبل أن تحاول مرة أخرى.',
   "Can't reach the server — check the internet connection and try again.": 'تعذّر الوصول إلى الخادم — تحقّق من اتصال الإنترنت وحاول مرة أخرى.',
   "Can't reach the SpicyMeal server": 'تعذّر الوصول إلى خادم سبايسي ميل',
   'Check the internet or Wi-Fi connection, then try again. Nothing you saved before is lost.': 'تحقّق من الإنترنت أو الواي فاي ثم حاول مرة أخرى. لم يُفقد شيء مما حفظته من قبل.',
