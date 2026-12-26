@@ -62,10 +62,14 @@ test('addresses that answer a repeat by themselves are left to it', () => {
   }
 });
 
-test('website: no answer keeps the key, an answer or another text gives a new one', () => {
+function website() {
   const src = fs.readFileSync(path.join(__dirname, '../public/ui.js'), 'utf8');
   const box = { crypto: require('node:crypto').webcrypto, Map, Date, JSON, Array, Uint8Array };
   vm.runInNewContext(src.slice(src.indexOf('const pressKeys')) + ';this.k = pressKey;', box);
+  return box;
+}
+test('website: no answer keeps the key, an answer or another text gives a new one', () => {
+  const box = website();
   const a = box.k('POST', '/x', { n: 1 }), b = box.k('POST', '/x', { n: 1 });
   assert.equal(a.key, b.key); assert.match(a.key, /^[0-9a-f]{32}$/);
   assert.notEqual(box.k('POST', '/x', { n: 2 }).key, a.key);
@@ -73,4 +77,19 @@ test('website: no answer keeps the key, an answer or another text gives a new on
   assert.notEqual(box.k('POST', '/x', { n: 1 }).key, a.key);
   assert.notEqual(box.k('POST', '/y', {}, 0).key, box.k('POST', '/y', {}, 16 * 60e3).key, 'after 15 minutes it is a new save');
   assert.notEqual(box.k('POST', '/api/login', { p: 1 }).key, box.k('POST', '/api/login', { p: 1 }).key, 'a password is not kept');
+});
+
+test('website, already saved: the same key however often it is pressed; may be saved: a new save only after the minute to wait', () => {
+  const k = website().k, p = (now) => k('POST', '/z', { n: 1 }, now), first = p(0);
+  p(1000).answered('SAVED', 1000);
+  assert.equal(p(2000).key, first.key, 'a third press is not a new save');
+  p(3000).answered(undefined, 3000);
+  const cut = p(4000);
+  assert.notEqual(cut.key, first.key);
+  p(5000).answered('UNKNOWN', 5000); p(50e3).answered('UNKNOWN', 50e3);
+  assert.equal(p(64e3).key, cut.key);
+  assert.notEqual(p(66e3).key, cut.key);
+  const slow = p(70e3); // the first try was only slow: the next press hears that it was saved
+  slow.answered('UNKNOWN', 70e3); p(80e3).answered('SAVED', 80e3);
+  assert.equal(p(200e3).key, slow.key);
 });

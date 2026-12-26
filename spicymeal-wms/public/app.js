@@ -46,7 +46,7 @@ async function api(method, path, body) {
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if ([502, 503, 504].includes(res.status) && !data?.error) throw offlineError(sending && path !== '/api/login'); // the server behind the web address is not running
-  if (sending && (res.status < 500 || data?.error)) press.answered();
+  if (sending && (res.status < 500 || data?.error)) press.answered(data?.repeat);
   if (res.status === 401 && path !== '/api/login') { state.me = null; renderLogin(); throw new Error('Please sign in'); }
   if (!res.ok) { const err = new Error(data?.error || `Request failed (${res.status})`); err.data = data; throw err; }
   return data;

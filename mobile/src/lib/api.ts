@@ -41,7 +41,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   } catch {
     throw new ApiError(0, press && opts.auth !== false ? 'No answer from the server, so it may not be saved. Check the internet and press again: it is never saved twice.' : 'Could not reach the server. Check the internet and try again.');
   } finally { clearTimeout(timer); }
-  if (press && (res.status < 500 || data.error)) press.answered();
+  if (press && (res.status < 500 || data.error)) press.answered(data.repeat);
   if (!res.ok) {
     if (res.status === 401 && opts.auth !== false && !opts.keepOn401) onSignedOut?.();
     throw new ApiError(res.status, (data as { error?: string }).error || 'Something went wrong', data as Record<string, unknown>);
