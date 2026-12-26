@@ -64,6 +64,27 @@ test('general manager: the administrator can make the login; it is a role of its
   } finally { server.close(); }
 });
 
+test('general manager: sees how the menu screens are doing, not their keys, and cannot link or steer a TV', async () => {
+  const { server, db, login, call } = await start();
+  try {
+    const adm = await login('admin'), gm = await login('gm');
+    const branch = db.prepare('SELECT id FROM branches WHERE active=1 ORDER BY id').get().id;
+    assert.equal((await call(adm, 'POST', '/api/menu-screens/screens', { branch_ids: [branch], slots: [1] })).status, 200);
+    const pair = await (await call('', 'POST', '/api/tv/pair/start', { model: 'Test TV' })).json();
+    const sid = db.prepare('SELECT id FROM ms_screens').get().id;
+    assert.equal((await call(gm, 'POST', `/api/menu-screens/screens/${sid}/link`, { code: pair.code })).status, 403, 'only looks');
+    assert.equal((await call(adm, 'POST', `/api/menu-screens/screens/${sid}/link`, { code: pair.code })).status, 200);
+    const res = await call(gm, 'GET', '/api/menu-screens');
+    assert.equal(res.status, 200);
+    const text = await res.text(), kept = db.prepare('SELECT feed_key FROM ms_screens WHERE id=?').get(sid).feed_key;
+    assert.ok(kept && !text.includes(kept) && !/feed_key|_hash|password/.test(text), 'no address or key of a TV');
+    assert.equal(JSON.parse(text).screens[0].tv.model, 'Test TV');
+    for (const p of [`screens/${sid}/commands`, `screens/${sid}/unlink`, 'urgent', 'campaigns', 'groups']) {
+      assert.equal((await call(gm, 'POST', `/api/menu-screens/${p}`, {})).status, 403, p);
+    }
+  } finally { server.close(); }
+});
+
 test('general manager: e-mail stays its own — a shared mailbox opens only when it is shared with this login', async () => {
   const { server, db, login, call } = await start();
   try {

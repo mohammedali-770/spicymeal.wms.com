@@ -18,6 +18,7 @@ const { readFile, removeFile } = require('./filestore');
 const MS = require('./menuscreens');
 const MSS = require('./msstore');
 const { PROBLEMS } = require('./mswatch');
+const MSL = require('./msplays');
 
 const CODE_MINUTES = 15;          // how long a code on the TV can be used
 const CHECK_SECONDS = 5;          // how often a waiting TV asks whether it was linked
@@ -218,14 +219,22 @@ function takeCommands(db, d, s) {
 }
 const timing = { poll_seconds: POLL_SECONDS, beat_seconds: BEAT_SECONDS };
 
-/** The TV's report, every five minutes: it is marked as seen and learns the version it should have and where its feed files are. */
-async function beat(db, tokenHash, query = {}, store = MSS.fromEnv()) {
+// the play log is never a reason to refuse a report: the TV keeps the lines and sends them again
+function keepPlays(db, d, s, plays) {
+  try { MSL.record(db, s.id, `d${d.id}`, plays); return true; } catch (e) { console.error('Menu screens play log failed:', e.message); return false; }
+}
+
+/** The TV's report, every five minutes: it is marked as seen and learns the version it should have and where its feed files are.
+ *  Now and then the report brings what the TV played (src/msplays.js); `plays_ok` tells the TV that it was kept. */
+async function beat(db, tokenHash, query = {}, store = MSS.fromEnv(), body = {}) {
   const { d, s } = deviceOf(db, tokenHash);
   seen(db, d, s, query);
+  // kept before anything can refuse: a screen that was switched off meanwhile did play this
+  const kept = Array.isArray(body.plays) && keepPlays(db, d, s, body.plays);
   if (!s.active) throw off();
   const f = MS.feedBody(db, s);
   inSync(db, d, query, f.version);
-  const out = { screen: f.screen, version: f.version, ...timing, feed_url: null, version_url: null, server_time: new Date().toISOString(),
+  const out = { ...(kept ? { plays_ok: true } : {}), screen: f.screen, version: f.version, ...timing, feed_url: null, version_url: null, server_time: new Date().toISOString(),
     cmd_seq: Number(s.cmd_seq) || 0, commands: takeCommands(db, d, s) };
   if (store && s.feed_key) {
     try {

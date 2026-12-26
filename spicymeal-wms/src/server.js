@@ -126,6 +126,7 @@ const TV = require('./mstv');
 const MSW = require('./mswatch');
 const MSP = require('./msplan');
 const MSU = require('./msurgent');
+const MSL = require('./msplays');
 const MSR = require('./msremote');
 const GOV = require('./gov');
 const LOC = require('./locate');
@@ -147,7 +148,7 @@ const routes = [];
 function route(method, pattern, roles, handler, opts = {}) {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  routes.push({ method, pattern, re, keys, roles, handler, maxBody: opts.maxBody || 1e6, raw: !!opts.raw });
+  routes.push({ method, pattern, re, keys, roles, handler, maxBody: opts.maxBody || 1e6, raw: !!opts.raw, quiet: !!opts.quiet });
 }
 
 // Until a temporary password is replaced, only these routes answer.
@@ -1217,6 +1218,9 @@ route('POST', '/api/menu-screens/campaigns/:id/remove', IGR, tvFeeds(({ db, user
 route('GET', '/api/menu-screens/urgent', IGR, ({ db, user }) => MSU.list(db, user));
 route('POST', '/api/menu-screens/urgent', IGR, tvFeeds(({ db, user, body }) => MSU.send(db, user, body)));
 route('POST', '/api/menu-screens/urgent/:id/stop', IGR, tvFeeds(({ db, user, params }) => MSU.stop(db, user, params.id)));
+// the play log: what the screens showed, where, how many times and for how long (src/msplays.js)
+route('GET', '/api/menu-screens/plays', IGR, ({ db, user, query }) => MSL.report(db, user, query));
+route('GET', '/api/menu-screens/plays/detail', IGR, ({ db, user, query }) => MSL.detail(db, user, query));
 route('POST', '/api/menu-screens/slots', IGR, tvFeeds(({ db, user, body }) => MS.addSlots(db, user, body)));
 route('POST', '/api/menu-screens/slots/:id/remove', IGR, tvFeeds(({ db, user, params }) => MS.removeSlot(db, user, params.id)));
 route('GET', '/api/menu-screens/playlists', IGR, ({ db, user }) => MS.listPlaylists(db, user));
@@ -1236,12 +1240,16 @@ route('POST', '/api/menu-screens/screens/:id/commands', IGR, ({ db, user, params
 route('GET', '/api/menu-screens/screens/:id/shot', IGR, ({ db, user, params }) => MSR.shot(db, user, params.id));
 route('GET', '/api/screen/feed', [ADM, MKT, 'SCREEN'], ({ db, user, query }) => MS.feed(db, user, query));
 route('GET', '/api/screen/media/:key/:n', [ADM, MKT, 'SCREEN'], ({ db, user, params }) => MS.getPart(db, user, params.key, params.n));
+// what the website player showed; `quiet`, as below: no open office screen has to look again because of it
+route('POST', '/api/screen/plays', ['SCREEN'], ({ db, user, body }) => MSL.fromBrowser(db, user, body), { quiet: true });
 // A TV that runs the ERP app (src/mstv.js). It is not signed in as a person: it shows a code, marketing links it, and from
 // then on it sends its own key in the Authorization header (`token` below is that key's hash). The calls it repeats are
-// GETs, so they do not make the open office screens re-check.
+// GETs, or quiet, so they do not make the open office screens re-check.
 route('POST', '/api/tv/pair/start', null, ({ db, body, req }) => TV.pairStart(db, body, ipHash(db, clientIp(req))));
 route('GET', '/api/tv/pair/check', null, ({ db, token }) => TV.pairCheck(db, token));
 route('GET', '/api/tv/beat', null, ({ db, token, query }) => TV.beat(db, token, query));
+// the same report with what the TV played since it last said so
+route('POST', '/api/tv/beat', null, ({ db, token, query, body }) => TV.beat(db, token, query, undefined, body), { quiet: true });
 route('GET', '/api/tv/feed', null, ({ db, token, query }) => TV.feed(db, token, query));
 route('GET', '/api/tv/links', null, ({ db, token, query }) => TV.links(db, token, query));
 route('GET', '/api/tv/media/:key/:n', null, ({ db, token, params }) => TV.mediaPart(db, token, params.key, params.n));
@@ -1683,6 +1691,7 @@ function createServer({ dbFile, timers = true }) {
     try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
     try { SQ.reminders(db); } catch (e) { console.error('Transfer reminders failed:', e.message); }
     try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
+    try { MSL.prune(db); } catch (e) { console.error('Menu screens play log clean-up failed:', e.message); }
     try { CS.reminders(db); } catch (e) { console.error('Company Sales reminders failed:', e.message); }
     try { AW.reminder(db); } catch (e) { console.error('Staff awards reminder failed:', e.message); }
     try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
@@ -1897,7 +1906,7 @@ function createServer({ dbFile, timers = true }) {
       const query = Object.fromEntries(url.searchParams);
       const ctx = { db, user, viewed, body, query, params, token, req, res, failedLogins };
       const out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx));
-      if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout') changes += 1; // open screens re-check only when this moves
+      if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout' && !r.quiet) changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
         // a stored photo or document; documents open on their own, sandboxed

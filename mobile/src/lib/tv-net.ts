@@ -34,7 +34,7 @@ async function plain(url: string): Promise<Response> {
 export const tvNet: TvNet = {
   pairStart: (info) => erp('/api/tv/pair/start', null, {}, info),
   pairCheck: (key) => erp('/api/tv/pair/check', key),
-  beat: (token, q) => erp('/api/tv/beat', token, q),
+  beat: (token, q, plays) => erp('/api/tv/beat', token, q, plays ? { plays } : undefined),
   feed: (token, q) => erp('/api/tv/feed', token, q),
   links: (token, keys) => erp('/api/tv/links', token, { keys: keys.join(',') }),
   done: (token, id, r) => erp(`/api/tv/commands/${id}`, token, {}, r),
@@ -60,3 +60,5 @@ export const tvStore: TvStore = {
     await tvData.remove('state');
   },
 };
+/** The play log (tv-plays.ts), kept beside the rest: it is written every few minutes. */
+export const tvLog = { load: () => tvData.get<unknown>('plays'), save: (v: unknown) => tvData.set('plays', v) };

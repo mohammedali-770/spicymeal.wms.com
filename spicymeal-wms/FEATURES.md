@@ -720,8 +720,19 @@ Marketing → Menu Screens.
   under **Upload pictures, videos or a PDF** opens its pages: the ticked ones are added, and a playlist of them too if
   asked (50 pages at most, no password). Both are drawn as pictures in the office's browser, so every TV shows them, with
   no internet too. The PDF reader is Mozilla's pdf.js, kept in `public/vendor/pdfjs` and loaded only when a PDF is picked.
+- **Play log** (`src/msplays.js`, table `ms_plays`), a tab of its own. Every TV and every website player counts what it
+  shows and for how long, and sends the day's totals about every 15 minutes; without internet it keeps counting and sends
+  the rest later. The page shows it by picture or video, by campaign or urgent message, by screen or by day, for at most 92
+  days at a time, with **Details** (on which screens, or which files) and **Excel** (a line per day, screen and file). It
+  is what the player says it showed: it cannot know whether the TV's own panel was off. Kept for 13 months.
 - **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
   plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
+- **In the phone app** (Menu Screens, for marketing and the administrator): everything above but three things. A TV is
+  linked by its code from the phone, standing in front of it; its details and the remote control, closed hours, urgent
+  messages, campaigns, groups and the play log are there too. Only on the website: text slides and PDF pages, the Excel
+  file of the play log, and **Look**.
+- **Help.** The **?** on the page explains it step by step, one guide for marketing and one for the branch (what to check
+  when a TV is offline); the training guides in `docs/onboarding` have it too.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.
