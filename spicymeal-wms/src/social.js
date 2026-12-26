@@ -8,6 +8,7 @@
 // A chat on Instagram or WhatsApp can only be answered within 24 hours of the customer's last message (their rule).
 // When a conversation has a subject, the same row shows in Marketing → All complaints and the weekly check (ig_comments).
 const crypto = require('node:crypto');
+const { sameText } = require('./crypto');
 const S = require('./services');
 const N = require('./notify');
 const NET = require('./socialnet');
@@ -250,7 +251,7 @@ function list(db, user, q = {}) {
     const like = `%${search.toLowerCase().replace(/[\\%_]/g, (c) => '\\' + c)}%`;
     where.push("(lower(COALESCE(t.customer_name,'')) LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM social_messages m WHERE m.thread_id=t.id AND lower(COALESCE(m.body,'')) LIKE ? ESCAPE '\\'))"); args.push(like, like);
   }
-  const page = Math.max(1, parseInt(q.page, 10) || 1), w = where.join(' AND ');
+  const page = Math.min(100000, Math.max(1, parseInt(q.page, 10) || 1)), w = where.join(' AND ');
   const rows = db.prepare(`SELECT t.id, t.platform, t.kind, t.customer_name, t.customer_ref, t.rating, t.topic, t.status, t.last_at, t.preview, t.unread, t.ai_state, b.branch_name
     FROM social_threads t LEFT JOIN branches b ON b.id=t.branch_id WHERE ${w} ORDER BY t.last_at DESC, t.id DESC LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`).all(...args)
     .map(({ customer_ref, ...r }) => ({ ...r, customer_name: r.customer_name || (r.platform === 'WHATSAPP' ? maskPhone(customer_ref) : null) }));
@@ -422,7 +423,7 @@ const igComment = (a, c, media) => ({ platform: 'INSTAGRAM', kind: 'COMMENT', ex
 const igMsg = (a, c) => ({ external_id: String(c.id), direction: isUs(a, c.from, c.username) ? 'OUT' : 'IN', body: c.text, at: iso(c.timestamp) });
 function verifyInstagram(query, env = process.env) {
   const v = NET.keys(env).ig_verify;
-  if (query['hub.mode'] === 'subscribe' && v && query['hub.verify_token'] === v && /^[\w-]{1,200}$/.test(query['hub.challenge'] || '')) return { text: query['hub.challenge'] };
+  if (query['hub.mode'] === 'subscribe' && v && sameText(query['hub.verify_token'], v) && /^[\w-]{1,200}$/.test(query['hub.challenge'] || '')) return { text: query['hub.challenge'] };
   throw new AppError(403, 'Not allowed');
 }
 function receiveInstagram(db, raw, signature, env = process.env) {

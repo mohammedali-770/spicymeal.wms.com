@@ -57,6 +57,6 @@ function fakeHost({ password = 'secret' } = {}) {
     async sendMail(msg) { if (cfg.auth.pass !== password) throw new Error('535 Authentication failed'); sent.push(msg); return { messageId: msg.messageId }; },
     close() {},
   });
-  return { folders, sent, log, deliver, drivers: { imap, smtp } };
+  return { folders, sent, log, deliver, drivers: { imap, smtp, lookup: async () => [{ address: '203.0.113.10', family: 4 }] } };
 }
 module.exports = { fakeHost };

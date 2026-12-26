@@ -6,6 +6,7 @@
 // anything. Messages the company starts must use a message template approved by Meta; the template
 // has one text slot, filled with the notification.
 const crypto = require('node:crypto');
+const { sameText } = require('./crypto');
 const S = require('./services');
 const { AppError, audit, bad, now } = S;
 
@@ -169,7 +170,7 @@ async function fetchQuoteFiles(db, { fetchImpl = globalThis.fetch, env: e = env(
 // ───────────────────────── Meta calls the server back ─────────────────────────
 // 1. once, to check the address: it must answer with the "challenge" it was given
 function verifyHook(query, e = env()) {
-  if (query['hub.mode'] === 'subscribe' && e.verify_token && query['hub.verify_token'] === e.verify_token && /^[\w-]{1,200}$/.test(query['hub.challenge'] || '')) return { text: query['hub.challenge'] };
+  if (query['hub.mode'] === 'subscribe' && e.verify_token && sameText(query['hub.verify_token'], e.verify_token) && /^[\w-]{1,200}$/.test(query['hub.challenge'] || '')) return { text: query['hub.challenge'] };
   throw new AppError(403, 'Not allowed');
 }
 // 2. for every reply and delivery report. Only calls signed with the app secret are accepted.

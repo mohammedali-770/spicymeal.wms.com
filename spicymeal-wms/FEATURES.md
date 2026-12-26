@@ -1516,6 +1516,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   to get back in after a lock-out (`src/mfa.js`).
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
+  Wrong tries of the current password under Change password count the same way.
+- **Private files are not kept by the browser.** Documents and pictures from employee files are read again each time,
+  so they do not stay behind on a shared computer.
+- **Mailbox passwords.** Changing a mailbox's server, port, user name or encryption needs its password typed again, and
+  a mail server inside a private network is refused.
+- **Exported tables.** Text that starts like a spreadsheet formula is saved as text.
+- **Database certificate.** The server checks the database's certificate against Supabase's own authority. `DATABASE_SSL=verify`
+  makes the check strict (`deploy/VERCEL-SUPABASE.md`).
+- **Checked parts.** Every change on GitHub is also checked for known problems in the software parts the server uses.
 - **Permissions are checked on the server.** Hiding a screen is not the protection: the server refuses anything
   a role may not see or do.
 - **Nothing is deleted.** Orders, payments, journals, staff and schedules are kept. Mistakes are reversed or

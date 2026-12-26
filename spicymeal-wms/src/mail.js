@@ -4,6 +4,7 @@
 // the mail host over IMAP and sent over SMTP: nothing of the mail itself is stored in this database, so it works
 // the same on one computer and on Vercel. Only the mailbox settings are stored, with the password encrypted.
 const crypto = require('node:crypto');
+const net = require('node:net');
 const S = require('./services');
 const { AppError, audit, bad, notFound, now } = S;
 
@@ -111,6 +112,9 @@ function cleanSettings(body, before) {
   };
   if (out.password && out.password.length > 500) throw bad('Password is too long');
   if (!out.password && !before) throw bad('Password is required');
+  // the saved password only ever goes to the server it was given for: another server, user name or no encryption needs it typed again
+  if (!out.password && ['imap_host', 'imap_port', 'smtp_host', 'smtp_port', 'username'].some((k) => String(out[k]).toLowerCase() !== String(before[k]).toLowerCase())
+    || !out.password && ((before.imap_tls && !out.imap_tls) || (before.smtp_tls && !out.smtp_tls))) throw bad('Type the mailbox password again: the server settings changed');
   return out;
 }
 function cleanAccess(db, list) {
@@ -184,7 +188,19 @@ function removeAccount(db, user, id) {
 const drivers = {
   imap: (cfg) => { const { ImapFlow } = require('imapflow'); return new ImapFlow(cfg); },
   smtp: (cfg) => require('nodemailer').createTransport(cfg),
+  lookup: (name) => require('node:dns/promises').lookup(name, { all: true }),
 };
+// A mail server is always on the internet: a name that leads to this server or a private network is refused.
+const PRIVATE_NETS = new net.BlockList();
+for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) PRIVATE_NETS.addSubnet(a, n, 'ipv4');
+for (const [a, n] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96]]) PRIVATE_NETS.addSubnet(a, n, 'ipv6');
+const isPrivate = (ip) => { const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); return v4 ? PRIVATE_NETS.check(v4[1], 'ipv4') : PRIVATE_NETS.check(ip, net.isIPv6(ip) ? 'ipv6' : 'ipv4'); };
+async function publicHost(name, what) {
+  let found;
+  try { found = await drivers.lookup(name); } catch (e) { throw hostError(e, what); }
+  if (!found.length || found.some((x) => isPrivate(x.address))) throw new AppError(400, `${what}: the server name was not found`);
+}
+
 const imapCfg = (a, pass) => ({ host: a.imap_host, port: a.imap_port, secure: a.imap_port === 993 ? true : false, doSTARTTLS: a.imap_port === 143 && !!a.imap_tls ? true : undefined,
   auth: { user: a.username, pass }, logger: false, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 45000, disableAutoIdle: true });
 const smtpCfg = (a, pass) => ({ host: a.smtp_host, port: a.smtp_port, secure: a.smtp_port === 465, requireTLS: a.smtp_port !== 465 && !!a.smtp_tls,
@@ -199,6 +215,8 @@ const hostError = (e, what) => {
 };
 
 async function probe(s) {
+  await publicHost(s.imap_host, 'Incoming mail (IMAP)');
+  await publicHost(s.smtp_host, 'Outgoing mail (SMTP)');
   const c = drivers.imap(imapCfg(s, s.pass));
   try { await c.connect(); } catch (e) { throw hostError(e, 'Incoming mail (IMAP)'); }
   try { await c.logout(); } catch { /* already closed */ }
@@ -208,8 +226,8 @@ async function probe(s) {
 
 async function withImap(db, a, fn) {
   const c = drivers.imap(imapCfg(a, unseal(db, a.secret)));
-  try { await c.connect(); } catch (e) {
-    const err = hostError(e, 'Could not open the mailbox');
+  try { await publicHost(a.imap_host, 'Could not open the mailbox'); await c.connect(); } catch (e) {
+    const err = e instanceof AppError ? e : hostError(e, 'Could not open the mailbox');
     db.prepare('UPDATE mail_accounts SET last_error=? WHERE id=?').run(err.message.slice(0, 300), a.id);
     throw err;
   }
@@ -451,6 +469,7 @@ async function send(db, user, id, body) {
   const msg = compose(a, body);
   await forwarded(db, a, body, msg);
   const pass = unseal(db, a.secret);
+  await publicHost(a.smtp_host, 'The email was not sent');
   const t = drivers.smtp(smtpCfg(a, pass));
   try { await t.sendMail(msg); } catch (e) { throw hostError(e, 'The email was not sent'); } finally { try { t.close(); } catch { /* closed */ } }
   // After sending: a copy in Sent, the replied-to message marked as answered, and the draft it came from removed.
@@ -473,6 +492,7 @@ async function sendSystem(db, accountId, { to, subject, html, text, files }) {
   const rcpts = parseAddresses(to, 'To');
   if (!rcpts.length) throw bad('Add at least one recipient');
   const pass = unseal(db, a.secret);
+  await publicHost(a.smtp_host, 'The email was not sent');
   const t = drivers.smtp({ ...smtpCfg(a, pass), connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 20000 });
   try {
     await t.sendMail({ from: { name: a.from_name || a.label, address: a.email }, to: rcpts, subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 300), ...(html ? { html } : {}), text: html ? toText(html) : String(text || ''), attachments: files,

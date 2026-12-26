@@ -1236,6 +1236,7 @@ const AR = {
   "Email is not available for this login": "البريد غير متاح لهذا الحساب",
   "Enter a valid email address": "أدخل عنوان بريد صحيحًا",
   "Password is required": "كلمة المرور مطلوبة",
+  "Type the mailbox password again: the server settings changed": "أدخل كلمة مرور صندوق البريد مرة أخرى: تغيّرت إعدادات الخادم",
   "Unknown role": "دور غير معروف",
   "Incoming server": "خادم الوارد",
   "Outgoing server": "خادم الصادر",
