@@ -5348,6 +5348,8 @@ const AR: Record<string, string> = {
   'Closed hours': 'ساعات الإغلاق',
   'Closed hours (black screen)': 'ساعات الإغلاق (شاشة سوداء)',
   'The default playlist': 'قائمة العرض الافتراضية',
+  'Urgent message': 'رسالة عاجلة',
+  'A picture': 'صورة',
   'Time slots': 'الفترات الزمنية',
   'Times': 'الأوقات',
   'Upload pictures or videos first': 'ارفع صورًا أو فيديوهات أولًا',

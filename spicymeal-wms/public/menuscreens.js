@@ -7,6 +7,8 @@
 const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['campaigns', 'Campaigns'], ['groups', 'Groups'], ['files', 'Pictures & videos']];
 const MS_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
 const MS_ROTATE = { 0: 'Not turned', 90: 'Turned right (portrait)', 180: 'Upside down', 270: 'Turned left (portrait)' };
+const MS_URGENT_KIND = { TEXT: 'A text', MEDIA: 'A picture', PLAYLIST: 'A playlist' };
+const MS_URGENT_TIME = { 15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 240: '4 hours', 480: '8 hours', 1440: '24 hours' };
 const msMB = (b) => `${(Number(b || 0) / 1048576).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`;
 // each day is an element of its own, so the Arabic names are found
 const msDays = (d) => (d === '0123456' ? 'Every day' : MS_DAYS.filter(([k]) => String(d).includes(k)).map(([, l]) => `<span>${l}</span>`).join(', '));
@@ -114,9 +116,16 @@ async function msTvDetails(s) {
     onOpen: (form) => { msRemote(s, form, remote); } });
 }
 
+// an end time: the hour alone when it is today (Riyadh time), with the day when it is later
+const msUntil = (iso) => { const day = (d) => new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10), t = fmtTime(iso); return day(new Date(iso)) === day(new Date()) ? t.slice(-5) : t; };
+
 // What a screen plays now, and why: a campaign, one of its time slots, the default playlist; black in its closed hours.
 function msPlaysNow(s) {
   if (s.closed_now) return '<span class="muted">Closed hours (black screen)</span>';
+  if (s.now_urgent) {
+    const u = s.now_urgent;
+    return `${u.label ? `<b data-noi18n>${esc(u.label)}</b>` : '<b>A picture</b>'}<div class="muted"><span>Urgent message, until</span> <span data-noi18n>${msUntil(u.ends_at)}</span></div>`;
+  }
   if (!s.now_playlist_name) return '<span class="muted">Nothing</span>';
   const why = s.now_from === 'campaign' ? `<div class="muted"><span>Campaign</span>: <span data-noi18n>${esc(s.now_campaign_name || '')}</span></div>`
     : s.now_from === 'slot' ? '<div class="muted">From a time slot</div>' : s.now_from === 'default' ? '<div class="muted">The default playlist</div>' : '';
@@ -196,9 +205,22 @@ async function msShowLogins(made) {
     onOpen: (form) => $('#ms-print', form).addEventListener('click', () => window.print()) });
 }
 
+// the screens by name, six at most
+function msWhichScreens(ids, byId) {
+  return ids.map((id) => byId.get(id)).filter(Boolean).slice(0, 6).map((s) => `<div><span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></div>`).join('')
+    + (ids.length > 6 ? `<div class="muted"><span data-noi18n>+ ${ids.length - 6}</span> <span>more</span></div>` : '');
+}
+
 async function msScreens(main, top) {
-  const [o, pl, plan] = await Promise.all([GET('/api/menu-screens'), GET('/api/menu-screens/playlists'), GET('/api/menu-screens/plan')]);
-  const t = o.totals, groups = plan.groups;
+  const [o, pl, plan, urgent] = await Promise.all([GET('/api/menu-screens'), GET('/api/menu-screens/playlists'), GET('/api/menu-screens/plan'), GET('/api/menu-screens/urgent')]);
+  const t = o.totals, groups = plan.groups, byId = new Map(o.screens.map((s) => [s.id, s]));
+  // the urgent messages that show now, above the screens: they go ahead of everything, so they are not to be missed
+  const cut = (x) => (x.length > 140 ? `${x.slice(0, 140)}…` : x);
+  const urgentRows = urgent.showing.map((u) => `<tr><td>${u.kind === 'TEXT' ? `<b data-noi18n>${esc(u.title || cut(u.body || ''))}</b>${u.title && u.body ? `<div class="muted" data-noi18n>${esc(cut(u.body))}</div>` : ''}`
+      : `<b data-noi18n>${esc((u.kind === 'MEDIA' ? u.media_title : u.playlist_name) || '')}</b><div class="muted">${u.kind === 'MEDIA' ? 'Picture' : 'Playlist'}</div>`}</td>
+    <td>${u.everywhere ? `${say('Every screen', 'كل الشاشات')}<div class="muted"><span>Screens</span>: <span data-noi18n>${u.screens}</span></div>` : msWhichScreens(u.screen_ids, byId)}</td>
+    <td data-noi18n>${msUntil(u.ends_at)}</td><td data-noi18n>${esc(u.by_name || '')}</td>
+    <td class="no-print" style="white-space:nowrap"><button class="btn" data-ustop="${u.id}">Stop now</button></td></tr>`).join('');
   const tvLine = (s) => (s.tv ? `<div class="muted"><span>TV linked</span>${s.tv.model ? ` · <span data-noi18n>${esc(s.tv.model)}</span>` : ''}${s.tv.app_version ? ` · <span>App</span> <span data-noi18n>${esc(s.tv.app_version)}</span>` : ''}</div>` : '');
   const rows = o.screens.map((s) => `<tr class="${s.active ? '' : 'dim'}"><td data-noi18n>${esc(s.branch_name)}</td>
     <td><span>Screen</span> <span data-noi18n>${s.slot}</span>${s.name ? `<div class="muted" data-noi18n>${esc(s.name)}</div>` : ''}${s.rotate ? `<div class="muted">${esc(MS_ROTATE[s.rotate])}</div>` : ''}</td>
@@ -216,10 +238,13 @@ async function msScreens(main, top) {
       <div class="card tile"><div class="v" data-noi18n>${n0(t.empty)}</div><div class="l">With nothing to play</div></div>
       <div class="card tile"><div class="v" data-noi18n>${msMB(t.storage_bytes)}</div><div class="l">Pictures and videos kept</div></div></div>
     <div class="row no-print" style="flex-wrap:wrap"><div class="grow"></div>
+      <button class="btn" id="ms-urgent">Urgent message</button>
       <button class="btn" id="ms-many">One playlist for many screens</button>
       <button class="btn" id="ms-slot">Add a time slot</button>
       <button class="btn" id="ms-closed">Closed hours</button>
       <button class="btn primary" id="ms-add">Add screens</button></div>
+    ${urgentRows ? `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Urgent message</th><th>${say('Where', 'أين')}</th><th>Shows until</th><th>Sent by</th><th></th></tr></thead>
+      <tbody>${urgentRows}</tbody></table></div></div>` : ''}
     ${o.screens.length ? '' : '<div class="note">Start by adding the screens: choose the branches, and each branch gets a login for screen 1 and screen 2. Then upload the menu pictures, make a playlist, and give it to the screens.</div>'}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Screen</th><th>Login</th><th>Plays now</th><th>Usual playlist</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="7" class="empty">No screens yet</td></tr>'}</tbody></table></div></div>
@@ -243,6 +268,51 @@ async function msScreens(main, top) {
     if (!ans) return;
     await msShowLogins(ans.made); router();
   }));
+
+  $('#ms-urgent').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!o.screens.some((s) => s.active)) { toast('Add screens first', true); return; }
+    const files = await GET('/api/menu-screens/media');
+    const pics = files.media.filter((m) => m.kind === 'IMAGE');
+    const ans = await dialog({ title: 'Urgent message', wide: true, ok: 'Show it now',
+      body: `<div class="note">An urgent message shows on the chosen screens within about a minute, ahead of everything else, and goes away by itself when its time is over. When two messages meet on a screen, the one sent last shows. A screen in its closed hours stays black.</div>
+        <div class="form-grid"><label class="f">What to show<select class="input" name="kind">${Object.entries(MS_URGENT_KIND).map(([k, l]) => opt(k, l, 'TEXT')).join('')}</select></label>
+        <label class="f">How long it shows<select class="input" name="minutes">${urgent.minutes.map((n) => opt(n, MS_URGENT_TIME[n] || `${n} minutes`, 60)).join('')}</select></label></div>
+        <div data-kind="TEXT"><label class="f">Title<input class="input" name="title" maxlength="80" dir="auto" data-noi18n></label>
+          <label class="f">Text under the title<textarea class="input" name="body" rows="3" maxlength="400" dir="auto" data-noi18n></textarea></label>
+          <div class="muted" style="margin-bottom:8px">Keep it short: it is read from across the room. For English and Arabic together, write one under the other.</div></div>
+        <div data-kind="MEDIA" hidden><label class="f">Picture<select class="input" name="media_id"><option value="">${pics.length ? 'Choose a picture' : 'No pictures yet'}</option>${pics.map((m) => `<option value="${m.id}" data-noi18n>${esc(m.title)}</option>`).join('')}</select></label>
+          <img id="ms-upic" alt="" hidden style="width:192px;height:108px;object-fit:contain;border-radius:6px;background:#111;margin-bottom:8px">
+          <div class="muted" style="margin-bottom:8px">Pictures come from the Pictures & videos tab. To show a video, put it in a playlist and choose the playlist.</div></div>
+        <div data-kind="PLAYLIST" hidden><label class="f">Playlist${msPlaylistSelect(pl.playlists, '', null)}</label></div>
+        <div class="f"><span>Where it shows</span><div><label class="chk"><input type="checkbox" name="everywhere"> <span>Every screen, also the ones added later</span></label></div></div>
+        <div id="ms-uwhere">${msScreenPicker(o.screens, [], groups)}</div>`,
+      onOpen: (form) => {
+        msWirePicker(form);
+        const kind = form.elements.kind, every = form.elements.everywhere;
+        const show = () => { form.querySelectorAll('[data-kind]').forEach((d) => { d.hidden = d.dataset.kind !== kind.value; }); $('#ms-uwhere', form).hidden = every.checked; };
+        kind.addEventListener('change', show); every.addEventListener('change', show); show();
+        form.elements.media_id.addEventListener('change', (ev) => {
+          const m = pics.find((x) => String(x.id) === ev.target.value), img = $('#ms-upic', form);
+          img.hidden = true;
+          if (m) msFileUrl(m).then((u) => { if (ev.target.value === String(m.id)) { img.src = u; img.hidden = false; } }).catch(() => {});
+        });
+      },
+      onOk: (form) => {
+        const kind = form.elements.kind.value, everywhere = form.elements.everywhere.checked, screen_ids = everywhere ? [] : msPicked(form);
+        if (kind === 'TEXT' && !form.elements.title.value.trim() && !form.elements.body.value.trim()) throw new Error('Write the message');
+        if (kind === 'MEDIA' && !form.elements.media_id.value) throw new Error('Choose a picture');
+        if (kind === 'PLAYLIST' && !form.elements.playlist_id.value) throw new Error(pl.playlists.some((x) => x.active) ? 'Choose a playlist' : 'Make a playlist first');
+        if (!everywhere && !screen_ids.length) throw new Error('Choose at least one screen');
+        return api('POST', '/api/menu-screens/urgent', { kind, minutes: Number(form.elements.minutes.value), everywhere, screen_ids,
+          title: form.elements.title.value, body: form.elements.body.value, media_id: form.elements.media_id.value || null, playlist_id: form.elements.playlist_id.value || null });
+      } });
+    if (ans) { toast('Sent. The screens show it within about a minute.'); router(); }
+  }));
+  main.querySelectorAll('[data-ustop]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    if (!await modal({ title: 'Stop the message', body: '<p>Within about a minute the screens go back to what they usually play, or to an older urgent message that is still running. To show it again it has to be sent again.</p>', ok: 'Stop the message', okClass: 'danger' })) return;
+    await api('POST', `/api/menu-screens/urgent/${b.dataset.ustop}/stop`);
+    toast('The message was stopped'); router();
+  })));
 
   $('#ms-many').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const ans = await dialog({ title: 'One playlist for many screens', wide: true,
@@ -451,7 +521,7 @@ async function msGroups(main, top) {
   const [plan, o] = await Promise.all([GET('/api/menu-screens/plan'), GET('/api/menu-screens')]);
   const byId = new Map(o.screens.map((s) => [s.id, s]));
   const rows = plan.groups.map((g) => `<tr><td><b data-noi18n>${esc(g.name)}</b></td><td class="num" data-noi18n>${g.screen_ids.length}</td>
-    <td>${g.screen_ids.map((id) => byId.get(id)).filter(Boolean).slice(0, 6).map((s) => `<div><span data-noi18n>${esc(s.branch_name)}</span> · <span>Screen</span> <span data-noi18n>${s.slot}</span></div>`).join('')}${g.screen_ids.length > 6 ? `<div class="muted"><span data-noi18n>+ ${g.screen_ids.length - 6}</span> <span>more</span></div>` : ''}</td>
+    <td>${msWhichScreens(g.screen_ids, byId)}</td>
     <td class="num" data-noi18n>${plan.campaigns.filter((c) => c.state !== 'ended' && c.group_ids.includes(g.id)).length}</td>
     <td class="no-print" style="white-space:nowrap"><button class="btn" data-edit="${g.id}">Edit</button> <button class="btn" data-del="${g.id}">Remove</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">

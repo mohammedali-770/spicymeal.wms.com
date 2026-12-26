@@ -31,10 +31,20 @@ function closedNow(f = st.feed) {
   const c = f && f.closed;
   return !!c && slotMatches({ days: '0123456', start_time: c.start_time, end_time: c.end_time }, riyadhNow());
 }
-// Of the entries that match now (the screen's time slots, rank 0, and campaigns, rank 1 to 3) the highest rank plays, and of
-// two alike the one added last; with none, the usual playlist.
+// An urgent message: until its end time it shows instead of everything else (the closed hours stay black). It is a text
+// to draw, or the key of a playlist in the feed (a picture is a playlist of one).
+function urgentNow(f = st.feed) {
+  const u = f && f.urgent;
+  if (!u || typeof u.until !== 'string' || !(Date.now() < Date.parse(u.until)) || closedNow(f)) return null;
+  if (typeof u.playlist === 'string') return f.playlists[u.playlist] ? u : null;
+  return u.title || u.body ? u : null;
+}
+// An urgent message goes first. Then, of the entries that match now (the screen's time slots, rank 0, and campaigns,
+// rank 1 to 3) the highest rank plays, and of two alike the one added last; with none, the usual playlist.
 function duePlaylist(f = st.feed) {
   if (!f || closedNow(f)) return null;
+  const u = urgentNow(f);
+  if (u) return u.playlist || `u${u.id}`;
   const at = riyadhNow();
   const hit = [...f.slots].sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
   const pid = hit ? hit.playlist_id : f.playlist_id;
@@ -109,6 +119,20 @@ function swapIn(el) {
   st.front = back;
 }
 function later(ms) { clearTimeout(st.timer); st.timer = setTimeout(next, ms); }
+// An urgent message in words: a title and a few lines, large enough to read from across the room.
+function notice(u) {
+  const key = `notice ${u.id} ${u.title || ''} ${u.body || ''}`;
+  if (st.showing?.key === key) return;
+  const box = document.createElement('div');
+  box.className = 'notice';
+  box.dir = 'auto';
+  if (u.title) { const h = document.createElement('div'); h.className = 'notice-title'; h.dir = 'auto'; h.textContent = u.title; box.append(h); }
+  if (u.title && u.body) { const r = document.createElement('div'); r.className = 'notice-rule'; box.append(r); }
+  if (u.body) { const b = document.createElement('div'); b.className = 'notice-body'; b.dir = 'auto'; b.textContent = u.body; box.append(b); }
+  swapIn(box); st.showing = { key };
+  // a long text is drawn smaller until all of it fits
+  for (let k = 1; k > 0.3 && box.scrollHeight > box.clientHeight; ) { k -= 0.05; box.style.setProperty('--k', k.toFixed(2)); }
+}
 
 async function next() {
   clearTimeout(st.timer); clearTimeout(st.guard);
@@ -120,6 +144,8 @@ async function next() {
   }
   const pid = duePlaylist();
   if (pid !== st.pid) { st.pid = pid; st.idx = 0; }
+  const urgent = urgentNow();
+  if (urgent && !urgent.playlist) { notice(urgent); return later(15e3); } // it stays until its end time
   const pl = pid && st.feed.playlists[pid];
   if (!pl || !pl.items.length) { idle('Nothing to play yet — marketing chooses what this screen shows.\nلا يوجد ما يُعرض بعد — يختار التسويق ما تعرضه هذه الشاشة.'); return later(15e3); }
   const item = pl.items[st.idx % pl.items.length];
@@ -157,13 +183,29 @@ async function next() {
 
 // ───────────────────────── the feed ─────────────────────────
 function playingLabel() {
+  const u = urgentNow();
+  if (u && !u.playlist) return String(u.title || u.body).slice(0, 80);
   const pid = st.pid;
   return pid && st.feed?.playlists[pid] ? st.feed.playlists[pid].name : '';
+}
+// An urgent message does not wait for the files of the content that came with it: what plays now takes it over (or stops
+// showing one that was stopped) at once. One with a picture or a playlist follows when its files are there.
+function hear(f) {
+  st.urgent = f.urgent || null;
+  if (!st.feed) {
+    const u = urgentNow(f);
+    $id('stage').className = f.screen.rotate ? `r${f.screen.rotate}` : '';
+    if (u && !u.playlist) notice(u); else if (st.showing) idle('Loading… · جارٍ التحميل…');
+    return;
+  }
+  if (st.feed.version === f.version || JSON.stringify(st.feed.urgent || null) === JSON.stringify(st.urgent)) return;
+  st.feed = { ...st.feed, urgent: st.urgent };
+  if (duePlaylist() !== st.pid) next();
 }
 async function apply(f, fresh) {
   try { await prepare(f); } catch { return false; } // a file did not arrive: keep playing what we have, try again next minute
   const changed = !st.feed || st.feed.version !== f.version;
-  st.feed = f;
+  st.feed = fresh ? { ...f, urgent: st.urgent } : f; // a newer message may have come while the files did
   $id('stage').className = f.screen.rotate ? `r${f.screen.rotate}` : '';
   if (fresh && !PREVIEW) { try { localStorage.setItem(FEED_KEY, JSON.stringify(f)); } catch { /* full: the TV still plays */ } }
   if (changed) { st.pid = undefined; next(); tidy(f).catch(() => {}); }
@@ -181,9 +223,12 @@ async function ask() {
   }
   if (!r.ok) return;
   // New files can take longer than a minute on a slow line: the screen goes on checking in, but only one set is fetched at a time.
+  let f;
+  try { f = await r.json(); } catch { return; }
+  hear(f);
   if (st.preparing) return;
   st.preparing = true;
-  try { await apply(await r.json(), true); } finally { st.preparing = false; }
+  try { await apply(f, true); } finally { st.preparing = false; }
 }
 
 // ───────────────────────── start ─────────────────────────

@@ -24,12 +24,12 @@ export function mscRoute(href: string, role: string | undefined): NativeRoute | 
 // ── shapes (GET /api/menu-screens*) ──
 export interface MsScreen { id: number; branch_id: number; branch_name: string; slot: number; name: string | null; username: string; active: number | boolean; rotate: number;
   playlist_id: number | null; playlist_name: string | null; slots: number; now_playlist_id: number | null; now_playlist_name: string | null; now_from_slot: boolean;
-  now_from?: MsNowFrom | null; now_campaign_name?: string | null; campaigns?: number; closed_now?: boolean; closed_from?: string | null; closed_to?: string | null;
+  now_from?: MsNowFrom | null; now_campaign_name?: string | null; now_urgent?: MsUrgentNow | null; campaigns?: number; closed_now?: boolean; closed_from?: string | null; closed_to?: string | null;
   last_seen_at: string | null; online: boolean; state?: ScreenState; in_sync?: boolean | null; warnings?: MsWarning[]; tv?: { problem: string | null } | null }
 export interface MsOverview { screens: MsScreen[]; branches: { id: number; branch_name: string }[]; totals: { screens: number; online: number; offline?: number; warning?: number; empty: number; storage_bytes: number } }
 /** A branch account's own screens (GET /api/menu-screens/mine). */
 export interface MsMine { id: number; branch_name: string; slot: number; name: string | null; now_playlist_name: string | null; last_seen_at: string | null;
-  closed_now?: boolean; closed_from?: string | null; closed_to?: string | null;
+  now_urgent?: MsUrgentNow | null; closed_now?: boolean; closed_from?: string | null; closed_to?: string | null;
   online: boolean; state: ScreenState; in_sync: boolean | null; warnings: MsWarning[]; tv: { problem: string | null } | null }
 export interface MsItem { media_id: number; seconds: number; title?: string; kind?: string }
 export interface MsPlaylist { id: number; name: string; active: number | boolean; items: MsItem[]; pictures: number; videos: number; picture_seconds: number; screens: number; slot_screens: number }
@@ -55,12 +55,16 @@ export const MS_PROBLEM: Record<string, string> = { NO_ROOM: 'The TV has no room
 export const msWhy = (s: { warnings?: MsWarning[]; tv?: { problem: string | null } | null }): string[] => (s.warnings ?? []).map((w) =>
   (w === 'PENDING' ? 'A change has not reached the TV yet' : w === 'STORAGE' ? 'The TV is almost full' : MS_PROBLEM[s.tv?.problem ?? ''] ?? 'The TV reported a problem with a file'));
 /** Why a screen plays what it plays now: a campaign, one of its time slots, its usual playlist, or the default playlist. */
-export type MsNowFrom = 'campaign' | 'slot' | 'usual' | 'default';
+export type MsNowFrom = 'urgent' | 'campaign' | 'slot' | 'usual' | 'default';
+/** An urgent message a screen shows now, with its short name: the title or first words of a text, or the name of the picture or the playlist. */
+export interface MsUrgentNow { id: number; kind: 'TEXT' | 'MEDIA' | 'PLAYLIST'; label: string | null; ends_at: string }
 /** What a screen plays now, as words: the playlist's own name, or a sentence to translate (black in its closed hours, or
- *  nothing); and the reason to translate, with the campaign's name when a campaign plays. An older server says only "from a time slot". */
-export function msNow(s: { now_playlist_name: string | null; now_from_slot?: boolean; now_from?: MsNowFrom | null; now_campaign_name?: string | null; closed_now?: boolean }):
+ *  nothing); and the reason to translate, with the campaign's name when a campaign plays. An urgent message goes ahead of
+ *  all but the closed hours. An older server says only "from a time slot". */
+export function msNow(s: { now_playlist_name: string | null; now_from_slot?: boolean; now_from?: MsNowFrom | null; now_campaign_name?: string | null; closed_now?: boolean; now_urgent?: MsUrgentNow | null }):
   { name: string | null; say: string | null; why: string | null; whyName: string | null } {
   if (s.closed_now) return { name: null, say: 'Closed hours (black screen)', why: null, whyName: null };
+  if (s.now_urgent) return { name: s.now_urgent.label || null, say: s.now_urgent.label ? null : 'A picture', why: 'Urgent message', whyName: null };
   if (!s.now_playlist_name) return { name: null, say: 'Nothing', why: null, whyName: null };
   const from = s.now_from ?? (s.now_from_slot ? 'slot' : null);
   const why = from === 'campaign' ? 'Campaign' : from === 'slot' ? 'From a time slot' : from === 'default' ? 'The default playlist' : null;

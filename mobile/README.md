@@ -237,8 +237,8 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   one playlist for many screens or a time slot (`/msc/assign`), playlists in order (`/msc/playlist`), and pictures and
   videos uploaded from the phone in the server's 3 MB parts. The TVs themselves still open the website's screen page.
   Each screen shows how it is doing (online, needs a look with the reason, offline with when it was last seen, in sync
-  or update pending) and the tiles count them, with why it plays what it plays now (a campaign, a time slot, the default
-  playlist; `msNow()`), its campaigns and its closed hours. A branch account opens `/msc/mine` instead: its own screens, to look at
+  or update pending) and the tiles count them, with why it plays what it plays now (an urgent message, a campaign, a time
+  slot, the default playlist; `msNow()`), its campaigns and its closed hours. A branch account opens `/msc/mine` instead: its own screens, to look at
   only. The TV mode sends its health with each report (`TvEngine.health()` in `lib/tv-core.ts`).
 - **Spicy Meal App** (`/sma`, administrator only; `lib/sma-core.ts`, `components/SmaTabs*.tsx`): the customer ordering
   app's console in eight tabs (overview, orders, menu, branches, sales report, promo codes, comped customers, banners) and
@@ -299,6 +299,8 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   The feed's entries carry a rank (`TvSlot.rank`): a campaign plays ahead of a time slot and a higher priority ahead of
   a lower one (`duePlaylist()`); in the screen's closed hours (`TvFeed.closed`, `closedNow()`) the TV shows black, keeps
   its files and goes on reporting.
+  An urgent message (`TvFeed.urgent`, `urgentNow()`) goes ahead of all of that until its end time, by the TV's own
+  clock: a picture or a playlist plays as usual, a text is drawn by `Notice` in `tv.tsx` (`noticeSize()` picks the size).
 - **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
   banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
   a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged

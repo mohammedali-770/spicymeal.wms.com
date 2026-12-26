@@ -2807,6 +2807,26 @@ CREATE TABLE IF NOT EXISTS ms_campaign_targets (
   screen_id INTEGER REFERENCES ms_screens(id)
 );
 CREATE INDEX IF NOT EXISTS ix_ms_campaign_targets ON ms_campaign_targets(campaign_id);
+CREATE TABLE IF NOT EXISTS ms_urgent (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('TEXT','MEDIA','PLAYLIST')),
+  title TEXT,
+  body TEXT,
+  media_id INTEGER REFERENCES ms_media(id),
+  playlist_id INTEGER REFERENCES ms_playlists(id),
+  everywhere INTEGER NOT NULL DEFAULT 0,
+  ends_at TEXT NOT NULL,
+  ended_at TEXT,
+  stopped_by INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ms_urgent_screens (
+  id INTEGER PRIMARY KEY,
+  urgent_id INTEGER NOT NULL REFERENCES ms_urgent(id),
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  UNIQUE (urgent_id, screen_id)
+);
 -- Branch checklists (opening, closing, cleaning, food safety): the office writes the lists, each branch fills its
 -- lists once per business day (a day ends at 04:00 Riyadh). A line is a tick, or a number that must stay in a range
 -- (a fridge temperature); a line can ask for a photo. A line answered "Problem" can open a maintenance request.

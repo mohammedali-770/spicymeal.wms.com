@@ -46,9 +46,11 @@ const validDay = (d) => DAY.test(d) && new Date(d + 'T00:00:00Z').toISOString().
 // entries that match the moment, the highest rank plays, and of two with the same rank the one added last. With no
 // entry the screen plays its usual playlist, and a screen without one plays the default playlist. In its closed hours a
 // screen is black whatever else says. The players run the same rule on the same entries, so they need no internet for it.
+// An urgent message (src/msurgent.js) goes ahead of all of it except the closed hours, until its end time; of two on one
+// screen the one sent last shows.
 const ALL_DAY = { start_time: '00:00', end_time: '24:00' };
 /** Everything that decides what the screens play, read once: time slots, campaigns with the screens they reach, the default. */
-function planData(db) {
+function planData(db, nowMs = Date.now()) {
   const slots = db.prepare('SELECT id, screen_id, playlist_id, days, start_time, end_time, from_day, to_day FROM ms_slots ORDER BY id DESC').all();
   const campaigns = db.prepare(`SELECT c.id, c.name, c.playlist_id, c.priority, c.everywhere, c.days, c.start_time, c.end_time, c.from_day, c.to_day
     FROM ms_campaigns c JOIN ms_playlists p ON p.id=c.playlist_id AND p.active=1 WHERE c.active=1 AND c.ended_at IS NULL ORDER BY c.id DESC`).all();
@@ -56,8 +58,16 @@ function planData(db) {
   for (const t of db.prepare(`SELECT t.campaign_id, t.screen_id FROM ms_campaign_targets t WHERE t.screen_id IS NOT NULL
     UNION SELECT t.campaign_id, g.screen_id FROM ms_campaign_targets t JOIN ms_group_screens g ON g.group_id=t.group_id`).all()) reach.get(t.campaign_id)?.add(Number(t.screen_id));
   const def = db.prepare('SELECT id FROM ms_playlists WHERE is_default=1 AND active=1 ORDER BY id LIMIT 1').get();
-  return { slots, campaigns, reach, default_id: def ? def.id : null };
+  const urgent = db.prepare(`SELECT u.id, u.kind, u.title, u.body, u.media_id, u.playlist_id, u.everywhere, u.ends_at, m.title AS media_title FROM ms_urgent u
+    LEFT JOIN ms_media m ON m.id=u.media_id WHERE u.ended_at IS NULL AND u.ends_at > ? ORDER BY u.id DESC`).all(new Date(nowMs).toISOString());
+  const told = new Map(urgent.map((u) => [u.id, new Set()]));
+  if (urgent.length) for (const t of db.prepare('SELECT urgent_id, screen_id FROM ms_urgent_screens').all()) told.get(t.urgent_id)?.add(Number(t.screen_id));
+  return { slots, campaigns, reach, default_id: def ? def.id : null, urgent, told };
 }
+/** The urgent message a screen shows now (the one sent last), or null. */
+const urgentOf = (plan, s) => plan.urgent.find((u) => u.everywhere || plan.told.get(u.id).has(s.id)) || null;
+/** A short name for an urgent message in the lists: the title or the first words of a text, the picture's or the playlist's name. */
+const urgentLabel = (u, names) => (u.kind === 'TEXT' ? String(u.title || u.body || '').slice(0, 80) : u.kind === 'PLAYLIST' ? names?.get(u.playlist_id) ?? null : u.media_title ?? null);
 /** One screen's entries, the winner first within what matches: campaigns by priority, then its own time slots. */
 function entriesOf(plan, s) {
   const mine = plan.slots.filter((x) => x.screen_id === s.id).map((x) => ({ id: x.id, rank: 0, playlist_id: x.playlist_id, days: x.days,
@@ -66,9 +76,13 @@ function entriesOf(plan, s) {
     playlist_id: c.playlist_id, days: c.days, ...(c.start_time ? { start_time: c.start_time, end_time: c.end_time } : ALL_DAY), from_day: c.from_day, to_day: c.to_day }));
   return [...camps, ...mine].sort((a, b) => b.rank - a.rank || b.id - a.id);
 }
-/** What a screen plays at a moment: { playlist_id, from: 'campaign' | 'slot' | 'usual' | 'default' | null, name (of the campaign), closed }. */
+/** What a screen plays at a moment: { playlist_id, from: 'urgent' | 'campaign' | 'slot' | 'usual' | 'default' | null,
+ *  name (of the campaign), closed, urgent (the message, when one shows) }. The urgent messages are the ones that were
+ *  running when the plan was read. */
 function playsAt(plan, s, at, entries = entriesOf(plan, s)) {
   if (closedAt(s, at)) return { playlist_id: null, from: null, name: null, closed: true };
+  const u = urgentOf(plan, s);
+  if (u) return { playlist_id: u.kind === 'PLAYLIST' ? u.playlist_id : null, from: 'urgent', name: null, closed: false, urgent: u };
   const hit = entries.find((e) => slotMatches(e, at));
   if (hit) return { playlist_id: hit.playlist_id, from: hit.rank ? 'campaign' : 'slot', name: hit.name ?? null, closed: false };
   if (s.playlist_id) return { playlist_id: s.playlist_id, from: 'usual', name: null, closed: false };
@@ -108,6 +122,7 @@ function screenList(db) {
       playlist_id: s.playlist_id, playlist_name: s.playlist_name, slots: entries.filter((e) => !e.rank).length, campaigns: entries.filter((e) => e.rank).length,
       closed_from: s.closed_from || null, closed_to: s.closed_to || null, closed_now: now_.closed,
       now_playlist_id: pid, now_playlist_name: pid ? names.get(pid) ?? null : null, now_from: now_.from, now_campaign_name: now_.name, now_from_slot: now_.from === 'slot',
+      now_urgent: now_.urgent ? { id: now_.urgent.id, kind: now_.urgent.kind, label: urgentLabel(now_.urgent, names), ends_at: now_.urgent.ends_at } : null,
       last_seen_at: s.last_seen_at, last_playing: s.last_playing, ...how,
       tv: d ? { model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, linked_by_name: d.linked_by_name, last_seen_at: d.last_seen_at,
         free_mb: d.free_mb, files_ready: d.files_ready, files_total: d.files_total, problem: d.problem, problem_at: d.problem_at, up_since: d.up_since, synced_at: d.synced_at } : null };
@@ -116,7 +131,7 @@ function screenList(db) {
 const totalsOf = (screens) => {
   const on = screens.filter((s) => s.active);
   return { screens: on.length, online: on.filter((s) => s.state === 'online').length, warning: on.filter((s) => s.state === 'warning').length,
-    offline: on.filter((s) => s.state === 'offline').length, empty: on.filter((s) => !s.now_playlist_id && !s.closed_now).length };
+    offline: on.filter((s) => s.state === 'offline').length, empty: on.filter((s) => !s.now_playlist_id && !s.closed_now && !s.now_urgent).length };
 };
 
 function overview(db, user) {
@@ -132,7 +147,7 @@ function overview(db, user) {
 function mine(db, user) {
   if (!user || user.role !== 'BRANCH') throw new AppError(403, 'Only a branch account can do this');
   const screens = screenList(db).filter((s) => s.active && user.branch_id != null && s.branch_id === user.branch_id)
-    .map((s) => ({ id: s.id, branch_name: s.branch_name, slot: s.slot, name: s.name, now_playlist_name: s.now_playlist_name, last_playing: s.last_playing,
+    .map((s) => ({ id: s.id, branch_name: s.branch_name, slot: s.slot, name: s.name, now_playlist_name: s.now_playlist_name, last_playing: s.last_playing, now_urgent: s.now_urgent,
       last_seen_at: s.last_seen_at, state: s.state, online: s.online, in_sync: s.in_sync, warnings: s.warnings, closed_now: s.closed_now, closed_from: s.closed_from, closed_to: s.closed_to, tv: s.tv ? { problem: s.tv.problem } : null }));
   return { screens };
 }
@@ -342,6 +357,7 @@ function savePlaylist(db, user, pid, body) {
     const n = db.prepare('SELECT COUNT(*) n FROM ms_screens WHERE playlist_id=?').get(old.id).n + db.prepare('SELECT COUNT(*) n FROM ms_slots WHERE playlist_id=?').get(old.id).n;
     if (n) throw conflict('Screens still use this playlist. Give them another one first.');
     if (db.prepare('SELECT 1 FROM ms_campaigns WHERE playlist_id=? AND ended_at IS NULL').get(old.id)) throw conflict('A campaign still uses this playlist. Change or delete the campaign first.');
+    if (db.prepare('SELECT 1 FROM ms_urgent WHERE playlist_id=? AND ended_at IS NULL AND ends_at > ?').get(old.id, now())) throw conflict('An urgent message is showing this playlist. Stop the message first.');
     if (old.is_default) throw conflict('This is the default playlist. Choose another default first.');
   }
   return db.tx(() => {
@@ -472,6 +488,7 @@ async function removeMedia(db, user, mediaId, store = MSS.fromEnv()) {
   const m = db.prepare("SELECT * FROM ms_media WHERE id=? AND status<>'REMOVED'").get(id(mediaId, 'file'));
   if (!m) throw notFound('Not found');
   if (db.prepare('SELECT 1 FROM ms_playlist_items WHERE media_id=?').get(m.id)) throw conflict('A playlist uses this. Take it out of the playlist first.');
+  if (db.prepare('SELECT 1 FROM ms_urgent WHERE media_id=? AND ended_at IS NULL AND ends_at > ?').get(m.id, now())) throw conflict('An urgent message is showing this picture. Stop the message first.');
   await dropFiles(db, m, store);
   audit(db, user, 'MS_MEDIA_REMOVE', 'ms_media', m.id, `"${m.title}" removed from the menu screens files`);
   return { ok: true };
@@ -517,21 +534,36 @@ function feedBody(db, s, plan = planData(db)) {
   const b = db.prepare('SELECT branch_name FROM branches WHERE id=?').get(s.branch_id);
   const slots = entriesOf(plan, s), usual = s.playlist_id || plan.default_id;
   const closed = closedOf(s);
-  const pids = [...new Set([usual, ...slots.map((x) => x.playlist_id)].filter(Boolean))];
+  const u = urgentOf(plan, s);
+  const pids = [...new Set([usual, ...slots.map((x) => x.playlist_id), u && u.kind === 'PLAYLIST' ? u.playlist_id : null].filter(Boolean))];
   const playlists = {}, media = {};
+  const fileOf = (i) => {
+    const sums = sumsOf(i); // the SHA-256 of each part, for a player that checks what it downloaded (files from before have none)
+    return { kind: i.kind, mime: i.mime, size: i.size, parts: i.parts, key: i.file_key, ...(sums.length === i.parts ? { sums } : {}) };
+  };
   for (const pid of pids) {
     const p = db.prepare('SELECT id, name FROM ms_playlists WHERE id=? AND active=1').get(pid);
     if (!p) continue;
     const items = db.prepare(`SELECT i.media_id, i.seconds, m.kind, m.mime, m.size, m.parts, m.file_key, m.sums FROM ms_playlist_items i JOIN ms_media m ON m.id=i.media_id
       WHERE i.playlist_id=? AND m.status='READY' ORDER BY i.position`).all(pid);
     playlists[pid] = { name: p.name, items: items.map((i) => ({ media_id: i.media_id, seconds: i.seconds })) };
-    for (const i of items) {
-      const sums = sumsOf(i); // the SHA-256 of each part, for a player that checks what it downloaded (files from before have none)
-      media[i.media_id] = { kind: i.kind, mime: i.mime, size: i.size, parts: i.parts, key: i.file_key, ...(sums.length === i.parts ? { sums } : {}) };
+    for (const i of items) media[i.media_id] = fileOf(i);
+  }
+  // The urgent message, as the players need it: a text to draw, or the key of a playlist in this feed (a picture is a
+  // playlist of one, under a key of its own). A message whose picture or playlist is gone is left out.
+  let urgent = null;
+  if (u && u.kind === 'TEXT') urgent = { id: u.id, until: u.ends_at, title: u.title || '', body: u.body || '' };
+  else if (u && u.kind === 'PLAYLIST' && playlists[u.playlist_id]) urgent = { id: u.id, until: u.ends_at, playlist: String(u.playlist_id) };
+  else if (u && u.kind === 'MEDIA') {
+    const m = db.prepare("SELECT id AS media_id, kind, mime, size, parts, file_key, sums FROM ms_media WHERE id=? AND status='READY'").get(u.media_id);
+    if (m) {
+      playlists[`u${u.id}`] = { name: 'Urgent message', items: [{ media_id: m.media_id, seconds: 3600 }] };
+      media[m.media_id] = fileOf(m);
+      urgent = { id: u.id, until: u.ends_at, playlist: `u${u.id}` };
     }
   }
   const body = { screen: { id: s.id, slot: s.slot, name: s.name, branch_name: b?.branch_name, rotate: s.rotate },
-    playlist_id: usual, slots, ...(closed ? { closed } : {}), playlists, media };
+    playlist_id: usual, slots, ...(closed ? { closed } : {}), ...(urgent ? { urgent } : {}), playlists, media };
   const version = crypto.createHash('sha1').update(JSON.stringify(body)).digest('hex').slice(0, 16);
   return { ...body, version };
 }
