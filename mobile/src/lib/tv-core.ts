@@ -1,0 +1,423 @@
+// TV mode: this app on a branch TV plays a menu screen (the website's Menu Screens, spicymeal-wms/src/mstv.js).
+// The TV is not signed in as a person. It shows a code; marketing types it in Menu Screens; the TV then gets a key
+// of its own. From then on it plays the screen's feed by itself: it keeps every picture and video on the TV, decides
+// which playlist is due from its own clock, and goes on playing, and switching on time, when the internet is down.
+// Everything here is plain TypeScript with the network, the files and the clock handed in, so node can test it.
+
+// ── shapes (spicymeal-wms/src/menuscreens.js feedBody, src/mstv.js) ──
+export interface TvMedia { kind: 'IMAGE' | 'VIDEO'; mime: string; size: number; parts: number; key: string; sums?: string[] }
+export interface TvSlot { id: number; playlist_id: number; days: string; start_time: string; end_time: string; from_day: string | null; to_day: string | null }
+export interface TvScreen { id: number; slot: number; name: string | null; branch_name?: string; rotate: number }
+export interface TvFeed {
+  screen: TvScreen; playlist_id: number | null; slots: TvSlot[];
+  playlists: Record<string, { name: string; items: { media_id: number; seconds: number }[] }>;
+  media: Record<string, TvMedia>; version: string;
+}
+export interface TvBeat { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string }
+export interface TvPairStart { code: string; key: string; expires_in: number; check_seconds: number }
+export type TvPairCheck = { waiting: true; expires_in: number; check_seconds: number } | { linked: true; token: string; screen: TvScreen };
+export interface TvLinks { links: Record<string, string[]>; expires_in: number }
+
+// A refusal from the ERP or the file storage. status 0 = could not be reached.
+export class TvError extends Error {
+  status: number;
+  code: string | null;
+  constructor(status: number, message: string, code: string | null = null) { super(message); this.status = status; this.code = code; }
+  get offline() { return this.status === 0; }
+}
+
+// ───────────────────────── what plays when ─────────────────────────
+// The same rule as the server (slotMatches in src/menuscreens.js): Riyadh time (UTC+3), days 0 = Sunday … 6 = Saturday.
+export function riyadhNow(t: number) {
+  const d = new Date(t + 3 * 3600e3);
+  return { day: d.toISOString().slice(0, 10), dow: d.getUTCDay(), time: d.toISOString().slice(11, 16) };
+}
+export function slotMatches(s: TvSlot, at: { day: string; dow: number; time: string }): boolean {
+  const inDates = (d: string) => !(s.from_day && d < s.from_day) && !(s.to_day && d > s.to_day);
+  const days = String(s.days || '');
+  if (s.start_time < s.end_time) return inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time && at.time < s.end_time;
+  // past midnight: the evening of a chosen day, and the early hours of the day after it
+  const before = new Date(Date.parse(`${at.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  return (inDates(at.day) && days.includes(String(at.dow)) && at.time >= s.start_time) || (inDates(before) && days.includes(String((at.dow + 6) % 7)) && at.time < s.end_time);
+}
+/** The playlist that is due at time t: the time slot added last that matches, otherwise the usual playlist. */
+export function duePlaylist(f: TvFeed | null, t: number): string | null {
+  if (!f) return null;
+  const at = riyadhNow(t);
+  const hit = [...f.slots].sort((a, b) => b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
+  const pid = hit ? hit.playlist_id : f.playlist_id;
+  return pid && f.playlists[pid] ? String(pid) : null;
+}
+
+// ───────────────────────── small helpers ─────────────────────────
+/** A feed as it arrived (from the ERP, the file storage, or the TV's own memory) is only played when it has the right shape. */
+export function checkFeed(raw: unknown): TvFeed | null {
+  const f = raw as TvFeed | null;
+  if (!f || typeof f !== 'object' || typeof f.version !== 'string' || !f.version || !f.screen || typeof f.screen.id !== 'number') return null;
+  if (!Array.isArray(f.slots) || !f.playlists || typeof f.playlists !== 'object' || !f.media || typeof f.media !== 'object') return null;
+  for (const m of Object.values(f.media)) {
+    if (!m || typeof m.key !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(m.key) || !(m.parts > 0) || !(m.size > 0) || (m.kind !== 'IMAGE' && m.kind !== 'VIDEO')) return null;
+  }
+  for (const p of Object.values(f.playlists)) if (!p || !Array.isArray(p.items)) return null;
+  return f;
+}
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' };
+/** The file name a picture or video is kept under on the TV (the player needs the right ending). */
+export const fileName = (m: TvMedia) => `${m.key}.${EXT[m.mime] ?? 'bin'}`;
+/** 12345678 → "1234 5678", as the TV shows its code. */
+export const showCode = (code: string) => (code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code);
+export const screenLabel = (s: TvScreen | null | undefined) => (s ? `${s.branch_name || ''} · ${s.slot}${s.name ? ` · ${s.name}` : ''}` : '');
+// A link read again and again must not be answered from an old copy on the way.
+/** Whether the app opens as a menu screen: a TV does unless somebody chose to sign in on it; any other device only when asked to. */
+export const tvModeOn = (saved: string | null, isTv: boolean) => saved === '1' || (saved !== '0' && isTv);
+export const fresh = (url: string, t: number) => `${url}${url.includes('?') ? '&' : '?'}t=${Math.floor(t / 1000)}`;
+
+// ───────────────────────── the engine ─────────────────────────
+export interface TvSaved {
+  token: string | null;      // the TV's own key, once linked
+  pairKey: string | null;    // while a code is on the screen: the key the TV asks with
+  code: string | null; codeUntil: number;
+  feed: TvFeed | null; feedUrl: string | null; versionUrl: string | null;
+  clockOffset: number;       // server time minus the TV's clock (a TV's clock is often wrong)
+}
+export const EMPTY_SAVED: TvSaved = { token: null, pairKey: null, code: null, codeUntil: 0, feed: null, feedUrl: null, versionUrl: null, clockOffset: 0 };
+
+export interface TvNet {
+  pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
+  pairCheck(key: string): Promise<TvPairCheck>;
+  beat(token: string, q: { playing: string; version: string; app_version: string }): Promise<TvBeat>;
+  feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
+  links(token: string, keys: string[]): Promise<TvLinks>;
+  text(url: string): Promise<string>;   // a file in the file storage
+  json(url: string): Promise<unknown>;
+}
+export interface TvFiles {
+  /** Where the file is on the TV, or null when it is not there (or not whole). */
+  have(m: TvMedia): Promise<string | null>;
+  /** Downloads the file's parts from these addresses and keeps it; answers where it is. */
+  fetch(m: TvMedia, urls: string[], token: string): Promise<string>;
+  /** Deletes one kept file (it could not be shown). */
+  drop(m: TvMedia): Promise<void>;
+  /** Deletes every kept file that is not in the list. */
+  tidy(keep: TvMedia[]): Promise<void>;
+}
+export interface TvStore { load(): Promise<TvSaved | null>; save(s: TvSaved): Promise<void>; clear(): Promise<void> }
+export interface TvDeps {
+  net: TvNet; files: TvFiles; store: TvStore;
+  now(): number;
+  later(fn: () => void, ms: number): unknown;
+  cancel(handle: unknown): void;
+  info: { model: string | null; os: string | null; app_version: string | null };
+}
+
+export type TvIdle = 'starting' | 'loading' | 'empty' | 'off';
+export type TvView =
+  | { kind: 'pairing'; code: string | null; problem: 'offline' | 'busy' | null }
+  | { kind: 'idle'; why: TvIdle; screen: TvScreen | null; done: number; total: number }
+  | { kind: 'playing'; turn: number; media: TvMedia; uri: string; seconds: number; rotate: number; screen: TvScreen };
+
+const SLOT_CHECK_MS = 20e3;
+const VIDEO_GUARD_MS = 30 * 60e3; // a video that never starts or never ends does not stop the screen
+const RETRY_MS = 10e3;
+
+export class TvEngine {
+  view: TvView = { kind: 'idle', why: 'starting', screen: null, done: 0, total: 0 };
+  private s: TvSaved = { ...EMPTY_SAVED };
+  private listeners = new Set<(v: TvView) => void>();
+  private uris = new Map<string, string>();
+  private ready: string | null = null;      // the version whose files are all on the TV: what is playing
+  private bad = new Map<string, number>();  // files the screen could not show, and how often
+  private pid: string | null | undefined = undefined;
+  private idx = 0;
+  private turn = 0;
+  private showing: string | null = null;
+  private off = false;
+  private preparing = false;
+  private waiting: TvFeed | null = null;   // a newer feed that arrived while files were still coming
+  private pollS = 60; private beatS = 300;
+  private lastBeat = 0;
+  private stopped = true;
+  private timers: Record<string, unknown> = {};
+
+  private d: TvDeps;
+  constructor(d: TvDeps) { this.d = d; }
+
+  subscribe = (fn: (v: TvView) => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  current = () => this.view;
+  private show(v: TvView) { this.view = v; for (const fn of this.listeners) fn(v); }
+  /** The version this TV plays (its files are all here). */
+  get version() { return this.ready ?? ''; }
+  private at(name: string, ms: number, fn: () => void) {
+    if (this.timers[name] !== undefined) this.d.cancel(this.timers[name]);
+    this.timers[name] = this.d.later(() => { this.timers[name] = undefined; if (!this.stopped) fn(); }, ms);
+  }
+  private drop(name: string) { if (this.timers[name] !== undefined) { this.d.cancel(this.timers[name]); this.timers[name] = undefined; } }
+  private clock() { return this.d.now() + this.s.clockOffset; }
+  private save() { return this.d.store.save(this.s).catch(() => {}); }
+  get linked() { return !!this.s.token; }
+  playingLabel() { return this.pid && this.s.feed?.playlists[this.pid] ? this.s.feed.playlists[this.pid].name : ''; }
+
+  async start() {
+    this.stopped = false;
+    const saved = await this.d.store.load().catch(() => null);
+    this.s = { ...EMPTY_SAVED, ...(saved ?? {}) };
+    this.s.feed = checkFeed(this.s.feed);
+    if (this.s.token) return this.startLinked();
+    return this.startPairing();
+  }
+  stop() {
+    this.stopped = true;
+    for (const k of Object.keys(this.timers)) this.drop(k);
+  }
+
+  // ── a code on the screen ──
+  private async startPairing() {
+    this.pid = undefined; this.showing = null; this.off = false; this.ready = null;
+    if (this.s.pairKey && this.s.code && this.s.codeUntil > this.d.now() + 30e3) {
+      this.show({ kind: 'pairing', code: this.s.code, problem: null });
+      return this.at('pair', 1e3, () => { void this.checkPair(); });
+    }
+    return this.newCode();
+  }
+  private async newCode() {
+    try {
+      const r = await this.d.net.pairStart(this.d.info);
+      if (this.stopped) return;
+      this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset, pairKey: r.key, code: r.code, codeUntil: this.d.now() + r.expires_in * 1e3 };
+      await this.save();
+      this.show({ kind: 'pairing', code: r.code, problem: null });
+      this.at('pair', Math.max(2, r.check_seconds) * 1e3, () => { void this.checkPair(); });
+    } catch (e) {
+      const busy = e instanceof TvError && e.status === 429;
+      this.show({ kind: 'pairing', code: null, problem: busy ? 'busy' : 'offline' });
+      this.at('pair', busy ? 5 * 60e3 : RETRY_MS, () => { void this.newCode(); });
+    }
+  }
+  private async checkPair() {
+    const key = this.s.pairKey;
+    if (!key) return this.newCode();
+    try {
+      const r = await this.d.net.pairCheck(key);
+      if (this.stopped) return;
+      if ('linked' in r) {
+        this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset, token: r.token };
+        await this.save();
+        this.show({ kind: 'idle', why: 'loading', screen: r.screen, done: 0, total: 0 });
+        return this.startLinked();
+      }
+      if (this.view.kind === 'pairing' && this.view.problem) this.show({ kind: 'pairing', code: this.s.code, problem: null });
+      // a code about to run out is replaced a little early, so nobody types a code that stops working under their hands
+      if (r.expires_in < 20) return this.newCode();
+      this.at('pair', Math.max(2, r.check_seconds) * 1e3, () => { void this.checkPair(); });
+    } catch (e) {
+      if (e instanceof TvError && !e.offline && e.status < 500) return this.newCode(); // expired, or no longer known
+      if (this.view.kind === 'pairing') this.show({ kind: 'pairing', code: this.s.code, problem: 'offline' });
+      this.at('pair', RETRY_MS, () => { void this.checkPair(); });
+    }
+  }
+
+  // ── linked: play, report, look for changes ──
+  private async startLinked() {
+    this.drop('pair');
+    // what this TV played last plays at once, even before the internet answers
+    if (this.s.feed) await this.adopt(this.s.feed, true);
+    else this.show({ kind: 'idle', why: 'loading', screen: null, done: 0, total: 0 });
+    await this.beat();
+    if (this.stopped || !this.s.token) return;
+    this.at('poll', this.pollS * 1e3, () => { void this.poll(); });
+    this.at('slot', SLOT_CHECK_MS, () => this.slotCheck());
+  }
+  private slotCheck() {
+    // a time slot starts or ends: switch without waiting for the picture or video to finish
+    if (this.ready && this.s.feed && !this.off && duePlaylist(this.s.feed, this.clock()) !== this.pid) this.next();
+    this.at('slot', SLOT_CHECK_MS, () => this.slotCheck());
+  }
+
+  /** The report to the ERP. It answers with the version the TV should have and where its feed files are. */
+  async beat(): Promise<void> {
+    const token = this.s.token;
+    if (!token) return;
+    this.lastBeat = this.d.now();
+    this.at('beat', this.beatS * 1e3, () => { void this.beat(); });
+    try {
+      const sent = this.d.now();
+      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '' });
+      if (this.stopped || this.s.token !== token) return;
+      const server = Date.parse(b.server_time);
+      if (Number.isFinite(server)) this.s.clockOffset = Math.round(server - (sent + this.d.now()) / 2);
+      this.s.feedUrl = b.feed_url; this.s.versionUrl = b.version_url;
+      if (b.poll_seconds >= 15) this.pollS = b.poll_seconds;
+      if (b.beat_seconds >= 60) this.beatS = b.beat_seconds;
+      await this.save();
+      if (this.off) { this.off = false; this.pid = undefined; this.next(); }
+      if (b.version !== this.ready) await this.loadFeed();
+    } catch (e) { await this.refused(e, token); }
+  }
+  // what the ERP's refusal means for the TV. Anything else (no internet, the server busy) changes nothing: it goes on playing.
+  private async refused(e: unknown, token: string) {
+    if (!(e instanceof TvError) || this.s.token !== token) return;
+    if (e.status === 401 && e.code === 'UNLINKED') return this.unlinked();
+    if (e.status === 403 && e.code === 'OFF') {
+      this.off = true; this.showing = null; this.drop('item');
+      this.show({ kind: 'idle', why: 'off', screen: this.s.feed?.screen ?? null, done: 0, total: 0 });
+    }
+  }
+  private async unlinked() {
+    for (const k of ['beat', 'poll', 'slot', 'item']) this.drop(k);
+    this.uris.clear(); this.bad.clear(); this.ready = null; this.waiting = null;
+    this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset };
+    await this.d.store.clear().catch(() => {});
+    await this.d.files.tidy([]).catch(() => {});
+    if (!this.stopped) await this.startPairing();
+  }
+
+  /** Every minute: has what this screen plays changed? Read from the file storage when the server has one. */
+  async poll(): Promise<void> {
+    const token = this.s.token;
+    if (!token) return;
+    this.at('poll', this.pollS * 1e3, () => { void this.poll(); });
+    if (this.off) return;
+    if (!this.s.versionUrl || !this.s.feedUrl) {
+      // no file storage: the whole feed comes from the ERP, which also counts as a sign of life
+      try {
+        const f = await this.d.net.feed(token, { playing: this.playingLabel(), version: this.version });
+        if (this.stopped || this.s.token !== token) return;
+        const feed = checkFeed(f);
+        if (feed && feed.version !== this.ready) await this.adopt(feed, false);
+      } catch (e) { await this.refused(e, token); }
+      return;
+    }
+    try {
+      const v = (await this.d.net.text(fresh(this.s.versionUrl, this.d.now()))).trim();
+      if (this.stopped || this.s.token !== token) return;
+      if (v && v !== this.ready) await this.loadFeed();
+    } catch (e) {
+      // the address stopped working (the TV was unlinked, or the link ran out): ask the ERP, but not more than once a minute
+      if (e instanceof TvError && !e.offline && this.d.now() - this.lastBeat > 55e3) await this.beat();
+    }
+  }
+  private async loadFeed() {
+    const token = this.s.token;
+    if (!token) return;
+    let raw: unknown = null;
+    try {
+      if (this.s.feedUrl) raw = await this.d.net.json(fresh(this.s.feedUrl, this.d.now()));
+    } catch { raw = null; }
+    try {
+      if (!checkFeed(raw)) raw = await this.d.net.feed(token, { playing: this.playingLabel(), version: this.version });
+    } catch (e) { return this.refused(e, token); }
+    if (this.stopped || this.s.token !== token) return;
+    const feed = checkFeed(raw);
+    if (feed && feed.version !== this.ready) await this.adopt(feed, false);
+  }
+
+  // Every file of a feed on the TV first; only then is the new feed played, so the screen never goes black.
+  private async adopt(feed: TvFeed, saved: boolean): Promise<void> {
+    if (this.preparing) { this.waiting = feed; return; } // one set at a time; the newest one waits
+    this.preparing = true;
+    const token = this.s.token;
+    try {
+      const all = Object.values(feed.media);
+      const missing: TvMedia[] = [];
+      const uris = new Map<string, string>();
+      for (const m of all) {
+        const uri = this.uris.get(m.key) ?? await this.d.files.have(m).catch(() => null);
+        if (uri) uris.set(m.key, uri); else missing.push(m);
+      }
+      if (missing.length && token) {
+        const quiet = this.view.kind === 'playing';
+        const progress = (done: number) => { if (!quiet && !this.off) this.show({ kind: 'idle', why: 'loading', screen: feed.screen, done, total: missing.length }); };
+        progress(0);
+        let links: TvLinks | null = null;
+        for (let i = 0; i < missing.length; i += 1) {
+          const m = missing[i];
+          if (!links?.links[m.key]) links = await this.d.net.links(token, missing.slice(i, i + 40).map((x) => x.key));
+          const urls = links.links[m.key];
+          if (!urls || urls.length !== m.parts) throw new TvError(404, 'The file is not offered');
+          uris.set(m.key, await this.d.files.fetch(m, urls, token));
+          if (this.stopped || this.s.token !== token) return;
+          progress(i + 1);
+        }
+      } else if (missing.length) return;
+      if (this.stopped || this.s.token !== token) return;
+      const changed = this.ready !== feed.version || this.pid === undefined;
+      if (this.ready !== feed.version) this.bad.clear();
+      this.s.feed = feed; this.ready = feed.version;
+      for (const [k, u] of uris) this.uris.set(k, u);
+      for (const k of [...this.uris.keys()]) if (!uris.has(k)) this.uris.delete(k);
+      if (!saved) await this.save();
+      if (changed || this.view.kind !== 'playing') { this.pid = undefined; if (!this.off) this.next(); }
+      if (!saved) this.d.files.tidy(all).catch(() => {});
+    } catch (e) {
+      // a file did not arrive: keep playing what there is, and try again at the next look
+      if (e instanceof TvError && token) await this.refused(e, token);
+    } finally {
+      this.preparing = false;
+      const w = this.waiting; this.waiting = null;
+      if (w && !this.stopped && this.s.token === token && w.version !== this.ready) await this.adopt(w, false);
+    }
+  }
+
+  // ── playing ──
+  private next() {
+    this.drop('item');
+    const f = this.s.feed;
+    if (!f || !this.ready || this.off) return;
+    const pid = duePlaylist(f, this.clock());
+    if (pid !== this.pid) { this.pid = pid; this.idx = 0; }
+    const pl = pid ? f.playlists[pid] : null;
+    if (!pl || !pl.items.length) {
+      this.showing = null;
+      this.show({ kind: 'idle', why: 'empty', screen: f.screen, done: 0, total: 0 });
+      return this.at('item', 15e3, () => this.next());
+    }
+    // the next item whose file is on the TV; one that is not (yet) is passed over
+    let item = pl.items[0]; let m: TvMedia | undefined; let uri: string | undefined;
+    for (let n = 0; n < pl.items.length && !uri; n += 1) {
+      item = pl.items[this.idx % pl.items.length];
+      this.idx = (this.idx + 1) % pl.items.length;
+      m = f.media[item.media_id];
+      uri = m && this.uris.get(m.key);
+    }
+    if (!m || !uri) {
+      this.showing = null;
+      this.show({ kind: 'idle', why: 'loading', screen: f.screen, done: 0, total: 0 });
+      return this.at('item', 15e3, () => this.next());
+    }
+    // the same picture again (a playlist of one picture) stays as it is; a video is started over by a new turn
+    // (unless the screen was turned meanwhile: the picture is then shown again, the new way up)
+    if (m.kind === 'IMAGE' && this.showing === m.key && this.view.kind === 'playing' && this.view.rotate === (f.screen.rotate || 0)) return this.at('item', item.seconds * 1e3, () => this.next());
+    this.turn += 1; this.showing = m.key;
+    this.show({ kind: 'playing', turn: this.turn, media: m, uri, seconds: item.seconds, rotate: f.screen.rotate || 0, screen: f.screen });
+    this.at('item', m.kind === 'IMAGE' ? item.seconds * 1e3 : VIDEO_GUARD_MS, () => this.next());
+  }
+  /** The screen says the video of this turn has ended. */
+  videoEnded(turn: number) { if (turn === this.turn && this.view.kind === 'playing') this.next(); }
+  /** The screen says the picture or video of this turn could not be shown: the next one plays, and the file is fetched once more. */
+  mediaFailed(turn: number) {
+    if (turn !== this.turn || this.view.kind !== 'playing') return;
+    const m = this.view.media;
+    const times = (this.bad.get(m.key) ?? 0) + 1;
+    this.bad.set(m.key, times);
+    this.uris.delete(m.key);
+    this.showing = null;
+    this.at('item', 1e3, () => this.next());
+    // a file broken on the way is fetched again, once; a file this TV cannot show at all is left out until the content changes
+    const feed = this.s.feed;
+    if (times === 1 && feed) void this.d.files.drop(m).catch(() => {}).then(() => { if (!this.stopped && this.s.feed === feed) return this.adopt(feed, true); });
+  }
+  /** How long a video really is, once the screen knows: the safety timer then waits only a little longer than that. */
+  videoLength(turn: number, seconds: number) {
+    if (turn === this.turn && this.view.kind === 'playing' && this.view.media.kind === 'VIDEO' && seconds > 0) this.at('item', (seconds + 15) * 1e3, () => this.next());
+  }
+
+  /** The person chose to use this device as a person again: the link is forgotten on this device. */
+  async leave() {
+    this.stop();
+    this.s = { ...EMPTY_SAVED };
+    // what this engine remembered about the files goes with them: linked again, it fetches them before it plays
+    this.uris.clear(); this.bad.clear(); this.showing = null; this.idx = 0;
+    await this.d.store.clear().catch(() => {});
+    await this.d.files.tidy([]).catch(() => {});
+  }
+}

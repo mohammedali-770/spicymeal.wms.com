@@ -1,0 +1,337 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { EMPTY_SAVED, TvEngine, TvError, checkFeed, duePlaylist, fileName, fresh, riyadhNow, screenLabel, showCode, slotMatches, tvModeOn } from '../src/lib/tv-core.ts';
+import type { TvDeps, TvFeed, TvMedia, TvSaved, TvView } from '../src/lib/tv-core.ts';
+
+const media = (key: string, kind: 'IMAGE' | 'VIDEO' = 'IMAGE'): TvMedia => ({ kind, mime: kind === 'IMAGE' ? 'image/jpeg' : 'video/mp4', size: 10, parts: 1, key, sums: ['x'] });
+const feedOf = (version: string, over: Partial<TvFeed> = {}): TvFeed => ({
+  screen: { id: 1, slot: 1, name: 'Counter', branch_name: 'Alsaif', rotate: 0 }, playlist_id: 1, slots: [],
+  playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 8 }, { media_id: 2, seconds: 8 }] } },
+  media: { 1: media('aaaaaaaa1'), 2: media('bbbbbbbb2', 'VIDEO') }, version, ...over,
+});
+// Sunday 3 January 2027, 12:00 in Riyadh
+const NOON = Date.parse('2027-01-03T09:00:00Z');
+
+test('tv: Riyadh time, and which playlist is due', () => {
+  assert.deepEqual(riyadhNow(Date.parse('2027-01-02T22:30:00Z')), { day: '2027-01-03', dow: 0, time: '01:30' });
+  const slot = { id: 5, playlist_id: 2, days: '0', start_time: '11:00', end_time: '14:00', from_day: null, to_day: null };
+  assert.equal(slotMatches(slot, riyadhNow(NOON)), true);
+  assert.equal(slotMatches(slot, riyadhNow(NOON + 2 * 3600e3)), false); // 14:00 is the end
+  assert.equal(slotMatches({ ...slot, days: '1' }, riyadhNow(NOON)), false);
+  assert.equal(slotMatches({ ...slot, from_day: '2027-01-04' }, riyadhNow(NOON)), false);
+  // past midnight: Saturday 22:00 to 02:00 still plays at 01:30 on Sunday
+  const night = { ...slot, days: '6', start_time: '22:00', end_time: '02:00' };
+  assert.equal(slotMatches(night, riyadhNow(Date.parse('2027-01-02T22:30:00Z'))), true);
+  assert.equal(slotMatches(night, riyadhNow(Date.parse('2027-01-03T20:30:00Z'))), false); // Sunday 23:30
+  const f = feedOf('v1', { slots: [slot, { ...slot, id: 9, playlist_id: 3 }], playlists: { 1: { name: 'Menu', items: [] }, 2: { name: 'Lunch', items: [] }, 3: { name: 'Offer', items: [] } } });
+  assert.equal(duePlaylist(f, NOON), '3');            // the slot added last wins
+  assert.equal(duePlaylist(f, NOON + 5 * 3600e3), '1'); // outside the slots: the usual playlist
+  assert.equal(duePlaylist({ ...f, playlist_id: null }, NOON + 5 * 3600e3), null);
+  assert.equal(duePlaylist(null, NOON), null);
+});
+
+test('tv: small helpers, and a broken feed is not played', () => {
+  assert.equal(showCode('12345678'), '1234 5678');
+  assert.equal(fileName(media('abcdefgh')), 'abcdefgh.jpg');
+  assert.equal(fileName(media('abcdefgh', 'VIDEO')), 'abcdefgh.mp4');
+  assert.equal(screenLabel({ id: 1, slot: 2, name: 'Drive', branch_name: 'Alsaif', rotate: 0 }), 'Alsaif · 2 · Drive');
+  assert.equal(fresh('https://x/a.v?token=1', 5000), 'https://x/a.v?token=1&t=5');
+  assert.equal(fresh('https://x/a.v', 5000), 'https://x/a.v?t=5');
+  // a TV opens as a menu screen by itself; a phone or tablet only when somebody chose that; the choice is remembered
+  assert.deepEqual([tvModeOn(null, true), tvModeOn(null, false), tvModeOn('0', true), tvModeOn('1', false)], [true, false, false, true]);
+  assert.ok(checkFeed(feedOf('v1')));
+  assert.equal(checkFeed(null), null);
+  assert.equal(checkFeed({ ...feedOf('v1'), version: '' }), null);
+  assert.equal(checkFeed({ ...feedOf('v1'), media: { 1: { ...media('../../etc') } } }), null); // a file name that could leave the TV's folder
+  assert.equal(checkFeed({ ...feedOf('v1'), playlists: { 1: { name: 'x' } } }), null);
+});
+
+// ── a TV with a clock, a network and a disk the test controls ──
+function rig(saved: TvSaved | null = null) {
+  let now = NOON;
+  let seq = 0;
+  const timers: { at: number; fn: () => void; id: number }[] = [];
+  const calls: string[] = [];
+  const disk = new Map<string, string>();
+  const state = {
+    saved: saved as TvSaved | null,
+    serverFeed: feedOf('v1'),
+    storage: false,               // the server has a file storage
+    refuse: null as TvError | null,
+    offline: false,
+    linkAfter: 2,                 // pair checks until marketing has typed the code
+    fetchFails: false,
+  };
+  const guard = () => { if (state.offline) throw new TvError(0, 'offline'); if (state.refuse) throw state.refuse; };
+  const deps: TvDeps = {
+    now: () => now,
+    later: (fn, ms) => { const t = { at: now + ms, fn, id: ++seq }; timers.push(t); return t; },
+    cancel: (h) => { const i = timers.indexOf(h as typeof timers[0]); if (i >= 0) timers.splice(i, 1); },
+    info: { model: 'TV', os: 'Android 12', app_version: '1.2.0' },
+    store: { load: async () => state.saved, save: async (s) => { state.saved = JSON.parse(JSON.stringify(s)); }, clear: async () => { state.saved = null; } },
+    files: {
+      have: async (m) => disk.get(m.key) ?? null,
+      fetch: async (m, urls) => { calls.push(`fetch ${m.key} ${urls.length}`); if (state.fetchFails) throw new TvError(0, 'offline'); disk.set(m.key, `file:///tv/${m.key}`); return disk.get(m.key)!; },
+      drop: async (m) => { calls.push(`drop ${m.key}`); disk.delete(m.key); },
+      tidy: async (keep) => { calls.push(`tidy ${keep.length}`); for (const k of [...disk.keys()]) if (!keep.some((m) => m.key === k)) disk.delete(k); },
+    },
+    net: {
+      pairStart: async () => { calls.push('pairStart'); if (state.offline) throw new TvError(0, 'offline'); return { code: '12345678', key: 'k'.repeat(64), expires_in: 900, check_seconds: 5 }; },
+      pairCheck: async () => {
+        calls.push('pairCheck'); guard();
+        state.linkAfter -= 1;
+        return state.linkAfter > 0 ? { waiting: true, expires_in: 800, check_seconds: 5 } : { linked: true, token: 't'.repeat(64), screen: state.serverFeed.screen };
+      },
+      beat: async (_t, q) => {
+        calls.push(`beat ${q.playing}|${q.version}`); guard();
+        return { screen: state.serverFeed.screen, version: state.serverFeed.version, poll_seconds: 60, beat_seconds: 300,
+          feed_url: state.storage ? 'https://store/feeds/k.json?token=a' : null, version_url: state.storage ? 'https://store/feeds/k.v?token=a' : null,
+          server_time: new Date(now + 7000).toISOString() };
+      },
+      feed: async () => { calls.push('feed'); guard(); return state.serverFeed; },
+      links: async (_t, keys) => { calls.push(`links ${keys.join(',')}`); guard(); return { links: Object.fromEntries(keys.map((k) => [k, [`/api/tv/media/${k}/0`]])), expires_in: 3600 }; },
+      text: async (url) => { calls.push(`text ${url.split('?')[0]}`); if (state.offline) throw new TvError(0, 'offline'); return state.serverFeed.version; },
+      json: async (url) => { calls.push(`json ${url.split('?')[0]}`); if (state.offline) throw new TvError(0, 'offline'); return state.serverFeed; },
+    },
+  };
+  const tv = new TvEngine(deps);
+  const views: TvView[] = [];
+  tv.subscribe((v) => views.push(v));
+  const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise<void>((r) => setImmediate(r)); };
+  // lets the clock run: every timer that falls due fires in order
+  const run = async (ms: number) => {
+    const until = now + ms;
+    await settle();
+    for (;;) {
+      const due = timers.filter((t) => t.at <= until).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+      if (!due) break;
+      timers.splice(timers.indexOf(due), 1);
+      now = Math.max(now, due.at);
+      due.fn();
+      await settle();
+    }
+    now = until;
+  };
+  return { tv, state, calls, disk, views, run, settle, get now() { return now; } };
+}
+const playing = (v: TvView) => (v.kind === 'playing' ? v.media.key : v.kind === 'idle' ? v.why : `pairing ${v.code}`);
+
+test('tv: a new TV shows a code, is linked, downloads its files and plays', async () => {
+  const r = rig();
+  await r.tv.start(); await r.settle();
+  assert.deepEqual(r.tv.view, { kind: 'pairing', code: '12345678', problem: null });
+  assert.equal(r.state.saved?.pairKey, 'k'.repeat(64));
+  await r.run(5000);  // first check: still waiting
+  assert.equal(r.tv.view.kind, 'pairing');
+  await r.run(5000);  // marketing typed the code
+  assert.equal(r.state.saved?.token, 't'.repeat(64));
+  assert.equal(r.state.saved?.pairKey, null);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.deepEqual(r.calls.filter((c) => /^(links|fetch)/.test(c)), ['links aaaaaaaa1,bbbbbbbb2', 'fetch aaaaaaaa1 1', 'fetch bbbbbbbb2 1']);
+  assert.equal(r.state.saved?.feed?.version, 'v1');
+  assert.equal(r.state.saved?.clockOffset, 7000); // the TV's clock is 7 seconds behind the server
+  // the picture stays 8 seconds, then the video plays until the screen says it has ended
+  await r.run(8000);
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  const turn = r.tv.view.kind === 'playing' ? r.tv.view.turn : 0;
+  await r.run(60e3);
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  r.tv.videoEnded(turn - 1); // an old report changes nothing
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  r.tv.videoEnded(turn);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+});
+
+test('tv: with no internet at start, a linked TV plays what it kept, and goes on', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  r.state.offline = true;
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  await r.run(10 * 60e3);
+  assert.equal(r.tv.view.kind, 'playing');
+  assert.equal(r.calls.some((c) => c.startsWith('fetch')), false);
+  assert.equal(r.state.saved?.token, 't'.repeat(64)); // being offline never unlinks a TV
+  r.tv.stop();
+});
+
+test('tv: a change is picked up from the file storage, and plays only when its files are on the TV', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  r.state.storage = true;
+  await r.tv.start(); await r.settle();
+  assert.equal(r.state.saved?.versionUrl, 'https://store/feeds/k.v?token=a');
+  // marketing changes the playlist: one new picture, the video is gone
+  r.state.serverFeed = feedOf('v2', { playlists: { 1: { name: 'Menu', items: [{ media_id: 3, seconds: 5 }] } }, media: { 3: media('cccccccc3') } });
+  r.state.fetchFails = true;
+  r.calls.length = 0;
+  await r.run(60e3);
+  assert.deepEqual(r.calls.filter((c) => /^(text|json|feed|beat)/.test(c)), ['text https://store/feeds/k.v', 'json https://store/feeds/k.json']); // no call to the ERP
+  assert.equal(r.state.saved?.feed?.version, 'v1');  // the file did not arrive: the old content goes on
+  assert.equal(r.tv.view.kind, 'playing');
+  r.state.fetchFails = false;
+  await r.run(60e3);
+  assert.equal(r.state.saved?.feed?.version, 'v2');
+  assert.equal(playing(r.tv.view), 'cccccccc3');
+  assert.deepEqual([...r.disk.keys()], ['cccccccc3']); // what is no longer played is deleted
+  // the report every 5 minutes says what is playing and which version the TV has
+  r.calls.length = 0;
+  await r.run(5 * 60e3);
+  assert.ok(r.calls.includes('beat Menu|v2'));
+  r.tv.stop();
+});
+
+test('tv: without a file storage the feed comes from the ERP every minute', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64) });
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.state.serverFeed = feedOf('v2', { playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 5 }] } }, media: { 1: media('aaaaaaaa1') } });
+  r.calls.length = 0;
+  await r.run(60e3);
+  assert.ok(r.calls.includes('feed'));
+  assert.equal(r.calls.some((c) => c.startsWith('fetch')), false); // the picture is already on the TV
+  assert.equal(r.state.saved?.feed?.version, 'v2');
+  r.tv.stop();
+});
+
+test('tv: a time slot switches the playlist on time, from the corrected clock, with no internet', async () => {
+  const slot = { id: 5, playlist_id: 2, days: '0', start_time: '12:10', end_time: '12:20', from_day: null, to_day: null };
+  const f = feedOf('v1', { slots: [slot], playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 3600 }] }, 2: { name: 'Lunch', items: [{ media_id: 2, seconds: 3600 }] } } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: f, clockOffset: 5 * 60e3 }); // the TV's clock is 5 minutes slow
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  r.state.offline = true;
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1'); // 12:05 real time
+  await r.run(5 * 60e3 + 30e3);                  // 12:10:30
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  assert.equal(r.tv.playingLabel(), 'Lunch');
+  await r.run(10 * 60e3);                        // 12:20:30
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+});
+
+test('tv: switched off, switched on again, and unlinked', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  await r.tv.start(); await r.settle();
+  assert.equal(r.tv.view.kind, 'playing');
+  r.state.refuse = new TvError(403, 'This screen is switched off', 'OFF');
+  await r.run(5 * 60e3);
+  assert.deepEqual(playing(r.tv.view), 'off');
+  assert.equal(r.state.saved?.token, 't'.repeat(64));
+  r.state.refuse = null;
+  await r.run(5 * 60e3);
+  assert.equal(r.tv.view.kind, 'playing');
+  // marketing unlinks the TV: it forgets its key and its files, and shows a new code
+  r.state.refuse = new TvError(401, 'This TV is not linked', 'UNLINKED');
+  r.state.linkAfter = 99;
+  await r.run(5 * 60e3);
+  assert.equal(r.tv.view.kind, 'pairing');
+  assert.equal(r.state.saved?.token, null);
+  assert.equal(r.disk.size, 0);
+  r.tv.stop();
+});
+
+test('tv: a server fault or a lost connection never unlinks or stops a TV', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  await r.tv.start(); await r.settle();
+  r.state.refuse = new TvError(500, 'Server error');
+  await r.run(10 * 60e3);
+  assert.equal(r.tv.view.kind, 'playing');
+  r.state.refuse = new TvError(401, 'Please sign in'); // a refusal that does not say the TV was unlinked
+  await r.run(10 * 60e3);
+  assert.equal(r.tv.view.kind, 'playing');
+  assert.equal(r.state.saved?.token, 't'.repeat(64));
+  r.tv.stop();
+});
+
+test('tv: no internet while pairing shows it and tries again; a picture that cannot be shown is skipped', async () => {
+  const r = rig();
+  r.state.offline = true;
+  await r.tv.start(); await r.settle();
+  assert.deepEqual(r.tv.view, { kind: 'pairing', code: null, problem: 'offline' });
+  r.state.offline = false;
+  await r.run(10e3);
+  assert.deepEqual(r.tv.view, { kind: 'pairing', code: '12345678', problem: null });
+  await r.run(10e3);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  const turn = r.tv.view.kind === 'playing' ? r.tv.view.turn : 0;
+  r.calls.length = 0;
+  r.tv.mediaFailed(turn);
+  await r.run(2000);
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  assert.deepEqual(r.calls.filter((c) => /^(drop|fetch)/.test(c)), ['drop aaaaaaaa1', 'fetch aaaaaaaa1 1']); // fetched once more
+  r.tv.videoEnded(r.tv.view.kind === 'playing' ? r.tv.view.turn : 0);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  // it fails again: this TV cannot show it, so it is left out and not fetched a third time
+  r.calls.length = 0;
+  r.tv.mediaFailed(r.tv.view.kind === 'playing' ? r.tv.view.turn : 0);
+  await r.run(2000);
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  r.tv.videoEnded(r.tv.view.kind === 'playing' ? r.tv.view.turn : 0);
+  assert.equal(playing(r.tv.view), 'bbbbbbbb2');
+  assert.equal(r.calls.some((c) => c.startsWith('fetch')), false);
+  // leaving TV mode forgets the link on this device
+  await r.tv.leave();
+  assert.equal(r.state.saved, null);
+  assert.equal(r.disk.size, 0);
+});
+
+test('tv: kept content whose files are gone is fetched again as soon as the internet is back', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') }); // the feed is remembered, the disk is empty
+  r.state.offline = true;
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'loading');
+  r.state.offline = false;
+  await r.run(5 * 60e3);
+  assert.equal(playing(r.tv.view).length, 9); // playing one of the two files
+  assert.equal(r.disk.size, 2);
+  r.tv.stop();
+});
+
+test('tv: a screen with nothing to play says so, and plays as soon as there is something', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64) });
+  r.state.serverFeed = feedOf('v0', { playlist_id: null, playlists: {}, media: {} });
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'empty');
+  r.state.serverFeed = feedOf('v1');
+  await r.run(60e3);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  r.tv.stop();
+});
+
+test('tv: a screen turned by marketing shows its one picture the new way up', async () => {
+  const one = (version: string, rotate: number) => feedOf(version, { screen: { id: 1, slot: 1, name: 'Counter', branch_name: 'Alsaif', rotate },
+    playlists: { 1: { name: 'Menu', items: [{ media_id: 1, seconds: 8 }] } }, media: { 1: media('aaaaaaaa1') } });
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: one('v1', 0) });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1');
+  r.state.serverFeed = one('v1', 0);
+  await r.tv.start(); await r.settle();
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.rotate, 0);
+  const turn = r.tv.view.kind === 'playing' ? r.tv.view.turn : 0;
+  await r.run(30e3);
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.turn, turn, 'the same picture is not started over while nothing changes');
+  r.state.serverFeed = one('v2', 90);
+  await r.run(6 * 60e3);
+  assert.equal(r.state.saved?.feed?.version, 'v2');
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.rotate, 90);
+  r.tv.stop();
+});
+
+test('tv: unlinked on the TV and linked again, it fetches its files again before it plays', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64), feed: feedOf('v1') });
+  r.disk.set('aaaaaaaa1', 'file:///tv/aaaaaaaa1'); r.disk.set('bbbbbbbb2', 'file:///tv/bbbbbbbb2');
+  await r.tv.start(); await r.settle();
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  await r.tv.leave();
+  assert.equal(r.disk.size, 0);
+  r.calls.length = 0;
+  r.state.linkAfter = 1;
+  await r.tv.start(); await r.run(10e3);
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('fetch')), ['fetch aaaaaaaa1 1', 'fetch bbbbbbbb2 1']);
+  assert.equal(playing(r.tv.view), 'aaaaaaaa1');
+  assert.equal(r.tv.view.kind === 'playing' && r.tv.view.uri, 'file:///tv/aaaaaaaa1');
+  r.tv.stop();
+});

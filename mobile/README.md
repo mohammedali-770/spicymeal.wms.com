@@ -283,6 +283,12 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
 - Two looks (`src/lib/theme.ts`): the First Taste company look (maroon, the "1" mark) only on sign-in, unlock and the
   opening (`components/BrandIntro.tsx`, which fades into the app); every screen inside uses the brand look, Spicy Meal ERP
   (the website's colours and logo). A future brand gets its own entry in `BRANDS`.
+- **TV mode** (`app/tv.tsx`, `lib/tv-core.ts`, `lib/tv-net.ts`, `lib/tv-files.ts`, `lib/tv-mode.ts`): on a branch TV the
+  app is a menu screen, with nobody signed in. It shows a code, marketing links it in the website's Menu Screens, and it
+  then plays that screen's pictures and videos from its own disk, also with no internet. A TV opens this way by itself;
+  a tablet or phone does after **Use this device as a menu screen** on the sign-in. `tv-core.ts` holds every rule (what
+  is due when, when to fetch, what a refusal means) with the network, the files and the clock handed in, so
+  `test/tv.test.ts` runs it in node; `tv.tsx` only draws.
 - Every screen is native; the app has no website view (see "Every feature of the website" below).
 
 ## Run it
