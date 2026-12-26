@@ -1,10 +1,10 @@
 'use strict';
-// Authenticator codes (TOTP, RFC 6238) for ERP administrators.
+// Authenticator codes (TOTP, RFC 6238) for the logins that reach settings, money and pay (ROLES below).
 //
-// An administrator signs in with their password AND the 6-digit code from an authenticator app (Google Authenticator,
+// Such a person signs in with their password AND the 6-digit code from an authenticator app (Google Authenticator,
 // Microsoft Authenticator, ...). The first time, the ERP shows a QR code to scan; until the person has scanned it and
-// typed one code back, an administrator session can do nothing but finish that setup (see FIRST_SETUP_ROUTES in
-// server.js). Each code works once. Another administrator can reset someone's authenticator (a lost phone).
+// typed one code back, their session can do nothing but finish that setup (see MFA_SETUP_ROUTES in
+// server.js). Each code works once. An administrator (for an administrator: another one) can reset someone's authenticator (a lost phone).
 //
 // Break-glass: ADMIN_MFA=off in the server's environment turns the requirement off for everyone. Only for a lock-out;
 // the tests also run with it off, except the tests of this feature.
@@ -20,7 +20,8 @@ const STEP = 30;
 /** Is the authenticator required on this server? */
 const required = (env = process.env) => env.ADMIN_MFA !== 'off';
 /** Does this user's role need an authenticator? */
-const appliesTo = (u) => u?.role === 'ADMIN';
+const ROLES = ['ADMIN', 'CFO', 'HR_MANAGER', 'ACCOUNTANT'];
+const appliesTo = (u) => ROLES.includes(u?.role);
 
 function toBase32(buf) {
   let bits = 0, value = 0, out = '';
@@ -85,7 +86,7 @@ function qrSvg(text) {
 }
 
 const enabled = (u) => !!u?.totp_enabled_at;
-/** An administrator who has not set up the authenticator yet (their session can only do the setup). */
+/** Someone who needs an authenticator and has not set up the authenticator yet (their session can only do the setup). */
 const needsSetup = (u, env = process.env) => required(env) && appliesTo(u) && !enabled(u);
 /** At sign-in: the password was right; this user must also give a code. */
 const needsCode = (u, env = process.env) => required(env) && appliesTo(u) && enabled(u);
@@ -101,7 +102,7 @@ function verifySignIn(db, u, code, now = Date.now()) {
 
 /** Setup step 1: a new secret (kept as pending until confirmed) and its QR code. */
 function startSetup(db, user) {
-  if (!appliesTo(user)) throw new AppError(403, 'Only administrators use an authenticator');
+  if (!appliesTo(user)) throw new AppError(403, 'Your login does not use an authenticator');
   if (enabled(user)) throw new AppError(409, 'Your authenticator is already set up');
   const secret = newSecret();
   db.prepare('UPDATE users SET totp_pending=? WHERE id=?').run(secret, user.id);
@@ -111,7 +112,7 @@ function startSetup(db, user) {
 
 /** Setup step 2: the first code from the app turns the authenticator on. */
 function confirmSetup(db, user, code, now = Date.now()) {
-  if (!appliesTo(user)) throw new AppError(403, 'Only administrators use an authenticator');
+  if (!appliesTo(user)) throw new AppError(403, 'Your login does not use an authenticator');
   const u = db.prepare('SELECT totp_pending, totp_enabled_at FROM users WHERE id=?').get(user.id);
   if (u.totp_enabled_at) throw new AppError(409, 'Your authenticator is already set up');
   if (!u.totp_pending) throw new AppError(400, 'Start the setup again: no QR code is waiting');
@@ -133,4 +134,4 @@ function reset(db, by, userId) {
   return u;
 }
 
-module.exports = { required, appliesTo, enabled, needsSetup, needsCode, verifySignIn, startSetup, confirmSetup, reset, check, totp, newSecret, toBase32, fromBase32, otpauth, ISSUER };
+module.exports = { ROLES, required, appliesTo, enabled, needsSetup, needsCode, verifySignIn, startSetup, confirmSetup, reset, check, totp, newSecret, toBase32, fromBase32, otpauth, ISSUER };

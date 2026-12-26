@@ -1462,7 +1462,7 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## Administration
 
-- **Users.** Add people, switch them off, reset passwords and reset an administrator's authenticator. Any role can be
+- **Users.** Add people, switch them off, reset passwords and reset someone's authenticator. Any role can be
   given here, including HR Manager, except drivers (added by the warehouse manager under Drivers) and employee
   self-service logins (given by HR from the person's file).
 - **View as another user.** On a user's row the administrator presses View as and sees the ERP with that user's
@@ -1509,11 +1509,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 - **Own passwords.** Every account starts with its own temporary password and must choose a new one at first
   sign-in. Easy passwords are refused.
-- **Authenticator for administrators.** An administrator signs in with their password and the 6-digit code from an
-  authenticator app (Google or Microsoft Authenticator). The first time, the ERP shows a QR code to scan, and nothing
-  else opens until it is set up. Each code works once, and a wrong code counts like a wrong password. Another
-  administrator can reset it under Users (a lost phone). `ADMIN_MFA=off` on the server turns it off for everyone, only
-  to get back in after a lock-out (`src/mfa.js`).
+- **Authenticator for administrators, finance and HR.** Administrators, the CFO, the HR manager and accountants sign
+  in with their password and the 6-digit code from an authenticator app (Google or Microsoft Authenticator). The first
+  time, the ERP shows a QR code to scan, and nothing else opens until it is set up. Each code works once, and a wrong
+  code counts like a wrong password. An administrator can reset it, but not their own, under Users (a lost phone).
+  `ADMIN_MFA=off` on the server turns it off for everyone, only to get back in after a lock-out (`src/mfa.js`).
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
   Wrong tries of the current password under Change password count the same way.

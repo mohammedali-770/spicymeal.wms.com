@@ -153,7 +153,7 @@ function route(method, pattern, roles, handler, opts = {}) {
 
 // Until a temporary password is replaced, only these routes answer.
 const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/logout']);
-// An administrator without an authenticator yet: only these routes answer until it is set up (src/mfa.js).
+// Someone who needs an authenticator and has none yet: only these routes answer until it is set up (src/mfa.js).
 const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 // A menu screen login only plays: it reaches its own routes (those that name SCREEN) and these, nothing open to "everyone".
 const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/logout']);
@@ -214,7 +214,7 @@ function signIn({ db, body, req, failedLogins }) {
     throw new S.AppError(429, `Too many wrong passwords for this username. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes, or ask the administrator to reset your password.`);
   }
   const passwordOk = u ? verifyPassword(body.password || '', u.password_hash) : verifyNobody(body.password || '');
-  // an administrator also gives the code from their authenticator; a wrong code counts like a wrong password
+  // administrators, finance and HR also give the code from their authenticator (src/mfa.js); a wrong code counts like a wrong password
   const codeOk = !passwordOk || !MFA.needsCode(u) || MFA.verifySignIn(db, u, body.code, t);
   if (!passwordOk || !codeOk) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
@@ -273,9 +273,9 @@ route('GET', '/api/me', [], ({ db, user, viewed }) => ({ ...publicUser(db, user)
 // The administrator opens the ERP as another login sees it, without being able to change anything (viewas.js)
 route('POST', '/api/view-as', [ADM], ({ db, user, token, body }) => VA.start(db, user, token, body));
 route('POST', '/api/view-as/stop', [ADM], ({ db, user, token, viewed }) => VA.stop(db, user, token, viewed));
-// An administrator sets up their authenticator: a QR code to scan, then the first code to confirm it.
-route('POST', '/api/me/authenticator/start', [ADM], ({ db, user }) => MFA.startSetup(db, user));
-route('POST', '/api/me/authenticator/confirm', [ADM], ({ db, user, body }) => {
+// Setting up one's own authenticator: a QR code to scan, then the first code to confirm it.
+route('POST', '/api/me/authenticator/start', MFA.ROLES, ({ db, user }) => MFA.startSetup(db, user));
+route('POST', '/api/me/authenticator/confirm', MFA.ROLES, ({ db, user, body }) => {
   const out = MFA.confirmSetup(db, user, body.code);
   S.audit(db, user, 'user.authenticator_on', 'user', user.id, `${user.name} set up their authenticator`);
   return out;
