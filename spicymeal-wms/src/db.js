@@ -2827,6 +2827,26 @@ CREATE TABLE IF NOT EXISTS ms_urgent_screens (
   screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
   UNIQUE (urgent_id, screen_id)
 );
+-- Play log (src/msplays.js): for a day, a screen and a player, how often a picture or video came on and for how many
+-- seconds, and why (a campaign, an urgent message, or neither: 0). The totals only grow. 0 stands for "none", so that a
+-- line is the same line each time it is sent. The names are looked up; a campaign that is deleted keeps the name it had.
+CREATE TABLE IF NOT EXISTS ms_plays (
+  id INTEGER PRIMARY KEY,
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  source TEXT NOT NULL,
+  day TEXT NOT NULL,
+  playlist_id INTEGER NOT NULL DEFAULT 0,
+  media_id INTEGER NOT NULL DEFAULT 0,
+  campaign_id INTEGER NOT NULL DEFAULT 0,
+  urgent_id INTEGER NOT NULL DEFAULT 0,
+  campaign_name TEXT,
+  plays INTEGER NOT NULL DEFAULT 0,
+  seconds INTEGER NOT NULL DEFAULT 0,
+  first_at TEXT,
+  last_at TEXT,
+  UNIQUE (screen_id, source, day, playlist_id, media_id, campaign_id, urgent_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ms_plays_day ON ms_plays(day);
 -- Branch checklists (opening, closing, cleaning, food safety): the office writes the lists, each branch fills its
 -- lists once per business day (a day ends at 04:00 Riyadh). A line is a tick, or a number that must stay in a range
 -- (a fridge temperature); a line can ask for a photo. A line answered "Problem" can open a maintenance request.

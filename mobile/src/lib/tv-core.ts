@@ -4,6 +4,8 @@
 // which playlist is due from its own clock, and goes on playing, and switching on time, when the internet is down.
 // Everything here is plain TypeScript with the network, the files and the clock handed in, so node can test it.
 
+import { MAX_SENT, PlayLog, type PlayLine, type PlayWhat } from './tv-plays.ts';
+
 // ── shapes (spicymeal-wms/src/menuscreens.js feedBody, src/mstv.js) ──
 export interface TvMedia { kind: 'IMAGE' | 'VIDEO'; mime: string; size: number; parts: number; key: string; sums?: string[] }
 /** Something that plays instead of the usual playlist while it matches: one of the screen's own time slots (rank 0, or none)
@@ -26,7 +28,9 @@ export interface TvUrgent { id: number; until: string; playlist?: string; title?
 export type TvCommandKind = 'SYNC' | 'RESTART' | 'CLEAR' | 'SHOT';
 export interface TvCommand { id: number; kind: TvCommandKind }
 export interface TvAsked { commands?: TvCommand[]; cmd_seq?: number }
-export interface TvBeat extends TvAsked { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string }
+export interface TvBeat extends TvAsked { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string;
+  /** The ERP kept the play log that came with the report. */
+  plays_ok?: boolean }
 export interface TvPairStart { code: string; key: string; expires_in: number; check_seconds: number }
 export type TvPairCheck = { waiting: true; expires_in: number; check_seconds: number } | { linked: true; token: string; screen: TvScreen };
 export interface TvLinks { links: Record<string, string[]>; expires_in: number }
@@ -74,14 +78,16 @@ const urgentKey = (u: TvUrgent) => u.playlist ?? `u${u.id}`;
 /** The playlist that is due at time t. An urgent message goes first. Then, of the entries that match, the highest rank
  *  plays (a campaign before a time slot, a higher priority before a lower one) and of two alike the one added last; with
  *  none, the usual playlist. Nothing is due in the closed hours. */
-export function duePlaylist(f: TvFeed | null, t: number): string | null {
-  if (!f || closedNow(f, t)) return null;
+export const duePlaylist = (f: TvFeed | null, t: number): string | null => due(f, t).pid;
+/** The same with the reason: the campaign or the urgent message it plays for (0 = neither), for the play log. */
+export function due(f: TvFeed | null, t: number): { pid: string | null; c: number; u: number } {
+  if (!f || closedNow(f, t)) return { pid: null, c: 0, u: 0 };
   const u = urgentNow(f, t);
-  if (u) return urgentKey(u);
+  if (u) return { pid: urgentKey(u), c: 0, u: u.id };
   const at = riyadhNow(t);
   const hit = [...f.slots].sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.id - a.id).find((s) => slotMatches(s, at) && f.playlists[s.playlist_id]);
   const pid = hit ? hit.playlist_id : f.playlist_id;
-  return pid && f.playlists[pid] ? String(pid) : null;
+  return { pid: pid && f.playlists[pid] ? String(pid) : null, c: hit?.rank ? hit.id : 0, u: 0 };
 }
 
 // ───────────────────────── small helpers ─────────────────────────
@@ -152,7 +158,7 @@ export function downloadError(e: unknown): TvError {
 export interface TvNet {
   pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
   pairCheck(key: string): Promise<TvPairCheck>;
-  beat(token: string, q: { playing: string; version: string; app_version: string } & TvHealth): Promise<TvBeat>;
+  beat(token: string, q: { playing: string; version: string; app_version: string } & TvHealth, plays?: PlayLine[]): Promise<TvBeat>;
   feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & TvAsked & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
   /** How a request went. A picture of the screen (a JPEG, as base64) goes with it. */
   done(token: string, id: number, r: { ok: boolean; note?: string; shot?: string }): Promise<unknown>;
@@ -181,6 +187,8 @@ export interface TvDeps {
   info: { model: string | null; os: string | null; app_version: string | null };
   /** A picture of what the screen shows now: a JPEG as base64. Missing where the device cannot take one. */
   shot?(): Promise<string>;
+  /** Where the play log is kept on the TV. */
+  log?: { load(): Promise<unknown>; save(v: unknown): Promise<void> };
   /** Starts the player again, as if the app had just been opened. */
   restart?(): void;
 }
@@ -195,6 +203,7 @@ export type TvView =
 const SLOT_CHECK_MS = 20e3;
 const VIDEO_GUARD_MS = 30 * 60e3; // a video that never starts or never ends does not stop the screen
 const RETRY_MS = 10e3;
+const LOG_MS = 15 * 60e3;         // the play log goes with a report this often, not with every one
 
 export class TvEngine {
   view: TvView = { kind: 'idle', why: 'starting', screen: null, done: 0, total: 0 };
@@ -219,6 +228,10 @@ export class TvEngine {
   private cmdSeq: string | null = null;     // the number of the last request the ERP knows this TV has asked about
   private doing = false;                    // requests are done one after the other
   private todo: TvCommand[] = [];           // the ones handed over and not done yet: the ERP hands each over only once
+  private log = new PlayLog(() => this.clock());
+  private saving: Promise<void> = Promise.resolve();
+  private lastLog: number | null = null;    // when the ERP last took the play log
+  private what: PlayWhat = { p: 0, m: 0, c: 0, u: 0 }; // what the view that is shown next stands for in the play log
   private stopped = true;
   private timers: Record<string, unknown> = {};
 
@@ -227,7 +240,10 @@ export class TvEngine {
 
   subscribe = (fn: (v: TvView) => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   current = () => this.view;
-  private show(v: TvView) { this.view = v; for (const fn of this.listeners) fn(v); }
+  private show(v: TvView) {
+    if (v.kind === 'playing' || v.kind === 'text') this.log.start(this.what); else this.log.end();
+    this.view = v; for (const fn of this.listeners) fn(v);
+  }
   /** The version this TV plays (its files are all here). */
   get version() { return this.ready ?? ''; }
   private at(name: string, ms: number, fn: () => void) {
@@ -237,6 +253,10 @@ export class TvEngine {
   private drop(name: string) { if (this.timers[name] !== undefined) { this.d.cancel(this.timers[name]); this.timers[name] = undefined; } }
   private clock() { return this.d.now() + this.s.clockOffset; }
   private save() { return this.d.store.save(this.s).catch(() => {}); }
+  private keepLog() { this.log.tick(); return this.writeLog(this.log.save()); }
+  private writeLog(v: unknown) { return (this.saving = this.saving.then(() => this.d.log?.save(v)).catch(() => {})); } // one after the other
+  // this TV is another player from now on, or none: what it counted belonged to the link that ended
+  private async dropLog() { this.log.clear(); this.lastLog = null; await this.writeLog([]); }
   get linked() { return !!this.s.token; }
   playingLabel() {
     if (this.view.kind === 'text') return (this.view.title || this.view.body).slice(0, 80);
@@ -256,10 +276,11 @@ export class TvEngine {
     const saved = await this.d.store.load().catch(() => null);
     this.s = { ...EMPTY_SAVED, ...(saved ?? {}) };
     this.s.feed = checkFeed(this.s.feed);
-    if (this.s.token) return this.startLinked();
+    if (this.s.token) { this.log.load(await this.d.log?.load().catch(() => null)); return this.startLinked(); }
     return this.startPairing();
   }
   stop() {
+    if (!this.stopped && this.s.token) void this.keepLog();
     this.stopped = true;
     for (const k of Object.keys(this.timers)) this.drop(k);
   }
@@ -296,6 +317,7 @@ export class TvEngine {
       if ('linked' in r) {
         this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset, token: r.token };
         await this.save();
+        await this.dropLog();
         this.show({ kind: 'idle', why: 'loading', screen: r.screen, done: 0, total: 0 });
         return this.startLinked();
       }
@@ -322,6 +344,7 @@ export class TvEngine {
     this.at('slot', SLOT_CHECK_MS, () => this.slotCheck());
   }
   private slotCheck() {
+    this.log.tick();
     // a time slot starts or ends: switch without waiting for the picture or video to finish
     if (this.ready && this.s.feed && !this.off && duePlaylist(this.s.feed, this.clock()) !== this.pid) this.next();
     this.at('slot', SLOT_CHECK_MS, () => this.slotCheck());
@@ -335,8 +358,12 @@ export class TvEngine {
     this.at('beat', this.beatS * 1e3, () => { void this.beat(); });
     try {
       const sent = this.d.now();
-      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '', ...this.health() });
+      // kept on the TV before it is sent, so that after a power cut the TV never counts on from less than the ERP has
+      await this.keepLog();
+      const lines = this.lastLog === null || sent - this.lastLog >= LOG_MS - 5e3 ? this.log.unsent() : [];
+      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '', ...this.health() }, lines.length ? lines : undefined);
       if (this.stopped || this.s.token !== token) return;
+      if (lines.length && b.plays_ok) { this.log.sent(lines); if (lines.length < MAX_SENT) this.lastLog = sent; }
       const server = Date.parse(b.server_time);
       if (Number.isFinite(server)) this.s.clockOffset = Math.round(server - (sent + this.d.now()) / 2);
       this.s.feedUrl = b.feed_url; this.s.versionUrl = b.version_url;
@@ -363,6 +390,7 @@ export class TvEngine {
     this.uris.clear(); this.bad.clear(); this.ready = null; this.waiting = null;
     this.problem = ''; this.want = { ready: 0, total: 0 }; this.cmdSeq = null; this.todo = [];
     this.s = { ...EMPTY_SAVED, clockOffset: this.s.clockOffset };
+    await this.dropLog();
     await this.d.store.clear().catch(() => {});
     await this.d.files.tidy([]).catch(() => {});
     if (!this.stopped) await this.startPairing();
@@ -446,7 +474,7 @@ export class TvEngine {
         if (this.stopped || this.s.token !== token) return;
         if (ok && c.kind === 'RESTART') restart = true;
       }
-      if (restart) this.d.restart?.();
+      if (restart) { await this.keepLog(); this.d.restart?.(); }
     } finally { this.doing = false; }
   }
   // Reads the content again and checks every file on the TV; with `clear` the kept files are deleted first and all come again.
@@ -467,6 +495,7 @@ export class TvEngine {
     const u = urgentNow(f, this.clock());
     if (!u || u.playlist) return false;
     const v = this.view; const title = u.title || ''; const body = u.body || ''; const rotate = f.screen.rotate || 0;
+    this.what = { p: 0, m: 0, c: 0, u: u.id };
     if (!(v.kind === 'text' && v.id === u.id && v.title === title && v.body === body && v.rotate === rotate)) this.show({ kind: 'text', id: u.id, title, body, rotate, screen: f.screen });
     return true;
   }
@@ -556,7 +585,7 @@ export class TvEngine {
     this.drop('item');
     const f = this.s.feed;
     if (!f || !this.ready || this.off) return;
-    const pid = duePlaylist(f, this.clock());
+    const { pid, c, u } = due(f, this.clock());
     if (pid !== this.pid) { this.pid = pid; this.idx = 0; }
     if (closedNow(f, this.clock())) {
       // closed hours: black, and the files stay where they are; the report goes on, so the office sees the TV is alive
@@ -585,9 +614,10 @@ export class TvEngine {
       this.show({ kind: 'idle', why: 'loading', screen: f.screen, done: 0, total: 0 });
       return this.at('item', 15e3, () => this.next());
     }
+    this.what = { p: Number(pid) || 0, m: item.media_id, c, u };
     // the same picture again (a playlist of one picture) stays as it is; a video is started over by a new turn
     // (unless the screen was turned meanwhile: the picture is then shown again, the new way up)
-    if (m.kind === 'IMAGE' && this.showing === m.key && this.view.kind === 'playing' && this.view.rotate === (f.screen.rotate || 0)) return this.at('item', item.seconds * 1e3, () => this.next());
+    if (m.kind === 'IMAGE' && this.showing === m.key && this.view.kind === 'playing' && this.view.rotate === (f.screen.rotate || 0)) { this.log.stay(this.what); return this.at('item', item.seconds * 1e3, () => this.next()); }
     this.turn += 1; this.showing = m.key;
     this.show({ kind: 'playing', turn: this.turn, media: m, uri, seconds: item.seconds, rotate: f.screen.rotate || 0, screen: f.screen });
     this.at('item', m.kind === 'IMAGE' ? item.seconds * 1e3 : VIDEO_GUARD_MS, () => this.next());
@@ -602,7 +632,7 @@ export class TvEngine {
     this.bad.set(m.key, times);
     if (times > 1) this.problem = 'CANNOT_SHOW';
     this.uris.delete(m.key);
-    this.showing = null;
+    this.showing = null; this.log.failed();
     this.at('item', 1e3, () => this.next());
     // a file broken on the way is fetched again, once; a file this TV cannot show at all is left out until the content changes
     const feed = this.s.feed;
@@ -616,6 +646,7 @@ export class TvEngine {
   /** The person chose to use this device as a person again: the link is forgotten on this device. */
   async leave() {
     this.stop();
+    await this.dropLog();
     this.s = { ...EMPTY_SAVED };
     // what this engine remembered about the files goes with them: linked again, it fetches them before it plays
     this.uris.clear(); this.bad.clear(); this.showing = null; this.idx = 0;

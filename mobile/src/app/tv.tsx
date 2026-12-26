@@ -16,7 +16,7 @@ import { TvEngine, noticeSize, screenLabel, showCode, wordsLang, type TvView } f
 import { tvFiles } from '@/lib/tv-files';
 import { startAtBoot } from '@/lib/tv-boot';
 import { IS_TV, setTvMode } from '@/lib/tv-mode';
-import { tvNet, tvStore } from '@/lib/tv-net';
+import { tvLog, tvNet, tvStore } from '@/lib/tv-net';
 
 // TV mode: this app on a branch TV. Nobody signs in. The TV shows a code, marketing types it in Menu Screens on the
 // website, and from then on the TV plays that screen's pictures and videos by itself, also with no internet.
@@ -55,7 +55,7 @@ export default function Tv() {
   // "Start the player again", asked from Menu Screens: this screen's engine is put away and a new one starts
   const [round, setRound] = useState(0);
   const engine = useMemo(() => new TvEngine({
-    net: tvNet, files: tvFiles, store: tvStore,
+    net: tvNet, files: tvFiles, store: tvStore, log: tvLog,
     now: () => Date.now(),
     later: (fn, ms) => setTimeout(fn, ms),
     cancel: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
