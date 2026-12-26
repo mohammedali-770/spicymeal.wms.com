@@ -6321,6 +6321,7 @@ const AR = {
   'It is taken out of what you owe in the books.': 'تُحذف من المستحق عليكم في الدفاتر.',
   'Amount still owed (SAR, with VAT)': 'المبلغ المستحق (ريال، شامل الضريبة)',
   'Choose': 'اختر',
+  'This is no longer available here. Refresh the page or update the app.': 'هذا لم يعد متاحًا هنا. حدّث الصفحة أو حدّث التطبيق.',
   'Which supplier is it?': 'أي مورد هو؟',
   'The file needs these columns:': 'يحتاج الملف إلى هذه الأعمدة:',
   'Download the Excel form first and fill it in.': 'نزّل نموذج إكسل أولًا واملأه.',

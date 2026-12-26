@@ -1941,6 +1941,7 @@ const AR: Record<string, string> = {
   'Nothing to play yet. Marketing chooses what this screen shows.': 'لا يوجد ما يُعرض بعد. يختار التسويق ما تعرضه هذه الشاشة.',
   'Getting the pictures and videos…': 'جارٍ تنزيل الصور والفيديوهات…',
   'Playing now: {name}': 'يُعرض الآن: {name}',
+  'This is no longer available here. Refresh the page or update the app.': 'هذا لم يعد متاحًا هنا. حدّث الصفحة أو حدّث التطبيق.',
   'App version {v}': 'إصدار التطبيق {v}',
   'This TV will stop playing and show a new code. Marketing has to link it again.': 'سيتوقف هذا التلفاز عن العرض ويُظهر رمزًا جديدًا. يجب أن يربطه التسويق من جديد.',
   'Keep playing': 'متابعة العرض',

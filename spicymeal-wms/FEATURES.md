@@ -1545,6 +1545,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   the second is told what changed: one settlement, one advance, one decision on a request.
 - **A stopped server never blocks the others.** If one server stops in the middle of saving, the database undoes that save
   after 30 seconds and everyone else can save again. If the database does not answer within 15 seconds, the person is told.
+- **An older phone app keeps working.** A test checks that every address the app people have now asks for still exists on
+  the server. Something taken away on purpose tells the person to update the app.
 - **For people who hear the screen.** Every field has a name a screen reader can say: its own words, or its row and column
   in a table. Wide tables can be moved with the keyboard.
 - **Secret scan.** Every change sent to GitHub is checked for passwords and keys.
