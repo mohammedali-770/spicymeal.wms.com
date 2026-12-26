@@ -1,5 +1,5 @@
 'use strict';
-// Administrators sign in with a password and an authenticator code (src/mfa.js).
+// Administrators, finance and HR sign in with a password and an authenticator code (src/mfa.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const MFA = require('../src/mfa');
@@ -93,4 +93,37 @@ test('another administrator can reset an authenticator; nobody resets their own;
     process.env.ADMIN_MFA = 'off';
     assert.equal((await login('admin')).status, 200, 'ADMIN_MFA=off lets a locked-out administrator in with the password');
   } finally { process.env.ADMIN_MFA = 'on'; server.close(); }
+});
+
+test('the CFO, HR and accountants need the code too; an administrator resets it; other roles do not', async () => {
+  const { server, db, login, call } = await start();
+  try {
+    const hash = db.prepare("SELECT password_hash FROM users WHERE email='admin'").get().password_hash;
+    const add = db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)');
+    const admin2 = MFA.newSecret();
+    db.prepare("UPDATE users SET totp_secret=?, totp_enabled_at='2026-12-20T00:00:00Z' WHERE email='admin'").run(admin2);
+    const adm = (await (await login('admin', '1234', MFA.totp(admin2))).json()).token;
+    for (const [role, closed] of [['CFO', '/api/finance/home'], ['HR_MANAGER', '/api/hr/settings'], ['ACCOUNTANT', '/api/finance/home']]) {
+      const email = `mfa-${role.toLowerCase()}`;
+      add.run(role, email, hash, role);
+      const id = db.prepare('SELECT id FROM users WHERE email=?').get(email).id;
+      const { token, user } = await (await login(email)).json();
+      assert.equal(user.needs_authenticator, true, role);
+      const shut = await call(token, 'GET', closed);
+      assert.equal(shut.status, 403, role);
+      assert.equal((await shut.json()).error, 'Please set up your authenticator first');
+      const secret = plain((await (await call(token, 'POST', '/api/me/authenticator/start', {})).json()).secret);
+      assert.equal((await call(token, 'POST', '/api/me/authenticator/confirm', { code: MFA.totp(secret) })).status, 200);
+      const alone = await login(email);
+      assert.equal(alone.status, 401, `${role}: the password alone is not enough`);
+      assert.equal((await alone.json()).need_code, true);
+      assert.equal((await login(email, '1234', MFA.totp(secret, Date.now() + 30e3))).status, 200);
+      assert.equal((await call(token, 'POST', `/api/admin/users/${id}/reset-authenticator`, {})).status, 403, 'only an administrator resets');
+      assert.equal((await call(adm, 'POST', `/api/admin/users/${id}/reset-authenticator`, {})).status, 200);
+      assert.equal((await call(token, 'GET', '/api/me')).status, 401, 'signed out by the reset');
+    }
+    const w = await (await login('warehouse')).json();
+    assert.equal(w.user.needs_authenticator, false);
+    assert.equal((await call(w.token, 'POST', '/api/me/authenticator/start', {})).status, 403);
+  } finally { server.close(); }
 });

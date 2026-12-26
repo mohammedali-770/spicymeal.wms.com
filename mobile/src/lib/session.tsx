@@ -79,6 +79,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const loadMe = useCallback(async () => {
     const me = await api<User>('GET', '/api/me');
+    if (me.needs_authenticator) { // signed in before this login needed one: the website sets it up, then they sign in here again
+      await api('POST', '/api/logout', {}).catch(() => undefined);
+      await clearLocal();
+      setNotice('Set up your authenticator on the website first, then sign in here.');
+      setStatus('signedOut');
+      throw new ApiError(401, 'Set up your authenticator on the website first, then sign in here.');
+    }
     if (me.viewing?.id !== viewRef.current) { // seen as another user from here on: nothing read as the last one is kept
       viewRef.current = me.viewing?.id;
       await cache.clear();
@@ -89,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await prefs.set('user', JSON.stringify(me)); // shown when the app opens with no signal
     if (me.lang === 'ar' || me.lang === 'en') { setLangState(me.lang); await prefs.set('lang', me.lang); }
     return me;
-  }, [qc]);
+  }, [qc, clearLocal]);
 
   // Start: language and lock settings, then the saved token.
   useEffect(() => {
@@ -164,7 +171,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     status, user, lang, t, notice, biometricAvailable, biometricOn, online, pending,
     async signIn(email, password, code) {
       const r = await api<{ token: string; user: User }>('POST', '/api/app/login', { email, password, ...(code ? { code } : {}) }, { auth: false });
-      // an administrator without an authenticator yet sets it up on the website (it shows the QR code to scan)
+      // someone who needs an authenticator and has none yet sets it up on the website (it shows the QR code to scan)
       if (r.user.needs_authenticator) {
         setToken(r.token);
         await api('POST', '/api/logout', {}).catch(() => undefined);
