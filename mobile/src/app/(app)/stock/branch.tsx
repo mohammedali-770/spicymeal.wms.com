@@ -15,7 +15,8 @@ import { Button, Card, Field, Loading, Screen, T, TopBar } from '@/components/ui
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
-import { categoriesOf, type Item, type Source } from '@/lib/orders-core';
+import { categoriesOf, RETURN_REASON, type BranchReturn, type Item, type Source } from '@/lib/orders-core';
+import { ReturnCard } from '@/components/ReturnsUi';
 import { pickSmallPhoto } from '@/lib/pick-file';
 import {
   addDays, incomingOf, missingOf, myOpenRequests, overMost, readBranchCount, readPickLines, toSend, toSettle, WASTE_REASON,
@@ -24,7 +25,7 @@ import {
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
-type Tab = 'count' | 'waste' | 'transfers' | 'usage';
+type Tab = 'count' | 'waste' | 'transfers' | 'returns' | 'usage';
 
 // Both lists (warehouse and factory items), as the website's bothSources().
 function useAllItems() {
@@ -38,14 +39,14 @@ function useAllItems() {
 export default function BranchStock() {
   const p = useLocalSearchParams<{ tab?: string }>();
   const { t } = useSession();
-  const [tab, setTab] = useState<Tab>((['count', 'waste', 'transfers', 'usage'] as const).find((x) => x === p.tab) ?? 'count');
+  const [tab, setTab] = useState<Tab>((['count', 'waste', 'transfers', 'returns', 'usage'] as const).find((x) => x === p.tab) ?? 'count');
   return (
     <Screen>
       <TopBar title={t('Stock & Waste')} icon="cube" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
-        <Chips items={[['count', t('Stock count')], ['waste', t('Waste')], ['transfers', t('Transfers')], ['usage', t('Usage')]]} value={tab} onChange={setTab} />
+        <Chips items={[['count', t('Stock count')], ['waste', t('Waste')], ['transfers', t('Transfers')], ['returns', t('Returns')], ['usage', t('Usage')]]} value={tab} onChange={setTab} />
       </View>
-      {tab === 'count' ? <Count /> : tab === 'waste' ? <Waste /> : tab === 'transfers' ? <Transfers /> : <UsageTab />}
+      {tab === 'count' ? <Count /> : tab === 'waste' ? <Waste /> : tab === 'transfers' ? <Transfers /> : tab === 'returns' ? <Returns /> : <UsageTab />}
     </Screen>
   );
 }
@@ -345,6 +346,75 @@ function Transfers() {
         {reqs.data && !reqs.data.length ? <T muted>{t('No requests yet.')}</T> : null}
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />
+    </KeyboardAvoidingView>
+  );
+}
+
+// Send goods back to the warehouse or the factory: reason, note, photos, lines. The manager confirms what arrives.
+function Returns() {
+  const { t } = useSession();
+  const qc = useQueryClient();
+  const all = useAllItems();
+  const rows = useQuery({ queryKey: ['branch-returns'], queryFn: () => api<BranchReturn[]>('GET', '/api/branch-stock/returns') });
+  const [reason, setReason] = useState('NOT_NEEDED');
+  const [note, setNote] = useState('');
+  const [lines, setLines] = useState<PickLine[]>([blank()]);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const r = readPickLines(lines);
+  const opts = all.items.map((i) => ({ value: String(i.id), label: `${i.item_code} ${i.item_name}`, sub: i.item_name_ar ?? undefined, group: i.category }));
+  const addPhoto = () => {
+    const run = async (camera: boolean) => { try { const p = await pickSmallPhoto(camera); if (p) setPhotos((x) => [...x, p].slice(0, 3)); } catch (e) { Alert.alert(t((e as Error).message)); } };
+    if (Platform.OS === 'ios') ActionSheetIOS.showActionSheetWithOptions({ options: [t('Take a photo'), t('Choose a photo'), t('Cancel')], cancelButtonIndex: 2 }, (i) => { if (i < 2) void run(i === 0); });
+    else if (Platform.OS === 'web') void run(false);
+    else Alert.alert(t('Add photo'), '', [{ text: t('Take a photo'), onPress: () => { void run(true); } }, { text: t('Choose a photo'), onPress: () => { void run(false); } }, { text: t('Cancel'), style: 'cancel' }]);
+  };
+  const send = () => Alert.alert(t('Send this return?'), t('Give the goods to the driver. The manager confirms what arrives.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Send return'), onPress: () => { void (async () => {
+    setBusy(true);
+    try {
+      const res = await api<{ ids: number[] }>('POST', '/api/branch-stock/returns', { reason, note, lines: r.lines });
+      let failed = 0;
+      for (const id of res.ids) for (const data of photos) { try { await api('POST', '/api/photos', { kind: 'RETURN', ref_id: id, data }); } catch { failed++; } }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setLines([blank()]); setNote(''); setPhotos([]);
+      await qc.invalidateQueries({ queryKey: ['branch-returns'] });
+      Alert.alert(t('Return sent — the manager confirms it when it arrives'), failed ? t('{n} photo(s) could not be saved', { n: failed }) : undefined);
+    } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(false); }
+  })(); } }]);
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} keyboardShouldPersistTaps="handled">
+        <T size="sm" muted>{t('Send goods back to the warehouse or the factory: say why, add a photo, and give them to the driver. The manager confirms what arrives.')}</T>
+        <Card title={t('Return goods')}>
+          <Choose label={t('Reason')} value={reason} onChange={setReason} options={Object.entries(RETURN_REASON).map(([k, l]) => ({ value: k, label: t(l) }))} />
+          <Field label={t('Note')} value={note} onChangeText={setNote} placeholder={t('What is wrong with it, or who is carrying it')} maxLength={300} />
+          {lines.map((l, k) => (
+            <View key={l.key} style={s.line}>
+              <View style={{ flex: 1 }}><Choose label={t('Item {n}', { n: k + 1 })} value={l.item} onChange={(v) => setLines((x) => x.map((y) => (y.key === l.key ? { ...y, item: v } : y)))} options={opts} placeholder={t('Choose an item')} /></View>
+              <View style={{ width: 84 }}><Field label={t('Quantity')} value={l.qty} keyboardType="number-pad" onChangeText={(v) => setLines((x) => x.map((y) => (y.key === l.key ? { ...y, qty: v.replace(/[^\d]/g, '') } : y)))} /></View>
+              {lines.length > 1 ? <Pressable onPress={() => setLines((x) => x.filter((y) => y.key !== l.key))} hitSlop={8} style={{ paddingBottom: 12 }} accessibilityRole="button" accessibilityLabel={t('Remove')}><Ionicons name="trash-outline" size={20} color={color.ink3} /></Pressable> : null}
+            </View>
+          ))}
+          <View style={[os.row, { flexWrap: 'wrap' }]}>
+            {photos.map((ph, k) => (
+              <View key={k}>
+                <Image source={{ uri: ph }} style={s.thumb} />
+                <Pressable onPress={() => setPhotos((x) => x.filter((_, i) => i !== k))} style={s.x} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Remove photo')}><Ionicons name="close" size={14} color="#fff" /></Pressable>
+              </View>
+            ))}
+            {photos.length < 3 ? <Pressable onPress={addPhoto} style={s.add} accessibilityRole="button"><Ionicons name="camera" size={20} color={color.ink2} /><T size="xs" weight="600" color={color.ink2}>{t('Add photo')}</T></Pressable> : null}
+          </View>
+          <View style={os.row}>
+            <Button small kind="plain" icon="add" label={t('Add line')} onPress={() => setLines((x) => [...x, blank()])} />
+            <View style={{ flex: 1 }} />
+            <Button small label={t('Send return')} onPress={send} busy={busy} disabled={!!r.bad || !r.lines.length || busy} />
+          </View>
+          {r.bad ? <T size="sm" color={color.bad}>{t('Complete or remove incomplete lines')}</T> : null}
+        </Card>
+        <T size="md" weight="700">{t('Returns')}</T>
+        {(rows.data ?? []).map((x) => <ReturnCard key={x.id} r={x} />)}
+        {rows.data && !rows.data.length ? <Empty icon="return-up-back" text={t('No returns yet.')} /> : null}
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }

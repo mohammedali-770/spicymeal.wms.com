@@ -71,6 +71,8 @@ function decide(db, user, returnId, { action, received, note }) {
     for (const l of lines) { const q = got.get(l.item_id) ?? 0; up.run(q, r.id, l.item_id); if (q > 0) back.push({ item_id: l.item_id, quantity: q }); }
     const today = S.today();
     if (back.length) P.addAdjustment(db, user, { kind: 'BRANCH_RETURN', date: today, reason: r.reason, note: `Return #${r.id}${r.note ? ': ' + r.note : ''}`.slice(0, 300), branch_id: r.branch_id, lines: back });
+    // Damaged goods come back, but not into usable stock: they are written off at once, so the loss shows in Losses.
+    if (back.length && r.reason === 'DAMAGED') P.addAdjustment(db, user, { kind: 'WRITE_OFF', date: today, reason: 'DAMAGED', note: `Return #${r.id} from ${branch}: damaged`.slice(0, 300), lines: back });
     db.prepare("UPDATE branch_returns SET status='RECEIVED', decided_by=?, decided_at=?, decide_note=? WHERE id=?").run(user.id, S.now(), why, r.id);
     const units = back.reduce((a, b) => a + b.quantity, 0), asked = lines.reduce((a, b) => a + b.quantity, 0);
     audit(db, user, 'BRANCH_RETURN_RECEIVED', 'branch_return', r.id, `Return #${r.id} from ${branch} received: ${units} of ${asked} units back into stock${why ? ' — ' + why : ''}`);

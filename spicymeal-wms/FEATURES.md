@@ -78,7 +78,8 @@ Each person has their own login and sees only the applications and screens their
   confirmed receiving a dispatched order is reminded.
 - **Returns.** In Stock & Waste > Returns the branch sends goods back to the warehouse or factory with a reason
   (not needed, wrong item, damaged, other), a note and photos. The manager confirms what arrives (it goes back into stock
-  as a "Branch return" adjustment) or refuses it with a reason; the branch is told either way.
+  as a "Branch return" adjustment; a return for the reason "damaged" is written off at once, so it never counts as usable
+  stock) or refuses it with a reason; the branch is told either way.
 - **Monthly count.** Branches count their stock once a month. The bell reminds them on the last 3 days of the month.
 
 **Warehouse and factory managers**

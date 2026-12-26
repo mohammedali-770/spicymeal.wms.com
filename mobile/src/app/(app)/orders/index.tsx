@@ -30,6 +30,7 @@ export default function DailyOrder() {
         <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={color.accent} />}>
           <T muted>{t('{branch} · orders you can still change', { branch: user?.branch_name ?? '' })}</T>
           {days.length ? <Button label={t('+ Start new order')} onPress={start} /> : null}
+          <Button kind="plain" icon="flash" label={t('Urgent order')} onPress={() => router.push('/orders/urgent')} />
           {days.map(([d, list]) => {
             const act = dayAction(list);
             const w = dayWord(d, today, lang);

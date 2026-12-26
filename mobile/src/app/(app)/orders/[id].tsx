@@ -13,7 +13,7 @@ import { api, authSource } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import {
-  lifecycle, readReview, reviewEditable, reviewFirst, reviewStart, sectionWhere, showCars, type Order,
+  lifecycle, readReview, reviewEditable, reviewFirst, reviewStart, sectionWhere, SHORT_REASON, showCars, type Order,
 } from '@/lib/orders-core';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
@@ -45,6 +45,7 @@ export default function OrderScreen() {
                   + t(role === 'BRANCH' ? 'reported to the warehouse.' : 'the branch received a different quantity than was sent. Accepted quantities and stock are unchanged.')
                   + (o.receiving_notes ? ' ' + t('Branch note: “{note}”', { note: o.receiving_notes }) : '')}</Note>
               ) : null}
+              {role === 'WAREHOUSE_MANAGER' && o.lines.some((l) => l.short_asked) ? <Note tone="warn" action={<Button small label={t('Short Deliveries')} onPress={() => router.push('/orders/short')} />}>{t('This branch received less than you sent. Choose the reason on the Short Deliveries page.')}</Note> : null}
               <Steps o={o} />
               <Cars o={o} />
               {o.status === 'RECEIVED' ? <Photos id={o.id} /> : null}
@@ -59,9 +60,10 @@ function Head({ o }: { o: Order }) {
   const { t } = useSession();
   return (
     <View style={{ gap: 6 }}>
-      <View style={os.row}><SourceTag code={o.source_code} /><OrderBadge status={o.status} diffs={o.discrepancies} /></View>
+      <View style={os.row}><SourceTag code={o.source_code} /><OrderBadge status={o.status} diffs={o.discrepancies} />{o.urgent ? <Badge tone="bad" label={t('Urgent')} /> : null}</View>
       <T size="lg" weight="700">{o.branch_name + ' — ' + fmtDate(o.order_date)}</T>
       <T size="sm" muted>{t('Order #{n}', { n: o.id }) + ' · ' + o.branch_code}</T>
+      {o.urgent ? <Note tone="warn">{t('Urgent order.') + ' ' + t('Why it could not wait:') + ' ' + (o.urgent_reason ?? '')}</Note> : null}
     </View>
   );
 }
@@ -137,11 +139,12 @@ function Lines({ o }: { o: Order }) {
       {o.lines.map((l) => {
         const diff = showRec ? (l.received_quantity ?? 0) - (l.accepted_quantity ?? 0) : 0;
         return (
-          <View key={l.item_id} style={[os.line, diff ? s.flag : null, showAcc && !l.accepted_quantity ? { opacity: 0.5 } : null]}>
+          <View key={l.item_id} style={[os.line, { flexWrap: 'wrap' }, diff ? s.flag : null, showAcc && !l.accepted_quantity ? { opacity: 0.5 } : null]}>
             <ItemName name={l.item_name} ar={l.item_name_ar} code={l.item_code} />
             <T style={s.n}>{String(l.requested_quantity ?? 0)}</T>
             {showAcc ? <T weight="700" style={s.n}>{String(l.accepted_quantity ?? 0)}</T> : null}
             {showRec ? <T weight="600" style={s.n} color={diff < 0 ? color.bad : diff > 0 ? color.ok : color.ink}>{String(l.received_quantity ?? 0) + (diff ? ` (${diff > 0 ? '+' : ''}${diff})` : '')}</T> : null}
+            {l.short_reason ? <T size="xs" muted style={{ width: '100%' }}>{t('Arrived short:') + ' ' + t(SHORT_REASON[l.short_reason] ?? l.short_reason) + (l.short_note ? ' · ' + l.short_note : '')}</T> : null}
           </View>
         );
       })}

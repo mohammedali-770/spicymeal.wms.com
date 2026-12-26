@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  badgeOf, dayAction, dayWord, fillFrom, lifecycle, openByDay, ordersQuery, ordersRoute, parseQty, readDay, readReceive, readReview,
-  reviewEditable, reviewStart, sectionCar, sentAllOf, showCars, startQty, stepQty, type DayPart, type Item, type Order, type OrderLine, type OrderRow,
+  badgeOf, dayAction, dayWord, fillFrom, lifecycle, nextMonth, openByDay, ordersQuery, ordersRoute, parseQty, prevMonth, readArrived, readDay, readReceive, readReview,
+  returnShort, reviewEditable, reviewStart, sectionCar, sentAllOf, shortAnswers, shortByOrder, showCars, startQty, stepQty, type DayPart, type Item, type Order, type OrderLine, type OrderRow,
 } from '../src/lib/orders-core.ts';
 
 const row = (id: number, date: string, status: OrderRow['status'], wh = 1, tooLate = 0): OrderRow => ({
@@ -117,4 +117,28 @@ test('website links open the native screens with their parameters', () => {
   assert.equal(ordersRoute('#/orders', 'ACCOUNTANT'), null);
   assert.equal(ordersRoute('#/inventory', 'WAREHOUSE_MANAGER'), null);
   assert.equal(ordersQuery({ date: 'all', status: 'SUBMITTED' }), '?status=SUBMITTED');
+});
+
+test('short deliveries: grouped per order, only the answered items are sent', () => {
+  const r = (order_id: number, item_id: number, extra: object = {}) => ({ id: item_id, order_id, order_date: '2026-12-24', item_id, item_code: 'W' + item_id, item_name: 'Item ' + item_id, item_name_ar: null, unit: 'unit', sent: 10, received: 8, reason: null, note: null, reported_at: '2026-12-24T10:00:00Z', decided_at: null, decided_by_name: null, branch_name: 'Alsaif', receiving_notes: null, driver_name: 'Driver 1', ...extra });
+  const g = shortByOrder([r(5, 1), r(7, 2, { branch_name: 'Jish' }), r(5, 3)]);
+  assert.deepEqual(g.map((x) => [x.order_id, x.branch_name, x.items.map((i) => i.item_id)]), [[5, 'Alsaif', [1, 3]], [7, 'Jish', [2]]]);
+  assert.deepEqual(shortAnswers(g[0].items, { 1: 'DRIVER' }, { 1: ' fell off ', 3: 'ignored' }), [{ item_id: 1, reason: 'DRIVER', note: 'fell off' }]);
+});
+
+test('a return: what arrived is read from the sheet, empty means nothing, wrong entries are counted; months step back and forward', () => {
+  const lines = [{ item_id: 1, item_code: 'W1', item_name: 'A', item_name_ar: null, unit: 'unit', quantity: 4, received_quantity: null }, { item_id: 2, item_code: 'W2', item_name: 'B', item_name_ar: null, unit: 'unit', quantity: 2, received_quantity: null }];
+  assert.deepEqual(readArrived(lines, { q1: '3' }), { received: [{ item_id: 1, quantity: 3 }, { item_id: 2, quantity: 2 }], bad: 0, units: 5 });
+  assert.deepEqual(readArrived(lines, { q1: '', q2: 'x' }), { received: [{ item_id: 1, quantity: 0 }, { item_id: 2, quantity: 0 }], bad: 1, units: 0 });
+  assert.equal(returnShort({ ...lines[0], received_quantity: 3 }), true);
+  assert.equal(returnShort({ ...lines[0], received_quantity: 4 }), false);
+  assert.deepEqual([prevMonth('2027-01'), nextMonth('2026-12'), prevMonth('2026-06'), nextMonth('2026-06')], ['2026-12', '2027-01', '2026-05', '2026-07']);
+});
+
+test('short deliveries, returns and the urgent order open natively for the right roles', () => {
+  assert.deepEqual(ordersRoute('#/short-deliveries', 'WAREHOUSE_MANAGER'), { pathname: '/orders/short' });
+  assert.deepEqual(ordersRoute('#/returns', 'WAREHOUSE_MANAGER'), { pathname: '/orders/returns' });
+  assert.deepEqual(ordersRoute('#/order/urgent', 'BRANCH'), { pathname: '/orders/urgent' });
+  assert.equal(ordersRoute('#/short-deliveries', 'BRANCH'), null);
+  assert.equal(ordersRoute('#/order/urgent', 'WAREHOUSE_MANAGER'), null);
 });

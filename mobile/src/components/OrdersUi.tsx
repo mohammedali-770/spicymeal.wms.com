@@ -71,6 +71,7 @@ export function OrderCard({ o, branch, right }: { o: OrderRow; branch?: boolean;
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           <SourceTag code={o.source_code} />
           <OrderBadge status={o.status} diffs={o.discrepancies} />
+          {o.urgent ? <Badge tone="bad" label={t('Urgent')} /> : null}
         </View>
       </View>
       <View style={s.cardBottom}>

@@ -145,9 +145,10 @@ test('a return starts at the branch with a reason and photos; the manager confir
   assert.throws(() => BRT.decide(c.db, c.fmgr, wh[0].id, { action: 'receive', received: [] }), /not found/);
   const d = BRT.decide(c.db, c.mgr, wh[0].id, { action: 'receive', received: [{ item_id: c.FF, quantity: 3 }], note: 'TEST one bag missing' });
   assert.deepEqual([d.status, d.units], ['RECEIVED', 3]);
-  assert.equal(S.stockOf(c.db, c.FF), 53);
-  const adj = c.db.prepare("SELECT kind, reason, branch_id, quantity FROM stock_adjustments WHERE kind='BRANCH_RETURN'").all();
-  assert.deepEqual(adj.map((a) => ({ ...a })), [{ kind: 'BRANCH_RETURN', reason: 'DAMAGED', branch_id: c.jish.branch_id, quantity: 3 }]);
+  // damaged goods are recorded as returned and written off at once, so stock is unchanged and the loss shows in Losses
+  assert.equal(S.stockOf(c.db, c.FF), 50);
+  const adj = c.db.prepare("SELECT kind, reason, branch_id, quantity FROM stock_adjustments WHERE kind IN ('BRANCH_RETURN','WRITE_OFF') ORDER BY id").all();
+  assert.deepEqual(adj.map((a) => ({ ...a })), [{ kind: 'BRANCH_RETURN', reason: 'DAMAGED', branch_id: c.jish.branch_id, quantity: 3 }, { kind: 'WRITE_OFF', reason: 'DAMAGED', branch_id: null, quantity: 3 }]);
   assert.deepEqual(c.bell(c.jish, 'Return #%').map((n) => n.body), ['3 of 4 units arrived. TEST one bag missing']);
   assert.throws(() => BRT.decide(c.db, c.mgr, wh[0].id, { action: 'receive', received: [] }), /already closed/);
   // the factory refuses its part, with a reason

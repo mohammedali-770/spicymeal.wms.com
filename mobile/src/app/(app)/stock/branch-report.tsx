@@ -14,24 +14,27 @@ import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { monthStart, sar, WASTE_REASON, type Group, type StockRequest, type Transfer, type Usage, type WasteRow } from '@/lib/stock-core';
+import { ReturnCard } from '@/components/ReturnsUi';
+import { Badge } from '@/components/ui';
+import { nextMonth, prevMonth, type BranchReturn, type CountBoard } from '@/lib/orders-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
 
-type Tab = 'waste' | 'usage' | 'transfers';
+type Tab = 'waste' | 'usage' | 'transfers' | 'returns' | 'counts';
 interface WasteReport { from: string; to: string; total_h: number; by_branch: Group[]; by_reason: Group[]; by_item: Group[]; rows: WasteRow[] }
 
 export default function BranchReport() {
-  const p = useLocalSearchParams<{ tab?: string; branch_id?: string }>();
+  const p = useLocalSearchParams<{ tab?: string; branch_id?: string; month?: string }>();
   const { t } = useSession();
-  const [tab, setTab] = useState<Tab>(p.tab === 'usage' || p.tab === 'transfers' ? p.tab : 'waste');
+  const [tab, setTab] = useState<Tab>((['usage', 'transfers', 'returns', 'counts'] as const).find((x) => x === p.tab) ?? 'waste');
   return (
     <Screen>
       <TopBar title={t('Branch Stock')} icon="grid" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
         <T muted>{t('What branches waste, use and pass to each other')}</T>
-        <Chips items={[['waste', t('Branch waste')], ['usage', t('Branch usage')], ['transfers', t('Transfers')]]} value={tab} onChange={setTab} />
+        <Chips items={[['waste', t('Branch waste')], ['usage', t('Branch usage')], ['transfers', t('Transfers')], ['returns', t('Returns')], ['counts', t('Monthly counts')]]} value={tab} onChange={setTab} />
       </View>
-      {tab === 'waste' ? <Waste /> : tab === 'usage' ? <UsageTab branch={p.branch_id} /> : <Transfers />}
+      {tab === 'waste' ? <Waste /> : tab === 'usage' ? <UsageTab branch={p.branch_id} /> : tab === 'returns' ? <Returns /> : tab === 'counts' ? <Counts month={p.month} /> : <Transfers />}
     </Screen>
   );
 }
@@ -146,5 +149,51 @@ function Transfers() {
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />
     </>
+  );
+}
+
+// What branches sent back to the warehouse or factory, and what arrived. Read-only here.
+function Returns() {
+  const { t } = useSession();
+  const q = useQuery({ queryKey: ['branch-returns'], queryFn: () => api<BranchReturn[]>('GET', '/api/branch-stock/returns') });
+  return (
+    <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={color.accent} />}>
+      {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} /> : (<>
+        {(q.data ?? []).map((r) => <ReturnCard key={r.id} r={r} branch />)}
+        {q.data && !q.data.length ? <Empty icon="return-up-back" text={t('No returns yet.')} /> : null}
+      </>)}
+    </ScrollView>
+  );
+}
+
+// Every branch counts its stock once a month: who did, and who did not.
+function Counts({ month: start }: { month?: string }) {
+  const { t, user } = useSession();
+  const today = user?.today ?? riyadhToday();
+  const [month, setMonth] = useState(start && /^\d{4}-\d{2}$/.test(start) ? start : today.slice(0, 7));
+  const q = useQuery({ queryKey: ['count-board', month], queryFn: () => api<CountBoard>('GET', '/api/branch-stock/count-board?month=' + month) });
+  const b = q.data;
+  return (
+    <ScrollView contentContainerStyle={[os.wrap, { paddingBottom: 60 }]} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={color.accent} />}>
+      <View style={os.row}>
+        <Button small kind="plain" icon="chevron-back" label={t('Earlier')} onPress={() => setMonth(prevMonth(month))} />
+        <T weight="700" style={{ flex: 1, textAlign: 'center' }}>{month}</T>
+        <Button small kind="plain" icon="chevron-forward" label={t('Later')} onPress={() => setMonth(nextMonth(month))} disabled={month >= today.slice(0, 7)} />
+      </View>
+      <T size="sm" muted>{t('Every branch counts its stock once a month. Branches are reminded in the last 3 days of the month; on the 1st, the warehouse manager and the administrator are told who did not count.')}</T>
+      {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => { void q.refetch(); }} /> : b ? (
+        <Card title={`${t('{n} counted', { n: b.counted })} · ${t('{n} did not count', { n: b.missing })}`}>
+          {b.branches.map((r) => (
+            <View key={r.id} style={{ gap: 2, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>
+              <View style={os.row}>
+                <T weight="600" style={{ flex: 1 }}>{r.branch_name}</T>
+                {r.count_id ? <Badge tone="ok" label={t('Counted')} /> : <Badge tone="bad" label={t('Not counted')} />}
+              </View>
+              {r.count_id ? <T size="xs" muted>{[fmtDate(r.count_date!), t('{n} item(s)', { n: r.items ?? 0 }), r.created_by_name].filter(Boolean).join(' · ')}</T> : null}
+            </View>
+          ))}
+        </Card>
+      ) : null}
+    </ScrollView>
   );
 }

@@ -271,7 +271,7 @@ H("returns", "WAREHOUSE_MANAGER", {
     ["Press **Refuse** with a reason if the goods did not come or cannot be taken back; nothing goes into stock.","اضغط **رفض** مع السبب إذا لم تصل البضاعة أو لا يمكن قبولها؛ لا يدخل شيء إلى المخزون."]
   ],
   tips: [
-    ["What you confirm is recorded as a stock adjustment of kind **Branch return**, and the branch is told.","ما تؤكده يُسجَّل تسوية مخزون من نوع **مرتجع فرع**، ويُبلَّغ الفرع."]
+    ["What you confirm is recorded as a stock adjustment of kind **Branch return**, and the branch is told. A return for the reason **Damaged** is written off at once, so it never counts as usable stock.","ما تؤكده يُسجَّل تسوية مخزون من نوع **مرتجع فرع**، ويُبلَّغ الفرع. المرتجع بسبب **تالف** يُشطب فورًا فلا يُحسب مخزونًا صالحًا."]
   ],
 });
 H("picking", "FACTORY", {
