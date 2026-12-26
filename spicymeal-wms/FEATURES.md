@@ -727,6 +727,12 @@ Marketing → Menu Screens.
   is what the player says it showed: it cannot know whether the TV's own panel was off. Kept for 13 months.
 - **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
   plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
+- **In the phone app** (Menu Screens, for marketing and the administrator): everything above but three things. A TV is
+  linked by its code from the phone, standing in front of it; its details and the remote control, closed hours, urgent
+  messages, campaigns, groups and the play log are there too. Only on the website: text slides and PDF pages, the Excel
+  file of the play log, and **Look**.
+- **Help.** The **?** on the page explains it step by step, one guide for marketing and one for the branch (what to check
+  when a TV is offline); the training guides in `docs/onboarding` have it too.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's
   login, and it plays full screen (press a remote button once). It keeps every file on the TV and plays a new set only once all
   of it has arrived, so it never goes black; when the internet is down it goes on playing and still switches playlists on time.

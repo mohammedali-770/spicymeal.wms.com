@@ -24,6 +24,7 @@ text in `help-src/` and update the guide to match.
 | [13-hr-manager.md](13-hr-manager.md) | HR Manager |
 | [14-employee.md](14-employee.md) | Employee self-service login |
 
-Menu screens (the branch TVs) have a login too, but it only plays the menu, so there is no guide for it.
+Menu screens (the branch TVs) have a login too, but it only plays the menu, so there is no guide for it: setting up a TV
+is in the marketing help of **Menu Screens**, and what a branch does when a TV is offline is in the branch help.
 
 The guides leave the system's web address blank (`[SpicyMeal ERP address: Ahmed fills this in]`) until it is decided.
