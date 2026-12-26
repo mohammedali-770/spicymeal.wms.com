@@ -37,6 +37,14 @@ test('a job of every minute is told after five times in a row; a pause starts ag
   assert.ok(bell(db) > 0);
 });
 
+test('the every-minute job comes to its end when the database fails while looking up the customer profiles', async (t) => {
+  const { db, jobs } = await start(t), C = require('../src/crmdata'), was = C.getSetting;
+  C.getSetting = (d, key, ...rest) => { if (key === 'after_night') throw new Error('TEST gone'); return was(d, key, ...rest); };
+  try { await quiet(() => jobs.minute()); } finally { C.getSetting = was; }
+  assert.ok(db.prepare("SELECT at FROM job_beats WHERE job='minute'").get(), 'the job came to its end');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM problems WHERE place='Customer insights after-night job'").get().n, 1);
+});
+
 test('nothing personal is kept', () => {
   assert.equal(P.clean(new Error('duplicate key (phone)=(0551234567) for "Ahmed Test" a.b@example.com محمد 12.50')), 'duplicate key (phone)=(value) for (text) (e-mail) (text) #.#');
 });

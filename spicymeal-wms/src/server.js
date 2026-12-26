@@ -1793,12 +1793,14 @@ function createServer({ dbFile, timers = true }) {
   if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
   let crmBusy = false;
   const crmAfterNight = async () => {
-    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-    if (crmBusy || CRMK.getSetting(db, 'after_night') === today) return;
-    const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
-    if (!night) return;
+    if (crmBusy) return;
     crmBusy = true;
+    // the looking-up is inside the try as well: a database that fails here must not end the minute's other jobs
     try {
+      const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+      if (CRMK.getSetting(db, 'after_night') === today) return;
+      const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
+      if (!night) return;
       if (!LM.configured(process.env, db)) return;
       const r = await CRMK.afterNight(db, { lwSource: LM.fromEnv(process.env, db), crmSource: CRMS.fromEnv(process.env, db), today });
       console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
