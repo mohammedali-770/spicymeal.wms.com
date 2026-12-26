@@ -95,8 +95,8 @@ function verifySignIn(db, u, code, now = Date.now()) {
   if (!String(code || '').trim()) throw new AppError(401, 'Enter the 6-digit code from your authenticator app', { need_code: true });
   const st = check(u.totp_secret, code, { now, lastStep: u.totp_last_step });
   if (st == null) return false;
-  db.prepare('UPDATE users SET totp_last_step=? WHERE id=?').run(st, u.id);
-  return true;
+  // the same code sent twice at the same moment opens one session only
+  return Number(db.prepare('UPDATE users SET totp_last_step=? WHERE id=? AND (totp_last_step IS NULL OR totp_last_step < ?)').run(st, u.id, st).changes) === 1;
 }
 
 /** Setup step 1: a new secret (kept as pending until confirmed) and its QR code. */

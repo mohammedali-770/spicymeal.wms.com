@@ -92,7 +92,8 @@ function siRows(id) {
 }
 function siCsv(id) {
   const T = siTables.get(id), p = siState.period;
-  const q = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  // a text that starts like a formula gets an apostrophe, so a spreadsheet shows it instead of running it
+  const q = (v) => { const s = typeof v === 'string' && /^\s*[=+\-@\t\r]/.test(v) && !/^\s*[+-]?[\d.,]+%?$/.test(v) ? `'${v}` : String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const cols = [...T.cols, ...(T.opts.csv || [])];   // opts.csv: columns only the file has
   const lines = [cols.map((c) => q(tr(c.l.replace(/<[^>]+>/g, '')))).join(','), ...T.rows.map((r) => cols.map((c) => q(siCsvVal(c, r))).join(','))];
   const stem = `${T.opts.name}${p ? `_${p.from}_${p.to}` : ''}`.replace(/[^A-Za-z0-9_.-]+/g, '_');

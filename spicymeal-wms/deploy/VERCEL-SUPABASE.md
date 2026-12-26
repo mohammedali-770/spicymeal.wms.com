@@ -28,7 +28,9 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | Name | Value |
 |---|---|
 | `DATABASE_URL` | `postgresql://wms_app.<project-ref>:<password>@<pooler-host>:5432/postgres` |
+| `DATABASE_SSL` | optional. Not set: the database server's certificate is checked, and if the check fails the server still connects and says so in the log. `verify`: only a valid certificate is accepted (recommended once the log shows no such line). `no-verify`: not checked |
 | `CRON_SECRET` | a long random value |
+| `PUBLIC_URL` | the address people open, for example `https://erp.example.com`: links the system sends always use it |
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |

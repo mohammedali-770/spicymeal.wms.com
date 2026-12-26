@@ -32,6 +32,14 @@
           "value": "same-origin"
         },
         {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(self), geolocation=(self), screen-wake-lock=(self), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), browsing-topics=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000"
+        },
+        {
           "key": "Cache-Control",
           "value": "no-cache"
         },

@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
-const { verifyPassword, hashPassword, newToken, hashToken } = require('./crypto');
+const { verifyPassword, verifyNobody, hashPassword, newToken, hashToken } = require('./crypto');
 const A = require('./accounts');
 const { backupNow } = require('./backup');
 const S = require('./services');
@@ -157,7 +157,7 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
 const GM_HIDDEN = new Set(['/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
-  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
+  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
 const GM_OWN = (pattern) => pattern === '/api/me' || pattern.startsWith('/api/me/') || pattern.startsWith('/api/mail/');
@@ -184,6 +184,14 @@ function ipHash(db, ip) {
   return require('node:crypto').createHmac('sha256', salt).update(String(ip || '')).digest('hex');
 }
 const minutesLeft = (until, t) => Math.max(1, Math.ceil((until - t) / 60e3));
+// One more wrong password for this username; returns true when that locks it.
+function countWrongPassword(db, u, t) {
+  const fresh = !u.login_failed_since || t - Date.parse(u.login_failed_since) > LOGIN_WINDOW_MS;
+  const n = fresh ? 1 : u.login_failures + 1;
+  if (n >= USER_LOGIN_MAX) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=? WHERE id=?').run(new Date(t + LOGIN_WINDOW_MS).toISOString(), u.id);
+  else db.prepare('UPDATE users SET login_failures=?, login_failed_since=? WHERE id=?').run(n, fresh ? new Date(t).toISOString() : u.login_failed_since, u.id);
+  return n >= USER_LOGIN_MAX;
+}
 // Checks the username and password and opens a session; returns the user and the session's token.
 function signIn({ db, body, req, failedLogins }) {
   const email = String(body.email || '').trim();
@@ -200,18 +208,13 @@ function signIn({ db, body, req, failedLogins }) {
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
     throw new S.AppError(429, `Too many wrong passwords for this username. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes, or ask the administrator to reset your password.`);
   }
-  const passwordOk = !!u && verifyPassword(body.password || '', u.password_hash);
+  const passwordOk = u ? verifyPassword(body.password || '', u.password_hash) : verifyNobody(body.password || '');
   // an administrator also gives the code from their authenticator; a wrong code counts like a wrong password
   const codeOk = !passwordOk || !MFA.needsCode(u) || MFA.verifySignIn(db, u, body.code, t);
   if (!passwordOk || !codeOk) {
     failedLogins.set(key, { first: f?.first ?? t, count: (f?.count ?? 0) + 1 });
     db.prepare('INSERT INTO login_ip_failures (ip_hash, at) VALUES (?,?)').run(ipKey, new Date(t).toISOString());
-    if (u) {
-      const fresh = !u.login_failed_since || t - Date.parse(u.login_failed_since) > LOGIN_WINDOW_MS;
-      const n = fresh ? 1 : u.login_failures + 1;
-      if (n >= USER_LOGIN_MAX) db.prepare('UPDATE users SET login_failures=0, login_failed_since=NULL, locked_until=? WHERE id=?').run(new Date(t + LOGIN_WINDOW_MS).toISOString(), u.id);
-      else db.prepare('UPDATE users SET login_failures=?, login_failed_since=? WHERE id=?').run(n, fresh ? new Date(t).toISOString() : u.login_failed_since, u.id);
-    }
+    if (u) countWrongPassword(db, u, t);
     if (!passwordOk) throw new S.AppError(401, 'Wrong username or password');
     throw new S.AppError(401, 'That code is not right. Type the newest code from your authenticator app.', { need_code: true });
   }
@@ -279,14 +282,16 @@ route('PUT', '/api/me/lang', [], ({ db, user, body }) => {
   return { lang };
 });
 route('POST', '/api/me/password', [], ({ db, user, body, token }) => {
-  const u = db.prepare('SELECT password_hash FROM users WHERE id=?').get(user.id);
-  if (!verifyPassword(body.current_password || '', u.password_hash)) throw new S.AppError(400, 'Current password is wrong');
+  // wrong tries count with the wrong sign-ins of this username, so an open screen is not a way to guess the password
+  const u = db.prepare('SELECT id, password_hash, login_failures, login_failed_since, locked_until FROM users WHERE id=?').get(user.id), t = Date.now();
+  if (u.locked_until && Date.parse(u.locked_until) > t) throw new S.AppError(429, `Too many wrong attempts. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes.`);
+  if (!verifyPassword(body.current_password || '', u.password_hash)) { countWrongPassword(db, u, t); throw new S.AppError(400, 'Current password is wrong'); }
   const pw = String(body.new_password || '');
   if (pw.length < A.MIN_PASSWORD) throw new S.AppError(400, `New password must be at least ${A.MIN_PASSWORD} characters`);
   if (pw === String(body.current_password)) throw new S.AppError(400, 'Choose a password different from the current one');
   const weak = A.weakPassword(pw, user.email);
   if (weak) throw new S.AppError(400, weak);
-  db.prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?').run(hashPassword(pw), user.id);
+  db.prepare('UPDATE users SET password_hash=?, must_change_password=0, login_failures=0, login_failed_since=NULL WHERE id=?').run(hashPassword(pw), user.id);
   // sign out this user's other devices
   db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id, token);
   return { ok: true };
@@ -1629,6 +1634,11 @@ function serveStatic(req, res, pathname) {
 }
 
 // timers: false on Vercel, where the hourly and per-minute jobs are called by a schedule (GET /api/cron/hourly, /api/cron/minute)
+// Documents, and any picture from a person's file, are never kept by the browser (a shared branch computer).
+const PRIVATE_FILES = /^\/api\/(hr|me)\//;
+// What the browser may offer the pages: the camera, the microphone (voice notes) and the location (clock-in) for our own
+// pages, nothing for anyone else, and none of the rest. The same line is in vercel.json.
+const PERMISSIONS = 'camera=(self), microphone=(self), geolocation=(self), screen-wake-lock=(self), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), browsing-topics=()';
 function createServer({ dbFile, timers = true }) {
   const { db, seeded, migrated } = openDb(dbFile);
   const failedLogins = new Map(); // per server: see /api/login
@@ -1753,6 +1763,8 @@ function createServer({ dbFile, timers = true }) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', PERMISSIONS);
+    if (process.env.COOKIE_SECURE === '1') res.setHeader('Strict-Transport-Security', 'max-age=63072000');
     // Only the app's own files may run; inline style attributes are used by the screens.
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     let url;
@@ -1855,7 +1867,7 @@ function createServer({ dbFile, timers = true }) {
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
         // a stored photo or document; documents open on their own, sandboxed
-        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': out.keep ? 'private, max-age=31536000, immutable' : 'private, max-age=3600',
+        res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': out.keep ? 'private, max-age=31536000, immutable' : out.name || PRIVATE_FILES.test(r.pattern) ? 'private, no-store' : 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });
         if (out.data) return res.end(out.data);
         return fs.createReadStream(out.file).on('error', () => res.destroy()).pipe(res);
