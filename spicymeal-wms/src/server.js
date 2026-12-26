@@ -124,6 +124,7 @@ const AIA = require('./aiassist');
 const MS = require('./menuscreens');
 const TV = require('./mstv');
 const MSW = require('./mswatch');
+const MSR = require('./msremote');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
@@ -1206,6 +1207,10 @@ route('PUT', '/api/menu-screens/media/:id', IGR, ({ db, user, params, body }) =>
 route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) => MS.removeMedia(db, user, params.id));
 route('POST', '/api/menu-screens/screens/:id/link', IGR, ({ db, user, params, body }) => TV.linkTv(db, user, params.id, body));
 route('POST', '/api/menu-screens/screens/:id/unlink', IGR, ({ db, user, params }) => TV.unlinkTv(db, user, params.id));
+// remote control of a linked TV: what was asked and how it went, a new request, and the last picture of the screen
+route('GET', '/api/menu-screens/screens/:id/remote', IGR, ({ db, user, params }) => MSR.remote(db, user, params.id));
+route('POST', '/api/menu-screens/screens/:id/commands', IGR, ({ db, user, params, body }) => MSR.ask(db, user, params.id, body));
+route('GET', '/api/menu-screens/screens/:id/shot', IGR, ({ db, user, params }) => MSR.shot(db, user, params.id));
 route('GET', '/api/screen/feed', [ADM, MKT, 'SCREEN'], ({ db, user, query }) => MS.feed(db, user, query));
 route('GET', '/api/screen/media/:key/:n', [ADM, MKT, 'SCREEN'], ({ db, user, params }) => MS.getPart(db, user, params.key, params.n));
 // A TV that runs the ERP app (src/mstv.js). It is not signed in as a person: it shows a code, marketing links it, and from
@@ -1217,6 +1222,8 @@ route('GET', '/api/tv/beat', null, ({ db, token, query }) => TV.beat(db, token, 
 route('GET', '/api/tv/feed', null, ({ db, token, query }) => TV.feed(db, token, query));
 route('GET', '/api/tv/links', null, ({ db, token, query }) => TV.links(db, token, query));
 route('GET', '/api/tv/media/:key/:n', null, ({ db, token, params }) => TV.mediaPart(db, token, params.key, params.n));
+// the TV says how a request went; a picture of its screen comes with it
+route('POST', '/api/tv/commands/:id', null, ({ db, token, params, body }) => MSR.report(db, token, params.id, body), { maxBody: 1.2e6 });
 
 // ───── Call Centre: who is calling, orders taken on the phone, missed calls to ring back (src/calls.js) ─────
 const CALLR = [CALLS.AGENT, ADM];

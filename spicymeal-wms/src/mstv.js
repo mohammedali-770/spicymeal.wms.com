@@ -8,11 +8,13 @@
 // holds only its version: the TV reads the version every minute straight from the storage, so the ERP is not called
 // every minute by every TV. The pictures and videos are downloaded straight from the storage too, through links
 // that work for a few hours (links). Without a file storage the TV reads everything from the ERP.
+// What marketing asks a TV to do (src/msremote.js) travels the same way: the version file also carries a number that
+// moves with every request, and the TV that sees it move reports at once and is handed the request.
 const crypto = require('node:crypto');
 const S = require('./services');
 const { AppError, bad, audit, now } = S;
 const { newToken, hashToken } = require('./crypto');
-const { readFile } = require('./filestore');
+const { readFile, removeFile } = require('./filestore');
 const MS = require('./menuscreens');
 const MSS = require('./msstore');
 const { PROBLEMS } = require('./mswatch');
@@ -25,10 +27,14 @@ const FEED_LINK_SECONDS = 30 * 86400; // the TV's links to its two feed files; r
 const MEDIA_LINK_SECONDS = 6 * 3600;  // download links for pictures and videos; asked for again when they ran out
 const STARTS_PER_HOUR = 120;     // codes one network (a branch with several TVs) may ask for in an hour
 const MAX_KEYS = 60;
+const PICKUP_MINUTES = 30;       // a request the TV did not pick up in this time is given up
+const ANSWER_MINUTES = 10;       // and one it picked up but never answered
 
 const short = (v, max) => { const t = String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max); return t || null; };
 const feedFile = (key) => `feeds/${key}.json`;
 const versionFile = (key) => `feeds/${key}.v`;
+// what the version file holds: the content's version, then the number of the last request to this TV
+const versionText = (version, s) => `${version} ${Number(s.cmd_seq) || 0}`;
 const unlinked = () => new AppError(401, 'This TV is not linked to a screen. Link it again from Menu Screens.', { code: 'UNLINKED' });
 const tvOf = (d) => ({ model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, last_seen_at: d.last_seen_at });
 
@@ -85,9 +91,11 @@ async function linkTv(db, user, screenId, body = {}, store = MSS.fromEnv()) {
     db.prepare("UPDATE ms_devices SET status='UNLINKED', token_hash=NULL, poll_hash=NULL WHERE screen_id=? AND status='LINKED'").run(s.id);
     db.prepare("UPDATE ms_devices SET status='LINKED', screen_id=?, code_hash=NULL, code_expires_at=NULL, linked_by=?, linked_at=? WHERE id=?").run(s.id, user.id, now(), d.id);
     db.prepare('UPDATE ms_screens SET feed_key=?, feed_hash=NULL, feed_dirty=feed_dirty+1, last_seen_at=NULL, last_playing=NULL WHERE id=?').run(key, s.id);
+    endCommands(db, s.id);
     audit(db, user, 'MS_TV_LINK', 'ms_screens', s.id, `TV${d.model ? ` (${d.model})` : ''} linked to menu screen ${s.slot} of ${s.branch_name}`);
   });
   await dropFeed(store, s.feed_key);
+  await dropShot(db, store, s);
   await publishFeeds(db, store).catch((e) => console.error('Menu screens feed files failed:', e.message));
   return { ok: true, tv: tvOf(db.prepare('SELECT * FROM ms_devices WHERE id=?').get(d.id)) };
 }
@@ -102,10 +110,25 @@ async function unlinkTv(db, user, screenId, store = MSS.fromEnv()) {
     db.prepare("UPDATE ms_devices SET status='UNLINKED', token_hash=NULL, poll_hash=NULL WHERE id=?").run(d.id);
     // the screen has no TV any more: it is not "offline", and nobody is alerted about it
     db.prepare('UPDATE ms_screens SET feed_key=NULL, feed_hash=NULL, last_seen_at=NULL, last_playing=NULL, offline_alert_at=NULL WHERE id=?').run(s.id);
+    endCommands(db, s.id);
     audit(db, user, 'MS_TV_UNLINK', 'ms_screens', s.id, `TV${d.model ? ` (${d.model})` : ''} unlinked from menu screen ${s.slot} of ${s.branch_name}`);
   });
   await dropFeed(store, s.feed_key);
+  await dropShot(db, store, s);
   return { ok: true };
+}
+
+// the TV is gone from this screen: what it was asked and did not do yet will not be done
+function endCommands(db, screenId) {
+  db.prepare("UPDATE ms_commands SET status='FAILED', note='UNLINKED', done_at=? WHERE screen_id=? AND status IN ('WAITING','SENT')").run(now(), screenId);
+}
+/** Removes the screen's kept picture (a new one arrived, or its TV is gone). A file that cannot be removed now is only left behind. */
+async function dropShot(db, store, s) {
+  if (!s.shot_name) return;
+  db.prepare('UPDATE ms_screens SET shot_name=NULL, shot_store=NULL, shot_at=NULL WHERE id=? AND shot_name=?').run(s.id, s.shot_name);
+  try {
+    if (s.shot_store === 'STORAGE') { if (store) await store.remove([`shots/${s.shot_name}`]); } else removeFile(db, s.shot_name);
+  } catch (e) { console.error('Menu screens picture was not removed:', e.message); }
 }
 
 // the feed files of a link that ended: its addresses stop working at once (a storage that is away is not a reason to fail)
@@ -128,17 +151,19 @@ async function publishFeeds(db, store = MSS.fromEnv()) {
 }
 async function publishOne(db, store, s) {
   const f = MS.feedBody(db, s);
-  if (f.version !== s.feed_hash) {
+  const text = versionText(f.version, s);
+  if (text !== s.feed_hash) {
     // the feed first, its version last: a TV that sees the new version always finds the feed that goes with it
-    await store.put(feedFile(s.feed_key), Buffer.from(JSON.stringify(f)), 'application/json', { fresh: true });
-    await store.put(versionFile(s.feed_key), Buffer.from(f.version), 'text/plain', { fresh: true });
+    // (a request to the TV moves only the number in the version file: the feed itself is not written again)
+    if (f.version !== String(s.feed_hash || '').split(' ')[0]) await store.put(feedFile(s.feed_key), Buffer.from(JSON.stringify(f)), 'application/json', { fresh: true });
+    await store.put(versionFile(s.feed_key), Buffer.from(text), 'text/plain', { fresh: true });
     // the link ended, or another TV took the screen, while the files were going up: nothing may stay at the old address
     if (db.prepare('SELECT feed_key FROM ms_screens WHERE id=?').get(s.id)?.feed_key !== s.feed_key) { await dropFeed(store, s.feed_key); return false; }
   }
   // only when nothing changed meanwhile: a change made during the upload keeps the screen marked, and the next pass writes it
-  db.prepare('UPDATE ms_screens SET feed_hash=? WHERE id=? AND feed_key=?').run(f.version, s.id, s.feed_key);
+  db.prepare('UPDATE ms_screens SET feed_hash=? WHERE id=? AND feed_key=?').run(text, s.id, s.feed_key);
   db.prepare('UPDATE ms_screens SET feed_dirty=0 WHERE id=? AND feed_key=? AND feed_dirty=?').run(s.id, s.feed_key, s.feed_dirty);
-  return f.version !== s.feed_hash;
+  return text !== s.feed_hash;
 }
 
 // ───────────────────────── the linked TV ─────────────────────────
@@ -175,6 +200,22 @@ function inSync(db, d, query, version) {
   if (short(query.version, 32) === version) db.prepare('UPDATE ms_devices SET synced_at=? WHERE id=?').run(now(), d.id);
 }
 const off = () => new AppError(403, 'This screen is switched off', { code: 'OFF' });
+
+// Requests nobody picked up or answered in time are closed, so the list in "TV details" never says "waiting" for ever.
+function settleCommands(db, screenId, t = Date.now()) {
+  const at = now();
+  db.prepare("UPDATE ms_commands SET status='FAILED', note='NOT_PICKED_UP', done_at=? WHERE screen_id=? AND status='WAITING' AND created_at < ?").run(at, screenId, new Date(t - PICKUP_MINUTES * 60e3).toISOString());
+  db.prepare("UPDATE ms_commands SET status='FAILED', note='NO_ANSWER', done_at=? WHERE screen_id=? AND status='SENT' AND sent_at < ?").run(at, screenId, new Date(t - ANSWER_MINUTES * 60e3).toISOString());
+}
+// What this TV is asked to do now. Each request is handed over once; the TV answers it at /api/tv/commands/:id.
+function takeCommands(db, d, s) {
+  if (!db.prepare("SELECT 1 FROM ms_commands WHERE screen_id=? AND status IN ('WAITING','SENT') LIMIT 1").get(s.id)) return [];
+  settleCommands(db, s.id);
+  const rows = db.prepare("SELECT id, kind FROM ms_commands WHERE screen_id=? AND device_id=? AND status='WAITING' ORDER BY id LIMIT 5").all(s.id, d.id);
+  const at = now();
+  return rows.filter((c) => db.prepare("UPDATE ms_commands SET status='SENT', sent_at=? WHERE id=? AND status='WAITING'").run(at, c.id).changes)
+    .map((c) => ({ id: Number(c.id), kind: c.kind }));
+}
 const timing = { poll_seconds: POLL_SECONDS, beat_seconds: BEAT_SECONDS };
 
 /** The TV's report, every five minutes: it is marked as seen and learns the version it should have and where its feed files are. */
@@ -184,11 +225,12 @@ async function beat(db, tokenHash, query = {}, store = MSS.fromEnv()) {
   if (!s.active) throw off();
   const f = MS.feedBody(db, s);
   inSync(db, d, query, f.version);
-  const out = { screen: f.screen, version: f.version, ...timing, feed_url: null, version_url: null, server_time: new Date().toISOString() };
+  const out = { screen: f.screen, version: f.version, ...timing, feed_url: null, version_url: null, server_time: new Date().toISOString(),
+    cmd_seq: Number(s.cmd_seq) || 0, commands: takeCommands(db, d, s) };
   if (store && s.feed_key) {
     try {
       let links = await store.sign([feedFile(s.feed_key), versionFile(s.feed_key)], FEED_LINK_SECONDS);
-      if (!links[feedFile(s.feed_key)] || !links[versionFile(s.feed_key)] || s.feed_hash !== f.version) {
+      if (!links[feedFile(s.feed_key)] || !links[versionFile(s.feed_key)] || s.feed_hash !== versionText(f.version, s)) {
         await publishOne(db, store, { ...s, feed_hash: null });
         links = await store.sign([feedFile(s.feed_key), versionFile(s.feed_key)], FEED_LINK_SECONDS);
       }
@@ -206,7 +248,7 @@ function feed(db, tokenHash, query = {}) {
   if (!s.active) throw off();
   const f = MS.feedBody(db, s);
   inSync(db, d, query, f.version);
-  return { ...f, ...timing, server_time: new Date().toISOString() };
+  return { ...f, ...timing, server_time: new Date().toISOString(), cmd_seq: Number(s.cmd_seq) || 0, commands: takeCommands(db, d, s) };
 }
 
 // the files this screen plays, by their key
@@ -258,5 +300,5 @@ async function mediaPart(db, tokenHash, key, partNo, store = MSS.fromEnv()) {
   return { ...f, mime, keep: true };
 }
 
-module.exports = { pairStart, pairCheck, linkTv, unlinkTv, publishFeeds, beat, feed, links, mediaPart,
-  CODE_MINUTES, POLL_SECONDS, BEAT_SECONDS, feedFile, versionFile };
+module.exports = { pairStart, pairCheck, linkTv, unlinkTv, publishFeeds, beat, feed, links, mediaPart, deviceOf, dropShot, settleCommands,
+  CODE_MINUTES, POLL_SECONDS, BEAT_SECONDS, PICKUP_MINUTES, ANSWER_MINUTES, feedFile, versionFile, versionText };

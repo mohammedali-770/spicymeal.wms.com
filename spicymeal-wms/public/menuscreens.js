@@ -43,8 +43,51 @@ function msStatus(s) {
 }
 const msRoom = (mb) => (mb == null ? '—' : mb >= 1024 ? `${(mb / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })} GB` : `${n0(mb)} MB`);
 
-// What a linked TV last said about itself, to look at only.
-function msTvDetails(s) {
+// What marketing can ask a linked TV to do, and how a request went (src/msremote.js).
+const MS_CMD = { SYNC: 'Read the content again', SHOT: 'Take a picture of the screen', RESTART: 'Start the player again', CLEAR: 'Clear the files on the TV' };
+const MS_CMD_WHY = { NOT_PICKED_UP: 'The TV did not pick it up in half an hour', NO_ANSWER: 'The TV did not answer', UNLINKED: 'The TV was unlinked',
+  NOT_SUPPORTED: 'This TV cannot do it', BAD_PICTURE: 'The picture did not arrive whole', ERROR: 'It failed on the TV' };
+const MS_CMD_SURE = {
+  RESTART: 'The TV stops playing for a moment and starts again, as if the app had just been opened. Use it when a screen is stuck.',
+  CLEAR: 'The TV deletes its pictures and videos and downloads all of them again. The screen is empty until they have arrived, which can take several minutes on a slow line.',
+};
+function msCmdStatus(c) {
+  if (c.status === 'DONE') return '<span class="badge b-RECEIVED">Done</span>';
+  if (c.status === 'FAILED') return `<span class="badge b-REJECTED">Failed</span><div class="muted">${MS_CMD_WHY[c.note] || MS_CMD_WHY.ERROR}</div>`;
+  if (c.status === 'SENT') return '<span class="badge b-SUBMITTED">The TV is doing it</span>';
+  return '<span class="badge b-DRAFT">Waiting for the TV</span>';
+}
+// the remote control part of "TV details": the buttons, what was asked lately, and the last picture of the screen
+function msRemote(s, form, first) {
+  const box = $('#ms-remote', form), time = (v) => (v ? `<span data-noi18n>${fmtTime(v)}</span>` : '—');
+  let timer = null;
+  const draw = (r) => {
+    const open = r.commands.some((c) => c.status === 'WAITING' || c.status === 'SENT');
+    box.innerHTML = `${r.shot_at ? `<div><div style="aspect-ratio:16/9;max-width:480px;background:#111;display:grid;place-items:center">
+        <img src="/api/menu-screens/screens/${s.id}/shot?v=${encodeURIComponent(r.shot_at)}" alt="${say('Picture of the screen', 'صورة الشاشة')}" style="width:100%;height:100%;object-fit:contain"></div>
+        <div class="muted"><span>Picture taken</span> ${time(r.shot_at)}</div></div>` : ''}
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>When</th><th>By</th><th>Result</th></tr></thead><tbody>
+      ${r.commands.map((c) => `<tr><td>${MS_CMD[c.kind] || esc(c.kind)}</td><td>${time(c.created_at)}</td><td data-noi18n>${esc(c.by_name || '—')}</td><td>${msCmdStatus(c)}</td></tr>`).join('')
+        || '<tr><td colspan="4" class="empty">Nothing was asked of this TV yet</td></tr>'}</tbody></table></div>`;
+    // while a request is open, look again every few seconds, as long as this dialog is open
+    clearTimeout(timer);
+    if (open) timer = setTimeout(() => { if (form.isConnected) load(); }, 6000);
+  };
+  const load = () => GET(`/api/menu-screens/screens/${s.id}/remote`).then((r) => { if (form.isConnected) draw(r); }).catch(() => {});
+  $$('[data-cmd]', form).forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const kind = b.dataset.cmd;
+    if (MS_CMD_SURE[kind] && !await modal({ title: MS_CMD[kind], body: `<p>${MS_CMD_SURE[kind]}</p>`, ok: MS_CMD[kind] })) return;
+    const r = await api('POST', `/api/menu-screens/screens/${s.id}/commands`, { kind });
+    toast(r.again ? 'This was already asked. The TV has not done it yet.' : 'Asked. The TV does it within a minute or two.');
+    await load();
+  })));
+  draw(first);
+}
+
+// What a linked TV last said about itself, and the remote control.
+async function msTvDetails(s) {
+  // read first, as msTimes does: a failure is told before any dialog opens
+  const remote = await GET(`/api/menu-screens/screens/${s.id}/remote`);
   const d = s.tv, time = (v) => (v ? `<span data-noi18n>${fmtTime(v)}</span>` : '—'), plain = (v) => (v ? `<span data-noi18n>${esc(v)}</span>` : '—');
   const rows = [
     ['Status', msStatus({ ...s, last_seen_at: null })],
@@ -57,10 +100,16 @@ function msTvDetails(s) {
     ['TV', plain(d.model)], ['System', plain(d.os)], ['App', plain(d.app_version)],
     ['Linked on', `${time(d.linked_at)}${d.linked_by_name ? ` · <span data-noi18n>${esc(d.linked_by_name)}</span>` : ''}`],
   ];
-  return dialog({ title: 'TV details', ok: 'Close', cancel: null,
+  return dialog({ title: 'TV details', ok: 'Close', cancel: null, wide: true,
     body: `<div class="muted" style="margin-bottom:8px" data-noi18n>${esc(s.branch_name)} · ${s.slot}</div>
-      <div class="tbl-wrap"><table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table></div>
-      <div class="muted">The TV reports every five minutes. A TV that is switched off shows as offline.</div>` });
+      <div class="stack"><div><div class="tbl-wrap"><table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table></div>
+      <div class="muted">The TV reports every five minutes. A TV that is switched off shows as offline.</div></div>
+      <div><h4 style="margin:12px 0 4px">Remote control</h4><div class="stack">
+        ${s.active ? `<div class="row">${Object.keys(MS_CMD).map((k) => `<button type="button" class="btn" data-cmd="${k}">${MS_CMD[k]}</button>`).join('')}</div>
+        <div class="muted">The TV does what you ask within a minute or two. A TV that is switched off or has no internet does not get it, and the request is dropped after half an hour.</div>`
+    : '<div class="note">This screen is switched off. Switch it on to use the remote control.</div>'}
+        <div id="ms-remote" class="stack"></div></div></div></div>`,
+    onOpen: (form) => { msRemote(s, form, remote); } });
 }
 
 // A branch account: its own screens, to look at only. Marketing sets them up and chooses what they play.

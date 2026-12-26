@@ -6,8 +6,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { Animated, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { Note, T, Wordmark } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color as brand, company, font, radius, space, text, TAP } from '@/lib/theme';
@@ -30,6 +31,7 @@ const SAMPLE_LOOKS = ['brand', 'light', 'black'] as const; // three slides that 
 const RETRY_MS = 5000;     // after a drawing error the screen starts again by itself
 const MENU_HOLD_MS = 1500; // a long press on a tablet opens what the Back button opens on a TV
 const SURE_WAIT_MS = 1500; // a second press right after the first (a held OK button) does not unlink
+const SHOT_SIDE = 960;     // the longer side of the picture of the screen that marketing can ask for
 
 type Playing = Extract<TvView, { kind: 'playing' }>;
 
@@ -45,13 +47,29 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 
 export default function Tv() {
   const { t, lang, setLang } = useSession();
+  const size = useWindowDimensions();
+  const root = useRef<ComponentRef<typeof View>>(null);
+  const shape = useRef(size);
+  shape.current = size;
+  // "Start the player again", asked from Menu Screens: this screen's engine is put away and a new one starts
+  const [round, setRound] = useState(0);
   const engine = useMemo(() => new TvEngine({
     net: tvNet, files: tvFiles, store: tvStore,
     now: () => Date.now(),
     later: (fn, ms) => setTimeout(fn, ms),
     cancel: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
     info: { model: Device.modelName, os: [Device.osName, Device.osVersion].filter(Boolean).join(' ') || null, app_version: Constants.expoConfig?.version ?? null },
-  }), []);
+    // a picture of the screen, asked from Menu Screens: small, since it travels inside the TV's answer. A video is drawn on
+    // its own surface, which is asked for too; some TVs still give a black picture while a video plays.
+    shot: Platform.OS === 'web' ? undefined : () => {
+      const { width, height } = shape.current;
+      const k = SHOT_SIDE / Math.max(width, height, 1);
+      // view-shot's types predate React Native's element type, hence the cast
+      return captureRef(root as any, { format: 'jpg', quality: 0.6, result: 'base64', width: Math.round(width * k), height: Math.round(height * k), handleGLSurfaceViewOnAndroid: true });
+    },
+    restart: () => setRound((n) => n + 1),
+  // `round` is the reason for a new engine: "Start the player again" from Menu Screens
+  }), [round]);
   const view = useSyncExternalStore(engine.subscribe, engine.current, engine.current);
   useEffect(() => { void engine.start(); return () => engine.stop(); }, [engine]);
 
@@ -91,7 +109,7 @@ export default function Tv() {
   };
 
   return (
-    <View style={s.root}>
+    <View style={s.root} ref={root} collapsable={false}>
       <StatusBar hidden />
       {view.kind === 'pairing' ? (
         sample
@@ -99,7 +117,7 @@ export default function Tv() {
           : <Pairing view={view} t={t} lang={lang} onLang={() => setLang(lang === 'ar' ? 'en' : 'ar')} onSample={() => setSample(true)} onLeave={() => { void setTvMode(false); }} />
       ) : (
         <Pressable style={s.fill} onLongPress={() => setMenu(true)} delayLongPress={MENU_HOLD_MS} accessible={false} focusable={false}>
-          {view.kind === 'playing' ? <Stage view={view} engine={engine} /> : <Idle view={view} t={t} lang={lang} />}
+          {view.kind === 'playing' ? <Stage key={round} view={view} engine={engine} /> : <Idle view={view} t={t} lang={lang} />}
         </Pressable>
       )}
       {menu && linked ? (

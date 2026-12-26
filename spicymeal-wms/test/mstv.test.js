@@ -182,7 +182,7 @@ test('TV link with a file storage: the feed is a small file per screen, written 
   const key = db.prepare('SELECT feed_key FROM ms_screens WHERE id=?').get(sc.id).feed_key;
   assert.match(key, /^[0-9a-f]{32}$/);
   const file = () => JSON.parse(fake.objects.get(TV.feedFile(key)).toString());
-  const version = () => fake.objects.get(TV.versionFile(key)).toString();
+  const version = () => fake.objects.get(TV.versionFile(key)).toString().split(' ')[0]; // the content's version; the number after it moves with requests to the TV (test/msremote.test.js)
   assert.equal(file().version, version());
   assert.equal(file().playlist_id, pl.id);
   assert.equal(fake.cache.get(TV.feedFile(key)), 'no-cache', 'a feed file is never served from an old copy');

@@ -675,6 +675,19 @@ Marketing → Menu Screens.
   administrators (several screens in one notification) and the branch accounts of the screen's own branch. Each outage
   is told once; the next alert comes only after the screen was back. A screen that is switched off, never used, or
   whose TV was unlinked is not alerted. A TV that staff switch off looks the same as one that lost its internet.
+- **Remote control of a TV** (`src/msremote.js`, table `ms_commands`). **Details** on a linked screen's row has four
+  buttons for marketing and the administrators: **Read the content again** (the TV checks its files and fetches what is
+  missing), **Take a picture of the screen**, **Start the player again** and **Clear the files on the TV** (it deletes
+  and downloads everything again; the last two ask first). A request waits for the TV: the number beside the version
+  in the screen's small version file moves, the TV reads that file every minute and then reports at once, so a request
+  is usually carried out within a minute or two, with no extra calls to the server while nothing is asked. The table
+  under the buttons shows the last eight requests, who asked and how each ended. A request the TV did not pick up in
+  30 minutes, or did not answer in 10, ends as failed; the same request is not queued twice, and unlinking the TV ends
+  the open ones. One picture is kept per screen (the newest, at most 600 KB, in the file storage with the media) and
+  goes when the TV is unlinked. A picture shows what the app draws; some TVs give a black picture while a video plays.
+  "Start the player again" starts the player inside the app, not the TV. A screen that is switched off takes no
+  requests. Routes: `GET /api/menu-screens/screens/:id/remote`, `POST …/commands`, `GET …/shot`, and the TV's answer
+  `POST /api/tv/commands/:id`.
 - **A branch's own screens.** A branch account has **Menu Screens** too, to look at only: its own screens, what each
   plays now and how it is doing, with what to check when one is offline. It sees no logins and can change nothing.
 - **On a TV without the app** (`/screen.html`). Open the ERP website on the TV's browser (or an Android TV box), sign in with the screen's

@@ -2752,6 +2752,21 @@ CREATE INDEX IF NOT EXISTS ix_ms_devices_code ON ms_devices(code_hash);
 CREATE INDEX IF NOT EXISTS ix_ms_devices_poll ON ms_devices(poll_hash);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ms_devices_token ON ms_devices(token_hash);
 CREATE INDEX IF NOT EXISTS ix_ms_devices_screen ON ms_devices(screen_id, status);
+-- What marketing asked a linked TV to do from "TV details" (src/msremote.js): read its content again, start the player
+-- again, clear its kept files, or send a picture of the screen. The TV picks it up, does it, and says how it went.
+CREATE TABLE IF NOT EXISTS ms_commands (
+  id INTEGER PRIMARY KEY,
+  screen_id INTEGER NOT NULL REFERENCES ms_screens(id),
+  device_id INTEGER NOT NULL REFERENCES ms_devices(id),
+  kind TEXT NOT NULL CHECK (kind IN ('SYNC','RESTART','CLEAR','SHOT')),
+  status TEXT NOT NULL DEFAULT 'WAITING' CHECK (status IN ('WAITING','SENT','DONE','FAILED')),
+  note TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  sent_at TEXT,
+  done_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ms_commands_screen ON ms_commands(screen_id, id);
 -- Branch checklists (opening, closing, cleaning, food safety): the office writes the lists, each branch fills its
 -- lists once per business day (a day ends at 04:00 Riyadh). A line is a tick, or a number that must stay in a range
 -- (a fridge temperature); a line can ask for a photo. A line answered "Problem" can open a maintenance request.
@@ -3051,7 +3066,8 @@ const LATE_COLUMNS = {
   // menu screens with a linked TV: the name of the screen's content file in the file storage (new at every link, so an
   // unlinked TV's address stops working), the version last written there, and a counter that moves with every change
   // offline_alert_at: when the offline alert of this outage went out (empty again once the screen is back), so it goes out once
-  ms_screens: ['feed_key TEXT', 'feed_hash TEXT', 'feed_dirty INTEGER NOT NULL DEFAULT 1', 'offline_alert_at TEXT'],
+  ms_screens: ['feed_key TEXT', 'feed_hash TEXT', 'feed_dirty INTEGER NOT NULL DEFAULT 1', 'offline_alert_at TEXT',
+    'cmd_seq INTEGER NOT NULL DEFAULT 0', 'shot_name TEXT', 'shot_store TEXT', 'shot_at TEXT'],
   // what a linked TV says about itself with each report (src/mstv.js): free room in MB, how many files of its content are on
   // the TV, the last thing that went wrong with a file (a word the screens translate) and since when, since when the app is
   // running, and when it last reported the version it should have
