@@ -1601,6 +1601,6 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
-- A full tax invoice for a sale at the till to a company, or of SAR 1,000 and more (ZATCA). The real ZATCA system is switched
+- A full tax invoice at the till for a company (ZATCA wants one from SAR 1,000 before VAT). The real ZATCA system is switched
   on by the owner (`ZATCA_LIVE=1`).
 - Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).
