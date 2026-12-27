@@ -134,6 +134,20 @@ test('tills and licences: missing and broken invoices, sales with none, a refuse
   assert.deepEqual(words, [`1 e-invoice from till A at ${b1.branch_name} does not match the invoice before or was changed on the way`, `1 e-invoice signed by till A at ${b1.branch_name} never arrived`, `1 sale at till A of ${b1.branch_name} has no e-invoice`]);
 });
 
+test('tills and licences: a lost invoice is found again after the tills go back to a ZATCA environment they used before', () => {
+  const c = setup(), { db, b1 } = c, a = c.till(b1, 'A', { seen: ago(HOUR) }), Z = require('../src/poszatca');
+  const signed = (env) => db.prepare('UPDATE pos_invoices SET env=? WHERE id=?').run(env, c.invoice(a, b1, 'REPORTED', ago(DAY)));
+  const lost = () => Z.missing(db).map((m) => [m.terminal_id, m.n]);
+  signed('sandbox'); signed('simulation'); signed('sandbox'); // counters 1, 2 and 3
+  assert.deepEqual(lost(), [], 'the one signed for the other environment is not a gap');
+  c.skip(a); signed('sandbox'); // 4 never arrived, 5 did
+  assert.deepEqual(lost(), [[a, 1]]);
+  signed('simulation'); // 6: the tills moved on, and sandbox starts again after it
+  assert.deepEqual(lost(), []);
+  c.skip(a); c.skip(a); signed('sandbox');
+  assert.deepEqual(lost(), [[a, 2]]);
+});
+
 test('tills and licences: the licence list warns at 30 days, is urgent at 7, and only the administrator changes it', () => {
   const { db } = setup();
   const admin = who(db, 'ADMIN'), cfo = who(db, 'CFO'), at = { nowMs: NOW };
