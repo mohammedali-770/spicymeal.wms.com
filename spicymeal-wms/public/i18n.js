@@ -1107,6 +1107,7 @@ const AR = {
   'How the credit note will look': 'كيف سيبدو الإشعار الدائن',
   'Send to ZATCA’s test system': 'أرسل إلى نظام هيئة الزكاة التجريبي',
   'Sent to ZATCA’s test system': 'أُرسلت إلى نظام هيئة الزكاة التجريبي',
+  'This customer has our own VAT number. ZATCA takes no invoice from a company to itself.': 'رقم هذا العميل الضريبي هو رقمنا نحن. لا تقبل هيئة الزكاة فاتورة من شركة إلى نفسها.',
   'Make this credit note in the other e-invoicing system, and type its number here': 'أصدر هذا الإشعار الدائن في نظام الفوترة الآخر واكتب رقمه هنا',
   'Waiting for ZATCA’s test system': 'بانتظار نظام هيئة الزكاة التجريبي',
   'Waiting for ZATCA. Give the invoice to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.': 'بانتظار هيئة الزكاة. لا تسلّم الفاتورة للعميل إلا بعد أن تقبلها الهيئة. يواصل النظام المحاولة تلقائيًا.',

@@ -38,6 +38,8 @@ function mode(db) {
 }
 const sellerOf = (s) => ({ name: s.name, vatNumber: s.vat_number, idType: /^7\d{9}$/.test(s.crn) ? '700' : 'CRN', idNo: s.crn, street: s.street, building: s.building, district: s.district, city: s.city, postalCode: s.postal_code });
 
+/** The buyer on the three test documents of a link: the one of ZATCA's own samples (a seller may not invoice itself). */
+const CHECK_BUYER = { vatNumber: '399999999800003', idType: 'CRN', idNo: '1010010001', name: 'شركة للفحص Check company' };
 /** Links the ERP to ZATCA: a new key and request, the portal's one-time code, ZATCA's three test documents, the certificate. */
 async function link(db, user, body = {}) {
   const s = PZ.settings(db), otp = String(body.otp || '').trim();
@@ -52,7 +54,7 @@ async function link(db, user, body = {}) {
   let pih = X.FIRST_PIH, icv = 0;
   for (const kind of ['INVOICE', 'CREDIT', 'DEBIT']) {
     const uuid = crypto.randomUUID(), at = now();
-    const d = X.writeInvoice({ kind, number: `CHECK-${++icv}`, uuid, icv, pih, issuedAt: at, supplyDate: today(), seller, buyer: seller, lines: [{ name: 'صنف للفحص Check item', qty: 1, price_h: 10000, net_h: 10000, vat_h: 1500 }], creditFor: 'CHECK-1', reason: 'فحص الربط check' }, { key, cert });
+    const d = X.writeInvoice({ kind, number: `CHECK-${++icv}`, uuid, icv, pih, issuedAt: at, supplyDate: today(), seller, buyer: { ...seller, ...CHECK_BUYER }, lines: [{ name: 'صنف للفحص Check item', qty: 1, price_h: 10000, net_h: 10000, vat_h: 1500 }], creditFor: 'CHECK-1', reason: 'فحص الربط check' }, { key, cert });
     pih = d.hash;
     const r = await PZ._call(s.env, '/compliance/invoices', { auth, body: { invoiceHash: d.hash, uuid, invoice: Buffer.from(d.xml).toString('base64') } });
     if (![200, 202].includes(r.status)) throw new AppError(400, `ZATCA did not accept the test invoice: ${said(r)}`);
@@ -133,6 +135,7 @@ function checkNew(db, customer, lines, date) {
   if (mode(db) !== 'real') return;
   const miss = missingOf(customer);
   if (miss) throw bad(needs(miss));
+  if (customer.vat_number === PZ.settings(db).vat_number) throw bad('This customer has our own VAT number. ZATCA takes no invoice from a company to itself.');
   if (!only15(lines)) throw bad('Every line of a tax invoice sent from here has 15% VAT');
   if (date > today()) throw bad('The date cannot be in the future');
 }
@@ -239,7 +242,7 @@ function taxHtml(d) {
     + (p.vatNumber ? `<div>${T('الرقم الضريبي', 'VAT number')} <bdi>${e(p.vatNumber)}</bdi></div>` : '') + (p.idNo ? `<div>${p.idType === 'CRN' ? T('السجل التجاري', 'CR number') : T('رقم الهوية', 'ID number')} <bdi>${e(p.idNo)}</bdi></div>` : '') + '</div>';
   const dmy = (v) => v && v.split('-').reverse().join('/');
   const fact = (label, v) => (v ? `<div>${label} <b><bdi>${e(v)}</bdi></b></div>` : ''), sum = (label, v, cls = '') => `<tr class="${cls}"><td colspan="6">${label}</td><td class="n">${v}</td></tr>`;
-  return `<div class="taxinv" dir="rtl"><style>.taxinv{font-size:13px;line-height:1.5;color:#222;background:#fff;padding:16px;overflow-x:auto}.taxinv h1{font-size:19px;margin:0 0 4px;color:#222}.taxinv .en{color:#666;font-size:11px}.taxinv .k{color:#666;margin-bottom:2px}.taxinv .top{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:14px}.taxinv .top>div{flex:1 1 220px}.taxinv .top .qr{flex:0 0 130px}.taxinv .qr svg{width:130px;height:130px;display:block}.taxinv table{width:100%;border-collapse:collapse}.taxinv td,.taxinv th{padding:6px;border-bottom:1px solid #ddd;text-align:start;vertical-align:top;color:#222;font-size:13px}.taxinv th .en{display:block;font-weight:400}.taxinv .n{text-align:end;white-space:nowrap}.taxinv th.n{white-space:normal}@media print{.taxinv{overflow:visible}}.taxinv .sum td{border:0;text-align:end}.taxinv .tot td{font-weight:700;border-top:1px solid #222}.taxinv td .l{display:none}@media screen and (max-width:560px){.taxinv table,.taxinv tbody,.taxinv tr{display:block}.taxinv thead{display:none}.taxinv tr{padding:6px 0;border-bottom:1px solid #ddd}.taxinv td{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border:0}.taxinv td .l{display:inline}.taxinv td.d{font-weight:600}.taxinv .sum tr{display:flex;justify-content:space-between;gap:12px;border:0}.taxinv .sum tr.tot{border-top:1px solid #222}}.taxinv .testonly{border:1px dashed #b00;color:#b00;padding:6px 10px;margin-bottom:12px;font-weight:600}</style>`
+  return `<div class="taxinv" dir="rtl"><style>.taxinv{font-size:13px;line-height:1.5;color:#222;background:#fff;padding:16px;overflow-x:auto}.taxinv h1{font-size:19px;margin:0 0 4px;color:#222}.taxinv .en{color:#666;font-size:11px}.taxinv .k{color:#666;margin-bottom:2px}.taxinv .top{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:14px}.taxinv .top>div{flex:1 1 220px}.taxinv .top .qr{flex:0 0 130px}.taxinv .qr svg{width:130px;height:130px;display:block}.taxinv table{width:100%;border-collapse:collapse}.taxinv td,.taxinv th{padding:6px;border-bottom:1px solid #ddd;text-align:start;vertical-align:top;color:#222;font-size:13px}.taxinv th .en{display:block;font-weight:400}.taxinv .n{text-align:end;white-space:nowrap}.taxinv th.n{white-space:normal}@media print{.taxinv{overflow:visible}}.taxinv .sum td{border:0;text-align:end}.taxinv .tot td{font-weight:700;border-top:1px solid #222}.taxinv td .l{display:none}@media screen and (max-width:560px){.taxinv table,.taxinv tbody,.taxinv tr{display:block}.taxinv thead{display:none}.taxinv tr{padding:6px 0;border-bottom:1px solid #ddd}.taxinv td{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border:0}.taxinv td .l{display:inline}.taxinv td.d{font-weight:600}.taxinv .sum tr{display:flex;justify-content:space-between;gap:12px;border:0}.taxinv .sum td{display:block}.taxinv .sum .tot td{border:0}.taxinv .sum tr.tot{border-top:1px solid #222}}.taxinv .testonly{border:1px dashed #b00;color:#b00;padding:6px 10px;margin-bottom:12px;font-weight:600}</style>`
     + (d.env === 'production' ? '' : `<div class="testonly">${T('للتجربة فقط: ليست فاتورة ضريبية', 'Test only: not a tax invoice')}</div>`)
     + `<div class="top"><div><h1>${d.kind === 'CREDIT' ? T('إشعار دائن', 'Credit note') : T('فاتورة ضريبية', 'Tax invoice')}</h1>${fact(T('الرقم', 'Number'), d.number)}${fact(T('تاريخ الإصدار', 'Issue date'), `${dmy(at.date)} ${at.time.slice(0, 5)}`)}${fact(T('تاريخ التوريد', 'Supply date'), dmy(x.supplyDate))}${fact(T('تاريخ الاستحقاق', 'Due date'), dmy(x.dueDate))}${fact(T('عن الفاتورة', 'Against invoice'), x.creditFor)}${x.creditFor ? fact(T('السبب', 'Reason'), x.reason) : ''}</div><div class="qr">${q.createSvgTag({ cellSize: 2, margin: 0, scalable: true })}</div></div>`
     + `<div class="top">${who(T('البائع', 'Seller'), x.seller)}${who(T('المشتري', 'Customer'), x.buyer)}</div>`

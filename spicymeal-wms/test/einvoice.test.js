@@ -24,7 +24,9 @@ function fakeZatca() {
   global.fetch = async (url, init) => {
     const u = new URL(url), path = u.pathname.replace(/^\/e-invoicing\/[a-z-]+/, ''), call = { path, env: u.pathname.split('/')[2], headers: init.headers, body: JSON.parse(init.body) };
     calls.push(call);
-    const a = z.answer?.(call) || (path === '/compliance' || path === '/production/csids' ? { status: 200, data: { requestID: 12, binarySecurityToken: b64(CERT), secret: 'TESTsecret' } }
+    // as the real one: a seller may not invoice itself
+    const vats = call.body.invoice ? [...xmlOf(call).matchAll(/<cbc:CompanyID>(\d{15})</g)].map((m) => m[1]) : [];
+    const a = z.answer?.(call) || (vats.length > 1 && vats[0] === vats[1] ? REFUSED : null) || (path === '/compliance' || path === '/production/csids' ? { status: 200, data: { requestID: 12, binarySecurityToken: b64(CERT), secret: 'TESTsecret' } }
       : path === '/compliance/invoices' ? { status: 200, data: { validationResults: { status: 'PASS' } } }
         : { status: 200, data: { clearanceStatus: 'CLEARED', clearedInvoice: b64(xmlOf(call).replace(/(<cbc:ID>QR<\/cbc:ID>[\s\S]*?<cbc:EmbeddedDocumentBinaryObject[^>]*>)[^<]*/, `$1${b64('TEST stamped by ZATCA')}`)), validationResults: { status: 'PASS' } } });
     if (a instanceof Error) throw a;
@@ -107,6 +109,8 @@ test('company invoices: what ZATCA would refuse is said before the invoice is sa
   const { db, acc, sell } = await setup(t);
   assert.throws(() => sell({ lines: [{ description: 'x', quantity: 1, unit_price: '10', vat_rate: '0' }] }), /15% VAT/);
   assert.throws(() => sell({ date: S.addDays(S.today(), 1) }), /future/);
+  const self = AR.saveCustomer(db, acc, null, { ...BUYER, name: 'TEST ourselves', vat_number: TAX.vat_number });
+  assert.throws(() => sell({ customer_id: self.id }), /our own VAT number/);
   const bare = AR.saveCustomer(db, acc, null, { name: 'TEST bare', vat_number: '311111111100004' });
   assert.throws(() => sell({ customer_id: bare.id }), /Arabic name, a VAT number that starts and ends with 3, street, building number, district, city, postal code/);
   for (const [k, v, re] of [['building', '12', /4 digits/], ['postal_code', '1', /5 digits/], ['name_ar', 'Latin', /in Arabic/], ['id_type', 'XX', /from the list/], ['id_type', 'NAT', /both/]]) assert.throws(() => AR.saveCustomer(db, acc, bare.id, { ...BUYER, [k]: v }), re, k);

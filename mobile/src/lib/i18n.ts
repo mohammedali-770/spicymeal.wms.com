@@ -8885,6 +8885,7 @@ const AR: Record<string, string> = {
   'How the credit note will look': 'كيف سيبدو الإشعار الدائن',
   'Send to ZATCA’s test system': 'أرسل إلى نظام هيئة الزكاة التجريبي',
   'Sent to ZATCA’s test system': 'أُرسلت إلى نظام هيئة الزكاة التجريبي',
+  'This customer has our own VAT number. ZATCA takes no invoice from a company to itself.': 'رقم هذا العميل الضريبي هو رقمنا نحن. لا تقبل هيئة الزكاة فاتورة من شركة إلى نفسها.',
   'Make this credit note in the other e-invoicing system, and type its number here': 'أصدر هذا الإشعار الدائن في نظام الفوترة الآخر واكتب رقمه هنا',
   '15% VAT is added.': 'تُضاف ضريبة 15%.',
   'Waiting for ZATCA’s test system': 'بانتظار نظام هيئة الزكاة التجريبي',
