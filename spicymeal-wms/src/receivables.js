@@ -207,10 +207,11 @@ function createCredit(db, user, invId, body) {
     const lines = ret ? ret.lines : readLines(db, body.lines);
     EI().checkCredit(db, inv, lines, str(body.einvoice_no, 60));
     const subtotal = lines.reduce((s, l) => s + l.amount_h, 0);
-    let vat = vatTotal(lines);
-    // the last part of an invoice credited in parts: a few halalas of rounding are not left behind, nor asked back twice
-    const left = inv.creditable_h - subtotal - vat;
-    if (left && Math.abs(left) <= 5 && vat + left >= 0 && vat) vat += left;
+    // VAT on everything credited so far less what was credited before, so an invoice credited in parts adds up to it exactly: a few
+    // halalas of rounding are never left behind, nor asked back twice. The part that ends its amount before VAT takes the rest.
+    const before = db.prepare("SELECT lines, subtotal_h, vat_h FROM cust_invoices WHERE credit_of=? AND status='ISSUED'").all(inv.id), sum = (k) => before.reduce((n, c) => n + c[k], 0);
+    const last = subtotal === inv.subtotal_h - sum('subtotal_h') && lines.every((l) => l.vat_rate_bp);
+    const vat = Math.max(0, (last ? inv.vat_h : vatTotal([...before.flatMap((c) => JSON.parse(c.lines)), ...lines])) - sum('vat_h'));
     if (subtotal + vat > inv.creditable_h) throw conflict(`The credit note is more than what is left of ${inv.number} (SAR ${sar(inv.creditable_h)})`);
     const reason = str(body.reason, 300);
     if (!reason) throw bad('Say why the credit note is given');
