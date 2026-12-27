@@ -1083,12 +1083,13 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
     registered for VAT, from SAR 1,000 before VAT; a person always gets the till's simplified one. On such a sale the till
     asks who is buying, and the cashier can also press **Tax invoice for a company** on a smaller one. The company's VAT
     number finds its details when we know them; else they are typed once and checked. The iPad then signs nothing itself:
-    the ERP makes the full tax invoice in the chain of the invoices to companies, ZATCA accepts it, and the till prints it,
-    usually within seconds. The receipt says that it is not the tax invoice. With no signal the sale goes on, and the
+    the ERP makes the full tax invoice in the chain of the invoices to companies, ZATCA accepts it, usually
+    within seconds, and the cashier prints it at the till. The receipt says that it is not the tax invoice. With no signal the sale goes on, and the
     invoice is made once the signal is back. A void or refund makes the credit note the same way.
   - **Correcting it.** When ZATCA refuses one, or details are missing, the cashier (under Sales) or the office (the list
     **Tax invoices to companies from the tills** on this tab, website and phone) corrects the company's details and it goes
-    again with the same number. Those refused, or waiting over an hour, are in **Fix First**. It needs the invoices to
+    again with the same number. A credit note ZATCA refused is sent again from the office (**Send again**). Those refused, or
+    waiting over an hour, have their own line in **Fix First**. The receipt's window in Branch POS shows where each one is. It needs the invoices to
     companies to be linked to ZATCA on this tab; the office downloads each as XML there.
   - **Archive.** The signed XML of any period, for every branch (with the invoices to companies) or one, as ZIP files under
     ZATCA's file names.

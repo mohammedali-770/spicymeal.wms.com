@@ -72,7 +72,7 @@ function FullInvoice({ d, branch }: { d: TaxDoc; branch: string }) {
         </View>
       ))}
       <Rule heavy />
-      {d.allowance_h ? <Row left="Discount · الخصم" right={`-${amt(d.allowance_h)}`} size={22} /> : null}
+      {d.allowance_h ? <Row left={d.rounding_only ? 'Rounding · تقريب' : 'Discount · الخصم'} right={`-${amt(d.allowance_h)}`} size={22} /> : null}
       {d.charge_h ? <Row left="Rounding · تقريب" right={amt(d.charge_h)} size={22} /> : null}
       <Row left="Total without VAT · الإجمالي غير شامل الضريبة" right={amt(d.taxable_h)} size={22} />
       <Row left="VAT 15% · ضريبة القيمة المضافة" right={amt(d.vat_h)} size={22} />
@@ -134,8 +134,9 @@ export function SlipView({ slip }: { slip: Slip }) {
           {slip.tax || slip.company ? null : <Center size={20}>Test receipt — not a tax invoice</Center>}
           {slip.tax || slip.company ? null : <Center size={20}>إيصال تجريبي — ليس فاتورة ضريبية</Center>}
           {/* a sale to a company: its full tax invoice (or credit note) comes from the ERP and is printed apart */}
-          {slip.company ? <Center size={20}>{slip.refund || slip.voided ? 'Not a tax document. The credit note is separate.' : 'Not a tax invoice. Your tax invoice is separate.'}</Center> : null}
-          {slip.company ? <Center size={20}>{slip.refund || slip.voided ? 'ليس مستندًا ضريبيًا. الإشعار الدائن مستقل.' : 'ليس فاتورة ضريبية. فاتورتك الضريبية مستقلة.'}</Center> : null}
+          {slip.company && slip.ctx.seller?.env !== 'production' ? <Center size={20}>ZATCA test environment · بيئة اختبار هيئة الزكاة</Center> : null}
+          {slip.company ? <Center size={20}>{slip.voided ? 'Not a tax document. If a tax invoice was issued, its credit note is separate.' : slip.refund ? 'Not a tax document. The credit note is separate.' : 'Not a tax invoice. Your tax invoice is separate.'}</Center> : null}
+          {slip.company ? <Center size={20}>{slip.voided ? 'ليس مستندًا ضريبيًا. إذا صدرت فاتورة ضريبية فإشعارها الدائن مستقل.' : slip.refund ? 'ليس مستندًا ضريبيًا. الإشعار الدائن مستقل.' : 'ليس فاتورة ضريبية. فاتورتك الضريبية مستقلة.'}</Center> : null}
           <Center size={22}>Thank you · شكرًا لكم</Center>
         </>
       ) : null}

@@ -84,7 +84,7 @@ const party = (p) => '<cac:Party>'
   + (p.idNo ? `<cac:PartyIdentification><cbc:ID schemeID="${p.idType}">${esc(p.idNo)}</cbc:ID></cac:PartyIdentification>` : '')
   + `<cac:PostalAddress>${el('StreetName', p.street)}${el('BuildingNumber', p.building)}${el('CitySubdivisionName', p.district)}${el('CityName', p.city)}${el('PostalZone', p.postalCode)}<cac:Country><cbc:IdentificationCode>SA</cbc:IdentificationCode></cac:Country></cac:PostalAddress>`
   + `<cac:PartyTaxScheme>${el('CompanyID', p.vatNumber)}<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity>${el('RegistrationName', p.name)}</cac:PartyLegalEntity></cac:Party>`;
-const adjust = (charge, h) => (h ? `<cac:AllowanceCharge><cbc:ChargeIndicator>${charge}</cbc:ChargeIndicator>${charge ? '<cbc:AllowanceChargeReasonCode>ZZZ</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>تقريب rounding</cbc:AllowanceChargeReason>' : '<cbc:AllowanceChargeReason>خصم discount</cbc:AllowanceChargeReason>'}${amt('Amount', h)}${category('TaxCategory')}</cac:AllowanceCharge>` : '');
+const adjust = (charge, h, rounding) => (h ? `<cac:AllowanceCharge><cbc:ChargeIndicator>${charge}</cbc:ChargeIndicator>${charge ? '<cbc:AllowanceChargeReasonCode>ZZZ</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>تقريب rounding</cbc:AllowanceChargeReason>' : `<cbc:AllowanceChargeReason>${rounding ? 'تقريب rounding' : 'خصم discount'}</cbc:AllowanceChargeReason>`}${amt('Amount', h)}${category('TaxCategory')}</cac:AllowanceCharge>` : '');
 
 // The signed-properties text: ZATCA hashes the block exactly as it stands (these spaces), with the ds namespace repeated.
 const PROPS = (t, c) => `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
@@ -144,7 +144,7 @@ function writeInvoice(d, { key, cert }, signedAt = new Date()) {
   const tail = `<cac:AccountingSupplierParty>${party(d.seller)}</cac:AccountingSupplierParty><cac:AccountingCustomerParty>${party(d.buyer)}</cac:AccountingCustomerParty>`
     + `<cac:Delivery>${el('ActualDeliveryDate', d.supplyDate)}</cac:Delivery>`
     + `<cac:PaymentMeans>${el('PaymentMeansCode', d.paymentCode || '30')}${note ? el('InstructionNote', d.reason || 'تصحيح correction') : ''}</cac:PaymentMeans>`
-    + adjust(false, a.allowance) + adjust(true, a.charge)
+    + adjust(false, a.allowance, d.rounding_only) + adjust(true, a.charge)
     + `<cac:TaxTotal>${amt('TaxAmount', a.vat)}</cac:TaxTotal><cac:TaxTotal>${amt('TaxAmount', a.vat)}<cac:TaxSubtotal>${amt('TaxableAmount', a.taxable)}${amt('TaxAmount', a.vat)}${category('TaxCategory')}</cac:TaxSubtotal></cac:TaxTotal>`
     + `<cac:LegalMonetaryTotal>${amt('LineExtensionAmount', a.net)}${amt('TaxExclusiveAmount', a.taxable)}${amt('TaxInclusiveAmount', a.inclusive)}${amt('AllowanceTotalAmount', a.allowance)}${a.charge ? amt('ChargeTotalAmount', a.charge) : ''}${amt('PrepaidAmount', 0)}${a.rounding ? amt('PayableRoundingAmount', a.rounding) : ''}${amt('PayableAmount', a.payable)}</cac:LegalMonetaryTotal>`
     + d.lines.map((l, i) => `<cac:InvoiceLine><cbc:ID>${i + 1}</cbc:ID><cbc:InvoicedQuantity unitCode="PCE">${l.qty}</cbc:InvoicedQuantity>${amt('LineExtensionAmount', l.net_h)}<cac:TaxTotal>${amt('TaxAmount', l.vat_h)}${amt('RoundingAmount', l.net_h + l.vat_h)}</cac:TaxTotal>`

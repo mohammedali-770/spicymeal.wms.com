@@ -56,7 +56,7 @@ async function posSales(main, q, top) {
 }
 
 async function posOrder(id) {
-  const { order: o, lines, payments, refunds = [] } = await GET(`/api/pos/orders/${id}`);
+  const { order: o, lines, payments, refunds = [], tax } = await GET(`/api/pos/orders/${id}`);
   const body = `<div class="stack"><div class="muted"><span data-noi18n>${esc(o.branch_name)} · ${esc(o.till_name)} · ${fmtTime(o.created_at)}</span> · ${POS_TYPES[o.order_type] || ''} · ${posStatus(o.status)}</div>
     ${o.status !== 'PAID' ? `<div class="note warn"><span>${POS_STATUS[o.status]}</span>: <span data-noi18n>${esc(o.status_reason || '')} · ${esc(o.status_by_name || '')} · ${fmtTime(o.status_at)}</span></div>` : ''}
     ${o.customer_name || o.customer_phone ? `<div><span>Customer</span>: <span data-noi18n>${esc([o.customer_name, o.customer_phone].filter(Boolean).join(' · '))}</span></div>` : ''}
@@ -69,6 +69,7 @@ async function posOrder(id) {
       <tr><td colspan="3"><b>Total, VAT included</b></td><td class="num"><b>${amt(o.total_h)}</b></td></tr>
       <tr><td colspan="3" class="muted">VAT 15% included</td><td class="num">${amt(o.vat_h)}</td></tr></tbody></table></div>
     <div><b>Paid with</b>: ${payments.map((p) => `<span>${POS_METHODS[p.method]}</span><span data-noi18n>${p.brand ? ` (${esc(p.brand)})` : ''} ${sar(p.amount_h)}</span>`).join(' · ')}</div>
+    ${tax ? `<div><b>Tax invoice to a company</b>: <span data-noi18n>${esc(tax.buyer.name)}</span></div>${tax.docs.map((d) => `<div class="row"><span>${txKind(d)}</span> <b data-noi18n>${esc(d.number)}</b> ${txBadge(d)}</div>`).join('')}` : ''}
     ${refunds.map((f) => `<div class="note warn"><b>Refund</b> <b data-noi18n>${esc(f.number)}</b>: <span data-noi18n>${amt(f.amount_h)} · ${fmtTime(f.created_at)} · ${esc(f.cashier || '')} · ${esc(f.reason)}</span>
       <div class="muted"><span data-noi18n>${f.lines.map((l) => `${l.qty} × ${esc(LANG === 'ar' && l.name_ar ? l.name_ar : l.name_en || l.name_ar)}`).join(', ')}</span> · <span>Given back</span>: ${f.payments.map((p) => `<span>${POS_METHODS[p.method]}</span> <span data-noi18n>${sar(p.amount_h)}</span>`).join(' · ')}</div></div>`).join('')}</div>`;
   await dialog({ title: `${tr('Receipt')} ${o.order_no}`, rawTitle: true, body, ok: '', cancel: 'Close', wide: true });
@@ -233,9 +234,9 @@ async function txOpen(id) {
 }
 async function txFix(id) {
   const r = await GET(`/api/pos/zatca/companies/${id}`), b = r.buyer;
-  return formModal({ title: 'Correct the company’s details', ok: 'Save and send to ZATCA', note: `<p><b data-noi18n>${esc(r.number)}</b> · <span data-noi18n>${esc(r.order_no)}</span></p>${r.problem || r.messages.length ? `<div class="note bad">${r.problem ? `<span>${esc(r.problem)}</span>` : `<span data-noi18n>${esc(r.messages.join(' · '))}</span>`}</div>` : ''}${CUST_NOTE}`,
-    fields: [...custFields({ ...b, name_ar: b.name }).filter((f) => ['name_ar', 'vat_number', 'street', 'building', 'district', 'city', 'postal_code'].includes(f.name)).map((f) => ({ ...f, required: f.name !== 'vat_number' })),
-      { name: 'id_type', label: 'Another ID, if there is no VAT number', value: b.id_type || '', options: [CUST_ID[0], ['CRN', 'CR number'], ...CUST_ID.slice(1)] }, { name: 'id_no', label: 'ID number', value: b.id_no }],
+  return formModal({ title: 'Correct the company’s details', ok: 'Save and send to ZATCA', note: `<p><b data-noi18n>${esc(r.number)}</b> · <span data-noi18n>${esc(r.order_no)}</span></p>${r.problem || r.messages.length ? `<div class="note bad">${r.problem ? `<span>${esc(r.problem)}</span>` : `<span data-noi18n>${esc(r.messages.join(' · '))}</span>`}</div>` : ''}<div style="margin:10px 0">${CUST_NOTE}</div>`,
+    fields: custFields({ ...b, name_ar: b.name }).filter((f) => ['name_ar', 'vat_number', 'street', 'building', 'district', 'city', 'postal_code'].includes(f.name)).flatMap((f) => (f.name !== 'vat_number' ? [{ ...f, required: true }] : [f,
+      { name: 'id_type', label: 'Another ID, if there is no VAT number', value: b.id_type || '', options: [CUST_ID[0], ['CRN', 'CR number'], ...CUST_ID.slice(1)] }, { name: 'id_no', label: 'ID number', value: b.id_no }])),
     save: async ({ name_ar, ...v }) => { await api('POST', `/api/pos/zatca/companies/${id}/buyer`, { ...v, name: name_ar }); toast('Sent to ZATCA'); reloadKeeping(); } });
 }
 async function posZatca(main, q, top) {
@@ -273,12 +274,12 @@ async function posZatca(main, q, top) {
       <td data-noi18n class="muted">${r.problem ? `<div class="neg">${tr(ZATCA_WHY[r.problem] || r.problem)}</div>` : ''}${esc((r.result?.messages || []).join(' · '))}</td>
       <td class="nowrap"><a class="btn sm ghost" href="/api/pos/zatca/invoices/${r.id}/xml">XML</a>${zNext(r)}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">No invoices yet.</div>';
-  const companies = `<div class="card"><div class="card-h"><h2>Tax invoices to companies from the tills</h2></div><div class="card-b muted">When a company buys at a till, the ERP makes its full tax invoice and the till prints it once ZATCA has accepted it. ZATCA wants one from SAR 1,000 before VAT.</div>
+  const companies = `<div class="card"><div class="card-h"><h2>Tax invoices to companies from the tills</h2></div><div class="card-b muted">When a company buys at a till, the ERP makes its full tax invoice, and the cashier prints it at the till once ZATCA has accepted it. ZATCA wants one from SAR 1,000 before VAT.</div>
     ${sold.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Branch and receipt</th><th>Sold on</th><th>Company</th><th class="num">Total (SAR)</th><th>Status</th><th></th></tr></thead><tbody>
     ${sold.map((r) => `<tr><td style="white-space:nowrap"><b data-noi18n>${esc(r.number)}</b><div class="muted">${txKind(r)}</div></td><td data-noi18n>${esc(r.branch_name)} · ${esc(r.order_no)}</td><td style="white-space:nowrap" data-noi18n>${fmtTime(r.sold_at)}</td>
       <td data-noi18n>${esc(r.buyer_name)}<div class="muted">${esc(r.buyer_vat)}</div></td><td class="num" data-noi18n>${sarIn(r.total_h)}</td>
       <td>${txBadge(r)}${r.problem ? `<div class="neg">${esc(r.problem)}</div>` : ''}${r.messages.length ? `<div class="${r.state === 'REJECTED' ? 'neg' : 'muted'}" data-noi18n>${esc(r.messages.join(' · '))}</div>` : ''}</td>
-      <td style="white-space:nowrap">${r.can_fix ? `<button class="btn sm" data-txfix="${r.id}">Correct the details</button> ` : ''}${['CLEARED', 'WARNING'].includes(r.state) ? `<button class="btn sm" data-tx="${r.id}">View</button> ` : ''}${r.xml ? `<a class="btn sm ghost" href="/api/pos/zatca/companies/${r.id}/xml">XML</a>` : ''}</td></tr>`).join('')}</tbody></table></div>${sold.length >= 200 ? '<div class="card-b muted">Showing the latest 200.</div>' : ''}`
+      <td style="white-space:nowrap">${r.can_fix ? `<button class="btn sm" data-txfix="${r.id}">Correct the details</button> ` : ''}${r.can_resend ? `<button class="btn sm" data-txsend="${r.id}">Send again</button> ` : ''}${['CLEARED', 'WARNING'].includes(r.state) ? `<button class="btn sm" data-tx="${r.id}">View</button> ` : ''}${r.xml ? `<a class="btn sm ghost" href="/api/pos/zatca/companies/${r.id}/xml">XML</a>` : ''}</td></tr>`).join('')}</tbody></table></div>${sold.length >= 200 ? '<div class="card-b muted">Showing the latest 200.</div>' : ''}`
       : '<div class="empty">No sales to companies yet.</div>'}</div>`;
   const warn = (o.missing.length ? `<div class="card"><div class="card-h"><h2>Invoices that never arrived</h2></div><div class="card-b"><div class="muted">These tills signed more invoices than the ERP received. Open the POS on the iPad and press “Send now”. ZATCA needs every one.</div>
       ${o.missing.map((m) => `<div><span data-noi18n>${esc(m.branch_name)} · ${esc(m.letter)}</span>: <b class="neg" data-noi18n>${m.n}</b></div>`).join('')}</div></div>` : '')
@@ -316,6 +317,8 @@ async function posZatca(main, q, top) {
     });
   };
   main.onclick = async (e) => {
+    const again = e.target.closest('button[data-txsend]');
+    if (again) return busy(again, async () => { await api('POST', `/api/pos/zatca/companies/${again.dataset.txsend}/send`); toast('Sent to ZATCA'); reloadKeeping(); });
     const x = e.target.closest('button[data-tx],button[data-txfix]');
     if (x) return busy(x, () => (x.dataset.tx ? txOpen(x.dataset.tx) : txFix(x.dataset.txfix)));
     const n = e.target.closest('button[data-reissue]');

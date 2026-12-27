@@ -69,15 +69,17 @@ async function link(db, user, body = {}) {
   audit(db, user, 'ZATCA_COMPANY_LINKED', 'zatca_company_unit', 1, `${s.env}: certificate issued`);
   return PZ.overview(db);
 }
+// a till's invoice ZATCA refused, for a sale voided since then, is not needed any more
+const NEEDED = "NOT (status='REJECTED' AND source='TILL' AND EXISTS (SELECT 1 FROM pos_tax_docs t JOIN pos_orders o ON o.id=t.order_id WHERE t.id=zatca_docs.source_id AND t.kind='INVOICE' AND o.status<>'PAID'))";
 /** Called when the tax details change (poszatca.js): another environment or VAT number needs a new link. */
 function detailsMoved(db, before, after) {
-  if (before.env === 'production' && db.prepare(`SELECT 1 FROM zatca_docs WHERE env='production' AND replaced_by IS NULL AND status IN ('PENDING'${before.env === after.env ? '' : ",'REJECTED'"}) LIMIT 1`).get()) throw conflict('Some invoices to companies are waiting for ZATCA, or were refused and not sent again. Finish them first, then change this.');
+  if (before.env === 'production' && db.prepare(`SELECT 1 FROM zatca_docs WHERE env='production' AND replaced_by IS NULL AND status IN ('PENDING'${before.env === after.env ? '' : ",'REJECTED'"}) AND ${NEEDED} LIMIT 1`).get()) throw conflict('Some invoices to companies are waiting for ZATCA, or were refused and not sent again. Finish them first, then change this.');
   db.prepare("UPDATE zatca_company_unit SET status='NONE', updated_at=? WHERE id=1 AND status<>'NONE'").run(now());
 }
 /** For the ZATCA page of Branch POS. */
 function overview(db) {
   const u = unitOf(db), env = PZ.settings(db).env, on = u.status === 'READY' && u.env === env;
-  const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM zatca_docs WHERE env=? AND replaced_by IS NULL GROUP BY status').all(env).map((r) => [r.status, Number(r.n)]));
+  const counts = Object.fromEntries(db.prepare(`SELECT status, COUNT(*) n FROM zatca_docs WHERE env=? AND replaced_by IS NULL AND ${NEEDED} GROUP BY status`).all(env).map((r) => [r.status, Number(r.n)]));
   return { status: on ? 'READY' : 'NONE', linked_at: on ? u.linked_at : null, cert_ends_at: on ? PZ.certEnds(u.cert) : null, counts };
 }
 
@@ -250,7 +252,7 @@ function taxHtml(d) {
     + `<table><thead><tr>${COLS.map((c, k) => `<th${k ? ' class="n"' : ''}>${T(...c)}</th>`).join('')}</tr></thead><tbody>`
     // on a phone's screen each amount stands under the other with its name beside it, so nothing is cut off
     + x.lines.map((l) => `<tr><td class="d">${e(l.name)}</td>${[l.qty, m(l.price_h), m(l.net_h), '15%', m(l.vat_h), m(l.net_h + l.vat_h)].map((v, k) => `<td class="n"><span class="l">${T(...COLS[k + 1])}</span><span>${v}</span></td>`).join('')}</tr>`).join('')
-    + `</tbody><tbody class="sum">${a.allowance ? sum(T('الخصم', 'Discount'), `-${m(a.allowance)}`) : ''}${a.charge ? sum(T('تقريب', 'Rounding'), m(a.charge)) : ''}${sum(T('الإجمالي غير شامل الضريبة', 'Total without VAT'), m(a.taxable))}${sum(T('ضريبة القيمة المضافة 15%', 'VAT 15%'), m(a.vat))}${a.rounding ? sum(T('تقريب', 'Rounding'), m(a.rounding)) : ''}${sum(T('الإجمالي المستحق بالريال', 'Total due (SAR)'), m(a.payable), 'tot')}</tbody></table>`
+    + `</tbody><tbody class="sum">${a.allowance ? sum(x.rounding_only ? T('تقريب', 'Rounding') : T('الخصم', 'Discount'), `-${m(a.allowance)}`) : ''}${a.charge ? sum(T('تقريب', 'Rounding'), m(a.charge)) : ''}${sum(T('الإجمالي غير شامل الضريبة', 'Total without VAT'), m(a.taxable))}${sum(T('ضريبة القيمة المضافة 15%', 'VAT 15%'), m(a.vat))}${a.rounding ? sum(T('تقريب', 'Rounding'), m(a.rounding)) : ''}${sum(T('الإجمالي المستحق بالريال', 'Total due (SAR)'), m(a.payable), 'tot')}</tbody></table>`
     + (x.note ? `<p>${e(x.note)}</p>` : '') + '</div>';
 }
 /** The stamped file ZATCA sent back (or the signed one, while it waits). */

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addToBasket, buildOrder, type PosItem } from '../src/lib/pos-core.ts';
 import { fullInvoiceSlip, receiptSlip, refundSlip, type SlipContext } from '../src/lib/print-core.ts';
-import { buyerProblem, cleanBuyer, emptyBuyer, isCompanySale, isVat, mustAsk, stillComing, type SaleTax, type TaxDoc } from '../src/lib/tax-core.ts';
+import { buyerProblem, cleanBuyer, emptyBuyer, isCompanySale, isVat, mustAsk, saleState, stillComing, stillOpen, type SaleTax, type TaxDoc } from '../src/lib/tax-core.ts';
 
 const buyer = { name: ' شركة المشتري TEST ', vat_number: '٣١١١١١١١١١٠٠٠٠٣', id_type: 'CRN', id_no: '', street: 'طريق الملك', building: '4321', district: 'العليا', city: 'الرياض', postal_code: '54321' };
 const item: PosItem = { menu_item_id: 'TEST-M1', name_en: 'TEST Shawarma', name_ar: 'شاورما TEST', category_en: null, category_ar: null, sizes: [{ price_id: 'P1', size: null, price_h: 115000 }] };
@@ -43,4 +43,9 @@ test('company sale: the order carries the buyer, and its receipt and slips say t
 test('company sale: the screen looks again while ZATCA has not answered', () => {
   const x = (state: string) => ({ buyer, docs: [{ state }] }) as unknown as SaleTax;
   assert.deepEqual([stillComing(null), stillComing(x('PENDING')), stillComing(x('CLEARED')), stillComing(x('REJECTED'))], [false, true, false, false]);
+  assert.deepEqual([stillOpen(x('REJECTED')), stillOpen(x('CLEARED')), stillOpen(null)], [true, false, false], 'a correction made in the office shows up');
+});
+test('company sale: the list of sales shows the state that needs someone', () => {
+  const x = (...s: string[]) => ({ buyer, docs: s.map((state) => ({ state })) }) as unknown as SaleTax;
+  assert.deepEqual([saleState(null), saleState(x('CLEARED')), saleState(x('CLEARED', 'REJECTED')), saleState(x('PENDING', 'PENDING')), saleState(x('NOT_ISSUED', 'NOT_ISSUED'))], [null, 'CLEARED', 'REJECTED', 'PENDING', 'NOT_ISSUED']);
 });

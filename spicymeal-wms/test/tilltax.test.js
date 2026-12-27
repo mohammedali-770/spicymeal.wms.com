@@ -135,7 +135,7 @@ test('till tax invoice: missing or refused details never stop the sale; the till
   assert.equal(x.z.sent.length, 0);
   assert.throws(() => TX.fixFromTill(x.db, x.br, x.terminal(), a.uuid, { ...BUYER, building: '1' }), /4 digits|building/);
   assert.deepEqual(TX.stuck(x.db).map((r) => r.state), ['DETAILS', 'DETAILS']);
-  assert.match(require('../src/fixfirst').list(x.db, x.admin).lines.find((l) => l.key === 'EINVOICES').href, /pos\?tab=zatca/);
+  assert.match(require('../src/fixfirst').list(x.db, x.admin).lines.find((l) => l.key === 'EINVOICES_TILL').href, /pos\?tab=zatca/);
   TX.fixFromTill(x.db, x.br, x.terminal(), a.uuid, BUYER);
   await TX.run(x.db);
   assert.equal(x.look(a.uuid).docs[0].state, 'CLEARED');
@@ -156,6 +156,43 @@ test('till tax invoice: missing or refused details never stop the sale; the till
   assert.throws(() => TX.fix(x.db, x.admin, d.id, BUYER), /cannot be sent/);
 });
 
+test('till tax invoice: a credit note ZATCA refused is sent again by the office; a refused invoice of a voided sale stops counting', async (t) => {
+  const x = await setup(t), a = sale(), b = sale(), gone = { status: 'VOIDED', status_reason: 'TEST wrong order', status_at: new Date().toISOString(), status_cashier_id: 1 };
+  x.sync({ orders: [a] });
+  await TX.run(x.db);
+  x.z.answer = () => REFUSED;
+  x.sync({ orders: [{ ...a, ...gone }, b] });
+  await TX.run(x.db);
+  let c = x.look(a.uuid).docs[1];
+  assert.deepEqual([c.kind, c.state, c.can_fix, c.can_resend], ['CREDIT', 'REJECTED', false, true]);
+  assert.throws(() => TX.resend(x.db, x.admin, x.look(b.uuid).docs[0].id), /not found/i, 'an invoice is corrected instead');
+  assert.equal(EI.overview(x.db).counts.REJECTED, 2);
+  assert.deepEqual(TX.lookup(x.db, BUYER.vat_number).buyer, BUYER, 'the accepted sale');
+  x.sync({ orders: [{ ...b, ...gone }] });
+  assert.equal(EI.overview(x.db).counts.REJECTED, 1);
+  assert.throws(() => PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'simulation' }), /refused and not sent again/);
+  x.z.answer = null;
+  TX.resend(x.db, x.admin, c.id);
+  await TX.run(x.db);
+  const again = x.look(a.uuid).docs[1];
+  assert.deepEqual([again.state, again.number, again.slip.payable_h], ['CLEARED', c.number, 135000]);
+  assert.throws(() => TX.resend(x.db, x.admin, c.id), /cannot be sent/);
+  PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'simulation' }); // nothing is left open
+});
+
+test('till tax invoice: what rounding takes off is called rounding, a real discount a discount', async (t) => {
+  const x = await setup(t), a = sale({ lines: [{ menu_item_id: 'M1', price_id: 'P1', name_en: 'TEST Tea', name_ar: 'شاي TEST', size: null, qty: 100, unit_price_h: 1399, addons: [], total_h: 139900 }], subtotal_h: 139900, total_h: 139900, vat_h: 18248, payments: [{ method: 'CARD', brand: 'Mada', amount_h: 139900 }] });
+  x.sync({ orders: [a] });
+  await TX.run(x.db);
+  const d = x.look(a.uuid).docs[0];
+  assert.equal(d.state, 'CLEARED');
+  assert.equal(d.slip.payable_h, 139900);
+  assert.equal(d.slip.rounding_only, true);
+  const html = TX.get(x.db, d.id).html, xml = xmlOf(x.z.sent[0]);
+  assert.ok(!/Discount/.test(html) && /Rounding/.test(html));
+  assert.ok(!/خصم discount/.test(xml) && /تقريب rounding/.test(xml));
+});
+
 test('till tax invoice: a sale made in a test system never becomes a real invoice', async (t) => {
   const x = await setup(t, { env: 'sandbox', link: false }), a = sale();
   x.sync({ orders: [a] });
@@ -171,6 +208,8 @@ test('till tax invoice: a company is found by its whole VAT number, from the cus
   assert.throws(() => TX.lookup(x.db, '3111'), /15 digits/);
   assert.deepEqual(TX.lookup(x.db, BUYER.vat_number), { found: false, buyer: null });
   x.sync({ orders: [sale()] });
+  assert.equal(TX.lookup(x.db, BUYER.vat_number).found, false, 'details ZATCA has not accepted yet are not offered');
+  await TX.run(x.db);
   assert.deepEqual(TX.lookup(x.db, BUYER.vat_number).buyer, BUYER);
   AR.saveCustomer(x.db, x.acc, null, { ...BUYER, id_type: '', id_no: '', name: 'TEST Other', name_ar: 'اسم آخر TEST', cr_number: '1010123456', phone: '0500000000', credit_days: 30 });
   const f = TX.lookup(x.db, BUYER.vat_number);

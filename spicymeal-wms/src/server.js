@@ -821,6 +821,7 @@ route('POST', '/api/pos/zatca/sale/:uuid/buyer', POS_SELL, async ({ db, user, re
 route('GET', '/api/pos/zatca/companies', POS_MANAGE, ({ db }) => TX.list(db));
 route('GET', '/api/pos/zatca/companies/:id', POS_MANAGE, ({ db, params }) => TX.get(db, params.id));
 route('GET', '/api/pos/zatca/companies/:id/xml', POS_MANAGE, ({ db, params }) => TX.xmlFile(db, params.id));
+route('POST', '/api/pos/zatca/companies/:id/send', POS_MANAGE, async ({ db, user, params }) => { TX.resend(db, user, params.id); await tillTax(db); return TX.get(db, params.id); });
 route('POST', '/api/pos/zatca/companies/:id/buyer', POS_MANAGE, async ({ db, user, params, body }) => { TX.fix(db, user, params.id, body); await tillTax(db); return TX.get(db, params.id); });
 // ZATCA e-invoicing (stage 4): the office sets the tax details and sees the invoices; the till links itself to ZATCA
 route('GET', '/api/pos/addons', POS_SEE, ({ db, user }) => PM.listAddons(db, user));

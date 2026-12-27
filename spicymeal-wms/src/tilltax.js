@@ -60,7 +60,7 @@ function contentOf(lines, discountH) {
     return { name, qty: l.qty, price_h: price, net_h: net, vat_h: Math.round((net * X.VAT_BP) / 10000), gross };
   });
   const total = rows.reduce((n, r) => n + r.gross * r.qty, 0) - discountH, gap = rows.reduce((n, r) => n + r.net_h, 0) - Math.round((total * 100) / 115);
-  return { lines: rows.map(({ gross, ...r }) => r), allowance_h: Math.max(0, gap), charge_h: Math.max(0, -gap), payable_h: total };
+  return { lines: rows.map(({ gross, ...r }) => r), allowance_h: Math.max(0, gap), charge_h: Math.max(0, -gap), payable_h: total, ...(discountH ? {} : { rounding_only: true }) };
 }
 const payCode = (db, orderId) => (db.prepare("SELECT 1 FROM pos_payments WHERE order_id=? AND method='CARD' LIMIT 1").get(orderId) ? '48' : '10');
 const invoiceOf = (db, orderId) => db.prepare("SELECT * FROM pos_tax_docs WHERE order_id=? AND kind='INVOICE'").get(orderId);
@@ -115,13 +115,13 @@ function stateOf(db, t, o, d = latest(db, t)) {
 function rowOf(db, t, o) {
   const d = latest(db, t), state = stateOf(db, t, o, d);
   return { id: t.id, kind: t.kind, number: t.number, state, test: t.env !== 'production', problem: state === 'DETAILS' ? t.problem : null, messages: d?.result ? JSON.parse(d.result).messages : [],
-    issued_at: d?.issued_at || null, can_fix: t.kind === 'INVOICE' && ['DETAILS', 'REJECTED'].includes(state), xml: !!d };
+    issued_at: d?.issued_at || null, can_fix: t.kind === 'INVOICE' && ['DETAILS', 'REJECTED'].includes(state), can_resend: t.kind === 'CREDIT' && state === 'REJECTED', xml: !!d };
 }
 /** Everything printed on the invoice, for the till's receipt printer. */
 function slipOf(d) {
   const x = JSON.parse(d.data), a = X.amounts(x);
   return { kind: d.kind, number: d.number, issued_at: d.issued_at, supply_date: x.supplyDate, seller: x.seller, buyer: x.buyer, lines: x.lines, allowance_h: a.allowance, charge_h: a.charge, taxable_h: a.taxable, vat_h: a.vat,
-    rounding_h: a.rounding, payable_h: a.payable, credit_for: x.creditFor || null, reason: x.reason || null, qr: d.qr, test: d.env !== 'production' };
+    rounding_h: a.rounding, payable_h: a.payable, rounding_only: !!x.rounding_only, credit_for: x.creditFor || null, reason: x.reason || null, qr: d.qr, test: d.env !== 'production' };
 }
 const docsOf = (db, o) => db.prepare('SELECT * FROM pos_tax_docs WHERE order_id=? ORDER BY id').all(o.id).map((t) => ({ ...rowOf(db, t, o), t }));
 /** A sale's tax invoice and credit notes, for the till that asks (any till of the same branch). */
@@ -134,14 +134,14 @@ function forTill(db, till, uuid) {
 /** For the office's view of one sale. */
 const forSale = (db, o) => (o.buyer ? { buyer: JSON.parse(o.buyer), docs: docsOf(db, o).map(({ t, ...r }) => r) } : null);
 
-/** A company's details by its VAT number: from our customers, else from an earlier sale. Only by the whole number, never as a list. */
+/** A company's details by its VAT number: from our customers, else from an earlier sale ZATCA accepted. Only by the whole number, never as a list. */
 function lookup(db, vat) {
   const no = String(vat || '').replace(/\D/g, '');
   if (!/^3\d{13}3$/.test(no)) throw bad('The VAT number has 15 digits and starts and ends with 3');
   const c = db.prepare('SELECT * FROM customers WHERE vat_number=? ORDER BY id DESC LIMIT 1').get(no);
   const from = (x) => ({ found: true, buyer: Object.fromEntries(Object.keys(FIELDS).map((k) => [k, x[k] || ''])) });
   if (c && !EI.missingOf(c)) { const b = EI.buyerOf(c); return from({ ...c, name: b.name, id_type: b.idType, id_no: b.idNo }); }
-  const o = db.prepare('SELECT buyer FROM pos_orders WHERE buyer LIKE ? AND training=0 ORDER BY id DESC LIMIT 1').get(`%"vat_number":"${no}"%`);
+  const o = db.prepare("SELECT buyer FROM pos_orders o WHERE buyer LIKE ? AND EXISTS (SELECT 1 FROM pos_tax_docs t JOIN zatca_docs d ON d.source='TILL' AND d.source_id=t.id WHERE t.order_id=o.id AND d.status IN ('CLEARED','WARNING')) ORDER BY id DESC LIMIT 1").get(`%"vat_number":"${no}"%`);
   return o ? from(JSON.parse(o.buyer)) : { found: false, buyer: null };
 }
 
@@ -157,6 +157,15 @@ const fix = locked((db, user, id, body = {}) => {
   write(db, user, t);
   audit(db, user, 'POS_TAX_INVOICE_FIXED', 'pos_order', o.id, `${t.number} (${o.order_no}): the company’s details corrected, sent to ZATCA`);
   return { ok: true };
+});
+/** A credit note ZATCA refused goes again, after the office put right what it named (its company is the invoice's, which was accepted). */
+const resend = locked((db, user, id) => {
+  const t = db.prepare("SELECT * FROM pos_tax_docs WHERE id=? AND kind='CREDIT'").get(S.id(id, 'invoice'));
+  if (!t) throw notFound('Invoice not found');
+  const o = db.prepare('SELECT * FROM pos_orders WHERE id=?').get(t.order_id);
+  if (stateOf(db, t, o) !== 'REJECTED' || EI.mode(db) === 'off' || t.env !== PZ.settings(db).env) throw conflict('This invoice cannot be sent to ZATCA now');
+  write(db, user, t);
+  audit(db, user, 'ZATCA_INVOICE_SENT', 'pos_order', o.id, `${t.number} sent to ZATCA`);
 });
 /** The same, from the till that has the customer in front of it. */
 function fixFromTill(db, user, till, uuid, body) {
@@ -190,4 +199,4 @@ function stuck(db) {
     .map((r) => ({ ...listRow(db, r), created_at: r.created_at })).filter((r) => ['DETAILS', 'REJECTED'].includes(r.state) || (r.state === 'PENDING' && r.created_at < hour));
 }
 
-module.exports = { buyerFrom, due, run, make, forTill, forSale, fixFromTill, lookup, fix, list, get, xmlFile, stuck };
+module.exports = { buyerFrom, due, run, make, forTill, forSale, fixFromTill, lookup, fix, resend, list, get, xmlFile, stuck };

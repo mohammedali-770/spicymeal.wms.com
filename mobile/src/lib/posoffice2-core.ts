@@ -109,7 +109,7 @@ export interface ZatcaOverview { settings: Partial<ZatcaSettings>; complete: boo
 export interface ZatcaInvoice { id: number; number: string | null; icv: number; kind: string; branch_name: string; letter: string; received_at: string; status: string; result: { messages?: string[] } | null;
   issued_at?: string | null; problem?: string | null; reissue_at?: string | null; replaced_by_number?: string | null; old_env?: boolean; till_ready?: boolean }
 /** A tax invoice (or its credit note) of a till sale to a company, made by the ERP (tax-core.ts has the words of its state). */
-export interface TillTax { id: number; kind: 'INVOICE' | 'CREDIT'; number: string; state: TaxState; test: boolean; problem: string | null; messages: string[]; can_fix: boolean; xml: boolean;
+export interface TillTax { id: number; kind: 'INVOICE' | 'CREDIT'; number: string; state: TaxState; test: boolean; problem: string | null; messages: string[]; can_fix: boolean; can_resend?: boolean; xml: boolean;
   order_no: string; branch_name: string; sold_at: string; total_h: number; buyer_name: string; buyer_vat: string }
 export interface TillTaxOne extends TillTax { buyer: PosBuyer; html: string | null }
 /** What can be done with an invoice: one ZATCA refused is issued again by its till, one not sent is sent again as it is, one signed for another ZATCA environment is left alone. */

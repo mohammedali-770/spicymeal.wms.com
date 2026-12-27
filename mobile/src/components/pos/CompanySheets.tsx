@@ -8,7 +8,7 @@ import { sar, type PosBuyer, type PosOrder } from '@/lib/pos-core';
 import type { PosTill } from '@/lib/pos';
 import type { Printing } from '@/lib/print';
 import { useSession } from '@/lib/session';
-import { BUYER_ID, buyerProblem, cleanBuyer, emptyBuyer, isVat, stillComing, TAX_STATE, type SaleTax } from '@/lib/tax-core';
+import { BUYER_ID, buyerProblem, cleanBuyer, emptyBuyer, isVat, stillComing, stillOpen, TAX_STATE, type SaleTax } from '@/lib/tax-core';
 import { color } from '@/lib/theme';
 import { Sheet } from './Sell';
 
@@ -31,13 +31,17 @@ export function BuyerSheet({ till, start, title, ok, onOk, onRemove, onClose }: 
   const { t } = useSession();
   const [b, setB] = useState<PosBuyer>(start ?? emptyBuyer());
   const [busy, setBusy] = useState<'find' | 'ok' | null>(null);
+  const [typed, setTyped] = useState<PosBuyer | null>(null); // what Find wrote over
   const [note, setNote] = useState<{ tone: 'ok' | 'info' | 'bad'; text: string } | null>(null);
   const set = (k: keyof PosBuyer) => (v: string) => { setB((x) => ({ ...x, [k]: v })); setNote(null); };
   const find = async () => {
     setBusy('find'); setNote(null);
     try {
       const r = await till.findBuyer(cleanBuyer(b).vat_number);
-      if (r.buyer) { setB({ ...emptyBuyer(), ...r.buyer }); setNote({ tone: 'ok', text: 'Found. Check the details with the customer.' }); } else setNote({ tone: 'info', text: 'Not found. Type the details once; next time they are found.' });
+      if (r.buyer) {
+        const found = { ...emptyBuyer(), ...r.buyer };
+        setTyped((Object.keys(found) as (keyof PosBuyer)[]).some((k) => k !== 'vat_number' && (b[k] ?? '').trim() && (b[k] ?? '').trim() !== found[k]) ? b : null);
+        setB(found); setNote({ tone: 'ok', text: 'Found. Check the details with the customer.' }); } else setNote({ tone: 'info', text: 'Not found. Type the details once; next time they are found.' });
     } catch (e) { setNote({ tone: 'bad', text: (e as Error).message }); } finally { setBusy(null); }
   };
   const save = async () => {
@@ -53,10 +57,8 @@ export function BuyerSheet({ till, start, title, ok, onOk, onRemove, onClose }: 
         <View style={ui.grow}><Field label={t('VAT number (15 digits)')} value={b.vat_number} onChangeText={set('vat_number')} keyboardType="number-pad" maxLength={20} dir="ltr" /></View>
         <Button kind="plain" icon="search" label={t('Find')} busy={busy === 'find'} disabled={!isVat(b.vat_number) || !!busy} onPress={() => { void find(); }} />
       </View>
-      {b.vat_number.trim() ? null : <>
-        <Choose label={t('Another ID, if there is no VAT number')} value={b.id_type} none={t('None')} options={BUYER_ID.map(([value, l]) => ({ value, label: t(l) }))} onChange={set('id_type')} />
-        {b.id_type ? <Field label={t('ID number')} value={b.id_no} onChangeText={set('id_no')} maxLength={20} dir="ltr" /> : null}
-      </>}
+      <Choose label={t('Another ID, if there is no VAT number')} value={b.id_type} none={t('None')} options={BUYER_ID.map(([value, l]) => ({ value, label: t(l) }))} onChange={set('id_type')} />
+      {b.id_type ? <Field label={t('ID number')} value={b.id_no} onChangeText={set('id_no')} maxLength={20} dir="ltr" /> : null}
       <Field label={t('Name in Arabic')} required value={b.name} onChangeText={set('name')} maxLength={120} dir="rtl" />
       <Field label={t('Street')} required value={b.street} onChangeText={set('street')} maxLength={120} />
       <View style={[ui.row, { alignItems: 'flex-start' }]}>
@@ -68,13 +70,14 @@ export function BuyerSheet({ till, start, title, ok, onOk, onRemove, onClose }: 
         <View style={ui.grow}><Field label={t('City')} required value={b.city} onChangeText={set('city')} maxLength={80} /></View>
       </View>
       {note ? <Note tone={note.tone}>{t(note.text)}</Note> : null}
+      {typed ? <Button kind="plain" icon="arrow-undo" label={t('Put back what was typed')} onPress={() => { setB(typed); setTyped(null); setNote(null); }} /> : null}
       <Button icon="checkmark" label={ok} busy={busy === 'ok'} disabled={!!busy} onPress={() => { void save(); }} />
       {onRemove && start ? <Button kind="plain" icon="close" label={t('Not a company: remove')} onPress={onRemove} /> : null}
     </Sheet>
   );
 }
 
-const LOOK_EVERY_MS = 5_000;
+const LOOK_EVERY_MS = 5_000, LOOK_SLOWLY_MS = 20_000; // the second while someone has to put something right
 /** The tax invoice of a sale to a company and its credit notes: where ZATCA is with each, and printing them. */
 export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosTill; printing: Printing; order: PosOrder; onClose: () => void }) {
   const { t } = useSession();
@@ -90,8 +93,11 @@ export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order.uuid]);
   useEffect(() => { void look(); }, [look]);
-  const waiting = loaded && (!!error || !x || stillComing(x));
-  useEffect(() => { if (!waiting) return; const id = setInterval(() => { void look(); }, LOOK_EVERY_MS); return () => clearInterval(id); }, [waiting, look]);
+  // the ERP refused the sale itself, or a void or refund of it still waits on this iPad
+  const refused = x ? null : till.outbox.refused.find((r) => r.kind === 'order' && r.uuid === order.uuid);
+  const more = !!x && (till.outbox.orders.some((o) => o.uuid === order.uuid) || (till.outbox.refunds ?? []).some((r) => r.order_uuid === order.uuid));
+  const waiting = loaded && !refused && (!!error || !x || stillComing(x) || more), every = waiting ? LOOK_EVERY_MS : stillOpen(x) ? LOOK_SLOWLY_MS : 0;
+  useEffect(() => { if (!every) return; const id = setInterval(() => { void look(); }, every); return () => clearInterval(id); }, [every, look]);
 
   if (fixing && x) {
     return <BuyerSheet till={till} start={x.buyer} title={t('Correct the company’s details')} ok={t('Save and send to ZATCA')} onClose={() => setFixing(false)}
@@ -100,9 +106,11 @@ export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosT
   return (
     <Sheet visible onClose={onClose} title={`${t('Tax invoice')} · ${t('Receipt')} ${till.receiptNo(order)}`}>
       <T muted>{order.buyer?.name ?? ''} · {sar(order.total_h)}</T>
-      {!loaded ? <Note tone="info">{t('Asking the ERP…')}</Note> : null}
-      {loaded && !x && !error ? <Note tone="info">{t('The sale is on its way to the ERP. With no signal, its tax invoice is made once the signal is back.')}</Note> : null}
-      {error ? <Note tone="bad">{t(error)}</Note> : null}
+      {!loaded ? <Note tone="info">{t('Checking with the ERP…')}</Note> : null}
+      {refused ? <Note tone="bad">{`${t('The ERP refused this sale, so it has no tax invoice. Tell the office.')} ${t(refused.error)}`}</Note> : null}
+      {loaded && !x && !error && !refused ? <Note tone="info">{t('The sale is on its way to the ERP. With no signal, its tax invoice is made once the signal is back.')}</Note> : null}
+      {error && !refused ? <Note tone="bad">{t(error)}</Note> : null}
+      {more ? <Note tone="info">{t('A refund or void of this sale is still on its way to the ERP. Its credit note comes after it.')}</Note> : null}
       {(x?.docs ?? []).map((d) => {
         const [word, tone] = TAX_STATE[d.state] ?? [d.state, 'plain'];
         return (
@@ -111,6 +119,7 @@ export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosT
             {d.state === 'NOT_LINKED' ? <T muted>{t('The office has to link the invoices to companies to ZATCA first (Branch POS → ZATCA). The invoice is then made on its own.')}</T> : null}
             {d.problem ? <T color={color.bad}>{t(d.problem)}</T> : null}
             {d.state === 'REJECTED' || d.state === 'WARNING' ? d.messages.map((m, i) => <T key={i} size="sm" color={d.state === 'REJECTED' ? color.bad : color.ink2}>{m}</T>) : null}
+            {d.kind === 'CREDIT' && d.state === 'REJECTED' ? <T muted>{t('The office sends this credit note again (Branch POS → ZATCA).')}</T> : null}
             {d.test && d.slip ? <T size="sm" muted>{t('Test only: not a real tax invoice')}</T> : null}
             {d.can_fix ? <Button icon="create" label={t('Correct the details')} onPress={() => setFixing(true)} /> : null}
             {d.slip ? <Button icon="print" label={t(printed === d.id ? 'Print it again' : d.kind === 'CREDIT' ? 'Print the credit note' : 'Print the tax invoice')} disabled={!printing.settings.receipt}

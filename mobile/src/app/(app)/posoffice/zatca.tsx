@@ -83,7 +83,7 @@ function CompanyInvoices({ onSheet }: { onSheet: (s: SheetSpec) => void }) {
   });
   return (
     <Card title={t('Tax invoices to companies from the tills')} bodyStyle={{ gap: space.sm }}>
-      <T size="xs" muted>{t('When a company buys at a till, the ERP makes its full tax invoice and the till prints it once ZATCA has accepted it. ZATCA wants one from SAR 1,000 before VAT.')}</T>
+      <T size="xs" muted>{t('When a company buys at a till, the ERP makes its full tax invoice, and the cashier prints it at the till once ZATCA has accepted it. ZATCA wants one from SAR 1,000 before VAT.')}</T>
       {r.isPending ? <Loading /> : r.isError || !r.data ? <Failed error={r.error ?? new Error(t('Not found'))} retry={() => { void r.refetch(); }} />
         : !r.data.length ? <Empty icon="business-outline" text={t('No sales to companies yet.')} /> : r.data.map((x) => {
           const [word, tone] = TAX_STATE[x.state] ?? [x.state, 'plain'];
@@ -101,6 +101,7 @@ function CompanyInvoices({ onSheet }: { onSheet: (s: SheetSpec) => void }) {
               <View style={[os.row, { flexWrap: 'wrap' }]}>
                 {x.state === 'CLEARED' || x.state === 'WARNING' ? <Button small kind="plain" icon="share-outline" label={t('Share as PDF')} busy={busy === `s${x.id}`} onPress={() => { void share(x); }} /> : null}
                 {x.xml ? <Button small kind="plain" icon="share-outline" label={t('Share XML')} busy={busy === `x${x.id}`} onPress={() => { void xml(x); }} /> : null}
+                {x.can_resend ? <Button small icon="send-outline" label={t('Send again')} busy={busy === `r${x.id}`} onPress={() => { void run(`r${x.id}`, async () => { await api('POST', `/api/pos/zatca/companies/${x.id}/send`, {}); await r.refetch(); }); }} /> : null}
                 {x.can_fix ? <Button small icon="create-outline" label={t('Correct the details')} busy={busy === `f${x.id}`} onPress={() => { void fix(x); }} /> : null}
               </View>
             </View>

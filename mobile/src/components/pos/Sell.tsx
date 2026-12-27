@@ -3,7 +3,7 @@
 // recent sales (with void and refund), sending now, and closing the shift with a blind count. An item with sizes or add-ons opens a
 // sheet to pick them; a discount is picked from the office's list (stage 5).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Badge, Button, Card, Field, Note, T, ui } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
@@ -15,7 +15,7 @@ import type { PosTill } from '@/lib/pos';
 import type { Printing } from '@/lib/print';
 import { stuckJobs } from '@/lib/print-core';
 import { useSession } from '@/lib/session';
-import { isCompanySale, mustAsk } from '@/lib/tax-core';
+import { isCompanySale, mustAsk, saleState, TAX_STATE, type TaxState } from '@/lib/tax-core';
 import { color, radius, shadow, space } from '@/lib/theme';
 import { BuyerSheet, TaxInvoiceSheet, WhoSheet } from './CompanySheets';
 import { AmountField, Chip, TillStrip } from './PosParts';
@@ -57,6 +57,13 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
     setDone(null);
     if (i.sizes.length === 1 && !groupsFor(till.boot, i).length) setBasket((b) => addToBasket(b, i, i.sizes[0]));
     else setItemOf(i);
+  };
+
+  // the last item taken off ends the order: the next customer is asked again who is buying
+  const less = (l: BasketLine) => {
+    const next = setQty(basket, l.key, l.qty - 1);
+    setBasket(next);
+    if (!next.length) { setBuyer(null); setPerson(false); }
   };
 
   const pay = async (payment: PosPayment, change_h: number) => {
@@ -118,7 +125,7 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
             <T size="sm" muted>{[l.size.size, sar(unitOf(l))].filter(Boolean).join(' · ')}</T>
             {l.addons?.length ? <T size="sm" color={color.ink2}>+ {l.addons.map((a) => itemName(a, lang)).join(', ')}</T> : null}
           </View>
-          <Pressable onPress={() => setBasket((b) => setQty(b, l.key, l.qty - 1))} accessibilityLabel={t('Less')} hitSlop={8} style={s.qtyBtn}><Ionicons name="remove" size={18} color={color.ink} /></Pressable>
+          <Pressable onPress={() => less(l)} accessibilityLabel={t('Less')} hitSlop={8} style={s.qtyBtn}><Ionicons name="remove" size={18} color={color.ink} /></Pressable>
           <T weight="700" style={{ minWidth: 26, textAlign: 'center' }}>{l.qty}</T>
           <Pressable onPress={() => setBasket((b) => setQty(b, l.key, l.qty + 1))} accessibilityLabel={t('More')} hitSlop={8} style={s.qtyBtn}><Ionicons name="add" size={18} color={color.ink} /></Pressable>
           <T weight="600" style={{ minWidth: 64, textAlign: 'right' }}>{sar(l.qty * unitOf(l))}</T>
@@ -285,6 +292,18 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
   const [taxOf, setTaxOf] = useState<PosOrder | null>(null);
   const waiting = new Set([...till.outbox.orders.map((o) => o.uuid), ...(till.outbox.refunds ?? []).map((r) => r.order_uuid), ...(till.outbox.invoices ?? []).map((i) => i.order_uuid)]);
   const now = new Date();
+  // where ZATCA is with each sale to a company, looked up when the list opens and after its sheet is closed
+  const [states, setStates] = useState<Record<string, TaxState | null>>({});
+  const { taxNow } = till;
+  const companyIds = till.recent.filter((o) => isCompanySale(o) && !waiting.has(o.uuid)).slice(0, 15).map((o) => o.uuid).join(' ');
+  useEffect(() => {
+    if (taxOf || !companyIds) return;
+    let on = true;
+    for (const uuid of companyIds.split(' ')) void taxNow({ uuid }).then((x) => { if (on) setStates((s) => ({ ...s, [uuid]: saleState(x) })); }).catch(() => undefined);
+    return () => { on = false; };
+    // the functions of the till are new on every draw
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyIds, taxOf]);
   if (taxOf) return <TaxInvoiceSheet till={till} printing={printing} order={taxOf} onClose={() => setTaxOf(null)} />;
   return (
     <Sheet visible onClose={onClose} title={t('Sales on this till')}>
@@ -307,6 +326,7 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
               {till.isPractice(o) ? <Badge tone="warn" label={t('Practice')} /> : null}
               {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
                 : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting##to send')} /> : <Badge tone="ok" label={t('Sent')} />}
+              {states[o.uuid] ? <Badge tone={TAX_STATE[states[o.uuid]!][1]} label={t(TAX_STATE[states[o.uuid]!][0])} /> : null}
               {isCompanySale(o) ? <Button small kind="plain" icon="business" label={t('Tax invoice')} onPress={() => setTaxOf(o)} /> : null}
               {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
               {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
