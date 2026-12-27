@@ -1309,7 +1309,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
     ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
-    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself. Otherwise make it in the e-invoicing system and keep its number on the invoice.","عند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا. وإلا فأصدرها من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة."],
     ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
   ],
 });

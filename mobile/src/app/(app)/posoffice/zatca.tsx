@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { Choose } from '@/components/Choose';
 import { DateTimeField } from '@/components/DateTimeField';
+import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { useLeaveGuard } from '@/components/LeaveGuard';
 import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
 import { PosTabs } from '@/components/PosOfficeUi';
@@ -37,6 +38,7 @@ function Archive({ branches }: { branches: { id: number; branch_name: string }[]
   return (
     <Card title={t('Archive')} bodyStyle={{ gap: space.md }}>
       <T size="xs" muted>{t('The signed invoices of a period, one file each under ZATCA’s file names. The law asks you to keep them at least 6 years; the ERP never deletes them.')}</T>
+      <T size="xs" muted>{t('With all branches, the invoices to companies are in it too.')}</T>
       <Choose label={t('Branch')} value={q.branch_id} onChange={(v) => change({ branch_id: v })} options={[{ value: '', label: t('All branches') }, ...branches.map((b) => ({ value: String(b.id), label: b.branch_name }))]} />
       <View style={[os.row, { flexWrap: 'wrap' }]}>
         <View style={[os.row, { gap: 6 }]}><T size="sm" color={color.ink2}>{t('From')}</T><DateTimeField mode="date" label={t('From')} value={q.from} onChange={(v) => change({ from: v })} /></View>
@@ -61,6 +63,7 @@ export default function PosZatcaScreen() {
   const list = useQuery({ queryKey: ['posoffice', 'zatca', 'invoices', status], queryFn: () => api<ZatcaInvoice[]>('GET', `/api/pos/zatca/invoices?status=${encodeURIComponent(status)}`) });
   const [f, setF] = useState<ZatcaSettings | null>(null);
   const [saving, setSaving] = useState(false);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const d = o.data;
   const start = d ? zatcaForm(d.settings) : null;
@@ -83,10 +86,10 @@ export default function PosZatcaScreen() {
     const bad = zatcaProblem(f);
     if (bad) { const hint = ZATCA_FIELDS.find(([k]) => k === bad.field)?.[2].hint; Alert.alert(t('Check this field'), [t(bad.phrase), hint ? t(hint) : ''].filter(Boolean).join(': ')); return; }
     if (f.env === 'production' && d.settings.env !== 'production') {
-      Alert.alert(t('Start sending real invoices?'), t('From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till is unlinked now and links again with a code from the Fatoora portal. The test invoices are kept and never sent as real ones.'), [
+      Alert.alert(t('Start sending real invoices?'), t('From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till and the invoices to companies are unlinked now and linked again, each with a code from the Fatoora portal. The test invoices are kept and never sent as real ones.'), [
         { text: t('Cancel'), style: 'cancel' }, { text: t('Use production'), style: 'destructive', onPress: () => { void doSave(); } }]);
     } else if (zatcaUnlinks(d.settings, f)) {
-      Alert.alert(t('Unlink every till from ZATCA?'), [t('Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code.'), f.env !== d.settings.env ? t('Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.') : ''].filter(Boolean).join('\n\n'), [
+      Alert.alert(t('Unlink from ZATCA?'), [t('Changing the environment or the VAT number unlinks every till and the invoices to companies from ZATCA. Each is then linked again with a new one-time code.'), f.env !== d.settings.env ? t('Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.') : ''].filter(Boolean).join('\n\n'), [
         { text: t('Cancel'), style: 'cancel' }, { text: t('Save'), style: 'destructive', onPress: () => { void doSave(); } }]);
     } else void doSave();
   };
@@ -109,6 +112,11 @@ export default function PosZatcaScreen() {
       await shareText(await r.text(), `invoice-${x.number || x.id}.xml`, 'application/xml', 'public.xml');
     } catch (e) { fail(e); } finally { setBusy(null); }
   };
+  const c = d?.company, linked = c?.status === 'READY';
+  const link = () => { if (d) setSheet({ title: t('Link the invoices to companies to ZATCA'), ok: t('Link to ZATCA'), done: 'Linked to ZATCA',
+    intro: [t('Open the Fatoora portal, choose “Onboard new solution unit” and make a one-time code. Type it here within the hour.'), d.settings.env === 'sandbox' ? t('In the sandbox the code is 123345.') : '', d.settings.env === 'production' ? t('From then on ZATCA must accept every new invoice to a company, and it counts for tax.') : ''].filter(Boolean).join('\n'),
+    fields: [{ name: 'otp', label: t('One-time code (6 digits)'), kind: 'number', required: true, max: 6 }],
+    save: async (v) => { await api('POST', '/api/pos/zatca/company/link', v); await o.refetch(); } }); };
   const counts = d?.counts ?? {};
   const [now] = useState(() => Date.now());
   const filters: [string, string][] = [['', t('All')], ...Object.entries(ZATCA_INV).map(([k, [l]]): [string, string] => [k, counts[k] ? `${t(l)} (${counts[k]})` : t(l)])];
@@ -132,7 +140,7 @@ export default function PosZatcaScreen() {
               <T size="xs" muted>{`${d.names.first.join(', ')}${d.names.count > d.names.first.length ? ` +${d.names.count - d.names.first.length}` : ''}`}</T>
             </Card> : null}
             <Card title={t('Company tax details')} bodyStyle={{ gap: space.md }}>
-              <T size="xs" muted>{t('Printed on every invoice. Changing the environment or the VAT number unlinks every till from ZATCA.')}</T>
+              <T size="xs" muted>{t('Printed on every invoice. Changing the environment or the VAT number unlinks every till and the invoices to companies from ZATCA.')}</T>
               <Choose label={t('ZATCA environment')} value={f.env} onChange={(v) => setF({ ...f, env: v })}
                 options={d.envs.map((e) => ({ value: e, label: t(ZATCA_ENV[e] ?? e) }))} />
               {ZATCA_FIELDS.map(([k, label, opt]) => (
@@ -142,6 +150,16 @@ export default function PosZatcaScreen() {
               ))}
               <Button icon="checkmark" label={t('Save')} busy={saving} disabled={!dirty} onPress={save} />
             </Card>
+            {c ? <Card title={t('Invoices to companies')} right={<Badge label={t(ZATCA_UNIT[c.status]?.[0] ?? c.status)} tone={ZATCA_UNIT[c.status]?.[1] ?? 'plain'} />} bodyStyle={{ gap: space.sm }}>
+              {linked ? <>
+                {c.linked_at ? <T size="xs" muted>{`${t('Linked on')}: ${fmtDateTime(c.linked_at)}`}</T> : null}
+                {c.cert_ends_at ? <T size="xs" color={zatcaCertSoon(c.cert_ends_at, now) ? color.bad : color.ink2}>{`${t('Certificate ends')}: ${fmtDate(c.cert_ends_at)}`}</T> : null}
+                <T size="xs" muted>{`${t('Accepted')}: ${(c.counts.CLEARED ?? 0) + (c.counts.WARNING ?? 0)} · ${t('Waiting')}: ${c.counts.PENDING ?? 0} · ${t('Refused')}: ${c.counts.REJECTED ?? 0}`}</T>
+              </> : null}
+              <T size="xs" muted>{t(!linked ? 'The ERP makes the full tax invoices of customers, direct sales and company orders, and ZATCA accepts each one before the customer gets it. Until this is linked for real invoices, accounts type the number of the invoice made in the other e-invoicing system.' : d.settings.env === 'production' ? 'Every new customer invoice and credit note goes to ZATCA by itself. Accounts see its state on the invoice.' : 'Test only: new customer invoices also go to ZATCA’s test system. The official ones still come from the other e-invoicing system.')}</T>
+              {d.complete ? null : <T size="xs" muted>{t('Fill in and save the company’s tax details first')}</T>}
+              <Button small kind="plain" icon="link-outline" label={t(linked ? 'Link again' : 'Link to ZATCA')} disabled={!d.complete} onPress={link} />
+            </Card> : null}
             <Card title={t('Tills and ZATCA')}>
               <T size="xs" muted>{t('To link a till: on the iPad open the POS till, then ZATCA, and type the one-time code from the Fatoora portal (in the sandbox the code is 123345). From 60 days before its certificate ends, link it again the same way.')}</T>
               {!d.units.length ? <T size="sm" muted>{t('No POS tills yet.')}</T> : d.units.map((u) => {
@@ -190,6 +208,7 @@ export default function PosZatcaScreen() {
           {d ? <Archive branches={d.branches ?? []} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />
     </Screen>
   );
 }

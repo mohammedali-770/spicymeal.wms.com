@@ -101,6 +101,7 @@ export interface ZatcaSettings { env: string; vat_number: string; crn: string; n
 export interface ZatcaOverview { settings: Partial<ZatcaSettings>; complete: boolean; envs: string[]; counts: Record<string, number>;
   units: { id: number; branch_name: string; letter: string; name: string; training: boolean | number; status: string; onboarded_at: string | null; cert_ends_at?: string | null }[];
   // missing on a server from before these were added
+  company?: { status: string; linked_at: string | null; cert_ends_at: string | null; counts: Record<string, number> }; // the ERP's own unit: invoices to companies
   branches?: { id: number; branch_name: string }[]; missing?: { terminal_id: number; letter: string; branch_name: string; n: number }[]; names?: { count: number; first: string[] } }
 export interface ZatcaInvoice { id: number; number: string | null; icv: number; kind: string; branch_name: string; letter: string; received_at: string; status: string; result: { messages?: string[] } | null;
   issued_at?: string | null; problem?: string | null; reissue_at?: string | null; replaced_by_number?: string | null; old_env?: boolean; till_ready?: boolean }

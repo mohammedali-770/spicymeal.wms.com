@@ -25,6 +25,7 @@ export interface DsSale extends Omit<DsRow, 'items'> {
   from_lead_id?: number | null; // recorded from a quote of Company Sales
   note: string | null; price_reason: string | null; created_by_name: string; created_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
   vat_h: number; total_h: number; lines: DsLine[]; cost_h?: number | null; customer_owed_h?: number; customer_overdue_h?: number; credit_limit_h?: number | null; over_limit?: boolean;
+  zatca?: 'off' | 'test' | 'real'; // 'real': ZATCA accepts the invoice from here, so no number is typed
   can: { decide: boolean; invoice: boolean; reject: boolean; withdraw: boolean };
 }
 export interface DsItem { id: number; item_code: string; item_name: string; item_name_ar: string | null; category: string; unit: string | null; available: number; price_h: number | null }
@@ -57,7 +58,7 @@ export function readSale(lines: SaleDraft[], o: Pick<DsOptions, 'items' | 'vat_r
       : price === null || Number.isNaN(price) || price <= 0 ? 'price' : null;
     if (problem) { bad++; state.push({ problem, amount: null, special: false }); continue; }
     const amount = q * price!, own = price !== it!.price_h;
-    sub += amount; vat += Math.round((amount * o.vat_rate_bp) / 10000); special ||= own;
+    sub += amount; vat = Math.round((sub * o.vat_rate_bp) / 10000); special ||= own;
     out.push({ item_id: it!.id, quantity: q, unit_price: typed === null ? null : (typed / 100).toFixed(2) });
     state.push({ problem: null, amount, special: own });
   }

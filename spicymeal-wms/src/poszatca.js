@@ -19,6 +19,7 @@ const crypto = require('node:crypto');
 const S = require('./services');
 const { zip } = require('./zip');
 const LA = require('./lwauth');
+const EI = () => require('./einvoice'); // the full tax invoices to companies
 
 const { AppError, bad, conflict, notFound, audit, now } = S;
 
@@ -62,6 +63,7 @@ function saveSettings(db, user, body = {}) {
   const before = db.prepare('SELECT env, vat_number FROM pos_zatca_settings WHERE id=1').get();
   const moves = before && (before.env !== v.env || before.vat_number !== v.vat_number);
   if (moves && before.env === 'production' && db.prepare(`SELECT 1 FROM pos_invoices WHERE env='production' AND status IN ('PENDING'${before.env === v.env ? '' : ",'REJECTED','FAILED'"}) AND replaced_by IS NULL LIMIT 1`).get()) throw conflict('Some real invoices are waiting to be reported to ZATCA, or were refused and not issued again. Finish them first, then change this.');
+  if (moves) EI().detailsMoved(db, before, v);
   db.prepare(`INSERT INTO pos_zatca_settings (id, env, vat_number, crn, name, street, building, district, city, postal_code, industry, updated_by, updated_at)
       VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET env=excluded.env, vat_number=excluded.vat_number, crn=excluded.crn, name=excluded.name, street=excluded.street,
@@ -97,7 +99,7 @@ async function call(env, path, { body, auth, otp, clearance }) {
   if (clearance != null) headers['Clearance-Status'] = clearance;
   let res;
   try {
-    res = await fetch(`${ENVS[env]}${path}`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+    res = await fetch(`${ENVS[env]}${path}`, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(20_000) });
   } catch (e) {
     throw new AppError(502, `ZATCA could not be reached (${e.name === 'TimeoutError' ? 'timed out' : e.message})`);
   }
@@ -287,7 +289,7 @@ function overview(db) {
     .map(({ cert, ...x }) => ({ ...x, training: !!x.training, status: x.status || 'NONE', cert_ends_at: x.status === 'READY' ? certEnds(cert) : null }));
   const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM pos_invoices WHERE replaced_by IS NULL GROUP BY status').all().map((x) => [x.status, x.n]));
   const branches = db.prepare('SELECT b.id, b.branch_name FROM branches b WHERE b.id IN (SELECT branch_id FROM pos_terminals) ORDER BY b.branch_name').all();
-  return { settings: s, complete: complete(s), envs: envs(), units, branches, counts, missing: missing(db), names: noArabicName(db) };
+  return { settings: s, complete: complete(s), envs: envs(), units, branches, counts, missing: missing(db), names: noArabicName(db), company: EI().overview(db) };
 }
 /** The day a unit's certificate ends (null when it cannot be read). The till is linked again before then. */
 function certEnds(cert) {
@@ -327,14 +329,17 @@ function archive(db, q = {}) {
   const args = [new Date(`${from}T00:00:00+03:00`).toISOString(), new Date(`${S.addDays(to, 1)}T00:00:00+03:00`).toISOString()];
   let where = "status<>'TRAINING' AND COALESCE(issued_at, received_at) >= ? AND COALESCE(issued_at, received_at) < ?";
   if (q.branch_id) { where += ' AND branch_id=?'; args.push(S.id(q.branch_id, 'branch')); }
-  const count = Number(db.prepare(`SELECT COUNT(*) n FROM pos_invoices WHERE ${where}`).get(...args).n), parts = Math.ceil(count / ARCHIVE_PART);
+  // the tills' invoices, then the invoices to companies as ZATCA stamped them (those are not a branch's)
+  let all = `SELECT 1 AS src, id, xml FROM pos_invoices WHERE ${where}`;
+  if (!q.branch_id) { all += ' UNION ALL SELECT 2 AS src, id, COALESCE(cleared_xml, xml) AS xml FROM zatca_docs WHERE issued_at >= ? AND issued_at < ?'; args.push(args[0], args[1]); }
+  const count = Number(db.prepare(`SELECT COUNT(*) n FROM (${all}) x`).get(...args).n), parts = Math.ceil(count / ARCHIVE_PART);
   if (!q.part) return { from, to, count, parts };
   const part = Number(q.part);
   if (!Number.isInteger(part) || part < 1 || part > parts) throw notFound('No invoices in this period');
   const names = new Set();
-  const files = db.prepare(`SELECT id, xml FROM pos_invoices WHERE ${where} ORDER BY id LIMIT ? OFFSET ?`).all(...args, ARCHIVE_PART, (part - 1) * ARCHIVE_PART).map((r) => {
+  const files = db.prepare(`SELECT src, id, xml FROM (${all}) x ORDER BY src, id LIMIT ? OFFSET ?`).all(...args, ARCHIVE_PART, (part - 1) * ARCHIVE_PART).map((r) => {
     let name = fileName(r.xml, r.id);
-    if (names.has(name)) name = name.replace(/\.xml$/, `_${r.id}.xml`); // two branches can both have a sale A12 in the same second
+    if (names.has(name)) name = name.replace(/\.xml$/, `_${r.src}${r.id}.xml`); // two branches can both have a sale A12 in the same second
     names.add(name);
     return [name, Buffer.from(r.xml)];
   });
@@ -364,4 +369,4 @@ function reissue(db, user, id) {
 
 module.exports = {
   IN_ENV, ENVS, ARABIC, settings, complete, saveSettings, forTill, onboard, checks, checkInvoice, saveInvoice, reportPending, missing, certEnds, overview, invoices, invoiceXml, archive, retry, reissue,
-  _call: call, _messages: messages, _certOf: certOf, _hashOf: hashOf, _readXml: readXml, _draftOf: draftOf };
+  _call: call, _messages: messages, _fileName: fileName, _certOf: certOf, _hashOf: hashOf, _readXml: readXml, _draftOf: draftOf };

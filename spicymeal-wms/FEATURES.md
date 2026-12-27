@@ -258,7 +258,22 @@ Each person has their own login and sees only the applications and screens their
   the customer owes the amount. The manager is told to hand over the goods. The manager sees no cost, margin or customer
   balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Return goods**
   on the invoice makes a credit note and puts the goods back in stock; cancelling the invoice does the same for all of
-  them. The official e-invoice (ZATCA) is still made in the e-invoicing system; its number is kept on the invoice.
+  them. The tax invoice is sent to ZATCA as below, or made in the other e-invoicing system with its number kept here.
+- **Tax invoices to companies, accepted by ZATCA** (`src/einvoice.js`, `src/zatcaxml.js`). ZATCA must accept the full tax
+  invoice of a business before the customer gets it. The ERP is an invoicing unit of its own for this, beside the tills:
+  the administrator or the CFO links it with a one-time code from the Fatoora portal in Branch POS, ZATCA.
+  - **By itself.** Every new customer invoice and credit note (Customers, Direct Sales, Company Sales) is numbered in one
+    chain, signed and sent at once, and again every minute until ZATCA answers. The page shows where it stands; the
+    print and PDF are ZATCA's stamped tax invoice, in Arabic and English with its QR code, and wait for its answer.
+  - **The customer's details.** Arabic name, VAT number (or another ID) and national address are kept with the customer.
+    What is missing is said before the invoice is saved, and can be added there without losing the lines.
+  - **Refused by ZATCA:** accounts get a notification, put right what ZATCA names and press **Send again**. A signed
+    document is never changed or deleted. An accepted invoice is never cancelled, only credited, and a credit note waits
+    until ZATCA has its invoice. Refused ones, and those waiting over an hour, are in **Fix First**.
+  - **Rules checked on saving:** 15% VAT on every line, worked out on the sum; no date in the future; a warning once
+    15 days after the end of the month of the supply have passed.
+  - **Not linked:** accounts type the number of the invoice made in the other e-invoicing system, as before. **Linked to
+    ZATCA's test system:** the same, and the invoice is also sent as a test, with a preview of the tax invoice.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
 - **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
@@ -1064,7 +1079,8 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
   - **Never changed, never deleted.** The database refuses any change to an issued invoice. When ZATCA refuses one, the
     office corrects the cause and presses **Issue again**: the till makes a new invoice with a new number for the same sale,
     and the refused one is kept beside it. **Send again** is only for an invoice that could not be sent.
-  - **Archive.** The signed XML of any period, for every branch or one, as ZIP files under ZATCA's file names.
+  - **Archive.** The signed XML of any period, for every branch (with the invoices to companies) or one, as ZIP files under
+    ZATCA's file names.
   - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
     The iPad warns when its clock is wrong.
   - **Sandbox and simulation only, for now.** The real ZATCA system can be chosen only when the server has `ZATCA_LIVE=1`,
@@ -1585,5 +1601,6 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
-- Sending e-invoices to ZATCA.
+- A full tax invoice at the till for a company (ZATCA wants one from SAR 1,000 before VAT). The real ZATCA system is switched
+  on by the owner (`ZATCA_LIVE=1`).
 - Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).

@@ -426,6 +426,8 @@ AUDIT_RULES.push(
   [/^Filled POS discounts from LazyWait: (\d+) added$/, (m) => `عُبّئت خصومات جهاز البيع من LazyWait: أُضيف ${m[1]}`],
   [/^(\S+) · (sandbox|production): compliance certificate$/, (m) => `${m[1]} · ${m[2] === 'sandbox' ? 'تجريبي' : 'فعلي'}: شهادة المطابقة`],
   [/^(\S+) · (sandbox|production): certificate issued$/, (m) => `${m[1]} · ${m[2] === 'sandbox' ? 'تجريبي' : 'فعلي'}: صدرت الشهادة`],
+  [/^(sandbox|simulation|production): certificate issued$/, (m) => `${{ sandbox: 'تجريبي', simulation: 'محاكاة', production: 'فعلي' }[m[1]]}: صدرت الشهادة`],
+  [/^(C[IN]-\S+) sent to ZATCA$/, (m) => `أُرسل ${m[1]} إلى هيئة الزكاة`],
   [/^(sandbox|production) · VAT (\d+)$/, (m) => `${m[1] === 'sandbox' ? 'تجريبي' : 'فعلي'} · الرقم الضريبي ${m[2]}`],
   // ───── the Spicy Meal customer app (sma*.js)
   [/^App (add-on group|add-on|category|item|size|banner|delivery area|promo code|points campaign|reference entry|branch) (added|changed|deleted|renamed|moved up|switched off): (.+)$/, (m) => {
