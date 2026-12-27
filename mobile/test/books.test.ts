@@ -166,13 +166,14 @@ test('an empty VAT % is the company rate, and Arabic digits go as plain numbers'
 test('till sales and Month-End links open natively for the right people', () => {
   assert.deepEqual(booksRoute('#/lazywait?tab=closings&from=2026-12-01', 'ACCOUNTANT'), { pathname: '/books/lazywait', params: { tab: 'closings', from: '2026-12-01' } });
   assert.deepEqual(booksRoute('#/lazywait', 'CFO'), { pathname: '/books/lazywait', params: {} });
-  assert.equal(booksRoute('#/lazywait?tab=report', 'ACCOUNTANT')?.params.tab, 'closings', 'accounts see closings and cashiers only');
+  assert.equal(booksRoute('#/lazywait?tab=report', 'ACCOUNTANT')?.params.tab, 'report', 'accounts read the branch report (27 Dec 2026)');
   assert.equal(booksRoute('#/lazywait?tab=import', 'CFO')?.pathname, '/books/lazywait-import');
   assert.equal(booksRoute('#/lazywait?tab=setup', 'ADMIN')?.pathname, '/books/lazywait-setup');
-  assert.equal(booksRoute('#/lazywait?tab=setup', 'ACCOUNTANT')?.params.tab, 'closings', 'accounts do not set up the tills');
+  assert.equal(booksRoute('#/lazywait?tab=setup', 'ACCOUNTANT')?.params.tab, 'report', 'accounts do not set up the tills');
   assert.equal(booksRoute('#/periods', 'ACCOUNTANT')?.pathname, '/books/periods');
   assert.equal(booksRoute('#/periods', 'ADMIN'), null, 'Month-End is not the administrator\'s');
-  assert.deepEqual(lwTabs('ACCOUNTANT').map(([k]) => k), ['closings', 'cashiers']);
+  assert.deepEqual(lwTabs('ACCOUNTANT').map(([k]) => k), ['report', 'items', 'sales', 'closings', 'cashiers'], 'accounts read every tab (27 Dec 2026)');
+  assert.deepEqual(lwTabs('BRANCH'), []);
 });
 
 test('till sales helpers', () => {

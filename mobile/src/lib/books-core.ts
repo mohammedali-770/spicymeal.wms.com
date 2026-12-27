@@ -347,9 +347,9 @@ ${i.notes ? `<p>${esc(i.notes)}</p>` : ''}${i.status === 'CANCELLED' ? `<p><b>${
 }
 
 // ── till sales and till closings from LazyWait (#/lazywait), and Month-End (#/periods) ──
-// The CFO and the administrator see every tab; accounts review the till closings and the cashiers only.
+// The CFO, the administrator and (since 27 Dec 2026) the accountants see every tab; accounts also review the till closings.
 export const LW_TABS: [string, string][] = [['report', 'Branch report'], ['items', 'Menu items'], ['sales', 'Sales by day'], ['closings', 'Till closings'], ['cashiers', 'Cashiers']];
-export const lwTabs = (role?: string) => (role === 'ACCOUNTANT' ? LW_TABS.filter(([k]) => k === 'closings' || k === 'cashiers') : role === 'CFO' || role === 'ADMIN' ? LW_TABS : []);
+export const lwTabs = (role?: string) => (role === 'ACCOUNTANT' || role === 'CFO' || role === 'ADMIN' ? LW_TABS : []);
 export interface LwBranchOpt { lw_id: string; branch_name: string | null; name_en: string | null; ignored?: boolean | number }
 export interface LwPeriod { from: string; to: string; all_branches: LwBranchOpt[] }
 export interface LwName { branch_name?: string | null; lw_name?: string | null; name_en?: string | null; lw_branch?: string; matched?: boolean }

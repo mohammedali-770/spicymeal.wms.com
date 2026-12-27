@@ -1,4 +1,4 @@
-// Sales Intelligence, native (the website's #/sales-intel, CFO and administrator): sales, branches, products, discounts,
+// Sales Intelligence, native (the website's #/sales-intel; CFO, administrator and accountants): sales, branches, products, discounts,
 // delivery, customers, orders, payments, alerts and data quality, read from the shared LazyWait orders store.
 // The tab, the period, the comparison and the branches live in the link, like the website's.
 import { useQuery, useQueryClient } from '@tanstack/react-query';

@@ -1,9 +1,9 @@
-// Sales Intelligence, native (the website's #/sales-intel, CFO and administrator): shapes, words and small rules.
+// Sales Intelligence, native (the website's #/sales-intel; CFO, administrator and, since 27 Dec 2026, accountants): shapes, words and small rules.
 // The figures come from the shared LazyWait orders store on the server. Missing data shows as —, never as zero.
 // Pure functions only, so node can test them without a phone (no value imports from other modules).
 import type { NativeRoute } from './orders-core';
 
-export const SI_ROLES = ['CFO', 'ADMIN'];
+export const SI_ROLES = ['CFO', 'ADMIN', 'ACCOUNTANT'];
 export type SiTab = 'overview' | 'sales' | 'branches' | 'products' | 'menu_profit' | 'discounts' | 'losses' | 'delivery' | 'customers' | 'orders' | 'payments' | 'alerts' | 'quality';
 export const SI_TABS: [SiTab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['branches', 'Branches'], ['products', 'Products'], ['menu_profit', 'Menu profit'], ['discounts', 'Discounts'],
   ['losses', 'Losses'], ['delivery', 'Delivery'], ['customers', 'Customers'], ['orders', 'Orders'], ['payments', 'Payments'], ['alerts', 'Alerts'], ['quality', 'Data quality']];
