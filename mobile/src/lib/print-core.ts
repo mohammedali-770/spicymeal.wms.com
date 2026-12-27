@@ -21,7 +21,7 @@ export const defaultPrintSettings = (): PrintSettings => ({ receipt: null, kitch
 // ── what is printed ──
 // Arabic does not print as text on Epson TM printers, so each slip is drawn on the iPad (PrintViews.tsx) and sent
 // as a picture. These are the words and numbers on it, in both languages.
-export interface SlipContext { branchName: string; tillLetter: string; tillName: string; training: boolean; cashierName: string | null; seller?: { name: string; vatNumber: string; env: string } | null }
+export interface SlipContext { branchName: string; tillLetter: string; tillName: string; training: boolean; cashierName: string | null; seller?: { name: string; vatNumber: string; address: string; env: string } | null }
 export interface SlipLine { qty: number; nameEn: string; nameAr: string | null; size: string | null; amount: string | null; addons?: { en: string; ar: string | null }[] }
 export interface Slip {
   kind: 'receipt' | 'kitchen';
@@ -38,7 +38,7 @@ export interface Slip {
   voided: boolean; training: boolean; reprint: boolean;
   // a ZATCA simplified tax invoice (or the credit note of a voided sale); null: a test receipt, not a tax invoice.
   // The printer prints the QR itself, under the picture.
-  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; qr: string; test: boolean; creditFor?: string } | null;
+  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; sellerAddress: string; qr: string; test: boolean; creditFor?: string } | null;
   refund?: { of: string; reason: string } | null; // a refund slip: the receipt it gives money back for, and why
   ctx: SlipContext;
 }
@@ -62,10 +62,14 @@ function payLabel(p: PosOrder['payments'][number]) {
 // the add-ons printed under their item (the kitchen needs them most); the price is in the line's amount
 const slipAddons = (l: PosOrder['lines'][number]) => (l.addons ?? []).map((a) => ({ en: a.name || a.name_ar || '', ar: a.name_ar ?? null }));
 
+/** The seller's address on a tax invoice, one line. */
+export const sellerAddress = (s: { street: string; building: string; district: string; city: string; postalCode: string }) =>
+  `${s.building} ${s.street}، ${s.district}، ${s.city} ${s.postalCode}`;
+
 /** The customer's receipt for an order. changeH is the change given (only known at the moment of the sale). */
 export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: number | null; reprint?: boolean } = {}): Slip {
   const mark = o.status === 'VOIDED' && o.zatca_credit ? o.zatca_credit : o.zatca;
-  const tax = mark && ctx.seller ? { doc: mark === o.zatca_credit ? 'credit' as const : 'invoice' as const, number: mark.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, qr: mark.qr, test: ctx.seller.env !== 'production' } : null;
+  const tax = mark && ctx.seller ? { doc: mark === o.zatca_credit ? 'credit' as const : 'invoice' as const, number: mark.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, sellerAddress: ctx.seller.address, qr: mark.qr, test: ctx.seller.env !== 'production' } : null;
   return {
     kind: 'receipt', receiptNo: `${ctx.tillLetter}${o.seq}`, barcode: o.uuid, when: riyadhTime(o.created_at), orderType: o.order_type,
     lines: o.lines.map((l) => ({ qty: l.qty, nameEn: l.name_en, nameAr: l.name_ar, size: l.size, amount: sar(l.total_h), addons: slipAddons(l) })),
@@ -82,7 +86,7 @@ export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: num
 /** The slip of a refund: what was given back, the money and how, and its credit note when the till signs. */
 export function refundSlip(o: PosOrder, r: PosRefundKept, ctx: SlipContext, opts: { reprint?: boolean } = {}): Slip {
   const base = receiptSlip(o, ctx, opts);
-  const tax = r.zatca && ctx.seller ? { doc: 'credit' as const, number: r.zatca.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, qr: r.zatca.qr,
+  const tax = r.zatca && ctx.seller ? { doc: 'credit' as const, number: r.zatca.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, sellerAddress: ctx.seller.address, qr: r.zatca.qr,
     test: ctx.seller.env !== 'production', creditFor: o.zatca?.number ?? base.receiptNo } : null;
   return {
     ...base, when: riyadhTime(r.created_at), tax, refund: { of: base.receiptNo, reason: r.reason },

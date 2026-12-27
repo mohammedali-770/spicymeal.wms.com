@@ -271,7 +271,7 @@ function bootstrap(db, user, req) {
   const openShifts = db.prepare(`SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h, training FROM pos_shifts WHERE branch_id=? AND closed_at IS NULL${t.training ? ' AND training=1' : ''} ORDER BY opened_at`)
     .all(t.branch_id).map((x) => ({ ...x, training: !!x.training }));
   return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
-    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db), zatca: Z.forTill(db, t), ...PM.forTill(db, t) };
+    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, server_time: now(), menu: menu(db), zatca: Z.forTill(db, t), ...PM.forTill(db, t) };
 }
 
 // ───────────────────────── sync ─────────────────────────

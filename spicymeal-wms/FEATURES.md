@@ -1012,16 +1012,17 @@ Marketing → Menu Screens.
   types. Nothing is read from another system for it.
 - **To look at** lists what is wrong now, urgent first: a branch where every till that sold in the last 30 days has not
   reached the ERP for 2 days, a single such till that has not for 3 days, e-invoices ZATCA rejected or that failed after
-  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), and a licence ending within 30 days
-  (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
+  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), e-invoices a till signed that never
+  arrived or that do not follow on from the one before, sales of a linked till with no e-invoice, and a till's ZATCA
+  certificate or a licence ending within 30 days (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
   that have not sold lately are never listed.
 - **Told once.** The administrator and the CFO get one notification for each new line, and again when a warning becomes
   urgent. The check runs every hour and after every change to the licence list.
 - **Tills** by branch: last time the till reached the ERP, last real sale, its link to ZATCA, and its
   state (in use, quiet, not in use, no iPad linked, training). Tills are added, linked and switched off in Branch POS.
 - **E-invoices** per branch for the last seven days (reported, reported with warnings, waiting, waiting over 24 hours,
-  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
-  on the ZATCA tab.
+  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending or issuing one again is done in
+  Branch POS, on the ZATCA tab.
 - **Licences and subscriptions are typed by the administrator**: name, last day and a note on what stops when it ends. A
   licence taken off the list stays in the database. Every change is in the audit log.
 - Tables: `sys_licences`, `sys_watch_issues`. Other screens can read the open lines with `openIssues()` in
@@ -1051,8 +1052,25 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
 - **Shifts** belong to the cashier, not the iPad: one shift covers every till the cashier uses in the branch, and is closed
   with a blind count. The office screen shows the cash expected (opening cash + cash on paid orders) against the count.
 - **Menu.** While LazyWait is the branches' POS, the tills sell from the menu and prices read from LazyWait every night.
-- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts, Tills
-  and Cashiers. English and Arabic.
+- **ZATCA e-invoices** (`src/poszatca.js`, checked against ZATCA's rules as published in December 2026). Each iPad is its
+  own invoicing unit: it makes its own key, signs a simplified tax invoice for every sale and a credit note for every void
+  or refund while offline, and prints the QR and the seller's address on the receipt. The server reports each one within
+  the 24 hours ZATCA allows.
+  - **Company tax details** are written in Arabic, as ZATCA asks (another language may be added). An item with no Arabic
+    name is listed on the tab, and is written as the Arabic word for item with its English name until it has one.
+  - **One unbroken chain.** A till's counter never restarts: linking it again, or replacing its iPad, goes on from its last
+    invoice in the ERP. Every invoice is checked on arrival (its hash, and that it follows the one before), and the tab
+    lists invoices that were signed and never arrived.
+  - **Never changed, never deleted.** The database refuses any change to an issued invoice. When ZATCA refuses one, the
+    office corrects the cause and presses **Issue again**: the till makes a new invoice with a new number for the same sale,
+    and the refused one is kept beside it. **Send again** is only for an invoice that could not be sent.
+  - **Archive.** The signed XML of any period, for every branch or one, as ZIP files under ZATCA's file names.
+  - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
+    The iPad warns when its clock is wrong.
+  - **Sandbox and simulation only, for now.** The real ZATCA system can be chosen only when the server has `ZATCA_LIVE=1`,
+    and choosing it asks first. Practice sales are never sent.
+- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Reports,
+  Shifts, Tills, Cashiers, Add-ons, Discounts and ZATCA. English and Arabic.
 
 ## Spicy Meal App (administrator only)
 

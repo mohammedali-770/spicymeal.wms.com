@@ -79,6 +79,8 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
         {cats.map((c, i) => <Chip key={c.name} label={c.name} on={i === cat} onPress={() => setCat(i)} />)}
       </ScrollView>
+      {till.signs && (till.zatcaError || till.clockOff) ? <Note tone="warn" action={<Button small kind="plain" icon="open-outline" label={t('Open ZATCA')} onPress={() => setPanel('zatca')} />}>
+        {t(till.zatcaError ? 'The last sale was saved without a tax invoice' : 'This iPad’s clock is wrong, and so is the time on its tax invoices')}</Note> : null}
       {!cats.length ? <Note tone="info">{t('No menu yet. The menu comes from LazyWait every night; tap Send now when online.')}</Note> : null}
       <View style={s.grid}>
         {items.map((i) => (

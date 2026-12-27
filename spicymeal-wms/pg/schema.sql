@@ -2473,7 +2473,7 @@ CREATE TABLE IF NOT EXISTS pos_invoices (
   number TEXT, icv BIGINT NOT NULL, hash TEXT NOT NULL, xml TEXT NOT NULL, env TEXT,
   status TEXT NOT NULL CHECK (status IN ('PENDING','REPORTED','WARNING','REJECTED','FAILED','TRAINING')),
   tries BIGINT NOT NULL DEFAULT 0, next_try_at TEXT, result TEXT,
-  received_at TEXT NOT NULL, reported_at TEXT,
+  received_at TEXT NOT NULL, reported_at TEXT, issued_at TEXT, problem TEXT, reissue_at TEXT, replaces TEXT, replaced_by TEXT,
   UNIQUE (terminal_id, icv)
 );
 
@@ -4181,6 +4181,11 @@ ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_at TEXT;
 ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_by BIGINT REFERENCES users(id);
 ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_note TEXT;
 ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS import_layout TEXT;
+ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS issued_at TEXT;
+ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS problem TEXT;
+ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS reissue_at TEXT;
+ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS replaces TEXT;
+ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS replaced_by TEXT;
 ALTER TABLE pos_orders ADD COLUMN IF NOT EXISTS discount_id BIGINT REFERENCES pos_discounts(id);
 ALTER TABLE pos_orders ADD COLUMN IF NOT EXISTS discount_name TEXT;
 ALTER TABLE cal_events ADD COLUMN IF NOT EXISTS day_tag TEXT;
@@ -4632,6 +4637,14 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS dt_sd_only_new ON dt_snap_driver;
 CREATE TRIGGER dt_sd_only_new BEFORE INSERT ON dt_snap_driver FOR EACH ROW EXECUTE FUNCTION dt_sd_only_new_check();
+
+CREATE OR REPLACE FUNCTION posinv_no_change_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.uuid <> OLD.uuid OR NEW.terminal_id <> OLD.terminal_id OR NEW.kind <> OLD.kind OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml THEN RAISE EXCEPTION 'e-invoices are never changed'; END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS posinv_no_change ON pos_invoices;
+CREATE TRIGGER posinv_no_change BEFORE UPDATE ON pos_invoices FOR EACH ROW EXECUTE FUNCTION posinv_no_change_check();
 
 DROP TRIGGER IF EXISTS pos_orders_no_delete ON pos_orders;
 CREATE TRIGGER pos_orders_no_delete BEFORE DELETE ON pos_orders FOR EACH ROW EXECUTE FUNCTION wms_refuse('POS sales are never deleted');
