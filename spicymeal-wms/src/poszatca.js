@@ -238,9 +238,10 @@ function saveInvoice(db, user, t, d) {
 
 /** Invoices a till signed that never arrived: its counter goes up by one each time, so a missing number is one that is missing here. */
 function missing(db) {
-  const { env } = settings(db); // counted from the till's first invoice in the ZATCA environment chosen now
-  return db.prepare(`SELECT i.terminal_id, t.letter, t.branch_id, b.branch_name, MAX(i.icv) - COUNT(*) - COALESCE((SELECT MAX(o.icv) FROM pos_invoices o WHERE o.terminal_id=i.terminal_id AND NOT ${IN_ENV.replaceAll('i.', 'o.')}), 0) n FROM pos_invoices i JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=t.branch_id
-      WHERE ${IN_ENV} GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name ORDER BY b.branch_name, t.letter`).all(env, env, env, env).map((r) => ({ ...r, n: Number(r.n) })).filter((r) => r.n > 0);
+  // Counted in the ZATCA environment chosen now, from the till's last invoice of the other ones: a till can go back to one it used before.
+  const { env } = settings(db), last = `COALESCE((SELECT MAX(o.icv) FROM pos_invoices o WHERE o.terminal_id=i.terminal_id AND NOT ${IN_ENV.replaceAll('i.', 'o.')}), 0)`;
+  return db.prepare(`SELECT i.terminal_id, t.letter, t.branch_id, b.branch_name, MAX(i.icv) - ${last} - COUNT(*) n FROM pos_invoices i JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=t.branch_id
+      WHERE ${IN_ENV} AND i.icv > ${last} GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name ORDER BY b.branch_name, t.letter`).all(env, env, env, env, env, env).map((r) => ({ ...r, n: Number(r.n) })).filter((r) => r.n > 0);
 }
 
 // ───────────────────────── reporting (minute job) ─────────────────────────
