@@ -1902,7 +1902,7 @@ function createServer({ dbFile, timers = true }) {
     try {
       let match, params = {};
       const r = routes.find((x) => x.method === req.method && (match = x.re.exec(url.pathname)));
-      if (!r) return send(404, { error: 'Not found' });
+      if (!r) return send(404, { error: 'This is no longer available here. Refresh the page or update the app.' }); // an older app asks for something that moved
       hit = r.pattern;
       r.keys.forEach((k, i) => { params[k] = decodeURIComponent(match[i + 1]); });
 

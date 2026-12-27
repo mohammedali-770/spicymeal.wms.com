@@ -81,5 +81,6 @@ ul.checklist li { display: flex; gap: 10px; align-items: flex-start; }
 
 /* "Skip to content": out of sight until the keyboard reaches it */
 .skip { position: fixed; top: 8px; inset-inline-start: 8px; z-index: 100; height: 38px; padding: 0 16px; border: 0; border-radius: var(--r-md); background: var(--onyx); color: var(--on-onyx); font: 600 13px/1 var(--font-ui); box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .5), var(--sh-lg); cursor: pointer; transform: translateY(-64px); transition: transform var(--dur-1); }
+input[type="file"] { max-width: 100%; }
 .skip:focus-visible { transform: none; }
 main:focus { outline: none; }
