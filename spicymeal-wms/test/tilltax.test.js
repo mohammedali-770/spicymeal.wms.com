@@ -83,6 +83,7 @@ test('till tax invoice: a sale to a company gets a full tax invoice that ZATCA c
   await TX.run(x.db);
   assert.equal(x.z.sent.length, 1, 'the same sale sent again makes nothing new');
   assert.throws(() => TX.forTill(x.db, POS.terminalOf(x.db, x.br2, x.req2), s.uuid), /no tax invoice/, 'another branch cannot see it');
+  assert.throws(() => TX.fixFromTill(x.db, x.br2, POS.terminalOf(x.db, x.br2, x.req2), s.uuid, BUYER), /no tax invoice/, 'nor change it');
 });
 
 test('till tax invoice: a void gives a credit note of the whole sale, a refund one of its lines, each only after the invoice', async (t) => {
