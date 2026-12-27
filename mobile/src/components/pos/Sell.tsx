@@ -318,8 +318,8 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
         const allBack = o.status === 'PAID' && (o.refunds?.length ?? 0) > 0 && leftToRefund(o).every((q) => q <= 0);
         return (
           <View key={o.uuid} style={s.line}>
-            <View style={ui.row}>
-              <View style={ui.grow}>
+            <View style={[ui.row, { flexWrap: 'wrap' }]}>
+              <View style={[ui.grow, { flexBasis: 220 }]}>
                 <T weight="700">{till.receiptNo(o)} · {sar(o.total_h)}</T>
                 <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
               </View>
