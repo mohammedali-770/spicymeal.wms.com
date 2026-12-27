@@ -7,9 +7,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import {
   buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putRefund, putShift, refundAsOrder, refundPlan, refundProblem, syncOutbox, withQueuedRefunds, updateOutbox, uuid, waitingCount,
-  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosRefundKept, type PosShift, type SyncAnswer,
+  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosBuyer, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosRefundKept, type PosShift, type SyncAnswer,
 } from './pos-core';
 import { useSession } from './session';
+import { isCompanySale, type SaleTax } from './tax-core';
 import { posData, posOutbox, tillKey, zatcaKey } from './storage';
 import { chainStart, clockOffMin, invoiceLines, makeCsr, newPrivateKey, onboardingDocs, paymentCodeOf, signNext, zatcaName, type InvoiceMark, type ZatcaTill } from './zatca-core';
 
@@ -198,14 +199,16 @@ export function usePosTill() {
     },
 
     /** Saves the sale on the iPad with the next receipt number, then tries to send it. */
-    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; discount?: PosDiscount | null; customerName?: string; customerPhone?: string; note?: string }) {
+    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; discount?: PosDiscount | null; customerName?: string; customerPhone?: string; note?: string; buyer?: PosBuyer | null }) {
       if (!cashier || !shift) throw new Error('Open a shift first');
       const seq = ((await posData.get<number>('seq')) ?? boot?.last_seq ?? 0) + 1;
       const order = buildOrder({ basket: a.basket, seq, cashierId: cashier.id, shiftUuid: shift.uuid, orderType: a.orderType, payments: a.payments, discount: a.discount ?? null,
-        customerName: a.customerName, customerPhone: a.customerPhone, note: a.note });
+        customerName: a.customerName, customerPhone: a.customerPhone, note: a.note,
+        buyer: a.buyer && !training ? { ...a.buyer, env: boot?.zatca?.env } : null });
       if (training) order.training = true;
       await posData.set('seq', seq);
-      const signed = await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
+      // a company gets a full tax invoice from the ERP instead (its credit notes too)
+      const signed = isCompanySale(order) ? null : await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
       if (signed) order.zatca = signed;
       await putOrder(posOutbox, order);
       const list = [order, ...recent.filter((x) => x.uuid !== order.uuid)].slice(0, 30);
@@ -284,6 +287,19 @@ export function usePosTill() {
         voiding.current.delete(order.uuid);
       }
     },
+
+    /** 'test' or 'real' when the ERP makes full tax invoices for companies; 'off' until the office linked them, and in practice. */
+    company: (training ? 'off' : boot?.zatca?.company ?? 'off') as 'off' | 'test' | 'real',
+    /** A company's details by its whole VAT number, from the office's customers or an earlier sale. Needs a signal. */
+    findBuyer: (vat: string) => api<{ found: boolean; buyer: PosBuyer | null }>('GET', `/api/pos/zatca/buyer?vat=${encodeURIComponent(vat)}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as Promise<{ found: boolean; buyer: PosBuyer | null }>,
+    /** The tax invoice and credit notes of a sale to a company. Sends the sale first when it still waits on this iPad (null: it still does). */
+    async taxOf(o: PosOrder): Promise<SaleTax | null> {
+      const waits = async () => { const b = await posOutbox.get(); return b.orders.some((x) => x.uuid === o.uuid) || (b.refunds ?? []).some((r) => r.order_uuid === o.uuid); };
+      if (await waits()) { await sync(); if (await waits()) return null; }
+      return await api<SaleTax>('GET', `/api/pos/zatca/sale/${o.uuid}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as SaleTax;
+    },
+    /** Corrects the company's details after ZATCA refused the invoice (or some were missing) and sends it again. */
+    fixBuyer: (o: PosOrder, b: PosBuyer) => api<SaleTax>('POST', `/api/pos/zatca/sale/${o.uuid}/buyer`, b, { headers: headers(), keepOn401: true }).catch(handle) as Promise<SaleTax>,
 
     receiptNo: (o: PosOrder) => `${boot?.terminal.letter ?? ''}${o.seq}`,
 

@@ -14,9 +14,12 @@ import { PosTabs } from '@/components/PosOfficeUi';
 import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api, API_URL, authHeaders } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { ZATCA_ENV, ZATCA_FIELDS, ZATCA_INV, ZATCA_UNIT, ZATCA_WHY, zatcaBody, zatcaCertSoon, zatcaForm, zatcaNext, zatcaProblem, zatcaUnlinks, type ZatcaInvoice, type ZatcaOverview, type ZatcaSettings } from '@/lib/posoffice2-core';
+import { ZATCA_ENV, ZATCA_FIELDS, ZATCA_INV, ZATCA_UNIT, ZATCA_WHY, zatcaBody, zatcaCertSoon, zatcaForm, zatcaNext, zatcaProblem, zatcaUnlinks, type TillTax, type TillTaxOne, type ZatcaInvoice, type ZatcaOverview, type ZatcaSettings } from '@/lib/posoffice2-core';
 import { useSession } from '@/lib/session';
-import { shareFile, shareText } from '@/lib/share-html';
+import { taxPage } from '@/lib/books-core';
+import { sar } from '@/lib/pos-core';
+import { shareFile, sharePdf, shareText } from '@/lib/share-html';
+import { BUYER_ID, TAX_STATE } from '@/lib/tax-core';
 import { color, space } from '@/lib/theme';
 
 /** The signed invoices of a period as zip files, one file per invoice inside. */
@@ -50,6 +53,60 @@ function Archive({ branches }: { branches: { id: number; branch_name: string }[]
         <T size="sm" muted>{`${t('Invoices')}: ${found.count}`}</T>
         {Array.from({ length: found.parts }, (_, i) => i + 1).map((n) => <Button key={n} icon="share-outline" label={`${t('Share')}${found.parts > 1 ? ` ${n}/${found.parts}` : ''}`} busy={busy === n} disabled={busy > 0} onPress={() => { void file(n); }} />)}
       </> : null}
+    </Card>
+  );
+}
+
+/** The full tax invoices of till sales to companies: made by the ERP, accepted by ZATCA, printed at the till or shared from here. */
+function CompanyInvoices({ onSheet }: { onSheet: (s: SheetSpec) => void }) {
+  const { t } = useSession();
+  const r = useQuery({ queryKey: ['posoffice', 'zatca', 'companies'], queryFn: () => api<TillTax[]>('GET', '/api/pos/zatca/companies') });
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (k: string, fn: () => Promise<unknown>) => { setBusy(k); try { await fn(); } catch (e) { Alert.alert(t('Something went wrong'), t((e as Error).message)); } finally { setBusy(null); } };
+  const one = (id: number) => api<TillTaxOne>('GET', `/api/pos/zatca/companies/${id}`);
+  const share = (x: TillTax) => run(`s${x.id}`, async () => { const d = await one(x.id); if (d.html) await sharePdf(taxPage(d.number, d.html), `${d.number}.pdf`); });
+  const xml = (x: TillTax) => run(`x${x.id}`, async () => {
+    let f: Response;
+    try { f = await fetch(`${API_URL}/api/pos/zatca/companies/${x.id}/xml`, { headers: authHeaders() }); } catch { throw new Error('Could not reach the server. Check the internet and try again.'); }
+    if (!f.ok) throw new Error('Something went wrong');
+    await shareText(await f.text(), `${x.number}.xml`, 'application/xml', 'public.xml');
+  });
+  const fix = (x: TillTax) => run(`f${x.id}`, async () => {
+    const d = await one(x.id), b = d.buyer;
+    onSheet({ title: t('Correct the company’s details'), ok: t('Save and send to ZATCA'), done: 'Sent to ZATCA', intro: [d.number, d.problem ? t(d.problem) : d.messages.join(' · ')].filter(Boolean).join(': '),
+      fields: [{ name: 'name', label: t('Name in Arabic'), value: b.name, required: true, max: 120 }, { name: 'vat_number', label: t('VAT number (15 digits)'), value: b.vat_number },
+        { name: 'id_type', label: t('Another ID, if there is no VAT number'), kind: 'choose', value: b.id_type, options: [{ value: '', label: t('None') }, ...BUYER_ID.map(([value, l]) => ({ value, label: t(l) }))] }, { name: 'id_no', label: t('ID number'), value: b.id_no, max: 20 },
+        { name: 'street', label: t('Street'), value: b.street, required: true, max: 120 }, { name: 'building', label: t('Building number (4 digits)'), kind: 'number', value: b.building, required: true, max: 4 },
+        { name: 'district', label: t('District'), value: b.district, required: true, max: 80 }, { name: 'city', label: t('City'), value: b.city, required: true, max: 80 },
+        { name: 'postal_code', label: t('Postal code (5 digits)'), kind: 'number', value: b.postal_code, required: true, max: 5 }],
+      save: async (v) => { await api('POST', `/api/pos/zatca/companies/${x.id}/buyer`, v); await r.refetch(); } });
+  });
+  return (
+    <Card title={t('Tax invoices to companies from the tills')} bodyStyle={{ gap: space.sm }}>
+      <T size="xs" muted>{t('When a company buys at a till, the ERP makes its full tax invoice and the till prints it once ZATCA has accepted it. ZATCA wants one from SAR 1,000 before VAT.')}</T>
+      {r.isPending ? <Loading /> : r.isError || !r.data ? <Failed error={r.error ?? new Error(t('Not found'))} retry={() => { void r.refetch(); }} />
+        : !r.data.length ? <Empty icon="business-outline" text={t('No sales to companies yet.')} /> : r.data.map((x) => {
+          const [word, tone] = TAX_STATE[x.state] ?? [x.state, 'plain'];
+          return (
+            <View key={x.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.line, gap: 4 }}>
+              <View style={[os.row, { flexWrap: 'wrap' }]}>
+                <T weight="700" style={{ flex: 1 }}>{x.number}</T>
+                <Badge label={t(word)} tone={tone} />
+                {x.test ? <Badge label={t('Test')} dot={false} /> : null}
+              </View>
+              <T size="sm">{`${x.buyer_name} · ${x.buyer_vat}`}</T>
+              <T size="xs" muted>{`${t(x.kind === 'CREDIT' ? 'Credit note' : 'Tax invoice')} · ${x.branch_name} · ${x.order_no} · ${fmtDateTime(x.sold_at)} · SAR ${sar(x.total_h)}`}</T>
+              {x.problem ? <T size="xs" color={color.bad}>{t(x.problem)}</T> : null}
+              {x.messages.length ? <T size="xs" color={x.state === 'REJECTED' ? color.bad : color.ink2}>{x.messages.join(' · ')}</T> : null}
+              <View style={[os.row, { flexWrap: 'wrap' }]}>
+                {x.state === 'CLEARED' || x.state === 'WARNING' ? <Button small kind="plain" icon="share-outline" label={t('Share as PDF')} busy={busy === `s${x.id}`} onPress={() => { void share(x); }} /> : null}
+                {x.xml ? <Button small kind="plain" icon="share-outline" label={t('Share XML')} busy={busy === `x${x.id}`} onPress={() => { void xml(x); }} /> : null}
+                {x.can_fix ? <Button small icon="create-outline" label={t('Correct the details')} busy={busy === `f${x.id}`} onPress={() => { void fix(x); }} /> : null}
+              </View>
+            </View>
+          );
+        })}
+      {r.data && r.data.length >= 200 ? <Note tone="info">{t('Showing the latest 200.')}</Note> : null}
     </Card>
   );
 }
@@ -126,7 +183,7 @@ export default function PosZatcaScreen() {
       <TopBar title={t('Branch POS')} icon="cash-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={o.isRefetching || list.isRefetching} onRefresh={() => { void o.refetch(); void list.refetch(); }} tintColor={color.accent} />}>
+          refreshControl={<RefreshControl refreshing={o.isRefetching || list.isRefetching} onRefresh={() => { void o.refetch(); void qc.invalidateQueries({ queryKey: ['posoffice', 'zatca'] }); }} tintColor={color.accent} />}>
           <PageHead title={t('ZATCA e-invoices')} sub={d ? t(d.settings.env === 'production' ? 'Real invoices, reported to ZATCA for tax' : 'Test only, nothing is reported for tax') : undefined} icon="shield-checkmark-outline" />
           <PosTabs on="zatca" f={{}} />
           {o.isPending || (d && !f) ? <Loading /> : o.isError || !d || !f ? <Failed error={o.error ?? new Error(t('Not found'))} retry={() => { void o.refetch(); }} /> : <>
@@ -205,6 +262,7 @@ export default function PosZatcaScreen() {
               })}
             {list.data && list.data.length >= 200 ? <Note tone="info">{t('Showing the latest 200.')}</Note> : null}
           </Card>
+          <CompanyInvoices onSheet={setSheet} />
           {d ? <Archive branches={d.branches ?? []} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>

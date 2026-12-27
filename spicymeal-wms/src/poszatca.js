@@ -87,6 +87,7 @@ function forTill(db, t) {
     seller: { vatNumber: s.vat_number, crn: s.crn, name: s.name, street: s.street, building: s.building, district: s.district, city: s.city, postalCode: s.postal_code, industry: s.industry },
     unit: { status: u?.status || 'NONE', cert: u?.status === 'READY' ? u.cert : null },
     last: last || null,
+    company: EI().mode(db), // full tax invoices to companies: 'off' until the office has linked them, 'test' or 'real'
     reissue: u?.status === 'READY' ? toReissue(db, t, s.env) : [],
   };
 }

@@ -128,10 +128,10 @@ function findings(db, { nowMs = Date.now() } = {}) {
     add('EINV_BROKEN', m.terminal_id, 'HIGH', m.branch_id, `${n} e-invoice${n === 1 ? '' : 's'} from till ${m.letter} at ${m.branch_name} ${n === 1 ? 'does' : 'do'} not match the invoice before or ${n === 1 ? 'was' : 'were'} changed on the way`,
       `${arInvoices(n)} من جهاز البيع ${m.letter} في ${m.branch_name} لا تتسلسل مع ما قبلها أو تغيّرت أثناء الإرسال`, { invoices: n, till: m.letter });
   }
-  // a till linked to ZATCA that made a sale with no invoice
+  // a till linked to ZATCA that made a sale with no invoice (a sale to a company gets its invoice from the ERP: tilltax.js)
   for (const m of db.prepare(`SELECT o.terminal_id, t.letter, t.branch_id, b.branch_name, COUNT(*) n FROM pos_orders o JOIN pos_zatca_units u ON u.terminal_id=o.terminal_id AND u.status='READY'
       JOIN pos_terminals t ON t.id=o.terminal_id JOIN branches b ON b.id=t.branch_id
-      WHERE o.training=0 AND t.training=0 AND o.created_at >= u.onboarded_at AND o.created_at >= ? AND o.created_at < ? AND NOT EXISTS (SELECT 1 FROM pos_invoices i WHERE i.order_uuid=o.uuid)
+      WHERE o.training=0 AND t.training=0 AND o.buyer IS NULL AND o.created_at >= u.onboarded_at AND o.created_at >= ? AND o.created_at < ? AND NOT EXISTS (SELECT 1 FROM pos_invoices i WHERE i.order_uuid=o.uuid)
       GROUP BY o.terminal_id, t.letter, t.branch_id, b.branch_name`).all(new Date(nowMs - EINV_DAYS * DAY).toISOString(), new Date(nowMs - 3600e3).toISOString())) {
     const n = Number(m.n);
     add('EINV_NONE', m.terminal_id, 'HIGH', m.branch_id, `${n} sale${n === 1 ? '' : 's'} at till ${m.letter} of ${m.branch_name} ${n === 1 ? 'has' : 'have'} no e-invoice`,

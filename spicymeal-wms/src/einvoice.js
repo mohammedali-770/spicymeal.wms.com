@@ -208,6 +208,7 @@ async function clearPending(db, { limit = PER_RUN, budget = BUDGET_MS } = {}) {
         status === 'PENDING' ? new Date(Date.now() + Math.min(3600e3, 60e3 * 2 ** Math.min(tries, 6))).toISOString() : null, r.id);
     // refused: accounts are told, because the customer has no invoice until it is put right and sent again
     if (status === 'REJECTED' && u.env === 'production' && r.source === 'CUST') N().notify(db, N().roleUsers(db, 'ACCOUNTANT'), { kind: 'REQUEST', title: `ZATCA refused ${r.number}`, body: 'Put right what it names, then send the invoice again.', link: `#/cust-invoices/${r.source_id}` });
+    if (status === 'REJECTED' && u.env === 'production' && r.source === 'TILL') N().notify(db, [...N().roleUsers(db, 'ADMIN'), ...N().roleUsers(db, 'CFO')], { kind: 'REQUEST', title: `ZATCA refused ${r.number}`, body: 'Put right what it names, then send the invoice again.', link: '#/pos?tab=zatca' });
     done += 1;
   }
   return done;
@@ -265,4 +266,4 @@ function stuck(db) {
     .all(new Date(Date.now() - 3600e3).toISOString());
 }
 
-module.exports = { ID_TYPES, mode, link, detailsMoved, overview, missingOf, customerFields, checkNew, checkCredit, typedNo, issued, addInvoice, sendAgain, clearPending, view, states, xmlFile, stuck, lastDay, docOf, addDoc, taxHtml };
+module.exports = { ID_TYPES, mode, link, detailsMoved, overview, missingOf, customerFields, checkNew, checkCredit, typedNo, issued, addInvoice, sendAgain, clearPending, view, states, xmlFile, stuck, lastDay, docOf, addDoc, buyerOf, taxHtml };

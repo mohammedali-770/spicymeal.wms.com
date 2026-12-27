@@ -2564,6 +2564,19 @@ CREATE INDEX IF NOT EXISTS ix_zatca_docs_status ON zatca_docs(status, env);
 CREATE TRIGGER IF NOT EXISTS zatcadoc_no_change BEFORE UPDATE ON zatca_docs
 WHEN NEW.uuid <> OLD.uuid OR NEW.source <> OLD.source OR NEW.source_id <> OLD.source_id OR NEW.number <> OLD.number OR NEW.env <> OLD.env OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml OR NEW.data <> OLD.data
 BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
+-- The full tax invoices of till sales to companies (src/tilltax.js): what is due, one row for the invoice of the sale and one for each
+-- credit note (its void, a refund). The signed documents are in zatca_docs, source TILL.
+CREATE TABLE IF NOT EXISTS pos_tax_docs (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  refund_id INTEGER REFERENCES pos_refunds(id),  -- a credit note of a refund; none: of the whole sale
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT NOT NULL UNIQUE,
+  env TEXT NOT NULL,                             -- the ZATCA environment chosen when the sale was made: it is never sent to another one
+  problem TEXT,                                  -- the buyer's details that are missing
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pos_tax_docs_order ON pos_tax_docs(order_id);
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -3242,7 +3255,7 @@ const LATE_COLUMNS = {
   // issued_at: the time on the invoice · problem: what the ERP found wrong when it arrived (HASH, CHAIN) · an invoice ZATCA refused is
   // issued again by its till: when the office asked (reissue_at), and the new invoice (replaced_by there, replaces here)
   pos_invoices: ['issued_at TEXT', 'problem TEXT', 'reissue_at TEXT', 'replaces TEXT', 'replaced_by TEXT'],
-  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
+  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT', 'buyer TEXT'],   // the discount the cashier picked from the list; the company a full tax invoice is made for (JSON)
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],

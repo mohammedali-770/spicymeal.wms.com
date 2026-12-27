@@ -2,7 +2,8 @@
 // is drawn here, black on white, at the paper's width (576 dots on 80 mm paper), and sent to the printer as a picture.
 // Both languages are on every slip. The kitchen ticket is big and has no prices; its barcode is printed by the printer.
 import { PixelRatio, StyleSheet, Text, View } from 'react-native';
-import { TYPE_AR, TYPE_EN, type Slip } from '@/lib/print-core';
+import { riyadhTime, TYPE_AR, TYPE_EN, type Slip } from '@/lib/print-core';
+import type { TaxDoc } from '@/lib/tax-core';
 
 export const PAPER_DOTS = 576;
 // the view is laid out so that its picture is exactly the paper's width in pixels
@@ -26,7 +27,63 @@ const Banner = ({ children }: { children: string }) => (
   </View>
 );
 
+const amt = (h: number) => (h / 100).toFixed(2);
+const Ar = ({ children, size = 24, bold }: { children: string; size?: number; bold?: boolean }) =>
+  <Text style={[s.text, { fontSize: u(size), fontWeight: bold ? '700' : '400', textAlign: 'right', writingDirection: 'rtl' }]}>{children}</Text>;
+/** The seller or the buyer on a full tax invoice: the name and address in Arabic, as the law wants them, and the numbers. */
+function Party({ label, p }: { label: string; p: TaxDoc['seller'] }) {
+  const id = p.crn ?? (p.idType === 'CRN' ? p.idNo : null);
+  return (
+    <View style={{ marginBottom: u(6) }}>
+      <Row left={label} size={20} bold />
+      <Ar bold>{p.name}</Ar>
+      <Ar size={20}>{`${p.building} ${p.street}، ${p.district}، ${p.city} ${p.postalCode}`}</Ar>
+      {p.vatNumber ? <Row left="VAT No. · الرقم الضريبي" right={p.vatNumber} size={20} /> : null}
+      {id ? <Row left="CR No. · السجل التجاري" right={id} size={20} /> : p.idNo ? <Row left="ID No. · رقم الهوية" right={p.idNo} size={20} /> : null}
+    </View>
+  );
+}
+/** The full tax invoice of a sale to a company, or its credit note. Its QR code is printed by the printer under this picture. */
+function FullInvoice({ d, branch }: { d: TaxDoc; branch: string }) {
+  const credit = d.kind === 'CREDIT';
+  return (
+    <View collapsable={false} style={s.paper}>
+      {d.test ? <Banner>TEST ONLY · للتجربة فقط</Banner> : null}
+      <Center size={34} bold>Spicy Meal · سبايسي ميل</Center>
+      <Center size={22}>{branch}</Center>
+      <Center size={30} bold>{credit ? 'إشعار دائن · Credit note' : 'فاتورة ضريبية · Tax invoice'}</Center>
+      {d.test ? <Center size={20}>ليست فاتورة ضريبية · Not a tax invoice</Center> : null}
+      <Rule heavy />
+      <Row left="Number · الرقم" right={d.number} size={22} bold />
+      <Row left="Issued · تاريخ الإصدار" right={riyadhTime(d.issued_at)} size={20} />
+      <Row left="Supply date · تاريخ التوريد" right={d.supply_date.split('-').reverse().join('/')} size={20} />
+      {d.credit_for ? <Row left="For invoice · للفاتورة" right={d.credit_for} size={20} /> : null}
+      {d.reason ? <Row left={`Reason · السبب: ${d.reason}`} size={20} /> : null}
+      <Rule />
+      <Party label="Seller · البائع" p={d.seller} />
+      <Party label="Customer · المشتري" p={d.buyer} />
+      <Rule />
+      {d.lines.map((l, i) => (
+        <View key={i} style={{ marginBottom: u(8) }}>
+          <Ar>{l.name}</Ar>
+          <Row left={`${l.qty} × ${amt(l.price_h)}`} right={amt(l.net_h)} size={22} />
+          <Row left="VAT 15% · الضريبة" right={amt(l.vat_h)} size={20} />
+          <Row left="With VAT · شامل الضريبة" right={amt(l.net_h + l.vat_h)} size={20} />
+        </View>
+      ))}
+      <Rule heavy />
+      {d.allowance_h ? <Row left="Discount · الخصم" right={`-${amt(d.allowance_h)}`} size={22} /> : null}
+      {d.charge_h ? <Row left="Rounding · تقريب" right={amt(d.charge_h)} size={22} /> : null}
+      <Row left="Total without VAT · الإجمالي غير شامل الضريبة" right={amt(d.taxable_h)} size={22} />
+      <Row left="VAT 15% · ضريبة القيمة المضافة" right={amt(d.vat_h)} size={22} />
+      {d.rounding_h ? <Row left="Rounding · تقريب" right={amt(d.rounding_h)} size={22} /> : null}
+      <Row left={credit ? 'Credited (SAR) · المبلغ المسترد' : 'Total (SAR) · الإجمالي'} right={amt(d.payable_h)} size={30} bold />
+    </View>
+  );
+}
+
 export function SlipView({ slip }: { slip: Slip }) {
+  if (slip.full) return <FullInvoice d={slip.full} branch={slip.ctx.branchName} />;
   const k = slip.kind === 'kitchen';
   const big = k ? 34 : 24;
   return (
@@ -74,8 +131,11 @@ export function SlipView({ slip }: { slip: Slip }) {
           <Rule />
           {/* a till that is not linked to ZATCA (or a training till) prints a receipt that is not a tax invoice; a tax
               invoice's QR code is printed by the printer under this picture */}
-          {slip.tax ? null : <Center size={20}>Test receipt — not a tax invoice</Center>}
-          {slip.tax ? null : <Center size={20}>إيصال تجريبي — ليس فاتورة ضريبية</Center>}
+          {slip.tax || slip.company ? null : <Center size={20}>Test receipt — not a tax invoice</Center>}
+          {slip.tax || slip.company ? null : <Center size={20}>إيصال تجريبي — ليس فاتورة ضريبية</Center>}
+          {/* a sale to a company: its full tax invoice (or credit note) comes from the ERP and is printed apart */}
+          {slip.company ? <Center size={20}>{slip.refund || slip.voided ? 'Not a tax document. The credit note is separate.' : 'Not a tax invoice. Your tax invoice is separate.'}</Center> : null}
+          {slip.company ? <Center size={20}>{slip.refund || slip.voided ? 'ليس مستندًا ضريبيًا. الإشعار الدائن مستقل.' : 'ليس فاتورة ضريبية. فاتورتك الضريبية مستقلة.'}</Center> : null}
           <Center size={22}>Thank you · شكرًا لكم</Center>
         </>
       ) : null}
