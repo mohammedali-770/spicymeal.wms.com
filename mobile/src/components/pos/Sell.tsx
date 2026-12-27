@@ -294,6 +294,7 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
   const now = new Date();
   // where ZATCA is with each sale to a company, looked up when the list opens and after its sheet is closed
   const [states, setStates] = useState<Record<string, TaxState | null>>({});
+  const [tick, setTick] = useState(0); // looked up again while ZATCA has not answered
   const { taxNow } = till;
   const companyIds = till.recent.filter((o) => isCompanySale(o) && !waiting.has(o.uuid)).slice(0, 15).map((o) => o.uuid).join(' ');
   useEffect(() => {
@@ -303,7 +304,9 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
     return () => { on = false; };
     // the functions of the till are new on every draw
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyIds, taxOf]);
+  }, [companyIds, taxOf, tick]);
+  const coming = !taxOf && Object.values(states).includes('PENDING');
+  useEffect(() => { if (!coming) return; const id = setInterval(() => setTick((n) => n + 1), 15_000); return () => clearInterval(id); }, [coming]);
   if (taxOf) return <TaxInvoiceSheet till={till} printing={printing} order={taxOf} onClose={() => setTaxOf(null)} />;
   return (
     <Sheet visible onClose={onClose} title={t('Sales on this till')}>
@@ -326,7 +329,7 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
               {till.isPractice(o) ? <Badge tone="warn" label={t('Practice')} /> : null}
               {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
                 : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting##to send')} /> : <Badge tone="ok" label={t('Sent')} />}
-              {states[o.uuid] ? <Badge tone={TAX_STATE[states[o.uuid]!][1]} label={t(TAX_STATE[states[o.uuid]!][0])} /> : null}
+              {states[o.uuid] ? <Badge tone={(TAX_STATE[states[o.uuid]!] ?? ['', 'plain'])[1]} label={t((TAX_STATE[states[o.uuid]!] ?? [states[o.uuid]!])[0])} /> : null}
               {isCompanySale(o) ? <Button small kind="plain" icon="business" label={t('Tax invoice')} onPress={() => setTaxOf(o)} /> : null}
               {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
               {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}

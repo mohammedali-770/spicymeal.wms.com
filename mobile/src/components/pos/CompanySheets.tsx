@@ -93,9 +93,9 @@ export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order.uuid]);
   useEffect(() => { void look(); }, [look]);
-  // the ERP refused the sale itself, or a void or refund of it still waits on this iPad
-  const refused = x ? null : till.outbox.refused.find((r) => r.kind === 'order' && r.uuid === order.uuid);
-  const more = !!x && (till.outbox.orders.some((o) => o.uuid === order.uuid) || (till.outbox.refunds ?? []).some((r) => r.order_uuid === order.uuid));
+  // the ERP does not have the sale because it refused it (a refused void leaves the sale in place), or a void or refund of it still waits on this iPad
+  const refused = x || error || !loaded ? null : till.outbox.refused.find((r) => r.kind === 'order' && r.uuid === order.uuid);
+  const more = (!!x || !!error) && (till.outbox.orders.some((o) => o.uuid === order.uuid && o.status !== 'PAID') || (till.outbox.refunds ?? []).some((r) => r.order_uuid === order.uuid));
   const waiting = loaded && !refused && (!!error || !x || stillComing(x) || more), every = waiting ? LOOK_EVERY_MS : stillOpen(x) ? LOOK_SLOWLY_MS : 0;
   useEffect(() => { if (!every) return; const id = setInterval(() => { void look(); }, every); return () => clearInterval(id); }, [every, look]);
 
@@ -109,7 +109,7 @@ export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosT
       {!loaded ? <Note tone="info">{t('Checking with the ERP…')}</Note> : null}
       {refused ? <Note tone="bad">{`${t('The ERP refused this sale, so it has no tax invoice. Tell the office.')} ${t(refused.error)}`}</Note> : null}
       {loaded && !x && !error && !refused ? <Note tone="info">{t('The sale is on its way to the ERP. With no signal, its tax invoice is made once the signal is back.')}</Note> : null}
-      {error && !refused ? <Note tone="bad">{t(error)}</Note> : null}
+      {error ? <Note tone="bad">{t(error)}</Note> : null}
       {more ? <Note tone="info">{t('A refund or void of this sale is still on its way to the ERP. Its credit note comes after it.')}</Note> : null}
       {(x?.docs ?? []).map((d) => {
         const [word, tone] = TAX_STATE[d.state] ?? [d.state, 'plain'];

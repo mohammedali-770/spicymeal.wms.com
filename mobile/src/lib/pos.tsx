@@ -56,6 +56,7 @@ export function usePosTill() {
     }
     throw e;
   }, [signOut]);
+  const taxNow = (o: { uuid: string }) => api<SaleTax>('GET', `/api/pos/zatca/sale/${o.uuid}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as Promise<SaleTax>;
 
   const refresh = useCallback(async () => {
     const b = await api<PosBoot>('GET', '/api/pos/bootstrap', undefined, { headers: headers(), keepOn401: true }).catch(handle);
@@ -292,15 +293,16 @@ export function usePosTill() {
     company: (training ? 'off' : boot?.zatca?.company ?? 'off') as 'off' | 'test' | 'real',
     /** A company's details by its whole VAT number, from the office's customers or an earlier sale. Needs a signal. */
     findBuyer: (vat: string) => api<{ found: boolean; buyer: PosBuyer | null }>('GET', `/api/pos/zatca/buyer?vat=${encodeURIComponent(vat)}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as Promise<{ found: boolean; buyer: PosBuyer | null }>,
-    /** The same as taxOf without sending anything first, for the list of sales. */
-    taxNow: (o: { uuid: string }) => api<SaleTax>('GET', `/api/pos/zatca/sale/${o.uuid}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as Promise<SaleTax>,
-    /** The tax invoice and credit notes of a sale to a company. Sends the sale first when it still waits on this iPad (null: it still does). */
+    /** The same without sending anything first, for the list of sales. */
+    taxNow,
+    /** The tax invoice and credit notes of a sale to a company; what waits on this iPad is sent first. null: the ERP does not have
+     *  the sale yet. A void or refund that still waits does not hide the invoice made before it. */
     async taxOf(o: PosOrder): Promise<SaleTax | null> {
-      const waits = async () => { const b = await posOutbox.get(); return b.orders.some((x) => x.uuid === o.uuid) || (b.refunds ?? []).some((r) => r.order_uuid === o.uuid); };
-      if (await waits()) await sync();
-      // only a void or a refund may still wait: then the invoice made before it is there
-      if (await waits()) return await (api<SaleTax>('GET', `/api/pos/zatca/sale/${o.uuid}`, undefined, { headers: headers(), keepOn401: true })).catch(() => null);
-      return await api<SaleTax>('GET', `/api/pos/zatca/sale/${o.uuid}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as SaleTax;
+      const box = async () => { const b = await posOutbox.get(); return { sale: b.orders.find((x) => x.uuid === o.uuid), refund: (b.refunds ?? []).some((r) => r.order_uuid === o.uuid) }; };
+      let w = await box();
+      if (w.sale || w.refund) { await sync(); w = await box(); }
+      if (w.sale?.status === 'PAID') return null;
+      try { return await taxNow(o); } catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; }
     },
     /** Corrects the company's details after ZATCA refused the invoice (or some were missing) and sends it again. */
     fixBuyer: (o: PosOrder, b: PosBuyer) => api<SaleTax>('POST', `/api/pos/zatca/sale/${o.uuid}/buyer`, b, { headers: headers(), keepOn401: true }).catch(handle) as Promise<SaleTax>,

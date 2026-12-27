@@ -165,7 +165,7 @@ const resend = locked((db, user, id) => {
   const o = db.prepare('SELECT * FROM pos_orders WHERE id=?').get(t.order_id);
   if (stateOf(db, t, o) !== 'REJECTED' || EI.mode(db) === 'off' || t.env !== PZ.settings(db).env) throw conflict('This invoice cannot be sent to ZATCA now');
   write(db, user, t);
-  audit(db, user, 'ZATCA_INVOICE_SENT', 'pos_order', o.id, `${t.number} sent to ZATCA`);
+  audit(db, user, 'POS_CREDIT_NOTE_SENT_AGAIN', 'pos_order', o.id, `${t.number} sent to ZATCA`);
 });
 /** The same, from the till that has the customer in front of it. */
 function fixFromTill(db, user, till, uuid, body) {
