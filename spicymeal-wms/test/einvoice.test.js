@@ -63,8 +63,10 @@ test('company invoices: linking makes the key and request here, passes the three
   assert.ok(!u.private_key.includes('PRIVATE KEY') && !u.secret.includes('TESTsecret'), 'sealed');
   assert.ok(!JSON.stringify(o).includes('TESTsecret') && !JSON.stringify(o).includes('PRIVATE'));
   assert.equal(EI.mode(db), 'real');
-  const soon = require('../src/tillwatch').openIssues(db, { now: undefined });
-  assert.equal(soon.some((x) => x.code === 'EINV_CERT'), false, 'its certificate ends in 2036');
+  const W = require('../src/tillwatch'), warned = (at) => W.findings(db, { nowMs: Date.parse(at) }).filter((x) => x.rule === 'EINV_CERT').map((x) => [x.subject ?? x.issue_key, x.severity]);
+  assert.deepEqual(warned('2036-10-01'), []);
+  assert.deepEqual(warned('2036-12-04'), [['EINV_CERT:office', 'WARN']], 'told a month before its certificate ends');
+  assert.deepEqual(warned('2036-12-23'), [['EINV_CERT:office', 'HIGH']]);
   z.answer = (c) => (c.path === '/compliance/invoices' ? REFUSED : null);
   await assert.rejects(EI.link(db, admin, { otp: '123345' }), /did not accept the test invoice: BR-TEST TEST refused/);
   assert.equal(EI.mode(db), 'real', 'a failed attempt leaves the present link as it is');
@@ -132,6 +134,7 @@ test('company invoices: refused by ZATCA, the details are put right and a new do
   assert.equal(look(i.id, cfo).can.cancel, true, 'a refused invoice was not issued');
   assert.deepEqual(EI.stuck(db).map((s) => s.number), [i.number]);
   assert.equal(line(db, cfo)?.names[0], i.number, 'on top of the home page');
+  assert.deepEqual([look(i.id).can.credit, look(i.id, cfo).can.cancel], [false, true], 'not issued: cancelled, not credited');
   assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND title=?").get(acc.id, `ZATCA refused ${i.number}`));
   assert.throws(() => AR.createCredit(db, acc, i.id, { reason: 'x', lines: [{ description: 'x', quantity: 1, unit_price: '10' }] }), /refused/);
   z.answer = null;

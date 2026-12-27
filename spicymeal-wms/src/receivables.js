@@ -23,8 +23,8 @@ const DS = () => require('./directsales'); // goods sold from the warehouse or f
 const CFIELDS = ['name', 'vat_number', 'cr_number', 'contact_name', 'phone', 'email', 'address', 'name_ar', 'id_type', 'id_no', 'street', 'building', 'district', 'city', 'postal_code'];
 function listCustomers(db, user) {
   readOnly(user);
-  const open = openByCustomer(db), linked = EI().mode(db) !== 'off';
-  return db.prepare('SELECT * FROM customers ORDER BY active DESC, name').all().map((c) => ({ ...c, zatca_missing: linked ? EI().missingOf(c) : null, ...(open.get(c.id) || { owed_h: 0, overdue_h: 0, open_invoices: 0 }) }));
+  const open = openByCustomer(db), m = EI().mode(db), linked = m !== 'off';
+  return db.prepare('SELECT * FROM customers ORDER BY active DESC, name').all().map((c) => ({ ...c, zatca_missing: linked ? EI().missingOf(c) : null, zatca_mode: m, ...(open.get(c.id) || { owed_h: 0, overdue_h: 0, open_invoices: 0 }) }));
 }
 function saveCustomer(db, user, custId, body) {
   accOnly(user);
@@ -144,7 +144,7 @@ function getInvoice(db, user, invId) {
   i.zatca = EI().view(db, i);
   i.zatca.can_send &&= user.role === ACC;
   i.can = { cancel: user.role === CFO && i.status === 'ISSUED' && !EI().issued(db, i.id) && !i.receipts.some((r) => r.status === 'POSTED') && !i.credits.some((c) => c.status === 'ISSUED'),
-    credit: user.role === ACC && i.kind === 'INVOICE' && i.status === 'ISSUED' && i.creditable_h > 0 };
+    credit: user.role === ACC && i.kind === 'INVOICE' && i.status === 'ISSUED' && i.creditable_h > 0 && !(i.zatca.mode === 'real' && ['PENDING', 'REJECTED'].includes(i.zatca.status)) }; // credited only once ZATCA has it
   i.can.return_goods = i.can.credit && !!i.sale && i.sale.lines.some((l) => l.quantity > l.returned);
   return i;
 }

@@ -122,8 +122,8 @@ async function DirectSaleView(main, { id }) {
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a;
-    if (a === 'invoice') return formModal({ title: 'Issue invoice', ok: 'Issue invoice', note: '<div class="note">The goods leave the stock now and their cost is booked with the sale. Make the official e-invoice in the e-invoicing system and keep its number here.</div>',
-      fields: [{ name: 'date', label: 'Invoice date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'due_date', label: 'Due date (empty: from the customer\'s days to pay)', type: 'date' }, { name: 'einvoice_no', label: 'E-invoice number' }, { name: 'notes', label: 'Notes', value: d.note || '', full: true }],
+    if (a === 'invoice') return formModal({ title: 'Issue invoice', ok: 'Issue invoice', note: `<div class="note"><span>The goods leave the stock now and their cost is booked with the sale.</span> <span>${d.zatca === 'real' ? CI_REAL : CI_TYPED}</span></div>`,
+      fields: [{ name: 'date', label: 'Invoice date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'due_date', label: 'Due date (empty: from the customer\'s days to pay)', type: 'date' }, ...(d.zatca === 'real' ? [] : [{ name: 'einvoice_no', label: 'E-invoice number' }]), { name: 'notes', label: 'Notes', value: d.note || '', full: true }],
       save: async (v) => { const r = await api('POST', `/api/direct-sales/${d.id}/invoice`, v); toast('Invoice issued — stock taken out'); location.hash = '#/cust-invoices/' + r.invoice_id; } });
     if (a === 'yes') { if (await modal({ title: 'Approve this price?', ok: 'Approve price', body: '<p>Accounts can then issue the invoice.</p>' })) busy(b, async () => { await api('POST', `/api/direct-sales/${d.id}/price`, { approve: true }); toast('Price approved'); router(); }); return; }
     const no = a === 'no';
@@ -141,10 +141,10 @@ function dsReturnForm(inv) {
     body: `<div class="note">The goods go back into stock and the customer owes less, at the price they were sold for. Record damaged goods as a write-off after that.</div>
       <table class="t" style="margin-top:10px"><thead><tr><th>Item</th><th class="num">Price SAR</th><th class="num">Can be returned</th><th class="num">Came back</th></tr></thead><tbody>${left.map((l) => `<tr><td data-noi18n>${esc(l.item_name)}</td><td class="num" data-noi18n>${sar(l.unit_price_h)}</td><td class="num" data-noi18n>${n0(l.quantity - l.returned)}</td>
         <td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Came back"></td></tr>`).join('')}</tbody></table>
-      <div class="form-grid" style="margin-top:12px"><label class="f">Date<input class="input" type="date" name="date" value="${esc(state.me.today)}" max="${esc(state.me.today)}"></label><label class="f">E-invoice number<input class="input" name="einvoice_no" maxlength="60"></label><label class="f full">Why<input class="input" name="reason" maxlength="300"></label></div>`,
+      <div class="form-grid" style="margin-top:12px"><label class="f">Date<input class="input" type="date" name="date" value="${esc(state.me.today)}" max="${esc(state.me.today)}"></label>${inv.zatca.mode === 'real' ? '' : '<label class="f">E-invoice number<input class="input" name="einvoice_no" maxlength="60"></label>'}<label class="f full">Why<input class="input" name="reason" maxlength="300"></label></div>`,
     onOk: async (form) => {
       const f = form.elements;
-      const cn = await api('POST', `/api/ar/invoices/${inv.id}/credit`, { date: f.date.value, einvoice_no: f.einvoice_no.value, reason: f.reason.value, returns: left.map((l) => ({ item_id: l.item_id, quantity: f['q' + l.item_id].value.trim() })) });
+      const cn = await api('POST', `/api/ar/invoices/${inv.id}/credit`, { date: f.date.value, einvoice_no: f.einvoice_no?.value || null, reason: f.reason.value, returns: left.map((l) => ({ item_id: l.item_id, quantity: f['q' + l.item_id].value.trim() })) });
       toast('Goods back in stock'); location.hash = `#/cust-invoices/${cn.id}`; return true;
     } });
 }
