@@ -1535,6 +1535,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
   Wrong tries of the current password under Change password count the same way.
+- **System health.** Settings shows the administrator whether the hourly and every-minute jobs are running, and what went
+  wrong in the last 7 days: failed jobs, requests the server could not finish and screens that stopped, on the website
+  and in the phone app. Administrators are told in the bell, once a day for each problem. No names, numbers or e-mails
+  are kept in the list. `/api/health` answers yes or no for an outside uptime monitor (`src/problems.js`).
+- **Faster opening.** A browser that already has the current website files is not sent them again.
 - **A lost connection never saves twice.** When a save gets no answer, the website and the phone app say so, and pressing
   again sends the same save. If the first one did go through, the ERP answers that it was already saved. If the first
   try was cut off in the middle, it asks the person to wait a minute and check first (`src/repeats.js`). Pressing a third time

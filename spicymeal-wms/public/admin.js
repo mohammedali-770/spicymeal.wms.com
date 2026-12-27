@@ -180,10 +180,22 @@ function lwConnectionWire(main) {
   };
 }
 
+// The jobs that run by themselves, and what went wrong in the last 7 days (src/problems.js).
+function systemHealthCard(h) {
+  const line = (label, ok, extra = '') => `<div class="row"><span>${label}</span><div class="grow"></div>${extra}<span class="badge ${ok ? 'b-RECEIVED' : 'b-REJECTED'}">${ok ? 'Working' : 'Not working'}</span></div>`;
+  const when = (j) => (h.beats[j] ? `<span class="muted small" data-noi18n>${esc(fmtTime(h.beats[j]))}</span>` : '');
+  const KIND = { JOB: 'Background job', SERVER: 'Server', SCREEN: 'Screen' };
+  return `<div class="card card-b stack" id="syshealth" style="max-width:520px;margin-bottom:16px">
+    <div><h3 style="margin:0 0 4px">System health</h3><div class="muted">The jobs that run by themselves, and anything that went wrong in the last 7 days.</div></div>
+    ${line('Hourly jobs', h.hourly_jobs, when('hourly'))}${line('Jobs of every minute', h.minute_jobs, when('minute'))}
+    ${h.problems.length ? `<div class="stack" style="gap:8px">${h.problems.map((p) => `<div class="note warn"><div class="row"><b>${KIND[p.kind]}</b><span data-noi18n dir="ltr">${esc(p.place)}</span></div>
+      <div class="small" data-noi18n dir="ltr" style="overflow-wrap:anywhere">${esc(p.error)}</div><div class="muted small"><span data-noi18n>${n0(p.count)}×</span> · <span>Last time</span> <span data-noi18n>${esc(fmtTime(p.last_at))}</span></div></div>`).join('')}</div>`
+      : '<div class="muted">Nothing went wrong in the last 7 days.</div>'}</div>`;
+}
 async function AdminSettings(main, _p, q = {}) {
-  const [s, pu, pay, rc, lwc] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options'), GET('/api/admin/lazywait')]);
+  const [s, pu, pay, rc, lwc, sys] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options'), GET('/api/admin/lazywait'), GET('/api/admin/health')]);
   if (q.lw && LW_BACK[q.lw]) { toast(LW_BACK[q.lw], q.lw !== 'ok'); history.replaceState(null, '', '#/settings'); }
-  main.innerHTML = head('Settings', 'Rules that apply to every branch') + lwConnectionCard(lwc) + `<form class="card card-b stack" id="sf" style="max-width:520px">
+  main.innerHTML = head('Settings', 'Rules that apply to every branch') + lwConnectionCard(lwc) + systemHealthCard(sys) + `<form class="card card-b stack" id="sf" style="max-width:520px">
     <div><h3 style="margin:0 0 4px">Order cut-off</h3><div class="muted">After this time, branches can no longer send or change an order for that delivery day. The warehouse can still adjust accepted quantities.</div></div>
     <label class="f">Ordering closes at (leave empty for no cut-off)<input class="input" type="time" name="cutoff_time" value="${esc(s.cutoff_time)}"></label>
     <label class="f">On which day<select class="input" name="cutoff_days">${CUTOFF_DAYS.map(([v, l]) => opt(v, l, String(s.cutoff_days))).join('')}</select></label>
