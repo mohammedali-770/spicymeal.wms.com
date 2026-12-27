@@ -93,6 +93,7 @@ const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
 const EI = require('./einvoice');
+const TX = require('./tilltax');
 const PM = require('./posmenu');
 const SMA = require('./sma');
 const SMAC = require('./smaclient');
@@ -802,7 +803,26 @@ route('PUT', '/api/till-watch/licences/:id', [ADM], ({ db, user, params, body })
 route('DELETE', '/api/till-watch/licences/:id', [ADM], ({ db, user, params }) => TW.removeLicence(db, user, params.id));
 route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
-route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
+route('POST', '/api/pos/sync', POS_SELL, async ({ db, user, req, body }) => {
+  const r = POS.sync(db, user, req, body);
+  // a sale to a company: its tax invoice goes to ZATCA at once, the customer is waiting for it
+  if ([body.orders, body.refunds].some((x) => Array.isArray(x) && x.length)) await tillTax(db);
+  return r;
+}, { maxBody: 4e6 });
+const tillTax = async (db) => { try { if (EI.mode(db) !== 'off') await TX.run(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
+route('GET', '/api/pos/zatca/buyer', POS_SELL, ({ db, user, req, query }) => { POS.terminalOf(db, user, req); return TX.lookup(db, query.vat); });
+route('GET', '/api/pos/zatca/sale/:uuid', POS_SELL, ({ db, user, req, params }) => TX.forTill(db, POS.terminalOf(db, user, req), params.uuid));
+route('POST', '/api/pos/zatca/sale/:uuid/buyer', POS_SELL, async ({ db, user, req, params, body }) => {
+  const t = POS.terminalOf(db, user, req);
+  TX.fixFromTill(db, user, t, params.uuid, body);
+  await tillTax(db);
+  return TX.forTill(db, t, params.uuid);
+});
+route('GET', '/api/pos/zatca/companies', POS_MANAGE, ({ db }) => TX.list(db));
+route('GET', '/api/pos/zatca/companies/:id', POS_MANAGE, ({ db, params }) => TX.get(db, params.id));
+route('GET', '/api/pos/zatca/companies/:id/xml', POS_MANAGE, ({ db, params }) => TX.xmlFile(db, params.id));
+route('POST', '/api/pos/zatca/companies/:id/send', POS_MANAGE, async ({ db, user, params }) => { TX.resend(db, user, params.id); await tillTax(db); return TX.get(db, params.id); });
+route('POST', '/api/pos/zatca/companies/:id/buyer', POS_MANAGE, async ({ db, user, params, body }) => { TX.fix(db, user, params.id, body); await tillTax(db); return TX.get(db, params.id); });
 // ZATCA e-invoicing (stage 4): the office sets the tax details and sees the invoices; the till links itself to ZATCA
 route('GET', '/api/pos/addons', POS_SEE, ({ db, user }) => PM.listAddons(db, user));
 route('POST', '/api/pos/addons', POS_MANAGE, ({ db, user, body }) => PM.saveGroup(db, user, body));
@@ -1778,8 +1798,8 @@ function createServer({ dbFile, timers = true }) {
     try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { failMinute('Review reminder', e); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { failMinute('ZATCA reporting', e); }
-    // and the invoices to companies, which ZATCA clears (src/einvoice.js)
-    try { if (await EI.clearPending(db)) changes += 1; } catch (e) { failMinute('ZATCA clearance', e); }
+    // and the invoices to companies, which ZATCA clears (src/einvoice.js), after making those due from the tills (src/tilltax.js)
+    try { if (await TX.run(db)) changes += 1; } catch (e) { failMinute('ZATCA clearance', e); }
     // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
     try { if (MSP.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens campaigns', e); }
     // and an urgent message whose time is over (src/msurgent.js)

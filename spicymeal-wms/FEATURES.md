@@ -1079,7 +1079,21 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
   - **Never changed, never deleted.** The database refuses any change to an issued invoice. When ZATCA refuses one, the
     office corrects the cause and presses **Issue again**: the till makes a new invoice with a new number for the same sale,
     and the refused one is kept beside it. **Send again** is only for an invoice that could not be sent.
-  - **Archive.** The signed XML of any period, for every branch (with the invoices to companies) or one, as ZIP files under
+  - **When a company buys at a till** (`src/tilltax.js`). ZATCA wants a full tax invoice when the buyer is a company, or is
+    registered for VAT, from SAR 1,000 before VAT; a person always gets the till's simplified one. On such a sale the till
+    asks who is buying, and the cashier can also press **Tax invoice for a company** on a smaller one. The company's VAT
+    number finds its details when we know them; else they are typed once and checked. The iPad then signs nothing itself:
+    the ERP makes the full tax invoice in the chain of the invoices to companies, ZATCA accepts it, usually
+    within seconds, and the cashier prints it at the till. The receipt says that it is not the tax invoice. With no signal the sale goes on, and the
+    invoice is made once the signal is back. A void or refund makes the credit note the same way.
+  - **Correcting it.** When ZATCA refuses one, or details are missing, the cashier (under Sales) or the office (the list
+    **Tax invoices to companies from the tills** on this tab, website and phone) corrects the company's details and it goes
+    again with the same number. A credit note ZATCA refused is sent again from the office (**Send again**). Those refused, or
+    waiting over an hour, have their own line in **Fix First**, also when the link is gone or another environment was chosen.
+    The real environment cannot be left while a real sale to a company has no finished invoice or credit note, and the VAT
+    number cannot be changed while one can still be finished with the present link. The receipt's window in Branch POS shows where each one is. It needs the invoices to
+    companies to be linked to ZATCA on this tab; the office downloads each as XML there.
+  - **Archive.** The signed XML of any period, for every branch (with all invoices to companies) or one (with its own till sales to companies), as ZIP files under
     ZATCA's file names.
   - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
     The iPad warns when its clock is wrong.
@@ -1601,6 +1615,5 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
-- A full tax invoice at the till for a company (ZATCA wants one from SAR 1,000 before VAT). The real ZATCA system is switched
-  on by the owner (`ZATCA_LIVE=1`).
+- The real ZATCA system is switched on by the owner (`ZATCA_LIVE=1`).
 - Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).

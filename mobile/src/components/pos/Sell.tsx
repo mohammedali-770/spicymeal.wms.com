@@ -3,19 +3,21 @@
 // recent sales (with void and refund), sending now, and closing the shift with a blind count. An item with sizes or add-ons opens a
 // sheet to pick them; a discount is picked from the office's list (stage 5).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Badge, Button, Card, Field, Note, T, ui } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
 import {
   addToBasket, basketTotals, cashPayment, categories, discountAmount, discountProblem, groupsFor, itemName, leftToRefund, ORDER_TYPES, parseSar, pickProblem, refundPlan, refundProblem, sar, setQty, toggleAddon, unitOf,
-  type BasketLine, type OrderType, type PosAddon, type PosDiscount, type PosItem, type PosOrder, type PosPayment, type PosSize,
+  type BasketLine, type OrderType, type PosAddon, type PosBuyer, type PosDiscount, type PosItem, type PosOrder, type PosPayment, type PosSize,
 } from '@/lib/pos-core';
 import type { PosTill } from '@/lib/pos';
 import type { Printing } from '@/lib/print';
 import { stuckJobs } from '@/lib/print-core';
 import { useSession } from '@/lib/session';
+import { isCompanySale, mustAsk, saleState, TAX_STATE, type TaxState } from '@/lib/tax-core';
 import { color, radius, shadow, space } from '@/lib/theme';
+import { BuyerSheet, TaxInvoiceSheet, WhoSheet } from './CompanySheets';
 import { AmountField, Chip, TillStrip } from './PosParts';
 import { PrintersSheet } from './PrintersSheet';
 import { ZatcaSheet } from './ZatcaSheet';
@@ -34,8 +36,13 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
   const [itemOf, setItemOf] = useState<PosItem | null>(null);
   const [discount, setDiscount] = useState<PosDiscount | null>(null);
   const [paying, setPaying] = useState<'CASH' | 'CARD' | null>(null);
+  // the company buying this order, and whether the cashier said it is a person (asked once, on a big sale)
+  const [buyer, setBuyer] = useState<PosBuyer | null>(null);
+  const [person, setPerson] = useState(false);
+  const [asking, setAsking] = useState<'CASH' | 'CARD' | null>(null); // how it is paid, once who is buying is known
+  const [taxOf, setTaxOf] = useState<PosOrder | null>(null);
   const [done, setDone] = useState<{ no: string; change_h: number } | null>(null);
-  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | 'zatca' | 'discount' | null>(null);
+  const [panel, setPanel] = useState<'sales' | 'close' | 'printers' | 'zatca' | 'discount' | 'buyer' | null>(null);
   // slips that stopped trying on their own and wait for the cashier
   const notPrinted = stuckJobs(printing.queue).filter((j) => !j.next_at).length;
   const subtotal = basketTotals(basket).subtotal_h;
@@ -52,14 +59,25 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
     else setItemOf(i);
   };
 
+  // the last item taken off ends the order: the next customer is asked again who is buying
+  const less = (l: BasketLine) => {
+    const next = setQty(basket, l.key, l.qty - 1);
+    setBasket(next);
+    if (!next.length) { setBuyer(null); setPerson(false); }
+  };
+
   const pay = async (payment: PosPayment, change_h: number) => {
     try {
-      const o = await till.sell({ basket, orderType, payments: [payment], discount: given });
-      setBasket([]); setPaying(null); setOrderType('PICKUP'); setDiscount(null);
+      const o = await till.sell({ basket, orderType, payments: [payment], discount: given, buyer });
+      setBasket([]); setPaying(null); setOrderType('PICKUP'); setDiscount(null); setBuyer(null); setPerson(false);
       setDone({ no: till.receiptNo(o), change_h });
       void printing.afterSale(o, change_h);
+      if (isCompanySale(o)) setTaxOf(o);
     } catch (e) { Alert.alert(t('Something went wrong'), t((e as Error).message)); }
   };
+
+  const big = mustAsk(totals.total_h), takesCompany = till.company !== 'off';
+  const startPay = (kind: 'CASH' | 'CARD') => { if (big && takesCompany && !buyer && !person) setAsking(kind); else setPaying(kind); };
 
   const strip = (
     <TillStrip till={till} actions={
@@ -107,7 +125,7 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
             <T size="sm" muted>{[l.size.size, sar(unitOf(l))].filter(Boolean).join(' · ')}</T>
             {l.addons?.length ? <T size="sm" color={color.ink2}>+ {l.addons.map((a) => itemName(a, lang)).join(', ')}</T> : null}
           </View>
-          <Pressable onPress={() => setBasket((b) => setQty(b, l.key, l.qty - 1))} accessibilityLabel={t('Less')} hitSlop={8} style={s.qtyBtn}><Ionicons name="remove" size={18} color={color.ink} /></Pressable>
+          <Pressable onPress={() => less(l)} accessibilityLabel={t('Less')} hitSlop={8} style={s.qtyBtn}><Ionicons name="remove" size={18} color={color.ink} /></Pressable>
           <T weight="700" style={{ minWidth: 26, textAlign: 'center' }}>{l.qty}</T>
           <Pressable onPress={() => setBasket((b) => setQty(b, l.key, l.qty + 1))} accessibilityLabel={t('More')} hitSlop={8} style={s.qtyBtn}><Ionicons name="add" size={18} color={color.ink} /></Pressable>
           <T weight="600" style={{ minWidth: 64, textAlign: 'right' }}>{sar(l.qty * unitOf(l))}</T>
@@ -121,13 +139,15 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
         <View style={ui.row}><T style={ui.grow} muted>{t('VAT 15% included')}</T><T muted>{sar(totals.vat_h)}</T></View>
       </View>
       <View style={ui.row}>
-        <Button icon="cash" label={t('Cash')} onPress={() => setPaying('CASH')} disabled={!basket.length} style={ui.grow} />
-        <Button icon="card" kind="dark" label={t('Card')} onPress={() => setPaying('CARD')} disabled={!basket.length} style={ui.grow} />
+        <Button icon="cash" label={t('Cash')} onPress={() => startPay('CASH')} disabled={!basket.length} style={ui.grow} />
+        <Button icon="card" kind="dark" label={t('Card')} onPress={() => startPay('CARD')} disabled={!basket.length} style={ui.grow} />
       </View>
+      {basket.length && takesCompany ? <Button kind="plain" icon="business" label={buyer ? `${t('Tax invoice for')}: ${buyer.name}` : t('Tax invoice for a company')} onPress={() => setPanel('buyer')} /> : null}
+      {basket.length && !takesCompany && big && till.signs ? <Note tone="warn">{t('A company needs a full tax invoice for this sale, and the till cannot make one yet: the office has not linked the invoices to companies to ZATCA. For a person this is fine.')}</Note> : null}
       {basket.length && till.boot?.discounts?.length ? (
         <Button kind="plain" icon="pricetag" label={discount ? `${t('Discount')}: ${discountLabel(discount)}` : t('Give a discount')} onPress={() => setPanel('discount')} />
       ) : null}
-      {basket.length ? <Button kind="plain" label={t('Clear order')} onPress={() => { setBasket([]); setDiscount(null); }} /> : null}
+      {basket.length ? <Button kind="plain" label={t('Clear order')} onPress={() => { setBasket([]); setDiscount(null); setBuyer(null); setPerson(false); }} /> : null}
     </Card>
   );
 
@@ -165,6 +185,10 @@ export function Sell({ till, printing }: { till: PosTill; printing: Printing }) 
         </Sheet>
       ) : null}
 
+      {asking && panel !== 'buyer' ? <WhoSheet onClose={() => setAsking(null)} onPerson={() => { setPerson(true); setPaying(asking); setAsking(null); }} onCompany={() => setPanel('buyer')} /> : null}
+      {panel === 'buyer' ? <BuyerSheet till={till} start={buyer} title={t('Tax invoice for a company')} ok={t('Use for this order')} onClose={() => setPanel(null)}
+        onOk={(b) => { setBuyer(b); setPanel(null); if (asking) { setPaying(asking); setAsking(null); } }} onRemove={() => { setBuyer(null); setPanel(null); }} /> : null}
+      {taxOf ? <TaxInvoiceSheet till={till} printing={printing} order={taxOf} onClose={() => setTaxOf(null)} /> : null}
       {paying ? <PaySheet kind={paying} totalH={totals.total_h} onClose={() => setPaying(null)} onPay={pay} /> : null}
       {panel === 'sales' ? <SalesSheet till={till} printing={printing} onClose={() => setPanel(null)} /> : null}
       {panel === 'printers' ? <PrintersSheet printing={printing} onClose={() => setPanel(null)} /> : null}
@@ -265,8 +289,25 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
   const [refunding, setRefunding] = useState<PosOrder | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [taxOf, setTaxOf] = useState<PosOrder | null>(null);
   const waiting = new Set([...till.outbox.orders.map((o) => o.uuid), ...(till.outbox.refunds ?? []).map((r) => r.order_uuid), ...(till.outbox.invoices ?? []).map((i) => i.order_uuid)]);
   const now = new Date();
+  // where ZATCA is with each sale to a company, looked up when the list opens and after its sheet is closed
+  const [states, setStates] = useState<Record<string, TaxState | null>>({});
+  const [tick, setTick] = useState(0); // looked up again while ZATCA has not answered
+  const { taxNow } = till;
+  const companyIds = till.recent.filter((o) => isCompanySale(o) && !waiting.has(o.uuid)).slice(0, 15).map((o) => o.uuid).join(' ');
+  useEffect(() => {
+    if (taxOf || !companyIds) return;
+    let on = true;
+    for (const uuid of companyIds.split(' ')) void taxNow({ uuid }).then((x) => { if (on) setStates((s) => ({ ...s, [uuid]: saleState(x) })); }).catch(() => undefined);
+    return () => { on = false; };
+    // the functions of the till are new on every draw
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyIds, taxOf, tick]);
+  const coming = !taxOf && Object.values(states).includes('PENDING');
+  useEffect(() => { if (!coming) return; const id = setInterval(() => setTick((n) => n + 1), 15_000); return () => clearInterval(id); }, [coming]);
+  if (taxOf) return <TaxInvoiceSheet till={till} printing={printing} order={taxOf} onClose={() => setTaxOf(null)} />;
   return (
     <Sheet visible onClose={onClose} title={t('Sales on this till')}>
       {till.outbox.refused.length ? (
@@ -280,14 +321,16 @@ function SalesSheet({ till, printing, onClose }: { till: PosTill; printing: Prin
         const allBack = o.status === 'PAID' && (o.refunds?.length ?? 0) > 0 && leftToRefund(o).every((q) => q <= 0);
         return (
           <View key={o.uuid} style={s.line}>
-            <View style={ui.row}>
-              <View style={ui.grow}>
+            <View style={[ui.row, { flexWrap: 'wrap' }]}>
+              <View style={[ui.grow, { flexBasis: 220 }]}>
                 <T weight="700">{till.receiptNo(o)} · {sar(o.total_h)}</T>
                 <T size="sm" muted>{fmtDateTime(o.created_at)} · {t(TYPE_LABEL[o.order_type])} · {o.lines.map((l) => `${l.qty}× ${itemName(l, lang)}`).join(', ')}</T>
               </View>
               {till.isPractice(o) ? <Badge tone="warn" label={t('Practice')} /> : null}
               {o.status !== 'PAID' ? <Badge tone="bad" label={t('Voided')} /> : allBack ? <Badge tone="bad" label={t('Refunded')} />
                 : back ? <Badge tone="warn" label={t('Part refunded')} /> : waiting.has(o.uuid) ? <Badge tone="warn" label={t('Waiting##to send')} /> : <Badge tone="ok" label={t('Sent')} />}
+              {states[o.uuid] ? <Badge tone={(TAX_STATE[states[o.uuid]!] ?? ['', 'plain'])[1]} label={t((TAX_STATE[states[o.uuid]!] ?? [states[o.uuid]!])[0])} /> : null}
+              {isCompanySale(o) ? <Button small kind="plain" icon="business" label={t('Tax invoice')} onPress={() => setTaxOf(o)} /> : null}
               {printing.settings.receipt ? <Button small kind="plain" icon="print" label={t('Receipt')} onPress={() => { void printing.reprint(o, 'receipt'); }} /> : null}
               {printing.settings.kitchen ? <Button small kind="plain" icon="restaurant" label={t('Kitchen')} onPress={() => { void printing.reprint(o, 'kitchen'); }} /> : null}
               {!refundProblem(o, now) && till.isPractice(o) === till.training ? <Button small kind="plain" icon="return-down-back" label={t('Refund')} onPress={() => { setVoiding(null); setRefunding(o); }} /> : null}

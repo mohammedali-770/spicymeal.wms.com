@@ -59,8 +59,13 @@ const SOURCES = [
   // ───────── already late or broken ─────────
   { key: 'TILLS', level: 'NOW', roles: [ADM, CFO], at: '#/till-watch', find: (db, user, r) => watchLine(r.watch().filter((x) => x.severity === 'HIGH')) },
   { key: 'EINVOICES', level: 'NOW', roles: [ADM, CFO], at: '#/receivables', find: (db) => {
-    const rows = require('./einvoice').stuck(db); // refused by ZATCA, or no answer for an hour: the customer cannot have the invoice yet
+    // refused by ZATCA, or no answer for an hour: the customer cannot have the invoice yet
+    const rows = require('./einvoice').stuck(db);
     return some(rows, { names: rows.map((x) => x.number), date: rows[0] ? require('./zatcaxml').riyadh(rows[0].issued_at).date : null, href: rows.length === 1 ? `#/cust-invoices/${rows[0].source_id}` : '#/receivables?tab=invoices' });
+  } },
+  { key: 'EINVOICES_TILL', level: 'NOW', roles: [ADM, CFO], at: '#/pos', find: (db) => {
+    const rows = require('./tilltax').stuck(db);
+    return some(rows, { names: rows.map((x) => x.number), date: rows[0] ? require('./zatcaxml').riyadh(rows[0].created_at).date : null, href: '#/pos?tab=zatca' });
   } },
   { key: 'ORDERS_LATE', level: 'NOW', roles: [ADM, CFO], at: '#/dashboard', find: (db, user, r) => {
     // an order for today is late once branches can no longer change it; with no cut-off time, once its day is over
