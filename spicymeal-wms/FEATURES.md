@@ -1517,6 +1517,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
   Wrong tries of the current password under Change password count the same way.
+- **A lost connection never saves twice.** When a save gets no answer, the website and the phone app say so, and pressing
+  again sends the same save. If the first one did go through, the ERP answers that it was already saved. If the first
+  try was cut off in the middle, it asks the person to wait a minute and check first (`src/repeats.js`). Pressing a third time
+  on the same open form does not save it again either.
 - **Private files are not kept by the browser.** Documents and pictures from employee files are read again each time,
   so they do not stay behind on a shared computer.
 - **Mailbox passwords.** Changing a mailbox's server, port, user name or encryption needs its password typed again, and

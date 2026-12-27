@@ -1,5 +1,6 @@
 // Talks to the SpicyMeal server's JSON API, signed in with the app's token ("Authorization: Bearer").
 import Constants from 'expo-constants';
+import { pressKey } from './press-key';
 import { heardServer } from './real-time';
 import { steadyNow } from './steady-clock';
 
@@ -28,14 +29,19 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
   if (method !== 'GET') headers['Content-Type'] = 'application/json';
   if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
-  let res: Response;
+  const press = method === 'GET' ? null : pressKey(method, path, body);
+  if (press) headers['X-Request-Key'] = press.key;
+  // no answer is given up on: the server stops at 60 seconds; a big photo needs time to go up
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), method === 'GET' ? 70e3 : 180e3);
+  let res: Response, data: Record<string, unknown>;
   try {
-    res = await fetch(API_URL + path, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
+    res = await fetch(API_URL + path, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}), signal: stop.signal });
+    heardServer(res.headers.get('date'), steadyNow());
+    data = await res.json().catch((e) => { if (stop.signal.aborted) throw e; return {}; });
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check the internet and try again.');
-  }
-  heardServer(res.headers.get('date'), steadyNow());
-  const data = await res.json().catch(() => ({}));
+    throw new ApiError(0, press && opts.auth !== false ? 'No answer from the server, so it may not be saved. Check the internet and press again: it is never saved twice.' : 'Could not reach the server. Check the internet and try again.');
+  } finally { clearTimeout(timer); }
+  if (press && (res.status < 500 || data.error)) press.answered(data.repeat);
   if (!res.ok) {
     if (res.status === 401 && opts.auth !== false && !opts.keepOn401) onSignedOut?.();
     throw new ApiError(res.status, (data as { error?: string }).error || 'Something went wrong', data as Record<string, unknown>);
