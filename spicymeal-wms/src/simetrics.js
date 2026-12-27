@@ -8,7 +8,7 @@
 // Field names say what they hold: *_h = halalas incl. VAT unless the name says ex_vat. Rates are fractions (0.034 = 3.4%).
 // Defects of the old dashboard (DASHBOARD_SPEC §7) fixed here: the last complete day follows the data; partial edge buckets are
 // marked; the hour grid covers all 24 hours on the business-day weekday; driver figures count PAID only; refunds are one sign
-// (negative) everywhere; customer counts use the exact period; staff names only reach CFO and Admin (the module's only roles).
+// (negative) everywhere; customer counts use the exact period; staff names reach the module's readers: CFO, Admin and (since 27 Dec 2026) the accountants.
 
 const S = require('./lwstore');
 const { AppError } = require('./services');
@@ -289,7 +289,7 @@ function discounts(db, q, nowMs) {
   const byChannel = db.prepare(`SELECT channel_group, channel, sum(discount_p > 0) discounted, count(*) paid, ${PH('sum(discount_p)')} disc_ex_h FROM lw_orders
                                 WHERE status='PAID' AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY channel_group, channel ORDER BY disc_ex_h DESC`).all(p.from, p.to, ...bArgs(p))
     .map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15) }));
-  // staff user names: this module is CFO and Admin only (decision 2, 19 Dec 2026). The figures are not evidence of misuse.
+  // staff user names: this module is for the CFO, Admin and the accountants (Ahmed, 27 Dec 2026). The figures are not evidence of misuse.
   const byUser = db.prepare(`SELECT cashier, lw_branch, count(*) paid, sum(discount_p > 0) discounted, ${PH('sum(discount_p)')} disc_ex_h FROM lw_orders
                              WHERE status='PAID' AND cashier IS NOT NULL AND biz_date BETWEEN ? AND ?${bWhere(p)} GROUP BY cashier, lw_branch HAVING sum(discount_p > 0) > 0 ORDER BY disc_ex_h DESC`).all(p.from, p.to, ...bArgs(p))
     .map((r) => ({ ...r, disc_incl_h: Math.round(r.disc_ex_h * 1.15), pct_discounted: div(r.discounted, r.paid) }));
@@ -299,7 +299,7 @@ function discounts(db, q, nowMs) {
 
 /** Losses: voided orders, refunds and free orders (paid with a total of zero), by branch and by the user who rang them up,
  *  all worked out here from the orders the ERP already keeps. Nothing more is read from LazyWait for it.
- *  Staff names: this module is CFO and Admin only. A figure that stands out is a reason to look, never a finding about a person. */
+ *  Staff names: this module is for the CFO, Admin and the accountants. A figure that stands out is a reason to look, never a finding about a person. */
 const LOSS = "(status IN ('CANCELLED','REFUND','VOID_REVERSAL') OR (status='PAID' AND total_h = 0))";
 /** Free orders of a period, newest first: paid, total zero. What was given away is the discount with VAT, rounded per order. */
 function freeOrders(db, from, to, where = '', args = []) {

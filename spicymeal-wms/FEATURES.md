@@ -16,7 +16,7 @@ Each person has their own login and sees only the applications and screens their
 | Warehouse Manager | Accepts branch orders, chooses the cars for warehouse and factory orders, buys from suppliers, keeps the stock |
 | Factory Manager | Accepts the factory's orders, buys and keeps the factory's stock, plus production, recipes and labels |
 | Driver | Sees today's loads and stops on a phone, marks them loaded and delivered, does tasks |
-| Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings |
+| Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings, reads till sales and Sales Intelligence |
 | Cash Collector (part time) | Receives the cash from each branch, counts it against the till closings, deposits it in the bank |
 | CFO | Approves and pays, sets budgets, closes the months |
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
@@ -283,7 +283,9 @@ Each person has their own login and sees only the applications and screens their
   with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
-- **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
+- **Till Sales (LazyWait), CFO, administrator and accountants.** Accountants read every tab since 27 Dec 2026 (the sales,
+  branch report and menu items too); bringing in a file, the setup (branch and payment-type matching, push keys) and switching
+  booking on stay with the CFO and the administrator. Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
   cashier's reason) come in by themselves once LazyWait is connected in Settings: every morning from 05:30 for the day
   before, starting from the first day of the month, and each day is read once more the next morning for corrections. The
@@ -934,7 +936,11 @@ Marketing → Menu Screens.
 - **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
   cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
 
-## Sales Intelligence (LazyWait), CFO and administrator
+## Sales Intelligence (LazyWait), CFO, administrator and accountants
+
+- **Who opens it:** the CFO, the administrator and, since 27 Dec 2026, the accountants (read, triage of alerts, the morning
+  "serious alerts" notice and the home-page alert). Changing a branch's business day and starting a sync stay with the administrator.
+  Customers appear only as a one-way key, never by name or phone; staff names at the till and driver names are shown to all three roles.
 
 - **One shared store of LazyWait orders** (`lw_orders`, with payments and menu lines) feeds Sales Intelligence, Delivery Drivers
   and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
