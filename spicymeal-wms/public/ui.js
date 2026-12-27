@@ -146,3 +146,15 @@ function pressKey(method, path, body, now = Date.now()) {
   };
   return { key, answered };
 }
+
+// A fault in our own code (not a refusal by the server, not a lost connection) is told to the server, at most three times a page
+// load: what kind it was and where, never what is on the screen. Administrators see it under Settings, System health.
+let problemsSent = 0;
+function reportProblem(e, file, line) {
+  if (!(e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError) || e.cause || problemsSent >= 3) return;
+  problemsSent += 1;
+  const at = file ? `${String(file).replace(/^.*\//, '')}:${line}` : /([\w.-]+\.js):(\d+)/.exec(String(e.stack || ''))?.slice(1).join(':') || '';
+  fetch('/api/problem', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: `${e.name}: ${e.message}`.slice(0, 500), at }) }).catch(() => {});
+}
+window.addEventListener('error', (ev) => reportProblem(ev.error, ev.filename, ev.lineno));
+window.addEventListener('unhandledrejection', (ev) => reportProblem(ev.reason));
