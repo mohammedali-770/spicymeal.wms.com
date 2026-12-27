@@ -27,10 +27,12 @@ function setup() {
     .run(branch.id, `TEST cashier ${++n}`, ago(90 * DAY), ago(90 * DAY)).lastInsertRowid);
   const sale = (tillId, branch, cashierId, at, training = 0) => db.prepare(`INSERT INTO pos_orders (uuid, terminal_id, branch_id, seq, order_no, order_type, status, training, created_at, cashier_id,
       subtotal_h, total_h, vat_h, received_at) VALUES (?,?,?,?,?,'PICKUP','PAID',?,?,?,1150,1150,150,?)`).run(`TEST-O-${++n}`, tillId, branch.id, n, `T${n}`, training, at, cashierId, at);
+  const icv = new Map(); // each till counts its own invoices, with no number missing
+  const next = (tillId) => { icv.set(tillId, (icv.get(tillId) || 0) + 1); return icv.get(tillId); };
   const invoice = (tillId, branch, status, at, { kind = 'INVOICE', tries = 0, result = null } = {}) => Number(db.prepare(
     "INSERT INTO pos_invoices (uuid, terminal_id, branch_id, kind, number, icv, hash, xml, status, tries, result, received_at) VALUES (?,?,?,?,?,?,'h','<x/>',?,?,?,?)")
-    .run(`TEST-I-${++n}`, tillId, branch.id, kind, `TEST-${n}`, n, status, tries, result, at).lastInsertRowid);
-  return { db, b1, b2, till, cashier, sale, invoice };
+    .run(`TEST-I-${++n}`, tillId, branch.id, kind, `TEST-${n}`, next(tillId), status, tries, result, at).lastInsertRowid);
+  return { db, b1, b2, till, cashier, sale, invoice, skip: next };
 }
 
 test('tills and licences: a till that sold lately and went quiet is listed, a branch with none left is urgent, and each is told once', () => {
@@ -112,6 +114,24 @@ test('tills and licences: e-invoices ZATCA did not take, and ones waiting more t
   // sent again and accepted (Branch POS does that): the lines close
   db.prepare("UPDATE pos_invoices SET status='REPORTED' WHERE id IN (?,?,?)").run(late, bad, dead);
   assert.deepEqual(W.evaluate(db, { nowMs: NOW + HOUR }), { opened: 0, closed: 2, open: 0, told: 0 });
+});
+
+test('tills and licences: missing and broken invoices, sales with none, a refused one issued again, and a till certificate about to end', () => {
+  const c = setup(), { db, b1 } = c, a = c.till(b1, 'A', { seen: ago(HOUR) }), who1 = c.cashier(b1);
+  const bad = c.invoice(a, b1, 'REJECTED', ago(DAY));
+  c.invoice(a, b1, 'REPORTED', ago(DAY));
+  db.prepare("UPDATE pos_invoices SET replaced_by='TEST-new' WHERE id=?").run(bad); // issued again: nothing left to do
+  W.evaluate(db, { nowMs: NOW });
+  assert.deepEqual(open(db), []);
+  c.skip(a); // the next invoice never arrived
+  const broken = c.invoice(a, b1, 'REPORTED', ago(5 * HOUR));
+  db.prepare("UPDATE pos_invoices SET problem='CHAIN' WHERE id=?").run(broken);
+  db.prepare("INSERT INTO pos_zatca_units (terminal_id, env, status, cert, onboarded_at, updated_at) VALUES (?,'sandbox','READY',?,?,'x')").run(a, 'not a certificate', ago(3 * DAY));
+  c.sale(a, b1, who1, ago(4 * DAY)); c.sale(a, b1, who1, ago(10 * HOUR)); c.sale(a, b1, who1, ago(10 * HOUR), 1); // before the link · with no invoice · practice
+  W.evaluate(db, { nowMs: NOW });
+  assert.deepEqual(open(db), [`EINV_BROKEN:${a} HIGH`, `EINV_MISSING:${a} HIGH`, `EINV_NONE:${a} HIGH`]);
+  const words = W.openIssues(db).map((i) => i.title_en).sort();
+  assert.deepEqual(words, [`1 e-invoice from till A at ${b1.branch_name} does not match the invoice before or was changed on the way`, `1 e-invoice signed by till A at ${b1.branch_name} never arrived`, `1 sale at till A of ${b1.branch_name} has no e-invoice`]);
 });
 
 test('tills and licences: the licence list warns at 30 days, is urgent at 7, and only the administrator changes it', () => {

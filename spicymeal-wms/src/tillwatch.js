@@ -5,11 +5,13 @@
 // another system for it.
 //
 //   findings()  what is true now: a till that sold lately and has stopped reaching the ERP, a branch where every such till
-//               has, e-invoices ZATCA refused or that were not reported within a day, and a licence about to end.
+//               has, e-invoices ZATCA refused or that were not reported within a day, invoices that never arrived or do not
+//               follow on from the one before, sales with no invoice, a till's ZATCA certificate or a licence about to end.
 //   evaluate()  opens what is newly true, closes what is no longer true, and tells the administrator and the CFO once about
 //               each new one. It runs from the hourly job and after each change to the licence list.
 
 const S = require('./services');
+const Z = require('./poszatca');
 const N = require('./notify');
 const { AppError, bad, notFound, now } = S;
 
@@ -54,13 +56,15 @@ function tills(db, nowMs = Date.now()) {
 /** E-invoices per branch: the last seven days' counts, and what still needs somebody (refused by ZATCA, or waiting over a day). */
 function einvoices(db, nowMs = Date.now()) {
   const since = new Date(nowMs - EINV_DAYS * DAY).toISOString(), lateBefore = new Date(nowMs - LATE_HOURS * 3600e3).toISOString();
+  // the 24 hours run from the time on the invoice (older ones, kept before that was noted: from when they arrived)
+  const at = 'COALESCE(i.issued_at, i.received_at)';
   const rows = db.prepare(`SELECT i.branch_id, b.branch_name,
         sum(CASE WHEN i.received_at >= ? THEN 1 ELSE 0 END) total,
         sum(CASE WHEN i.received_at >= ? AND i.status='REPORTED' THEN 1 ELSE 0 END) reported,
         sum(CASE WHEN i.received_at >= ? AND i.status='WARNING' THEN 1 ELSE 0 END) warned,
-        sum(CASE WHEN i.status='PENDING' AND i.received_at >= ? THEN 1 ELSE 0 END) waiting,
-        sum(CASE WHEN i.status='PENDING' AND i.received_at < ? THEN 1 ELSE 0 END) late,
-        sum(CASE WHEN i.status='REJECTED' THEN 1 ELSE 0 END) rejected,
+        sum(CASE WHEN i.status='PENDING' AND ${at} >= ? THEN 1 ELSE 0 END) waiting,
+        sum(CASE WHEN i.status='PENDING' AND ${at} < ? THEN 1 ELSE 0 END) late,
+        sum(CASE WHEN i.status='REJECTED' AND i.replaced_by IS NULL THEN 1 ELSE 0 END) rejected,
         sum(CASE WHEN i.status='FAILED' THEN 1 ELSE 0 END) failed
       FROM pos_invoices i JOIN branches b ON b.id=i.branch_id WHERE i.status <> 'TRAINING' GROUP BY i.branch_id, b.branch_name ORDER BY b.branch_name`)
     .all(since, since, since, lateBefore, lateBefore).map((r) => ({ branch_id: r.branch_id, branch_name: r.branch_name, total: Number(r.total), reported: Number(r.reported), warned: Number(r.warned),
@@ -68,7 +72,7 @@ function einvoices(db, nowMs = Date.now()) {
     .filter((r) => r.total + r.late + r.rejected + r.failed > 0);
   const stuck = db.prepare(`SELECT i.id, i.branch_id, b.branch_name, i.number, i.kind, i.status, i.tries, i.result, i.received_at, t.letter
       FROM pos_invoices i JOIN branches b ON b.id=i.branch_id JOIN pos_terminals t ON t.id=i.terminal_id
-      WHERE i.status IN ('REJECTED','FAILED') OR (i.status='PENDING' AND i.received_at < ?) ORDER BY i.received_at DESC, i.id DESC LIMIT 200`).all(lateBefore)
+      WHERE (i.status IN ('REJECTED','FAILED') AND i.replaced_by IS NULL) OR (i.status='PENDING' AND ${at} < ?) ORDER BY i.received_at DESC, i.id DESC LIMIT 200`).all(lateBefore)
     .map((r) => {
       let why = null;
       try { const m = JSON.parse(r.result || 'null')?.messages; if (Array.isArray(m) && m.length) why = String(m[0]?.message ?? m[0]).slice(0, 300); } catch { /* not JSON: no reason to show */ }
@@ -111,6 +115,35 @@ function findings(db, { nowMs = Date.now() } = {}) {
       `${arInvoices(n)} من ${r.branch_name} لم تقبلها هيئة الزكاة والضريبة`, { rejected: r.rejected, failed: r.failed });
     if (r.late) add('EINV_LATE', r.branch_id, 'HIGH', r.branch_id, `${r.late} e-invoice${r.late === 1 ? '' : 's'} from ${r.branch_name} ${r.late === 1 ? 'has' : 'have'} waited more than 24 hours to be reported to ZATCA`,
       `${arInvoices(r.late)} من ${r.branch_name} تنتظر الإرسال إلى هيئة الزكاة والضريبة منذ أكثر من 24 ساعة`, { late: r.late });
+  }
+
+  // invoices a till signed that never arrived, or that do not follow on from the one before: ZATCA wants one unbroken chain
+  for (const m of Z.missing(db)) add('EINV_MISSING', m.terminal_id, 'HIGH', m.branch_id, `${m.n} e-invoice${m.n === 1 ? '' : 's'} signed by till ${m.letter} at ${m.branch_name} never arrived`,
+    `${arInvoices(m.n)} من جهاز البيع ${m.letter} في ${m.branch_name} لم تصل إلى النظام`, { missing: m.n, till: m.letter });
+  for (const m of db.prepare(`SELECT i.terminal_id, t.letter, t.branch_id, b.branch_name, COUNT(*) n FROM pos_invoices i JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=t.branch_id
+      WHERE i.problem IS NOT NULL AND i.status<>'TRAINING' AND i.replaced_by IS NULL AND i.received_at >= ? GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name`).all(new Date(nowMs - IN_USE_DAYS * DAY).toISOString())) {
+    const n = Number(m.n);
+    add('EINV_BROKEN', m.terminal_id, 'HIGH', m.branch_id, `${n} e-invoice${n === 1 ? '' : 's'} from till ${m.letter} at ${m.branch_name} ${n === 1 ? 'does' : 'do'} not match the invoice before or ${n === 1 ? 'was' : 'were'} changed on the way`,
+      `${arInvoices(n)} من جهاز البيع ${m.letter} في ${m.branch_name} لا تتسلسل مع ما قبلها أو تغيّرت أثناء الإرسال`, { invoices: n, till: m.letter });
+  }
+  // a till linked to ZATCA that made a sale with no invoice
+  for (const m of db.prepare(`SELECT o.terminal_id, t.letter, t.branch_id, b.branch_name, COUNT(*) n FROM pos_orders o JOIN pos_zatca_units u ON u.terminal_id=o.terminal_id AND u.status='READY'
+      JOIN pos_terminals t ON t.id=o.terminal_id JOIN branches b ON b.id=t.branch_id
+      WHERE o.training=0 AND t.training=0 AND o.created_at >= u.onboarded_at AND o.created_at >= ? AND o.created_at < ? AND NOT EXISTS (SELECT 1 FROM pos_invoices i WHERE i.order_uuid=o.uuid)
+      GROUP BY o.terminal_id, t.letter, t.branch_id, b.branch_name`).all(new Date(nowMs - EINV_DAYS * DAY).toISOString(), new Date(nowMs - 3600e3).toISOString())) {
+    const n = Number(m.n);
+    add('EINV_NONE', m.terminal_id, 'HIGH', m.branch_id, `${n} sale${n === 1 ? '' : 's'} at till ${m.letter} of ${m.branch_name} ${n === 1 ? 'has' : 'have'} no e-invoice`,
+      `مبيعات بلا فاتورة إلكترونية على جهاز البيع ${m.letter} في ${m.branch_name}: ${n}`, { sales: n, till: m.letter });
+  }
+  // a till's ZATCA certificate about to end: the till is linked again with a new code before then
+  for (const u of db.prepare(`SELECT u.terminal_id, u.cert, t.letter, t.branch_id, b.branch_name FROM pos_zatca_units u JOIN pos_terminals t ON t.id=u.terminal_id JOIN branches b ON b.id=t.branch_id WHERE u.status='READY' AND t.active=1`).all()) {
+    const ends = Z.certEnds(u.cert);
+    if (!ends) continue;
+    const left = daysLeft(riyadhDay(Date.parse(ends)), today);
+    if (left > LICENCE_WARN) continue;
+    const till = `${u.letter} at ${u.branch_name}`, tillAr = `${u.letter} في ${u.branch_name}`;
+    add('EINV_CERT', u.terminal_id, left <= LICENCE_HIGH ? 'HIGH' : 'WARN', u.branch_id, left < 0 ? `The ZATCA certificate of till ${till} has ended: link the till again` : left === 0 ? `The ZATCA certificate of till ${till} ends today: link the till again` : `The ZATCA certificate of till ${till} ends in ${enDays(left)}: link the till again before then`,
+      left < 0 ? `انتهت شهادة هيئة الزكاة لجهاز البيع ${tillAr}: اربط الجهاز من جديد` : left === 0 ? `تنتهي اليوم شهادة هيئة الزكاة لجهاز البيع ${tillAr}: اربط الجهاز من جديد` : `تنتهي شهادة هيئة الزكاة لجهاز البيع ${tillAr} خلال ${arDays(left)}: اربط الجهاز من جديد قبل ذلك`, { days_left: left, till: u.letter });
   }
 
   // licences and subscriptions

@@ -7,10 +7,17 @@ export interface PosSize { price_id: string | null; size: string | null; price_h
 export interface PosItem { menu_item_id: string; name_en: string; name_ar: string | null; category_en: string | null; category_ar: string | null; sizes: PosSize[] }
 export interface PosCashier { id: number; name: string; pin_salt: string; pin_hash: string }
 export interface PosOpenShift { uuid: string; cashier_id: number; terminal_id: number; opened_at: string; opening_cash_h: number; training?: boolean }
+export interface PosReissue {
+  uuid: string; kind: 'invoice' | 'credit'; number: string; order_uuid: string | null; lines: { name: string; qty: number; unitPriceH: number }[]; discountH: number;
+  paymentCode: string; issuedAt: string; creditFor: string | null; reason: string | null;
+}
 export interface PosZatcaBoot {
   env: string; ready: boolean; // ready: the office filled in the company's tax details
   seller: { vatNumber: string; crn: string; name: string; street: string; building: string; district: string; city: string; postalCode: string; industry: string };
   unit: { status: 'NONE' | 'COMPLIANCE' | 'READY'; cert: string | null };
+  // the till's last invoice on the server, and the invoices ZATCA refused that the office wants issued again (missing on an older server)
+  last?: { icv: number; hash: string } | null;
+  reissue?: PosReissue[];
 }
 // stage 5: extras on an item, kept in groups in the office, and the discount list (prices and amounts include VAT)
 export interface PosAddon { id: number; name_en: string; name_ar: string | null; price_h: number }
@@ -21,6 +28,7 @@ export interface PosDiscount {
 }
 export interface PosBoot {
   zatca?: PosZatcaBoot;
+  server_time?: string;
   // missing on a server older than stage 5, hence optional
   addon_groups?: PosAddonGroup[]; item_addons?: Record<string, number[]>; discounts?: PosDiscount[];
   terminal: { id: number; name: string; letter: string; training: boolean; branch_id: number; branch_name: string };
@@ -55,7 +63,7 @@ export interface PosRefund {
 /** A refund as the iPad keeps it on its sale: with its credit note for the slip (the server ignores zatca). */
 export type PosRefundKept = PosRefund & { zatca?: { number: string; qr: string; vat_h: number; total_h: number } };
 /** A signed ZATCA invoice or credit note waiting to be sent (zatca-core.ts writes them). */
-export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }
+export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv: number; hash: string; xml: string; order_uuid: string | null; replaces?: string }
 export interface PosShift {
   uuid: string; cashier_id: number; opened_at: string; opening_cash_h: number;
   closed_at?: string; closed_cashier_id?: number; cash_counted_h?: number; note?: string | null;

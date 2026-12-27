@@ -40,6 +40,7 @@ export function SlipView({ slip }: { slip: Slip }) {
       {slip.tax ? (
         <>
           <Center size={20}>{slip.tax.sellerName}</Center>
+          <Center size={20}>{slip.tax.sellerAddress}</Center>
           <Center size={20}>{`VAT No. · الرقم الضريبي ${slip.tax.vatNumber}`}</Center>
           <Center size={26} bold>{slip.tax.doc === 'credit' ? 'Credit note · إشعار دائن' : 'Simplified tax invoice · فاتورة ضريبية مبسطة'}</Center>
           {slip.tax.test ? <Center size={20}>ZATCA test environment · بيئة اختبار هيئة الزكاة</Center> : null}

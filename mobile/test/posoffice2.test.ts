@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { discountBody, discountForm, discountProblem, discountValue, groupBody, groupForm, groupProblem, letterProblem, menuFind, pickRule, sarIn, tillBody, tillLink,
-  zatcaForm, zatcaProblem, zatcaUnlinks } from '../src/lib/posoffice2-core.ts';
+  zatcaCertSoon, zatcaForm, zatcaNext, zatcaProblem, zatcaUnlinks } from '../src/lib/posoffice2-core.ts';
 
 test('office POS part 2: tills, PIN words and money typed in', () => {
   assert.equal(letterProblem('b'), null);
@@ -41,12 +41,21 @@ test('office POS part 2: discounts and ZATCA details', () => {
   assert.equal(discountProblem({ ...f, value: '120' }), 'A discount cannot be more than 100%');
   assert.equal(discountProblem({ ...f, valid_from: '2026-12-10', valid_to: '2026-12-01' }), 'The last day is before the first day');
   assert.deepEqual(discountBody({ ...f, kind: 'AMOUNT', value: '5' }).amount_h, 500);
-  const z = zatcaForm({ env: 'sandbox', vat_number: '300000000000003', crn: '1', name: 'Co', street: 'S', building: '1234', district: 'D', city: 'C', postal_code: '12345' });
+  const z = zatcaForm({ env: 'sandbox', vat_number: '300000000000003', crn: '1010010000', name: 'شركة تجريبية', street: 'شارع', building: '1234', district: 'حي', city: 'الرياض', postal_code: '12345' });
   assert.equal(z.industry, 'Restaurant');
   assert.equal(zatcaProblem(z), null);
   assert.deepEqual(zatcaProblem({ ...z, vat_number: '123' }), { field: 'vat_number', phrase: 'VAT number' });
+  assert.deepEqual(zatcaProblem({ ...z, crn: '1' }), { field: 'crn', phrase: 'Commercial registration number' });
+  assert.deepEqual(zatcaProblem({ ...z, name: 'Co' }), { field: 'name', phrase: 'Registered name' });
   assert.deepEqual(zatcaProblem({ ...z, city: ' ' }), { field: 'city', phrase: 'City' });
   assert.equal(zatcaUnlinks({ env: 'sandbox', vat_number: '300000000000003' }, z), false);
   assert.equal(zatcaUnlinks({ env: 'sandbox', vat_number: '300000000000003' }, { ...z, env: 'simulation' }), true);
   assert.equal(zatcaUnlinks({}, z), false); // nothing linked before
+});
+
+test('office POS part 2: what can be done with a ZATCA invoice, and a certificate about to end', () => {
+  const x = (v: object) => zatcaNext({ status: 'REJECTED', ...v } as never);
+  assert.deepEqual([x({}), x({ reissue_at: 'x' }), x({ reissue_at: 'x', replaced_by_number: 'A1-C' }), x({ status: 'FAILED' }), x({ status: 'REPORTED' })], ['reissue', 'asked', 'replaced', 'retry', null]);
+  const now = Date.parse('2026-12-27T00:00:00Z');
+  assert.deepEqual([zatcaCertSoon('2027-01-10T00:00:00Z', now), zatcaCertSoon('2027-06-01T00:00:00Z', now), zatcaCertSoon(null, now)], [true, false, false]);
 });

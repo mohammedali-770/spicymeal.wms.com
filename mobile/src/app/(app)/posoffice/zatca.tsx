@@ -1,21 +1,54 @@
 // Branch POS, ZATCA (the website's #/pos?tab=zatca, administrator and CFO): the company's tax details printed on
-// every invoice, each till's link to ZATCA, and the invoices the tills signed with what ZATCA answered. Sandbox or
-// simulation only while the POS is a test system. Refused or unsent invoices can be sent again; the XML can be shared.
+// every invoice, each till's link to ZATCA, the invoices the tills signed with what ZATCA answered, and their archive.
+// One ZATCA refused is issued again by its till; one not sent is sent again. The XML can be shared.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { Choose } from '@/components/Choose';
+import { DateTimeField } from '@/components/DateTimeField';
 import { useLeaveGuard } from '@/components/LeaveGuard';
 import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
 import { PosTabs } from '@/components/PosOfficeUi';
 import { Badge, Button, Card, Field, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api, API_URL, authHeaders } from '@/lib/api';
-import { fmtDateTime } from '@/lib/format';
-import { ZATCA_FIELDS, ZATCA_INV, ZATCA_UNIT, zatcaBody, zatcaForm, zatcaProblem, zatcaUnlinks, type ZatcaInvoice, type ZatcaOverview, type ZatcaSettings } from '@/lib/posoffice2-core';
+import { fmtDate, fmtDateTime } from '@/lib/format';
+import { ZATCA_ENV, ZATCA_FIELDS, ZATCA_INV, ZATCA_UNIT, ZATCA_WHY, zatcaBody, zatcaCertSoon, zatcaForm, zatcaNext, zatcaProblem, zatcaUnlinks, type ZatcaInvoice, type ZatcaOverview, type ZatcaSettings } from '@/lib/posoffice2-core';
 import { useSession } from '@/lib/session';
-import { shareText } from '@/lib/share-html';
+import { shareFile, shareText } from '@/lib/share-html';
 import { color, space } from '@/lib/theme';
+
+/** The signed invoices of a period as zip files, one file per invoice inside. */
+function Archive({ branches }: { branches: { id: number; branch_name: string }[] }) {
+  const { t, user } = useSession();
+  const today = user?.today ?? new Date().toISOString().slice(0, 10);
+  const [q, setQ] = useState({ branch_id: '', from: `${today.slice(0, 8)}01`, to: today });
+  const [found, setFound] = useState<{ count: number; parts: number } | null>(null);
+  const [busy, setBusy] = useState(-1); // the part on its way; 0 while counting
+  const path = `/api/pos/zatca/archive?${new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString()}`;
+  const change = (v: Partial<typeof q>) => { setQ({ ...q, ...v }); setFound(null); }; // the files belong to the period they were made for
+  const run = async (part: number, fn: () => Promise<void>) => { setBusy(part); try { await fn(); } catch (e) { Alert.alert(t('Something went wrong'), t((e as Error).message)); } finally { setBusy(-1); } };
+  const file = (part: number) => run(part, async () => {
+    let r: Response;
+    try { r = await fetch(`${API_URL}${path}&part=${part}`, { headers: authHeaders() }); } catch { throw new Error('Could not reach the server. Check the internet and try again.'); }
+    if (!r.ok) throw new Error('Something went wrong');
+    await shareFile(new Uint8Array(await r.arrayBuffer()), `e-invoices_${q.from}_${q.to}${found!.parts > 1 ? `_${part}-of-${found!.parts}` : ''}.zip`, 'application/zip', 'public.zip-archive');
+  });
+  return (
+    <Card title={t('Archive')} bodyStyle={{ gap: space.md }}>
+      <T size="xs" muted>{t('The signed invoices of a period, one file each under ZATCA’s file names. The law asks you to keep them at least 6 years; the ERP never deletes them.')}</T>
+      <Choose label={t('Branch')} value={q.branch_id} onChange={(v) => change({ branch_id: v })} options={[{ value: '', label: t('All branches') }, ...branches.map((b) => ({ value: String(b.id), label: b.branch_name }))]} />
+      <DateTimeField mode="date" label={t('From')} value={q.from} onChange={(v) => change({ from: v })} />
+      <DateTimeField mode="date" label={t('To')} value={q.to} onChange={(v) => change({ to: v })} />
+      <Button kind="plain" icon="archive-outline" label={t('Prepare the files')} busy={busy === 0} onPress={() => { void run(0, async () => setFound(await api('GET', path))); }} />
+      {found && !found.count ? <T size="sm" muted>{t('No invoices in this period')}</T> : null}
+      {found?.count ? <>
+        <T size="sm" muted>{`${t('Invoices')}: ${found.count}`}</T>
+        {Array.from({ length: found.parts }, (_, i) => i + 1).map((n) => <Button key={n} icon="share-outline" label={`${t('Share')}${found.parts > 1 ? ` ${n}/${found.parts}` : ''}`} busy={busy === n} disabled={busy > 0} onPress={() => { void file(n); }} />)}
+      </> : null}
+    </Card>
+  );
+}
 
 export default function PosZatcaScreen() {
   const { t } = useSession();
@@ -47,7 +80,10 @@ export default function PosZatcaScreen() {
     if (!f || !d) return;
     const bad = zatcaProblem(f);
     if (bad) { const hint = ZATCA_FIELDS.find(([k]) => k === bad.field)?.[2].hint; Alert.alert(t('Check this field'), [t(bad.phrase), hint ? t(hint) : ''].filter(Boolean).join(': ')); return; }
-    if (zatcaUnlinks(d.settings, f)) {
+    if (f.env === 'production' && d.settings.env !== 'production') {
+      Alert.alert(t('Start sending real invoices?'), t('From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till is unlinked now and links again with a code from the Fatoora portal.'), [
+        { text: t('Cancel'), style: 'cancel' }, { text: t('Use production'), style: 'destructive', onPress: () => { void doSave(); } }]);
+    } else if (zatcaUnlinks(d.settings, f)) {
       Alert.alert(t('Unlink every till from ZATCA?'), t('Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code.'), [
         { text: t('Cancel'), style: 'cancel' }, { text: t('Save'), style: 'destructive', onPress: () => { void doSave(); } }]);
     } else void doSave();
@@ -56,6 +92,12 @@ export default function PosZatcaScreen() {
     setBusy(x.id);
     try { await api('POST', `/api/pos/zatca/invoices/${x.id}/retry`); await qc.invalidateQueries({ queryKey: ['posoffice', 'zatca'] }); Alert.alert(t('Sent again')); } catch (e) { fail(e); } finally { setBusy(null); }
   };
+  const reissue = (x: ZatcaInvoice) => Alert.alert(t('Issue this invoice again?'), `${x.number ?? ''}\n${t('Correct what ZATCA refused first, for example the company’s tax details above. The till then makes a new invoice with a new number for the same sale, the next time it reaches the ERP. The refused one is kept.')}`, [
+    { text: t('Cancel'), style: 'cancel' },
+    { text: t('Issue again'), onPress: () => { void (async () => {
+      setBusy(x.id);
+      try { await api('POST', `/api/pos/zatca/invoices/${x.id}/reissue`); await qc.invalidateQueries({ queryKey: ['posoffice', 'zatca'] }); Alert.alert(t('The till will issue it again')); } catch (e) { fail(e); } finally { setBusy(null); }
+    })(); } }]);
   const xml = async (x: ZatcaInvoice) => {
     setBusy(x.id);
     try {
@@ -66,6 +108,7 @@ export default function PosZatcaScreen() {
     } catch (e) { fail(e); } finally { setBusy(null); }
   };
   const counts = d?.counts ?? {};
+  const [now] = useState(() => Date.now());
   const filters: [string, string][] = [['', t('All')], ...Object.entries(ZATCA_INV).map(([k, [l]]): [string, string] => [k, counts[k] ? `${t(l)} (${counts[k]})` : t(l)])];
 
   return (
@@ -74,23 +117,31 @@ export default function PosZatcaScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={o.isRefetching || list.isRefetching} onRefresh={() => { void o.refetch(); void list.refetch(); }} tintColor={color.accent} />}>
-          <PageHead title={t('ZATCA e-invoices')} sub={t('Sandbox or simulation only while the POS is a test system.')} icon="shield-checkmark-outline" />
+          <PageHead title={t('ZATCA e-invoices')} sub={t(d?.settings.env === 'production' ? 'Real invoices, reported to ZATCA for tax' : 'Sandbox or simulation only while the POS is a test system.')} icon="shield-checkmark-outline" />
           <PosTabs on="zatca" f={{}} />
           {o.isPending || (d && !f) ? <Loading /> : o.isError || !d || !f ? <Failed error={o.error ?? new Error(t('Not found'))} retry={() => { void o.refetch(); }} /> : <>
             {!d.complete ? <Note tone="warn">{t('Fill in the company’s tax details before linking any till to ZATCA.')}</Note> : null}
+            {d.missing?.length ? <Card title={t('Invoices that never arrived')} edge={color.bad} bodyStyle={{ gap: space.sm }}>
+              <T size="xs" muted>{t('These tills signed more invoices than the ERP received. Open the POS on the iPad and press “Send now”. ZATCA needs every one.')}</T>
+              {d.missing.map((m) => <View key={m.terminal_id} style={os.row}><T size="sm" style={{ flex: 1 }}>{`${m.branch_name} · ${m.letter}`}</T><T size="sm" weight="700" color={color.bad}>{m.n}</T></View>)}
+            </Card> : null}
+            {d.names?.count ? <Card title={t('Items with no Arabic name')} bodyStyle={{ gap: space.sm }}>
+              <T size="xs" muted>{t('ZATCA wants the name of each item on the invoice in Arabic. Until these have one, the till writes the Arabic word for “item” and the English name.')}</T>
+              <T size="xs" muted>{`${d.names.first.join(', ')}${d.names.count > d.names.first.length ? ` +${d.names.count - d.names.first.length}` : ''}`}</T>
+            </Card> : null}
             <Card title={t('Company tax details')} bodyStyle={{ gap: space.md }}>
               <T size="xs" muted>{t('Printed on every invoice. Changing the environment or the VAT number unlinks every till from ZATCA.')}</T>
               <Choose label={t('ZATCA environment')} value={f.env} onChange={(v) => setF({ ...f, env: v })}
-                options={d.envs.map((e) => ({ value: e, label: t(e === 'sandbox' ? 'Sandbox (developer portal)' : 'Simulation') }))} />
+                options={d.envs.map((e) => ({ value: e, label: t(ZATCA_ENV[e] ?? e) }))} />
               {ZATCA_FIELDS.map(([k, label, opt]) => (
                 <Field key={k} label={t(label)} required={k !== 'industry'} value={f[k as keyof ZatcaSettings]} maxLength={opt.max ?? 120}
-                  keyboardType={opt.pattern ? 'number-pad' : 'default'}
+                  keyboardType={opt.max ? 'number-pad' : 'default'}
                   placeholder={opt.hint ? t(opt.hint) : undefined} onChangeText={(v) => setF({ ...f, [k]: v })} />
               ))}
               <Button icon="checkmark" label={t('Save')} busy={saving} disabled={!dirty} onPress={save} />
             </Card>
             <Card title={t('Tills and ZATCA')}>
-              <T size="xs" muted>{t('To link a till: on the iPad open the POS till, then ZATCA, and type the one-time code from the Fatoora portal (in the sandbox the code is 123345).')}</T>
+              <T size="xs" muted>{t('To link a till: on the iPad open the POS till, then ZATCA, and type the one-time code from the Fatoora portal (in the sandbox the code is 123345). Link it again the same way before its certificate ends.')}</T>
               {!d.units.length ? <T size="sm" muted>{t('No POS tills yet.')}</T> : d.units.map((u) => {
                 const [word, tone] = ZATCA_UNIT[u.status] ?? [u.status, 'plain'];
                 return (
@@ -100,6 +151,7 @@ export default function PosZatcaScreen() {
                       {u.training ? <Badge label={t('Training')} tone="warn" dot={false} /> : <Badge label={t(word)} tone={tone} />}
                     </View>
                     {u.training ? <T size="xs" muted>{t('No tax invoices')}</T> : u.onboarded_at ? <T size="xs" muted>{`${t('Linked on')}: ${fmtDateTime(u.onboarded_at)}`}</T> : null}
+                    {!u.training && u.cert_ends_at ? <T size="xs" color={zatcaCertSoon(u.cert_ends_at, now) ? color.bad : color.ink2}>{`${t('Certificate ends')}: ${fmtDate(u.cert_ends_at)}`}</T> : null}
                   </View>
                 );
               })}
@@ -117,17 +169,22 @@ export default function PosZatcaScreen() {
                       <T weight="700" style={{ flex: 1 }}>{`${x.number ?? ''} #${x.icv}`}</T>
                       <Badge label={t(word)} tone={tone} />
                     </View>
-                    <T size="xs" muted>{`${t(x.kind === 'CREDIT' ? 'Credit note' : 'Invoice')} · ${x.branch_name} · ${x.letter} · ${fmtDateTime(x.received_at)}`}</T>
+                    <T size="xs" muted>{`${t(x.kind === 'CREDIT' ? 'Credit note' : 'Invoice')} · ${x.branch_name} · ${x.letter} · ${fmtDateTime(x.issued_at || x.received_at)}`}</T>
+                    {x.problem ? <T size="xs" color={color.bad}>{t(ZATCA_WHY[x.problem] ?? x.problem)}</T> : null}
                     {msgs.length ? <T size="xs" color={tone === 'bad' ? color.bad : color.ink2}>{msgs.join(' · ')}</T> : null}
                     <View style={[os.row, { flexWrap: 'wrap' }]}>
                       <Button small kind="plain" icon="share-outline" label={t('Share XML')} busy={busy === x.id} onPress={() => { void xml(x); }} />
-                      {['REJECTED', 'FAILED'].includes(x.status) ? <Button small icon="refresh" label={t('Send again')} disabled={busy === x.id} onPress={() => { void retry(x); }} /> : null}
+                      {zatcaNext(x) === 'retry' ? <Button small icon="refresh" label={t('Send again')} disabled={busy === x.id} onPress={() => { void retry(x); }} /> : null}
+                      {zatcaNext(x) === 'reissue' ? <Button small icon="refresh" label={t('Issue again')} disabled={busy === x.id} onPress={() => reissue(x)} /> : null}
+                      {zatcaNext(x) === 'asked' ? <T size="xs" muted>{t('Waiting for the iPad')}</T> : null}
+                      {zatcaNext(x) === 'replaced' ? <T size="xs" muted>{`${t('Issued again as')} ${x.replaced_by_number}`}</T> : null}
                     </View>
                   </View>
                 );
               })}
             {list.data && list.data.length >= 200 ? <Note tone="info">{t('Showing the latest 200.')}</Note> : null}
           </Card>
+          {d ? <Archive branches={d.branches ?? []} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

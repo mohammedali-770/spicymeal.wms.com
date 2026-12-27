@@ -11,7 +11,7 @@ import {
 } from './pos-core';
 import { useSession } from './session';
 import { posData, posOutbox, tillKey, zatcaKey } from './storage';
-import { FIRST_PIH, invoiceLines, makeCsr, newPrivateKey, onboardingDocs, paymentCodeOf, signNext, type ZatcaTill } from './zatca-core';
+import { chainStart, clockOffMin, invoiceLines, makeCsr, newPrivateKey, onboardingDocs, paymentCodeOf, signNext, zatcaName, type InvoiceMark, type ZatcaTill } from './zatca-core';
 
 const NOT_LINKED = 'This iPad is not linked to a till';
 const SYNC_EVERY_MS = 30_000;
@@ -38,6 +38,7 @@ export function usePosTill() {
   // ZATCA: this iPad's link (its chain of invoices) and its signing key. Signing runs one document at a time.
   const [zatca, setZatca] = useState<ZatcaTill | null>(null);
   const [zatcaError, setZatcaError] = useState<string | null>(null);
+  const [clockOff, setClockOff] = useState(0); // minutes this iPad's clock is off from the server's
   const zkey = useRef<string | null>(null);
   const signing = useRef<Promise<unknown>>(Promise.resolve());
   const voiding = useRef(new Set<string>()); // a void tapped twice is done once
@@ -57,7 +58,9 @@ export function usePosTill() {
   const refresh = useCallback(async () => {
     const b = await api<PosBoot>('GET', '/api/pos/bootstrap', undefined, { headers: headers(), keepOn401: true }).catch(handle);
     await posData.set('boot', b);
+    setClockOff(clockOffMin(b.server_time, Date.now()));
     await reconcileZatca(b);
+    void reissue(b);
     const seq = (await posData.get<number>('seq')) ?? 0;
     if (b.last_seq > seq) await posData.set('seq', b.last_seq);
     setBoot(b);
@@ -130,7 +133,7 @@ export function usePosTill() {
       await posData.set('training', on);
       setPractice(on);
     },
-    waiting: waitingCount(outbox), zatca, zatcaError,
+    waiting: waitingCount(outbox), zatca, zatcaError, clockOff,
     /** True when each sale is signed as a ZATCA simplified tax invoice (not on a training till). */
     get signs() { return !practice && signsNow(boot, zatca); },
     sync, refresh,
@@ -146,7 +149,7 @@ export function usePosTill() {
       if (before && before.terminal.id !== b.terminal.id) {
         if (waitingCount(box)) throw new Error(OTHER_TILL_WAITING);
         await updateOutbox(posOutbox, () => emptyOutbox());
-        await Promise.all(['recent', 'shifts', 'seq', 'zatca'].map((k) => posData.remove(k)));
+        await Promise.all(['recent', 'shifts', 'seq', 'zatca', 'zatcaChain'].map((k) => posData.remove(k)));
         await zatcaKey.clear(); zkey.current = null; setZatca(null); // the ZATCA link belongs to the till
         setRecent([]);
       }
@@ -293,24 +296,26 @@ export function usePosTill() {
       const h = { headers: headers(), keepOn401: true };
       let state = await posData.get<ZatcaTill>('zatca');
       let pk = zkey.current;
-      // a fresh start unless this iPad is half-way (linked, checks not passed) with the key it linked with
+      // a new link unless this iPad is half-way (linked, checks not passed) with the key it linked with
       if (!(state && state.status === 'COMPLIANCE' && state.terminalId === b.terminal.id && pk && z.unit.status === 'COMPLIANCE')) {
         pk = newPrivateKey((n) => Crypto.getRandomBytes(n));
         const csr = makeCsr(pk, {
-          env: z.env === 'simulation' ? 'simulation' : 'sandbox', commonName: `EGS-${b.terminal.letter}-${b.terminal.id}`,
+          env: z.env === 'production' || z.env === 'simulation' ? z.env : 'sandbox', commonName: `EGS-${b.terminal.letter}-${b.terminal.id}`,
           branchName: b.terminal.branch_name || 'Branch', taxpayerName: z.seller.name, vatNumber: z.seller.vatNumber,
           serial: `1-SpicyMeal|2-POS|3-${uuid()}`, address: `${b.terminal.branch_name}, ${z.seller.city}`, industry: z.seller.industry || 'Restaurant',
         });
         const r = await api<{ status: string; cert: string }>('POST', '/api/pos/zatca/onboard', { csr, otp }, h).catch(handle);
+        // the counter and the chain go on from this till's last invoice, never from one again
+        const kept = await keptChain(b.terminal.id);
         await zatcaKey.set(pk);
         zkey.current = pk;
-        state = { terminalId: b.terminal.id, env: z.env, status: 'COMPLIANCE', cert: r.cert, icv: 0, pih: FIRST_PIH };
+        state = { terminalId: b.terminal.id, env: z.env, status: 'COMPLIANCE', cert: r.cert, ...chainStart(kept, z.last && { icv: z.last.icv, pih: z.last.hash }) };
         await saveZatca(state);
       }
       const docs = onboardingDocs(z.seller, { certB64: state.cert, privateKeyHex: pk }, new Date(), () => uuid());
       const c = await api<{ status: string; cert?: string; results: { number: string; ok: boolean; status: string; messages: string[] }[] }>(
         'POST', '/api/pos/zatca/checks', { invoices: docs }, h).catch(handle);
-      if (c.status === 'READY' && c.cert) await saveZatca({ ...state, status: 'READY', cert: c.cert, icv: 0, pih: FIRST_PIH });
+      if (c.status === 'READY' && c.cert) await saveZatca({ ...state, status: 'READY', cert: c.cert });
       void refresh().catch(() => undefined);
       return c;
     },
@@ -324,8 +329,20 @@ export function usePosTill() {
   }
 
   async function saveZatca(z: ZatcaTill | null) {
-    if (z) await posData.set('zatca', z); else await posData.remove('zatca');
+    if (z) await posData.set('zatca', z); else {
+      const old = await flushPending(); // unlinked: the place in the chain is kept for when this till is linked again
+      if (old) await posData.set('zatcaChain', { terminalId: old.terminalId, icv: old.icv, pih: old.pih });
+      await posData.remove('zatca');
+    }
     setZatca(z);
+  }
+
+  /** The last invoice this iPad signed for this till, from its present link or an earlier one. */
+  async function keptChain(terminalId: number) {
+    const z = await flushPending();
+    const old = await posData.get<{ terminalId: number; icv: number; pih: string }>('zatcaChain');
+    const mine = [z, old].filter((x) => x && x.terminalId === terminalId);
+    return mine.length ? chainStart(...mine) : null;
   }
 
   // The office can start the link again (new tax number, other ZATCA environment): then this iPad stops signing.
@@ -335,7 +352,36 @@ export function usePosTill() {
     if (!z) return;
     const u = b.zatca?.unit;
     if (z.terminalId !== b.terminal.id || !u || u.status === 'NONE' || (b.zatca && b.zatca.env !== z.env)) return saveZatca(null);
-    if (z.status === 'COMPLIANCE' && u.status === 'READY' && u.cert) return saveZatca({ ...z, status: 'READY', cert: u.cert, icv: 0, pih: FIRST_PIH });
+    if (z.status === 'COMPLIANCE' && u.status === 'READY' && u.cert) return saveZatca({ ...z, status: 'READY', cert: u.cert });
+  }
+
+  /** Issues again the invoices ZATCA refused and the office asked for: a new invoice with a new number for the same sale,
+   *  signed once each (the server stops asking when it arrives), and the kept receipt prints the new one from then on. */
+  function reissue(b: PosBoot) {
+    if (!b.zatca?.reissue?.length) return;
+    const run = signing.current.catch(() => undefined).then(async () => {
+      const signed: { mark: InvoiceMark; kind: string; order: string | null; was: RegExp }[] = [];
+      for (const d of b.zatca!.reissue!) {
+        const z = await flushPending();
+        if (!signsNow(b, z) || !zkey.current || !z) break;
+        if ((await posOutbox.get()).invoices?.some((x) => x.replaces === d.uuid)) continue; // signed already, waiting to be sent
+        const r = signNext(b.zatca!.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
+          kind: d.kind, number: d.number, uuid: uuid(), issuedAt: d.issuedAt, lines: d.lines.map((l) => ({ ...l, name: /[\u0621-\u064A]/.test(l.name) ? l.name : zatcaName(null, l.name) })),
+          paymentCode: d.paymentCode === '48' ? '48' : '10', creditFor: d.creditFor ?? undefined, reason: d.reason ?? undefined, orderUuid: d.order_uuid, discountH: d.discountH, replaces: d.uuid,
+        });
+        await saveZatca({ ...r.next, pending: r.invoice });
+        await putInvoice(posOutbox, r.invoice);
+        await saveZatca({ ...r.next, pending: null });
+        signed.push({ mark: r.mark, kind: d.kind, order: d.order_uuid, was: new RegExp(`^${d.number.replace(/-C\d*$/, '')}(-C\\d*)?$`) });
+      }
+      if (!signed.length) return;
+      const list = ((await posData.get<PosOrder[]>('recent')) ?? []).map((o) => signed.filter((s) => s.order === o.uuid).reduce((x, s) => replaceMark(x, s.was, s.mark), o));
+      await posData.set('recent', list);
+      setRecent(list);
+      await reloadOutbox();
+    }).catch((e: Error) => setZatcaError(e?.message || 'The invoice could not be signed'));
+    signing.current = run;
+    return run;
   }
 
   /** Signs a sale's invoice (or a void's credit note) when this till signs, and queues it to be sent. One at a time,
@@ -368,6 +414,13 @@ export function usePosTill() {
     const list = ((await posData.get<PosShift[]>('shifts')) ?? []).filter((x) => x.uuid !== s.uuid);
     await posData.set('shifts', [s, ...list].slice(0, 50));
   }
+}
+
+/** The sale with one of its documents (its invoice, its void or one of its refunds) printed as the one issued in its place. */
+function replaceMark(o: PosOrder, was: RegExp, mark: InvoiceMark): PosOrder {
+  const swap = <M extends { number: string } | undefined>(m: M) => (m && was.test(m.number) ? mark : m);
+  return { ...o, ...(o.zatca ? { zatca: swap(o.zatca) } : {}), ...(o.zatca_credit ? { zatca_credit: swap(o.zatca_credit) } : {}),
+    ...(o.refunds ? { refunds: o.refunds.map((r) => (r.zatca ? { ...r, zatca: swap(r.zatca) } : r)) } : {}) };
 }
 
 function signsNow(boot: PosBoot | null, z: ZatcaTill | null) {

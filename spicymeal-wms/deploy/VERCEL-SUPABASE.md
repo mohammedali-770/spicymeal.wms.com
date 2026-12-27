@@ -34,6 +34,7 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
+| `ZATCA_LIVE` | leave it out while the ERP's POS is a test system. `1` lets the office choose ZATCA's real system in Branch POS, ZATCA. From then on each linked till reports its sales as real tax invoices, so set it only on the day a branch stops reporting from LazyWait |
 | `MAIL_KEY` | a long random value (encrypts the mailbox passwords of the Email screen; never change it once mailboxes are connected, or everyone must enter their mailbox password again) |
 
 WhatsApp (optional, for notifications and quotation requests to suppliers): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,

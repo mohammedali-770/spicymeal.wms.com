@@ -3,7 +3,7 @@
 // by PrintHost and sent by printer.ts.
 import { useCallback, useEffect, useState } from 'react';
 import {
-  addJobs, defaultPrintSettings, dropJob, jobsForSale, kitchenSlip, receiptSlip, refundSlip, retryJobs, testSlip,
+  addJobs, defaultPrintSettings, dropJob, jobsForSale, kitchenSlip, receiptSlip, refundSlip, retryJobs, sellerAddress, testSlip,
   type PrinterRef, type PrinterRole, type PrintQueue, type PrintSettings, type PrintStore, type SlipContext,
 } from './print-core';
 import { uuid, type PosOrder, type PosRefundKept } from './pos-core';
@@ -30,7 +30,7 @@ export function usePrinting(till: PosTill) {
   const ctx = (cashierName?: string | null): SlipContext => ({
     branchName: till.boot?.terminal.branch_name ?? '', tillLetter: till.boot?.terminal.letter ?? '', tillName: till.boot?.terminal.name ?? '',
     training: till.training, cashierName: cashierName ?? till.cashier?.name ?? null,
-    seller: till.boot?.zatca ? { name: till.boot.zatca.seller.name, vatNumber: till.boot.zatca.seller.vatNumber, env: till.boot.zatca.env } : null,
+    seller: till.boot?.zatca ? { name: till.boot.zatca.seller.name, vatNumber: till.boot.zatca.seller.vatNumber, address: sellerAddress(till.boot.zatca.seller), env: till.boot.zatca.env } : null,
   });
   const add = async (jobs: Parameters<typeof addJobs>[1]) => { if (jobs.length) setQueue(await addJobs(printStore, jobs)); };
 

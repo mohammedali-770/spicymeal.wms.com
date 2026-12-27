@@ -2501,7 +2501,7 @@ CREATE INDEX IF NOT EXISTS ix_pos_orders_branch ON pos_orders(branch_id, created
 -- ZATCA e-invoicing for the tills (stage 4, see poszatca.js). The company's tax details printed on every invoice.
 CREATE TABLE IF NOT EXISTS pos_zatca_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system
+  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system, then production
   vat_number TEXT NOT NULL, crn TEXT NOT NULL, name TEXT NOT NULL,
   street TEXT NOT NULL, building TEXT NOT NULL, district TEXT NOT NULL, city TEXT NOT NULL, postal_code TEXT NOT NULL,
   industry TEXT NOT NULL DEFAULT 'Restaurant',
@@ -2532,6 +2532,10 @@ CREATE TABLE IF NOT EXISTS pos_invoices (
   UNIQUE (terminal_id, icv)
 );
 CREATE INDEX IF NOT EXISTS ix_pos_invoices_status ON pos_invoices(status, terminal_id, icv);
+-- ZATCA: an issued invoice is never changed; a mistake is put right with a credit note (never deleted either: keepschema.js).
+CREATE TRIGGER IF NOT EXISTS posinv_no_change BEFORE UPDATE ON pos_invoices
+WHEN NEW.uuid <> OLD.uuid OR NEW.terminal_id <> OLD.terminal_id OR NEW.kind <> OLD.kind OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml
+BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -3205,6 +3209,9 @@ const LATE_COLUMNS = {
   // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
   fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
+  // issued_at: the time on the invoice · problem: what the ERP found wrong when it arrived (HASH, CHAIN) · an invoice ZATCA refused is
+  // issued again by its till: when the office asked (reissue_at), and the new invoice (replaced_by there, replaces here)
+  pos_invoices: ['issued_at TEXT', 'problem TEXT', 'reissue_at TEXT', 'replaces TEXT', 'replaced_by TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
