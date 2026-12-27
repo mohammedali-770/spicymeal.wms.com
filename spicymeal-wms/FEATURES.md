@@ -1064,7 +1064,7 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
   - **Never changed, never deleted.** The database refuses any change to an issued invoice. When ZATCA refuses one, the
     office corrects the cause and presses **Issue again**: the till makes a new invoice with a new number for the same sale,
     and the refused one is kept beside it. **Send again** is only for an invoice that could not be sent.
-  - **Archive.** The signed XML of a period, up to 31 days or one branch, as ZIP files under ZATCA's file names.
+  - **Archive.** The signed XML of any period, for every branch or one, as ZIP files under ZATCA's file names.
   - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
     The iPad warns when its clock is wrong.
   - **Sandbox and simulation only, for now.** The real ZATCA system can be chosen only when the server has `ZATCA_LIVE=1`,
