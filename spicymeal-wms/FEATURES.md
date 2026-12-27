@@ -1093,7 +1093,7 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
     The real environment cannot be left while a real sale to a company has no finished invoice or credit note, and the VAT
     number cannot be changed while one can still be finished with the present link. The receipt's window in Branch POS shows where each one is. It needs the invoices to
     companies to be linked to ZATCA on this tab; the office downloads each as XML there.
-  - **Archive.** The signed XML of any period, for every branch (with the invoices to companies) or one, as ZIP files under
+  - **Archive.** The signed XML of any period, for every branch (with all invoices to companies) or one (with its own till sales to companies), as ZIP files under
     ZATCA's file names.
   - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
     The iPad warns when its clock is wrong.

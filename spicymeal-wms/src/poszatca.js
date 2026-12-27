@@ -330,9 +330,11 @@ function archive(db, q = {}) {
   const args = [new Date(`${from}T00:00:00+03:00`).toISOString(), new Date(`${S.addDays(to, 1)}T00:00:00+03:00`).toISOString()];
   let where = "status<>'TRAINING' AND COALESCE(issued_at, received_at) >= ? AND COALESCE(issued_at, received_at) < ?";
   if (q.branch_id) { where += ' AND branch_id=?'; args.push(S.id(q.branch_id, 'branch')); }
-  // the tills' invoices, then the invoices to companies as ZATCA stamped them (those are not a branch's)
+  // the tills' invoices, then the invoices to companies as ZATCA stamped them: of one branch, those of its own till sales
   let all = `SELECT 1 AS src, id, xml FROM pos_invoices WHERE ${where}`;
-  if (!q.branch_id) { all += ' UNION ALL SELECT 2 AS src, id, COALESCE(cleared_xml, xml) AS xml FROM zatca_docs WHERE issued_at >= ? AND issued_at < ?'; args.push(args[0], args[1]); }
+  all += ' UNION ALL SELECT 2 AS src, id, COALESCE(cleared_xml, xml) AS xml FROM zatca_docs WHERE issued_at >= ? AND issued_at < ?';
+  if (q.branch_id) all += " AND source='TILL' AND source_id IN (SELECT t.id FROM pos_tax_docs t JOIN pos_orders o ON o.id=t.order_id WHERE o.branch_id=?)";
+  args.push(...args);
   const count = Number(db.prepare(`SELECT COUNT(*) n FROM (${all}) x`).get(...args).n), parts = Math.ceil(count / ARCHIVE_PART);
   if (!q.part) return { from, to, count, parts };
   const part = Number(q.part);

@@ -82,6 +82,9 @@ test('till tax invoice: a sale to a company gets a full tax invoice that ZATCA c
   x.sync({ orders: [s] });
   await TX.run(x.db);
   assert.equal(x.z.sent.length, 1, 'the same sale sent again makes nothing new');
+  const [own, other] = x.db.prepare("SELECT branch_id FROM users WHERE role='BRANCH' ORDER BY branch_id").all().map((u) => u.branch_id);
+  assert.deepEqual([{}, { branch_id: own }, { branch_id: other }].map((q) => PZ.archive(x.db, q).count), [1, 1, 0], 'in its own branch’s archive');
+  assert.ok(PZ.archive(x.db, { branch_id: own, part: 1 }).download.length > 500);
   assert.throws(() => TX.forTill(x.db, POS.terminalOf(x.db, x.br2, x.req2), s.uuid), /no tax invoice/, 'another branch cannot see it');
   assert.throws(() => TX.fixFromTill(x.db, x.br2, POS.terminalOf(x.db, x.br2, x.req2), s.uuid, BUYER), /no tax invoice/, 'nor change it');
 });

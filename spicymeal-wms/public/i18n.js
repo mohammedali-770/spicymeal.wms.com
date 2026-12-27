@@ -1153,7 +1153,7 @@ const AR = {
   'From then on ZATCA must accept every new invoice to a company, and it counts for tax.': 'من بعدها يجب أن تقبل هيئة الزكاة كل فاتورة جديدة لشركة، وتُحتسب للضريبة.',
   'One-time code (6 digits)': 'الرمز المؤقت (6 أرقام)',
   'Linked to ZATCA': 'تم الربط بهيئة الزكاة',
-  'With all branches, the invoices to companies are in it too.': 'مع كل الفروع تدخل فواتير الشركات أيضًا.',
+  'The till sales to companies of a branch are in it. The other invoices to companies are in it only with all branches.': 'تشمل مبيعات أجهزة البيع للشركات في الفرع. أما فواتير الشركات الأخرى فلا تُضاف إلا عند اختيار جميع الفروع.',
   'street': 'الشارع',
   'building number': 'رقم المبنى',
   'district': 'الحي',

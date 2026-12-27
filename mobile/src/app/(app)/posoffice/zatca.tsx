@@ -41,7 +41,7 @@ function Archive({ branches }: { branches: { id: number; branch_name: string }[]
   return (
     <Card title={t('Archive')} bodyStyle={{ gap: space.md }}>
       <T size="xs" muted>{t('The signed invoices of a period, one file each under ZATCA’s file names. The law asks you to keep them at least 6 years; the ERP never deletes them.')}</T>
-      <T size="xs" muted>{t('With all branches, the invoices to companies are in it too.')}</T>
+      <T size="xs" muted>{t('The till sales to companies of a branch are in it. The other invoices to companies are in it only with all branches.')}</T>
       <Choose label={t('Branch')} value={q.branch_id} onChange={(v) => change({ branch_id: v })} options={[{ value: '', label: t('All branches') }, ...branches.map((b) => ({ value: String(b.id), label: b.branch_name }))]} />
       <View style={[os.row, { flexWrap: 'wrap' }]}>
         <View style={[os.row, { gap: 6 }]}><T size="sm" color={color.ink2}>{t('From')}</T><DateTimeField mode="date" label={t('From')} value={q.from} onChange={(v) => change({ from: v })} /></View>
