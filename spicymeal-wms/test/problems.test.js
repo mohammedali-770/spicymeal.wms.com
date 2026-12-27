@@ -33,7 +33,9 @@ test('a job of every minute is told after five times in a row; a pause starts ag
   assert.equal(bell(db), 0);
   await quiet(() => { one(600); for (let i = 601; i < 604; i += 1) one(i); });
   assert.equal(bell(db), 0, 'after a pause the count starts again');
-  await quiet(() => one(604));
+  await quiet(() => { for (let i = 0; i < 6; i += 1) one(700 + i * 30); });
+  assert.equal(bell(db), 0, 'once every half hour, working in between, is not a broken job');
+  await quiet(() => { for (let i = 0; i < 5; i += 1) one(1000 + i); });
   assert.ok(bell(db) > 0);
 });
 

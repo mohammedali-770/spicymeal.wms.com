@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS problems (
   error TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('JOB','SERVER','SCREEN')),
   count INTEGER NOT NULL DEFAULT 1,
-  run INTEGER NOT NULL DEFAULT 1,              -- how many times without a pause of two hours
+  run INTEGER NOT NULL DEFAULT 1,              -- how many times without a pause (see report)
   first_at TEXT NOT NULL,
   last_at TEXT NOT NULL,
   told_at TEXT,
@@ -33,14 +33,15 @@ function clean(e, max = 200) {
 /** The line of our own code it came from, so two different faults with the same words stay apart. */
 const lineOf = (e) => / \(?(?:[^\s()]*\/)?(src\/[\w./-]+:\d+)/.exec(String(e?.stack || '').split('\n').slice(1).join('\n'))?.[1] || '';
 
-/** Writes a problem down and tells the administrators. `after`: how many times in a row before they hear. Never throws. */
+/** Writes a problem down and tells the administrators. `after`: how many times before they hear, for the jobs of every minute: only
+ * failures less than five minutes apart add up, so one that works again in between starts from the beginning. Never throws. */
 function report(db, kind, place, e, { after = 1, nowMs = Date.now() } = {}) {
   console.error(kind === 'JOB' ? `${place} failed:` : place, kind === 'SERVER' ? e : clean(e));
   try {
     const line = kind === 'SERVER' ? lineOf(e) : '', error = `${clean(e)}${line ? ` [${line}]` : ''}`, where = String(place).slice(0, 160), at = iso(nowMs);
     if (!db.prepare('SELECT 1 FROM problems WHERE place=? AND error=?').get(where, error) && db.prepare('SELECT COUNT(*) n FROM problems').get().n >= MAX_ROWS) return;
     db.prepare(`INSERT INTO problems (kind, place, error, first_at, last_at) VALUES (?,?,?,?,?) ON CONFLICT (place, error)
-      DO UPDATE SET count=problems.count+1, run=CASE WHEN problems.last_at < ? THEN 1 ELSE problems.run+1 END, last_at=excluded.last_at`).run(kind, where, error, at, at, iso(nowMs - 2 * HOUR));
+      DO UPDATE SET count=problems.count+1, run=CASE WHEN problems.last_at < ? THEN 1 ELSE problems.run+1 END, last_at=excluded.last_at`).run(kind, where, error, at, at, iso(nowMs - (after > 1 && kind === 'JOB' ? 5 * MINUTE : 2 * HOUR)));
     const p = db.prepare('SELECT * FROM problems WHERE place=? AND error=?').get(where, error), day = iso(nowMs - 24 * HOUR);
     if (p.run < after || (p.told_at && p.told_at > day) || db.prepare('SELECT COUNT(*) n FROM problems WHERE told_at > ?').get(day).n >= MAX_TOLD) return;
     if (!db.prepare('UPDATE problems SET told_at=? WHERE id=? AND (told_at IS NULL OR told_at <= ?)').run(at, p.id, day).changes) return; // another server told it
