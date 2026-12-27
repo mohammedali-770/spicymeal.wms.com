@@ -25,6 +25,7 @@ export interface DsSale extends Omit<DsRow, 'items'> {
   from_lead_id?: number | null; // recorded from a quote of Company Sales
   note: string | null; price_reason: string | null; created_by_name: string; created_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
   vat_h: number; total_h: number; lines: DsLine[]; cost_h?: number | null; customer_owed_h?: number; customer_overdue_h?: number; credit_limit_h?: number | null; over_limit?: boolean;
+  zatca?: 'off' | 'test' | 'real'; // 'real': ZATCA accepts the invoice from here, so no number is typed
   can: { decide: boolean; invoice: boolean; reject: boolean; withdraw: boolean };
 }
 export interface DsItem { id: number; item_code: string; item_name: string; item_name_ar: string | null; category: string; unit: string | null; available: number; price_h: number | null }

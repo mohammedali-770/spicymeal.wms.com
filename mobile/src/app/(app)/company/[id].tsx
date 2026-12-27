@@ -13,6 +13,7 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Empty, Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, Screen, SourceTag, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
+import { CI_REAL, CI_TYPED } from '@/lib/books-core';
 import type { Customer } from '@/lib/books-core';
 import { CB_KIND, CB_NOTE, CB_QUOTE, CB_STAGE, currentQuote, mealLabel, quoteHtml, quoteNote, TYPED_NOTES, type Lead, type Quote } from '@/lib/companysales-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
@@ -77,8 +78,8 @@ export default function CompanyLead() {
   const newCustomer = () => { if (d) setSheet({ ...custSheet(t, null), title: t('New customer'), save: async (v) => { await post(`${url}/customer`, v); },
     fields: custSheet(t, null).fields.map((f) => ({ ...f, value: { name: d.company, contact_name: d.contact_name ?? '', phone: d.phone ?? '', email: d.email ?? '' }[f.name] ?? f.value } as (typeof f))) }); };
   const invoice = () => ask({ title: t('Issue invoice'), ok: t('Issue invoice'), done: 'Invoice issued', save: async (v) => { await post(`${qurl}/invoice`, v); },
-    intro: t('The lines and prices of the quote go on the invoice. No warehouse stock moves. Make the official e-invoice in the e-invoicing system and keep its number here.'),
-    fields: [{ name: 'date', label: t('Invoice date'), kind: 'date', value: today, required: true }, { name: 'due_date', label: t("Due date (empty: from the customer's days to pay)"), kind: 'date' }, { name: 'einvoice_no', label: t('E-invoice number') }, { name: 'notes', label: t('Notes'), value: `Quote ${q?.number}` }] });
+    intro: `${t('The lines and prices of the quote go on the invoice. No warehouse stock moves.')} ${t(d?.zatca === 'real' ? CI_REAL : CI_TYPED)}`,
+    fields: [{ name: 'date', label: t('Invoice date'), kind: 'date', value: today, required: true }, { name: 'due_date', label: t("Due date (empty: from the customer's days to pay)"), kind: 'date' }, ...(d?.zatca === 'real' ? [] : [{ name: 'einvoice_no', label: t('E-invoice number') }]), { name: 'notes', label: t('Notes'), value: `Quote ${q?.number}` }] });
   const sale = () => ask({ title: t('Record this order as a sale?'), ok: t('Record sale'), done: 'Sale recorded. Accounts will issue the invoice.', intro: t('The items and prices come from the quote. The stock goes down when accounts issue the invoice.'), save: async () => { await post(`${qurl}/sale`, {}); } });
   const share = async () => {
     if (!d || !q) return;

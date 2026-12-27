@@ -44,6 +44,7 @@ export interface Company { company_name?: string | null; company_name_ar?: strin
 export interface Lead extends Omit<LeadRow, 'quote'> {
   contact_name: string | null; phone: string | null; email: string | null; source: string | null; customer_id: number | null; customer_name: string | null; created_at: string; created_by_name?: string | null; owner_active?: number; company_info: Company;
   quotes: Quote[]; notes: { id: number; kind: string; text: string; at: string; by_name: string }[]; owners?: Person[]; customers?: Person[];
+  zatca?: 'off' | 'test' | 'real'; // 'real': ZATCA accepts the invoice from here, so no number is typed
   can: { edit: boolean; note: boolean; quote: boolean; lose: boolean; reopen: boolean; decide: boolean; send: boolean; accept: boolean; customer: boolean; invoice: boolean; sale: boolean; unaccept: boolean; open_invoice: boolean; open_sale: boolean };
 }
 export interface MenuMeal { menu_item_id: string; size_key: string; category: string | null; name: string; name_ar: string | null; price_h: number | null }
