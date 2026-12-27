@@ -169,7 +169,7 @@ function createInvoice(db, user, body) {
   if (subtotal <= 0) throw bad('The invoice total must be more than zero');
   EI().checkNew(db, c, lines, date);
   return db.tx(() => {
-    const ein = EI().typedNo(db, lines, str(body.einvoice_no, 60));
+    const ein = EI().typedNo(db, str(body.einvoice_no, 60));
     const acc = incomeAccount(db, body.account_id);
     if (ein && db.prepare("SELECT 1 FROM cust_invoices WHERE einvoice_no=? AND status='ISSUED'").get(ein)) throw conflict(`E-invoice ${ein} is already recorded`);
     const number = nextNumber(db, 'cust_invoices', 'CI');
@@ -205,7 +205,7 @@ function createCredit(db, user, invId, body) {
     S.assertOpen(db, date);
     const ret = body.returns ? DS().returnLines(db, inv, body.returns) : null;
     const lines = ret ? ret.lines : readLines(db, body.lines);
-    EI().checkCredit(db, inv, lines);
+    EI().checkCredit(db, inv, lines, str(body.einvoice_no, 60));
     const subtotal = lines.reduce((s, l) => s + l.amount_h, 0);
     let vat = vatTotal(lines);
     // the last part of an invoice credited in parts: a few halalas of rounding are not left behind, nor asked back twice
@@ -216,7 +216,7 @@ function createCredit(db, user, invId, body) {
     if (!reason) throw bad('Say why the credit note is given');
     const number = nextNumber(db, 'cust_invoices', 'CN');
     const nid = Number(db.prepare(`INSERT INTO cust_invoices (number, kind, credit_of, einvoice_no, customer_id, invoice_date, due_date, branch_id, account_id, lines, subtotal_h, vat_h, total_h, notes, status, created_by, created_at)
-      VALUES (?, 'CREDIT', ?,?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, inv.id, EI().typedNo(db, lines, str(body.einvoice_no, 60)), inv.customer_id, date, date, inv.branch_id, inv.account_id, JSON.stringify(lines), subtotal, vat, subtotal + vat, reason, user.id, now()).lastInsertRowid);
+      VALUES (?, 'CREDIT', ?,?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, inv.id, EI().typedNo(db, str(body.einvoice_no, 60), inv), inv.customer_id, date, date, inv.branch_id, inv.account_id, JSON.stringify(lines), subtotal, vat, subtotal + vat, reason, user.id, now()).lastInsertRowid);
     if (ret) DS().postReturn(db, user, ret, { id: nid, number });
     audit(db, user, 'CUSTOMER_CREDIT', 'cust_invoice', nid, `${number} against ${inv.number}: SAR ${sar(subtotal + vat)} — ${reason}`);
     if (subtotal + vat > inv.open_h) { freeMoney(db, inv.id, subtotal + vat - inv.open_h); applyUnallocated(db, user, inv.customer_id); }

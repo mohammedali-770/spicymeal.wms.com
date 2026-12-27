@@ -282,24 +282,28 @@ export interface Statement { customer: Customer; from: string | null; to: string
 // ── invoices to companies and ZATCA (the server's src/einvoice.js) ──
 // 'real': ZATCA accepts every invoice from here. 'test': linked to its test system. 'off': made in the other e-invoicing system.
 export type ZiMode = 'off' | 'test' | 'real';
-export interface Zi { mode: ZiMode; status: string | null; test: boolean; messages: string[]; missing: string[] | null; can_send: boolean; last_day: string; late: boolean; html: string | null }
+export interface Zi { mode: ZiMode; elsewhere?: boolean; status: string | null; test: boolean; messages: string[]; missing: string[] | null; can_send: boolean; last_day: string; late: boolean; html: string | null }
 export const CUST_ID: [string, string][] = [['', 'None'], ['700', 'Unified number (700)'], ['NAT', 'National ID'], ['IQA', 'Iqama'], ['TIN', 'Tax number (TIN)'], ['MOM', 'MOMRAH licence'], ['MLS', 'MHRSD licence'], ['SAG', 'MISA licence'], ['GCC', 'GCC ID'], ['PAS', 'Passport'], ['OTH', 'Other']];
 export const CUST_NOTE = 'A tax invoice to a company needs its name in Arabic, its VAT number (or another ID) and its full national address. Copy them from the company’s tax certificate and national address.';
 export const CI_TYPED = 'Make the official e-invoice in the e-invoicing system and keep its number here.', CI_REAL = 'The tax invoice goes to ZATCA by itself. Give it to the customer after ZATCA has accepted it.';
 export const ZI_WORD: Record<string, [string, 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for ZATCA', 'plain'], CLEARED: ['Accepted by ZATCA', 'ok'], WARNING: ['Accepted with a warning', 'ok'], REJECTED: ['Refused by ZATCA', 'bad'] };
-export const custAddress = (c: TaxDetails & { address?: string | null }, ar: boolean) =>
-  [[c.building, c.street].filter(Boolean).join(' '), c.district, [c.city, c.postal_code].filter(Boolean).join(' '), c.address].filter(Boolean).join(ar ? '، ' : ', ');
+// the comma is the one of the address's own language
+export const custAddress = (c: TaxDetails & { address?: string | null }) =>
+  [[c.building, c.street].filter(Boolean).join(' '), c.district, [c.city, c.postal_code].filter(Boolean).join(' '), c.address].filter((w): w is string => !!w).reduce((s, w) => (s ? `${s}${arabic(s) ? '، ' : ', '}${w}` : w), '');
+export const arabic = (s: string) => /[\u0600-\u06ff]/.test(s);
 /** Where an invoice stands with ZATCA. official: the real tax invoice. waits: it is not the customer's yet, so it is not shared. */
-export function ziState(i: Pick<CustInvoice, 'status' | 'einvoice_no' | 'zatca'>): { official: boolean; waits: boolean; note: { tone: 'ok' | 'warn' | 'bad' | 'info'; phrase: string } | null } {
+export function ziState(i: Pick<CustInvoice, 'status' | 'einvoice_no' | 'zatca'> & { kind?: string }, acc = true): { official: boolean; waits: boolean; note: { tone: 'ok' | 'warn' | 'bad' | 'info'; phrase: string; next?: string } | null } {
   const z = i.zatca;
   if (!z) return { official: false, waits: false, note: null };
-  const cleared = z.status === 'CLEARED' || z.status === 'WARNING', official = cleared && !z.test, waits = z.mode === 'real' && !official && !i.einvoice_no;
+  const cleared = z.status === 'CLEARED' || z.status === 'WARNING', official = cleared && !z.test, waits = z.mode === 'real' && !official && !i.einvoice_no && !z.elsewhere, cn = i.kind === 'CREDIT';
   if (i.status === 'CANCELLED' || (z.mode === 'off' && !z.status)) return { official, waits, note: null };
-  const note = (tone: 'ok' | 'warn' | 'bad' | 'info', phrase: string) => ({ official, waits, note: { tone, phrase } });
-  if (z.status === 'REJECTED') return note('bad', z.test ? 'ZATCA’s test system refused this invoice' : 'ZATCA refused this invoice, so the customer does not have it yet. Put right what it names, then send it again.');
-  if (z.status === 'PENDING') return note('warn', z.test ? 'Waiting for ZATCA’s test system' : 'Waiting for ZATCA. Give the invoice to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.');
-  if (cleared) return note('ok', z.test ? 'ZATCA’s test system accepted this invoice. Nothing is reported for tax.' : z.status === 'WARNING' ? 'ZATCA accepted this invoice with a warning' : 'ZATCA accepted this invoice');
-  return z.can_send ? note(waits ? 'warn' : 'info', waits ? 'This invoice was not sent to ZATCA yet' : 'This invoice was not sent to ZATCA’s test system') : { official, waits, note: null };
+  const note = (tone: 'ok' | 'warn' | 'bad' | 'info', phrase: string, next?: string) => ({ official, waits, note: next ? { tone, phrase, next } : { tone, phrase } });
+  if (z.status === 'REJECTED') return note('bad', z.test ? (cn ? 'ZATCA’s test system refused this credit note' : 'ZATCA’s test system refused this invoice') : cn ? 'ZATCA refused this credit note, so the customer does not have it yet.' : 'ZATCA refused this invoice, so the customer does not have it yet.',
+    acc ? 'Put right what it names, then send it again.' : 'Accounts put right what it names, then send it again.');
+  if (z.status === 'PENDING') return note('warn', z.test ? 'Waiting for ZATCA’s test system' : cn ? 'Waiting for ZATCA. Give the credit note to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.' : 'Waiting for ZATCA. Give the invoice to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.');
+  if (cleared) return note('ok', z.test ? (cn ? 'ZATCA’s test system accepted this credit note. Nothing is reported for tax.' : 'ZATCA’s test system accepted this invoice. Nothing is reported for tax.')
+    : z.status === 'WARNING' ? (cn ? 'ZATCA accepted this credit note with a warning' : 'ZATCA accepted this invoice with a warning') : cn ? 'ZATCA accepted this credit note' : 'ZATCA accepted this invoice');
+  return z.can_send || waits ? note(waits ? 'warn' : 'info', waits ? (cn ? 'This credit note was not sent to ZATCA yet' : 'This invoice was not sent to ZATCA yet') : cn ? 'This credit note was not sent to ZATCA’s test system' : 'This invoice was not sent to ZATCA’s test system') : { official, waits, note: null };
 }
 /** The tax invoice the server wrote (Arabic and English, with ZATCA's QR code), as a page of its own. */
 export const taxPage = (number: string, html: string) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(number)}</title><style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;margin:0;background:#fff}</style></head><body>${html}</body></html>`;
@@ -335,7 +339,7 @@ export function invoiceHtml(i: CustInvoice, t: (p: string) => string, ar: boolea
 <style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#222;margin:24px;font-size:13px}h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:start}.n{text-align:end;white-space:nowrap}.m{color:#666}.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.tot td{font-weight:700}</style></head><body>
 <div class="top"><div><b>${esc(c.company_name || 'SpicyMeal')}</b>${c.company_name_ar ? `<div>${esc(c.company_name_ar)}</div>` : ''}<div class="m">${[c.address, c.phone, c.email].filter(Boolean).map(esc).join(' · ')}</div><div class="m">${[c.cr_number ? `CR ${esc(c.cr_number)}` : '', c.vat_number ? `VAT ${esc(c.vat_number)}` : ''].filter(Boolean).join(' · ')}</div></div>
 <div><h1>${esc(t(credit ? 'Credit note' : 'Invoice'))}</h1><div>${esc(i.number)}</div><div>${esc(i.invoice_date)}</div></div></div>
-<div class="top" style="margin-top:16px"><div><div class="m">${esc(t('Customer'))}</div><b>${esc(i.customer_name)}</b>${i.customer?.vat_number ? `<div>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer && custAddress(i.customer, ar) ? `<div class="m">${esc(custAddress(i.customer, ar))}</div>` : ''}</div>
+<div class="top" style="margin-top:16px"><div><div class="m">${esc(t('Customer'))}</div><b>${esc(i.customer_name)}</b>${i.customer?.vat_number ? `<div>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer && custAddress(i.customer) ? `<div class="m"><bdi>${esc(custAddress(i.customer))}</bdi></div>` : ''}</div>
 <div>${credit ? `<div class="m">${esc(t('Against invoice'))}</div><div>${esc(i.credit_of_number ?? '')}</div>` : `<div class="m">${esc(t('Due'))}</div><b>${esc(i.due_date ?? '')}</b>`}${i.einvoice_no ? `<div class="m">${esc(t('E-invoice number'))}</div><div>${esc(i.einvoice_no)}</div>` : ''}</div></div>
 <table><thead><tr><th>${esc(t('Description'))}</th><th class="n">${esc(t('Quantity'))}</th><th class="n">${esc(t('Unit price'))}</th><th class="n">${esc(t('VAT'))}</th><th class="n">${esc(t('Amount (SAR)'))}</th></tr></thead><tbody>${rows}
 <tr><td colspan="4" class="n">${esc(t('Before VAT'))}</td><td class="n">${n(i.subtotal_h)}</td></tr><tr><td colspan="4" class="n">${esc(t('VAT'))}</td><td class="n">${n(i.vat_h)}</td></tr><tr class="tot"><td colspan="4" class="n">${esc(t('Total'))}</td><td class="n">${n(i.total_h)}</td></tr></tbody></table>

@@ -136,19 +136,21 @@ function checkNew(db, customer, lines, date) {
   if (!only15(lines)) throw bad('Every line of a tax invoice sent from here has 15% VAT');
   if (date > today()) throw bad('The date cannot be in the future');
 }
-/** Before a credit note is saved (mode 'real'): the invoice it lowers must be with ZATCA. An invoice from before the link was
- *  made in the other e-invoicing system; when it had lines without 15% VAT, its credit note is made there too. */
-function checkCredit(db, inv, lines) {
+/** An invoice from before the link with a line that is not at 15% VAT: it stays with the other e-invoicing system, and so do its credit notes. */
+const elsewhere = (db, i) => mode(db) === 'real' && !docOf(db, 'CUST', i.id) && !only15(typeof i.lines === 'string' ? JSON.parse(i.lines) : i.lines);
+/** Before a credit note is saved (mode 'real'): the invoice it lowers must be with ZATCA, or from before the link. */
+function checkCredit(db, inv, lines, no) {
   if (mode(db) !== 'real') return;
+  if (elsewhere(db, inv)) { if (!no) throw bad('Make this credit note in the other e-invoicing system, and type its number here'); return; }
   const d = docOf(db, 'CUST', inv.id);
   if (d?.status === 'PENDING') throw conflict(`ZATCA has not cleared ${inv.number} yet. Try again in a few minutes.`);
   if (d?.status === 'REJECTED') throw conflict(`ZATCA refused ${inv.number}, so it was not issued. Put it right and send it again, or cancel it.`);
-  if (d && !only15(lines)) throw bad('Every line of a tax invoice sent from here has 15% VAT');
-  const miss = only15(lines) ? missingOf(db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id)) : null;
+  if (!only15(lines)) throw bad('Every line of a tax invoice sent from here has 15% VAT');
+  const miss = missingOf(db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id));
   if (miss) throw bad(needs(miss));
 }
 /** The number typed from the other e-invoicing system; none when ZATCA clears this one from here, under its own number. */
-const typedNo = (db, lines, no) => (mode(db) === 'real' && only15(lines) ? null : no);
+const typedNo = (db, no, creditOf) => (mode(db) !== 'real' || (creditOf && elsewhere(db, creditOf)) ? no : null);
 /** Whether the invoice is with ZATCA: then it is credited, never cancelled. */
 const issued = (db, invId) => { const d = docOf(db, 'CUST', invId); return !!d && d.env === 'production' && d.status !== 'REJECTED'; };
 
@@ -156,7 +158,8 @@ const issued = (db, invId) => { const d = docOf(db, 'CUST', invId); return !!d &
 function addInvoice(db, user, invId) {
   if (mode(db) === 'off') return null;
   const i = db.prepare('SELECT * FROM cust_invoices WHERE id=?').get(invId), c = db.prepare('SELECT * FROM customers WHERE id=?').get(i.customer_id), lines = JSON.parse(i.lines);
-  const miss = missingOf(c) || (only15(lines) ? null : ['lines with 15% VAT only']);
+  if (!only15(lines) || (i.einvoice_no && mode(db) === 'real')) return null; // the other e-invoicing system's
+  const miss = missingOf(c);
   if (miss) return miss; // stops an invoice only in mode 'real', and before it is saved (checkNew)
   const of = i.kind === 'CREDIT' ? db.prepare('SELECT number, einvoice_no FROM cust_invoices WHERE id=?').get(i.credit_of) : null;
   addDoc(db, user, 'CUST', i.id, { kind: i.kind, number: i.number, supplyDate: i.invoice_date, dueDate: i.kind === 'INVOICE' ? i.due_date : null, buyer: buyerOf(c), payable_h: i.total_h,
@@ -169,12 +172,12 @@ const sendAgain = locked((db, user, invId) => {
   const i = db.prepare('SELECT * FROM cust_invoices WHERE id=?').get(S.id(invId, 'invoice'));
   if (!i) throw notFound('Invoice not found');
   if (!canSend(db, i, docOf(db, 'CUST', i.id))) throw conflict('This invoice cannot be sent to ZATCA now');
-  if (i.kind === 'CREDIT') checkCredit(db, db.prepare('SELECT * FROM cust_invoices WHERE id=?').get(i.credit_of), JSON.parse(i.lines));
+  if (i.kind === 'CREDIT') checkCredit(db, db.prepare('SELECT * FROM cust_invoices WHERE id=?').get(i.credit_of), JSON.parse(i.lines), i.einvoice_no);
   const miss = addInvoice(db, user, i.id);
   if (miss) throw bad(needs(miss));
   audit(db, user, 'ZATCA_INVOICE_SENT', 'cust_invoice', i.id, `${i.number} sent to ZATCA`);
 });
-const canSend = (db, i, d) => mode(db) !== 'off' && i.status === 'ISSUED' && !i.einvoice_no && (!d || d.status === 'REJECTED');
+const canSend = (db, i, d) => mode(db) !== 'off' && i.status === 'ISSUED' && !i.einvoice_no && (!d || d.status === 'REJECTED') && only15(JSON.parse(i.lines));
 
 // ───────────────────────── ZATCA's clearance (right after saving, and the minute job) ─────────────────────────
 async function clearPending(db, { limit = PER_RUN, budget = BUDGET_MS } = {}) {
@@ -215,8 +218,8 @@ function view(db, i) {
   const m = mode(db), d = docOf(db, 'CUST', i.id), real = d?.env === 'production', done = d && DONE.includes(d.status);
   const customer = m !== 'off' && !done && i.status === 'ISSUED' ? missingOf(db.prepare('SELECT * FROM customers WHERE id=?').get(i.customer_id)) : null;
   const issuedOn = d && done ? X.riyadh(d.issued_at).date : today(), last = lastDay(i.invoice_date);
-  return { mode: m, status: d?.status || null, test: !!d && !real, messages: d?.result ? JSON.parse(d.result).messages : [], issued_at: d?.issued_at || null, cleared_at: d?.cleared_at || null,
-    missing: customer, can_send: canSend(db, i, d), last_day: last, late: (real || m === 'real') && issuedOn > last, html: done ? taxHtml(d) : null };
+  return { mode: m, elsewhere: elsewhere(db, i), status: d?.status || null, test: !!d && !real, messages: d?.result ? JSON.parse(d.result).messages : [], issued_at: d?.issued_at || null, cleared_at: d?.cleared_at || null,
+    missing: customer, can_send: canSend(db, { ...i, lines: typeof i.lines === 'string' ? i.lines : JSON.stringify(i.lines) }, d), last_day: last, late: (real || m === 'real') && issuedOn > last, html: done ? taxHtml(d) : null };
 }
 /** The state of many invoices at once, for the list: invoice id → status. */
 function states(db) {
@@ -226,6 +229,7 @@ function states(db) {
 }
 
 const T = (ar, en) => `<span lang="ar">${ar}</span> <span class="en" lang="en">${en}</span>`;
+const COLS = [['الوصف', 'Description'], ['الكمية', 'Quantity'], ['سعر الوحدة', 'Unit price'], ['المبلغ الخاضع للضريبة', 'Taxable amount'], ['نسبة الضريبة', 'VAT rate'], ['مبلغ الضريبة', 'VAT amount'], ['المجموع شامل الضريبة', 'Total with VAT']];
 /** The tax invoice as it is given to the customer: Arabic first (the law's language), English beside it, ZATCA's QR code. */
 function taxHtml(d) {
   const x = JSON.parse(d.data), a = X.amounts(x), e = X.esc, m = (h) => (h / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -233,13 +237,15 @@ function taxHtml(d) {
   q.addData(d.qr); q.make();
   const who = (label, p) => `<div><div class="k">${label}</div><b>${e(p.name)}</b><div>${e([p.building, p.street].filter(Boolean).join(' '))}، ${e(p.district)}، ${e(p.city)} ${e(p.postalCode)}</div>`
     + (p.vatNumber ? `<div>${T('الرقم الضريبي', 'VAT number')} <bdi>${e(p.vatNumber)}</bdi></div>` : '') + (p.idNo ? `<div>${p.idType === 'CRN' ? T('السجل التجاري', 'CR number') : T('رقم الهوية', 'ID number')} <bdi>${e(p.idNo)}</bdi></div>` : '') + '</div>';
+  const dmy = (v) => v && v.split('-').reverse().join('/');
   const fact = (label, v) => (v ? `<div>${label} <b><bdi>${e(v)}</bdi></b></div>` : ''), sum = (label, v, cls = '') => `<tr class="${cls}"><td colspan="6">${label}</td><td class="n">${v}</td></tr>`;
-  return `<div class="taxinv" dir="rtl"><style>.taxinv{font-size:13px;line-height:1.5;color:#222;background:#fff;padding:16px;overflow-x:auto}.taxinv h1{font-size:19px;margin:0 0 4px;color:#222}.taxinv .en{color:#666;font-size:11px}.taxinv .k{color:#666;margin-bottom:2px}.taxinv .top{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:14px}.taxinv .top>div{flex:1 1 220px}.taxinv .top .qr{flex:0 0 130px}.taxinv .qr svg{width:130px;height:130px;display:block}.taxinv table{width:100%;border-collapse:collapse}.taxinv td,.taxinv th{padding:6px;border-bottom:1px solid #ddd;text-align:start;vertical-align:top;color:#222;font-size:13px}.taxinv th .en{display:block;font-weight:400}.taxinv .n{text-align:end;white-space:nowrap}.taxinv th.n{white-space:normal}@media print{.taxinv{overflow:visible}}.taxinv .sum td{border:0;text-align:end}.taxinv .tot td{font-weight:700;border-top:1px solid #222}.taxinv .testonly{border:1px dashed #b00;color:#b00;padding:6px 10px;margin-bottom:12px;font-weight:600}</style>`
+  return `<div class="taxinv" dir="rtl"><style>.taxinv{font-size:13px;line-height:1.5;color:#222;background:#fff;padding:16px;overflow-x:auto}.taxinv h1{font-size:19px;margin:0 0 4px;color:#222}.taxinv .en{color:#666;font-size:11px}.taxinv .k{color:#666;margin-bottom:2px}.taxinv .top{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:14px}.taxinv .top>div{flex:1 1 220px}.taxinv .top .qr{flex:0 0 130px}.taxinv .qr svg{width:130px;height:130px;display:block}.taxinv table{width:100%;border-collapse:collapse}.taxinv td,.taxinv th{padding:6px;border-bottom:1px solid #ddd;text-align:start;vertical-align:top;color:#222;font-size:13px}.taxinv th .en{display:block;font-weight:400}.taxinv .n{text-align:end;white-space:nowrap}.taxinv th.n{white-space:normal}@media print{.taxinv{overflow:visible}}.taxinv .sum td{border:0;text-align:end}.taxinv .tot td{font-weight:700;border-top:1px solid #222}.taxinv td .l{display:none}@media screen and (max-width:560px){.taxinv table,.taxinv tbody,.taxinv tr{display:block}.taxinv thead{display:none}.taxinv tr{padding:6px 0;border-bottom:1px solid #ddd}.taxinv td{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border:0}.taxinv td .l{display:inline}.taxinv td.d{font-weight:600}.taxinv .sum tr{display:flex;justify-content:space-between;gap:12px;border:0}.taxinv .sum tr.tot{border-top:1px solid #222}}.taxinv .testonly{border:1px dashed #b00;color:#b00;padding:6px 10px;margin-bottom:12px;font-weight:600}</style>`
     + (d.env === 'production' ? '' : `<div class="testonly">${T('للتجربة فقط: ليست فاتورة ضريبية', 'Test only: not a tax invoice')}</div>`)
-    + `<div class="top"><div><h1>${d.kind === 'CREDIT' ? T('إشعار دائن', 'Credit note') : T('فاتورة ضريبية', 'Tax invoice')}</h1>${fact(T('الرقم', 'Number'), d.number)}${fact(T('تاريخ الإصدار', 'Issue date'), `${at.date} ${at.time.slice(0, 5)}`)}${fact(T('تاريخ التوريد', 'Supply date'), x.supplyDate)}${fact(T('تاريخ الاستحقاق', 'Due date'), x.dueDate)}${fact(T('عن الفاتورة', 'Against invoice'), x.creditFor)}${x.creditFor ? fact(T('السبب', 'Reason'), x.reason) : ''}</div><div class="qr">${q.createSvgTag({ cellSize: 2, margin: 0, scalable: true })}</div></div>`
+    + `<div class="top"><div><h1>${d.kind === 'CREDIT' ? T('إشعار دائن', 'Credit note') : T('فاتورة ضريبية', 'Tax invoice')}</h1>${fact(T('الرقم', 'Number'), d.number)}${fact(T('تاريخ الإصدار', 'Issue date'), `${dmy(at.date)} ${at.time.slice(0, 5)}`)}${fact(T('تاريخ التوريد', 'Supply date'), dmy(x.supplyDate))}${fact(T('تاريخ الاستحقاق', 'Due date'), dmy(x.dueDate))}${fact(T('عن الفاتورة', 'Against invoice'), x.creditFor)}${x.creditFor ? fact(T('السبب', 'Reason'), x.reason) : ''}</div><div class="qr">${q.createSvgTag({ cellSize: 2, margin: 0, scalable: true })}</div></div>`
     + `<div class="top">${who(T('البائع', 'Seller'), x.seller)}${who(T('المشتري', 'Customer'), x.buyer)}</div>`
-    + `<table><thead><tr>${[['الوصف', 'Description'], ['الكمية', 'Quantity', 1], ['سعر الوحدة', 'Unit price', 1], ['المبلغ الخاضع للضريبة', 'Taxable amount', 1], ['نسبة الضريبة', 'VAT rate', 1], ['مبلغ الضريبة', 'VAT amount', 1], ['المجموع شامل الضريبة', 'Total with VAT', 1]].map(([ar, en, n]) => `<th${n ? ' class="n"' : ''}>${T(ar, en)}</th>`).join('')}</tr></thead><tbody>`
-    + x.lines.map((l) => `<tr><td>${e(l.name)}</td><td class="n">${l.qty}</td><td class="n">${m(l.price_h)}</td><td class="n">${m(l.net_h)}</td><td class="n">15%</td><td class="n">${m(l.vat_h)}</td><td class="n">${m(l.net_h + l.vat_h)}</td></tr>`).join('')
+    + `<table><thead><tr>${COLS.map((c, k) => `<th${k ? ' class="n"' : ''}>${T(...c)}</th>`).join('')}</tr></thead><tbody>`
+    // on a phone's screen each amount stands under the other with its name beside it, so nothing is cut off
+    + x.lines.map((l) => `<tr><td class="d">${e(l.name)}</td>${[l.qty, m(l.price_h), m(l.net_h), '15%', m(l.vat_h), m(l.net_h + l.vat_h)].map((v, k) => `<td class="n"><span class="l">${T(...COLS[k + 1])}</span><span>${v}</span></td>`).join('')}</tr>`).join('')
     + `</tbody><tbody class="sum">${a.allowance ? sum(T('الخصم', 'Discount'), `-${m(a.allowance)}`) : ''}${a.charge ? sum(T('تقريب', 'Rounding'), m(a.charge)) : ''}${sum(T('الإجمالي غير شامل الضريبة', 'Total without VAT'), m(a.taxable))}${sum(T('ضريبة القيمة المضافة 15%', 'VAT 15%'), m(a.vat))}${a.rounding ? sum(T('تقريب', 'Rounding'), m(a.rounding)) : ''}${sum(T('الإجمالي المستحق بالريال', 'Total due (SAR)'), m(a.payable), 'tot')}</tbody></table>`
     + (x.note ? `<p>${e(x.note)}</p>` : '') + '</div>';
 }

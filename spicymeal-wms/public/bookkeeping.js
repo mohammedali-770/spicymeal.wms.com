@@ -112,7 +112,7 @@ const custFields = (c) => [{ name: 'name', label: 'Name', value: c?.name, requir
   { name: 'address', label: 'Other address details', value: c?.address, full: true }, ...(c ? [{ name: 'active', label: 'Active', value: c.active ? '1' : '0', options: [['1', 'Yes'], ['0', 'No']] }] : [])];
 const CUST_NOTE = '<div class="note">A tax invoice to a company needs its name in Arabic, its VAT number (or another ID) and its full national address. Copy them from the company’s tax certificate and national address.</div>';
 const custForm = (c, after = router) => formModal({ title: c ? 'Change customer' : 'New customer', note: CUST_NOTE, fields: custFields(c), save: async (v) => { await api(c ? 'PUT' : 'POST', c ? `/api/ar/customers/${c.id}` : '/api/ar/customers', { ...v, active: v.active === undefined ? undefined : v.active === '1' }); toast('Customer saved'); await after(); } });
-const custAddress = (c) => [[c.building, c.street].filter(Boolean).join(' '), c.district, [c.city, c.postal_code].filter(Boolean).join(' '), c.address].filter(Boolean).join(LANG === 'ar' ? '، ' : ', ');
+const custAddress = (c) => [[c.building, c.street].filter(Boolean).join(' '), c.district, [c.city, c.postal_code].filter(Boolean).join(' '), c.address].filter(Boolean).reduce((s, w) => (s ? `${s}${/[\u0600-\u06ff]/.test(s) ? '، ' : ', '}${w}` : w), ''); // the comma of the address's own language
 // invoices to companies and ZATCA (einvoice.js)
 const CI_TYPED = 'Make the official e-invoice in the e-invoicing system and keep its number here.', CI_REAL = 'The tax invoice goes to ZATCA by itself. Give it to the customer after ZATCA has accepted it.';
 const ZI_WORD = { PENDING: 'Waiting for ZATCA', CLEARED: 'Accepted by ZATCA', WARNING: 'Accepted with a warning', REJECTED: 'Refused by ZATCA' };
@@ -132,7 +132,7 @@ async function Receivables(main, _p, q) {
   const acc = isAcc();
   const tabs = `<div class="seg no-print">${AR_TABS.map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/receivables?tab=${k}">${l}</a>`).join('')}</div>`;
   const actions = acc ? '<button class="btn" id="c-new">New customer</button><a class="btn primary" href="#/cust-invoices/new">New invoice</a><button class="btn" id="r-new">Money received</button>' : '';
-  const real = customers.length ? customers[0].zatca_mode === 'real' : false; // ZATCA clears every invoice from here
+  const real = (customers.length ? customers[0].zatca_mode : (await bkOpts()).zatca) === 'real'; // ZATCA clears every invoice from here
   let body = '', sheets = () => [];
   if (tab === 'customers') {
     body = `<div class="card">${customers.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Customer</th><th>VAT number</th><th class="num">Open invoices</th><th class="num">Owes (SAR)</th><th class="num">Overdue (SAR)</th><th></th></tr></thead><tbody>
@@ -191,7 +191,7 @@ async function CustomerStatement(main, { id }, q) {
     ${filterForm('csf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(s.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(s.to)}"></label>`)}
     ${s.unapplied_h ? `<div class="note no-print"><span>Money received that no invoice needs</span>: <b data-noi18n>${sar(s.unapplied_h)}</b>. <span>It goes to the next invoice by itself, or the CFO pays it back.</span></div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(s.company, 'Statement of account', `<div data-noi18n>${s.from ? `${fmtDate(s.from)} – ` : ''}${fmtDate(s.to)}</div>`)}
-      <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(c.name)}</b>${c.vat_number ? `<div data-noi18n>VAT ${esc(c.vat_number)}</div>` : ''}${custAddress(c) ? `<div class="muted" data-noi18n>${esc(custAddress(c))}</div>` : ''}</div></div></div>
+      <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(c.name)}</b>${c.vat_number ? `<div data-noi18n>VAT ${esc(c.vat_number)}</div>` : ''}${custAddress(c) ? `<div class="muted" data-noi18n><bdi>${esc(custAddress(c))}</bdi></div>` : ''}</div></div></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Reference</th><th>What</th><th class="num">Charged</th><th class="num">Paid or credited</th><th class="num">Balance</th></tr></thead><tbody>
       <tr class="sub"><td></td><td></td><td>Balance brought forward</td><td></td><td></td><td class="num"><b>${amt(s.opening_h)}</b></td></tr>
       ${s.moves.map((m) => `<tr class="${plain(m.kind) ? '' : 'click'}" ${plain(m.kind) ? '' : `data-href="#/cust-invoices/${m.id}"`}><td class="nowrap" data-noi18n>${fmtDate(m.date)}</td><td class="code" data-noi18n>${esc(m.ref)}</td><td><span>${KIND[m.kind]}</span>${m.einvoice_no ? ` <span class="muted" data-noi18n>· ${esc(m.einvoice_no)}</span>` : ''}${m.reference ? ` <span class="muted" data-noi18n>· ${esc(m.reference)}</span>` : ''}</td>
@@ -268,52 +268,55 @@ async function CustInvoiceEditor(main, _p, q) {
 }
 /** Where the invoice stands with ZATCA, and what accounts do next. */
 function ziNote(i, waits) {
-  const z = i.zatca, said = z.messages.length ? `<div data-noi18n dir="auto">${esc(z.messages.join(' · '))}</div>` : '';
+  const z = i.zatca, cn = i.kind === 'CREDIT', said = z.messages.length ? `<div data-noi18n dir="auto">${esc(z.messages.join(' · '))}</div>` : '';
   if (i.status === 'CANCELLED' || (z.mode === 'off' && !z.status)) return '';
-  const send = z.can_send && isAcc() ? `<button class="btn sm" id="ci-z">${z.status ? 'Send again' : 'Send to ZATCA'}</button>` : '';
+  const send = z.can_send && isAcc() ? `<button class="btn sm" id="ci-z">${z.status ? 'Send again' : z.mode === 'real' ? 'Send to ZATCA' : 'Send to ZATCA’s test system'}</button>` : '';
   const xml = z.status ? `<a class="btn sm" href="/api/ar/invoices/${i.id}/zatca.xml"><span>XML file</span></a>` : '';
-  const miss = z.missing ? `<div><span>Add to the customer:</span> ${ziMissing(z.missing)}</div>` : '', change = z.missing && isAcc() ? '<button class="btn sm" id="ci-cust">Change customer</button>' : '';
+  const miss = z.missing ? `<div><span>Add to the customer:</span> ${ziMissing(z.missing)}</div>` : '', change = (z.missing || (z.status === 'REJECTED' && z.can_send)) && isAcc() ? '<button class="btn sm" id="ci-cust">Change customer</button>' : '';
   const late = z.late && waits ? `<div><span>ZATCA wants the tax invoice at the latest by</span> <b data-noi18n>${fmtDate(z.last_day)}</b></div>` : '';
-  const head = z.status === 'REJECTED' ? ['bad', z.test ? 'ZATCA’s test system refused this invoice' : 'ZATCA refused this invoice, so the customer does not have it yet. Put right what it names, then send it again.']
-    : z.status === 'PENDING' ? ['warn', z.test ? 'Waiting for ZATCA’s test system' : 'Waiting for ZATCA. Give the invoice to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.']
-      : z.status ? ['ok', z.test ? 'ZATCA’s test system accepted this invoice. Nothing is reported for tax.' : z.status === 'WARNING' ? 'ZATCA accepted this invoice with a warning' : 'ZATCA accepted this invoice']
-        : z.can_send ? [waits ? 'warn' : '', waits ? 'This invoice was not sent to ZATCA yet' : 'This invoice was not sent to ZATCA’s test system'] : null;
+  const head = z.status === 'REJECTED' ? ['bad', z.test ? (cn ? 'ZATCA’s test system refused this credit note' : 'ZATCA’s test system refused this invoice') : cn ? 'ZATCA refused this credit note, so the customer does not have it yet.' : 'ZATCA refused this invoice, so the customer does not have it yet.', isAcc() ? 'Put right what it names, then send it again.' : 'Accounts put right what it names, then send it again.']
+    : z.status === 'PENDING' ? ['warn', z.test ? 'Waiting for ZATCA’s test system' : cn ? 'Waiting for ZATCA. Give the credit note to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.' : 'Waiting for ZATCA. Give the invoice to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.']
+      : z.status ? ['ok', z.test ? (cn ? 'ZATCA’s test system accepted this credit note. Nothing is reported for tax.' : 'ZATCA’s test system accepted this invoice. Nothing is reported for tax.')
+        : z.status === 'WARNING' ? (cn ? 'ZATCA accepted this credit note with a warning' : 'ZATCA accepted this invoice with a warning') : cn ? 'ZATCA accepted this credit note' : 'ZATCA accepted this invoice']
+        : z.can_send || waits ? [waits ? 'warn' : '', waits ? (cn ? 'This credit note was not sent to ZATCA yet' : 'This invoice was not sent to ZATCA yet') : cn ? 'This credit note was not sent to ZATCA’s test system' : 'This invoice was not sent to ZATCA’s test system'] : null;
   if (!head) return '';
-  return `<div class="note ${head[0]} no-print"><b>${head[1]}</b>${said}${miss}${late}${send || xml || change ? `<div class="row" style="margin-top:8px">${change}${send}${xml}</div>` : ''}</div>`;
+  return `<div class="note ${head[0]} no-print"><b>${head[1]}</b>${head[2] ? ` <span>${head[2]}</span>` : ''}${said}${miss}${late}${send || xml || change ? `<div class="row" style="margin-top:8px">${change}${send}${xml}</div>` : ''}</div>`;
 }
 async function CustInvoiceView(main, { id }) {
   const i = await GET(`/api/ar/invoices/${id}`);
   const credit = i.kind === 'CREDIT', z = i.zatca;
-  const cleared = ['CLEARED', 'WARNING'].includes(z.status), official = cleared && !z.test, waits = z.mode === 'real' && !official && !i.einvoice_no; // not the customer's yet
+  const cleared = ['CLEARED', 'WARNING'].includes(z.status), official = cleared && !z.test, waits = z.mode === 'real' && !official && !i.einvoice_no && !z.elsewhere; // not the customer's yet
   main.innerHTML = head(`<span data-noi18n>${esc(i.number)}</span>`, `<span>${credit ? 'Credit note' : 'Customer invoice'}</span> · <span data-noi18n>${esc(i.customer_name)}</span>${i.status === 'CANCELLED' ? ' · <span class="badge b-DRAFT">Cancelled</span>' : ''}`,
     `${i.can.return_goods ? '<button class="btn" id="ci-ret">Return goods</button>' : ''}${i.can.credit ? '<button class="btn" id="ci-cn">Credit note</button>' : ''}${i.can.cancel ? '<button class="btn danger" id="ci-x">Cancel</button>' : ''}<a class="btn" href="#/customers/${i.customer_id}">Statement</a>${waits ? '' : '<button class="btn primary" data-print>Print / PDF</button>'}`) + `<div class="stack">
     ${ziNote(i, waits)}
     ${i.status === 'CANCELLED' ? `<div class="note bad"><span>Cancelled</span>: <span data-noi18n>${esc(i.cancel_reason || '')}</span></div>` : ''}
     ${i.sale ? `<div class="note no-print"><span>Goods sold from stock:</span> <a href="#/direct-sales/${i.sale.id}" data-noi18n>${esc(i.sale.number)}</a> ${srcTag(i.sale.source_code, i.sale.source_name)}</div>` : ''}
+    ${official && (credit || i.branch_name) ? `<div class="note no-print">${credit ? `<span>Against invoice</span>: <a href="#/cust-invoices/${i.credit_of}" data-noi18n>${esc(i.credit_of_number || '')}</a>` : ''}${credit && i.branch_name ? ' · ' : ''}${i.branch_name ? `<span>Branch</span>: <b data-noi18n>${esc(i.branch_name)}</b>` : ''}</div>` : ''}
     ${official ? `<div class="card doc" data-noi18n>${z.html}</div>` : `<div class="card doc"><div class="card-b">${docHead(i.company, credit ? 'Credit note' : 'Invoice', `<div class="code" data-noi18n>${esc(i.number)}</div><div data-noi18n>${fmtDate(i.invoice_date)}</div>`)}
-      <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(i.customer_name)}</b>${i.customer.vat_number ? `<div data-noi18n>VAT ${esc(i.customer.vat_number)}</div>` : ''}${custAddress(i.customer) ? `<div class="muted" data-noi18n>${esc(custAddress(i.customer))}</div>` : ''}</div>
+      <div class="grid2 doc-parties"><div><div class="k">Customer</div><b data-noi18n>${esc(i.customer_name)}</b>${i.customer.vat_number ? `<div data-noi18n>VAT ${esc(i.customer.vat_number)}</div>` : ''}${custAddress(i.customer) ? `<div class="muted" data-noi18n><bdi>${esc(custAddress(i.customer))}</bdi></div>` : ''}</div>
         <div>${credit ? `<div class="k">Against invoice</div><a href="#/cust-invoices/${i.credit_of}" data-noi18n>${esc(i.credit_of_number || '')}</a>` : `<div class="k">Due</div><b data-noi18n>${fmtDate(i.due_date)}</b>`}${i.einvoice_no ? `<div class="k">E-invoice number</div><div><span class="code" data-noi18n>${esc(i.einvoice_no)}</span></div>` : ''}${i.branch_name ? `<div class="k">Branch</div><div data-noi18n>${esc(i.branch_name)}</div>` : ''}</div></div></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Description</th><th class="num">Quantity</th><th class="num">Unit price</th><th class="num">VAT</th><th class="num">Amount (SAR)</th></tr></thead><tbody>
       ${i.lines.map((l) => `<tr><td data-noi18n>${esc(l.description)}</td><td class="num" data-noi18n>${l.quantity}</td><td class="num">${amt(l.unit_price_h)}</td><td class="num"><span data-noi18n>${l.vat_rate_bp / 100}%</span> · ${amt(l.vat_h)}</td><td class="num">${amt(l.amount_h)}</td></tr>`).join('')}
       <tr><td colspan="4" class="num">Before VAT</td><td class="num">${amt(i.subtotal_h)}</td></tr><tr><td colspan="4" class="num">VAT</td><td class="num">${amt(i.vat_h)}</td></tr>
       <tr class="total"><td colspan="4" class="num"><b>Total</b></td><td class="num"><b>${amt(i.total_h)}</b></td></tr></tbody></table></div>
       ${i.notes ? `<div class="card-b" data-noi18n>${esc(i.notes)}</div>` : ''}</div>`}
-    ${cleared && z.test ? `<div class="card no-print"><div class="card-h"><h2>How the tax invoice will look</h2></div><div data-noi18n>${z.html}</div></div>` : ''}
+    ${cleared && z.test ? `<div class="card no-print"><div class="card-h"><h2>${credit ? 'How the credit note will look' : 'How the tax invoice will look'}</h2></div><div class="card-b" data-noi18n>${z.html}</div></div>` : ''}
     ${credit ? '' : `<div class="card no-print"><div class="card-h"><h2>Paid and credited</h2></div><div class="tbl-wrap"><table class="t"><tbody>
       ${i.receipts.map((r) => `<tr><td class="code" data-noi18n>${esc(r.number)}</td><td data-noi18n>${fmtDate(r.receipt_date)}</td><td>Money received${r.status === 'CANCELLED' ? ' <span class="badge b-DRAFT">Cancelled</span>' : ''}</td><td class="num">${amt(r.amount_h)}</td></tr>`).join('')}
       ${i.credits.map((c) => `<tr class="click" data-href="#/cust-invoices/${c.id}"><td class="code" data-noi18n>${esc(c.number)}</td><td data-noi18n>${fmtDate(c.invoice_date)}</td><td>Credit note${c.status === 'CANCELLED' ? ' <span class="badge b-DRAFT">Cancelled</span>' : ''}</td><td class="num">${amt(c.total_h)}</td></tr>`).join('')}
       <tr class="total"><td></td><td></td><td><b>Still owed</b></td><td class="num"><b>${amt(i.open_h)}</b></td></tr></tbody></table></div></div>`}
-    ${z.mode === 'real' || official ? '' : "<div class=\"muted no-print\">The official e-invoice (ZATCA) comes from the e-invoicing system; this is the company's record of it.</div>"}</div>`;
+    ${(z.mode === 'real' && !z.elsewhere) || official ? '' : "<div class=\"muted no-print\">The official e-invoice (ZATCA) comes from the e-invoicing system; this is the company's record of it.</div>"}</div>`;
   wireExport(main, '', () => []);
   clickRows(main);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#ci-x', async () => { const why = await modal({ title: 'Cancel this invoice?', input: 'Reason (required)', ok: 'Cancel invoice', okClass: 'danger' }); if (why) busy($('#ci-x', main), async () => { await api('POST', `/api/ar/invoices/${id}/cancel`, { reason: why }); toast('Cancelled'); router(); }); });
-  bind('#ci-z', () => busy($('#ci-z', main), async () => { await api('POST', `/api/ar/invoices/${id}/zatca`); toast('Sent to ZATCA'); router(); }));
+  bind('#ci-z', () => busy($('#ci-z', main), async () => { await api('POST', `/api/ar/invoices/${id}/zatca`); toast(z.mode === 'real' ? 'Sent to ZATCA' : 'Sent to ZATCA’s test system'); router(); }));
   bind('#ci-cust', async () => { const list = await GET('/api/ar/customers'); custForm(list.find((c) => c.id === i.customer_id)); });
+  const here = z.mode === 'real' && !z.elsewhere; // its credit note goes to ZATCA from here too
   bind('#ci-ret', () => dsReturnForm(i));
   bind('#ci-cn', () => formModal({ title: 'Credit note', note: `<div class="note"><span>Lowers what is owed on</span> <b data-noi18n>${esc(i.number)}</b> <span>(at most</span> <span data-noi18n>${sar(i.creditable_h)}</span>).${i.open_h < i.creditable_h ? ' <span>What is already paid goes to the customer’s other open invoices, and the CFO can pay back the rest.</span>' : ''}</div>`,
     fields: [{ name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'description', label: 'Description', required: true, value: 'Returned / discount' }, { name: 'quantity', label: 'Quantity', value: '1' },
-      { name: 'unit_price', label: 'Amount before VAT (SAR)', required: true, attrs: 'inputmode="decimal"' }, { name: 'vat_rate', label: 'VAT %', value: String((i.lines[0]?.vat_rate_bp ?? 1500) / 100) }, ...(z.mode === 'real' ? [] : [{ name: 'einvoice_no', label: 'E-invoice number' }]), { name: 'reason', label: 'Why', required: true, full: true }],
+      { name: 'unit_price', label: 'Amount before VAT (SAR)', required: true, attrs: 'inputmode="decimal"' }, { name: 'vat_rate', label: 'VAT %', value: String((i.lines[0]?.vat_rate_bp ?? 1500) / 100), attrs: here ? 'readonly title="Every line of a tax invoice sent from here has 15% VAT"' : 'inputmode="decimal"' }, ...(here ? [] : [{ name: 'einvoice_no', label: 'E-invoice number', required: z.mode === 'real' }]), { name: 'reason', label: 'Why', required: true, full: true }],
     save: async (v) => { const cn = await api('POST', `/api/ar/invoices/${id}/credit`, { date: v.date, reason: v.reason, einvoice_no: v.einvoice_no, lines: [{ description: v.description, quantity: v.quantity, unit_price: v.unit_price, vat_rate: v.vat_rate }] }); toast(`${cn.number} saved`); location.hash = `#/cust-invoices/${cn.id}`; } }));
 }
 

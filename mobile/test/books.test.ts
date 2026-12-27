@@ -208,14 +208,19 @@ test('an invoice to a company is shared only once ZATCA has accepted it', () => 
   assert.deepEqual([at({ status: 'CLEARED' }).official, at({ status: 'WARNING' }).official, at({ status: 'CLEARED', test: true } as never).official], [true, true, false]);
   assert.equal(at({}, { einvoice_no: 'L-1' }).waits, false, 'one made in the other e-invoicing system');
   assert.deepEqual(at({ status: 'REJECTED' }).note?.tone, 'bad');
+  assert.equal(at({ elsewhere: true } as never).waits, false, 'an older one with a line not at 15% VAT stays with the other system');
+  assert.match(ziState({ status: 'ISSUED', einvoice_no: null, zatca: { ...z, status: 'REJECTED' } }, false).note?.next ?? '', /^Accounts put right/);
   assert.deepEqual(at({ mode: 'off' } as never), { official: false, waits: false, note: null });
   assert.deepEqual(ziState({ status: 'ISSUED', einvoice_no: null }), { official: false, waits: false, note: null }, 'a server from before this');
   assert.equal(at({ status: 'REJECTED' }, { status: 'CANCELLED' }).note, null);
-  for (const s of ['PENDING', 'REJECTED', 'CLEARED', 'WARNING', null]) for (const test_ of [false, true]) for (const mode of ['real', 'test'] as const) {
-    const n = at({ status: s, test: test_, mode, can_send: !s } as never).note;
-    assert.ok(n && hasArabic(n.phrase), n?.phrase);
+  for (const s of ['PENDING', 'REJECTED', 'CLEARED', 'WARNING', null]) for (const test_ of [false, true]) for (const mode of ['real', 'test'] as const) for (const kind of ['INVOICE', 'CREDIT']) {
+    const n = at({ status: s, test: test_, mode, can_send: !s } as never, { kind }).note;
+    assert.ok(n && hasArabic(n.phrase) && (!n.next || hasArabic(n.next)), n?.phrase);
+    assert.equal(kind === 'CREDIT' && /invoice/.test(n.phrase), false, n.phrase);
   }
   for (const w of [CUST_NOTE, CI_TYPED, CI_REAL, ...CUST_ID.map(([, l]) => l), ...Object.values(ZI_WORD).map(([l]) => l)]) assert.ok(hasArabic(w), w);
-  assert.equal(custAddress({ building: '1234', street: 'King Rd', district: 'Olaya', city: 'Riyadh', postal_code: '12211', address: 'Gate 2' }, false), '1234 King Rd, Olaya, Riyadh 12211, Gate 2');
+  assert.equal(custAddress({ building: '1234', street: 'King Rd', district: 'Olaya', city: 'Riyadh', postal_code: '12211', address: 'Gate 2' }), '1234 King Rd, Olaya, Riyadh 12211, Gate 2');
+  assert.equal(custAddress({ building: '1234', street: 'طريق الملك', city: 'الرياض' }), '1234 طريق الملك، الرياض');
+  assert.equal(custAddress({}), '');
   assert.match(translate('ar', 'ZATCA needs more details of this customer. Add to the customer: Arabic name, VAT number, or another ID number, street'), /: الاسم بالعربية، الرقم الضريبي أو .+، الشارع$/);
 });

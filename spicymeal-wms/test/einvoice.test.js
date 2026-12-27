@@ -209,6 +209,21 @@ test('company invoices: an invoice from before the link is credited from here ag
   assert.equal(look(bare.id).zatca.status, 'CLEARED');
 });
 
+test('company invoices: one from before the link with a line not at 15% VAT stays with the other system, and so does its credit note', async (t) => {
+  const { db, admin, acc, sell, look } = await setup(t, { link: false });
+  const old = sell({ lines: [{ description: 'TEST meals', quantity: 1, unit_price: '100' }, { description: 'TEST exempt', quantity: 1, unit_price: '50', vat_rate: '0' }] });
+  await EI.link(db, admin, { otp: '123345' });
+  const v = look(old.id).zatca;
+  assert.deepEqual([v.elsewhere, v.can_send], [true, false]);
+  assert.throws(() => EI.sendAgain(db, acc, old.id), /cannot be sent/);
+  const cn = (no) => AR.createCredit(db, acc, old.id, { reason: 'TEST', einvoice_no: no, lines: [{ description: 'TEST', quantity: 1, unit_price: '10' }] });
+  assert.throws(() => cn(''), /type its number here/);
+  const c = cn('CN-OTHER-1');
+  assert.equal(c.einvoice_no, 'CN-OTHER-1');
+  assert.equal(look(c.id).zatca.can_send, false);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM zatca_docs').get().n, 0, 'nothing goes to ZATCA from here');
+});
+
 test('company invoices: linked to a test system nothing changes for accounts, and a test never counts as real', async (t) => {
   const { db, z, admin, acc, cfo, sell, look } = await setup(t, { env: 'simulation' });
   assert.equal(EI.mode(db), 'test');

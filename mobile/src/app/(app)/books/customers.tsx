@@ -32,7 +32,7 @@ export default function CustomersScreen() {
   const inv = useQuery({ queryKey: ['books', 'ar', 'invoices', open], enabled: tab === 'invoices', placeholderData: keepPreviousData, queryFn: () => api<CustInvoiceRow[]>('GET', `/api/ar/invoices?open=${open ? '1' : ''}`) });
   const rec = useQuery({ queryKey: ['books', 'ar', 'receipts'], enabled: tab === 'receipts', queryFn: () => api<CustReceipt[]>('GET', '/api/ar/receipts') });
   const ag = useQuery({ queryKey: ['books', 'ar', 'aging', on], enabled: tab === 'aging', placeholderData: keepPreviousData, queryFn: () => api<Aging>('GET', `/api/ar/aging?date=${on}`) });
-  const o = useQuery({ queryKey: ['books', 'options'], enabled: acc, queryFn: () => api<Options>('GET', '/api/gl/options') });
+  const o = useQuery({ queryKey: ['books', 'options'], queryFn: () => api<Options>('GET', '/api/gl/options') });
   const cur = { customers: c, invoices: inv, receipts: rec, aging: ag }[tab];
   const reload = () => { void c.refetch(); if (tab !== 'customers') void cur.refetch(); };
   useFocusEffect(useCallback(() => { reload(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -125,7 +125,7 @@ export default function CustomersScreen() {
             </> : <Empty icon="checkmark-circle-outline" text={t('No customer owes anything.')} />}
           </>
         ) : null}
-        <T size="xs" muted>{t(customers[0]?.zatca_mode === 'real' ? 'Each invoice goes into the books and to ZATCA by itself. Give it to the customer after ZATCA has accepted it.' : "These are the company's records and go into the books by themselves. The official e-invoice (ZATCA) comes from the e-invoicing system; keep its number on each invoice.")}</T>
+        <T size="xs" muted>{t((customers.length ? customers[0].zatca_mode : o.data?.zatca) === 'real' ? 'Each invoice goes into the books and to ZATCA by itself. Give it to the customer after ZATCA has accepted it.' : "These are the company's records and go into the books by themselves. The official e-invoice (ZATCA) comes from the e-invoicing system; keep its number on each invoice.")}</T>
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); reload(); Alert.alert(t(msg)); }} />
     </Screen>
