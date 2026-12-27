@@ -199,6 +199,22 @@ test('company invoices: a credit note names its invoice, waits for its clearance
   assert.equal(look(last.id).zatca.status, 'CLEARED');
 });
 
+test('company invoices: credited in many small parts, ZATCA’s documents add up to the invoice exactly', async (t) => {
+  const { db, z, acc, sell, look } = await setup(t);
+  for (const price of ['0.03', '0.04']) { // VAT of one part alone rounds to nothing, or up to a halala
+    const i = sell({ lines: [{ description: 'TEST', quantity: 20, unit_price: price }] });
+    await EI.clearPending(db);
+    const from = z.sent().length;
+    for (let n = 0; n < 20; n++) AR.createCredit(db, acc, i.id, { reason: 'TEST', lines: [{ description: 'TEST', quantity: 1, unit_price: price }] });
+    assert.equal(look(i.id).open_h, 0);
+    while (await EI.clearPending(db));
+    const xmls = z.sent().slice(from).map(xmlOf), of = (x, tag) => Math.round(Number(x.match(new RegExp(`<cbc:${tag} currencyID="SAR">([^<]+)`))?.[1] || 0) * 100);
+    assert.equal(xmls.length, 20);
+    assert.equal(xmls.reduce((n, x) => n + of(x, 'PayableAmount'), 0), i.total_h);
+    for (const x of xmls) assert.equal(of(x, 'TaxInclusiveAmount') + of(x, 'PayableRoundingAmount'), of(x, 'PayableAmount'));
+  }
+});
+
 test('company invoices: an invoice from before the link is credited from here against its number in the other system', async (t) => {
   const { db, z, admin, acc, sell, look } = await setup(t, { link: false });
   const old = sell({ einvoice_no: 'OLD-7' }), bare = sell();
