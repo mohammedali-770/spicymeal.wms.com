@@ -38,6 +38,7 @@ export function usePosTill() {
   // ZATCA: this iPad's link (its chain of invoices) and its signing key. Signing runs one document at a time.
   const [zatca, setZatca] = useState<ZatcaTill | null>(null);
   const [zatcaError, setZatcaError] = useState<string | null>(null);
+  const [reissueError, setReissueError] = useState<string | null>(null);
   const [clockOff, setClockOff] = useState(0); // minutes this iPad's clock is off from the server's
   const zkey = useRef<string | null>(null);
   const signing = useRef<Promise<unknown>>(Promise.resolve());
@@ -133,7 +134,7 @@ export function usePosTill() {
       await posData.set('training', on);
       setPractice(on);
     },
-    waiting: waitingCount(outbox), zatca, zatcaError, clockOff,
+    waiting: waitingCount(outbox), zatca, zatcaError, reissueError, clockOff,
     /** True when each sale is signed as a ZATCA simplified tax invoice (not on a training till). */
     get signs() { return !practice && signsNow(boot, zatca); },
     sync, refresh,
@@ -358,22 +359,26 @@ export function usePosTill() {
   /** Issues again the invoices ZATCA refused and the office asked for: a new invoice with a new number for the same sale,
    *  signed once each (the server stops asking when it arrives), and the kept receipt prints the new one from then on. */
   function reissue(b: PosBoot) {
-    if (!b.zatca?.reissue?.length) return;
+    if (!b.zatca?.reissue?.length) return setReissueError(null);
     const run = signing.current.catch(() => undefined).then(async () => {
       const signed: { mark: InvoiceMark; kind: string; order: string | null; was: RegExp }[] = [];
+      let why: string | null = null;
       for (const d of b.zatca!.reissue!) {
         const z = await flushPending();
         if (!signsNow(b, z) || !zkey.current || !z) break;
-        if ((await posOutbox.get()).invoices?.some((x) => x.replaces === d.uuid)) continue; // signed already, waiting to be sent
-        const r = signNext(b.zatca!.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
-          kind: d.kind, number: d.number, uuid: uuid(), issuedAt: d.issuedAt, lines: d.lines.map((l) => ({ ...l, name: /[\u0621-\u064A]/.test(l.name) ? l.name : zatcaName(null, l.name) })),
-          paymentCode: d.paymentCode === '48' ? '48' : '10', creditFor: d.creditFor ?? undefined, reason: d.reason ?? undefined, orderUuid: d.order_uuid, discountH: d.discountH, replaces: d.uuid,
-        });
-        await saveZatca({ ...r.next, pending: r.invoice });
-        await putInvoice(posOutbox, r.invoice);
-        await saveZatca({ ...r.next, pending: null });
-        signed.push({ mark: r.mark, kind: d.kind, order: d.order_uuid, was: new RegExp(`^${d.number.replace(/-C\d*$/, '')}(-C\\d*)?$`) });
+        try {
+          if ((await posOutbox.get()).invoices?.some((x) => x.replaces === d.uuid)) continue; // signed already, waiting to be sent
+          const r = signNext(b.zatca!.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
+            kind: d.kind, number: d.number, uuid: uuid(), issuedAt: d.issuedAt, lines: d.lines.map((l) => ({ ...l, name: /[\u0621-\u064A]/.test(l.name) ? l.name : zatcaName(null, l.name) })),
+            paymentCode: d.paymentCode === '48' ? '48' : '10', creditFor: d.creditFor ?? undefined, reason: d.reason ?? undefined, orderUuid: d.order_uuid, discountH: d.discountH, replaces: d.uuid,
+          });
+          await saveZatca({ ...r.next, pending: r.invoice });
+          await putInvoice(posOutbox, r.invoice);
+          await saveZatca({ ...r.next, pending: null });
+          signed.push({ mark: r.mark, kind: d.kind, order: d.order_uuid, was: new RegExp(`^${d.number.replace(/-C\d*$/, '')}(-C\\d*)?$`) });
+        } catch (e) { why = (e as Error)?.message || 'The invoice could not be signed'; } // the others go on; this one is tried again at the next refresh
       }
+      setReissueError(why);
       if (!signed.length) return;
       const list = ((await posData.get<PosOrder[]>('recent')) ?? []).map((o) => signed.filter((s) => s.order === o.uuid).reduce((x, s) => replaceMark(x, s.was, s.mark), o));
       await posData.set('recent', list);

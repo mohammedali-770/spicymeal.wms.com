@@ -228,7 +228,7 @@ async function posZatca(main, q, top) {
   const st = o.settings;
   const field = (name, label, extra = '') => `<label class="f">${label}<input class="input" name="${name}" value="${esc(st[name] || '')}" ${extra} required></label>`;
   const arabic = (name, label) => field(name, label, 'pattern=".*[ء-ي].*" placeholder="In Arabic" title="In Arabic" dir="auto"'); // ZATCA wants these in Arabic
-  const form = `<form class="card card-b stack" id="zatca-f"><h2 style="margin:0">Company tax details</h2><div class="form-grid">
+  const form = `<form class="card card-b stack" id="zatca-f"><h2 style="margin:0">Company tax details</h2>${st.env === 'production' ? '<b>Real invoices, reported to ZATCA for tax</b>' : '<span class="muted">Test only, nothing is reported for tax</span>'}<div class="form-grid">
       <label class="f">ZATCA environment<select class="input" name="env">${o.envs.map((e) => opt(e, ZATCA_ENV[e], st.env)).join('')}</select></label>
       ${field('vat_number', 'VAT number', 'maxlength="15" pattern="3[0-9]{13}3" inputmode="numeric" title="15 digits, starting and ending with 3"')}${field('crn', 'Commercial registration number', 'maxlength="10" pattern="[0-9]{10}" inputmode="numeric" title="10 digits"')}
       ${arabic('name', 'Registered name')}${arabic('street', 'Street')}${field('building', 'Building number', 'maxlength="4" pattern="[0-9]{4}" inputmode="numeric" title="4 digits"')}
@@ -259,7 +259,7 @@ async function posZatca(main, q, top) {
     <div class="form-grid"><label class="f">Branch<select class="input" name="branch_id"><option value="">All branches</option>${o.branches.map((b) => opt(b.id, b.branch_name)).join('')}</select></label>
       <label class="f">From<input class="input" type="date" name="from" value="${state.me.today.slice(0, 8)}01" max="${state.me.today}" required></label><label class="f">To<input class="input" type="date" name="to" value="${state.me.today}" max="${state.me.today}" required></label></div>
     <div class="row"><div id="zatca-files" class="row"></div><div class="grow"></div><button class="btn">Prepare the files</button></div></form>`;
-  main.innerHTML = top + `<div class="stack">${o.complete ? '' : '<div class="card card-b"><b>Fill in the company’s tax details as ZATCA wants them (name and address in Arabic, a commercial registration number of 10 digits) before linking a till.</b></div>'}${st.env === 'production' ? '<div class="card card-b"><b>Real invoices, reported to ZATCA for tax</b></div>' : ''}${warn}${form}${units}
+  main.innerHTML = top + `<div class="stack">${o.complete ? '' : '<div class="card card-b"><b>Fill in the company’s tax details as ZATCA wants them (name and address in Arabic, a commercial registration number of 10 digits) before linking a till.</b></div>'}${warn}${form}${units}
     <div class="card"><div class="card-h"><h2>Invoices from the tills</h2></div><div class="card-b">${filters}</div>${rows}</div>${archive}</div>`;
   const f = $('#zatca-f', main), forms = guardForms(f);
   f.onsubmit = async (e) => {
@@ -268,7 +268,7 @@ async function posZatca(main, q, top) {
     const real = v.env === 'production' && st.env !== 'production';
     if ((real || (st.vat_number && (v.env !== st.env || v.vat_number.trim() !== st.vat_number))) && !await modal(real
       ? { title: 'Start sending real invoices?', body: 'From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till is unlinked now and links again with a code from the Fatoora portal. The test invoices are kept and never sent as real ones.', ok: 'Use production', okClass: 'danger' }
-      : { title: 'Unlink every till from ZATCA?', body: 'Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code. Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.', ok: 'Save', okClass: 'danger' })) return;
+      : { title: 'Unlink every till from ZATCA?', body: `<p>Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code.</p>${v.env !== st.env ? '<p>Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.</p>' : ''}`, ok: 'Save', okClass: 'danger' })) return;
     busy($('button', f), async () => { await api('PUT', '/api/pos/zatca/settings', v); forms.saved(f); toast('Saved'); router(); });
   };
   const a = $('#zatca-a', main);

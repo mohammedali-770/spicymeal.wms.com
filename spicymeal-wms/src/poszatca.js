@@ -61,7 +61,7 @@ function saveSettings(db, user, body = {}) {
   }
   const before = db.prepare('SELECT env, vat_number FROM pos_zatca_settings WHERE id=1').get();
   const moves = before && (before.env !== v.env || before.vat_number !== v.vat_number);
-  if (moves && before.env === 'production' && db.prepare("SELECT 1 FROM pos_invoices WHERE env='production' AND status IN ('PENDING','REJECTED','FAILED') AND replaced_by IS NULL LIMIT 1").get()) throw conflict('Some real invoices are waiting to be reported to ZATCA, or were refused and not issued again. Finish them first, then change this.');
+  if (moves && before.env === 'production' && db.prepare(`SELECT 1 FROM pos_invoices WHERE env='production' AND status IN ('PENDING'${before.env === v.env ? '' : ",'REJECTED','FAILED'"}) AND replaced_by IS NULL LIMIT 1`).get()) throw conflict('Some real invoices are waiting to be reported to ZATCA, or were refused and not issued again. Finish them first, then change this.');
   db.prepare(`INSERT INTO pos_zatca_settings (id, env, vat_number, crn, name, street, building, district, city, postal_code, industry, updated_by, updated_at)
       VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET env=excluded.env, vat_number=excluded.vat_number, crn=excluded.crn, name=excluded.name, street=excluded.street,
@@ -230,7 +230,7 @@ function saveInvoice(db, user, t, d) {
   const old = d.replaces ? db.prepare("SELECT id FROM pos_invoices WHERE uuid=? AND terminal_id=? AND status='REJECTED' AND replaced_by IS NULL").get(String(d.replaces).toLowerCase(), t.id) : null;
   db.prepare(`INSERT INTO pos_invoices (uuid, terminal_id, branch_id, order_uuid, kind, number, icv, hash, xml, env, status, tries, received_at, issued_at, problem, replaces)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)`)
-    .run(v.uuid, t.id, t.branch_id, v.order_uuid, v.kind, v.number, v.icv, v.hash, v.xml, u?.env || null, practice ? 'TRAINING' : 'PENDING', now(), x.issued_at, problem, old ? String(d.replaces).toLowerCase() : null);
+    .run(v.uuid, t.id, t.branch_id, v.order_uuid, v.kind, v.number, v.icv, v.hash, v.xml, ENVS[d.env] ? d.env : u?.env || null, practice ? 'TRAINING' : 'PENDING', now(), x.issued_at, problem, old ? String(d.replaces).toLowerCase() : null);
   if (after && !after.problem && readXml(after.xml).pih !== v.hash) db.prepare("UPDATE pos_invoices SET problem='CHAIN' WHERE id=?").run(after.id);
   if (old) db.prepare('UPDATE pos_invoices SET replaced_by=? WHERE id=?').run(v.uuid, old.id);
   return 'added';
@@ -238,8 +238,9 @@ function saveInvoice(db, user, t, d) {
 
 /** Invoices a till signed that never arrived: its counter goes up by one each time, so a missing number is one that is missing here. */
 function missing(db) {
-  return db.prepare(`SELECT i.terminal_id, t.letter, t.branch_id, b.branch_name, MAX(i.icv) - COUNT(*) n FROM pos_invoices i JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=t.branch_id
-      GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name HAVING MAX(i.icv) > COUNT(*) ORDER BY b.branch_name, t.letter`).all().map((r) => ({ ...r, n: Number(r.n) }));
+  const { env } = settings(db); // counted from the till's first invoice in the ZATCA environment chosen now
+  return db.prepare(`SELECT i.terminal_id, t.letter, t.branch_id, b.branch_name, MAX(i.icv) - COUNT(*) - COALESCE((SELECT MAX(o.icv) FROM pos_invoices o WHERE o.terminal_id=i.terminal_id AND NOT ${IN_ENV.replaceAll('i.', 'o.')}), 0) n FROM pos_invoices i JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=t.branch_id
+      WHERE ${IN_ENV} GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name ORDER BY b.branch_name, t.letter`).all(env, env, env, env).map((r) => ({ ...r, n: Number(r.n) })).filter((r) => r.n > 0);
 }
 
 // ───────────────────────── reporting (minute job) ─────────────────────────

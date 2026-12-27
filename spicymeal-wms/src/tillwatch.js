@@ -119,10 +119,11 @@ function findings(db, { nowMs = Date.now() } = {}) {
   }
 
   // invoices a till signed that never arrived, or that do not follow on from the one before: ZATCA wants one unbroken chain
+  const { env } = Z.settings(db);
   for (const m of Z.missing(db)) add('EINV_MISSING', m.terminal_id, 'HIGH', m.branch_id, `${m.n} e-invoice${m.n === 1 ? '' : 's'} signed by till ${m.letter} at ${m.branch_name} never arrived`,
     `${arInvoices(m.n)} من جهاز البيع ${m.letter} في ${m.branch_name} لم تصل إلى النظام`, { missing: m.n, till: m.letter });
   for (const m of db.prepare(`SELECT i.terminal_id, t.letter, t.branch_id, b.branch_name, COUNT(*) n FROM pos_invoices i JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=t.branch_id
-      WHERE i.problem IS NOT NULL AND i.status<>'TRAINING' AND i.replaced_by IS NULL AND i.received_at >= ? GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name`).all(new Date(nowMs - IN_USE_DAYS * DAY).toISOString())) {
+      WHERE i.problem IS NOT NULL AND i.status<>'TRAINING' AND i.replaced_by IS NULL AND ${Z.IN_ENV} AND i.received_at >= ? GROUP BY i.terminal_id, t.letter, t.branch_id, b.branch_name`).all(env, env, new Date(nowMs - IN_USE_DAYS * DAY).toISOString())) {
     const n = Number(m.n);
     add('EINV_BROKEN', m.terminal_id, 'HIGH', m.branch_id, `${n} e-invoice${n === 1 ? '' : 's'} from till ${m.letter} at ${m.branch_name} ${n === 1 ? 'does' : 'do'} not match the invoice before or ${n === 1 ? 'was' : 'were'} changed on the way`,
       `${arInvoices(n)} من جهاز البيع ${m.letter} في ${m.branch_name} لا تتسلسل مع ما قبلها أو تغيّرت أثناء الإرسال`, { invoices: n, till: m.letter });

@@ -50,6 +50,7 @@ export function ZatcaSheet({ till, onClose }: { till: PosTill; onClose: () => vo
       </Card>
 
       {till.zatcaError ? <Note tone="bad">{t('The last sale was saved without a tax invoice')}: {t(till.zatcaError)}</Note> : null}
+      {till.reissueError ? <Note tone="bad">{t('An invoice the office asked for again could not be issued')}: {t(till.reissueError)}</Note> : null}
       {till.clockOff ? <Note tone="warn">{t('This iPad’s clock is {n} minutes off, so its invoices carry the wrong time. Turn on Set Automatically in the iPad’s Settings, under General, Date & Time.', { n: Math.abs(till.clockOff) })}</Note> : null}
       {ending ? <Note tone={ended ? 'bad' : 'warn'}>{t(ended ? 'This till’s ZATCA certificate has ended. Link it again now: ZATCA does not take its invoices until then.' : 'Link this till again before its ZATCA certificate ends. Do it when no customer is waiting: sales made while it links get no tax invoice.')}</Note> : null}
       {training ? <Note tone="info">{t('A training till does not issue tax invoices')}</Note> : null}

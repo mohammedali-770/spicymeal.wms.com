@@ -86,7 +86,7 @@ export default function PosZatcaScreen() {
       Alert.alert(t('Start sending real invoices?'), t('From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till is unlinked now and links again with a code from the Fatoora portal. The test invoices are kept and never sent as real ones.'), [
         { text: t('Cancel'), style: 'cancel' }, { text: t('Use production'), style: 'destructive', onPress: () => { void doSave(); } }]);
     } else if (zatcaUnlinks(d.settings, f)) {
-      Alert.alert(t('Unlink every till from ZATCA?'), t('Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code. Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.'), [
+      Alert.alert(t('Unlink every till from ZATCA?'), [t('Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code.'), f.env !== d.settings.env ? t('Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.') : ''].filter(Boolean).join('\n\n'), [
         { text: t('Cancel'), style: 'cancel' }, { text: t('Save'), style: 'destructive', onPress: () => { void doSave(); } }]);
     } else void doSave();
   };
@@ -119,7 +119,7 @@ export default function PosZatcaScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={o.isRefetching || list.isRefetching} onRefresh={() => { void o.refetch(); void list.refetch(); }} tintColor={color.accent} />}>
-          <PageHead title={t('ZATCA e-invoices')} sub={t(d?.settings.env === 'production' ? 'Real invoices, reported to ZATCA for tax' : 'Test only, nothing is reported for tax')} icon="shield-checkmark-outline" />
+          <PageHead title={t('ZATCA e-invoices')} sub={d ? t(d.settings.env === 'production' ? 'Real invoices, reported to ZATCA for tax' : 'Test only, nothing is reported for tax') : undefined} icon="shield-checkmark-outline" />
           <PosTabs on="zatca" f={{}} />
           {o.isPending || (d && !f) ? <Loading /> : o.isError || !d || !f ? <Failed error={o.error ?? new Error(t('Not found'))} retry={() => { void o.refetch(); }} /> : <>
             {!d.complete ? <Note tone="warn">{t('Fill in the company’s tax details as ZATCA wants them (name and address in Arabic, a commercial registration number of 10 digits) before linking a till.')}</Note> : null}

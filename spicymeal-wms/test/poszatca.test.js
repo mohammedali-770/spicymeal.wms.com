@@ -277,9 +277,18 @@ test('zatca: an invoice from another environment is left alone: a test sale neve
     assert.throws(() => PZ.reissue(db, admin, b.id), /another ZATCA environment/);
     assert.deepEqual(PZ.invoices(db).map((r) => r.old_env), [true, true]);
     assert.equal(require('../src/tillwatch').einvoices(db).stuck.length, 0, 'and it is not listed as something to do');
+    // numbers go on from the test invoices: only what is missing after them is missed, and an invoice says itself where it was signed
+    const last = db.prepare('SELECT hash FROM pos_invoices WHERE icv=2').get().hash;
+    POS.sync(db, br, req, { invoices: [{ ...invoice(4, { pih: last }), env: 'production' }, { ...invoice(3, { pih: last }), env: 'sandbox' }] });
+    assert.deepEqual(db.prepare('SELECT icv, env FROM pos_invoices WHERE icv>2 ORDER BY icv').all().map((r) => [r.icv, r.env]), [[3, 'sandbox'], [4, 'production']]);
+    assert.equal(PZ.missing(db).length, 0);
+    POS.sync(db, br, req, { invoices: [{ ...invoice(7), env: 'production' }] });
+    assert.equal(PZ.missing(db)[0].n, 2);
     // a real one ZATCA refused has to be finished before the office leaves the real system
+    db.prepare("UPDATE pos_invoices SET status='REPORTED' WHERE icv>2").run();
     db.prepare("UPDATE pos_invoices SET env='production' WHERE id=?").run(b.id);
     assert.throws(() => PZ.saveSettings(db, admin, TAX), /Finish them first/);
+    PZ.saveSettings(db, admin, { ...TAX, env: 'production', vat_number: '399999999800003' }); // but a wrong VAT number can be corrected
   } finally { delete process.env.ZATCA_LIVE; }
 });
 

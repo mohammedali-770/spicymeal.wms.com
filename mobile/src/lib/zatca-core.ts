@@ -367,6 +367,7 @@ export interface ZatcaTill {
 }
 /** A signed invoice or credit note, as POST /api/pos/sync takes it. */
 export interface PosInvoice { uuid: string; kind: 'invoice' | 'credit' | 'debit'; number: string; icv: number; hash: string; xml: string; order_uuid: string | null;
+  env?: string; // the ZATCA environment it was signed for
   replaces?: string } // the id of the invoice ZATCA refused, when this one is issued in its place
 /** Printed on the receipt: the QR and the VAT as the invoice states it. */
 export interface InvoiceMark { number: string; qr: string; vat_h: number; total_h: number }
@@ -411,7 +412,7 @@ export function signNext(seller: Seller, unit: Unit, state: ZatcaTill, d: {
   const s = signInvoice(seller, unit, { kind: d.kind, number: d.number, uuid: d.uuid, icv, pih: state.pih, issuedAt: d.issuedAt,
     lines: d.lines, paymentCode: d.paymentCode, creditFor: d.creditFor, reason: d.reason, discountH: d.discountH }, d.now);
   return {
-    invoice: { uuid: d.uuid, kind: d.kind, number: d.number, icv, hash: s.hash, xml: s.xml, order_uuid: d.orderUuid ?? null, ...(d.replaces ? { replaces: d.replaces } : {}) },
+    invoice: { uuid: d.uuid, kind: d.kind, number: d.number, icv, hash: s.hash, xml: s.xml, order_uuid: d.orderUuid ?? null, ...(state.env ? { env: state.env } : {}), ...(d.replaces ? { replaces: d.replaces } : {}) },
     mark: { number: d.number, qr: s.qr, vat_h: s.vat_h, total_h: s.total_h },
     next: { ...state, icv, pih: s.hash },
   };
