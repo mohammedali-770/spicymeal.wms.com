@@ -8944,7 +8944,7 @@ const AR: Record<string, string> = {
   'Correct the company’s details': 'تصحيح بيانات الشركة',
   'Save and send to ZATCA': 'احفظ وأرسل إلى هيئة الزكاة',
   'Asking the ERP…': 'جارٍ سؤال النظام…',
-  'This sale is still on the iPad. Its tax invoice is made once there is a signal.': 'ما زال هذا البيع على الآيباد. تصدر فاتورته الضريبية عند عودة الاتصال.',
+  'The sale is on its way to the ERP. With no signal, its tax invoice is made once the signal is back.': 'البيع في طريقه إلى النظام. وعند انقطاع الاتصال تصدر فاتورته الضريبية بعد عودته.',
   'It is made once ZATCA has accepted the invoice.': 'يصدر بعد أن تقبل هيئة الزكاة الفاتورة.',
   'ZATCA accepts it before the customer gets it. This usually takes a few seconds.': 'تقبلها هيئة الزكاة قبل تسليمها للعميل. يستغرق ذلك عادةً ثواني.',
   'The office has to link the invoices to companies to ZATCA first (Branch POS → ZATCA). The invoice is then made on its own.': 'يجب أن تربط الإدارة فواتير الشركات بهيئة الزكاة أولًا (نقاط البيع في الفروع ← هيئة الزكاة). ثم تصدر الفاتورة تلقائيًا.',

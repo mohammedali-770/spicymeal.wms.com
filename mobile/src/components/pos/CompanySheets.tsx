@@ -101,7 +101,7 @@ export function TaxInvoiceSheet({ till, printing, order, onClose }: { till: PosT
     <Sheet visible onClose={onClose} title={`${t('Tax invoice')} · ${t('Receipt')} ${till.receiptNo(order)}`}>
       <T muted>{order.buyer?.name ?? ''} · {sar(order.total_h)}</T>
       {!loaded ? <Note tone="info">{t('Asking the ERP…')}</Note> : null}
-      {loaded && !x && !error ? <Note tone="warn">{t('This sale is still on the iPad. Its tax invoice is made once there is a signal.')}</Note> : null}
+      {loaded && !x && !error ? <Note tone="info">{t('The sale is on its way to the ERP. With no signal, its tax invoice is made once the signal is back.')}</Note> : null}
       {error ? <Note tone="bad">{t(error)}</Note> : null}
       {(x?.docs ?? []).map((d) => {
         const [word, tone] = TAX_STATE[d.state] ?? [d.state, 'plain'];
