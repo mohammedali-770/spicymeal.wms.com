@@ -14,9 +14,35 @@ function markRequired() {
     else if (first?.nodeType === 1 && first.tagName === 'SPAN') first.append(star);
   }
 }
+/** People who listen to the screen instead of looking at it hear the name of every field. A field in a table
+    takes the name of its row and column; a field without words of its own takes the text before it. Lists that open
+    under a field, and wide tables that scroll sideways, get a name and can be reached with the keyboard. */
+const FIELD_NAMED = '[aria-label], [aria-labelledby], [title], [placeholder]:not([placeholder=""])';
+function nameFields(root = document) {
+  const words = (el) => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  for (const c of root.querySelectorAll(':is(input:not([type="hidden"]), select, textarea)')) {
+    if (c.labels?.length || c.matches(FIELD_NAMED)) continue;
+    const td = c.closest('td, th'), table = td?.closest('table');
+    let name = '';
+    if (table) {
+      const row = td.parentElement, i = [...row.cells].indexOf(td), head = [...(table.tHead?.rows || [])].find((r) => r.cells.length > i)?.cells[i];
+      const first = row.cells[0] !== td && !row.cells[0].querySelector('input, select, textarea') ? words(row.cells[0]) : '';
+      name = [words(head), first].filter(Boolean).join(', ');
+    }
+    if (!name) {
+      const before = c.previousElementSibling?.matches('input, select, textarea, button') ? null : c.previousElementSibling;
+      name = words(before) || ({ date: tr('Date'), month: tr('Month') })[c.type] || (c.tagName === 'SELECT' ? words(c.options[0]) : '');
+    }
+    if (name) c.setAttribute('aria-label', name);
+  }
+  for (const l of root.querySelectorAll('[role="listbox"]:not([aria-label]):not([aria-labelledby])')) l.setAttribute('aria-label', tr('Choose'));
+  for (const w of root.querySelectorAll('.tbl-wrap:not([tabindex])')) {
+    if (w.scrollWidth > w.clientWidth + 1 && !w.querySelector('a[href], button, input, select, textarea, [tabindex]')) w.tabIndex = 0;
+  }
+}
 {
   let raf = 0;
-  new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(markRequired); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { markRequired(); nameFields(); }); }).observe(document.documentElement, { childList: true, subtree: true });
 }
 
 /** A pop-up that closes fades and sinks away instead of vanishing. It stops being a pop-up at once —

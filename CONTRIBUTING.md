@@ -4,7 +4,7 @@ Two people work on this repository. These rules keep us from overwriting each ot
 
 ## The golden rules
 
-1. **Never work on `main` directly.** `main` is what runs live on Vercel. It is protected, so pushes to it are refused.
+1. **Never work on `main` directly.** `main` is what the next deploy to Vercel is made from. It is protected, so pushes to it are refused.
 2. **One task, one branch.** Start every task from the latest `main`:
    ```
    git checkout main
@@ -24,7 +24,7 @@ Two people work on this repository. These rules keep us from overwriting each ot
 
 - Use **Squash and merge**, so each task is one clean commit on `main`.
 - Delete the branch after merging.
-- Vercel deploys `main` automatically after the merge. Check the live site afterwards.
+- A merge does **not** put anything live: automatic Vercel builds are switched off. Mohammed says when to deploy; check the live site after it.
 
 ## Database changes (Supabase)
 

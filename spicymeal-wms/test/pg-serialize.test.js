@@ -70,3 +70,33 @@ test('Postgres: a stray wake-up or a late answer never gives a question the answ
     try { for (let i = 0; i < 2000; i++) assert.equal(db.prepare('SELECT CAST(? AS INTEGER) AS n').get(i).n, i); } finally { noise.terminate(); }
   } finally { db.close(); }
 });
+
+test('Postgres: a server that stops in the middle of saving does not keep the write lock', { skip: !process.env.TEST_DATABASE_URL && 'needs TEST_DATABASE_URL' }, async () => {
+  const { openDb } = require('../src/db');
+  const { Client } = require('pg');
+  const was = process.env.DATABASE_IDLE_TX_MS;
+  const { db: normal } = openDb(':memory:');
+  assert.equal(normal.prepare("SELECT setting FROM pg_settings WHERE name='idle_in_transaction_session_timeout'").get().setting, '30000', '30 seconds unless set otherwise');
+  normal.close();
+  process.env.DATABASE_IDLE_TX_MS = '400';
+  const { db } = openDb(':memory:');
+  if (was === undefined) delete process.env.DATABASE_IDLE_TX_MS; else process.env.DATABASE_IDLE_TX_MS = was;
+  const other = new Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await other.connect();
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('half_saved', '1')").run();
+    let free = false;
+    for (let i = 0; i < 20 && !free; i++) { // this server says nothing more
+      await new Promise((r) => setTimeout(r, 200));
+      free = (await other.query('SELECT pg_try_advisory_lock(727002) AS ok')).rows[0].ok;
+    }
+    assert.equal(free, true, 'another server can save');
+    await other.query('SELECT pg_advisory_unlock(727002)');
+    assert.throws(() => db.exec('COMMIT'), 'the stopped one is told it was not saved');
+    try { db.exec('ROLLBACK'); } catch { /* already undone */ }
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM app_meta WHERE key='half_saved'").get().n, 0, 'nothing half saved');
+    db.tx(() => db.prepare("INSERT INTO app_meta (key, value) VALUES ('half_saved', '2')").run());
+    assert.equal(db.prepare("SELECT value FROM app_meta WHERE key='half_saved'").get().value, '2', 'and it can save again');
+  } finally { await other.end(); db.close(); }
+});
