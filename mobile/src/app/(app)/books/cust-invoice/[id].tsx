@@ -80,7 +80,7 @@ export default function CustInvoiceScreen() {
               })} /> : null}
             </View>
             {zs?.note && z ? <>
-              <Note tone={zs.note.tone}>{[zs.note.next ? `${t(zs.note.phrase)} ${t(zs.note.next)}` : t(zs.note.phrase), z.messages.join(' · '), z.missing ? `${t('Add to the customer:')} ${words(z.missing)}` : '', z.late && zs.waits ? `${t('ZATCA wants the tax invoice at the latest by')} ${fmtDate(z.last_day)}` : ''].filter(Boolean).join('\n')}</Note>
+              <Note tone={zs.note.tone}>{[zs.note.next ? `${t(zs.note.phrase)} ${t(zs.note.next)}` : t(zs.note.phrase), z.messages.join(' · '), z.missing ? `${t('Add to the customer:')} ${words(z.missing)}` : '', z.late && zs.waits ? `${t('ZATCA wants it at the latest by')} ${fmtDate(z.last_day)}` : ''].filter(Boolean).join('\n')}</Note>
               <View style={[os.row, { flexWrap: 'wrap' }]}>
                 {(z.missing || (z.status === 'REJECTED' && z.can_send)) && acc ? <Button small kind="plain" icon="create-outline" label={t('Change customer')} busy={busy === 'cust'} onPress={() => { void details(); }} /> : null}
                 {z.can_send && acc ? <Button small kind="plain" icon="refresh" label={t(z.status ? 'Send again' : z.mode === 'real' ? 'Send to ZATCA' : 'Send to ZATCA’s test system')} busy={busy === 'send'} onPress={() => { void send(); }} /> : null}
