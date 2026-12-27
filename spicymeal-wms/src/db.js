@@ -2536,6 +2536,34 @@ CREATE INDEX IF NOT EXISTS ix_pos_invoices_status ON pos_invoices(status, termin
 CREATE TRIGGER IF NOT EXISTS posinv_no_change BEFORE UPDATE ON pos_invoices
 WHEN NEW.uuid <> OLD.uuid OR NEW.terminal_id <> OLD.terminal_id OR NEW.kind <> OLD.kind OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml
 BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
+-- Full tax invoices (to companies), cleared by ZATCA: the ERP's own invoicing unit and every document it signed (src/einvoice.js).
+CREATE TABLE IF NOT EXISTS zatca_company_unit (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  env TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('NONE','READY')),
+  private_key TEXT, token TEXT, secret TEXT, cert TEXT,   -- the key and ZATCA's secret are sealed
+  linked_by INTEGER REFERENCES users(id), linked_at TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS zatca_docs (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL CHECK (source IN ('CUST','TILL')), source_id INTEGER NOT NULL,   -- CUST: cust_invoices, TILL: a sale of the branch tills
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT NOT NULL, env TEXT NOT NULL, icv INTEGER NOT NULL, hash TEXT NOT NULL, xml TEXT NOT NULL,
+  data TEXT NOT NULL,                          -- what the invoice says (JSON), to print it
+  cleared_xml TEXT, qr TEXT,                   -- as ZATCA stamped it
+  status TEXT NOT NULL CHECK (status IN ('PENDING','CLEARED','WARNING','REJECTED')),
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, result TEXT,
+  issued_at TEXT NOT NULL, cleared_at TEXT,
+  replaced_by TEXT,                            -- the document sent in its place after ZATCA refused it
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  UNIQUE (env, icv)
+);
+CREATE INDEX IF NOT EXISTS ix_zatca_docs_source ON zatca_docs(source, source_id);
+CREATE INDEX IF NOT EXISTS ix_zatca_docs_status ON zatca_docs(status, env);
+CREATE TRIGGER IF NOT EXISTS zatcadoc_no_change BEFORE UPDATE ON zatca_docs
+WHEN NEW.uuid <> OLD.uuid OR NEW.source <> OLD.source OR NEW.source_id <> OLD.source_id OR NEW.number <> OLD.number OR NEW.env <> OLD.env OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml OR NEW.data <> OLD.data
+BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -3141,6 +3169,8 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // what ZATCA needs of a customer on a full tax invoice: the Arabic name, another ID when there is no VAT number, the national address
+  customers: ['name_ar TEXT', 'id_type TEXT', 'id_no TEXT', 'street TEXT', 'building TEXT', 'district TEXT', 'city TEXT', 'postal_code TEXT'],
   // a transfer received short: what arrived (empty = all of it), and of the rest how much was lost (empty = not said yet); what is left came back
   branch_transfer_items: ['received_quantity INTEGER', 'lost_quantity INTEGER'],
   branch_transfers: ['settled_by INTEGER REFERENCES users(id)', 'settled_at TEXT', 'settle_note TEXT', 'reminded_on TEXT', 'told_on TEXT'],

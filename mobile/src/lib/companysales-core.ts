@@ -92,7 +92,7 @@ export function readQuote(lines: QuoteDraft[], kind: Kind, o: Pick<QuoteOptions,
     if (problem) { bad++; state.push({ problem, amount: null, list: own }); continue; }
     if (known) seen.add(l.item);
     const amount = q * price!;
-    sub += amount; vat += Math.round((amount * o.vat_rate_bp) / 10000); special ||= price !== own;
+    sub += amount; vat = Math.round((sub * o.vat_rate_bp) / 10000); special ||= price !== own;
     const cut = l.item.lastIndexOf('/');
     out.push({ quantity: q, unit_price: typed === null ? null : (typed / 100).toFixed(2),
       ...(kind === 'GOODS' ? { item_id: Number(l.item) } : other ? { name: l.name.trim() } : { menu_item_id: l.item.slice(0, cut), size_key: l.item.slice(cut + 1) }) });

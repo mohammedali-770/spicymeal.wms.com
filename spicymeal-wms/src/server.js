@@ -92,6 +92,7 @@ const SOCP = require('./socialpages');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
+const EI = require('./einvoice');
 const PM = require('./posmenu');
 const SMA = require('./sma');
 const SMAC = require('./smaclient');
@@ -658,9 +659,14 @@ route('PUT', '/api/ar/customers/:id', [ACC], ({ db, user, params, body }) => AR.
 route('GET', '/api/ar/customers/:id/statement', BOOKS, ({ db, user, params, query }) => AR.statement(db, user, params.id, query));
 route('POST', '/api/ar/customers/:id/apply', [ACC], ({ db, user, params }) => AR.applyUnallocated(db, user, params.id));
 route('GET', '/api/ar/invoices', BOOKS, ({ db, user, query }) => AR.listInvoices(db, user, query));
-route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => AR.createInvoice(db, user, body));
+// an invoice or credit note goes to ZATCA as soon as it is saved (nothing until the ERP is linked); the minute job sends what is left
+const toZatca = async (db) => { try { await EI.clearPending(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
+const cleared = async (db, user, inv) => { await toZatca(db); return AR.getInvoice(db, user, inv.id); };
+route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
+route('POST', '/api/ar/invoices/:id/zatca', [ACC], ({ db, user, params }) => { EI.sendAgain(db, user, params.id); return cleared(db, user, { id: params.id }); });
+route('GET', '/api/ar/invoices/:id/zatca.xml', BOOKS, ({ db, params }) => EI.xmlFile(db, params.id));
 route('GET', '/api/ar/invoices/:id', BOOKS, ({ db, user, params }) => AR.getInvoice(db, user, params.id));
-route('POST', '/api/ar/invoices/:id/credit', [ACC], ({ db, user, params, body }) => AR.createCredit(db, user, params.id, body));
+route('POST', '/api/ar/invoices/:id/credit', [ACC], ({ db, user, params, body }) => cleared(db, user, AR.createCredit(db, user, params.id, body)));
 route('POST', '/api/ar/invoices/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelInvoice(db, user, params.id, body));
 route('GET', '/api/ar/receipts', BOOKS, ({ db, user, query }) => AR.listReceipts(db, user, query));
 route('POST', '/api/ar/receipts', [ACC], ({ db, user, body }) => AR.addReceipt(db, user, body));
@@ -680,7 +686,7 @@ route('GET', '/api/direct-sales/options', [MGR], ({ db, user }) => DS.options(db
 route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getSale(db, user, params.id));
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
-route('POST', '/api/direct-sales/:id/invoice', [ACC], ({ db, user, params, body }) => DS.invoiceSale(db, user, params.id, body));
+route('POST', '/api/direct-sales/:id/invoice', [ACC], async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
 // Company Sales: leads, quotes, and the order an accepted quote becomes
 const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
 route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));
@@ -697,7 +703,7 @@ route('POST', '/api/company-sales/:id/quotes/:qid/price', [CFO], ({ db, user, pa
 route('POST', '/api/company-sales/:id/quotes/:qid/sent', B2BW, ({ db, user, params, body }) => CS.sent(db, user, params.id, params.qid, body));
 route('POST', '/api/company-sales/:id/quotes/:qid/accept', B2BW, ({ db, user, params }) => CS.accept(db, user, params.id, params.qid));
 route('POST', '/api/company-sales/:id/quotes/:qid/unaccept', B2BW, ({ db, user, params, body }) => CS.unaccept(db, user, params.id, params.qid, body));
-route('POST', '/api/company-sales/:id/quotes/:qid/invoice', [ACC], ({ db, user, params, body }) => CS.invoice(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/invoice', [ACC], async ({ db, user, params, body }) => { const r = CS.invoice(db, user, params.id, params.qid, body); await toZatca(db); return r; });
 route('POST', '/api/company-sales/:id/quotes/:qid/sale', [MGR], ({ db, user, params }) => CS.recordSale(db, user, params.id, params.qid));
 // fixed assets and their monthly depreciation
 route('GET', '/api/assets', BOOKS, ({ db, user, query }) => FX.listAssets(db, user, query));
@@ -808,6 +814,7 @@ route('PUT', '/api/pos/discounts/:id', POS_MANAGE, ({ db, user, params, body }) 
 route('POST', '/api/pos/discounts/fill', POS_MANAGE, ({ db, user }) => PM.fillDiscountsFromLazyWait(db, user));
 route('GET', '/api/pos/zatca', POS_MANAGE, ({ db }) => PZ.overview(db));
 route('PUT', '/api/pos/zatca/settings', POS_MANAGE, ({ db, user, body }) => PZ.saveSettings(db, user, body));
+route('POST', '/api/pos/zatca/company/link', POS_MANAGE, ({ db, user, body }) => EI.link(db, user, body));
 route('GET', '/api/pos/zatca/invoices', POS_MANAGE, ({ db, query }) => PZ.invoices(db, query));
 route('GET', '/api/pos/zatca/archive', POS_MANAGE, ({ db, query }) => PZ.archive(db, query));
 route('POST', '/api/pos/zatca/invoices/:id/reissue', POS_MANAGE, ({ db, user, params }) => PZ.reissue(db, user, params.id));
@@ -1771,6 +1778,8 @@ function createServer({ dbFile, timers = true }) {
     try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { failMinute('Review reminder', e); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
     try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { failMinute('ZATCA reporting', e); }
+    // and the invoices to companies, which ZATCA clears (src/einvoice.js)
+    try { if (await EI.clearPending(db)) changes += 1; } catch (e) { failMinute('ZATCA clearance', e); }
     // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
     try { if (MSP.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens campaigns', e); }
     // and an urgent message whose time is over (src/msurgent.js)

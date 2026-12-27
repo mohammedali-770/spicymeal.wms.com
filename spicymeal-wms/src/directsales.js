@@ -170,7 +170,8 @@ function getSale(db, user, saleId) {
   d.from_lead_id = db.prepare("SELECT lead_id FROM b2b_notes WHERE kind='SALE' AND text=?").get(d.number)?.lead_id ?? null;
   const rate = require('./finance').getCompany(db).vat_rate_bp;
   d.vat_rate_bp = rate;
-  d.vat_h = d.lines.reduce((s, l) => s + Math.round((l.amount_h * rate) / 10000), 0);
+  d.zatca = require('./einvoice').mode(db);
+  d.vat_h = Math.round((d.subtotal_h * rate) / 10000);
   d.total_h = d.subtotal_h + d.vat_h;
   if (d.invoice_id) { // once invoiced, the invoice's own figures
     const i = db.prepare('SELECT vat_h, total_h FROM cust_invoices WHERE id=?').get(d.invoice_id);
@@ -233,7 +234,7 @@ function invoiceSale(db, user, saleId, body) {
     if (short.length) throw conflict(`Not enough stock: ${short.map((l) => `${l.item_code} has ${l.stock}, the sale needs ${l.quantity}`).join('; ')}`);
     const inv = AR().createInvoice(db, user, { customer_id: d.customer_id, date, due_date: body.due_date, einvoice_no: body.einvoice_no, notes: body.notes ?? d.note,
       account_id: require('./ledger').accountFor(db, 'SALES_DIRECT'),
-      lines: d.lines.map((l) => ({ description: `${l.item_name} (${l.item_code})`, quantity: l.quantity, unit_price: sar(l.unit_price_h) })) });
+      lines: d.lines.map((l) => ({ description: `${l.item_name} (${l.item_code})`, name_ar: l.item_name_ar, quantity: l.quantity, unit_price: sar(l.unit_price_h) })) });
     const cost = db.prepare('SELECT unit_cost_h FROM item_costs WHERE item_id=? AND effective_from<=? ORDER BY effective_from DESC, id DESC LIMIT 1');
     const setCost = db.prepare('UPDATE direct_sale_lines SET unit_cost_h=? WHERE sale_id=? AND item_id=?');
     for (const l of d.lines) {
@@ -268,9 +269,7 @@ function returnLines(db, inv, returns) {
     seen.add(l.item_id);
     if (q > l.quantity - l.returned) throw conflict(`Only ${l.quantity - l.returned} of ${l.item_code} can still be returned`);
     const rate = inv.lines[k].vat_rate_bp;
-    // VAT on everything returned so far less what was credited before: returns in parts add up to the invoice exactly
-    const vatOf = (n) => Math.round((n * l.unit_price_h * rate) / 10000);
-    items.push({ item_id: l.item_id, quantity: q, line: { description: `${l.item_name} (${l.item_code})`, quantity: q, unit_price_h: l.unit_price_h, vat_rate_bp: rate, amount_h: q * l.unit_price_h, vat_h: vatOf(l.returned + q) - vatOf(l.returned) } });
+    items.push({ item_id: l.item_id, quantity: q, line: { description: `${l.item_name} (${l.item_code})`, ...(l.item_name_ar ? { name_ar: l.item_name_ar } : {}), quantity: q, unit_price_h: l.unit_price_h, vat_rate_bp: rate, amount_h: q * l.unit_price_h, vat_h: Math.round((q * l.unit_price_h * rate) / 10000) } });
   }
   if (!items.length) throw bad('Enter how many of at least one item came back');
   return { sale: d, items, lines: items.map((x) => x.line) };

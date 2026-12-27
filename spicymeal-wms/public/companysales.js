@@ -181,7 +181,7 @@ async function CompanyQuote(main, { id }, query) {
       if (key) keys.add(key);
       const a = n * price;
       $('.am', row).textContent = sar(a);
-      sub += a; vat += Math.round((a * o.vat_rate_bp) / 10000);
+      sub += a; vat = Math.round((sub * o.vat_rate_bp) / 10000);
       if (price !== (it ? it.price_h : null)) special = true;
       lines.push({ quantity: n, unit_price: pv || null, ...(kind === 'GOODS' ? { item_id: it.id } : it ? { menu_item_id: it.menu_item_id, size_key: it.size_key } : { name: typed }) });
     }

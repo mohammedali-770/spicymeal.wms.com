@@ -63,7 +63,7 @@ async function DirectSaleNew(main, _p, query) {
       if (!it || !qOk || !pOk || lines.some((l) => l.item_id === it.id)) { badN++; $('.am', row).textContent = ''; continue; }
       const a = q * price;
       $('.am', row).textContent = sar(a);
-      sub += a; vat += Math.round((a * o.vat_rate_bp) / 10000);
+      sub += a; vat = Math.round((sub * o.vat_rate_bp) / 10000);
       if (price !== it.price_h) special = true;
       lines.push({ item_id: it.id, quantity: q, unit_price: pv || null });
     }

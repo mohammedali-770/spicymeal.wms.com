@@ -58,6 +58,10 @@ const watchLine = (rows) => some(rows, { title_en: rows[0]?.title_en, title_ar: 
 const SOURCES = [
   // ───────── already late or broken ─────────
   { key: 'TILLS', level: 'NOW', roles: [ADM, CFO], at: '#/till-watch', find: (db, user, r) => watchLine(r.watch().filter((x) => x.severity === 'HIGH')) },
+  { key: 'EINVOICES', level: 'NOW', roles: [ADM, CFO], at: '#/receivables', find: (db) => {
+    const rows = require('./einvoice').stuck(db); // refused by ZATCA, or no answer for an hour: the customer cannot have the invoice yet
+    return some(rows, { names: rows.map((x) => x.number), date: rows[0] ? require('./zatcaxml').riyadh(rows[0].issued_at).date : null, href: rows.length === 1 ? `#/cust-invoices/${rows[0].source_id}` : '#/receivables?tab=invoices' });
+  } },
   { key: 'ORDERS_LATE', level: 'NOW', roles: [ADM, CFO], at: '#/dashboard', find: (db, user, r) => {
     // an order for today is late once branches can no longer change it; with no cut-off time, once its day is over
     const rows = db.prepare("SELECT o.order_date, b.branch_name FROM orders o JOIN branches b ON b.id=o.branch_id WHERE o.status='SUBMITTED' AND o.order_date<=? ORDER BY o.order_date, b.branch_name").all(r.t).filter((x) => x.order_date < r.t || S.orderingClosed(db, r.t));

@@ -281,15 +281,17 @@ export interface InvLine { description: string; quantity: string; unit_price: st
 const plainNum = (v: string) => String(v ?? '').replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
 // an empty VAT % is the company's rate (rateBp, in hundredths of a percent), as the server takes it
 export function invTotals(lines: InvLine[], rateBp = 1500) {
-  let sub = 0, vat = 0, bad = false;
+  let sub = 0, bad = false;
+  const at = new Map<number, number>(); // VAT is worked out on the sum of the lines at each rate, as ZATCA does
   const amounts = lines.map((l) => {
     const q = Number(plainNum(l.quantity));
     const p = parseSar(l.unit_price), r = l.vat_rate.trim() ? Number(plainNum(l.vat_rate)) : rateBp / 100;
     if ((l.unit_price.trim() && Number.isNaN(p)) || (l.quantity.trim() && !Number.isFinite(q)) || !Number.isFinite(r)) bad = true;
-    const a = Math.round((Number.isFinite(q) ? q : 0) * (p && !Number.isNaN(p) ? p : 0)), v = Math.round((a * (Number.isFinite(r) ? r : 0)) / 100);
-    sub += a; vat += v;
+    const a = Math.round((Number.isFinite(q) ? q : 0) * (p && !Number.isNaN(p) ? p : 0)), rate = Number.isFinite(r) ? r : 0;
+    sub += a; at.set(rate, (at.get(rate) ?? 0) + a);
     return a;
   });
+  const vat = [...at].reduce((s, [rate, a]) => s + Math.round((a * rate) / 100), 0);
   return { amounts, sub, vat, total: sub + vat, bad };
 }
 export const invSend = (lines: InvLine[]) => lines.filter((l) => l.description.trim() || l.unit_price.trim()).map((l) => {

@@ -137,7 +137,10 @@ function findings(db, { nowMs = Date.now() } = {}) {
     add('EINV_NONE', m.terminal_id, 'HIGH', m.branch_id, `${n} sale${n === 1 ? '' : 's'} at till ${m.letter} of ${m.branch_name} ${n === 1 ? 'has' : 'have'} no e-invoice`,
       `مبيعات بلا فاتورة إلكترونية على جهاز البيع ${m.letter} في ${m.branch_name}: ${n}`, { sales: n, till: m.letter });
   }
-  // a till's ZATCA certificate about to end: the till is linked again with a new code before then
+  // a ZATCA certificate about to end: the invoices to companies first, then each till; it is linked again with a new code before then
+  const office = require('./einvoice').overview(db).cert_ends_at, officeLeft = office ? daysLeft(riyadhDay(Date.parse(office)), today) : null;
+  if (office && officeLeft <= LICENCE_WARN) add('EINV_CERT', 'office', officeLeft <= LICENCE_HIGH ? 'HIGH' : 'WARN', null, officeLeft < 0 ? 'The ZATCA certificate of the invoices to companies has ended: link them again' : officeLeft === 0 ? 'The ZATCA certificate of the invoices to companies ends today: link them again' : `The ZATCA certificate of the invoices to companies ends in ${enDays(officeLeft)}: link them again before then`,
+    officeLeft < 0 ? 'انتهت شهادة هيئة الزكاة لفواتير الشركات: اربطها من جديد' : officeLeft === 0 ? 'تنتهي اليوم شهادة هيئة الزكاة لفواتير الشركات: اربطها من جديد' : `تنتهي شهادة هيئة الزكاة لفواتير الشركات خلال ${arDays(officeLeft)}: اربطها من جديد قبل ذلك`, { days_left: officeLeft });
   for (const u of db.prepare(`SELECT u.terminal_id, u.cert, t.letter, t.branch_id, b.branch_name FROM pos_zatca_units u JOIN pos_terminals t ON t.id=u.terminal_id JOIN branches b ON b.id=t.branch_id WHERE u.status='READY' AND t.active=1`).all()) {
     const ends = Z.certEnds(u.cert);
     if (!ends) continue;

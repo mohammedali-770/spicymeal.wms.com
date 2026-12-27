@@ -57,7 +57,7 @@ export function readSale(lines: SaleDraft[], o: Pick<DsOptions, 'items' | 'vat_r
       : price === null || Number.isNaN(price) || price <= 0 ? 'price' : null;
     if (problem) { bad++; state.push({ problem, amount: null, special: false }); continue; }
     const amount = q * price!, own = price !== it!.price_h;
-    sub += amount; vat += Math.round((amount * o.vat_rate_bp) / 10000); special ||= own;
+    sub += amount; vat = Math.round((sub * o.vat_rate_bp) / 10000); special ||= own;
     out.push({ item_id: it!.id, quantity: q, unit_price: typed === null ? null : (typed / 100).toFixed(2) });
     state.push({ problem: null, amount, special: own });
   }

@@ -522,6 +522,7 @@ function options(db, user) {
     cost_centers: db.prepare('SELECT id, code, name FROM cost_centers WHERE active=1 ORDER BY code').all(),
     suppliers: db.prepare('SELECT id, supplier_name AS name FROM suppliers ORDER BY supplier_name').all(),
     customers: db.prepare('SELECT id, name FROM customers ORDER BY name').all(),
+    zatca: require('./einvoice').mode(db), id_types: Object.entries(require('./einvoice').ID_TYPES), // invoices to companies (einvoice.js)
     types: GL.TYPES, groups: GL.GROUPS, fy_start_month: fyStartMonth(db), today: today(),
   };
 }

@@ -1,7 +1,8 @@
 'use strict';
 // Customers who buy on credit (catering, companies): their invoices, credit notes, the money received, what is still owed.
-//   • The official tax invoice (e-invoice) comes from the company's e-invoicing system. Here accounts record it (with its
-//     e-invoice number) so the books and the money owed are right. Nothing here is sent to ZATCA.
+//   • The official tax invoice (e-invoice): once the ERP is linked to ZATCA (Branch POS → ZATCA), each invoice and credit note
+//     is sent there and cleared before it is given to the customer (einvoice.js). Until then it comes from the other
+//     e-invoicing system, and accounts record its number here.
 //   • Money received is set against the oldest open invoices automatically, unless accounts choose the invoices.
 //   • Nothing is deleted. A wrong invoice is cancelled by the CFO with a reason while nothing was received against it;
 //     after that it is corrected with a credit note.
@@ -15,19 +16,24 @@ const readOnly = (u) => { if (![ACC, CFO, ADM].includes(u.role)) throw new AppEr
 const accOnly = (u) => { if (u.role !== ACC) throw new AppError(403, 'Only accounts can do this'); };
 const cfoOnly = (u) => { if (u.role !== CFO) throw new AppError(403, 'Only the CFO can do this'); };
 
+const EI = () => require('./einvoice');
 const DS = () => require('./directsales'); // goods sold from the warehouse or factory
 
 // ───────────────────────── customers ─────────────────────────
-const CFIELDS = ['name', 'vat_number', 'cr_number', 'contact_name', 'phone', 'email', 'address'];
+const CFIELDS = ['name', 'vat_number', 'cr_number', 'contact_name', 'phone', 'email', 'address', 'name_ar', 'id_type', 'id_no', 'street', 'building', 'district', 'city', 'postal_code'];
 function listCustomers(db, user) {
   readOnly(user);
-  const open = openByCustomer(db);
-  return db.prepare('SELECT * FROM customers ORDER BY active DESC, name').all().map((c) => ({ ...c, ...(open.get(c.id) || { owed_h: 0, overdue_h: 0, open_invoices: 0 }) }));
+  const open = openByCustomer(db), linked = EI().mode(db) !== 'off';
+  return db.prepare('SELECT * FROM customers ORDER BY active DESC, name').all().map((c) => ({ ...c, zatca_missing: linked ? EI().missingOf(c) : null, ...(open.get(c.id) || { owed_h: 0, overdue_h: 0, open_invoices: 0 }) }));
 }
 function saveCustomer(db, user, custId, body) {
   accOnly(user);
   const v = {};
-  for (const k of CFIELDS) v[k] = str(body[k], k === 'address' ? 300 : 120);
+  for (const k of CFIELDS.slice(0, 7)) v[k] = str(body[k], k === 'address' ? 300 : 120);
+  // the tax details; an older phone app that does not send them leaves them as they are
+  const had = custId ? db.prepare('SELECT * FROM customers WHERE id=?').get(id(custId, 'customer')) || {} : {}, tax = {};
+  for (const k of CFIELDS.slice(7)) tax[k] = body[k] === undefined ? had[k] : body[k];
+  Object.assign(v, EI().customerFields(tax, str));
   if (!v.name) throw bad('Enter the customer name');
   if (v.vat_number && !/^\d{15}$/.test(v.vat_number)) throw bad('A Saudi VAT number has 15 digits');
   const days = body.credit_days === '' || body.credit_days == null ? null : Number(body.credit_days);
@@ -99,8 +105,14 @@ function readLines(db, list) {
     const vr = l.vat_rate === undefined || l.vat_rate === '' || l.vat_rate === null ? rate : Math.round(Number(l.vat_rate) * 100);
     if (!(vr >= 0 && vr <= 10000)) throw bad(`Line ${i + 1}: invalid VAT rate`);
     const amount = Math.round(q * price), vat = Math.round((amount * vr) / 10000);
-    return { description, quantity: q, unit_price_h: price, vat_rate_bp: vr, amount_h: amount, vat_h: vat };
+    return { description, ...(l.name_ar ? { name_ar: str(l.name_ar, 200) } : {}), quantity: q, unit_price_h: price, vat_rate_bp: vr, amount_h: amount, vat_h: vat };
   });
+}
+// VAT of an invoice as ZATCA works it out: on the sum of the lines at each rate, not line by line (the two can differ by a halala).
+function vatTotal(lines) {
+  const by = new Map();
+  for (const l of lines) by.set(l.vat_rate_bp, (by.get(l.vat_rate_bp) || 0) + l.amount_h);
+  return [...by].reduce((s, [bp, h]) => s + Math.round((h * bp) / 10000), 0);
 }
 const INV_SELECT = `SELECT i.*, c.name AS customer_name, c.vat_number AS customer_vat, br.branch_name, a.code AS account_code, a.name_en AS account_en, a.name_ar AS account_ar,
     o.number AS credit_of_number, uc.name AS created_by_name FROM cust_invoices i JOIN customers c ON c.id=i.customer_id LEFT JOIN branches br ON br.id=i.branch_id
@@ -112,9 +124,9 @@ function listInvoices(db, user, { customer_id, status, from, to, open: onlyOpen 
   if (status) { w.push('i.status=?'); p.push(String(status)); }
   if (from) { w.push('i.invoice_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('i.invoice_date<=?'); p.push(reqDate(to, 'to')); }
-  const open = invoiceOpen(db), t = today();
+  const open = invoiceOpen(db), t = today(), zatca = EI().states(db);
   return db.prepare(`${INV_SELECT} ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY i.invoice_date DESC, i.id DESC LIMIT 1000`).all(...p)
-    .map((i) => { const o = open(i); return { ...i, lines: undefined, ...o, overdue: i.kind === 'INVOICE' && o.open_h > 0 && (i.due_date || i.invoice_date) < t }; })
+    .map((i) => { const o = open(i); return { ...i, lines: undefined, ...o, zatca: zatca.get(i.id) || null, overdue: i.kind === 'INVOICE' && o.open_h > 0 && (i.due_date || i.invoice_date) < t }; })
     .filter((i) => !onlyOpen || (i.kind === 'INVOICE' && i.open_h > 0));
 }
 function getInvoice(db, user, invId) {
@@ -129,7 +141,9 @@ function getInvoice(db, user, invId) {
   i.company = require('./finance').getCompany(db);
   i.customer = db.prepare('SELECT * FROM customers WHERE id=?').get(i.customer_id);
   i.sale = i.kind === 'INVOICE' ? DS().ofInvoice(db, i.id) : null;
-  i.can = { cancel: user.role === CFO && i.status === 'ISSUED' && !i.receipts.some((r) => r.status === 'POSTED') && !i.credits.some((c) => c.status === 'ISSUED'),
+  i.zatca = EI().view(db, i);
+  i.zatca.can_send &&= user.role === ACC;
+  i.can = { cancel: user.role === CFO && i.status === 'ISSUED' && !EI().issued(db, i.id) && !i.receipts.some((r) => r.status === 'POSTED') && !i.credits.some((c) => c.status === 'ISSUED'),
     credit: user.role === ACC && i.kind === 'INVOICE' && i.status === 'ISSUED' && i.creditable_h > 0 };
   i.can.return_goods = i.can.credit && !!i.sale && i.sale.lines.some((l) => l.quantity > l.returned);
   return i;
@@ -151,10 +165,11 @@ function createInvoice(db, user, body) {
   const branch = body.branch_id ? id(body.branch_id, 'branch') : null;
   if (branch && !db.prepare('SELECT 1 FROM branches WHERE id=?').get(branch)) throw bad('Branch not found');
   const lines = readLines(db, body.lines);
-  const subtotal = lines.reduce((s, l) => s + l.amount_h, 0), vat = lines.reduce((s, l) => s + l.vat_h, 0);
+  const subtotal = lines.reduce((s, l) => s + l.amount_h, 0), vat = vatTotal(lines);
   if (subtotal <= 0) throw bad('The invoice total must be more than zero');
-  const ein = str(body.einvoice_no, 60);
+  EI().checkNew(db, c, lines, date);
   return db.tx(() => {
+    const ein = EI().typedNo(db, lines, str(body.einvoice_no, 60));
     const acc = incomeAccount(db, body.account_id);
     if (ein && db.prepare("SELECT 1 FROM cust_invoices WHERE einvoice_no=? AND status='ISSUED'").get(ein)) throw conflict(`E-invoice ${ein} is already recorded`);
     const number = nextNumber(db, 'cust_invoices', 'CI');
@@ -162,6 +177,7 @@ function createInvoice(db, user, body) {
       VALUES (?, 'INVOICE', ?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, ein, c.id, date, due, branch, acc, JSON.stringify(lines), subtotal, vat, subtotal + vat, str(body.notes, 500), user.id, now()).lastInsertRowid);
     audit(db, user, 'CUSTOMER_INVOICE', 'cust_invoice', nid, `${number} for ${c.name}: SAR ${sar(subtotal + vat)}`);
     applyUnallocated(db, user, c.id);
+    EI().addInvoice(db, user, nid);
     return getInvoice(db, user, nid);
   });
 }
@@ -189,16 +205,22 @@ function createCredit(db, user, invId, body) {
     S.assertOpen(db, date);
     const ret = body.returns ? DS().returnLines(db, inv, body.returns) : null;
     const lines = ret ? ret.lines : readLines(db, body.lines);
-    const subtotal = lines.reduce((s, l) => s + l.amount_h, 0), vat = lines.reduce((s, l) => s + l.vat_h, 0);
+    EI().checkCredit(db, inv, lines);
+    const subtotal = lines.reduce((s, l) => s + l.amount_h, 0);
+    let vat = vatTotal(lines);
+    // the last part of an invoice credited in parts: a few halalas of rounding are not left behind, nor asked back twice
+    const left = inv.creditable_h - subtotal - vat;
+    if (left && Math.abs(left) <= 5 && vat + left >= 0 && vat) vat += left;
     if (subtotal + vat > inv.creditable_h) throw conflict(`The credit note is more than what is left of ${inv.number} (SAR ${sar(inv.creditable_h)})`);
     const reason = str(body.reason, 300);
     if (!reason) throw bad('Say why the credit note is given');
     const number = nextNumber(db, 'cust_invoices', 'CN');
     const nid = Number(db.prepare(`INSERT INTO cust_invoices (number, kind, credit_of, einvoice_no, customer_id, invoice_date, due_date, branch_id, account_id, lines, subtotal_h, vat_h, total_h, notes, status, created_by, created_at)
-      VALUES (?, 'CREDIT', ?,?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, inv.id, str(body.einvoice_no, 60), inv.customer_id, date, date, inv.branch_id, inv.account_id, JSON.stringify(lines), subtotal, vat, subtotal + vat, reason, user.id, now()).lastInsertRowid);
+      VALUES (?, 'CREDIT', ?,?,?,?,?,?,?,?,?,?,?,?, 'ISSUED', ?,?)`).run(number, inv.id, EI().typedNo(db, lines, str(body.einvoice_no, 60)), inv.customer_id, date, date, inv.branch_id, inv.account_id, JSON.stringify(lines), subtotal, vat, subtotal + vat, reason, user.id, now()).lastInsertRowid);
     if (ret) DS().postReturn(db, user, ret, { id: nid, number });
     audit(db, user, 'CUSTOMER_CREDIT', 'cust_invoice', nid, `${number} against ${inv.number}: SAR ${sar(subtotal + vat)} — ${reason}`);
     if (subtotal + vat > inv.open_h) { freeMoney(db, inv.id, subtotal + vat - inv.open_h); applyUnallocated(db, user, inv.customer_id); }
+    EI().addInvoice(db, user, nid);
     return getInvoice(db, user, nid);
   });
 }
@@ -206,6 +228,7 @@ function cancelInvoice(db, user, invId, { reason }) {
   cfoOnly(user);
   return db.tx(() => {
     const i = getInvoice(db, user, invId);
+    if (EI().issued(db, i.id)) throw conflict(i.kind === 'CREDIT' ? 'ZATCA has this credit note: it cannot be cancelled' : 'ZATCA has this invoice: it cannot be cancelled. Give a credit note instead.');
     if (!i.can.cancel) throw conflict('Only an issued invoice with no money received and no credit notes can be cancelled — give a credit note instead');
     const why = str(reason, 300);
     if (!why) throw bad('Say why it is cancelled');

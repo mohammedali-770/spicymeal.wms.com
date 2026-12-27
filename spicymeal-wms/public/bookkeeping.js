@@ -219,12 +219,14 @@ async function CustInvoiceEditor(main, _p, q) {
     <div class="row"><button class="btn primary" id="ci-save">Save invoice</button><a class="btn" href="#/receivables?tab=invoices">Cancel</a></div></form>`;
   const body = $('#ci-lines tbody', main);
   const calc = () => {
-    let sub = 0, vat = 0;
+    let sub = 0;
+    const at = new Map(); // VAT is worked out on the sum of the lines at each rate, as ZATCA does
     for (const r of $$('tr', body)) {
       const qn = Number(String($('[name=quantity]', r).value).replace(/,/g, '')) || 0, p = parseSar($('[name=unit_price]', r).value) || 0, vr = Number($('[name=vat_rate]', r).value) || 0;
-      const a = Math.round(qn * p), v = Math.round((a * vr) / 100);
-      sub += a; vat += v; $('[data-amt]', r).textContent = a ? sar(a) : '';
+      const a = Math.round(qn * p);
+      sub += a; at.set(vr, (at.get(vr) || 0) + a); $('[data-amt]', r).textContent = a ? sar(a) : '';
     }
+    const vat = [...at].reduce((s, [vr, a]) => s + Math.round((a * vr) / 100), 0);
     $('#ci-sub', main).textContent = sar(sub); $('#ci-vat', main).textContent = sar(vat); $('#ci-tot', main).textContent = sar(sub + vat);
   };
   calc();
