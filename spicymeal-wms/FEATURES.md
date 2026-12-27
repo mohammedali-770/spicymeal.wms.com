@@ -1089,7 +1089,9 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
   - **Correcting it.** When ZATCA refuses one, or details are missing, the cashier (under Sales) or the office (the list
     **Tax invoices to companies from the tills** on this tab, website and phone) corrects the company's details and it goes
     again with the same number. A credit note ZATCA refused is sent again from the office (**Send again**). Those refused, or
-    waiting over an hour, have their own line in **Fix First**. The receipt's window in Branch POS shows where each one is. It needs the invoices to
+    waiting over an hour, have their own line in **Fix First**, also when the link is gone or another environment was chosen.
+    The real environment cannot be left while a real sale to a company has no finished invoice or credit note, and the VAT
+    number cannot be changed while one can still be finished with the present link. The receipt's window in Branch POS shows where each one is. It needs the invoices to
     companies to be linked to ZATCA on this tab; the office downloads each as XML there.
   - **Archive.** The signed XML of any period, for every branch (with the invoices to companies) or one, as ZIP files under
     ZATCA's file names.

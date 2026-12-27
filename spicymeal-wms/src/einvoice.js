@@ -74,6 +74,7 @@ const NEEDED = "NOT (status='REJECTED' AND source='TILL' AND EXISTS (SELECT 1 FR
 /** Called when the tax details change (poszatca.js): another environment or VAT number needs a new link. */
 function detailsMoved(db, before, after) {
   if (before.env === 'production' && db.prepare(`SELECT 1 FROM zatca_docs WHERE env='production' AND replaced_by IS NULL AND status IN ('PENDING'${before.env === after.env ? '' : ",'REJECTED'"}) AND ${NEEDED} LIMIT 1`).get()) throw conflict('Some invoices to companies are waiting for ZATCA, or were refused and not sent again. Finish them first, then change this.');
+  if (before.env === 'production') require('./tilltax').detailsMoved(db, before.env !== after.env);
   db.prepare("UPDATE zatca_company_unit SET status='NONE', updated_at=? WHERE id=1 AND status<>'NONE'").run(now());
 }
 /** For the ZATCA page of Branch POS. */

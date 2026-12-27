@@ -109,12 +109,12 @@ function stateOf(db, t, o, d = latest(db, t)) {
   if (d && !(d.status === 'REJECTED' && t.kind === 'INVOICE' && o.status !== 'PAID')) return d.status;
   if (o.status !== 'PAID' && !DONE.includes(latest(db, invoiceOf(db, o.id))?.status) && latest(db, invoiceOf(db, o.id))?.status !== 'PENDING') return 'NOT_ISSUED';
   if (t.env !== PZ.settings(db).env) return 'OLD_ENV';
-  if (t.problem) return 'DETAILS';
-  return EI.mode(db) === 'off' ? 'NOT_LINKED' : 'PENDING';
+  if (EI.mode(db) === 'off') return 'NOT_LINKED'; // the link comes first: details can only be sent with one
+  return t.problem ? 'DETAILS' : 'PENDING';
 }
 function rowOf(db, t, o) {
   const d = latest(db, t), state = stateOf(db, t, o, d);
-  return { id: t.id, kind: t.kind, number: t.number, state, test: t.env !== 'production', problem: state === 'DETAILS' ? t.problem : null, messages: d?.result ? JSON.parse(d.result).messages : [],
+  return { id: t.id, kind: t.kind, number: t.number, state, test: t.env !== 'production', problem: state === 'DETAILS' ? t.problem : state === 'OLD_ENV' && t.env === 'production' ? 'This is a real sale. Choose the real ZATCA environment again to send its invoice' : null, messages: d?.result ? JSON.parse(d.result).messages : [],
     issued_at: d?.issued_at || null, can_fix: t.kind === 'INVOICE' && ['DETAILS', 'REJECTED'].includes(state), can_resend: t.kind === 'CREDIT' && state === 'REJECTED', xml: !!d };
 }
 /** Everything printed on the invoice, for the till's receipt printer. */
@@ -145,11 +145,13 @@ function lookup(db, vat) {
   return o ? from(JSON.parse(o.buyer)) : { found: false, buyer: null };
 }
 
+const LINK_FIRST = 'Link the invoices to companies to ZATCA first (Branch POS → ZATCA), then send this again';
 /** The buyer's details put right after ZATCA refused the invoice, or when some were missing: it is sent (again) with them. */
 const fix = locked((db, user, id, body = {}) => {
   const t = db.prepare("SELECT * FROM pos_tax_docs WHERE id=? AND kind='INVOICE'").get(S.id(id, 'invoice'));
   if (!t) throw notFound('Invoice not found');
   const o = db.prepare('SELECT * FROM pos_orders WHERE id=?').get(t.order_id), state = stateOf(db, t, o);
+  if (state === 'NOT_LINKED' || (state === 'REJECTED' && t.env === PZ.settings(db).env && EI.mode(db) === 'off')) throw conflict(LINK_FIRST);
   if (!['DETAILS', 'REJECTED'].includes(state) || EI.mode(db) === 'off' || t.env !== PZ.settings(db).env) throw conflict('This invoice cannot be sent to ZATCA now');
   const b = checked(db, body);
   db.prepare('UPDATE pos_orders SET buyer=? WHERE id=?').run(JSON.stringify({ ...b, env: t.env }), o.id);
@@ -163,6 +165,7 @@ const resend = locked((db, user, id) => {
   const t = db.prepare("SELECT * FROM pos_tax_docs WHERE id=? AND kind='CREDIT'").get(S.id(id, 'invoice'));
   if (!t) throw notFound('Invoice not found');
   const o = db.prepare('SELECT * FROM pos_orders WHERE id=?').get(t.order_id);
+  if (EI.mode(db) === 'off' && t.env === PZ.settings(db).env) throw conflict(LINK_FIRST);
   if (stateOf(db, t, o) !== 'REJECTED' || EI.mode(db) === 'off' || t.env !== PZ.settings(db).env) throw conflict('This invoice cannot be sent to ZATCA now');
   write(db, user, t);
   audit(db, user, 'POS_CREDIT_NOTE_SENT_AGAIN', 'pos_order', o.id, `${t.number} sent to ZATCA`);
@@ -178,8 +181,11 @@ const listRow = (db, r) => {
   const b = JSON.parse(r.buyer);
   return { ...rowOf(db, r, { id: r.order_id, status: r.order_status }), order_id: r.order_id, order_no: r.order_no, branch_name: r.branch_name, sold_at: r.sold_at, total_h: r.back_h ?? r.total_h, buyer_name: b.name, buyer_vat: b.vat_number || b.id_no };
 };
-/** The office's list: the newest 200. */
-const list = (db) => db.prepare(`${LIST} ORDER BY t.id DESC LIMIT 200`).all().map((r) => listRow(db, r));
+/** The office's list: the newest 200, and every older real one that is not finished, so it can always be found and finished. */
+function list(db) {
+  const rows = db.prepare(`${LIST} ORDER BY t.id DESC LIMIT 200`).all(), ids = new Set(rows.map((r) => r.id));
+  return [...rows, ...unfinished(db).filter((r) => !ids.has(r.id)).reverse()].map((r) => listRow(db, r));
+}
 function get(db, id) {
   const r = db.prepare(`${LIST} WHERE t.id=?`).get(S.id(id, 'invoice'));
   if (!r) throw notFound('Invoice not found');
@@ -191,12 +197,23 @@ function xmlFile(db, id) {
   if (!d) throw notFound('This invoice was not sent to ZATCA');
   return { name: PZ._fileName(d.xml, d.number), mime: 'application/xml', download: Buffer.from(d.cleared_xml || d.xml) };
 }
-/** Real invoices ZATCA refused, that lack details, or that have waited for an hour (Fix First). */
+/** Real documents a sale still needs and ZATCA has not taken, whatever is chosen or linked now. Not a sale voided before its invoice was
+ *  made, and not a credit note that still waits for its invoice: that one is on the list itself. */
+function unfinished(db) {
+  const doc = (id, st) => `EXISTS (SELECT 1 FROM zatca_docs d WHERE d.source='TILL' AND d.source_id=${id} AND d.env='production' AND d.replaced_by IS NULL AND d.status IN (${st}))`, done = "'CLEARED','WARNING'";
+  return db.prepare(`${LIST} WHERE t.env='production' AND NOT ${doc('t.id', done)} AND (CASE WHEN t.kind='INVOICE' THEN o.status='PAID' OR ${doc('t.id', "'PENDING'")}
+      ELSE EXISTS (SELECT 1 FROM pos_tax_docs i WHERE i.order_id=t.order_id AND i.kind='INVOICE' AND ${doc('i.id', done)}) END) ORDER BY t.id`).all();
+}
+/** The tax details are about to change (einvoice.js). Real sales are finished before the real environment is left. Before another VAT number,
+ *  only what can be finished now: without a link nothing can, and a wrong number may be why there is none. */
+function detailsMoved(db, envMoves) {
+  const open = unfinished(db).filter((r) => envMoves || ['DETAILS', 'PENDING'].includes(listRow(db, r).state));
+  if (open.length) throw conflict('Some real sales to companies at the tills have no finished tax invoice yet. Finish them first, then change this. They are on this page under “Tax invoices to companies from the tills”.');
+}
+/** Real invoices ZATCA refused, that lack details, or that have waited for an hour for any other reason (Fix First). */
 function stuck(db) {
-  if (EI.mode(db) !== 'real') return [];
   const hour = new Date(Date.now() - 3600e3).toISOString();
-  return db.prepare(`${LIST} WHERE t.env='production' AND NOT EXISTS (SELECT 1 FROM zatca_docs d WHERE d.source='TILL' AND d.source_id=t.id AND d.status IN ('CLEARED','WARNING')) ORDER BY t.id LIMIT 200`).all()
-    .map((r) => ({ ...listRow(db, r), created_at: r.created_at })).filter((r) => ['DETAILS', 'REJECTED'].includes(r.state) || (r.state === 'PENDING' && r.created_at < hour));
+  return unfinished(db).map((r) => ({ ...listRow(db, r), created_at: r.created_at })).filter((r) => ['DETAILS', 'REJECTED'].includes(r.state) || r.created_at < hour);
 }
 
-module.exports = { buyerFrom, due, run, make, forTill, forSale, fixFromTill, lookup, fix, resend, list, get, xmlFile, stuck };
+module.exports = { buyerFrom, due, run, make, forTill, forSale, fixFromTill, lookup, fix, resend, list, get, xmlFile, detailsMoved, stuck };

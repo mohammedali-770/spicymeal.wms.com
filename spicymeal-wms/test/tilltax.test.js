@@ -216,3 +216,87 @@ test('till tax invoice: a company is found by its whole VAT number, from the cus
   assert.equal(f.buyer.name, 'اسم آخر TEST');
   assert.ok(!JSON.stringify(f).includes('0500000000'));
 });
+
+const HOUR_AGO = () => new Date(Date.now() - 2 * 3600e3).toISOString();
+const states = (x) => TX.stuck(x.db).map((r) => r.state);
+
+test('till tax invoice: the tax details cannot change while a real sale to a company has no finished invoice that can be made now', async (t) => {
+  const x = await setup(t), a = sale({ buyer: { ...BUYER, building: '1' } }), other = { ...TAX, vat_number: '399999999800003' };
+  x.sync({ orders: [a] });
+  assert.throws(() => PZ.saveSettings(x.db, x.admin, other), /no finished tax invoice/, 'due and not made yet');
+  await TX.run(x.db);
+  assert.equal(x.look(a.uuid).docs[0].state, 'DETAILS');
+  assert.throws(() => PZ.saveSettings(x.db, x.admin, other), /no finished tax invoice/);
+  assert.throws(() => PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'sandbox' }), /no finished tax invoice/);
+  assert.equal(PZ.settings(x.db).vat_number, TAX.vat_number);
+  PZ.saveSettings(x.db, x.admin, { ...TAX, street: 'شارع آخر' }); // an address may always change
+  TX.fix(x.db, x.admin, x.look(a.uuid).docs[0].id, BUYER);
+  await TX.run(x.db);
+  PZ.saveSettings(x.db, x.admin, other);
+  PZ.saveSettings(x.db, x.admin, { ...other, env: 'sandbox' });
+});
+
+test('till tax invoice: after another VAT number a sale without its invoice stays in Fix First, and the number can still be put right', async (t) => {
+  const x = await setup(t), a = sale(), bad = sale({ buyer: { ...BUYER, building: '1' } });
+  PZ.saveSettings(x.db, x.admin, { ...TAX, vat_number: '399999999800003' });
+  x.sync({ orders: [a, bad] });
+  await TX.run(x.db);
+  assert.equal(x.look(a.uuid).docs[0].state, 'NOT_LINKED');
+  assert.throws(() => TX.fix(x.db, x.admin, x.look(bad.uuid).docs[0].id, BUYER), /Link the invoices to companies/);
+  assert.deepEqual(states(x), [], 'not in the first hour');
+  x.db.prepare('UPDATE pos_tax_docs SET created_at=?').run(HOUR_AGO());
+  assert.deepEqual(states(x), ['NOT_LINKED', 'NOT_LINKED']);
+  assert.ok(require('../src/fixfirst').list(x.db, x.admin).lines.some((l) => l.key === 'EINVOICES_TILL'));
+  assert.throws(() => PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'sandbox' }), /no finished tax invoice/, 'but the real environment is not left');
+  PZ.saveSettings(x.db, x.admin, TAX); // a wrong number is why no link could be made: it is not a trap
+  await x.link();
+  await TX.run(x.db);
+  assert.equal(x.look(a.uuid).docs[0].state, 'CLEARED');
+  assert.deepEqual(states(x), ['DETAILS']);
+  TX.fix(x.db, x.admin, x.look(bad.uuid).docs[0].id, BUYER);
+  await TX.run(x.db);
+  assert.deepEqual(states(x), []);
+});
+
+test('till tax invoice: a real sale that arrives after the real environment was left is told, and made once it is chosen again', async (t) => {
+  const x = await setup(t), a = sale({ buyer: { ...BUYER, env: 'production' } });
+  PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'sandbox' });
+  x.sync({ orders: [a] });
+  await TX.run(x.db);
+  const d = x.look(a.uuid).docs[0];
+  assert.deepEqual([d.state, d.test], ['OLD_ENV', false]);
+  assert.match(d.problem, /real sale/);
+  x.db.prepare('UPDATE pos_tax_docs SET created_at=?').run(HOUR_AGO());
+  assert.deepEqual(states(x), ['OLD_ENV']);
+  PZ.saveSettings(x.db, x.admin, TAX);
+  await x.link();
+  await TX.run(x.db);
+  assert.equal(x.look(a.uuid).docs[0].state, 'CLEARED');
+  assert.deepEqual(states(x), []);
+});
+
+test('till tax invoice: a sale voided before its invoice blocks nothing; a credit note that is still due does', async (t) => {
+  const x = await setup(t), a = sale({ buyer: { ...BUYER, building: '1' } }), b = sale(), gone = { status: 'VOIDED', status_reason: 'TEST wrong order', status_at: new Date().toISOString(), status_cashier_id: 1 };
+  x.sync({ orders: [a, b] });
+  await TX.run(x.db);
+  x.sync({ orders: [{ ...a, ...gone }] });
+  x.db.prepare('UPDATE pos_tax_docs SET created_at=?').run(HOUR_AGO());
+  assert.deepEqual(states(x), []);
+  x.sync({ orders: [{ ...b, ...gone }] });
+  assert.throws(() => PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'sandbox' }), /no finished tax invoice/);
+  x.db.prepare('UPDATE pos_tax_docs SET created_at=?').run(HOUR_AGO());
+  assert.deepEqual(TX.stuck(x.db).map((r) => [r.kind, r.state]), [['CREDIT', 'PENDING']]);
+  await TX.run(x.db);
+  PZ.saveSettings(x.db, x.admin, { ...TAX, env: 'sandbox' });
+});
+
+test('till tax invoice: an old real sale without its invoice stays on the office’s list', async (t) => {
+  const x = await setup(t), a = sale({ buyer: { ...BUYER, building: '1' } });
+  x.sync({ orders: [a] });
+  await TX.run(x.db);
+  x.sync({ orders: Array.from({ length: 101 }, () => sale()) });
+  x.sync({ orders: Array.from({ length: 101 }, () => sale()) });
+  const l = TX.list(x.db);
+  assert.equal(l.filter((r) => r.state === 'DETAILS').length, 1);
+  assert.equal(new Set(l.map((r) => r.id)).size, l.length);
+});
