@@ -103,10 +103,10 @@ export interface ZatcaOverview { settings: Partial<ZatcaSettings>; complete: boo
   // missing on a server from before these were added
   branches?: { id: number; branch_name: string }[]; missing?: { terminal_id: number; letter: string; branch_name: string; n: number }[]; names?: { count: number; first: string[] } }
 export interface ZatcaInvoice { id: number; number: string | null; icv: number; kind: string; branch_name: string; letter: string; received_at: string; status: string; result: { messages?: string[] } | null;
-  issued_at?: string | null; problem?: string | null; reissue_at?: string | null; replaced_by_number?: string | null }
-/** What can be done with an invoice: one ZATCA refused is issued again by its till, one not sent is sent again as it is. */
-export const zatcaNext = (x: ZatcaInvoice): 'retry' | 'reissue' | 'asked' | 'replaced' | null =>
-  x.status === 'FAILED' ? 'retry' : x.status !== 'REJECTED' ? null : x.replaced_by_number ? 'replaced' : x.reissue_at ? 'asked' : 'reissue';
+  issued_at?: string | null; problem?: string | null; reissue_at?: string | null; replaced_by_number?: string | null; old_env?: boolean; till_ready?: boolean }
+/** What can be done with an invoice: one ZATCA refused is issued again by its till, one not sent is sent again as it is, one signed for another ZATCA environment is left alone. */
+export const zatcaNext = (x: ZatcaInvoice): 'retry' | 'reissue' | 'asked' | 'replaced' | 'old' | null =>
+  x.old_env && !x.replaced_by_number && ['PENDING', 'FAILED', 'REJECTED'].includes(x.status) ? 'old' : x.status === 'FAILED' ? 'retry' : x.status !== 'REJECTED' ? null : x.replaced_by_number ? 'replaced' : x.reissue_at ? 'asked' : 'reissue';
 /** A unit's certificate ends within 30 days (or has ended): its till is linked again. */
 export const zatcaCertSoon = (endsAt: string | null | undefined, nowMs: number) => !!endsAt && Date.parse(endsAt) - nowMs < 30 * 86400e3;
 export const zatcaForm = (s: Partial<ZatcaSettings>): ZatcaSettings => ({ env: s.env || 'sandbox', vat_number: s.vat_number ?? '', crn: s.crn ?? '', name: s.name ?? '', street: s.street ?? '',
@@ -121,5 +121,5 @@ export function zatcaProblem(f: ZatcaSettings): { field: string; phrase: string 
 }
 // changing the environment or the VAT number unlinks every till from ZATCA
 export const zatcaUnlinks = (before: Partial<ZatcaSettings>, f: ZatcaSettings) =>
-  !!(before.vat_number || before.env) && ((before.env || 'sandbox') !== f.env || (before.vat_number ?? '') !== f.vat_number.trim());
+  !!before.vat_number && ((before.env || 'sandbox') !== f.env || (before.vat_number ?? '') !== f.vat_number.trim());
 export const zatcaBody = (f: ZatcaSettings) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]));

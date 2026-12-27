@@ -42,10 +42,15 @@ function settings(db) {
 }
 const complete = (s) => /^3\d{13}3$/.test(s.vat_number) && /^\d{10}$/.test(s.crn) && ['name', 'street', 'district', 'city'].every((k) => ARABIC.test(s[k] || '')) && !!s.building && !!s.postal_code;
 
+/** Details saved before ZATCA's form was checked (Arabic, 10 digits): enough for a till already linked to go on signing, never to link one. */
+const filled = (s) => /^3\d{13}3$/.test(s.vat_number) && ['crn', 'name', 'street', 'building', 'district', 'city', 'postal_code'].every((k) => !!s[k]);
+/** An invoice belongs to the ZATCA environment it was signed for. SQL for "the one chosen now" (?, ?): a test sale is never sent or issued again as a real one. */
+const IN_ENV = "(i.env=? OR (i.env IS NULL AND ?<>'production'))";
+
 function saveSettings(db, user, body = {}) {
   const v = {};
   for (const k of SETTING_FIELDS) v[k] = String(body[k] ?? '').trim().slice(0, 200);
-  if (!envs().includes(v.env)) throw bad('Choose the sandbox or the simulation');
+  if (!envs().includes(v.env)) throw bad('Choose the ZATCA environment from the list');
   if (!/^3\d{13}3$/.test(v.vat_number)) throw bad('The VAT number has 15 digits and starts and ends with 3');
   if (!/^\d{4}$/.test(v.building)) throw bad('The building number has 4 digits');
   if (!/^\d{5}$/.test(v.postal_code)) throw bad('The postal code has 5 digits');
@@ -56,7 +61,7 @@ function saveSettings(db, user, body = {}) {
   }
   const before = db.prepare('SELECT env, vat_number FROM pos_zatca_settings WHERE id=1').get();
   const moves = before && (before.env !== v.env || before.vat_number !== v.vat_number);
-  if (moves && before.env === 'production' && db.prepare("SELECT 1 FROM pos_invoices WHERE env='production' AND status='PENDING' LIMIT 1").get()) throw conflict('Real invoices are still waiting to be reported to ZATCA. Wait until they are sent, then change this.');
+  if (moves && before.env === 'production' && db.prepare("SELECT 1 FROM pos_invoices WHERE env='production' AND status IN ('PENDING','REJECTED','FAILED') AND replaced_by IS NULL LIMIT 1").get()) throw conflict('Some real invoices are waiting to be reported to ZATCA, or were refused and not issued again. Finish them first, then change this.');
   db.prepare(`INSERT INTO pos_zatca_settings (id, env, vat_number, crn, name, street, building, district, city, postal_code, industry, updated_by, updated_at)
       VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET env=excluded.env, vat_number=excluded.vat_number, crn=excluded.crn, name=excluded.name, street=excluded.street,
@@ -76,11 +81,11 @@ function forTill(db, t) {
   // the till's last invoice here: a till that is linked again, or whose iPad was replaced, goes on from it (the counter never restarts)
   const last = db.prepare('SELECT icv, hash FROM pos_invoices WHERE terminal_id=? ORDER BY icv DESC LIMIT 1').get(t.id);
   return {
-    env: s.env, ready: complete(s),
+    env: s.env, ready: complete(s) || (u?.status === 'READY' && filled(s)),
     seller: { vatNumber: s.vat_number, crn: s.crn, name: s.name, street: s.street, building: s.building, district: s.district, city: s.city, postalCode: s.postal_code, industry: s.industry },
     unit: { status: u?.status || 'NONE', cert: u?.status === 'READY' ? u.cert : null },
     last: last || null,
-    reissue: u?.status === 'READY' ? toReissue(db, t) : [],
+    reissue: u?.status === 'READY' ? toReissue(db, t, s.env) : [],
   };
 }
 
@@ -201,8 +206,8 @@ function draftOf(xml) {
     creditFor: pick(xml, /<cac:InvoiceDocumentReference><cbc:ID>([^<]*)</), reason: pick(xml, /<cbc:InstructionNote>([^<]*)</) };
 }
 /** The invoices the office asked this till to issue again, and the number each new one gets (A12-C, then A12-C2). */
-function toReissue(db, t) {
-  return db.prepare("SELECT uuid, kind, number, order_uuid, xml FROM pos_invoices WHERE terminal_id=? AND status='REJECTED' AND reissue_at IS NOT NULL AND replaced_by IS NULL ORDER BY icv LIMIT 10").all(t.id)
+function toReissue(db, t, env) {
+  return db.prepare(`SELECT i.uuid, i.kind, i.number, i.order_uuid, i.xml FROM pos_invoices i WHERE i.terminal_id=? AND i.status='REJECTED' AND i.reissue_at IS NOT NULL AND i.replaced_by IS NULL AND ${IN_ENV} ORDER BY i.icv LIMIT 10`).all(t.id, env, env)
     .map((r) => { const m = /^(.*)-C(\d*)$/.exec(r.number || ''); return { uuid: r.uuid, kind: r.kind === 'CREDIT' ? 'credit' : 'invoice', number: m ? `${m[1]}-C${Number(m[2] || 1) + 1}` : `${r.number}-C`, order_uuid: r.order_uuid, ...draftOf(r.xml) }; })
     // a credit note names the invoice that took the refused one's place
     .map((d) => (d.creditFor ? { ...d, creditFor: db.prepare('SELECT n.number FROM pos_invoices i JOIN pos_invoices n ON n.uuid=i.replaced_by WHERE i.terminal_id=? AND i.number=?').get(t.id, d.creditFor)?.number || d.creditFor } : d));
@@ -295,10 +300,13 @@ function noArabicName(db) {
 }
 function invoices(db, q = {}) {
   const status = String(q.status || '');
-  const rows = db.prepare(`SELECT i.id, i.number, i.kind, i.icv, i.status, i.tries, i.result, i.received_at, i.issued_at, i.reported_at, i.problem, i.reissue_at, n.number AS replaced_by_number, t.letter, b.branch_name FROM pos_invoices i
-      JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=i.branch_id LEFT JOIN pos_invoices n ON n.uuid=i.replaced_by ${status ? 'WHERE i.status=? AND i.replaced_by IS NULL' : ''} ORDER BY i.id DESC LIMIT 200`)
+  const rows = db.prepare(`SELECT i.id, i.number, i.kind, i.icv, i.status, i.tries, i.result, i.received_at, i.issued_at, i.reported_at, i.problem, i.reissue_at, i.env, n.number AS replaced_by_number, t.letter, b.branch_name, t.active AS till_active, u.status AS unit_status FROM pos_invoices i
+      JOIN pos_terminals t ON t.id=i.terminal_id JOIN branches b ON b.id=i.branch_id LEFT JOIN pos_invoices n ON n.uuid=i.replaced_by LEFT JOIN pos_zatca_units u ON u.terminal_id=i.terminal_id ${status ? 'WHERE i.status=? AND i.replaced_by IS NULL' : ''} ORDER BY i.id DESC LIMIT 200`)
     .all(...(status ? [status] : []));
-  return rows.map((r) => ({ ...r, result: r.result ? JSON.parse(r.result) : null }));
+  const env = settings(db).env;
+  // old_env: signed for another ZATCA environment, so nothing more is done with it. till_ready: its till can sign now
+  return rows.map(({ till_active, unit_status, ...r }) => ({ ...r, old_env: r.status !== 'TRAINING' && (r.env || (env === 'production' ? 'sandbox' : env)) !== env, till_ready: !!till_active && unit_status === 'READY',
+    result: r.result ? JSON.parse(r.result) : null }));
 }
 /** ZATCA's name for an invoice file: the seller's VAT number, the invoice's date and time, its number. */
 function fileName(xml, id) {
@@ -330,8 +338,14 @@ function archive(db, q = {}) {
   });
   return { name: `e-invoices_${from}_${to}${parts > 1 ? `_${part}-of-${parts}` : ''}.zip`, mime: 'application/zip', download: zip(files, { deflate: true }) };
 }
+/** An invoice signed for another ZATCA environment stays as it is: the office can only act on those of the one chosen now. */
+function onlyThisEnv(db, id) {
+  const { env } = settings(db);
+  if (db.prepare('SELECT 1 FROM pos_invoices WHERE id=?').get(Number(id)) && !db.prepare(`SELECT 1 FROM pos_invoices i WHERE i.id=? AND ${IN_ENV}`).get(Number(id), env, env)) throw conflict('This invoice was signed for another ZATCA environment');
+}
 /** Puts an invoice that was given up on back in the queue. */
 function retry(db, user, id) {
+  onlyThisEnv(db, id);
   const r = db.prepare("UPDATE pos_invoices SET status='PENDING', tries=0, next_try_at=NULL WHERE id=? AND status='FAILED'").run(Number(id));
   if (!r.changes) throw conflict('Only an invoice that was not sent can be sent again');
   audit(db, user, 'POS_ZATCA_RETRY', 'pos_invoice', Number(id), 'sent again');
@@ -339,11 +353,13 @@ function retry(db, user, id) {
 }
 /** ZATCA refused this invoice: its till issues it again (a new invoice, new number) the next time it reaches the server. */
 function reissue(db, user, id) {
+  onlyThisEnv(db, id);
   const r = db.prepare("UPDATE pos_invoices SET reissue_at=? WHERE id=? AND status='REJECTED' AND replaced_by IS NULL").run(now(), Number(id));
   if (!r.changes) throw conflict('Only an invoice ZATCA refused can be issued again');
   audit(db, user, 'POS_ZATCA_REISSUE', 'pos_invoice', Number(id), 'the till was asked to issue it again');
   return { ok: true };
 }
 
-module.exports = { ENVS, ARABIC, settings, complete, saveSettings, forTill, onboard, checks, checkInvoice, saveInvoice, reportPending, missing, certEnds, overview, invoices, invoiceXml, archive, retry, reissue,
+module.exports = {
+  IN_ENV, ENVS, ARABIC, settings, complete, saveSettings, forTill, onboard, checks, checkInvoice, saveInvoice, reportPending, missing, certEnds, overview, invoices, invoiceXml, archive, retry, reissue,
   _call: call, _messages: messages, _certOf: certOf, _hashOf: hashOf, _readXml: readXml, _draftOf: draftOf };

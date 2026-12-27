@@ -43,11 +43,11 @@ const REFUSED = { status: 400, data: { validationResults: { status: 'ERROR', err
 test('zatca: the tax details are checked, and only the office sets them', () => {
   const { db, admin } = setup();
   assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, vat_number: '123' }), /15 digits/);
-  assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, env: 'core' }), /sandbox or the simulation/);
+  assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, env: 'core' }), /environment from the list/);
   assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, building: '12' }), /4 digits/);
   assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, crn: '12' }), /10 digits/);
   assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, name: 'TEST First Taste' }), /in Arabic/);
-  assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, env: 'production' }), /sandbox or the simulation/, 'the real system is not offered');
+  assert.throws(() => PZ.saveSettings(db, admin, { ...TAX, env: 'production' }), /environment from the list/, 'the real system is not offered');
   const o = PZ.saveSettings(db, admin, TAX);
   assert.ok(o.complete);
   assert.deepEqual(o.envs, ['sandbox', 'simulation']);
@@ -250,7 +250,7 @@ test('zatca: the real system is offered only when the server is told so, and is 
     assert.deepEqual(PZ.saveSettings(db, admin, { ...TAX, env: 'production' }).envs, ['sandbox', 'simulation', 'production']);
     linkTill(db, 1, 'production');
     POS.sync(db, br, req, { invoices: [invoice(1)] });
-    assert.throws(() => PZ.saveSettings(db, admin, TAX), /still waiting/);
+    assert.throws(() => PZ.saveSettings(db, admin, TAX), /waiting to be reported/);
   } finally { delete process.env.ZATCA_LIVE; }
 });
 
@@ -259,4 +259,36 @@ test('zatca: items the tills sell with no Arabic name are listed', () => {
   const put = db.prepare("INSERT INTO lw_menu_items (menu_item_id, name_en, name_ar, prices, seen_at) VALUES (?,?,?,?, 'x')");
   put.run('1', 'TEST Burger', 'برجر', '[{"price":10}]'); put.run('2', 'TEST Fries', 'Fries', '[{"price":5}]'); put.run('3', 'TEST not sold', null, '[]');
   assert.deepEqual(PZ.overview(db).names, { count: 1, first: ['TEST Fries'] });
+});
+
+test('zatca: an invoice from another environment is left alone: a test sale never becomes a real one', () => {
+  const { db, admin, br, req } = setup();
+  PZ.saveSettings(db, admin, TAX);
+  linkTill(db);
+  POS.sync(db, br, req, { invoices: chain(2) });
+  const [a, b] = db.prepare('SELECT id FROM pos_invoices ORDER BY icv').all();
+  db.prepare("UPDATE pos_invoices SET status='REJECTED', reissue_at='x' WHERE id=?").run(a.id);
+  db.prepare("UPDATE pos_invoices SET status='REJECTED' WHERE id=?").run(b.id);
+  process.env.ZATCA_LIVE = '1';
+  try {
+    PZ.saveSettings(db, admin, { ...TAX, env: 'production' });
+    db.prepare("UPDATE pos_zatca_units SET env='production', status='READY'").run();
+    assert.equal(POS.bootstrap(db, br, req).zatca.reissue.length, 0, 'one asked for before the change is not issued after it');
+    assert.throws(() => PZ.reissue(db, admin, b.id), /another ZATCA environment/);
+    assert.deepEqual(PZ.invoices(db).map((r) => r.old_env), [true, true]);
+    assert.equal(require('../src/tillwatch').einvoices(db).stuck.length, 0, 'and it is not listed as something to do');
+    // a real one ZATCA refused has to be finished before the office leaves the real system
+    db.prepare("UPDATE pos_invoices SET env='production' WHERE id=?").run(b.id);
+    assert.throws(() => PZ.saveSettings(db, admin, TAX), /Finish them first/);
+  } finally { delete process.env.ZATCA_LIVE; }
+});
+
+test('zatca: a linked till goes on signing when the details were saved before they had to be in Arabic', () => {
+  const { db, admin, br, req } = setup();
+  PZ.saveSettings(db, admin, TAX);
+  db.prepare("UPDATE pos_zatca_settings SET name='TEST First Taste'").run();
+  assert.equal(POS.bootstrap(db, br, req).zatca.ready, false, 'a new till waits for the details');
+  linkTill(db);
+  assert.equal(POS.bootstrap(db, br, req).zatca.ready, true);
+  assert.equal(PZ.overview(db).complete, false, 'and the office is told');
 });

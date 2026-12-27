@@ -58,6 +58,7 @@ function einvoices(db, nowMs = Date.now()) {
   const since = new Date(nowMs - EINV_DAYS * DAY).toISOString(), lateBefore = new Date(nowMs - LATE_HOURS * 3600e3).toISOString();
   // the 24 hours run from the time on the invoice (older ones, kept before that was noted: from when they arrived)
   const at = 'COALESCE(i.issued_at, i.received_at)';
+  const { env } = Z.settings(db); // only those of the ZATCA environment chosen now: the ones from before a change are left as they are
   const rows = db.prepare(`SELECT i.branch_id, b.branch_name,
         sum(CASE WHEN i.received_at >= ? THEN 1 ELSE 0 END) total,
         sum(CASE WHEN i.received_at >= ? AND i.status='REPORTED' THEN 1 ELSE 0 END) reported,
@@ -66,13 +67,13 @@ function einvoices(db, nowMs = Date.now()) {
         sum(CASE WHEN i.status='PENDING' AND ${at} < ? THEN 1 ELSE 0 END) late,
         sum(CASE WHEN i.status='REJECTED' AND i.replaced_by IS NULL THEN 1 ELSE 0 END) rejected,
         sum(CASE WHEN i.status='FAILED' THEN 1 ELSE 0 END) failed
-      FROM pos_invoices i JOIN branches b ON b.id=i.branch_id WHERE i.status <> 'TRAINING' GROUP BY i.branch_id, b.branch_name ORDER BY b.branch_name`)
-    .all(since, since, since, lateBefore, lateBefore).map((r) => ({ branch_id: r.branch_id, branch_name: r.branch_name, total: Number(r.total), reported: Number(r.reported), warned: Number(r.warned),
+      FROM pos_invoices i JOIN branches b ON b.id=i.branch_id WHERE i.status <> 'TRAINING' AND ${Z.IN_ENV} GROUP BY i.branch_id, b.branch_name ORDER BY b.branch_name`)
+    .all(since, since, since, lateBefore, lateBefore, env, env).map((r) => ({ branch_id: r.branch_id, branch_name: r.branch_name, total: Number(r.total), reported: Number(r.reported), warned: Number(r.warned),
       waiting: Number(r.waiting), late: Number(r.late), rejected: Number(r.rejected), failed: Number(r.failed) }))
     .filter((r) => r.total + r.late + r.rejected + r.failed > 0);
   const stuck = db.prepare(`SELECT i.id, i.branch_id, b.branch_name, i.number, i.kind, i.status, i.tries, i.result, i.received_at, t.letter
       FROM pos_invoices i JOIN branches b ON b.id=i.branch_id JOIN pos_terminals t ON t.id=i.terminal_id
-      WHERE (i.status IN ('REJECTED','FAILED') AND i.replaced_by IS NULL) OR (i.status='PENDING' AND ${at} < ?) ORDER BY i.received_at DESC, i.id DESC LIMIT 200`).all(lateBefore)
+      WHERE ((i.status IN ('REJECTED','FAILED') AND i.replaced_by IS NULL) OR (i.status='PENDING' AND ${at} < ?)) AND ${Z.IN_ENV} ORDER BY i.received_at DESC, i.id DESC LIMIT 200`).all(lateBefore, env, env)
     .map((r) => {
       let why = null;
       try { const m = JSON.parse(r.result || 'null')?.messages; if (Array.isArray(m) && m.length) why = String(m[0]?.message ?? m[0]).slice(0, 300); } catch { /* not JSON: no reason to show */ }

@@ -55,7 +55,7 @@ test('office POS part 2: discounts and ZATCA details', () => {
 
 test('office POS part 2: what can be done with a ZATCA invoice, and a certificate about to end', () => {
   const x = (v: object) => zatcaNext({ status: 'REJECTED', ...v } as never);
-  assert.deepEqual([x({}), x({ reissue_at: 'x' }), x({ reissue_at: 'x', replaced_by_number: 'A1-C' }), x({ status: 'FAILED' }), x({ status: 'REPORTED' })], ['reissue', 'asked', 'replaced', 'retry', null]);
+  assert.deepEqual([x({}), x({ reissue_at: 'x' }), x({ reissue_at: 'x', replaced_by_number: 'A1-C' }), x({ status: 'FAILED' }), x({ status: 'REPORTED' }), x({ old_env: true }), x({ old_env: true, status: 'REPORTED' })], ['reissue', 'asked', 'replaced', 'retry', null, 'old', null]);
   const now = Date.parse('2026-12-27T00:00:00Z');
   assert.deepEqual([zatcaCertSoon('2027-01-10T00:00:00Z', now), zatcaCertSoon('2027-06-01T00:00:00Z', now), zatcaCertSoon(null, now)], [true, false, false]);
 });

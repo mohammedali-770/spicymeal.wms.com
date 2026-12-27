@@ -395,7 +395,7 @@ export function clockOffMin(serverTime: string | undefined, nowMs: number): numb
 export const invoiceLines = (o: PosOrder): InvoiceLine[] =>
   o.lines.map((l) => {
     const adds = l.addons ?? [];
-    const extra = adds.length ? ` + ${adds.map((a) => (a.name_ar && a.name_ar !== a.name ? `${a.name_ar} ${a.name}` : a.name)).join('، ')}` : '';
+    const extra = adds.length ? ` + ${adds.map((a) => zatcaName(a.name_ar, a.name)).join('، ')}` : '';
     return { name: `${zatcaName(l.name_ar, l.name_en)}${l.size ? ` (${l.size})` : ''}${extra}`.slice(0, 1000), qty: l.qty, unitPriceH: l.unit_price_h + adds.reduce((s, a) => s + a.price_h, 0) };
   });
 /** 48 when any of it was paid by card, else 10 (cash). */

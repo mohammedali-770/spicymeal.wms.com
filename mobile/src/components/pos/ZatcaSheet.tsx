@@ -25,6 +25,7 @@ export function ZatcaSheet({ till, onClose }: { till: PosTill; onClose: () => vo
   const waiting = till.outbox.invoices?.length ?? 0;
   const endsAt = status === 'READY' && till.zatca ? certEnds(till.zatca.cert) : null;
   const ending = !!endsAt && Date.parse(endsAt) - Date.now() < 60 * 86400e3; // time to link again
+  const ended = !!endsAt && Date.parse(endsAt) < Date.now();
 
   const link = async () => {
     setBusy(true); setError(null); setChecks(null);
@@ -50,7 +51,7 @@ export function ZatcaSheet({ till, onClose }: { till: PosTill; onClose: () => vo
 
       {till.zatcaError ? <Note tone="bad">{t('The last sale was saved without a tax invoice')}: {t(till.zatcaError)}</Note> : null}
       {till.clockOff ? <Note tone="warn">{t('This iPad’s clock is {n} minutes off, so its invoices carry the wrong time. Turn on Set Automatically in the iPad’s Settings, under General, Date & Time.', { n: Math.abs(till.clockOff) })}</Note> : null}
-      {ending ? <Note tone="warn">{t('Link this till again before its ZATCA certificate ends. Do it when no customer is waiting: sales made while it links get no tax invoice.')}</Note> : null}
+      {ending ? <Note tone={ended ? 'bad' : 'warn'}>{t(ended ? 'This till’s ZATCA certificate has ended. Link it again now: ZATCA does not take its invoices until then.' : 'Link this till again before its ZATCA certificate ends. Do it when no customer is waiting: sales made while it links get no tax invoice.')}</Note> : null}
       {training ? <Note tone="info">{t('A training till does not issue tax invoices')}</Note> : null}
       {!training && z && !z.ready ? <Note tone="warn">{t('The office has not filled in the company’s tax details yet (Branch POS → ZATCA)')}</Note> : null}
       {!z ? <Note tone="info">{t('Tap Send now when online, then open this again.')}</Note> : null}

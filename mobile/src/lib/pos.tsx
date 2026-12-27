@@ -379,7 +379,7 @@ export function usePosTill() {
       await posData.set('recent', list);
       setRecent(list);
       await reloadOutbox();
-    }).catch((e: Error) => setZatcaError(e?.message || 'The invoice could not be signed'));
+    }).catch(() => undefined); // tried again at the next refresh; the office sees it as waiting for the iPad
     signing.current = run;
     return run;
   }
@@ -399,6 +399,7 @@ export function usePosTill() {
       await saveZatca({ ...r.next, pending: r.invoice });
       await putInvoice(posOutbox, r.invoice);
       await saveZatca({ ...r.next, pending: null });
+      setZatcaError(null);
       return r.mark;
     }).catch((e: Error) => {
       // a sale is never lost for its invoice: it is saved without one and the till shows why
