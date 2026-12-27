@@ -8982,7 +8982,7 @@ const AR: Record<string, string> = {
   'Invoices to companies that ZATCA has not accepted': 'فواتير شركات لم تقبلها هيئة الزكاة',
   'Tax invoices of till sales to companies that ZATCA has not accepted': 'فواتير ضريبية لشركات اشترت من أجهزة البيع لم تقبلها هيئة الزكاة',
   'Tax invoice to a company': 'فاتورة ضريبية لشركة',
-  'The till sales to companies of a branch are in it. The other invoices to companies are in it only with all branches.': 'تشمل مبيعات أجهزة البيع للشركات في الفرع. أما فواتير الشركات الأخرى فلا تُضاف إلا عند اختيار جميع الفروع.',
+  'The till sales to companies of a branch are in it. The other invoices to companies are in it only with all branches.': 'تشمل مبيعات أجهزة البيع للشركات في الفرع. أما فواتير الشركات الأخرى فلا تُضاف إلا عند اختيار «كل الفروع».',
   'Tax invoice': 'فاتورة ضريبية',
 };
 
