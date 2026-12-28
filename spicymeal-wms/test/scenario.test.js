@@ -777,6 +777,7 @@ test('maintenance: requests, scoping, assignment, technician work, close', () =>
   assert.throws(() => M.finishJob(db, tech, j1.id, {}), /what was done/);
   j = M.finishJob(db, tech, j1.id, { work_note: 'Replaced starter and tube' });
   assert.equal(j.status, 'DONE');
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Work done on your request%'").get(jish.id), 'the branch that reported it hears that the work is done');
   assert.equal(j.can.close, false, 'technician cannot close');
   j = M.sendBack(db, sup, j1.id, { reason: 'Second light still off' });
   assert.equal(j.status, 'IN_PROGRESS');
@@ -3366,7 +3367,10 @@ test('notifications: every approval reaches the right people, and finance ones n
   M.updateJob(db, sup, j.id, { tech_id: tech.id });
   assert.deepEqual(to(fresh()), ['tech1']);
   M.finishJob(db, tech, j.id, { work_note: 'New starter' });
-  assert.deepEqual(to(fresh()), ['maintenance']);
+  n = fresh();
+  const reporter = db.prepare('SELECT u.email FROM maint_jobs mj JOIN users u ON u.id=mj.requested_by WHERE mj.id=?').get(j.id).email;
+  assert.deepEqual(to(n), [...new Set(['maintenance', reporter])].sort(), 'the supervisor, and the place that reported it');
+  assert.ok(n.some((x) => x.email === reporter && /^Work done on your request/.test(x.title)));
   M.sendBack(db, sup, j.id, { reason: 'Still flickering' });
   n = fresh();
   assert.deepEqual(to(n), ['tech1']);

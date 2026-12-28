@@ -117,7 +117,8 @@ test('part of a transfer arrives: the receiver types what arrived, the sender sa
   const FF = item('W0001'), PW = item('W0002');
   F.setItemCosts(db, acc, { effective_from: S.addDays(T, -5), lines: [{ item_id: FF, unit_cost: '10.00' }, { item_id: PW, unit_cost: '5.00' }] });
   stock(db, mgr, jish, FF);
-  BS.saveCount(db, jish, { date: S.addDays(T, -1), lines: [{ item_id: FF, quantity: 0 }, { item_id: PW, quantity: 8 }] });
+  // the opening count is two days back: a count dated yesterday and saved before 04:00 Riyadh would count from the minute it was saved
+  BS.saveCount(db, jish, { date: S.addDays(T, -2), lines: [{ item_id: FF, quantity: 0 }, { item_id: PW, quantity: 8 }] });
   const r = SQ.askToSend(db, jish, { to_branch_id: branch('Awjam'), lines: [{ item_id: FF, quantity: 10 }, { item_id: PW, quantity: 4 }] });
   SQ.actOnRequest(db, adm, r.id, { action: 'approve' });
   const tid = SQ.actOnRequest(db, jish, r.id, { action: 'send' }).transfer_id;

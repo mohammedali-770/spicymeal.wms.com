@@ -480,7 +480,7 @@ function cancelOrder(db, user, oid, b = {}) {
 const seesAll = (o) => o.status === 'NEW' || dayOf(o.created_at) === S.today() || (o.wanted_for || '').slice(0, 10) >= S.today();
 function branchOrders(db, user) {
   must(user, [BR], 'Only a branch has phone orders to make');
-  if (!C.keysConfigured()) return { orders: [], late_min: LATE_MIN, days: BRANCH_DAYS };
+  if (!C.keysConfigured()) return { orders: [], late_min: LATE_MIN, days: BRANCH_DAYS, reason: 'NOT_CONFIGURED' };   // the screen says why the list is empty
   const rows = db.prepare(`${ORDER} WHERE o.branch_id=? AND (o.status='NEW' OR o.created_at>=?) ORDER BY CASE o.status WHEN 'NEW' THEN 0 ELSE 1 END, CASE o.status WHEN 'NEW' THEN o.sent_at END, o.created_at DESC, o.id DESC LIMIT 300`)
     .all(user.branch_id, dayStart(S.addDays(S.today(), 1 - BRANCH_DAYS)));
   return { orders: withLines(db, rows, C.keysFromEnv(), seesAll), late_min: LATE_MIN, days: BRANCH_DAYS };

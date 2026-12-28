@@ -29,6 +29,10 @@ function offlineError(sending, cause) {
   const err = new Error(sending ? "No answer from the server, so it may not be saved. Check the internet connection and press again: it is never saved twice." : "Can't reach the server — check the internet connection and try again.");
   err.offline = true; err.cause = cause; return err;
 }
+// Vercel refuses a request body above 4.5 MB before the ERP sees it; the screens that send a whole file in one request check first.
+const UPLOAD_MAX = 4e6;
+const bodyTooBig = (body) => JSON.stringify(body === undefined ? {} : body).length > UPLOAD_MAX;
+const TOO_BIG = 'This file is too big to send in one go (4 MB at most). Export fewer days, or split the file.';
 async function api(method, path, body) {
   const sending = method !== 'GET', press = sending ? pressKey(method, path, body) : null;
   if (sending) live.sending += 1;
@@ -256,6 +260,13 @@ const GM_HIDE = new Set(['users', 'settings', 'teams', 'whatsapp', 'applications
 ROUTES.GENERAL_MANAGER = Object.fromEntries(Object.entries(ROUTES.ADMIN).filter(([k]) => !GM_HIDE.has(k) && !/\/(new|edit|import|build|add)$/.test(k) && !k.endsWith('-import')));
 NAV.GENERAL_MANAGER = NAV.ADMIN.filter(([h]) => !GM_HIDE.has(h.slice(2)));
 const isLookOnly = () => state.me?.role === 'GENERAL_MANAGER';
+/** Does this login have a screen at this address? Links to a screen it lacks are drawn as plain text (see router). */
+function hasScreen(href) {
+  if (!state.me || !href || href[0] !== '#') return true;
+  const p = href.slice(2).split('?')[0];
+  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
+  return Object.keys(table).some((pat) => new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$').test(p));
+}
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
 
 /** Where a person lands: employees open straight on the Clock in button. */
@@ -279,7 +290,7 @@ async function router(quiet) {
     const m = re.exec(path);
     if (m) { page = fn; const keys = [...pat.matchAll(/:(\w+)/g)].map((k) => k[1]); keys.forEach((k, i) => { params[k] = m[i + 1]; }); break; }
   }
-  if (!page) { location.hash = '#/panel'; return; }
+  if (!page) { if (path !== 'panel') toast('This screen is not available for your login.', true); location.hash = '#/panel'; return; }
   const seq = ++live.seq;
   const v = await changeMark();
   if (seq !== live.seq) return;

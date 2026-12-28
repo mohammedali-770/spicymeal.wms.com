@@ -518,7 +518,8 @@ the data the ERP already keeps.
 - **Take an order.** The customer, pickup or delivery, the branch, a time if it is for later, and the items with their
   sizes and add-ons from the menu. Prices include VAT. "Same again" starts from an earlier order and names anything no
   longer sold; the add-ons and notes of an order made on the till are not copied. The server works the prices out again, so a price cannot be changed on the way.
-- **The branch types it into its till.** It sees the order under **Phone Orders** at once (and by notification), then
+- **The branch types it into its till.** It sees the order under **Phone Orders** at once (and by notification); while the
+  customer keys are not set on the server the page says so instead of showing an empty list. Then
   presses "It is in the till", or "We cannot make it" with a reason. After 5 minutes without an answer the branch and
   the call centre are reminded once. A phone order is never counted as a sale: the till counts it.
 - **Send to another branch, or cancel** with a reason. If a colleague did so first, the screen says so and nothing moves twice. A branch that already typed it in is told to take it out. An order
@@ -545,7 +546,9 @@ The ERP's own stamp card, for customers who come to a branch and do not use the 
 - **At the branch.** Scan the card or type the number, then type the number on the receipt: one receipt gives one stamp, at most so
   many a day. A full card becomes a reward, which the branch gives once. A mistake can be taken back for 10 minutes. A lost card is
   replaced: the old page and its code stop working. A card that was opened without a cashier, found by its number before that number is
-  confirmed, carries a warning: the cashier asks to see it, because anyone can open a card with any number.
+  confirmed, carries a warning: the cashier asks to see it, because anyone can open a card with any number. A number that already
+  has a card gets a quiet "done" page from the public form, never "this number already has a card", so an outsider cannot use the
+  form to find out whether a number is a customer; the cashier opens the card for its real owner.
 - **Stamps from the till.** Once a stamped receipt has shown that the number really is the card holder's, later till orders with that
   number give their stamp by themselves (marketing can switch this off). An order refunded later takes its stamp back.
 - **Checked against the till.** Every hour the receipt numbers typed at the branches are compared with the till's orders the ERP
@@ -863,7 +866,8 @@ Marketing → Menu Screens.
   supervisor can add more on the job until it is closed, for example of the finished repair. Everyone who can open the
   job sees them; the person who added one, or the supervisor, can remove it, and the job's history keeps a line of it.
 - **Jobs.** The supervisor assigns a technician or an outside contractor, sets a priority and due date, and
-  closes the job after checking the work. Technicians see only their own jobs.
+  closes the job after checking the work. Technicians see only their own jobs. The place that reported the problem is told
+  when the technician marks the work done ("the supervisor checks the work and closes the request") and again when it is closed.
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
   automatically before each due date. A schedule of a retired vehicle or piece of equipment makes no jobs.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
@@ -1608,6 +1612,12 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## On every screen
 
+- **A link to a screen you do not have.** A tile, a journal line or a bell link that points at a screen another role has is drawn
+  as plain text, and an address typed or followed to such a screen says "This screen is not available for your login" and opens
+  the home page, instead of jumping there without a word.
+- **Big files.** On the hosted site a request can carry at most 4 MB. The screens that send a whole file in one go (Till Sales
+  import, delivery-driver file) check first and say so, instead of a hosting error page.
+
 - **Tables.** Sort by one column or several, find text, show or hide columns, tick rows, add up numbers and
   export to Excel. On a phone each row becomes a small card.
 - **Open an item beside its list.** On a wide screen an order or invoice opens next to the list, with arrows to
@@ -1635,6 +1645,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   wrong in the last 7 days: failed jobs, requests the server could not finish and screens that stopped, on the website
   and in the phone app. Administrators are told in the bell, once a day for each problem. No names, numbers or e-mails
   are kept in the list. `/api/health` answers yes or no for an outside uptime monitor (`src/problems.js`).
+  The every-minute job shares one deadline (50 seconds on Vercel, `MINUTE_BUDGET_MS`): reminders, the call centre, the alerts,
+  WhatsApp and LazyWait go first, a job that finds no time left waits for the next minute, and the run's end is written down
+  whatever happened. A LazyWait sync, delivery-driver collection or wallet update that fails shows here too.
 - **Faster opening.** A browser that already has the current website files is not sent them again.
 - **A lost connection never saves twice.** When a save gets no answer, the website and the phone app say so, and pressing
   again sends the same save. If the first one did go through, the ERP answers that it was already saved. If the first

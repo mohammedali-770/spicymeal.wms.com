@@ -54,7 +54,7 @@ function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
 // ───────────────────────── home ─────────────────────────
 async function FinanceHome(main) {
   const h = await GET('/api/finance/home');
-  const tile = (v, l, href, hot) => `<a class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>`;
+  const tile = (v, l, href, hot) => (hasScreen(href) ? `<a class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>` : `<div class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`);
   const cfo = isCfo();
   main.innerHTML = head(cfo ? 'CFO' : 'Accounts', `${monthName(h.month)} · today ${fmtDate(h.today)}`,
     cfo ? '<a class="btn primary" href="#/requests?status=SUBMITTED">Review payment requests</a>' : '<a class="btn primary" href="#/requests/new">New payment request</a>') + `<div class="stack">
