@@ -40,13 +40,12 @@ Each person has their own login and sees only the applications and screens their
   Orders & Delivery, Inventory, Purchasing, Production, Finance & Accounting, Payments, Maintenance, Reports,
   Staff Scheduling and Administration.
 - **No side menu.** Inside an application its screens are a row of tabs under the top bar. The same layout is
-  used on a computer, a tablet and a phone.
-- **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
-  Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
-  outline. On a phone the page head drops its subtitle so the list starts higher.
   used on a computer, a tablet and a phone. Payments, which has many screens, shows them as two named rows
   (Payments; Bank & budgets) on a computer or tablet so every screen is one click away; on a phone it keeps one
   row with a section menu, like Finance.
+- **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
+  Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
+  outline. On a phone the page head drops its subtitle so the list starts higher.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
 - **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number

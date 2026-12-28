@@ -255,11 +255,7 @@ for (const [b, off] of [['Jish', -3], ['Jish', 0], ['Awjam', -1], ['Dhahiyah', 0
 BS.addWaste(db, branchUser('Jish'), { date: today, item_id: byCode.W0001, quantity: 2, reason: 'SPILLED' });
 BS.addWaste(db, branchUser('Awjam'), { date: dayOffset(-1), item_id: byCode.W0003, quantity: 1, reason: 'EXPIRED' });
 // a transfer between branches is sent by the office (branchstock.internal.sendTransfer); the receiving branch confirms it
-<<<<<<< HEAD
-const trId = BS.internal.sendTransfer(db, mgr, { from: bid('Jish'), to: bid('Awjam'), note: 'Demo transfer', lines: BS.internal.pickLines(db, [{ item_id: byCode.W0001, quantity: 3 }]) });
-=======
 const trId = BS.internal.sendTransfer(db, mgr, { from: bid('Jish'), to: bid('Awjam'), note: t('Demo transfer', 'تحويل تجريبي'), lines: BS.internal.pickLines(db, [{ item_id: byCode.W0001, quantity: 3 }]) });
->>>>>>> claude/project-thread-dot2uo-demo-arabic
 BS.decideTransfer(db, branchUser('Awjam'), trId, { action: 'receive' });
 BS.internal.sendTransfer(db, mgr, { from: bid('Safwa'), to: bid('Qurtuba'), lines: BS.internal.pickLines(db, [{ item_id: byCode.W0014, quantity: 2 }]) });
 // ───── Factory recipes ─────
