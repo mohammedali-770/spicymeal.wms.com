@@ -46,6 +46,10 @@ Each person has their own login and sees only the applications and screens their
 - **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
   Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
   outline. On a phone the page head drops its subtitle so the list starts higher.
+- **The packaging words in the background (Dec 2026).** The words printed on the boxes (Spicy, Fresh, Crispy,
+  Delicious, Chicken, Meal) lie faintly under every page in deep red, in white under the dark top bar, on the red
+  sign-in screen and on the greeting card of the Home page, as they do on the packaging. They are a texture only:
+  a few per cent of opacity, so tables and numbers read as before. Not printed.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
 - **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number
