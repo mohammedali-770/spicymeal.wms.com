@@ -46,6 +46,19 @@ test('bank: a line already booked to an account cannot also be matched to a due 
   assert.equal(bal(`BANK:${bank}`), -100000);
 });
 
+test('bank: a month cannot close while a money-in line is in nobody\'s books (audit MO-2)', () => {
+  const { db, acc, cfo, bank, line } = bankSetup();
+  const inLine = line('999', 'TEST transfer in from a customer', day(6), 'CREDIT');
+  let r = BK.reconciliation(db, cfo, { account_id: bank, month: M });
+  assert.deepEqual([r.figures.open_count, r.figures.open_in_count, r.figures.open_in_h, r.can_close], [0, 1, 99900, false]);
+  assert.equal(r.open_in[0].id, inLine);
+  assert.throws(() => BK.closeMonth(db, cfo, { account_id: bank, month: M }), /1 money-in line\(s\) of this month are not in the books yet/);
+  GL.bookLine(db, acc, inLine, { kind: 'ACCOUNT', account_id: GL.accountFor(db, 'CASH_TRANSIT') });
+  r = BK.reconciliation(db, cfo, { account_id: bank, month: M });
+  assert.deepEqual([r.figures.open_in_count, r.can_close], [0, true]);
+  BK.closeMonth(db, cfo, { account_id: bank, month: M });
+});
+
 test('bank: a line booked in Bank Lines to Book is finished, so the month can be closed', () => {
   const { db, acc, cfo, bank, line } = bankSetup();
   const fee = line('25', 'TEST bank charges');

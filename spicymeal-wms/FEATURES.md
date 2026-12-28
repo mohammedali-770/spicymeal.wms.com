@@ -804,7 +804,8 @@ Marketing → Menu Screens.
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
-  - When every line of a month is matched or set aside, the CFO closes the month.
+  - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
+    matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
