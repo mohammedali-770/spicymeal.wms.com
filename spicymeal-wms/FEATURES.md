@@ -49,7 +49,7 @@ Each person has their own login and sees only the applications and screens their
 - **The packaging words in the background (Dec 2026).** The words printed on the boxes (Spicy, Fresh, Crispy,
   Delicious, Chicken, Meal) lie faintly under every page in deep red, in white under the dark top bar, on the red
   sign-in screen and on the greeting card of the Home page, as they do on the packaging. They are a texture only:
-  a few per cent of opacity, so tables and numbers read as before. Not printed.
+  one to three per cent of opacity, so tables and numbers read as before. Not printed.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
 - **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number
