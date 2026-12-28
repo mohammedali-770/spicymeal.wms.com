@@ -297,8 +297,12 @@ test('loyalty cards: the customer opens a card, sees it and deletes it, without 
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.match(html, /0 of 3 stamps/); assert.match(html, /&lt;b&gt;TEST/); assert.equal(html.includes('551234560'), false);
     assert.equal(/Wallet/.test(html), false, 'no wallet buttons without their keys');
+    // the same number again: a quiet "done" page, never "this number already has a card" (an outsider cannot test numbers here)
+    const again = await s.post('/card?l=en', { phone: PHONE, name: 'TEST' });
+    assert.equal(again.status, 200);
+    const twice = await again.text();
+    assert.match(twice, /Done\. Your card is kept under this number/); assert.equal(/already has a card/.test(twice), false); assert.equal(twice.includes('/card/'), false);
     assert.equal((await s.get(`${at.split('?')[0]}/apple`)).headers.get('content-type'), 'text/html; charset=utf-8');
-    assert.equal((await s.post('/card?l=en', { phone: PHONE })).status, 400);
     assert.match(await (await s.get(`${at}&ask=1`)).text(), /Delete your card\?/);
     const gone = await s.post(at, { do: 'delete' });
     assert.match(await (await s.get(gone.headers.get('location'))).text(), /Your card was deleted/);
