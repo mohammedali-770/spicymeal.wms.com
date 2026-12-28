@@ -280,7 +280,7 @@ fieldset.kinds legend, .sc-fs legend { padding: 0 6px; color: var(--ink-2); font
 .note.warn { border-inline-start-color: var(--warn); background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 75%, var(--ink)); }
 .note.bad { border-inline-start-color: var(--bad); background: var(--bad-soft); color: color-mix(in srgb, var(--bad) 75%, var(--ink)); }
 .note.ok { border-inline-start-color: var(--ok); background: var(--ok-soft); color: color-mix(in srgb, var(--ok) 72%, var(--ink)); }
-.note a { color: inherit; font-weight: 600; }
+.note a:not(.btn) { color: inherit; font-weight: 600; }
 /* payroll: the month's steps, the next thing to do, and what the system found */
 .paysteps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; list-style: none; margin: 0 0 14px; padding: 0; }
 .paysteps li { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 3px solid var(--line); color: var(--ink-3); }

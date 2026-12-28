@@ -1309,7 +1309,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
     ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
-    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself. Otherwise make it in the e-invoicing system and keep its number on the invoice.","عند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا. وإلا فأصدرها من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة."],
     ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
   ],
 });
@@ -1449,13 +1449,16 @@ H("till-watch", "CFO ADMIN", {
   title: ["Tills & Licences","أجهزة البيع والتراخيص"],
   what: ["A daily look at the tills, the e-invoices they send to ZATCA, and the licences. It lists what needs attention and tells you once about each new thing.","نظرة يومية على أجهزة البيع والفواتير الإلكترونية التي ترسلها إلى هيئة الزكاة والتراخيص. تعرض ما يحتاج انتباهًا وتُشعرك مرة واحدة بكل أمر جديد."],
   steps: [
-    ["**To look at** lists what is wrong now: a till that sold lately and has stopped reaching the ERP, a branch where every till has, e-invoices ZATCA did not accept or that waited more than 24 hours, a licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: جهاز بيع كان يبيع ثم توقف عن الاتصال بالنظام، فرع توقفت كل أجهزته، فواتير إلكترونية لم تقبلها هيئة الزكاة أو تنتظر منذ أكثر من 24 ساعة، ترخيص يوشك أن ينتهي. يختفي السطر تلقائيًا بعد معالجته."],
+    ["**To look at** lists what is wrong now: a till that sold lately and has stopped reaching the ERP, a branch where every till has, e-invoices ZATCA did not accept or that waited more than 24 hours, sales with no e-invoice, a certificate or licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: جهاز بيع كان يبيع ثم توقف عن الاتصال بالنظام، فرع توقفت كل أجهزته، فواتير إلكترونية لم تقبلها هيئة الزكاة أو تنتظر منذ أكثر من 24 ساعة، مبيعات بلا فاتورة إلكترونية، شهادة أو ترخيص يوشك أن ينتهي. يختفي السطر تلقائيًا بعد معالجته."],
     ["**Tills** shows every till by branch with the last time it reached the ERP, its last sale and whether it is linked to ZATCA.","يعرض تبويب **أجهزة البيع** كل جهاز حسب الفرع مع آخر اتصال له بالنظام وآخر عملية بيع وهل هو مربوط بهيئة الزكاة."],
     ["**E-invoices** shows, branch by branch, how many invoices the tills sent to ZATCA in the last seven days, and lists the ones that need somebody with ZATCA’s answer.","يعرض تبويب **الفواتير الإلكترونية** لكل فرع عدد الفواتير التي أرسلتها أجهزة البيع إلى هيئة الزكاة في آخر سبعة أيام، ويسرد الفواتير التي تحتاج متابعة مع ردّ هيئة الزكاة."],
     ["**Licences**: the administrator presses **Add a licence** and types the name of the licence or subscription and the day it expires. The ERP warns 30 days before and again 7 days before.","**التراخيص**: يضغط مدير النظام **إضافة ترخيص** ويكتب اسم الترخيص أو الاشتراك وتاريخ انتهائه. وينبّه النظام قبل 30 يومًا ثم قبل 7 أيام.","#tw-add"]
   ],
   tips: [
-    ["To send an e-invoice again, open **Branch POS**, then the **ZATCA** tab, and press **Send again** on the invoice.","لإعادة إرسال فاتورة إلكترونية، افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **إرسال مرة أخرى** على الفاتورة."],
+    ["An e-invoice that was not sent: open **Branch POS**, then the **ZATCA** tab, and press **Send again** on it.","فاتورة إلكترونية لم تُرسل: افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **إرسال مرة أخرى** عليها."],
+    ["An e-invoice ZATCA refused cannot be repaired. Correct what ZATCA says there, for example the company’s tax details, then press **Issue again**: the till makes a new invoice for the same sale.","الفاتورة الإلكترونية التي رفضتها هيئة الزكاة لا يمكن إصلاحها. صحّح هناك ما ذكرته الهيئة، مثل البيانات الضريبية للشركة، ثم اضغط **إصدار من جديد**: يُصدر جهاز البيع فاتورة جديدة لعملية البيع نفسها."],
+    ["A sale to a company that ZATCA did not accept: open **Branch POS**, then the **ZATCA** tab, find it under **Tax invoices to companies from the tills** and press **Correct the details**, or **Send again** for a credit note. It goes to ZATCA again, and the cashier can then print it at the till.","بيع لشركة لم تقبل هيئة الزكاة فاتورته: افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** وابحث عنه في **الفواتير الضريبية للشركات من أجهزة البيع** واضغط **تصحيح البيانات**، أو **إرسال مرة أخرى** للإشعار الدائن. تُرسل من جديد ثم يمكن طباعتها من جهاز البيع."],
+    ["When a till’s ZATCA certificate is about to end, link the till again on the iPad with a new code from the Fatoora portal.","عندما توشك شهادة هيئة الزكاة لجهاز البيع أن تنتهي، اربط الجهاز من جديد على الآيباد برمز جديد من بوابة فاتورة."],
     ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
   ],
 });

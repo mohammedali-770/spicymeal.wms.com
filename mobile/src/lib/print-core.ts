@@ -3,6 +3,7 @@
 // the printer is off, out of paper or not set, and is tried again). Pure logic with the storage passed in, so
 // it can be tested without an iPad or a printer (npm test). The printing itself is in printer.ts.
 import type { OrderType, PosOrder, PosRefundKept } from './pos-core';
+import type { TaxDoc } from './tax-core';
 
 // the same as pos-core's sar (kept here so the tests can load this file on its own)
 const sar = (h: number) => (h / 100).toFixed(2);
@@ -21,7 +22,7 @@ export const defaultPrintSettings = (): PrintSettings => ({ receipt: null, kitch
 // ── what is printed ──
 // Arabic does not print as text on Epson TM printers, so each slip is drawn on the iPad (PrintViews.tsx) and sent
 // as a picture. These are the words and numbers on it, in both languages.
-export interface SlipContext { branchName: string; tillLetter: string; tillName: string; training: boolean; cashierName: string | null; seller?: { name: string; vatNumber: string; env: string } | null }
+export interface SlipContext { branchName: string; tillLetter: string; tillName: string; training: boolean; cashierName: string | null; seller?: { name: string; vatNumber: string; address: string; env: string } | null }
 export interface SlipLine { qty: number; nameEn: string; nameAr: string | null; size: string | null; amount: string | null; addons?: { en: string; ar: string | null }[] }
 export interface Slip {
   kind: 'receipt' | 'kitchen';
@@ -38,8 +39,10 @@ export interface Slip {
   voided: boolean; training: boolean; reprint: boolean;
   // a ZATCA simplified tax invoice (or the credit note of a voided sale); null: a test receipt, not a tax invoice.
   // The printer prints the QR itself, under the picture.
-  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; qr: string; test: boolean; creditFor?: string } | null;
+  tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; sellerAddress: string; qr: string; test: boolean; creditFor?: string } | null;
   refund?: { of: string; reason: string } | null; // a refund slip: the receipt it gives money back for, and why
+  company?: boolean; // a sale to a company: this receipt is not its tax invoice, which the ERP makes and the till prints apart
+  full?: TaxDoc | null; // the full tax invoice itself (or its credit note), with everything printed on it
   ctx: SlipContext;
 }
 
@@ -62,10 +65,14 @@ function payLabel(p: PosOrder['payments'][number]) {
 // the add-ons printed under their item (the kitchen needs them most); the price is in the line's amount
 const slipAddons = (l: PosOrder['lines'][number]) => (l.addons ?? []).map((a) => ({ en: a.name || a.name_ar || '', ar: a.name_ar ?? null }));
 
+/** The seller's address on a tax invoice, one line. */
+export const sellerAddress = (s: { street: string; building: string; district: string; city: string; postalCode: string }) =>
+  `${s.building} ${s.street}، ${s.district}، ${s.city} ${s.postalCode}`;
+
 /** The customer's receipt for an order. changeH is the change given (only known at the moment of the sale). */
 export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: number | null; reprint?: boolean } = {}): Slip {
   const mark = o.status === 'VOIDED' && o.zatca_credit ? o.zatca_credit : o.zatca;
-  const tax = mark && ctx.seller ? { doc: mark === o.zatca_credit ? 'credit' as const : 'invoice' as const, number: mark.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, qr: mark.qr, test: ctx.seller.env !== 'production' } : null;
+  const tax = mark && ctx.seller ? { doc: mark === o.zatca_credit ? 'credit' as const : 'invoice' as const, number: mark.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, sellerAddress: ctx.seller.address, qr: mark.qr, test: ctx.seller.env !== 'production' } : null;
   return {
     kind: 'receipt', receiptNo: `${ctx.tillLetter}${o.seq}`, barcode: o.uuid, when: riyadhTime(o.created_at), orderType: o.order_type,
     lines: o.lines.map((l) => ({ qty: l.qty, nameEn: l.name_en, nameAr: l.name_ar, size: l.size, amount: sar(l.total_h), addons: slipAddons(l) })),
@@ -75,14 +82,14 @@ export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: num
     payments: o.payments.map((p) => ({ label: payLabel(p), amount: sar(p.amount_h) })),
     change: opts.changeH ? sar(opts.changeH) : null,
     note: o.note, customer: [o.customer_name, o.customer_phone].filter(Boolean).join(' · ') || null,
-    voided: o.status === 'VOIDED', training: ctx.training || !!o.training, reprint: !!opts.reprint, ctx,
+    voided: o.status === 'VOIDED', training: ctx.training || !!o.training, reprint: !!opts.reprint, company: !!o.buyer && !o.training, ctx,
   };
 }
 
 /** The slip of a refund: what was given back, the money and how, and its credit note when the till signs. */
 export function refundSlip(o: PosOrder, r: PosRefundKept, ctx: SlipContext, opts: { reprint?: boolean } = {}): Slip {
   const base = receiptSlip(o, ctx, opts);
-  const tax = r.zatca && ctx.seller ? { doc: 'credit' as const, number: r.zatca.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, qr: r.zatca.qr,
+  const tax = r.zatca && ctx.seller ? { doc: 'credit' as const, number: r.zatca.number, vatNumber: ctx.seller.vatNumber, sellerName: ctx.seller.name, sellerAddress: ctx.seller.address, qr: r.zatca.qr,
     test: ctx.seller.env !== 'production', creditFor: o.zatca?.number ?? base.receiptNo } : null;
   return {
     ...base, when: riyadhTime(r.created_at), tax, refund: { of: base.receiptNo, reason: r.reason },
@@ -91,6 +98,11 @@ export function refundSlip(o: PosOrder, r: PosRefundKept, ctx: SlipContext, opts
     total: sar(r.amount_h), vat: sar(r.zatca ? r.zatca.vat_h : r.vat_h),
     payments: r.payments.map((p) => ({ label: p.method === 'CASH' ? 'Cash back · نقدًا' : p.method === 'CARD' ? 'Back to card · إلى البطاقة' : 'Other · أخرى', amount: sar(p.amount_h) })),
   };
+}
+
+/** The full tax invoice of a sale to a company (or its credit note), as ZATCA accepted it. */
+export function fullInvoiceSlip(o: PosOrder, d: TaxDoc, ctx: SlipContext): Slip {
+  return { ...receiptSlip(o, ctx), when: riyadhTime(d.issued_at), lines: [], total: null, vat: null, subtotal: null, discount: null, payments: [], note: null, customer: null, voided: false, tax: null, company: false, full: d };
 }
 
 /** The kitchen's ticket: what to cook, big, with no prices. */

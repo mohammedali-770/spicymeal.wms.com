@@ -1,5 +1,5 @@
 // Sales Intelligence: one branch's orders on one business day (the website's orders drawer), with the payments and the
-// user who rang them up (CFO and administrator only). A driver filter shows only that driver's orders, exactly as typed;
+// user who rang them up (CFO, administrator and accountants). A driver filter shows only that driver's orders, exactly as typed;
 // free=1 shows only the paid orders with a total of zero.
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';

@@ -7,7 +7,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { os } from '@/components/OrdersUi';
 import { Button, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
-import { accLabel, amt, canBook, FA_CAT, FA_FUND, FA_LOC, type Acc, type Customer, type FaAsset, type Options } from '@/lib/books-core';
+import { accLabel, CUST_ID, CUST_NOTE, amt, canBook, FA_CAT, FA_FUND, FA_LOC, type Acc, type Customer, type FaAsset, type Options } from '@/lib/books-core';
 import { sarIn } from '@/lib/buy-core';
 import type { SheetSpec } from '@/components/FormSheet';
 import { shareText } from '@/lib/share-html';
@@ -29,7 +29,7 @@ export function LedgerNav({ except }: { except: string }) {
     ['/books/bank-book', 'Bank Lines to Book', 'checkmark-done-outline'], ['/books/check', 'Books Check', 'shield-checkmark-outline'], ['/books/petty', 'Petty Cash', 'wallet-outline'], ['/books/customers', 'Customers', 'business-outline'], ['/books/fixed-assets', 'Fixed Assets', 'car-outline']];
   const { user } = useSession();
   if (canBook(user?.role)) all.push(['/books/periods', 'Month-End', 'lock-closed-outline']);
-  all.push(['/books/lazywait', user?.role === 'ACCOUNTANT' ? 'Till Closings (LazyWait)' : 'Till Sales (LazyWait)', 'receipt-outline']);
+  all.push(['/books/lazywait', 'Till Sales (LazyWait)', 'receipt-outline']);
   return <View style={[os.row, { flexWrap: 'wrap' }]}>{all.filter(([h]) => h !== except).map(([h, l, i]) => <Button key={h} small kind="plain" icon={i} label={t(l)} onPress={() => router.push(h as never)} />)}</View>;
 }
 
@@ -131,11 +131,15 @@ export function faSheet(t: (p: string) => string, lang: string, o: Options, main
 // a customer, new or changed (accounts)
 export function custSheet(t: (p: string) => string, c: Customer | null): SheetSpec {
   return {
-    title: t(c ? 'Change customer' : 'New customer'), ok: t('Save'), done: 'Customer saved',
-    fields: [{ name: 'name', label: t('Name'), value: c?.name, required: true }, { name: 'vat_number', label: t('VAT number (15 digits)'), value: c?.vat_number ?? '' }, { name: 'cr_number', label: t('CR number'), value: c?.cr_number ?? '' },
+    title: t(c ? 'Change customer' : 'New customer'), ok: t('Save'), done: 'Customer saved', intro: t(CUST_NOTE),
+    fields: [{ name: 'name', label: t('Name'), value: c?.name, required: true }, { name: 'name_ar', label: t('Name in Arabic'), value: c?.name_ar ?? '', max: 120 },
+      { name: 'vat_number', label: t('VAT number (15 digits)'), value: c?.vat_number ?? '' }, { name: 'cr_number', label: t('CR number'), value: c?.cr_number ?? '' },
+      { name: 'id_type', label: t('Another ID, if there is no VAT number'), kind: 'choose', value: c?.id_type ?? '', options: CUST_ID.map(([value, label]) => ({ value, label: t(label) })) }, { name: 'id_no', label: t('ID number'), value: c?.id_no ?? '', max: 20 },
       { name: 'contact_name', label: t('Contact person'), value: c?.contact_name ?? '' }, { name: 'phone', label: t('Phone'), value: c?.phone ?? '' }, { name: 'email', label: t('Email'), value: c?.email ?? '' },
       { name: 'credit_days', label: t('Days to pay'), kind: 'number', value: c?.credit_days != null ? String(c.credit_days) : '' }, { name: 'credit_limit', label: t('Credit limit (SAR)'), kind: 'decimal', value: c?.credit_limit_h != null ? sarIn(c.credit_limit_h) : '' },
-      { name: 'address', label: t('Address'), kind: 'long', value: c?.address ?? '' },
+      { name: 'street', label: t('Street'), value: c?.street ?? '', max: 120 }, { name: 'building', label: t('Building number (4 digits)'), kind: 'number', value: c?.building ?? '', max: 4 }, { name: 'district', label: t('District'), value: c?.district ?? '', max: 80 },
+      { name: 'city', label: t('City'), value: c?.city ?? '', max: 80 }, { name: 'postal_code', label: t('Postal code (5 digits)'), kind: 'number', value: c?.postal_code ?? '', max: 5 },
+      { name: 'address', label: t('Other address details'), kind: 'long', value: c?.address ?? '' },
       ...(c ? [{ name: 'active', label: t('Active'), kind: 'choose' as const, value: c.active ? '1' : '0', options: [{ value: '1', label: t('Yes') }, { value: '0', label: t('No') }] }] : [])],
     save: async (v) => { await api(c ? 'PUT' : 'POST', c ? `/api/ar/customers/${c.id}` : '/api/ar/customers', { ...v, active: v.active === undefined ? undefined : v.active === '1' }); },
   };

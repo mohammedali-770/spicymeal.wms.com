@@ -118,9 +118,9 @@ async function CompanyLead(main, { id }) {
     unaccept: () => formModal({ title: 'Take back the answer?', ok: 'Take back the answer', note: '<div class="note">The quote is with the company again, and you can make a new one. Accounts are told.</div>', fields: cbNextFields(), save: async (v) => { await api('POST', `${url}/quotes/${q.id}/unaccept`, v); done('Answer taken back'); } }),
     customer: () => formModal({ title: 'Which customer is this company?', fields: [{ name: 'customer_id', label: 'Customer', required: true, value: d.customer_id || d.customers.find((c) => c.name.toLowerCase() === d.company.toLowerCase())?.id || '', options: [['', tr('Choose…')], ...d.customers.map((c) => [String(c.id), c.name])] }],
       save: async (v) => { await api('POST', `${url}/customer`, v); done('Customer saved'); } }),
-    newcustomer: () => formModal({ title: 'New customer', fields: custFields().map((f) => ({ ...f, value: { name: d.company, contact_name: d.contact_name, phone: d.phone, email: d.email }[f.name] || f.value })), save: async (v) => { await api('POST', `${url}/customer`, v); done('Customer saved'); } }),
-    invoice: () => formModal({ title: 'Issue invoice', ok: 'Issue invoice', note: '<div class="note">The lines and prices of the quote go on the invoice. No warehouse stock moves. Make the official e-invoice in the e-invoicing system and keep its number here.</div>',
-      fields: [{ name: 'date', label: 'Invoice date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'due_date', label: 'Due date (empty: from the customer\'s days to pay)', type: 'date' }, { name: 'einvoice_no', label: 'E-invoice number' }, { name: 'notes', label: 'Notes', value: `Quote ${q.number}`, full: true }],
+    newcustomer: () => formModal({ title: 'New customer', note: CUST_NOTE, fields: custFields().map((f) => ({ ...f, value: { name: d.company, contact_name: d.contact_name, phone: d.phone, email: d.email }[f.name] || f.value })), save: async (v) => { await api('POST', `${url}/customer`, v); done('Customer saved'); } }),
+    invoice: () => formModal({ title: 'Issue invoice', ok: 'Issue invoice', note: `<div class="note"><span>The lines and prices of the quote go on the invoice. No warehouse stock moves.</span> <span>${d.zatca === 'real' ? CI_REAL : CI_TYPED}</span></div>`,
+      fields: [{ name: 'date', label: 'Invoice date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'due_date', label: 'Due date (empty: from the customer\'s days to pay)', type: 'date' }, ...(d.zatca === 'real' ? [] : [{ name: 'einvoice_no', label: 'E-invoice number' }]), { name: 'notes', label: 'Notes', value: `Quote ${q.number}`, full: true }],
       save: async (v) => { const r = await api('POST', `${url}/quotes/${q.id}/invoice`, v); toast('Invoice issued'); location.hash = `#/cust-invoices/${r.invoice_id}`; } }),
     sale: async (btn) => { if (await modal({ title: 'Record this order as a sale?', ok: 'Record sale', body: '<p>The items and prices come from the quote. The stock goes down when accounts issue the invoice.</p>' })) busy(btn, async () => { const r = await api('POST', `${url}/quotes/${q.id}/sale`, {}); toast('Sale recorded. Accounts will issue the invoice.'); location.hash = `#/direct-sales/${r.sale_id}`; }); },
   };
@@ -181,7 +181,7 @@ async function CompanyQuote(main, { id }, query) {
       if (key) keys.add(key);
       const a = n * price;
       $('.am', row).textContent = sar(a);
-      sub += a; vat += Math.round((a * o.vat_rate_bp) / 10000);
+      sub += a; vat = Math.round((sub * o.vat_rate_bp) / 10000);
       if (price !== (it ? it.price_h : null)) special = true;
       lines.push({ quantity: n, unit_price: pv || null, ...(kind === 'GOODS' ? { item_id: it.id } : it ? { menu_item_id: it.menu_item_id, size_key: it.size_key } : { name: typed }) });
     }

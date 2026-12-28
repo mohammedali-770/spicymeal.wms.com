@@ -23,11 +23,11 @@ const srcTag = (code, name) => `<span class="src src-${esc(code || '')}">${esc(s
 const ROLE_LABEL = { BRANCH: 'Branch', WAREHOUSE_MANAGER: 'Warehouse Manager', ACCOUNTANT: 'Accountant', DRIVER: 'Driver', CFO: 'CFO', MAINT_SUPERVISOR: 'Maintenance Supervisor', TECHNICIAN: 'Technician', CASH_COLLECTOR: 'Cash Collector', MARKETING: 'Marketing', GR_OFFICER: 'GR Officer', ADMIN: 'Administrator', HR_MANAGER: 'HR Manager', EMPLOYEE: 'Employee', SCREEN: 'Menu screen', CALL_CENTER: 'Call Centre', GENERAL_MANAGER: 'General Manager' };
 
 function offlineError(sending, cause) {
-  const err = new Error(sending ? "Can't reach the server — check the internet connection and try again. Nothing was saved." : "Can't reach the server — check the internet connection and try again.");
+  const err = new Error(sending ? "No answer from the server, so it may not be saved. Check the internet connection and press again: it is never saved twice." : "Can't reach the server — check the internet connection and try again.");
   err.offline = true; err.cause = cause; return err;
 }
 async function api(method, path, body) {
-  const sending = method !== 'GET';
+  const sending = method !== 'GET', press = sending ? pressKey(method, path, body) : null;
   if (sending) live.sending += 1;
   let res;
   try {
@@ -35,16 +35,18 @@ async function api(method, path, body) {
       method, credentials: 'same-origin',
       // the server refuses anything that changes data unless it is sent as JSON (other websites cannot do that),
       // so a request with nothing to say still sends an empty object
-      headers: sending ? { 'Content-Type': 'application/json' } : {},
+      headers: sending ? { 'Content-Type': 'application/json', 'X-Request-Key': press.key } : {},
       body: sending ? JSON.stringify(body === undefined ? {} : body) : undefined,
+      signal: AbortSignal.timeout?.(sending ? 180e3 : 70e3), // the server stops at 60 seconds; a big photo needs time to go up
     });
   } catch (x) {
     // no answer at all: the connection or the server is down (not a refusal by the server)
-    throw offlineError(sending, x);
+    throw offlineError(sending && path !== '/api/login', x);
   } finally { if (sending) live.sending -= 1; }
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
-  if ([502, 503, 504].includes(res.status) && !data?.error) throw offlineError(sending); // the server behind the web address is not running
+  if ([502, 503, 504].includes(res.status) && !data?.error) throw offlineError(sending && path !== '/api/login'); // the server behind the web address is not running
+  if (sending && (res.status < 500 || data?.error)) press.answered(data?.repeat);
   if (res.status === 401 && path !== '/api/login') { state.me = null; renderLogin(); throw new Error('Please sign in'); }
   if (!res.ok) { const err = new Error(data?.error || `Request failed (${res.status})`); err.data = data; throw err; }
   return data;
@@ -76,7 +78,7 @@ async function busy(btn, fn) {
   const lit = btn?.classList?.contains('btn') ? btn : null; // a button also shows the band of light; a list or a tick box is only locked
   if (btn) btn.disabled = true;
   lit?.classList.add('is-busy');
-  try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; lit?.classList.remove('is-busy'); }
+  try { return await fn(); } catch (e) { reportProblem(e); toast(e.message, true); } finally { if (btn) btn.disabled = false; lit?.classList.remove('is-busy'); }
 }
 
 const ICON = {
@@ -144,7 +146,7 @@ const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.ware
 const NAV = {
   BRANCH: [['#/home', 'Overview', 'home'], ['#/order', 'Daily Order', 'order'], ['#/receiving', 'Receiving', 'check'], ['#/orders', 'My Orders', 'list'], ['#/phone-orders', 'Phone Orders', 'phone'], ['#/stock', 'Stock & Waste', 'box'], ['#/complaints', 'Complaints', 'chat'], ['#/loyalty-cards', 'Loyalty Cards', 'star'], ['#/checklists', 'Checklists', 'check'], ['#/maintenance', 'Maintenance', 'tool'], ['#/menu-screens', 'Menu Screens', 'tv']],
   WAREHOUSE_MANAGER: [['#/home', 'Overview', 'home'], ['#/orders', 'Daily Orders', 'order'], ['#/picking', 'Drivers & Picking', 'truck'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/supplier', 'Supplier Receiving', 'inbox'], ['#/inventory', 'Inventory', 'box'], ['#/count', 'Stock Count', 'count'], ['#/expiry', 'Expiry Dates', 'clock'], ['#/adjust', 'Write-offs & Returns', 'tag'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/company-sales', 'Company Sales', 'send'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/report', 'Accepted Report', 'report'], ['#/maintenance', 'Maintenance', 'tool']],
-  ACCOUNTANT: [['#/home', 'Overview', 'home'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/company-sales', 'Company Sales', 'send'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Closings (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/checklists', 'Checklists', 'check'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-bills', 'Maintenance Bills', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
+  ACCOUNTANT: [['#/home', 'Overview', 'home'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/company-sales', 'Company Sales', 'send'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/checklists', 'Checklists', 'check'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-bills', 'Maintenance Bills', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
   CFO: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/opening-balances', 'Supplier Opening Balances', 'inbox'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/company-sales', 'Company Sales', 'send'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/till-watch', 'Tills & Licences', 'tool'], ['#/calls', 'Call Centre', 'phone'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/bank-book', 'Bank Lines to Book', 'check'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/gl-mappings', 'Books Settings', 'gear'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/report-mail', 'Scheduled Reports', 'mail'], ['#/checklists', 'Checklists', 'check'], ['#/requests', 'Payment Requests', 'money'], ['#/payables', 'Payables Calendar', 'clock'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/budgets', 'Budgets', 'report'], ['#/statement-check', 'Statement Check', 'file'], ['#/summary', 'All Branches', 'grid'], ['#/report', 'Accepted Quantities', 'report'], ['#/invoices', 'Supplier Invoices', 'file'], ['#/po', 'Purchase Orders', 'order'], ['#/stock-value', 'Stock Value', 'box'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/costs', 'Item Costs', 'tag'], ['#/food-cost', 'Transfer Prices & Food Cost', 'report'], ['#/yield', 'Factory Yield', 'cut'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/periods', 'Month-End', 'lock'], ['#/maint-costs', 'Maintenance Costs', 'tool'], ['#/audit', 'Change Log', 'clock'], ['#/settings', 'Company & Suppliers', 'gear']],
   DRIVER: [['#/home', 'Today', 'truck'], ['#/tasks', 'My Tasks', 'check'], ['#/maintenance', 'Maintenance', 'tool']],
   MAINT_SUPERVISOR: [['#/home', 'Overview', 'home'], ['#/jobs', 'Jobs', 'tool'], ['#/schedules', 'Schedules', 'cal'], ['#/documents', 'Licenses & Documents', 'file'], ['#/assets', 'Vehicles & Equipment', 'car'], ['#/technicians', 'Technicians', 'user'], ['#/maint-costs', 'Costs', 'money']],
@@ -191,7 +193,7 @@ const BOOK_PARENT = { 'suppliers-import': '#/settings', 'cust-invoices': '#/rece
 Object.assign(ROUTES.ADMIN, { 'supplier-accounts': SupplierAccounts, 'supplier-accounts/:id': SupplierAccount, 'asset-register': AssetRegister, 'assets/:id': AssetDetail });
 ROUTES.ACCOUNTANT = FIN_ROUTES;
 ROUTES.CFO = { ...FIN_ROUTES, dashboard: OwnerDashboard };
-// Till sales from LazyWait: the CFO and the administrator; the accountants see only the till closings and cashiers (the screen limits its tabs).
+// Till sales from LazyWait: the CFO, the administrator and the accountants (who read; the file, setup and keys stay with the CFO and the administrator).
 // Cash collection: the cash collector's own screen, which accounts, the CFO and the administrator can open too.
 ROUTES.CFO.lazywait = TillSales;
 // Customer insights and WhatsApp campaign levels: the administrator, marketing and (numbers masked) the CFO
@@ -214,8 +216,8 @@ ROUTES.ADMIN['report-mail'] = ReportMail;
 // Call Centre (calls.js): the CFO sees its results only
 ROUTES.CFO.calls = CallCentre;
 Object.assign(ROUTES.ADMIN, { calls: CallCentre, 'calls/order': CallOrder });
-ROUTES.CFO['sales-intel'] = SalesIntel;
-ROUTES.ADMIN['sales-intel'] = SalesIntel;
+// Sales Intelligence: the CFO, the administrator and the accountants (Ahmed, 27 Dec 2026)
+for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r]['sales-intel'] = SalesIntel;
 // The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
 Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty, 'sma-staff': SmaStaff, 'sma-health': SmaHealth, 'sma-settings': SmaSettings, 'sma-payment': SmaPayment, 'sma-messages': SmaMessaging, 'sma-legal': SmaLegal, 'sma-legal/:id': SmaLegalPage });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
@@ -318,7 +320,7 @@ async function router(quiet) {
     main.innerHTML = SKELETON;
     $('#hud')?.classList.add('busy'); // the thin moving line under the top bar while the screen loads
     window.scrollTo(0, 0);
-    done = (async () => { try { await page(main, params, query); stampUpdated(main); } catch (e) { main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
+    done = (async () => { try { await page(main, params, query); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
     return done;
   };
   const vt = glideStart(path, () => { swap(); return Promise.race([done.then(() => 'ready'), wait(GLIDE_WAIT)]).then((w) => { covered = w === 'ready'; }); });
@@ -422,7 +424,7 @@ async function peekShow(page, params, query, path, seq) {
   const body = $('.peek-body', box), old = $('#main', box), main = old.cloneNode(false);
   if (first) { main.innerHTML = SKELETON; old.replaceWith(main); } else { old.id = 'main-old'; main.hidden = true; old.after(main); }
   $('#hud')?.classList.add('busy');
-  try { await page(main, params, query); stampUpdated(main); } catch (e) { main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
+  try { await page(main, params, query); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
   if (seq !== live.seq || !main.isConnected) return;
   // "Back" / "All requests" buttons that lead to the list itself: × does that here
   for (const a of main.querySelectorAll('.page-head a.btn[href]')) if (a.getAttribute('href').split('?')[0] === '#/' + peek.list) a.hidden = true;

@@ -50,7 +50,7 @@ export default function TillSalesScreen() {
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   // placeholder data is the last tab's answer, which has another shape: wait for this tab's own
   const d = r.isPlaceholderData && r.data && !sameTab(tab, r.data) ? undefined : r.data;
-  const title = acc ? 'Till Closings (LazyWait)' : 'Till Sales (LazyWait)';
+  const title = 'Till Sales (LazyWait)';
   const go = (k: Tab, extra: { branch?: string; cashier?: string } = {}) => { setTab(k); if (extra.branch != null) setBranch(extra.branch); setCashier(extra.cashier ?? ''); };
   const name = (x: LwName) => lwName(x);
   const unmatched = (x: LwName) => x.matched === false ? <Badge label={t('Not matched')} tone="bad" /> : null;

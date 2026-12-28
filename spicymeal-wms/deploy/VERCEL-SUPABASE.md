@@ -34,6 +34,7 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
+| `ZATCA_LIVE` | leave it out while the ERP's POS is a test system. `1` lets the office choose ZATCA's real system in Branch POS, ZATCA. From then on each linked till reports its sales as real tax invoices, so set it only on the day a branch stops reporting from LazyWait |
 | `MAIL_KEY` | a long random value (encrypts the mailbox passwords of the Email screen; never change it once mailboxes are connected, or everyone must enter their mailbox password again) |
 
 WhatsApp (optional, for notifications and quotation requests to suppliers): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
@@ -190,3 +191,9 @@ Till Sales (`src/lwdays.js`) takes every second (odd) minute while it has a day 
 back to the first of the month (`LW_DAYS_FROM`, YYYY-MM-DD, starts it earlier).
 While a delivery drivers history rebuild is running (asked for on its Collection tab), every second minute reads one of its days
 instead of the orders sync.
+
+## Watching it from outside
+
+`GET https://<address>/api/health` needs no sign-in. It answers 200 when the database answers and both jobs ran lately, and
+503 when not. Point an uptime monitor at it (every 5 minutes) and give it the e-mail or phone of the person who should hear.
+The bell inside the ERP cannot tell anybody when the ERP itself is down.
