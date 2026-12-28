@@ -3,7 +3,7 @@
 
 const kg = (g) => (g == null ? '—' : (g / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }));
 const q3 = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
-const recipeText = (lines) => lines.map((l) => `${q3(l.quantity)} × ${esc(l.item_name)}`).join(' + ');
+const recipeText = (lines) => lines.map((l) => `${q3(l.quantity)} × ${iName(l)}`).join(' + ');
 
 // ───────────────────────── recipes ─────────────────────────
 const recipeTabs = (tab, extra = '') => `<div class="card-h no-print"><div class="seg"><a class="${tab === 'menu' ? '' : 'on'}" href="#/recipes">Factory products</a><a class="${tab === 'menu' ? 'on' : ''}" href="#/recipes?tab=menu">Menu items</a></div>${extra}</div>`;
@@ -36,7 +36,7 @@ async function RecipeEdit(main, { id }) {
   const p = r.products.find((x) => x.id === Number(id));
   if (!p) { location.replace('#/recipes'); return; }
   const inputs = r.inputs.filter((i) => i.id !== p.id);
-  main.innerHTML = head('Recipe', `<b data-noi18n>${esc(p.item_name)}</b> <span class="code">${esc(p.item_code)}</span> · what ONE ${esc(p.unit || 'unit')} takes`, '<a class="btn" href="#/recipes">Back</a>') + `<div class="stack">
+  main.innerHTML = head('Recipe', `<b data-noi18n>${iName(p)}</b> <span class="code">${esc(p.item_code)}</span> · what ONE ${esc(p.unit || 'unit')} takes`, '<a class="btn" href="#/recipes">Back</a>') + `<div class="stack">
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th style="width:60%">Ingredient</th><th class="num">Quantity for one unit</th><th></th></tr></thead><tbody id="rc"></tbody></table></div>
     <div class="card-b row"><button class="btn" id="radd">+ Add ingredient</button><span class="grow"></span><span class="muted">Decimals are fine: 0.25 means a quarter.</span></div></div>
     <div class="actionbar"><div class="grow" id="rsum"></div><button class="btn primary lg" id="rsave">Save recipe</button></div></div>`;
@@ -164,12 +164,12 @@ async function YieldCheck(main, params, query) {
       <span class="grow"></span>${y.flagged ? `<span class="badge b-REJECTED">${y.flagged} batch${y.flagged > 1 ? 'es' : ''} used more than ${y.tolerance_pct}% over the recipe</span>` : '<span class="badge b-RECEIVED">All batches within the recipe</span>'}</form>
     <div class="card"><div class="card-h"><h2>Raw material: used against recipe</h2>${y.yield_pct != null ? `<span class="muted">Yield by weight ${y.yield_pct}%</span>` : ''}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Used</th><th class="num">Recipe expects</th><th class="num">Difference</th><th class="num">%</th></tr></thead><tbody>
-    ${y.totals.map((t) => `<tr><td><span class="code">${esc(t.item_code)}</span> ${esc(t.item_name)}</td><td class="num">${n0(t.used)}</td><td class="num">${q3(t.expected)}</td><td class="num ${t.difference > 0 ? 'neg' : ''}">${t.difference > 0 ? '+' : ''}${q3(t.difference)}</td><td class="num ${t.difference_pct > y.tolerance_pct ? 'neg' : ''}">${pct(t.difference_pct)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batch with a recipe in this period. Set recipes first.</td></tr>'}
+    ${y.totals.map((t) => `<tr><td><span class="code">${esc(t.item_code)}</span> ${iName(t)}</td><td class="num">${n0(t.used)}</td><td class="num">${q3(t.expected)}</td><td class="num ${t.difference > 0 ? 'neg' : ''}">${t.difference > 0 ? '+' : ''}${q3(t.difference)}</td><td class="num ${t.difference_pct > y.tolerance_pct ? 'neg' : ''}">${pct(t.difference_pct)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batch with a recipe in this period. Set recipes first.</td></tr>'}
     </tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Batches</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Batch</th><th>Produced</th><th>Used · recipe expects</th><th class="num">Yield by weight</th><th>Check</th></tr></thead><tbody>
     ${y.batches.map((b) => `<tr class="${b.over ? 'flag' : ''}"><td>${fmtDate(b.production_date)}</td><td><b>#${b.id}</b>${b.notes ? `<div class="muted">${esc(b.notes)}</div>` : ''}</td>
-      <td>${b.outputs.map((o) => `<div>${esc(o.item_name)} <b>${n0(o.quantity)}</b>${o.weight_g ? ` <span class="muted">${kg(o.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
-      <td>${b.inputs.map((x) => `<div>${esc(x.item_name)} <b>${n0(x.used)}</b>${x.weight_g ? ` <span class="muted">${kg(x.weight_g)} kg</span>` : ''} · ${x.expected == null ? '<span class="muted">no recipe</span>' : `${q3(x.expected)} <span class="${x.difference_pct > y.tolerance_pct ? 'neg' : 'muted'}">(${pct(x.difference_pct)})</span>`}</div>`).join('') || '—'}</td>
+      <td>${b.outputs.map((o) => `<div>${iName(o)} <b>${n0(o.quantity)}</b>${o.weight_g ? ` <span class="muted">${kg(o.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
+      <td>${b.inputs.map((x) => `<div>${iName(x)} <b>${n0(x.used)}</b>${x.weight_g ? ` <span class="muted">${kg(x.weight_g)} kg</span>` : ''} · ${x.expected == null ? '<span class="muted">no recipe</span>' : `${q3(x.expected)} <span class="${x.difference_pct > y.tolerance_pct ? 'neg' : 'muted'}">(${pct(x.difference_pct)})</span>`}</div>`).join('') || '—'}</td>
       <td class="num">${b.yield_pct == null ? '—' : b.yield_pct + '%'}</td>
       <td>${b.over ? `<span class="badge b-REJECTED">${pct(b.worst_pct)} over</span>` : b.worst_pct == null ? '<span class="muted">No recipe</span>' : '<span class="badge b-RECEIVED">OK</span>'}${b.products_without_recipe && b.worst_pct != null ? '<div class="muted">some products have no recipe</div>' : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No production in this period.</td></tr>'}
     </tbody></table></div>
@@ -202,7 +202,7 @@ async function BatchLabels(main, { id }) {
     ${barcode39(`${o.item_code}-${b.id}`)}<div class="label-code">${esc(o.item_code)}-${b.id}</div></div>`;
   main.innerHTML = head('Labels', `<b data-noi18n>#${b.id}</b> · ${fmtDate(b.production_date)} · choose how many of each to print`, '<a class="btn no-print" href="#/production">Back</a><button class="btn primary no-print" id="lprint">Print labels</button>') + `<div class="stack">
     <div class="card no-print"><div class="tbl-wrap"><table class="t"><thead><tr><th>Product</th><th class="num">Produced</th><th>Use by</th><th class="num">Labels to print</th></tr></thead><tbody>
-    ${b.outputs.map((o, i) => `<tr><td><span class="code">${esc(o.item_code)}</span> ${esc(o.item_name)}</td><td class="num">${n0(o.quantity)}</td><td>${o.expiry_date ? fmtDate(o.expiry_date) : '<span class="muted">not entered</span>'}</td>
+    ${b.outputs.map((o, i) => `<tr><td><span class="code">${esc(o.item_code)}</span> ${iName(o)}</td><td class="num">${n0(o.quantity)}</td><td>${o.expiry_date ? fmtDate(o.expiry_date) : '<span class="muted">not entered</span>'}</td>
       <td class="num"><input class="qty copies" data-i="${i}" inputmode="numeric" value="1" aria-label="Number of labels: ${esc(o.item_name)}"> <button class="btn sm" data-all="${i}" data-n="${o.quantity}">One per unit</button></td></tr>`).join('')}</tbody></table></div>
     <div class="card-b muted">Labels are 60 × 40 mm. In the print window choose your label printer, or print on plain paper and cut.</div></div>
     <div class="labels" id="labels"></div></div>`;

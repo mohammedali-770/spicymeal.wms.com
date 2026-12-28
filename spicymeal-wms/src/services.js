@@ -131,6 +131,11 @@ function itemsById(db) {
   return m;
 }
 
+// every item's two names, for screens that list stock lines in Arabic (inactive items too: old lines still name them)
+function itemNames(db) {
+  return db.prepare('SELECT id, item_code, item_name, item_name_ar FROM items ORDER BY id').all();
+}
+
 function listItems(db, { warehouse_id, orderableOnly = false } = {}) {
   return db.prepare(`SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, orderable, reorder_level, photo FROM items
     WHERE active=1 ${warehouse_id ? 'AND warehouse_id=?' : ''} ${orderableOnly ? 'AND orderable=1' : ''}
@@ -1606,7 +1611,7 @@ function driverProfile(db, user, driverId, range = {}) {
 module.exports = {
   money, grams, audit, hearAudit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
-  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
+  AppError, today, stockOf, setReorderLevel, stockMap, listItems, itemNames, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,
