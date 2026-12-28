@@ -63,7 +63,8 @@ Each person has their own login and sees only the applications and screens their
 
 - **Daily Order.** One list for the day with the warehouse and the factory items together, by category. Save a
   draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
-  Each part can be changed until its manager accepts it.
+  Each part can be changed until its manager accepts it. One order per day per source: tomorrow's order can be sent
+  while today's is still waiting for the manager (assumption from the 28 Dec 2026 audit; before, a waiting order blocked the next day).
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
 - **Order cut-off.** The administrator can set a time after which branches cannot send or change an order for
   that day. It is off by default.

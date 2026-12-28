@@ -354,7 +354,8 @@ function newOrderInfo(db, user, source) {
 }
 
 // Branch: create or edit an order. Editing is allowed while DRAFT or SUBMITTED (until the manager accepts it).
-// A new order for a source is refused while another order for that source is still open.
+// One order per day per source: an earlier order still waiting for its manager does not block a later day (28 Dec 2026
+// audit, SC-9; the evening order for tomorrow must go out while today's waits).
 function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
   const clean = new Map();
   for (const l of arr(lines)) {
@@ -373,10 +374,6 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
       const wh = sourceId(db, source);
       o = db.prepare('SELECT * FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, date, wh);
       if (o && !OPEN.includes(o.status)) throw conflict(`There is already an order for ${date} (${o.status.toLowerCase()}) — choose another date`);
-      if (!o) {
-        const open = openOrderFor(db, user.branch_id, wh);
-        if (open) throw conflict(`You already have an open order (${open.order_date}) waiting for approval — edit that one instead`);
-      }
     }
     if (o && !OPEN.includes(o.status)) throw conflict(`This order is already ${o.status.toLowerCase()} and can no longer be changed`);
     const day = o ? o.order_date : date;
@@ -436,20 +433,18 @@ function branchDayOrder(db, user, date) {
     const order = row ? getOrder(db, user, row.id) : null;
     let editable = !closed && date >= today(), reason = closed ? 'Ordering for this day is closed' : null;
     if (order && !(OPEN.includes(order.status) && !order.too_late)) { editable = false; reason = order.too_late ? 'Too late to send' : `Already ${order.status.toLowerCase()}`; }
-    if (!order && editable) {
-      const open = openOrderFor(db, user.branch_id, src.id);
-      if (open) { editable = false; reason = `Your order for ${open.order_date} is still waiting — change that one first`; }
-    }
-    return { source: src, order, editable, reason, open_elsewhere: !order && !editable && !closed ? openOrderFor(db, user.branch_id, src.id) || null : null };
+    // an earlier order still waiting for this source is shown (so a late one can be taken back), but no longer blocks this day
+    return { source: src, order, editable, reason, open_elsewhere: !order ? openOrderFor(db, user.branch_id, src.id) || null : null };
   });
   return { date, deadline: orderDeadline(db, date), closed, parts };
 }
 
-// Days the branch can start a new order for: no order yet on that day, ordering still open, and at least one source free.
+// Days the branch can start a new order for: no order yet on that day and ordering still open. An order waiting for its
+// manager on another day does not make a source busy (one order per day per source).
 function dayOrderDates(db, user) {
   const t = today();
   const srcs = listSources(db);
-  const busy = srcs.filter((src) => openOrderFor(db, user.branch_id, src.id)).map((x) => x.id);
+  const busy = [];
   const free = [];
   for (let i = 0; i <= 7; i++) {
     const d = addDays(t, i);

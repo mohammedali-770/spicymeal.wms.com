@@ -243,7 +243,7 @@ test('migration from the warehouse-only database keeps data', () => {
   assert.equal(openDb(file).migrated, false, 'second start does not migrate again');
 });
 
-test('branch open-order rules: edit until accepted, one open order per source', () => {
+test('branch open-order rules: edit until accepted, one order per day per source', () => {
   const { db, mgr, fmgr, user, item } = setup();
   const jish = user('jish');
   const FF = item('W0001'), OIL = item('W0009'), WINGS = item('F0006');
@@ -265,11 +265,15 @@ test('branch open-order rules: edit until accepted, one open order per source', 
   // Cannot add items from the other source to it
   assert.throws(() => S.saveBranchOrder(db, jish, { order_id: o.id, lines: [{ item_id: WINGS, quantity: 1 }] }), /not supplied/);
 
-  // A new warehouse order is refused while this one is open (any date)…
+  // Tomorrow's warehouse order can be started while this one still waits (one order per day per source, audit SC-9)…
   info = S.newOrderInfo(db, jish, 1);
-  assert.equal(info.open_order.id, o.id);
-  assert.throws(() => S.saveBranchOrder(db, jish, { date: next(1), source: 1, submit: false, lines: [{ item_id: FF, quantity: 1 }] }), /open order/);
-  // …but the factory is still free
+  assert.equal(info.open_order.id, o.id, 'the waiting order is still shown');
+  assert.ok(S.dayOrderDates(db, jish).free_dates.includes(next(1)), 'tomorrow is free');
+  const tmrw = S.saveBranchOrder(db, jish, { date: next(1), source: 1, submit: false, lines: [{ item_id: FF, quantity: 1 }] });
+  assert.equal(tmrw.status, 'DRAFT');
+  assert.ok(S.branchDayOrder(db, jish, next(1)).parts.find((p) => p.source.id === 1).editable, 'tomorrow stays editable');
+  db.prepare('DELETE FROM order_items WHERE order_id=?').run(tmrw.id); db.prepare('DELETE FROM orders WHERE id=?').run(tmrw.id);
+  // …and the factory is free too
   assert.equal(S.newOrderInfo(db, jish, 2).open_order, null);
   const f = S.saveBranchOrder(db, jish, { date: T, source: 2, submit: false, lines: [{ item_id: WINGS, quantity: 4 }] });
   assert.equal(f.status, 'DRAFT');

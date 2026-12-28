@@ -1249,7 +1249,7 @@ async function DayOrderEditor(main, params, query) {
     const info = await GET('/api/branch/day-order-dates');
     free = info.free_dates;
     if (!free.length) {
-      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
+      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order. Change one of them instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
       return;
     }
     date = free.includes(query.date) ? query.date : info.suggested_date;
