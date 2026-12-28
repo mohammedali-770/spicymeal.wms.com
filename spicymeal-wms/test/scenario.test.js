@@ -1976,6 +1976,12 @@ test('Recurring payments stage 3 — bank statement import, duplicates, matching
   let rec = BK.reconciliation(db, acc, { account_id: account.id, month: M });
   assert.deepEqual([rec.figures.debit_h, rec.figures.matched_h, rec.figures.aside_h, rec.figures.open_count], [1490050, 1487550, 2500, 0]);
   assert.equal(rec.can_close, false);
+  // the POS settlement that came in is in nobody's books yet: the month waits for it too (audit MO-2)
+  assert.deepEqual([rec.figures.open_in_count, rec.figures.open_in_h], [1, 500000]);
+  assert.equal(BK.reconciliation(db, cfo, { account_id: account.id, month: M }).can_close, false);
+  assert.throws(() => BK.closeMonth(db, cfo, { account_id: account.id, month: M }), /money-in line\(s\) of this month are not in the books yet/);
+  const GLX = require('../src/ledger');
+  GLX.bookLine(db, acc, inLine.id, { kind: 'ACCOUNT', account_id: GLX.accountFor(db, 'CASH_TRANSIT') });
   assert.equal(BK.reconciliation(db, cfo, { account_id: account.id, month: M }).can_close, true);
   assert.throws(() => BK.closeMonth(db, cfo, { account_id: account.id, month: D.slice(0, 7) }), /only after it has ended/);
   BK.closeMonth(db, cfo, { account_id: account.id, month: M });
