@@ -230,6 +230,7 @@ async function lwImport(main, top) {
     $('#lwfile', main).onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       let data; try { data = JSON.parse(await file.text()); } catch { return toast('This file is not a LazyWait sales file', true); }
+      if (bodyTooBig({ data, file_name: file.name })) { e.target.value = ''; return toast(TOO_BIG, true); }
       st.data = data; st.file = file.name; st.res = null;
       try { st.res = await api('POST', '/api/lazywait/import', { data, file_name: file.name }); state.dirty = true; } catch (err) { st.file = null; st.data = null; toast(err.message, true); }
       draw(); $('#lwres', main)?.scrollIntoView({ behavior: 'smooth' });

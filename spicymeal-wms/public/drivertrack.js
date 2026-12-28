@@ -183,6 +183,7 @@ async function dtImport(main, top) {
   $('#dtfile', main).onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     let data; try { data = JSON.parse(await file.text()); } catch { return toast('This is not a delivery-driver file', true); }
+    if (bodyTooBig(data)) { e.target.value = ''; return toast(TOO_BIG, true); }
     try {
       const r = await api('POST', '/api/drivers/import', data);
       state.dirty = true;
