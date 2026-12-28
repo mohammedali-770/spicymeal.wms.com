@@ -39,6 +39,9 @@ Each person has their own login and sees only the applications and screens their
   used on a computer, a tablet and a phone.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
+- **Pull to refresh on a phone or tablet.** At the top of any screen, drag down past the mark and let go: the
+  screen is read again, like its Refresh button. A small pill under the top bar shows how far to pull. It does
+  nothing while a form is half filled in, so nothing typed is lost.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.

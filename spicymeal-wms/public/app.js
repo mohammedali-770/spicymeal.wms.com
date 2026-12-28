@@ -591,6 +591,42 @@ function stampUpdated(main) {
   };
 }
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) window.addEventListener(ev, () => { live.touched = Date.now(); }, { passive: true, capture: true });
+
+/** Pull to refresh, on a phone or tablet: at the top of a screen, drag down past the mark and let go, and the
+    screen is read again, the same as its Refresh button. A pill under the top bar shows how far to pull.
+    Nothing happens while a form is being filled in, inside a dialog or panel, or when the page is scrolled. */
+const PULL = { limit: 72, start: 14 };
+function pullState(d, limit = PULL.limit) { return d < PULL.start ? null : { pull: Math.min(1, d / limit), ready: d >= limit }; }
+(function pullToRefresh() {
+  if (typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return;
+  let y0 = null, st = null, pill = null, busy = false;
+  const show = () => {
+    if (!pill) { pill = document.createElement('div'); pill.className = 'pull-pill'; pill.setAttribute('aria-live', 'polite'); pill.innerHTML = '<span class="pull-ring"></span><span class="pull-t"></span>'; document.body.append(pill); }
+    return pill;
+  };
+  const hide = () => { if (pill) { pill.classList.remove('show', 'ready', 'busy'); pill.style.removeProperty('--pull'); } };
+  const inside = (t) => t.closest?.('dialog, .pop-menu, .peek, .bell-panel, .help-panel, .me-menu, input, textarea, select, [data-no-pull]');
+  addEventListener('touchstart', (e) => { st = null; y0 = !busy && state.me && window.scrollY <= 0 && e.touches.length === 1 && !inside(e.target) ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    if (window.scrollY > 0) { y0 = null; st = null; hide(); return; }
+    st = pullState(e.touches[0].clientY - y0);
+    if (!st) { hide(); return; }
+    const p = show();
+    p.classList.add('show'); p.classList.toggle('ready', st.ready);
+    p.style.setProperty('--pull', st.pull);
+    p.querySelector('.pull-t').textContent = tr(st.ready ? 'Let go to refresh' : 'Pull to refresh');
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    const go = !!st?.ready; y0 = null; st = null;
+    if (!go) { hide(); return; }
+    const main = $('#main');
+    if (!main || state.dirty || formTouched(main)) { hide(); return; } // never over something half typed
+    busy = true; pill.classList.add('busy'); pill.querySelector('.pull-t').textContent = tr('Refreshing…');
+    try { await router(); } finally { busy = false; hide(); }
+  }, { passive: true });
+  addEventListener('touchcancel', () => { y0 = null; st = null; hide(); }, { passive: true });
+})();
 setInterval(liveCheck, 20000);
 setInterval(smaLiveCheck, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); smaLiveCheck(); } });
