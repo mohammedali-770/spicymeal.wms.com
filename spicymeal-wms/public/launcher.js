@@ -9,7 +9,7 @@
      2. the bar at the top of every screen: the logo (back to the launcher), the application you are
         in (a menu to change to another), where you are, search, notifications, language, your account;
      3. the row under the bar: the screens of the application as tabs. What does not fit goes under
-        "More"; a long application (Finance) has sections, changed from a menu at the start of the row.
+        "More"; a long application (Finance, Payments) has sections, shown as pages switched by buttons at the start of the row.
 
    Which screens a person has is decided by their role in app.js (NAV) and enforced by the server.
    APPS below only sorts those screens into applications: a person sees an application when it holds
@@ -19,7 +19,8 @@
 const deck = { last: null, ink: null, portal: null };
 const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Every screen belongs to one application. `sections` only where an application is long. */
+/** Every screen belongs to one application. `sections` only where an application is long: they are shown as pages,
+    switched by buttons at the start of the row of tabs (Ahmed, 29 Dec 2026: no drop-down). */
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email, calendar and signatures.', screens: ['home', 'inbox', 'mail', 'calendar', 'sign'] },
   { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
@@ -32,8 +33,7 @@ const APPS = [
     ['Bookkeeping', ['journals', 'petty', 'receivables', 'selling-prices', 'fixed-assets', 'vat', 'lazywait', 'locate', 'money-received', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
-  // `pages`: the sections are two pages switched at the start of the one row of tabs, instead of a section menu (Ahmed, 29 Dec 2026)
-  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', pages: true, sections: [
+  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', sections: [
     ['Payments', ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
     ['Bank & budgets', ['bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']],
   ] },
@@ -114,7 +114,7 @@ function appList(me) {
   const add = (a, sections) => {
     const screens = sections.flatMap(([, l]) => l);
     const one = screens.length === 1 ? screens[0] : null;
-    out.push({ id: a.id, name: one ? one[1] : a.name, icon: one ? one[2] : a.icon, desc: one ? '' : a.desc, single: !!one, sections, screens, pages: !!a.pages && sections.length > 1 });
+    out.push({ id: a.id, name: one ? one[1] : a.name, icon: one ? one[2] : a.icon, desc: one ? '' : a.desc, single: !!one, sections, screens });
   };
   for (const a of APPS) {
     const sections = (a.sections || [[null, a.screens]]).map(([g, keys]) => [g, keys.map((k) => byKey.get(k)).filter(Boolean)]).filter(([, l]) => l.length);
@@ -377,7 +377,7 @@ function shellBar(app, cur, top, deep) {
 function shellRail(app, cur, isOn) {
   const rail = $('#nav');
   const sec = app && cur ? app.sections.find(([, l]) => l.some((n) => n[0] === cur[0])) : null;
-  const pages = !!(app?.pages && sec); // the sections as pages: press one, its tabs take the row
+  const pages = !!sec && app.sections.length > 1; // the sections as pages: press one, its tabs take the row
   const list = sec && app.screens.length > 1 ? sec[1] : [];
   const set = list.map((n) => n[0]).join(), sameSet = rail.dataset.set === set;
   rail.dataset.set = set;
@@ -387,10 +387,8 @@ function shellRail(app, cur, isOn) {
   const more = `<button type="button" class="rail-more" id="more-btn" aria-haspopup="menu" aria-expanded="false" hidden><span>More</span>${icon('chevD')}</button>`;
   // the pages: one button per section, the open one lit; the other opens its first screen, and the row shows its tabs
   const pageBar = pages ? `<nav class="rail-pages" aria-label="Pages of this application">${app.sections.map(([g, l]) => `<a class="rail-pg${g === sec[0] ? ' on' : ''}" href="${g === sec[0] ? cur[0] : l[0][0]}"${g === sec[0] ? ' aria-current="true"' : ''}>${esc(g)}</a>`).join('')}</nav>` : '';
-  rail.innerHTML = `${pageBar}${app.sections.length > 1 && !pages ? `<button type="button" class="rail-sec" id="sec-btn" aria-haspopup="menu" aria-expanded="false" title="Sections of this application"><span>${esc(sec[0])}</span>${icon('chevD')}</button>` : ''}
+  rail.innerHTML = `${pageBar}
     <div class="rail-tabs" id="rail-tabs"><span class="rail-ink" aria-hidden="true"></span>${list.map(tab).join('')}</div>${more}`;
-  const sb = $('#sec-btn');
-  if (sb) sb.onclick = () => popMenu(sb, `<div class="pm-cols">${app.sections.map(([g, l]) => `<div class="pm-col"><div class="pm-h">${esc(g)}</div>${l.map(([h, t]) => `<a role="menuitem" href="${h}"${isOn(h) ? ' class="on" aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</div>`).join('')}</div>`, 'sec-menu');
   const mb = $('#more-btn');
   mb.onclick = () => popMenu(mb, (railFit.off || []).map((t) => `<a role="menuitem" href="${t.getAttribute('href')}">${t.innerHTML}</a>`).join(''), 'more-menu');
   railFit();

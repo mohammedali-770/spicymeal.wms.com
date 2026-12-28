@@ -117,24 +117,19 @@ body.viewing .hud { padding-top: calc(env(safe-area-inset-top, 0px) + var(--view
 .rail-ink { position: absolute; z-index: 2; left: 0; bottom: 0; width: 0; opacity: 0; pointer-events: none; transition: transform .42s var(--ease-spring), width .42s var(--ease-spring); }
 .rail.sliding .rail-ink { opacity: 1; }
 .rail.sliding .rail-t.on::after { opacity: 0; }
-/* the pages of an application with `pages` (Payments): two buttons at the start of the row, the open page lit in onyx */
+/* the pages of an application with sections (Finance, Payments): buttons at the start of the row, the open page lit in onyx */
 .rail-pages { flex: none; display: inline-flex; gap: 2px; margin-inline-end: 18px; padding: 3px; border-radius: var(--r-full); background: var(--sunk); box-shadow: inset 0 1px 2px rgba(52, 38, 22, .12); }
 .rail-pg { display: inline-flex; align-items: center; height: 26px; padding-inline: 13px; border-radius: var(--r-full); color: var(--ink-2); font-size: 12.5px; font-weight: 600; letter-spacing: .01em; text-decoration: none; white-space: nowrap; transition: background-color var(--dur-2), color var(--dur-2), box-shadow var(--dur-2); }
 .rail-pg:hover { color: var(--ink); background: rgba(255, 255, 255, .7); }
 .rail-pg.on { background: var(--onyx); color: var(--on-onyx); box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .42), inset 0 1px 0 rgba(255, 255, 255, .12), var(--sh-sm); }
 .rail-pg:focus-visible { outline-offset: 2px; }
 @media (max-width: 600px) { .rail-pages { margin-inline-end: 10px; } .rail-pg { padding-inline: 10px; font-size: 12px; } }
-.rail-sec, .rail-more { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; border: 0; border-radius: var(--r-full); font: 500 13.5px/1 var(--font-ui); cursor: pointer; transition: background-color var(--dur-1), color var(--dur-1), box-shadow var(--dur-2), transform var(--dur-1); }
-/* the section of a long application: a small onyx plate with a gold edge */
-.rail-sec { margin-inline-end: 18px; padding-inline: 14px 9px; background: var(--onyx); box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .42), inset 0 1px 0 rgba(255, 255, 255, .12), var(--sh-sm); color: var(--on-onyx); font-weight: 600; font-size: 13px; }
-.rail-sec:hover, .rail-sec[aria-expanded="true"] { box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .8), inset 0 1px 0 rgba(255, 255, 255, .12), 0 6px 16px -6px rgba(170, 130, 54, .7); }
-.rail-sec:active { transform: scale(.97); }
-.rail-sec svg { color: var(--p-gold-300); }
+.rail-more { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; border: 0; border-radius: var(--r-full); font: 500 13.5px/1 var(--font-ui); cursor: pointer; transition: background-color var(--dur-1), color var(--dur-1), box-shadow var(--dur-2), transform var(--dur-1); }
 .rail-more { margin-inline-start: 8px; padding-inline: 11px 7px; background: transparent; color: var(--ink-2); }
 .rail-more:hover, .rail-more[aria-expanded="true"] { background: var(--sunk); color: var(--ink); }
 .rail-more svg { color: var(--ink-3); }
-:is(.rail-sec, .rail-more) svg { width: 14px; height: 14px; transition: transform var(--dur-2) var(--ease-out); }
-:is(.rail-sec, .rail-more)[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rail-more svg { width: 14px; height: 14px; transition: transform var(--dur-2) var(--ease-out); }
+.rail-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 body.on-panel .rail { display: none; }
 /* ───────── a menu that drops from a button (launcher.js popMenu) ───────── */
 .pop-menu { position: fixed; z-index: 46; display: flex; flex-direction: column; min-width: 240px; max-width: min(720px, calc(100vw - 16px)); overflow: auto; overscroll-behavior: contain; padding: 7px; border-radius: var(--r-xl); background: var(--gold-edge) top center / 70% 1px no-repeat, var(--satin) #fff; color: var(--ink); box-shadow: var(--sh-lg), 0 0 0 1px var(--edge); animation: menuIn var(--dur-2) var(--ease-out); }
@@ -333,7 +328,6 @@ body.on-panel .rail { display: none; }
   .rail { gap: 2px; }
   .rail-tabs { gap: 0 18px; }
   .rail-t { font-size: 14px; }
-  .rail-sec { margin-inline-end: 12px; height: 32px; padding-inline: 12px 8px; }
   .rail-more { height: 32px; }
 }
 @media (max-width: 420px) { .hud .help-btn { display: none; } }
