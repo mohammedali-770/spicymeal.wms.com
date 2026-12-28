@@ -191,9 +191,12 @@ Each person has their own login and sees only the applications and screens their
   A higher price or extra quantity must be explained before the invoice can be checked.
 - **Supplier Invoices.** Each delivery's invoice moves through: needs details, to check, checked, in a payment
   request, paid. Its VAT enters the books on the invoice date, as soon as the invoice is entered with its prices (not
-  when the payment request is made), so the VAT return shows the month the supplier invoiced. A supplier whose request
-  is made without VAT gets none booked. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
+  when the payment request is made), so the VAT return shows the month the supplier invoiced. A request made without
+  VAT takes the VAT off the invoices in that request only; the supplier's other invoices keep theirs. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
   twice.
+- **Supplier bank details.** When an accountant changes a supplier's bank or IBAN, the CFO is told at once, and every payment
+  request made for that supplier in the next 30 days says "Bank details changed on … by …" beside the bank details. A request
+  cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
 
@@ -364,6 +367,12 @@ Each person has their own login and sees only the applications and screens their
   book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month, government fees
   waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
+  An automatic entry that cannot be booked (a record that does not balance) is set aside and listed here, so one bad
+  record never stops the other books screens.
+- **Daily reminders.** Every morning the CFO is reminded of payment requests waiting for more than two days, approved
+  requests past their due date, requests to reopen a month and change requests on recurring payments; the administrator
+  of requests waiting for the second approval; accounts of overdue customer invoices, low petty cash boxes, the month
+  not yet closed and the VAT return. Each reminder names reference numbers only.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
@@ -795,7 +804,8 @@ Marketing → Menu Screens.
   its reason.
 - **Change Requests.** Accounts cannot change amounts, reverse payments or add a new recurring payment on their
   own. They ask with a reason and the CFO approves or rejects.
-- **Documents.** Contracts, invoices and payment proofs (PDF or picture) attached to a payment.
+- **Documents.** Contracts, invoices and payment proofs (PDF or picture) attached to a payment, up to 4 MB each. Photos are
+  made smaller in the browser before they are sent, so a phone photo of an invoice goes through on the hosted site.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
@@ -813,7 +823,8 @@ Marketing → Menu Screens.
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
-  - When every line of a month is matched or set aside, the CFO closes the month.
+  - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
+    matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
