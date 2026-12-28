@@ -150,6 +150,7 @@ async function Launcher(main) {
   const chip = ([h, l, ic], fav) => `<a class="lx-chip${fav ? ' fav' : ''}" href="${h}" data-key="${esc(h.slice(2))}">${icon(fav ? 'star' : ic)}<span>${esc(l)}</span></a>`;
   main.innerHTML = `<div class="lx${quiet || deckCalm() ? '' : ' lx-in'}">
       <header class="lx-hero">
+        <i class="lx-words" aria-hidden="true"></i>
         <div class="lx-copy">
           <p class="lx-eyebrow" data-noi18n>SpicyMeal ERP</p>
           <h1 class="lx-hi" data-noi18n>${esc(tr(hello))}${ar ? '،' : ','} <b>${esc(me.name)}</b></h1>
