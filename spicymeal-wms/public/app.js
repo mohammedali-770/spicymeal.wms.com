@@ -320,7 +320,7 @@ async function router(quiet) {
     main.innerHTML = SKELETON;
     $('#hud')?.classList.add('busy'); // the thin moving line under the top bar while the screen loads
     window.scrollTo(0, 0);
-    done = (async () => { try { await page(main, params, query); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
+    done = (async () => { try { await page(main, params, query); tileLead(main); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
     return done;
   };
   const vt = glideStart(path, () => { swap(); return Promise.race([done.then(() => 'ready'), wait(GLIDE_WAIT)]).then((w) => { covered = w === 'ready'; }); });
@@ -345,7 +345,7 @@ async function swapInPlace(page, params, query, seq, ask) {
   const main = old.cloneNode(false);
   main.hidden = true; main.classList.remove('enter'); old.id = 'main-old'; old.before(main);
   let ok = true;
-  try { await page(main, params, query); } catch { ok = false; }
+  try { await page(main, params, query); tileLead(main); } catch { ok = false; }
   if (!ok || seq !== live.seq || !old.isConnected || (ask && !canAutoRefresh())) { main.remove(); if (old.isConnected) old.id = 'main'; return false; }
   const y = window.scrollY;
   const was = tileNumbers(old);
@@ -626,6 +626,18 @@ function tileNumbers(root) {
     const m = el.children.length ? null : NUM_RE.exec(el.textContent);
     return { key: tileKey(el), n: m ? Number((m[2] + (m[3] || '')).replace(/,/g, '')) : null, text: el.textContent };
   });
+}
+/** The lead tile of a screen (onyx, its figure in gold) is the one that matters most, not the first by
+    position: the first tile that needs attention (.hot) and is not at zero; when nothing needs attention,
+    the first tile. Groups further down a screen and tiles inside a card have no lead, as before. */
+function tileLead(root) {
+  for (const g of root.querySelectorAll('.tiles')) {
+    if (g.matches('.tiles ~ .tiles, .card .tiles')) continue;
+    const tiles = [...g.children].filter((t) => t.classList.contains('tile'));
+    const num = (t) => { const v = t.querySelector('.v'); const m = v && !v.children.length ? NUM_RE.exec(v.textContent) : null; return m ? Number((m[2] + (m[3] || '')).replace(/,/g, '')) : NaN; };
+    const lead = tiles.find((t) => t.classList.contains('hot') && num(t) !== 0) || tiles[0];
+    for (const t of tiles) t.classList.toggle('lead', t === lead);
+  }
 }
 function tileKey(el) {
   const t = el.closest('.tile, .summary > *, .pod') || el.parentElement;
