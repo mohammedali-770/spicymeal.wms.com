@@ -1600,7 +1600,19 @@ const AR = {
   'Every date in the next {n} days already has an order from this source.': 'كل تاريخ خلال الأيام {n} القادمة لديه طلب من هذا المصدر.',
   'choose another date': 'اختر تاريخًا آخر', 'edit that one instead': 'عدّل ذلك الطلب بدلًا من ذلك', 'Not submitted for {n}/{n}/{n}': 'لم يُرسل ليوم {n}/{n}/{n}',
   'Order': 'الطلب', 'Orders': 'الطلبات', 'Order #{n}': 'الطلب رقم {n}', 'Order not found': 'الطلب غير موجود', 'No orders.': 'لا توجد طلبات.',
-  'No orders yet.': 'لا توجد طلبات بعد.', 'No orders match these filters.': 'لا توجد طلبات مطابقة لهذه التصفية.', '{n} orders': '{n} طلبات',
+  'No orders yet.': 'لا توجد طلبات بعد.',
+  // empty lists that say what to do next (Dec 2026)
+  'No orders for this day yet. Branches that have not ordered are listed on your Home page.': 'لا توجد طلبات لهذا اليوم بعد. الفروع التي لم تطلب مذكورة في صفحتك الرئيسية.',
+  'Nothing to receive right now. Orders appear here once the warehouse sends the car.': 'لا يوجد ما يُستلم الآن. تظهر الطلبات هنا بعد أن يرسل المستودع السيارة.',
+  'No production recorded yet. Record each batch as it comes off the line.': 'لم يُسجّل إنتاج بعد. سجّل كل دفعة عند خروجها من خط الإنتاج.',
+  'No counts yet. Count the stock above and save it; the first count becomes the opening stock.': 'لا يوجد جرد بعد. اجرد المخزون أعلاه واحفظه؛ أول جرد يصبح الرصيد الافتتاحي.',
+  'No purchase orders here. Start one when stock runs low or a supplier quotation is accepted.': 'لا توجد أوامر شراء هنا. أنشئ أمرًا عند انخفاض المخزون أو عند قبول عرض سعر من مورد.',
+  'No quotation requests here. Ask suppliers for prices before you order.': 'لا توجد طلبات عروض أسعار هنا. اطلب الأسعار من الموردين قبل الشراء.',
+  'No payment requests yet. Start one from a supplier invoice.': 'لا توجد طلبات دفع بعد. ابدأ طلبًا من فاتورة مورد.',
+  'No payment requests. Accounts send them here from supplier invoices.': 'لا توجد طلبات دفع. يرسلها قسم الحسابات إلى هنا من فواتير الموردين.',
+  'No open maintenance requests. Report a problem as soon as you see it.': 'لا توجد طلبات صيانة مفتوحة. أبلغ عن أي عطل فور ملاحظته.',
+  'No requests yet. Report a problem as soon as you see it.': 'لا توجد طلبات بعد. أبلغ عن أي عطل فور ملاحظته.',
+  'Nothing to produce for this day yet. The plan fills in as the warehouse accepts branch orders for it.': 'لا يوجد ما يُنتج لهذا اليوم بعد. تكتمل الخطة كلما قبل المستودع طلبات الفروع لهذا اليوم.', 'No orders match these filters.': 'لا توجد طلبات مطابقة لهذه التصفية.', '{n} orders': '{n} طلبات',
   'Click to see requested / accepted / received': 'اضغط لرؤية المطلوب / المقبول / المستلم', 'Requested, accepted and received quantities': 'الكميات المطلوبة والمقبولة والمستلمة',
 
   // ── receiving (branch) ──
