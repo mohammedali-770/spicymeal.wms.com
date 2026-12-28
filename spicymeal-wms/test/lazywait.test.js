@@ -134,7 +134,7 @@ test('lazywait: matching branches, the overview, closings and the books check', 
   assert.deepEqual(SL.internal.splitOver(1001, [{ name: 'a', amount_h: 1 }, { name: 'b', amount_h: 1 }]).map((x) => x.v), [501, 500]);
 });
 
-test('lazywait: only the CFO and the administrator get in; the push needs its key', async () => {
+test('lazywait: accounts, the CFO and the administrator read; only the CFO and the administrator keep; the push needs its key', async () => {
   const { server, db } = createServer({ dbFile: ':memory:' });
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -146,9 +146,9 @@ test('lazywait: only the CFO and the administrator get in; the push needs its ke
   const call = (c, method, p, body, headers = {}) => fetch(base + p, { method, headers: { cookie: c || '', 'Content-Type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
   try {
     const [br, a, cf, ad] = [await login('jish'), await login('accounts'), await login('cfo'), await login('admin')];
-    for (const p of ['/api/lazywait', '/api/lazywait/report', '/api/lazywait/settings', '/api/lazywait/imports']) {
+    for (const p of ['/api/lazywait', '/api/lazywait/report', '/api/lazywait/items', '/api/lazywait/settings', '/api/lazywait/imports', '/api/lazywait/automatic']) {
       assert.equal((await call(br, 'GET', p)).status, 403, `branch: ${p}`);
-      assert.equal((await call(a, 'GET', p)).status, 403, `accounts: ${p}`);
+      assert.equal((await call(a, 'GET', p)).status, 200, `accounts read the till sales (27 Dec 2026): ${p}`);
       assert.equal((await call(cf, 'GET', p)).status, 200, `CFO: ${p}`);
       assert.equal((await call(ad, 'GET', p)).status, 200, `administrator: ${p}`);
     }
@@ -156,8 +156,15 @@ test('lazywait: only the CFO and the administrator get in; the push needs its ke
       assert.equal((await call(br, 'GET', p)).status, 403, `branch: ${p}`);
       assert.equal((await call(a, 'GET', p)).status, 200, `accounts review the closings: ${p}`);
     }
-    assert.equal((await call(a, 'PUT', '/api/lazywait/groups', { pay: {} })).status, 403);
-    assert.equal((await call(a, 'POST', '/api/lazywait/import', { data: file() })).status, 403);
+    assert.equal((await call(a, 'PUT', '/api/lazywait/groups', { pay: {} })).status, 403, 'accounts cannot match payment types');
+    assert.equal((await call(a, 'POST', '/api/lazywait/import', { data: file() })).status, 403, 'accounts cannot bring in a file');
+    assert.equal((await call(a, 'PUT', '/api/lazywait/branches', { rows: [] })).status, 403, 'accounts cannot match branches');
+    assert.equal((await call(a, 'POST', '/api/lazywait/push-key')).status, 403, 'accounts cannot make a push key');
+    assert.equal((await call(a, 'PUT', '/api/lazywait/settings', { book: true, book_from: D })).status, 403, 'accounts cannot switch booking on');
+    assert.equal((await call(a, 'GET', '/api/si/overview?preset=p_7')).status, 200, 'accounts read Sales Intelligence (27 Dec 2026)');
+    assert.equal((await call(br, 'GET', '/api/si/overview?preset=p_7')).status, 403, 'a branch does not');
+    assert.equal((await call(a, 'PUT', '/api/si/branches/TB9/cutoff', { cutoff_hour: 4 })).status, 403, 'accounts do not change the business day');
+    assert.equal((await call(a, 'POST', '/api/si/sync', {})).status, 403, 'accounts do not start a sync');
     assert.equal((await call(ad, 'POST', '/api/lazywait/import', { data: file() })).status, 200);
     assert.equal((await call(ad, 'PUT', '/api/lazywait/settings', { book: true, book_from: D })).status, 403, 'the administrator cannot switch booking on');
     assert.equal((await call(null, 'POST', '/api/lazywait/push', file())).status, 401);
@@ -196,7 +203,8 @@ test('lazywait: payments, sources and order types per day; the branch report add
   assert.equal(SL.report(db, cfo, { from: D, to: D }).totals.pay['TEST Geidea 2'].amount_h, 6000);
   const g = SL.saveGroups(db, cfo, { pay: { 'Gedia POS': '' } });
   assert.equal(g.pay.find((x) => x.name === 'Gedia POS').group, 'Geidea');
-  assert.throws(() => SL.report(db, acc, {}), /Only the CFO/);
+  assert.ok(SL.report(db, acc, { from: D, to: D }).branches, 'accounts read the branch report (27 Dec 2026)');
+  assert.throws(() => SL.report(db, { role: 'BRANCH' }, {}), /Only the accountants, the CFO/);
   assert.throws(() => SL.saveGroups(db, acc, { pay: {} }), /Only the CFO/);
 });
 
@@ -244,5 +252,6 @@ test('lazywait: menu items — what sells, its share, the change against the per
   assert.equal(r.branches.find((b) => b.lw_branch === 'TEST-LW-NAS').top[0].name, 'TEST Slices');
   assert.equal(r.totals.days_with, 2);
   assert.equal(SL.items(db, cfo, { from: D, to: D, branch: 'TEST-LW-NAS' }).items.length, 2);
-  assert.throws(() => SL.items(db, acc, {}), /Only the CFO/);
+  assert.equal(SL.items(db, acc, { from: D, to: D, branch: 'TEST-LW-NAS' }).items.length, 2, 'accounts read the menu items (27 Dec 2026)');
+  assert.throws(() => SL.items(db, { role: 'BRANCH' }, {}), /Only the accountants, the CFO/);
 });

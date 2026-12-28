@@ -15,7 +15,7 @@
 const S = require('./services');
 const CC = require('./cashcollect');
 const { AppError, today, addDays } = S;
-const ADM = 'ADMIN', CFO = 'CFO';
+const ADM = 'ADMIN', CFO = 'CFO', ACC = 'ACCOUNTANT';
 
 const CASH_DAYS = 3;          // cash still at a branch this many days after the day it was taken is late
 const DIFF_DAYS = 14;         // how far back a till closing that nobody reviewed is still listed
@@ -128,7 +128,7 @@ const SOURCES = [
     const rows = CC.internal.changedClosings(db);
     return some(rows, { names: uniq(rows.map((x) => x.branch_name)) });
   } },
-  { key: 'SALES_ALERTS', level: 'TODAY', roles: [ADM, CFO], at: '#/sales-intel', find: (db) => {
+  { key: 'SALES_ALERTS', level: 'TODAY', roles: [ADM, CFO, ACC], at: '#/sales-intel', find: (db) => {
     const rows = require('./sialerts').list(db, { severity: 'High' }).alerts;
     return some(rows, { title_en: rows[0]?.title_en, title_ar: rows[0]?.title_ar, date: rows[0]?.first_target, href: '#/sales-intel?tab=alerts&severity=High' });
   } },

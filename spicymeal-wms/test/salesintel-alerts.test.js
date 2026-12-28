@@ -79,7 +79,7 @@ test('robust z-score: median and MAD with a 5% floor, like the old dashboard', (
   assert.equal(A.robust(1, [null, NaN]), null);
 });
 
-test('the serious alerts go to the administrator and the CFO once each morning', () => {
+test('the serious alerts go to the administrator, the CFO and the accountants once each morning', () => {
   const db = fixture();
   A.run(db, D, { nowIso: '2026-11-30T03:00:00Z', backtest: false });
   const told = () => db.prepare("SELECT u.role, n.title, n.body, n.link FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.title LIKE 'Serious sales alerts%' ORDER BY u.role").all().map((r) => ({ ...r }));
@@ -88,7 +88,7 @@ test('the serious alerts go to the administrator and the CFO once each morning',
   assert.equal(A.tellMorning(db, new Date('2026-12-01T04:30:00Z')), 0, 'the alerts of that day are not ready');
   db.prepare("UPDATE si_alerts SET severity='High' WHERE rule='net_sales'").run();
   const n = A.tellMorning(db, morning);
-  assert.deepEqual([...new Set(told().map((r) => r.role))], ['ADMIN', 'CFO']); assert.equal(told().length, n);
+  assert.deepEqual([...new Set(told().map((r) => r.role))], ['ACCOUNTANT', 'ADMIN', 'CFO']); assert.equal(told().length, n);
   assert.equal(told()[0].title, 'Serious sales alerts for 2026-11-29: 1');
   assert.match(told()[0].body, /^TEST Branch: sales 68% below normal on 2026-11-29$/);
   assert.equal(told()[0].link, '#/sales-intel?tab=alerts&severity=High');
