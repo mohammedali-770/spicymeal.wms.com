@@ -500,7 +500,7 @@
    "name": "Payments",
    "icon": "money",
    "desc": "Payment requests, approvals, the bank and budgets.",
-   "rows": true,
+   "pages": true,
    "sections": [
     [
      "Payments",

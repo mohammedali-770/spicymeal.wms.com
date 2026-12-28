@@ -36,9 +36,9 @@ Each person has their own login and sees only the applications and screens their
   Orders & Delivery, Inventory, Purchasing, Production, Finance & Accounting, Payments, Maintenance, Reports,
   Staff Scheduling and Administration.
 - **No side menu.** Inside an application its screens are a row of tabs under the top bar. The same layout is
-  used on a computer, a tablet and a phone. Payments, which has many screens, shows them as two named rows
-  (Payments; Bank & budgets) on a computer or tablet so every screen is one click away; on a phone it keeps one
-  row with a section menu, like Finance.
+  used on a computer, a tablet and a phone. Payments, which has many screens, splits them into two pages
+  (Payments; Bank & budgets): two buttons at the start of the row switch the page, and the row shows the tabs
+  of the open page. Other applications with sections, like Finance, keep the section menu.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
