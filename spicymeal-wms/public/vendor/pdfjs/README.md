@@ -5,3 +5,5 @@ Used only by `public/menuslides.js`, which turns the pages of a PDF into picture
 when someone picks a PDF, not with the page. No wasm file is kept here because the site's security rules do not allow wasm.
 
 To update: `npm pack pdfjs-dist@<version>`, copy the same files, change the version above, and try a PDF at Menu Screens.
+
+Also used by the Signatures screen (`public/esign.js`), which draws the pages of an uploaded PDF so a signature can be placed on them.
