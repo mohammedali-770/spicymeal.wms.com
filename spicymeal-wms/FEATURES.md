@@ -45,7 +45,6 @@ Each person has their own login and sees only the applications and screens their
   of the open page. Other applications with sections, like Finance, keep the section menu.
 - **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
   Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
-
   outline. On a phone the page head drops its subtitle so the list starts higher.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
