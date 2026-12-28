@@ -1772,70 +1772,76 @@ function createServer({ dbFile, timers = true }) {
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
-  // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
+  // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out.
+  // On Vercel one call has 60 seconds (vercel.json maxDuration), so the whole run shares ONE deadline: each job is started only
+  // while enough time is left (the ones that matter most come first), the jobs that work in pieces are handed the deadline, and
+  // the time of the run's end is written down whatever happened, so System health never shows a job as "not running" because a
+  // slow one before it took the minute. MINUTE_BUDGET_MS changes the total (tests use a small one).
   const minute = async () => {
-    try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { failMinute('Reminder check', e); }
-    // Call Centre: calls that never got an end, and phone orders no branch has answered
-    try { if (CALLS.minute(db)) changes += 1; } catch (e) { failMinute('Call centre check', e); }
-    try { await WA.processOutbox(db); } catch (e) { failMinute('WhatsApp sending', e); }
-    // quotation requests that need another try, and the photos and PDFs suppliers answered with
-    try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { failMinute('Quotation requests', e); }
-    // campaign levels a person pressed Send for: the next customers in line
-    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { failMinute('Campaign sending', e); }
-    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { failMinute('Ratings', e); }
-    // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
-    // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
-    const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e));
-    // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
-    const mailed = RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e));
-    // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
-    // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
-    // see deploy/VERCEL-SUPABASE.md.
-    // The sync works in pieces: it stops after LW_BUDGET_MS (default 40 s) and goes on from there at the next minute.
-    // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
-    if (LM.configured(process.env, db)) {
-      const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
-      let took = null;
-      try { took = await dtTick(); if (took) changes += 1; } catch (e) { failMinute('Delivery drivers collection', e); }
-      // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
-      let rebuilt = null;
-      if (!took && new Date().getUTCMinutes() % 2 === 0) {
-        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { failMinute('Delivery drivers rebuild', e); }
+    const until = Date.now() + Number(process.env.MINUTE_BUDGET_MS || 50e3);
+    const left = () => until - Date.now();
+    // run a job if at least `need` ms are left; a job's failure is written down and never stops the next one
+    const step = async (name, need, fn) => { if (left() < need) return null; try { const r = await fn(); if (r) changes += 1; return r; } catch (e) { failMinute(name, e); return null; } };
+    try {
+      await step('Reminder check', 0, () => { const r = N.runReminders(db); return !!(r.requests || r.events || r.digests); });
+      // Call Centre: calls that never got an end, and phone orders no branch has answered
+      await step('Call centre check', 1e3, () => CALLS.minute(db));
+      // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
+      await step('LazyWait check', 1e3, () => LWA.watch(db));
+      await step('Morning sales alerts', 1e3, () => SIA.tellMorning(db));
+      await step('WhatsApp sending', 5e3, async () => { await WA.processOutbox(db, { deadline: until - 2e3 }); return false; });
+      // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
+      // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
+      const social = left() > 10e3 ? SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e)) : null;
+      // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
+      const mailed = left() > 10e3 ? RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e)) : null;
+      // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
+      // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). See deploy/VERCEL-SUPABASE.md.
+      // The sync works in pieces: it stops at its deadline (LW_BUDGET_MS, default 40 s, never past the run's own) and goes on
+      // from there at the next minute. Delivery drivers goes first: once the hourly pass has finished it reads the shared store.
+      if (LM.configured(process.env, db) && left() > 5e3) {
+        const deadline = Math.min(until - 5e3, Date.now() + Number(process.env.LW_BUDGET_MS || 40e3));
+        const took = await step('Delivery drivers collection', 0, () => dtTick());
+        // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
+        let rebuilt = null;
+        if (!took && new Date().getUTCMinutes() % 2 === 0) rebuilt = await step('Delivery drivers rebuild', 2e3, () => DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }));
+        // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
+        let filled = null;
+        if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
+          filled = true;
+          await step('Till sales reading', 2e3, async () => { const r = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (!r) filled = false; return r; });
+        }
+        if (!rebuilt && !filled) await step('LazyWait sync', 2e3, () => siTick(Date.now(), { deadline }));
       }
-      // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
-      let filled = null;
-      if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
-        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; failMinute('Till sales reading', e); }
-      }
-      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { failMinute('LazyWait sync', e); }
-    }
-    // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
-    try { if (LWA.watch(db)) changes += 1; } catch (e) { failMinute('LazyWait check', e); }
-    try { if (SIA.tellMorning(db)) changes += 1; } catch (e) { failMinute('Morning sales alerts', e); }
-    try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { failMinute('Review reminder', e); }
-    // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
-    try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { failMinute('ZATCA reporting', e); }
-    // and the invoices to companies, which ZATCA clears (src/einvoice.js), after making those due from the tills (src/tilltax.js)
-    try { if (await TX.run(db)) changes += 1; } catch (e) { failMinute('ZATCA clearance', e); }
-    // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
-    try { if (MSP.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens campaigns', e); }
-    // and an urgent message whose time is over (src/msurgent.js)
-    try { if (MSU.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens urgent messages', e); }
-    // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
-    try { await TV.publishFeeds(db); } catch (e) { failMinute('Menu screens feed files', e); }
-    // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)
-    try { if (MSW.watch(db).offline) changes += 1; } catch (e) { failMinute('Menu screens watch', e); }
-    // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
-    try { await STAMPW.push(db); } catch (e) { console.error('Wallet cards could not be updated:', e.code || e.message); }
-    await crmAfterNight();
-    await social;
-    await mailed;
-    PROB.beat(db, 'minute');
+      // quotation requests that need another try, and the photos and PDFs suppliers answered with
+      await step('Quotation requests', 5e3, async () => { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); return !!(r.sent || r.failed || f); });
+      // campaign levels a person pressed Send for: the next customers in line
+      await step('Campaign sending', 5e3, async () => { const r = await CRMSEND.minute(db, { deadline: Math.min(until - 2e3, Date.now() + 20e3) }); return !!(r.sent || r.failed || r.finished); });
+      await step('Ratings', 1e3, () => RATE.closeDue(db));
+      await step('Review reminder', 1e3, () => SOC.tellReviews(db));
+      // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
+      await step('ZATCA reporting', 5e3, () => PZ.reportPending(db));
+      // and the invoices to companies, which ZATCA clears (src/einvoice.js), after making those due from the tills (src/tilltax.js)
+      await step('ZATCA clearance', 5e3, () => TX.run(db));
+      // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
+      await step('Menu screens campaigns', 1e3, () => MSP.expire(db).ended);
+      // and an urgent message whose time is over (src/msurgent.js)
+      await step('Menu screens urgent messages', 1e3, () => MSU.expire(db).ended);
+      // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
+      await step('Menu screens feed files', 3e3, async () => { await TV.publishFeeds(db); return false; });
+      // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)
+      await step('Menu screens watch', 1e3, () => MSW.watch(db).offline);
+      // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
+      await step('Wallet cards', 3e3, async () => { await STAMPW.push(db); return false; });
+      if (left() > 2e3) await crmAfterNight();
+      if (social) await social;
+      if (mailed) await mailed;
+    } finally { PROB.beat(db, 'minute'); }
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
-  const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
+  const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db), { onError: (e) => failMinute('Delivery drivers collection', e) });
   // the shared LazyWait orders sync (Sales Intelligence, Delivery drivers, Customer insights): hourly list pass, night detail pass
-  const siTick = LY.scheduler(db, LM.fromEnv(process.env, db), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
+  const siTick = LY.scheduler(db, LM.fromEnv(process.env, db), { onError: (e) => failMinute('LazyWait sync', e), afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
   // Customer insights reads the shared LazyWait store. It keeps an encrypted copy of each customer mobile through the sync's phone
   // hook, and after the sync's night pass it checks history days, rebuilds the profiles and reads LazyWait's campaign records.
   if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
