@@ -358,6 +358,12 @@ Each person has their own login and sees only the applications and screens their
   book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month, government fees
   waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
+  An automatic entry that cannot be booked (a record that does not balance) is set aside and listed here, so one bad
+  record never stops the other books screens.
+- **Daily reminders.** Every morning the CFO is reminded of payment requests waiting for more than two days, approved
+  requests past their due date, requests to reopen a month and change requests on recurring payments; the administrator
+  of requests waiting for the second approval; accounts of overdue customer invoices, low petty cash boxes, the month
+  not yet closed and the VAT return. Each reminder names reference numbers only.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 

@@ -623,15 +623,23 @@ function runSync(db, t) {
 
   const locked = lockedMonths(db);
   const isLocked = (d) => locked.has(String(d).slice(0, 7));
-  const desired = new Map();
+  // An entry that does not balance, or a source built twice, is a fault in one record. It is set aside and shown in the books
+  // check, so one bad record does not stop every books screen (audit 28 Dec 2026, MO-12). In the tests it still throws, so a
+  // fault is found at once; GL_STRICT=1 does the same on a server, GL_STRICT=0 sets aside even in tests.
+  const strict = process.env.GL_STRICT === '1' || (!!process.env.NODE_TEST_CONTEXT && process.env.GL_STRICT !== '0');
+  const desired = new Map(), setAside = [];
+  const fault = (source, why) => { if (strict) throw new Error(`Automatic entry ${source}: ${why}`); setAside.push({ source, why }); };
   for (const e of ctx.entries) {
     if (!e.date) continue;
     const lines = sumLines(e.lines);
     const total = lines.reduce((s, l) => s + l.v, 0);
-    if (total !== 0) throw new Error(`Automatic entry ${e.source} does not balance (${total})`);
-    if (desired.has(e.source)) throw new Error(`Two automatic entries for ${e.source}`);
+    if (total !== 0) { fault(e.source, `does not balance (${total})`); continue; }
+    if (desired.has(e.source)) { fault(e.source, 'two automatic entries for one record'); continue; }
     desired.set(e.source, { ...e, lines });
   }
+  // what is set aside keeps whatever was booked for it before, untouched
+  const skip = new Set(setAside.map((b) => b.source));
+  for (const b of skip) desired.delete(b);
   const stored = new Map();
   for (const r of db.prepare("SELECT id, source, seq, entry_date, hash, lhash FROM gl_entries WHERE kind='AUTO'").all()) {
     if (!stored.has(r.source)) stored.set(r.source, []);
@@ -647,6 +655,7 @@ function runSync(db, t) {
   let added = 0, changed = 0, removed = 0, corrections = 0;
   const sources = new Set([...desired.keys(), ...stored.keys()]);
   for (const src of sources) {
+    if (skip.has(src)) continue;
     const want = desired.get(src);
     const have = stored.get(src) || [];
     const frozen = have.filter((r) => isLocked(r.entry_date)), open = have.filter((r) => !isLocked(r.entry_date));
@@ -681,7 +690,7 @@ function runSync(db, t) {
     if (keep) { updEntry.run(target.date, target.ref, target.memo, h, lh, now(), keep.id); delLines.run(keep.id); write(keep.id, target.date, target.lines); changed++; }
     else { const eid = Number(insEntry.run(target.date, src, target.seq, target.ref, target.memo, h, lh, now(), now()).lastInsertRowid); write(eid, target.date, target.lines); added++; }
   }
-  return { at: now(), added, changed, removed, corrections, entries: desired.size, notes: { ...ctx.notes, items_without_cost: ctx.cost.missing.size, items_on_purchase_price: ctx.cost.fallback.size } };
+  return { at: now(), added, changed, removed, corrections, entries: desired.size, notes: { ...ctx.notes, items_without_cost: ctx.cost.missing.size, items_on_purchase_price: ctx.cost.fallback.size, entries_set_aside: setAside } };
 }
 
 // ───────────────────────── manual journals ─────────────────────────
