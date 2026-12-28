@@ -95,7 +95,7 @@ test('another administrator can reset an authenticator; nobody resets their own;
   } finally { process.env.ADMIN_MFA = 'on'; server.close(); }
 });
 
-test('the CFO, HR and accountants need the code too; an administrator resets it; other roles do not', async () => {
+test('the CFO, HR, accountants and the General Manager need the code too; an administrator resets it; other roles do not', async () => {
   const { server, db, login, call } = await start();
   try {
     const hash = db.prepare("SELECT password_hash FROM users WHERE email='admin'").get().password_hash;
@@ -103,7 +103,7 @@ test('the CFO, HR and accountants need the code too; an administrator resets it;
     const admin2 = MFA.newSecret();
     db.prepare("UPDATE users SET totp_secret=?, totp_enabled_at='2026-12-20T00:00:00Z' WHERE email='admin'").run(admin2);
     const adm = (await (await login('admin', '1234', MFA.totp(admin2))).json()).token;
-    for (const [role, closed] of [['CFO', '/api/finance/home'], ['HR_MANAGER', '/api/hr/settings'], ['ACCOUNTANT', '/api/finance/home']]) {
+    for (const [role, closed] of [['CFO', '/api/finance/home'], ['HR_MANAGER', '/api/hr/settings'], ['ACCOUNTANT', '/api/finance/home'], ['GENERAL_MANAGER', '/api/finance/home']]) {
       const email = `mfa-${role.toLowerCase()}`;
       add.run(role, email, hash, role);
       const id = db.prepare('SELECT id FROM users WHERE email=?').get(email).id;

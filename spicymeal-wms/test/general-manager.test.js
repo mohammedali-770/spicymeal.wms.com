@@ -114,9 +114,14 @@ test('general manager: every settings, users, key and mailbox-setup route is ref
   const SETUP = /settings$|\/users$|\/whatsapp|\/teams|\/ai$|\/connections$|\/admin\/lazywait$|\/lazywait\/settings$|\/shared$|\/logins$|\/phones$|\/payment$|\/messaging$|\/sma\/pos$|\/report-mail$|secret|token|password/;
   const open = SRV.routes.filter((r) => r.method === 'GET' && r.roles !== null && SETUP.test(r.pattern) && SRV.gmMay(r)).map((r) => r.pattern);
   assert.deepEqual(open, [], 'setup routes open to the General Manager');
+  // the payroll bank file (every IBAN and ID number) is for HR and the CFO, never for a login that only looks
+  const bankFiles = SRV.routes.filter((r) => r.method === 'GET' && /bank-file|bank-test/.test(r.pattern));
+  assert.ok(bankFiles.length >= 2, 'the bank file routes exist');
+  assert.deepEqual(bankFiles.filter((r) => SRV.gmMay(r)).map((r) => r.pattern), [], 'bank files open to the General Manager');
+  assert.ok(require('../src/mfa').ROLES.includes('GENERAL_MANAGER'), 'the General Manager signs in with an authenticator');
   assert.ok(SRV.routes.some((r) => r.method === 'GET' && r.pattern === '/api/admin/settings'), 'the list of routes is the real one');
   // and no route that changes anything is open, whatever its roles
   assert.deepEqual(SRV.routes.filter((r) => r.method !== 'GET' && SRV.gmMay(r)).map((r) => `${r.method} ${r.pattern}`).sort(),
-    ['POST /api/logout', 'POST /api/me/password', 'POST /api/notifications/read', 'PUT /api/me/lang']);
+    ['POST /api/logout', 'POST /api/me/authenticator/confirm', 'POST /api/me/authenticator/start', 'POST /api/me/password', 'POST /api/notifications/read', 'PUT /api/me/lang']);
   assert.ok(SRV.GM_OWN('/api/mail/3/messages') && SRV.GM_OWN('/api/me') && !SRV.GM_OWN('/api/menu-screens'));
 });

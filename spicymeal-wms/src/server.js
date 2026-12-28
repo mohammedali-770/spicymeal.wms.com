@@ -157,6 +157,9 @@ function route(method, pattern, roles, handler, opts = {}) {
 }
 
 // Until a temporary password is replaced, only these routes answer.
+// A document sent from the browser (HR papers, leave papers) travels as base64 JSON; Vercel refuses request bodies over 4.5 MB before the
+// code runs, so the website shrinks photos first and the limit here matches the message it shows (src/hr.js HR_FILE_MAX).
+const HR_FILE_BODY = 4.4 * 1024 * 1024;
 const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/logout']);
 // Someone who needs an authenticator and has none yet: only these routes answer until it is set up (src/mfa.js).
 const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
@@ -165,9 +168,9 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // The General Manager login only looks. It may read what the head office reads (anything open to everyone, the
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
-const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
+const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read', 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
-  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
+  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/hr/payroll/:id/bank-file', '/api/hr/payroll/bank-test', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
 const GM_OWN = (pattern) => pattern === '/api/me' || pattern.startsWith('/api/me/') || pattern.startsWith('/api/mail/');
@@ -1483,7 +1486,7 @@ route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches
 route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));
 route('POST', '/api/hr/fixes', EVERYONE, ({ db, user, body }) => HT.askFix(db, user, body));
 route('GET', '/api/hr/leave', EVERYONE, ({ db, user, query }) => HT.myLeave(db, user, query));
-route('POST', '/api/hr/leave', EVERYONE, ({ db, user, body }) => HT.askLeave(db, user, body), { maxBody: 8 * 1024 * 1024 });
+route('POST', '/api/hr/leave', EVERYONE, ({ db, user, body }) => HT.askLeave(db, user, body), { maxBody: HR_FILE_BODY });
 route('GET', '/api/hr/leave/:id/document', EVERYONE, ({ db, user, params }) => HT.getLeaveDoc(db, user, params.id));
 route('GET', '/api/hr/leave-types', EVERYONE, ({ db, user }) => HT.leaveTypes(db, user));
 route('GET', '/api/hr/holidays', EVERYONE, ({ db, user, query }) => HT.listHolidays(db, user, query));
@@ -1532,7 +1535,7 @@ route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, 
 route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
 route('DELETE', '/api/hr/people/:id/login/:uid', ['HR_MANAGER', ADM], ({ db, user, params }) => HRC.unlinkLogin(db, user, params.id, params.uid));
 route('GET', '/api/hr/logins', ['HR_MANAGER', ADM], ({ db, user }) => HRC.linkableLogins(db, user));
-route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: 8 * 1024 * 1024 });
+route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: HR_FILE_BODY });
 route('GET', '/api/hr/documents/:id', EVERYONE, ({ db, user, params }) => HRC.getDocument(db, user, params.id));
 route('POST', '/api/hr/documents/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDocument(db, user, params.id, body));
 route('GET', '/api/hr/custody', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HCU.listCustody(db, user));
