@@ -140,7 +140,7 @@ function saveSupplier(db, user, supplierId, body) {
     audit(db, user, supplierId ? 'SUPPLIER_UPDATED' : 'SUPPLIER_ADDED', 'supplier', sid, `Supplier ${after.supplier_name} ${supplierId ? 'updated' : 'added'}${supplierId && said.length ? `: ${said.join(', ')}` : ''}`, { changes });
     // Bank details are where payment fraud starts: the CFO hears of every change at once, and the next payment requests say so (audit 28 Dec 2026, MO-5).
     if (supplierId && changes.some((c) => BANK_FIELDS.includes(c.field))) {
-      require('./notify').notify(db, roleUsers(db, CFO), { kind: 'REQUEST_UPDATE', title: `Supplier bank details changed: ${after.supplier_name}`, body: `Changed by ${user.name}. Check the bank details on the supplier's next payment request.`, link: `#/suppliers/${sid}` }, user);
+      require('./notify').notify(db, roleUsers(db, CFO), { kind: 'REQUEST_UPDATE', title: `Supplier bank details changed: ${after.supplier_name}`, body: `Changed by ${user.name}. Check the bank details on the supplier's next payment request.`, link: `#/supplier-accounts/${sid}` }, user);
     }
     return after;
   });

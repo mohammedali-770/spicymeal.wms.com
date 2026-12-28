@@ -209,7 +209,7 @@ test('supplier bank details: the CFO is told of every change, and requests made 
   F.saveSupplier(x.db, x.acc, sid, { bank_name: 'TEST Other Bank', iban: 'SA0380000000608010167519' });
   const told = x.notes(x.cfo).filter((n) => n.title === 'Supplier bank details changed: TEST Bank Change Co');
   assert.equal(told.length, 1);
-  assert.equal(told[0].link, `#/suppliers/${sid}`);
+  assert.equal(told[0].link, `#/supplier-accounts/${sid}`);
   assert.match(told[0].body, /^Changed by Accountant\./);
   const pr = F.createPaymentRequest(x.db, x.acc, { supplier_id: sid, receipt_ids: [r.id] });
   assert.ok(pr.bank_changed, 'the request carries the change');
