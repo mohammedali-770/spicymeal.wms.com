@@ -54,6 +54,12 @@ answers from the pages but gives no link.
 `LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
 page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
 
+## Upload size
+
+A Vercel function refuses a request body above 4.5 MB before the ERP sees it, so every screen that sends a file in one request
+keeps the body under 4 MB (`UPLOAD_MAX` in `public/app.js`) and tells the person when a file is bigger. A larger route limit in
+`src/server.js` (`maxBody`) only matters on one computer.
+
 ## Scheduled jobs
 
 What the timers did on one computer is called from Supabase (`pg_cron` + `pg_net`):
@@ -183,7 +189,7 @@ PEM text or base64 of it):
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
 Customer insights also needs its own keys (see `src/crmcore.js`). A call has 60 seconds, so the sync works in pieces: each call
-works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on its run (`lw_sync_runs.resume`), and the next minute
+works for at most `LW_BUDGET_MS` (default 40000 ms, never past the minute job's own deadline, `MINUTE_BUDGET_MS`, default 50000 ms), keeps where it stopped on its run (`lw_sync_runs.resume`), and the next minute
 goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
 an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
 `SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.
