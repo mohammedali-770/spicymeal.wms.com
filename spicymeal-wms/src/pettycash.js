@@ -1,8 +1,9 @@
 'use strict';
 // Petty cash: a box of cash at head office. Branches keep no petty cash and have no access here.
 //   • Accounts top a box up from a bank or cash account, and take money back.
-//   • Accounts record spending with the receipt number; it is posted at once.
-//     (Records left waiting from when branches could send them are still posted or returned by accounts.)
+//   • Accounts record spending with the receipt number. Up to the second-eye amount (Settings, default SAR 500) it is posted
+//     at once; above it the record waits for another accountant or the CFO, never the one who entered it (audit MO-4).
+//     (Records left waiting from when branches could send them are posted or returned the same way.)
 //   • Counting the box books any shortage or extra cash automatically.
 // Nothing is deleted: a mistake is cancelled with a reason and stays on record. Every posted movement is in the books.
 const S = require('./services');
@@ -12,6 +13,19 @@ const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
 const str = (v, max) => (v === undefined || v === null ? null : String(v).trim().slice(0, max) || null);
 const sar = (h) => (h / 100).toFixed(2);
 const KINDS = ['TOPUP', 'EXPENSE', 'COUNT', 'RETURN'];
+
+// Spending or money taken back above this amount waits for a second eye (app_meta petty.second_eye_h, halalas; the CFO sets it).
+const DEFAULT_SECOND_EYE_H = 50000;
+function secondEye(db) { const v = Number(db.prepare("SELECT value FROM app_meta WHERE key='petty.second_eye_h'").get()?.value); return Number.isFinite(v) && v >= 0 ? v : DEFAULT_SECOND_EYE_H; }
+function getSettings(db, user) { seeAll(user); return { second_eye_h: secondEye(db) }; }
+function setSettings(db, user, body) {
+  if (user.role !== CFO) throw new AppError(403, 'Only the CFO can change the petty cash settings');
+  const h = money(body.second_eye, 'second-eye amount');
+  if (h == null || h < 0) throw bad('Enter the amount above which a second person must post');
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('petty.second_eye_h', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(h));
+  audit(db, user, 'PETTY_SETTINGS', 'app_meta', 0, `Petty cash second-eye amount set to SAR ${sar(h)}`);
+  return { second_eye_h: h };
+}
 
 function seeAll(user) { if (![ACC, CFO, ADM].includes(user.role)) throw new AppError(403, 'No access to petty cash'); }
 
@@ -139,7 +153,8 @@ function addMove(db, user, body) {
     const a = db.prepare('SELECT grp, active, sys_key FROM gl_accounts WHERE id=?').get(account);
     if (!a || !a.active || a.grp !== 'CASH' || a.sys_key === `PETTY:${box.id}`) throw bad('Choose the bank or cash account the money came from or went back to');
   }
-  const posted = true;
+  // money leaving the box above the second-eye amount waits for another accountant or the CFO
+  const posted = !((kind === 'EXPENSE' || kind === 'RETURN') && amount > secondEye(db));
   const before = kind !== 'COUNT' && (body.before_count === true || String(body.before_count ?? '') === '1') ? 1 : 0;
   return db.tx(() => {
     if (kind === 'EXPENSE' || kind === 'RETURN') enoughCash(db, { box_id: box.id, kind, move_date: date, amount_h: amount, before_count: before });
@@ -152,17 +167,19 @@ function addMove(db, user, body) {
     const added = db.prepare('SELECT * FROM pc_moves WHERE id=?').get(mid);
     const recounted = posted ? recount(db, user, added, effect(added)) : null;
     if (!posted) {
-      try { require('./notify').notify(db, require('./notify').roleUsers(db, ACC), { kind: 'REQUEST', title: `Petty cash ${code} is waiting for you`, body: 'Open it in Petty cash to post it.', link: '#/petty' }, user); } catch { /* best effort */ }
+      try { const N = require('./notify'); const who = [...N.roleUsers(db, ACC), ...N.roleUsers(db, CFO)].filter((u) => u !== user.id);
+        N.notify(db, who, { kind: 'REQUEST', title: `Petty cash ${code} is waiting for you`, body: `SAR ${sar(amount)} is above the amount one person may post alone. Open it in Petty cash to post or return it.`, link: '#/petty' }, user); } catch { /* best effort */ }
     }
     return { ...db.prepare(`${MOVE_SELECT} WHERE m.id=?`).get(mid), recounted };
   });
 }
 function decideMove(db, user, moveId, { approve, note }) {
-  if (user.role !== ACC) throw new AppError(403, 'Only accounts can post petty cash');
+  if (user.role !== ACC && user.role !== CFO) throw new AppError(403, 'Only accounts or the CFO can post petty cash');
   return db.tx(() => {
     const m = db.prepare('SELECT * FROM pc_moves WHERE id=?').get(id(moveId, 'record'));
     if (!m) throw notFound('Record not found');
     if (m.status !== 'PENDING') throw conflict('Only a record waiting for accounts can be decided');
+    if (m.created_by === user.id) throw new AppError(403, 'The person who recorded it cannot post it: another accountant or the CFO does');
     if (approve) {
       S.assertOpen(db, m.move_date);
       if (m.kind === 'EXPENSE' || m.kind === 'RETURN') enoughCash(db, m);
@@ -260,4 +277,4 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto };
+module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto, getSettings, setSettings, secondEye };

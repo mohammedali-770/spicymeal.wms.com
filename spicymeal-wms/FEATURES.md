@@ -246,6 +246,8 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending or money taken back above the second-eye amount (SAR 500 unless the CFO changes it on the Petty Cash page) waits for
+  another accountant or the CFO to post it; the person who recorded it cannot (a rule chosen in the 28 December audit).
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
 - **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.

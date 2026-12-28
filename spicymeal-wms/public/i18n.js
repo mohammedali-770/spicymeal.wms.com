@@ -7536,6 +7536,13 @@ const AR = {
   'Delivery app changed in the price check': 'تعديل تطبيق توصيل في تدقيق الأسعار',
   'Delivery app price list saved': 'حفظ قائمة أسعار تطبيق توصيل',
   'Delivery app price typed': 'كتابة سعر في تطبيق توصيل',
+  // audit rules of 28 Dec 2026: petty cash second eye
+  'Waiting for a second person': 'بانتظار شخص ثانٍ', 'waiting for a second person': 'بانتظار شخص ثانٍ',
+  'Spending or money taken back above': 'الصرف أو سحب المبلغ فوق', 'SAR waits for another accountant or the CFO to post it; the person who recorded it cannot.': 'ريال ينتظر محاسبًا آخر أو المدير المالي لترحيله؛ ولا يستطيع من سجّله ترحيله.',
+  'Change the amount': 'تغيير المبلغ', 'Second person above': 'شخص ثانٍ فوق', 'Amount (SAR)': 'المبلغ (ريال)',
+  'Saved. It waits for another accountant or the CFO to post it.': 'حُفظ. ينتظر محاسبًا آخر أو المدير المالي لترحيله.',
+  'Only the CFO can change the petty cash settings': 'المدير المالي وحده يغيّر إعدادات العهدة النقدية', 'Enter the amount above which a second person must post': 'أدخل المبلغ الذي يلزم فوقه شخص ثانٍ للترحيل',
+  'Only accounts or the CFO can post petty cash': 'الحسابات أو المدير المالي وحدهم يرحّلون العهدة', 'The person who recorded it cannot post it: another accountant or the CFO does': 'من سجّل الحركة لا يستطيع ترحيلها؛ يرحّلها محاسب آخر أو المدير المالي',
 };
 
 // Patterns with a variable part (item names etc.)
