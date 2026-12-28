@@ -2946,6 +2946,8 @@ const AR = {
   '{n} request(s) to reopen a month waiting for you: {x}': '{n} طلب لإعادة فتح شهر بانتظارك: {x}',
   '{n} change request(s) on recurring payments waiting for you': '{n} طلب تغيير على الدفعات المتكررة بانتظارك',
   'Every automatic entry is booked': 'كل القيود التلقائية مقيدة',
+  'The file is too large to upload (at most 4 MB). Shrink the PDF or take the photo again at a lower quality.': 'الملف أكبر من أن يُرفع (الحد 4 ميغابايت). صغّر ملف PDF أو التقط الصورة من جديد بجودة أقل.',
+  'No documents attached. PDF, JPEG or PNG, up to 4 MB each; photos are made smaller before they are sent.': 'لا مستندات مرفقة. PDF أو JPEG أو PNG، حتى 4 ميغابايت لكل ملف؛ تُصغَّر الصور قبل إرسالها.',
   '{n} bank line(s) of this month are still to match or set aside': '{n} حركة بنكية في هذا الشهر ما زالت بانتظار المطابقة أو الاستبعاد',
   'This month is not closed': 'هذا الشهر غير مقفل',
   'This payment is matched to a bank line in a month that is closed. The CFO must reopen the month first.': 'هذه الدفعة مطابقة مع حركة بنكية في شهر مقفل. يجب أن يعيد المدير المالي فتح الشهر أولًا.',

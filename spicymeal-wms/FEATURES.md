@@ -795,7 +795,8 @@ Marketing → Menu Screens.
   its reason.
 - **Change Requests.** Accounts cannot change amounts, reverse payments or add a new recurring payment on their
   own. They ask with a reason and the CFO approves or rejects.
-- **Documents.** Contracts, invoices and payment proofs (PDF or picture) attached to a payment.
+- **Documents.** Contracts, invoices and payment proofs (PDF or picture) attached to a payment, up to 4 MB each. Photos are
+  made smaller in the browser before they are sent, so a phone photo of an invoice goes through on the hosted site.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.

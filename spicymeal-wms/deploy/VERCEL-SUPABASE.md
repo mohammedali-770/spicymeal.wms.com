@@ -54,6 +54,12 @@ answers from the pages but gives no link.
 `LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
 page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
 
+## Upload size
+
+Vercel refuses any request body over 4.5 MB before the ERP sees it, with its own error page. Every screen that sends a file in one
+request (finance documents, HR documents, statement and LazyWait imports) must keep the body under 4 MB: photos are made smaller in
+the browser first, and a file still too large is refused with a clear message. Larger files go up in parts (menu screens, maintenance media).
+
 ## Scheduled jobs
 
 What the timers did on one computer is called from Supabase (`pg_cron` + `pg_net`):
