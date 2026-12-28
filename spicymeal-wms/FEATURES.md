@@ -185,8 +185,8 @@ Each person has their own login and sees only the applications and screens their
   A higher price or extra quantity must be explained before the invoice can be checked.
 - **Supplier Invoices.** Each delivery's invoice moves through: needs details, to check, checked, in a payment
   request, paid. Its VAT enters the books on the invoice date, as soon as the invoice is entered with its prices (not
-  when the payment request is made), so the VAT return shows the month the supplier invoiced. A supplier whose request
-  is made without VAT gets none booked. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
+  when the payment request is made), so the VAT return shows the month the supplier invoiced. A request made without
+  VAT takes the VAT off the invoices in that request only; the supplier's other invoices keep theirs. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
   twice.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.

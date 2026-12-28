@@ -103,9 +103,23 @@ test('input VAT is in the books on the day the goods came, once the invoice is e
   F.createPaymentRequest(x.db, x.acc, { supplier_id: sid, receipt_ids: [r.id], add_vat: false });
   assert.equal(x.bal('VAT_INPUT'), 0);
   assert.equal(x.entries('SRV:%').length, 0);
-  // and while their latest request says no VAT, their new deliveries get none either
+  // a new delivery not yet in any request keeps its own VAT: one request never changes another document's VAT (audit 28 Dec, MO-1)
   const r2 = S.supplierReceipt(x.db, x.wh, { supplier_name: 'TEST VAT Supplier', date: D, invoice_no: 'TEST-V-2', lines: lines(x.item, 5) });
-  assert.equal(x.entries('SRV:%').length, 0, `receipt #${r2.id} books no VAT`);
+  assert.equal(x.entries('SRV:%').length, 1, `receipt #${r2.id} keeps its VAT`);
+  assert.equal(x.bal('VAT_INPUT'), 750);
+});
+
+test('a request with "no VAT" takes the VAT off its own invoices only; the supplier\'s other invoices keep theirs (audit MO-1)', () => {
+  const x = setup();
+  const r1 = S.supplierReceipt(x.db, x.wh, { supplier_name: 'TEST VAT Supplier', date: D, invoice_no: 'TEST-A1', lines: lines(x.item, 10) });
+  const r2 = S.supplierReceipt(x.db, x.wh, { supplier_name: 'TEST VAT Supplier', date: D, invoice_no: 'TEST-A2', lines: lines(x.item, 10) });
+  const sid = x.db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST VAT Supplier'").get().id;
+  F.setInvoiceMatched(x.db, x.acc, r1.id, { matched: true }); F.setInvoiceMatched(x.db, x.acc, r2.id, { matched: true });
+  assert.equal(x.bal('VAT_INPUT'), 3000);
+  F.createPaymentRequest(x.db, x.acc, { supplier_id: sid, receipt_ids: [r1.id], add_vat: false });
+  assert.equal(x.entries(`SRV:${r1.id}`).length, 0, 'the requested invoice loses its VAT');
+  assert.equal(x.entries(`SRV:${r2.id}`).length, 1, 'the other invoice keeps its VAT');
+  assert.equal(x.bal('VAT_INPUT'), 1500);
 });
 
 test('one invoice under two suppliers with the same VAT number: a warning, and the manager may go on with a reason', () => {
