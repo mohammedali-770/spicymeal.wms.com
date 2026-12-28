@@ -25,7 +25,7 @@ Each person has their own login and sees only the applications and screens their
 | Marketing | Builds WhatsApp campaign lists, sends one level at a time (from the ERP or as a file), enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Call centre | Sees who is calling and what they ordered before, takes orders on the phone for the branches, rings back missed calls |
 | Administrator | Users, branches, items, settings, staff and schedules |
-| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) stay closed. E-mail opens only for a mailbox shared with it by name or role. Website only: the phone app shows it no menu |
+| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. Signs in with an authenticator like the CFO. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) and the payroll bank file stay closed. E-mail opens only for a mailbox shared with it by name or role. Website only: the phone app shows it no menu |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
@@ -1366,7 +1366,9 @@ the staff entries in the change log. No pay information is stored.
 - **Staff list.** Number, name, job, department and workplace, with search, filters, Excel and print.
 - **Import from a file.** A preview shows new people, changes and rows that cannot be imported, before anything
   is saved. An import never removes anyone.
-- **Leavers are kept.** "Mark as left" records the last day and the reason. There is no delete.
+- **Leavers are kept.** "Mark as left" records the last day and the reason, and switches off the person's employee login. There is
+  no delete. When the CFO approves (or HR pays) a final settlement, the person is marked as left on its last day by itself, once
+  that day has come; someone the administrator already marked as left keeps that date, and the settlement list shows both.
 - **History.** Every change to a person, with who made it and when.
 - **Scheduling facts.** For each person: shifts allowed, day off, days they cannot work, branches they prefer
   and can cover, their place in the cover order (who fills a gap first) and any branch day or evening shift they
@@ -1390,7 +1392,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 - **Employee files.** Personal details, ID or Iqama, contract, direct manager, usual working hours, bank IBAN and
   GOSI number, on top of the staff list. Pay is kept as a history (each change has a start date and a reason).
-  Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
+  Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days. A document is a
+  PDF or a picture of at most 3 MB; the website shrinks photos before sending them (the hosted site refuses larger requests).
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
 - **Workplace pins.** HR pins each branch and workplace on the Workplaces page: standing there ("Use where I am"), by
@@ -1426,8 +1429,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   A swap is over on the earlier of its two days, whether that is the day asked for or the day given in return: from then
   on nobody can answer or approve it, it reads "Swap expired", and it no longer holds its other day.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
-  a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
-  when the only HR login may not decide (their own request), the CFO does.
+  a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away.
+  HR decides the requests it entered for others (staff without a phone); only a request for the HR person themself goes to the
+  CFO, unless a second HR login exists. A medical report or other leave paper opens for HR, the CFO and the person; the direct
+  manager sees only that one is attached.
 - **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
 - **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
   approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
@@ -1448,7 +1453,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   must not be uploaded to Mudad.
 - **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
   pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
-  never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
+  never clocked in, no schedule, on a schedule whose shifts have no times (those days are never counted absent; the Workplaces
+  page points at such places too), a final settlement made (nothing is paid after its last day), no start date, deductions over
+  half the pay, overtime over the limit. It also
   compares every person with last month and says why their pay moved. Pay below zero stops the payroll.
 - **Payroll approval.** HR sends it straight to the CFO, who approves it; accounts are told, can look, and can send it
   back. Nothing is sent or approved on figures that changed after they were worked out. HR then downloads the bank file
@@ -1465,7 +1472,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   giving it moves cash from the head office cash account there, and handing it back moves it back. A mistake is
   cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
-  full month after; less on resignation), and a final settlement when someone leaves.
+  full month after; less on resignation), and a final settlement when someone leaves. Once a settlement is approved, no payroll
+  pays the person after its last day, even if the staff list still shows them as active.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
 - **Reviews and written warnings.** HR and a person's direct manager (nobody else, and never the person about
   themself) write performance reviews: a period that has ended, six lines scored 1 to 5 (attendance, quality, speed,

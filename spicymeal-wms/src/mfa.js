@@ -20,7 +20,7 @@ const STEP = 30;
 /** Is the authenticator required on this server? */
 const required = (env = process.env) => env.ADMIN_MFA !== 'off';
 /** Does this user's role need an authenticator? */
-const ROLES = ['ADMIN', 'CFO', 'HR_MANAGER', 'ACCOUNTANT'];
+const ROLES = ['ADMIN', 'CFO', 'HR_MANAGER', 'ACCOUNTANT', 'GENERAL_MANAGER']; // the General Manager reads pay and the books too
 const appliesTo = (u) => ROLES.includes(u?.role);
 
 function toBase32(buf) {

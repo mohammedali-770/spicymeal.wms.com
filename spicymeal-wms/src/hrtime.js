@@ -568,7 +568,7 @@ function askLeave(db, user, body) {
     const buf = Buffer.from(String(body.data).replace(/^data:[^,]*,/, ''), 'base64');
     const type2 = buf.subarray(0, 5).toString('latin1') === '%PDF-' ? 'pdf' : buf[0] === 0xff && buf[1] === 0xd8 ? 'jpg' : buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 ? 'png' : null;
     if (!type2) throw bad('Attach a PDF, JPEG or PNG');
-    if (buf.length > 5e6) throw new AppError(413, 'The file is too large (at most 5 MB)');
+    if (buf.length > 3e6) throw new AppError(413, 'The file is too large (at most 3 MB)'); // under Vercel's 4.5 MB request limit once base64
     doc = `hr-leave-${sid}-${crypto.randomBytes(8).toString('hex')}.${type2}`;
     putFile(db, doc, buf);
   }
@@ -619,7 +619,7 @@ function leaveContext(db, r) {
 }
 function getLeaveDoc(db, user, ridRaw) {
   const r = db.prepare("SELECT * FROM hr_requests WHERE id=? AND kind='LEAVE'").get(id(ridRaw, 'request'));
-  if (!r || !canSeePerson(db, user, r.staff_id)) throw notFound('Not found');
+  if (!r || !canSeePerson(db, user, r.staff_id) || !H.internal.canOpenLeaveDoc(db, user, r.staff_id)) throw notFound('Not found');
   const d = J(r.data, {});
   if (!d.doc) throw notFound('Not found');
   const f = readFile(db, d.doc);
