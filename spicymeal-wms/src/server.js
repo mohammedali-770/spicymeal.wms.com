@@ -714,10 +714,11 @@ route('POST', '/api/vat/returns/:id/pay', [CFO], ({ db, user, params, body }) =>
 route('POST', '/api/vat/returns/:id/cancel', [CFO], ({ db, user, params, body }) => VT.cancelReturn(db, user, params.id, body));
 route('PUT', '/api/vat/period', [CFO], ({ db, user, body }) => VT.setPeriodKind(db, user, body));
 // Till sales and till closings from LazyWait: the CFO and the administrator only (role checks are repeated inside sales.js)
-const TILLS = [CFO, ADM];
-route('GET', '/api/lazywait', TILLS, ({ db, user, query }) => SL.overview(db, user, query));
-route('GET', '/api/lazywait/items', TILLS, ({ db, user, query }) => SL.items(db, user, query));
-route('GET', '/api/lazywait/report', TILLS, ({ db, user, query }) => SL.report(db, user, query));
+const TILLS = [CFO, ADM];                 // keep the till sales: files, matching, keys
+const TILLS_SEE = [CFO, ADM, ACC];        // read them (accountants too, Ahmed 27 Dec 2026)
+route('GET', '/api/lazywait', TILLS_SEE, ({ db, user, query }) => SL.overview(db, user, query));
+route('GET', '/api/lazywait/items', TILLS_SEE, ({ db, user, query }) => SL.items(db, user, query));
+route('GET', '/api/lazywait/report', TILLS_SEE, ({ db, user, query }) => SL.report(db, user, query));
 route('PUT', '/api/lazywait/groups', TILLS, ({ db, user, body }) => SL.saveGroups(db, user, body));
 route('GET', '/api/lazywait/closings', [CFO, ADM, ACC], ({ db, user, query }) => SL.listClosings(db, user, query));
 route('GET', '/api/lazywait/cashiers', [CFO, ADM, ACC], ({ db, user, query }) => SL.cashiers(db, user, query));
@@ -734,10 +735,10 @@ route('POST', '/api/app-payments/import', [CFO, ADM, ACC], ({ db, user, body }) 
 route('GET', '/api/app-payments/:id', [CFO, ADM, ACC], ({ db, user, params }) => MOY.get(db, user, params.id));
 route('GET', '/api/app-payments/:id/invoice', [CFO, ADM, ACC], ({ db, user, params }) => MOY.getFile(db, user, params.id));
 route('POST', '/api/app-payments/:id/cancel', TILLS, ({ db, user, params, body }) => MOY.cancel(db, user, params.id, body));
-route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
+route('GET', '/api/lazywait/imports', TILLS_SEE, ({ db, user }) => SL.listImports(db, user));
 route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
-route('GET', '/api/lazywait/automatic', TILLS, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
-route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
+route('GET', '/api/lazywait/automatic', TILLS_SEE, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
+route('GET', '/api/lazywait/settings', TILLS_SEE, ({ db, user }) => SL.getSettings(db, user));
 route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
 route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
 route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(db, user));
@@ -988,7 +989,7 @@ route('DELETE', '/api/handbook/:id/draft', [], ({ db, user, params }) => HB.drop
 route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
 route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
-const SI_SEE = [CFO, ADM];
+const SI_SEE = [CFO, ADM, ACC];   // accountants read Sales Intelligence too (Ahmed, 27 Dec 2026)
 const siJob = new WeakMap();   // per database: a manual sync running in the background
 const siQ = (fn) => ({ db, query }) => fn(db, query);
 route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(process.env, db), job: siJob.get(db) || null }));
