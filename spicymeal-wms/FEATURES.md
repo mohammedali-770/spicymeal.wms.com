@@ -188,6 +188,9 @@ Each person has their own login and sees only the applications and screens their
   when the payment request is made), so the VAT return shows the month the supplier invoiced. A request made without
   VAT takes the VAT off the invoices in that request only; the supplier's other invoices keep theirs. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
   twice.
+- **Supplier bank details.** When an accountant changes a supplier's bank or IBAN, the CFO is told at once, and every payment
+  request made for that supplier in the next 30 days says "Bank details changed on … by …" beside the bank details. A request
+  cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
 

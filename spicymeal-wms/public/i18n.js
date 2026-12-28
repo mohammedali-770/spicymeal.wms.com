@@ -2937,6 +2937,9 @@ const AR = {
   'Money in, not in the books yet': 'مبالغ واردة لم تُقيَّد في الدفاتر بعد',
   'Book each line to an account in Bank Lines to Book, or match it to a customer invoice.': 'قيّد كل حركة على حساب من شاشة حركات البنك للتقييد، أو طابقها مع فاتورة عميل.',
   'The month can be closed once every money-in line is booked to an account or matched to a customer.': 'يمكن إقفال الشهر بعد تقييد كل حركة واردة على حساب أو مطابقتها مع عميل.',
+  'Bank details changed on': 'تغيّرت البيانات البنكية في',
+  'check them with the supplier before paying.': 'تأكد منها مع المورد قبل الدفع.',
+  'This supplier is switched off. Switch it on again before requesting a payment.': 'هذا المورد موقوف. أعد تفعيله قبل طلب الدفع.',
   '{n} bank line(s) of this month are still to match or set aside': '{n} حركة بنكية في هذا الشهر ما زالت بانتظار المطابقة أو الاستبعاد',
   'This month is not closed': 'هذا الشهر غير مقفل',
   'This payment is matched to a bank line in a month that is closed. The CFO must reopen the month first.': 'هذه الدفعة مطابقة مع حركة بنكية في شهر مقفل. يجب أن يعيد المدير المالي فتح الشهر أولًا.',
@@ -7550,6 +7553,9 @@ const CR_VERB_RE = '(adjust the amount of|reverse a payment on|cancel|change the
 // Lines of the change records (filled by i18n-audit.js). Read whole, before anything splits a line at a dash or a full stop.
 const AUDIT_RULES = [];
 const AR_RULES = [
+  // supplier bank details changed (audit 28 Dec 2026, MO-5)
+  [/^Supplier bank details changed: (.+)$/, (m) => `تغيّرت البيانات البنكية للمورد: ${m[1]}`],
+  [/^Changed by (.+)\. Check the bank details on the supplier's next payment request\.$/, (m) => `غيّرها ${m[1]}. تحقق من البيانات البنكية في طلب الدفع التالي لهذا المورد.`],
   // invoices to companies and ZATCA
   [/^ZATCA needs more details of this customer\. Add to the customer: (.+)$/, (m) => `تحتاج هيئة الزكاة إلى بيانات أكثر لهذا العميل. أضف إلى بيانات العميل: ${m[1].split(/, (?!or )/).map((w) => tr(w)).join('، ')}`],
   [/^ZATCA has not cleared (\S+) yet\. Try again in a few minutes\.$/, (m) => `لم تقبل هيئة الزكاة الفاتورة ${m[1]} بعد. حاول من جديد بعد دقائق.`],

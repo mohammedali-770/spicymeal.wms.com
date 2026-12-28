@@ -200,3 +200,46 @@ test('bank: the rest of a line partly matched to a due payment can be set aside 
   assert.deepEqual([line.status, line.available_h, line.booked_kind], ['MATCHED', 0, 'ACCOUNT']);
   assert.equal(BK.reconciliation(x.db, x.cfo, { account_id: bank, month: M }).can_close, true);
 });
+
+test('supplier bank details: the CFO is told of every change, and requests made within 30 days say so (audit MO-5)', () => {
+  const x = setup();
+  const r = S.supplierReceipt(x.db, x.wh, { supplier_name: 'TEST Bank Change Co', date: D, invoice_no: 'TEST-B-1', lines: lines(x.item, 10) });
+  const sid = x.db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST Bank Change Co'").get().id;
+  F.setInvoiceMatched(x.db, x.acc, r.id, { matched: true });
+  F.saveSupplier(x.db, x.acc, sid, { bank_name: 'TEST Other Bank', iban: 'SA0380000000608010167519' });
+  const told = x.notes(x.cfo).filter((n) => n.title === 'Supplier bank details changed: TEST Bank Change Co');
+  assert.equal(told.length, 1);
+  assert.equal(told[0].link, `#/suppliers/${sid}`);
+  assert.match(told[0].body, /^Changed by Accountant\./);
+  const pr = F.createPaymentRequest(x.db, x.acc, { supplier_id: sid, receipt_ids: [r.id] });
+  assert.ok(pr.bank_changed, 'the request carries the change');
+  assert.equal(pr.bank_changed.by_name, x.acc.name);
+  // a name change alone tells nobody
+  F.saveSupplier(x.db, x.acc, sid, { contact_name: 'TEST Someone' });
+  assert.equal(x.notes(x.cfo).filter((n) => n.title.startsWith('Supplier bank details changed')).length, 1);
+});
+
+test('a payment request cannot be made for a supplier that is switched off (audit MO-16)', () => {
+  const x = setup();
+  const r = S.supplierReceipt(x.db, x.wh, { supplier_name: 'TEST Off Co', date: D, invoice_no: 'TEST-O-1', lines: lines(x.item, 10) });
+  const sid = x.db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST Off Co'").get().id;
+  F.setInvoiceMatched(x.db, x.acc, r.id, { matched: true });
+  F.saveSupplier(x.db, x.acc, sid, { active: false });
+  assert.throws(() => F.createPaymentRequest(x.db, x.acc, { supplier_id: sid, receipt_ids: [r.id] }), /This supplier is switched off/);
+  F.saveSupplier(x.db, x.acc, sid, { active: true });
+  assert.ok(F.createPaymentRequest(x.db, x.acc, { supplier_id: sid, receipt_ids: [r.id], due_date: S.addDays(T, 10) }).due_date === S.addDays(T, 10));
+});
+
+test('the second-approval limit counts requests to suppliers that share one VAT number together (audit MO-20)', () => {
+  const x = setup();
+  x.db.prepare("INSERT INTO app_meta (key, value) VALUES ('pay.owner_approval_above_h', '150000') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  const a = F.saveSupplier(x.db, x.acc, null, { supplier_name: 'TEST Twin A', vat_number: '300099999900003' }).id;
+  const b = F.saveSupplier(x.db, x.acc, null, { supplier_name: 'TEST Twin B', vat_number: '300099999900003' }).id;
+  const ra = S.supplierReceipt(x.db, x.wh, { supplier_id: a, date: D, invoice_no: 'TEST-T-A', lines: lines(x.item, 100) }); // 1,000 SAR + VAT
+  const rb = S.supplierReceipt(x.db, x.wh, { supplier_id: b, date: D, invoice_no: 'TEST-T-B', lines: lines(x.item, 100) });
+  F.setInvoiceMatched(x.db, x.acc, ra.id, { matched: true }); F.setInvoiceMatched(x.db, x.acc, rb.id, { matched: true });
+  const pa = F.createPaymentRequest(x.db, x.acc, { supplier_id: a, receipt_ids: [ra.id] });
+  assert.equal(F.approveRequest(x.db, x.cfo, pa.id).needs_owner, 0, 'the first is under the limit on its own');
+  const pb = F.createPaymentRequest(x.db, x.acc, { supplier_id: b, receipt_ids: [rb.id] });
+  assert.equal(F.approveRequest(x.db, x.cfo, pb.id).needs_owner, 1, 'together the twins are over the limit');
+});
