@@ -2548,7 +2548,7 @@ CREATE INDEX IF NOT EXISTS ix_pos_orders_branch ON pos_orders(branch_id, created
 -- ZATCA e-invoicing for the tills (stage 4, see poszatca.js). The company's tax details printed on every invoice.
 CREATE TABLE IF NOT EXISTS pos_zatca_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system
+  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system, then production
   vat_number TEXT NOT NULL, crn TEXT NOT NULL, name TEXT NOT NULL,
   street TEXT NOT NULL, building TEXT NOT NULL, district TEXT NOT NULL, city TEXT NOT NULL, postal_code TEXT NOT NULL,
   industry TEXT NOT NULL DEFAULT 'Restaurant',
@@ -2579,6 +2579,51 @@ CREATE TABLE IF NOT EXISTS pos_invoices (
   UNIQUE (terminal_id, icv)
 );
 CREATE INDEX IF NOT EXISTS ix_pos_invoices_status ON pos_invoices(status, terminal_id, icv);
+-- ZATCA: an issued invoice is never changed; a mistake is put right with a credit note (never deleted either: keepschema.js).
+CREATE TRIGGER IF NOT EXISTS posinv_no_change BEFORE UPDATE ON pos_invoices
+WHEN NEW.uuid <> OLD.uuid OR NEW.terminal_id <> OLD.terminal_id OR NEW.kind <> OLD.kind OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml
+BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
+-- Full tax invoices (to companies), cleared by ZATCA: the ERP's own invoicing unit and every document it signed (src/einvoice.js).
+CREATE TABLE IF NOT EXISTS zatca_company_unit (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  env TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('NONE','READY')),
+  private_key TEXT, token TEXT, secret TEXT, cert TEXT,   -- the key and ZATCA's secret are sealed
+  linked_by INTEGER REFERENCES users(id), linked_at TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS zatca_docs (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL CHECK (source IN ('CUST','TILL')), source_id INTEGER NOT NULL,   -- CUST: cust_invoices, TILL: a sale of the branch tills
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT NOT NULL, env TEXT NOT NULL, icv INTEGER NOT NULL, hash TEXT NOT NULL, xml TEXT NOT NULL,
+  data TEXT NOT NULL,                          -- what the invoice says (JSON), to print it
+  cleared_xml TEXT, qr TEXT,                   -- as ZATCA stamped it
+  status TEXT NOT NULL CHECK (status IN ('PENDING','CLEARED','WARNING','REJECTED')),
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, result TEXT,
+  issued_at TEXT NOT NULL, cleared_at TEXT,
+  replaced_by TEXT,                            -- the document sent in its place after ZATCA refused it
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  UNIQUE (env, icv)
+);
+CREATE INDEX IF NOT EXISTS ix_zatca_docs_source ON zatca_docs(source, source_id);
+CREATE INDEX IF NOT EXISTS ix_zatca_docs_status ON zatca_docs(status, env);
+CREATE TRIGGER IF NOT EXISTS zatcadoc_no_change BEFORE UPDATE ON zatca_docs
+WHEN NEW.uuid <> OLD.uuid OR NEW.source <> OLD.source OR NEW.source_id <> OLD.source_id OR NEW.number <> OLD.number OR NEW.env <> OLD.env OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml OR NEW.data <> OLD.data
+BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
+-- The full tax invoices of till sales to companies (src/tilltax.js): what is due, one row for the invoice of the sale and one for each
+-- credit note (its void, a refund). The signed documents are in zatca_docs, source TILL.
+CREATE TABLE IF NOT EXISTS pos_tax_docs (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  refund_id INTEGER REFERENCES pos_refunds(id),  -- a credit note of a refund; none: of the whole sale
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT NOT NULL UNIQUE,
+  env TEXT NOT NULL,                             -- the ZATCA environment chosen when the sale was made: it is never sent to another one
+  problem TEXT,                                  -- the buyer's details that are missing
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pos_tax_docs_order ON pos_tax_docs(order_id);
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -2977,7 +3022,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./keepschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -3184,6 +3229,8 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // what ZATCA needs of a customer on a full tax invoice: the Arabic name, another ID when there is no VAT number, the national address
+  customers: ['name_ar TEXT', 'id_type TEXT', 'id_no TEXT', 'street TEXT', 'building TEXT', 'district TEXT', 'city TEXT', 'postal_code TEXT'],
   // a transfer received short: what arrived (empty = all of it), and of the rest how much was lost (empty = not said yet); what is left came back
   branch_transfer_items: ['received_quantity INTEGER', 'lost_quantity INTEGER'],
   branch_transfers: ['settled_by INTEGER REFERENCES users(id)', 'settled_at TEXT', 'settle_note TEXT', 'reminded_on TEXT', 'told_on TEXT'],
@@ -3252,7 +3299,10 @@ const LATE_COLUMNS = {
   // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
   fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
-  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
+  // issued_at: the time on the invoice · problem: what the ERP found wrong when it arrived (HASH, CHAIN) · an invoice ZATCA refused is
+  // issued again by its till: when the office asked (reissue_at), and the new invoice (replaced_by there, replaces here)
+  pos_invoices: ['issued_at TEXT', 'problem TEXT', 'reissue_at TEXT', 'replaces TEXT', 'replaced_by TEXT'],
+  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT', 'buyer TEXT'],   // the discount the cashier picked from the list; the company a full tax invoice is made for (JSON)
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],

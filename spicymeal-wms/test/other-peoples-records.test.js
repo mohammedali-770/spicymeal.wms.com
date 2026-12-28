@@ -215,6 +215,7 @@ const SHARED = [
   [/^\/api\/(gr|cash)\//, 'one officer or collector works for the whole company'],
   [/^\/api\/(calls|phone-orders)\/:id\/(note|back|move|cancel)$/, 'the call centre works on all calls and phone orders'],
   [/^\/api\/stamps\/branch\//, 'the card is held in front of the branch: its code is asked for (stamps.test.js)'],
+  [/^\/api\/pos\/zatca\/sale\//, 'only from a linked till, and only a sale of its own branch (tilltax.test.js)'],
   [/^\/api\/handbook\//, 'staff read what is published; who may write is checked in handbook.test.js'],
   [/^\/api\/ai\/mail\//, 'opens the message through the mailbox rules (aimail.test.js)'],
   [/^\/api\/(item-suppliers|supplier-contacts|supplier-scores|quotes\/files|factory\/recipes|menu-recipes|drivers|tasks|branches|items)\//, 'shared by the stores: suppliers, recipes, drivers, routes, item pictures'],

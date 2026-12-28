@@ -229,7 +229,7 @@ function saveQuote(db, user, leadId, body = {}) {
     if (day && day < today()) throw bad('The day of the order is today or later');
     const lines = readLines(db, user, body, kind, wh), special = lines.some((x) => x.price_h !== x.list_h), why = text(body.price_reason, 'Reason', 300);
     if (special && !why && user.role !== CFO) throw bad('Say why the price is not the list price: the CFO has to approve it');
-    const rate = require('./finance').getCompany(db).vat_rate_bp, sub = lines.reduce((a, x) => a + x.amount_h, 0), vat = lines.reduce((a, x) => a + Math.round((x.amount_h * rate) / 10000), 0);
+    const rate = require('./finance').getCompany(db).vat_rate_bp, sub = lines.reduce((a, x) => a + x.amount_h, 0), vat = Math.round((sub * rate) / 10000);
     const own = special && user.role === CFO, status = special && !own ? 'PRICE_APPROVAL' : 'READY', number = AR().nextNumber(db, 'b2b_quotes', 'QT');
     db.prepare(`UPDATE b2b_quotes SET status='REPLACED' WHERE lead_id=? AND status IN (${S.IN(LIVE)})`).run(l.id, ...LIVE);
     if (l.stage === 'QUOTED') db.prepare("UPDATE b2b_leads SET stage='TALKING' WHERE id=?").run(l.id); // the company does not have the new one yet
@@ -334,7 +334,7 @@ function invoice(db, user, leadId, quoteId, body = {}) {
     if (q.kind !== 'MEALS') throw conflict('Goods are invoiced from their sale in Direct Sales');
     ready(l, q);
     const inv = AR().createInvoice(db, user, { customer_id: l.customer_id, date, due_date: body.due_date, einvoice_no: body.einvoice_no, notes: body.notes ?? `Quote ${q.number}`, branch_id: q.branch_id,
-      lines: linesOf(db, q.id).map((x) => ({ description: x.name, quantity: x.quantity, unit_price: sar(x.unit_price_h), vat_rate: q.vat_rate_bp / 100 })) });
+      lines: linesOf(db, q.id).map((x) => ({ description: x.name, name_ar: x.name_ar, quantity: x.quantity, unit_price: sar(x.unit_price_h), vat_rate: q.vat_rate_bp / 100 })) });
     db.prepare('UPDATE b2b_quotes SET invoice_id=? WHERE id=?').run(inv.id, q.id);
     log(db, user, l.id, 'INVOICE', inv.number);
     audit(db, user, 'B2B_QUOTE_INVOICED', 'b2b_quote', q.id, `${q.number} invoiced as ${inv.number}`);
@@ -365,7 +365,7 @@ function get(db, user, leadId, { gone } = {}) {
   return {
     ...l, today: t, late: isOpen(l) && l.next_date < t, due: isOpen(l) && l.next_date === t, quotes,
     notes: db.prepare('SELECT n.id, n.kind, n.text, n.at, u.name AS by_name FROM b2b_notes n JOIN users u ON u.id=n.by_user WHERE n.lead_id=? ORDER BY n.id DESC').all(l.id),
-    company_info: require('./finance').getCompany(db),
+    company_info: require('./finance').getCompany(db), zatca: require('./einvoice').mode(db),
     can: { edit: w, note: w, quote: w && isOpen(l), lose: w && l.stage !== 'LOST' && !done, reopen: w && l.stage === 'LOST', decide: user.role === CFO && q?.status === 'PRICE_APPROVAL', send: w && q?.status === 'READY', accept: w && ['READY', 'SENT'].includes(q?.status), unaccept: w && won && !done,
       open_invoice: !!q?.invoice_id && [ACC, CFO, ADM].includes(user.role), open_sale: !!q?.sale_id && ([ACC, CFO, ADM].includes(user.role) || (user.role === MGR && q.warehouse_id === whOf(user))),
       customer: acc && won && !done, invoice: acc && won && !done && q.kind === 'MEALS' && !!l.customer_id, sale: user.role === MGR && won && !done && q.kind === 'GOODS' && q.warehouse_id === whOf(user) && !!l.customer_id },

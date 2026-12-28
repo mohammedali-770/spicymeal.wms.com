@@ -96,6 +96,9 @@ test('the branch is reminded in the evening while a delivery is not confirmed', 
   const o2 = delivered(c, c.awjam, [[c.FF, 3]]);
   S.confirmReceiving(c.db, c.awjam, o2.id, { lines: [{ item_id: c.FF, received_quantity: 3 }] });
   assert.equal(OA.run(c.db, new Date(evening.getTime() + 864e5)).evening, 0);
+  // a delivery from long before the reminders existed is left alone, however long it stays unconfirmed
+  c.db.prepare('UPDATE orders SET evening_reminded_at=NULL, dispatched_at=? WHERE id=?').run(new Date(evening.getTime() - 4 * 864e5).toISOString(), o.id);
+  assert.equal(OA.run(c.db, evening).evening, 0);
 });
 
 test('one urgent order a day, with a reason, even after the ordering time; the manager accepts it like any order', () => {

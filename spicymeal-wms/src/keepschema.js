@@ -5,7 +5,7 @@ const KEEP = {
   payment_requests: 'payment requests', change_requests: 'requests to the CFO', supplier_receipts: 'supplier deliveries',
   supplier_opening_invoices: 'opening invoices', purchase_orders: 'purchase orders', bank_closings: 'bank closings', periods: 'month closings',
   branch_transfers: 'branch transfers', branch_counts: 'branch counts', card_settlements: 'card settlements', loc_invoices: 'delivery company invoices',
-  moy_transfers: 'online payment transfers', driver_pay_sheets: 'driver pay sheets', pos_invoices: 'till invoices',
+  moy_transfers: 'online payment transfers', driver_pay_sheets: 'driver pay sheets', pos_invoices: 'till invoices', zatca_docs: 'tax invoices', pos_tax_docs: 'tax invoices',
   hr_payruns: 'payrolls', hr_payrun_items: 'additions and deductions', hr_settlements: 'final settlements', hr_advances: 'salary advances',
   hr_requests: 'staff requests', hr_letters: 'letters',
 };

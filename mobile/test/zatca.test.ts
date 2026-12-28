@@ -36,6 +36,7 @@ test('the certificate details match what node reads from it', () => {
   assert.equal(c.issuer, x.issuer.split('\n').reverse().join(', '));
   assert.equal(c.issuer, 'CN=TSZEINVOICE-SubCA-1, DC=extgazt, DC=gov, DC=local');
   assert.deepEqual(Buffer.from(c.publicKey), x.publicKey.export({ type: 'spki', format: 'der' }));
+  assert.equal(c.endsAt, new Date(x.validTo).toISOString());
   assert.equal(c.hash, Buffer.from(createHash('sha256').update(CERT).digest('hex')).toString('base64'));
 });
 
@@ -101,7 +102,7 @@ test('each sale is chained: counter +1, the next invoice points at the previous 
     lines: [{ menu_item_id: 'M1', price_id: 'P1', name_en: 'TEST Shawarma', name_ar: null, size: 'Large', qty: 2, unit_price_h: 1500, addons: [], total_h: 3000 }],
     subtotal_h: 3000, discount_h: 0, total_h: 3000, vat_h: 391, payments: [{ method: 'CARD' as const, brand: 'Mada', amount_h: 3000, reference: null }],
   };
-  assert.deepEqual(invoiceLines(order), [{ name: 'TEST Shawarma (Large)', qty: 2, unitPriceH: 1500 }]);
+  assert.deepEqual(invoiceLines(order), [{ name: 'صنف TEST Shawarma (Large)', qty: 2, unitPriceH: 1500 }]);
   assert.equal(paymentCodeOf(order), '48');
   const unit = { certB64: CERT, privateKeyHex: KEY };
   const st0 = { terminalId: 1, env: 'sandbox', status: 'READY' as const, cert: CERT, icv: 0, pih: FIRST_PIH };
@@ -144,4 +145,36 @@ test('the signed properties in the invoice keep the exact whitespace that is has
   const digest = s.xml.match(/URI="#xadesSignedProperties"><ds:DigestMethod[^>]*><\/ds:DigestMethod><ds:DigestValue>([^<]+)</)![1];
   assert.equal(Buffer.from(createHash('sha256').update(forHash).digest('hex')).toString('base64'), digest);
   assert.match(block, /\n {36}<xades:SignedSignatureProperties>/);
+});
+
+test('item names on an invoice are in Arabic, at least three letters, never only a number', async () => {
+  const { zatcaName, invoiceLines } = await import('../src/lib/zatca-core.ts');
+  assert.equal(zatcaName('شاورما', 'TEST Shawarma'), 'شاورما TEST Shawarma');
+  assert.equal(zatcaName('شاورما', null), 'شاورما');
+  assert.equal(zatcaName(null, 'TEST Cola'), 'صنف TEST Cola');
+  assert.equal(zatcaName('7up', '7up'), 'صنف 7up');
+  assert.equal(zatcaName('', '330'), 'صنف 330');
+  assert.equal(zatcaName('رز', null), 'صنف رز');
+  const line = { menu_item_id: 'M1', price_id: 'P1', name_en: 'TEST Burger', name_ar: 'برجر', size: null, qty: 1, unit_price_h: 1500, total_h: 1700, addons: [{ id: 1, name: 'TEST Cheese', name_ar: 'جبنة', price_h: 200 }] };
+  assert.deepEqual(invoiceLines({ lines: [line] } as never), [{ name: 'برجر TEST Burger + جبنة TEST Cheese', qty: 1, unitPriceH: 1700 }]);
+});
+
+test('a till linked again goes on from its last invoice, and a fresh one starts at zero', async () => {
+  const { chainStart, clockOffMin } = await import('../src/lib/zatca-core.ts');
+  assert.deepEqual(chainStart(null, undefined), { icv: 0, pih: FIRST_PIH });
+  assert.deepEqual(chainStart({ icv: 7, pih: 'IPAD' }, { icv: 5, pih: 'SERVER' }), { icv: 7, pih: 'IPAD' });
+  assert.deepEqual(chainStart(null, { icv: 5, pih: 'SERVER' }), { icv: 5, pih: 'SERVER' });
+  const at = Date.parse('2026-12-27T10:00:00.000Z');
+  assert.deepEqual([clockOffMin('2026-12-27T10:01:30.000Z', at), clockOffMin('2026-12-27T10:12:00.000Z', at), clockOffMin(undefined, at)], [0, -12, 0]);
+});
+
+test('the seller of a company with a unified number (700…) is named with it, and an invoice issued again names the refused one to the server only', async () => {
+  const { signNext } = await import('../src/lib/zatca-core.ts');
+  const unit = { certB64: CERT, privateKeyHex: KEY };
+  const st = { terminalId: 1, env: 'sandbox', status: 'READY' as const, cert: CERT, icv: 4, pih: 'PREVIOUS' };
+  const r = signNext({ ...seller, crn: '7001234567' }, unit, st, { kind: 'invoice', number: 'A12-C', uuid: '22222222-2222-4222-8222-222222222222', issuedAt: sale.issuedAt, lines: sale.lines, paymentCode: '10', replaces: 'OLD-ID' });
+  assert.match(r.invoice.xml, /<cbc:ID schemeID="700">7001234567</);
+  assert.equal(r.invoice.replaces, 'OLD-ID');
+  assert.ok(!r.invoice.xml.includes('OLD-ID'));
+  assert.equal(r.next.icv, 5);
 });

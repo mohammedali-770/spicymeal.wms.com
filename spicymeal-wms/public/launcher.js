@@ -200,7 +200,7 @@ async function Launcher(main) {
 // ───────────────────────── Fix First: what needs action, on top of the applications (administrator and CFO) ─────────────────────────
 const FF_LEVEL = { NOW: ['Act now', 'REJECTED'], TODAY: ['Waiting for you', 'ACCEPTED'], SOON: ['Coming up', 'DRAFT'] };
 const FF_TITLE = {
-  TILLS: 'Tills and licences that need action now', ORDERS_LATE: 'Branch orders the warehouse has not accepted in time', RECURRING_LATE: 'Recurring payments past their due date',
+  TILLS: 'Tills and licences that need action now', EINVOICES: 'Invoices to companies that ZATCA has not accepted', EINVOICES_TILL: 'Tax invoices of till sales to companies that ZATCA has not accepted', ORDERS_LATE: 'Branch orders the warehouse has not accepted in time', RECURRING_LATE: 'Recurring payments past their due date',
   BILLS_LATE: 'Supplier bills past their due date', CASH_LATE: 'Branches with cash not collected for more than 3 days', TILL_DIFF: 'Till closings with cash short or over by SAR 100 or more, not reviewed yet',
   COMPLAINTS_LATE: 'Complaints past their deadline', PAPERS_ENDED: 'Documents that have expired', MY_REQUESTS_LATE: 'Requests to you past their due date', PAY_APPROVE: 'Payment requests waiting for your approval',
   PO_APPROVE: 'Purchase orders waiting for your approval', QUOTE_PRICES: 'Quotes waiting for you to approve the price', HANDBOOK: 'Handbook pages waiting for you to publish them',

@@ -11,6 +11,7 @@ const N = require('./notify');
 
 const WAIT_HOURS = 2;        // a sent order nobody decided on after this long: remind the manager (the coordinator's choice, not Ahmed's)
 const EVENING = '18:00';     // Riyadh time of the evening reminder to the branch
+const EVENING_DAYS = 3;      // an older delivery still not confirmed is left alone: no burst about old orders the first evening this runs
 const COUNT_WARN_DAYS = 3;   // the branch is reminded on the last 3 days of the month
 const COUNT_HOUR = '09:00';  // not before this hour
 
@@ -44,8 +45,8 @@ function run(db, at = new Date()) {
   }
   // deliveries on the way that the branch has not confirmed, in the evening
   if (hm >= EVENING) {
-    const cutoff = new Date(Date.parse(`${day}T${EVENING}:00+03:00`)).toISOString();
-    for (const o of db.prepare(`SELECT id, order_date, branch_id FROM orders WHERE status='DISPATCHED' AND evening_reminded_at IS NULL AND dispatched_at<=?`).all(cutoff)) {
+    const cutoff = new Date(Date.parse(`${day}T${EVENING}:00+03:00`)).toISOString(), oldest = new Date(Date.parse(cutoff) - EVENING_DAYS * 864e5).toISOString();
+    for (const o of db.prepare(`SELECT id, order_date, branch_id FROM orders WHERE status='DISPATCHED' AND evening_reminded_at IS NULL AND dispatched_at<=? AND dispatched_at>?`).all(cutoff, oldest)) {
       db.tx(() => {
         db.prepare('UPDATE orders SET evening_reminded_at=? WHERE id=?').run(S.now(), o.id);
         S.tellOrderBranch(db, null, o.branch_id, o.id, `Delivery of order #${o.id} for ${o.order_date} is not confirmed yet`, 'Count what arrived and confirm receiving before you close.');

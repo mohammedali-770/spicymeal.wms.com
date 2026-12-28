@@ -7,10 +7,23 @@ export interface PosSize { price_id: string | null; size: string | null; price_h
 export interface PosItem { menu_item_id: string; name_en: string; name_ar: string | null; category_en: string | null; category_ar: string | null; sizes: PosSize[] }
 export interface PosCashier { id: number; name: string; pin_salt: string; pin_hash: string }
 export interface PosOpenShift { uuid: string; cashier_id: number; terminal_id: number; opened_at: string; opening_cash_h: number; training?: boolean }
+export interface PosReissue {
+  uuid: string; kind: 'invoice' | 'credit'; number: string; order_uuid: string | null; lines: { name: string; qty: number; unitPriceH: number }[]; discountH: number;
+  paymentCode: string; issuedAt: string; creditFor: string | null; reason: string | null;
+}
 export interface PosZatcaBoot {
   env: string; ready: boolean; // ready: the office filled in the company's tax details
   seller: { vatNumber: string; crn: string; name: string; street: string; building: string; district: string; city: string; postalCode: string; industry: string };
   unit: { status: 'NONE' | 'COMPLIANCE' | 'READY'; cert: string | null };
+  // the till's last invoice on the server, and the invoices ZATCA refused that the office wants issued again (missing on an older server)
+  last?: { icv: number; hash: string } | null;
+  reissue?: PosReissue[];
+  // full tax invoices of sales to companies, made by the ERP: 'off' (or missing) until the office linked them (tax-core.ts)
+  company?: 'off' | 'test' | 'real';
+}
+/** The company a full tax invoice is made for. env: the ZATCA environment at the sale, so a test sale never becomes a real invoice. */
+export interface PosBuyer {
+  name: string; vat_number: string; id_type: string; id_no: string; street: string; building: string; district: string; city: string; postal_code: string; env?: string;
 }
 // stage 5: extras on an item, kept in groups in the office, and the discount list (prices and amounts include VAT)
 export interface PosAddon { id: number; name_en: string; name_ar: string | null; price_h: number }
@@ -21,6 +34,7 @@ export interface PosDiscount {
 }
 export interface PosBoot {
   zatca?: PosZatcaBoot;
+  server_time?: string;
   // missing on a server older than stage 5, hence optional
   addon_groups?: PosAddonGroup[]; item_addons?: Record<string, number[]>; discounts?: PosDiscount[];
   terminal: { id: number; name: string; letter: string; training: boolean; branch_id: number; branch_name: string };
@@ -45,6 +59,7 @@ export interface PosOrder {
   zatca?: { number: string; qr: string; vat_h: number; total_h: number }; zatca_credit?: { number: string; qr: string; vat_h: number; total_h: number };
   refunds?: PosRefundKept[]; // money given back on this iPad (stage 6), kept so the till knows what is left to give back
   training?: boolean; // a practice sale made in training mode (stage 7): kept apart from real sales, never a tax invoice
+  buyer?: PosBuyer; // a sale to a company: the ERP makes its full tax invoice, so this iPad signs nothing for it
 }
 /** Money given back for a whole sale or chosen items (stage 6). Sent on its own; the sale stays PAID. */
 export interface PosRefund {
@@ -55,7 +70,7 @@ export interface PosRefund {
 /** A refund as the iPad keeps it on its sale: with its credit note for the slip (the server ignores zatca). */
 export type PosRefundKept = PosRefund & { zatca?: { number: string; qr: string; vat_h: number; total_h: number } };
 /** A signed ZATCA invoice or credit note waiting to be sent (zatca-core.ts writes them). */
-export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }
+export interface PosInvoiceOut { uuid: string; kind: string; number: string; icv: number; hash: string; xml: string; order_uuid: string | null; replaces?: string }
 export interface PosShift {
   uuid: string; cashier_id: number; opened_at: string; opening_cash_h: number;
   closed_at?: string; closed_cashier_id?: number; cash_counted_h?: number; note?: string | null;
@@ -146,7 +161,7 @@ export function uuid(rand: () => number = Math.random): string {
 /** The order the server expects, from the basket and how it was paid. Payments must add up to the total. */
 export function buildOrder(a: {
   basket: BasketLine[]; seq: number; cashierId: number; shiftUuid: string | null; orderType: OrderType; payments: PosPayment[];
-  discount?: PosDiscount | null; customerName?: string | null; customerPhone?: string | null; note?: string | null; now?: Date; id?: string;
+  discount?: PosDiscount | null; customerName?: string | null; customerPhone?: string | null; note?: string | null; buyer?: PosBuyer | null; now?: Date; id?: string;
 }): PosOrder {
   if (!a.basket.length) throw new Error('The basket is empty');
   const sub = basketTotals(a.basket).subtotal_h;
@@ -159,13 +174,14 @@ export function buildOrder(a: {
   return {
     uuid: a.id ?? uuid(), seq: a.seq, cashier_id: a.cashierId, shift_uuid: a.shiftUuid, order_type: a.orderType, status: 'PAID',
     created_at: (a.now ?? new Date()).toISOString(),
-    customer_name: blank(a.customerName), customer_phone: blank(a.customerPhone), note: blank(a.note),
+    customer_name: blank(a.customerName) ?? blank(a.buyer?.name), customer_phone: blank(a.customerPhone), note: blank(a.note),
     lines: a.basket.map((l) => ({ menu_item_id: l.item.menu_item_id, price_id: l.size.price_id, name_en: l.item.name_en, name_ar: l.item.name_ar,
       size: l.size.size, qty: l.qty, unit_price_h: l.size.price_h,
       addons: (l.addons ?? []).map((x) => ({ name: x.name_en, ...(x.name_ar ? { name_ar: x.name_ar } : {}), price_h: x.price_h })), total_h: l.qty * unitOf(l) })),
     subtotal_h: t.subtotal_h, discount_h: t.discount_h, total_h: t.total_h, vat_h: t.vat_h,
     ...(t.discount_h && d ? { discount_id: d.id, discount_name: d.name_en, discount_name_ar: d.name_ar } : {}),
     payments: a.payments.filter((p) => p.amount_h > 0),
+    ...(a.buyer ? { buyer: a.buyer } : {}),
   };
 }
 

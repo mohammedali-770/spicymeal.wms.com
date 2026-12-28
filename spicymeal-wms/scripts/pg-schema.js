@@ -88,7 +88,9 @@ for (const r of rows.filter((x) => x.type === 'trigger')) out.push(trigger(r), '
 for (const r of rows.filter((x) => x.type === 'view')) out.push(`DROP VIEW IF EXISTS ${r.name};`, `${stripComments(r.sql).trim().replace(/;?$/, ';')}`, '');
 // every write moves the change counter (see total_changes() in compat.sql)
 out.push('CREATE SEQUENCE IF NOT EXISTS wms_changes;');
-for (const t of ordered) out.push(`DROP TRIGGER IF EXISTS zz_changes ON ${t.name};\nCREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON ${t.name} FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();`);
+// the server's own notes: writing them is no reason for the open screens to read everything again
+const OWN_NOTES = new Set(['request_keys', 'problems', 'job_beats']);
+for (const t of ordered.filter((x) => !OWN_NOTES.has(x.name))) out.push(`DROP TRIGGER IF EXISTS zz_changes ON ${t.name};\nCREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON ${t.name} FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();`);
 out.push('');
 const file = path.join(__dirname, '..', 'pg', 'schema.sql');
 fs.writeFileSync(file, out.join('\n'));

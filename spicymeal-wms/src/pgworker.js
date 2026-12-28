@@ -15,16 +15,20 @@ const port = workerData.port;
 let client = null, schema = null;
 let inTx = false; // between BEGIN and COMMIT/ROLLBACK
 
-
+// A server that stops half-way through saving would keep the shared write lock (src/pgsync.js) and nobody could save.
+// Postgres ends such a connection after this long without a word: what was half saved is undone and the lock is free.
+const IDLE_TX_MS = Number(process.env.DATABASE_IDLE_TX_MS) || 30000;
+const CONNECT_MS = 15000; // no answer from the database: say so, instead of waiting until the host stops the request
 
 async function connect() {
   const url = workerData.url;
   const c = await connectWith(url, async (ssl) => {
-    const x = new pg.Client({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), ssl, application_name: 'spicymeal-wms' });
+    const x = new pg.Client({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), ssl, application_name: 'spicymeal-wms', connectionTimeoutMillis: CONNECT_MS });
     x.on('error', () => { if (client === x) client = null; }); // a dropped connection is opened again on the next query (never in the middle of a transaction, see handle)
     await x.connect();
     return x;
   });
+  await c.query(`SET idle_in_transaction_session_timeout = ${Math.round(IDLE_TX_MS)}`);
   if (schema) await c.query(`SET search_path TO ${schema}, public`);
   client = c;
 }

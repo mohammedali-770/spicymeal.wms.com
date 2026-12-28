@@ -2,6 +2,9 @@
 // public/pos.js): the iPads of each branch with their linking codes, the cashiers with their 4-digit PINs, what the
 // tills offer on top of the menu, and the ZATCA e-invoice link (sandbox or simulation only). Pure functions only.
 
+import type { PosBuyer } from './pos-core';
+import type { TaxState } from './tax-core';
+
 // ── tills (GET /api/pos/tills) ──
 export interface PosTill { id: number; branch_name: string; letter: string; name: string; training: boolean | number; paired: boolean | number; paired_at: string | null;
   code_waiting: boolean | number; last_seen_at: string | null; active: boolean | number }
@@ -87,17 +90,33 @@ export const discountBody = (f: DiscountForm) => ({
 
 // ── ZATCA (GET /api/pos/zatca, /api/pos/zatca/invoices) ──
 export const ZATCA_UNIT: Record<string, [string, 'ok' | 'warn' | 'plain']> = { NONE: ['Not linked', 'plain'], COMPLIANCE: ['Checks running', 'warn'], READY: ['Linked', 'ok'] };
-export const ZATCA_INV: Record<string, [string, 'ok' | 'warn' | 'bad' | 'plain']> = { PENDING: ['Waiting', 'plain'], REPORTED: ['Reported', 'ok'], WARNING: ['Reported with warnings', 'warn'],
+export const ZATCA_INV: Record<string, [string, 'ok' | 'warn' | 'bad' | 'plain']> = { PENDING: ['Waiting', 'plain'], REPORTED: ['Reported to ZATCA', 'ok'], WARNING: ['Reported with warnings', 'warn'],
   REJECTED: ['Refused', 'bad'], FAILED: ['Not sent', 'bad'], TRAINING: ['Training', 'plain'] };
+export const ZATCA_ENV: Record<string, string> = { sandbox: 'Sandbox (developer portal)', simulation: 'Simulation', production: 'Production (real invoices)' };
+export const ZATCA_WHY: Record<string, string> = { HASH: 'It was changed after the till signed it', CHAIN: 'It does not follow the till’s invoice before it' };
+const ARABIC = { pattern: /[\u0621-\u064A]/, hint: 'In Arabic' }; // ZATCA wants the company's name and address in Arabic
 export const ZATCA_FIELDS: [string, string, { max?: number; pattern?: RegExp; hint?: string }][] = [
-  ['vat_number', 'VAT number', { max: 15, pattern: /^3\d{13}3$/, hint: '15 digits, starting and ending with 3' }], ['crn', 'Commercial registration number', { max: 20 }],
-  ['name', 'Registered name', {}], ['street', 'Street', {}], ['building', 'Building number', { max: 4, pattern: /^\d{4}$/, hint: '4 digits' }],
-  ['district', 'District', {}], ['city', 'City', {}], ['postal_code', 'Postal code', { max: 5, pattern: /^\d{5}$/, hint: '5 digits' }], ['industry', 'Industry', {}],
+  ['vat_number', 'VAT number', { max: 15, pattern: /^3\d{13}3$/, hint: '15 digits, starting and ending with 3' }], ['crn', 'Commercial registration number', { max: 10, pattern: /^\d{10}$/, hint: '10 digits' }],
+  ['name', 'Registered name', ARABIC], ['street', 'Street', ARABIC], ['building', 'Building number', { max: 4, pattern: /^\d{4}$/, hint: '4 digits' }],
+  ['district', 'District', ARABIC], ['city', 'City', ARABIC], ['postal_code', 'Postal code', { max: 5, pattern: /^\d{5}$/, hint: '5 digits' }], ['industry', 'Industry', {}],
 ];
 export interface ZatcaSettings { env: string; vat_number: string; crn: string; name: string; street: string; building: string; district: string; city: string; postal_code: string; industry: string }
 export interface ZatcaOverview { settings: Partial<ZatcaSettings>; complete: boolean; envs: string[]; counts: Record<string, number>;
-  units: { id: number; branch_name: string; letter: string; name: string; training: boolean | number; status: string; onboarded_at: string | null }[] }
-export interface ZatcaInvoice { id: number; number: string | null; icv: number; kind: string; branch_name: string; letter: string; received_at: string; status: string; result: { messages?: string[] } | null }
+  units: { id: number; branch_name: string; letter: string; name: string; training: boolean | number; status: string; onboarded_at: string | null; cert_ends_at?: string | null }[];
+  // missing on a server from before these were added
+  company?: { status: string; linked_at: string | null; cert_ends_at: string | null; counts: Record<string, number> }; // the ERP's own unit: invoices to companies
+  branches?: { id: number; branch_name: string }[]; missing?: { terminal_id: number; letter: string; branch_name: string; n: number }[]; names?: { count: number; first: string[] } }
+export interface ZatcaInvoice { id: number; number: string | null; icv: number; kind: string; branch_name: string; letter: string; received_at: string; status: string; result: { messages?: string[] } | null;
+  issued_at?: string | null; problem?: string | null; reissue_at?: string | null; replaced_by_number?: string | null; old_env?: boolean; till_ready?: boolean }
+/** A tax invoice (or its credit note) of a till sale to a company, made by the ERP (tax-core.ts has the words of its state). */
+export interface TillTax { id: number; kind: 'INVOICE' | 'CREDIT'; number: string; state: TaxState; test: boolean; problem: string | null; messages: string[]; can_fix: boolean; can_resend?: boolean; xml: boolean;
+  order_no: string; branch_name: string; sold_at: string; total_h: number; buyer_name: string; buyer_vat: string }
+export interface TillTaxOne extends TillTax { buyer: PosBuyer; html: string | null }
+/** What can be done with an invoice: one ZATCA refused is issued again by its till, one not sent is sent again as it is, one signed for another ZATCA environment is left alone. */
+export const zatcaNext = (x: ZatcaInvoice): 'retry' | 'reissue' | 'asked' | 'replaced' | 'old' | null =>
+  x.old_env && !x.replaced_by_number && ['PENDING', 'FAILED', 'REJECTED'].includes(x.status) ? 'old' : x.status === 'FAILED' ? 'retry' : x.status !== 'REJECTED' ? null : x.replaced_by_number ? 'replaced' : x.reissue_at ? 'asked' : 'reissue';
+/** A unit's certificate ends within 30 days (or has ended): its till is linked again. */
+export const zatcaCertSoon = (endsAt: string | null | undefined, nowMs: number) => !!endsAt && Date.parse(endsAt) - nowMs < 30 * 86400e3;
 export const zatcaForm = (s: Partial<ZatcaSettings>): ZatcaSettings => ({ env: s.env || 'sandbox', vat_number: s.vat_number ?? '', crn: s.crn ?? '', name: s.name ?? '', street: s.street ?? '',
   building: s.building ?? '', district: s.district ?? '', city: s.city ?? '', postal_code: s.postal_code ?? '', industry: s.industry || 'Restaurant' });
 export function zatcaProblem(f: ZatcaSettings): { field: string; phrase: string } | null {
@@ -110,5 +129,5 @@ export function zatcaProblem(f: ZatcaSettings): { field: string; phrase: string 
 }
 // changing the environment or the VAT number unlinks every till from ZATCA
 export const zatcaUnlinks = (before: Partial<ZatcaSettings>, f: ZatcaSettings) =>
-  !!(before.vat_number || before.env) && ((before.env || 'sandbox') !== f.env || (before.vat_number ?? '') !== f.vat_number.trim());
+  !!before.vat_number && ((before.env || 'sandbox') !== f.env || (before.vat_number ?? '') !== f.vat_number.trim());
 export const zatcaBody = (f: ZatcaSettings) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]));
