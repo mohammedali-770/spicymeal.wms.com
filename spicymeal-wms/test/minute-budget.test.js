@@ -28,8 +28,8 @@ test('minute job: when the time is up the later jobs wait for the next minute, a
 
 test('minute job: WhatsApp sending stops at the deadline and leaves the rest queued', async () => {
   const { db } = openDb(':memory:');
-  const cols = db.prepare('SELECT * FROM wa_outbox LIMIT 0').columns().map((c) => c.name);
-  db.prepare(`INSERT INTO wa_outbox (${['phone', 'text', 'status', 'created_at'].filter((c) => cols.includes(c)).join(',')}) VALUES (?,?,?,?)`).run('966500000000', 'TEST', 'QUEUED', new Date().toISOString());
+  const uid = db.prepare('SELECT id FROM users ORDER BY id LIMIT 1').get().id;
+  db.prepare('INSERT INTO wa_outbox (user_id, phone, text, status, created_at) VALUES (?,?,?,?,?)').run(uid, '966500000000', 'TEST', 'QUEUED', new Date().toISOString());
   const out = await WA.processOutbox(db, { deadline: Date.now() - 1, fetchImpl: async () => { throw new Error('TEST must not be called'); } });
   assert.deepEqual([out.sent, out.failed], [0, 0]);
   assert.equal(db.prepare("SELECT status FROM wa_outbox").get().status, 'QUEUED');
