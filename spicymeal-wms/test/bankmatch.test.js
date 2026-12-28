@@ -123,7 +123,7 @@ test('supplier accounts: one page per supplier — owed, open invoices, requests
   assert.equal(a.invoices.find((x) => x.id === r1.id).state, 'PAID');
   assert.equal(a.requests[0].bank_line_code, db.prepare("SELECT code FROM bank_lines WHERE reference='TEST-FT-20'").get().code);
   assert.equal(a.statement.closing_h, 23000);
-  assert.deepEqual(a.statement.rows.map((x) => [x.charged_h, x.paid_h]), [[40000, 0], [23000, 0], [0, 40000]]);
+  assert.deepEqual(a.statement.rows.map((x) => [x.charged_h, x.paid_h]), [[40000, 0], [3000, 0], [20000, 0], [0, 40000]]);
   list = SA.listSupplierAccounts(db, acc, { search: 'meat' });
   assert.deepEqual(list.rows.map((x) => x.id), [sup]);
   assert.equal(list.rows[0].last_paid, D);
