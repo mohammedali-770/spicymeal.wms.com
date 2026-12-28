@@ -40,6 +40,9 @@ Each person has their own login and sees only the applications and screens their
 - **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
   Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
   outline. On a phone the page head drops its subtitle so the list starts higher.
+  used on a computer, a tablet and a phone. Payments, which has many screens, shows them as two named rows
+  (Payments; Bank & budgets) on a computer or tablet so every screen is one click away; on a phone it keeps one
+  row with a section menu, like Finance.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
