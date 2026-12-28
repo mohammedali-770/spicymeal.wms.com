@@ -89,6 +89,11 @@ function stockOf(db, itemId) {
   return db.prepare('SELECT COALESCE(SUM(direction*quantity),0) s FROM inventory_transactions WHERE item_id=?').get(itemId).s;
 }
 
+// Stock at the end of a Riyadh day: the ledger entries made up to then.
+function stockOn(db, itemId, date) {
+  return db.prepare("SELECT COALESCE(SUM(direction*quantity),0) s FROM inventory_transactions WHERE item_id=? AND date(created_at, '+3 hours') <= ?").get(itemId, date).s;
+}
+
 function stockMap(db, whId) {
   const m = new Map();
   const rows = whId
@@ -209,6 +214,16 @@ const needsReorder = (stock, level) => level !== null && level !== undefined && 
 function awaitingDispatch(db, wh) {
   return new Map(db.prepare(`SELECT oi.item_id, SUM(oi.accepted_quantity) n FROM orders o JOIN order_items oi ON oi.order_id=o.id
     WHERE o.warehouse_id=? AND o.status IN ('ACCEPTED','ASSIGNED') AND oi.accepted_quantity>0 GROUP BY oi.item_id`).all(wh).map((r) => [r.item_id, r.n]));
+}
+
+// The same at the end of an earlier day: orders accepted by then and not yet loaded by then. An order is "loaded" when
+// all its sections are, which is when dispatched_at is set; a car loaded section by section over midnight counts as
+// still on the shelf until then (a simplification: the goods of a half-loaded car may already have left).
+function awaitingDispatchOn(db, wh, date) {
+  return new Map(db.prepare(`SELECT oi.item_id, SUM(oi.accepted_quantity) n FROM orders o JOIN order_items oi ON oi.order_id=o.id
+    WHERE o.warehouse_id=? AND o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED') AND oi.accepted_quantity>0
+      AND o.accepted_at IS NOT NULL AND date(o.accepted_at, '+3 hours') <= ? AND (o.dispatched_at IS NULL OR date(o.dispatched_at, '+3 hours') > ?)
+    GROUP BY oi.item_id`).all(wh, date, date).map((r) => [r.item_id, r.n]));
 }
 
 function inventory(db, user) {
@@ -417,7 +432,9 @@ function cancelLateOrder(db, user, orderId) {
     if (o.status !== 'SUBMITTED') throw conflict(`This order is already ${o.status.toLowerCase()} and can no longer be changed`);
     if (o.order_date >= today()) throw conflict('The day of this order has not passed yet: change the order instead');
     // no closed-month check: an undecided order moved no stock, and leaving it open would stop the branch from ordering
-    db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=? WHERE id=?").run('Not decided in time: cancelled by the branch', user.id, now(), o.id);
+    // kept apart from a department's rejection (branch_cancelled_at): the branch is not blamed for it and it is not counted
+    // against the department either
+    db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=?, branch_cancelled_at=? WHERE id=?").run('Not decided in time: cancelled by the branch', user.id, now(), now(), o.id);
     audit(db, user, 'ORDER_CANCELLED', 'order', o.id, `Order #${o.id} for ${o.order_date} was never decided: cancelled by the branch`);
     return getOrder(db, user, o.id);
   });
@@ -457,7 +474,9 @@ function dayOrderDates(db, user) {
     const there = db.prepare('SELECT id, order_date, status FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o));
     if (!there.length && busy.length < srcs.length) free.push(d);
   }
-  return { free_dates: free, suggested_date: free[0] || null, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])) };
+  // which sources a new order on these days can go to (a source whose earlier order is still waiting is not free)
+  const open_sources = srcs.filter((src) => !busy.includes(src.id)).map((src) => ({ id: src.id, code: src.code, name: src.name }));
+  return { free_dates: free, suggested_date: free[0] || null, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])), open_sources, partial: busy.length > 0 };
 }
 
 // Save the day's order: lines from both sources together. A source whose part can no longer change must not get lines
@@ -1255,12 +1274,16 @@ function confirmStockCount(db, user, { date, reason, lines }) {
     assertOpen(db, date);
     const ins = db.prepare(`INSERT INTO stock_counts (count_date, item_id, system_quantity, physical_quantity, variance, reason, created_by, status, created_at, awaiting_dispatch)
       VALUES (?,?,?,?,?,?,?,'CONFIRMED',?,?)`);
-    const waiting = awaitingDispatch(db, whOf(user));
+    // A count dated today is compared with the stock now. A count dated earlier is compared with the stock as it was at the
+    // end of that day (Riyadh), so goods that arrived or left after the counted day are not booked as a count difference.
+    // The adjustment itself is posted now, since the stock today is what is wrong by that difference.
+    const asOf = date < today() ? date : null;
+    const waiting = asOf ? awaitingDispatchOn(db, whOf(user), asOf) : awaitingDispatch(db, whOf(user));
     const results = [];
     for (const [itemId, physical] of input) {
       // re-computed at confirmation time. Accepted orders not yet dispatched are still on the shelf, so they are expected there.
       const away = waiting.get(itemId) || 0;
-      const system = stockOf(db, itemId) + away;
+      const system = (asOf ? stockOn(db, itemId, asOf) : stockOf(db, itemId)) + away;
       const variance = physical - system;
       const cid = Number(ins.run(date, itemId, system, physical, variance, why.slice(0, 200), user.id, now(), away).lastInsertRowid);
       post(db, user, { itemId, type: 'STOCK_ADJUSTMENT', delta: variance, refType: 'STOCK_COUNT', refId: cid, note: why.slice(0, 200) });
@@ -1282,7 +1305,7 @@ function listStockCounts(db, user) {
 // ───────────────────────── production (factory) ─────────────────────────
 // Raw material used goes out of stock (PRODUCTION_INPUT), cut/produced items come in (PRODUCTION_OUTPUT), in one step.
 function recordProduction(db, user, { date, notes, inputs = [], outputs }) {
-  if (whOf(user) !== 2) throw new AppError(403, 'Only the factory manager records production');
+  if (whOf(user) !== require('./db').FACTORY_ID) throw new AppError(403, 'Only the factory manager records production');
   pastDate(date);
   const collect = (list, field) => {
     const m = new Map();
@@ -1327,7 +1350,9 @@ function recordProduction(db, user, { date, notes, inputs = [], outputs }) {
       if (outExpiry.has(k)) addLot(db, { itemId: k, wh: whOf(user), sourceType: 'PRODUCTION', sourceId: bid, date, expiry: outExpiry.get(k), quantity: q });
     }
     audit(db, user, 'PRODUCTION', 'production', bid, `Production #${bid}: used ${[...ins.values()].reduce((a, b) => a + b, 0)}, produced ${[...outs.values()].reduce((a, b) => a + b, 0)} unit(s)`);
-    return { id: bid, used: ins.size, produced: outs.size };
+    // like accepting an order: raw material taken below zero is reported, so a wrong item or quantity is noticed at once
+    const negative_stock = [...ins.keys()].map((k) => ({ item_code: items.get(k).item_code, item_name: items.get(k).item_name, item_name_ar: items.get(k).item_name_ar, stock: stockOf(db, k) })).filter((x) => x.stock < 0);
+    return { id: bid, used: ins.size, produced: outs.size, negative_stock };
   });
 }
 

@@ -65,6 +65,9 @@ Each person has their own login and sees only the applications and screens their
   draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
   Each part can be changed until its manager accepts it.
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
+- **One open order per source.** While a source's order is still waiting for its manager, a new day's order can only go to
+  the other source; the page says so ("Factory only") instead of refusing the lines afterwards. On the branch's screens a
+  car that was chosen shows as "Car chosen" and a loaded one as "On its way".
 - **Order cut-off.** The administrator can set a time after which branches cannot send or change an order for
   that day. It is off by default.
 - **Receiving.** The branch confirms what actually arrived. Differences are recorded, and up to 3 photos can be
@@ -76,7 +79,8 @@ Each person has their own login and sees only the applications and screens their
 - **Daily Orders.** Review each branch order, change the accepted quantities while seeing the stock available,
   then accept or reject. Accepting takes the stock out. The department that rejects an order is responsible for it: the
   order shows who rejected it, the branch cannot order again for that day, and the department can still accept it (with
-  lower quantities if needed) until the day has passed.
+  lower quantities if needed) until the day has passed. An order nobody decided on by the end of its day can be taken back
+  by the branch the next day: it shows as "Cancelled by the branch" and counts against nobody on the Branch Scorecard.
 - **Drivers & Picking, by section.** Cars are loaded by section (item category), not by whole order: for example
   frozen items and chicken in one car, dry items and drinks in another. The warehouse manager chooses the car for
   each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
@@ -110,7 +114,9 @@ Each person has their own login and sees only the applications and screens their
   number, are questioned before saving. A branch that confirms far more than was sent, or records waste of an item it
   never received, has to write a note.
 - **Stock Count.** Enter the physical count, see the difference straight away, give a reason and confirm.
-  "Today's list" suggests the 10 items that have gone longest without a count.
+  "Today's list" suggests the 10 items that have gone longest without a count. A count dated an earlier day is compared
+  with the stock as it was at the end of that day (goods accepted for a branch but not loaded yet included), so deliveries
+  that arrived later are not booked as a difference; the adjustment itself is dated the day it is confirmed.
 - **Expiry Dates and lots.** Optional when goods arrive or are produced, with the supplier's batch number. Each
   delivery or batch is a lot. The screen lists what has expired or will soon, lot by lot.
 - **First expiry, first out.** The picking sheet says which lots to pick from, the ones expiring first. When an
@@ -192,6 +198,9 @@ Each person has their own login and sees only the applications and screens their
   differs and what is missing on either side.
 
 ## Production (the factory)
+
+- **Stock below zero is reported.** A batch that uses more raw material than the factory has is still recorded, but the
+  manager is told which items went below zero, as the warehouse manager is when accepting an order.
 
 - **Recipes.** For each product, what one unit should take (for example a quarter of a whole chicken).
 - **Recipe versions.** Every change to a recipe is kept as a new version. A batch is always checked against the
