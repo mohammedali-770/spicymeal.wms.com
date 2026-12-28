@@ -230,7 +230,7 @@ for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
 const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual, handbook: Handbook, 'handbook/ask': HandbookAsk, 'handbook/new': HandbookEdit, 'handbook/edit/:id': HandbookEdit, 'handbook/:id': HandbookPage, 'assets/:id': AssetScan, sign: SignDocs, 'sign/:id': SignDoc };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp, applications: AdminApps } : {}) };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp, applications: AdminApps, 'help-videos': HelpVideosAdmin } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal'], ['#/handbook', 'Staff Handbook', 'file'], ['#/sign', 'Signatures', 'pen']);
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
 // Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
@@ -249,7 +249,7 @@ for (const r of ['MARKETING', 'ADMIN']) Object.assign(ROUTES[r], { 'loyalty-card
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
 // The General Manager only looks: the administrator's screens without the ones that set things up (users, settings,
 // keys), and without the "new", "edit" and "import" screens. The server refuses every change from this login anyway.
-const GM_HIDE = new Set(['users', 'settings', 'teams', 'whatsapp', 'applications', 'ai', 'social/connections', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-pos', 'sma-staff', 'mail/settings', 'menu-screens', 'report-mail']);
+const GM_HIDE = new Set(['users', 'settings', 'teams', 'whatsapp', 'applications', 'help-videos', 'ai', 'social/connections', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-pos', 'sma-staff', 'mail/settings', 'menu-screens', 'report-mail']);
 ROUTES.GENERAL_MANAGER = Object.fromEntries(Object.entries(ROUTES.ADMIN).filter(([k]) => !GM_HIDE.has(k) && !/\/(new|edit|import|build|add)$/.test(k) && !k.endsWith('-import')));
 NAV.GENERAL_MANAGER = NAV.ADMIN.filter(([h]) => !GM_HIDE.has(h.slice(2)));
 const isLookOnly = () => state.me?.role === 'GENERAL_MANAGER';
