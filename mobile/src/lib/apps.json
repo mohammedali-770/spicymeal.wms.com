@@ -6,6 +6,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/order", "Daily Order", "order"],
    ["#/receiving", "Receiving", "check"],
    ["#/orders", "My Orders", "list"],
@@ -23,6 +24,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/orders", "Daily Orders", "order"],
    ["#/picking", "Drivers & Picking", "truck"],
    ["#/short-deliveries", "Short Deliveries", "cut"],
@@ -48,6 +50,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/books", "Books Dashboard", "report"],
    ["#/balance-sheet", "Balance Sheet", "file"],
    ["#/profit-loss", "Profit & Loss", "report"],
@@ -114,6 +117,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
@@ -187,6 +191,7 @@
    ["#/inbox", "Messages", "chat"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/tasks", "My Tasks", "check"],
    ["#/maintenance", "Maintenance", "tool"]
   ],
@@ -196,6 +201,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/jobs", "Jobs", "tool"],
    ["#/schedules", "Schedules", "cal"],
    ["#/documents", "Licenses & Documents", "file"],
@@ -208,7 +214,8 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
-   ["#/handbook", "Staff Handbook", "file"]
+   ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "HR_MANAGER": [
    ["#/home", "Overview", "home"],
@@ -216,6 +223,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/staff", "Staff List", "user"],
    ["#/staff/schedules", "Schedules", "cal"]
   ],
@@ -223,14 +231,16 @@
    ["#/home", "Clock In & Out", "clock"],
    ["#/inbox", "Messages", "chat"],
    ["#/calendar", "Calendar", "cal"],
-   ["#/handbook", "Staff Handbook", "file"]
+   ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "CASH_COLLECTOR": [
    ["#/home", "Cash Collection", "money"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
-   ["#/handbook", "Staff Handbook", "file"]
+   ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "MARKETING": [
    ["#/customers", "Customers & Campaigns", "users"],
@@ -238,6 +248,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/loyalty-cards", "Loyalty Cards", "star"],
    ["#/instagram", "Marketing", "cal"],
    ["#/social", "Customer Inbox", "chat"],
@@ -250,14 +261,16 @@
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
-   ["#/handbook", "Staff Handbook", "file"]
+   ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "CALL_CENTER": [
    ["#/calls", "Call Centre", "phone"],
    ["#/inbox", "Messages", "chat"],
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
-   ["#/handbook", "Staff Handbook", "file"]
+   ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"]
   ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
@@ -265,6 +278,7 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
+   ["#/sign", "Signatures", "pen"],
    ["#/dashboard", "Dashboard", "report"],
    ["#/brief", "Daily Brief", "star"],
    ["#/ask", "Ask the ERP", "star"],
@@ -355,12 +369,13 @@
    "id": "day",
    "name": "My Day",
    "icon": "home",
-   "desc": "Your overview, messages, email and calendar.",
+   "desc": "Your overview, messages, email, calendar and signatures.",
    "screens": [
     "home",
     "inbox",
     "mail",
-    "calendar"
+    "calendar",
+    "sign"
    ]
   },
   {
@@ -854,6 +869,7 @@
   "Selling Prices": "أسعار البيع",
   "Settings": "الإعدادات",
   "Short Deliveries": "النواقص في التوصيل",
+  "Signatures": "التوقيعات",
   "Spicy Meal App": "تطبيق سبايسي ميل",
   "Staff": "الموظفون",
   "Staff Handbook": "دليل الموظف",
@@ -895,7 +911,7 @@
   "Workplaces": "أماكن العمل",
   "Write-offs & Returns": "الشطب والمرتجعات",
   "Yield Check": "فحص المردود",
-  "Your overview, messages, email and calendar.": "نظرتك العامة ورسائلك وبريدك وتقويمك.",
+  "Your overview, messages, email, calendar and signatures.": "نظرتك العامة ورسائلك وبريدك وتقويمك وتوقيعاتك.",
   "{n} screens": "الشاشات: {n}"
  }
 }

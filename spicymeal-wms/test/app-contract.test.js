@@ -19,7 +19,7 @@ const clean = (s) => s.replace(/([^/])\$\{.*$/, '$1').replace(/\$\{[^}]*\}?/g, '
 const used = () => [...new Set(files(APP).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/[`'"](\/api\/[^`'"\s]*)/g)].map((m) => clean(m[1]))))].filter((p) => p !== '/api').sort();
 // The app puts the last word together itself ('/api/po/${id}/${action}'): here at least one address below it must exist.
 const OPEN_ENDED = new Set(['/api/change-requests/1/1', '/api/crm/campaigns/1/levels', '/api/finance/requests/1/1', '/api/inbox/1/1', '/api/maint/jobs/1/1', '/api/po/1/1', '/api/si/1',
-  '/api/supplier-contacts', '/api/checklists/photos', '/api/crm/come-back/1/1', '/api/hr/swaps/1/1', '/api/ratings/1']);
+  '/api/supplier-contacts', '/api/checklists/photos', '/api/crm/come-back/1/1', '/api/hr/swaps/1/1', '/api/ratings/1', '/api/sign/marks']);
 const known = (p, routes = internal.routes) => routes.some((r) => r.re.test(p))
   || (OPEN_ENDED.has(p) && routes.some((r) => r.pattern.replace(/:\w+/g, '1').startsWith(`${p.replace(/\/1$/, '')}/`)));
 
