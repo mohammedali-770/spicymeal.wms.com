@@ -175,7 +175,7 @@ async function MaintRequests(main, _p, query) {
   main.innerHTML = head('Maintenance', 'Report a problem and follow it until it is fixed', '<button class="btn" id="ascan">Scan label</button><a class="btn primary" href="#/maintenance/new">Report a problem</a>') + `<div class="stack">
     <div class="seg"><a href="#/maintenance?show=open" class="${show === 'open' ? 'on' : ''}">Open</a><a href="#/maintenance?show=all" class="${show === 'all' ? 'on' : ''}">All</a><a href="#/maintenance?show=equipment">Equipment</a></div>
     <div class="card"><div class="tbl-wrap"><table class="t">${jobHead({ noWhere: state.me.role === 'BRANCH' })}<tbody>
-      ${list.map((j) => jobRow(j, { noWhere: state.me.role === 'BRANCH' })).join('') || `<tr><td colspan="6" class="empty">${show === 'open' ? 'No open maintenance requests.' : 'No requests yet.'}</td></tr>`}
+      ${list.map((j) => jobRow(j, { noWhere: state.me.role === 'BRANCH' })).join('') || emptyRow(6, show === 'open' ? 'No open maintenance requests. Report a problem as soon as you see it.' : 'No requests yet. Report a problem as soon as you see it.', canOpen('maintenance/new') ? '#/maintenance/new' : '', 'Report a problem')}
     </tbody></table></div></div></div>`;
   clickRows(main);
   $('#ascan', main).onclick = scanAsset;

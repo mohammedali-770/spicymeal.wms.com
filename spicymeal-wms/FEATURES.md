@@ -39,6 +39,10 @@ Each person has their own login and sees only the applications and screens their
   used on a computer, a tablet and a phone.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
+- **Empty lists say what to do next.** A list with nothing in it shows a small tray mark and one sentence: why it
+  is empty and what comes next (for example, the branch's receiving page says orders appear once the warehouse
+  sends the car). Where the reader can take that step, a button opens the screen: new purchase order, ask for a
+  quotation, new payment request, report a problem, branch orders.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.

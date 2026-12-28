@@ -48,7 +48,7 @@ async function Quotes(main, _p, query) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Supplier</th><th>Items</th><th>Asked</th><th>Message</th><th class="num">Answers</th><th>Status</th></tr></thead><tbody>
     ${list.map((q) => `<tr class="click" data-href="#/quotes/${q.id}"><td><b>${esc(q.number)}</b>${isPoMgr() ? '' : ` ${srcTag(q.source_code, q.source_name)}`}</td><td>${noTr(q.supplier_name)}</td>
       <td>${noTr(q.items.slice(0, 3).join(', '))}${q.items.length > 3 ? ` <span class="muted">+${q.items.length - 3}</span>` : ''}</td><td>${fmtTime(q.created_at)}</td>
-      <td class="${['FAILED', 'BY_HAND'].includes(q.send_status) ? 'neg' : 'muted'}">${qtSendText(q.send_status, q.delivery)}</td><td class="num">${q.replies || '—'}</td><td>${qtBadge(q.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No quotation requests here.</td></tr>'}
+      <td class="${['FAILED', 'BY_HAND'].includes(q.send_status) ? 'neg' : 'muted'}">${qtSendText(q.send_status, q.delivery)}</td><td class="num">${q.replies || '—'}</td><td>${qtBadge(q.status)}</td></tr>`).join('') || emptyRow(7, 'No quotation requests here. Ask suppliers for prices before you order.', canOpen('quotes/new') ? '#/quotes/new' : '', 'Ask for a quotation')}
     </tbody></table></div></div>`;
   clickRows(main);
 }
