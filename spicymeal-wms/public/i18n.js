@@ -9,6 +9,16 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // ── 28 Dec audit: branch wording for the car, orders taken back, production below zero, counts dated earlier ──
+  'Car chosen': 'اختيرت السيارة', 'On its way': 'في الطريق',
+  'Cancelled by the branch': 'ألغاه الفرع',
+  'Nobody decided on this order before its day passed, so the branch took it back. No stock moved.': 'لم يبتّ أحد في هذا الطلب قبل انقضاء يومه، فسحبه الفرع. لم يتحرك أي مخزون.',
+  'The other part is still waiting for its manager: change that order instead.': 'الجزء الآخر ما زال بانتظار مديره: عدّل ذلك الطلب بدلًا من ذلك.',
+  'Stock below zero': 'المخزون تحت الصفر',
+  'This batch used more than the factory had of:': 'استهلكت هذه الدفعة أكثر مما لدى المصنع من:',
+  'Check the item and the quantity, or record the delivery that is missing.': 'تحقق من الصنف والكمية، أو سجّل التوريد الناقص.',
+  'This supplier was switched off: switch it on again before receiving goods from it': 'هذا المورد موقوف: أعد تفعيله قبل استلام بضاعة منه',
+  'A count dated earlier is compared with the stock at the end of that day.': 'الجرد المؤرخ بيوم سابق يُقارن بالمخزون في نهاية ذلك اليوم.',
   // ── Money rules: part payments on old invoices, one invoice under two suppliers ──
   'Pay now (SAR)': 'المدفوع الآن (ريال)',
   'Lower the amount to pay part of an invoice; the rest stays on the list.': 'أنقص المبلغ لسداد جزء من الفاتورة، ويبقى الباقي في القائمة.',

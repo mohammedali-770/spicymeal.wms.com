@@ -11,9 +11,12 @@ const fmtDate = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}
 const dayOf = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 10) : '');
 const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const STATUS_LABEL = { DRAFT: 'Draft', SUBMITTED: 'Submitted', ACCEPTED: 'Accepted', ASSIGNED: 'Assigned', DISPATCHED: 'Dispatched', RECEIVED: 'Received', REJECTED: 'Rejected' };
+// a branch reads the car's progress, not the warehouse's words for it
+const BRANCH_STATUS_LABEL = { ASSIGNED: 'Car chosen', DISPATCHED: 'On its way' };
+const statusLabel = (s) => (state.me?.role === 'BRANCH' && BRANCH_STATUS_LABEL[s]) || STATUS_LABEL[s] || s;
 const badge = (s, diffs = 0) => (!s ? '<span class="badge">Not started</span>'
   : s === 'RECEIVED' && diffs > 0 ? `<span class="badge b-DIFF">Received · ${diffs} difference${diffs > 1 ? 's' : ''}</span>`
-    : `<span class="badge b-${esc(s)}">${esc(STATUS_LABEL[s] || s)}</span>`);
+    : `<span class="badge b-${esc(s)}">${esc(statusLabel(s))}</span>`);
 const TX_LABEL = { PRODUCTION_INPUT: 'Production — used', PRODUCTION_OUTPUT: 'Production — produced', SUPPLIER_RECEIPT: 'Supplier receipt', BRANCH_ORDER_ACCEPTED: 'Branch order accepted', BRANCH_ORDER_REVISION: 'Accepted qty revised', STOCK_ADJUSTMENT: 'Stock count adjustment' };
 // Categories in the order items arrive (items are pre-sorted by the server).
 const categoriesOf = (list) => [...new Set(list.map((i) => i.category))];
@@ -1034,6 +1037,7 @@ const itemCell = (l) => withPic(l, `<div class="iname">${esc(l.item_name)}</div>
 function lifecycle(o) {
   const steps = [['Requested', o.submitted_at], ['Accepted', o.accepted_at], [`Loaded${o.dispatched_by_name ? ' · ' + o.dispatched_by_name : ''}`, o.dispatched_at],
     ...(o.delivered_at ? [['Delivered (driver)', o.delivered_at]] : []), ['Received', o.received_at]];
+  if (o.status === 'REJECTED' && o.branch_cancelled_at) return `<div class="note warn"><b>Cancelled by the branch</b> ${fmtTime(o.branch_cancelled_at)} — <span>Nobody decided on this order before its day passed, so the branch took it back. No stock moved.</span></div>`;
   if (o.status === 'REJECTED') return `<div class="note bad"><b>Rejected</b> ${fmtTime(o.accepted_at)} — ${esc(o.reject_reason)}${o.accepted_by_name ? `<div>Rejected by <b data-noi18n>${esc(o.accepted_by_name)}</b>. <span>The department that rejected the order is responsible for it.</span></div>` : ''}</div>`;
   return `<div class="summary">${steps.map(([k, t]) => `<div><div class="k">${esc(k)}</div><div style="font-weight:600;color:${t ? 'var(--ink)' : 'var(--ink-3)'}">${t ? fmtTime(t) : 'Pending'}</div></div>`).join('')}
     ${o.driver_name ? `<div><div class="k">Driver</div><div style="font-weight:600">${esc(o.driver_name)}${o.sequence ? ` · stop ${o.sequence}` : ''}</div></div>` : ''}</div>`;
@@ -1244,10 +1248,12 @@ async function DayOrderEditor(main, params, query) {
     return;
   }
   const isNew = !params.date;
-  let date = params.date, free = [];
+  let date = params.date, free = [], onlyTo = '';
   if (isNew) {
     const info = await GET('/api/branch/day-order-dates');
     free = info.free_dates;
+    // one source's earlier order is still waiting: a new order on these days can only go to the other source
+    if (info.partial && info.open_sources?.length) onlyTo = `<div class="note warn"><b>${esc(srcLabel(info.open_sources[0].code, info.open_sources[0].name))} only</b> <span>The other part is still waiting for its manager: change that order instead.</span></div>`;
     if (!free.length) {
       main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
       return;
@@ -1266,7 +1272,7 @@ async function DayOrderEditor(main, params, query) {
   const sug = await Promise.all(editParts.map((p) => GET(`/api/branch/suggest?source=${p.source.id}&date=${date}`).catch(() => ({ last: null, usual: null }))));
   const q = new Map(parts.flatMap((p) => (p.order && p.order.status !== 'REJECTED' && !p.order.too_late ? p.order.lines : []).map((l) => [l.item_id, l.requested_quantity])));
   const dateCtl = isNew
-    ? `<label class="f">Order date<select class="input" id="odate" style="min-width:220px">${free.map((d) => `<option value="${d}" ${d === date ? 'selected' : ''}>${dayName(d)} · ${fmtDate(d)}</option>`).join('')}</select></label>`
+    ? `<label class="f">Order date<select class="input" id="odate" style="min-width:220px">${free.map((d) => `<option value="${d}" ${d === date ? 'selected' : ''}>${dayName(d)} · ${fmtDate(d)}</option>`).join('')}</select></label>${onlyTo}`
     : `<div class="summary"><div><div class="k">Order date</div><div class="v">${dayName(date)} · ${fmtDate(date)}</div></div></div>`;
   const partHead = (p) => `<div class="cat src-head"><span>${srcTag(p.source.code, p.source.name)} ${esc(srcLabel(p.source.code, p.source.name))} items</span>
     ${p.order ? badge(p.order.status) : ''}<span class="muted">${p.editable ? (p.order?.status === 'SUBMITTED' ? 'Sent — you can still change it' : `Goes to the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager`) : esc(p.reason || '')}</span>${p.open_elsewhere && p.open_elsewhere.order_date < state.me.today ? ` <a class="btn sm" href="#/orders/${p.open_elsewhere.id}">Open that order</a>` : ''}</div>`;
@@ -1809,9 +1815,12 @@ async function Production(main) {
       body: `<table class="t"><tbody>${i.lines.map((l) => row(l, -1)).join('')}${o.lines.map((l) => row(l, 1)).join('')}</tbody></table>${i.lines.length ? '' : '<p class="note warn" style="margin-top:10px">No raw material entered as used — only the produced items will be added.</p>'}` });
     if (!ok) return;
     await busy(e.target, async () => {
-      await api('POST', '/api/production', { date: $('#pdate', main).value, notes: $('#pnote', main).value,
+      const r = await api('POST', '/api/production', { date: $('#pdate', main).value, notes: $('#pnote', main).value,
         inputs: i.lines.map(({ item_id, quantity, weight_kg }) => ({ item_id, quantity, weight_kg })), outputs: o.lines.map(({ item_id, quantity, weight_kg }) => ({ item_id, quantity, weight_kg, expiry_date: $('#pexpiry', main).value || null })) });
-      state.dirty = false; toast('Production recorded — stock updated'); router();
+      state.dirty = false;
+      if (r.negative_stock?.length) await modal({ title: 'Stock below zero', ok: 'OK', cancel: null, body: `<p class="note warn"><span>This batch used more than the factory had of:</span> ${r.negative_stock.map((x) => `<b data-noi18n>${esc(x.item_code)} ${esc(LANG === 'ar' ? x.item_name_ar || x.item_name : x.item_name)} (${x.stock})</b>`).join(', ')}. <span>Check the item and the quantity, or record the delivery that is missing.</span></p>` });
+      else toast('Production recorded — stock updated');
+      router();
     });
   };
   read();
@@ -1894,7 +1903,7 @@ async function StockCount(main) {
   const todays = new Set(sugg.map((x) => x.item_id)); let onlyTodays = false;
   main.innerHTML = head('Stock Count', 'Enter physical counts — adjustments are posted only when you confirm') + `<div class="stack">
     <div class="card"><div class="card-b filters">
-      <label class="f">Count date<input class="input" type="date" id="cdate" value="${state.me.today}" max="${state.me.today}"></label>
+      <label class="f">Count date<input class="input" type="date" id="cdate" value="${state.me.today}" max="${state.me.today}"><span class="muted">A count dated earlier is compared with the stock at the end of that day.</span></label>
       <label class="f grow">Reason (required)<input class="input" id="reason" list="reasons" placeholder="e.g. Monthly count"></label>
       <datalist id="reasons"><option value="Monthly count"><option value="Weekly count"><option value="Opening balance"><option value="Damaged goods"><option value="Expired goods"><option value="Correction"></datalist>
     </div>
