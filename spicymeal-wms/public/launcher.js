@@ -32,8 +32,8 @@ const APPS = [
     ['Bookkeeping', ['journals', 'petty', 'receivables', 'selling-prices', 'fixed-assets', 'vat', 'lazywait', 'locate', 'money-received', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
-  // `rows`: the sections are shown as two rows of tabs, both in view, instead of a section menu (Ahmed, 29 Dec 2026)
-  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', rows: true, sections: [
+  // `pages`: the sections are two pages switched at the start of the one row of tabs, instead of a section menu (Ahmed, 29 Dec 2026)
+  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', pages: true, sections: [
     ['Payments', ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
     ['Bank & budgets', ['bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']],
   ] },
@@ -114,7 +114,7 @@ function appList(me) {
   const add = (a, sections) => {
     const screens = sections.flatMap(([, l]) => l);
     const one = screens.length === 1 ? screens[0] : null;
-    out.push({ id: a.id, name: one ? one[1] : a.name, icon: one ? one[2] : a.icon, desc: one ? '' : a.desc, single: !!one, sections, screens, rows: !!a.rows && sections.length > 1 });
+    out.push({ id: a.id, name: one ? one[1] : a.name, icon: one ? one[2] : a.icon, desc: one ? '' : a.desc, single: !!one, sections, screens, pages: !!a.pages && sections.length > 1 });
   };
   for (const a of APPS) {
     const sections = (a.sections || [[null, a.screens]]).map(([g, keys]) => [g, keys.map((k) => byKey.get(k)).filter(Boolean)]).filter(([, l]) => l.length);
@@ -377,19 +377,17 @@ function shellBar(app, cur, top, deep) {
 function shellRail(app, cur, isOn) {
   const rail = $('#nav');
   const sec = app && cur ? app.sections.find(([, l]) => l.some((n) => n[0] === cur[0])) : null;
-  const rows = !!(app?.rows && cur) && !matchMedia('(max-width: 860px)').matches; // a phone keeps the one row and "More"
-  const list = rows ? app.screens : sec && app.screens.length > 1 ? sec[1] : [];
+  const pages = !!(app?.pages && sec); // the sections as pages: press one, its tabs take the row
+  const list = sec && app.screens.length > 1 ? sec[1] : [];
   const set = list.map((n) => n[0]).join(), sameSet = rail.dataset.set === set;
   rail.dataset.set = set;
   rail.hidden = !list.length;
-  rail.classList.toggle('two', rows);
   if (!list.length) { rail.innerHTML = ''; deck.ink = null; return; }
   const tab = ([h, l]) => `<a class="rail-t${isOn(h) ? ' on' : ''}" href="${h}"${isOn(h) ? ' aria-current="page"' : ''}><span>${esc(l)}</span>${navCount(h)}</a>`;
   const more = `<button type="button" class="rail-more" id="more-btn" aria-haspopup="menu" aria-expanded="false" hidden><span>More</span>${icon('chevD')}</button>`;
-  rail.innerHTML = rows
-    // every section as a row of its own, named at its start, so every screen is one click away
-    ? `${app.sections.map(([g, l]) => `<span class="rail-lab">${esc(g)}</span><div class="rail-tabs">${l.map(tab).join('')}</div>`).join('')}${more}`
-    : `${app.sections.length > 1 ? `<button type="button" class="rail-sec" id="sec-btn" aria-haspopup="menu" aria-expanded="false" title="Sections of this application"><span>${esc(sec[0])}</span>${icon('chevD')}</button>` : ''}
+  // the pages: one button per section, the open one lit; the other opens its first screen, and the row shows its tabs
+  const pageBar = pages ? `<nav class="rail-pages" aria-label="Pages of this application">${app.sections.map(([g, l]) => `<a class="rail-pg${g === sec[0] ? ' on' : ''}" href="${g === sec[0] ? cur[0] : l[0][0]}"${g === sec[0] ? ' aria-current="true"' : ''}>${esc(g)}</a>`).join('')}</nav>` : '';
+  rail.innerHTML = `${pageBar}${app.sections.length > 1 && !pages ? `<button type="button" class="rail-sec" id="sec-btn" aria-haspopup="menu" aria-expanded="false" title="Sections of this application"><span>${esc(sec[0])}</span>${icon('chevD')}</button>` : ''}
     <div class="rail-tabs" id="rail-tabs"><span class="rail-ink" aria-hidden="true"></span>${list.map(tab).join('')}</div>${more}`;
   const sb = $('#sec-btn');
   if (sb) sb.onclick = () => popMenu(sb, `<div class="pm-cols">${app.sections.map(([g, l]) => `<div class="pm-col"><div class="pm-h">${esc(g)}</div>${l.map(([h, t]) => `<a role="menuitem" href="${h}"${isOn(h) ? ' class="on" aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</div>`).join('')}</div>`, 'sec-menu');
@@ -412,19 +410,19 @@ function railFit() {
   const tabs = boxes.flatMap((b) => $$('a.rail-t', b));
   for (const t of tabs) { t.classList.remove('lead', 'off'); t.removeAttribute('tabindex'); t.removeAttribute('aria-hidden'); }
   more.hidden = true;
-  // a tab that wrapped sits lower than the top of its own row (there can be two rows)
+  // a tab that wrapped sits lower than the top of the row
   const wrapped = () => tabs.filter((t) => t.getBoundingClientRect().top - t.parentElement.getBoundingClientRect().top > 6);
   let off = wrapped();
   if (off.length) {
     more.hidden = false; // the button takes room of its own: measure again
-    const on = $('a.on', rail);
+    const on = $('a.rail-t.on', rail);
     if (on && wrapped().includes(on)) on.classList.add('lead');
     off = wrapped();
   }
   for (const t of off) { t.classList.add('off'); t.tabIndex = -1; t.setAttribute('aria-hidden', 'true'); }
   railFit.off = off;
   if (cm.last) applyCounts(cm.last);
-  const on = $('a.on', rail);
+  const on = $('a.rail-t.on', rail);
   if (on && deck.ink) deck.ink = { x: on.offsetLeft, w: on.offsetWidth };
 }
 addEventListener('load', () => document.fonts?.ready?.then(() => railFit())); // the letters arrive a moment after the page: fit again
@@ -441,7 +439,7 @@ function applyReorder() {
 /** The open tab is underlined, and the line slides from the tab you were on when you move inside
     the same row. */
 function railInk(rail, sameSet) {
-  const on = $('a.on', rail), ink = $('.rail-ink', rail);
+  const on = $('a.rail-t.on', rail), ink = $('.rail-ink', rail);
   if (!on || !ink) { deck.ink = null; return; }
   const to = { x: on.offsetLeft, w: on.offsetWidth };
   const from = deck.ink;
