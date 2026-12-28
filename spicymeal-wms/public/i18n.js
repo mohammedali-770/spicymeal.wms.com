@@ -1830,6 +1830,7 @@ const AR = {
   'No open goods invoices for this supplier.': 'لا توجد فواتير بضائع مفتوحة لهذا المورد.', 'No payment requests.': 'لا توجد طلبات دفع.',
   'All requests': 'كل الطلبات', 'Waiting for CFO': 'بانتظار المدير المالي', 'Waiting for the CFO.': 'بانتظار المدير المالي.', 'Approved': 'موافق عليه',
   'Approved — to pay': 'موافق عليه — للدفع', 'to pay': 'للدفع', 'Returned': 'مُعاد', 'Returned to accounts': 'أُعيد للحسابات', 'Cancelled': 'ملغى',
+  'Payment to': 'دفعة إلى',
   'Cancel request': 'إلغاء الطلب', 'Request cancelled': 'تم إلغاء الطلب', 'Return to accounts': 'إعادة للحسابات', 'Mark as paid': 'تحديد كمدفوع',
   'Marked as paid': 'تم التحديد كمدفوع', 'Payment approved': 'تمت الموافقة على الدفع', 'Payment paid': 'تم الدفع', 'Payment requested': 'تم طلب الدفع',
   'Approved. After the bank transfer, record the payment reference.': 'تمت الموافقة. بعد التحويل البنكي سجّل مرجع الدفع.',
@@ -7555,6 +7556,10 @@ const AR_RULES = [
   [/^ZATCA did not issue the certificate: (.+)$/s, (m) => `لم تصدر هيئة الزكاة الشهادة: ${m[1]}`],
   [/^The campaign "(.+)" plays only on this group\. Change or delete the campaign first\.$/, (m) => `الحملة «${m[1]}» تُعرض على هذه المجموعة فقط. عدّل الحملة أو احذفها أولًا.`],
   // Fix First (the home page)
+  [/^Approve (PR-\S+)\?$/, (m) => `الموافقة على ${m[1]}؟`],
+  [/^Return (PR-\S+) to accounts\?$/, (m) => `إعادة ${m[1]} إلى الحسابات؟`],
+  [/^Cancel (PR-\S+)\?$/, (m) => `إلغاء ${m[1]}؟`],
+  [/^Record payment for (PR-\S+)$/, (m) => `تسجيل دفع ${m[1]}`],
   [/^and (\d+) more$/, (m) => `و${m[1]} غيرها`],
   [/^Since (\d\d\/\d\d\/\d{4})$/, (m) => `منذ ${m[1]}`],
   [/^(\d+) without an amount yet$/, (m) => `${m[1]} بلا مبلغ بعد`],
