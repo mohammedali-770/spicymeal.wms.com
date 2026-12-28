@@ -45,6 +45,9 @@ Each person has their own login and sees only the applications and screens their
   row with a section menu, like Finance.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
+- **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number
+  that matters most right now: the first one that needs attention (late, short, waiting) and is not at zero.
+  When nothing needs attention it is the first number, as before.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.
