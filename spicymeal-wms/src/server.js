@@ -1713,7 +1713,10 @@ function readBody(req, max = 1e6) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // pages anyone may open without signing in; the App Store listing and the phone app link to them
-const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
+const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html', '/tv': '/tv.html' };
+// /tv.apk: the install file for branch TVs, too big for this server, so it sits on its GitHub release (mobile/TV.md).
+// For a new version, attach its file to its release and change this line.
+const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-1/application-6eeb06c1-35ce-417b-9dd0-8bc60d139672.apk';
 const TAGS = new Map(); // file → { stamp, tag }: read once, again only when the file changes
 function fileTag(file) {
   const st = fs.statSync(file), stamp = `${st.mtimeMs}-${st.size}`, had = TAGS.get(file);
@@ -1937,7 +1940,9 @@ function createServer({ dbFile, timers = true }) {
           return res.end(visit.head || out.location ? undefined : out.html);
         } catch (e) { console.error('Short link failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
       }
-      try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      // typed with a TV remote, whose keyboard may start with a capital letter
+      if (/^\/tv\.apk$/i.test(url.pathname)) { res.writeHead(302, { Location: TV_APK, 'Cache-Control': 'no-store' }); return res.end(); }
+      try { return serveStatic(req, res, /^\/tv\/?$/i.test(url.pathname) ? '/tv' : url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
     const send = (status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

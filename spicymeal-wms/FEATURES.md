@@ -712,7 +712,8 @@ Marketing → Menu Screens.
 - **The app on Android TVs** (`mobile/TV.md`, `mobile/plugins/with-tv.js`, `mobile/modules/tv-boot`). The Android build
   shows in a TV's home row with its own banner and can be installed from the Play Store on the TV once Google has
   reviewed it for Android TV; `mobile/TV.md` lists the Play Console steps, with the banner, TV screenshots and texts
-  ready. Until then a release tagged `tvapk-…` builds an install file that is put on the TV with a USB stick. A linked
+  ready. Until then a release tagged `tvapk-…` builds an install file. The TV gets it from the short
+  address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
   that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
   cut. If drawing ever fails, the screen starts again after 5 seconds.
