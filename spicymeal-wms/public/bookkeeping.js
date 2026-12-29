@@ -134,7 +134,7 @@ async function Receivables(main, _p, q) {
   const customers = await GET('/api/ar/customers');
   const acc = isAcc();
   const tabs = `<div class="seg no-print">${AR_TABS.map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/receivables?tab=${k}">${l}</a>`).join('')}</div>`;
-  const actions = acc ? '<button class="btn" id="c-new">New customer</button><a class="btn primary" href="#/cust-invoices/new">New invoice</a><button class="btn" id="r-new">Money received</button>' : '';
+  const actions = acc ? '<button class="btn" id="c-new">New customer</button><a class="btn primary" href="#/cust-invoices/new">New invoice</a><button class="btn" id="r-new">Money received</button>' : isCfo() ? '<a class="btn" href="#/cust-invoices/new">New invoice</a>' : '';
   const real = (customers.length ? customers[0].zatca_mode : (await bkOpts()).zatca) === 'real'; // ZATCA clears every invoice from here
   let body = '', sheets = () => [];
   if (tab === 'customers') {
@@ -190,7 +190,7 @@ async function CustomerStatement(main, { id }, q) {
   const c = s.customer;
   const KIND = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received', REFUND: 'Money paid back' };
   const plain = (k) => k === 'RECEIPT' || k === 'REFUND'; // nothing to open
-  main.innerHTML = head(`<span data-noi18n>${esc(c.name)}</span>`, 'Statement of account', `${isAcc() ? `<a class="btn primary" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a><button class="btn" id="r-new">Money received</button><button class="btn" id="c-edit">Change</button>` : ''}${isCfo() && s.unapplied_h ? '<button class="btn primary" id="c-refund">Pay money back</button>' : ''}${exportBtns()}`) + `<div class="stack">
+  main.innerHTML = head(`<span data-noi18n>${esc(c.name)}</span>`, 'Statement of account', `${isAcc() ? `<a class="btn primary" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a><button class="btn" id="r-new">Money received</button><button class="btn" id="c-edit">Change</button>` : isCfo() ? `<a class="btn" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a>` : ''}${isCfo() && s.unapplied_h ? '<button class="btn primary" id="c-refund">Pay money back</button>' : ''}${exportBtns()}`) + `<div class="stack">
     ${filterForm('csf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(s.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(s.to)}"></label>`)}
     ${s.unapplied_h ? `<div class="note no-print"><span>Money received that no invoice needs</span>: <b data-noi18n>${sar(s.unapplied_h)}</b>. <span>It goes to the next invoice by itself, or the CFO pays it back.</span></div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(s.company, 'Statement of account', `<div data-noi18n>${s.from ? `${fmtDate(s.from)} – ` : ''}${fmtDate(s.to)}</div>`)}
@@ -215,7 +215,7 @@ async function CustomerStatement(main, { id }, q) {
   bind('#c-edit', () => custForm(customers.find((x) => x.id === c.id) || c));
 }
 async function CustInvoiceEditor(main, _p, q) {
-  if (!isAcc()) { location.hash = '#/receivables'; return; }
+  if (!isAcc() && !isCfo()) { location.hash = '#/receivables'; return; }
   let customers;
   const [list, o, company] = await Promise.all([GET('/api/ar/customers'), bkOpts(), GET('/api/finance/company')]);
   customers = list;

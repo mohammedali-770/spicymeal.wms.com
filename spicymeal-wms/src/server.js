@@ -666,7 +666,7 @@ route('GET', '/api/ar/invoices', BOOKS, ({ db, user, query }) => AR.listInvoices
 // an invoice or credit note goes to ZATCA as soon as it is saved (nothing until the ERP is linked); the minute job sends what is left
 const toZatca = async (db) => { try { await EI.clearPending(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
 const cleared = async (db, user, inv) => { await toZatca(db); return AR.getInvoice(db, user, inv.id); };
-route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
+route('POST', '/api/ar/invoices', FIN, ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
 route('POST', '/api/ar/invoices/:id/zatca', [ACC], ({ db, user, params }) => { EI.sendAgain(db, user, params.id); return cleared(db, user, { id: params.id }); });
 route('GET', '/api/ar/invoices/:id/zatca.xml', BOOKS, ({ db, params }) => EI.xmlFile(db, params.id));
 route('GET', '/api/ar/invoices/:id', BOOKS, ({ db, user, params }) => AR.getInvoice(db, user, params.id));
@@ -690,7 +690,7 @@ route('GET', '/api/direct-sales/options', [MGR], ({ db, user }) => DS.options(db
 route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getSale(db, user, params.id));
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
-route('POST', '/api/direct-sales/:id/invoice', [ACC], async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
+route('POST', '/api/direct-sales/:id/invoice', FIN, async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
 // Company Sales: leads, quotes, and the order an accepted quote becomes
 const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
 route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));

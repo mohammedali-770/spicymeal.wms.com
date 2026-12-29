@@ -250,7 +250,9 @@ Each person has their own login and sees only the applications and screens their
   another accountant or the CFO to post it; the person who recorded it cannot (a rule chosen in the 28 December audit).
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
-- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account. An invoice
+  (typed in, or from a direct sale) that takes the customer over their credit limit is issued only by the CFO: accounts are
+  stopped with the amounts, and the CFO is told (a rule chosen in the 28 December audit). An empty limit means no check.
   A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
   what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse

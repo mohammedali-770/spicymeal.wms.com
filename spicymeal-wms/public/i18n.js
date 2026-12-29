@@ -7547,7 +7547,9 @@ const AR = {
   'Waiting for the CFO': 'بانتظار المدير المالي', 'Confirm this payment?': 'تأكيد هذه الدفعة؟', 'It enters the books with the date it was paid.': 'تدخل الدفاتر بتاريخ دفعها.',
   'Payment confirmed': 'تم تأكيد الدفعة', 'Payment recorded. It waits for the CFO to confirm it.': 'سُجّلت الدفعة. تنتظر تأكيد المدير المالي.',
   'A payment typed in by accounts is in the books only once the CFO confirms it or a bank line is matched to it.': 'الدفعة المسجلة يدويًا من الحسابات لا تدخل الدفاتر إلا بعد تأكيد المدير المالي أو مطابقتها بسطر بنكي.',
-  'Only the CFO can confirm a payment': 'المدير المالي وحده يؤكد الدفعة', 'This payment is already confirmed': 'هذه الدفعة مؤكدة من قبل', 'The person who recorded it cannot post it: another accountant or the CFO does': 'من سجّل الحركة لا يستطيع ترحيلها؛ يرحّلها محاسب آخر أو المدير المالي',
+  'Only the CFO can confirm a payment': 'المدير المالي وحده يؤكد الدفعة',
+  // audit rules of 28 Dec 2026: over the credit limit, only the CFO issues the invoice
+  'Only the CFO can issue the invoice.': 'المدير المالي وحده يستطيع إصدار الفاتورة.', 'Only accounts or the CFO can do this': 'الحسابات أو المدير المالي وحدهم يفعلون هذا', 'This payment is already confirmed': 'هذه الدفعة مؤكدة من قبل', 'The person who recorded it cannot post it: another accountant or the CFO does': 'من سجّل الحركة لا يستطيع ترحيلها؛ يرحّلها محاسب آخر أو المدير المالي',
 };
 
 // Patterns with a variable part (item names etc.)
