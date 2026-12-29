@@ -82,6 +82,8 @@ const CRMCORE = require('./crmcore');
 const IG = require('./instagram');
 const CP = require('./complaints');
 const RATE = require('./ratings');
+const RPT = require('./repeats');
+const PROB = require('./problems');
 const MR = require('./mktresults');
 const LK = require('./links');
 const SOC = require('./social');
@@ -91,6 +93,8 @@ const SOCP = require('./socialpages');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
+const EI = require('./einvoice');
+const TX = require('./tilltax');
 const PM = require('./posmenu');
 const SMA = require('./sma');
 const SMAC = require('./smaclient');
@@ -132,6 +136,7 @@ const MSR = require('./msremote');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
+const ES = require('./esign');
 const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -162,7 +167,7 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
-const GM_HIDDEN = new Set(['/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
   '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
@@ -362,6 +367,10 @@ route('POST', '/api/admin/items', [ADM], ({ db, user, body }) => AD.addItem(db, 
 route('PUT', '/api/admin/items/:id', [ADM], ({ db, user, params, body }) => AD.updateItem(db, user, params.id, body));
 // which applications the others see (what each person may do is still decided by their role)
 route('PUT', '/api/admin/apps/:id', [ADM], ({ db, user, params, body }) => AV.setShown(db, user, params.id, body.shown));
+// For an uptime monitor outside the system: no sign-in, only yes or no for each part (503 when something is wrong).
+route('GET', '/api/health', null, ({ db, res }) => { const h = PROB.health(db); if (!h.ok) res.statusCode = 503; return h; });
+route('GET', '/api/admin/health', [ADM], ({ db }) => PROB.view(db));
+route('POST', '/api/problem', [], ({ db, body }) => PROB.fromScreen(db, body), { quiet: true, maxBody: 4e3 });
 route('GET', '/api/admin/settings', [ADM], ({ db }) => AD.getSettings(db));
 route('PUT', '/api/admin/settings', [ADM], ({ db, user, body }) => AD.setSettings(db, user, body));
 // LazyWait: the administrator signs the WMS in to LazyWait once (read-only scope); the server renews the access itself (lwauth.js)
@@ -653,9 +662,14 @@ route('PUT', '/api/ar/customers/:id', [ACC], ({ db, user, params, body }) => AR.
 route('GET', '/api/ar/customers/:id/statement', BOOKS, ({ db, user, params, query }) => AR.statement(db, user, params.id, query));
 route('POST', '/api/ar/customers/:id/apply', [ACC], ({ db, user, params }) => AR.applyUnallocated(db, user, params.id));
 route('GET', '/api/ar/invoices', BOOKS, ({ db, user, query }) => AR.listInvoices(db, user, query));
-route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => AR.createInvoice(db, user, body));
+// an invoice or credit note goes to ZATCA as soon as it is saved (nothing until the ERP is linked); the minute job sends what is left
+const toZatca = async (db) => { try { await EI.clearPending(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
+const cleared = async (db, user, inv) => { await toZatca(db); return AR.getInvoice(db, user, inv.id); };
+route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
+route('POST', '/api/ar/invoices/:id/zatca', [ACC], ({ db, user, params }) => { EI.sendAgain(db, user, params.id); return cleared(db, user, { id: params.id }); });
+route('GET', '/api/ar/invoices/:id/zatca.xml', BOOKS, ({ db, params }) => EI.xmlFile(db, params.id));
 route('GET', '/api/ar/invoices/:id', BOOKS, ({ db, user, params }) => AR.getInvoice(db, user, params.id));
-route('POST', '/api/ar/invoices/:id/credit', [ACC], ({ db, user, params, body }) => AR.createCredit(db, user, params.id, body));
+route('POST', '/api/ar/invoices/:id/credit', [ACC], ({ db, user, params, body }) => cleared(db, user, AR.createCredit(db, user, params.id, body)));
 route('POST', '/api/ar/invoices/:id/cancel', [CFO], ({ db, user, params, body }) => AR.cancelInvoice(db, user, params.id, body));
 route('GET', '/api/ar/receipts', BOOKS, ({ db, user, query }) => AR.listReceipts(db, user, query));
 route('POST', '/api/ar/receipts', [ACC], ({ db, user, body }) => AR.addReceipt(db, user, body));
@@ -675,7 +689,7 @@ route('GET', '/api/direct-sales/options', [MGR], ({ db, user }) => DS.options(db
 route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getSale(db, user, params.id));
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
-route('POST', '/api/direct-sales/:id/invoice', [ACC], ({ db, user, params, body }) => DS.invoiceSale(db, user, params.id, body));
+route('POST', '/api/direct-sales/:id/invoice', [ACC], async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
 // Company Sales: leads, quotes, and the order an accepted quote becomes
 const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
 route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));
@@ -692,7 +706,7 @@ route('POST', '/api/company-sales/:id/quotes/:qid/price', [CFO], ({ db, user, pa
 route('POST', '/api/company-sales/:id/quotes/:qid/sent', B2BW, ({ db, user, params, body }) => CS.sent(db, user, params.id, params.qid, body));
 route('POST', '/api/company-sales/:id/quotes/:qid/accept', B2BW, ({ db, user, params }) => CS.accept(db, user, params.id, params.qid));
 route('POST', '/api/company-sales/:id/quotes/:qid/unaccept', B2BW, ({ db, user, params, body }) => CS.unaccept(db, user, params.id, params.qid, body));
-route('POST', '/api/company-sales/:id/quotes/:qid/invoice', [ACC], ({ db, user, params, body }) => CS.invoice(db, user, params.id, params.qid, body));
+route('POST', '/api/company-sales/:id/quotes/:qid/invoice', [ACC], async ({ db, user, params, body }) => { const r = CS.invoice(db, user, params.id, params.qid, body); await toZatca(db); return r; });
 route('POST', '/api/company-sales/:id/quotes/:qid/sale', [MGR], ({ db, user, params }) => CS.recordSale(db, user, params.id, params.qid));
 // fixed assets and their monthly depreciation
 route('GET', '/api/assets', BOOKS, ({ db, user, query }) => FX.listAssets(db, user, query));
@@ -709,10 +723,11 @@ route('POST', '/api/vat/returns/:id/pay', [CFO], ({ db, user, params, body }) =>
 route('POST', '/api/vat/returns/:id/cancel', [CFO], ({ db, user, params, body }) => VT.cancelReturn(db, user, params.id, body));
 route('PUT', '/api/vat/period', [CFO], ({ db, user, body }) => VT.setPeriodKind(db, user, body));
 // Till sales and till closings from LazyWait: the CFO and the administrator only (role checks are repeated inside sales.js)
-const TILLS = [CFO, ADM];
-route('GET', '/api/lazywait', TILLS, ({ db, user, query }) => SL.overview(db, user, query));
-route('GET', '/api/lazywait/items', TILLS, ({ db, user, query }) => SL.items(db, user, query));
-route('GET', '/api/lazywait/report', TILLS, ({ db, user, query }) => SL.report(db, user, query));
+const TILLS = [CFO, ADM];                 // keep the till sales: files, matching, keys
+const TILLS_SEE = [CFO, ADM, ACC];        // read them (accountants too, Ahmed 27 Dec 2026)
+route('GET', '/api/lazywait', TILLS_SEE, ({ db, user, query }) => SL.overview(db, user, query));
+route('GET', '/api/lazywait/items', TILLS_SEE, ({ db, user, query }) => SL.items(db, user, query));
+route('GET', '/api/lazywait/report', TILLS_SEE, ({ db, user, query }) => SL.report(db, user, query));
 route('PUT', '/api/lazywait/groups', TILLS, ({ db, user, body }) => SL.saveGroups(db, user, body));
 route('GET', '/api/lazywait/closings', [CFO, ADM, ACC], ({ db, user, query }) => SL.listClosings(db, user, query));
 route('GET', '/api/lazywait/cashiers', [CFO, ADM, ACC], ({ db, user, query }) => SL.cashiers(db, user, query));
@@ -729,10 +744,10 @@ route('POST', '/api/app-payments/import', [CFO, ADM, ACC], ({ db, user, body }) 
 route('GET', '/api/app-payments/:id', [CFO, ADM, ACC], ({ db, user, params }) => MOY.get(db, user, params.id));
 route('GET', '/api/app-payments/:id/invoice', [CFO, ADM, ACC], ({ db, user, params }) => MOY.getFile(db, user, params.id));
 route('POST', '/api/app-payments/:id/cancel', TILLS, ({ db, user, params, body }) => MOY.cancel(db, user, params.id, body));
-route('GET', '/api/lazywait/imports', TILLS, ({ db, user }) => SL.listImports(db, user));
+route('GET', '/api/lazywait/imports', TILLS_SEE, ({ db, user }) => SL.listImports(db, user));
 route('POST', '/api/lazywait/import', TILLS, ({ db, user, body }) => SL.importSales(db, user, body), { maxBody: 8e6 });
-route('GET', '/api/lazywait/automatic', TILLS, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
-route('GET', '/api/lazywait/settings', TILLS, ({ db, user }) => SL.getSettings(db, user));
+route('GET', '/api/lazywait/automatic', TILLS_SEE, ({ db }) => ({ connected: LM.configured(process.env, db), ...LD.status(db) }));
+route('GET', '/api/lazywait/settings', TILLS_SEE, ({ db, user }) => SL.getSettings(db, user));
 route('PUT', '/api/lazywait/settings', [CFO], ({ db, user, body }) => SL.saveSettings(db, user, body));
 route('PUT', '/api/lazywait/branches', TILLS, ({ db, user, body }) => SL.saveBranches(db, user, body));
 route('POST', '/api/lazywait/push-key', TILLS, ({ db, user }) => SL.newPushKey(db, user));
@@ -791,7 +806,26 @@ route('PUT', '/api/till-watch/licences/:id', [ADM], ({ db, user, params, body })
 route('DELETE', '/api/till-watch/licences/:id', [ADM], ({ db, user, params }) => TW.removeLicence(db, user, params.id));
 route('POST', '/api/pos/pair', POS_SELL, ({ db, user, body }) => POS.pair(db, user, body));
 route('GET', '/api/pos/bootstrap', POS_SELL, ({ db, user, req }) => POS.bootstrap(db, user, req));
-route('POST', '/api/pos/sync', POS_SELL, ({ db, user, req, body }) => POS.sync(db, user, req, body), { maxBody: 4e6 });
+route('POST', '/api/pos/sync', POS_SELL, async ({ db, user, req, body }) => {
+  const r = POS.sync(db, user, req, body);
+  // a sale to a company: its tax invoice goes to ZATCA at once, the customer is waiting for it
+  if ([body.orders, body.refunds].some((x) => Array.isArray(x) && x.length)) await tillTax(db);
+  return r;
+}, { maxBody: 4e6 });
+const tillTax = async (db) => { try { if (EI.mode(db) !== 'off') await TX.run(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
+route('GET', '/api/pos/zatca/buyer', POS_SELL, ({ db, user, req, query }) => { POS.terminalOf(db, user, req); return TX.lookup(db, query.vat); });
+route('GET', '/api/pos/zatca/sale/:uuid', POS_SELL, ({ db, user, req, params }) => TX.forTill(db, POS.terminalOf(db, user, req), params.uuid));
+route('POST', '/api/pos/zatca/sale/:uuid/buyer', POS_SELL, async ({ db, user, req, params, body }) => {
+  const t = POS.terminalOf(db, user, req);
+  TX.fixFromTill(db, user, t, params.uuid, body);
+  await tillTax(db);
+  return TX.forTill(db, t, params.uuid);
+});
+route('GET', '/api/pos/zatca/companies', POS_MANAGE, ({ db }) => TX.list(db));
+route('GET', '/api/pos/zatca/companies/:id', POS_MANAGE, ({ db, params }) => TX.get(db, params.id));
+route('GET', '/api/pos/zatca/companies/:id/xml', POS_MANAGE, ({ db, params }) => TX.xmlFile(db, params.id));
+route('POST', '/api/pos/zatca/companies/:id/send', POS_MANAGE, async ({ db, user, params }) => { TX.resend(db, user, params.id); await tillTax(db); return TX.get(db, params.id); });
+route('POST', '/api/pos/zatca/companies/:id/buyer', POS_MANAGE, async ({ db, user, params, body }) => { TX.fix(db, user, params.id, body); await tillTax(db); return TX.get(db, params.id); });
 // ZATCA e-invoicing (stage 4): the office sets the tax details and sees the invoices; the till links itself to ZATCA
 route('GET', '/api/pos/addons', POS_SEE, ({ db, user }) => PM.listAddons(db, user));
 route('POST', '/api/pos/addons', POS_MANAGE, ({ db, user, body }) => PM.saveGroup(db, user, body));
@@ -803,7 +837,10 @@ route('PUT', '/api/pos/discounts/:id', POS_MANAGE, ({ db, user, params, body }) 
 route('POST', '/api/pos/discounts/fill', POS_MANAGE, ({ db, user }) => PM.fillDiscountsFromLazyWait(db, user));
 route('GET', '/api/pos/zatca', POS_MANAGE, ({ db }) => PZ.overview(db));
 route('PUT', '/api/pos/zatca/settings', POS_MANAGE, ({ db, user, body }) => PZ.saveSettings(db, user, body));
+route('POST', '/api/pos/zatca/company/link', POS_MANAGE, ({ db, user, body }) => EI.link(db, user, body));
 route('GET', '/api/pos/zatca/invoices', POS_MANAGE, ({ db, query }) => PZ.invoices(db, query));
+route('GET', '/api/pos/zatca/archive', POS_MANAGE, ({ db, query }) => PZ.archive(db, query));
+route('POST', '/api/pos/zatca/invoices/:id/reissue', POS_MANAGE, ({ db, user, params }) => PZ.reissue(db, user, params.id));
 route('GET', '/api/pos/zatca/invoices/:id/xml', POS_MANAGE, ({ db, params }) => PZ.invoiceXml(db, params.id));
 route('POST', '/api/pos/zatca/invoices/:id/retry', POS_MANAGE, ({ db, user, params }) => PZ.retry(db, user, params.id));
 route('POST', '/api/pos/zatca/onboard', POS_SELL, async ({ db, user, req, body }) => PZ.onboard(db, user, POS.terminalOf(db, user, req), body));
@@ -987,7 +1024,7 @@ route('DELETE', '/api/handbook/:id/draft', [], ({ db, user, params }) => HB.drop
 route('POST', '/api/ai/ask', [ADM, CFO], ({ db, user, body }) => AIA.askErp(db, user, body));
 route('POST', '/api/ai/read/invoice/:id', [ACC], ({ db, user, params, body }) => AIR.readInvoice(db, user, params.id, body), { maxBody: 4.2e6 });
 // Sales Intelligence (the shared LazyWait orders store): CFO and administrator only (owner's decision 2, 19 Dec 2026: they also see staff names)
-const SI_SEE = [CFO, ADM];
+const SI_SEE = [CFO, ADM, ACC];   // accountants read Sales Intelligence too (Ahmed, 27 Dec 2026)
 const siJob = new WeakMap();   // per database: a manual sync running in the background
 const siQ = (fn) => ({ db, query }) => fn(db, query);
 route('GET', '/api/si/meta', SI_SEE, ({ db }) => ({ ...SIM.meta(db), lazywait_connected: LM.configured(process.env, db), job: siJob.get(db) || null }));
@@ -1340,6 +1377,21 @@ route('GET', '/api/pay/reminders', RSEE, ({ db, user }) => PR.reminders(db, user
 route('POST', '/api/pay/reminders/read', RSEE, ({ db, user, body }) => PR.markReminders(db, user, body));
 // Messages, requests, the bell, the calendar — every signed-in person; each only ever sees their own
 route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
+// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; the administrator sees all
+route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
+route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
+route('GET', '/api/sign/docs/:id', [], ({ db, user, params }) => ES.get(db, user, params.id));
+route('GET', '/api/sign/docs/:id/file', [], ({ db, user, params }) => ES.file(db, user, params.id));
+route('PUT', '/api/sign/docs/:id/pages', [], ({ db, user, params, body }) => ES.setPages(db, user, params.id, body));
+route('POST', '/api/sign/docs/:id/sign', [], ({ db, user, params, body, req }) => ES.sign(db, user, params.id, body, { ip: clientIp(req), agent: req.headers['user-agent'] }), { maxBody: 4.5e6 });
+route('POST', '/api/sign/docs/:id/ask', [], ({ db, user, params, body }) => ES.ask(db, user, params.id, body));
+route('POST', '/api/sign/docs/:id/decline', [], ({ db, user, params, body }) => ES.decline(db, user, params.id, body));
+route('POST', '/api/sign/docs/:id/finish', [], ({ db, user, params }) => ES.finish(db, user, params.id));
+route('POST', '/api/sign/docs/:id/cancel', [], ({ db, user, params, body }) => ES.cancel(db, user, params.id, body));
+route('GET', '/api/sign/marks/:id/image', [], ({ db, user, params }) => ES.markImage(db, user, params.id));
+route('GET', '/api/sign/me/signature', [], ({ db, user }) => ES.savedImage(db, user));
+route('PUT', '/api/sign/me/signature', [], ({ db, user, body }) => ES.saveSignature(db, user, body), { maxBody: 1e6 });
+route('DELETE', '/api/sign/me/signature', [], ({ db, user }) => ES.removeSignature(db, user));
 route('GET', '/api/counts', [], ({ db, user }) => N.counts(db, user));
 route('GET', '/api/notifications', [], ({ db, user, query }) => N.listNotifications(db, user, query));
 route('POST', '/api/notifications/read', [], ({ db, user, body }) => N.markRead(db, user, body));
@@ -1665,6 +1717,14 @@ function readBody(req, max = 1e6) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // pages anyone may open without signing in; the App Store listing and the phone app link to them
 const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
+const TAGS = new Map(); // file → { stamp, tag }: read once, again only when the file changes
+function fileTag(file) {
+  const st = fs.statSync(file), stamp = `${st.mtimeMs}-${st.size}`, had = TAGS.get(file);
+  if (had?.stamp === stamp) return had.tag;
+  const tag = `"${require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('base64url').slice(0, 22)}"`;
+  TAGS.set(file, { stamp, tag });
+  return tag;
+}
 function serveStatic(req, res, pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); } catch { res.writeHead(400); return res.end(); } // malformed %-escape
@@ -1672,7 +1732,11 @@ function serveStatic(req, res, pathname) {
   let file = path.normalize(path.join(PUBLIC, decoded));
   if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html'); // SPA fallback
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  // no-cache means: ask each time. The browser sends the mark of the copy it has, and gets a short "not changed" instead of the file.
+  const tag = fileTag(file), head = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: tag };
+  if (String(req.headers['if-none-match'] || '').split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) { res.writeHead(304, head); return res.end(); }
+  res.writeHead(200, head);
+  if (req.method === 'HEAD') return res.end();
   fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
@@ -1690,42 +1754,47 @@ function createServer({ dbFile, timers = true }) {
   afterNight.push((d, nowMs) => { const D = SIM.dataRange(d, nowMs).last_complete_biz_date; if (D) SIA.run(d, D); });
   // photos live in an uploads folder next to the database (a temporary folder for an in-memory test database); on Postgres, in the database
   db.uploadsDir = db.isPostgres ? null : dbFile === ':memory:' ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wms-uploads-')) : path.join(path.dirname(dbFile), 'uploads');
-  const tick = () => { try { M.generateDue(db); } catch (e) { console.error('Maintenance schedule check failed:', e.message); }
-    try { RC.generateAll(db); } catch (e) { console.error('Recurring payments check failed:', e.message); }
+  // a job that fails is written down and the administrators are told: at once for the hourly jobs, after five times in a row for the
+  // ones that run every minute and often just meet another server that is busy
+  const failHour = (name, e) => PROB.report(db, 'JOB', name, e), failMinute = (name, e) => PROB.report(db, 'JOB', name, e, { after: 5 });
+  const tick = () => { try { M.generateDue(db); } catch (e) { failHour('Maintenance schedule check', e); }
+    try { RC.generateAll(db); } catch (e) { failHour('Recurring payments check', e); }
     // the books: bank rules, then the automatic entries (so statements open fast), then the daily reminders
-    try { GL.applyRules(db); GL.sync(db); } catch (e) { console.error('Books update failed:', e.message); }
-    try { GR.reminders(db); } catch (e) { console.error('Books reminders failed:', e.message); }
-    try { S.lotAlerts(db); } catch (e) { console.error('Expiry alerts failed:', e.message); }
-    try { SQ.reminders(db); } catch (e) { console.error('Transfer reminders failed:', e.message); }
-    try { HRC.documentAlerts(db); } catch (e) { console.error('HR document alerts failed:', e.message); }
-    try { MSL.prune(db); } catch (e) { console.error('Menu screens play log clean-up failed:', e.message); }
-    try { CS.reminders(db); } catch (e) { console.error('Company Sales reminders failed:', e.message); }
-    try { AW.reminder(db); } catch (e) { console.error('Staff awards reminder failed:', e.message); }
-    try { GOV.reminders(db); } catch (e) { console.error('GR reminders failed:', e.message); }
+    try { GL.applyRules(db); GL.sync(db); } catch (e) { failHour('Books update', e); }
+    try { GR.reminders(db); } catch (e) { failHour('Books reminders', e); }
+    try { S.lotAlerts(db); } catch (e) { failHour('Expiry alerts', e); }
+    try { SQ.reminders(db); } catch (e) { failHour('Transfer reminders', e); }
+    try { HRC.documentAlerts(db); } catch (e) { failHour('HR document alerts', e); }
+    try { PROB.prune(db); } catch (e) { failHour('Problem list clean-up', e); }
+    try { RPT.prune(db); } catch (e) { failHour('Request key clean-up', e); }
+    try { MSL.prune(db); } catch (e) { failHour('Menu screens play log clean-up', e); }
+    try { CS.reminders(db); } catch (e) { failHour('Company Sales reminders', e); }
+    try { AW.reminder(db); } catch (e) { failHour('Staff awards reminder', e); }
+    try { GOV.reminders(db); } catch (e) { failHour('GR reminders', e); }
     // Tills & Licences: tills that stopped reaching the ERP, e-invoices ZATCA has not taken, licences about to end
-    try { TW.evaluate(db); } catch (e) { console.error('Tills and licences check failed:', e.message); }
-    try { CP.reminders(db); } catch (e) { console.error('Complaint reminders failed:', e.message); }
+    try { TW.evaluate(db); } catch (e) { failHour('Tills and licences check', e); }
+    try { CP.reminders(db); } catch (e) { failHour('Complaint reminders', e); }
     // Loyalty cards: the stamps against the till's receipts, and the stamps of till orders that carry a card's number
-    try { STAMP.hourly(db); } catch (e) { console.error('Loyalty card check failed:', e.message); } };
+    try { STAMP.hourly(db); } catch (e) { failHour('Loyalty card check', e); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
   // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
   const minute = async () => {
-    try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { console.error('Reminder check failed:', e.message); }
+    try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { failMinute('Reminder check', e); }
     // Call Centre: calls that never got an end, and phone orders no branch has answered
-    try { if (CALLS.minute(db)) changes += 1; } catch (e) { console.error('Call centre check failed:', e.message); }
-    try { await WA.processOutbox(db); } catch (e) { console.error('WhatsApp sending failed:', e.message); }
+    try { if (CALLS.minute(db)) changes += 1; } catch (e) { failMinute('Call centre check', e); }
+    try { await WA.processOutbox(db); } catch (e) { failMinute('WhatsApp sending', e); }
     // quotation requests that need another try, and the photos and PDFs suppliers answered with
-    try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { console.error('Quotation requests failed:', e.message); }
+    try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { failMinute('Quotation requests', e); }
     // campaign levels a person pressed Send for: the next customers in line
-    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { console.error('Campaign sending failed:', e.code || e.message); }
-    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { console.error('Ratings failed:', e.code || e.message); }
+    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { failMinute('Campaign sending', e); }
+    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { failMinute('Ratings', e); }
     // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
     // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
-    const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Customer Inbox check failed:', e.code || e.message));
+    const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e));
     // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
-    const mailed = RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => console.error('Scheduled reports failed:', e.message));
+    const mailed = RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e));
     // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
     // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
     // see deploy/VERCEL-SUPABASE.md.
@@ -1734,42 +1803,45 @@ function createServer({ dbFile, timers = true }) {
     if (LM.configured(process.env, db)) {
       const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
       let took = null;
-      try { took = await dtTick(); if (took) changes += 1; } catch (e) { console.error('Delivery drivers collection failed:', e.code || e.message); }
+      try { took = await dtTick(); if (took) changes += 1; } catch (e) { failMinute('Delivery drivers collection', e); }
       // Delivery Control Tower: the open deliveries, every 5 minutes; a few pages, and never more than half of the time there is
       if (!took) {
-        try { const r = await CT.pass(db, LM.fromEnv(process.env, db), { deadline: Date.now() + (deadline - Date.now()) / 2 }); if (r) changes += 1; } catch (e) { console.error('Delivery control tower reading failed:', e.code || e.message); }
+        try { const r = await CT.pass(db, LM.fromEnv(process.env, db), { deadline: Date.now() + (deadline - Date.now()) / 2 }); if (r) changes += 1; } catch (e) { failMinute('Delivery control tower reading', e); }
       }
       // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
       let rebuilt = null;
       if (!took && new Date().getUTCMinutes() % 2 === 0) {
-        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { console.error('Delivery drivers rebuild failed:', e.code || e.message); }
+        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { failMinute('Delivery drivers rebuild', e); }
       }
       // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
       let filled = null;
       if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
-        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; console.error('Till sales reading failed:', e.code || e.message); }
+        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; failMinute('Till sales reading', e); }
       }
-      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { console.error('LazyWait sync failed:', e.code || e.message); }
+      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { failMinute('LazyWait sync', e); }
     }
     // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
-    try { if (LWA.watch(db)) changes += 1; } catch (e) { console.error('LazyWait check failed:', e.message); }
-    try { if (SIA.tellMorning(db)) changes += 1; } catch (e) { console.error('Morning sales alerts failed:', e.message); }
-    try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { console.error('Review reminder failed:', e.message); }
+    try { if (LWA.watch(db)) changes += 1; } catch (e) { failMinute('LazyWait check', e); }
+    try { if (SIA.tellMorning(db)) changes += 1; } catch (e) { failMinute('Morning sales alerts', e); }
+    try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { failMinute('Review reminder', e); }
     // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
-    try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { console.error('ZATCA reporting failed:', e.message); }
+    try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { failMinute('ZATCA reporting', e); }
+    // and the invoices to companies, which ZATCA clears (src/einvoice.js), after making those due from the tills (src/tilltax.js)
+    try { if (await TX.run(db)) changes += 1; } catch (e) { failMinute('ZATCA clearance', e); }
     // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
-    try { if (MSP.expire(db).ended) changes += 1; } catch (e) { console.error('Menu screens campaigns failed:', e.message); }
+    try { if (MSP.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens campaigns', e); }
     // and an urgent message whose time is over (src/msurgent.js)
-    try { if (MSU.expire(db).ended) changes += 1; } catch (e) { console.error('Menu screens urgent messages failed:', e.message); }
+    try { if (MSU.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens urgent messages', e); }
     // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
-    try { await TV.publishFeeds(db); } catch (e) { console.error('Menu screens feed files failed:', e.message); }
+    try { await TV.publishFeeds(db); } catch (e) { failMinute('Menu screens feed files', e); }
     // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)
-    try { if (MSW.watch(db).offline) changes += 1; } catch (e) { console.error('Menu screens watch failed:', e.message); }
+    try { if (MSW.watch(db).offline) changes += 1; } catch (e) { failMinute('Menu screens watch', e); }
     // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
     try { await STAMPW.push(db); } catch (e) { console.error('Wallet cards could not be updated:', e.code || e.message); }
     await crmAfterNight();
     await social;
     await mailed;
+    PROB.beat(db, 'minute');
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
   const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
@@ -1780,22 +1852,24 @@ function createServer({ dbFile, timers = true }) {
   if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
   let crmBusy = false;
   const crmAfterNight = async () => {
-    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-    if (crmBusy || CRMK.getSetting(db, 'after_night') === today) return;
-    const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
-    if (!night) return;
+    if (crmBusy) return;
     crmBusy = true;
+    // the looking-up is inside the try as well: a database that fails here must not end the minute's other jobs
     try {
+      const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+      if (CRMK.getSetting(db, 'after_night') === today) return;
+      const night = db.prepare("SELECT 1 FROM lw_sync_runs WHERE kind='NIGHT' AND status IN ('OK','PARTIAL') AND started_at >= ?").get(new Date(Date.parse(`${today}T00:00:00+03:00`)).toISOString());
+      if (!night) return;
       if (!LM.configured(process.env, db)) return;
       const r = await CRMK.afterNight(db, { lwSource: LM.fromEnv(process.env, db), crmSource: CRMS.fromEnv(process.env, db), today });
       console.log(`Customer insights: profiles rebuilt (${r.profiles ? r.profiles.customers : 0} customers)`);
-    } catch (e) { console.error('Customer insights after-night job failed:', e.code || 'error'); } finally { crmBusy = false; }
+    } catch (e) { failHour('Customer insights after-night job', e.code || 'error'); } finally { crmBusy = false; }
   };
   // the daily business brief (Claude), once the hour set on the AI screen has passed; does nothing while AI is off
-  const briefTick = async () => { try { return await AIB.runDue(db); } catch (e) { console.error('Daily brief check failed:', e.message); return null; } };
+  const briefTick = async () => { try { return await AIB.runDue(db); } catch (e) { failHour('Daily brief check', e); return null; } };
   if (timers) {
-    tick();
-    const timer = setInterval(() => { tick(); changes += 1; briefTick(); PRM.run(db).catch((e) => console.error('Payment reminders failed:', e.message)); }, 3600e3);
+    tick(); PROB.beat(db, 'hourly');
+    const timer = setInterval(() => { tick(); changes += 1; briefTick(); PRM.run(db).catch((e) => failHour('Payment reminders', e)); PROB.beat(db, 'hourly'); }, 3600e3);
     timer.unref();
     const minuteTimer = setInterval(minute, 60e3);
     minuteTimer.unref();
@@ -1807,7 +1881,8 @@ function createServer({ dbFile, timers = true }) {
     if (!secret || given.length !== secret.length || !require('node:crypto').timingSafeEqual(Buffer.from(given), Buffer.from(secret))) throw new S.AppError(401, 'Not allowed');
     if (params.job === 'hourly') {
       tick(); changes += 1; if (await briefTick()) changes += 1;
-      try { const r = await PRM.run(db); if (r.app || r.escalate) changes += 1; } catch (e) { console.error('Payment reminders failed:', e.message); }
+      try { const r = await PRM.run(db); if (r.app || r.escalate) changes += 1; } catch (e) { failHour('Payment reminders', e); }
+      PROB.beat(db, 'hourly');
       return { ok: true, job: 'hourly' };
     }
     if (params.job === 'minute') { await minute(); return { ok: true, job: 'minute' }; }
@@ -1871,10 +1946,12 @@ function createServer({ dbFile, timers = true }) {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(data));
     };
+    let hit = null;
     try {
       let match, params = {};
       const r = routes.find((x) => x.method === req.method && (match = x.re.exec(url.pathname)));
-      if (!r) return send(404, { error: 'Not found' });
+      if (!r) return send(404, { error: 'This is no longer available here. Refresh the page or update the app.' }); // an older app asks for something that moved
+      hit = r.pattern;
       r.keys.forEach((k, i) => { params[k] = decodeURIComponent(match[i + 1]); });
 
       // Blocks requests sent from other websites. Raw routes (the WhatsApp webhook) are called by Meta's servers
@@ -1916,7 +1993,10 @@ function createServer({ dbFile, timers = true }) {
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
       const ctx = { db, user, viewed, body, query, params, token, req, res, failedLogins };
-      const out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx));
+      const press = RPT.claim(db, user, r, req.headers['x-request-key']);
+      let out;
+      try { out = await (viewed && req.method === 'GET' ? VA.readOnly(db, admin, viewed, () => r.handler(ctx)) : r.handler(ctx)); } catch (e) { RPT.release(db, press); throw e; }
+      RPT.done(db, press);
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout' && !r.quiet) changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
@@ -1931,11 +2011,11 @@ function createServer({ dbFile, timers = true }) {
         return res.end(out.download);
       }
       if (out && typeof out.text === 'string' && Object.keys(out).length === 1) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(out.text); }
-      send(200, out ?? { ok: true });
+      send(res.statusCode === 503 ? 503 : 200, out ?? { ok: true });
     } catch (e) {
       if (e instanceof S.AppError) return send(e.status, { ...(e.data || {}), error: e.message });
       if (e instanceof URIError || /CHECK constraint|FOREIGN KEY/.test(e.message)) return send(400, { error: 'Invalid data' });
-      console.error(e);
+      PROB.report(db, 'SERVER', `${req.method} ${hit || 'unknown'}`, e);
       send(500, { error: 'Unexpected server error' });
     }
   };

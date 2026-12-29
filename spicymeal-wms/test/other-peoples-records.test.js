@@ -194,6 +194,19 @@ test('people: files, requests, letters, reviews, warnings, clock-ins, swaps, mes
   await refuse(u2, 'PUT', `/api/calendar/${ev}`, { title: 'TEST' });
   await refuse(u2, 'POST', `/api/calendar/${ev}/delete`);
   await refuse(u2, 'POST', `/api/calendar/${ev}/respond`, { response: 'YES' });
+  // a document to sign opens only for the person who uploaded it and the people asked to sign it (src/esign.js)
+  const sd = require('../src/esign').upload(db, u1, { data: PNG, title: 'TEST sign' }).id;
+  await ok(u1, 'GET', `/api/sign/docs/${sd}`);
+  await refuse(u2, 'GET', `/api/sign/docs/${sd}`);
+  await refuse(u2, 'GET', `/api/sign/docs/${sd}/file`);
+  await refuse(u2, 'PUT', `/api/sign/docs/${sd}/pages`, { pages: 1 });
+  await refuse(u2, 'POST', `/api/sign/docs/${sd}/sign`, { marks: [] });
+  await refuse(u2, 'POST', `/api/sign/docs/${sd}/ask`, { user_ids: [u2.id] });
+  await refuse(u2, 'POST', `/api/sign/docs/${sd}/decline`, { reason: 'TEST' });
+  await refuse(u2, 'POST', `/api/sign/docs/${sd}/finish`);
+  await refuse(u2, 'POST', `/api/sign/docs/${sd}/cancel`, { reason: 'TEST' });
+  const mk1 = ins('sign_marks', { doc_id: sd, user_id: u1.id, kind: 'SIGNATURE', page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.1, image_name: 'test.png', sha256: 'TEST', signed_at: t });
+  await refuse(u2, 'GET', `/api/sign/marks/${mk1}/image`);
   const box = ins('mail_accounts', { kind: 'PERSONAL', owner_user_id: u1.id, label: 'TEST', email: 'test@example.com', imap_host: 'imap.example.com', imap_port: 993, smtp_host: 'smtp.example.com', smtp_port: 465, username: 'test', secret: 'TEST', created_by: u1.id, created_at: t, updated_at: t });
   for (const [m, x] of [['PUT', `accounts/${box}`], ['POST', `accounts/${box}/test`], ['POST', `accounts/${box}/remove`], ['GET', `${box}/messages`], ['GET', `${box}/message?uid=1`], ['GET', `${box}/attachment?uid=1&part=1`],
     ['POST', `${box}/flags`], ['POST', `${box}/move`], ['POST', `${box}/send`], ['POST', `${box}/draft`]]) await refuse(u2, m, `/api/mail/${x}`, { to: 'x@example.com', subject: 'TEST', text: 'TEST', uids: [1] });
@@ -209,6 +222,7 @@ const SHARED = [
   [/^\/api\/(gr|cash)\//, 'one officer or collector works for the whole company'],
   [/^\/api\/(calls|phone-orders)\/:id\/(note|back|move|cancel)$/, 'the call centre works on all calls and phone orders'],
   [/^\/api\/stamps\/branch\//, 'the card is held in front of the branch: its code is asked for (stamps.test.js)'],
+  [/^\/api\/pos\/zatca\/sale\//, 'only from a linked till, and only a sale of its own branch (tilltax.test.js)'],
   [/^\/api\/handbook\//, 'staff read what is published; who may write is checked in handbook.test.js'],
   [/^\/api\/ai\/mail\//, 'opens the message through the mailbox rules (aimail.test.js)'],
   [/^\/api\/(item-suppliers|supplier-contacts|supplier-scores|quotes\/files|factory\/recipes|menu-recipes|drivers|tasks|branches|items)\//, 'shared by the stores: suppliers, recipes, drivers, routes, item pictures'],

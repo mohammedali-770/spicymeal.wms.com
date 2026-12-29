@@ -16,7 +16,7 @@ Each person has their own login and sees only the applications and screens their
 | Warehouse Manager | Accepts branch orders, chooses the cars for warehouse and factory orders, buys from suppliers, keeps the stock |
 | Factory Manager | Accepts the factory's orders, buys and keeps the factory's stock, plus production, recipes and labels |
 | Driver | Sees today's loads and stops on a phone, marks them loaded and delivered, does tasks |
-| Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings |
+| Accountant | Checks invoices, prepares payments, keeps the books, reviews till closings, reads till sales and Sales Intelligence |
 | Cash Collector (part time) | Receives the cash from each branch, counts it against the till closings, deposits it in the bank |
 | CFO | Approves and pays, sets budgets, closes the months |
 | Maintenance Supervisor | Runs maintenance jobs, schedules, licenses, and the register of vehicles and equipment with QR labels |
@@ -258,7 +258,22 @@ Each person has their own login and sees only the applications and screens their
   the customer owes the amount. The manager is told to hand over the goods. The manager sees no cost, margin or customer
   balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Return goods**
   on the invoice makes a credit note and puts the goods back in stock; cancelling the invoice does the same for all of
-  them. The official e-invoice (ZATCA) is still made in the e-invoicing system; its number is kept on the invoice.
+  them. The tax invoice is sent to ZATCA as below, or made in the other e-invoicing system with its number kept here.
+- **Tax invoices to companies, accepted by ZATCA** (`src/einvoice.js`, `src/zatcaxml.js`). ZATCA must accept the full tax
+  invoice of a business before the customer gets it. The ERP is an invoicing unit of its own for this, beside the tills:
+  the administrator or the CFO links it with a one-time code from the Fatoora portal in Branch POS, ZATCA.
+  - **By itself.** Every new customer invoice and credit note (Customers, Direct Sales, Company Sales) is numbered in one
+    chain, signed and sent at once, and again every minute until ZATCA answers. The page shows where it stands; the
+    print and PDF are ZATCA's stamped tax invoice, in Arabic and English with its QR code, and wait for its answer.
+  - **The customer's details.** Arabic name, VAT number (or another ID) and national address are kept with the customer.
+    What is missing is said before the invoice is saved, and can be added there without losing the lines.
+  - **Refused by ZATCA:** accounts get a notification, put right what ZATCA names and press **Send again**. A signed
+    document is never changed or deleted. An accepted invoice is never cancelled, only credited, and a credit note waits
+    until ZATCA has its invoice. Refused ones, and those waiting over an hour, are in **Fix First**.
+  - **Rules checked on saving:** 15% VAT on every line, worked out on the sum; no date in the future; a warning once
+    15 days after the end of the month of the supply have passed.
+  - **Not linked:** accounts type the number of the invoice made in the other e-invoicing system, as before. **Linked to
+    ZATCA's test system:** the same, and the invoice is also sent as a test, with a preview of the tax invoice.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
 - **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
@@ -268,7 +283,9 @@ Each person has their own login and sees only the applications and screens their
   with no maintenance record. The totals leave out what was sold or written off, so cost less depreciation is the book value.
 - **VAT Return.** Worked out from the books, with every document behind each box. The CFO records it as filed
   once every month of the period is closed, and then as paid, or as refunded when ZATCA owes us.
-- **Till Sales (LazyWait), CFO and administrator only.** Each branch's daily sales (net, VAT, gross, orders)
+- **Till Sales (LazyWait), CFO, administrator and accountants.** Accountants read every tab since 27 Dec 2026 (the sales,
+  branch report and menu items too); bringing in a file, the setup (branch and payment-type matching, push keys) and switching
+  booking on stay with the CFO and the administrator. Each branch's daily sales (net, VAT, gross, orders)
   and every till closing (cash expected and counted, cards, other payments, the shortage or extra and the
   cashier's reason) come in by themselves once LazyWait is connected in Settings: every morning from 05:30 for the day
   before, starting from the first day of the month, and each day is read once more the next morning for corrections. The
@@ -306,6 +323,8 @@ Each person has their own login and sees only the applications and screens their
   Hala's statement (Excel) comes in at the same place. It lists payments after Hala's fee, so the fee (0.92% on Mada) is
   added back before comparing, transfers to the bank are left out, and card digits are not kept. A branch with machines of
   both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
+  The suggested machine list is Ahmed's of 28 December 2026; Hala's machines at Safwa are an assumption, and the one at
+  the closed Alsaif branch is suggested as not in use. The machine list can move any of them.
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
@@ -940,7 +959,11 @@ Marketing → Menu Screens.
 - **Privacy and safety:** no customer or staff details are stored; LazyWait is read only (a fixed list of read tools); history tables
   cannot be changed or deleted. See `docs/DRIVER-TRACKER.md`.
 
-## Sales Intelligence (LazyWait), CFO and administrator
+## Sales Intelligence (LazyWait), CFO, administrator and accountants
+
+- **Who opens it:** the CFO, the administrator and, since 27 Dec 2026, the accountants (read, triage of alerts, the morning
+  "serious alerts" notice and the home-page alert). Changing a branch's business day and starting a sync stay with the administrator.
+  Customers appear only as a one-way key, never by name or phone; staff names at the till and driver names are shown to all three roles.
 
 - **One shared store of LazyWait orders** (`lw_orders`, with payments and menu lines) feeds Sales Intelligence, Delivery Drivers
   and Customer insights. The archive (11 Sep 2023 to 30 Nov 2026, 2,182,529 orders) is brought in once with `npm run si-import`
@@ -1033,16 +1056,17 @@ Marketing → Menu Screens.
   types. Nothing is read from another system for it.
 - **To look at** lists what is wrong now, urgent first: a branch where every till that sold in the last 30 days has not
   reached the ERP for 2 days, a single such till that has not for 3 days, e-invoices ZATCA rejected or that failed after
-  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), and a licence ending within 30 days
-  (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
+  every retry, e-invoices still not reported 24 hours after the sale (ZATCA's limit), e-invoices a till signed that never
+  arrived or that do not follow on from the one before, sales of a linked till with no e-invoice, and a till's ZATCA
+  certificate or a licence ending within 30 days (urgent at 7). A line goes away by itself once it is no longer true. Training tills, tills with no iPad linked and tills
   that have not sold lately are never listed.
 - **Told once.** The administrator and the CFO get one notification for each new line, and again when a warning becomes
   urgent. The check runs every hour and after every change to the licence list.
 - **Tills** by branch: last time the till reached the ERP, last real sale, its link to ZATCA, and its
   state (in use, quiet, not in use, no iPad linked, training). Tills are added, linked and switched off in Branch POS.
 - **E-invoices** per branch for the last seven days (reported, reported with warnings, waiting, waiting over 24 hours,
-  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending one again is done in Branch POS,
-  on the ZATCA tab.
+  refused, not sent: the same words as Branch POS), and the list of invoices that need somebody with ZATCA's own message. Sending or issuing one again is done in
+  Branch POS, on the ZATCA tab.
 - **Licences and subscriptions are typed by the administrator**: name, last day and a note on what stops when it ends. A
   licence taken off the list stays in the database. Every change is in the audit log.
 - Tables: `sys_licences`, `sys_watch_issues`. Other screens can read the open lines with `openIssues()` in
@@ -1072,8 +1096,40 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
 - **Shifts** belong to the cashier, not the iPad: one shift covers every till the cashier uses in the branch, and is closed
   with a blind count. The office screen shows the cash expected (opening cash + cash on paid orders) against the count.
 - **Menu.** While LazyWait is the branches' POS, the tills sell from the menu and prices read from LazyWait every night.
-- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Shifts, Tills
-  and Cashiers. English and Arabic.
+- **ZATCA e-invoices** (`src/poszatca.js`, checked against ZATCA's rules as published in December 2026). Each iPad is its
+  own invoicing unit: it makes its own key, signs a simplified tax invoice for every sale and a credit note for every void
+  or refund while offline, and prints the QR and the seller's address on the receipt. The server reports each one within
+  the 24 hours ZATCA allows.
+  - **Company tax details** are written in Arabic, as ZATCA asks (another language may be added). An item with no Arabic
+    name is listed on the tab, and is written as the Arabic word for item with its English name until it has one.
+  - **One unbroken chain.** A till's counter never restarts: linking it again, or replacing its iPad, goes on from its last
+    invoice in the ERP. Every invoice is checked on arrival (its hash, and that it follows the one before), and the tab
+    lists invoices that were signed and never arrived.
+  - **Never changed, never deleted.** The database refuses any change to an issued invoice. When ZATCA refuses one, the
+    office corrects the cause and presses **Issue again**: the till makes a new invoice with a new number for the same sale,
+    and the refused one is kept beside it. **Send again** is only for an invoice that could not be sent.
+  - **When a company buys at a till** (`src/tilltax.js`). ZATCA wants a full tax invoice when the buyer is a company, or is
+    registered for VAT, from SAR 1,000 before VAT; a person always gets the till's simplified one. On such a sale the till
+    asks who is buying, and the cashier can also press **Tax invoice for a company** on a smaller one. The company's VAT
+    number finds its details when we know them; else they are typed once and checked. The iPad then signs nothing itself:
+    the ERP makes the full tax invoice in the chain of the invoices to companies, ZATCA accepts it, usually
+    within seconds, and the cashier prints it at the till. The receipt says that it is not the tax invoice. With no signal the sale goes on, and the
+    invoice is made once the signal is back. A void or refund makes the credit note the same way.
+  - **Correcting it.** When ZATCA refuses one, or details are missing, the cashier (under Sales) or the office (the list
+    **Tax invoices to companies from the tills** on this tab, website and phone) corrects the company's details and it goes
+    again with the same number. A credit note ZATCA refused is sent again from the office (**Send again**). Those refused, or
+    waiting over an hour, have their own line in **Fix First**, also when the link is gone or another environment was chosen.
+    The real environment cannot be left while a real sale to a company has no finished invoice or credit note, and the VAT
+    number cannot be changed while one can still be finished with the present link. The receipt's window in Branch POS shows where each one is. It needs the invoices to
+    companies to be linked to ZATCA on this tab; the office downloads each as XML there.
+  - **Archive.** The signed XML of any period, for every branch (with all invoices to companies) or one (with its own till sales to companies), as ZIP files under
+    ZATCA's file names.
+  - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
+    The iPad warns when its clock is wrong.
+  - **Sandbox and simulation only, for now.** The real ZATCA system can be chosen only when the server has `ZATCA_LIVE=1`,
+    and choosing it asks first. Practice sales are never sent.
+- **Screen:** Branch POS, with Sales (totals by payment method, VAT, voids; each receipt's lines and payments), Reports,
+  Shifts, Tills, Cashiers, Add-ons, Discounts and ZATCA. English and Arabic.
 
 ## Spicy Meal App (administrator only)
 
@@ -1454,6 +1510,36 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **WhatsApp.** Reminders and replies through WhatsApp are built but switched off. They start only after the
   owner connects a WhatsApp Business account, and each person must switch it on for themselves.
 
+## Signatures (e-signatures), everyone who signs in
+
+- **Upload and sign.** Anyone uploads a document (a PDF or a JPEG/PNG picture, at most 3 MB), gives it a title and
+  a note, and places their signature on it. The pages of a PDF are drawn in the browser (pdf.js, kept in
+  `public/vendor/pdfjs`); a picture is one page.
+- **My signature.** Drawn once on the screen with a finger, a pen or the mouse (cropped to the strokes, kept as a
+  PNG); after that one press places it. It can be drawn again or removed; the copies already placed on documents
+  are separate and stay.
+- **Placing.** The signature lands in the middle of the page on the screen; drag it where it belongs and pull the
+  corner to resize (the shape stays). **Add the date** and **Add my name** place a text stamp the same way. Several
+  can be placed before one **Save**. Where each sits is kept as fractions of the page, so it lands in the same place
+  at any size.
+- **Asking others.** The uploader names the people who should sign (when uploading, or later with **Ask someone to
+  sign**). Each gets a notification with the link, signs, or **declines** with a reason. The uploader is told of each
+  signature and when everyone asked has signed, then presses **Mark as finished**, which locks the document. A
+  document can also be cancelled with a reason; the file and the signatures stay on record.
+- **Who sees it.** The uploader, the people asked, and the administrator. Nobody else can open the file or the
+  signatures.
+- **The record.** Every signature keeps who, when, the page and place, the address it came from, and a SHA-256
+  fingerprint of the signature picture; the document keeps the fingerprint of the original file. Signatures are
+  never changed or deleted (database triggers). Each step is in the Change Log.
+- **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
+  signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
+- Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
+- **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
+  (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
+  signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
+  The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
+
 ## Email
 
 - **Email inside the system, like Outlook.** Folders on the left, the list in the middle and the email being read
@@ -1538,6 +1624,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Wrong-password lock.** Repeated wrong passwords block the username for 15 minutes. The administrator can
   unlock it at once. 30 wrong passwords from one network, for any usernames, block that network for 15 minutes.
   Wrong tries of the current password under Change password count the same way.
+- **System health.** Settings shows the administrator whether the hourly and every-minute jobs are running, and what went
+  wrong in the last 7 days: failed jobs, requests the server could not finish and screens that stopped, on the website
+  and in the phone app. Administrators are told in the bell, once a day for each problem. No names, numbers or e-mails
+  are kept in the list. `/api/health` answers yes or no for an outside uptime monitor (`src/problems.js`).
+- **Faster opening.** A browser that already has the current website files is not sent them again.
+- **A lost connection never saves twice.** When a save gets no answer, the website and the phone app say so, and pressing
+  again sends the same save. If the first one did go through, the ERP answers that it was already saved. If the first
+  try was cut off in the middle, it asks the person to wait a minute and check first (`src/repeats.js`). Pressing a third time
+  on the same open form does not save it again either.
 - **Private files are not kept by the browser.** Documents and pictures from employee files are read again each time,
   so they do not stay behind on a shared computer.
 - **Mailbox passwords.** Changing a mailbox's server, port, user name or encryption needs its password typed again, and
@@ -1555,6 +1650,12 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   advances and final settlements.
 - **Two people at the same moment.** If two people act on the same record in the same second, the first one counts and
   the second is told what changed: one settlement, one advance, one decision on a request.
+- **A stopped server never blocks the others.** If one server stops in the middle of saving, the database undoes that save
+  after 30 seconds and everyone else can save again. If the database does not answer within 15 seconds, the person is told.
+- **An older phone app keeps working.** A test checks that every address the app people have now asks for still exists on
+  the server. Something taken away on purpose tells the person to update the app.
+- **For people who hear the screen.** Every field has a name a screen reader can say: its own words, or its row and column
+  in a table. Wide tables can be moved with the keyboard.
 - **Secret scan.** Every change sent to GitHub is checked for passwords and keys.
 - **All or nothing.** If the connection to the database drops in the middle of saving, nothing of that action is saved and
   the person is told to try again.
@@ -1573,5 +1674,5 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
-- Sending e-invoices to ZATCA.
+- The real ZATCA system is switched on by the owner (`ZATCA_LIVE=1`).
 - Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).

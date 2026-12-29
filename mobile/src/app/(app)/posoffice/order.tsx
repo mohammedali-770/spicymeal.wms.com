@@ -10,6 +10,7 @@ import { fmtDateTime } from '@/lib/format';
 import { sar } from '@/lib/me-core';
 import { itemName, POS_METHODS, POS_STATUS, POS_TYPES, type PosReceipt } from '@/lib/posoffice-core';
 import { useSession } from '@/lib/session';
+import { TAX_STATE } from '@/lib/tax-core';
 import { color } from '@/lib/theme';
 
 function Line({ label, value, strong, muted }: { label: string; value: string; strong?: boolean; muted?: boolean }) {
@@ -62,6 +63,21 @@ export default function PosReceiptScreen() {
           <Card title={t('Paid with')}>
             {d.payments.map((p, i) => <Line key={i} label={`${t(POS_METHODS[p.method] ?? p.method)}${p.brand ? ` (${p.brand})` : ''}`} value={sar(p.amount_h)} />)}
           </Card>
+          {d.tax ? (
+            <Card title={t('Tax invoice to a company')}>
+              <T size="sm">{d.tax.buyer.name}</T>
+              {d.tax.docs.map((x) => {
+                const [word, tone] = TAX_STATE[x.state] ?? [x.state, 'plain'];
+                return (
+                  <View key={x.id} style={[os.row, { flexWrap: 'wrap', paddingVertical: 3 }]}>
+                    <T size="sm" style={{ flex: 1 }}>{`${t(x.kind === 'CREDIT' ? 'Credit note' : 'Tax invoice')} ${x.number}`}</T>
+                    <Badge label={t(word)} tone={tone} />
+                    {x.test ? <Badge label={t('Test')} dot={false} /> : null}
+                  </View>
+                );
+              })}
+            </Card>
+          ) : null}
           {d.refunds.map((f) => (
             <Card key={f.id} title={`${t('Refund')} ${f.number}`}>
               <Line label={[fmtDateTime(f.created_at), f.cashier].filter(Boolean).join(' · ')} value={sar(f.amount_h)} strong />

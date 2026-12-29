@@ -561,7 +561,7 @@ function tellMorning(db, at = new Date()) {
     const serious = list(db, { status: 'active', severity: 'High' }).alerts;
     if (!serious.length) return 0;
     const n = serious.length, more = n - 3;
-    return N.notify(db, [...N.roleUsers(db, 'ADMIN'), ...N.roleUsers(db, 'CFO')], { kind: 'DIGEST', title: `Serious sales alerts for ${target}: ${n}`,
+    return N.notify(db, [...N.roleUsers(db, 'ADMIN'), ...N.roleUsers(db, 'CFO'), ...N.roleUsers(db, 'ACCOUNTANT')], { kind: 'DIGEST', title: `Serious sales alerts for ${target}: ${n}`,
       body: serious.slice(0, 3).map((a) => a.title_en).join(' · ') + (more > 0 ? ` · +${more}` : ''), link: '#/sales-intel?tab=alerts&severity=High' }).length;
   });
 }

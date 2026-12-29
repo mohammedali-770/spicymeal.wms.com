@@ -2,6 +2,7 @@
 // the sales the iPads sent with each receipt, the daily reports and the shifts with their cash counts. Pure functions
 // only, so they can be tested. The till itself is /pos (lib/pos-core.ts).
 import type { NativeRoute } from './orders-core';
+import type { TaxState } from './tax-core';
 
 export const POS_OFFICE_ROLES = ['ADMIN', 'CFO', 'ACCOUNTANT'];
 export const POS_MANAGE_ROLES = ['ADMIN', 'CFO'];
@@ -59,6 +60,7 @@ export interface PosReceipt {
   lines: { id: number; name_en: string | null; name_ar: string | null; size: string | null; qty: number; unit_price_h: number; total_h: number; addons: PosAddonLine[] }[];
   payments: { method: string; brand: string | null; amount_h: number; reference: string | null }[];
   refunds: { id: number; number: string; created_at: string; reason: string; amount_h: number; cashier: string | null; lines: { name_en: string | null; name_ar: string | null; qty: number }[]; payments: { method: string; amount_h: number }[] }[];
+  tax?: { buyer: { name: string }; docs: { id: number; kind: 'INVOICE' | 'CREDIT'; number: string; state: TaxState; test: boolean }[] } | null; // a sale to a company
 }
 export const itemName = (i: { name_en?: string | null; name_ar?: string | null; size?: string | null }, lang: string) =>
   `${(lang === 'ar' && i.name_ar ? i.name_ar : i.name_en || i.name_ar) ?? ''}${i.size ? ` · ${i.size}` : ''}`;

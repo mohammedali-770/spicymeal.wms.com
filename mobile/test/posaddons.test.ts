@@ -72,7 +72,7 @@ test('the tax invoice: add-ons inside the item’s price; a discount is an allow
     const o = buildOrder({ basket: b, seq: 4, cashierId: 1, shiftUuid: null, orderType: 'PICKUP', discount: d,
       payments: [{ method: 'CASH', brand: null, amount_h: sub - discountAmount(d, sub), reference: null }].filter((p) => p.amount_h > 0) });
     const lines = invoiceLines(o);
-    assert.equal(lines[0].name, 'TEST Burger + Extra patty, Cheese');
+    assert.equal(lines[0].name, 'TEST برجر TEST Burger + صنف Extra patty، جبن Cheese');
     assert.equal(lines[0].unitPriceH, 3000);
     const a = amounts(lines, o.discount_h);
     assert.equal(a.total, o.total_h, 'the invoice total is what the customer paid');

@@ -71,7 +71,7 @@ function oid(bytes: Uint8Array): string {
 }
 const NAMES: Record<string, string> = { '2.5.4.3': 'CN', '2.5.4.6': 'C', '2.5.4.10': 'O', '2.5.4.11': 'OU', '2.5.4.7': 'L', '2.5.4.8': 'ST', '0.9.2342.19200300.100.1.25': 'DC', '2.5.4.5': 'SERIALNUMBER' };
 
-export interface CertInfo { hash: string; issuer: string; serial: string; publicKey: Uint8Array; certSignature: Uint8Array }
+export interface CertInfo { hash: string; issuer: string; serial: string; publicKey: Uint8Array; certSignature: Uint8Array; endsAt: string }
 /** certB64 is the certificate's base64 body (no BEGIN/END lines), as ZATCA returns it once decoded. */
 export function certInfo(certB64: string): CertInfo {
   const clean = certB64.replace(/-----[^-]+-----/g, '').replace(/\s/g, '');
@@ -80,12 +80,15 @@ export function certInfo(certB64: string): CertInfo {
   const [tbs, , sigValue] = children(der, cert);
   let f = children(der, tbs);
   if (f[0].tag === 0xa0) f = f.slice(1); // version
-  const [serial, , issuer, , , spki] = f;
+  const [serial, , issuer, validity, , spki] = f;
   const rdns = children(der, issuer).map((set) => {
     const [type, value] = children(der, children(der, set)[0]);
     const name = NAMES[oid(body(der, type))] ?? oid(body(der, type));
     return `${name}=${new TextDecoder().decode(body(der, value))}`;
   });
+  const end = children(der, validity)[1]; // 261220121550Z, or 20501220121550Z from 2050 on
+  const at = new TextDecoder().decode(body(der, end));
+  const ends = (end.tag === 0x17 ? `20${at}` : at).match(/\d\d/g) ?? [];
   let n = 0n;
   for (const x of body(der, serial)) n = (n << 8n) | BigInt(x);
   return {
@@ -95,6 +98,7 @@ export function certInfo(certB64: string): CertInfo {
     serial: n.toString(10),
     publicKey: whole(der, spki),
     certSignature: body(der, sigValue).subarray(1), // a BIT STRING starts with its count of unused bits
+    endsAt: `${ends[0]}${ends[1]}-${ends[2]}-${ends[3]}T${ends[4]}:${ends[5]}:${ends[6]}.000Z`,
   };
 }
 
@@ -167,7 +171,7 @@ function parts(seller: Seller, inv: InvoiceInput) {
     `<cac:AdditionalDocumentReference><cbc:ID>PIH</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${inv.pih}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>`;
   const signatureRef = '<cac:Signature><cbc:ID>urn:oasis:names:specification:ubl:signature:Invoice</cbc:ID><cbc:SignatureMethod>urn:oasis:names:specification:ubl:dsig:enveloped:xades</cbc:SignatureMethod></cac:Signature>';
   const tail =
-    `<cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID="CRN">${esc(seller.crn)}</cbc:ID></cac:PartyIdentification>` +
+    `<cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID="${/^7\d{9}$/.test(seller.crn) ? '700' : 'CRN'}">${esc(seller.crn)}</cbc:ID></cac:PartyIdentification>` +
     `<cac:PostalAddress><cbc:StreetName>${esc(seller.street)}</cbc:StreetName><cbc:BuildingNumber>${esc(seller.building)}</cbc:BuildingNumber>` +
     (seller.plot ? `<cbc:PlotIdentification>${esc(seller.plot)}</cbc:PlotIdentification>` : '') +
     `<cbc:CitySubdivisionName>${esc(seller.district)}</cbc:CitySubdivisionName><cbc:CityName>${esc(seller.city)}</cbc:CityName><cbc:PostalZone>${esc(seller.postalCode)}</cbc:PostalZone>` +
@@ -176,10 +180,10 @@ function parts(seller: Seller, inv: InvoiceInput) {
     `<cac:PartyLegalEntity><cbc:RegistrationName>${esc(seller.name)}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>` +
     `<cac:AccountingCustomerParty></cac:AccountingCustomerParty>` +
     `<cac:PaymentMeans><cbc:PaymentMeansCode>${inv.paymentCode}</cbc:PaymentMeansCode>` +
-    (inv.kind !== 'invoice' ? `<cbc:InstructionNote>${esc(inv.reason || 'Sale voided')}</cbc:InstructionNote>` : '') + `</cac:PaymentMeans>` +
-    (a.allowance ? `<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReason>discount</cbc:AllowanceChargeReason>` +
+    (inv.kind !== 'invoice' ? `<cbc:InstructionNote>${esc(inv.reason || 'إلغاء البيع Sale voided')}</cbc:InstructionNote>` : '') + `</cac:PaymentMeans>` +
+    (a.allowance ? `<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReason>خصم discount</cbc:AllowanceChargeReason>` +
       `${amt('Amount', a.allowance)}${vatCategory('TaxCategory')}</cac:AllowanceCharge>` : '') +
-    (a.charge ? `<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>ZZZ</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>rounding</cbc:AllowanceChargeReason>` +
+    (a.charge ? `<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>ZZZ</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>تقريب rounding</cbc:AllowanceChargeReason>` +
       `${amt('Amount', a.charge)}${vatCategory('TaxCategory')}</cac:AllowanceCharge>` : '') +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}</cac:TaxTotal>` +
     `<cac:TaxTotal>${amt('TaxAmount', a.vat)}<cac:TaxSubtotal>${amt('TaxableAmount', a.taxable)}${amt('TaxAmount', a.vat)}${vatCategory('TaxCategory')}</cac:TaxSubtotal></cac:TaxTotal>` +
@@ -362,17 +366,38 @@ export interface ZatcaTill {
   pending?: PosInvoice | null;
 }
 /** A signed invoice or credit note, as POST /api/pos/sync takes it. */
-export interface PosInvoice { uuid: string; kind: 'invoice' | 'credit' | 'debit'; number: string; icv: number; hash: string; xml: string; order_uuid: string | null }
+export interface PosInvoice { uuid: string; kind: 'invoice' | 'credit' | 'debit'; number: string; icv: number; hash: string; xml: string; order_uuid: string | null;
+  env?: string; // the ZATCA environment it was signed for
+  replaces?: string } // the id of the invoice ZATCA refused, when this one is issued in its place
 /** Printed on the receipt: the QR and the VAT as the invoice states it. */
 export interface InvoiceMark { number: string; qr: string; vat_h: number; total_h: number }
+
+/** An item's name as ZATCA wants it on an invoice: in Arabic, at least three letters, not only a number. The English
+ *  name is added after it; an item with no Arabic name gets the Arabic word for "item" in front. */
+export function zatcaName(ar: string | null | undefined, en: string | null | undefined): string {
+  const a = (ar ?? '').trim();
+  const e = (en ?? '').trim();
+  const name = /[\u0621-\u064A]/.test(a) ? (e && e !== a ? `${a} ${e}` : a) : `صنف ${e || a}`.trim();
+  return name.length < 3 ? `صنف ${name}` : name;
+}
+/** Where a till's chain of invoices goes on when it is linked (again): its counter never starts over. The highest of what
+ *  this iPad kept from its earlier link and the last invoice the server has; a till with none starts at zero. */
+export function chainStart(...known: ({ icv: number; pih: string } | null | undefined)[]): { icv: number; pih: string } {
+  return known.reduce<{ icv: number; pih: string }>((best, k) => (k && k.icv > best.icv ? { icv: k.icv, pih: k.pih } : best), { icv: 0, pih: FIRST_PIH });
+}
+/** Minutes this iPad's clock is off from the server's (0 when within two): the time on an invoice must be right. */
+export function clockOffMin(serverTime: string | undefined, nowMs: number): number {
+  const off = serverTime ? (nowMs - Date.parse(serverTime)) / 60_000 : 0;
+  return Math.abs(off) > 2 ? Math.round(off) : 0;
+}
 
 /** The order's lines as invoice lines: the add-ons are part of the item (named after it), so the unit price is the item's
  *  price plus its add-ons, as the order line's total is. */
 export const invoiceLines = (o: PosOrder): InvoiceLine[] =>
   o.lines.map((l) => {
     const adds = l.addons ?? [];
-    const extra = adds.length ? ` + ${adds.map((a) => a.name || a.name_ar).join(', ')}` : '';
-    return { name: `${l.name_en || l.name_ar || ''}${l.size ? ` (${l.size})` : ''}${extra}`.slice(0, 1000), qty: l.qty, unitPriceH: l.unit_price_h + adds.reduce((s, a) => s + a.price_h, 0) };
+    const extra = adds.length ? ` + ${adds.map((a) => zatcaName(a.name_ar, a.name)).join('، ')}` : '';
+    return { name: `${zatcaName(l.name_ar, l.name_en)}${l.size ? ` (${l.size})` : ''}${extra}`.slice(0, 1000), qty: l.qty, unitPriceH: l.unit_price_h + adds.reduce((s, a) => s + a.price_h, 0) };
   });
 /** 48 when any of it was paid by card, else 10 (cash). */
 export const paymentCodeOf = (o: PosOrder): '10' | '48' => (o.payments.some((p) => p.method === 'CARD') ? '48' : '10');
@@ -380,14 +405,14 @@ export const paymentCodeOf = (o: PosOrder): '10' | '48' => (o.payments.some((p) 
 /** Signs the next document of this till and moves its chain on. The caller saves next before anything else. */
 export function signNext(seller: Seller, unit: Unit, state: ZatcaTill, d: {
   kind: PosInvoice['kind']; number: string; uuid: string; issuedAt: string; lines: InvoiceLine[]; paymentCode: '10' | '48';
-  creditFor?: string; reason?: string; orderUuid?: string | null; now?: Date; discountH?: number;
+  creditFor?: string; reason?: string; orderUuid?: string | null; now?: Date; discountH?: number; replaces?: string;
 }): { invoice: PosInvoice; mark: InvoiceMark; next: ZatcaTill } {
   if (!d.lines.length) throw new Error('An invoice needs at least one line');
   const icv = state.icv + 1;
   const s = signInvoice(seller, unit, { kind: d.kind, number: d.number, uuid: d.uuid, icv, pih: state.pih, issuedAt: d.issuedAt,
     lines: d.lines, paymentCode: d.paymentCode, creditFor: d.creditFor, reason: d.reason, discountH: d.discountH }, d.now);
   return {
-    invoice: { uuid: d.uuid, kind: d.kind, number: d.number, icv, hash: s.hash, xml: s.xml, order_uuid: d.orderUuid ?? null },
+    invoice: { uuid: d.uuid, kind: d.kind, number: d.number, icv, hash: s.hash, xml: s.xml, order_uuid: d.orderUuid ?? null, ...(state.env ? { env: state.env } : {}), ...(d.replaces ? { replaces: d.replaces } : {}) },
     mark: { number: d.number, qr: s.qr, vat_h: s.vat_h, total_h: s.total_h },
     next: { ...state, icv, pih: s.hash },
   };
@@ -396,7 +421,7 @@ export function signNext(seller: Seller, unit: Unit, state: ZatcaTill, d: {
 /** The test documents ZATCA checks before it issues the till's own certificate: a simplified invoice, a credit
  *  note and a debit note, signed with the compliance certificate. They are not sales and are not kept. */
 export function onboardingDocs(seller: Seller, unit: Unit, now: Date, id: () => string): PosInvoice[] {
-  const lines = [{ name: 'Test item', qty: 1, unitPriceH: 1150 }];
+  const lines = [{ name: 'صنف تجريبي Test item', qty: 1, unitPriceH: 1150 }];
   let st: ZatcaTill = { terminalId: 0, env: '', status: 'COMPLIANCE', cert: unit.certB64, icv: 0, pih: FIRST_PIH };
   const out: PosInvoice[] = [];
   for (const kind of ['invoice', 'credit', 'debit'] as const) {

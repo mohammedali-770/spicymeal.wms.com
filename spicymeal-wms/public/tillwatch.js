@@ -50,12 +50,12 @@ async function TillWatch(main, _p, q) {
       <tr class="total"><td><b>Total</b></td><td class="num">${twN(sum('reported'))}</td><td class="num">${twN(sum('warned'))}</td><td class="num">${twN(sum('waiting'))}</td>
         <td class="num">${twBad(sum('late'))}</td><td class="num">${twBad(sum('rejected'))}</td><td class="num">${twBad(sum('failed'))}</td><td class="num"><b>${twN(sum('total'))}</b></td></tr></tbody></table></div>`
       : '<div class="empty">No e-invoices from the tills yet.</div>'}
-      <div class="card-b muted">ZATCA expects each invoice within 24 hours of the sale. “Refused”, “Not sent” and “Waiting over 24 hours” count every such invoice, however old, until it is sent again and accepted.</div></div>
+      <div class="card-b muted">ZATCA expects each invoice within 24 hours of the sale. “Refused”, “Not sent” and “Waiting over 24 hours” count every such invoice, however old, until ZATCA accepts it or the one issued in its place.</div></div>
       ${e.stuck.length ? `<div class="card"><div class="card-h"><h2>E-invoices that need somebody</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Kind</th><th>Branch and till</th><th>Received</th><th>Status</th><th class="num">Tries</th><th>ZATCA’s answer</th></tr></thead><tbody>
       ${e.stuck.map((f) => `<tr><td data-noi18n><b>${esc(f.number || '')}</b></td><td>${TW_KIND[f.kind] || '<span class="muted">—</span>'}</td><td data-noi18n>${esc(f.branch_name)} · ${esc(f.till || '')}</td>
         <td class="nowrap" data-noi18n>${fmtTime(f.received_at)}</td><td><span class="badge b-REJECTED">${TW_EINV[f.status] || esc(f.status)}</span></td>
         <td class="num">${f.tries == null ? '<span class="muted">—</span>' : twN(f.tries)}</td><td data-noi18n class="muted">${esc(f.why || '')}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card-b muted">To send a “Refused” or “Not sent” invoice again, open Branch POS, then the ZATCA tab, and press “Send again” on it. A waiting invoice is sent by the ERP itself once its till is linked to ZATCA.</div></div>` : ''}`;
+      <div class="card-b muted">Open Branch POS, then the ZATCA tab: press “Issue again” on a “Refused” invoice, or “Send again” on one “Not sent”. A waiting invoice is sent by the ERP itself once its till is linked to ZATCA.</div></div>` : ''}`;
   } else {
     body = `<div class="card"><div class="card-h"><h2>Licences and subscriptions</h2></div>${o.licences.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Licence or subscription</th><th>Status</th><th>Expires</th><th>Notes</th>${o.can.edit ? '<th></th>' : ''}</tr></thead><tbody>
       ${o.licences.map((l) => `<tr><td><b data-noi18n dir="auto">${esc(l.name)}</b></td><td>${docBadge(twLicState(l))}</td>

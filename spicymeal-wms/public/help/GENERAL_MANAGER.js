@@ -1906,7 +1906,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
     ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
-    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself. Otherwise make it in the e-invoicing system and keep its number on the invoice.","عند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا. وإلا فأصدرها من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة."],
     ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
   ],
 });
@@ -2099,13 +2099,16 @@ H("till-watch", "CFO ADMIN", {
   title: ["Tills & Licences","أجهزة البيع والتراخيص"],
   what: ["A daily look at the tills, the e-invoices they send to ZATCA, and the licences. It lists what needs attention and tells you once about each new thing.","نظرة يومية على أجهزة البيع والفواتير الإلكترونية التي ترسلها إلى هيئة الزكاة والتراخيص. تعرض ما يحتاج انتباهًا وتُشعرك مرة واحدة بكل أمر جديد."],
   steps: [
-    ["**To look at** lists what is wrong now: a till that sold lately and has stopped reaching the ERP, a branch where every till has, e-invoices ZATCA did not accept or that waited more than 24 hours, a licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: جهاز بيع كان يبيع ثم توقف عن الاتصال بالنظام، فرع توقفت كل أجهزته، فواتير إلكترونية لم تقبلها هيئة الزكاة أو تنتظر منذ أكثر من 24 ساعة، ترخيص يوشك أن ينتهي. يختفي السطر تلقائيًا بعد معالجته."],
+    ["**To look at** lists what is wrong now: a till that sold lately and has stopped reaching the ERP, a branch where every till has, e-invoices ZATCA did not accept or that waited more than 24 hours, sales with no e-invoice, a certificate or licence about to end. A line goes away by itself when it is fixed.","يعرض تبويب **للمراجعة** ما به خلل الآن: جهاز بيع كان يبيع ثم توقف عن الاتصال بالنظام، فرع توقفت كل أجهزته، فواتير إلكترونية لم تقبلها هيئة الزكاة أو تنتظر منذ أكثر من 24 ساعة، مبيعات بلا فاتورة إلكترونية، شهادة أو ترخيص يوشك أن ينتهي. يختفي السطر تلقائيًا بعد معالجته."],
     ["**Tills** shows every till by branch with the last time it reached the ERP, its last sale and whether it is linked to ZATCA.","يعرض تبويب **أجهزة البيع** كل جهاز حسب الفرع مع آخر اتصال له بالنظام وآخر عملية بيع وهل هو مربوط بهيئة الزكاة."],
     ["**E-invoices** shows, branch by branch, how many invoices the tills sent to ZATCA in the last seven days, and lists the ones that need somebody with ZATCA’s answer.","يعرض تبويب **الفواتير الإلكترونية** لكل فرع عدد الفواتير التي أرسلتها أجهزة البيع إلى هيئة الزكاة في آخر سبعة أيام، ويسرد الفواتير التي تحتاج متابعة مع ردّ هيئة الزكاة."],
     ["**Licences**: the administrator presses **Add a licence** and types the name of the licence or subscription and the day it expires. The ERP warns 30 days before and again 7 days before.","**التراخيص**: يضغط مدير النظام **إضافة ترخيص** ويكتب اسم الترخيص أو الاشتراك وتاريخ انتهائه. وينبّه النظام قبل 30 يومًا ثم قبل 7 أيام.","#tw-add"]
   ],
   tips: [
-    ["To send an e-invoice again, open **Branch POS**, then the **ZATCA** tab, and press **Send again** on the invoice.","لإعادة إرسال فاتورة إلكترونية، افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **إرسال مرة أخرى** على الفاتورة."],
+    ["An e-invoice that was not sent: open **Branch POS**, then the **ZATCA** tab, and press **Send again** on it.","فاتورة إلكترونية لم تُرسل: افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** واضغط **إرسال مرة أخرى** عليها."],
+    ["An e-invoice ZATCA refused cannot be repaired. Correct what ZATCA says there, for example the company’s tax details, then press **Issue again**: the till makes a new invoice for the same sale.","الفاتورة الإلكترونية التي رفضتها هيئة الزكاة لا يمكن إصلاحها. صحّح هناك ما ذكرته الهيئة، مثل البيانات الضريبية للشركة، ثم اضغط **إصدار من جديد**: يُصدر جهاز البيع فاتورة جديدة لعملية البيع نفسها."],
+    ["A sale to a company that ZATCA did not accept: open **Branch POS**, then the **ZATCA** tab, find it under **Tax invoices to companies from the tills** and press **Correct the details**, or **Send again** for a credit note. It goes to ZATCA again, and the cashier can then print it at the till.","بيع لشركة لم تقبل هيئة الزكاة فاتورته: افتح **نقاط البيع في الفروع** ثم تبويب **هيئة الزكاة** وابحث عنه في **الفواتير الضريبية للشركات من أجهزة البيع** واضغط **تصحيح البيانات**، أو **إرسال مرة أخرى** للإشعار الدائن. تُرسل من جديد ثم يمكن طباعتها من جهاز البيع."],
+    ["When a till’s ZATCA certificate is about to end, link the till again on the iPad with a new code from the Fatoora portal.","عندما توشك شهادة هيئة الزكاة لجهاز البيع أن تنتهي، اربط الجهاز من جديد على الآيباد برمز جديد من بوابة فاتورة."],
     ["Tills are added, linked to an iPad and switched off in **Branch POS**. A training till is never listed as something to look at.","تُضاف أجهزة البيع وتُربط بجهاز iPad وتُوقف من **نقاط البيع في الفروع**. وجهاز التدريب لا يُدرج أبدًا ضمن ما يحتاج مراجعة."]
   ],
 });
@@ -2769,6 +2772,33 @@ H("calls/order", "CALL_CENTER ADMIN", {
   tips: [
     ["Prices come from the tills and include VAT.","الأسعار من نقاط البيع وتشمل الضريبة."],
     ["For an order wanted later, choose the day and the time.","للطلب المطلوب لاحقًا، اختر اليوم والوقت."]
+  ],
+});
+H("sign", "*", {
+  title: ["Signatures","التوقيعات"],
+  what: ["Upload a document (a PDF or a picture), put your signature on it, and ask other people to sign it. Every signature is kept with who signed, when, and where on the page.","ارفع مستندًا (PDF أو صورة) وضع توقيعك عليه، واطلب من آخرين توقيعه. يُحفظ كل توقيع مع اسم الموقّع ووقته وموضعه في الصفحة."],
+  steps: [
+    ["Press **Upload a document**, choose the file and give it a title. You can name the people who should sign it now or later.","اضغط **رفع مستند** واختر الملف واكتب عنوانًا. يمكنك تسمية من يوقّعونه الآن أو لاحقًا."],
+    ["Draw your signature once under **My signature**. After that one press places it on any document.","ارسم توقيعك مرة واحدة في **توقيعي**. بعدها تضعه على أي مستند بضغطة واحدة."],
+    ["**Waiting for my signature** lists the documents others sent you. Open one to sign it.","**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه."]
+  ],
+  tips: [
+    ["Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات."],
+    ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."]
+  ],
+});
+H("sign/:id", "*", {
+  title: ["Signing a document","توقيع مستند"],
+  what: ["The pages of the document with the signatures already on them. You place yours, move it where it belongs and save.","صفحات المستند مع التوقيعات الموجودة عليها. تضع توقيعك وتحرّكه إلى مكانه ثم تحفظ."],
+  steps: [
+    ["Press **Add my signature**. It appears in the middle of the page: drag it where it belongs, and pull the red corner to make it bigger or smaller.","اضغط **إضافة توقيعي**. يظهر في وسط الصفحة: اسحبه إلى مكانه، واسحب الزاوية الحمراء لتكبيره أو تصغيره."],
+    ["**Add the date** and **Add my name** put a stamp beside it. Each can be moved the same way.","**إضافة التاريخ** و**إضافة اسمي** يضعان ختمًا بجانبه، ويمكن تحريك كل منهما بالطريقة نفسها."],
+    ["Press **Save**. From then on the signature is part of the record and cannot be moved or removed.","اضغط **حفظ**. بعدها يصبح التوقيع جزءًا من السجل ولا يمكن تحريكه أو إزالته."],
+    ["The person who uploaded the document presses **Mark as finished** when everyone has signed. **Download the signed PDF** gives the copy with every signature on it.","من رفع المستند يضغط **إنهاء المستند** عندما يوقّع الجميع. **تنزيل PDF الموقّع** يعطي النسخة بكل التوقيعات."]
+  ],
+  tips: [
+    ["The original file is never changed. The signed copy is drawn from the file and the signatures each time, and the fingerprint beside each signature proves it was not touched.","الملف الأصلي لا يتغيّر أبدًا. تُرسم النسخة الموقّعة من الملف والتوقيعات في كل مرة، والبصمة الرقمية بجانب كل توقيع تثبت أنه لم يُمس."],
+    ["If you should not sign, press **Decline to sign** and say why; the person who asked is told.","إذا كان لا ينبغي لك التوقيع اضغط **رفض التوقيع** واذكر السبب، فيُبلَّغ من طلب منك."]
   ],
 });
 H("panel", "*", {

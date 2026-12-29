@@ -5,7 +5,8 @@ import { bucketLabel, delta, exactName, filterOf, heat, hourGrid, money, num, pc
 test('Sales Intelligence opens natively for the CFO and the administrator only, keeping the link’s filters', () => {
   assert.deepEqual(siRoute('#/sales-intel', 'CFO'), { pathname: '/si', params: {} });
   assert.deepEqual(siRoute('#/sales-intel?tab=branches&focus=LW-1&preset=p_7', 'ADMIN'), { pathname: '/si', params: { tab: 'branches', focus: 'LW-1', preset: 'p_7' } });
-  assert.equal(siRoute('#/sales-intel', 'ACCOUNTANT'), null);
+  assert.deepEqual(siRoute('#/sales-intel', 'ACCOUNTANT'), { pathname: '/si', params: {} }, 'accounts open it too (27 Dec 2026)');
+  assert.equal(siRoute('#/sales-intel', 'BRANCH'), null);
   assert.equal(siRoute('#/sales', 'CFO'), null);
   // the Losses tab sits after Discounts, as on the website, and takes the by day / week / month choice
   assert.deepEqual(siRoute('#/sales-intel?tab=losses&preset=p_30', 'CFO'), { pathname: '/si', params: { tab: 'losses', preset: 'p_30' } });

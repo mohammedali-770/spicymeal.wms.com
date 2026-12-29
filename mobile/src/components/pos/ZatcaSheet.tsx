@@ -6,7 +6,9 @@ import { View } from 'react-native';
 import { Badge, Button, Card, Field, Note, T, ui } from '@/components/ui';
 import type { PosTill } from '@/lib/pos';
 import { useSession } from '@/lib/session';
+import { fmtDate } from '@/lib/format';
 import { color } from '@/lib/theme';
+import { certInfo } from '@/lib/zatca-core';
 import { Sheet } from './Sell';
 
 type Check = { number: string; ok: boolean; status: string; messages: string[] };
@@ -21,6 +23,9 @@ export function ZatcaSheet({ till, onClose }: { till: PosTill; onClose: () => vo
   const training = !!till.boot?.terminal.training;
   const status = till.signs ? 'READY' : till.zatca?.status === 'COMPLIANCE' ? 'COMPLIANCE' : 'NONE';
   const waiting = till.outbox.invoices?.length ?? 0;
+  const endsAt = status === 'READY' && till.zatca ? certEnds(till.zatca.cert) : null;
+  const ending = !!endsAt && Date.parse(endsAt) - Date.now() < 60 * 86400e3; // time to link again
+  const ended = !!endsAt && Date.parse(endsAt) < Date.now();
 
   const link = async () => {
     setBusy(true); setError(null); setChecks(null);
@@ -38,17 +43,21 @@ export function ZatcaSheet({ till, onClose }: { till: PosTill; onClose: () => vo
         {status === 'READY'
           ? <T muted>{t('Each sale gets a simplified tax invoice with its QR code on the receipt, and each void a credit note. The WMS reports them to ZATCA.')}</T>
           : <T muted>{t('Until this till is linked, its receipts are test receipts, not tax invoices.')}</T>}
-        {z ? <T size="sm" muted>{t('ZATCA environment')}: {z.env === 'simulation' ? t('Simulation') : t('Sandbox')} · {t('test only, nothing is reported for tax')}</T> : null}
+        {z ? <T size="sm" muted>{t('ZATCA environment')}: {z.env === 'production' ? t('Real invoices, reported to ZATCA for tax') : `${z.env === 'simulation' ? t('Simulation') : t('Sandbox')} · ${t('test only, nothing is reported for tax')}`}</T> : null}
+        {endsAt ? <T size="sm" muted>{t('ZATCA certificate ends on {date}', { date: fmtDate(endsAt) })}</T> : null}
         {till.zatca && status === 'READY' ? <T size="sm" muted>{t('Invoices signed on this iPad: {n}', { n: till.zatca.icv })}</T> : null}
         {waiting ? <T size="sm" muted>{t('{n} invoices waiting to send', { n: waiting })}</T> : null}
       </Card>
 
       {till.zatcaError ? <Note tone="bad">{t('The last sale was saved without a tax invoice')}: {t(till.zatcaError)}</Note> : null}
+      {till.reissueError ? <Note tone="bad">{t('An invoice the office asked for again could not be issued')}: {t(till.reissueError)}</Note> : null}
+      {till.clockOff ? <Note tone="warn">{t('This iPad’s clock is {n} minutes off, so its invoices carry the wrong time. Turn on Set Automatically in the iPad’s Settings, under General, Date & Time.', { n: Math.abs(till.clockOff) })}</Note> : null}
+      {ending ? <Note tone={ended ? 'bad' : 'warn'}>{t(ended ? 'This till’s ZATCA certificate has ended. Link it again now: ZATCA does not take its invoices until then.' : 'Link this till again before its ZATCA certificate ends. Do it when no customer is waiting: sales made while it links get no tax invoice.')}</Note> : null}
       {training ? <Note tone="info">{t('A training till does not issue tax invoices')}</Note> : null}
       {!training && z && !z.ready ? <Note tone="warn">{t('The office has not filled in the company’s tax details yet (Branch POS → ZATCA)')}</Note> : null}
       {!z ? <Note tone="info">{t('Tap Send now when online, then open this again.')}</Note> : null}
 
-      {!training && z?.ready && status !== 'READY' ? (
+      {!training && z?.ready && (status !== 'READY' || ending) ? (
         <Card title={t('Link this till to ZATCA')}>
           <T muted>{t('Get a one-time code for a new e-invoicing unit on ZATCA’s Fatoora portal, type it here, then tap Link. This iPad makes its own key; the key never leaves it.')}</T>
           {z.env === 'sandbox' ? <T size="sm" muted>{t('In the sandbox the code is 123345.')}</T> : null}
@@ -74,4 +83,9 @@ export function ZatcaSheet({ till, onClose }: { till: PosTill; onClose: () => vo
       ) : null}
     </Sheet>
   );
+}
+
+/** The day this till's ZATCA certificate ends; null when it cannot be read. */
+function certEnds(cert: string) {
+  try { return certInfo(cert).endsAt; } catch { return null; }
 }

@@ -274,7 +274,7 @@ The books keep themselves: every delivery, branch order, count, payment, bank li
 
 - **Statements, ready any time** (accounts, CFO; the administrator reads): Books Dashboard, Balance Sheet, Profit & Loss (by month or branch, compared with the previous period or last year), Cash Flow, Trial Balance, account statements, General Journal (Excel export of every line for the auditor), Supplier & Customer Balances, Branch Results, Profit Plan (budget by account against actual).
 - **Bookkeeping:** Manual Journals (accounts write, the CFO posts; reversed, never deleted), Petty Cash (head office only; accounts record spending, counts and top-ups), Customers (invoices with VAT, credit notes, money received, aging, statements), Fixed Assets (monthly depreciation by itself), VAT Return (worked out from the books; the CFO records it as filed and paid), Bank Lines to Book (with rules), Books Check (before closing a month), Chart of Accounts and Books Settings.
-- **Not yet:** restaurant sales and tills from LazyWait (the statements say so until the link is set up), payroll, sending e-invoices to ZATCA, petty cash receipt photos.
+- **Not yet:** restaurant sales and tills from LazyWait (the statements say so until the link is set up), payroll, petty cash receipt photos.
 
 ## Ordering rules for branches
 

@@ -28,6 +28,7 @@ const crypto = require('node:crypto');
 const S = require('./services');
 const { hashToken, newToken } = require('./crypto');
 const Z = require('./poszatca');
+const TX = require('./tilltax'); // the full tax invoice of a sale to a company
 const PM = require('./posmenu');
 
 const { AppError, bad, conflict, notFound, audit, now } = S;
@@ -271,7 +272,7 @@ function bootstrap(db, user, req) {
   const openShifts = db.prepare(`SELECT uuid, cashier_id, terminal_id, opened_at, opening_cash_h, training FROM pos_shifts WHERE branch_id=? AND closed_at IS NULL${t.training ? ' AND training=1' : ''} ORDER BY opened_at`)
     .all(t.branch_id).map((x) => ({ ...x, training: !!x.training }));
   return { terminal: { id: t.id, name: t.name, letter: t.letter, training: !!t.training, branch_id: t.branch_id, branch_name: t.branch_name }, last_seq: last,
-    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, menu: menu(db), zatca: Z.forTill(db, t), ...PM.forTill(db, t) };
+    cashiers, open_shifts: openShifts, pin: { length: 4, hash: 'sha256(salt:pin)' }, vat_rate_bp: 1500, server_time: now(), menu: menu(db), zatca: Z.forTill(db, t), ...PM.forTill(db, t) };
 }
 
 // ───────────────────────── sync ─────────────────────────
@@ -322,7 +323,7 @@ function checkOrder(o) {
   return { uuid: uuid.toLowerCase(), seq, order_type: o.order_type, status: o.status, created_at: createdAt, cashier_id: cashierId, status_cashier_id: statusCashierId, shift_uuid: o.shift_uuid ? String(o.shift_uuid).toLowerCase() : null,
     customer_name: text(o.customer_name, 120), customer_phone: text(o.customer_phone, 30), note: text(o.note, 500),
     subtotal_h: subtotal, discount_h: discount, discount_id: discountId, discount_name: discount ? text(o.discount_name, 120) : null, total_h: total, vat_h: vatOf(total), lines, payments,
-    status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null, training: flag(o.training) };
+    status_reason: text(o.status_reason, 300), status_at: o.status !== 'PAID' && o.status_at ? isoTime(o.status_at, 'void or refund time') : null, training: flag(o.training), buyer: o.buyer };
 }
 
 // The till may undo (void or refund) a sale only on the sale's business day, like a refund of chosen items; older sales go
@@ -369,6 +370,7 @@ function saveOrder(db, user, t, o) {
     sameDayOnly(o.status, o.status_at || now(), have.created_at);
     cashierOf(db, t, o.status_cashier_id);
     db.prepare('UPDATE pos_orders SET status=?, status_at=?, status_by=?, status_cashier_id=?, status_reason=? WHERE id=?').run(o.status, o.status_at || now(), user.id, o.status_cashier_id, o.status_reason, have.id);
+    TX.due(db, have.id); // a sale with a tax invoice needs a credit note
     audit(db, user, o.status === 'VOIDED' ? 'POS_VOID' : 'POS_REFUND', 'pos_order', have.id, `${have.order_no} ${o.status.toLowerCase()}: ${o.status_reason}`);
     return 'updated';
   }
@@ -401,6 +403,10 @@ function saveOrder(db, user, t, o) {
   for (const l of o.lines) insL.run(id, l.seq, l.menu_item_id, l.price_id, l.name_en, l.name_ar, l.size, l.qty, l.unit_price_h, l.addons, l.total_h);
   const insP = db.prepare('INSERT INTO pos_payments (order_id, seq, method, brand, amount_h, reference) VALUES (?,?,?,?,?,?)');
   for (const p of o.payments) insP.run(id, p.seq, p.method, p.brand, p.amount_h, p.reference);
+  if (o.buyer) {
+    db.prepare('UPDATE pos_orders SET buyer=? WHERE id=?').run(TX.buyerFrom(o.buyer, Z.settings(db).env), id);
+    TX.due(db, id);
+  }
   return 'added';
 }
 
@@ -529,6 +535,7 @@ function saveRefund(db, user, t, r) {
   for (const x of rows) insL.run(id, x.order_line_id, x.qty);
   const insP = db.prepare('INSERT INTO pos_refund_payments (refund_id, method, amount_h) VALUES (?,?,?)');
   for (const p of r.payments) insP.run(id, p.method, p.amount_h);
+  TX.due(db, o.id, id);
   audit(db, user, 'POS_REFUND', 'pos_order', o.id, `${o.order_no} refund ${r.number}: ${(amount / 100).toFixed(2)} SAR, ${r.reason}`);
   return 'added';
 }
@@ -602,7 +609,7 @@ function orderDetail(db, user, id) {
       WHERE f.order_id=? ORDER BY f.created_at`).all(o.id).map((f) => ({ ...f,
     lines: db.prepare('SELECT l.seq AS line_seq, l.name_en, l.name_ar, rl.qty FROM pos_refund_lines rl JOIN pos_order_lines l ON l.id=rl.order_line_id WHERE rl.refund_id=? ORDER BY l.seq').all(f.id),
     payments: db.prepare('SELECT method, amount_h FROM pos_refund_payments WHERE refund_id=? ORDER BY method').all(f.id) }));
-  return { order: o, lines, payments, refunds };
+  return { order: { ...o, buyer: undefined }, lines, payments, refunds, tax: TX.forSale(db, o) };
 }
 
 /** Shifts of a period with the cash expected (opening cash + cash taken on paid orders) against what was counted. */

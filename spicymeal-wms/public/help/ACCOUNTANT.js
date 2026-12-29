@@ -1163,14 +1163,15 @@ H("receivables", "ACCOUNTANT", {
   title: ["Customers","العملاء"],
   what: ["Companies you invoice (catering, events, corporate meals), their invoices, the money they pay and who is late.","الشركات التي تصدر لها فواتير (التموين، المناسبات، وجبات الشركات)، وفواتيرها، وما تدفعه، ومن تأخر في السداد."],
   steps: [
-    ["Press **New customer** and enter the name, VAT number and days to pay.","اضغط **عميل جديد** وأدخل الاسم والرقم الضريبي ومدة السداد.","#c-new"],
-    ["Press **New invoice** to record an invoice; keep the e-invoice number from the e-invoicing system on it.","اضغط **فاتورة جديدة** لتسجيل فاتورة؛ واحتفظ برقم الفاتورة الإلكترونية من نظام الفوترة الإلكترونية عليها."],
+    ["Press **New customer** and enter the name (also in Arabic), VAT number, national address and days to pay.","اضغط **عميل جديد** وأدخل الاسم (وبالعربية أيضًا) والرقم الضريبي والعنوان الوطني ومدة السداد.","#c-new"],
+    ["Press **New invoice** to record an invoice.","اضغط **فاتورة جديدة** لتسجيل فاتورة."],
     ["When a customer pays, press **Money received**: it is set against the oldest open invoices by itself.","عندما يدفع العميل، اضغط **مبلغ مستلم**: يُخصم من أقدم الفواتير المفتوحة تلقائيًا.","#r-new"],
     ["Open **Aging** to see who is late and by how much.","افتح **أعمار الديون** لترى من تأخر وبكم."]
   ],
   tips: [
     ["You get a reminder when an invoice becomes overdue, and every week after.","يصلك تذكير عندما تتأخر فاتورة، ثم كل أسبوع بعد ذلك."],
-    ["The official e-invoice (ZATCA) is not sent from here.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا."]
+    ["Once the invoices to companies are linked to ZATCA (**Branch POS**, **ZATCA**), each one is sent to ZATCA by itself. Give it to the customer after ZATCA has accepted it. Until then, make the official e-invoice in the e-invoicing system and keep its number on the invoice.","بعد ربط فواتير الشركات بهيئة الزكاة (**نقاط البيع في الفروع** ثم **هيئة الزكاة**) تُرسل كل فاتورة إلى الهيئة تلقائيًا. سلّمها للعميل بعد أن تقبلها الهيئة. وقبل الربط أصدر الفاتورة الرسمية من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة."],
+    ["**Tax details missing** beside a customer: ZATCA would refuse its invoice. Press the edit button and complete the details.","**بيانات ضريبية ناقصة** بجانب العميل: سترفض هيئة الزكاة فاتورته. اضغط زر التعديل وأكمل البيانات."]
   ],
 });
 H("direct-sales", "ACCOUNTANT CFO ADMIN", {
@@ -1193,7 +1194,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
     ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
-    ["The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.","الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة."],
+    ["When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself. Otherwise make it in the e-invoicing system and keep its number on the invoice.","عند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا. وإلا فأصدرها من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة."],
     ["If the CFO cancels the invoice, the goods go back into stock by themselves.","إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا."]
   ],
 });
@@ -1217,14 +1218,15 @@ H("customers/:id", "ACCOUNTANT CFO ADMIN", {
 });
 H("cust-invoices/new", "ACCOUNTANT", {
   title: ["New customer invoice","فاتورة عميل جديدة"],
-  what: ["Record an invoice to a customer. Prices are before VAT; VAT is added per line.","سجّل فاتورة لعميل. الأسعار قبل الضريبة؛ وتُضاف الضريبة لكل سطر."],
+  what: ["Record an invoice to a customer. Prices are before VAT; VAT is added on the sum of the lines.","سجّل فاتورة لعميل. الأسعار قبل الضريبة؛ وتُحسب الضريبة على مجموع البنود."],
   steps: [
     ["Choose the customer, the date and the branch if the work was done by a branch.","اختر العميل والتاريخ والفرع إن كان العمل من فرع."],
     ["Leave the due date empty to use the customer’s days to pay.","اترك تاريخ الاستحقاق فارغًا لاستخدام مدة السداد الخاصة بالعميل."],
     ["Add the lines and check the totals, then press **Save invoice**.","أضف السطور وراجع المجاميع، ثم اضغط **حفظ الفاتورة**."]
   ],
   tips: [
-    ["Enter the number of the official e-invoice so both records can be matched.","أدخل رقم الفاتورة الإلكترونية الرسمية لتتم مطابقة السجلين."]
+    ["If the ERP says ZATCA needs more details of the customer, press **Add the details**. The lines you typed stay.","إذا ظهر أن هيئة الزكاة تحتاج إلى بيانات أكثر للعميل، اضغط **أضف البيانات**. تبقى البنود التي كتبتها."],
+    ["When the official e-invoice is made in the e-invoicing system, enter its number so both records can be matched.","عندما تصدر الفاتورة الرسمية من نظام الفوترة الإلكترونية، أدخل رقمها لتتم مطابقة السجلين."]
   ],
 });
 H("cust-invoices/:id", "ACCOUNTANT CFO ADMIN", {
@@ -1371,7 +1373,7 @@ H("company-sales", "ACCOUNTANT", {
     ["For cooked meals press **Issue invoice**. For goods the manager records the sale first, and you invoice it in **Direct Sales**.","للوجبات المطبوخة اضغط **إصدار الفاتورة**. أما البضاعة فيسجّل المدير بيعها أولًا ثم تصدر فاتورتها في **المبيعات المباشرة**."]
   ],
   tips: [
-    ["The invoice of cooked meals moves no warehouse stock. The official e-invoice is still made in the e-invoicing system.","فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وتبقى الفاتورة الإلكترونية الرسمية في نظام الفوترة الإلكترونية."]
+    ["The invoice of cooked meals moves no warehouse stock. When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself; otherwise make it in the e-invoicing system.","فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وعند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا، وإلا فأصدرها من نظام الفوترة الإلكترونية."]
   ],
 });
 H("company-sales/:id", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN ACCOUNTANT", {
@@ -1576,6 +1578,33 @@ H("me/requests", "*", {
     ["**Upload a renewed document** when you get a new Iqama, passport or health card.","**رفع مستند مجدَّد** عندما تستلم إقامة أو جوازًا أو شهادة صحية جديدة."]
   ],
   tips: [],
+});
+H("sign", "*", {
+  title: ["Signatures","التوقيعات"],
+  what: ["Upload a document (a PDF or a picture), put your signature on it, and ask other people to sign it. Every signature is kept with who signed, when, and where on the page.","ارفع مستندًا (PDF أو صورة) وضع توقيعك عليه، واطلب من آخرين توقيعه. يُحفظ كل توقيع مع اسم الموقّع ووقته وموضعه في الصفحة."],
+  steps: [
+    ["Press **Upload a document**, choose the file and give it a title. You can name the people who should sign it now or later.","اضغط **رفع مستند** واختر الملف واكتب عنوانًا. يمكنك تسمية من يوقّعونه الآن أو لاحقًا."],
+    ["Draw your signature once under **My signature**. After that one press places it on any document.","ارسم توقيعك مرة واحدة في **توقيعي**. بعدها تضعه على أي مستند بضغطة واحدة."],
+    ["**Waiting for my signature** lists the documents others sent you. Open one to sign it.","**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه."]
+  ],
+  tips: [
+    ["Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات."],
+    ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."]
+  ],
+});
+H("sign/:id", "*", {
+  title: ["Signing a document","توقيع مستند"],
+  what: ["The pages of the document with the signatures already on them. You place yours, move it where it belongs and save.","صفحات المستند مع التوقيعات الموجودة عليها. تضع توقيعك وتحرّكه إلى مكانه ثم تحفظ."],
+  steps: [
+    ["Press **Add my signature**. It appears in the middle of the page: drag it where it belongs, and pull the red corner to make it bigger or smaller.","اضغط **إضافة توقيعي**. يظهر في وسط الصفحة: اسحبه إلى مكانه، واسحب الزاوية الحمراء لتكبيره أو تصغيره."],
+    ["**Add the date** and **Add my name** put a stamp beside it. Each can be moved the same way.","**إضافة التاريخ** و**إضافة اسمي** يضعان ختمًا بجانبه، ويمكن تحريك كل منهما بالطريقة نفسها."],
+    ["Press **Save**. From then on the signature is part of the record and cannot be moved or removed.","اضغط **حفظ**. بعدها يصبح التوقيع جزءًا من السجل ولا يمكن تحريكه أو إزالته."],
+    ["The person who uploaded the document presses **Mark as finished** when everyone has signed. **Download the signed PDF** gives the copy with every signature on it.","من رفع المستند يضغط **إنهاء المستند** عندما يوقّع الجميع. **تنزيل PDF الموقّع** يعطي النسخة بكل التوقيعات."]
+  ],
+  tips: [
+    ["The original file is never changed. The signed copy is drawn from the file and the signatures each time, and the fingerprint beside each signature proves it was not touched.","الملف الأصلي لا يتغيّر أبدًا. تُرسم النسخة الموقّعة من الملف والتوقيعات في كل مرة، والبصمة الرقمية بجانب كل توقيع تثبت أنه لم يُمس."],
+    ["If you should not sign, press **Decline to sign** and say why; the person who asked is told.","إذا كان لا ينبغي لك التوقيع اضغط **رفض التوقيع** واذكر السبب، فيُبلَّغ من طلب منك."]
+  ],
 });
 H("panel", "*", {
   title: ["Home: your applications","الرئيسية: تطبيقاتك"],
