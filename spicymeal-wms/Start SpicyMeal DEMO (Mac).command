@@ -38,6 +38,10 @@ if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:3001 -sTCP:LISTEN >/dev/nul
 fi
 
 if [ ! -f "data/demo/wms.db" ]; then
+  echo "  The sample data can be written in English or in Arabic (names, messages, notes)."
+  echo "  يمكن كتابة البيانات التجريبية بالإنجليزية أو بالعربية (الأسماء والرسائل والملاحظات)."
+  read -r -p "  Type A for Arabic, or just press Return for English: " demo_lang
+  case "$demo_lang" in a|A|ع*) export DEMO_LANG=ar; echo "  Arabic sample data / بيانات عربية";; *) echo "  English sample data";; esac
   echo "  Loading the sample data - this happens only the first time..."
   if ! DEMO_LOGIN=1 node --disable-warning=ExperimentalWarning scripts/demo.js; then
     rm -f data/demo/wms.db*
