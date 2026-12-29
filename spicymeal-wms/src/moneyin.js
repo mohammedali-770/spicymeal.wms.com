@@ -52,7 +52,8 @@ function bankLines(db, from, rules) {
   return db.prepare(`SELECT l.id, l.code, l.account_id, a.name AS account_name, l.txn_date, l.description, l.beneficiary, l.reference, l.amount_h, l.direction, m.channel AS placed
     FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id LEFT JOIN mr_lines m ON m.line_id=l.id
     WHERE l.void_at IS NULL AND l.txn_date>=?
-      AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED') ORDER BY l.txn_date, l.id`).all(from).map((l) => {
+      AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')
+      AND NOT ${require('./banklinks').TRANSFER_SQL} ORDER BY l.txn_date, l.id`).all(from).map((l) => {
     const text = textOf(l), rule = l.placed ? null : ready.find((r) => r.direction === l.direction && has(text, r.text)) || null;
     const bank = l.placed || rule ? null : BANK_WORDS.find((r) => r.direction === l.direction && has(text, r.text)) || null;
     const channel = l.placed || rule?.channel || bank?.channel || null;

@@ -13,6 +13,7 @@ const PY = require('./payables');
 const RC = require('./recurring');
 const BK = require('./bank');
 const CM = require('./cardmachines');
+const BL = require('./banklinks');
 const MOY = require('./moyasar');
 const SA = require('./supplieraccounts');
 const AL = require('./allocation');
@@ -652,6 +653,7 @@ route('POST', '/api/gl/bank/:id/book', FIN, ({ db, user, params, body }) => GL.b
 route('POST', '/api/gl/bank/:id/unbook', FIN, ({ db, user, params }) => GL.unbookLine(db, user, params.id));
 route('POST', '/api/gl/bank-rules', FIN, ({ db, user, body }) => GL.saveRule(db, user, null, body));
 route('PUT', '/api/gl/bank-rules/:id', FIN, ({ db, user, params, body }) => GL.saveRule(db, user, params.id, body));
+route('POST', '/api/gl/bank-rules/anb', FIN, ({ db, user }) => GL.addAnbRules(db, user));
 // petty cash: head office boxes only; branches have no petty cash
 route('GET', '/api/petty/boxes', BOOKS, ({ db, user }) => PC.listBoxes(db, user));
 route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, user, null, body));
@@ -745,6 +747,8 @@ route('GET', '/api/card-machines', [CFO, ADM, ACC], ({ db, user, query }) => CM.
 route('POST', '/api/card-machines/import', [CFO, ADM, ACC], ({ db, user, body }) => CM.importReport(db, user, body), { maxBody: 4e6 });
 route('GET', '/api/card-machines/list', [CFO, ADM, ACC], ({ db, user }) => CM.machineList(db, user));
 route('PUT', '/api/card-machines/list', [CFO, ADM, ACC], ({ db, user, body }) => CM.saveMachines(db, user, body));
+route('GET', '/api/card-machines/bank', [CFO, ADM, ACC], ({ db, user, query }) => BL.cardCheck(db, user, query));
+route('PUT', '/api/card-machines/fee-invoice', FIN, ({ db, user, body }) => BL.saveFeeInvoice(db, user, body));
 // the LazyWait app's online payments, paid out by Moyasar (roles are checked again in moyasar.js)
 route('GET', '/api/app-payments', [CFO, ADM, ACC], ({ db, user }) => MOY.list(db, user));
 route('GET', '/api/app-payments/orders', TILLS, ({ db, user, query }) => MOY.compare(db, user, query));
@@ -1611,6 +1615,11 @@ route('POST', '/api/bank/lines/:id/match-request', FIN, ({ db, user, params, bod
 route('POST', '/api/bank/lines/:id/unmatch-request', FIN, ({ db, user, params, body }) => BK.undoRequestMatch(db, user, params.id, body));
 route('POST', '/api/bank/lines/:id/match-customer', FIN, ({ db, user, params, body }) => BK.matchCustomer(db, user, params.id, body));
 route('POST', '/api/bank/receipts/:id/undo', FIN, ({ db, user, params, body }) => BK.undoCustomerMatch(db, user, params.id, body));
+route('GET', '/api/bank/transfers', RSEE, ({ db, user, query }) => BL.listTransfers(db, user, query));
+route('POST', '/api/bank/transfers/find', FIN, ({ db, user }) => ({ paired: BL.linkTransfers(db, user) }));
+route('POST', '/api/bank/transfers', FIN, ({ db, user, body }) => BL.pairByHand(db, user, body));
+route('POST', '/api/bank/transfers/:id/undo', FIN, ({ db, user, params, body }) => BL.undoTransfer(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/match-fee', FIN, ({ db, user, params, body }) => BL.matchFee(db, user, params.id, body));
 route('GET', '/api/bank/reconciliation', RSEE, ({ db, user, query }) => BK.reconciliation(db, user, query));
 route('POST', '/api/bank/reconciliation/close', [CFO], ({ db, user, body }) => BK.closeMonth(db, user, body));
 route('POST', '/api/bank/reconciliation/reopen', [CFO], ({ db, user, body }) => BK.reopenMonth(db, user, body));
