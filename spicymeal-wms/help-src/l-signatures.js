@@ -9,7 +9,7 @@ H('sign', '*', {
     ['**Waiting for my signature** lists the documents others sent you. Open one to sign it.', '**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه.'],
   ],
   tips: [
-    ['Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.', 'لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات.'],
+    ['Only the person who uploaded a document and the people asked to sign it can open it; nobody else, the administrator included. The administrator can still cancel a document by its link, with a reason, when asked.', 'لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه؛ ولا أحد غيرهم، ولا مدير النظام. ويستطيع مدير النظام إلغاء مستند من رابطه مع ذكر السبب عند الطلب.'],
     ['A file is at most 3 MB. A photo of a paper works as well as a PDF.', 'حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF.'],
   ],
 });

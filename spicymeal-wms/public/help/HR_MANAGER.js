@@ -405,6 +405,7 @@ H("hr/requests", "*", {
   ],
   tips: [
     ["Nobody can approve their own request.","لا أحد يعتمد طلبه بنفسه."],
+    ["When an advance is paid out, HR says whether by bank transfer or cash, and from which bank account or petty cash box; the books and the box follow.","عند صرف السلفة تحدد الموارد البشرية هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة؛ وتتبعها الدفاتر والصندوق."],
     ["When the manager has left or has no login, HR can decide straight away.","إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة."]
   ],
 });
@@ -426,7 +427,7 @@ H("hr/people/:id", "HR_MANAGER", {
     ["**Edit the file** changes details, contract, direct manager, usual hours and IBAN.","**تعديل الملف** يغيّر البيانات والعقد والمدير المباشر والدوام المعتاد والآيبان."],
     ["**Change pay** adds a new pay from a date. If it starts in the middle of a month, each part of the month is paid at its own rate.","**تغيير الراتب** يضيف راتبًا جديدًا من تاريخ. إذا بدأ في منتصف الشهر يُحسب كل جزء من الشهر براتبه."],
     ["**Make an employee login** gives a username and a temporary password. A manager who already signs in uses **Link an existing login**.","**إنشاء حساب دخول للموظف** يعطي اسم مستخدم وكلمة مرور مؤقتة. المدير الذي لديه حساب يُستخدم له **ربط حساب موجود**."],
-    ["When the person leaves, press **Final settlement**. The CFO approves it.","عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي."]
+    ["When the person leaves, press **Final settlement**. The CFO approves it. When it is paid, say whether by bank transfer or cash, and from which bank account or petty cash box.","عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي. وعند صرفها حدد هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة."]
   ],
   tips: [
     ["Each person has one login.","لكل موظف حساب دخول واحد."]
@@ -513,7 +514,7 @@ H("hr/payroll", "HR_MANAGER", {
     ["Under **Lateness**, choose for each late person whether it is taken from their pay (**Deduct** or **Don't deduct**, or for everyone at once). Until you choose, the starting choice in HR Settings applies.","تحت **التأخير** اختر لكل متأخر هل يُخصم من راتبه (**خصم** أو **لا تخصم**، أو للجميع دفعة واحدة). إلى أن تختار، يسري الخيار الافتراضي في إعدادات الموارد البشرية."],
     ["Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.","أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب."],
     ["Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.","اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد."],
-    ["You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.","تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك."]
+    ["You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid, choosing the bank account it was paid from.","تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك مع اختيار الحساب البنكي الذي صُرف منه."]
   ],
   tips: [
     ["Before the first real payroll, press **Try the bank file first**: a file with two or three people and SAR 1 each, in the real layout, for the bank to check. It is not a payroll and must not go to Mudad.","قبل أول مسير رواتب حقيقي اضغط **جرّب ملف البنك أولًا**: ملف بموظفَين أو ثلاثة وريال واحد لكل منهم بالتنسيق الحقيقي ليتحقق منه البنك. ليس مسير رواتب ولا يُرفع إلى مُدد."],
@@ -643,7 +644,7 @@ H("sign", "*", {
     ["**Waiting for my signature** lists the documents others sent you. Open one to sign it.","**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه."]
   ],
   tips: [
-    ["Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات."],
+    ["Only the person who uploaded a document and the people asked to sign it can open it; nobody else, the administrator included. The administrator can still cancel a document by its link, with a reason, when asked.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه؛ ولا أحد غيرهم، ولا مدير النظام. ويستطيع مدير النظام إلغاء مستند من رابطه مع ذكر السبب عند الطلب."],
     ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."]
   ],
 });
@@ -669,7 +670,7 @@ H("panel", "*", {
     ["Type in **Search applications and screens** to find an application or any screen of yours by name. Press Enter to open the first result. On a keyboard, **/** puts you in the box.","اكتب في **ابحث في التطبيقات والشاشات** لتجد تطبيقًا أو أي شاشة من شاشاتك بالاسم. اضغط Enter لفتح أول نتيجة. وعلى لوحة المفاتيح، **/** ينقلك إلى المربع.","#lx-q"],
     ["Administrator and CFO: **Fix First** lists what needs action, the most urgent first. **Act now** is already late or broken, **Waiting for you** waits for a decision or happened yesterday, and **Coming up** falls due soon. Tap a line to open the screen where the work is done; the line goes away when it is done there, and yesterday’s missed checklists stay until the next day. A till closing that nobody reviewed is listed for 14 days. **Show all** opens the lines after the first five.","لمدير النظام والمدير المالي: **ابدأ بهذا** تعرض ما يحتاج إجراءً، والأكثر إلحاحًا أولًا. **عاجل الآن** أمر متأخر أو متعطل، و**بانتظارك** أمر ينتظر قرارًا أو حدث أمس، و**القادم** أمر يستحق قريبًا. اضغط أي سطر لفتح الشاشة التي يُنجز فيها العمل، ويختفي السطر عند إنجازه هناك، وتبقى قوائم التحقق الفائتة أمس حتى اليوم التالي. ويبقى إغلاق جهاز البيع الذي لم يراجعه أحد 14 يومًا. و**عرض الكل** يفتح ما بعد الأسطر الخمسة الأولى.","#lx-ff"],
     ["Under **Applications**, each card is one part of the system (for example **Inventory** or **Payments**). Tap a card to open it. You only see the applications your account is allowed to use.","تحت **التطبيقات**، كل بطاقة هي جزء من النظام (مثل **المخزون** أو **المدفوعات**). اضغط البطاقة لفتحها. وترى فقط التطبيقات المسموح بها لحسابك.",".lx-grid"],
-    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance) has sections: the button at the start of the row changes section.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية) له أقسام: الزر في أول الصف يغيّر القسم.","#nav"],
+    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance, Payments) has pages: the buttons at the start of the row change page.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية، المدفوعات) له صفحات: الأزرار في أول الصف تنتقل بين الصفحات.","#nav"],
     ["The name of the open application in the top bar is a menu: use it to change to another application, or choose **All applications** to come back here. The logo also brings you back here.","اسم التطبيق المفتوح في الشريط العلوي قائمة: استخدمها للانتقال إلى تطبيق آخر، أو اختر **كل التطبيقات** للعودة إلى هنا. والشعار يعيدك إلى هنا أيضًا.","#app-btn"],
     ["**Search** in the top bar (or Ctrl K on a keyboard) finds any screen from anywhere. Before you type, it lists your favourites and the screens you opened recently.","**بحث** في الشريط العلوي (أو Ctrl K في لوحة المفاتيح) يجد أي شاشة من أي مكان. وقبل أن تكتب، يعرض مفضلتك والشاشات التي فتحتها مؤخرًا.","#quick1"],
     ["To keep a screen under **Favourites** here, open it and tap the **star** next to its name in the top bar. Tap the star again to remove it.","لتبقى شاشة تحت **المفضلة** هنا، افتحها واضغط **النجمة** بجانب اسمها في الشريط العلوي. اضغط النجمة مرة أخرى لإزالتها."],
